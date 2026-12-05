@@ -32,7 +32,7 @@ import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
-import { dayFeltEvents, feltReset, feltResetText, feltRestoreEvents, pickedFeel, ritualKey, rowStep } from './ritualCard'
+import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep } from './ritualCard'
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
 
@@ -279,17 +279,18 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   }
   /**
    * The felt cost written (D907–D910): the day's answer (`day.felt`) or one rating of blocks (`block.felt`, src ritual); null takes it off.
-   * Shown at once and read by the next press until the ritual read after it says it (`felt`, T5115).
+   * Shown at once and read by the next press until the ritual read after it says it (`felt`, T5115). The write's token when written (the one its
+   * keys stand with until read back – T5161), null – not written.
    */
-  const writeFelt = async (keys: readonly string[], feel: FeltCost | null, events: EventIn[]): Promise<boolean> => {
+  const writeFelt = async (keys: readonly string[], feel: FeltCost | null, events: EventIn[]): Promise<number | null> => {
     const token = felt.start(keys, feel)
     const ok = await logEvents(events)
     felt.end(token, ok)
     reload()
-    return ok
+    return ok ? token : null
   }
-  // Taken off on a day closed by the ritual – the default with it (T5159, `dayFeltEvents`).
-  const rateDay = (feel: FeltCost | null) => void writeFelt(['day'], feel, dayFeltEvents(date, feel, Date.now(), view.closed, rd.general.modules.energy))
+  // Taken off – null only, also on a day closed by the ritual: its default counts from the close (`dayAnswer`, T5160).
+  const rateDay = (feel: FeltCost | null) => void writeFelt(['day'], feel, [{ k: 'day.felt', day: date, at: Date.now(), feel }])
   /** One rating of items: `block.felt` src ritual, in portions of `MAX_FELT_IDS`, at the instant `at`. */
   const itemEvents = (ids: readonly string[], feel: FeltCost | null, at = Date.now()): EventIn[] => {
     const events: EventIn[] = []
@@ -300,14 +301,17 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     if (ids.length) void writeFelt(ids.map((id) => `item:${id}`), feel, itemEvents(ids, feel))
   }
   /**
-   * „Wszystkie domyślnie” (D931, D937; T5143, T5149, T5155, T5156): every row's own rating taken off at once – all back to the default. What it takes
-   * off and keeps for „Cofnij” is read afresh just before the write (`feltReset`: a rating the bar gave since the card's last read is the one given
-   * back; a rating the card is still writing – just clicked – stays). The message „N bloków wróciło do domyślnej oceny · Cofnij” (also Ctrl+Z, the
-   * window's stack) gives the ratings back as they were (`feltRestoreEvents`) – read afresh again when it is clicked, only the rows still as the
-   * reset left them and not rated in the card since (its write still going).
+   * „Wszystkie domyślnie” (D931, D937; T5143, T5149, T5155, T5156, T5161, T5162): every row's own rating taken off at once – all back to the default.
+   * The rows the card shows, their ratings read afresh just before the write (`feltReset`: a rating the bar gave since the card's last read is the one
+   * given back; a rating the card is still writing – just clicked – stays; nothing to take off for that reason – a grey message). The message „N bloków
+   * wróciło do domyślnej oceny · Cofnij” (also Ctrl+Z, the window's stack) gives the ratings back as they were (`feltRestoreEvents`) – read afresh
+   * again when it is clicked, only the rows still as the reset left them and not rated in the card since (a newer write still going – another token
+   * than the reset's, whose own write may still stand when „Cofnij” comes at once).
    */
   const allDefault = async () => {
     const live = (id: string) => feltNow.current.live(`item:${id}`) != null
+    // The rows the card shows now – only they are taken off (T5162).
+    const shown = view.feel.items
     let fresh: readonly FeltItem[]
     try {
       fresh = (await window.rd.ritual(date)).feel.items
@@ -315,14 +319,16 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
       toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
       return
     }
-    const { ids, before } = feltReset(fresh, live)
+    const { ids, before } = feltReset(fresh, shown, live)
     if (!ids.length) {
-      // Nothing of its own any more (taken off elsewhere since the card's read): the card shows it.
+      // Nothing to take off: a rating still being written – said (T5162); taken off elsewhere since the card's read – the card shows it.
+      if (shown.some((x) => live(x.id))) toast(NOTHING_TO_RESET_TEXT)
       reload()
       return
     }
     const at = Date.now()
-    if (!(await writeFelt(ids.map((id) => `item:${id}`), null, itemEvents(ids, null, at)))) return
+    const token = await writeFelt(ids.map((id) => `item:${id}`), null, itemEvents(ids, null, at))
+    if (token == null) return
     undoToast(feltResetText(ids.length), async () => {
       let now: readonly FeltItem[]
       try {
@@ -331,7 +337,12 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
         return
       }
-      const events = feltRestoreEvents(date, before.filter((b) => !live(b.id)), now, at)
+      // A newer write of the card (rated since, not read back yet) stays; the reset's own write still standing is no reason to skip (T5161).
+      const newer = (id: string) => {
+        const w = feltNow.current.live(`item:${id}`)
+        return w != null && w.token !== token
+      }
+      const events = feltRestoreEvents(date, before.filter((b) => !newer(b.id)), now, at)
       if (events.length && (await logEvents(events))) reload()
     })
   }

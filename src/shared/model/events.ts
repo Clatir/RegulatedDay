@@ -370,9 +370,11 @@ export type TimerEvent =
   | (EventBase & { k: 'notice.shown'; at: number; notice: string })
   /**
    * The day closed up to `at` (spec „Rytuał zamknięcia”): the evening ritual, or in the morning „Jak zapisano”, „Wolne”,
-   * „Nie pamiętam”. Rows left untouched are taken as written; what comes after `at` is taken as written too.
+   * „Nie pamiętam”. Rows left untouched are taken as written; what comes after `at` is taken as written too. `felt` (1.53.0, T5160): closed by the
+   * ritual with the energy module on – „Jak minął dzień?” without your answer counts the default „jak zwykle” (`dayAnswer`); a field 1.52 does not
+   * check.
    */
-  | (EventBase & { k: 'ritual.close'; at: number; how: CloseHow })
+  | (EventBase & { k: 'ritual.close'; at: number; how: CloseHow; felt?: true })
   /** „Korekta” of a block's real times (spec „Poprawka czasu w rytuale albo w edycji to zdarzenie „korekta””). */
   | (EventBase & { k: 'block.fix'; block: string; at: number; start: number | null; end: number | null })
   /** A block marked done or not done after its end (the ritual). */
@@ -530,7 +532,7 @@ const NEEDS: Record<string, Record<string, (v: unknown) => boolean>> = {
   'fewer.end': { at: isNum },
   'water.drink': { at: isNum },
   'notice.shown': { at: isNum, notice: isStr },
-  'ritual.close': { at: isNum, how: (v) => (CLOSE_HOWS as readonly unknown[]).includes(v) },
+  'ritual.close': { at: isNum, how: (v) => (CLOSE_HOWS as readonly unknown[]).includes(v), felt: (v) => v === undefined || v === true },
   'block.fix': { block: isStr, at: isNum, start: (v) => v == null || isNum(v), end: (v) => v == null || isNum(v) },
   'block.mark': { block: isStr, at: isNum, done: (v) => typeof v === 'boolean' },
   'request.person': { request: isStr, at: isNum, person: isStr },

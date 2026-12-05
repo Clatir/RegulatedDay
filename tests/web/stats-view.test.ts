@@ -158,8 +158,8 @@ describe('odpowiedzi kliknięte i domyślne (D932, D934)', () => {
     expect(feltShareText({ ...row(4, 0), reliable: false })).toBe('za mało odpowiedzi (od 3)')
     expect(feltShareText({ ...row(5, 3), reliable: false })).toBe('za mało odpowiedzi klikiem (od 3)')
   })
-  it('nota o domyślnych tylko, gdy są – „bez Twojej odpowiedzi”, z wagą połowy (T5158)', () => {
+  it('nota o domyślnych tylko, gdy są – „dzień zamknięty rytuałem bez Twojej odpowiedzi”, z wagą połowy (T5158, T5163)', () => {
     expect(feltDefaultNote([row(4, 0)])).toBeNull()
-    expect(feltDefaultNote([row(4, 0), row(5, 2)])).toBe('„Domyślnie” – dzień, w którym kategoria miała tylko „jak zwykle” zapisane przy „Zamknij dzień” bez Twojej odpowiedzi (żaden jej blok nie dostał oceny kliknięciem); domyślne liczone w połowie.')
+    expect(feltDefaultNote([row(4, 0), row(5, 2)])).toBe('„Domyślnie” – dzień zamknięty rytuałem bez Twojej odpowiedzi (żaden blok kategorii nie dostał oceny kliknięciem); domyślne liczone w połowie.')
   })
 })

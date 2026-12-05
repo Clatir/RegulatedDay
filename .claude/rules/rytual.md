@@ -30,14 +30,15 @@ paths:
 - `engine/felt.ts` (D907–D909, T5000–T5005) – `block.felt` / `day.felt` (bierne, ostatnia w kolejności logu, null zdejmuje): `feltItems`
   (bloki i prośby z minutami, po starcie; `legacy` – ostatnia `cost.felt` kategorii, notka karty, T5120; `RitualView.feel` – jedyne źródło karty, wierszy kategorii `feltRows` już nie ma, T5105), `feltItemName`,
   `categoryFelts` (własna ?? `cost.felt` ?? dzień, minutami). 1.53 (D928–D934, T5141–T5146): `ordered` pomija cofnięte (`undoneIds` z `facts.ts`,
-  ta sama reguła co fakty); `dayAnswer` (T5147: kliknięta wygrywa bez względu na kolejność logu; bez niej `byDefault` tylko przy `dayDefaultWritten` –
-  domyślna zapisana przez zamknięcie, T5154; `clickedDayFelt`), `DEFAULT_FELT`, `feltDefault`
+  ta sama reguła co fakty); `dayAnswer` (T5147: kliknięta wygrywa bez względu na kolejność logu; bez niej `byDefault` dokładnie przy niecofniętym
+  `ritual.close` ze znacznikiem `felt` – rytuał z modułem energii, T5160; `clickedDayFelt`; `dayDefaultWritten` – tylko, by zamknięcie nie
+  pisało linii 1.52 drugi raz), `DEFAULT_FELT`, `feltDefault`
   (`cost.felt` ?? dzień ?? „jak zwykle” – co pokazuje blok bez własnej; pasek i panel – `blockFeltDefault`, kategoria `feltCategoryOf`, T5151–T5152),
   `categoryFeltsOf` (+ `minutes`: `clicked` / `byDefault`, `byDefaultOnly`, waga `feltWeight` / `DEFAULT_FELT_WEIGHT`).
-  `ritual.ts` `closeFeltDraft` – `closeEvents(…, felt)` (tylko `ritual`, moduł energii – `folder.closeDay` z rd.json; brak odpowiedzi teraz –
-  także zdjętej; elementy do oceny): `day.felt` `dom: 'energy'` (`checked` przepuszcza `energy`), ta sama chwila – `closeUndoEvents` go cofa.
-  `RitualView.feel.day` – tylko kliknięta (domyślna z zamknięcia = brak). Zdjęcie odpowiedzi dnia w karcie na dniu zamkniętym rytuałem
-  (moduł energii) – `ritualCard.ts` `dayFeltEvents`: `day.felt` null + `usual` `byDefault` tej samej chwili (T5159; 1.52 widzi „jak zwykle”).
+  `ritual.ts` `closeEvents(…, felt)` (tylko `ritual`, moduł energii – `folder.closeDay` z rd.json): `ritual.close` `felt: true` (T5160; 1.52 sprawdza
+  tylko `at`, `how`) i `closeFeltDraft` (brak odpowiedzi teraz – także zdjętej; elementy do oceny): `day.felt` `byDefault` dla 1.52, `dom: 'energy'`
+  (`checked` przepuszcza `energy`), ta sama chwila – `closeUndoEvents` go cofa. `RitualView.feel.day` – tylko kliknięta (domyślna = brak). Karta
+  zdejmuje odpowiedź dnia samym null (T5159 cofnięte – 1.52 widzi wtedy „bez odpowiedzi”).
 - `facts.ts`: `closed` (`ritual.close`), `notRest` (`rest.not`), `block.fix` (po kolei, niepasująca = problem),
   `block.mark`, `request.person`. `main/data/folder.ts`: `ritual`, `ritualAnswer`, `closeDay`, `undoClose`, `unclosedDays`.
 
@@ -100,7 +101,9 @@ paths:
   (odmiana wg N, T5122; bez Twojej odpowiedzi „· reszta domyślnie”, D929). Domyślne (D928, D933, T5143): przycisk `day ?? DEFAULT_FELT` /
   `own ?? feltDefault(legacy, day)` z `aria-pressed`, obok `FeltDefault` („domyślnie”, `aria-describedby`; też `today/blockFelt.tsx` –
   `defaultFeel`); klik – `pickedFeel(własna, k)`. „Wszystkie domyślnie” (D931, D937 – `ALL_DEFAULT_TEXT`; notka bez ocen
-  „N bloków · domyślnie”) – przy podsumowaniu listy, `allDefault` w `RitualPanel` (świeży `window.rd.ritual` tuż przed zapisem → `feltReset` – bez zapisów karty w
-  toku, T5155, T5156; `itemEvents` null z chwilą resetu, `undoToast` `feltResetText`, „Cofnij” – znowu świeży odczyt i `feltRestoreEvents`: grupy
-  wartość/źródło/chwila z oryginalnym `at`, tylko bloki dalej zdjęte tym resetem – `own.at` = chwila resetu, T5149 – i bez zapisu w toku, `feltNow`). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
+  „N bloków · domyślnie”) – przy podsumowaniu listy, `allDefault` w `RitualPanel` (świeży `window.rd.ritual` tuż przed zapisem → `feltReset(fresh, view.feel.items, live)` –
+  tylko wiersze karty, bez zapisów karty w toku, T5155, T5156, T5162; nic do zdjęcia przy zapisie w toku – `NOTHING_TO_RESET_TEXT`; `itemEvents` null z
+  chwilą resetu, `writeFelt` oddaje token, `undoToast` `feltResetText`, „Cofnij” – znowu świeży odczyt i `feltRestoreEvents`: grupy wartość/źródło/chwila
+  z oryginalnym `at`, tylko bloki dalej zdjęte tym resetem – `own.at` = chwila resetu, T5149 – i bez nowszego zapisu w toku, czyli z innym tokenem
+  niż reset, `feltNow`, T5161). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
   (`li[data-row]`, wiersz na jego miejscu, karta), tylko gdy fokus zniknął (`focusLost`). Ctrl+A w karcie poza listą – połknięty (T5124).

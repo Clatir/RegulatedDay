@@ -30,7 +30,7 @@ function day(): Scenario {
 const rate = (s: Scenario, ids: string[], feel: FeltCost | null, at = '20:00', src = 'ritual') => s.raw({ k: 'block.felt', dom: 'energy', at: s.at(at), ids, feel, src }, at)
 const rateDay = (s: Scenario, feel: FeltCost | null, at = '20:00', computer?: string) => s.raw({ k: 'day.felt', dom: 'energy', at: s.at(at), feel }, at, computer)
 /** „Zamknij dzień” of the ritual with the question untouched: the default „jak zwykle” and the close, one write (`closeEvents`). */
-const closeDefault = (s: Scenario, at = '21:00') => s.raw({ k: 'day.felt', dom: 'energy', at: s.at(at), feel: 'usual', byDefault: true }, at).raw({ k: 'ritual.close', at: s.at(at), how: 'ritual' }, at)
+const closeDefault = (s: Scenario, at = '21:00') => s.raw({ k: 'day.felt', dom: 'energy', at: s.at(at), feel: 'usual', byDefault: true }, at).raw({ k: 'ritual.close', at: s.at(at), how: 'ritual', felt: true }, at)
 const close = (s: Scenario, how: 'ritual' | 'asWritten', at = '21:00') => s.raw({ k: 'ritual.close', at: s.at(at), how }, at)
 const old = (s: Scenario, category: string, feel: FeltCost, at = '20:00') => s.raw({ k: 'cost.felt', dom: 'energy', at: s.at(at), category, feel }, at)
 const lastId = (s: Scenario) => s.events.at(-1)!.id
@@ -102,39 +102,30 @@ describe('odpowiedź dnia z logu (D909, D929)', () => {
     expect(dayAnswer(s.events)).toEqual({ feel: 'lighter', byDefault: false })
   })
 
-  it('T5154: domyślna tylko zapisana – zamknięcie z klikniętą odpowiedzią nic nie dopisuje, a samo null zdjęcia (bez domyślnej z karty, T5159) nic nie liczy', () => {
+  it('T5160: zamknięcie rytuałem z modułem energii przy klikniętej odpowiedzi, zdjętej później – domyślne „jak zwykle” (znacznik zamknięcia, bez nowej linii)', () => {
     const s = day()
     s.ran('a', '08:00', '09:00')
     rateDay(s, 'heavier', '20:00')
     const t = s.at('21:00')
     const written = closeEvents(of(s).state, 'ritual', t, of(s).ctx)
-    // Answered by a click: the close writes no default.
+    // Answered by a click: the close writes no default line – only its marker.
     expect(written.map((e) => e.k)).not.toContain('day.felt')
     s.write(written, t)
     expect(dayAnswer(s.events)).toEqual({ feel: 'heavier', byDefault: false })
     rateDay(s, null, '21:10')
-    expect(dayAnswer(s.events)).toBeNull()
-    expect(categoryFelts(of(s).ctx, of(s).state)).toEqual({})
-  })
-
-  it('T5159: zdjęcie odpowiedzi na dniu zamkniętym rytuałem (null i domyślna z karty, ta sama chwila) – liczy się domyślna; 1.52 czyta ostatnią linię – „jak zwykle”', () => {
-    const s = day()
-    s.ran('a', '08:00', '09:00')
-    rateDay(s, 'heavier', '20:00')
-    const t = s.at('21:00')
-    s.write(closeEvents(of(s).state, 'ritual', t, of(s).ctx), t)
-    // What the card writes (`dayFeltEvents`): the answer taken off, the default with it.
-    rateDay(s, null, '21:10')
-    s.raw({ k: 'day.felt', dom: 'energy', at: s.at('21:10'), feel: 'usual', byDefault: true }, '21:10')
     expect(dayAnswer(s.events)).toEqual({ feel: 'usual', byDefault: true })
     expect(ritualView(of(s).ctx, of(s).t).feel.day).toBeNull()
     expect(categoryFeltsOf(of(s).ctx, of(s).state).minutes).toEqual({ analiza: { clicked: 0, byDefault: 60 } })
-    // 1.52: the last `day.felt` in the log's order is the day's answer (it does not know `byDefault`).
-    const last = s.events.filter((e) => e.k === 'day.felt').sort(compareEvents).at(-1)
-    expect(last).toMatchObject({ feel: 'usual' })
-    // Answered again – that one.
-    rateDay(s, 'lighter', '21:20')
-    expect(dayAnswer(s.events)).toEqual({ feel: 'lighter', byDefault: false })
+  })
+
+  it('T5160: zamknięcie cofnięte – bez domyślnej, choćby linia domyślna została w logu (liczy się znacznik niecofniętego zamknięcia)', () => {
+    const s = day()
+    s.ran('a', '08:00', '09:00')
+    closeDefault(s, '21:00')
+    expect(dayAnswer(s.events)).toEqual({ feel: 'usual', byDefault: true })
+    undo(s, s.events.at(-1)!.id, '21:30')
+    expect(dayAnswer(s.events)).toBeNull()
+    expect(categoryFelts(of(s).ctx, of(s).state)).toEqual({})
   })
 
   it('T5154: dzień z 1.52 (odpowiedź zdjęta, potem „Zamknij dzień” bez domyślnej) i zamknięcie bez modułu energii – bez zmian, bez odpowiedzi', () => {
@@ -217,6 +208,17 @@ describe('„Zamknij dzień” zapisuje domyślne „jak zwykle” (D929)', () =
     const out = closeEvents(state, 'ritual', t, ctx)
     expect(out.map((e) => e.k)).toEqual(['work.end', 'day.felt', 'ritual.close'])
     expect(out[1]).toMatchObject({ feel: 'usual', byDefault: true, at: t })
+  })
+
+  it('T5160: ritual.close rytuału z modułem energii ma znacznik felt; bez modułu i inne zamknięcia – bez', () => {
+    const s = day()
+    s.ran('a', '08:00', '09:00')
+    const { ctx, state, t } = of(s)
+    expect(closeEvents(state, 'ritual', t, ctx).at(-1)).toEqual({ k: 'ritual.close', at: t, how: 'ritual', felt: true })
+    rateDay(s, 'lighter', '20:00')
+    expect(closeEvents(of(s).state, 'ritual', t, of(s).ctx).at(-1)).toEqual({ k: 'ritual.close', at: t, how: 'ritual', felt: true })
+    expect(closeEvents(state, 'ritual', t).at(-1)).toEqual({ k: 'ritual.close', at: t, how: 'ritual' })
+    for (const how of ['asWritten', 'free', 'unknown'] as const) expect(closeEvents(state, how, t, ctx).at(-1)).toEqual({ k: 'ritual.close', at: t, how })
   })
 
   it('odpowiedź kliknięta albo już zapisana – nic; zdjęta – domyślna (karta pokazuje ją jako domyślną)', () => {
@@ -368,6 +370,20 @@ describe('zgodność z 1.52 (D929)', () => {
     expect(Object.entries(NEEDS_152).every(([field, check]) => check(raw[field]))).toBe(true)
     // The fields 1.52 reads mean what they meant: the answer „jak zwykle”.
     expect(raw.feel).toBe('usual')
+  })
+
+  it('T5160: 1.52 przyjmuje ritual.close ze znacznikiem felt – sprawdza tylko at i how; ta wersja czyta felt, złe pole odrzuca', () => {
+    /** The rule of `ritual.close` fields in 1.52.0 – frozen here. */
+    const CLOSE_152: Record<string, (v: unknown) => boolean> = {
+      at: (v) => typeof v === 'number' && Number.isFinite(v),
+      how: (v) => ['ritual', 'asWritten', 'free', 'unknown'].includes(v as string)
+    }
+    const close = { ...base, dom: 'timer', k: 'ritual.close', at: 1, how: 'ritual', felt: true }
+    const raw = JSON.parse(JSON.stringify(close)) as Record<string, unknown>
+    expect(Object.entries(CLOSE_152).every(([field, check]) => check(raw[field]))).toBe(true)
+    expect(parseEvent(JSON.stringify(close))).toMatchObject({ ok: true, event: { k: 'ritual.close', how: 'ritual', felt: true } })
+    expect(parseEvent(JSON.stringify({ ...close, felt: 'tak' }))).toMatchObject({ ok: false, why: 'pole felt' })
+    expect(parseEvent(JSON.stringify({ ...close, felt: undefined }))).toMatchObject({ ok: true })
   })
 
   it('ta wersja czyta byDefault; złe pole odrzuca', () => {

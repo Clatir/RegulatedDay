@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { FeltItem } from '@shared/engine/felt'
 import type { FeltCost, FeltSource } from '@shared/model/events'
 import { FELT_DEFAULT_TEXT as BAR_DEFAULT_TEXT } from '@shared/widget'
-import { ALL_DEFAULT_TEXT, dayFeltEvents, FELT_DEFAULT_TEXT, feltNote, feltReset, feltResetText, feltRestoreEvents, groupFeel, legacyText, liveWrites, pickedFeel, ratedText, ritualKey, rowStep, tasksDoneText, type Write } from '@renderer/features/ritual/ritualCard'
+import { ALL_DEFAULT_TEXT, FELT_DEFAULT_TEXT, feltNote, feltReset, feltResetText, feltRestoreEvents, groupFeel, legacyText, liveWrites, pickedFeel, ratedText, ritualKey, rowStep, tasksDoneText, type Write } from '@renderer/features/ritual/ritualCard'
 
 const item = (id: string, feel: FeltCost | null = null, src: FeltSource | null = null): FeltItem => ({
   id,
@@ -218,21 +218,16 @@ describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
     expect(feltRestoreEvents('2026-11-13', before, now, 1)).toEqual([])
   })
 
-  it('T5159: dayFeltEvents – null na dniu zamkniętym rytuałem z modułem energii niesie domyślne „jak zwykle”; inaczej jedna linia', () => {
-    const d = '2026-11-13'
-    const only = (feel: 'heavier' | null) => [{ k: 'day.felt', day: d, at: 5, feel }]
-    expect(dayFeltEvents(d, null, 5, { how: 'ritual' }, true)).toEqual([...only(null), { k: 'day.felt', day: d, at: 5, feel: 'usual', byDefault: true }])
-    expect(dayFeltEvents(d, 'heavier', 5, { how: 'ritual' }, true)).toEqual(only('heavier'))
-    expect(dayFeltEvents(d, null, 5, null, true)).toEqual(only(null))
-    expect(dayFeltEvents(d, null, 5, { how: 'asWritten' }, true)).toEqual(only(null))
-    expect(dayFeltEvents(d, null, 5, { how: 'free' }, true)).toEqual(only(null))
-    expect(dayFeltEvents(d, null, 5, { how: 'ritual' }, false)).toEqual(only(null))
-  })
-
   it('„Wszystkie domyślnie” (T5149, T5155): zdejmuje każdą własną ocenę poza tą z zapisem karty w toku (właśnie klikniętą – zostaje i nie wraca z „Cofnij”)', () => {
     const items = [item('a', 'heavier', 'bar'), item('b'), item('c', 'lighter', 'ritual'), old('d', 'usual')]
-    expect(feltReset(items, (id) => id === 'c')).toEqual({ ids: ['a'], before: [{ id: 'a', own: { feel: 'heavier', at: 1, src: 'bar' } }] })
-    expect(feltReset(items, () => false)).toEqual({ ids: ['a', 'c'], before: [{ id: 'a', own: { feel: 'heavier', at: 1, src: 'bar' } }, { id: 'c', own: { feel: 'lighter', at: 1, src: 'ritual' } }] })
+    expect(feltReset(items, items, (id) => id === 'c')).toEqual({ ids: ['a'], before: [{ id: 'a', own: { feel: 'heavier', at: 1, src: 'bar' } }] })
+    expect(feltReset(items, items, () => false)).toEqual({ ids: ['a', 'c'], before: [{ id: 'a', own: { feel: 'heavier', at: 1, src: 'bar' } }, { id: 'c', own: { feel: 'lighter', at: 1, src: 'ritual' } }] })
+  })
+
+  it('„Wszystkie domyślnie” (T5162): tylko bloki pokazane w karcie, oceny ze świeżego odczytu', () => {
+    const fresh = [item('a', 'lighter', 'bar'), item('b'), item('x', 'heavier', 'bar')]
+    // The card showed „a” unrated (rated on the bar since) and not „x” at all.
+    expect(feltReset(fresh, [item('a'), item('b')], () => false)).toEqual({ ids: ['a'], before: [{ id: 'a', own: { feel: 'lighter', at: 1, src: 'bar' } }] })
   })
 
   it('wiele bloków o tej samej ocenie – w porcjach po MAX_FELT_IDS', () => {

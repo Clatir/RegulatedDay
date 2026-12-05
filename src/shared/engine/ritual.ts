@@ -463,7 +463,8 @@ export function closeEvents(state: DayState, how: CloseHow, at: number, felt: Pi
   }
   const feel = how === 'ritual' && felt ? closeFeltDraft(felt, state, at) : null
   if (feel) out.push(feel)
-  out.push({ k: 'ritual.close', at, how })
+  // T5160: the ritual's close with the energy module on – its question counts the default without your answer (`dayAnswer`).
+  out.push(how === 'ritual' && felt ? { k: 'ritual.close', at, how, felt: true } : { k: 'ritual.close', at, how })
   return out
 }
 

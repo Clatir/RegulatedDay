@@ -1103,13 +1103,13 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   bloki albo prośby, które trwały) to jedno nieobowiązkowe pytanie „Jak minął dzień? lżej · jak zwykle · ciężej” wobec kosztów
   w ustawieniach (D907, zastępuje wiersz na każdą kategorię z D319); klik w wybraną odpowiedź ją zdejmuje. Dopóki nikt nie odpowiedział,
   wybrana wygląda odpowiedź domyślna „jak zwykle” z małym dopiskiem „domyślnie” (D928; czytnik ekranu słyszy go jako opis przycisku);
-  klik w nią zapisuje ją jako Twoją odpowiedź (dopisek znika), klik w Twoją wybraną ją zdejmuje i wraca domyślna (D933). „Zamknij dzień”
-  zapisuje domyślne „jak zwykle” za pytanie bez odpowiedzi (nieruszone albo zdjęte) – kalibracja bierze je jak potwierdzenie kosztów
-  (D929); „Cofnij” zamknięcia zdejmuje je razem z nim; zamknięcia rano („Jak zapisano”, „Wolne”, „Nie pamiętam”) i dni zamknięte przed
-  1.53.0 – bez niego. Domyślna nigdy nie zastępuje Twojej odpowiedzi (także klikniętej w chwili zamykania albo na drugim komputerze) i liczy się
-  tylko tam, gdzie ją zapisano: „Zamknij dzień” za pytanie bez odpowiedzi albo zdjęcie Twojej odpowiedzi na dniu już zamkniętym
-  rytuałem (razem ze zdjęciem karta zapisuje domyślne „jak zwykle” – tak liczy się to, co karta pokazuje, a 1.52 na drugim komputerze widzi
-  „jak zwykle”; T5147, T5154, T5159). Dzień zamknięty w 1.52 z odpowiedzią zdjętą nie liczy żadnej (D929). Odpowiedź trafia do
+  klik w nią zapisuje ją jako Twoją odpowiedź (dopisek znika), klik w Twoją wybraną ją zdejmuje i wraca domyślna (D933). Dzień
+  zamknięty rytuałem („Zamknij dzień”) z włączonym modułem energii liczy za pytanie bez Twojej odpowiedzi (nieruszone albo zdjęte – także po
+  zamknięciu) domyślne „jak zwykle” – kalibracja bierze je jak potwierdzenie kosztów (D929); „Cofnij” zamknięcia je zdejmuje; zamknięcia rano
+  („Jak zapisano”, „Wolne”, „Nie pamiętam”), zamknięcie z wyłączonym modułem i dni zamknięte przed 1.53.0 – bez niego. Domyślna nigdy nie
+  zastępuje Twojej odpowiedzi (także klikniętej w chwili zamykania albo na drugim komputerze). Zamknięcie zapisuje przy tym znacznik
+  (T5160), a przy pytaniu bez odpowiedzi także linię „jak zwykle”, którą czyta 1.52 na drugim komputerze; odpowiedź zdjęta po zamknięciu
+  to tam „bez odpowiedzi”. Odpowiedź trafia do
   kalibracji jako ocena bloków dnia bez własnej oceny – oceniony osobno blok (z paska, z panelu bloku albo z rozwinięcia) zostaje
   przy swojej (D909); notka mówi, ile bloków już ma ocenę („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6 ocenione”, bez
   Twojej odpowiedzi „2 z 6 bloków ocenione z biegu · reszta domyślnie”, bez żadnej oceny „6 bloków · domyślnie” – D937). „Rozwiń bloki ▸” pokazuje bloki i prośby dnia (godziny, nazwa,
@@ -1117,7 +1117,10 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   własnej oceny pokazuje jako wybraną swoją domyślną z dopiskiem „domyślnie” – ocenę kategorii sprzed 1.52, inaczej odpowiedź dnia, inaczej
   „jak zwykle” (D928; klik w nią – własna ocena bloku). „Wszystkie domyślnie” (D937) obok podsumowania zdejmuje jednym zapisem własne oceny
   wszystkich bloków listy – wracają do domyślnej; dymek „3 bloki wróciły do domyślnej oceny · Cofnij” (też Ctrl+Z) przywraca je
-  (z paska – z godziną paska), poza blokami ocenionymi albo zdjętymi od tej pory jeszcze raz; nieaktywny, gdy żaden blok nie ma własnej oceny (D931). Blok bez
+  (z paska – z godziną paska), poza blokami ocenionymi albo zdjętymi od tej pory jeszcze raz; nieaktywny, gdy żaden blok nie ma własnej oceny (D931).
+  Zdejmuje bloki pokazane w karcie z ocenami sprzed chwili (także daną z paska po ostatnim odświeżeniu karty), nigdy ocenę klikniętą przed
+  chwilą, która jeszcze się zapisuje; gdy przez to nie ma czego zdjąć – szary dymek „Nic do zdjęcia – oceny jeszcze się zapisują.” (T5155,
+  T5156, T5161, T5162). Blok bez
   własnej oceny, którego kategorię oceniono w rytuale sprzed 1.52, ma notkę „kategoria: ciężej (przed 1.52)” i liczy się jako oceniony; hurtem
   (D910): pole przy wierszu, „Wszystkie”, przycisk kategorii, Shift+klik – zakres, Ctrl+A w liście; „Zaznaczone: N → lżej · jak
   zwykle · ciężej” daje jedną ocenę zaznaczonym, a gdy wszystkie już ją mają – zdejmuje ją (zaznaczenie zostaje do zwinięcia). Przy
@@ -1928,11 +1931,11 @@ Gra nagradza pięć zachowań, które realnie chronią przed przeciążeniem, i 
   jak zwykle 0, ciężej +1; poniżej −0,5 – lżej, powyżej 0,5 – ciężej, inaczej jak zwykle). Blok bez własnej oceny bierze
   odpowiedź kategorii z rytuału sprzed 1.52, a bez niej odpowiedź „Jak minął dzień?” (D909); bez żadnej się nie liczy.
   Kategoria z odpowiedzią sprzed 1.52 bez bloków ją zachowuje, więc dawne dni znaczą to samo. Ta sama ocena liczy
-  kategorie z „ciężej” w Statystykach. Dzień, w którym kategoria ma tylko domyślne „jak zwykle” zapisane przy „Zamknij dzień” (żaden
+  kategorie z „ciężej” w Statystykach. Dzień, w którym kategoria ma tylko domyślne „jak zwykle” dnia zamkniętego rytuałem (żaden
   jej blok nie dostał oceny kliknięciem – D929), waży w liczbach „odczuwany w rytuale” przy propozycji kosztu połowę („jak zwykle 2,5 …
   (3 dni tylko domyślnie – liczone w połowie)”); Statystyki podają osobno odpowiedzi kliknięte i domyślne (D932, D934), a w „Udziale” ważą dzień tylko domyślny połową
-  (nota pod tabelą: „„Domyślnie” – dzień, w którym kategoria miała tylko „jak zwykle” zapisane przy „Zamknij dzień” bez Twojej odpowiedzi
-  (żaden jej blok nie dostał oceny kliknięciem); domyślne liczone w połowie.”, T5158); kategoria
+  (nota pod tabelą: „„Domyślnie” – dzień zamknięty rytuałem bez Twojej odpowiedzi (żaden blok kategorii nie dostał oceny kliknięciem);
+  domyślne liczone w połowie.”, T5158, T5163); kategoria
   wchodzi do rankingu od 3 odpowiedzi danych kliknięciem (D939).
 - Przegląd może też zmienić tolerancję trafności, minimum regeneracji i punktację. Zmiana reguł gry dostaje nowy numer wersji reguł.
 - Zmiany obowiązują od daty przeglądu i nie przeliczają dni przeszłych.

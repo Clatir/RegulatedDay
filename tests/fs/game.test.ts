@@ -435,7 +435,7 @@ describe('„Strona B tygodnia” i kalibracja z folderu', () => {
       // The first day: the block rated by a click; the second: nothing clicked – the close wrote the default.
       if (rated) ev('block.felt', placeLogical(d, 21 * 60), { ids: ['b0'], feel: 'heavier', src: 'ritual' }, 'energy')
       ev('day.felt', placeLogical(d, 21 * 60 + 1), { feel: 'usual', byDefault: true }, 'energy')
-      ev('ritual.close', placeLogical(d, 21 * 60 + 1), { how: 'ritual' })
+      ev('ritual.close', placeLogical(d, 21 * 60 + 1), { how: 'ritual', felt: true })
       return out.join('')
     }
     for (const d of days) mkdirSync(join(dataDir, paths.logDir(d)), { recursive: true })

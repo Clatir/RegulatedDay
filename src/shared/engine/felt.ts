@@ -2,7 +2,7 @@
  * The felt cost of blocks and of the day (D907–D911; T5000–T5002): the answers as the log has them, the day's items to rate
  * (`feltItems`) and a category's felt cost composed of its items' by minutes (`categoryFelts` – what the calibration and the
  * statistics count). 1.53.0 (D928, D929, D932; T5141–T5146): the default „jak zwykle” where nobody rated (`DEFAULT_FELT`, `feltDefault`),
- * the day's default „jak zwykle” „Zamknij dzień” wrote for the question without your answer (`DayAnswer.byDefault`; never in place of a click, T5147, T5154), the
+ * the day's default „jak zwykle” of a day closed by the ritual without your answer (`DayAnswer.byDefault`; never in place of a click, T5147, T5160), the
  * minutes of each category's answer given by a click and by that default (`categoryFeltsOf`). An answer undone („Cofnij” of the close) is none. Pure.
  */
 import { personName } from '../model/rd'
@@ -40,43 +40,54 @@ export function ownFelts(events: readonly AnyEvent[]): Map<string, OwnFelt> {
   return out
 }
 
-/** The answer to „Jak minął dzień?” that counts (D909, D929): `byDefault` – the default „jak zwykle” „Zamknij dzień” wrote, while you gave none. */
+/** The answer to „Jak minął dzień?” that counts (D909, D929): `byDefault` – the default „jak zwykle” of a day closed by the ritual without your answer. */
 export interface DayAnswer {
   feel: FeltCost
   byDefault: boolean
 }
 
-/** The answers of „Jak minął dzień?” in the log (not undone): the last one you gave (null feel – taken off; null – never), and whether the close wrote its default. */
-function dayAnswers(events: readonly AnyEvent[]): { clicked: FeltCost | null; written: boolean } {
+/**
+ * The answers of „Jak minął dzień?” in the log (not undone): the last one you gave (null feel – taken off; null – never), whether the close wrote its
+ * default line (`written` – 1.52's reading only) and whether a close of the ritual with the energy module on stands (`marked`, `ritual.close` `felt`).
+ */
+function dayAnswers(events: readonly AnyEvent[]): { clicked: FeltCost | null; written: boolean; marked: boolean } {
   let clicked: FeltCost | null = null
   let written = false
+  let marked = false
   for (const e of ordered(events)) {
-    if (e.k !== 'day.felt') continue
-    if (e.byDefault === true) written = true
-    else clicked = e.feel
+    if (e.k === 'ritual.close') {
+      if (e.felt === true) marked = true
+    } else if (e.k === 'day.felt') {
+      if (e.byDefault === true) written = true
+      else clicked = e.feel
+    }
   }
-  return { clicked, written }
+  return { clicked, written, marked }
 }
 
 /** The answer to „Jak minął dzień?” you gave (D909, D933): the last `day.felt` of a click not undone; null – none or taken off. */
 export const clickedDayFelt = (events: readonly AnyEvent[]): FeltCost | null => dayAnswers(events).clicked
 
-/** „Zamknij dzień” wrote its default „jak zwykle” (D929, T5142): a `day.felt` `byDefault` not undone. */
+/**
+ * „Zamknij dzień” wrote its default line „jak zwykle” (D929, T5142): a `day.felt` `byDefault` not undone – for 1.52 on another computer (it reads the
+ * last `day.felt`), so the close writes it once; what counts here is `dayAnswer` (T5160).
+ */
 export const dayDefaultWritten = (events: readonly AnyEvent[]): boolean => dayAnswers(events).written
 
 /**
- * The answer to „Jak minął dzień?” that counts (D909, D929; T5147, T5154): the one you gave – a default never takes its place, wherever it stands in
+ * The answer to „Jak minął dzień?” that counts (D909, D929; T5147, T5160): the one you gave – a default never takes its place, wherever it stands in
  * the log's order (a click going while the close wrote, one of another computer). Without it (never given, or taken off – also after the close) the
- * default „jak zwykle” (`byDefault`) only where „Zamknij dzień” wrote it (`dayDefaultWritten`: the question without your answer at the close, the
- * energy module on, 1.53 or later); a day closed with your answer, one closed by 1.52 or without the energy module – none (D929: as they were).
+ * default „jak zwykle” (`byDefault`) exactly while a close of the ritual with the energy module on stands (`ritual.close` `felt`, not undone) –
+ * the card shows „domyślnie” then; „Cofnij” of the close, the morning's closes, a close with the module off and the days closed by 1.52 – none
+ * (D929: as they were). One rule of the engine: the window writes nothing for it.
  */
 export function dayAnswer(events: readonly AnyEvent[]): DayAnswer | null {
   const a = dayAnswers(events)
   if (a.clicked != null) return { feel: a.clicked, byDefault: false }
-  return a.written ? { feel: DEFAULT_FELT, byDefault: true } : null
+  return a.marked ? { feel: DEFAULT_FELT, byDefault: true } : null
 }
 
-/** The answer of the day that counts (D909): clicked or the close's default; null – none. */
+/** The answer of the day that counts (D909): clicked or the default of a day closed by the ritual; null – none. */
 export function dayFelt(events: readonly AnyEvent[]): FeltCost | null {
   return dayAnswer(events)?.feel ?? null
 }
@@ -180,7 +191,7 @@ export function categoryAnswers(events: readonly AnyEvent[]): Map<string, FeltCo
 
 /**
  * The minutes of a category's answer by where it came from (D932, T5144): `clicked` – an item's own rating, its category's answer of before
- * 1.52, an answer of the day you gave; `byDefault` – the day's default „jak zwykle” the close wrote, while you gave none (D929, `dayAnswer`).
+ * 1.52, an answer of the day you gave; `byDefault` – the day's default „jak zwykle” of a day closed by the ritual without your answer (D929, `dayAnswer`).
  */
 export interface FeltMinutes {
   clicked: number
