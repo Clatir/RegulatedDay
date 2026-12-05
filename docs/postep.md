@@ -128,7 +128,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     - **B – 1.55.0 (T5280–T5319):** `wykonawca-opus`, drzewo `w155b` (lokalna `claude/1.55-os`, WIP 13e3b72b). `/code-review` xhigh r1 –
       8 ważnych w silniku bloku obok (przeniesienie grupy, baza odstępu, grupa zaczęta, timer, kopie, prognoza, zgodność ze starszą wersją,
       limit N) – poprawione (WIP 1022c72a); r2 – 6 ważnych (okno bloku z odstępem w prognozie, dołączanie o swojej godzinie – D970,
-      pierwszy blok niezaczęty, koniec grupy przy szkicu, znacznik zgodności, kopie tygodnia) – poprawki w toku. Po scaleniu A: `main` do `claude/1.55-os`, potem gałąź sesji.
+      pierwszy blok niezaczęty, koniec grupy przy szkicu, znacznik zgodności, kopie tygodnia) – poprawione (WIP c9b32b0d); tekst paska D970
+      „<nazwa> zaczęty o HH:MM (w grupie, o swojej godzinie)” zatwierdzony (5.12); r3 – 6 ważnych (lustro `putBlock`, `besideDue` w jednym przebiegu,
+      „Cofnij” wraca, blok bez grupy, zdjęty pierwszy, remis bazy) – poprawki w toku; potem r4 tylko na nich (T: r3 znalazła odtworzone błędy silnika).
+      CHANGELOG 1.55.0 i odbiór 1.55.0-OS.1–6, TEL-14.1–14.4 – gotowe na gałęzi sesji. Po scaleniu A: `main` do `claude/1.55-os`, potem gałąź sesji.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
