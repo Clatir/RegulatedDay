@@ -126,6 +126,11 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 29. **Przegląd intuicyjności – komputer i telefon (5.12, T5231): RAPORT GOTOWY**, aplikacja bez zmian. Raport:
     `docs/przeglad-intuicyjnosci/raport.md` (figury w `img/`), dokument: https://claude.ai/artifact/BmKeicJKArdFPoStgGcLsv.
     Odpowiedzi (5.12) → D951–D961, paczki A–H w `docs/plan.md`. **Dalej:** A i B równolegle po „dalej”; **Do Ciebie:** zrzuty ręczne.
+30. **Paczki A i B przeglądu intuicyjności jednym ciągiem (D964–D967; 5.12) – W TOKU.** Przed etapem: pytania odpowiedziane – dwa wydania
+    (A → 1.54.0, B → 1.55.0, D964), blok obok jedzie z blokiem (D965), stopka panelu bloku (D966), menu bloku (D967). Wykonawcy równolegle:
+    A – `wykonawca-sonnet`, drzewo `.claude/worktrees/w154a`, gałąź `claude/przeglad-intuicyjnosci-2z9vki` (T5240–T5279);
+    B – `wykonawca-opus`, drzewo `.claude/worktrees/w155b`, lokalna gałąź `claude/1.55-os` (T5280–T5319; po scaleniu A łączona z `main`
+    i wypychana na gałąź sesji). Przegląd: A high, B xhigh (D551). Do przygotowania: iPhone z AltStore (nowy plik 1.54.0 – wtyczka klawiatury).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
