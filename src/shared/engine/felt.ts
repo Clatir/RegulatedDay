@@ -74,6 +74,9 @@ export const clickedDayFelt = (events: readonly AnyEvent[]): FeltCost | null => 
  */
 export const dayDefaultWritten = (events: readonly AnyEvent[]): boolean => dayAnswers(events).written
 
+/** A close of the ritual with the energy module on stands (`ritual.close` `felt`, not undone – T5160): the day's default counts. */
+export const dayDefaultCounts = (events: readonly AnyEvent[]): boolean => dayAnswers(events).marked
+
 /**
  * The answer to „Jak minął dzień?” that counts (D909, D929; T5147, T5160): the one you gave – a default never takes its place, wherever it stands in
  * the log's order (a click going while the close wrote, one of another computer). Without it (never given, or taken off – also after the close) the
@@ -94,7 +97,8 @@ export function dayFelt(events: readonly AnyEvent[]): FeltCost | null {
 
 /**
  * What a block or a request without its own rating shows and counts (D928, as `categoryFelts` composes it): its category's answer of before
- * 1.52, else the answer of the day, else „jak zwykle” (shown – counted only once the close writes the day's default, D929).
+ * 1.52, else the answer of the day (`day` – the one that counts, `dayFelt`), else „jak zwykle” – shown; counted only as the day's default of a
+ * day closed by the ritual with its marker (`dayAnswer`, D929, T5160).
  */
 export const feltDefault = (legacy: FeltCost | null, day: FeltCost | null): FeltCost => legacy ?? day ?? DEFAULT_FELT
 

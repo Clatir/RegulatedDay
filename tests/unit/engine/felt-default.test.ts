@@ -221,6 +221,17 @@ describe('„Zamknij dzień” zapisuje domyślne „jak zwykle” (D929)', () =
     for (const how of ['asWritten', 'free', 'unknown'] as const) expect(closeEvents(state, how, t, ctx).at(-1)).toEqual({ k: 'ritual.close', at: t, how })
   })
 
+  it('T5164: zamknięcie dnia bez bloków do oceny – bez znacznika; blok 21–22 po nim nie dostaje domyślnej (jak warunek closeFeltDraft)', () => {
+    const s = day()
+    const t = s.at('20:00')
+    const written = closeEvents(of(s).state, 'ritual', t, of(s).ctx)
+    expect(written.at(-1)).toEqual({ k: 'ritual.close', at: t, how: 'ritual' })
+    s.write(written, t)
+    s.ran('a', '21:00', '22:00')
+    expect(dayAnswer(s.events)).toBeNull()
+    expect(categoryFelts(of(s, '22:30').ctx, of(s, '22:30').state)).toEqual({})
+  })
+
   it('odpowiedź kliknięta albo już zapisana – nic; zdjęta – domyślna (karta pokazuje ją jako domyślną)', () => {
     const s = day()
     s.ran('a', '08:00', '09:00')
@@ -257,6 +268,22 @@ describe('„Zamknij dzień” zapisuje domyślne „jak zwykle” (D929)', () =
     const clicked = lastId(s)
     const later = of(s, '22:06')
     expect(closeUndoEvents(later.state, later.ctx.events, [...written.map((e) => e.id), clicked], later.t)).toBe('to nie są zdarzenia tego zamknięcia')
+  })
+
+  it('T5166: widok rytuału mówi, że domyślna się nie liczy (noDefault) – dzień zamknięty bez znacznika: rano, bez modułu, w 1.52; otwarty i ze znacznikiem – liczy się', () => {
+    const open = day()
+    open.ran('a', '08:00', '09:00')
+    expect(ritualView(of(open).ctx, of(open).t).feel.noDefault).toBeUndefined()
+    const marked = day()
+    marked.ran('a', '08:00', '09:00')
+    closeDefault(marked, '21:00')
+    expect(ritualView(of(marked).ctx, of(marked).t).feel.noDefault).toBeUndefined()
+    for (const how of ['ritual', 'asWritten'] as const) {
+      const s = day()
+      s.ran('a', '08:00', '09:00')
+      close(s, how)
+      expect(ritualView(of(s).ctx, of(s).t).feel.noDefault).toBe(true)
+    }
   })
 
   it('widok rytuału: odpowiedź dnia to tylko kliknięta – domyślna z zamknięcia jest „bez odpowiedzi”', () => {

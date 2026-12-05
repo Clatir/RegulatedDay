@@ -168,6 +168,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   // The card's writes as of now – for what a press checks after waiting (a read, „Cofnij” later): `felt` of its render knows an older read.
   const feltNow = useRef(felt)
   feltNow.current = felt
+  // „Wszystkie domyślnie” going (T5165).
+  const resetting = useRef(false)
   const acts = useWrites<true>(read, begun)
   const { rd } = useData()
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -309,6 +311,16 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
    * than the reset's, whose own write may still stand when „Cofnij” comes at once).
    */
   const allDefault = async () => {
+    // One at a time (T5165): a second press while the read and the write go does nothing.
+    if (resetting.current) return
+    resetting.current = true
+    try {
+      await resetAll()
+    } finally {
+      resetting.current = false
+    }
+  }
+  const resetAll = async () => {
     const live = (id: string) => feltNow.current.live(`item:${id}`) != null
     // The rows the card shows now – only they are taken off (T5162).
     const shown = view.feel.items
@@ -708,6 +720,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         <FeltCard
           date={date}
           day={dayFeel}
+          noDefault={view.feel.noDefault === true}
           items={feelItems}
           name={(x) => feltItemName(x, naming, names)}
           category={(id) => categoryName(rd, id)}

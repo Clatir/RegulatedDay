@@ -21,7 +21,7 @@ import { answerEvents, type Question } from './auto'
 import { isBoundaryWork, plannedSpan, startPlanned } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
-import { clickedDayFelt, dayDefaultWritten, DEFAULT_FELT, feltItems, type FeltItem } from './felt'
+import { clickedDayFelt, dayDefaultCounts, dayDefaultWritten, DEFAULT_FELT, feltItems, type FeltItem } from './felt'
 import { happenedDrafts, happenedEnd } from './happened'
 import { foldFacts, isRunning, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
@@ -443,8 +443,9 @@ export function closeFeltDraft(ctx: Pick<DayContext, 'events'>, state: DayState,
  * koniec pracy jak „Koniec pracy o … ✓””) – while no work runs, where the work stopped last, as „Koniec pracy” clicked
  * then (a paused block too, whose end the 15-minute rule has not counted yet, G1) – end the paused work blocks (not done,
  * with „Cofnij”) and take untouched rows as written; „Nie pamiętam” confirms nothing (a day without data); „Wolne” marks
- * the day free. `felt` – the day's events with the energy module on: the ritual's close writes the default answer of the day too
- * (`closeFeltDraft`, D929); the morning's closes never (their question was not shown).
+ * the day free. `felt` – the day's events with the energy module on: the ritual's close of a day with items to rate (the card's question) is
+ * marked (`ritual.close` `felt` – the default „jak zwykle” for „Jak minął dzień?” without your answer counts from it, `dayAnswer`, T5160, T5164) and
+ * writes the default's line for 1.52 (`closeFeltDraft`, D929); the morning's closes never (their question was not shown).
  */
 export function closeEvents(state: DayState, how: CloseHow, at: number, felt: Pick<DayContext, 'events'> | null = null): TimerDraft[] {
   if (!CLOSE_HOWS.includes(how)) return []
@@ -461,10 +462,12 @@ export function closeEvents(state: DayState, how: CloseHow, at: number, felt: Pi
       if (!fixedWorkLeft(state)) out.push(...closePausedEnds(state, at))
     }
   }
-  const feel = how === 'ritual' && felt ? closeFeltDraft(felt, state, at) : null
+  // T5160, T5164: the ritual's close with the energy module on and items to rate (the card's question) – it counts the default without your
+  // answer (`dayAnswer`, the marker `felt`); the line of the default for 1.52 under the same condition (`closeFeltDraft`).
+  const asked = how === 'ritual' && felt != null && feltItems(felt, state).length > 0
+  const feel = asked ? closeFeltDraft(felt, state, at) : null
   if (feel) out.push(feel)
-  // T5160: the ritual's close with the energy module on – its question counts the default without your answer (`dayAnswer`).
-  out.push(how === 'ritual' && felt ? { k: 'ritual.close', at, how, felt: true } : { k: 'ritual.close', at, how })
+  out.push(asked ? { k: 'ritual.close', at, how, felt: true } : { k: 'ritual.close', at, how })
   return out
 }
 
@@ -553,9 +556,10 @@ export interface RitualView {
   closed: { at: number; how: CloseHow } | null
   /**
    * The felt cost of D907–D909: the answer to „Jak minął dzień?” you gave (null – none, taken off, or only the default written by the close –
-   * the card shows the default then, D928, T5143) and the day's items to rate with their own ratings.
+   * the card shows the default then, D928, T5143) and the day's items to rate with their own ratings. `noDefault` (T5166) – the day closed without
+   * the marker of its default (the morning's close, the module off, 1.52): nothing counts without your answer, so the card shows none chosen.
    */
-  feel: { day: FeltCost | null; items: FeltItem[] }
+  feel: { day: FeltCost | null; items: FeltItem[]; noDefault?: true }
 }
 
 /** The ritual of a day (several full counts of the day – the main process gives it to its helper process, T190). */
@@ -568,7 +572,7 @@ export function ritualView(ctx: DayContext, at: number): RitualView {
     const e = ritualEffect(ctx, state, r, at, base)
     if (e) effects[r.id] = e
   }
-  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, feel: { day: clickedDayFelt(ctx.events), items: feltItems(ctx, state) } }
+  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, feel: { day: clickedDayFelt(ctx.events), items: feltItems(ctx, state), ...(state.facts.closed && !dayDefaultCounts(ctx.events) ? { noDefault: true as const } : {}) } }
 }
 
 export interface DayLog {

@@ -347,6 +347,20 @@ describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
     expect(logged).toEqual([[{ k: 'day.felt', day: DAY, at: expect.any(Number), feel: null }]])
   })
 
+  it('T5166: dzień zamknięty bez znacznika (rano, bez modułu, 1.52) – bez wybranej domyślnej: żaden przycisk, bez „domyślnie”, notka bez „domyślnie”', async () => {
+    view = { ...view, closed: { at: 21 * 60, how: 'asWritten' }, feel: { day: null, items: ITEMS, noDefault: true } }
+    await mount()
+    expect(['lighter', 'usual', 'heavier'].map((k) => pressed(`ritual-feel-day-${k}`))).toEqual(['false', 'false', 'false'])
+    expect(el('ritual-feel-day-default')).toBeNull()
+    expect(el('ritual-feel-note')!.textContent).toBe('1 z 4 bloków oceniony z biegu')
+    await click(el('ritual-feel-unfold')!)
+    expect(['lighter', 'usual', 'heavier'].map((k) => el(`ritual-feel-item-${k}`, row('a'))!.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false'])
+    expect(el('ritual-feel-item-default', row('a'))).toBeNull()
+    // A click is an answer of your own – as on any day.
+    await click(el('ritual-feel-day-usual')!)
+    expect(logged).toEqual([[{ k: 'day.felt', day: DAY, at: expect.any(Number), feel: 'usual' }]])
+  })
+
   it('„Wszystkie domyślnie” (D931, D937): zdejmuje własne oceny bloków listy jednym block.felt, dymek z „Cofnij” przywraca je (z paska – z jego chwilą)', async () => {
     await mount()
     await click(el('ritual-feel-unfold')!)
@@ -509,6 +523,28 @@ describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
     expect(useUi.getState().toasts.map((t) => [t.text, t.kind])).toEqual([['Nic do zdjęcia – oceny jeszcze się zapisują.', 'info']])
     release()
     await flush()
+  })
+
+  it('„Wszystkie domyślnie” (T5165): drugi klik w trakcie (odczyt przed zdjęciem jeszcze trwa) nic nie robi – jeden odczyt, jeden zapis, jeden dymek', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    rd.ritual.mockImplementationOnce(async () => {
+      await gate
+      return view
+    })
+    const reads = rd.ritual.mock.calls.length
+    logged = []
+    useUi.setState({ toasts: [] })
+    await click(el('ritual-feel-all-usual')!)
+    await click(el('ritual-feel-all-usual')!)
+    expect(rd.ritual.mock.calls.length).toBe(reads + 1)
+    release()
+    await flush()
+    await flush()
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b'], feel: null, src: 'ritual' }]])
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['1 blok wrócił do domyślnej oceny'])
   })
 
   it('„Wszystkie domyślnie” nieaktywne, gdy żaden blok nie ma własnej oceny (stara ocena kategorii to nie własna)', async () => {

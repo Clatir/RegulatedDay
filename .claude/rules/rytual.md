@@ -35,9 +35,10 @@ paths:
   pisało linii 1.52 drugi raz), `DEFAULT_FELT`, `feltDefault`
   (`cost.felt` ?? dzień ?? „jak zwykle” – co pokazuje blok bez własnej; pasek i panel – `blockFeltDefault`, kategoria `feltCategoryOf`, T5151–T5152),
   `categoryFeltsOf` (+ `minutes`: `clicked` / `byDefault`, `byDefaultOnly`, waga `feltWeight` / `DEFAULT_FELT_WEIGHT`).
-  `ritual.ts` `closeEvents(…, felt)` (tylko `ritual`, moduł energii – `folder.closeDay` z rd.json): `ritual.close` `felt: true` (T5160; 1.52 sprawdza
+  `ritual.ts` `closeEvents(…, felt)` (tylko `ritual`, moduł energii – `folder.closeDay` z rd.json, `feltItems` niepuste – T5164): `ritual.close` `felt: true` (T5160; 1.52 sprawdza
   tylko `at`, `how`) i `closeFeltDraft` (brak odpowiedzi teraz – także zdjętej; elementy do oceny): `day.felt` `byDefault` dla 1.52, `dom: 'energy'`
-  (`checked` przepuszcza `energy`), ta sama chwila – `closeUndoEvents` go cofa. `RitualView.feel.day` – tylko kliknięta (domyślna = brak). Karta
+  (`checked` przepuszcza `energy`), ta sama chwila – `closeUndoEvents` go cofa. `RitualView.feel.day` – tylko kliknięta (domyślna = brak); `feel.noDefault` – dzień zamknięty bez znacznika (`dayDefaultCounts`): `FeltCard`
+  `noDefault` – bez wybranej domyślnej i „domyślnie”, `feltNote(…, noDefault)` (T5166). Karta
   zdejmuje odpowiedź dnia samym null (T5159 cofnięte – 1.52 widzi wtedy „bez odpowiedzi”).
 - `facts.ts`: `closed` (`ritual.close`), `notRest` (`rest.not`), `block.fix` (po kolei, niepasująca = problem),
   `block.mark`, `request.person`. `main/data/folder.ts`: `ritual`, `ritualAnswer`, `closeDay`, `undoClose`, `unclosedDays`.
@@ -105,5 +106,5 @@ paths:
   tylko wiersze karty, bez zapisów karty w toku, T5155, T5156, T5162; nic do zdjęcia przy zapisie w toku – `NOTHING_TO_RESET_TEXT`; `itemEvents` null z
   chwilą resetu, `writeFelt` oddaje token, `undoToast` `feltResetText`, „Cofnij” – znowu świeży odczyt i `feltRestoreEvents`: grupy wartość/źródło/chwila
   z oryginalnym `at`, tylko bloki dalej zdjęte tym resetem – `own.at` = chwila resetu, T5149 – i bez nowszego zapisu w toku, czyli z innym tokenem
-  niż reset, `feltNow`, T5161). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
+  niż reset, `feltNow`, T5161; jeden naraz – `resetting`, T5165). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
   (`li[data-row]`, wiersz na jego miejscu, karta), tylko gdy fokus zniknął (`focusLost`). Ctrl+A w karcie poza listą – połknięty (T5124).

@@ -45,14 +45,15 @@ const ratedWord = (n: number): string => plural(n, 'oceniony', 'ocenione', 'ocen
  * The note under „Jak minął dzień?” (D909): with an answer you gave – where it goes („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6
  * ocenione”); without (or only the close's default) – how many are rated, „z biegu” when every rating came from the bar or the block's panel,
  * „· reszta domyślnie” only while some are left (T5122; D929 – the rest takes the default); none rated – short: „5 bloków · domyślnie” (D937).
+ * `noDefault` – a day closed without the default's marker (T5166): no „domyślnie” – „0 z 5 bloków ocenionych”, „2 z 5 bloków ocenione”.
  */
-export function feltNote(day: FeltCost | null, items: readonly FeltItem[]): string {
+export function feltNote(day: FeltCost | null, items: readonly FeltItem[], noDefault = false): string {
   const n = ratedOf(items).length
   const m = items.length
   if (day) return `„${FELT_WORD[day]}” trafi do bloków bez własnej oceny · ${n} z ${m} ${ratedWord(n)}`
-  if (!n) return `${countLabel(m, 'blok', 'bloki', 'bloków')} · ${FELT_DEFAULT_TEXT}`
-  const onTheRun = ratedOf(items).every((x) => x.own?.feel != null && (x.own.src === 'bar' || x.own.src === 'panel'))
-  return `${n} z ${ofBlocks(m)} ${ratedWord(n)}${onTheRun ? ' z biegu' : ''}${n < m ? ' · reszta domyślnie' : ''}`
+  if (!n && !noDefault) return `${countLabel(m, 'blok', 'bloki', 'bloków')} · ${FELT_DEFAULT_TEXT}`
+  const onTheRun = n > 0 && ratedOf(items).every((x) => x.own?.feel != null && (x.own.src === 'bar' || x.own.src === 'panel'))
+  return `${n} z ${ofBlocks(m)} ${ratedWord(n)}${onTheRun ? ' z biegu' : ''}${n < m && !noDefault ? ' · reszta domyślnie' : ''}`
 }
 
 /** The unfolded list's summary (D910): „3 z 6 bloków ocenione”, „1 z 6 bloków oceniony”, „5 z 6 bloków ocenionych”. */

@@ -1104,12 +1104,13 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   w ustawieniach (D907, zastępuje wiersz na każdą kategorię z D319); klik w wybraną odpowiedź ją zdejmuje. Dopóki nikt nie odpowiedział,
   wybrana wygląda odpowiedź domyślna „jak zwykle” z małym dopiskiem „domyślnie” (D928; czytnik ekranu słyszy go jako opis przycisku);
   klik w nią zapisuje ją jako Twoją odpowiedź (dopisek znika), klik w Twoją wybraną ją zdejmuje i wraca domyślna (D933). Dzień
-  zamknięty rytuałem („Zamknij dzień”) z włączonym modułem energii liczy za pytanie bez Twojej odpowiedzi (nieruszone albo zdjęte – także po
+  zamknięty rytuałem („Zamknij dzień”) z włączonym modułem energii i blokami do oceny liczy za pytanie bez Twojej odpowiedzi (nieruszone albo zdjęte – także po
   zamknięciu) domyślne „jak zwykle” – kalibracja bierze je jak potwierdzenie kosztów (D929); „Cofnij” zamknięcia je zdejmuje; zamknięcia rano
   („Jak zapisano”, „Wolne”, „Nie pamiętam”), zamknięcie z wyłączonym modułem i dni zamknięte przed 1.53.0 – bez niego. Domyślna nigdy nie
   zastępuje Twojej odpowiedzi (także klikniętej w chwili zamykania albo na drugim komputerze). Zamknięcie zapisuje przy tym znacznik
   (T5160), a przy pytaniu bez odpowiedzi także linię „jak zwykle”, którą czyta 1.52 na drugim komputerze; odpowiedź zdjęta po zamknięciu
-  to tam „bez odpowiedzi”. Odpowiedź trafia do
+  to tam „bez odpowiedzi”. Na dniu zamkniętym bez znacznika karta nie pokazuje wybranej domyślnej ani „domyślnie” – nic nie jest wybrane,
+  notka „2 z 6 bloków ocenione” (T5164, T5166). Odpowiedź trafia do
   kalibracji jako ocena bloków dnia bez własnej oceny – oceniony osobno blok (z paska, z panelu bloku albo z rozwinięcia) zostaje
   przy swojej (D909); notka mówi, ile bloków już ma ocenę („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6 ocenione”, bez
   Twojej odpowiedzi „2 z 6 bloków ocenione z biegu · reszta domyślnie”, bez żadnej oceny „6 bloków · domyślnie” – D937). „Rozwiń bloki ▸” pokazuje bloki i prośby dnia (godziny, nazwa,
@@ -1119,8 +1120,8 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   wszystkich bloków listy – wracają do domyślnej; dymek „3 bloki wróciły do domyślnej oceny · Cofnij” (też Ctrl+Z) przywraca je
   (z paska – z godziną paska), poza blokami ocenionymi albo zdjętymi od tej pory jeszcze raz; nieaktywny, gdy żaden blok nie ma własnej oceny (D931).
   Zdejmuje bloki pokazane w karcie z ocenami sprzed chwili (także daną z paska po ostatnim odświeżeniu karty), nigdy ocenę klikniętą przed
-  chwilą, która jeszcze się zapisuje; gdy przez to nie ma czego zdjąć – szary dymek „Nic do zdjęcia – oceny jeszcze się zapisują.” (T5155,
-  T5156, T5161, T5162). Blok bez
+  chwilą, która jeszcze się zapisuje; gdy przez to nie ma czego zdjąć – szary dymek „Nic do zdjęcia – oceny jeszcze się zapisują.”; drugi
+  klik w trakcie nic nie robi (T5155, T5156, T5161, T5162, T5165). Blok bez
   własnej oceny, którego kategorię oceniono w rytuale sprzed 1.52, ma notkę „kategoria: ciężej (przed 1.52)” i liczy się jako oceniony; hurtem
   (D910): pole przy wierszu, „Wszystkie”, przycisk kategorii, Shift+klik – zakres, Ctrl+A w liście; „Zaznaczone: N → lżej · jak
   zwykle · ciężej” daje jedną ocenę zaznaczonym, a gdy wszystkie już ją mają – zdejmuje ją (zaznaczenie zostaje do zwinięcia). Przy

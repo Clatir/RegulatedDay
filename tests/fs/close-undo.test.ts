@@ -189,6 +189,8 @@ describe('„Zamknij dzień” rytuału zapisuje domyślne „jak zwykle” (D92
     const mine = (await events(folder)).filter((e) => !before.includes(e.id))
     expect(written).toEqual(mine.map((e) => e.id))
     const close = mine.find((e) => e.k === 'ritual.close') as unknown as { at: number }
+    // T5160: the close of the ritual with the module on and items to rate carries the marker the default counts from.
+    expect(close).toMatchObject({ how: 'ritual', felt: true })
     const [felt] = await felts(folder)
     expect(felt).toMatchObject({ dom: 'energy', feel: 'usual', byDefault: true, at: close.at })
     expect(written).toContain(felt!.id)
@@ -215,10 +217,22 @@ describe('„Zamknij dzień” rytuału zapisuje domyślne „jak zwykle” (D92
     expect(await felts(folder)).toEqual([])
   })
 
-  it('bez modułu energii – nic (pytania w karcie nie ma)', async () => {
+  it('bez modułu energii – nic (pytania w karcie nie ma), ritual.close bez znacznika', async () => {
     writeFileSync(join(dataDir, paths.settings), JSON.stringify({ general: { modules: { energy: false } } }))
     const { folder } = await worked()
     expect((await folder.closeDay(DAY, 'ritual')).ok).toBe(true)
     expect(await felts(folder)).toEqual([])
+    const close = (await events(folder)).find((e) => e.k === 'ritual.close')!
+    expect(close).toMatchObject({ how: 'ritual' })
+    expect('felt' in close).toBe(false)
+  })
+
+  it('T5164: dzień bez bloków do oceny (moduł włączony) – nic, ritual.close bez znacznika', async () => {
+    const { folder, at } = await make()
+    at(NEXT, 8 * 60)
+    expect((await folder.closeDay(DAY, 'ritual')).ok).toBe(true)
+    expect(await felts(folder)).toEqual([])
+    const close = (await events(folder)).find((e) => e.k === 'ritual.close')!
+    expect('felt' in close).toBe(false)
   })
 })

@@ -31,6 +31,8 @@ export interface FeltCardProps {
   date: string
   /** The answer to „Jak minął dzień?” you gave (null – none, or only the close's default: the card shows the default). */
   day: FeltCost | null
+  /** The day closed without its default's marker (T5166, `RitualView.feel.noDefault`): no default shown chosen – nothing counts without a rating. */
+  noDefault?: boolean
   items: readonly FeltItem[]
   /** An item's name as the other screens say it (`feltItemName`). */
   name: (item: FeltItem) => string
@@ -47,7 +49,7 @@ export interface FeltCardProps {
   compact: boolean
 }
 
-export function FeltCard({ date, day, items, name, category, clock, onDay, onItems, onAllDefault, compact }: FeltCardProps) {
+export function FeltCard({ date, day, noDefault = false, items, name, category, clock, onDay, onItems, onAllDefault, compact }: FeltCardProps) {
   const [open, setOpen] = useState(false)
   // The ids of the „domyślnie” notes (the chosen button's description, D928).
   const tag = useId()
@@ -86,8 +88,8 @@ export function FeltCard({ date, day, items, name, category, clock, onDay, onIte
 
   const kbd = (key: string) => !compact && <span className="kbd">{key}</span>
   const selectedCount = sel.count
-  // D928: the answer shown – yours, else the default.
-  const dayShown = day ?? DEFAULT_FELT
+  // D928: the answer shown – yours, else the default (none on a day closed without it, T5166).
+  const dayShown = day ?? (noDefault ? null : DEFAULT_FELT)
   const dayTag = `${tag}-day`
   const anyOwn = items.some((x) => x.own?.feel != null)
   return (
@@ -111,10 +113,10 @@ export function FeltCard({ date, day, items, name, category, clock, onDay, onIte
             {kbd(FELT_DIGIT[k])}
           </button>
         ))}
-        {day == null && <FeltDefault id={dayTag} testId="ritual-feel-day-default" />}
+        {dayShown != null && day == null && <FeltDefault id={dayTag} testId="ritual-feel-day-default" />}
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
-        <span data-testid="ritual-feel-note">{feltNote(day, items)}</span>
+        <span data-testid="ritual-feel-note">{feltNote(day, items, noDefault)}</span>
         <button type="button" className="text-[12px] text-lamp hover:underline" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="ritual-feel-unfold">
           {open ? 'Zwiń ▴' : 'Rozwiń bloki ▸'}
         </button>
@@ -158,8 +160,8 @@ export function FeltCard({ date, day, items, name, category, clock, onDay, onIte
             {items.map((x) => {
               const label = name(x)
               const feel = x.own?.feel ?? null
-              // D928: without its own rating the row shows the default that counts for it.
-              const shown = feel ?? feltDefault(x.legacy, day)
+              // D928: without its own rating the row shows the default that counts for it (T5166: „jak zwykle” only where it counts).
+              const shown = feel ?? (noDefault ? (x.legacy ?? day) : feltDefault(x.legacy, day))
               const rowTag = `${tag}-${x.id}`
               return (
                 <li
@@ -202,7 +204,7 @@ export function FeltCard({ date, day, items, name, category, clock, onDay, onIte
                       </button>
                     ))}
                   </span>
-                  {feel == null && <FeltDefault id={rowTag} testId="ritual-feel-item-default" />}
+                  {feel == null && shown != null && <FeltDefault id={rowTag} testId="ritual-feel-item-default" />}
                 </li>
               )
             })}

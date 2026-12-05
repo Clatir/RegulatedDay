@@ -218,6 +218,13 @@ describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
     expect(feltRestoreEvents('2026-11-13', before, now, 1)).toEqual([])
   })
 
+  it('T5166: notka dnia zamkniętego bez znacznika – bez „domyślnie”', () => {
+    const items = [item('a', 'heavier', 'bar'), item('b'), item('c')]
+    expect(feltNote(null, items, true)).toBe('1 z 3 bloków oceniony z biegu')
+    expect(feltNote(null, [item('b'), item('c')], true)).toBe('0 z 2 bloków ocenionych')
+    expect(feltNote('heavier', items, true)).toBe('„ciężej” trafi do bloków bez własnej oceny · 1 z 3 oceniony')
+  })
+
   it('„Wszystkie domyślnie” (T5149, T5155): zdejmuje każdą własną ocenę poza tą z zapisem karty w toku (właśnie klikniętą – zostaje i nie wraca z „Cofnij”)', () => {
     const items = [item('a', 'heavier', 'bar'), item('b'), item('c', 'lighter', 'ritual'), old('d', 'usual')]
     expect(feltReset(items, items, (id) => id === 'c')).toEqual({ ids: ['a'], before: [{ id: 'a', own: { feel: 'heavier', at: 1, src: 'bar' } }] })
