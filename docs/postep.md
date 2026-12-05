@@ -104,7 +104,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Raport z makietami: https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5; skrót, pliki wspólne z sesją A i uwagi na później – `docs/noc-5-12/sesja-b.md`.
     Odbiór 1.52.1-DK.1–DK.4. Decyzje rozstrzygnięte 5.12 w nocy: D940 i D941 w wariancie cichym (→ D946, D947), D942–D945 potwierdzone.
     **Stan:** trzy rundy przeglądu xhigh i trzy tury poprawek zamknięte (D551); `main` z 1.52.0 sesji A scalony do gałęzi (`RitualPanel.tsx`: strażnik kliknięć sesji B obok
-    `useWrites` sesji A); pełne testy lokalne po scaleniu zielone (jednostkowe 9201, E2E 189). **Dalej:** PR z pełnym CI → scalenie → sprawdzić wydanie `v1.52.1` (zadanie Windows na `main`).
+    `useWrites` sesji A); pełne testy lokalne po scaleniu zielone (jednostkowe 9201, E2E 189). **PR #136** otwarty 5.12 03:20, CI w toku. **Dalej:** zielone CI → scalenie (D285) → sprawdzić wydanie `v1.52.1` (zadanie Windows na `main`).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

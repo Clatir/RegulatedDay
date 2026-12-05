@@ -1,10 +1,10 @@
 # Sesja B (noc 4→5.12.2026) – błąd „tego bloku już nie ma”
 
-Stan pliku: **5.12 02:45** – trzy rundy przeglądu kodu i trzy tury poprawek za nami, trwa końcowy pełny zestaw testów;
-potem PR, CI i wydanie (plik jest uzupełniany do rana – ostatnia zmiana na górze sekcji „Dziennik”).
+Stan pliku: **5.12 03:20** – PR #136 otwarty, CI w toku; po zielonym CI scalenie i wydanie `v1.52.1` (plik jest uzupełniany do rana –
+ostatnia zmiana na górze sekcji „Dziennik”).
 
 - Raport graficzny (makiety primary / secondary): https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5
-- Gałąź: `claude/blok-nie-ma` · PR: jeszcze nieotwarty · wersja: **1.52.1** (sesja A wydała 1.52.0 wcześniej; `main` z 1.52.0 jest scalony do tej gałęzi)
+- Gałąź: `claude/blok-nie-ma` · PR: https://github.com/Clatir/RegulatedDay/pull/136 · wersja: **1.52.1** (sesja A wydała 1.52.0 wcześniej; `main` z 1.52.0 jest scalony do tej gałęzi)
 
 ## Skrót
 Czerwony dymek „… już nie ma” w prawym dolnym rogu to nie awaria danych. Okno pokazywało stan sprzed chwili, a drugie
@@ -71,13 +71,14 @@ promień dla dotyku, `itemGone`, „Zapisz” godziny).
   i sprawdzenia kodu bez uwag; E2E 187 zaliczonych, 26 pominiętych (część pomija się sama blisko końca doby logicznej 04:00).
 - Po trzeciej turze (commit `768a9db`): typy, budowa i sprawdzenia kodu bez uwag; jednostkowe 9099 zaliczonych, 1 niezaliczony (ten sam `config.test.ts`), 9 pominiętych;
   E2E 180 zaliczonych, 33 pominięte (więcej pominięć przez porę doby – blisko 04:00).
-- Po scaleniu `main` z 1.52.0: pełny zestaw zostanie dopisany.
+- Po scaleniu `main` z 1.52.0 i zmianie D946/D947 (commit `601159c`): typy, budowa i sprawdzenia kodu bez uwag; jednostkowe 9201 zaliczonych,
+  1 niezaliczony (ten sam `config.test.ts`), 9 pominiętych; E2E 189 zaliczonych, 25 pominiętych. Testy sesji A przechodzą bez zmian w oczekiwaniach.
 - Przegląd kodu xhigh: trzy rundy (D551). Runda 2 – 12 uwag (w tym wyrażenie regularne z lookbehind, które
   zatrzymałoby aplikację na telefonie z iOS 16.0–16.3); runda 3 – 2 ważne usterki w poprawkach z rundy 2 (zgubione
   kliknięcie na końcu odczytu, potwierdzenie odrzucające serię kliknięć bez końca) i 5 drobniejszych. Wszystkie
   poprawione z testami; ostatnią turę poprawek przeczytała sesja główna (czwartej rundy nie ma).
 - Każda poprawka ma test, który bez niej nie przechodzi.
-- CI i wydanie: po otwarciu PR.
+- CI: PR #136 – w toku; wydanie `v1.52.1` po scaleniu (wynik zostanie dopisany).
 
 ## Pliki wspólne z sesją A (uwaga przy scalaniu)
 `src/renderer/features/ritual/RitualPanel.tsx` (funkcje `answer`, `close`, `timeEditor`, komponent `Act`, wiersz `row`,
@@ -111,6 +112,8 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 03:20 – `main` (1.52.0 i wpis sesji A o wydaniu) scalony do gałęzi, pełne testy zielone, PR #136 otwarty.
+- 5.12 03:05 – D946/D947 w kodzie i testach (wiersz bez przygaszenia, „już nie ma” po cichu).
 - 5.12 03:15 – użytkownik rozstrzygnął decyzje: D940 i D941 w wariancie cichym (→ D946, D947), D942–D945 potwierdzone; kod i testy w zmianie.
 - 5.12 03:00 – końcowy pełny zestaw po rundzie 3 zielony (jednostkowe 9099 + znany `config.test.ts`, E2E 180 zaliczonych, 33 pominięte przez porę doby); `main` z 1.52.0 scalany do gałęzi, wersja zmieniona na 1.52.1.
 - 5.12 02:45 – runda 3 przeglądu: 2 ważne i 5 drobnych uwag poprawionych z testami; końcowy pełny zestaw w toku.
