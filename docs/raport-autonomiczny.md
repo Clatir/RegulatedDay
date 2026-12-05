@@ -34,7 +34,7 @@ Przed (zrzuty z przeglądu intuicyjności): ![Dwa dymki na telefonie](../przegla
 
 **D981 – pole, które znika razem z błędem.** Pytanie (wyszło w przeglądzie kodu): po zdjęciu czerwonego dymka z D959 okienko zamknięte kliknięciem obok, gdy pole „Koniec” ma złą wartość, zapisywało stare godziny i nic nie mówiło dlaczego.
 Warianty: (a) w tym jednym przypadku jeden czerwony dymek z powodem, znika sam po 6 s; (b) okienko nie zamyka się, dopóki pole jest błędne; (c) cisza.
-Wybrałem **(a)**: (b) blokowałoby zamknięcie (D72), (c) gubi informację. Dotyczy tylko okienka nowego bloku w „Tygodniu” i panelu/szkicu bloku w „Dziś”; usunięty wiersz, „Anuluj” i zmiana ekranu – bez dymka.
+Wybrałem **(a)**: (b) blokowałoby zamknięcie (D72), (c) gubi informację. Dotyczy tylko okienka nowego bloku w „Tygodniu” i panelu/szkicu bloku w „Dziś”, i tylko odmowy w tym samym ruchu, który zamyka (powód, który już stał pod polem, nie wraca dymkiem); „Anuluj”, „Odrzuć”, Esc, „po bloku” – bez dymka. Pierwsze, szersze podejście (pamiętanie odmów do zniknięcia pola) w przeglądzie kodu dawało nieaktualne komunikaty, więc zostało uproszczone.
 Cofnięcie: nowa decyzja – wyłączenie to jeden przełącznik pola.
 
 D959 (błąd pola tylko pod polem) to decyzja użytkownika z 5.12 – nie wymagała rozstrzygnięcia. Przed: ![Trzy dymki błędu](../przeglad-intuicyjnosci/img/pc-bledy.png)
