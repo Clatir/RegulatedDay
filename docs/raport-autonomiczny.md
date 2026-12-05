@@ -6,7 +6,7 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 ## Stan w skrócie
 | Paczka | Wersja | Stan | PR | Odbiór |
 |---|---|---|---|---|
-| C. „Cofnij” i dymki | 1.56.0 | PR otwarty, CI w toku | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
+| C. „Cofnij” i dymki | 1.56.0 | scalona 6.12 0:40; CI na `main` w toku | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
 | E. Telefon: miejsce | 1.57.0 | przegląd zakończony (2 rundy), testy całości w toku; PR po wydaniu 1.56.0 | – | – |
 | D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | w pracy (od 5.12 23:45) | – | – |
 | F. Telefon: reszta miejsca | 1.59.0 | czeka | – | – |
