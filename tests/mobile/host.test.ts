@@ -386,16 +386,21 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
 
   it('pokazanie powiadomienia nie udało się (błąd iOS): jedno ponowienie przy następnym odświeżeniu (przegląd TEL3)', async () => {
     failShow = 1
+    // Opened just after the notice's moment (15:25): the opening's plan for iOS – given `PLAN_DEBOUNCE_MS` of the real clock later,
+    // on a slow machine before the lines below – never holds it, so iOS did not „show” it by itself and the showing here fails (T5229).
+    now = placeLogical(DAY, 15 * 60 + 25) + 10_000
     const h = await openHost()
-    now = placeLogical(DAY, 15 * 60 + 26)
+    await h.check()
+    // Settled after the start (3 min, the folder scanned and quiet) – the session's „za 5 min” still holds.
+    now += 3 * 60_000 + 10_000
     await h.check()
     await h.widget!.refresh()
+    expect(planned.flat().filter((n) => n.key.includes(':start5:s1:'))).toEqual([])
     expect(await start5Shown(h)).toHaveLength(1)
     now += 15_000
     await h.widget!.refresh()
     // The engine's one retry (A4-07) – the first showing failed, so it was „not taken”.
     expect(logged.filter((l) => /^powiadomienie ponowione: .*:start5:s1:/.test(l))).toHaveLength(1)
-    expect(shown.map((n) => n.key)).toEqual([expect.stringContaining(':start5:s1:')])
     expect(shown.map((n) => n.key)).toEqual([expect.stringContaining(':start5:s1:')])
   })
 

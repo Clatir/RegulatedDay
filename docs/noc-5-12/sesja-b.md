@@ -85,7 +85,7 @@ Cztery miejsca odtworzone testami i poprawione w paczce **1.52.2**:
 | D944 | potwierdzona | pytanie przy „Zamknij dzień” i „Zapisz” edytora godziny nie przyjmują kliknięcia przez 0,4 s; po odświeżeniu listy przez 0,4 s pomijany klik w tym samym miejscu |
 | D945 | potwierdzona | pozycja wiersza już rozstrzygnięta: szary dymek „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.” |
 
-Techniczne: T5200–T5228 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
+Techniczne: T5200–T5229 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
 ślad czerwonego dymka, blokada do odświeżenia, `reloadData` w „Potwierdź minione”, okno 0,4 s, limit 5 s, maskowanie
 cytatów i ścieżek, `oneLine`, reguła składni dla telefonu, `tracedToast`, okno od końca odczytu, seria kliknięć,
 promień dla dotyku, `itemGone`, „Zapisz” godziny).
@@ -155,6 +155,7 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 07:40 – PR #139 (dokumenty, T5228): po scaleniu `main` z 1.53.0 zadanie „Windows – testy jednostkowe (NTFS)” padło na teście telefonu spoza zmiany (`tests/mobile/host.test.ts`, „jedno ponowienie”; to samo wcześniej na PR #141 sesji A). Przyczyna: test zależał od prawdziwego zegara 1,5 s (plan powiadomień po otwarciu) – odtworzona lokalnie opóźnieniem, test poprawiony (T5229), kod aplikacji bez zmian.
 - 5.12 05:55 – wydanie `v1.52.2` opublikowane (05:44; instalator, manifest, `.ipa`, pliki telefonu, sumy), przebieg CI na `main` zielony; dokumenty i poprawka testu T5228 – osobny mały PR.
 - 5.12 05:40 – CI PR #138 zielone (wszystkie zadania), PR scalony do `main` (66c88f7); czekam na wydanie `v1.52.2`.
 - 5.12 05:30 – PR #138 (1.52.2) otwarty, CI w toku; lokalne E2E na końcowym kodzie: 194 zaliczone, 1 niezaliczony – wyścig w teście „Ctrl+V na jutro” (`end-copy.spec.ts`), obecny też na `main` (3 z 30 powtórek); test poprawiony (T5228, 40 z 40), wejdzie z dokumentami po wydaniu.

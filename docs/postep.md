@@ -119,7 +119,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     zakończono: ten blok już się skończył”; drugi klik mógł zakończyć blok z następnej karty), „Zastosuj” w „Wstałeś później?” (drugie cofnięcie
     startów i parkowanie), dwuklik „Zaznacz odcinek” w rytuale (zapis całego odpoczynku jako „nie był odpoczynkiem”). Nowy hak `useHeldBusy`
     (przyciski czekają na nowy odczyt dnia, ≤ 5 s), strażnik kliknięć w `lib/pressGuard.ts`. Dwie rundy `/code-review` high. Przy okazji dwa
-    testy zależne od pory / wyścigu poprawione (T5222 – telefon „Potwierdź (N)”, T5228 – E2E „Ctrl+V na jutro”).
+    testy zależne od pory / wyścigu poprawione (T5222 – telefon „Potwierdź (N)”, T5228 – E2E „Ctrl+V na jutro”, T5229 – telefon „jedno ponowienie”).
     **Do Ciebie:** potwierdzić D948 i D949 (przyjęte bez pytania; makiety w raporcie), odbiór 1.52.2-DK.1–DK.3.
 
 ## Do odbioru na Windows
