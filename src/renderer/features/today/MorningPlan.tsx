@@ -39,7 +39,7 @@ import { useCheckinHint, useShortNight } from './shortNight'
 import type { ShortNight } from '@shared/engine/shortNight'
 import { goalsStepOpen } from './goalsStepLogic'
 import { WorseDayHead, WorseDayProposal } from './WorseDay'
-import { logEvents, useData } from '../../store/data'
+import { isSaved, logEvents, useData } from '../../store/data'
 import { useDay, useDayFiles, type DayModel } from '../../store/day'
 import { useBusy, useHeldBusy } from '../../lib/busy'
 import { moveCase, planMorning, useCases, type MorningResult } from '../../store/cases'
@@ -603,10 +603,14 @@ export function BehindBefore({ model, names }: { model: DayModel; names: Names }
 
 /** `BehindBefore` over yesterday read already (`before`; null – not yet). */
 function BehindQuestions({ model, names, before }: { model: DayModel; names: Names; before: DayModel | null }) {
-  // D949 (T5224): „Skończyłem…” written – the card goes only with yesterday read again (after the view), so the buttons hold until that read or 5 s; a
-  // click in the gap would end it again (refused – the block is over). „Zostaw” frees them at once, as before. T5227: free again, the next card may
-  // stand where the pressed one was – a click in the same spot within 0,4 s, or the rest of a double click, is skipped (the hook's guard).
-  const [busy, run] = useHeldBusy([before?.data])
+  // D949 (T5224): „Skończyłem…” written – the card goes only with yesterday read again (after the view), so it holds until that read or 5 s; a click in
+  // the gap would end it again (refused – the block is over). „Zostaw” written – the card goes with today read again (its `asked`): its own hold, on
+  // today's read (yesterday's read would free „Skończyłem…” too early, and the other way round). Both buttons are off while either holds. T5227: free
+  // again, the next card may stand where the pressed one was – a click in the same spot within 0,4 s, or the rest of a double click, is skipped (the
+  // hooks' guard).
+  const [finishing, finish] = useHeldBusy([before?.data])
+  const [keeping, keep] = useHeldBusy([model.data])
+  const busy = finishing || keeping
   if (!before) return null
   // Review xhigh r4: once something has begun today, yesterday's block in front holds the bar no more – it is asked of too.
   const begunToday = [...model.state.facts.blocks.values()].some((f) => f.startedAt != null)
@@ -622,10 +626,10 @@ function BehindQuestions({ model, names, before }: { model: DayModel; names: Nam
       {questions.map((q) => (
         <Card key={q.block} data-testid={`ask-behind-${q.block}`}>
           <span className="flex-1">{behindText(nameOf(q.block), q.from, q.behind)}</span>
-          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => endBlockAt(q.day, q.block, q.end, undefined, { overDone: true }))} data-testid="ask-behind-finish">
+          <button type="button" className="btn" disabled={busy} onClick={() => void finish(() => endBlockAt(q.day, q.block, q.end, undefined, { overDone: true }))} data-testid="ask-behind-finish">
             Skończyłem o planowanym końcu
           </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => saveDay(model.date, model.data.dayFile, (r) => setAsked(r, behindAskKey(q.day, q.block), 'keep')).then(() => false))} data-testid="ask-behind-keep">
+          <button type="button" className="btn" disabled={busy} onClick={() => void keep(() => saveDay(model.date, model.data.dayFile, (r) => setAsked(r, behindAskKey(q.day, q.block), 'keep')).then(isSaved))} data-testid="ask-behind-keep">
             Zostaw
           </button>
         </Card>

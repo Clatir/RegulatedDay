@@ -207,35 +207,53 @@ describe('T5227: dwie karty – po nowym odczycie wczoraj pod kursorem wskakuje 
   })
   const later = (ms = SETTLE_MS) => void (clock += ms)
 
-  /** The folder as the main process answers: „Zakończ o…” ends a block once (a second time – `alreadyOver`); yesterday read again at once. */
-  async function twoCards() {
+  /**
+   * The folder as the main process answers: „Zakończ o…” ends a block once (a second time – `alreadyOver`); `slow` – a read of yesterday after an
+   * end waits for `release` (else at once). „Zostaw” writes today's file; the day of today (`model`) is read again only when the test says so (`today`).
+   */
+  async function twoCards(slow = false) {
     clearDayReads()
     const ended = new Map<string, number>()
+    const sent: EditEntry[][] = []
+    let gate: Promise<void> | null = null
+    let open = () => undefined as void
     const rd: Partial<RdApi> = {
       dayData: async (date) => {
+        if (date === Y && gate) await gate
         const ends = [...ended].map(([block, at], i) => event(3 + i, block, at, { k: 'block.end', done: true, rule: 'endAt', fin: true }))
         const events = date === Y ? [startOf(1, 'w', placeLogical(Y, 19 * 60 + 15)), startOf(2, 'v', placeLogical(Y, 19 * 60 + 20)), ...ends] : []
         return { date, dayFile: date === Y ? twoFile : null, nextFile: null, prevFile: null, events, complete: true, unknown: false, away: false }
       },
       dayFiles: async (dates) => Object.fromEntries(dates.map((d) => [d, null])),
-      edit: vi.fn(async (entries: EditEntry[]) => entries.map(() => ({ status: 'applied' as const }))),
+      edit: vi.fn(async (entries: EditEntry[]) => (sent.push(entries), entries.map(() => ({ status: 'applied' as const })))),
       timer: vi.fn(async (c: { block?: string; to?: number }): Promise<TimerResult> => {
         if (ended.has(c.block!)) return { ok: false, why: 'ten blok już się skończył', confirm: null, code: 'alreadyOver' }
         ended.set(c.block!, c.to!)
+        if (slow) gate = new Promise<void>((r) => (open = () => ((gate = null), r())))
         return { ok: true, why: null, confirm: null }
       }),
       dataView: async () => view()
     }
     ;(window as unknown as { rd: Partial<RdApi> }).rd = rd
     useData.setState({ view: view(), rd: rdFrom({}) })
-    const model = { date: T, dayFile: dayFileFrom({ schema: 1, date: T }, T), data: { dayFile: null }, state: { facts: { blocks: new Map() } } } as unknown as DayModel
     const names = { rd: rdFrom({}), settings: rdFrom({}).settings, routines: [], requests: [] } as never
+    /** Today counted from a read with `asked` (a new read – a new `data`). */
+    const today = (asked: Record<string, string> = {}) =>
+      ({ date: T, dayFile: dayFileFrom({ schema: 1, date: T, asked }, T), data: { dayFile: null }, state: { facts: { blocks: new Map() } } }) as unknown as DayModel
+    const show = (model: DayModel) => act(async () => root!.render(createElement(BehindBefore, { model, names })))
     host = document.createElement('div')
     document.body.append(host)
     root = createRoot(host)
-    await act(async () => root!.render(createElement(BehindBefore, { model, names })))
+    await show(today())
     await act(async () => undefined)
-    return { ended: () => [...ended.keys()] }
+    return {
+      ended: () => [...ended.keys()],
+      release: () => act(async () => open()),
+      /** The blocks whose „Zostaw” was written (`asked` of today's file), in order. */
+      kept: () => sent.flat().flatMap((e) => e.edits.filter((ed) => ed.path[0] === 'asked').map((ed) => ed.path[1] ?? Object.keys(ed.value as object)[0])),
+      /** Today read again: its `asked` as the folder has it now. */
+      todayRead: (asked: Record<string, string>) => show(today(asked))
+    }
   }
   const cards = () => [...document.body.querySelectorAll('[data-testid^="ask-behind-"][data-testid$="w"], [data-testid^="ask-behind-"][data-testid$="v"]')].map((e) => e.getAttribute('data-testid'))
   const finishOf = (block: string) => document.body.querySelector<HTMLElement>(`[data-testid="ask-behind-${block}"] [data-testid="ask-behind-finish"]`)!
@@ -248,21 +266,52 @@ describe('T5227: dwie karty – po nowym odczycie wczoraj pod kursorem wskakuje 
       else target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: y }))
     })
 
-  it('klik w to samo miejsce zaraz po odczycie i drugi klik wolnego dwukliku nie kończą B; zwykły klik po 0,4 s – kończy', async () => {
-    const folder = await twoCards()
+  it('odczyt wczoraj przychodzi 1 s po końcu: klik w to samo miejsce w ciągu 0,4 s od odczytu i reszta wolnego dwukliku nie kończą B; klik po 0,4 s – kończy', async () => {
+    const folder = await twoCards(true)
     expect(cards()).toEqual(['ask-behind-w', 'ask-behind-v'])
     await pressAt('w', 300, 180)
-    // w ended, yesterday read again: the card of v stands where the card of w was.
     expect(folder.ended()).toEqual(['w'])
+    // The end is written; yesterday is read again a second later – only then the card of v stands where the card of w was.
+    expect(cards()).toEqual(['ask-behind-w', 'ask-behind-v'])
+    later(1000)
+    await folder.release()
+    await act(async () => undefined)
     expect(cards()).toEqual(['ask-behind-v'])
+    // 1000 ms after the end, at once after the read: the read is the moment that guards the spot.
     await pressAt('v', 300, 180)
     expect(folder.ended()).toEqual(['w'])
-    // A slow double click: its second click at 450 – the press before it (0) came no later than the read.
+    // A slow double click: its second click at 1450 – the press before it (1000) came no later than the read.
     later(450)
     await pressAt('v', 300, 180, 2)
     expect(folder.ended()).toEqual(['w'])
     await pressAt('v', 300, 180)
     expect(folder.ended()).toEqual(['w', 'v'])
+  })
+
+  it('„Zostaw” A, dziś czytane 0,5 s później: klik w to samo miejsce przed odczytem i zaraz po nim nic nie zapisuje; po 0,4 s – „Zostaw” B', async () => {
+    const folder = await twoCards()
+    const keepAt = (block: string, x: number, y: number) =>
+      act(async () => {
+        const target = document.body.querySelector<HTMLElement>(`[data-testid="ask-behind-${block}"] [data-testid="ask-behind-keep"]`)!
+        target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }))
+        target.click()
+      })
+    await keepAt('w', 400, 180)
+    expect(folder.kept()).toEqual([`behind:${Y}:w`])
+    // Today not read yet: the card of w stands – its „Zostaw” again writes nothing.
+    later(450)
+    await keepAt('w', 400, 180)
+    expect(folder.kept()).toEqual([`behind:${Y}:w`])
+    // Today read (w kept): the card of v stands where the card of w was – a click there within 0.4 s of the read writes nothing.
+    later(50)
+    await folder.todayRead({ [`behind:${Y}:w`]: 'keep' })
+    expect(cards()).toEqual(['ask-behind-v'])
+    later(100)
+    await keepAt('v', 400, 180)
+    expect(folder.kept()).toEqual([`behind:${Y}:w`])
+    later(300)
+    await keepAt('v', 400, 180)
+    expect(folder.kept()).toEqual([`behind:${Y}:w`, `behind:${Y}:v`])
   })
 
   it('klik w innym miejscu i klawiatura idą od razu', async () => {

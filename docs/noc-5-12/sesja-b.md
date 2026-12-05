@@ -107,12 +107,20 @@ promień dla dotyku, `itemGone`, „Zapisz” godziny).
   aktualizacje, pomocnik C# 5, iPhone .ipa); scalony 5.12 03:43. Wydanie `v1.52.1`: przebieg CI na `main` zielony, opublikowane 5.12 03:46
   (`Regulated-Day-Setup.exe`, manifest, `Regulated-Day.ipa`, pliki ekranów telefonu, sumy SHA256).
 
+- Paczka 1.52.2: typy, budowa i sprawdzenia kodu bez uwag; jednostkowe 9217 zaliczonych, 1 niezaliczony (ten sam `config.test.ts`), 8 pominiętych;
+  E2E 194 zaliczone, 20 pominiętych (przed ostatnią turą drobnych poprawek; po niej – w CI). Przegląd kodu high: dwie rundy, bez błędów
+  blokujących; runda 1 – 5 uwag (w tym: przy dwóch kartach wczorajszych bloków wolny dwuklik kończył też drugi blok), runda 2 – 4 drobne
+  poprawki („Zostaw” też czeka na odczyt, brakujące testy) i 2 uwagi na później. Każda poprawka ma test, który bez niej nie przechodzi.
+
 ## Pliki wspólne z sesją A (uwaga przy scalaniu)
 `src/renderer/features/ritual/RitualPanel.tsx` (funkcje `answer`, `close`, `timeEditor`, komponent `Act`, wiersz `row`,
 pytanie `ritual-close-confirm`, `useRitual` – czwarty element), `UnclosedDays.tsx`, `src/renderer/store/ui.ts`
 (`traceError`, `tracedToast`), `src/main/data/folder.ts` i `hub.ts` (kody odmów, `logValue`), `scripts/check-code.mjs`, `tests/fs/ritual.test.ts`, `docs/postep.md` (punkt 28; archiwum 1.43–1.47 →
 `docs/archiwum/postep-1.43-1.47.md`), `docs/decyzje.md` (D940–D947), `docs/decyzje-techniczne.md` (T5200+),
 `docs/specyfikacja.md` (akapit ekranów rytuału, wiersz „Dymki”), `docs/odbior.md`, `CHANGELOG.md`, `package.json`.
+Paczka 1.52.2 dokłada: `src/renderer/lib/busy.ts` (`useHeldBusy`), nowy `src/renderer/lib/pressGuard.ts` (klocki strażnika przeniesione z
+`answerGuard.ts`, który oddaje je dalej), `features/cases/CasesPage.tsx`, `store/cases.ts` (`removeCase`), `features/today/MorningPlan.tsx`
+(`BehindQuestions`), `LateWakeCard.tsx`, `blockNow.tsx` (`endBlockAt`), `RitualPanel.tsx` (`stretchOpened`), `tests/e2e-mobile/density.spec.ts`.
 Nowe pliki tylko sesji B: `src/renderer/features/ritual/answerGuard.ts`, `src/shared/errorToast.ts`, `src/shared/oneLine.ts`.
 Uwaga dla sesji A: nowy przycisk, który staje w miejscu klikniętego (potwierdzenie, „Zapisz”), powinien użyć `useSettled`;
 nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne bez lookbehind (`npm run lint` to sprawdza).

@@ -44,9 +44,10 @@ const CARD = 'card'
  * `DayModel.data`: a new read is a new object; the same read counted again is not) is other than when the action ended, or `HELD_MAX_MS`
  * passed; `false` – free at once, as `useBusy`. A click while busy or held is skipped quietly, caught by a flag before any render. Unmounted before
  * the action ends – nothing held, no timer, no state set (`close`; `open` again under `StrictMode`).
- * T5227: free again, the card is read anew – the next card (yesterday's next block) may stand where the pressed one was, so the click is guarded as
- * the ritual's rows are (`keyGuard`, T5206): none pressed in the same spot within `SETTLE_MS` after, nor a click of a series whose press before it
- * came no later than that; a click elsewhere and the keyboard go at once.
+ * T5227: free again with a new read, the card is read anew – the next card (yesterday's next block) may stand where the pressed one was, so the
+ * click is guarded as the ritual's rows are (`keyGuard`, T5206): none pressed in the same spot within `SETTLE_MS` after the read, nor a click of a
+ * series whose press before it came no later than that; a click elsewhere and the keyboard go at once. Free by `HELD_MAX_MS` – no such moment
+ * (the screen did not change).
  */
 export function useHeldBusy(seen: readonly unknown[]): readonly [boolean, (fn: () => Promise<boolean>) => Promise<boolean | undefined>] {
   const [busy, setBusy] = useState(false)
@@ -60,10 +61,11 @@ export function useHeldBusy(seen: readonly unknown[]): readonly [boolean, (fn: (
       if (held) clearTimeout(held.timer)
       held = null
     }
-    // Free: the screen is new from now (its spot – the last press, `readEnded`).
-    const free = () => {
+    // Free. `fresh` – a new read came (the screen is new from now: its spot – the last press, `readEnded`); after `HELD_MAX_MS` without one the
+    // card is as it was – nothing new under the pointer, a click there goes at once.
+    const free = (fresh: boolean) => {
       stop()
-      guard.readEnded()
+      if (fresh) guard.readEnded()
       setBusy(false)
     }
     const run = async (fn: () => Promise<boolean>): Promise<boolean | undefined> => {
@@ -77,7 +79,7 @@ export function useHeldBusy(seen: readonly unknown[]): readonly [boolean, (fn: (
           out = done
         } finally {
           if (!closed) {
-            if (done) held = { seen: latest.current, timer: setTimeout(free, HELD_MAX_MS) }
+            if (done) held = { seen: latest.current, timer: setTimeout(() => free(false), HELD_MAX_MS) }
             else setBusy(false)
           }
         }
@@ -86,7 +88,7 @@ export function useHeldBusy(seen: readonly unknown[]): readonly [boolean, (fn: (
     }
     /** A render with `now`: a read other than the one the hold began on frees the button. */
     const saw = (now: readonly unknown[]) => {
-      if (held && (now.length !== held.seen.length || now.some((v, i) => !Object.is(v, held!.seen[i])))) free()
+      if (held && (now.length !== held.seen.length || now.some((v, i) => !Object.is(v, held!.seen[i])))) free(true)
     }
     return {
       run,
