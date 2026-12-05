@@ -689,6 +689,13 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-12.1 Pierwsza aktualizacja do 1.51.0 przez AltStore i sekcja „Wersja ekranów” (1.51.0)
    - [ ] TEL-12.3 „Sprawdź teraz” (1.51.0)
    - [ ] TEL-12.4 Powrót do wbudowanej – „Aktualizuj automatycznie” wyłączone (1.51.0)
+   - [ ] TEL-13.1 Aktualizacja do 1.54.0 przez AltStore – wtyczka klawiatury (1.54.0)
+   - [ ] TEL-13.2 Dolna belka: sześć równych pozycji, „+ Dodaj” bez koła (1.54.0)
+   - [ ] TEL-13.3 Arkusz „+” nad klawiaturą (1.54.0)
+   - [ ] TEL-13.4 Szkic „+ Blok”, notatka bloku, okienko w „Tygodniu” nad klawiaturą – oś stoi (1.54.0)
+   - [ ] TEL-13.5 Pole bez arkusza (Sprawy, Ustawienia) – ekran kończy się nad klawiaturą (1.54.0)
+   - [ ] TEL-13.6 Rozmiar tekstu 130 % z klawiaturą (1.54.0)
+   - [ ] TEL-13.7 „Szukaj” z dolną belką (1.54.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 6. Po następnym wydaniu (nowszym niż 1.51.0):
@@ -1175,6 +1182,72 @@ Kolejność, która oszczędza czas:
   po włączeniu i kolejnym uruchomieniu znowu działa pobrana wersja, bez ponownego pobierania.
 - **Nie przechodzi, gdy:** po wyłączeniu i ponownym uruchomieniu dalej działa pobrana; przełącznik sam wraca do włączonego bez
   komunikatu „Nie udało się zapisać ustawienia…”; dane albo logowanie znikają.
+
+### TEL-13 – belka i klawiatura (przegląd intuicyjności, paczka A; D951, D954, D962, D968)
+
+#### TEL-13.1 Aktualizacja do 1.54.0 przez AltStore – wtyczka klawiatury (1.54.0)
+- [ ] Odebrane
+- **Tylko Ty:** AltStore i iPhone. CI: zadanie `ios` buduje plik z wtyczką `@capacitor/keyboard`.
+- **Jak sprawdzić:** zanim zaktualizujesz, zajrzyj do „Więcej → Telefon i synchronizacja → Wersja ekranów”; potem AltStore → My Apps →
+  Update do 1.54.0 i otwórz aplikację.
+- **Oczekiwany efekt:** przed aktualizacją sekcja mówi „Nowa wersja 1.54.0 wymaga aktualizacji w AltStore (My Apps → Update).” (zmieniła
+  się część natywna – ekrany nie pobiorą się same); po aktualizacji dane, logowanie i folder bez zmian, „Wersja ekranów: 1.54.0 (wbudowana)”.
+- **Nie przechodzi, gdy:** stara aplikacja pobrała ekrany 1.54.0 sama; po aktualizacji trzeba logować się ponownie albo dane zniknęły;
+  aplikacja nie startuje.
+
+#### TEL-13.2 Dolna belka: sześć równych pozycji, „+ Dodaj” bez koła (1.54.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/belka-klawiatura.spec.ts` (równe pola ±1 px), `density.spec.ts`, `tel4.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** spójrz na dolne menu na „Dziś”, „Tydzień” i „Sprawy”; dotknij „Dodaj”.
+- **Oczekiwany efekt:** Dziś · Tydzień · Dodaj · Sprawy · Szukaj · Więcej – sześć jednakowych pól, ikony w jednej linii, „Dodaj” to znak „+”
+  wielkości innych ikon w kolorze akcentu, bez koła; dotknięcie otwiera arkusz szybkiego wpisu.
+- **Nie przechodzi, gdy:** „+” dalej w kole albo większy od sąsiadów; pola nierówne; „Dodaj” nic nie otwiera.
+
+#### TEL-13.3 Arkusz „+” nad klawiaturą (1.54.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa klawiatura iOS. Automatycznie (udawana klawiatura): `tests/e2e-mobile/belka-klawiatura.spec.ts`,
+  `tests/mobile/keyboard-inset.test.ts`.
+- **Jak sprawdzić:** dotknij „Dodaj”; pisz w polu; schowaj klawiaturę (✓ albo dotknięcie poza polem). Zrzut ekranu z wysuniętą klawiaturą
+  – do porównania ze stanem sprzed 1.54.
+- **Oczekiwany efekt:** arkusz leży tuż nad klawiaturą, pole i „Dodaj” widać bez przewijania; nad klawiaturą pasek ◀ ▶ ✓ jak dotąd;
+  oś „Dziś” pod przyciemnieniem stoi w miejscu; po schowaniu klawiatury arkusz wraca na dół.
+- **Nie przechodzi, gdy:** pole pod klawiaturą albo trzeba przewinąć; arkusz wisi wysoko nad klawiaturą z pustym pasem; po schowaniu
+  arkusz zostaje w górze; znikł pasek ◀ ▶ ✓.
+
+#### TEL-13.4 Szkic „+ Blok”, notatka bloku, okienko w „Tygodniu” nad klawiaturą – oś stoi (1.54.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa klawiatura. Automatycznie (udawana): `tests/e2e-mobile/belka-klawiatura.spec.ts`.
+- **Jak sprawdzić:** „+ Blok” w „Dziś” → dotknij „Długość”, potem notatkę; panel istniejącego bloku → notatka; „Tydzień” → dotknij pustej
+  godziny → nazwa nowego bloku; notatka bloku „Powiększ”.
+- **Oczekiwany efekt:** za każdym razem podnosi się tylko arkusz (okienko, notatka) i pole z kursorem widać nad klawiaturą; oś, kafelki
+  i lista pod spodem nie przesuwają się.
+- **Nie przechodzi, gdy:** pole z kursorem pod klawiaturą; oś albo lista podskakuje przy wysuwaniu i chowaniu klawiatury.
+
+#### TEL-13.5 Pole bez arkusza (Sprawy, Ustawienia) – ekran kończy się nad klawiaturą (1.54.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa klawiatura (D968). Automatycznie (udawana): `tests/e2e-mobile/belka-klawiatura.spec.ts`.
+- **Jak sprawdzić:** „Sprawy” → „+ Zadanie” (pole w liście); „Więcej → Ustawienia” → pole nisko na ekranie.
+- **Oczekiwany efekt:** lista i dolne menu kończą się tuż nad klawiaturą (bez pustego pasa między menu a klawiaturą), pole z kursorem
+  przewija się w widok; po schowaniu klawiatury ekran wraca do pełnej wysokości.
+- **Nie przechodzi, gdy:** pole zostaje pod klawiaturą; między menu a klawiaturą pusty pas; po schowaniu klawiatury ekran zostaje krótszy.
+
+#### TEL-13.6 Rozmiar tekstu 130 % z klawiaturą (1.54.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa klawiatura. Automatycznie: `tests/mobile/keyboard-inset.test.ts` (skala strony).
+- **Jak sprawdzić:** „Więcej → Telefon i synchronizacja → Rozmiar tekstu” 130 %; powtórz TEL-13.3 i jeden krok z TEL-13.4; wróć do zwykłego rozmiaru.
+- **Oczekiwany efekt:** jak przy 100 % – arkusz leży na krawędzi klawiatury.
+- **Nie przechodzi, gdy:** przy 130 % arkusz wisi wyraźnie nad klawiaturą albo chowa się pod nią.
+
+#### TEL-13.7 „Szukaj” z dolną belką (1.54.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/belka-klawiatura.spec.ts`, `tests/mobile/day-panels-phone.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w „Tygodniu” otwórz czwartek (w „Dziś” widać „← Tydzień”), dotknij „Szukaj”, wpisz coś, potem dotknij „Dziś”;
+  drugi raz „Szukaj” → „Dodaj”; trzeci raz „Szukaj” → przesuń belkę w dół.
+- **Oczekiwany efekt:** pod szukaniem belka zostaje, aktywne jest „Szukaj”; lista wyników kończy się nad belką (z klawiaturą – nad
+  klawiaturą); „Dziś” zamyka szukanie i zostaje czwartek z „← Tydzień”; „Dodaj” otwiera arkusz z kursorem w jego polu; przy otwartym
+  szukaniu belki nie da się schować. „Zamknij” w rogu działa jak dotąd.
+- **Nie przechodzi, gdy:** belka znika pod szukaniem; „Dziś” skacze na dzisiejszy dzień; po „Dodaj” piszesz w innym polu; po zamknięciu
+  szukania belka sama się schowała.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony
