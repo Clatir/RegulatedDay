@@ -62,3 +62,8 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   (`saw` – pytanie zastąpione nie wraca; `prune` – starsze niż wczoraj); `WidgetEngine.answerFelt` → `WidgetDeps.felt` (`hub.barFelt` + `tick`) →
   `DataFolder.barFelt` (dzień bloku; odmowy: moduł, zamrożony, zamknięty, nieoceniany); po odpowiedzi `feltSaid:` „· Zmień”, po „×” `feltSkip:`
   „· Oceń jednak” (`feltView`, `CLICK_UNDO_MS`). Słowa `FELT_*` w `shared/widget.ts`. Panel: `BlockFelt` (`blockFeltOf`, `logEvents` `src: 'panel'`).
+- D930 (1.53.0, T5170–T5171): linia bez kliknięcia znika sama po `FELT_LINE_MS` (10 min) – czysto w `feltLines` (`i.now`), bez stanu: od `feltAskedAt` (max: chwila
+  końca z `endOrder.at`, minuta `endedAt`, zapis końca `t` = `at + l − instant`), dla pytania przywróconego „Zmień” / „Oceń jednak” – od kliknięcia
+  (`FeltMemory.back` → `EngineInput.felt.back`, `FeltBack`); po tym nie wraca (też po restarcie) i nie ustępuje starszemu blokowi; znika przy
+  odświeżeniu (≤ 15 s). D928 (T5172): akcja `usual` ma `pressed` (`BarAction.pressed` → `BarButton pressed`: `aria-pressed`, `bg-raised`) i `aria`
+  `FELT_USUAL_ARIA` „jak zwykle (domyślnie)”; klik zapisuje `usual` jak dotąd.

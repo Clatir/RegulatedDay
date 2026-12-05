@@ -852,7 +852,7 @@ export class WidgetEngine {
     const at = feltLineOf(id)
     if (at && this.feltLine?.kind === 'feltSaid' && this.feltLine.day === at.day && this.feltLine.block === at.block) {
       this.feltLine = null
-      this.felt.change(id)
+      this.felt.change(id, this.now)
     }
     return this.refresh()
   }
@@ -861,7 +861,7 @@ export class WidgetEngine {
   private feltUnskip(id: string): Promise<void> {
     const at = feltLineOf(id)
     if (at) {
-      this.felt.unskip(id)
+      this.felt.unskip(id, this.now)
       if (this.feltLine?.kind === 'feltSkip' && this.feltLine.day === at.day && this.feltLine.block === at.block) this.feltLine = null
     }
     return this.refresh()

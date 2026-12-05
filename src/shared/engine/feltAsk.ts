@@ -51,3 +51,15 @@ export const feltAskOf = (state: FeltDay): string | null => feltAskFact(state)?.
 
 /** The instant block fact `f` (ended) of the day `state` stopped – a question of the day before and one of today compare by it. */
 export const feltEndAt = (state: Pick<FeltDay, 'grid'>, f: BlockFact): number => atOf(state.grid, f.endedAt!)
+
+/**
+ * D930 (T5170): the instant the bar's question of block fact `f` (ended) could first stand – its 10 min (`FELT_LINE_MS`) count from it: the end's own
+ * instant (with its seconds; a block through 04:00 – past the grid's last minute), or the instant the end was written when later (an end told after
+ * it – „Skończył się o …”, an end by the plan written after a sleep): never gone before it could be seen. From the log alone – the same after a restart
+ * of the app and on every computer.
+ */
+export function feltAskedAt(state: Pick<FeltDay, 'grid'>, f: BlockFact): number {
+  const o = f.endOrder
+  // `EventOrder.instant` = at + l − t (`orderOf`): the end's write instant `t` back from it.
+  return Math.max(feltEndAt(state, f), o ? Math.max(o.at, o.at + o.l - o.instant) : 0)
+}

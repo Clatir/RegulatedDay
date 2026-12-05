@@ -25,6 +25,11 @@ export interface BarAction {
   label: string
   /** Its name for a screen reader when its label is a sign („×” of „Jak poszło?” – „Pomiń”, D911); absent – the label. */
   aria?: string
+  /**
+   * It looks chosen before any click (D928: „jak zwykle” of „Jak poszło?” – what the day's close writes without an answer): the pressed look and
+   * `aria-pressed`; a click answers as any other.
+   */
+  pressed?: boolean
 }
 
 export interface BarLine {
@@ -343,6 +348,19 @@ export const FELT_TEXT: Readonly<Record<FeltCost, string>> = { lighter: 'lżej',
 export const feltAskText = (name: string): string => `Jak poszło: ${name}?`
 /** The name of the question's „×” (D911): it rates nothing – the ritual asks of the block. */
 export const FELT_SKIP_LABEL = 'Pomiń'
+/**
+ * D930: how long the question stands without a click – from its block's end (its writing when later; „Zmień” / „Oceń jednak” – from that click), then
+ * gone by itself, never back; no note, nothing written (the day's close takes „jak zwykle”).
+ */
+export const FELT_LINE_MS = 10 * 60_000
+/** D930 (T5171): the question „Zmień” or „Oceń jednak” of this bar brought back (`<dzień>:<blok>`) and when (ms) – its 10 min count from that click. */
+export interface FeltBack {
+  key: string
+  at: number
+}
+/** D928: the word of the default answer „jak zwykle” – on the bar only in its name for a screen reader (`FELT_USUAL_ARIA`; no room beside it). */
+export const FELT_DEFAULT_TEXT = 'domyślnie'
+export const FELT_USUAL_ARIA = `${FELT_TEXT.usual} (${FELT_DEFAULT_TEXT})`
 /** The bar's line after an answer, with „Zmień” (`FELT_CHANGE_LABEL`) for `CLICK_UNDO_MS`: „<nazwa>: lżej”. */
 export const feltSaidText = (name: string, feel: FeltCost): string => `${name}: ${FELT_TEXT[feel]}`
 export const FELT_CHANGE_LABEL = 'Zmień'

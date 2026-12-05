@@ -790,6 +790,8 @@ function Line({ line, mode, onSteps }: { line: BarLine; mode: BarMode; onSteps?:
             testId={`bar-act-${line.id.split(':')[0]}-${a.id}`}
             // „×” of a line is read by its name (`aria` – „Pomiń” of „Jak poszło?”, D911), else as „Zamknij” (the phone's line of the connection, D868).
             label={a.aria ?? (a.label === '×' ? 'Zamknij' : undefined)}
+            // The default answer looks chosen before a click (D928 – „jak zwykle” of „Jak poszło?”).
+            pressed={a.pressed}
             onAct={() => (a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id))}
           >
             {a.label}

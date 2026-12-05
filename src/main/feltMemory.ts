@@ -6,7 +6,10 @@
  * - „Zmień” (`change`) asks again of a block the log rates – until the question goes to another block (`saw`).
  * - A question the bar showed and the end of a later block took the place of (`saw`) never comes back – also when that later block begins again
  *   or its end is taken back (T5066).
+ * - D930 (T5171): the question „Oceń jednak” / „Zmień” brought back and the instant of that click (`back`) – its 10 min count from it, not from its
+ *   block's end; forgotten once the question goes to another block.
  */
+import type { FeltBack } from '@shared/widget'
 import { addDays } from '@shared/time/zone'
 
 export class FeltMemory {
@@ -14,6 +17,7 @@ export class FeltMemory {
   private readonly passed = new Map<string, Set<string>>()
   private again: string | null = null
   private shown: string | null = null
+  private back: FeltBack | null = null
 
   /** Forgets the days older than the day before `today` (the bar's logical today). */
   prune(today: string): void {
@@ -21,21 +25,23 @@ export class FeltMemory {
     for (const m of [this.skipped, this.passed]) for (const day of [...m.keys()]) if (day < from) m.delete(day)
     if (this.again && dayOf(this.again) < from) this.again = null
     if (this.shown && dayOf(this.shown) < from) this.shown = null
+    if (this.back && dayOf(this.back.key) < from) this.back = null
   }
 
   /** What the bar's view asks with (`EngineInput.felt`): the keys `<dzień>:<blok>`. */
-  input(): { skipped: ReadonlySet<string>; passed: ReadonlySet<string>; again: string | null } {
-    return { skipped: keysOf(this.skipped), passed: keysOf(this.passed), again: this.again }
+  input(): { skipped: ReadonlySet<string>; passed: ReadonlySet<string>; again: string | null; back: FeltBack | null } {
+    return { skipped: keysOf(this.skipped), passed: keysOf(this.passed), again: this.again, back: this.back }
   }
 
   /**
    * The question the view counted shows (`key`; null – none on it now): a question of another block than the one shown before – that one is
-   * passed for good, and „Zmień” of another block is forgotten.
+   * passed for good, and „Zmień” / „Oceń jednak” of another block is forgotten.
    */
   saw(key: string | null): void {
     if (key == null) return
     if (this.shown != null && this.shown !== key) add(this.passed, this.shown)
     if (this.again != null && this.again !== key) this.again = null
+    if (this.back != null && this.back.key !== key) this.back = null
     this.shown = key
   }
 
@@ -43,13 +49,15 @@ export class FeltMemory {
     add(this.skipped, key)
   }
 
-  unskip(key: string): void {
+  /** „Oceń jednak” at `at` (ms, the bar's clock): the question of `key` back on this bar – for 10 min from now (D930). */
+  unskip(key: string, at: number): void {
     this.skipped.get(dayOf(key))?.delete(blockOf(key))
+    this.back = { key, at }
   }
 
-  /** „Zmień”: the question of `key` again on this bar, though the log rates it. */
-  change(key: string): void {
-    this.unskip(key)
+  /** „Zmień” at `at` (ms): the question of `key` again on this bar, though the log rates it – for 10 min from now (D930). */
+  change(key: string, at: number): void {
+    this.unskip(key, at)
     this.again = key
   }
 
