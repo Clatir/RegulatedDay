@@ -6,8 +6,8 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 ## Stan w skrócie
 | Paczka | Wersja | Stan | PR | Odbiór |
 |---|---|---|---|---|
-| C. „Cofnij” i dymki | 1.56.0 | w pracy (od 5.12 20:55) | – | – |
-| E. Telefon: miejsce | 1.57.0 | czeka | – | – |
+| C. „Cofnij” i dymki | 1.56.0 | przegląd kodu (3 rundy + 4. na poprawkach) | – | – |
+| E. Telefon: miejsce | 1.57.0 | w pracy (od 5.12 22:15, równolegle z przeglądem C) | – | – |
 | D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | czeka | – | – |
 | F. Telefon: reszta miejsca | 1.59.0 | czeka | – | – |
 | G. Słowa i objaśnienia | 1.60.0 | czeka | – | – |
