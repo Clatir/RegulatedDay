@@ -40,7 +40,7 @@ function fakeWorker(of: (date: string) => CostEvidence | null): { worker: Worker
     run: async (task) => {
       if (task.kind !== 'summary') return inProcess.run(task)
       asked.push(task.ctx.date)
-      return { measure: null, samples: [], costs: of(task.ctx.date) } as never
+      return { measure: null, samples: [], costs: of(task.ctx.date), felt: {} } as never
     }
   }
   return { worker, asked }

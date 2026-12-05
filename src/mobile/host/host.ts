@@ -433,6 +433,7 @@ export class PhoneHost {
         timer: (click) => this.needHub().timer(click),
         edit: (entries) => this.needHub().edit(entries),
         cost: (c) => this.needHub().barCost(c),
+        felt: (c) => this.needHub().barFelt(c),
         answer: (id, a, value) => this.needHub().answer(id, a, value),
         check: () => void this.hub?.service?.tick(),
         seen: (ids, how) => this.hub?.seen(ids, how) ?? Promise.resolve(0),

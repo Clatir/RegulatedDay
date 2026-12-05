@@ -62,7 +62,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     (napis kosztu niskiego kafelka w oknie ~860 px – D501; „Tydzień” późnym wieczorem otwiera się przy pobudce – T2886; ciąg N1 dopiero po ustaleniu prowadzącego – T2968) – w `docs/odbior.md`.
     Stan strumieni i przebieg – `docs/ciag-n/*.md`, `docs/archiwum/postep-1.31-1.36.md` („Ciąg N”). Następny ciąg – do ustalenia z Tobą.
 16. **1.39.0 i 1.42.0** (30.11–1.12, PR #117, #119): wydane; wpisy – `docs/archiwum/postep-1.35-1.42.md`
-18. **1.43.0–1.47.0** (1–2.12: bufory i „Pauza”, zamiana przeciągnięciem, konfigurator kosztów, „Pokaż na skali”, „Przesuń resztę dnia”): wydane; wpisy, „Do potwierdzenia” i „Uwagi na później” – `docs/archiwum/postep-1.43-1.47.md`
+18. **1.43.0–1.47.0** (1–2.12, PR #120–#125): wydane; wpisy, uwagi na później i „Do potwierdzenia” – `docs/archiwum/postep-1.43-1.47.md`.
+
 22. **1.48.0 – RD na iPhone'a (ciąg telefonu, D800–D897, T4000–T4832): WYDANE** 4.12 (PR #127, `main` c011230f; źródło AltStore 1.48.0). Wpis i zamknięcie –
     `docs/archiwum/postep-telefon.md`. **Do Ciebie:** odbiór TEL-x (`docs/odbior.md`, m.in. TEL-8.1–TEL-9.3), D826–D832 na iPhonie, potwierdzenie decyzji nocy 3→4.12
     (raport: https://claude.ai/artifact/FAQumcUxUvTzJCDVSYrYYs). **Uwagi na później:** ASWebAuthenticationSession (A-8, D857); kopia, która przy starcie nigdy nie odpowiada –
@@ -84,15 +85,26 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     4.12 wybrane: B (jedno pytanie „Jak minął dzień?”, bloki pod „Rozwiń”), D („Wszystkie zrobione”), F (klawiatura);
     użytkownik dodał: ocena wielu bloków naraz (zaznaczanie hurtem) i „Jak poszło? lżej · jak zwykle · ciężej” na pasku
     po zakończeniu bloku. Decyzje D907–D912 (4.12). Makiety: https://claude.ai/artifact/9Xj7Xf5QoDkpgzy4itgxf8.
-    **Dalej:** „Przed etapem” podany 4.12, czeka na „dalej”; potem (a) – błąd.
+    **Dalej:** (b) – sesja A nocą 4→5.12 (punkt 27); (a) – sesja B (punkt 28).
 
-28. **1.51.1 – błąd „tego bloku już nie ma” (punkt 26a; sesja B, noc 4→5.12; D940–D945, T5200–T5221):** gałąź `claude/blok-nie-ma`. Przyczyna: okno
+27. **1.52.0 – lżejsze zamknięcie dnia (D907–D927, T5000–T5124) – sesja A, noc 4→5.12.** Gałąź `claude/1.52-zamkniecie`
+    (część paska z `claude/1.52-pasek`, drzewo `.claude/worktrees/w152p` – do usunięcia po scaleniu). Wykonawcy `wykonawca-opus`:
+    silnik i kalibracja (`felt.ts`, `block.felt`/`day.felt`), karta rytuału (`FeltCard`, klawiatura, „Wszystkie zrobione”),
+    pasek i panel bloku (`feltAsk.ts`, `FeltMemory`, `blockFelt.tsx`). Przeglądy: pasek xhigh r1 (3 ważne) → r2 (nit) → r3 (nit);
+    karta high r1 (3 ważne) → r2 (1 ważna) → r3 (własny). Unit/web 9151 zielone. Decyzje przyjęte bez pytania D913–D927 –
+    **do potwierdzenia**; raport: https://claude.ai/artifact/ASRskzkL45ZjzEovzKL8cG, skrót `docs/noc-5-12/sesja-a.md`.
+    Odbiór 1.52.0-ZD.1–ZD.8. **Dalej:** PR z pełnym CI (Linux, Windows, iPhone) → scalenie → wydanie `v1.52.0`.
+    **Uwagi na później:** blok „odbył się wg planu” z poprawionym startem (`block.fix` → `startHow` `given`) może zabrać
+    pytanie paska (D655); testy stanów zamknięcia w `felt-bar` – wczoraj/dziś tylko jednostkowo.
+
+28. **1.52.1 – błąd „tego bloku już nie ma” (punkt 26a; sesja B, noc 4→5.12; D940–D945, T5200–T5221):** gałąź `claude/blok-nie-ma`. Przyczyna: okno
     pokazywało stan sprzed chwili, drugie kliknięcie w to samo (wiersz rytuału, „Zamknij dzień”, „Potwierdź minione”) dostawało odmowę pokazywaną jako
     przypięty czerwony błąd. Poprawki: jedno kliknięcie naraz (wiersz przygaszony do odświeżenia), odmowy z kodem `gone` / `closed` jako szare dymki,
     `confirmPast` bez błędu na blokach już potwierdzonych, ślad każdego czerwonego dymka i każdej odmowy działania dnia w `main.log`.
     Raport z makietami: https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5; skrót, pliki wspólne z sesją A i uwagi na później – `docs/noc-5-12/sesja-b.md`.
-    Odbiór 1.51.1-DK.1–DK.4. **Do Ciebie:** potwierdzić D940–D945 (przyjęte bez pytania; alternatywy w raporcie).
-    **Stan:** trzy rundy przeglądu xhigh za nami (D551), ostatnie poprawki z rundy 3 w toku; **dalej:** pełne testy → PR → CI → scalenie → sprawdzić wydanie `v1.51.1`.
+    Odbiór 1.52.1-DK.1–DK.4. **Do Ciebie:** potwierdzić D940–D945 (przyjęte bez pytania; alternatywy w raporcie).
+    **Stan:** trzy rundy przeglądu xhigh i trzy tury poprawek zamknięte (D551), pełne testy lokalne zielone; `main` z 1.52.0 sesji A scalony do gałęzi (konflikt w `RitualPanel.tsx`:
+    strażnik kliknięć sesji B obok `useWrites` sesji A). **Dalej:** pełne testy po scaleniu → PR z pełnym CI (gdy PR sesji A nie ma CI w toku) → scalenie → sprawdzić wydanie `v1.52.1`.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

@@ -1,4 +1,4 @@
-# Postęp – 1.43.0–1.47.0 (przeniesione z docs/postep.md 5.12)
+# Postęp – wpisy 1.43.0–1.47.0 (przeniesione z docs/postep.md 5.12.2026)
 
 18. **1.43.0 – PR do `main` (1.12):** gałąź `claude/1.43-bufory` (drzewo `E:\CC-Projekty\RD-144`, scalone z 1.42.0). Decyzje 1.12: D710 („Odcinam się” – wariant A),
     D711–D713 (progi regeneracji G/E/B/C, „Regeneracja po bloku: auto / zawsze / nigdy”, bufor = blok Regeneracji, bez przejścia po regeneracji), D714 (Pauza w panelu

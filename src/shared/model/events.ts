@@ -384,6 +384,13 @@ export type TimerEvent =
   /** The felt cost of a category of the day, in the ritual (D319, optional): against its cost in the settings. */
   | (EventBase & { k: 'cost.felt'; at: number; category: string; feel: FeltCost })
   /**
+   * The felt cost of blocks of the day (D908, D910, D911; T5000): blocks or requests by id (the ritual's bulk rating gives several), against
+   * their costs in the settings; null – no rating of its own (taken off). `src` – where it was given (the bar shows „z paska HH:MM”).
+   */
+  | (EventBase & { k: 'block.felt'; at: number; ids: string[]; feel: FeltCost | null; src?: FeltSource })
+  /** „Jak minął dzień?” of the ritual (D907, D909; T5000): the rating of the day's blocks without one of their own; null – taken off. */
+  | (EventBase & { k: 'day.felt'; at: number; feel: FeltCost | null })
+  /**
    * A routine's steps ticked off (D328, spec „Rutyna”: after you are back at the computer, all at once or one by one):
    * the routine of a block of the plan, the version picked with it and the steps done (their ids). Only a record – the
    * block's times stay as the timer and the plan have them.
@@ -400,6 +407,11 @@ export type CloseHow = 'ritual' | 'asWritten' | 'free' | 'unknown'
 /** The felt cost of a category against its settings (D319): lighter, as usual, heavier. */
 export const FELT_COSTS = ['lighter', 'usual', 'heavier'] as const
 export type FeltCost = (typeof FELT_COSTS)[number]
+/** Where a block's felt cost was given (T5000): the bar after its end, the block's panel, the ritual. */
+export const FELT_SOURCES = ['bar', 'panel', 'ritual'] as const
+export type FeltSource = (typeof FELT_SOURCES)[number]
+/** The most ids one `block.felt` names (a day's blocks and requests rated at once). */
+export const MAX_FELT_IDS = 200
 
 export const CLOSE_HOWS: readonly CloseHow[] = ['ritual', 'asWritten', 'free', 'unknown']
 
@@ -520,6 +532,8 @@ const NEEDS: Record<string, Record<string, (v: unknown) => boolean>> = {
   'request.person': { request: isStr, at: isNum, person: isStr },
   'rest.not': { at: isNum, from: isNum, to: isNum },
   'cost.felt': { at: isNum, category: isStr, feel: (v) => (FELT_COSTS as readonly unknown[]).includes(v) },
+  'block.felt': { at: isNum, ids: (v) => Array.isArray(v) && v.length > 0 && v.length <= MAX_FELT_IDS && v.every(isStr), feel: (v) => v === null || (FELT_COSTS as readonly unknown[]).includes(v), src: (v) => v === undefined || (FELT_SOURCES as readonly unknown[]).includes(v) },
+  'day.felt': { at: isNum, feel: (v) => v === null || (FELT_COSTS as readonly unknown[]).includes(v) },
   'routine.done': { block: isStr, at: isNum, routine: isStr, version: (v) => (ROUTINE_VERSIONS as readonly unknown[]).includes(v), steps: (v) => Array.isArray(v) && v.length <= MAX_STEPS && v.every(isStr) },
   'day.freeze': { at: isNum, how: (v) => v === 'ready' || v === 'timeout', know: isPlain, missing: Array.isArray, grade: isPlain },
   'presence.first': { at: isNum },

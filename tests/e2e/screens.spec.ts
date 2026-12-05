@@ -1070,6 +1070,55 @@ test('rytuał zamknięcia (D318): po „Koniec pracy” karta w „Dziś” i �
   }
 })
 
+test('rytuał (D907, D910, D912): „Jak minął dzień?” klawiszem 2, ocena prośby z „Rozwiń bloki”, Enter – „Zgadza się”, Ctrl+Enter – „Zamknij dzień”', async () => {
+  const today = logicalToday()
+  // A request after the fact of 10 min that ended a minute ago – in the first 15 minutes of the logical day there is no room for it.
+  test.skip(Date.now() - placeLogical(today, 4 * 60) < 15 * 60_000, 'the logical day began less than 15 min ago')
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-ritual-keys-'))
+  seed(dataDir, { sessions: false })
+  const rdFile = join(dataDir, 'rd.json')
+  writeFileSync(rdFile, JSON.stringify({ ...JSON.parse(readFileSync(rdFile, 'utf8')), ritualFrom: today }, null, 2))
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await expect(page.getByTestId('block-late')).toBeVisible({ timeout: 30_000 })
+      const to = Math.floor((Date.now() - 60_000) / 60_000) * 60_000
+      const r = await page.evaluate((span) => window.rd.timer({ a: 'requestAfter', request: 'e2e-rq', person: 'mama', from: span.from, to: span.to }), { from: to - 10 * 60_000, to })
+      expect(r.ok).toBe(true)
+      await openBlock(page.getByTestId('block-late'))
+      await page.getByTestId('block-timer-start').click()
+      await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
+      await page.evaluate(() => window.rd.widgetAction('endWork'))
+      await expect(page.getByTestId('ritual-feel')).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByTestId('ritual-keys')).toContainText('Ctrl+Enter')
+      const logText = async () => readFileSync(join(dataDir, 'log', today.slice(0, 4), today, `${(await page.evaluate(() => window.rd.dataView())).computer}.jsonl`), 'utf8')
+      // The focus in the card (a row): 2 answers „Jak minął dzień?” – „jak zwykle”.
+      await page.getByTestId('ritual-row-workEnd').focus()
+      await page.keyboard.press('2')
+      await expect(page.getByTestId('ritual-feel-day-usual')).toHaveAttribute('aria-pressed', 'true')
+      expect(await logText()).toMatch(/"k":"day\.felt"[^\n]*"feel":"usual"/)
+      // The request rated on its own from the unfolded list.
+      await page.getByTestId('ritual-feel-unfold').click()
+      const item = page.locator('[data-testid="ritual-feel-item"][data-item="e2e-rq"]')
+      await expect(item).toContainText('Prośba: Mama')
+      await item.getByTestId('ritual-feel-item-heavier').click()
+      await expect(item.getByTestId('ritual-feel-item-heavier')).toHaveAttribute('aria-pressed', 'true')
+      expect(await logText()).toMatch(/"k":"block\.felt"[^\n]*"ids":\["e2e-rq"\][^\n]*"feel":"heavier"/)
+      // Enter on the row with the focus – its „Zgadza się”; Ctrl+Enter – „Zamknij dzień” (asks first about rows not chosen).
+      await page.getByTestId('ritual-row-workEnd').focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('ritual-row-workEnd')).toContainText('potwierdzony')
+      await page.keyboard.press('Control+Enter')
+      if (await page.getByTestId('ritual-close-left').isVisible()) await page.keyboard.press('Control+Enter')
+      await expect(page.getByTestId('ritual-left')).toContainText('dzień zamknięty o')
+      expect(await logText()).toContain('"k":"ritual.close"')
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('„Dane” w Ustawieniach (D321): eksport CSV do wybranego folderu, kopia z „Wybranymi rekordami” przywraca prośbę', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-data-'))
   seed(dataDir)

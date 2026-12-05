@@ -5,6 +5,7 @@
 import { eventsOn, type AllDayEvent } from './model/allDay'
 import { costSet, sameCosts, type BlockCosts } from './model/blockCosts'
 import { POOLS, type Costs, type Pool } from './model/categories'
+import type { FeltCost } from './model/events'
 import { ALL_DAY_COLOR_HEX, ENGINE_TONE_SET, iconColor, TONE_SETS, toneColor, type Tone, type ToneSetId, type WarnStep } from './theme'
 
 /**
@@ -22,6 +23,8 @@ export const CLICK_UNDO_WRITE_MS = 5_000
 export interface BarAction {
   id: string
   label: string
+  /** Its name for a screen reader when its label is a sign („×” of „Jak poszło?” – „Pomiń”, D911); absent – the label. */
+  aria?: string
 }
 
 export interface BarLine {
@@ -333,6 +336,41 @@ export const finishedLineText = (name: string): string => `Skończono: ${name}`
 
 /** The words of the bar's line after a running block parked from the window (D682): „Zaparkowano: <nazwa>” (with „· Cofnij”). */
 export const parkedLineText = (name: string): string => `Zaparkowano: ${name}`
+
+/** Ocena z biegu (D911): the words of a felt cost – the bar's buttons, its line after an answer and the row „Jak poszło?” of the block's panel. */
+export const FELT_TEXT: Readonly<Record<FeltCost, string>> = { lighter: 'lżej', usual: 'jak zwykle', heavier: 'ciężej' }
+/** The bar's question after a block ended (D911): „Jak poszło: <nazwa>?” – its buttons `FELT_TEXT` and „×” (`FELT_SKIP_LABEL`). */
+export const feltAskText = (name: string): string => `Jak poszło: ${name}?`
+/** The name of the question's „×” (D911): it rates nothing – the ritual asks of the block. */
+export const FELT_SKIP_LABEL = 'Pomiń'
+/** The bar's line after an answer, with „Zmień” (`FELT_CHANGE_LABEL`) for `CLICK_UNDO_MS`: „<nazwa>: lżej”. */
+export const feltSaidText = (name: string, feel: FeltCost): string => `${name}: ${FELT_TEXT[feel]}`
+export const FELT_CHANGE_LABEL = 'Zmień'
+/** The bar's line after „×”, with „Oceń jednak” (`FELT_RATE_LABEL`) for `CLICK_UNDO_MS`. */
+export const FELT_SKIPPED_TEXT = 'Bez oceny – zapytam w rytuale.'
+export const FELT_RATE_LABEL = 'Oceń jednak'
+/** The row of the block's panel (D911) and, beside an answer given in the bar, „z paska HH:MM”. */
+export const FELT_PANEL_TEXT = 'Jak poszło?'
+export const feltFromBarText = (clock: string): string => `z paska ${clock}`
+/**
+ * Why the bar's answer wrote nothing (said after „Nie zapisano: ”, T5062, T5069): the day closed meanwhile (the ritual), the block runs again / its end
+ * taken back, the day frozen, the energy module off.
+ */
+export const FELT_DAY_CLOSED_TEXT = 'ten dzień jest już zamknięty'
+export const FELT_GONE_TEXT = 'ten blok nie jest już skończony'
+export const FELT_DAY_FROZEN_TEXT = 'ten dzień jest już zamrożony'
+export const FELT_NO_ENERGY_TEXT = 'moduł „Energia i sygnały” jest wyłączony'
+
+/** An answer of the bar's „Jak poszło?” as the folder judges it in its turn (D911): the bar's day, the block, the answer, the bar's clock. */
+export interface BarFeltClick {
+  day: string
+  block: string
+  feel: FeltCost
+  at: number
+}
+
+/** What the folder made of it: written, or why not. */
+export type BarFeltResult = { ok: true } | { ok: false; why: string }
 
 /** The signals of „Sygnały ▸” as the bar names them (its buttons and the line „Sygnał: … · Cofnij”, D564 P18). */
 export const SIGNAL_TEXT = { glasses: 'okulary', earplugs: 'zatyczki', rocking: 'więcej bujania', questions: 'drażnią pytania' } as const

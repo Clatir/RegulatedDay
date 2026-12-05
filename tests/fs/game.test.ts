@@ -385,6 +385,41 @@ describe('„Strona B tygodnia” i kalibracja z folderu', () => {
     expect((await m.folder.calibration()).felt).toEqual({ analiza: { lighter: 0, usual: 1, heavier: 1 } })
   })
 
+  it('odczuwany koszt w kalibracji składa się z ocen bloków według minut i odpowiedzi dnia (D908, D909, T5001)', async () => {
+    mkdirSync(join(dataDir, 'grades', '2026'), { recursive: true })
+    const grade = (day: string) => `${JSON.stringify({ day, at: placeLogical(addDays(day, 2), 9 * 60), v: 1, how: 'ready', know: { pca: 100 }, missing: [], grade: { boundary: 'kept', closed: 'ritual', dayType: 'zwykly' } })}
+`
+    const days = ['2026-10-12', '2026-10-13']
+    writeFileSync(join(dataDir, paths.grades('2026', 'pca')), days.map(grade).join(''))
+    const log = (d: string, frozenAfter: number | null) => {
+      let n = 0
+      const out: string[] = []
+      const ev = (k: string, at: number, extra: Record<string, unknown>, dom = 'timer') => out.push(line(d, 'pca', n++, k, at, { dom, ...extra }))
+      const ran = (block: string, categoryId: string, from: number, min: number) => {
+        ev('block.start', placeLogical(d, from), { block, bg: false, planned: { categoryId, variantId: null, durationMin: min, fixed: false }, confirmUntil: null, how: 'click' })
+        ev('block.end', placeLogical(d, from + min), { block, done: true, rule: null })
+      }
+      ran('b0', 'analiza', 8 * 60, 60)
+      ran('b1', 'analiza', 10 * 60, 30)
+      ran('c', 'inne', 12 * 60, 60)
+      ev('block.felt', placeLogical(d, 21 * 60), { ids: ['b0'], feel: 'heavier', src: 'ritual' }, 'energy')
+      if (frozenAfter == null) {
+        // b1 and c take the day's answer: analysis (60 heavier, 30 lighter) as usual, other duties lighter.
+        ev('day.felt', placeLogical(d, 21 * 60 + 1), { feel: 'lighter' }, 'energy')
+      } else {
+        // Frozen after the block's rating: the day's answer came later – outside the grade. Analysis: 60 heavier (b1 without any).
+        ev('day.freeze', placeLogical(addDays(d, 2), 9 * 60), { how: 'ready', know: { pca: frozenAfter }, missing: [], grade: { boundary: 'kept', closed: 'ritual', dayType: 'zwykly' } }, 'game')
+        ev('day.felt', placeLogical(d, 21 * 60 + 1), { feel: 'lighter' }, 'energy')
+      }
+      return out.join('')
+    }
+    for (const d of days) mkdirSync(join(dataDir, paths.logDir(d)), { recursive: true })
+    writeFileSync(join(dataDir, paths.log(days[0]!, 'pca')), log(days[0]!, null))
+    writeFileSync(join(dataDir, paths.log(days[1]!, 'pca')), log(days[1]!, 6))
+    const m = await make('2026-10-01')
+    expect((await m.folder.calibration()).felt).toEqual({ analiza: { lighter: 0, usual: 1, heavier: 1 }, inne: { lighter: 1, usual: 0, heavier: 0 } })
+  })
+
   it('poza okresem kalibracji (przed pierwszym rytuałem) reakcje energii mają warianty', async () => {
     const m = await make('2026-10-01')
     expect((await m.folder.calibration()).period).toBeNull()

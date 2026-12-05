@@ -56,6 +56,7 @@ import { occurrenceRuleText } from '../series/seriesForm'
 import { saveTileCosts, saveTileNoEnergy } from '../plan/costSave'
 import { ConfirmPast, pastOffered } from './ConfirmPast'
 import { BlockNowActions, blockNowOf, startBlockNow } from './blockNow'
+import { BlockFelt } from './blockFelt'
 import { planSource, tileSource } from '../plan/costSourceSave'
 import { blockLengthSource } from '../plan/lengthSourceSave'
 import { LengthRestoreButton, LengthSourceButton } from '../plan/CostSourceButton'
@@ -1292,6 +1293,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             actions={
               draft ? undefined : (
                 <>
+                  {/* D911: „Jak poszło?” of a block that ran and ended (a day not frozen, the energy module on) – a row of its own. */}
+                  <BlockFelt model={model} id={block.id} date={date} />
                   {/* D666, D670: „Skończyłem: <nazwa>” of the block in front, „Odbył się wg planu” of one gone by not begun (today only). */}
                   <BlockNowActions now={blockNow} id={block.id} name={blockName(block, names)} date={date} />
                   {isToday && canStart(model, block.id) && (

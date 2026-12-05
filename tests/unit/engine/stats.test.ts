@@ -101,6 +101,33 @@ describe('energia z check-inów', () => {
   })
 })
 
+describe('odczuwany koszt z ocen bloków (D908, D909, T5001)', () => {
+  const rate = (s: Scenario, ids: string[], feel: 'lighter' | 'usual' | 'heavier' | null, at: string) => s.raw({ k: 'block.felt', dom: 'energy', at: s.at(at), ids, feel }, at)
+  const rateDay = (s: Scenario, feel: 'lighter' | 'usual' | 'heavier' | null, at: string) => s.raw({ k: 'day.felt', dom: 'energy', at: s.at(at), feel }, at)
+
+  it('kategoria dnia ze złożenia ocen jej bloków; reszta z odpowiedzi dnia; moduł energii wyłączony – nic', () => {
+    const s = day(DATE)
+    s.ran('a', '09:00', '10:00')
+    s.request('r1', '12:00', '12:30')
+    rate(s, ['a'], 'heavier', '21:00')
+    rateDay(s, 'lighter', '21:01')
+    expect(counted(s).felt).toEqual({ analiza: 'heavier', prosby: 'lighter' })
+    const ranks = statsOf('all', [counted(s)], 0).energy.felt
+    expect(ranks.map((r) => [r.category, r.answers, r.heavier])).toEqual([['analiza', 1, 1], ['prosby', 1, 0]])
+    s.module(false, '22:00')
+    expect(counted(s).felt).toEqual({})
+  })
+
+  it('ocena po zamrożeniu (poza know) się nie liczy', () => {
+    const s = day(DATE)
+    s.ran('a', '09:00', '10:00')
+    rate(s, ['a'], 'lighter', '21:00')
+    const know = lastEventsOf(s.events)
+    rate(s, ['a'], 'heavier', '21:30')
+    expect(counted(s, ON, null, know).felt).toEqual({ analiza: 'lighter' })
+  })
+})
+
 describe('trafność szacowania', () => {
   function estimates(): Scenario {
     const s = new Scenario({

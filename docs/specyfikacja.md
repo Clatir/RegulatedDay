@@ -1099,8 +1099,26 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   działa od dnia instalacji wersji z jego ekranem, z jedną datą dla wszystkich komputerów (D320). Wieczorem rytuał to
   karta „Rytuał zamknięcia” na ekranie „Dziś” po końcu pracy, a w pasku cicha pozycja „Rytuał” (bez kropki, także w
   „Odcinam się”, nie w ciszy nocnej) otwiera okno na tej karcie; wiersze stoją jedną listą po godzinach dnia, pod nią
-  odczuwany koszt, niezrobione, szkic jutra i „Zamknij dzień” (D318). Odczuwany koszt to jeden wiersz na każdą kategorię
-  dnia: lżej · jak zwykle · ciężej niż jej koszt w ustawieniach (D319). Rano niezamknięte dni stoją przed planem
+  odczuwany koszt, niezrobione, szkic jutra i „Zamknij dzień” (D318). Odczuwany koszt (z modułem energii, gdy dzień ma
+  bloki albo prośby, które trwały) to jedno nieobowiązkowe pytanie „Jak minął dzień? lżej · jak zwykle · ciężej” wobec kosztów
+  w ustawieniach (D907, zastępuje wiersz na każdą kategorię z D319); klik w wybraną odpowiedź ją zdejmuje. Odpowiedź trafia do
+  kalibracji jako ocena bloków dnia bez własnej oceny – oceniony osobno blok (z paska, z panelu bloku albo z rozwinięcia) zostaje
+  przy swojej (D909); notka mówi, ile bloków już ma ocenę („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6 ocenione”, bez
+  odpowiedzi „2 z 6 bloków ocenione z biegu – reszta bez oceny”). „Rozwiń bloki ▸” pokazuje bloki i prośby dnia (godziny, nazwa,
+  kategoria, „z paska 11:02” przy ocenie z paska, „3 z 6 bloków ocenione”), każdy z własnym „lżej · jak zwykle · ciężej”; blok bez
+  własnej oceny, którego kategorię oceniono w rytuale sprzed 1.52, ma notkę „kategoria: ciężej (przed 1.52)” i liczy się jako oceniony; hurtem
+  (D910): pole przy wierszu, „Wszystkie”, przycisk kategorii, Shift+klik – zakres, Ctrl+A w liście; „Zaznaczone: N → lżej · jak
+  zwykle · ciężej” daje jedną ocenę zaznaczonym, a gdy wszystkie już ją mają – zdejmuje ją (zaznaczenie zostaje do zwinięcia). Przy
+  co najmniej dwóch pytaniach „Zadanie zrobione?” bez odpowiedzi stoi „Wszystkie zrobione (N)”: odpowiada „Tak” na wszystkie
+  pozostałe (wyjątki „Wraca na listę” klika się najpierw) jednym zapisem, potem dymek „3 zadania zrobione · Cofnij” (także Ctrl+Z),
+  z pominiętymi i powodem („· pominięto 1: zrobiona”) (D912). Klawiatura na komputerze, gdy fokus jest w karcie i nie w polu (D912; pod tytułem „↑ ↓ wiersz · Enter zgadza się · 1 2 3
+  ocena · Ctrl+Enter zamknij”): ↑ ↓ – wiersz (do wyboru i rozwiniętej listy, obwódka), Enter – „Zgadza się” (✓) wiersza z fokusem,
+  1 / 2 / 3 – lżej / jak zwykle / ciężej zaznaczonym w liście, wierszowi listy z fokusem, inaczej odpowiedź „Jak minął dzień?”,
+  Spacja – zaznacza wiersz listy, Ctrl+Enter – „Zamknij dzień” tą samą drogą co przycisk (przy wierszach bez wyboru najpierw
+  pytanie, drugi Ctrl+Enter zamyka); przytrzymany klawisz działa raz (poza ↑ ↓), a ocena, ✓ i zamknięcie w toku liczą się od razu –
+  kolejne naciśnięcie czyta je, nie stan sprzed chwili; po ✓ (także kliknięciem) i po pytaniu „Zamknij dzień” fokus zostaje w karcie
+  (wiersz, przycisk potwierdzenia), więc klawisze działają dalej bez klikania; Ctrl+A w karcie poza listą bloków nic nie robi; telefon – ta sama
+  karta bez klawiszy. Rano niezamknięte dni stoją przed planem
   porannym; „Popraw” otwiera rytuał tego dnia, a po „Zamknij dzień” wraca do planu porannego (D318). Po „Jak zapisano”,
   „Wolne” albo „Nie pamiętam” toast mówi „Zamknięto piątek 13.11.2026: jak zapisano / wolny / bez danych · Cofnij”;
   „Cofnij” cofa dokładnie zdarzenia tego zamknięcia (samo zamknięcie, a po „Jak zapisano” też potwierdzony nim koniec
@@ -1167,6 +1185,18 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   końcu (od zera odliczania), pasek pokazuje cichą linię „<nazwa> trwa dłużej niż plan” (D668) – bez kropki i dźwięku i bez własnego
   przycisku (kończy go „Skończyłem: <nazwa>” wiersza, D681); nie przy otwartym „Dalej?” (ono już pyta o ten blok), nie w ciszy nocnej
   ani w „Odcinam się”.
+- Ocena z biegu (D911, 1.52.0): gdy blok się skończy („Skończyłem” albo sam; nie zaparkowany, nie odwołany), biegł co najmniej
+  minutę i ma kategorię (bufor dekompresji zaczęty przez 1.42 – nie), pasek pyta jedną cichą linią „Jak poszło: <nazwa>?” z „lżej” ·
+  „jak zwykle” · „ciężej” · „×” („Pomiń”) – zawsze o ostatnio skończony blok, nigdy dwie; stoi do odpowiedzi, „×” albo końca następnego
+  bloku, a pytanie zastąpione już nie wraca (także gdy następny blok znów biegnie). Blok „odbył się” wg planu (potwierdzenie minionych,
+  szablon) ani blok zapisany po nieobecności (posiłek, regeneracja) nie pyta i nie zastępuje pytania. Blok przez 04:00 skończony po 04:00 – pasek dzisiejszego dnia pyta o niego, póki dziś nic
+  nie skończyło się później; ocena idzie do dnia bloku. Nie w ciszy nocnej, „Odcinam się”, bez modułu energii, w dniu zamkniętym lub
+  zamrożonym ani o blok już oceniony. Po linii pytań i silnika, w trybie cichym w „⋯”. Odpowiedź zapisuje ocenę bloku (`block.felt`,
+  z paska) – przez 10 s „<nazwa>: lżej · Zmień” („Zmień” pyta jeszcze raz); „×” nic nie zapisuje – przez 10 s „Bez oceny – zapytam
+  w rytuale. · Oceń jednak”, pytanie o ten blok nie wraca na tym pasku (pamięć wczoraj i dziś; po ponownym starcie aplikacji może
+  wrócić). Panel skończonego bloku w „Dziś” (komputer i telefon) ma wiersz „Jak poszło?” z tymi trzema przełącznikami – także dla bloku
+  „odbył się”; ocena z paska zaznaczona, obok „z paska HH:MM”; klik w wybraną zdejmuje ocenę; nie w dniu zamrożonym ani bez modułu
+  energii (T5060–T5071).
 - „Zaparkuj” biegnącego bloku (D682 – w panelu bloku okna głównego i w menu kafelka, także przy kilku zaznaczonych; z przodu i w tle)
   zatrzymuje go od razu, jak zaparkowanie zapauzowanego: przebiegnięty czas zostaje, reszta jest niezrobiona i idzie do rytuału,
   nic się nie zaczyna; z panelu pasek mówi „Zaparkowano: <nazwa> · Cofnij”, z menu – linia zmiany grupowej z „Cofnij” (blok wraca do
@@ -1884,8 +1914,12 @@ Gra nagradza pięć zachowań, które realnie chronią przed przeciążeniem, i 
   jej nie wybierają, Model dnia; blok z odliczoną nieobecnością wraca do kalibracji i nuty za trafność po Twojej
   odpowiedzi „odlicz” w pytaniu albo ✓ klikniętym przy wierszu w rytuale, wieczorem albo rano przez „Popraw”, D269,
   D272), a nowe długości w szablonach są zaokrąglane do 5 min. Propozycja kosztu powstaje z sygnałów i porannych
-  odpowiedzi z co najmniej 5 dni z daną kategorią; odczuwany koszt z rytuału, jeśli go wpisujesz, jest dodatkowym
-  źródłem.
+  odpowiedzi z co najmniej 5 dni z daną kategorią; odczuwany koszt, jeśli go wpisujesz, jest dodatkowym
+  źródłem. Ocenia się bloki (D908): ocena kategorii w dniu to średnia ocen jej bloków i próśb ważona minutami (lżej −1,
+  jak zwykle 0, ciężej +1; poniżej −0,5 – lżej, powyżej 0,5 – ciężej, inaczej jak zwykle). Blok bez własnej oceny bierze
+  odpowiedź kategorii z rytuału sprzed 1.52, a bez niej odpowiedź „Jak minął dzień?” (D909); bez żadnej się nie liczy.
+  Kategoria z odpowiedzią sprzed 1.52 bez bloków ją zachowuje, więc dawne dni znaczą to samo. Ta sama ocena liczy
+  kategorie z „ciężej” w Statystykach.
 - Przegląd może też zmienić tolerancję trafności, minimum regeneracji i punktację. Zmiana reguł gry dostaje nowy numer wersji reguł.
 - Zmiany obowiązują od daty przeglądu i nie przeliczają dni przeszłych.
 - Przed etapem gry akceptujesz listę elementów pokoju, progi nut i wygląd naklejek.

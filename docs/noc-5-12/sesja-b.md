@@ -4,7 +4,7 @@ Stan pliku: **5.12 02:45** – trzy rundy przeglądu kodu i trzy tury poprawek z
 potem PR, CI i wydanie (plik jest uzupełniany do rana – ostatnia zmiana na górze sekcji „Dziennik”).
 
 - Raport graficzny (makiety primary / secondary): https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5
-- Gałąź: `claude/blok-nie-ma` · PR: jeszcze nieotwarty · wersja: 1.51.1 (planowana; 1.52.1, jeśli sesja A wyda 1.52.0 wcześniej)
+- Gałąź: `claude/blok-nie-ma` · PR: jeszcze nieotwarty · wersja: **1.52.1** (sesja A wydała 1.52.0 wcześniej; `main` z 1.52.0 jest scalony do tej gałęzi)
 
 ## Skrót
 Czerwony dymek „… już nie ma” w prawym dolnym rogu to nie awaria danych. Okno pokazywało stan sprzed chwili, a drugie
@@ -68,7 +68,9 @@ promień dla dotyku, `itemGone`, „Zapisz” godziny).
 - Po drugiej turze poprawek (commit `6f54f50`): typy bez uwag; testy jednostkowe 9093 zaliczone, 1 niezaliczony
   (`tests/unit/config.test.ts` – znany, niezwiązany: nie działa w kontenerze także bez zmian), 9 pominiętych; budowa
   i sprawdzenia kodu bez uwag; E2E 187 zaliczonych, 26 pominiętych (część pomija się sama blisko końca doby logicznej 04:00).
-- Po trzeciej turze (commit `768a9db`): pełny zestaw w toku – wynik zostanie dopisany.
+- Po trzeciej turze (commit `768a9db`): typy, budowa i sprawdzenia kodu bez uwag; jednostkowe 9099 zaliczonych, 1 niezaliczony (ten sam `config.test.ts`), 9 pominiętych;
+  E2E 180 zaliczonych, 33 pominięte (więcej pominięć przez porę doby – blisko 04:00).
+- Po scaleniu `main` z 1.52.0: pełny zestaw zostanie dopisany.
 - Przegląd kodu xhigh: trzy rundy (D551). Runda 2 – 12 uwag (w tym wyrażenie regularne z lookbehind, które
   zatrzymałoby aplikację na telefonie z iOS 16.0–16.3); runda 3 – 2 ważne usterki w poprawkach z rundy 2 (zgubione
   kliknięcie na końcu odczytu, potwierdzenie odrzucające serię kliknięć bez końca) i 5 drobniejszych. Wszystkie
@@ -102,6 +104,7 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 03:00 – końcowy pełny zestaw po rundzie 3 zielony (jednostkowe 9099 + znany `config.test.ts`, E2E 180 zaliczonych, 33 pominięte przez porę doby); `main` z 1.52.0 scalany do gałęzi, wersja zmieniona na 1.52.1.
 - 5.12 02:45 – runda 3 przeglądu: 2 ważne i 5 drobnych uwag poprawionych z testami; końcowy pełny zestaw w toku.
 - 5.12 01:35 – runda 2 przeglądu: 12 uwag u wykonawcy; raport zaktualizowany (D944, D945, stan testów).
 - 5.12 00:55 – pierwsza tura poprawek po rundzie 1 przeglądu, pełne testy zielone (poza znanym `config.test.ts`).
