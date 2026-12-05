@@ -136,7 +136,7 @@ export function templateBlocksFor(t: Template, version: TemplateVersion, day: Pi
 
 /**
  * Start and end of each block on the axis of the plan (anchored – after the end of its anchor; beside another – at its group's first block's
- * start, its own length: D492, T2951 – never an hour of its own); null – no place.
+ * start, D492, T2951, or that start and its own offset after it, D963, T5286 – never an hour of its own; its own length); null – no place.
  */
 export function spansOf(blocks: readonly PlanBlock[]): Map<string, { start: number; end: number } | null> {
   const byId = new Map(blocks.map((b) => [b.id, b]))
@@ -513,7 +513,8 @@ export function applyTemplate(t: Template, day: ApplyDay, mode: ApplyMode, judge
 
 /**
  * The day's file after the blocks `judged` (`judgeCands`) are brought in in `mode` – the one rule of „Zastosuj” and of the copy of a week (T2940).
- * A block beside another is written as it is (its `alongside` – `groupRootOf` finds its group, T1166), at its group's start (T2951).
+ * A block beside another is written as it is (its `alongside` and its pair of D963 – `groupRootOf` finds its group, T1166), at its group's start
+ * and its offset after it (`spansOf`, T2951, T5286).
  */
 export function applyJudged(day: ApplyDay, mode: ApplyMode, judged: ApplyJudged): Applied {
   const asSnap = new Set(day.snapshot.blocks.map((b) => b.id))

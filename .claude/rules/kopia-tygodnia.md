@@ -31,9 +31,11 @@ decyzje T2940–T2949. Wzorzec: „Zastosuj do…” szablonu (D540–D552, regu
 - `applyCopy` = `applyJudged` (wspólne z `applyTemplate`; `Applied.taken`) + dla wziętych bez bloku w pliku `setStepsDone(…, [])` i `setRoutineSteps(…, null)` –
   kopia o stałym id nie dziedziczy odhaczeń dawnej kopii (T2952, T2959). „Nadpisz” nie rusza zaczętych i `layerKept`, kopia zawsze `putBlock`, odwołana w pliku – `backInFile`.
 - Grupy równoległe (też „Zastosuj szablon”):
-  - Blok obok nie ma własnego czasu (T2951): `spansOf` daje mu start pierwszego bloku grupy (`groupRootOf`), „od teraz” go nie przesuwa ani nie liczy do
-    przesunięcia (idzie za pierwszym – `moved`), `copiedDay` przy niekopiowanym pierwszym bierze start grupy (`plannedStart`), zapis – `alongside` bez zmian
-    (`groupRootOf` znajdzie grupę, T1166), `startMin` = start grupy; `takeGoneBy` – bloki jednej grupy (`GoneByBlock.group`) się nie nakładają (też proces główny).
+  - Blok obok nie ma własnej godziny, tylko odstęp od pierwszego (T2951; D963, T5286): `spansOf` daje mu start pierwszego bloku grupy (`groupRootOf`) + odstęp
+    (`besideOffset`; bez pary – 0), „od teraz” go nie przesuwa ani nie liczy do przesunięcia (idzie za pierwszym – `moved`), `copiedDay` przy niekopiowanym
+    pierwszym bierze jego start z planu (`plannedStart`), zapis – `alongside` i para `besideOf`/`besideMin` bez zmian (`groupRootOf` znajdzie grupę, T1166),
+    `startMin` = start grupy + odstęp; kopia obok bloku celu (bliźniak) – każda z odstępem `max(0, start kopii − start grupy celu)` (przegląd r2); `takeGoneBy` –
+    bloki jednej grupy (`GoneByBlock.group`) się nie nakładają (też proces główny).
   - Kolizji z blokiem własnej grupy nie ma (T2950). Pierwszy blok wypada (kolizja, minione, `ran`, `outOfDay`, `doomed`) – bloki obok też, „obok pominiętego”
     (`ApplyJudged.beside`, `Applied.beside`, T2956), chyba że grupa stoi w planie innym blokiem (`groupStands`) – wtedy wchodzi do niej.
   - Limit (`ApplyDay.parallelMax`, D476, T2958): po kolizjach, jak `parallelDrop` – wszystkie bloki grupy w planie (też zdjęte logiem) + wzięte, pierwszy

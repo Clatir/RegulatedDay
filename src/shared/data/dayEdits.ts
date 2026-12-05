@@ -4,7 +4,7 @@
  * field (a block by its id, a cancel and a move by the block's id), so the queue sends field edits that merge with a
  * change of another field on another computer.
  */
-import { besideJson, dayFileFrom, PLAN_MAX, planBlockFrom, type PlanBlock } from '../model/plan'
+import { besideJson, besideMinOf, dayBlocksFrom, dayFileFrom, PLAN_MAX, planBlockFrom, type PlanBlock } from '../model/plan'
 import { besideOffset, groupRootOf } from '../engine/parallel'
 import { ROUTINE_STEPS, routineStepsEntries } from '../model/routineSteps'
 import { sameStepList, stepsFrom, stepsJson, withStepsJson, type Step } from '../model/steps'
@@ -66,21 +66,27 @@ export function blockJson(block: PlanBlock, before?: Raw): Raw {
  * The block put into the day (replacing one with its id, keeping its unknown fields). The blocks of the file beside it
  * (`alongside`, D492, T1161) get its start too: the window places them with it whatever they hold, a version that does not
  * know the field shows them at their own start – with the group, not where it stood once. One with a start of its own inside it
- * (D963, D965) – its start that many minutes later (`besideOffset`): it goes with the block. The block standing for a first block out
- * of the file (`groupRootOf`) takes the group along the same way (T5296).
+ * (D963, D965) – its start that many minutes later (`besideOffset`): it goes with the block. A first block out of the file is no block
+ * gone (a template's): which block stands for one gone is the engine's, on the day's plan – the file's blocks keep their starts (T5296).
  */
 export function putBlock(raw: Raw, b: PlanBlock): Raw {
-  const before = dayBlocks(raw).find((x) => isPlain(x) && x.id === b.id) as Raw | undefined
-  const out = putRawBlock(raw, before ? blockJson(b, before) : blockJson(b))
-  if (b.startMin == null) return out
+  const blocks = dayBlocks(raw)
+  // T5296 (review r2): beside its first block of the file with a start of its own – at that block's start and the offset, never at its very start
+  // (that is how a version without the pair writes a block of its group – `dayBlocksFrom` takes the pair for none then).
+  const root = b.alongside != null && besideMinOf(b) > 0 ? (blocks.find((x) => isPlain(x) && x.id === b.alongside && x.id !== b.id) as Raw | undefined) : undefined
+  const at = root && typeof root.startMin === 'number' && root.anchor == null ? Math.min(PLAN_MAX, root.startMin + besideMinOf(b)) : null
+  const put = at != null ? { ...b, startMin: at } : b
+  const before = blocks.find((x) => isPlain(x) && x.id === b.id) as Raw | undefined
+  const out = putRawBlock(raw, before ? blockJson(put, before) : blockJson(put))
+  if (put.startMin == null) return out
   // Never past the day's last start (a later one is no start of the file: the block would leave it). Its pair is written again at the new start
-  // (T5296: `besideStart`) – one that no longer counts goes.
-  // The group's first block, or the block that stands for it while it is out of the file (`groupRootOf`): the offset counts from it.
-  const pairOf = (x: Raw) => planBlockFrom(x) ?? { alongside: null }
-  const linked = new Map(dayBlocks(out).filter(isPlain).map((x) => [String(x.id), { id: String(x.id), ...pairOf(x) }] as const))
-  const startOf = (x: Raw): number => Math.min(PLAN_MAX, b.startMin! + besideOffset(linked, String(x.id)))
-  const beside = dayBlocks(out).filter((x): x is Raw => isPlain(x) && x.id !== b.id && groupRootOf(linked, String(x.id)) === b.id && x.startMin !== startOf(x))
-  return beside.reduce((r, x) => putRawBlock(r, besideJson({ ...x, startMin: startOf(x) }, pairOf(x))), out)
+  // (T5296: `besideStart`) – one that no longer counts goes. The pairs as the file reads them (`dayBlocksFrom`); a first block not in it – there.
+  const parsed = new Map(dayBlocksFrom(dayBlocks(out)).map((p) => [p.id, p]))
+  const linked = new Map<string, Pick<PlanBlock, 'id' | 'alongside' | 'besideOf' | 'besideMin'>>(parsed)
+  for (const p of parsed.values()) if (p.alongside != null && !linked.has(p.alongside)) linked.set(p.alongside, { id: p.alongside, alongside: null })
+  const startOf = (id: string): number => Math.min(PLAN_MAX, put.startMin! + besideOffset(linked, id))
+  const beside = dayBlocks(out).filter((x): x is Raw => isPlain(x) && x.id !== b.id && groupRootOf(linked, String(x.id)) === b.id && x.startMin !== startOf(String(x.id)))
+  return beside.reduce((r, x) => putRawBlock(r, besideJson({ ...x, startMin: startOf(String(x.id)) }, parsed.get(String(x.id)) ?? { alongside: null })), out)
 }
 
 /** A block as the day's file holds it now (a change of it made before), or as the window knows it. */

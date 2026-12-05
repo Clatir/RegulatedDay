@@ -827,7 +827,7 @@ export function dayFileFrom(v: unknown, date: string): DayFile {
     dayType: isDayType(r.dayType) ? r.dayType : null,
     wakeMin: intIn(r.wakeMin, 4 * 60, 12 * 60),
     sessions,
-    blocks: blocksFrom(r.blocks),
+    blocks: dayBlocksFrom(r.blocks),
     // A list (E1), or a map id → true written by the app (cancels from two computers merge).
     cancelled: Array.isArray(r.cancelled)
       ? r.cancelled.filter((x): x is string => typeof x === 'string')
@@ -856,6 +856,23 @@ export function blocksFrom(v: unknown, origin: PlanBlock['origin'] = 'user'): Pl
     if (p && !out.some((x) => x.id === p.id)) out.push(p)
   }
   return out
+}
+
+/**
+ * The blocks of a day's file (`blocksFrom`). T5296 (review r2): a version without the pair writes a block of a group at its first block's start
+ * whenever that block moves (`putBlock` – also by just the offset, or the block taken out of the group and back): a pair at the very start of its
+ * first block of the same file is none – 1.55 writes such a block at the first block's start and its offset (`putBlock`). A template's version
+ * has no such mirror (a group moved whole – its first block only): its pairs as written.
+ */
+export function dayBlocksFrom(v: unknown): PlanBlock[] {
+  const out = blocksFrom(v)
+  const byId = new Map(out.map((p) => [p.id, p]))
+  return out.map((p) => {
+    const r = p.alongside != null && besideMinOf(p) > 0 ? byId.get(p.alongside) : undefined
+    if (!r || r.anchor != null || r.startMin == null || r.startMin !== p.startMin) return p
+    const { besideOf: _of, besideMin: _min, ...rest } = p
+    return rest
+  })
 }
 
 export const emptyDayFile = (date: string): DayFile => dayFileFrom({}, date)

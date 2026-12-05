@@ -4,7 +4,7 @@
  * start of its group's first block as the axis draws it). The rule is a block dropped onto it (D492, `besideNew`): in its group while it has
  * fewer than „Najwięcej bloków naraz”, else right after the group – a block of its own, with the note of a full group. Without a DOM.
  */
-import { besideNew, besideOffset, groupEndMin, groupRootOf, type GroupAt } from '@shared/engine/parallel'
+import { besideNew, besideOffset, groupEndMin, groupRootOf, plannedStart, type GroupAt } from '@shared/engine/parallel'
 import type { PlanBlock } from '@shared/model/plan'
 
 /** What the draft of a new block beside a block gets: its start, the fields of its place (the group, the offset) and a full group's note. */
@@ -54,11 +54,29 @@ export function groupBase(plan: readonly PlanBlock[], tiles: readonly HourTile[]
 
 /**
  * D953 b, D963: the block a tap of the column of hours at minute `min` lands in – a block of the plan drawn over that minute, not dimmed (the
- * earliest one when several are) – and the new block's offset from its group's first block as the axis draws it (`groupBase`). Null – the hour is free.
+ * earliest one when several are) – and the new block's offset from its group's first block as the axis draws it (`groupBase`). Null – the hour is free;
+ * so is one before the group's start (review r2: a block of the group in its own window before its first block, T1261 – the draft at the minute tapped,
+ * of no group).
  */
 export function hourTarget(plan: readonly PlanBlock[], tiles: readonly HourTile[], min: number): { target: string; offsetMin: number } | null {
   const ids = new Set(plan.map((b) => b.id))
   const under = tiles.filter((t) => ids.has(t.id) && !t.dim && t.startMin <= min && min < t.endMin).sort((a, b) => a.startMin - b.startMin)[0]
   if (!under) return null
-  return { target: under.id, offsetMin: Math.max(0, min - (groupBase(plan, tiles, under.id) ?? under.startMin)) }
+  const base = groupBase(plan, tiles, under.id) ?? under.startMin
+  return min < base ? null : { target: under.id, offsetMin: min - base }
+}
+
+/**
+ * T5297 (review r2): where a block ends for the end of a full group – where the axis ends it (`shown`), a block of `plan` the axis does not draw yet
+ * (the draft saved a moment ago) – where its plan ends it. Null – neither.
+ */
+export function axisEndOf(plan: readonly PlanBlock[], shown: (id: string) => number | null): (id: string) => number | null {
+  const map = new Map(plan.map((b) => [b.id, b]))
+  return (id) => {
+    const end = shown(id)
+    if (end != null) return end
+    const b = map.get(id)
+    const start = b ? plannedStart(b, map) : null
+    return start == null ? null : start + b!.durationMin
+  }
 }

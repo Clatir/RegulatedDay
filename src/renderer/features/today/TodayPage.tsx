@@ -102,12 +102,12 @@ import { caseTitle } from '../cases/casesLogic'
 import { nextFreeStart } from '../cases/casesUi'
 import { caseFreeStart } from '../cases/gapSlots'
 import { forecastEndOf, panelPlace } from './axisPlace'
-import { besideDraft, groupBase, hourTarget } from './besideDraft'
+import { axisEndOf, besideDraft, groupBase, hourTarget } from './besideDraft'
 import { besideSpecOf } from '../cases/besidePlan'
 import { planOnAxis } from '../cases/planOnAxis'
 import { useCaseDrag } from '../cases/useCaseDrag'
 import { draftTile, freshPlace, lengthByChoiceOf } from './blockDraft'
-import { useBusy } from '../../lib/busy'
+import { useBusy, useHeldBusy } from '../../lib/busy'
 import { escapeDraft, firstSave, useFirstSaveRunning } from './draftSave'
 import { DayMenu } from './DayMenu'
 import { DayRail, POOLS_GUTTER, PoolsGutter, PoolsPanel, SideFrame } from './DayPanels'
@@ -428,7 +428,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   /** D966: the phone's sheet footer of a block of the plan – its main action (the bar's own „Cofnij” after it) and „Przenieś na dzień…”. */
   const sheetFooter =
     compact && block && !draft ? (
-      <SheetFooter main={mainAction} onMain={() => (mainAction?.kind === 'finish' ? finishBlock(block.id) : startBlock(model, block))} onMove={() => setDialog({ move: block })} />
+      <SheetFooter main={mainAction} seen={[model.data]} onMain={() => (mainAction?.kind === 'finish' ? finishBlock(block.id) : startBlock(model, block))} onMove={() => setDialog({ move: block })} />
     ) : undefined
   // Stable while the day's model is: the menu opened counts its entries again when the day or its data change (T1720), not at every render.
   const stateOf = useCallback((id: string, tile: AxisTile): MenuState => {
@@ -769,7 +769,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const max = rd.general.parallelMax
     // D970 (T5295): from the group's place on the axis (the forecast's), never before now – the draft stands where the block will.
     const at = { base: groupBase(plan, axisItems.items, target), nowMin: isToday ? logicalMinuteOf(date, Date.now()) : null }
-    const d = besideDraft(there, target, max, (x) => forecastEndOf(axis.items, x), offsetMin, at)
+    // Review r2: the draft just saved is not on the axis yet – its end from the plan (a full group: the new draft after it, never on it).
+    const d = besideDraft(there, target, max, axisEndOf(there, (x) => forecastEndOf(axis.items, x)), offsetMin, at)
     if (!d) return fallback == null ? undefined : void create(fallback, undefined, true, true)
     if (d.full) toast(parallelFullText(max), 'info')
     void create(d.startMin, undefined, true, true, d.patch)
@@ -1406,10 +1407,21 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
 
 /**
  * D966: the phone's sheet footer of a block of the plan – its main action (`main`: the menu's words and conditions, `blockMainAction`) and
- * „Przenieś na dzień…”. T5291: the main action one at a time (`useBusy`) – a second tap while the timer's click runs does nothing.
+ * „Przenieś na dzień…”. T5291: the main action one at a time – a second tap while the timer's click runs does nothing; done (`onMain` true) it
+ * holds till the day is read again (`useHeldBusy(seen)` – `DayModel.data`, D949, T5224): the button stands on the day as it was until then.
  */
-export function SheetFooter({ main, onMain, onMove }: { main: { kind: 'finish' | 'resume' | 'start'; label: string } | null; onMain: () => Promise<unknown>; onMove: () => void }) {
-  const [busy, run] = useBusy()
+export function SheetFooter({
+  main,
+  seen,
+  onMain,
+  onMove
+}: {
+  main: { kind: 'finish' | 'resume' | 'start'; label: string } | null
+  seen: readonly unknown[]
+  onMain: () => Promise<boolean>
+  onMove: () => void
+}) {
+  const [busy, run] = useHeldBusy(seen)
   return (
     <>
       {main && (
@@ -1616,7 +1628,7 @@ function canStart(model: DayModel, id: string): boolean {
 }
 
 /** „Start” / „Wznów” from the block's panel (D714: the menu's „Wznów” the same – `startBlockNow`). */
-const startBlock = (model: DayModel, b: PlanBlock): Promise<void> => startBlockNow(model.date, b.id)
+const startBlock = (model: DayModel, b: PlanBlock): Promise<boolean> => startBlockNow(model.date, b.id)
 
 /** Names of categories for texts (the side panel and dialogs). */
 export function catName(names: Names, id: string): string {

@@ -198,6 +198,9 @@ export function autoText(a: AutoAction, blockName: string, clock: string): strin
       return a.k === 'block.start' ? `${name} zaczęty o ${clock} (jednym ciągiem przy komputerze)` : `${name} skończony o ${clock} (według planu, jednym ciągiem przy komputerze)`
     case 'groupStart':
       return `${name} zaczęty o ${clock} (razem z grupą)`
+    // D970: a block beside a running group with a start of its own, at its hour.
+    case 'besideStart':
+      return `${name} zaczęty o ${clock} (w grupie, o swojej godzinie)`
     // A buffer of decompression (D403, T2456): after its block, for its length.
     case 'decompress':
       return a.k === 'block.start' ? `${name} od ${clock} (po końcu bloku)` : `${name} skończona o ${clock} (po swojej długości)`

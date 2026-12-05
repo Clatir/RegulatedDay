@@ -130,13 +130,14 @@ export function judgeCopy(src: CopySource, day: ApplyDay, timing: ApplyTiming | 
   const besideTwin = (id: string): string => groupRootOf(planMap, twin.get(id)!) ?? twin.get(id)!
   const cands = own
     .filter((c) => !dropped.has(c.id) && !besideOff.has(c.id))
-    // D963 (T5286): a start of its own stays its hour – beside the day's group, its offset from that group's first block (never before it), beside
-    // a copy – its own.
+    // D963 (T5286): each copy keeps its hour – beside the day's group, its offset from that group's first block (never before it; a copy with its
+    // twin's group – where the twin stands), beside a copy – its own.
     .map((c) => {
       const twinned = c.alongside != null && twin.has(c.alongside)
       const along = c.alongside ? (twinned ? besideTwin(c.alongside) : c.alongside) : null
       const rootAt = twinned && along ? spans.get(along)?.start : null
-      const off = !along ? 0 : twinned ? (rootAt != null && c.startMin != null && besideMinOf(c) > 0 ? Math.max(0, (spans.get(c.id)?.start ?? c.startMin) - rootAt) : 0) : besideMinOf(c)
+      const own = spans.get(c.id)?.start ?? c.startMin
+      const off = !along ? 0 : twinned ? (rootAt != null && own != null ? Math.max(0, own - rootAt) : 0) : besideMinOf(c)
       return { ...c, anchor: c.anchor ? (twin.get(c.anchor) ?? c.anchor) : null, ...(along ? besideAt(along, off) : { alongside: null }) }
     })
   const j = judgeCands(cands, day, timing, false)

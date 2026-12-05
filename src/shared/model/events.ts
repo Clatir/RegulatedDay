@@ -110,8 +110,10 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * minute (a resume or a move to the background after it is gone) – an older version reads it as an end of now and would keep the block running in
  * those stretches (other minutes of the day, other energy, its freeze); it gives way to this one as the leader. The run of a moved block taken off the
  * day (D706, `undo` with the reason `unrun`) is a plain undo every version folds.
+ * 29 – a block beside a running parallel group with a start of its own (D963, D970) begins by itself at its hour, behind (`block.start`, rule
+ * `besideStart`) – an older version never begins it (and has no offset: it would begin it with the group): it gives way to this one as the leader.
  */
-export const RULES_VERSION = 28
+export const RULES_VERSION = 29
 
 /**
  * D695, D696: the rules of the whole cost of a block. A day counts its energy by them from the minute of its first event written by them (by the

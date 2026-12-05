@@ -12,9 +12,12 @@ import { besideNew, groupRootOf, leaveGroup, parallelDrop, placePatch, plannedSt
 import { copiedDay, moveBetweenDays, stayRuleOf } from '@shared/engine/planEdit'
 import { movedDays, shiftPatches } from '@shared/engine/groupEdit'
 import { copyHeads, draggedDays, judgeDrag } from '@shared/engine/groupDrag'
-import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
+import { groupStarts, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
+import { activityOf } from '@shared/engine/activity'
+import { autoActions, type AutoEvent } from '@shared/engine/auto'
+import { autoText } from '@shared/engineView'
 import { blockJson, dayBlocks, putBlock, takeBlock, type Raw } from '@shared/data/dayEdits'
-import { besideMinOf, dayFileFrom, planBlockFrom, type PlanBlock } from '@shared/model/plan'
+import { besideMinOf, dayFileFrom, planBlockFrom, templateFrom, type PlanBlock } from '@shared/model/plan'
 import { block, lm, Scenario } from './dsl'
 
 const DATE = '2026-10-28' // a Wednesday
@@ -84,15 +87,40 @@ describe('przegląd r1 – para tylko przy starcie, przy którym ją zapisano (T
     expect([after.startMin, 'besideOf' in after, 'besideMin' in after, 'besideStart' in after]).toEqual([lm('11:00'), false, false, false])
   })
 
-  it('pierwszy blok grupy wyjęty z pliku: blok, który go zastępuje (najmniejszy odstęp), ciągnie resztę – odstęp od siebie (T5296)', () => {
+  it('przegląd r2: pierwszy blok spoza pliku (z szablonu – nie usunięty) – zapis „Y” nie przepisuje „Z”; gdy go naprawdę nie ma, „Z” liczy się od zastępcy i tak', () => {
     const pair = (id: string, at: string, min: number): Raw => ({ id, categoryId: 'inne', startMin: lm(at), durationMin: 30, alongside: 'x', besideOf: 'x', besideMin: min, besideStart: lm(at) })
-    // „X” 9:00 gone; „Y” (+10) stands for it, „Z” (+30) – 20 min after „Y”.
     const file: Raw = { schema: 1, date: DATE, blocks: [pair('y', '09:10', 10), pair('z', '09:30', 30)] }
     const y = dayFileFrom(file, DATE).blocks[0]!
     const z = dayBlocks(putBlock(file, { ...y, startMin: lm('11:10') }))[1] as Raw
-    expect([z.startMin, z.besideStart, besideMinOf(planBlockFrom(z)!)]).toEqual([lm('11:30'), lm('11:30'), 30])
+    expect(z).toEqual(pair('z', '09:30', 30))
+    // „X” gone from the plan: „Y” (+10) stands for it, „Z” (+30) – 20 min after „Y”, by the engine.
     const plan = dayFileFrom({ ...file, blocks: [pair('y', '11:10', 10), z] }, DATE).blocks
     expect(plannedStart(plan[1]!, new Map(plan.map((b) => [b.id, b])))).toBe(lm('11:30'))
+  })
+
+  it('przegląd r2: 1.54 przesunęła pierwszy blok dokładnie o odstęp (start „Y” = znacznik) – „Y” ma start pierwszego: para się nie liczy', () => {
+    const first: Raw = { id: 'x', categoryId: 'inne', startMin: lm('09:15'), durationMin: 60 }
+    const file = dayFileFrom({ schema: 1, date: DATE, blocks: [first, raw] }, DATE)
+    expect(besideMinOf(file.blocks[1]!)).toBe(0)
+    // Its first block elsewhere – the pair counts.
+    expect(besideMinOf(dayFileFrom({ schema: 1, date: DATE, blocks: [{ ...first, startMin: lm('09:00') }, raw] }, DATE).blocks[1]!)).toBe(15)
+  })
+
+  it('przegląd r2: szablon – przesunięcie całej grupy pisze tylko pierwszy blok (bez lustra startów): pierwszy o odstęp później, para „Y” zostaje', () => {
+    // The version's file: „X” moved 9:00 → 9:15 with its group (`shiftPatches` – the first block only), „Y” as it was written (9:15, the pair).
+    const t = templateFrom({ id: 't', name: 'T', dayType: 'zwykly', versions: { '2026-01-01': { blocks: [{ id: 'x', categoryId: 'inne', startMin: lm('09:15'), durationMin: 60 }, raw] } } })!
+    const y = t.versions[0]!.blocks.find((b) => b.id === 'y')!
+    expect(besideMinOf(y)).toBe(15)
+    expect(plannedStart(y, new Map(t.versions[0]!.blocks.map((b) => [b.id, b])))).toBe(lm('09:30'))
+  })
+
+  it('przegląd r2: 1.55 pisze blokowi obok z pierwszym w pliku start pierwszego + odstęp (nigdy start pierwszego) – para zostaje', () => {
+    const first: Raw = { id: 'x', categoryId: 'inne', startMin: lm('09:00'), durationMin: 60 }
+    const y = planBlockFrom({ ...raw, startMin: lm('09:00'), besideStart: lm('09:00') })!
+    // The draft drawn where the axis has the group (it began 8:45): 9:00 – the file gets 9:15.
+    const out = dayBlocks(putBlock({ schema: 1, date: DATE, blocks: [first] }, { ...y, besideOf: 'x', besideMin: 15 }))[1] as Raw
+    expect([out.startMin, out.besideStart]).toEqual([lm('09:15'), lm('09:15')])
+    expect(besideMinOf(dayFileFrom({ schema: 1, date: DATE, blocks: [first, out] }, DATE).blocks[1]!)).toBe(15)
   })
 })
 
@@ -263,6 +291,66 @@ describe('D963 – timer grupy (T5285)', () => {
   })
 })
 
+describe('przegląd r2 – blok z odstępem dołącza o swojej godzinie (D970, T5285, T5299)', () => {
+  function click(s: Scenario, time: string, act: TimerAction) {
+    const t = s.at(time)
+    const r = timerAction(s.contextAt(t), s.stateAt(t), act, t)
+    if (r.ok) s.write(r.events, t)
+    return r
+  }
+  /** The leader's pass at `time` (written into the log). */
+  function leader(s: Scenario, time: string): AutoEvent[] {
+    const t = s.at(time)
+    const ctx = s.contextAt(t)
+    const state = s.stateAt(t)
+    const out = autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: t })
+    s.write(out, t)
+    return out.filter((e) => e.autoRule !== 'boundary')
+  }
+  const running = (s: Scenario, time: string) => {
+    const t = timerNow(s.state(time))
+    return [t.fg?.info.id, ...t.bg.map((b) => b.info.id)].filter(Boolean).sort()
+  }
+
+  it('grupa biegnie: o 9:15 (start „X” 9:00 + 15) „Y” zaczyna się sam w tle grupy; „Cofnij” – nie wraca', () => {
+    const s = day(xy())
+    click(s, '09:00', { a: 'start', block: 'x' })
+    expect(leader(s, '09:14').filter((e) => e.block === 'y')).toEqual([])
+    const out = leader(s, '09:15').filter((e) => e.block === 'y')
+    expect(out).toMatchObject([{ k: 'block.start', bg: true, how: 'auto', group: 'x', autoRule: 'besideStart', at: s.at('09:15') }])
+    expect(running(s, '09:16')).toEqual(['x', 'y'])
+    expect(autoText(s.state('09:16').facts.autos.find((a) => a.block === 'y')!, 'Y', '09:15')).toBe('Y zaczęty o 09:15 (w grupie, o swojej godzinie)')
+    const undo = click(s, '09:17', { a: 'undo', target: out[0]!.id })
+    expect(undo.ok).toBe(true)
+    expect(leader(s, '09:18').filter((e) => e.block === 'y')).toEqual([])
+    expect(running(s, '09:18')).toEqual(['x'])
+  })
+
+  it('grupa zaczęta później (9:20) – „Y” o 9:35; grupa nie biegnie – nic', () => {
+    const s = day(xy())
+    expect(leader(s, '09:16').filter((e) => e.block === 'y')).toEqual([])
+    click(s, '09:20', { a: 'start', block: 'x' })
+    expect(leader(s, '09:34').filter((e) => e.block === 'y')).toEqual([])
+    expect(leader(s, '09:35').filter((e) => e.block === 'y')).toMatchObject([{ k: 'block.start', at: s.at('09:35') }])
+  })
+
+  it('pierwszy blok odwołany, grupę zaczął inny blok (9:00) – „Z” (+30) liczy od niego: dołącza o 9:30 (prowadzący i „Zacznij” innego bloku grupy)', () => {
+    const plan = [flex('x', '09:00', 60), beside(flex('w', '09:00', 60), 'x'), beside(flex('v', '09:00', 60), 'x'), beside(flex('z', '09:30', 30), 'x', 30)]
+    const s = day(plan)
+    s.raw({ k: 'block.cancel', block: 'x', at: s.at('08:00'), rule: 'user' }, '08:00')
+    click(s, '09:00', { a: 'start', block: 'w' })
+    expect(running(s, '09:01')).toEqual(['v', 'w'])
+    expect(leader(s, '09:30').filter((e) => e.block === 'z')).toMatchObject([{ k: 'block.start', at: s.at('09:30') }])
+    // The same base for a click of a block of the group running behind (`groupStarts`).
+    const t = s.at('09:31')
+    const fresh = day(plan)
+    fresh.raw({ k: 'block.cancel', block: 'x', at: fresh.at('08:00'), rule: 'user' }, '08:00')
+    click(fresh, '09:00', { a: 'start', block: 'w' })
+    const starts = groupStarts(fresh.contextAt(t), fresh.stateAt(t), 'v', t, 'click', true).filter((e) => e.k === 'block.start').map((e) => e.block)
+    expect(starts).toContain('z')
+  })
+})
+
 describe('przegląd r1 – grupa z odstępem przeniesiona na inny dzień (D970, T5293)', () => {
   const NEXT = '2026-10-29'
   const fileOf = (date: string, plan: readonly PlanBlock[]): Raw => ({ schema: 1, date, blocks: plan.map((b) => blockJson(b)) })
@@ -370,5 +458,13 @@ describe('przegląd r1 – blok z odstępem nie trzyma łańcucha poza swoim cza
   it('odstęp w czasie pierwszego bloku (nachodzą na siebie) – grupa trzyma łańcuch do końca najdłuższego, jak dotąd', () => {
     const s = day([flex('x', '09:00', 30), beside(flex('y', '09:20', 30), 'x', 20), flex('c', '09:30', 30)])
     expect(chainAt(s, '07:30')('c')).toEqual({ startMin: lm('09:50'), endMin: lm('10:20') })
+  })
+
+  it('przegląd r2: okno „Y” po luce się liczy – „C” (120 min), który by na nie wszedł, przeskakuje je jak blok stały (grupa nie biegnie i biegnie)', () => {
+    const long = () => [flex('x', '09:00', 30), beside(flex('y', '11:00', 30), 'x', 120), flex('c', '09:30', 120)]
+    expect(chainAt(day(long()), '07:30')('c')).toEqual({ startMin: lm('11:30'), endMin: lm('13:30') })
+    const s = day(long())
+    s.start('x', '09:00')
+    expect(chainAt(s, '09:10')('c')).toEqual({ startMin: lm('11:30'), endMin: lm('13:30') })
   })
 })

@@ -151,9 +151,10 @@ export function forecast(inp: ForecastInput): Forecast {
   const grouped = new Set<string>()
   for (const [rootId, list] of beside) if (rootPlaced(byId.get(rootId)!)) for (const b of list) grouped.add(b.id)
   /**
-   * The blocks beside a placed first block: at its place, as long as each; the first block in the foreground keeps it, else
-   * the first of them in the foreground takes it – the others are in the background. Returns those of the foreground by
-   * their own kind (not „w tle”): each takes the foreground over once the one before it ends (D493), so they hold it all.
+   * The blocks beside a placed first block: at its place – a block with a start of its own in the group (D963) that many minutes after it –, as
+   * long as each; the first block in the foreground keeps it, else the first of them in the foreground takes it – the others are in the background.
+   * Returns those of the foreground by their own kind (not „w tle”): each takes the foreground over once the one before it ends (D493) – they hold
+   * it as far as they reach one another (`heldTo`); one after a gap holds only its own time (T5294).
    */
   const putBeside = (root: Placed): Placed[] => {
     let front = !root.bg
@@ -189,13 +190,25 @@ export function forecast(inp: ForecastInput): Forecast {
   }
 
   /**
+   * D963, D970 (T5294): the blocks of a group with a start of their own after a gap in it – their own time in the foreground: the chain jumps
+   * it as a fixed block's (the gap before it stays free for the chain).
+   */
+  const lateFg: Placed[] = []
+  let jumpList: Placed[] | null = null
+  /**
    * D963, D970 (T5294): how far a group holds the foreground chain from `to` (its block in front ends there) – through each other block of it that
    * starts by then (with it, or a start of its own inside it), one after another; a block with a start of its own after a gap holds no more than
-   * its own time (the chain goes on in the gap).
+   * its own time (`lateFg` – the chain goes on in the gap and jumps it).
    */
   const heldTo = (to: number, mates: readonly Placed[]): number => {
     let reach = to
-    for (const x of [...mates].sort((a, b) => a.from - b.from)) if (x.from <= reach) reach = Math.max(reach, x.to)
+    for (const x of [...mates].sort((a, b) => a.from - b.from)) {
+      if (x.from <= reach) reach = Math.max(reach, x.to)
+      else {
+        lateFg.push(x)
+        jumpList = null
+      }
+    }
     return reach
   }
 
@@ -455,10 +468,12 @@ export function forecast(inp: ForecastInput): Forecast {
       due = Math.max(planned, cursorDue + buffer(b.categoryId))
       from = Math.max(planned, cursor + buffer(b.categoryId), m)
     }
-    // Jump behind a fixed foreground block it would hit (a protected life block stays before it) – not a block of its own hour nor one
+    // Jump behind a fixed foreground block (or a group's block of a start of its own, T5294) it would hit (a protected life block stays before it) – not a block of its own hour nor one
     // after its anchor on the rigid axis (D708, D701: it stands beside the fixed one; in the chain – one pinned, as on the axis).
     if (!b.protectedLife && (!own || pushedByExt) && (!rigid || !b.anchor || place != null)) {
-      for (const fx of fixedFg) {
+      // T5294: the late blocks of groups too, in order of their starts.
+      jumpList ??= lateFg.length ? [...fixedFg, ...lateFg].sort((x, y) => x.from - y.from) : fixedFg
+      for (const fx of jumpList) {
         if (from < fx.to && from + left > fx.from) {
           const jump = fx.to + (!fx.block.restAfter && fx.block.categoryId !== b.categoryId ? inp.transitionBufferMin : 0)
           from = Math.max(from, jump)

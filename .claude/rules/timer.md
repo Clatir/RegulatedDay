@@ -104,7 +104,8 @@ paths:
   tle”), `groupStart`/`groupPlan` w `auto.ts`; blok spoza grupy („Odcinam się”, elastyczny; stały – D701: grupa biegnie dalej w tle, pauzuje tylko po planowanym końcu przodu) pauzuje całą grupę, „Dalej” w
   grupie nic nie zaczyna; prośba i „Odcinam się” trzymają przód (T1200); koszt grupy – `groupCost` (T1205); zapauzowana grupa w prognozie
   razem (`pausedLead`, T1211); przejęcie przodu zapisuje prowadzący (`groupFront`, T1259); grupa – `inGroupOf`,
-  `groupMate`, `untouched` (T1250–T1263).
+  `groupMate`, `untouched` (T1250–T1263). Blok obok z odstępem (D963, D970): start grupy go nie bierze przed bazą + odstęp (`mayJoin`, `leadBase`),
+  potem zaczyna go `besideDue` → `block.start` reguły `BESIDE_START_RULE` (`besideStart`, w tle, „Cofnij” jak start grupy; T5285, T5299).
 - `activityOf` bez żadnego komputera = cały czas bez wejścia; w testach dodaj `observe(...)` (DSL) – inaczej blok
   stały „przy komputerze” nie zacznie się (czeka na pierwsze użycie).
 - Otwarty odcinek innego komputera liczy się tylko do jego ostatniego `observe.alive` (`alive` w DSL).

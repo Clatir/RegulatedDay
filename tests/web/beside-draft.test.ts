@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { besideDraft, groupBase, hourTarget } from '@renderer/features/today/besideDraft'
+import { axisEndOf, besideDraft, groupBase, hourTarget } from '@renderer/features/today/besideDraft'
 import type { PlanBlock } from '@shared/model/plan'
 import { block, lm } from '../unit/engine/dsl'
 
@@ -103,5 +103,28 @@ describe('przegląd r1 – szkic obok liczony po opuszczeniu poprzedniego (T5297
     expect(count).toBeGreaterThan(read)
     expect(body).toMatch(/const there = dayPlan\(model\.ctx\.snapshot, /)
     expect(body).toMatch(/base: groupBase\(plan, axisItems\.items, target\), nowMin: isToday \? logicalMinuteOf\(date, Date\.now\(\)\) : null/)
+    // Review r2: the end of the group with the draft just saved (the axis does not draw it yet) – `axisEndOf` on that plan.
+    expect(body).toMatch(/besideDraft\(there, target, max, axisEndOf\(there, \(x\) => forecastEndOf\(axis\.items, x\)\)/)
+  })
+})
+
+describe('przegląd r2 – koniec pełnej grupy ze szkicem właśnie zapisanym (T5297)', () => {
+  it('blok bez kafelka (szkic zapisany przed chwilą, oś go jeszcze nie rysuje) – koniec z planu: nowy szkic po nim, nie na nim', () => {
+    const x = flex('x', '09:00', 60)
+    const saved = along(flex('s', '09:00', 90), 'x')
+    const shown = (id: string) => (id === 'x' ? lm('10:00') : null)
+    const d = besideDraft([x, saved], 'x', 2, axisEndOf([x, saved], shown), 15)!
+    expect([d.full, d.startMin]).toEqual([true, lm('10:30')])
+    // Drawn – the axis' end wins.
+    expect(axisEndOf([x, saved], (id) => (id === 's' ? lm('10:45') : null))('s')).toBe(lm('10:45'))
+  })
+})
+
+describe('przegląd r2 – dotknięcie bloku obok przed kafelkiem pierwszego (stały w swoim oknie, T1261)', () => {
+  it('minuta przed bazą grupy – godzina jak wolna (szkic o dotkniętej minucie, bez pary)', () => {
+    const x = flex('x', '10:00', 60)
+    const f = along(flex('f', '09:00', 60), 'x')
+    expect(hourTarget([x, f], [tile(x), tile(f)], lm('09:30'))).toBeNull()
+    expect(hourTarget([x, f], [tile(x), tile(f)], lm('10:15'))).toEqual({ target: 'x', offsetMin: 15 })
   })
 })

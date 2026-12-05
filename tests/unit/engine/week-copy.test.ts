@@ -362,6 +362,24 @@ describe('poprawki po przeglądzie r2 (T2956–T2961)', () => {
     expect(j.missing.map((m) => [m.block.alongside, m.block.besideMin])).toEqual([['r', 45]])
   })
 
+  it('przegląd r2 (T5286): kopia bez odstępu obok bliźniaka z odstępem – też trzyma swoją godzinę (odstęp od nowego pierwszego bloku)', () => {
+    // Source: „a” 12:00, „d” beside it with it (12:00). Target: „r” 11:30 first, „z” (the same block as „a”) beside it from 12:00 (offset 30).
+    const source = sourceOf(MON, [
+      { id: 'a', categoryId: 'nauka', startMin: 12 * 60, durationMin: 60 },
+      { id: 'd', categoryId: 'inne', startMin: 12 * 60, durationMin: 20, alongside: 'a' }
+    ])
+    const raw = {
+      schema: 1,
+      date: MON1,
+      blocks: [
+        { id: 'r', categoryId: 'sport', startMin: 11 * 60 + 30, durationMin: 45 },
+        { id: 'z', categoryId: 'nauka', startMin: 12 * 60, durationMin: 60, alongside: 'r', besideOf: 'r', besideMin: 30, besideStart: 12 * 60 }
+      ]
+    }
+    const j = judgeCopy(source, dayOf(MON1, raw))
+    expect(j.missing.map((m) => [m.block.alongside, m.block.besideMin])).toEqual([['r', 30]])
+  })
+
   it('grupa dnia docelowego pełna (parallelMax) – kopia „obok” bez kolizji z grupą, ale wypada „grupa pełna”; „Nadpisz” nie odwołuje bloków grupy (T2958)', () => {
     const source = sourceOf(MON, [
       { id: 'a', categoryId: 'nauka', startMin: 12 * 60, durationMin: 60 },
