@@ -39,7 +39,8 @@ export function useGridCreate(o: {
   /** What moves start a drag: up and down (one column, the default) or the distance (several columns, D371). */
   axis?: 'y' | 'xy'
   flatMin?: number
-  onClick: (minute: number, rect: DOMRect) => void
+  /** A click (no drag): its minute, the column's rectangle and the element of the column clicked (D953 b: the column of hours or the axis). */
+  onClick: (minute: number, rect: DOMRect, column: HTMLElement) => void
   /** A finished drag: its range, the column's rectangle and where the pointer let go (`clientX`: a drag may leave the column, D371). */
   onRange: (range: GridRange, rect: DOMRect, clientX: number) => void
   /** A drag in progress (the range and where the pointer is), null when it ends – for what is drawn beyond the column. */
@@ -120,7 +121,7 @@ export function useGridCreate(o: {
       }
       if (inNoGrid(e.target)) return
       const rect = e.currentTarget.getBoundingClientRect()
-      o.onClick(minuteAtPx(e.clientY - rect.top, o.lo, o.ppm), rect)
+      o.onClick(minuteAtPx(e.clientY - rect.top, o.lo, o.ppm), rect, e.currentTarget)
     }
   }
   return { bind, range }

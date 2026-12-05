@@ -138,6 +138,25 @@ describe('✓ i „—”, pozycja wyłączona', () => {
   })
 })
 
+describe('D967: powód i opis pod pozycją, kolor ostrzeżenia', () => {
+  it('komputer: powód wyłączenia pod pozycją (jak na telefonie, także w podpowiedzi); opis `note` pod czynną; `danger` – kolor ostrzeżenia', () => {
+    openMenu([
+      { label: 'Wariant', disabled: 'Ta podkategoria nie ma wariantów', testId: 'off' },
+      { label: 'Odwołaj', note: 'Blok zniknie z planu dnia', testId: 'cancel' },
+      { kind: 'separator' },
+      { label: 'Usuń', danger: true, testId: 'remove' }
+    ])
+    expect(q('off-note')!.textContent).toBe('Ta podkategoria nie ma wariantów')
+    expect(q('off')!.contains(q('off-note'))).toBe(true)
+    expect(q('off')!.title).toBe('Ta podkategoria nie ma wariantów')
+    expect(q('cancel-note')!.textContent).toBe('Blok zniknie z planu dnia')
+    expect(q('cancel')!.getAttribute('aria-description')).toBe('Blok zniknie z planu dnia')
+    expect(q('remove')!.className).toContain('text-rose')
+    expect(q('remove-note')).toBeNull()
+    expect(labels()).toEqual(['Wariant', 'Odwołaj', 'Usuń'])
+  })
+})
+
 describe('klawiatura', () => {
   const ITEMS = (pick: (s: string) => void): MenuEntry[] => [
     { label: 'Pierwsza', onPick: () => pick('1'), testId: 'i1' },

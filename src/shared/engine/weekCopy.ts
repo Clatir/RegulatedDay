@@ -21,7 +21,7 @@
  * none of the ticks and the routine's list a copy of its id left there with no block (T2952, T2959).
  */
 import { derivedId } from '../model/ids'
-import type { PlanBlock } from '../model/plan'
+import { besideAt, besideMinOf, type PlanBlock } from '../model/plan'
 import { weekStart } from '../time/day'
 import { addDays, daysBetween } from '../time/zone'
 import { copiedDay } from './planEdit'
@@ -130,7 +130,16 @@ export function judgeCopy(src: CopySource, day: ApplyDay, timing: ApplyTiming | 
   const besideTwin = (id: string): string => groupRootOf(planMap, twin.get(id)!) ?? twin.get(id)!
   const cands = own
     .filter((c) => !dropped.has(c.id) && !besideOff.has(c.id))
-    .map((c) => ({ ...c, anchor: c.anchor ? (twin.get(c.anchor) ?? c.anchor) : null, alongside: c.alongside ? (twin.has(c.alongside) ? besideTwin(c.alongside) : c.alongside) : null }))
+    // D963 (T5286): each copy keeps its hour – beside the day's group, its offset from that group's first block (never before it; a copy with its
+    // twin's group – where the twin stands), beside a copy – its own.
+    .map((c) => {
+      const twinned = c.alongside != null && twin.has(c.alongside)
+      const along = c.alongside ? (twinned ? besideTwin(c.alongside) : c.alongside) : null
+      const rootAt = twinned && along ? spans.get(along)?.start : null
+      const own = spans.get(c.id)?.start ?? c.startMin
+      const off = !along ? 0 : twinned ? (rootAt != null && own != null ? Math.max(0, own - rootAt) : 0) : besideMinOf(c)
+      return { ...c, anchor: c.anchor ? (twin.get(c.anchor) ?? c.anchor) : null, ...(along ? besideAt(along, off) : { alongside: null }) }
+    })
   const j = judgeCands(cands, day, timing, false)
   return { ...j, total: all.length, already: twin.size + earlier, offDay: seeds.size, offAnchored: dropped.size - seeds.size, beside: j.beside + besideOff.size }
 }

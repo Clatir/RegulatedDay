@@ -17,7 +17,7 @@ import { isBoundaryWork, ownHourBlock, plannedSpan, setsWorkEndBlock, startPlann
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { fixedEndOf } from './forecast'
 import { workedUntilOf } from './explain'
-import { END_AT_RULE, OPEN, compareOrder, endShiftOf, type EventOrder, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
+import { BESIDE_START_RULE, END_AT_RULE, OPEN, compareOrder, endShiftOf, type EventOrder, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
 import { activityOf, firstUseAfter, type Activity } from './activity'
 import { atOf, idxOf } from './grid'
 import { derivedId } from '../model/ids'
@@ -405,6 +405,8 @@ export function untouched(state: DayState, block: string): boolean {
   return f.endedAt == null ? f.runs.at(-1)!.to === OPEN : state.facts.autos.some((x) => x.id === f.endId)
 }
 
+export { BESIDE_START_RULE }
+
 /** The automatic ends of a block away from the computer that a return, a limit, the bedtime or the plan gave (T1970). */
 export const AWAY_AUTO_ENDS: ReadonlySet<string> = new Set(['firstUse', 'limit', 'bedtime', 'awayPlan', 'awayChain'])
 
@@ -752,13 +754,14 @@ export function groupStarts(ctx: DayContext, state: DayState, lead: string, at: 
   if (ids.length < 2) return []
   const root = ids[0]!
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
+  const base = leadBase(state, ids, byId, lead, at)
   const out: TimerDraft[] = []
   for (const id of ids) {
     const info = byId.get(id)
     if (id === lead || !info) continue
     const f = state.facts.blocks.get(id)
     // A session waits for its own „Zacznij” (D192); a fixed block never begins before its window (spec „Timer”, T1208).
-    if (!mayJoin(state, info, f, at, byId)) continue
+    if (!mayJoin(state, info, f, at, byId, base)) continue
     // Work past the approved boundary nobody confirmed (T1205): with the click's second click (its cost is the group's,
     // `groupCost`); begun by itself – it waits for its own „Zacznij”.
     const cost = startCost(state, info, at)
@@ -778,10 +781,12 @@ export function groupStarts(ctx: DayContext, state: DayState, lead: string, at: 
 /** The first cost of the other blocks of `lead`'s group a click starts with it (T1205), null – none. */
 export function groupCost(ctx: DayContext, state: DayState, lead: string, at: number): ActionCost | null {
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
-  for (const id of groupOf(ctx.plan, lead)) {
+  const ids = groupOf(ctx.plan, lead)
+  const base = ids.length > 1 ? leadBase(state, ids, byId, lead, at) : null
+  for (const id of ids) {
     const info = byId.get(id)
     const f = state.facts.blocks.get(id)
-    if (id === lead || !info || !mayJoin(state, info, f, at, byId)) continue
+    if (id === lead || !info || !mayJoin(state, info, f, at, byId, base)) continue
     const cost = startCost(state, info, at)
     if (cost) return cost
   }
@@ -789,13 +794,50 @@ export function groupCost(ctx: DayContext, state: DayState, lead: string, at: nu
 }
 
 /**
- * Whether a block of a group begins (or resumes) with its group now (T1193, T1208, T1209): not over, not running, not parked
- * nor cancelled before its start; not a session (its own „Zacznij”), not a fixed block outside its window.
+ * D963, D970 (T5285): the minute of the grid the blocks of a parallel group (`ids` – its first block, then the others) with starts of their own count
+ * their offsets from – where the group began: its first block's start; else the earliest start of a block of it less that block's own offset (it
+ * stands for the first block, as the forecast has it – `putBeside`). T5305 (review r3): blocks begun at the same minute (one click) – the largest
+ * offset, the block clicked, as `leadBase` counted the click (the others joined it, none with more). Null – nothing of the group begun.
  */
-function mayJoin(state: DayState, info: BlockInfo, f: BlockFact | undefined, at: number, byId: Map<string, BlockInfo>): boolean {
+function groupBaseIdx(state: DayState, ids: readonly string[], byId: ReadonlyMap<string, BlockInfo>): number | null {
+  // `startedAt` – a minute of the grid.
+  const rootAt = state.facts.blocks.get(ids[0]!)?.startedAt
+  if (rootAt != null) return rootAt
+  let first: { at: number; base: number } | null = null
+  for (const id of ids) {
+    const s = state.facts.blocks.get(id)?.startedAt
+    if (s == null) continue
+    const base = s - (byId.get(id)?.besideMin ?? 0)
+    if (!first || s < first.at || (s === first.at && base < first.base)) first = { at: s, base }
+  }
+  return first ? first.base : null
+}
+
+/**
+ * `groupBaseIdx` with block `lead` beginning the group at `at` (ms): nothing of it begun before – the group begins now (its first block joins: from
+ * now; it does not – `lead` stands for it, less its own offset).
+ */
+function leadBase(state: DayState, ids: readonly string[], byId: Map<string, BlockInfo>, lead: string, at: number): number {
+  const base = groupBaseIdx(state, ids, byId)
+  if (base != null) return base
+  const root = ids[0]!
+  const r = byId.get(root)
+  const joins = lead === root || (r != null && mayJoin(state, r, state.facts.blocks.get(root), at, byId, null))
+  return idxOf(state.grid, at) - (joins ? 0 : (byId.get(lead)?.besideMin ?? 0))
+}
+
+/**
+ * Whether a block of a group begins (or resumes) with its group now (T1193, T1208, T1209): not over, not running, not parked
+ * nor cancelled before its start; not a session (its own „Zacznij”), not a fixed block outside its window; a block with a start of its own
+ * (D963, D970) – not before the group's start (`base`, `groupBaseIdx`) and its offset.
+ */
+function mayJoin(state: DayState, info: BlockInfo, f: BlockFact | undefined, at: number, byId: Map<string, BlockInfo>, base: number | null): boolean {
   if (f?.endedAt != null || (f && isRunning(f))) return false
   if (f?.startedAt == null && f && (f.parkedAt != null || f.cancelledAt != null)) return false
   if (f?.startedAt == null && info.waits) return false
+  // D963, D970 (T5285): a start of its own inside its group's block – not before its hour: where the group began and its offset, as the forecast
+  // has it (`putBeside`); then with the group (`besideDue` at that hour, a start of the group, its own „Zacznij”).
+  if (f?.startedAt == null && (info.besideMin ?? 0) > 0 && (base == null || idxOf(state.grid, at) < base + info.besideMin!)) return false
   if (f?.startedAt == null && info.fixed) {
     const span = plannedSpan(info, byId)
     const m = idxOf(state.grid, at)
@@ -803,6 +845,71 @@ function mayJoin(state: DayState, info: BlockInfo, f: BlockFact | undefined, at:
   }
   return true
 }
+
+/** A block beside a running group due to begin at its hour (`besideDue`): `ids` – the blocks of its group (its first block, then the others). */
+export interface BesideDue {
+  info: BlockInfo
+  at: number
+  group: string
+  ids: readonly string[]
+}
+
+/**
+ * D970 (T5299): the blocks beside a running parallel group with a start of their own (D963) and their hour there – where the group began
+ * (`groupBaseIdx`) and their offset, not before the group runs on since (the open runs of its blocks): each begins then behind, as a block of the
+ * group (`group` – the running blocks' own; T5303, T5308, review r3: a block begun alone, before a block was put beside it – that block, the group's
+ * head from then on). Also an hour to come (the leader's next deadline); only a block that may join then (`mayJoin`). T5302: `events` given (the day's
+ * log) – none whose own start you took back („Cofnij”, `userUndone`): its instant moves with the group's run (a pause), its id with it.
+ */
+export function besideDue(state: DayState, t: TimerNow, events?: DayContext['events']): BesideDue[] {
+  // T5310 (review r4): „Odcinam się” or a request open – nothing begins beside the group by itself (as `fixedStartLists`, `awayStarts`, `deskChainOf`);
+  // the hour in one over – from its end.
+  if (state.facts.disconnect.some((d) => d.to === OPEN) || state.facts.requests.some((r) => r.to === OPEN)) return []
+  const breaks = [...state.facts.disconnect, ...state.facts.requests].sort((a, b) => a.from - b.from)
+  const pastBreaks = (idx: number): number => breaks.reduce((k, x) => (x.from <= k && x.to > k ? x.to : k), idx)
+  const byId = new Map(state.blocks.map((b) => [b.id, b]))
+  const out: BesideDue[] = []
+  const seen = new Set<string>()
+  const taken = events ? userUndone(events, state.facts.undone) : null
+  const undone = new Set<string>()
+  if (taken?.size)
+    for (const e of events!) {
+      const x = e as { id: string; k: string; block?: unknown; autoRule?: unknown }
+      if (x.k === 'block.start' && x.autoRule === BESIDE_START_RULE && typeof x.block === 'string' && taken.has(x.id)) undone.add(x.block)
+    }
+  for (const x of [...(t.fg ? [t.fg] : []), ...t.bg]) {
+    const root = x.info.alongside ?? x.info.id
+    if (seen.has(root)) continue
+    seen.add(root)
+    const ids = [root, ...state.blocks.filter((b) => b.alongside === root && b.id !== root).map((b) => b.id)]
+    if (ids.length < 2) continue
+    // T5303, T5308: the group its running blocks were begun with; none – its head: the first block of the plan running, else the first of it running
+    // (in front first) – `foldFacts` makes that one the group's head with this start.
+    const runs = [...(t.fg ? [t.fg] : []), ...t.bg].filter((r) => ids.includes(r.info.id))
+    const group = runs.find((r) => r.fact.group != null)?.fact.group ?? (runs.find((r) => r.info.id === root) ?? runs[0] ?? x).info.id
+    const base = groupBaseIdx(state, ids, byId)
+    if (base == null) continue
+    let since = Number.POSITIVE_INFINITY
+    for (const id of ids) {
+      const run = state.facts.blocks.get(id)?.runs.at(-1)
+      if (run && run.to === OPEN) since = Math.min(since, run.from)
+    }
+    for (const id of ids) {
+      const info = byId.get(id)
+      const f = state.facts.blocks.get(id)
+      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id)) continue
+      const at = atOf(state.grid, pastBreaks(Math.max(base + info.besideMin!, since)))
+      if (mayJoin(state, info, f, at, byId, base)) out.push({ info, at, group, ids })
+    }
+  }
+  return out
+}
+
+/**
+ * T5312 (review r4): the group of a running block – the one it began with; none and it is the first block of its group in the plan (begun alone,
+ * the group put beside it later) – its own: a start in it makes it the group's (`foldFacts`, T5311), so it is one already.
+ */
+export const runGroupOf = (plan: DayContext['plan'], x: TimerBlock): string | null => x.fact.group ?? (groupRootIn(plan, x.info.id) === x.info.id ? x.info.id : null)
 
 /** The running blocks of the parallel group `group` (the one in front and those behind). */
 export const runningOfGroup = (t: TimerNow, group: string): TimerBlock[] => [t.fg, ...t.bg].filter((x): x is TimerBlock => x != null && x.fact.group === group)
@@ -815,7 +922,7 @@ export const groupMate = (x: TimerBlock): boolean => !isFixedLike(x.info) && !x.
  * first block at the start (`fact.group`), or a block beside that one; so also when that first block left the plan.
  */
 export function inGroupOf(plan: DayContext['plan'], fg: TimerBlock, id: string): boolean {
-  const root = fg.fact.group
+  const root = runGroupOf(plan, fg)
   if (root == null) return false
   const ids = groupOf(plan, id)
   return ids.includes(fg.info.id) || ids.includes(root) || ids.some((x) => plan.find((p) => p.id === x)?.alongside === root)
@@ -829,7 +936,7 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   const toBg = info.bg
   // A block of the running parallel group in front (D476): the clicked one of the same group comes to the front, the one in
   // front goes behind it (T1194); a block outside the group pauses the whole group (D499, T1195).
-  const fgGroup = fg?.fact.group ?? null
+  const fgGroup = fg ? runGroupOf(ctx.plan, fg) : null
   const sameGroup = fg != null && inGroupOf(ctx.plan, fg, info.id)
   // The group the clicked block begins with: the running one it belongs to, else its group in the plan (T1251).
   const clickedGroup = sameGroup ? fgGroup : groupRootIn(ctx.plan, info.id)
@@ -1187,7 +1294,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const fixedLead = a.rule === 'fixedStart' && a.k === 'block.start' ? a : fixedPair ? state.facts.autos.find((x) => fixedPair.ids.includes(x.id) && x.k === 'block.start') : undefined
       if (fixedLead) pair = [...pair, ...groupStartsWith(state, fixedLead)]
       // One block of a group begun with it (T1256): its automatic end goes back with its start – while only the app ran it.
-      if (a.rule === 'groupStart' && a.k === 'block.start' && a.block) {
+      if ((a.rule === 'groupStart' || a.rule === BESIDE_START_RULE) && a.k === 'block.start' && a.block) {
         if (!untouched(state, a.block)) return no('tego już nie cofniesz – blok zmienił się po starcie')
         const end = state.facts.blocks.get(a.block)?.endId
         pair = state.facts.autos.filter((x) => x.id === end)

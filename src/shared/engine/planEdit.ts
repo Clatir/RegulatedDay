@@ -9,7 +9,7 @@ import { defaultMinOf, REQUEST_CATEGORY, type CategoryRules } from '../model/cat
 import { newId } from '../model/ids'
 import { blockJson, dayBlocks, dayRaw, isRaw, moveRoutineSteps, putBlock, putRawBlock, setMovedTo, setRoutineSteps, setStepsDone, stepsDoneIn, takeBlock, type Raw } from '../data/dayEdits'
 import type { DaySnapshot } from '../model/events'
-import { dayFileFrom, layerKept, MAX_BLOCK_MIN, PLAN_MAX, PLAN_MIN, planBlock, sessionIdOf, type DayFile, type PlanBlock, type Template } from '../model/plan'
+import { besideAt, besideMinOf, dayFileFrom, layerKept, MAX_BLOCK_MIN, PLAN_MAX, PLAN_MIN, planBlock, sessionIdOf, type DayFile, type PlanBlock, type Template } from '../model/plan'
 import { freshSteps } from '../model/steps'
 import { logicalMinuteOf } from '../time/day'
 import { dayPlan, dayWakeMin, morningBound, wakeShiftedStart } from './createDay'
@@ -17,7 +17,7 @@ import type { DayState } from './day'
 import { stayingIds, type BlockFact, type DayFacts } from './facts'
 import type { RulesSettings } from '../model/settings'
 import { atOf, idxOfLogical } from './grid'
-import { plannedStart } from './parallel'
+import { besideOffset, groupRootOf, NOT_BESIDE, plannedStart } from './parallel'
 
 /** A start kept in the logical day (04:00–03:59). */
 const inDay = (startMin: number): number => Math.max(PLAN_MIN, Math.min(PLAN_MAX - 1, startMin))
@@ -143,7 +143,7 @@ export function movedBlock(b: PlanBlock, plan: readonly PlanBlock[], fromDate: s
     moves: b.moves + (byYou ? 1 : 0),
     origin: movedOrigin(b.origin),
     // A block moved to another day leaves its group of parallel blocks (D492, T1167): the group stays on its day.
-    alongside: null
+    ...NOT_BESIDE
   }
 }
 
@@ -293,7 +293,11 @@ export function moveTarget(
     return moveRoutineSteps(fromRaw, setStepsDone(setMovedTo(was ? putRawBlock(raw, blockJson(moved, was)) : putBlock(raw, moved), moved.id, null), moved.id, stepsDoneIn(fromRaw, moved.id)), moved.id)
   }
   const mark = byVariant ? { byVariant: true } : {}
-  let target = put(dayRaw(toRaw, toDate), { ...movedBlock(b, plan, fromDate, byYou, startMin), ...mark, alongside })
+  // D970 (T5293): beside the first block of its own group, which goes too – its offset goes with it (D963); beside a block it was dropped on – with it.
+  const byId = new Map(plan.map((x) => [x.id, x]))
+  const own = alongside != null && alongside === groupRootOf(byId, b.id)
+  const beside = alongside != null ? besideAt(alongside, own ? besideOffset(byId, b.id) : 0) : {}
+  let target = put(dayRaw(toRaw, toDate), { ...movedBlock(b, plan, fromDate, byYou, startMin), ...mark, ...beside })
   // A follower keeps its anchor (its hour is its anchor's end), the day it came from and one move more, as the block; it stays
   // beside a block that goes too, else leaves its group (T1167).
   const going = new Set([b.id, ...followers.map((f) => f.id)])
@@ -359,8 +363,8 @@ export function copiedDay(plan: readonly PlanBlock[], o: { take?: (b: PlanBlock)
       startMin: anchor ? null : start,
       // A request belongs to one day: a copy is a plain block of its category; no variant changed it there.
       requests: [],
-      // Beside the copy of its group's block (T1167); that one not copied – a block of its own.
-      alongside: beside
+      // Beside the copy of its group's block (T1167), with its own start after it (D963, T5286); that one not copied – a block of its own.
+      ...(beside ? besideAt(beside, besideMinOf(b)) : NOT_BESIDE)
     })
   }
   return out
@@ -373,7 +377,7 @@ export function copiedDay(plan: readonly PlanBlock[], o: { take?: (b: PlanBlock)
  * a block of its category alone.
  */
 export function copiedBlock(b: PlanBlock, startMin: number, o: { id?: string; origin?: 'user' | 'template'; task?: string | null; requests?: readonly string[] } = {}): PlanBlock {
-  return { ...asCopy(b, o.id ?? newId()), origin: o.origin ?? 'user', startMin: inDay(startMin), anchor: null, alongside: null, recorder: null, task: o.task ?? null, requests: [...(o.requests ?? [])] }
+  return { ...asCopy(b, o.id ?? newId()), origin: o.origin ?? 'user', startMin: inDay(startMin), anchor: null, ...NOT_BESIDE, recorder: null, task: o.task ?? null, requests: [...(o.requests ?? [])] }
 }
 
 /**
@@ -398,7 +402,7 @@ export function copiedTemplate(t: Template, id: string, name: string): Template 
           ...b,
           id: ids.get(b.id)!,
           anchor: b.anchor && !b.anchor.startsWith('session:') ? (ids.get(b.anchor) ?? null) : b.anchor,
-          alongside: b.alongside ? (ids.get(b.alongside) ?? null) : null,
+          ...(b.alongside && ids.get(b.alongside) ? besideAt(ids.get(b.alongside)!, besideMinOf(b)) : NOT_BESIDE),
           ...(b.session ? { session: { ...b.session, id: sessionIdOf(b) } } : {})
         }))
       }

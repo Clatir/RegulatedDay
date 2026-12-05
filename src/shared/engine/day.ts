@@ -830,10 +830,10 @@ export function computeDay(ctx: DayContext): DayState {
   // does not approve it – a commute or classes you started do, as before (a day of stationary classes approves itself).
   const approvalStart = (() => {
     if (firstWorkStart == null) return null
-    // Begun by the app: a block away from the computer (`awayStart`) and the rest of a group it began (`groupStart`, T1260) –
-    // the latter wherever it is, the app began it while you were away.
+    // Begun by the app: a block away from the computer (`awayStart`) and the rest of a group it began (`groupStart`, T1260; a block beside it at its
+    // hour – `besideStart`, D970) – the latter wherever it is, the app began it while you were away.
     const begunByItself = new Set(facts.autos.filter((a) => a.k === 'block.start' && a.rule === 'awayStart' && a.block).map((a) => a.block!))
-    const groupBegun = new Set(facts.autos.filter((a) => a.k === 'block.start' && a.rule === 'groupStart' && a.block).map((a) => a.block!))
+    const groupBegun = new Set(facts.autos.filter((a) => a.k === 'block.start' && (a.rule === 'groupStart' || a.rule === 'besideStart') && a.block).map((a) => a.block!))
     const atComputer = new Uint8Array(now)
     const away = new Uint8Array(now)
     for (const b of blocks) {

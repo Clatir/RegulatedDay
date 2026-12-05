@@ -35,7 +35,7 @@ import type { DayContext, DayState } from './day'
 import { OPEN, type DayFacts } from './facts'
 import { gridOf, logicalSpan } from './grid'
 import { happenedDrafts, happenedEnd } from './happened'
-import { groupRootOf } from './parallel'
+import { besideOffset, groupRootOf } from './parallel'
 import { DEFAULT_GENERAL } from '../model/rd'
 import type { TimerDraft } from './timer'
 
@@ -136,7 +136,7 @@ export function templateBlocksFor(t: Template, version: TemplateVersion, day: Pi
 
 /**
  * Start and end of each block on the axis of the plan (anchored – after the end of its anchor; beside another – at its group's first block's
- * start, its own length: D492, T2951 – never an hour of its own); null – no place.
+ * start, D492, T2951, or that start and its own offset after it, D963, T5286 – never an hour of its own; its own length); null – no place.
  */
 export function spansOf(blocks: readonly PlanBlock[]): Map<string, { start: number; end: number } | null> {
   const byId = new Map(blocks.map((b) => [b.id, b]))
@@ -144,7 +144,9 @@ export function spansOf(blocks: readonly PlanBlock[]): Map<string, { start: numb
   const span = (b: PlanBlock, depth: number): { start: number; end: number } | null => {
     if (memo.has(b.id)) return memo.get(b.id)!
     const root = depth < 20 ? groupRootOf(byId, b.id) : null
-    let start: number | null = root != null ? (span(byId.get(root)!, depth + 1)?.start ?? null) : b.startMin
+    // D963 (T5286): beside another block – its group's start and its own offset after it.
+    const rootStart = root != null ? (span(byId.get(root)!, depth + 1)?.start ?? null) : null
+    let start: number | null = root != null ? (rootStart == null ? null : Math.min(PLAN_MAX, rootStart + besideOffset(byId, b.id))) : b.startMin
     if (root == null && start == null && b.anchor && depth < 20) {
       const a = byId.get(b.anchor)
       const s = a ? span(a, depth + 1) : null
@@ -511,7 +513,8 @@ export function applyTemplate(t: Template, day: ApplyDay, mode: ApplyMode, judge
 
 /**
  * The day's file after the blocks `judged` (`judgeCands`) are brought in in `mode` – the one rule of „Zastosuj” and of the copy of a week (T2940).
- * A block beside another is written as it is (its `alongside` – `groupRootOf` finds its group, T1166), at its group's start (T2951).
+ * A block beside another is written as it is (its `alongside` and its pair of D963 – `groupRootOf` finds its group, T1166), at its group's start
+ * and its offset after it (`spansOf`, T2951, T5286).
  */
 export function applyJudged(day: ApplyDay, mode: ApplyMode, judged: ApplyJudged): Applied {
   const asSnap = new Set(day.snapshot.blocks.map((b) => b.id))

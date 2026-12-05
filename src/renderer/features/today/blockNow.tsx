@@ -221,8 +221,11 @@ export const parkBlock = (id: string): Promise<boolean> => barAction('park', id)
 /** D714: „Pauza” of the block in front – the bar's own action (`pause`), with the block's id (another one in front by then – refused, T3389). */
 export const pauseBlock = (id: string): Promise<boolean> => barAction('pause', id)
 
-/** D714: „Wznów” of a paused block (and „Start” of the panel): the main process starts it; a cost after the boundary asks the second click. */
-export async function startBlockNow(date: string, block: string): Promise<void> {
+/**
+ * D714: „Wznów” of a paused block (and „Start” of the panel): the main process starts it; a cost after the boundary asks the second click. True –
+ * the start written now (the phone's sheet footer holds its button till the day is read again, T5291); the cost asked, a refusal, an error – false.
+ */
+export async function startBlockNow(date: string, block: string): Promise<boolean> {
   const failed = (e: unknown) => void toast(`Nie zaczęto bloku: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
   // 1.43.0: a start written – the window reads the data again at once.
   const confirmed = async () => {
@@ -236,21 +239,25 @@ export async function startBlockNow(date: string, block: string): Promise<void> 
     const r = await window.rd.timer({ a: 'start', block, day: date })
     if (r.confirm) toast(costText('Start', r.confirm), 'info', 10_000, { label: 'Potwierdź', run: () => void confirmed() })
     else if (!r.ok && r.why) toast(r.why, 'info')
-    else if (r.ok) await reloadData()
+    else if (r.ok) {
+      await reloadData()
+      return true
+    }
   } catch (e) {
     failed(e)
   }
+  return false
 }
 
 /** „Odbył się wg planu” of `ids` (D670): the write and the toast with „Cofnij” of „Potwierdź minione wg planu” (D655). */
 export const happenedByPlan = (date: string, ids: readonly string[]): Promise<boolean> => confirmPast(date, ids)
 
 /** The buttons of the block's panel (`id` – the block, `name` – its name, `date` – its day): none, one or the other. */
-export function BlockNowActions({ now, id, name, date }: { now: BlockNow; id: string; name: string; date: string }) {
+export function BlockNowActions({ now, id, name, date, noFinish = false }: { now: BlockNow; id: string; name: string; date: string; /** D966: „Skończyłem” stands in the phone's sheet footer. */ noFinish?: boolean }) {
   const [busy, run] = useBusy()
   return (
     <>
-      {now.front === id && (
+      {now.front === id && !noFinish && (
         <button type="button" className="btn btn-accent max-w-full truncate" title={finishedLabel(name)} onClick={() => void finishBlock(id)} data-testid="block-finish">
           {finishedLabel(name)}
         </button>

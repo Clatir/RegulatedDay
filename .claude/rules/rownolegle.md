@@ -21,6 +21,9 @@ paths:
   - "src/renderer/features/plan/groupDrag.ts"
   - "tests/unit/engine/swap.test.ts"
   - "tests/web/swap-drag.test.ts"
+  - "src/renderer/features/today/besideDraft.ts"
+  - "tests/unit/engine/parallel-offset.test.ts"
+  - "tests/web/beside-draft.test.ts"
 ---
 
 # Bloki równoległe – plan i widoki (1.23-A)
@@ -34,7 +37,7 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   `parallelDrop` (`same` / `join` / `full`), `parallelFullText`. Bez importu z `planEdit` (cykl z `blocks.ts`).
 - `blockInfos` daje `BlockInfo.alongside` (rozwiązany) i start pierwszego; `plannedSpan` liczy blok obok od startu pierwszego.
   Nowe miejsce budujące `BlockInfo` dopisuje `alongside: null` (literał w `timer.ts`).
-- Plik dnia: `putBlock` pisze blokom obok start pierwszego; pierwszy spoza planu zastępuje pierwszy blok obok (`groupRootOf`, `takeBlock` nic nie przepina); zmiana z resztą grupy – `putChange`
+- Plik dnia: `putBlock` pisze blokom obok start pierwszego (+ odstęp D963); pierwszy spoza planu zastępuje pierwszy blok obok (`groupRootOf`, `takeBlock` nic nie przepina); zmiana z resztą grupy – `putChange`
   (`dayActions.ts`). Przeniesienie na inny dzień zeruje `alongside` (`movedBlock`), kopie przepisują id.
 
 ## Prognoza i rozsuwanie
@@ -51,6 +54,37 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   z `onto` (ten sam dzień – `parallelChange`, inny – `ontoOtherDay`); wynik `WeekMoved.parallel` → dymek z „Cofnij” albo tekst.
 - E2E: `screens.spec.ts` („bloki równoległe”, „zamiana przeciągnięciem (D720)”), `week.spec.ts` („Bloki równoległe w „Tygodniu””) – kafelek chwytany
   za lewą połowę (prawa to zamiana, D720), upuszczany na prawą część celu.
+
+## Blok obok z własnym startem (D963, D965, D970, T5280–T5286, T5293–T5313)
+- Para `besideOf` + `besideMin` liczy się tylko przy `besideOf === alongside` (`besideMinOf`; `besideAt(pierwszy, odstęp)` ustawia obie,
+  `NOT_BESIDE` zdejmuje grupę z parą). Start = start pierwszego + odstęp wszędzie, gdzie liczy się start bloku obok: `plannedStart`,
+  `blockInfos` (`BlockInfo.besideMin`), `plannedSpan`, `putBeside` w prognozie, `putBlock`. Nowe miejsce, które przepisuje `alongside`
+  (kopia, przeniesienie, szablon), przepisuje parę (`besideCopy`, `besideAt`) albo daje `NOT_BESIDE` – inaczej para przestaje się liczyć.
+- Znacznik `besideStart` (T5296): para liczy się tylko przy `besideStart === startMin` (pisze go `besideJson`); 1.54, która ruszyła blok albo pierwszy,
+  zostawia inny start – odstęp nie wraca. Plik dnia (`dayBlocksFrom`, nie szablon): blok z parą dokładnie na starcie swojego pierwszego z pliku – bez
+  pary (lustro 1.54 po ruchu pierwszego o sam odstęp); `putBlock` pisze bloku z parą start pierwszego z pliku + odstęp, lustro liczy odstępy tylko
+  w pliku, pary bierze z pliku sprzed zapisu (T5300; pierwszy spoza pliku nie jest usunięty – zastępcę rozstrzyga silnik); pierwszy odwołany albo
+  przeniesiony (`dayGoneFrom`) to pierwszy spoza dnia – w obu regułach (T5304). Odstęp to minuty zegara (`blockInfos` przez minuty logiczne,
+  `BlockInfo.besideMin` – minuty siatki po pierwszym; doby 23/25 h, T5298).
+- Zastępca znikniętego pierwszego – najmniejszy odstęp; `regrouped` trzyma czas bloków przy nowym pierwszym. Zmiana miejsca bloku z
+  odstępem wyjmuje go z grupy (`placePatch`, D970, T5283); ruch z grupą (`moveTarget`) trzyma odstęp (T5293); timer grupy nie startuje go
+  przed startem grupy + odstęp (`mayJoin`; baza – start pierwszego, bez niego najwcześniejszy zaczęty mniej jego odstępu – remis: największy odstęp, jak
+  `leadBase`, T5305; `groupBaseIdx`, T5285), a póki grupa biegnie (grupa planu – także pierwszy zaczęty sam: każdy start z `group` = jego id (reguły ≥ 29, `GROUP_HEAD_FROM`) czyni go głową w `foldFacts`
+  od tej minuty – `groupSince`, widoki sprzed bez grupy; „Start” bloku grupy przy nim – `runGroupOf` w `inGroupOf`/`startEvents`; T5303, T5308, T5311–T5313), zaczyna go o tej
+  godzinie reguła `besideStart` (`besideDue`, `autoActions`, `RULES_VERSION` 29, T5299): nie w przebiegu, który już zaczął ten blok albo skończył /
+  zapauzował blok grupy do tej godziny (T5301), ani gdy blok grupy ma do zapisania koniec nie później (zamknięcie, stały o planowanym końcu – `endsBy`,
+  T5309); przy otwartym „Odcinam się” / prośbie nic, godzina w zamkniętym – od jego końca (T5310); cofnięty przez Ciebie nie wraca (`userUndone`, T5302). Prognoza: blok z odstępem trzyma
+  kursor tylko w ciągłym zasięgu od przodu, po luce – tylko swoje okno (`lateFg`, łańcuch je przeskakuje; `heldTo`, T5294). Kopie grupy: głowa – najwcześniejszy
+  start (`copyHeads`); `spansOf` liczy odstęp (bliźniak w `weekCopy` – każda kopia z odstępem od grupy celu, T5286).
+
+## Nowy blok obok (D953, T5287–T5289)
+- `besideNew` (sonda `parallelDrop` z odstępem, `at { base, nowMin }` – start = baza + odstęp, nie przed teraz) → `besideDraft`
+  (`today/besideDraft.ts`); `hourTarget` – blok pod minutą kolumny godzin i odstęp od `groupBase` (pierwszy, jak go rysuje oś; T5295; minuta przed
+  bazą – null, szkic bez pary); `besideNewDraft` – po `leaveDraft()` na planie czytanym od nowa, koniec grupy `axisEndOf` (T5297; z planu – warunek `fromPlan`: szkic właśnie
+  zapisany i blok spoza planu narysowanej osi, od miejsca grupy na osi; blok celowo nierysowany – bez końca, T5306, T5314). „Dziś”: `Timeline offer` („+ Blok 9:15”, `axis-offer`) → `offerPick`; menu „Dodaj blok równolegle”
+  (`BlockMenuOn.parallel`, `useAxisGroup({ parallel })`) → `besideNewDraft(id, 0)`; pełna grupa – szkic po niej i `parallelFullText` (D971).
+  `offer.scope` (data) – przycisk nie przeżywa „Zaznacz” ani zmiany dnia.
+  Szkic z parą zapisuje `add` → `addChange` (rozsuwa jak „Zaplanuj…” obok, D708 p. 4).
 
 ## Zamiana przeciągnięciem (D720, D721, T3450–T3472)
 - Gest: `parallelDrag.ts` `grabHalf(x, rect)` (prawa połowa od środka włącznie; kafelek bez szerokości – lewa), `SWAP_CURSOR` (⇄ w data URI, zapasowo

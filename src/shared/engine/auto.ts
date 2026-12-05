@@ -19,7 +19,7 @@ import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { blockAt, endShiftOf, foldFacts, isRunning, OPEN, ranMinutes, resumedWith, runShift, sameClick, type AutoAction, type BlockFact, type DayFacts } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
 import { requestAction, requestAutoEnds, requestEndOf, requestLimit, requestQuestionId } from './requests'
-import { awayEndUndo, endTakenByYou, autoEndIds, userUndone, liveReturn, awayStartOf, awayStartUndoable, DESK_CHAIN_RULE, deskChainPair, endsAtOf, fixedWorkLeft, groupMate, groupRootIn, groupStarts, groupStartsWith, inGroupOf, lastWorkOf, plannedEndOf, REGEN_PLAN_RULE, regenAtDesk, regenPlanUndoable, requestHoldsWork, setsWorkEnd, startCost, timerAction, timerNow, UNRUN_REASON, workEndParking, type TimerDraft, type TimerNow } from './timer'
+import { awayEndUndo, endTakenByYou, autoEndIds, userUndone, liveReturn, awayStartOf, awayStartUndoable, BESIDE_START_RULE, besideDue, DESK_CHAIN_RULE, deskChainPair, endsAtOf, fixedWorkLeft, groupMate, groupRootIn, groupStarts, groupStartsWith, inGroupOf, lastWorkOf, plannedEndOf, REGEN_PLAN_RULE, regenAtDesk, regenPlanUndoable, requestHoldsWork, setsWorkEnd, startCost, timerAction, timerNow, UNRUN_REASON, workEndParking, type TimerDraft, type TimerNow } from './timer'
 
 const MIN = 60_000
 /** The rules of a request's end without „Koniec” (`requestEndOf`). */
@@ -1080,6 +1080,34 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     }
   }
 
+  // T5309 (review r4): an end of a running block written later with an earlier instant – a close (`shutdown`, also one not past the gate yet) or a fixed
+  // block (a session) at its planned end (in front `fixedNoReaction` – 10 min after it): by that instant the block no longer ran.
+  const endsBy = (tb: RunningBlock, when: number): boolean => {
+    const closed = shutdowns.get(tb.info.id)
+    if (closed && !state.facts.undone.has(closed.end.id) && closed.end.at <= when) return true
+    const session = tb.info.rules.kind === 'session'
+    if (!tb.info.fixed && !session) return false
+    const endAt = at(tb.plannedEnd)
+    const rule = tb === t.fg && !session ? 'fixedNoReaction' : 'plan'
+    return endAt <= when && !state.facts.undone.has(derivedId(date, 'auto', rule, 'block.end', tb.info.id, endAt))
+  }
+  // D970 (T5299): a block beside a running group with a start of its own (D963) begins at its hour behind, as a block of the group – each on its own
+  // row with „Cofnij” (taken back – never again by itself, T5302); work past the approved boundary nobody confirmed waits for its own „Zacznij” (T1205).
+  for (const d of besideDue(state, t, ctx.events)) {
+    if (!due(d.at) || startCost(state, d.info, d.at)) continue
+    // T5309: a block of its group with such an end by its hour – the pass after that end is written judges it (the group may not run then).
+    if ([...(t.fg ? [t.fg] : []), ...t.bg].some((tb) => d.ids.includes(tb.info.id) && endsBy(tb, d.at))) continue
+    // T5301 (review r3): `besideDue` counts the state before this pass – a start of the block written in it (`fixedStart`), or an end or a pause of a
+    // block of its group by its hour (`fixedNoReaction`, a close): the next pass judges it on the state with them.
+    const decided = out.some((e) => {
+      const block = typeof e.block === 'string' ? e.block : null
+      if (block == null) return false
+      return block === d.info.id ? e.k === 'block.start' : d.ids.includes(block) && (e.k === 'block.end' || e.k === 'block.pause') && e.at <= d.at
+    })
+    if (decided) continue
+    take([auto(date, BESIDE_START_RULE, { k: 'block.start', block: d.info.id, at: d.at, bg: true, planned: startPlanned(d.info, ctx.plan), confirmUntil: null, how: 'auto', group: d.group })])
+  }
+
   // D493 (T1259): a block of a parallel group the timer puts in front (`groupFront` – nothing else runs in front) still runs
   // behind in the log: the leader writes it to the front from when the front was free – the facts (energy, the forecast,
   // requests after the fact, the start of a block away from the computer, a regeneration holding a fixed block) see it there.
@@ -1431,6 +1459,8 @@ export function nextDeadline(state: DayState, nowMs?: number, events?: DayContex
   }
   // The instant the countdown in front reaches 0:00 (with its seconds): a chain at the computer is written then (T2499).
   if (t.fg) out.push(endsAtOf(state, t.fg, byId))
+  // D970 (T5299): a block beside a running group begins at its hour.
+  for (const d of besideDue(state, t, events)) out.push(d.at)
   const regenAt = t.fg ? regenPending(state, t.fg, events, byId) : null
   if (regenAt != null) out.push(regenAt.zero + REGEN_WRITE_MS)
   const q = nextQuestions(state, t, events, now)

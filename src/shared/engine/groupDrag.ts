@@ -15,7 +15,7 @@ import { addDays } from '../time/zone'
 import { dayPlan } from './createDay'
 import type { BlockFact } from './facts'
 import { axisStartsOf, followsMoving, groupPush, judgeGroup, pushedPlan, shiftedDay, shiftedPlan, withPushedStarts, type GroupDay, type GroupSkip } from './groupEdit'
-import { groupRootOf } from './parallel'
+import { besideCopy, groupRootOf } from './parallel'
 import { overlapAfter, type Overlap } from './rigid'
 import { moveGroup, moveSource, moveTarget, onlySelected, stayRuleOf, type StayRule } from './planEdit'
 import { drawnMoves, withBlock, type PushedBlock } from './pushApart'
@@ -314,16 +314,19 @@ export function draggedDays(f: DragFiles, judged: DragJudged, today: string, o: 
 
 /**
  * The groups of parallel blocks (D492) among copies (T1766, T1770): `list` – each copy with the key of its original's group (its first block's id),
- * the original's id and the copy's id, in the plan's order. The copies of one group stay a group: beside the copy of its first block – or, that one
- * not copied, of the first of the part (as `shiftPatches` makes a part its own group). By the copy's id: the copy it stands beside.
+ * the original's id, the copy's id and its start, in the plan's order. The copies of one group stay a group: beside the copy that starts first – its
+ * first block's (D963: never before the others), or, that one not copied, the earliest of the part (as `shiftPatches` makes a part its own group).
+ * By the copy's id: the copy it stands beside.
  */
-export function copyHeads(list: ReadonlyArray<{ key: string; of: string; copy: string }>): Map<string, string> {
-  const byKey = new Map<string, Array<{ key: string; of: string; copy: string }>>()
+export function copyHeads(list: ReadonlyArray<{ key: string; of: string; copy: string; start?: number | null }>): Map<string, string> {
+  const byKey = new Map<string, Array<{ key: string; of: string; copy: string; start?: number | null }>>()
   for (const c of list) byKey.set(c.key, [...(byKey.get(c.key) ?? []), c])
   const out = new Map<string, string>()
+  const at = (c: { start?: number | null }) => c.start ?? Number.POSITIVE_INFINITY
   for (const [key, part] of byKey) {
     if (part.length < 2) continue
-    const head = part.find((c) => c.of === key) ?? part[0]!
+    // D963 (T5286): the copy that starts first (its group's first block at a tie, then the plan's order) – the others keep their starts after it.
+    const head = part.reduce((h, c) => (at(c) < at(h) || (at(c) === at(h) && c.of === key && h.of !== key) ? c : h))
     for (const c of part) if (c !== head) out.set(c.copy, head.copy)
   }
   return out
@@ -343,8 +346,10 @@ interface CopiedPlan {
  * counted, today or later). The plan is the day's (`day`; not counted – none).
  */
 function copiedPlan(day: GroupDay | undefined, t: string, made: ReadonlyArray<{ date: string; copy: PlanBlock; of: PlanBlock }>, plans: ReadonlyMap<string, ReadonlyMap<string, PlanBlock>>, _originals: ReadonlySet<string>, today: string, _onUnsettled?: () => void): CopiedPlan {
-  const heads = copyHeads(made.map((c) => ({ key: `${c.date}|${groupRootOf(plans.get(c.date)!, c.of.id) ?? c.of.id}`, of: `${c.date}|${c.of.id}`, copy: c.copy.id })))
-  const copies = made.map((c) => (heads.has(c.copy.id) ? { ...c.copy, alongside: heads.get(c.copy.id)! } : c.copy))
+  const heads = copyHeads(made.map((c) => ({ key: `${c.date}|${groupRootOf(plans.get(c.date)!, c.of.id) ?? c.of.id}`, of: `${c.date}|${c.of.id}`, copy: c.copy.id, start: c.copy.startMin })))
+  const byCopy = new Map(made.map((c) => [c.copy.id, c.copy]))
+  // D963 (T5286): a copy with its own start after the copy of its group's block keeps it.
+  const copies = made.map((c) => (heads.has(c.copy.id) ? besideCopy(c.copy, byCopy.get(heads.get(c.copy.id)!) ?? { id: heads.get(c.copy.id)!, startMin: null }) : c.copy))
   const plan = copies.reduce((p, c) => withBlock(p, c), [...(day?.ctx.plan ?? [])])
   // D708, as the paste of D707: the copies stand at their hours – nothing pushed apart (what they lie on is said).
   const overlap = day && t >= today ? overlapAfter(day.ctx, day.state, plan, new Set(copies.map((c) => c.id)), t === today ? 'forecast' : 'plan') : undefined

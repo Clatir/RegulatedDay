@@ -15,6 +15,7 @@
  * target ringed, „⇄ Zamień z „…”” over the dragged one; dropped elsewhere it is the drag of the left half (D492 too).
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEscapeLayer } from '../../lib/escape'
 import { durationLabel, logicalClock } from '@shared/format'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
 import type { DragPreview } from '@shared/engine/groupDrag'
@@ -189,6 +190,8 @@ const TONE: Record<TimelineMarker['tone'], string> = { lamp: '#F2B66D', rose: '#
 /** Pixels per minute of the axis on a computer (the phone's „Gęsta” has its own – `usePpm`, D898). */
 export const PPM = PPM_NORMAL
 const MIN_H = 20
+/** D952: the button „+ Blok 9:15” of the axis – a press on it is no press „elsewhere”. */
+const OFFER = '[data-axis-offer]'
 /** A dropped block waits this long at its new start for the day to bring it there (the edit refused: it goes back). */
 const DROP_HOLD_MS = 2000
 
@@ -369,6 +372,7 @@ export function Timeline({
   onContext,
   onCreate,
   clickCreates = true,
+  offer,
   onMove,
   copyDenied,
   onResize,
@@ -422,6 +426,13 @@ export function Timeline({
   onCreate?: (min: number, durationMin?: number) => void
   /** Whether a bare click on an empty place makes a draft too (D366); false – only a drag creates (D496, „Dziś”). */
   clickCreates?: boolean
+  /**
+   * D952, D953 b (ZP-3, „Dziś”): a click or tap of the column of hours – and with `axis` (the phone) a tap of an empty place of the axis – shows
+   * „+ Blok 9:15” at that quarter; a press of it gives the minute to `pick`, `hours` – it was the column of hours (the screen makes the draft there,
+   * or – the column over a block – beside that block, D963). A press elsewhere, a scroll or Esc hides it; so do the offer taken away and another
+   * `scope` (the day, T5287). Left out – none (a click as `clickCreates` says).
+   */
+  offer?: { axis: boolean; pick: (min: number, hours: boolean) => void; scope?: string }
   /**
    * A movable block dragged with the left button to a new start (logical minute); it may return the span the block stands
    * at after it (a template's morning the day's wake moves – D372), where it is held until the day shows it.
@@ -638,12 +649,39 @@ export function Timeline({
     hi,
     ppm,
     flatMin: DEFAULT_NEW_BLOCK_MIN,
-    onClick: (min) => {
-      if (clickCreates) onCreate?.(Math.round(min / 15) * 15)
+    onClick: (min, _rect, column) => {
+      const quarter = Math.round(min / 15) * 15
+      // D952, D953 b: the column of hours (both) and the phone's axis offer „+ Blok” first – a computer's bare click of the axis stays nothing (D496).
+      const hours = column === hoursEl.current
+      if (offer && (offer.axis || hours)) return setOfferAt({ min: quarter, hours, scope: offer.scope ?? '' })
+      if (clickCreates) onCreate?.(quarter)
     },
     onRange: (r) => onCreate?.(r.startMin, r.endMin - r.startMin)
   })
   const gridBind = onCreate ? grid.bind : {}
+  // D952, D953 b: the quarter „+ Blok” stands at (null – none); a press anywhere but on it, a scroll (also of the phone's page) or Esc hides it.
+  const hoursEl = useRef<HTMLDivElement>(null)
+  // T5287: it belongs to the axis it was shown on (`offer.scope` – the day) – never brought back by the offer given back (after „Zaznacz”) or another day.
+  const [offerAt, setOfferAt] = useState<{ min: number; hours: boolean; scope: string } | null>(null)
+  const offered = offer != null && offerAt != null && offerAt.scope === (offer.scope ?? '')
+  const offerOn = offer != null
+  useEffect(() => {
+    if (!offerOn) setOfferAt(null)
+  }, [offerOn])
+  useEffect(() => {
+    if (!offered) return
+    const hide = (e: Event) => {
+      if (e.type === 'pointerdown' && e.target instanceof Element && e.target.closest(OFFER)) return
+      setOfferAt(null)
+    }
+    document.addEventListener('pointerdown', hide, true)
+    window.addEventListener('scroll', hide, true)
+    return () => {
+      document.removeEventListener('pointerdown', hide, true)
+      window.removeEventListener('scroll', hide, true)
+    }
+  }, [offered])
+  useEscapeLayer(offered, () => setOfferAt(null))
   // N20: the hint of the tile that is a cause (one at a time) – opens under the pointer on it, never while a block is held.
   const reserveHint = useReserveHint((key) => items.find((x) => x.id === key)?.reserve != null)
   const y = (min: number) => (min - lo) * ppm
@@ -1210,7 +1248,7 @@ export function Timeline({
   return (
     <div ref={press.area} className={cx('flex select-none', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined}>
       {/* Hours. */}
-      <div className="relative w-[46px] shrink-0" style={{ height }} data-testid="timeline-hours" {...gridBind}>
+      <div ref={hoursEl} className="relative w-[46px] shrink-0" style={{ height }} data-testid="timeline-hours" {...gridBind}>
         {hours.map((h) => (
           <div key={h} className="num absolute right-2 -translate-y-1/2 text-[11px] text-muted" style={{ top: y(h) }}>
             {logicalClock(h)}
@@ -1264,6 +1302,25 @@ export function Timeline({
         )}
         {/* D366: the range of a new block being dragged over an empty place. */}
         {grid.range && <RangeBand range={grid.range} lo={lo} ppm={ppm} withLength testId="create-range" />}
+        {/* D952, D953 b: „+ Blok 9:15” at the quarter tapped – over a tile too (the column of hours over a block: the new one goes beside it, D963). */}
+        {offered && (
+          <button
+            type="button"
+            className={cx('num absolute left-1.5 z-30 -translate-y-1/2 rounded-sm border border-lamp bg-panel font-medium text-fg shadow-md', compact ? 'h-[32px] px-3 text-[14px]' : 'px-2 py-0.5 text-[12px]')}
+            style={{ top: y(offerAt.min) }}
+            onClick={(e) => {
+              e.stopPropagation()
+              setOfferAt(null)
+              offer.pick(offerAt.min, offerAt.hours)
+            }}
+            {...NO_GRID}
+            data-axis-offer=""
+            data-testid="axis-offer"
+            data-min={offerAt.min}
+          >
+            + Blok {logicalClock(offerAt.min)}
+          </button>
+        )}
         {/* D384: where a sprawa dragged from the panel beside the axis would stand. */}
         {ghost && <RangeBand range={ghost} lo={lo} ppm={ppm} withLength testId="case-ghost" />}
         {/* D492: what the drop onto another block does – „Równolegle z …”, or the note of a full group. */}

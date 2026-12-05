@@ -14,7 +14,7 @@ import type { DayContext, DayState } from '@shared/engine/day'
 import { idxOfLogical, logicalSpan } from '@shared/engine/grid'
 import { copiedBlock } from '@shared/engine/planEdit'
 import { groupPush, looseAlong, patchedPlan, pushedPlan, shiftPatches } from '@shared/engine/groupEdit'
-import { groupRootOf, placePatch, plannedStart, type BlockPatch } from '@shared/engine/parallel'
+import { besideCopy, groupRootOf, placePatch, plannedStart, type BlockPatch } from '@shared/engine/parallel'
 import { anchorsToHours } from '@shared/engine/rigid'
 import { copyHeads } from '@shared/engine/groupDrag'
 import { axisMoves, pushApart, withBlock, type PushHold } from '@shared/engine/pushApart'
@@ -54,8 +54,9 @@ const sources = (day: TemplateDay): Map<string, string> => new Map(day.ctx.plan.
 function inVersion(patch: Partial<PlanBlock>, src: ReadonlyMap<string, string>): Partial<PlanBlock> {
   if (patch.alongside == null) return patch
   const of = src.get(patch.alongside)
-  if (of) return { ...patch, alongside: of }
-  const { alongside: _gone, ...rest } = patch
+  // D963 (T5286): the pair of a start of its own names that block by its id in the version too.
+  if (of) return { ...patch, alongside: of, ...(patch.besideOf === patch.alongside ? { besideOf: of } : {}) }
+  const { alongside: _gone, besideOf: _of, besideMin: _min, ...rest } = patch
   return rest
 }
 
@@ -324,9 +325,10 @@ export interface TemplateGroupCopy {
 /**
  * Blocks of the version copied by Ctrl + drag of a group (D531, D513): `ids` – the blocks of the day the version makes the copy takes, each copied
  * `minutes` later (earlier) than its plan, at the nearest place the day can show it (D372, as a copy of one – `templateCopy`); copies of a group of
- * parallel blocks stay a group (D492: beside the copy of its first block); the originals held where they are (fixed blocks of the count – a copy
- * never changes them), the blocks after the copies pushed apart (D367, the copies holding their starts – `groupPush`), all in the template's
- * hours. `idOf` – the id of the copy of the block of the version `of` (a new one; in a preview `copyKeyOf`).
+ * parallel blocks stay a group (D492: beside the copy that starts first – `copyHeads`; D963: each with its offset after it); the originals held
+ * where they are (fixed blocks of the count – a copy never changes them), the blocks after the copies pushed apart (D367, the copies holding their
+ * starts – `groupPush`), all in the template's hours. `idOf` – the id of the copy of the block of the version `of` (a new one; in a preview
+ * `copyKeyOf`).
  */
 export function templateGroupCopy(day: TemplateDay, ids: readonly string[], minutes: number, idOf: (of: string) => string): TemplateGroupCopy {
   const src = sources(day)
@@ -340,9 +342,11 @@ export function templateGroupCopy(day: TemplateDay, ids: readonly string[], minu
     const copy = copiedBlock(b, start + minutes, { id: idOf(of), origin: 'template' })
     return [{ dayId: id, copy: { ...copy, sourceId: copy.id }, of }]
   })
-  // D492 (T1770): the copies of one group stay a group – beside the copy of its first block, or (that one not copied) of the first of the part.
-  const heads = copyHeads(made.map((m) => ({ key: groupRootOf(plan, m.dayId) ?? m.dayId, of: m.dayId, copy: m.copy.id })))
-  const grouped = made.map((m) => (heads.has(m.copy.id) ? { ...m, copy: { ...m.copy, alongside: heads.get(m.copy.id)! } } : m))
+  // D492 (T1770), D963 (T5286): the copies of one group stay a group – beside the copy that starts first (its first block's at a tie; that one not
+  // copied – the earliest of the part), each keeping its own start after it (`besideCopy`).
+  const heads = copyHeads(made.map((m) => ({ key: groupRootOf(plan, m.dayId) ?? m.dayId, of: m.dayId, copy: m.copy.id, start: m.copy.startMin })))
+  const byCopy = new Map(made.map((m) => [m.copy.id, m.copy]))
+  const grouped = made.map((m) => (heads.has(m.copy.id) ? { ...m, copy: besideCopy(m.copy, byCopy.get(heads.get(m.copy.id)!) ?? { id: heads.get(m.copy.id)!, startMin: null }) } : m))
   const { toTemplate, onDay, reach } = frameOf(day, grouped.reduce((p, m) => withBlock(p, m.copy), [...day.ctx.plan]))
   const put = grouped.map((m) => ({ ...m, copy: { ...m.copy, startMin: reach(m.copy, m.copy.startMin!) } }))
   const after = put.reduce((p, m) => withBlock(p, m.copy), reshown(day, onDay))

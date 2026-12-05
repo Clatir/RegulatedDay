@@ -10,7 +10,7 @@
  */
 import { poolCostsFrom } from '../model/blockCosts'
 import { ROUTINE_CATEGORY, startingBody, type Costs } from '../model/categories'
-import { compareEvents, eventAt, isKnown, ROUTINE_COSTS_FROM, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type MinuteClass, type StartPlanned } from '../model/events'
+import { compareEvents, eventAt, GROUP_HEAD_FROM, isKnown, ROUTINE_COSTS_FROM, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type MinuteClass, type StartPlanned } from '../model/events'
 import { HOURLY_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from '../model/settings'
 import { blockNameFrom, requestIdsFrom, type PlanBlock } from '../model/plan'
 import type { RoutineVersion } from '../model/routines'
@@ -25,6 +25,12 @@ export const OPEN = Number.POSITIVE_INFINITY
  * unlike an end of now, which only closes the open run.
  */
 export const END_AT_RULE = 'endAt'
+
+/**
+ * D970 (T5299): a block beside a running group with a start of its own begun at its hour, behind (`besideDue`) – on its own row with „Cofnij”.
+ * T5308: its start (`group` – the group's head) makes that head, begun alone before (no `group` then), the group's head from its start on.
+ */
+export const BESIDE_START_RULE = 'besideStart'
 
 /**
  * When an event happened among the others (G1): its own instant moved onto the logical clock – `at + (l − t)` – then the
@@ -138,6 +144,8 @@ export interface BlockFact {
   addConfirmedAt: number | null
   /** Begun as a block of a parallel group (D476, D493; `block.start.group`): the group's first block, else null. */
   group: string | null
+  /** T5311, T5313: the minute a head begun alone became its group's (a later start in its group) – the views before it see no group. */
+  groupSince?: number
   /**
    * Where its start (`block.start`, not undone) stands in the log's order: a change of its cost (`block.cost`, D501) counts only after
    * it – a change of a start taken back („Cofnij”) never reaches a later start of the block.
@@ -422,6 +430,18 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         const at = idx(e.at)
         b.startedAt = at
         b.group = typeof e.group === 'string' && e.group.length > 0 ? e.group : null
+        // T5308, T5311 (review r3, r4): a start in the group of a head begun alone (no group then – the group was put beside it later): a block beside it
+        // at its hour (`besideStart`), a click on a block of the group, the rest of the group begun with the head's resume (`groupStarts`). The head
+        // not ended is the group's from then on, as one begun with it (one source for every rule of a group: its pause, a start outside it, „Dalej”,
+        // the front, the bar, the forecast, the energy); the views before that minute see it without a group (`groupSince`, T5313). A start of an
+        // older version (`GROUP_HEAD_FROM`) – as then. The log stays as written.
+        if (e.v >= GROUP_HEAD_FROM && b.group != null && b.group !== b.id) {
+          const head = f.blocks.get(b.group)
+          if (head && head.startedAt != null && head.endedAt == null && head.group == null) {
+            head.group = b.group
+            head.groupSince = at
+          }
+        }
         b.startOrder = orderOf(e)
         b.startV = e.v
         b.startHow = e.how === 'plan' && e.autoRule != null ? 'auto' : typeof e.how === 'string' ? e.how : undefined
@@ -747,6 +767,8 @@ export function blockAt(b: BlockFact, m: number): BlockFact {
     endRule: ended ? b.endRule : null,
     endId: ended ? b.endId : null,
     endOrder: ended ? b.endOrder : null,
+    // T5313 (review r4): a head begun alone is its group's only from the start that made it so (`groupSince`).
+    group: b.groupSince != null && b.groupSince >= m ? null : b.group,
     confirms: b.confirms.filter((c) => c.at < m),
     extends: b.extends.filter((x) => x.at < m),
     endChanges: b.endChanges.filter((x) => x.at < m),

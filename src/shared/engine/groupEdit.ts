@@ -23,7 +23,7 @@ import { foldFacts, isRunning } from './facts'
 import { atOf, idxOfLogical } from './grid'
 import { assumedDrawn, computeEnergy, shownOf, supposedOf, type EnergyOptions, type EnergyState, type SupposedBlock } from './energy'
 import { lowestEnergy } from './energyOrder'
-import { groupOf, groupRootOf, placePatch, plannedStart, type BlockPatch } from './parallel'
+import { groupOf, groupRootOf, placePatch, plannedStart, regrouped, type BlockPatch } from './parallel'
 import { anchorsToHours, overlapAfter, type Overlap } from './rigid'
 import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, onlySelected, stayRuleOf, type StayRule } from './planEdit'
 import { ownMinuteIdx, pushApart, restKeepsKind, restShiftable, withBlock, type PushedBlock, type PushHold } from './pushApart'
@@ -631,8 +631,9 @@ export const fieldPatches = (take: readonly string[], a: FieldAction): BlockPatc
  * plan), minute by minute, no rounding. The blocks taken of one group of parallel blocks (D492) move together and stay a group: the whole
  * group – its first block only (the others stand beside it); a part of it – the first of the part is the first block of a new group, the
  * rest of the part beside it, and the blocks not taken stay together where they were (`leaveGroup`, T1166: the next of them is their first
- * block). The patches come in the order the day's file takes them: those that move first, then the ones that stay (`putBlock` gives
- * the blocks beside a block its start – the ones that stay are written after it).
+ * block). D963, D965 (T5282): blocks with starts of their own keep them – each part's first block is the one that starts first, the
+ * others after it as before (`regrouped`). The patches come in the order the day's file takes them: those that move first, then the ones
+ * that stay (`putBlock` gives the blocks beside a block its start – the ones that stay are written after it).
  */
 export function shiftPatches(plan: readonly PlanBlock[], take: readonly string[], minutes: number, startOf?: (id: string) => number | null, stayAt?: (id: string) => number | null): BlockPatch[] {
   const taken = new Set(take)
@@ -661,16 +662,12 @@ export function shiftPatches(plan: readonly PlanBlock[], take: readonly string[]
       moves.push({ id: group[0]!, patch: { startMin: start + minutes } })
       continue
     }
-    const [first, ...beside] = part
-    moves.push({ id: first!, patch: { startMin: start + minutes, alongside: null, anchor: null } })
-    for (const b of beside) moves.push({ id: b, patch: { startMin: start + minutes, alongside: first! } })
+    // The part moved, each block `minutes` later than it stood: a group of its own (its blocks with starts of their own keep them, D965).
+    const moved = regrouped(planned, part, start + minutes)
+    // Its first block has no anchor any more; the others are beside it.
+    moves.push(...moved.map((p, i) => (i === 0 ? p : { id: p.id, patch: (({ anchor: _a, ...rest }) => rest)(p.patch) })))
     // The first block of the group moved: the next block that stays is the first of the others (at the group's planned start).
-    if (part.includes(group[0]!)) {
-      const at = groupAt(group[0]!)
-      const [head, ...others] = rest
-      const place = at != null ? { startMin: at, anchor: null } : {}
-      stays.push({ id: head!, patch: { alongside: null, ...place } }, ...others.map((x) => ({ id: x, patch: { alongside: head!, ...place } })))
-    }
+    if (part.includes(group[0]!)) stays.push(...regrouped(planned, rest, groupAt(group[0]!)))
   }
   return [...moves, ...stays]
 }
@@ -960,7 +957,7 @@ export interface FieldsUndo {
 /** The fields a group's action may change (with a push and a group of parallel blocks left: the start, the anchor, `alongside`). */
 // `costsFrom`, `durationFrom` – a template's block's steps of cost and of length from dates (D640, D649): a group's change drops them, its „Cofnij”
 // brings them back with the value.
-const UNDO_KEYS = ['categoryId', 'variantId', 'costs', 'costsFrom', 'routine', 'durationMin', 'durationFrom', 'startMin', 'anchor', 'alongside'] as const satisfies ReadonlyArray<keyof PlanBlock>
+const UNDO_KEYS = ['categoryId', 'variantId', 'costs', 'costsFrom', 'routine', 'durationMin', 'durationFrom', 'startMin', 'anchor', 'alongside', 'besideOf', 'besideMin'] as const satisfies ReadonlyArray<keyof PlanBlock>
 
 /** What changed between a block before and after (null – nothing of `UNDO_KEYS`). */
 export function changedFields(was: PlanBlock, now: PlanBlock): FieldsUndo | null {

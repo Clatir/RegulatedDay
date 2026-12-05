@@ -12,7 +12,7 @@ import type { Routine } from '@shared/model/routines'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { rdFrom } from '@shared/model/rd'
 import { installEscape } from '@renderer/lib/escape'
-import { CompactPanel, foldSummary, SidePanel } from '@renderer/features/today/TodayPage'
+import { CompactPanel, foldSummary, SheetFooter, SidePanel } from '@renderer/features/today/TodayPage'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { QuickApp } from '@renderer/widget/QuickApp'
@@ -190,6 +190,121 @@ describe('panel bloku jako arkusz (D813)', () => {
     await render(createElement(CompactPanel, { compact: false, open: true, onClose: () => undefined, children: createElement('aside', { 'data-testid': 'block-editor' }, 'panel') }))
     expect(q('phone-block-sheet')).toBeNull()
     expect(q('block-editor')).not.toBeNull()
+  })
+})
+
+describe('stopka arkusza bloku i „⋯” (D966, ZP-4.4)', () => {
+  it('telefon: przyklejona stopka pod przewijaną treścią (nie na niej) i „⋯” w nagłówku – woła `onMore`', async () => {
+    const more = vi.fn()
+    const footer = createElement('button', { 'data-testid': 'block-timer-start' }, 'Start')
+    await render(createElement(CompactPanel, { compact: true, open: true, onClose: () => undefined, footer, onMore: more, children: createElement('aside', { 'data-testid': 'block-editor' }, 'panel') }))
+    const foot = q('phone-sheet-footer')!
+    expect(foot.contains(q('block-timer-start'))).toBe(true)
+    // Its own row after the panel's (which scrolls) – never over the last fields.
+    expect(q('phone-block-panel')!.contains(foot)).toBe(false)
+    expect(q('phone-block-panel')!.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(foot.className).toContain('shrink-0')
+    const dots = q('phone-sheet-more')!
+    expect(dots.getAttribute('aria-label')).toBe('Więcej działań')
+    await click(dots)
+    expect(more).toHaveBeenCalledTimes(1)
+  })
+
+  it('bez stopki i „⋯” (szkic, komputer) – arkusz jak był', async () => {
+    await render(createElement(CompactPanel, { compact: true, open: true, onClose: () => undefined, children: createElement('aside', null, 'panel') }))
+    expect(q('phone-sheet-footer')).toBeNull()
+    expect(q('phone-sheet-more')).toBeNull()
+    act(() => root!.unmount())
+    host!.remove()
+    await render(createElement(CompactPanel, { compact: false, open: true, onClose: () => undefined, footer: createElement('span', null, 'x'), onMore: () => undefined, children: createElement('aside', { 'data-testid': 'block-editor' }, 'panel') }))
+    expect(q('phone-sheet-footer')).toBeNull()
+    expect(q('phone-sheet-more')).toBeNull()
+  })
+})
+
+describe('przegląd r1 – czynność główna stopki raz naraz (T5291)', () => {
+  it('podwójne dotknięcie „Start” – jedno kliknięcie timera; przycisk wyłączony, póki trwa', async () => {
+    let done: (ok: boolean) => void = () => undefined
+    const onMain = vi.fn(() => new Promise<boolean>((r) => (done = r)))
+    const onMove = vi.fn()
+    await render(createElement(SheetFooter, { block: 'a', main: { kind: 'start', label: 'Start' }, seen: [{}], onMain, onMove }))
+    const start = q('block-timer-start') as HTMLButtonElement
+    await click(start)
+    await click(start)
+    expect(onMain).toHaveBeenCalledTimes(1)
+    expect(start.disabled).toBe(true)
+    // Not written (the cost asked, a refusal) – free at once.
+    await act(async () => done(false))
+    expect(start.disabled).toBe(false)
+    await click(q('block-move')!)
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(q('block-move')!.textContent).toBe('Przenieś na dzień…')
+  })
+
+  it('„Skończyłem: …” – test id `block-finish`; bez czynności głównej – samo „Przenieś na dzień…”', async () => {
+    await render(createElement(SheetFooter, { block: 'a', main: { kind: 'finish', label: 'Skończyłem: A' }, seen: [{}], onMain: () => Promise.resolve(true), onMove: () => undefined }))
+    expect(q('block-finish')!.textContent).toBe('Skończyłem: A')
+    act(() => root!.unmount())
+    host!.remove()
+    await render(createElement(SheetFooter, { block: 'a', main: null, seen: [{}], onMain: () => Promise.resolve(true), onMove: () => undefined }))
+    expect(q('block-timer-start')).toBeNull()
+    expect(q('block-move')).not.toBeNull()
+  })
+})
+
+describe('przegląd r2 – stopka trzyma „Start” do nowego odczytu dnia (D949, T5224, T5291)', () => {
+  it('start zapisany – przycisk wyłączony, póki dzień się nie przeczyta (to samo `data`); nowy odczyt – znowu czynny', async () => {
+    const read = {}
+    const onMain = vi.fn(() => Promise.resolve(true))
+    const props = { block: 'a', main: { kind: 'start' as const, label: 'Start' }, onMain, onMove: () => undefined }
+    await render(createElement(SheetFooter, { ...props, seen: [read] }))
+    const start = q('block-timer-start') as HTMLButtonElement
+    await click(start)
+    expect(onMain).toHaveBeenCalledTimes(1)
+    // The day counted again on the same read – still the day as it was: held, a tap does nothing.
+    await act(async () => root!.render(createElement(SheetFooter, { ...props, seen: [read] })))
+    expect(start.disabled).toBe(true)
+    await click(start)
+    expect(onMain).toHaveBeenCalledTimes(1)
+    // A new read of the day – free.
+    await act(async () => root!.render(createElement(SheetFooter, { ...props, seen: [{}] })))
+    expect(start.disabled).toBe(false)
+  })
+})
+
+describe('przegląd r3 – wstrzymanie stopki należy do bloku (T5307)', () => {
+  it('„Start” na „A” zapisany; arkusz „B” na tym samym odczycie dnia – główna czynność „B” czynna, dotknięcie działa', async () => {
+    const read = {}
+    const onMain = vi.fn(() => Promise.resolve(true))
+    const props = { main: { kind: 'start' as const, label: 'Start' }, seen: [read], onMain, onMove: () => undefined }
+    await render(createElement(SheetFooter, { ...props, block: 'a' }))
+    await click(q('block-timer-start')!)
+    expect((q('block-timer-start') as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => root!.render(createElement(SheetFooter, { ...props, block: 'b' })))
+    const b = q('block-timer-start') as HTMLButtonElement
+    expect(b.disabled).toBe(false)
+    await click(b)
+    expect(onMain).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('przegląd r4 – wstrzymanie każdego bloku osobno, bez nowej stopki (T5315)', () => {
+  it('„Start” na „A”, potem „B” i znów „A” na tym samym odczycie dnia – „A” dalej wstrzymane, „B” nie; nowy odczyt – „A” czynne', async () => {
+    const read = {}
+    const onMain = vi.fn(() => Promise.resolve(true))
+    const props = { main: { kind: 'start' as const, label: 'Start' }, onMain, onMove: () => undefined }
+    const show = (block: string, seen: unknown[]) => act(async () => root!.render(createElement(SheetFooter, { ...props, block, seen })))
+    await render(createElement(SheetFooter, { ...props, block: 'a', seen: [read] }))
+    await click(q('block-timer-start')!)
+    await show('b', [read])
+    expect((q('block-timer-start') as HTMLButtonElement).disabled).toBe(false)
+    await show('a', [read])
+    const a = q('block-timer-start') as HTMLButtonElement
+    expect(a.disabled).toBe(true)
+    await click(a)
+    expect(onMain).toHaveBeenCalledTimes(1)
+    await show('a', [{}])
+    expect((q('block-timer-start') as HTMLButtonElement).disabled).toBe(false)
   })
 })
 

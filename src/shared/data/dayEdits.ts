@@ -4,7 +4,8 @@
  * field (a block by its id, a cancel and a move by the block's id), so the queue sends field edits that merge with a
  * change of another field on another computer.
  */
-import { dayFileFrom, planBlockFrom, type PlanBlock } from '../model/plan'
+import { besideJson, besideMinOf, dayBlocksFrom, dayFileFrom, dayGoneFrom, PLAN_MAX, planBlockFrom, type PlanBlock } from '../model/plan'
+import { besideOffset, groupRootOf } from '../engine/parallel'
 import { ROUTINE_STEPS, routineStepsEntries } from '../model/routineSteps'
 import { sameStepList, stepsFrom, stepsJson, withStepsJson, type Step } from '../model/steps'
 import { deepEqual } from './merge'
@@ -44,32 +45,53 @@ export function blockJson(block: PlanBlock, before?: Raw): Raw {
   // A buffer of decompression written by a change of yours is yours (D582, T2450): without what the plan counted it by.
   const { decompress: _counted, ...b } = block
   // Its steps (D440, T786, T787): the list without the day's ticks, in the file's order; none and none before – no field.
-  if (!before) return withStepsJson({ ...b } as Raw, b.steps)
+  // D963 (T5280): the pair of a start of its own beside another block – only one that counts is written (`besideJson`).
+  if (!before) return besideJson(withStepsJson({ ...b } as Raw, b.steps), b)
   // Read as the day's file reads its blocks (an origin unknown to this version is „user” there too).
   const was = planBlockFrom(before) as unknown as Raw | null
   const out: Raw = { ...before }
   for (const [k, v] of Object.entries(b)) {
-    if (k === 'steps') continue
+    if (k === 'steps' || k === 'besideOf' || k === 'besideMin') continue
     if (!was || !(k in before) || !deepEqual(was[k], v)) out[k] = v
   }
+  const paired = besideJson(out, b)
   // The list changed (ids, titles, order) – the ticks of the day are never the list's.
   const steps = b.steps ?? []
   const wasSteps = stepsFrom(before.steps)
-  if (!sameStepList(wasSteps, steps) || wasSteps.some((s, i) => s.order !== steps[i]!.order)) return withStepsJson(out, steps, before.steps)
-  return out
+  if (!sameStepList(wasSteps, steps) || wasSteps.some((s, i) => s.order !== steps[i]!.order)) return withStepsJson(paired, steps, before.steps)
+  return paired
 }
 
 /**
  * The block put into the day (replacing one with its id, keeping its unknown fields). The blocks of the file beside it
  * (`alongside`, D492, T1161) get its start too: the window places them with it whatever they hold, a version that does not
- * know the field shows them at their own start – with the group, not where it stood once.
+ * know the field shows them at their own start – with the group, not where it stood once. One with a start of its own inside it
+ * (D963, D965) – its start that many minutes later (`besideOffset`): it goes with the block. A first block out of the file is no block
+ * gone (a template's): which block stands for one gone is the engine's, on the day's plan – the file's blocks keep their starts (T5296).
  */
 export function putBlock(raw: Raw, b: PlanBlock): Raw {
-  const before = dayBlocks(raw).find((x) => isPlain(x) && x.id === b.id) as Raw | undefined
-  const out = putRawBlock(raw, before ? blockJson(b, before) : blockJson(b))
-  if (b.startMin == null) return out
-  const beside = dayBlocks(out).filter((x): x is Raw => isPlain(x) && x.alongside === b.id && x.id !== b.id && x.startMin !== b.startMin)
-  return beside.reduce((r, x) => putRawBlock(r, { ...x, startMin: b.startMin }), out)
+  const blocks = dayBlocks(raw)
+  // T5304 (review r3): a block the file cancels or moves away is no first block of the day (`dayPlan` leaves it out – one beside it stands for it).
+  const gone = dayGoneFrom(raw)
+  // T5296 (review r2): beside its first block of the file with a start of its own – at that block's start and the offset, never at its very start
+  // (that is how a version without the pair writes a block of its group – `dayBlocksFrom` takes the pair for none then).
+  const root =
+    b.alongside != null && besideMinOf(b) > 0 && !gone.has(b.alongside) ? (blocks.find((x) => isPlain(x) && x.id === b.alongside && x.id !== b.id) as Raw | undefined) : undefined
+  const at = root && typeof root.startMin === 'number' && root.anchor == null ? Math.min(PLAN_MAX, root.startMin + besideMinOf(b)) : null
+  const put = at != null ? { ...b, startMin: at } : b
+  const before = blocks.find((x) => isPlain(x) && x.id === b.id) as Raw | undefined
+  const out = putRawBlock(raw, before ? blockJson(put, before) : blockJson(put))
+  if (put.startMin == null) return out
+  // Never past the day's last start (a later one is no start of the file: the block would leave it). Its pair is written again at the new start
+  // (T5296: `besideStart`) – one that no longer counts goes. The pairs as the file read them before this write (`dayBlocksFrom` – T5300, review r3:
+  // read after it, a block beside it at its new start would lose its pair as 1.54's mirror; this block as written); a first block not in it – there.
+  const parsed = new Map(dayBlocksFrom(blocks, gone).map((p) => [p.id, p]))
+  parsed.set(put.id, put)
+  const linked = new Map<string, Pick<PlanBlock, 'id' | 'alongside' | 'besideOf' | 'besideMin'>>(parsed)
+  for (const p of parsed.values()) if (p.alongside != null && !linked.has(p.alongside)) linked.set(p.alongside, { id: p.alongside, alongside: null })
+  const startOf = (id: string): number => Math.min(PLAN_MAX, put.startMin! + besideOffset(linked, id))
+  const beside = dayBlocks(out).filter((x): x is Raw => isPlain(x) && x.id !== b.id && groupRootOf(linked, String(x.id)) === b.id && x.startMin !== startOf(String(x.id)))
+  return beside.reduce((r, x) => putRawBlock(r, besideJson({ ...x, startMin: startOf(String(x.id)) }, parsed.get(String(x.id)) ?? { alongside: null })), out)
 }
 
 /** A block as the day's file holds it now (a change of it made before), or as the window knows it. */

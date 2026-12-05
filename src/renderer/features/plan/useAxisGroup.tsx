@@ -12,7 +12,7 @@ import { useSelection, type SelectionApi } from '../../lib/useSelection'
 import type { DeleteTarget } from '../../lib/deleteKey'
 import type { GroupView } from '../../store/groupLine'
 import { BlockGroupMenu } from './BlockGroupMenu'
-import { blockSummary, byStart, onAxis, removeBlocksTarget, type GroupWhere, type MenuBlock, type MenuCtx, type MenuJudge, type MenuState } from './groupMenu'
+import { blockSummary, byStart, onAxis, removeBlocksTarget, type BlockMenuOn, type GroupWhere, type MenuBlock, type MenuCtx, type MenuJudge, type MenuState } from './groupMenu'
 import { runBlockGroup } from './groupRun'
 import type { TimelineItem } from './Timeline'
 import type { SourceBlock } from '@shared/engine/costSource'
@@ -49,6 +49,8 @@ export interface AxisGroupOptions {
   saveAs?: boolean
   /** D657: the blocks of the day's snapshot – how the day got each block (`made`, „Dziś”); left out – none known. */
   snapshot?: readonly PlanBlock[]
+  /** D953 a: „Dodaj blok równolegle” in the menu of a block alone („Dziś”); left out – no such entry. Stable between renders (the menu's entries count once). */
+  parallel?: BlockMenuOn['parallel']
 }
 
 export interface AxisGroup {
@@ -70,6 +72,8 @@ export interface AxisGroup {
   removeTarget: DeleteTarget | null
   /** The menu and its windows – rendered once by the screen. */
   overlay: ReactNode
+  /** The phone's pick mode („Zaznacz”, TEL6) is on: a tap selects – the screen's own taps of the axis wait (D952's „+ Blok”). */
+  picking: boolean
 }
 
 export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
@@ -140,9 +144,10 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
     // D870: a hold in the pick mode adds the block – the menu is for the whole selection.
     onContext: (id, at) => setMenu({ ids: [...holdSelect(sel, id, pick.picking)], at }),
     removeTarget,
+    picking: pick.picking,
     overlay: (
       <>
-        <BlockGroupMenu view={o.view} menu={menu} onClose={() => setMenu(null)} blocksOf={blocksOf} ctx={ctx} today={o.today} moveFrom={o.moveFrom} where={o.where} saveAs={o.saveAs === true} {...(o.view === 'today' ? { sources } : {})} {...(compact && !pick.picking ? { onPickMode: pick.start } : {})} />
+        <BlockGroupMenu view={o.view} menu={menu} onClose={() => setMenu(null)} blocksOf={blocksOf} ctx={ctx} today={o.today} moveFrom={o.moveFrom} where={o.where} saveAs={o.saveAs === true} {...(o.view === 'today' ? { sources } : {})} {...(compact && !pick.picking ? { onPickMode: pick.start } : {})} {...(o.parallel ? { parallel: o.parallel } : {})} />
         {pick.picking && (
           <PickBar
             count={sel.count}

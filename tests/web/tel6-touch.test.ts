@@ -231,6 +231,12 @@ describe('menu jako arkusz od dołu (TEL6)', () => {
     expect(q('m-sheet')).toBeNull()
   })
 
+  it('D967: opis pod pozycją (`note`) i „Usuń” w kolorze ostrzeżenia także w arkuszu', () => {
+    mount(createElement(ContextMenu, { title: 'Zmień 1 blok', at: { x: 10, y: 10 }, items: [{ label: 'Zaparkuj', note: 'Blok czeka', testId: 'm-park' }, { kind: 'separator' }, { label: 'Usuń', danger: true, testId: 'm-remove' }], onClose: () => undefined, testId: 'm' }))
+    expect(q('m-park-note')!.textContent).toBe('Blok czeka')
+    expect(q('m-remove')!.className).toContain('text-rose')
+  })
+
   it('dotknięcie tła zamyka bez wyboru', () => {
     const picked: string[] = []
     mount(createElement(Host, { picked }))
