@@ -125,7 +125,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **Do Ciebie:** potwierdzić D948 i D949 (przyjęte bez pytania; makiety w raporcie), odbiór 1.52.2-DK.1–DK.3.
 29. **Przegląd intuicyjności – komputer i telefon (5.12, T5231): RAPORT GOTOWY**, aplikacja bez zmian. Raport:
     `docs/przeglad-intuicyjnosci/raport.md` (figury w `img/`), dokument: https://claude.ai/artifact/BmKeicJKArdFPoStgGcLsv.
-    **Do Ciebie:** pytania 1–10 z rozdziału 7 (belka, dotknięcie osi, klawiatura, kolejność paczek A–H) i zrzuty ręczne.
+    Odpowiedzi (5.12) → D951–D961, paczki A–H w `docs/plan.md`. **Dalej:** A i B równolegle po „dalej”; **Do Ciebie:** zrzuty ręczne.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
