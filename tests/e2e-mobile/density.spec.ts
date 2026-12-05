@@ -3,6 +3,7 @@
 // sizes of 1.48.0 (buttons 44 px, 66 px an hour, 63 px). The choice is in „Więcej → Telefon i synchronizacja”, kept on the phone across a start.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
 import { expect, test, type Page } from '@playwright/test'
+import { LOGICAL_DAY_START_MIN, logicalDayOf, logicalMinuteOf } from '../../src/shared/time/day'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'
@@ -191,8 +192,12 @@ test('„Gęsta”, notki dnia puste: „+ Blok” stoi przy prawej krawędzi wi
 })
 
 test('„Gęsta”: „Potwierdź (N)” i „▸” – pola dotyku sąsiadów się nie nakładają (brzeg „Potwierdź” trafia w „Potwierdź”), odstęp ≥ 8 px', async ({ page }) => {
+  // The block to confirm stands at the very start of the logical day (04:00, 5 min) – past at any hour but its first minutes (T5222: at 05:00
+  // it was not past yet from 04:00 to 05:15, and the test failed in a run of that hour).
+  const now = Date.now()
+  test.skip(logicalMinuteOf(logicalDayOf(now), now) < LOGICAL_DAY_START_MIN + 10, 'w pierwszych minutach doby logicznej (od 04:00) żaden blok nie jest jeszcze miniony')
   await page.setViewportSize({ width: 390, height: 780 })
-  await open(page, undefined, { today: [...BLOCKS.today, { id: 'early', categoryId: 'inne', name: 'Poranek', startMin: 5 * 60, durationMin: 15, fixed: false, origin: 'user' }] })
+  await open(page, undefined, { today: [...BLOCKS.today, { id: 'early', categoryId: 'inne', name: 'Poranek', startMin: LOGICAL_DAY_START_MIN, durationMin: 5, fixed: false, origin: 'user' }] })
   await expect(page.getByTestId('confirm-past')).toBeVisible()
   await page.getByTestId('confirm-past').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   const ok = await boxOf(page, 'confirm-past')

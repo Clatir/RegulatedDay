@@ -50,6 +50,23 @@ dzień z tego samego kontekstu; identyfikatory wierszy (`ritual:<dzień>:<rodzaj
   (`src/main/widget.ts:200` – pasek, nie okno), załączniki (`hub.ts:1114`), serie, sprawy, zapisy źródła kosztu.
   Jeśli błąd wróci tam, dziennik powie, na którym ekranie i z jakim tekstem.
 
+## Drugi audyt (5.12 04:25) – inne miejsca okna z „… już nie ma”
+Po wydaniu przeczytane jeszcze raz wszystkie odmowy okna tej klasy (drugie wywołanie tej samej akcji przed odświeżeniem widoku).
+- **Potwierdzona, nienaprawiona w 1.52.1:** „Sprawy” → rozwinięty wiersz → „Usuń”: przycisk bez żadnej ochrony; dwuklik albo
+  przytrzymany Enter → drugie wywołanie w kolejce nie znajduje rekordu → czerwony, przypięty „Tej sprawy już nie ma.”
+  (`CasesPage.tsx` `request-remove` → `store/cases.ts` `removeCase` → `change`).
+- **Możliwe (łańcuch pewny, trafienie w lukę nierozstrzygnięte z kodu):** przycisk rysowany z modelu dnia jest przez chwilę po
+  zapisie znowu czynny na starym stanie (zajętość `useBusy` schodzi po `reloadData()`, a model dnia przychodzi z następnym
+  `dayData` – mechanizm jak T5209): (a) plan poranny, karta wczorajszego bloku „Skończyłem o planowanym końcu” → czerwone
+  „Nie zakończono: ten blok już się skończył”; (b) „Wstałeś później?” → „Zastosuj”, gdy propozycja cofa start zrobiony przez
+  aplikację → czerwone „Nie cofnięto startu: … – tego działania nie ma już na liście”.
+- **Wykluczone:** „Skończyłem”, „Pauza”, „Zaparkuj”, „Start”, „Wznów” (odmowy szare), wszystkie dymki i linie „Cofnij” (jeden krok
+  naraz), „Przenieś na…”, „Tydzień” (gest, zajętość z refa), serie, załączniki, wydarzenia całodniowe, kroki, pytania kolejki,
+  wycofanie zmiany w Ustawieniach, „Usunięte” w Historii; koszt / długość / nazwa kafelka – czerwone tylko, gdy blok albo źródło
+  usunęła inna akcja, nie powtórka tej samej.
+- Dosłowne „Tego bloku już nie ma w planie.” istnieje tylko jako notka paska pulpitu (odhaczanie kroku z paska), nie dymek okna.
+- **Dalej:** poprawki tych trzech miejsc i „Zapisz” edytora „Zaznacz odcinek” – następna paczka (1.52.2), stan w dzienniku niżej.
+
 ## Decyzje – rozstrzygnięte przez użytkownika 5.12 (w nocy)
 | Nr | Stan | Co obowiązuje |
 |---|---|---|
@@ -60,7 +77,7 @@ dzień z tego samego kontekstu; identyfikatory wierszy (`ritual:<dzień>:<rodzaj
 | D944 | potwierdzona | pytanie przy „Zamknij dzień” i „Zapisz” edytora godziny nie przyjmują kliknięcia przez 0,4 s; po odświeżeniu listy przez 0,4 s pomijany klik w tym samym miejscu |
 | D945 | potwierdzona | pozycja wiersza już rozstrzygnięta: szary dymek „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.” |
 
-Techniczne: T5200–T5221 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
+Techniczne: T5200–T5222 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
 ślad czerwonego dymka, blokada do odświeżenia, `reloadData` w „Potwierdź minione”, okno 0,4 s, limit 5 s, maskowanie
 cytatów i ścieżek, `oneLine`, reguła składni dla telefonu, `tracedToast`, okno od końca odczytu, seria kliknięć,
 promień dla dotyku, `itemGone`, „Zapisz” godziny).
@@ -114,6 +131,7 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 04:30 – drugi audyt: jedna nowa droga potwierdzona („Usuń” sprawy), dwie możliwe; PR #137 (dokumenty) – CI padło na teście telefonu zależnym od pory (blok o 05:00 jeszcze nie miniony tuż po 04:00), test poprawiony (T5222).
 - 5.12 04:05 – wydanie `v1.52.1` opublikowane (03:46), sprawdzone; wpis w `docs/postep.md` (punkt 28) i raport zaktualizowane.
 - 5.12 03:45 – CI PR #136 zielone, PR scalony do `main` (b3dcec0d); czekam na wydanie `v1.52.1` z zadania Windows.
 - 5.12 03:20 – `main` (1.52.0 i wpis sesji A o wydaniu) scalony do gałęzi, pełne testy zielone, PR #136 otwarty.
