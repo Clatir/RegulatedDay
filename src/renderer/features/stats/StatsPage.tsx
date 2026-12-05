@@ -6,7 +6,7 @@
  */
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { StatsPeriod, StatsResult } from '@shared/engine/stats'
-import { MIN_FELT_ANSWERS, MIN_STATS_DAYS } from '@shared/engine/stats'
+import { MIN_STATS_DAYS } from '@shared/engine/stats'
 import { formatNumber } from '@shared/format'
 import { categoryName, personName } from '@shared/model/rd'
 import { settingsOn } from '@shared/model/settings'
@@ -24,7 +24,10 @@ import {
   statsNote,
   ENERGY_AXIS,
   energyText,
+  feltAnswersText,
   feltBars,
+  feltDefaultNote,
+  feltShareText,
   hourLabel,
   lastWeeks,
   MAX_WEEKS,
@@ -193,9 +196,10 @@ export function StatsPage() {
                     {felt.length > 0 && <BarChart bars={felt} axis={SHARE_AXIS} format={percentText} label="Odsetek odpowiedzi „ciężej” według kategorii" testId="stats-felt-chart" />}
                     <Table head={['Kategoria', 'Odpowiedzi', '„Ciężej”', 'Udział']} testId="stats-felt-table">
                       {result.energy.felt.map((r) => (
-                        <Row key={r.category} cells={[category(r.category), r.answers, r.heavier, r.reliable ? percentText(r.share) : `za mało odpowiedzi (od ${MIN_FELT_ANSWERS})`]} />
+                        <Row key={r.category} cells={[category(r.category), feltAnswersText(r), r.heavier, feltShareText(r)]} />
                       ))}
                     </Table>
+                    {feltDefaultNote(result.energy.felt) && <Note testId="stats-felt-default">{feltDefaultNote(result.energy.felt)}</Note>}
                   </>
                 )}
               </Section>

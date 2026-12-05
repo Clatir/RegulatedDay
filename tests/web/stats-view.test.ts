@@ -6,7 +6,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { BarChart, BoundaryChart } from '@renderer/features/stats/Charts'
-import { accuracyBars, accuracyNote, lastWeeks, missingNote, MAX_WEEKS, weekAxisLabel, axisOf, barPlaces, daysNote, ENERGY_AXIS, statsNote, energyText, feltBars, hourLabel, meanBars, minutesText, niceStep, percentText, personBars, ratioText, stackPlaces, tooLittle, weekdayShort, weekLabel } from '@renderer/features/stats/statsView'
+import { accuracyBars, accuracyNote, lastWeeks, missingNote, MAX_WEEKS, weekAxisLabel, axisOf, barPlaces, daysNote, ENERGY_AXIS, statsNote, energyText, feltAnswersText, feltBars, feltDefaultNote, feltShareText, hourLabel, meanBars, minutesText, niceStep, percentText, personBars, ratioText, stackPlaces, tooLittle, weekdayShort, weekLabel } from '@renderer/features/stats/statsView'
 
 describe('skale wykresów', () => {
   it('krok osi to 1, 2 albo 5 razy potęga dziesięciu; oś od 0 do okrągłego maksimum nad największą wartością', () => {
@@ -107,8 +107,8 @@ describe('teksty statystyk', () => {
       { label: '10–12', value: null, text: '–' }
     ])
     const felt = [
-      { category: 'a', answers: 4, heavier: 3, share: 0.75, reliable: true },
-      { category: 'b', answers: 1, heavier: 1, share: 1, reliable: false }
+      { category: 'a', answers: 4, clicked: 4, byDefault: 0, heavier: 3, share: 0.75, reliable: true },
+      { category: 'b', answers: 1, clicked: 1, byDefault: 0, heavier: 1, share: 1, reliable: false }
     ]
     expect(feltBars(felt, name)).toEqual([{ label: 'A', value: 0.75, text: '75%' }])
     expect(accuracyBars([{ category: 'a', blocks: 2, medianRatio: 1.1, accurate: 1, share: 0.5 }], name)).toEqual([{ label: 'A', value: 0.5, text: '50%' }])
@@ -143,5 +143,23 @@ describe('wykresy w SVG', () => {
     expect(html.match(/data-testid="b-bar"/g)).toHaveLength(3)
     for (const word of ['dotrzymane', 'niedotrzymane', 'bez danych', 'wolne']) expect(html).toContain(word)
     expect(html).toContain('26.10–01.11')
+  })
+})
+
+describe('odpowiedzi kliknięte i domyślne (D932, D934)', () => {
+  const row = (answers: number, byDefault: number) => ({ category: 'a', answers, clicked: answers - byDefault, byDefault, heavier: 0, share: 0, reliable: true })
+  it('„Odpowiedzi”: sama liczba, gdy wszystkie kliknięte; z domyślnymi – obie', () => {
+    expect(feltAnswersText(row(4, 0))).toBe('4')
+    expect(feltAnswersText(row(5, 2))).toBe('5 (klikiem 3 · domyślnie 2)')
+    expect(feltAnswersText(row(1, 1))).toBe('1 (klikiem 0 · domyślnie 1)')
+  })
+  it('D939: „Udział” przy za małej liczbie kliknięć – „za mało odpowiedzi klikiem”, gdy są domyślne; bez nich – jak dotąd', () => {
+    expect(feltShareText({ ...row(4, 0), share: 0.25 })).toBe('25%')
+    expect(feltShareText({ ...row(4, 0), reliable: false })).toBe('za mało odpowiedzi (od 3)')
+    expect(feltShareText({ ...row(5, 3), reliable: false })).toBe('za mało odpowiedzi klikiem (od 3)')
+  })
+  it('nota o domyślnych tylko, gdy są – „dzień zamknięty rytuałem bez Twojej odpowiedzi”, z wagą połowy (T5158, T5163)', () => {
+    expect(feltDefaultNote([row(4, 0)])).toBeNull()
+    expect(feltDefaultNote([row(4, 0), row(5, 2)])).toBe('„Domyślnie” – dzień zamknięty rytuałem bez Twojej odpowiedzi (żaden blok kategorii nie dostał oceny kliknięciem); domyślne liczone w połowie.')
   })
 })

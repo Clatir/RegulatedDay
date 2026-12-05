@@ -7,6 +7,7 @@ paths:
   - "tests/unit/engine/explain.test.ts"
   - "tests/unit/engine/ritual.test.ts"
   - "tests/unit/engine/felt.test.ts"
+  - "tests/unit/engine/felt-default.test.ts"
   - "tests/fs/ritual.test.ts"
   - "src/renderer/features/ritual/*.ts*"
   - "tests/web/ritual-*.test.ts"
@@ -29,7 +30,17 @@ paths:
 - `engine/ritual.ts` – `ritualRows`, `ritualAnswer`, `ritualEffect`, `closeEvents`, `closeEffect`, `closeUndoEvents`, `unclosedDays`.
 - `engine/felt.ts` (D907–D909, T5000–T5005) – `block.felt` / `day.felt` (bierne, ostatnia w kolejności logu, null zdejmuje): `feltItems`
   (bloki i prośby z minutami, po starcie; `legacy` – ostatnia `cost.felt` kategorii, notka karty, T5120; `RitualView.feel` – jedyne źródło karty, wierszy kategorii `feltRows` już nie ma, T5105), `feltItemName`,
-  `categoryFelts` (własna ?? `cost.felt` ?? dzień, minutami).
+  `categoryFelts` (własna ?? `cost.felt` ?? dzień, minutami). 1.53 (D928–D934, T5141–T5146): `ordered` pomija cofnięte (`undoneIds` z `facts.ts`,
+  ta sama reguła co fakty); `dayAnswer` (T5147: kliknięta wygrywa bez względu na kolejność logu; bez niej `byDefault` dokładnie przy niecofniętym
+  `ritual.close` ze znacznikiem `felt` – rytuał z modułem energii, T5160; `clickedDayFelt`; `dayDefaultWritten` – tylko, by zamknięcie nie
+  pisało linii 1.52 drugi raz), `DEFAULT_FELT`, `feltDefault`
+  (`cost.felt` ?? dzień ?? „jak zwykle” – co pokazuje blok bez własnej; pasek i panel – `blockFeltDefault`, kategoria `feltCategoryOf`, T5151–T5152),
+  `categoryFeltsOf` (+ `minutes`: `clicked` / `byDefault`, `byDefaultOnly`, waga `feltWeight` / `DEFAULT_FELT_WEIGHT`).
+  `ritual.ts` `closeEvents(…, felt)` (tylko `ritual`, moduł energii – `folder.closeDay` z rd.json, `feltItems` niepuste – T5164): `ritual.close` `felt: true` (T5160; 1.52 sprawdza
+  tylko `at`, `how`) i `closeFeltDraft` (brak odpowiedzi teraz – także zdjętej; elementy do oceny): `day.felt` `byDefault` dla 1.52, `dom: 'energy'`
+  (`checked` przepuszcza `energy`), ta sama chwila – `closeUndoEvents` go cofa. `RitualView.feel.day` – tylko kliknięta (domyślna = brak); `feel.noDefault` – dzień zamknięty bez znacznika (`dayDefaultCounts`): `FeltCard`
+  `noDefault` – bez wybranej domyślnej i „domyślnie”, `feltNote(…, noDefault)` (T5166). Karta
+  zdejmuje odpowiedź dnia samym null (T5159 cofnięte – 1.52 widzi wtedy „bez odpowiedzi”).
 - `facts.ts`: `closed` (`ritual.close`), `notRest` (`rest.not`), `block.fix` (po kolei, niepasująca = problem),
   `block.mark`, `request.person`. `main/data/folder.ts`: `ritual`, `ritualAnswer`, `closeDay`, `undoClose`, `unclosedDays`.
 
@@ -57,7 +68,7 @@ paths:
 - Skutek ✓: ocena „jak zapisano” (`asWritten`) z ✓ i bez; wieczorem z prognozą regeneracji do pory snu.
 - „Cofnij” zamknięcia rano (D468): `closeDay` oddaje id zapisanych zdarzeń (`dayAction` → `written`, z `writeOn`), okno
   posyła je do `undoClose` (też `dayAction`) – `closeUndoEvents` pisze `undo` tylko dla nich: jedno `ritual.close` i to, co
-  `closeEvents` pisze z nim (ten sam komputer i ta sama chwila: `work.end`, `block.end` z regułą `workEnd`). Odmowa: dzień
+  `closeEvents` pisze z nim (ten sam komputer i ta sama chwila: `work.end`, `block.end` z regułą `workEnd`, `day.felt` z `byDefault`). Odmowa: dzień
   zamrożony, zamknięcie cofnięte / nie w logu, obce id, inne niecofnięte `ritual.close` dnia. Wszystko poza faktami czyta
   zamknięcie przez `foldFacts` (`facts.closed`), więc cofnięte znika wszędzie; `undo` z logu innego komputera składa się tak samo.
 
@@ -89,7 +100,14 @@ paths:
   `skippedText` (T5111–T5113, T5121). Przytrzymany klawisz (`repeat`, poza ↑ ↓) – `held`, połknięty (T5114). Zapisy karty w toku – `useWrites`
   (`liveWrites`: od naciśnięcia do odczytu rytuału zaczętego po zapisie; `useRitual` daje `read` i `begun`): ocena pokazana od razu i czytana
   przez kolejny klawisz, ✓ (`ok:<wiersz>`) i zamknięcie (`close`) nie idą drugi raz (T5115–T5117). Notka i podsumowanie – `ratedWord`
-  (odmiana wg N, T5122). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
+  (odmiana wg N, T5122; bez Twojej odpowiedzi „· reszta domyślnie”, D929). Domyślne (D928, D933, T5143): przycisk `day ?? DEFAULT_FELT` /
+  `own ?? feltDefault(legacy, day)` z `aria-pressed`, obok `FeltDefault` („domyślnie”, `aria-describedby`; też `today/blockFelt.tsx` –
+  `defaultFeel`); klik – `pickedFeel(własna, k)`. „Wszystkie domyślnie” (D931, D937 – `ALL_DEFAULT_TEXT`; notka bez ocen
+  „N bloków · domyślnie”) – przy podsumowaniu listy, `allDefault` w `RitualPanel` (świeży `window.rd.ritual` tuż przed zapisem → `feltReset(fresh, view.feel.items, live)` –
+  tylko wiersze karty, bez zapisów karty w toku, T5155, T5156, T5162; nic do zdjęcia przy zapisie w toku – `NOTHING_TO_RESET_TEXT`; `itemEvents` null z
+  chwilą resetu, `writeFelt` oddaje token, `undoToast` `feltResetText`, „Cofnij” – znowu świeży odczyt i `feltRestoreEvents`: grupy wartość/źródło/chwila
+  z oryginalnym `at`, tylko bloki dalej zdjęte tym resetem – `own.at` = chwila resetu, T5149 – i bez nowszego zapisu w toku, czyli z innym tokenem
+  niż reset, `feltNow`, T5161; jeden naraz – `resetting`, T5165). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
   (`li[data-row]`, wiersz na jego miejscu, karta), tylko gdy fokus zniknął (`focusLost`). Ctrl+A w karcie poza listą – połknięty (T5124).
 - Drugie kliknięcie w to samo (D946, D947, D942, T5200–T5202, T5204): okno pokazuje stan sprzed chwili, więc odpowiedź wiersza i „Zamknij dzień” idą
   przez `answerGuard.ts` `useKeyGuard` (karta: klucz `row.id` / `'close'`, rano – data dnia; zajętość z refa, nie ze stanu – drugi klik dwukliku

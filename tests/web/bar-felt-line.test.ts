@@ -1,6 +1,7 @@
 /**
  * „Jak poszło: <nazwa>?” in the bar (D911, T5063): its „×” is read „Pomiń” (not „Zamknij” of the phone's line of the connection); in a quiet mode the
- * question and its lines after an answer always wait in „⋯” – never in the only row beside the session's countdown.
+ * question and its lines after an answer always wait in „⋯” – never in the only row beside the session's countdown. D928 (T5172): „jak zwykle”
+ * looks chosen.
  */
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -13,15 +14,43 @@ const ask: BarLine = {
   text: feltAskText('Pisanie'),
   actions: [
     { id: 'lighter', label: 'lżej' },
-    { id: 'usual', label: 'jak zwykle' },
+    { id: 'usual', label: 'jak zwykle', chosen: 'default', aria: 'jak zwykle (domyślnie)' },
     { id: 'heavier', label: 'ciężej' },
     { id: 'skip', label: '×', aria: FELT_SKIP_LABEL }
   ],
   dot: false
 }
 const view = (lines: BarLine[]): WidgetView => ({ ...noFolderView(), day: '2026-10-21', lines, block: null, requests: { people: [], running: null, interrupted: null } })
+/** The tag of the button with test id `id` in the markup. */
+const button = (out: string, id: string): string => new RegExp(`<button[^>]*data-testid="${id}"[^>]*>`).exec(out)?.[0] ?? ''
 
 describe('„Jak poszło?” w pasku (D911)', () => {
+  it('D928 (T5173): wyróżniona odpowiedź wygląda na wybraną (`data-chosen`, tło wybranego – także pod kursorem, wtedy obwódka lampy), bez `aria-pressed` – klik zapisuje, nie zdejmuje; czytana z „(domyślnie)” / „(wybrane)”', () => {
+    for (const mode of ['desktop', 'panel', 'main'] as const) {
+      const out = renderToStaticMarkup(createElement(Bar, { view: view([ask]), mode }))
+      const usual = button(out, 'bar-act-felt-usual')
+      expect(usual).toContain('data-chosen="default"')
+      expect(usual).not.toContain('aria-pressed')
+      expect(usual).toContain('aria-label="jak zwykle (domyślnie)"')
+      expect(usual).toMatch(/class="[^"]*\bbg-raised\b/)
+      // Under the cursor it stays told apart from the others (theirs – `hover:bg-hover`): its fill kept, a border of the lamp (T5153).
+      expect(usual).not.toMatch(/class="[^"]*\bhover:bg-hover\b/)
+      expect(usual).toMatch(/class="[^"]*hover:border-lamp\/60/)
+      // Only the look: its label stays the answer's word – no „domyślnie” on the bar (no room).
+      expect(out).toMatch(/data-testid="bar-act-felt-usual"[^>]*>jak zwykle<\/button>/)
+      for (const k of ['lighter', 'heavier']) {
+        expect(button(out, `bar-act-felt-${k}`)).not.toContain('data-chosen')
+        expect(button(out, `bar-act-felt-${k}`)).not.toMatch(/class="[^"]*\bbg-raised\b/)
+      }
+    }
+    // Asked again by „Zmień”: the block's own rating.
+    const again: BarLine = { ...ask, actions: [{ id: 'lighter', label: 'lżej', chosen: 'own', aria: 'lżej (wybrane)' }, { id: 'usual', label: 'jak zwykle' }, { id: 'heavier', label: 'ciężej' }, ask.actions[3]!] }
+    const out = renderToStaticMarkup(createElement(Bar, { view: view([again]), mode: 'desktop' }))
+    expect(button(out, 'bar-act-felt-lighter')).toContain('data-chosen="own"')
+    expect(button(out, 'bar-act-felt-lighter')).toContain('aria-label="lżej (wybrane)"')
+    expect(button(out, 'bar-act-felt-usual')).not.toContain('data-chosen')
+  })
+
   it('„×” pytania czyta się „Pomiń”; odpowiedzi stoją jako przyciski linii', () => {
     const out = renderToStaticMarkup(createElement(Bar, { view: view([ask]), mode: 'desktop' }))
     expect(out).toContain('Jak poszło: Pisanie?')

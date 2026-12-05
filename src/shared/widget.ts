@@ -25,6 +25,12 @@ export interface BarAction {
   label: string
   /** Its name for a screen reader when its label is a sign („×” of „Jak poszło?” – „Pomiń”, D911); absent – the label. */
   aria?: string
+  /**
+   * It looks chosen (D928, T5173 – the answer of „Jak poszło?” that counts now): 'own' – the block's own rating („Zmień” asks again), 'default' – what
+   * counts without one. The chosen look and `data-chosen`, never `aria-pressed` – a click writes it (again), it takes nothing off; the reader hears it
+   * from `aria` („lżej (wybrane)”, „jak zwykle (domyślnie)”).
+   */
+  chosen?: 'own' | 'default'
 }
 
 export interface BarLine {
@@ -343,6 +349,25 @@ export const FELT_TEXT: Readonly<Record<FeltCost, string>> = { lighter: 'lżej',
 export const feltAskText = (name: string): string => `Jak poszło: ${name}?`
 /** The name of the question's „×” (D911): it rates nothing – the ritual asks of the block. */
 export const FELT_SKIP_LABEL = 'Pomiń'
+/**
+ * D930: how long the question stands without a click – from its block's end (its writing when later; „Zmień” / „Oceń jednak” – from that click), then
+ * gone by itself, never back; no note, nothing written (the day's close takes „jak zwykle”).
+ */
+export const FELT_LINE_MS = 10 * 60_000
+/** D930 (T5171): the question „Zmień” or „Oceń jednak” of this bar brought back (`<dzień>:<blok>`) and when (ms) – its 10 min count from that click. */
+export interface FeltBack {
+  key: string
+  at: number
+}
+/**
+ * D928: the word of the default answer – one for every screen: beside the answer in the ritual's card and the block's panel (`FeltDefault`, re-exported
+ * by `ritualCard.ts`), on the bar only in the name of its button for a screen reader (`feltChosenAria`; no room beside it).
+ */
+export const FELT_DEFAULT_TEXT = 'domyślnie'
+/** D928 (T5173): the word of the block's own rating asked again by „Zmień” – the name of its button for a screen reader. */
+export const FELT_CHOSEN_TEXT = 'wybrane'
+/** The name of the answer of „Jak poszło?” that looks chosen (`BarAction.chosen`): „jak zwykle (domyślnie)”, „lżej (wybrane)”. */
+export const feltChosenAria = (feel: FeltCost, byDefault: boolean): string => `${FELT_TEXT[feel]} (${byDefault ? FELT_DEFAULT_TEXT : FELT_CHOSEN_TEXT})`
 /** The bar's line after an answer, with „Zmień” (`FELT_CHANGE_LABEL`) for `CLICK_UNDO_MS`: „<nazwa>: lżej”. */
 export const feltSaidText = (name: string, feel: FeltCost): string => `${name}: ${FELT_TEXT[feel]}`
 export const FELT_CHANGE_LABEL = 'Zmień'

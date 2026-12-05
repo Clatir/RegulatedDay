@@ -22,7 +22,7 @@ import { TITLE_MAX } from '@shared/model/requests'
 import { RANGES } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
 import { barBackground, TONE_SETS } from '@shared/theme'
-import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, barCostArg, barStepText, finishedLabel, nextLabel, OPEN_MAIN_TEXT, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from '@shared/widget'
+import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, barCostArg, barStepText, finishedLabel, nextLabel, OPEN_MAIN_TEXT, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine } from '../store/machine'
 import { CommitField } from '../components/fields'
@@ -81,8 +81,10 @@ const ButtonClicks = createContext<{ current: LastClick } | null>(null)
  * <nazwa>”, D666, D673): each as long as its label (cut only to the line's width) – the row may go on in a second line, the names readable. `onAct` hears whether Shift was held (the click's own state of the key – also on
  * the desktop bar, which never has the focus: „Koszt ▸” steps by 10 with it, D585). `disabled`: it does nothing (the end of a cost's range).
  * `className` – the phone's folded line only (a finger's size, D827); `main` – its data attribute there (which action, for the tests).
+ * `chosen` – an answer that looks chosen without being a toggle (D928 – „Jak poszło?”): the chosen look, kept under the cursor too (its hover – a border of
+ * the lamp, never the others' fill, T5153), `data-chosen`, no `aria-pressed`.
  */
-function BarButton({ mode, onAct, children, testId, pressed, accent, label, repeat, fit, disabled, className, main }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap'; disabled?: boolean; className?: string; main?: string }) {
+function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, label, repeat, fit, disabled, className, main }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap'; disabled?: boolean; className?: string; main?: string }) {
   const last = useContext(ButtonClicks)
   /** This click again on the button clicked just before (a step clicked quickly once more). */
   const again = (button: EventTarget) => !last || last.current.button === button
@@ -112,6 +114,7 @@ function BarButton({ mode, onAct, children, testId, pressed, accent, label, repe
       type="button"
       data-testid={testId}
       data-main={main}
+      data-chosen={chosen}
       aria-pressed={pressed}
       aria-label={label}
       disabled={disabled}
@@ -121,7 +124,7 @@ function BarButton({ mode, onAct, children, testId, pressed, accent, label, repe
         // width breaks them – a line of its own at most, cut only there.
         fit === 'wrap' ? 'max-w-full min-w-[4.5rem] flex-[0_1_auto] overflow-hidden' : fit ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : 'shrink-0',
         accent ? 'border-lamp/60 text-fg' : 'border-line-strong text-fg',
-        disabled ? 'bg-transparent opacity-40' : pressed ? 'bg-raised' : 'bg-transparent hover:bg-hover',
+        disabled ? 'bg-transparent opacity-40' : pressed ? 'bg-raised' : chosen ? 'bg-raised hover:border-lamp/60' : 'bg-transparent hover:bg-hover',
         className
       )}
       {...props}
@@ -790,6 +793,8 @@ function Line({ line, mode, onSteps }: { line: BarLine; mode: BarMode; onSteps?:
             testId={`bar-act-${line.id.split(':')[0]}-${a.id}`}
             // „×” of a line is read by its name (`aria` – „Pomiń” of „Jak poszło?”, D911), else as „Zamknij” (the phone's line of the connection, D868).
             label={a.aria ?? (a.label === '×' ? 'Zamknij' : undefined)}
+            // The answer of „Jak poszło?” that counts now looks chosen (D928, T5173) – a click writes it, never takes it off: no `aria-pressed`.
+            chosen={a.chosen}
             onAct={() => (a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id))}
           >
             {a.label}

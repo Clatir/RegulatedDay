@@ -62,3 +62,11 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   (`saw` – pytanie zastąpione nie wraca; `prune` – starsze niż wczoraj); `WidgetEngine.answerFelt` → `WidgetDeps.felt` (`hub.barFelt` + `tick`) →
   `DataFolder.barFelt` (dzień bloku; odmowy: moduł, zamrożony, zamknięty, nieoceniany); po odpowiedzi `feltSaid:` „· Zmień”, po „×” `feltSkip:`
   „· Oceń jednak” (`feltView`, `CLICK_UNDO_MS`). Słowa `FELT_*` w `shared/widget.ts`. Panel: `BlockFelt` (`blockFeltOf`, `logEvents` `src: 'panel'`).
+- D930 (1.53.0, T5170–T5171): linia bez kliknięcia znika sama po `FELT_LINE_MS` (10 min) – czysto w `feltLines` (`i.now`), bez stanu: od `feltAskedAt` (max: chwila
+  końca z `endOrder.at`, minuta `endedAt`, zapis końca `t` = `at + l − instant`), dla pytania przywróconego „Zmień” / „Oceń jednak” – od kliknięcia
+  (`FeltMemory.back` → `EngineInput.felt.back`, `FeltBack`); po tym nie wraca (też po restarcie) i nie ustępuje starszemu blokowi; znika przy
+  odświeżeniu (≤ 15 s). D928 (T5172, T5173): `feltActions` wyróżnia odpowiedź, która się liczy – własna (`ownFelts`, przy `again`) albo
+  `blockFeltDefault` (`felt.ts`, jedna reguła z panelem bloku, T5152: `cost.felt` kategorii `feltCategoryOf` ?? `dayFelt` ?? `usual`) – `BarAction.chosen`
+  `own`/`default` → `BarButton chosen` (`data-chosen`, `bg-raised` także pod kursorem – najechanie `hover:border-lamp/60`, T5153; BEZ `aria-pressed` – klik
+  zapisuje), `aria` z `feltChosenAria` („(wybrane)” / „(domyślnie)”). „Oceń jednak” i „Zmień” – tylko przy stojącej linii (`feltLineStands`: ten blok,
+  `until > mono`, widok nie ukryty i nie w nocy, z `model`, dnia linii albo dnia po nim – jak `feltView`; T5174, T5153, T5157).

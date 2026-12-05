@@ -370,9 +370,11 @@ export type TimerEvent =
   | (EventBase & { k: 'notice.shown'; at: number; notice: string })
   /**
    * The day closed up to `at` (spec „Rytuał zamknięcia”): the evening ritual, or in the morning „Jak zapisano”, „Wolne”,
-   * „Nie pamiętam”. Rows left untouched are taken as written; what comes after `at` is taken as written too.
+   * „Nie pamiętam”. Rows left untouched are taken as written; what comes after `at` is taken as written too. `felt` (1.53.0, T5160): closed by the
+   * ritual with the energy module on – „Jak minął dzień?” without your answer counts the default „jak zwykle” (`dayAnswer`); a field 1.52 does not
+   * check.
    */
-  | (EventBase & { k: 'ritual.close'; at: number; how: CloseHow })
+  | (EventBase & { k: 'ritual.close'; at: number; how: CloseHow; felt?: true })
   /** „Korekta” of a block's real times (spec „Poprawka czasu w rytuale albo w edycji to zdarzenie „korekta””). */
   | (EventBase & { k: 'block.fix'; block: string; at: number; start: number | null; end: number | null })
   /** A block marked done or not done after its end (the ritual). */
@@ -388,8 +390,12 @@ export type TimerEvent =
    * their costs in the settings; null – no rating of its own (taken off). `src` – where it was given (the bar shows „z paska HH:MM”).
    */
   | (EventBase & { k: 'block.felt'; at: number; ids: string[]; feel: FeltCost | null; src?: FeltSource })
-  /** „Jak minął dzień?” of the ritual (D907, D909; T5000): the rating of the day's blocks without one of their own; null – taken off. */
-  | (EventBase & { k: 'day.felt'; at: number; feel: FeltCost | null })
+  /**
+   * „Jak minął dzień?” of the ritual (D907, D909; T5000): the rating of the day's blocks without one of their own; null – taken off. `byDefault`
+   * (1.53.0, D929, T5142): the default „jak zwykle” written by „Zamknij dzień” for the question left untouched – a field 1.52 does not check, so
+   * it reads the line as a plain answer „jak zwykle”.
+   */
+  | (EventBase & { k: 'day.felt'; at: number; feel: FeltCost | null; byDefault?: true })
   /**
    * A routine's steps ticked off (D328, spec „Rutyna”: after you are back at the computer, all at once or one by one):
    * the routine of a block of the plan, the version picked with it and the steps done (their ids). Only a record – the
@@ -526,14 +532,14 @@ const NEEDS: Record<string, Record<string, (v: unknown) => boolean>> = {
   'fewer.end': { at: isNum },
   'water.drink': { at: isNum },
   'notice.shown': { at: isNum, notice: isStr },
-  'ritual.close': { at: isNum, how: (v) => (CLOSE_HOWS as readonly unknown[]).includes(v) },
+  'ritual.close': { at: isNum, how: (v) => (CLOSE_HOWS as readonly unknown[]).includes(v), felt: (v) => v === undefined || v === true },
   'block.fix': { block: isStr, at: isNum, start: (v) => v == null || isNum(v), end: (v) => v == null || isNum(v) },
   'block.mark': { block: isStr, at: isNum, done: (v) => typeof v === 'boolean' },
   'request.person': { request: isStr, at: isNum, person: isStr },
   'rest.not': { at: isNum, from: isNum, to: isNum },
   'cost.felt': { at: isNum, category: isStr, feel: (v) => (FELT_COSTS as readonly unknown[]).includes(v) },
   'block.felt': { at: isNum, ids: (v) => Array.isArray(v) && v.length > 0 && v.length <= MAX_FELT_IDS && v.every(isStr), feel: (v) => v === null || (FELT_COSTS as readonly unknown[]).includes(v), src: (v) => v === undefined || (FELT_SOURCES as readonly unknown[]).includes(v) },
-  'day.felt': { at: isNum, feel: (v) => v === null || (FELT_COSTS as readonly unknown[]).includes(v) },
+  'day.felt': { at: isNum, feel: (v) => v === null || (FELT_COSTS as readonly unknown[]).includes(v), byDefault: (v) => v === undefined || v === true },
   'routine.done': { block: isStr, at: isNum, routine: isStr, version: (v) => (ROUTINE_VERSIONS as readonly unknown[]).includes(v), steps: (v) => Array.isArray(v) && v.length <= MAX_STEPS && v.every(isStr) },
   'day.freeze': { at: isNum, how: (v) => v === 'ready' || v === 'timeout', know: isPlain, missing: Array.isArray, grade: isPlain },
   'presence.first': { at: isNum },

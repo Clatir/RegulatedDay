@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { namingOf } from '@shared/engine/context'
-import { feltItemName } from '@shared/engine/felt'
+import { feltItemName, type FeltItem } from '@shared/engine/felt'
 import type { OutcomeChange } from '@shared/engine/outcome'
 import type { RitualEffect, RitualRow, RitualValue, RitualView } from '@shared/engine/ritual'
 import { atOf, gridOf } from '@shared/engine/grid'
@@ -26,14 +26,14 @@ import { isEditable } from '../../lib/deleteKey'
 import { modalOpen } from '../../lib/escape'
 import { logEvents, useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
-import { openDay, toast } from '../../store/ui'
+import { openDay, toast, undoToast } from '../../store/ui'
 import { nameById, type Names } from '../plan/blockView'
 import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
 import { type ReadWaiters, sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
-import { pickedFeel, ritualKey, rowStep } from './ritualCard'
+import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep } from './ritualCard'
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
 
@@ -177,6 +177,11 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   // D912 (T5115, T5116): what the card wrote and has not read back yet – the ratings shown at once and read by the next key, a ✓ and the
   // close not sent twice.
   const felt = useWrites<FeltCost | null>(read, begun)
+  // The card's writes as of now – for what a press checks after waiting (a read, „Cofnij” later): `felt` of its render knows an older read.
+  const feltNow = useRef(felt)
+  feltNow.current = felt
+  // „Wszystkie domyślnie” going (T5165).
+  const resetting = useRef(false)
   const acts = useWrites<true>(read, begun)
   const { rd } = useData()
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -300,19 +305,82 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   }
   /**
    * The felt cost written (D907–D910): the day's answer (`day.felt`) or one rating of blocks (`block.felt`, src ritual); null takes it off.
-   * Shown at once and read by the next press until the ritual read after it says it (`felt`, T5115).
+   * Shown at once and read by the next press until the ritual read after it says it (`felt`, T5115). The write's token when written (the one its
+   * keys stand with until read back – T5161), null – not written.
    */
-  const writeFelt = async (keys: readonly string[], feel: FeltCost | null, events: EventIn[]) => {
+  const writeFelt = async (keys: readonly string[], feel: FeltCost | null, events: EventIn[]): Promise<number | null> => {
     const token = felt.start(keys, feel)
-    felt.end(token, await logEvents(events))
+    const ok = await logEvents(events)
+    felt.end(token, ok)
     reload()
+    return ok ? token : null
   }
+  // Taken off – null only, also on a day closed by the ritual: its default counts from the close (`dayAnswer`, T5160).
   const rateDay = (feel: FeltCost | null) => void writeFelt(['day'], feel, [{ k: 'day.felt', day: date, at: Date.now(), feel }])
-  const rateItems = (ids: readonly string[], feel: FeltCost | null) => {
-    const at = Date.now()
+  /** One rating of items: `block.felt` src ritual, in portions of `MAX_FELT_IDS`, at the instant `at`. */
+  const itemEvents = (ids: readonly string[], feel: FeltCost | null, at = Date.now()): EventIn[] => {
     const events: EventIn[] = []
     for (let i = 0; i < ids.length; i += MAX_FELT_IDS) events.push({ k: 'block.felt', day: date, at, ids: ids.slice(i, i + MAX_FELT_IDS), feel, src: 'ritual' })
-    if (events.length) void writeFelt(ids.map((id) => `item:${id}`), feel, events)
+    return events
+  }
+  const rateItems = (ids: readonly string[], feel: FeltCost | null) => {
+    if (ids.length) void writeFelt(ids.map((id) => `item:${id}`), feel, itemEvents(ids, feel))
+  }
+  /**
+   * „Wszystkie domyślnie” (D931, D937; T5143, T5149, T5155, T5156, T5161, T5162): every row's own rating taken off at once – all back to the default.
+   * The rows the card shows, their ratings read afresh just before the write (`feltReset`: a rating the bar gave since the card's last read is the one
+   * given back; a rating the card is still writing – just clicked – stays; nothing to take off for that reason – a grey message). The message „N bloków
+   * wróciło do domyślnej oceny · Cofnij” (also Ctrl+Z, the window's stack) gives the ratings back as they were (`feltRestoreEvents`) – read afresh
+   * again when it is clicked, only the rows still as the reset left them and not rated in the card since (a newer write still going – another token
+   * than the reset's, whose own write may still stand when „Cofnij” comes at once).
+   */
+  const allDefault = async () => {
+    // One at a time (T5165): a second press while the read and the write go does nothing.
+    if (resetting.current) return
+    resetting.current = true
+    try {
+      await resetAll()
+    } finally {
+      resetting.current = false
+    }
+  }
+  const resetAll = async () => {
+    const live = (id: string) => feltNow.current.live(`item:${id}`) != null
+    // The rows the card shows now – only they are taken off (T5162).
+    const shown = view.feel.items
+    let fresh: readonly FeltItem[]
+    try {
+      fresh = (await window.rd.ritual(date)).feel.items
+    } catch (e) {
+      toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
+      return
+    }
+    const { ids, before } = feltReset(fresh, shown, live)
+    if (!ids.length) {
+      // Nothing to take off: a rating still being written – said (T5162); taken off elsewhere since the card's read – the card shows it.
+      if (shown.some((x) => live(x.id))) toast(NOTHING_TO_RESET_TEXT)
+      reload()
+      return
+    }
+    const at = Date.now()
+    const token = await writeFelt(ids.map((id) => `item:${id}`), null, itemEvents(ids, null, at))
+    if (token == null) return
+    undoToast(feltResetText(ids.length), async () => {
+      let now: readonly FeltItem[]
+      try {
+        now = (await window.rd.ritual(date)).feel.items
+      } catch (e) {
+        toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
+        return
+      }
+      // A newer write of the card (rated since, not read back yet) stays; the reset's own write still standing is no reason to skip (T5161).
+      const newer = (id: string) => {
+        const w = feltNow.current.live(`item:${id}`)
+        return w != null && w.token !== token
+      }
+      const events = feltRestoreEvents(date, before.filter((b) => !newer(b.id)), now, at)
+      if (events.length && (await logEvents(events))) reload()
+    })
   }
   const dayWrite = felt.live('day')
   const dayFeel = dayWrite ? dayWrite.value : view.feel.day
@@ -691,12 +759,14 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         <FeltCard
           date={date}
           day={dayFeel}
+          noDefault={view.feel.noDefault === true}
           items={feelItems}
           name={(x) => feltItemName(x, naming, names)}
           category={(id) => categoryName(rd, id)}
           clock={tm}
           onDay={rateDay}
           onItems={rateItems}
+          onAllDefault={() => void allDefault()}
           compact={compact}
         />
       )}

@@ -67,8 +67,9 @@ afterEach(() => {
 /** The log as the folder lays it: the answers of the day and of the blocks change the view the ritual reads again. */
 function lay(events: EventIn[]) {
   logged.push(events)
-  for (const e of events as unknown as Array<{ k: string; ids?: string[]; feel: FeltCost | null; src?: string; at: number }>) {
-    if (e.k === 'day.felt') view = { ...view, feel: { ...view.feel, day: e.feel } }
+  for (const e of events as unknown as Array<{ k: string; ids?: string[]; feel: FeltCost | null; src?: string; at: number; byDefault?: true }>) {
+    // The view's answer of the day is the one you gave (`clickedDayFelt`) – a default is none.
+    if (e.k === 'day.felt' && e.byDefault !== true) view = { ...view, feel: { ...view.feel, day: e.feel } }
     if (e.k === 'block.felt') view = { ...view, feel: { ...view.feel, items: view.feel.items.map((x) => (e.ids!.includes(x.id) ? { ...x, own: { feel: e.feel, at: e.at, src: 'ritual' } } : x)) } }
   }
 }
@@ -110,9 +111,10 @@ describe('„Jak minął dzień?” zamiast wierszy kategorii (D907, D909)', () 
     expect(el('ritual-feel')!.textContent).toContain('Jak minął dzień?')
     expect(el('ritual-feel')!.textContent).toContain('wobec kosztów w ustawieniach · nieobowiązkowo')
     expect(['lighter', 'usual', 'heavier'].map((k) => el(`ritual-feel-day-${k}`)!.textContent)).toEqual(['lżej1', 'jak zwykle2', 'ciężej3'])
-    expect(['lighter', 'usual', 'heavier'].map((k) => pressed(`ritual-feel-day-${k}`))).toEqual(['false', 'false', 'false'])
+    // D928: nobody answered – „jak zwykle” looks chosen, „domyślnie” beside it.
+    expect(['lighter', 'usual', 'heavier'].map((k) => pressed(`ritual-feel-day-${k}`))).toEqual(['false', 'true', 'false'])
     expect(document.querySelector('[data-testid^="ritual-felt"]')).toBeNull()
-    expect(el('ritual-feel-note')!.textContent).toBe('1 z 4 bloków oceniony z biegu – reszta bez oceny')
+    expect(el('ritual-feel-note')!.textContent).toBe('1 z 4 bloków oceniony z biegu · reszta domyślnie')
   })
 
   it('klik zapisuje day.felt; klik w wybraną – zdejmuje (feel null); notka mówi, dokąd trafi odpowiedź', async () => {
@@ -128,6 +130,9 @@ describe('„Jak minął dzień?” zamiast wierszy kategorii (D907, D909)', () 
     await click(el('ritual-feel-day-heavier')!)
     expect(lastFelt()).toMatchObject({ k: 'day.felt', feel: null })
     expect(pressed('ritual-feel-day-heavier')).toBe('false')
+    // Taken off: the default again (D933).
+    expect(pressed('ritual-feel-day-usual')).toBe('true')
+    expect(el('ritual-feel-day-default')).not.toBeNull()
   })
 
   it('bez modułu energii albo bez bloków do oceny – pytania nie ma', async () => {
@@ -167,14 +172,17 @@ describe('„Rozwiń bloki ▸” – własna ocena bloku (D907, D910)', () => {
   it('odpowiedź kategorii sprzed 1.52 (cost.felt): wiersz bez własnej oceny ma notkę „kategoria: … (przed 1.52)”, notka karty liczy go jako oceniony', async () => {
     view = { ...view, feel: { day: null, items: [block('a', 'analiza', at(8, 30), at(10), null, 'heavier'), block('b', 'analiza', at(10, 15), at(11), { feel: 'lighter', at: at(11, 2), src: 'ritual' }, 'heavier'), block('c', 'inne', at(13), at(15, 10))] } }
     await mount()
-    expect(el('ritual-feel-note')!.textContent).toBe('2 z 3 bloków ocenione – reszta bez oceny')
+    expect(el('ritual-feel-note')!.textContent).toBe('2 z 3 bloków ocenione · reszta domyślnie')
     await click(el('ritual-feel-unfold')!)
     expect(el('ritual-feel-legacy', row('a'))!.textContent).toBe('kategoria: ciężej (przed 1.52)')
     // Its own rating first: no note; none at all – none.
     expect(el('ritual-feel-legacy', row('b'))).toBeNull()
     expect(el('ritual-feel-legacy', row('c'))).toBeNull()
-    // The toggles say only its own rating.
-    expect(el('ritual-feel-item-heavier', row('a'))!.getAttribute('aria-pressed')).toBe('false')
+    // D928: without its own rating the toggles show what counts – the category's answer of before 1.52 – as the default.
+    expect(el('ritual-feel-item-heavier', row('a'))!.getAttribute('aria-pressed')).toBe('true')
+    expect(el('ritual-feel-item-default', row('a'))).not.toBeNull()
+    expect(el('ritual-feel-item-lighter', row('b'))!.getAttribute('aria-pressed')).toBe('true')
+    expect(el('ritual-feel-item-default', row('b'))).toBeNull()
     expect(el('ritual-feel-rated')!.textContent).toBe('2 z 3 bloków ocenione')
   })
 
@@ -267,5 +275,290 @@ describe('telefon (D907, D910 w CompactContext)', () => {
     expect(lastFelt()).toMatchObject({ k: 'block.felt', ids: ['a', 'b'], feel: 'usual', src: 'ritual' })
     await click(el('ritual-feel-all')!)
     expect(el('ritual-feel-selected')!.textContent).toBe('Zaznaczone: 4 →')
+  })
+})
+
+describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
+  const describedBy = (node: HTMLElement) => document.getElementById(node.getAttribute('aria-describedby') ?? '')
+
+  it('„Jak minął dzień?” bez odpowiedzi: „jak zwykle” wybrane (aria-pressed), obok „domyślnie” – opis przycisku dla czytnika; klik zapisuje je jako własne', async () => {
+    const rd = await mount()
+    const usual = el('ritual-feel-day-usual')!
+    expect(usual.getAttribute('aria-pressed')).toBe('true')
+    expect(el('ritual-feel-day-default')!.textContent).toBe('domyślnie')
+    expect(describedBy(usual)).toBe(el('ritual-feel-day-default'))
+    expect(el('ritual-feel-day-lighter')!.hasAttribute('aria-describedby')).toBe(false)
+    // The click on the default: an answer of its own, the note says where it goes; the „domyślnie” goes.
+    await click(usual)
+    expect(rd.logEvents).toHaveBeenCalledTimes(1)
+    expect(lastFelt()).toMatchObject({ k: 'day.felt', feel: 'usual' })
+    expect(lastFelt()).not.toHaveProperty('byDefault')
+    expect(el('ritual-feel-day-default')).toBeNull()
+    expect(el('ritual-feel-day-usual')!.hasAttribute('aria-describedby')).toBe(false)
+    expect(el('ritual-feel-note')!.textContent).toBe('„jak zwykle” trafi do bloków bez własnej oceny · 1 z 4 oceniony')
+  })
+
+  it('wiersz bez własnej oceny: domyślna to odpowiedź dnia, bez niej „jak zwykle”; „domyślnie” w wierszu; klik w domyślną – własna ocena tej wartości', async () => {
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-item-usual', row('a'))!.getAttribute('aria-pressed')).toBe('true')
+    expect(describedBy(el('ritual-feel-item-usual', row('a'))!)).toBe(el('ritual-feel-item-default', row('a')))
+    // Its own rating: no „domyślnie”.
+    expect(el('ritual-feel-item-default', row('b'))).toBeNull()
+    await click(el('ritual-feel-day-heavier')!)
+    expect(el('ritual-feel-item-heavier', row('a'))!.getAttribute('aria-pressed')).toBe('true')
+    expect(el('ritual-feel-item-usual', row('a'))!.getAttribute('aria-pressed')).toBe('false')
+    await click(el('ritual-feel-item-heavier', row('a'))!)
+    expect(lastFelt()).toMatchObject({ k: 'block.felt', ids: ['a'], feel: 'heavier', src: 'ritual' })
+    expect(el('ritual-feel-item-default', row('a'))).toBeNull()
+    // The own one clicked again – taken off, the default again.
+    await click(el('ritual-feel-item-heavier', row('a'))!)
+    expect(lastFelt()).toMatchObject({ k: 'block.felt', ids: ['a'], feel: null })
+    expect(el('ritual-feel-item-default', row('a'))).not.toBeNull()
+  })
+
+  it('domyślna z zamknięcia (widok: odpowiedź dnia null) – karta jak bez odpowiedzi', async () => {
+    view = { ...view, closed: { at: 0, how: 'ritual' }, feel: { day: null, items: ITEMS } }
+    await mount()
+    expect(pressed('ritual-feel-day-usual')).toBe('true')
+    expect(el('ritual-feel-day-default')).not.toBeNull()
+  })
+
+  it('T5160: odpowiedź dnia zdjęta na dniu zamkniętym rytuałem – sam null (domyślną liczy silnik ze znacznika zamknięcia); karta „domyślnie”', async () => {
+    view = { ...view, closed: { at: 21 * 60, how: 'ritual' }, feel: { day: 'heavier', items: ITEMS } }
+    await mount()
+    expect(pressed('ritual-feel-day-heavier')).toBe('true')
+    await click(el('ritual-feel-day-heavier')!)
+    expect(logged).toEqual([[{ k: 'day.felt', day: DAY, at: expect.any(Number), feel: null }]])
+    expect(pressed('ritual-feel-day-usual')).toBe('true')
+    expect(el('ritual-feel-day-default')).not.toBeNull()
+  })
+
+  it('zdjęcie odpowiedzi na dniu niezamkniętym albo zamkniętym rano – sam null', async () => {
+    view = { ...view, feel: { day: 'heavier', items: ITEMS } }
+    await mount()
+    await click(el('ritual-feel-day-heavier')!)
+    expect(logged).toEqual([[{ k: 'day.felt', day: DAY, at: expect.any(Number), feel: null }]])
+    act(() => root?.unmount())
+    view = { ...view, closed: { at: 21 * 60, how: 'asWritten' }, feel: { day: 'heavier', items: ITEMS } }
+    logged = []
+    await mount()
+    await click(el('ritual-feel-day-heavier')!)
+    expect(logged).toEqual([[{ k: 'day.felt', day: DAY, at: expect.any(Number), feel: null }]])
+  })
+
+  it('T5166: dzień zamknięty bez znacznika (rano, bez modułu, 1.52) – bez wybranej domyślnej: żaden przycisk, bez „domyślnie”, notka bez „domyślnie”', async () => {
+    view = { ...view, closed: { at: 21 * 60, how: 'asWritten' }, feel: { day: null, items: ITEMS, noDefault: true } }
+    await mount()
+    expect(['lighter', 'usual', 'heavier'].map((k) => pressed(`ritual-feel-day-${k}`))).toEqual(['false', 'false', 'false'])
+    expect(el('ritual-feel-day-default')).toBeNull()
+    expect(el('ritual-feel-note')!.textContent).toBe('1 z 4 bloków oceniony z biegu')
+    await click(el('ritual-feel-unfold')!)
+    expect(['lighter', 'usual', 'heavier'].map((k) => el(`ritual-feel-item-${k}`, row('a'))!.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false'])
+    expect(el('ritual-feel-item-default', row('a'))).toBeNull()
+    // A click is an answer of your own – as on any day.
+    await click(el('ritual-feel-day-usual')!)
+    expect(logged).toEqual([[{ k: 'day.felt', day: DAY, at: expect.any(Number), feel: 'usual' }]])
+  })
+
+  it('„Wszystkie domyślnie” (D931, D937): zdejmuje własne oceny bloków listy jednym block.felt, dymek z „Cofnij” przywraca je (z paska – z jego chwilą)', async () => {
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-all-usual')!.textContent).toBe('Wszystkie domyślnie')
+    await click(el('ritual-feel-item-lighter', row('c'))!)
+    logged = []
+    await click(el('ritual-feel-all-usual')!)
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b', 'c'], feel: null, src: 'ritual' }]])
+    expect(el('ritual-feel-rated')!.textContent).toBe('0 z 4 bloków ocenionych')
+    expect(['b', 'c'].map((id) => el('ritual-feel-item-default', row(id)) != null)).toEqual([true, true])
+    const t = useUi.getState().toasts.at(-1)!
+    expect(t.text).toBe('2 bloki wróciły do domyślnej oceny')
+    expect(t.action?.label).toBe('Cofnij')
+    expect((el('ritual-feel-all-usual') as HTMLButtonElement).disabled).toBe(true)
+    logged = []
+    await act(async () => void (await t.action!.run()))
+    await flush()
+    expect(logged).toEqual([
+      [
+        { k: 'block.felt', day: DAY, at: at(11, 2), ids: ['b'], feel: 'heavier', src: 'bar' },
+        { k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['c'], feel: 'lighter', src: 'ritual' }
+      ]
+    ])
+  })
+
+  it('„Cofnij” „Wszystkie domyślnie” (T5149): oceny czytane świeżo w chwili cofania – blok oceniony od tej pory (pasek, inny komputer) zostaje przy nowej', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    await click(el('ritual-feel-item-lighter', row('c'))!)
+    await click(el('ritual-feel-all-usual')!)
+    const t = useUi.getState().toasts.at(-1)!
+    // „b” rated on the bar since – the card has not read it yet (no change of the data reached it).
+    view = { ...view, feel: { ...view.feel, items: view.feel.items.map((x) => (x.id === 'b' ? { ...x, own: { feel: 'lighter' as const, at: at(21), src: 'bar' as const } } : x)) } }
+    const reads = rd.ritual.mock.calls.length
+    logged = []
+    await act(async () => void (await t.action!.run()))
+    await flush()
+    expect(rd.ritual.mock.calls.length).toBeGreaterThan(reads)
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['c'], feel: 'lighter', src: 'ritual' }]])
+  })
+
+  it('„Wszystkie domyślnie” (T5155): ocena właśnie kliknięta (zapis w toku, bez odczytu po nim) zostaje – ani nie zdjęta, ani przywracana z „Cofnij”', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    // The reads of the ritual after this one wait: „c” rated, written, and not read back yet.
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const fresh = view
+    rd.ritual.mockImplementationOnce(async () => {
+      await gate
+      return view
+    })
+    await click(el('ritual-feel-item-lighter', row('c'))!)
+    expect(el('ritual-feel-item-lighter', row('c'))!.getAttribute('aria-pressed')).toBe('true')
+    // The reset's own read (just before it writes) comes back with the log as it was before „c” – the write is still the card's.
+    rd.ritual.mockImplementationOnce(async () => fresh)
+    logged = []
+    await click(el('ritual-feel-all-usual')!)
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b'], feel: null, src: 'ritual' }]])
+    release()
+    await flush()
+    expect(el('ritual-feel-item-lighter', row('c'))!.getAttribute('aria-pressed')).toBe('true')
+    logged = []
+    await act(async () => void (await useUi.getState().toasts.at(-1)!.action!.run()))
+    await flush()
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: at(11, 2), ids: ['b'], feel: 'heavier', src: 'bar' }]])
+  })
+
+  it('„Wszystkie domyślnie” (T5156): oceny do „Cofnij” czytane świeżo tuż przed zdjęciem – pasek zmienił „ciężej” na „lżej” po ostatnim odczycie karty, wraca „lżej”', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-item-heavier', row('b'))!.getAttribute('aria-pressed')).toBe('true')
+    // The bar changed „b” since the card read the ritual – no change of the data reached the card.
+    view = { ...view, feel: { ...view.feel, items: view.feel.items.map((x) => (x.id === 'b' ? { ...x, own: { feel: 'lighter' as const, at: at(21), src: 'bar' as const } } : x)) } }
+    const reads = rd.ritual.mock.calls.length
+    logged = []
+    await click(el('ritual-feel-all-usual')!)
+    expect(rd.ritual.mock.calls.length).toBeGreaterThan(reads)
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b'], feel: null, src: 'ritual' }]])
+    logged = []
+    await act(async () => void (await useUi.getState().toasts.at(-1)!.action!.run()))
+    await flush()
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: at(21), ids: ['b'], feel: 'lighter', src: 'bar' }]])
+  })
+
+  it('„Cofnij” „Wszystkie domyślnie” (T5161): zaraz po zdjęciu, zanim karta odczytała je z powrotem (zapis resetu dalej „w toku”) – przywraca', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    // The reset's own read first, then the card's read after the write – waits.
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    rd.ritual
+      .mockImplementationOnce(async () => view)
+      .mockImplementationOnce(async () => {
+        await gate
+        return view
+      })
+    await click(el('ritual-feel-all-usual')!)
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b'], feel: null, src: 'ritual' }]])
+    logged = []
+    await act(async () => void (await useUi.getState().toasts.at(-1)!.action!.run()))
+    await flush()
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: at(11, 2), ids: ['b'], feel: 'heavier', src: 'bar' }]])
+    release()
+    await flush()
+  })
+
+  it('„Cofnij” „Wszystkie domyślnie” (T5156): blok oceniony w karcie po zdjęciu, zapis jeszcze w toku – „Cofnij” go nie nadpisuje', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    await click(el('ritual-feel-all-usual')!)
+    const t = useUi.getState().toasts.at(-1)!
+    // „b” rated again in the card: its write still going (the log does not have it yet).
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    rd.logEvents.mockImplementationOnce(async (events: EventIn[]) => {
+      await gate
+      lay(events)
+    })
+    await click(el('ritual-feel-item-lighter', row('b'))!)
+    expect(el('ritual-feel-item-lighter', row('b'))!.getAttribute('aria-pressed')).toBe('true')
+    logged = []
+    await act(async () => void (await t.action!.run()))
+    await flush()
+    expect(logged).toEqual([])
+    release()
+    await flush()
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b'], feel: 'lighter', src: 'ritual' }]])
+  })
+
+  it('„Wszystkie domyślnie” (T5162): zdejmuje tylko bloki pokazane w karcie – ocena ze świeżego odczytu, blok spoza karty (doszedł od jej odczytu) zostaje', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    // Since the card's read a block „x” ended and was rated on the bar – the card does not show it yet.
+    const fresh = { ...view, feel: { ...view.feel, items: [...view.feel.items, block('x', 'inne', at(17), at(17, 30), { feel: 'lighter', at: at(17, 31), src: 'bar' })] } }
+    rd.ritual.mockImplementationOnce(async () => fresh)
+    logged = []
+    await click(el('ritual-feel-all-usual')!)
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b'], feel: null, src: 'ritual' }]])
+    expect(useUi.getState().toasts.at(-1)!.text).toBe('1 blok wrócił do domyślnej oceny')
+  })
+
+  it('„Wszystkie domyślnie” (T5162): nic do zdjęcia, bo jedyna ocena jeszcze się zapisuje – szary dymek zamiast ciszy, nic nie zapisane', async () => {
+    view = { ...view, feel: { day: null, items: ITEMS.map((x) => ({ ...x, own: null })) } }
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    // „c” rated in the card: its write still going.
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    rd.logEvents.mockImplementationOnce(async (events: EventIn[]) => {
+      await gate
+      lay(events)
+    })
+    await click(el('ritual-feel-item-lighter', row('c'))!)
+    expect((el('ritual-feel-all-usual') as HTMLButtonElement).disabled).toBe(false)
+    logged = []
+    useUi.setState({ toasts: [] })
+    await click(el('ritual-feel-all-usual')!)
+    expect(logged).toEqual([])
+    expect(useUi.getState().toasts.map((t) => [t.text, t.kind])).toEqual([['Nic do zdjęcia – oceny jeszcze się zapisują.', 'info']])
+    release()
+    await flush()
+  })
+
+  it('„Wszystkie domyślnie” (T5165): drugi klik w trakcie (odczyt przed zdjęciem jeszcze trwa) nic nie robi – jeden odczyt, jeden zapis, jeden dymek', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    rd.ritual.mockImplementationOnce(async () => {
+      await gate
+      return view
+    })
+    const reads = rd.ritual.mock.calls.length
+    logged = []
+    useUi.setState({ toasts: [] })
+    await click(el('ritual-feel-all-usual')!)
+    await click(el('ritual-feel-all-usual')!)
+    expect(rd.ritual.mock.calls.length).toBe(reads + 1)
+    release()
+    await flush()
+    await flush()
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b'], feel: null, src: 'ritual' }]])
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['1 blok wrócił do domyślnej oceny'])
+  })
+
+  it('„Wszystkie domyślnie” nieaktywne, gdy żaden blok nie ma własnej oceny (stara ocena kategorii to nie własna)', async () => {
+    view = { ...view, feel: { day: null, items: [block('a', 'analiza', at(8, 30), at(10), null, 'heavier'), block('c', 'inne', at(13), at(15, 10))] } }
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    expect((el('ritual-feel-all-usual') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('telefon: „domyślnie” i „Wszystkie domyślnie” też', async () => {
+    await mount(true)
+    expect(el('ritual-feel-day-default')).not.toBeNull()
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-item-default', row('a'))).not.toBeNull()
+    expect((el('ritual-feel-all-usual') as HTMLButtonElement).disabled).toBe(false)
   })
 })

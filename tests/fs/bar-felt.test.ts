@@ -12,6 +12,7 @@ import { marketDay } from '@shared/calendar/holidays'
 import { paths } from '@shared/data/paths'
 import { ownFelts } from '@shared/engine/felt'
 import { placeLogical } from '@shared/time/day'
+import { addDays } from '@shared/time/zone'
 import { RULES_VERSION } from '@shared/model/events'
 import { CLICK_UNDO_MS, FELT_DAY_CLOSED_TEXT, FELT_DAY_FROZEN_TEXT, FELT_NO_ENERGY_TEXT, FELT_SKIPPED_TEXT, feltAskText, feltSaidText, type WidgetView } from '@shared/widget'
 import { DataHub } from '../../src/main/data/hub'
@@ -75,12 +76,15 @@ async function make(start = placeLogical(DAY, 10 * 60)) {
 const line = (v: WidgetView, prefix: string) => v.lines.find((l) => l.id.startsWith(prefix)) ?? null
 
 const NEXT = '2026-10-22'
-/** `DAY`'s block `a` (its plan 10:00) begun 23:30 and ended at the next day's 04:40 – both written in `DAY`'s log (a block through 04:00). */
-function writeYesterday(): void {
+/**
+ * `DAY`'s block `a` (its plan 10:00) begun 23:30 and ended at the next day's `endMin` (04:40 by default) – both written in `DAY`'s log (a block through
+ * 04:00).
+ */
+function writeYesterday(endMin = 4 * 60 + 40): void {
   mkdirSync(join(dataDir, paths.logDir(DAY)), { recursive: true })
   const ev = (n: number, e: object, at: number) => JSON.stringify({ id: `pca-${n}`, c: 'pca', n, t: at, l: at, v: RULES_VERSION, day: DAY, dom: 'timer', ...e })
   const from = placeLogical(DAY, 23 * 60 + 30)
-  const to = placeLogical(NEXT, 4 * 60 + 40)
+  const to = placeLogical(NEXT, endMin)
   const planned = { name: null, task: null, routine: null, requests: [], categoryId: 'inne', variantId: null, durationMin: 60, fixed: false, costs: null, routineCosts: null, bgCostPct: null }
   writeFileSync(join(dataDir, paths.log(DAY, 'pca')), `${ev(0, { k: 'block.start', block: 'a', at: from, bg: false, planned, confirmUntil: null, how: 'click' }, from)}
 ${ev(1, { k: 'block.end', block: 'a', at: to, done: true, rule: null }, to)}
@@ -189,9 +193,10 @@ describe('ocena z biegu z paska (D911)', () => {
     const t = await make()
     await ended(t)
     await t.w.act('start', undefined, 'bar')
-    t.later(10 * 60_000)
+    t.later(8 * 60_000)
     await t.w.refresh()
-    // The question of `a` still stands while `b` runs; answered just before `b` ends.
+    // The question of `a` still stands while `b` runs (its 10 min, D930); answered just before `b` ends.
+    expect(line(t.w.current(), 'felt:')?.id).toBe(`felt:${DAY}:a`)
     await t.w.act('line', `felt:${DAY}:a|lighter`, 'bar')
     expect(line(t.w.current(), 'feltSaid:')?.id).toBe(`feltSaid:${DAY}:a`)
     t.later(3_000)
@@ -267,11 +272,162 @@ describe('poprawki po przeglądzie xhigh r1 (T5066, T5067, T5069, T5070)', () =>
   })
 })
 
+describe('D930 – linia „Jak poszło?” bez kliknięcia znika sama po 10 min (T5170, T5171)', () => {
+  const felt = (v: WidgetView) => v.lines.filter((l) => /^felt(Said|Skip)?:/.test(l.id)).map((l) => l.id)
+
+  it('10 min od końca bloku linii nie ma – nic nie zapisane, bez „Bez oceny…”; po ponownym starcie aplikacji nie wraca', async () => {
+    const t = await make()
+    // „Skończyłem” at 10:20:00, the view at 10:20:15.
+    await ended(t)
+    t.later(9 * 60_000 + 30_000)
+    await t.w.refresh()
+    expect(felt(t.w.current())).toEqual([`felt:${DAY}:a`])
+    t.later(15_000)
+    await t.w.refresh()
+    expect(felt(t.w.current())).toEqual([])
+    expect(await t.felts()).toHaveLength(0)
+    expect(t.w.current().note).toBeNull()
+    // The app started again: counted from the block's end in the log – not back.
+    const again = t.build()
+    await again.refresh()
+    expect(felt(again.current())).toEqual([])
+  })
+
+  it('„Zmień” tuż po 10 min: pytanie wraca na 10 min od tego kliknięcia', async () => {
+    const t = await make()
+    await ended(t)
+    t.later(9 * 60_000 + 40_000)
+    await t.w.act('line', `felt:${DAY}:a|usual`, 'bar')
+    t.later(8_000)
+    // 10:30:03 – past the 10 min of the block's end.
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    expect(felt(t.w.current())).toEqual([`felt:${DAY}:a`])
+    t.later(9 * 60_000 + 59_000)
+    await t.w.refresh()
+    expect(felt(t.w.current())).toEqual([`felt:${DAY}:a`])
+    t.later(1_000)
+    await t.w.refresh()
+    expect(felt(t.w.current())).toEqual([])
+    expect(await t.felts()).toHaveLength(1)
+  })
+
+  it('T5174: „Oceń jednak” po zniknięciu swojej linii (10 s) – nic: pytanie nie wraca', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    t.later(CLICK_UNDO_MS + 1)
+    await t.w.refresh()
+    expect(felt(t.w.current())).toEqual([])
+    // A late click (a window's view sent before): the line is gone – the question stays put away.
+    await t.w.act('line', `feltSkip:${DAY}:a|rate`, 'bar')
+    expect(felt(t.w.current())).toEqual([])
+  })
+
+  it('T5153: „Oceń jednak” po 10 s swojej linii, zanim pasek się odświeżył – nic: pytanie nie wraca', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    t.later(CLICK_UNDO_MS + 1)
+    // No refresh between: the line's 10 s are over though the bar has not drawn it away yet.
+    await t.w.act('line', `feltSkip:${DAY}:a|rate`, 'bar')
+    expect(felt(t.w.current())).toEqual([])
+  })
+
+  it('T5153: „Oceń jednak” przy pasku schowanym („Odcinam się”) – nic: po „Wracam” stoi dalej „Bez oceny… · Oceń jednak”, pytanie nie wraca samo', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    t.later(1_000)
+    await t.w.act('cutOff', undefined, 'bar')
+    expect(t.w.current().hidden).toBe(true)
+    t.later(1_000)
+    // A view sent before „Odcinam się” – its „Oceń jednak” clicked late.
+    await t.w.act('line', `feltSkip:${DAY}:a|rate`, 'bar')
+    t.later(1_000)
+    await t.w.act('back', undefined, 'bar')
+    expect(t.w.current().hidden).toBe(false)
+    expect(felt(t.w.current())).toEqual([`feltSkip:${DAY}:a`])
+  })
+
+  it('T5153: „Zmień” po 10 s swojej linii, zanim pasek się odświeżył – nic: pytanie nie wraca, ocena zostaje', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|heavier`, 'bar')
+    t.later(CLICK_UNDO_MS + 1)
+    // No refresh between: the line's 10 s are over though the bar has not drawn it away yet.
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    expect(felt(t.w.current())).toEqual([])
+    expect(await t.felts()).toHaveLength(1)
+  })
+
+  it('T5153: „Zmień” przy pasku schowanym („Odcinam się”) – nic: po „Wracam” stoi dalej „<nazwa>: ciężej · Zmień”, pytanie nie wraca samo', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|heavier`, 'bar')
+    t.later(1_000)
+    await t.w.act('cutOff', undefined, 'bar')
+    expect(t.w.current().hidden).toBe(true)
+    t.later(1_000)
+    // A view sent before „Odcinam się” – its „Zmień” clicked late.
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    t.later(1_000)
+    await t.w.act('back', undefined, 'bar')
+    expect(t.w.current().hidden).toBe(false)
+    expect(felt(t.w.current())).toEqual([`feltSaid:${DAY}:a`])
+  })
+
+  it('T5157: „Zmień” tylko przy linii, którą widok rysuje – widok dnia bloku albo dnia po nim, z policzonym dniem (jak feltView)', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|heavier`, 'bar')
+    // The engine's own state (no refresh gets there: it takes the line away first, and a view without a day takes no click) – a view of two days
+    // on, then a day not counted.
+    // (Clicks 0,6 s apart – two of one button closer are a double click, the second not sent.)
+    const inner = t.w as unknown as { view: WidgetView; model: unknown }
+    t.later(600)
+    inner.view = { ...inner.view, day: addDays(DAY, 2) }
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    expect(felt(t.w.current())).toEqual([`feltSaid:${DAY}:a`])
+    t.later(600)
+    inner.model = null
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    expect(felt(t.w.current())).toEqual([`feltSaid:${DAY}:a`])
+    t.later(600)
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    expect(felt(t.w.current())).toEqual([`felt:${DAY}:a`])
+    expect(await t.felts()).toHaveLength(1)
+  })
+
+  it('T5157: „Oceń jednak” przy widoku innego dnia niż dzień bloku i dzień po nim – nic', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    const inner = t.w as unknown as { view: WidgetView }
+    inner.view = { ...inner.view, day: addDays(DAY, 2) }
+    await t.w.act('line', `feltSkip:${DAY}:a|rate`, 'bar')
+    expect(felt(t.w.current())).toEqual([`feltSkip:${DAY}:a`])
+  })
+
+  it('„Oceń jednak” tuż po 10 min: pytanie wraca na 10 min od tego kliknięcia', async () => {
+    const t = await make()
+    await ended(t)
+    t.later(9 * 60_000 + 40_000)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    t.later(8_000)
+    await t.w.act('line', `feltSkip:${DAY}:a|rate`, 'bar')
+    expect(felt(t.w.current())).toEqual([`felt:${DAY}:a`])
+    t.later(10 * 60_000)
+    await t.w.refresh()
+    expect(felt(t.w.current())).toEqual([])
+  })
+})
+
 describe('blok przez 04:00 na pasku dziś (T5067)', () => {
   const Y = DAY
   const T = NEXT
   it('wczorajszy blok skończony po 04:00: pasek dziś pyta o niego, odpowiedź idzie do dnia bloku (wczoraj)', async () => {
-    writeYesterday()
+    // Ended at 08:55 – asked of for 10 min (D930).
+    writeYesterday(8 * 60 + 55)
     const t = await make(placeLogical(T, 9 * 60))
     await t.w.refresh()
     expect(t.w.current().day).toBe(T)

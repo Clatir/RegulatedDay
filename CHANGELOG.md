@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.53.0
+Domyślne „jak zwykle”: bez klikania ocena się liczy, a klikasz tylko wtedy, gdy było inaczej. Na komputerze i na telefonie.
+
+**Rytuał zamknięcia**
+- „Jak minął dzień?” i bloki na liście pokazują wybraną odpowiedź domyślną z małym dopiskiem „domyślnie” – „jak zwykle”, a dla bloku bez własnej oceny to, co się dla niego liczy (odpowiedź dnia albo ocena kategorii sprzed 1.52). Klik w nią zapisuje ją jako Twoją; klik w Twoją ocenę ją zdejmuje.
+- „Zamknij dzień” liczy nieruszone „Jak minął dzień?” jako „jak zwykle”. Dni zamknięte wcześniej – bez zmian.
+- „Wszystkie domyślnie” zdejmuje własne oceny bloków listy – wszystkie wracają do domyślnej; z „Cofnij” (też Ctrl+Z). Notka listy: „N bloków · domyślnie”.
+
+**Pasek i panel bloku**
+- W linii „Jak poszło?” wyróżniona jest odpowiedź, która się liczy (zwykle „jak zwykle”); po „Zmień” – Twoja ocena. Bez kliknięcia linia znika sama po 10 minutach – ocena domyślna zapisze się przy zamknięciu dnia.
+- Panel skończonego bloku w „Dziś” (też na telefonie) pokazuje domyślną z dopiskiem „domyślnie”.
+
+**Kalibracja i Statystyki**
+- Dzień, w którym kategoria miała tylko domyślną odpowiedź, liczy się w kalibracji w połowie. Statystyki pokazują, ile odpowiedzi było kliknięciem, a ile domyślnych („5 (klikiem 3 · domyślnie 2)”); wiarygodność kategorii liczy się z kliknięć.
 ## 1.52.2
 Ciąg dalszy 1.52.1: kolejne miejsca, w których drugie kliknięcie dawało czerwony błąd albo robiło coś drugi raz.
 

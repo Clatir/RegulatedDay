@@ -23,11 +23,13 @@ const DATE = '2026-11-30'
 const plan: PlanBlock[] = [{ ...block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), origin: 'user' }, { ...block({ id: 'b', cat: 'inne', at: '10:00', min: 60 }), origin: 'user' }]
 
 /** `a` ran 08:00–08:40 and ended; `b` runs from 10:00 (or was parked at 10:30). */
-function model(now: string, o: { energy?: boolean; felt?: { feel: string | null; src: string; at: string }; parked?: boolean; frozen?: boolean } = {}): DayModel {
+function model(now: string, o: { energy?: boolean; felt?: { feel: string | null; src: string; at: string }; parked?: boolean; frozen?: boolean; day?: string | null; byDefault?: boolean; legacy?: string } = {}): DayModel {
   const s = new Scenario({ date: DATE, plan, wake: '06:30' }).observe('06:30', null)
   s.ran('a', '08:00', '08:40').start('b', '10:00')
   if (o.parked) s.raw({ k: 'block.end', block: 'b', at: s.at('10:30'), done: false, rule: 'park' }, '10:30')
   if (o.felt) s.raw({ k: 'block.felt', at: s.at(o.felt.at), ids: ['a'], feel: o.felt.feel, src: o.felt.src }, o.felt.at)
+  if (o.legacy) s.raw({ k: 'cost.felt', dom: 'energy', at: s.at('09:00'), category: 'inne', feel: o.legacy }, '09:00')
+  if (o.day !== undefined) s.raw({ k: 'day.felt', dom: 'energy', at: s.at('09:01'), feel: o.day, ...(o.byDefault ? { byDefault: true } : {}) }, '09:01')
   // Frozen the next morning – a day gone by.
   if (o.frozen) s.raw({ k: 'day.freeze', at: s.at('07:30+1'), how: 'ready', know: {}, missing: [], grade: {} }, '07:30+1')
   const ctx = s.contextAt(s.at(now))
@@ -65,17 +67,17 @@ const sent = () => (rd.logEvents.mock.calls.at(-1) as unknown as [Array<Record<s
 
 describe('„Jak poszło?” w panelu bloku (D911)', () => {
   it('blockFeltOf: blok, który biegł i się skończył; nie biegnący, nie zaparkowany, nie w dniu zamrożonym, nie bez modułu energii', () => {
-    expect(blockFeltOf(model('10:20'), 'a')).toEqual({ feel: null, bar: null })
+    expect(blockFeltOf(model('10:20'), 'a')).toEqual({ feel: null, bar: null, defaultFeel: 'usual' })
     expect(blockFeltOf(model('10:20'), 'b')).toBeNull()
     expect(blockFeltOf(model('10:40', { parked: true }), 'b')).toBeNull()
     expect(blockFeltOf(model('10:20', { energy: false }), 'a')).toBeNull()
-    expect(blockFeltOf(model('07:40+1'), 'a')).toEqual({ feel: null, bar: null })
+    expect(blockFeltOf(model('07:40+1'), 'a')).toEqual({ feel: null, bar: null, defaultFeel: 'usual' })
     expect(blockFeltOf(model('07:40+1', { frozen: true }), 'a')).toBeNull()
     // A rating of the bar carries its instant; of the panel – none; taken off – none.
     const m = model('10:20', { felt: { feel: 'heavier', src: 'bar', at: '08:41' } })
-    expect(blockFeltOf(m, 'a')).toEqual({ feel: 'heavier', bar: (m.ctx.events.find((e) => e.k === 'block.felt') as { at: number }).at })
-    expect(blockFeltOf(model('10:20', { felt: { feel: 'usual', src: 'panel', at: '08:41' } }), 'a')).toEqual({ feel: 'usual', bar: null })
-    expect(blockFeltOf(model('10:20', { felt: { feel: null, src: 'bar', at: '08:41' } }), 'a')).toEqual({ feel: null, bar: null })
+    expect(blockFeltOf(m, 'a')).toEqual({ feel: 'heavier', bar: (m.ctx.events.find((e) => e.k === 'block.felt') as { at: number }).at, defaultFeel: 'usual' })
+    expect(blockFeltOf(model('10:20', { felt: { feel: 'usual', src: 'panel', at: '08:41' } }), 'a')).toEqual({ feel: 'usual', bar: null, defaultFeel: 'usual' })
+    expect(blockFeltOf(model('10:20', { felt: { feel: null, src: 'bar', at: '08:41' } }), 'a')).toEqual({ feel: null, bar: null, defaultFeel: 'usual' })
     expect(feltAfterClick(null, 'lighter')).toBe('lighter')
     expect(feltAfterClick('lighter', 'heavier')).toBe('heavier')
     expect(feltAfterClick('lighter', 'lighter')).toBeNull()
@@ -83,8 +85,9 @@ describe('„Jak poszło?” w panelu bloku (D911)', () => {
 
   it('wiersz z trzema przełącznikami; klik pisze block.felt z panelu, klik w wybraną zdejmuje ocenę', async () => {
     await mount(createElement(BlockFelt, { model: model('10:20'), id: 'a', date: DATE }))
-    expect(q('block-felt')!.textContent).toBe('Jak poszło?lżejjak zwykleciężej')
-    expect(['lighter', 'usual', 'heavier'].map((k) => q(`block-felt-${k}`)!.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false'])
+    // D928: not rated – „jak zwykle” looks chosen, „domyślnie” beside it.
+    expect(q('block-felt')!.textContent).toBe('Jak poszło?lżejjak zwykleciężejdomyślnie')
+    expect(['lighter', 'usual', 'heavier'].map((k) => q(`block-felt-${k}`)!.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false'])
     expect(q('block-felt-bar')).toBeNull()
     await act(async () => void q('block-felt-usual')!.click())
     expect(sent()).toEqual([{ k: 'block.felt', day: DATE, at: expect.any(Number), ids: ['a'], feel: 'usual', src: 'panel' }])
@@ -112,5 +115,34 @@ describe('„Jak poszło?” w panelu bloku (D911)', () => {
     }
     await act(async () => void q('block-felt-lighter')!.click())
     expect(sent()).toEqual([{ k: 'block.felt', day: DATE, at: expect.any(Number), ids: ['a'], feel: 'lighter', src: 'panel' }])
+  })
+
+  it('D928: domyślna bloku bez własnej oceny – stara ocena kategorii, inaczej odpowiedź dnia (też domyślna z zamknięcia), inaczej „jak zwykle”', () => {
+    expect(blockFeltOf(model('10:20', { day: 'heavier' }), 'a')).toMatchObject({ feel: null, defaultFeel: 'heavier' })
+    expect(blockFeltOf(model('10:20', { day: 'usual', byDefault: true }), 'a')).toMatchObject({ feel: null, defaultFeel: 'usual' })
+    expect(blockFeltOf(model('10:20', { day: null }), 'a')).toMatchObject({ feel: null, defaultFeel: 'usual' })
+    expect(blockFeltOf(model('10:20', { day: 'heavier', legacy: 'lighter' }), 'a')).toMatchObject({ feel: null, defaultFeel: 'lighter' })
+  })
+
+  it('D928, D933: „domyślnie” opisuje wybrany przycisk (aria-describedby); klik w domyślny zapisuje własną ocenę tej wartości; z własną – bez dopisku', async () => {
+    await mount(createElement(BlockFelt, { model: model('10:20', { day: 'heavier' }), id: 'a', date: DATE }))
+    const heavier = q('block-felt-heavier')!
+    expect(heavier.getAttribute('aria-pressed')).toBe('true')
+    expect(q('block-felt-default')!.textContent).toBe('domyślnie')
+    expect(document.getElementById(heavier.getAttribute('aria-describedby') ?? '')).toBe(q('block-felt-default'))
+    await act(async () => void heavier.click())
+    expect(sent()).toEqual([{ k: 'block.felt', day: DATE, at: expect.any(Number), ids: ['a'], feel: 'heavier', src: 'panel' }])
+    act(() => root!.unmount())
+    await mount(createElement(BlockFelt, { model: model('10:20', { day: 'heavier', felt: { feel: 'lighter', src: 'panel', at: '08:41' } }), id: 'a', date: DATE }))
+    expect(q('block-felt-default')).toBeNull()
+    expect(q('block-felt-lighter')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('block-felt-heavier')!.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('telefon: ten sam dopisek „domyślnie” w arkuszu bloku', async () => {
+    await mount(createElement(CompactPanel, { compact: true, open: true, onClose: () => undefined, children: createElement(BlockFelt, { model: model('10:20'), id: 'a', date: DATE }) }), true)
+    const row = q('phone-block-panel')!.querySelector<HTMLElement>('[data-testid="block-felt"]')!
+    expect(row.querySelector('[data-testid="block-felt-default"]')!.textContent).toBe('domyślnie')
+    expect(q('block-felt-usual')!.getAttribute('aria-pressed')).toBe('true')
   })
 })
