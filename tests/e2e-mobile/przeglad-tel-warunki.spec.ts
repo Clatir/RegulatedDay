@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PRZEGLAD, shot, type Audit } from '../e2e/przegladShot'
+import { PRZEGLAD, mergeRows, shot, type Audit } from '../e2e/przegladShot'
 import { paths } from '../../src/shared/data/paths'
 import { newRequest } from '../../src/shared/model/requests'
 import { addDays } from '../../src/shared/time/zone'
@@ -23,7 +23,7 @@ const index: Row[] = []
 test.afterAll(() => {
   const dir = join(PRZEGLAD, G)
   mkdirSync(dir, { recursive: true })
-  const rows = [...index].sort((a, b) => a.file.localeCompare(b.file))
+  const rows = mergeRows(join(dir, '_index.json'), index, (r) => r.file).sort((a, b) => a.file.localeCompare(b.file))
   const md = ['# tel-warunki – telefon w warunkach trudnych', '', 'Chromium z emulacją iPhone 13 (WebKit niezainstalowany). Domyślnie: 390×844, bezpieczne obszary 47/34, „Gęsta”, dane „rich”, zegar zamrożony 10:30. Każdy PNG ma obok JSON (kontrolki, ucięte teksty, kontrast, fokus).', '', '| plik | warunek | opis | co odbiega (pomiar) |', '|---|---|---|---|', ...rows.map((r) => `| ${r.file}.png | ${r.warunek} | ${r.opis.replace(/\|/g, '/')} | ${r.odbiega.replace(/\|/g, '/')} |`), ''].join('\n')
   writeFileSync(join(dir, 'INDEX.md'), md)
 })
@@ -395,7 +395,7 @@ test('7b. odrzucone pole: godzina „99”, długość „0”', async ({ page }
 
 test('7c. pierwszy start: ekran logowania i wyboru folderu przed połączeniem', async ({ page }) => {
   const srv = await startPhoneServer()
-  const servers = [srv]
+  try {
   seedDrive(srv.drive, FOLDER, { today: [] }, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -412,7 +412,10 @@ test('7c. pierwszy start: ekran logowania i wyboru folderu przed połączeniem',
   await S(page, '102-start-po-polaczeniu', 'pierwszy start', 'Tuż po „Połącz” z folderem (pierwsza synchronizacja / Dziś).', {})
   await expect(page.getByTestId('page-today')).toBeVisible()
   await S(page, '103-start-dzis-pierwszy', 'pierwszy start', 'Pierwsze „Dziś” po połączeniu (puste dane).', {})
-  for (const s of servers) await s.close()
+  } finally {
+    // Serwer tego testu nie jest na liście `closePhones` – zamyka się także po nieudanym kroku.
+    await srv.close()
+  }
 })
 
 // ───────────────────────── 8. Dostępność ─────────────────────────

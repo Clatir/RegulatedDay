@@ -412,8 +412,9 @@ test('pc-okno 3: Dziś – Start, trwający blok, Koniec, „Jak poszło?”, pl
       // Koniec – blok krótszy niż minuta nie dostaje pytania „Jak poszło?”, więc czekamy, aż licznik w pasku zejdzie poniżej 58:55.
       await expect
         .poll(async () => {
-          const m = /(\d+):(\d\d)/.exec(await page.getByTestId('bar-main').innerText())
-          return m ? Number(m[1]) * 60 + Number(m[2]) : 9999
+          // Odliczanie ma dwie albo trzy części („59:10”, „1:00:00”) – pierwsze dwie liczby z „1:00:00” dawałyby minutę.
+          const t = (await page.getByTestId('bar-countdown').first().innerText()).split(':').map(Number)
+          return t.length === 3 ? t[0]! * 3600 + t[1]! * 60 + t[2]! : t.length === 2 ? t[0]! * 60 + t[1]! : 99999
         }, { timeout: 120_000 })
         .toBeLessThan(58 * 60 + 55)
       await openBlock(tile(page, 'dziennik'))

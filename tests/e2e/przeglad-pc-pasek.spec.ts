@@ -2,7 +2,7 @@
  * Przegląd intuicyjności – komputer, grupa „pc-pasek”: pasek pulpitu, panel ikony, „Do skrzynki”, okno główne przy różnych
  * szerokościach i skalowaniu. Przechodzenie ekranów ze zrzutami i pomiarem (nie test regresji). Tylko z RD_PRZEGLAD=<folder>.
  */
-import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
@@ -54,11 +54,12 @@ const controls = (page: Page) =>
       })
   )
 
-const out: Record<string, unknown> = {}
+// Notatki dopisują się do pliku: po nieudanym teście Playwright zaczyna nowy proces, a wcześniejsze notatki mają zostać.
 const note = (k: string, v: unknown) => {
-  out[k] = v
+  const file = join(PRZEGLAD, G, '_notatki.json')
   mkdirSync(join(PRZEGLAD, G), { recursive: true })
-  writeFileSync(join(PRZEGLAD, G, '_notatki.json'), JSON.stringify(out, null, 1))
+  const was = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>) : {}
+  writeFileSync(file, JSON.stringify({ ...was, [k]: v }, null, 1))
 }
 
 test('A0. Pasek bez folderu danych', async () => {
@@ -371,7 +372,7 @@ test('B. Panel ikony (zasobnik): stany i przyciski', async () => {
       }
       let p = await openPanel()
       await pshot(p, 'B-bez-bloku', '50-panel-bez-bloku', 'Panel ikony (strona panelu) otwarty z okna głównego (window.rd.barAction(\'openPanel\') – odpowiednik kliknięcia ikony), dzień bez biegnącego bloku.')
-      await p.getByTestId('panel-bar-group-more').click().catch(() => undefined)
+      await p.getByTestId('bar-group-more').click({ timeout: 3_000 }).catch(() => undefined)
       // Hover na stopce.
       await p.getByTestId('panel-quit').hover()
       await pshot(p, 'B-hover-zakoncz', '51-panel-hover-zakoncz', 'Panel: kursor nad „⏻ Zakończ aplikację” (stopka).')
@@ -499,7 +500,7 @@ test('C. „Do skrzynki”: okienko szybkiego wpisu i pole w pasku okna główne
       note('C-po-enter', { okno: await qwin(), polePoZapisie: await q.getByTestId('quick-title').inputValue().catch(() => null), tekst: (await q.getByTestId('quick').innerText().catch(() => '')).replace(/\n/g, ' | ') })
       // Okno schowane: jego strony nie da się sfotografować – zapis nie ma żadnego widocznego potwierdzenia (patrz notatka C-po-enter).
       // Gdzie to widać: Sprawy.
-      await page.getByTestId('nav-sprawy').click().catch(() => undefined)
+      await page.getByTestId('nav-requests').click({ timeout: 3_000 }).catch(() => undefined)
       // Esc na nowo otwartym.
       await page.evaluate(() => undefined)
       await app.evaluate(({ BrowserWindow }, t) => {

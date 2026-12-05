@@ -3,7 +3,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { PRZEGLAD, shot as baseShot } from '../e2e/przegladShot'
+import { PRZEGLAD, mergeRows, shot as baseShot } from '../e2e/przegladShot'
 import { bands, closePhones, foldMorning, go, openPhone } from './przegladPhone'
 
 test.skip(!PRZEGLAD, 'przegląd intuicyjności – tylko z RD_PRZEGLAD')
@@ -34,11 +34,12 @@ const shot = async (page: Page, flow: string, name: string, opis: string, taps: 
 test.afterAll(() => {
   const dir = join(PRZEGLAD, G)
   mkdirSync(dir, { recursive: true })
-  const flows = [...new Set(index.map((i) => i.flow))]
+  const all = mergeRows(join(dir, '_index.json'), index, (r) => r.file)
+  const flows = [...new Set(all.map((i) => i.flow))]
   const out = ['# tel-przeplywy – przepływy na telefonie („Gęsta”, bezpieczne obszary 47/34, dane testowe „rich”)', '', 'Kolumny: plik (PNG+JSON) · dotknięcia od ekranu „Dziś” (gdy podano) · opis kroku i co się stało.', '']
   for (const f of flows) {
     out.push(`## ${f}`, '', '| plik | dotknięć | krok i efekt |', '|---|---|---|')
-    for (const i of index.filter((x) => x.flow === f)) out.push(`| ${i.file} | ${i.taps} | ${i.what.replace(/\|/g, '/')} |`)
+    for (const i of all.filter((x) => x.flow === f)) out.push(`| ${i.file} | ${i.taps} | ${i.what.replace(/\|/g, '/')} |`)
     out.push('')
   }
   writeFileSync(join(dir, 'INDEX.md'), out.join('\n'))
@@ -117,7 +118,7 @@ async function withKeyboard(page: Page, flow: string, base: string, opis: string
 
 /** Stany, których nie udało się osiągnąć (trafiają do NOTES.json obok INDEX.md). */
 const notes: { krok: string; powod: string }[] = []
-test.afterAll(() => writeFileSync(join(PRZEGLAD, G, 'NOTES.json'), JSON.stringify(notes, null, 1)))
+test.afterAll(() => void mergeRows(join(PRZEGLAD, G, 'NOTES.json'), notes, (r) => r.krok))
 /** Krok przechodzenia ekranów: błąd nie przerywa przepływu, tylko ląduje w NOTES.json. */
 async function step(name: string, fn: () => Promise<void>): Promise<boolean> {
   try {

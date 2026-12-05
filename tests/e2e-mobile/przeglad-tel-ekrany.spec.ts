@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PRZEGLAD, shot } from '../e2e/przegladShot'
+import { PRZEGLAD, mergeRows, shot } from '../e2e/przegladShot'
 import { addDays } from '../../src/shared/time/zone'
 import { bands, closePhones, foldMorning, go, openPhone } from './przegladPhone'
 
@@ -16,7 +16,7 @@ const index: { file: string; screen: string; opis: string; nums: string }[] = []
 test.afterAll(() => {
   const dir = join(PRZEGLAD, GROUP)
   mkdirSync(dir, { recursive: true })
-  const rows = [...index].sort((a, b) => a.file.localeCompare(b.file))
+  const rows = mergeRows(join(dir, '_index.json'), index, (r) => r.file).sort((a, b) => a.file.localeCompare(b.file))
   const md = ['# tel-ekrany – zrzuty ekranów telefonu (iPhone 13: 390×844, bezpieczne obszary 47/34, dane „rich”)', '', 'Każdy zrzut ma obok JSON (pas `bands`, kontrolki z polem dotyku `hitW`/`hitH`, ucięte teksty, kontrast).', '', '| plik | ekran | opis | najważniejsze liczby |', '|---|---|---|---|', ...rows.map((r) => `| ${r.file}.png | ${r.screen} | ${r.opis.replace(/\|/g, '/')} | ${r.nums.replace(/\|/g, '/')} |`), ''].join('\n')
   writeFileSync(join(dir, 'INDEX.md'), md)
 })

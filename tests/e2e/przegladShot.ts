@@ -1,8 +1,8 @@
 // Przegląd intuicyjności (docs/przeglad-intuicyjnosci/raport.md): zrzut ekranu i pomiar tego, co na nim widać. Używają go specy
 // `przeglad-*.spec.ts` komputera i telefonu. Te specy nie wchodzą do CI: działają tylko z RD_PRZEGLAD=<folder na zrzuty>.
 // Obok każdego PNG zapisuje się JSON: kontrolki z polem dotyku, ucięte teksty, słaby kontrast, element z fokusem.
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { Page } from '@playwright/test'
 
 /** Folder na zrzuty; pusty = specy przeglądu są pomijane. */
@@ -36,6 +36,19 @@ export interface Audit {
   /** Pary kolorów tekstu i tła poniżej 4,5:1 (duży tekst: poniżej 3:1). */
   lowContrast: { text: string; ratio: number; color: string; background: string; fontPx: number; box: Box }[]
   focus: { tag: string; testId: string; name: string; box: Box; outline: string } | null
+}
+
+/**
+ * Wiersze, które spec zbiera w pamięci (indeks zrzutów, notatki), dopisane do pliku JSON po kluczu. Po nieudanym teście Playwright
+ * zaczyna nowy proces i pamięć specu jest pusta – bez tego kolejny zapis kasowałby to, co zebrały wcześniejsze testy.
+ */
+export function mergeRows<T>(file: string, rows: readonly T[], key: (row: T) => string): T[] {
+  const was = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as T[]) : []
+  const all = new Map(was.map((r) => [key(r), r]))
+  for (const r of rows) all.set(key(r), r)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify([...all.values()], null, 1))
+  return [...all.values()]
 }
 
 /** Pomiar strony w przeglądarce – bez zależności, żeby działał w oknie komputera i w aplikacji telefonu. */

@@ -1,11 +1,11 @@
-// Przegląd intuicyjności (docs/przeglad-intuicyjnosci): ramki, strzałki i podpisy na zrzutach oraz zestawienia „przed → po”.
+// Przegląd intuicyjności (docs/przeglad-intuicyjnosci): ramki i podpisy na zrzutach oraz zestawienia „przed → po”.
 // Użycie: node scripts/przeglad-mark.mjs <plan.json>
-// Plan: { "out": "<folder>", "figures": [ { "file": "nazwa.png", "width": 900?, "panels": [ { "src": "<png>", "title": "Przed"?,
-//   "scale": 1?, "crop": { "x", "y", "w", "h" }?, "marks": [ { "x", "y", "w", "h", "label"?, "color"? } ],
-//   "notes": [ { "x", "y", "text", "color"? } ]? } ] } ] }
+// Plan: { "out": "<folder>", "outputScale": 2?, "figures": [ { "file": "nazwa.png", "layout": "column"?, "panels": [ { "src": "<png>",
+//   "title": "Przed"?, "caption": "…"?, "dpr": 1?, "scale": 1?, "crop": { "x", "y", "w", "h" }?,
+//   "marks": [ { "x", "y", "w", "h", "label"?, "color"? } ], "notes": [ { "x", "y", "text", "color"? } ]? } ] } ] }
 // Współrzędne ramek są w pikselach CSS strony (jak w JSON-ach pomiaru); `dpr` panelu (domyślnie 1) mówi, ile pikseli obrazu
 // przypada na piksel strony. Rysuje przeglądarka Playwrighta – bez dodatkowych zależności.
-import { readFileSync, mkdirSync, existsSync } from 'node:fs'
+import { readFileSync, mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 
@@ -72,7 +72,7 @@ const css = `
 
 const out = resolve(base, plan.out)
 mkdirSync(out, { recursive: true })
-const browser = await chromium.launch(existsSync('/opt/pw-browsers/chromium') ? {} : {})
+const browser = await chromium.launch()
 const page = await browser.newPage({ deviceScaleFactor: plan.outputScale ?? 2, viewport: { width: 2400, height: 1400 } })
 for (const f of plan.figures) {
   // `layout: "column"` – panele jeden pod drugim (np. warianty wąskiego wycinka).
