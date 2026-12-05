@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.53.2
+- Rytuał na dniu zamkniętym bez oceny domyślnej (zamknięcie rano, bez modułu energii, dzień sprzed 1.53): gdy po zdjęciu ocen bloków nic nie zostaje wybrane, przycisk nazywa się „Zdejmij oceny”, a dymek mówi „N ocen zdjętych · Cofnij” – zamiast „Wszystkie domyślnie” i „wróciły do domyślnej oceny”, choć domyślnej tam nie ma.
+
 ## 1.53.1
 - Panel skończonego bloku w „Dziś” (też na telefonie) na dniu zamkniętym bez oceny domyślnej (zamknięcie rano, bez modułu energii, dzień sprzed 1.53) nie pokazuje już „jak zwykle” z dopiskiem „domyślnie” – tak jak karta rytuału: wybrane jest tylko to, co się liczy.
 

@@ -101,8 +101,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     panel bloku, pasek), domyślna liczy się, gdy stoi `ritual.close` ze znacznikiem `felt` (T5160, T5164), „Wszystkie domyślnie”, linia paska
     znika po 10 min, kalibracja i Statystyki – domyślne w połowie, wiarygodność z kliknięć. Przeglądy xhigh: pasek r1–r2, rytuał r1–r4 (r4: 1 ważna –
     poprawiona). D933–D939 i widoczne T5160/T5162/T5163 – **potwierdzone 5.12**. Panel bloku na dniu zamkniętym bez znacznika – 1.53.1 (T5175).
-    **Uwagi na później:** „Wszystkie domyślnie” na dniu zamkniętym bez znacznika mówi „wróciły do domyślnej oceny”, choć domyślnej tam nie ma
-    (zmiana widoczna – pytanie); znacznik zależy od modułu energii w chwili zamknięcia, nie w dniu (`moduleStates`);
+    1.53.2 – „Zdejmij oceny” (D950, T5230).
+    **Uwagi na później:** znacznik zależy od modułu energii w chwili zamknięcia, nie w dniu (`moduleStates`);
     10 min paska liczone zegarem komputera, który zapisał koniec; `tests/fs/attachments.test.ts:537` niestabilny na Windows NTFS (`waitFor` 1 s).
 
 28. **1.52.1 – błąd „tego bloku już nie ma” (punkt 26a; D942–D947, T5200–T5221) – sesja B, noc 4→5.12: WYDANE** 5.12 03:46 (PR #136, `main` b3dcec0d;
@@ -115,11 +115,12 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Raport z makietami: https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5; skrót i **uwagi na później** – `docs/noc-5-12/sesja-b.md`.
     **Do Ciebie:** odbiór 1.52.1-DK.1–DK.4 (`docs/odbior.md`); gdyby czerwony dymek „… już nie ma” wrócił gdzie indziej – godzina i wiersz
     „okno: czerwony dymek – …” z `main.log`. Punkt 26a zamknięty.
-    **1.52.2 (ta sama sesja, D948, D949, T5222–T5227): W PR** – drugi audyt po wydaniu znalazł jeszcze cztery miejsca drugiego kliknięcia,
+    **1.52.2 (ta sama sesja, D948, D949, T5222–T5228): WYDANE** 5.12 05:44 (PR #138, `main` 66c88f7; wydanie `v1.52.2`) – drugi audyt po wydaniu znalazł jeszcze cztery miejsca drugiego kliknięcia,
     każde odtworzone testem: „Usuń” sprawy (czerwone „Tej sprawy już nie ma.”), karta wczorajszego bloku w planie porannym (czerwone „Nie
     zakończono: ten blok już się skończył”; drugi klik mógł zakończyć blok z następnej karty), „Zastosuj” w „Wstałeś później?” (drugie cofnięcie
     startów i parkowanie), dwuklik „Zaznacz odcinek” w rytuale (zapis całego odpoczynku jako „nie był odpoczynkiem”). Nowy hak `useHeldBusy`
-    (przyciski czekają na nowy odczyt dnia, ≤ 5 s), strażnik kliknięć w `lib/pressGuard.ts`. Dwie rundy `/code-review` high.
+    (przyciski czekają na nowy odczyt dnia, ≤ 5 s), strażnik kliknięć w `lib/pressGuard.ts`. Dwie rundy `/code-review` high. Przy okazji dwa
+    testy zależne od pory / wyścigu poprawione (T5222 – telefon „Potwierdź (N)”, T5228 – E2E „Ctrl+V na jutro”, T5229 – telefon „jedno ponowienie”).
     **Do Ciebie:** potwierdzić D948 i D949 (przyjęte bez pytania; makiety w raporcie), odbiór 1.52.2-DK.1–DK.3.
 
 ## Do odbioru na Windows

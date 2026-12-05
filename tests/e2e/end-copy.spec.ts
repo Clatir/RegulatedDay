@@ -155,6 +155,9 @@ test('Ctrl+C dwóch bloków, Ctrl+V na jutro (D707): kopie w te same godziny, or
       await expect(page.getByText('Skopiowano do schowka: 2 bloki')).toBeVisible({ timeout: 15_000 })
       await page.getByTestId('day-next').click()
       await expect(page.getByTestId('timeline')).toBeVisible({ timeout: 15_000 })
+      // T5228: tomorrow is on the screen (today's tiles gone) before the key – pressed within milliseconds of the click, Ctrl+V met the page still
+      // switching and pasted nothing (1 run in 10; the axis is visible on both days, so it told nothing).
+      await expect(tile('p')).toHaveCount(0)
       await page.keyboard.press('Control+KeyV')
       await expect.poll(() => blocksOf(dataDir, tomorrow).map((b) => [b.startMin, b.durationMin, b.name]).sort(), { timeout: 15_000 }).toEqual([
         [19 * 60, 30, 'Pisanie'],
