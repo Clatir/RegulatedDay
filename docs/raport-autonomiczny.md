@@ -6,9 +6,9 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 ## Stan w skrócie
 | Paczka | Wersja | Stan | PR | Odbiór |
 |---|---|---|---|---|
-| C. „Cofnij” i dymki | 1.56.0 | scalona 6.12 0:05; CI na `main` w toku | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
-| E. Telefon: miejsce | 1.57.0 | przegląd zakończony (2 rundy), testy całości w toku; PR po wydaniu 1.56.0 | – | – |
-| D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | w pracy (od 5.12 23:45) | – | – |
+| C. „Cofnij” i dymki | 1.56.0 | **wydana** 6.12 0:28 (7 plików) | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
+| E. Telefon: miejsce | 1.57.0 | PR otwarty, CI w toku | – | TEL-16.1–16.5 |
+| D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | przegląd kodu xhigh r1 → poprawki | – | – |
 | F. Telefon: reszta miejsca | 1.59.0 | czeka | – | – |
 | G. Słowa i objaśnienia | 1.60.0 | czeka | – | – |
 | H. Dostępność i wąskie okno | 1.61.0 | czeka | – | – |
@@ -82,13 +82,36 @@ Przed → po (iPhone 13, dane testowe, 9:30):
 | „Sprawy” | ![Sprawy przed](raport-autonomiczny/E-sprawy-przed.png) | ![Sprawy po](raport-autonomiczny/E-sprawy-po.png) |
 | „Tydzień · 3 dni” | ![3 dni przed](raport-autonomiczny/E-3dni-przed.png) | ![3 dni po](raport-autonomiczny/E-3dni-po.png) |
 
+### Paczka D
+D960 i D961 to Twoje decyzje z 5.12. D982–D985 przyjąłem na podstawie propozycji z raportu przeglądu (UX-PC-10 – UX-PC-14):
+- **D982** – każdy przycisk paska ma podpowiedź słowami ze stopki panelu ikony, uchwyt ⠿ stale widoczny, „↗” i „×” 24×24 px. Wariant odrzucony: tylko ikony z większym polem (dalej trzeba zgadywać).
+- **D983** – w pauzie nagłówek „Pauza: <nazwa> · 12 min” zamiast „Bez bloku”, „Wznów” w jednym miejscu.
+- **D984** – w „⋯” szara linijka pod „Odcinam się” (co zrobi i do kiedy), „Włączono „Mniej pytań” · Cofnij”, „Wypite” w jednym miejscu, powrót z rozwinięcia jednym kliknięciem.
+- **D985** – w okienku „Do Skrzynki” linia „!jutro – termin · @pt – dzień · 30m – czas” i pół sekundy „✓ W Skrzynce” po Enter. Wariant odrzucony: dymek „Cofnij” w okienku (okienko znika – dymek nie miałby gdzie stać).
+
+**D987 – szczegóły paska (pytania wykonawcy).** (1) Zwinięta linia paska na telefonie mówiła „Koniec pracy” – teraz „Kończę pracę na dziś”, jak w „⋯”. (2) W ciszy nocnej pasek nie ma „⋯”, więc „Koniec pracy” zostaje w wierszu – inaczej nie byłoby go wcale. (3) „Wypite”: D984 zostawiało je tylko w wierszu, a kropla stoi tylko, gdy woda jest należna – poza tym z paska nie dałoby się zapisać wody; teraz „Wypite” jest w „⋯”, gdy wiersz nie ma kropli (zawsze jedna droga). (4) Podpowiedź to linia w samym pasku, nie dymek systemowy – pasek nie może mieć dymków (D229).
+Cofnięcie: każdy punkt osobno, nowa decyzja.
+<!-- D-zrzuty -->
+
 ## Przebieg paczek
 ### C – 1.56.0
 - 5.12 21:05 – start; wykonawca `wykonawca-sonnet` w osobnym drzewie. Przegląd kodu (high): 4 rundy (4. tylko na poprawkach, bo 3. znalazła poważny błąd).
   Najważniejsze znaleziska: dymek „Cofnij” zdejmował świeże ostrzeżenie z tej samej zmiany (teraz ostrzeżenie zostaje 1 s); odmowa pola przy zamknięciu
   okienka przepadała bez słowa (→ D981); „Cofnij” szybkiego wpisu na telefonie mówił „Cofnięto”, gdy nic nie cofnął; pierwsza wersja D981 pokazywała stare powody – uproszczona.
 - Testy lokalne: jednostkowe zielone (poza znanym błędem piaskownicy), E2E komputera 203/203, E2E telefonu 148 zielonych (2 znane błędy piaskownicy: ikona 404).
+- PR [#149](https://github.com/Clatir/RegulatedDay/pull/149): CI przerwane przez jeden chwiejny test telefonu (`axis-offer.spec.ts`, pomiar arkusza w trakcie animacji – 2,5 px przy tolerancji 2 px; ten sam rozrzut zmierzyłem na kodzie sprzed C).
+  **Mój błąd:** scaliłem PR, nie sprawdziwszy, że przerwane CI to nie „zielone” (narzędzie czekania zakończyło się kodem 0). CI na `main` po scaleniu przeszło w całości, wydanie v1.56.0 opublikowane 6.12 0:28 z 7 plikami.
+  Od teraz przed scaleniem sprawdzam `conclusion == success` przebiegu PR. Test poprawiony w paczce E (pomiar po animacji, T5411).
 - Sprawdzone przy zrzutach: przeniesienie bloku na dziś, gdy prognoza stawia na tym miejscu niezaczęty miniony blok, daje linię nad osią „Nakłada się na 1 blok · Cofnij” (D708), a nie dymek – zgodnie z D975.
+
+### E – 1.57.0
+- 5.12 22:15 – start równolegle z przeglądem C: dwóch wykonawców `wykonawca-sonnet` (E1 „Dziś”, E2 „Sprawy” i „3 dni”), każdy we własnym drzewie. Przegląd kodu (high): 2 rundy na każdą część.
+  Najważniejsze znaleziska: paski bloków w tle zamieniały się w kafelki podczas przeciągania i dzieliły kafelki według starego miejsca trzymanego bloku; pasek zasłaniał nazwę bloku z przodu; legenda zostawała otwarta po schowaniu pul; pole dotyku nazwy sprawy nachodziło na „Zaplanuj” (sąsiedni wiersz).
+- Po połączeniu z C: jeden test C (`tel6`) szukał godziny na kafelku – teraz mówi ją pigułka (D986); poprawiony.
+- Testy: jednostkowe zielone (poza znanym), E2E komputera 202, telefonu 160 (znane błędy piaskownicy: ikona 404, chwiejny „przytrzymanie bez ruchu”).
+
+### D – 1.58.0
+- 5.12 23:45 – start (wykonawca `wykonawca-opus`, drzewo od gałęzi sesji z C). 6.12 0:30 – gotowe; przegląd xhigh r1: 3 ważne (okienko „Do Skrzynki” przyjmowało klawisze w 0,5 s potwierdzenia; drugi zapis w tym czasie gubił komunikat; „Cofnij” przy „Mniej pytań” z nieświeżego widoku wyłączało tryb) i 4 drobne. Pytania wykonawcy → D987.
 
 ## Uwagi na później i ryzyka
 - **C:** zmiana długości trwającego bloku krawędzią nadal bez dymka „Cofnij” (ma własną linię paska); w „Szablonach” przeniesienie i krawędź bez dymka (mają linię `template-pushed` tylko przy rozsunięciu); okno szybkiego wpisu na komputerze bez „Cofnij” (paczka D dodaje tylko potwierdzenie „✓ W Skrzynce”).
