@@ -8,10 +8,10 @@
  * rated only by its category's answer of before 1.52 says it („kategoria: ciężej (przed 1.52)”, T5120). The phone (`compact`) has no keys and
  * no hints of keys.
  *
- * 1.53.0 (D928, D931, D933; T5143): while nobody answered, the answer that counts looks chosen (`aria-pressed`) with „domyślnie” beside it
+ * 1.53.0 (D928, D931, D933, D937; T5143): while nobody answered, the answer that counts looks chosen (`aria-pressed`) with „domyślnie” beside it
  * (`FeltDefault`, the button's description) – the day „jak zwykle”, a row its category's answer of before 1.52, else the day's answer, else „jak
  * zwykle” (`feltDefault`). A click on it gives it as an answer of its own; a click on one's own chosen takes it off – the default again.
- * „Wszystkie jak zwykle” takes every row's own rating off (`onAllUsual`; off while none has one).
+ * „Wszystkie domyślnie” (D937) takes every row's own rating off (`onAllDefault`; off while none has one).
  */
 import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { DEFAULT_FELT, feltDefault, type FeltItem } from '@shared/engine/felt'
@@ -21,7 +21,7 @@ import { isEditable } from '../../lib/deleteKey'
 import { modalOpen } from '../../lib/escape'
 import { useSelection } from '../../lib/useSelection'
 import { FeltDefault } from './FeltDefault'
-import { ALL_USUAL_TEXT, FELT_DIGIT, FELT_WORD, feltNote, groupFeel, legacyText, pickedFeel, ratedText, ritualKey } from './ritualCard'
+import { ALL_DEFAULT_TEXT, FELT_DIGIT, FELT_WORD, feltNote, groupFeel, legacyText, pickedFeel, ratedText, ritualKey } from './ritualCard'
 
 /** The unfolded list (its toolbar and rows): Ctrl+A, Esc and the digits of the selection are heard only with the focus in it. */
 const LIST = '[data-ritual-felt-list]'
@@ -42,12 +42,12 @@ export interface FeltCardProps {
   onDay: (feel: FeltCost | null) => void
   /** One rating of the items `ids` written (`block.felt`, src ritual; null – taken off). */
   onItems: (ids: readonly string[], feel: FeltCost | null) => void
-  /** „Wszystkie jak zwykle” (D931): every row's own rating taken off. */
-  onAllUsual: () => void
+  /** „Wszystkie domyślnie” (D931, D937): every row's own rating taken off. */
+  onAllDefault: () => void
   compact: boolean
 }
 
-export function FeltCard({ date, day, items, name, category, clock, onDay, onItems, onAllUsual, compact }: FeltCardProps) {
+export function FeltCard({ date, day, items, name, category, clock, onDay, onItems, onAllDefault, compact }: FeltCardProps) {
   const [open, setOpen] = useState(false)
   // The ids of the „domyślnie” notes (the chosen button's description, D928).
   const tag = useId()
@@ -125,8 +125,8 @@ export function FeltCard({ date, day, items, name, category, clock, onDay, onIte
             <span className="text-[12px] text-muted" data-testid="ritual-feel-rated">
               {ratedText(items)}
             </span>
-            <button type="button" className="btn h-[24px] px-2 text-[12px]" disabled={!anyOwn} onClick={onAllUsual} data-testid="ritual-feel-all-usual">
-              {ALL_USUAL_TEXT}
+            <button type="button" className="btn h-[24px] px-2 text-[12px]" disabled={!anyOwn} onClick={onAllDefault} data-testid="ritual-feel-all-usual">
+              {ALL_DEFAULT_TEXT}
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-raised px-2.5 py-1.5">

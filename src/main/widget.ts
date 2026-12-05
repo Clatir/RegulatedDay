@@ -847,10 +847,20 @@ export class WidgetEngine {
     await this.refreshed()
   }
 
-  /** „Zmień” of the line after an answer (D911): the question of that block again on this bar – nothing written. */
-  private feltChange(id: string): Promise<void> {
+  /**
+   * The line `kind` of „Jak poszło?” of the block `id` (`<dzień>:<blok>`) stands now (T5174, T5153): this bar's line of that block, its 10 s not over
+   * (`until`, before a refresh took it away) and the view neither hidden („Odcinam się”) nor in the night – as `feltView` draws it.
+   */
+  private feltLineStands(kind: FeltLine['kind'], id: string): boolean {
     const at = feltLineOf(id)
-    if (at && this.feltLine?.kind === 'feltSaid' && this.feltLine.day === at.day && this.feltLine.block === at.block) {
+    const f = this.feltLine
+    const v = this.view
+    return !!at && !!f && f.kind === kind && f.day === at.day && f.block === at.block && f.until > this.mono && !!v && !v.hidden && !v.night
+  }
+
+  /** „Zmień” of the line after an answer (D911): the question of that block again on this bar – nothing written; only while that line stands (`feltLineStands`). */
+  private feltChange(id: string): Promise<void> {
+    if (this.feltLineStands('feltSaid', id)) {
       this.feltLine = null
       this.felt.change(id, this.now)
     }
@@ -858,12 +868,11 @@ export class WidgetEngine {
   }
 
   /**
-   * „Oceń jednak” of the line after „×” (D911): the question back on this bar – only while that line stands (T5174, as „Zmień”): a late click (a view
-   * sent before the line went) does nothing.
+   * „Oceń jednak” of the line after „×” (D911): the question back on this bar – only while that line stands (T5174, T5153, as „Zmień”): a late click (a view
+   * sent before the line went, its 10 s over before the bar drew it away, the bar hidden or in the night since) does nothing.
    */
   private feltUnskip(id: string): Promise<void> {
-    const at = feltLineOf(id)
-    if (at && this.feltLine?.kind === 'feltSkip' && this.feltLine.day === at.day && this.feltLine.block === at.block) {
+    if (this.feltLineStands('feltSkip', id)) {
       this.feltLine = null
       this.felt.unskip(id, this.now)
     }

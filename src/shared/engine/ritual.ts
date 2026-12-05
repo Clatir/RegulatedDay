@@ -21,7 +21,7 @@ import { answerEvents, type Question } from './auto'
 import { isBoundaryWork, plannedSpan, startPlanned } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
-import { dayAnswer, DEFAULT_FELT, feltItems, type FeltItem } from './felt'
+import { clickedDayFelt, dayDefaultWritten, DEFAULT_FELT, feltItems, type FeltItem } from './felt'
 import { happenedDrafts, happenedEnd } from './happened'
 import { foldFacts, isRunning, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
@@ -428,12 +428,13 @@ export function closeRefusal(state: DayState, how: string): string | null {
 }
 
 /**
- * The default „jak zwykle” of „Zamknij dzień” (D929, T5142): „Jak minął dzień?” without an answer now (never answered, or taken off – the card
+ * The default „jak zwykle” of „Zamknij dzień” (D929, T5142): „Jak minął dzień?” without your answer now (never answered, or taken off – the card
  * shows the default then, D928) on a day with blocks or requests to rate (the card's question, D923) – one `day.felt` „jak zwykle” marked
- * `byDefault`, the energy's (passive, as the window's). Null – answered (by a click or a default already), nothing to rate.
+ * `byDefault`, the energy's (passive, as the window's). Null – answered by a click, a default written already, nothing to rate. What counts is
+ * `dayAnswer`'s rule (T5147) – the line is what 1.52 on another computer reads.
  */
 export function closeFeltDraft(ctx: Pick<DayContext, 'events'>, state: DayState, at: number): TimerDraft | null {
-  if (dayAnswer(ctx.events) != null || feltItems(ctx, state).length === 0) return null
+  if (clickedDayFelt(ctx.events) != null || dayDefaultWritten(ctx.events) || feltItems(ctx, state).length === 0) return null
   return { k: 'day.felt', dom: 'energy', at, feel: DEFAULT_FELT, byDefault: true }
 }
 
@@ -556,12 +557,6 @@ export interface RitualView {
   feel: { day: FeltCost | null; items: FeltItem[] }
 }
 
-/** The answer of the day you gave (D928): a default written by the close is none to the card. */
-function clickedDay(events: readonly AnyEvent[]): FeltCost | null {
-  const a = dayAnswer(events)
-  return a && !a.byDefault ? a.feel : null
-}
-
 /** The ritual of a day (several full counts of the day – the main process gives it to its helper process, T190). */
 export function ritualView(ctx: DayContext, at: number): RitualView {
   const state = computeDay(ctx)
@@ -572,7 +567,7 @@ export function ritualView(ctx: DayContext, at: number): RitualView {
     const e = ritualEffect(ctx, state, r, at, base)
     if (e) effects[r.id] = e
   }
-  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, feel: { day: clickedDay(ctx.events), items: feltItems(ctx, state) } }
+  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, feel: { day: clickedDayFelt(ctx.events), items: feltItems(ctx, state) } }
 }
 
 export interface DayLog {

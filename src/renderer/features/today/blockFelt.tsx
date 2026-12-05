@@ -5,10 +5,10 @@
  * felt cost) with `src: 'panel'`. Only a day not frozen, with the energy module on. No keys of its own (the phone has none).
  *
  * 1.53.0 (D928, D933; T5143): not rated, the row shows what counts for the block as chosen with „domyślnie” beside it (`FeltDefault`) – its
- * category's answer of before 1.52, else the day's answer, else „jak zwykle” (`feltDefault`); a click on it gives it as the block's own rating.
+ * category's answer of before 1.52, else the day's answer, else „jak zwykle” (`blockFeltDefault` – the bar's rule too); a click on it gives it as the block's own rating.
  */
 import { useId } from 'react'
-import { categoryAnswers, dayFelt, feltDefault, ownFelts } from '@shared/engine/felt'
+import { blockFeltDefault, feltCategoryOf, ownFelts } from '@shared/engine/felt'
 import { feltRated } from '@shared/engine/feltAsk'
 import { clock } from '@shared/format'
 import { FELT_COSTS, type FeltCost } from '@shared/model/events'
@@ -32,9 +32,9 @@ export function blockFeltOf(model: Pick<DayModel, 'ctx' | 'state' | 'energy'>, i
   const events = model.ctx.events
   const own = ownFelts(events).get(id)
   const feel = own?.feel ?? null
-  const category = model.state.facts.blocks.get(id)?.planned?.categoryId
-  const legacy = category ? (categoryAnswers(events).get(category) ?? null) : null
-  return { feel, bar: feel && own?.src === 'bar' ? own.at : null, defaultFeel: feltDefault(legacy, dayFelt(events)) }
+  const fact = model.state.facts.blocks.get(id)
+  // The bar's rule (`blockFeltDefault`, T5152): the same default on the bar and in the panel.
+  return { feel, bar: feel && own?.src === 'bar' ? own.at : null, defaultFeel: blockFeltDefault(events, fact ? feltCategoryOf(model.state, fact) : null) }
 }
 
 /** What a click of a switch writes: the answer, or – the one chosen clicked again – none (D910, D911). */

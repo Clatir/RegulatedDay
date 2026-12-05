@@ -4,6 +4,7 @@
  */
 import type { DayState } from './day'
 import { compareOrder, ranMinutes, type BlockFact } from './facts'
+import { feltCategoryOf } from './felt'
 import { atOf } from './grid'
 
 type FeltDay = Pick<DayState, 'blocks' | 'facts' | 'now' | 'grid'>
@@ -13,7 +14,7 @@ const ABSENCE_ENDS: ReadonlySet<string> = new Set(['absenceMeal', 'absenceRegen'
 
 /**
  * A block rated on the run (T5060): begun and ended – „Skończyłem”, „Dalej”, an end by itself (the plan, an absence, …), never parked (`rule: 'park'`)
- * nor cancelled –, run for at least a minute, of a category; never a buffer of decompression begun by 1.42 (its start's `planned.decompress` – a buffer
+ * nor cancelled –, run for at least a minute, of a category (`feltCategoryOf`, T5151); never a buffer of decompression begun by 1.42 (its start's `planned.decompress` – a buffer
  * the plan put in by itself then; one a file holds is a block of Regeneracja as any since D712, `planBlockFrom`). The block's panel rates such a block
  * also when „odbył się” wrote it (`startHow: 'plan'`).
  */
@@ -25,7 +26,7 @@ export function feltRated(state: Pick<FeltDay, 'blocks' | 'facts' | 'now'>, id: 
 function ratedFact(state: Pick<FeltDay, 'blocks' | 'now'>, f: BlockFact): boolean {
   if (f.startedAt == null || f.endedAt == null || f.endRule === 'park') return false
   if (ranMinutes(f, state.now) < 1 || f.planned?.decompress) return false
-  return !!(f.planned?.categoryId || state.blocks.find((b) => b.id === f.id)?.categoryId)
+  return feltCategoryOf(state, f) != null
 }
 
 /**

@@ -323,10 +323,10 @@ describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
     expect(el('ritual-feel-day-default')).not.toBeNull()
   })
 
-  it('„Wszystkie jak zwykle” (D931): zdejmuje własne oceny bloków listy jednym block.felt, dymek z „Cofnij” przywraca je (z paska – z jego chwilą)', async () => {
+  it('„Wszystkie domyślnie” (D931, D937): zdejmuje własne oceny bloków listy jednym block.felt, dymek z „Cofnij” przywraca je (z paska – z jego chwilą)', async () => {
     await mount()
     await click(el('ritual-feel-unfold')!)
-    expect(el('ritual-feel-all-usual')!.textContent).toBe('Wszystkie jak zwykle')
+    expect(el('ritual-feel-all-usual')!.textContent).toBe('Wszystkie domyślnie')
     await click(el('ritual-feel-item-lighter', row('c'))!)
     logged = []
     await click(el('ritual-feel-all-usual')!)
@@ -348,14 +348,53 @@ describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
     ])
   })
 
-  it('„Wszystkie jak zwykle” nieaktywne, gdy żaden blok nie ma własnej oceny (stara ocena kategorii to nie własna)', async () => {
+  it('„Cofnij” „Wszystkie domyślnie” (T5149): oceny czytane świeżo w chwili cofania – blok oceniony od tej pory (pasek, inny komputer) zostaje przy nowej', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    await click(el('ritual-feel-item-lighter', row('c'))!)
+    await click(el('ritual-feel-all-usual')!)
+    const t = useUi.getState().toasts.at(-1)!
+    // „b” rated on the bar since – the card has not read it yet (no change of the data reached it).
+    view = { ...view, feel: { ...view.feel, items: view.feel.items.map((x) => (x.id === 'b' ? { ...x, own: { feel: 'lighter' as const, at: at(21), src: 'bar' as const } } : x)) } }
+    const reads = rd.ritual.mock.calls.length
+    logged = []
+    await act(async () => void (await t.action!.run()))
+    await flush()
+    expect(rd.ritual.mock.calls.length).toBeGreaterThan(reads)
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['c'], feel: 'lighter', src: 'ritual' }]])
+  })
+
+  it('„Cofnij” „Wszystkie domyślnie” (T5149): ocena pokazana tylko przez zapis w toku (bez odczytu po nim) – zdjęta, ale nie przywracana z chwilą zgadniętą', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-unfold')!)
+    // The reads of the ritual wait: „c” rated, written, and not read back yet.
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    rd.ritual.mockImplementation(async () => {
+      await gate
+      return view
+    })
+    await click(el('ritual-feel-item-lighter', row('c'))!)
+    expect(el('ritual-feel-item-lighter', row('c'))!.getAttribute('aria-pressed')).toBe('true')
+    logged = []
+    await click(el('ritual-feel-all-usual')!)
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b', 'c'], feel: null, src: 'ritual' }]])
+    release()
+    await flush()
+    logged = []
+    await act(async () => void (await useUi.getState().toasts.at(-1)!.action!.run()))
+    await flush()
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: at(11, 2), ids: ['b'], feel: 'heavier', src: 'bar' }]])
+  })
+
+  it('„Wszystkie domyślnie” nieaktywne, gdy żaden blok nie ma własnej oceny (stara ocena kategorii to nie własna)', async () => {
     view = { ...view, feel: { day: null, items: [block('a', 'analiza', at(8, 30), at(10), null, 'heavier'), block('c', 'inne', at(13), at(15, 10))] } }
     await mount()
     await click(el('ritual-feel-unfold')!)
     expect((el('ritual-feel-all-usual') as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('telefon: „domyślnie” i „Wszystkie jak zwykle” też', async () => {
+  it('telefon: „domyślnie” i „Wszystkie domyślnie” też', async () => {
     await mount(true)
     expect(el('ritual-feel-day-default')).not.toBeNull()
     await click(el('ritual-feel-unfold')!)

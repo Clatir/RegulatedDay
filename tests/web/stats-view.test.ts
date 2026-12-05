@@ -6,7 +6,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { BarChart, BoundaryChart } from '@renderer/features/stats/Charts'
-import { accuracyBars, accuracyNote, lastWeeks, missingNote, MAX_WEEKS, weekAxisLabel, axisOf, barPlaces, daysNote, ENERGY_AXIS, statsNote, energyText, feltAnswersText, feltBars, feltDefaultNote, hourLabel, meanBars, minutesText, niceStep, percentText, personBars, ratioText, stackPlaces, tooLittle, weekdayShort, weekLabel } from '@renderer/features/stats/statsView'
+import { accuracyBars, accuracyNote, lastWeeks, missingNote, MAX_WEEKS, weekAxisLabel, axisOf, barPlaces, daysNote, ENERGY_AXIS, statsNote, energyText, feltAnswersText, feltBars, feltDefaultNote, feltShareText, hourLabel, meanBars, minutesText, niceStep, percentText, personBars, ratioText, stackPlaces, tooLittle, weekdayShort, weekLabel } from '@renderer/features/stats/statsView'
 
 describe('skale wykresów', () => {
   it('krok osi to 1, 2 albo 5 razy potęga dziesięciu; oś od 0 do okrągłego maksimum nad największą wartością', () => {
@@ -152,6 +152,11 @@ describe('odpowiedzi kliknięte i domyślne (D932, D934)', () => {
     expect(feltAnswersText(row(4, 0))).toBe('4')
     expect(feltAnswersText(row(5, 2))).toBe('5 (klikiem 3 · domyślnie 2)')
     expect(feltAnswersText(row(1, 1))).toBe('1 (klikiem 0 · domyślnie 1)')
+  })
+  it('D939: „Udział” przy za małej liczbie kliknięć – „za mało odpowiedzi klikiem”, gdy są domyślne; bez nich – jak dotąd', () => {
+    expect(feltShareText({ ...row(4, 0), share: 0.25 })).toBe('25%')
+    expect(feltShareText({ ...row(4, 0), reliable: false })).toBe('za mało odpowiedzi (od 3)')
+    expect(feltShareText({ ...row(5, 3), reliable: false })).toBe('za mało odpowiedzi klikiem (od 3)')
   })
   it('nota o domyślnych tylko, gdy są', () => {
     expect(feltDefaultNote([row(4, 0)])).toBeNull()

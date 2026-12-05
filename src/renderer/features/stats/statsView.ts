@@ -3,7 +3,7 @@
  * and notes. Pure – the window's tests check it without a DOM. No judgement in the words (no „dobrze”, „źle”), no
  * comparison with anyone.
  */
-import type { AccuracyRow, FeltRow, MeanRow, PersonRow, StatsPeriod, StatsResult, WeekBoundaries } from '@shared/engine/stats'
+import { MIN_FELT_ANSWERS, type AccuracyRow, type FeltRow, type MeanRow, type PersonRow, type StatsPeriod, type StatsResult, type WeekBoundaries } from '@shared/engine/stats'
 import { CORRECTION_H, FREEZE_MAX_H } from '@shared/engine/freezeWindow'
 import { GAME_RULES } from '@shared/engine/game'
 import { countLabel, durationLabel, formatNumber, plDate, plDayMonth, WEEKDAY_SHORT } from '@shared/format'
@@ -157,6 +157,13 @@ export function meanBars(rows: readonly MeanRow[], label: (key: number) => strin
 
 /** „Odpowiedzi” of a category (D932, D934): the number, and with answers only the close's default gave – both („5 (klikiem 3 · domyślnie 2)”). */
 export const feltAnswersText = (r: Pick<FeltRow, 'answers' | 'clicked' | 'byDefault'>): string => (r.byDefault > 0 ? `${r.answers} (klikiem ${r.clicked} · domyślnie ${r.byDefault})` : String(r.answers))
+
+/**
+ * „Udział” of a category (D939): its share of „ciężej” in percent, or – too few answers given by a click to rank it (`reliable`) – why; „klikiem” when
+ * the close's defaults are among its answers (they never make it reliable).
+ */
+export const feltShareText = (r: Pick<FeltRow, 'reliable' | 'share' | 'byDefault'>): string =>
+  r.reliable ? percentText(r.share) : `za mało odpowiedzi${r.byDefault > 0 ? ' klikiem' : ''} (od ${MIN_FELT_ANSWERS})`
 
 /** What „domyślnie” means under the table (D934) – only when some answer is one. */
 export const feltDefaultNote = (rows: ReadonlyArray<Pick<FeltRow, 'byDefault'>>): string | null =>

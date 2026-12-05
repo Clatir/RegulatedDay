@@ -17,7 +17,7 @@ import { POOLS } from '../model/categories'
 import { computeDay, type DayContext } from './day'
 import { checkinStates } from './energy'
 import { OPEN } from './facts'
-import { byDefaultOnly, categoryFeltsOf, type FeltMinutes } from './felt'
+import { byDefaultOnly, categoryFeltsOf, feltWeight, type FeltMinutes } from './felt'
 import { estimatedBlocks, weekOf } from './game'
 import { countedEvents, isFreeDay } from './freeze'
 import { dayOutcome, type BoundaryOutcome } from './outcome'
@@ -28,7 +28,7 @@ export const STATS_PERIODS: readonly StatsPeriod[] = ['4w', '3m', 'all']
 
 /** Fewer frozen days than this: the screen says there is too little data (the numbers would only be noise). */
 export const MIN_STATS_DAYS = 3
-/** A category's felt cost counts in the ranking from this many answers. */
+/** A category's felt cost counts in the ranking from this many answers given by a click (D939: the close's defaults do not make it reliable). */
 export const MIN_FELT_ANSWERS = 3
 /** The check-ins by the time of day: buckets of two hours from 04:00 (the day's start). */
 export const HOUR_BUCKET_MIN = 120
@@ -118,9 +118,9 @@ export interface FeltRow {
   clicked: number
   byDefault: number
   heavier: number
-  /** heavier / answers, 0–1. */
+  /** heavier / answers, 0–1 – a day only the close's default gave weighs `DEFAULT_FELT_WEIGHT` as in the calibration (D939, `feltWeight`). */
   share: number
-  /** Enough answers (`MIN_FELT_ANSWERS`) to rank it. */
+  /** Enough answers given by a click (`clicked` ≥ `MIN_FELT_ANSWERS`, D939) to rank it. */
   reliable: boolean
 }
 
@@ -195,17 +195,23 @@ export function statsOf(period: StatsPeriod, days: readonly DayStats[], unreadab
   )
   const byWeekday = means([1, 2, 3, 4, 5, 6, 7], samples.map((s) => ({ key: weekday(s.day), energy: s.energy })))
 
-  const feltBy = new Map<string, { answers: number; byDefault: number; heavier: number }>()
+  // `weight` / `heavierWeight` – the days weighed as the calibration weighs them (D939: one only the close's default gave – a half).
+  const feltBy = new Map<string, { answers: number; byDefault: number; heavier: number; weight: number; heavierWeight: number }>()
   for (const d of sorted)
     for (const [category, feel] of Object.entries(d.felt)) {
-      const row = feltBy.get(category) ?? { answers: 0, byDefault: 0, heavier: 0 }
+      const row = feltBy.get(category) ?? { answers: 0, byDefault: 0, heavier: 0, weight: 0, heavierWeight: 0 }
+      const minutes = d.feltMinutes?.[category]
       row.answers += 1
+      row.weight += feltWeight(minutes)
       // D932: an answer only the close's default gave, said apart (a day counted by a version without the minutes – clicked).
-      if (byDefaultOnly(d.feltMinutes?.[category])) row.byDefault += 1
-      if (feel === 'heavier') row.heavier += 1
+      if (byDefaultOnly(minutes)) row.byDefault += 1
+      if (feel === 'heavier') {
+        row.heavier += 1
+        row.heavierWeight += feltWeight(minutes)
+      }
       feltBy.set(category, row)
     }
-  const felt: FeltRow[] = [...feltBy].map(([category, r]) => ({ category, answers: r.answers, clicked: r.answers - r.byDefault, byDefault: r.byDefault, heavier: r.heavier, share: r.heavier / r.answers, reliable: r.answers >= MIN_FELT_ANSWERS }))
+  const felt: FeltRow[] = [...feltBy].map(([category, r]) => ({ category, answers: r.answers, clicked: r.answers - r.byDefault, byDefault: r.byDefault, heavier: r.heavier, share: r.heavierWeight / r.weight, reliable: r.answers - r.byDefault >= MIN_FELT_ANSWERS }))
   felt.sort((a, b) => Number(b.reliable) - Number(a.reliable) || b.share - a.share || b.answers - a.answers || (a.category < b.category ? -1 : 1))
 
   const estBy = new Map<string, DayStats['estimates']>()

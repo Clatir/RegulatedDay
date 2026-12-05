@@ -1106,15 +1106,16 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   klik w nią zapisuje ją jako Twoją odpowiedź (dopisek znika), klik w Twoją wybraną ją zdejmuje i wraca domyślna (D933). „Zamknij dzień”
   zapisuje domyślne „jak zwykle” za pytanie bez odpowiedzi (nieruszone albo zdjęte) – kalibracja bierze je jak potwierdzenie kosztów
   (D929); „Cofnij” zamknięcia zdejmuje je razem z nim; zamknięcia rano („Jak zapisano”, „Wolne”, „Nie pamiętam”) i dni zamknięte przed
-  1.53.0 – bez niego. Odpowiedź trafia do
+  1.53.0 – bez niego. Domyślna nigdy nie zastępuje Twojej odpowiedzi (także klikniętej w chwili zamykania albo na drugim komputerze), a
+  odpowiedź zdjęta po zamknięciu wraca do domyślnej, która się liczy – jak pokazuje karta (T5147). Odpowiedź trafia do
   kalibracji jako ocena bloków dnia bez własnej oceny – oceniony osobno blok (z paska, z panelu bloku albo z rozwinięcia) zostaje
   przy swojej (D909); notka mówi, ile bloków już ma ocenę („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6 ocenione”, bez
-  Twojej odpowiedzi „2 z 6 bloków ocenione z biegu · reszta domyślnie”). „Rozwiń bloki ▸” pokazuje bloki i prośby dnia (godziny, nazwa,
+  Twojej odpowiedzi „2 z 6 bloków ocenione z biegu · reszta domyślnie”, bez żadnej oceny „6 bloków · domyślnie” – D937). „Rozwiń bloki ▸” pokazuje bloki i prośby dnia (godziny, nazwa,
   kategoria, „z paska 11:02” przy ocenie z paska, „3 z 6 bloków ocenione”), każdy z własnym „lżej · jak zwykle · ciężej”; blok bez
   własnej oceny pokazuje jako wybraną swoją domyślną z dopiskiem „domyślnie” – ocenę kategorii sprzed 1.52, inaczej odpowiedź dnia, inaczej
-  „jak zwykle” (D928; klik w nią – własna ocena bloku). „Wszystkie jak zwykle” obok podsumowania zdejmuje jednym zapisem własne oceny
+  „jak zwykle” (D928; klik w nią – własna ocena bloku). „Wszystkie domyślnie” (D937) obok podsumowania zdejmuje jednym zapisem własne oceny
   wszystkich bloków listy – wracają do domyślnej; dymek „3 bloki wróciły do domyślnej oceny · Cofnij” (też Ctrl+Z) przywraca je
-  (z paska – z godziną paska); nieaktywny, gdy żaden blok nie ma własnej oceny (D931). Blok bez
+  (z paska – z godziną paska), poza blokami ocenionymi albo zdjętymi od tej pory jeszcze raz; nieaktywny, gdy żaden blok nie ma własnej oceny (D931). Blok bez
   własnej oceny, którego kategorię oceniono w rytuale sprzed 1.52, ma notkę „kategoria: ciężej (przed 1.52)” i liczy się jako oceniony; hurtem
   (D910): pole przy wierszu, „Wszystkie”, przycisk kategorii, Shift+klik – zakres, Ctrl+A w liście; „Zaznaczone: N → lżej · jak
   zwykle · ciężej” daje jedną ocenę zaznaczonym, a gdy wszystkie już ją mają – zdejmuje ją (zaznaczenie zostaje do zwinięcia). Przy
@@ -1189,7 +1190,8 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   „jak zwykle” · „ciężej” · „×” („Pomiń”) – zawsze o ostatnio skończony blok, nigdy dwie; na wybraną wygląda odpowiedź, która się
   liczy (D928; na pasku bez dopisku): bez własnej oceny – domyślna (odpowiedź kategorii sprzed 1.52, inaczej „Jak minął dzień?”,
   inaczej „jak zwykle”; czytnik ekranu: „jak zwykle (domyślnie)”), w pytaniu z „Zmień” – własna ocena („lżej (wybrane)”); klik w nią
-  zapisuje ją jak każda odpowiedź (nic nie zdejmuje). „Oceń jednak” działa tylko, póki stoi jego linia. Linia stoi do odpowiedzi, „×”, końca następnego bloku albo 10 min od końca bloku (D930, zastępuje D913; koniec zapisany
+  zapisuje ją jak każda odpowiedź (nic nie zdejmuje). „Oceń jednak” i „Zmień” działają tylko, póki stoi ich linia (10 s, pasek
+  nie schowany „Odcinam się” ani nie w nocy, D938). Linia stoi do odpowiedzi, „×”, końca następnego bloku albo 10 min od końca bloku (D930, zastępuje D913; koniec zapisany
   później – od zapisu; pytanie przywrócone „Zmień” / „Oceń jednak” – od tego kliknięcia) – wtedy znika sama, bez dymku i zapisu („jak
   zwykle” zapisze zamknięcie dnia) i nie wraca, także po ponownym starcie aplikacji ani jako pytanie o wcześniejszy blok; pytanie
   zastąpione już nie wraca (także gdy następny blok znów biegnie). Blok „odbył się” wg planu (potwierdzenie minionych,
@@ -1200,7 +1202,8 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   w rytuale. · Oceń jednak”, pytanie o ten blok nie wraca na tym pasku (pamięć wczoraj i dziś; po ponownym starcie aplikacji może
   wrócić). Panel skończonego bloku w „Dziś” (komputer i telefon) ma wiersz „Jak poszło?” z tymi trzema przełącznikami – także dla bloku
   „odbył się”; ocena z paska zaznaczona, obok „z paska HH:MM”; klik w wybraną zdejmuje ocenę; bez własnej oceny wybrana wygląda domyślna
-  bloku z dopiskiem „domyślnie”, jak w rytuale (D928, D933); nie w dniu zamrożonym ani bez modułu energii (T5060–T5071, T5170–T5174).
+  bloku z dopiskiem „domyślnie”, jak w rytuale i na pasku – ta sama reguła (D928, D933, D938); nie w dniu zamrożonym ani bez modułu energii
+  (T5060–T5071, T5152, T5153, T5170–T5174).
 - „Zaparkuj” biegnącego bloku (D682 – w panelu bloku okna głównego i w menu kafelka, także przy kilku zaznaczonych; z przodu i w tle)
   zatrzymuje go od razu, jak zaparkowanie zapauzowanego: przebiegnięty czas zostaje, reszta jest niezrobiona i idzie do rytuału,
   nic się nie zaczyna; z panelu pasek mówi „Zaparkowano: <nazwa> · Cofnij”, z menu – linia zmiany grupowej z „Cofnij” (blok wraca do
@@ -1925,7 +1928,8 @@ Gra nagradza pięć zachowań, które realnie chronią przed przeciążeniem, i 
   Kategoria z odpowiedzią sprzed 1.52 bez bloków ją zachowuje, więc dawne dni znaczą to samo. Ta sama ocena liczy
   kategorie z „ciężej” w Statystykach. Dzień, w którym kategoria ma tylko domyślne „jak zwykle” zapisane przy „Zamknij dzień” (żaden
   jej blok nie dostał oceny kliknięciem – D929), waży w liczbach „odczuwany w rytuale” przy propozycji kosztu połowę („jak zwykle 2,5 …
-  (3 dni tylko domyślnie – liczone w połowie)”); Statystyki podają osobno odpowiedzi kliknięte i domyślne (D932, D934).
+  (3 dni tylko domyślnie – liczone w połowie)”); Statystyki podają osobno odpowiedzi kliknięte i domyślne (D932, D934), a w „Udziale” ważą dzień tylko domyślny połową; kategoria
+  wchodzi do rankingu od 3 odpowiedzi danych kliknięciem (D939).
 - Przegląd może też zmienić tolerancję trafności, minimum regeneracji i punktację. Zmiana reguł gry dostaje nowy numer wersji reguł.
 - Zmiany obowiązują od daty przeglądu i nie przeliczają dni przeszłych.
 - Przed etapem gry akceptujesz listę elementów pokoju, progi nut i wygląd naklejek.

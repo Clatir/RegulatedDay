@@ -32,7 +32,7 @@ import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
-import { feltResetText, feltRestoreEvents, pickedFeel, ritualKey, rowStep } from './ritualCard'
+import { feltReset, feltResetText, feltRestoreEvents, pickedFeel, ritualKey, rowStep } from './ritualCard'
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
 
@@ -176,7 +176,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const [confirm, setConfirm] = useState(false)
   const compact = useCompact()
   const card = useRef<HTMLElement>(null)
-  // D931: the rows as shown now – „Cofnij” of „Wszystkie jak zwykle” gives back only the ratings nobody gave again since.
+  // D931: the rows as shown now – what „Wszystkie domyślnie” takes off (its „Cofnij” reads them afresh, T5149).
   const shownItems = useRef<readonly FeltItem[]>([])
   // D912 (T5123): the keys go on without a click when the element with the focus goes away – the button of the close with its question
   // (the focus to the button now in its place), the ✓ of a row and its fields with the answer (`keep`: the row, the row in its place, the card).
@@ -288,9 +288,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     return ok
   }
   const rateDay = (feel: FeltCost | null) => void writeFelt(['day'], feel, [{ k: 'day.felt', day: date, at: Date.now(), feel }])
-  /** One rating of items: `block.felt` src ritual, in portions of `MAX_FELT_IDS`. */
-  const itemEvents = (ids: readonly string[], feel: FeltCost | null): EventIn[] => {
-    const at = Date.now()
+  /** One rating of items: `block.felt` src ritual, in portions of `MAX_FELT_IDS`, at the instant `at`. */
+  const itemEvents = (ids: readonly string[], feel: FeltCost | null, at = Date.now()): EventIn[] => {
     const events: EventIn[] = []
     for (let i = 0; i < ids.length; i += MAX_FELT_IDS) events.push({ k: 'block.felt', day: date, at, ids: ids.slice(i, i + MAX_FELT_IDS), feel, src: 'ritual' })
     return events
@@ -299,17 +298,25 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     if (ids.length) void writeFelt(ids.map((id) => `item:${id}`), feel, itemEvents(ids, feel))
   }
   /**
-   * „Wszystkie jak zwykle” (D931, T5143): every row's own rating taken off at once – all back to the default; the message „N bloków wróciło do
-   * domyślnej oceny · Cofnij” (also Ctrl+Z, the window's stack) gives the ratings back as they were (`feltRestoreEvents`).
+   * „Wszystkie domyślnie” (D931, D937; T5143, T5149): every row's own rating taken off at once – all back to the default; the message „N bloków wróciło do
+   * domyślnej oceny · Cofnij” (also Ctrl+Z, the window's stack) gives the ratings back as they were (`feltRestoreEvents`) – read afresh when it is
+   * clicked (the card may be gone, or not have read a rating given since), only the rows still as the reset left them, never one only a write going
+   * showed (`feltReset`).
    */
-  const allUsual = async () => {
-    const rated = shownItems.current.filter((x) => x.own?.feel != null)
-    if (!rated.length) return
-    const before = rated.map((x) => ({ id: x.id, own: x.own! }))
-    const ids = rated.map((x) => x.id)
-    if (!(await writeFelt(ids.map((id) => `item:${id}`), null, itemEvents(ids, null)))) return
+  const allDefault = async () => {
+    const { ids, before } = feltReset(shownItems.current, (id) => felt.live(`item:${id}`) != null)
+    if (!ids.length) return
+    const at = Date.now()
+    if (!(await writeFelt(ids.map((id) => `item:${id}`), null, itemEvents(ids, null, at)))) return
     undoToast(feltResetText(ids.length), async () => {
-      const events = feltRestoreEvents(date, before, shownItems.current)
+      let now: readonly FeltItem[]
+      try {
+        now = (await window.rd.ritual(date)).feel.items
+      } catch (e) {
+        toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
+        return
+      }
+      const events = feltRestoreEvents(date, before, now, at)
       if (events.length && (await logEvents(events))) reload()
     })
   }
@@ -682,7 +689,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
           clock={tm}
           onDay={rateDay}
           onItems={rateItems}
-          onAllUsual={() => void allUsual()}
+          onAllDefault={() => void allDefault()}
           compact={compact}
         />
       )}

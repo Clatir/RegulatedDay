@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest'
 import type { FeltItem } from '@shared/engine/felt'
 import type { FeltCost, FeltSource } from '@shared/model/events'
-import { ALL_USUAL_TEXT, FELT_DEFAULT_TEXT, feltNote, feltResetText, feltRestoreEvents, groupFeel, legacyText, liveWrites, pickedFeel, ratedText, ritualKey, rowStep, tasksDoneText, type Write } from '@renderer/features/ritual/ritualCard'
+import { FELT_DEFAULT_TEXT as BAR_DEFAULT_TEXT } from '@shared/widget'
+import { ALL_DEFAULT_TEXT, FELT_DEFAULT_TEXT, feltNote, feltReset, feltResetText, feltRestoreEvents, groupFeel, legacyText, liveWrites, pickedFeel, ratedText, ritualKey, rowStep, tasksDoneText, type Write } from '@renderer/features/ritual/ritualCard'
 
 const item = (id: string, feel: FeltCost | null = null, src: FeltSource | null = null): FeltItem => ({
   id,
@@ -35,10 +36,10 @@ describe('notka pod „Jak minął dzień?” (D909)', () => {
     expect(feltNote(null, [item('a', 'heavier', 'bar')])).toBe('1 z 1 bloku oceniony z biegu')
     expect(feltNote(null, [item('a', 'heavier', 'bar'), item('b', 'usual', 'ritual')])).toBe('2 z 2 bloków ocenione')
   })
-  it('bez żadnej oceny – krótko, bez „z biegu”; ocena zdjęta (null) to brak oceny', () => {
-    expect(feltNote(null, [item('a'), item('b'), item('c'), item('d'), item('e')])).toBe('5 bloków bez oceny')
-    expect(feltNote(null, [item('a'), item('b')])).toBe('2 bloki bez oceny')
-    expect(feltNote(null, [item('a', null, 'ritual')])).toBe('1 blok bez oceny')
+  it('bez żadnej oceny – krótko, bez „z biegu”: „N bloków · domyślnie” (D937); ocena zdjęta (null) to brak oceny', () => {
+    expect(feltNote(null, [item('a'), item('b'), item('c'), item('d'), item('e')])).toBe('5 bloków · domyślnie')
+    expect(feltNote(null, [item('a'), item('b')])).toBe('2 bloki · domyślnie')
+    expect(feltNote(null, [item('a', null, 'ritual')])).toBe('1 blok · domyślnie')
   })
   it('podsumowanie rozwiniętych bloków: K z M bloków ocenione', () => {
     expect(ratedText([item('a', 'lighter', 'ritual'), item('b'), item('c', null, 'bar')])).toBe('1 z 3 bloków oceniony')
@@ -176,13 +177,15 @@ describe('klawisze karty rytuału (D912)', () => {
 describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
   it('dopisek „domyślnie”; klik w domyślny (bez własnej) – zapis tej wartości, klik we własną wybraną – zdjęcie', () => {
     expect(FELT_DEFAULT_TEXT).toBe('domyślnie')
+    // One word on every screen: the bar's (T5152).
+    expect(FELT_DEFAULT_TEXT).toBe(BAR_DEFAULT_TEXT)
     // The default shown has no rating of its own behind it: a click gives it one (D933).
     expect(pickedFeel(null, 'usual')).toBe('usual')
     expect(pickedFeel('usual', 'usual')).toBeNull()
   })
 
-  it('„Wszystkie jak zwykle”: dymek wg N („1 blok wrócił”, „3 bloki wróciły”, „5 bloków wróciło” do domyślnej oceny)', () => {
-    expect(ALL_USUAL_TEXT).toBe('Wszystkie jak zwykle')
+  it('„Wszystkie domyślnie” (D937): dymek wg N („1 blok wrócił”, „3 bloki wróciły”, „5 bloków wróciło” do domyślnej oceny)', () => {
+    expect(ALL_DEFAULT_TEXT).toBe('Wszystkie domyślnie')
     expect(feltResetText(1)).toBe('1 blok wrócił do domyślnej oceny')
     expect(feltResetText(3)).toBe('3 bloki wróciły do domyślnej oceny')
     expect(feltResetText(5)).toBe('5 bloków wróciło do domyślnej oceny')
@@ -196,19 +199,34 @@ describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
       { id: 'c', own: { feel: 'lighter' as const, at: 200, src: 'ritual' as const } },
       { id: 'd', own: { feel: 'usual' as const, at: 300, src: null } }
     ]
-    // „c” rated again since: it stays as it is now.
+    // „c” rated again since: it stays as it is now. The reset's own instant is 1 (`item`).
     const now = [item('a', null, 'ritual'), item('b', null, 'ritual'), item('c', 'heavier', 'ritual'), item('d', null, 'ritual')]
-    expect(feltRestoreEvents('2026-11-13', before, now)).toEqual([
+    expect(feltRestoreEvents('2026-11-13', before, now, 1)).toEqual([
       { k: 'block.felt', day: '2026-11-13', at: 100, ids: ['a'], feel: 'heavier', src: 'bar' },
       { k: 'block.felt', day: '2026-11-13', at: 200, ids: ['b'], feel: 'lighter', src: 'ritual' },
       { k: 'block.felt', day: '2026-11-13', at: 300, ids: ['d'], feel: 'usual' }
     ])
-    expect(feltRestoreEvents('2026-11-13', before, [item('a', 'lighter', 'ritual')])).toEqual([])
+    expect(feltRestoreEvents('2026-11-13', before, [item('a', 'lighter', 'ritual')], 1)).toEqual([])
+  })
+
+  it('„Cofnij” (T5149): blok zdjęty od tej pory jeszcze raz (inna chwila niż zdjęcie hurtem) albo bez żadnej oceny – zostaje, jak jest', () => {
+    const before = [
+      { id: 'a', own: { feel: 'heavier' as const, at: 100, src: 'bar' as const } },
+      { id: 'b', own: { feel: 'lighter' as const, at: 200, src: 'ritual' as const } }
+    ]
+    const now = [{ ...item('a'), own: { feel: null, at: 999, src: 'panel' as const } }, item('b')]
+    expect(feltRestoreEvents('2026-11-13', before, now, 1)).toEqual([])
+  })
+
+  it('„Wszystkie domyślnie” (T5149): zdejmuje każdą własną ocenę; „Cofnij” nie przywraca tej, którą pokazuje tylko zapis w toku (jej chwili jeszcze nie ma)', () => {
+    const items = [item('a', 'heavier', 'bar'), item('b'), item('c', 'lighter', 'ritual'), old('d', 'usual')]
+    expect(feltReset(items, (id) => id === 'c')).toEqual({ ids: ['a', 'c'], before: [{ id: 'a', own: { feel: 'heavier', at: 1, src: 'bar' } }] })
+    expect(feltReset(items, () => false).before.map((x) => x.id)).toEqual(['a', 'c'])
   })
 
   it('wiele bloków o tej samej ocenie – w porcjach po MAX_FELT_IDS', () => {
     const before = Array.from({ length: 450 }, (_, i) => ({ id: `x${i}`, own: { feel: 'heavier' as const, at: 5, src: 'ritual' as const } }))
-    const out = feltRestoreEvents('2026-11-13', before, before.map((x) => item(x.id, null, 'ritual')))
+    const out = feltRestoreEvents('2026-11-13', before, before.map((x) => item(x.id, null, 'ritual')), 1)
     expect(out.map((e) => (e.ids as string[]).length)).toEqual([200, 200, 50])
   })
 })

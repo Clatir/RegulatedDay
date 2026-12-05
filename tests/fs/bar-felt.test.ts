@@ -322,6 +322,32 @@ describe('D930 – linia „Jak poszło?” bez kliknięcia znika sama po 10 min
     expect(felt(t.w.current())).toEqual([])
   })
 
+  it('T5153: „Oceń jednak” po 10 s swojej linii, zanim pasek się odświeżył – nic: pytanie nie wraca', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    t.later(CLICK_UNDO_MS + 1)
+    // No refresh between: the line's 10 s are over though the bar has not drawn it away yet.
+    await t.w.act('line', `feltSkip:${DAY}:a|rate`, 'bar')
+    expect(felt(t.w.current())).toEqual([])
+  })
+
+  it('T5153: „Oceń jednak” przy pasku schowanym („Odcinam się”) – nic: po „Wracam” stoi dalej „Bez oceny… · Oceń jednak”, pytanie nie wraca samo', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    t.later(1_000)
+    await t.w.act('cutOff', undefined, 'bar')
+    expect(t.w.current().hidden).toBe(true)
+    t.later(1_000)
+    // A view sent before „Odcinam się” – its „Oceń jednak” clicked late.
+    await t.w.act('line', `feltSkip:${DAY}:a|rate`, 'bar')
+    t.later(1_000)
+    await t.w.act('back', undefined, 'bar')
+    expect(t.w.current().hidden).toBe(false)
+    expect(felt(t.w.current())).toEqual([`feltSkip:${DAY}:a`])
+  })
+
   it('„Oceń jednak” tuż po 10 min: pytanie wraca na 10 min od tego kliknięcia', async () => {
     const t = await make()
     await ended(t)

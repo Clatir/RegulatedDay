@@ -80,7 +80,8 @@ describe('ocena z biegu – linia paska (D911)', () => {
     expect(feltLines(s, '08:49').map((l) => l.id)).toEqual([`felt:${DATE}:c`])
     // 08:40 + 10 min: gone – nothing in its place (a's question was passed by c's end).
     expect(feltLines(s, '08:50')).toEqual([])
-    expect(feltLines(s, '11:00', { felt: { skipped: new Set([`${DATE}:c`]) } })).toEqual([])
+    // This bar's memory as it is then: a's question passed by c's end (`saw`), c's never answered nor put away.
+    expect(feltLines(s, '11:00', { felt: { passed: new Set([`${DATE}:a`]) } })).toEqual([])
     // A fresh engine (the app started again – an empty memory of the bar) counts from the log alone: not back either, though c is still the block asked of.
     expect(feltAskOf(s.state('11:00'))).toBe('c')
     expect(feltLines(s, '11:00', { felt: { skipped: new Set(), passed: new Set(), again: null, back: null } })).toEqual([])

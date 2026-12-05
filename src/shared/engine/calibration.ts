@@ -23,7 +23,7 @@ import { endShiftOf, OPEN, ranMinutes } from './facts'
 import { blockEvidence } from './game'
 import { idxOf } from './grid'
 import { liveEnergyEvent } from './clickUndo'
-import { byDefaultOnly, type FeltMinutes } from './felt'
+import { byDefaultOnly, DEFAULT_FELT_WEIGHT, feltWeight, type FeltMinutes } from './felt'
 
 export const CALIBRATION_DAYS = 14
 export const CALIBRATION_MAX_DAYS = 28
@@ -39,8 +39,8 @@ export const REVIEW_DEFERRALS = 3
  */
 export type FeltCounts = Record<string, Record<FeltCost, number> & { byDefault?: number }>
 
-/** What a day only the default „jak zwykle” of the close gave weighs in the felt counts (D934): half of a clicked one. */
-export const DEFAULT_FELT_WEIGHT = 0.5
+/** What a day only the default „jak zwykle” of the close gave weighs in the felt counts (D934): half of a clicked one – one number with the statistics (`felt.ts`, D939). */
+export { DEFAULT_FELT_WEIGHT }
 
 /**
  * The felt counts of days (D908, D932, D934; T5145): each category's answer of each day (`DaySummary.felt`) – a whole day when any minute of it
@@ -53,7 +53,7 @@ export function feltCountsOf(days: ReadonlyArray<{ felt: Readonly<Record<string,
       // `byDefault` only with such a day: without one the counts are as before 1.53.
       const row = (out[category] ??= { lighter: 0, usual: 0, heavier: 0 })
       const only = byDefaultOnly(d.feltMinutes?.[category])
-      row[feel] += only ? DEFAULT_FELT_WEIGHT : 1
+      row[feel] += feltWeight(d.feltMinutes?.[category])
       if (only) row.byDefault = (row.byDefault ?? 0) + 1
     }
   }

@@ -42,7 +42,7 @@ import { firstOpen } from './model/steps'
 import { barCostOf } from './engine/costChange'
 import { wideCostWarning } from './model/blockCosts'
 import { feltAskedAt, feltAskFact, feltEndAt } from './engine/feltAsk'
-import { dayFelt, feltItems, ownFelts } from './engine/felt'
+import { blockFeltDefault, feltCategoryOf, ownFelts } from './engine/felt'
 import { barAllDay, FELT_LINE_MS, FELT_SKIP_LABEL, FELT_TEXT, feltAskText, feltChosenAria, finishedLineText, nextLabel, NO_VARIANTS, type BarAction, type BarCost, type BarLine, type BarPending, type BarRoutine, type BarSteps, type FeltBack, type RunningRequest, type WidgetView } from './widget'
 
 const MIN = 60_000
@@ -130,14 +130,6 @@ function feltActions(own: FeltCost | null, fallback: FeltCost): BarAction[] {
 }
 
 /**
- * D928 (T5173): what counts for block `id` of a day without a rating of its own – the answer of its category of the ritual before 1.52 (`cost.felt`,
- * `FeltItem.legacy`) ?? the day's („Jak minął dzień?”, `dayFelt`) ?? „jak zwykle” – as `categoryFelts` composes it.
- */
-function feltFallback(ctx: DayContext, state: DayState, id: string): FeltCost {
-  return feltItems(ctx, state).find((x) => x.kind === 'block' && x.id === id)?.legacy ?? dayFelt(ctx.events) ?? 'usual'
-}
-
-/**
  * „Jak poszło: <nazwa>?” (D911, T5060–T5068): one quiet line (no dot, no sound) of the block rated on the run that ended last (`feltAskFact`) – of the
  * bar's day, or on today's bar of the day before's block ended after 04:00 (`feltBefore`, T5067; the later end wins, a tie – today's) – while the log of
  * its day has no rating of it (a rating taken off – none either: it never comes back to the bar), unless „Zmień” asks again; not after this bar's „×”,
@@ -157,9 +149,10 @@ function feltLines(i: EngineInput): BarLine[] {
   if (i.felt?.skipped?.has(key) || i.felt?.passed?.has(key) || (rated && i.felt?.again !== key)) return []
   if (i.now >= feltSince(feltAskedAt(asked.state, asked.fact), key, i.felt?.back) + FELT_LINE_MS) return []
   const named = namedById(asked.id, namingOf(asked.ctx, asked.state.facts))
-  // D928 (T5173): the answer that counts looks chosen – its own rating (asked again by „Zmień”), else the default.
+  // D928 (T5173): the answer that counts looks chosen – its own rating (asked again by „Zmień”), else the default – the block's panel's rule
+  // (`blockFeltDefault`, T5152: its category's answer of before 1.52 ?? the day's ?? „jak zwykle”).
   const mine = rated?.feel ?? null
-  return [{ id: `felt:${key}`, text: feltAskText(named ? i.name(named) : 'blok'), actions: feltActions(mine, mine ? 'usual' : feltFallback(asked.ctx, asked.state, asked.id)), dot: false }]
+  return [{ id: `felt:${key}`, text: feltAskText(named ? i.name(named) : 'blok'), actions: feltActions(mine, mine ?? blockFeltDefault(asked.ctx.events, feltCategoryOf(asked.state, asked.fact))), dot: false }]
 }
 
 /** D930: what the 10 min of the question `key` count from – its block's end (`asked`), or the later click of this bar that brought it back (`back`). */

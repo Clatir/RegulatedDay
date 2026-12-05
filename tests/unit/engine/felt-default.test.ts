@@ -8,9 +8,10 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_FELT_WEIGHT, feltCountsOf } from '@shared/engine/calibration'
 import { lastEventsOf } from '@shared/engine/freeze'
-import { byDefaultOnly, categoryFelts, categoryFeltsOf, dayAnswer, dayFelt, DEFAULT_FELT, feltDefault, ownFelts } from '@shared/engine/felt'
+import { blockFeltDefault, byDefaultOnly, categoryFelts, categoryFeltsOf, dayAnswer, dayFelt, DEFAULT_FELT, feltCategoryOf, feltDefault, feltItems, ownFelts } from '@shared/engine/felt'
+import { feltRated } from '@shared/engine/feltAsk'
 import { closeEvents, closeFeltDraft, closeUndoEvents, ritualView } from '@shared/engine/ritual'
-import { dayStats, statsOf } from '@shared/engine/stats'
+import { dayStats, statsOf, type DayStats } from '@shared/engine/stats'
 import { FELT_COSTS, parseEvent, type FeltCost } from '@shared/model/events'
 import { dayEnd } from '@shared/time/day'
 import { block, Scenario } from './dsl'
@@ -27,8 +28,10 @@ function day(): Scenario {
 }
 
 const rate = (s: Scenario, ids: string[], feel: FeltCost | null, at = '20:00', src = 'ritual') => s.raw({ k: 'block.felt', dom: 'energy', at: s.at(at), ids, feel, src }, at)
-const rateDay = (s: Scenario, feel: FeltCost | null, at = '20:00') => s.raw({ k: 'day.felt', dom: 'energy', at: s.at(at), feel }, at)
-const closeDefault = (s: Scenario, at = '21:00') => s.raw({ k: 'day.felt', dom: 'energy', at: s.at(at), feel: 'usual', byDefault: true }, at)
+const rateDay = (s: Scenario, feel: FeltCost | null, at = '20:00', computer?: string) => s.raw({ k: 'day.felt', dom: 'energy', at: s.at(at), feel }, at, computer)
+/** „Zamknij dzień” of the ritual with the question untouched: the default „jak zwykle” and the close, one write (`closeEvents`). */
+const closeDefault = (s: Scenario, at = '21:00') => s.raw({ k: 'day.felt', dom: 'energy', at: s.at(at), feel: 'usual', byDefault: true }, at).raw({ k: 'ritual.close', at: s.at(at), how: 'ritual' }, at)
+const close = (s: Scenario, how: 'ritual' | 'asWritten', at = '21:00') => s.raw({ k: 'ritual.close', at: s.at(at), how }, at)
 const old = (s: Scenario, category: string, feel: FeltCost, at = '20:00') => s.raw({ k: 'cost.felt', dom: 'energy', at: s.at(at), category, feel }, at)
 const lastId = (s: Scenario) => s.events.at(-1)!.id
 const undo = (s: Scenario, target: string, at = '21:30') => s.raw({ k: 'undo', at: s.at(at), target, reason: 'close' }, at)
@@ -55,12 +58,69 @@ describe('odpowiedź dnia z logu (D909, D929)', () => {
     const s = day()
     s.ran('a', '08:00', '09:00')
     closeDefault(s, '21:00')
-    const id = lastId(s)
-    undo(s, id, '21:30')
+    const [felt, shut] = s.events.slice(-2).map((e) => e.id)
+    undo(s, felt!, '21:30')
+    undo(s, shut!, '21:30')
     expect(dayAnswer(s.events)).toBeNull()
     expect(categoryFelts(of(s).ctx, of(s).state)).toEqual({})
-    s.raw({ k: 'undo', at: s.at('21:40'), target: lastId(s), reason: 'user' }, '21:40')
+    for (const u of s.events.slice(-2).map((e) => e.id)) s.raw({ k: 'undo', at: s.at('21:40'), target: u, reason: 'user' }, '21:40')
     expect(dayAnswer(s.events)).toEqual({ feel: 'usual', byDefault: true })
+  })
+
+  it('domyślna z zamknięcia nigdy nie zastępuje klikniętej – także kliknięcia stojącego w logu przed nią (zapis w toku, drugi komputer)', () => {
+    const s = day()
+    s.ran('a', '08:00', '09:00')
+    const t = s.at('21:00')
+    s.write(closeEvents(of(s).state, 'ritual', t, of(s).ctx), t)
+    // „ciężej” clicked on the other computer while the close went: written later, its logical clock lower – before the default in the log's order.
+    rateDay(s, 'heavier', '20:59', 'pcb')
+    const felts = s.events.filter((e) => e.k === 'day.felt')
+    expect(felts.map((e) => [e.c, (e as { feel?: unknown }).feel])).toEqual([
+      ['pca', 'usual'],
+      ['pcb', 'heavier']
+    ])
+    expect(felts[1]!.l).toBeLessThan(felts[0]!.l)
+    expect(dayAnswer(s.events)).toEqual({ feel: 'heavier', byDefault: false })
+    expect(categoryFeltsOf(of(s, '22:00').ctx, of(s, '22:00').state).minutes).toEqual({ analiza: { clicked: 60, byDefault: 0 } })
+  })
+
+  it('po zamknięciu rytuałem zdjęta odpowiedź dnia – domyślne „jak zwykle” (jak pokazuje karta), także gdy zamknięcie nie zapisało domyślnej', () => {
+    const s = day()
+    s.ran('a', '08:00', '09:00')
+    rateDay(s, 'heavier', '20:00')
+    const t = s.at('21:00')
+    const written = closeEvents(of(s).state, 'ritual', t, of(s).ctx)
+    // Answered by a click: the close writes no default.
+    expect(written.map((e) => e.k)).not.toContain('day.felt')
+    s.write(written, t)
+    expect(dayAnswer(s.events)).toEqual({ feel: 'heavier', byDefault: false })
+    rateDay(s, null, '21:10')
+    expect(dayAnswer(s.events)).toEqual({ feel: 'usual', byDefault: true })
+    expect(dayFelt(s.events)).toBe('usual')
+    expect(ritualView(of(s).ctx, of(s).t).feel.day).toBeNull()
+    expect(categoryFeltsOf(of(s).ctx, of(s).state).minutes).toEqual({ analiza: { clicked: 0, byDefault: 60 } })
+    // Clicked again – that one.
+    rateDay(s, 'lighter', '21:20')
+    expect(dayAnswer(s.events)).toEqual({ feel: 'lighter', byDefault: false })
+  })
+
+  it('dni bez pytania dnia w logu (sprzed 1.52), zamknięcia rano i dni niezamknięte – bez domyślnej (D929)', () => {
+    const old = day()
+    old.ran('a', '08:00', '09:00')
+    close(old, 'ritual')
+    expect(dayAnswer(old.events)).toBeNull()
+    expect(categoryFelts(of(old).ctx, of(old).state)).toEqual({})
+    const morning = day()
+    morning.ran('a', '08:00', '09:00')
+    rateDay(morning, 'heavier', '20:00')
+    rateDay(morning, null, '20:01')
+    close(morning, 'asWritten')
+    expect(dayAnswer(morning.events)).toBeNull()
+    const open = day()
+    open.ran('a', '08:00', '09:00')
+    rateDay(open, 'heavier', '20:00')
+    rateDay(open, null, '20:01')
+    expect(dayAnswer(open.events)).toBeNull()
   })
 
   it('ocena bloku cofnięta – jak nigdy niezapisana (ta sama reguła co fakty)', () => {
@@ -70,6 +130,21 @@ describe('odpowiedź dnia z logu (D909, D929)', () => {
     rate(s, ['a'], 'heavier', '20:01')
     undo(s, lastId(s), '20:02')
     expect(ownFelts(s.events).get('a')).toMatchObject({ feel: 'lighter' })
+  })
+})
+
+describe('kategoria oceny bloku – jedna reguła (T5151)', () => {
+  it('start bez kategorii w planned: kategoria z planu – dla paska i panelu (feltRated), listy rytuału (feltItems) i domyślnej bloku', () => {
+    const s = day()
+    s.raw({ k: 'block.start', block: 'a', at: s.at('08:00'), bg: false, planned: { variantId: null, durationMin: 120, fixed: false }, confirmUntil: null, how: 'click' }, '08:00')
+    s.end('a', '09:00')
+    old(s, 'analiza', 'heavier', '20:00')
+    const { ctx, state } = of(s)
+    const fact = state.facts.blocks.get('a')!
+    expect(feltRated(state, 'a')).toBe(true)
+    expect(feltCategoryOf(state, fact)).toBe('analiza')
+    expect(feltItems(ctx, state).map((x) => [x.id, x.category, x.legacy])).toEqual([['a', 'analiza', 'heavier']])
+    expect(blockFeltDefault(ctx.events, feltCategoryOf(state, fact))).toBe('heavier')
   })
 })
 
@@ -196,6 +271,24 @@ describe('kliknięte i domyślne w ocenie kategorii (D932)', () => {
       ['inne', 1, 1, 0, 1],
       ['analiza', 2, 1, 1, 1]
     ])
+  })
+
+  it('Statystyki (D939): „Udział” waży dzień tylko domyślny połową, jak kalibracja; ranking („za mało odpowiedzi”) liczy kliknięte', () => {
+    const at = (date: string, feel: FeltCost, byDefault: boolean): DayStats => ({
+      date,
+      energyOn: true,
+      checkins: [],
+      felt: { analiza: feel },
+      feltMinutes: { analiza: byDefault ? { clicked: 0, byDefault: 60 } : { clicked: 60, byDefault: 0 } },
+      estimates: [],
+      requests: null,
+      boundary: 'kept'
+    })
+    const days = [at('2026-10-01', 'heavier', false), at('2026-10-02', 'usual', false), at('2026-10-03', 'usual', true), at('2026-10-04', 'usual', true)]
+    // heavier 1 of 1 + 1 + ½ + ½ = 3 – one third; 2 clicked – too few to rank.
+    expect(statsOf('all', days, 0).energy.felt).toEqual([{ category: 'analiza', answers: 4, clicked: 2, byDefault: 2, heavier: 1, share: 1 / 3, reliable: false }])
+    const more = [...days, at('2026-10-05', 'heavier', false)]
+    expect(statsOf('all', more, 0).energy.felt).toEqual([{ category: 'analiza', answers: 5, clicked: 3, byDefault: 2, heavier: 2, share: 2 / 4, reliable: true }])
   })
 
   it('kalibracja: dzień, który dała sama domyślna, waży połowę (D934); liczy, ile takich dni', () => {

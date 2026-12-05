@@ -2,15 +2,15 @@
  * The felt cost of blocks and of the day (D907–D911; T5000–T5002): the answers as the log has them, the day's items to rate
  * (`feltItems`) and a category's felt cost composed of its items' by minutes (`categoryFelts` – what the calibration and the
  * statistics count). 1.53.0 (D928, D929, D932; T5141–T5146): the default „jak zwykle” where nobody rated (`DEFAULT_FELT`, `feltDefault`),
- * the day's answer written by „Zamknij dzień” for the question left untouched (`DayAnswer.byDefault`), the minutes of each category's
- * answer given by a click and by that default (`categoryFeltsOf`). An answer undone („Cofnij” of the close) is none. Pure.
+ * the day's default „jak zwykle” once „Zamknij dzień” closed it without your answer (`DayAnswer.byDefault`; never in place of a click, T5147), the
+ * minutes of each category's answer given by a click and by that default (`categoryFeltsOf`). An answer undone („Cofnij” of the close) is none. Pure.
  */
 import { personName } from '../model/rd'
 import { REQUEST_CATEGORY } from '../model/categories'
 import { compareEvents, isKnown, type AnyEvent, type FeltCost, type FeltSource, type LogEvent } from '../model/events'
 import { nameById, type Names, type NamingDay } from '../blockName'
 import type { DayContext, DayState } from './day'
-import { OPEN, ranMinutes, undoneIds } from './facts'
+import { OPEN, ranMinutes, undoneIds, type BlockFact } from './facts'
 import { atOf } from './grid'
 
 /** What counts where nobody rated (D928): „jak zwykle” – the day's question untouched, a block without any answer to take. */
@@ -40,20 +40,49 @@ export function ownFelts(events: readonly AnyEvent[]): Map<string, OwnFelt> {
   return out
 }
 
-/** The answer to „Jak minął dzień?” as the log has it (D909, D929): `byDefault` – written by „Zamknij dzień” for the question left untouched. */
+/** The answer to „Jak minął dzień?” that counts (D909, D929): `byDefault` – the default „jak zwykle” of a day closed by the ritual without your answer. */
 export interface DayAnswer {
   feel: FeltCost
   byDefault: boolean
 }
 
-/** The answer to „Jak minął dzień?” (D909): the last `day.felt` not undone; null – none or taken off. */
-export function dayAnswer(events: readonly AnyEvent[]): DayAnswer | null {
-  let out: DayAnswer | null = null
-  for (const e of ordered(events)) if (e.k === 'day.felt') out = e.feel == null ? null : { feel: e.feel, byDefault: e.byDefault === true }
-  return out
+/** The answers of „Jak minął dzień?” in the log (not undone): the last one you gave (null feel – taken off; null – never), and whether the question ever had one. */
+function dayAnswers(events: readonly AnyEvent[]): { clicked: FeltCost | null; any: boolean; written: boolean; closed: boolean } {
+  let clicked: FeltCost | null = null
+  let any = false
+  let written = false
+  let closed = false
+  for (const e of ordered(events)) {
+    if (e.k === 'day.felt') {
+      any = true
+      if (e.byDefault === true) written = true
+      else clicked = e.feel
+    } else if (e.k === 'ritual.close' && e.how === 'ritual') closed = true
+  }
+  return { clicked, any, written, closed }
 }
 
-/** The answer of the day that counts (D909): clicked or written by default; null – none or taken off. */
+/** The answer to „Jak minął dzień?” you gave (D909, D933): the last `day.felt` of a click not undone; null – none or taken off. */
+export const clickedDayFelt = (events: readonly AnyEvent[]): FeltCost | null => dayAnswers(events).clicked
+
+/** „Zamknij dzień” wrote its default „jak zwykle” (D929, T5142): a `day.felt` `byDefault` not undone. */
+export const dayDefaultWritten = (events: readonly AnyEvent[]): boolean => dayAnswers(events).written
+
+/**
+ * The answer to „Jak minął dzień?” that counts (D909, D929; T5147): the one you gave – a default never takes its place, wherever it stands in the
+ * log's order (a click going while the close wrote, one of another computer). Without it (never given, or taken off – also after the close) the
+ * default „jak zwykle” (`byDefault`) on a day closed by the ritual (`ritual.close` `how: 'ritual'`, not undone) whose question has had an answer
+ * (any `day.felt` not undone: the close of 1.53 writes its default for a question without one, so a day closed with an answer taken off later counts
+ * what the card shows) – a day closed before 1.52 had no question in its log and stays without an answer (D929: days closed before 1.53.0 – as they
+ * were). Null – none.
+ */
+export function dayAnswer(events: readonly AnyEvent[]): DayAnswer | null {
+  const a = dayAnswers(events)
+  if (a.clicked != null) return { feel: a.clicked, byDefault: false }
+  return a.closed && a.any ? { feel: DEFAULT_FELT, byDefault: true } : null
+}
+
+/** The answer of the day that counts (D909): clicked or the closed day's default; null – none. */
 export function dayFelt(events: readonly AnyEvent[]): FeltCost | null {
   return dayAnswer(events)?.feel ?? null
 }
@@ -65,6 +94,23 @@ export function dayFelt(events: readonly AnyEvent[]): FeltCost | null {
 export const feltDefault = (legacy: FeltCost | null, day: FeltCost | null): FeltCost => legacy ?? day ?? DEFAULT_FELT
 
 /**
+ * The category a begun block's rating counts in (T5151) – one rule for the bar's question and the block's panel (`feltAsk.ts` `feltRated`), the
+ * ritual's list (`feltItems`) and the default they show (`blockFeltDefault`): the block's as its start wrote it (`planned.categoryId`), else its
+ * plan's; null – none (no rating).
+ */
+export function feltCategoryOf(state: Pick<DayState, 'blocks'>, f: Pick<BlockFact, 'id' | 'planned'>): string | null {
+  return f.planned?.categoryId || state.blocks.find((b) => b.id === f.id)?.categoryId || null
+}
+
+/**
+ * What a block without its own rating shows and counts (D928) – the one rule of the bar's question (`engineView`) and the block's panel
+ * (`blockFelt.tsx`): its category's answer of before 1.52 (`categoryAnswers`), else the day's answer that counts (`dayFelt`), else „jak zwykle”.
+ */
+export function blockFeltDefault(events: readonly AnyEvent[], category: string | null): FeltCost {
+  return feltDefault(category ? (categoryAnswers(events).get(category) ?? null) : null, dayFelt(events))
+}
+
+/**
  * A block or a request of the day to rate (D907, D908): one that ran (minutes > 0), in the order of its start. Instants, not
  * minutes of the grid; named by `feltItemName` (the window names it as its other screens do).
  */
@@ -72,7 +118,7 @@ export interface FeltItem {
   /** The block's id or the request's. */
   id: string
   kind: 'block' | 'request'
-  /** The category its rating counts in: the block's as its start wrote it, a request's – „Prośby domowe” (`REQUEST_CATEGORY`). */
+  /** The category its rating counts in: a block's – `feltCategoryOf` (as its start wrote it, else its plan's), a request's – „Prośby domowe” (`REQUEST_CATEGORY`). */
   category: string
   /** A request's person (an id of rd.json; null – nobody named); a block – null. */
   person: string | null
@@ -104,7 +150,7 @@ export function feltItems(ctx: Pick<DayContext, 'events'>, state: DayState): Fel
   const now = Math.min(state.now, g.length)
   const out: Array<{ idx: number; item: FeltItem }> = []
   for (const b of state.facts.blocks.values()) {
-    const category = b.planned?.categoryId
+    const category = feltCategoryOf(state, b)
     if (b.startedAt == null || !category) continue
     const minutes = ranMinutes(b, now)
     if (minutes <= 0) continue
@@ -140,7 +186,7 @@ export function categoryAnswers(events: readonly AnyEvent[]): Map<string, FeltCo
 
 /**
  * The minutes of a category's answer by where it came from (D932, T5144): `clicked` – an item's own rating, its category's answer of before
- * 1.52, an answer of the day you gave; `byDefault` – the day's default „jak zwykle” written by „Zamknij dzień” (D929).
+ * 1.52, an answer of the day you gave; `byDefault` – the day's default „jak zwykle” of a day closed without your answer (D929, `dayAnswer`).
  */
 export interface FeltMinutes {
   clicked: number
@@ -149,6 +195,12 @@ export interface FeltMinutes {
 
 /** A category's answer only the default of the close gave (D932, D934): no minute of it clicked. Without minutes (only an answer of before 1.52) – clicked. */
 export const byDefaultOnly = (m: FeltMinutes | undefined): boolean => m != null && m.clicked === 0 && m.byDefault > 0
+
+/** What a day only the default „jak zwykle” of the close gave weighs (D934, D939): half of a clicked one – in the calibration and the statistics. */
+export const DEFAULT_FELT_WEIGHT = 0.5
+
+/** The weight of a category's answer of a day (D934, D939): `DEFAULT_FELT_WEIGHT` when only the default gave it (`byDefaultOnly`), else 1. */
+export const feltWeight = (m: FeltMinutes | undefined): number => (byDefaultOnly(m) ? DEFAULT_FELT_WEIGHT : 1)
 
 /**
  * The felt cost of each category of the day (D908, D909; T5001) – what the calibration and the statistics count: an item's rating is

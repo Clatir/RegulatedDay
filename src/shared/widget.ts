@@ -359,7 +359,10 @@ export interface FeltBack {
   key: string
   at: number
 }
-/** D928: the word of the default answer – on the bar only in the name of its button for a screen reader (`feltChosenAria`; no room beside it). */
+/**
+ * D928: the word of the default answer – one for every screen: beside the answer in the ritual's card and the block's panel (`FeltDefault`, re-exported
+ * by `ritualCard.ts`), on the bar only in the name of its button for a screen reader (`feltChosenAria`; no room beside it).
+ */
 export const FELT_DEFAULT_TEXT = 'domyślnie'
 /** D928 (T5173): the word of the block's own rating asked again by „Zmień” – the name of its button for a screen reader. */
 export const FELT_CHOSEN_TEXT = 'wybrane'

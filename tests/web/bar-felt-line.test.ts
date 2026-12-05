@@ -25,7 +25,7 @@ const view = (lines: BarLine[]): WidgetView => ({ ...noFolderView(), day: '2026-
 const button = (out: string, id: string): string => new RegExp(`<button[^>]*data-testid="${id}"[^>]*>`).exec(out)?.[0] ?? ''
 
 describe('„Jak poszło?” w pasku (D911)', () => {
-  it('D928 (T5173): wyróżniona odpowiedź wygląda na wybraną (`data-chosen`, tło wybranego, hover zostaje), bez `aria-pressed` – klik zapisuje, nie zdejmuje; czytana z „(domyślnie)” / „(wybrane)”', () => {
+  it('D928 (T5173): wyróżniona odpowiedź wygląda na wybraną (`data-chosen`, tło wybranego – także pod kursorem, wtedy obwódka lampy), bez `aria-pressed` – klik zapisuje, nie zdejmuje; czytana z „(domyślnie)” / „(wybrane)”', () => {
     for (const mode of ['desktop', 'panel', 'main'] as const) {
       const out = renderToStaticMarkup(createElement(Bar, { view: view([ask]), mode }))
       const usual = button(out, 'bar-act-felt-usual')
@@ -33,7 +33,9 @@ describe('„Jak poszło?” w pasku (D911)', () => {
       expect(usual).not.toContain('aria-pressed')
       expect(usual).toContain('aria-label="jak zwykle (domyślnie)"')
       expect(usual).toMatch(/class="[^"]*\bbg-raised\b/)
-      expect(usual).toMatch(/class="[^"]*\bhover:bg-hover\b/)
+      // Under the cursor it stays told apart from the others (theirs – `hover:bg-hover`): its fill kept, a border of the lamp (T5153).
+      expect(usual).not.toMatch(/class="[^"]*\bhover:bg-hover\b/)
+      expect(usual).toMatch(/class="[^"]*hover:border-lamp\/60/)
       // Only the look: its label stays the answer's word – no „domyślnie” on the bar (no room).
       expect(out).toMatch(/data-testid="bar-act-felt-usual"[^>]*>jak zwykle<\/button>/)
       for (const k of ['lighter', 'heavier']) {
