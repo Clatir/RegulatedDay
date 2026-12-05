@@ -10,6 +10,7 @@
  */
 import './globals'
 import { createPlatform } from './platform'
+import { startKeyboard } from './keyboard'
 import { PhoneHost } from './host/host'
 import { setPhoneHost } from './hostRef'
 import { loadBanners } from './banners'
@@ -20,6 +21,8 @@ import { pageVersion, startWebUpdate, webBootFailed, webBootSlow } from './webUp
 import { toast } from '@renderer/store/ui'
 
 const platform = createPlatform()
+// The system's bar over the keyboard stays (T5249) – before the first screen with a field.
+startKeyboard()
 const host = new PhoneHost({
   version: platform.version,
   kv: platform.kv,

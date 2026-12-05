@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.55.0
+Łatwiejsze dodawanie bloku w wybranym miejscu dnia i porządniejsze menu bloku. Na komputerze i na telefonie (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Nowy blok o wybranej godzinie**
+- Klik w kolumnę godzin osi „Dziś” (na telefonie także dotknięcie wolnego miejsca osi) pokazuje przy tej godzinie przycisk „+ Blok 09:15” (co 15 min). Dotknięcie go otwiera szkic bloku o tej godzinie, który zapisuje się sam. Klik obok albo przewinięcie chowa przycisk. Na komputerze zwykły klik w puste miejsce osi nadal nic nie robi.
+- Na zajętej godzinie nowy blok staje obok bloku, który wtedy trwa, i zaczyna się od klikniętej godziny (np. 9:15 obok „X” 9:00–10:00) – oba trwają naraz jak blok równoległy. Przy pełnej grupie szkic staje zaraz po niej z dymkiem „pełna grupa”.
+- Taki blok jedzie z blokiem, przy którym stoi – po przesunięciu „X” na 11:00 zaczyna się o 11:15. Przeciągnięty na inną godzinę wychodzi z grupy jak każdy blok równoległy.
+- Gdy grupa już biegnie, blok obok zaczyna się sam o swojej godzinie; pasek mówi „<nazwa> zaczęty o 09:15 (w grupie, o swojej godzinie)” z „Cofnij”.
+
+**Menu bloku**
+- Nowa pozycja „Dodaj blok równolegle” zaraz pod „Start” (oś „Dziś” i innych dni): szkic zaczyna się razem z blokiem i staje obok niego.
+- „Usuń” jest na końcu, po kresce, w kolorze ostrzeżenia. Pod „Odwołaj” i „Zaparkuj” szara linijka mówi, co stanie się z blokiem.
+- Na komputerze każde wyszarzone polecenie w menu prawego przycisku ma pod sobą powód.
+
+**Telefon – panel bloku**
+- Na dole panelu przyklejona stopka: czynność główna według stanu bloku („Start”, „Skończyłem: <nazwa>”, „Wznów”) i „Przenieś na dzień…”. „⋯” w nagłówku otwiera to samo menu co przytrzymanie kafelka.
+
+**Zgodność**
+- Starsza wersja na drugim komputerze nie zna bloku obok z własną godziną – zaktualizuj ją; do tego czasu prowadzenie dnia przejmuje komputer z nową wersją.
+
+## 1.54.0
+Telefon: równa dolna belka i pola zawsze nad klawiaturą. **Wymaga aktualizacji w AltStore** (My Apps → Update) – nowa wtyczka klawiatury; ekrany nie pobiorą się same.
+
+- **Dolna belka:** sześć równych pozycji – Dziś · Tydzień · Dodaj · Sprawy · Szukaj · Więcej. „+” to zwykła pozycja „Dodaj” w kolorze akcentu, bez wystającego koła.
+- **Klawiatura:** gdy wysuwa się klawiatura, arkusz „Dodaj”, szkic „+ Blok”, notatka bloku i okienko nowego bloku w „Tygodniu” podnoszą się tuż nad nią – pole, w którym piszesz, zawsze widać, a oś i listy pod spodem stoją w miejscu. Na ekranach bez arkusza (np. „Sprawy”, Ustawienia) ekran kończy się nad klawiaturą. Działa też przy rozmiarze tekstu 115 % i 130 %.
+- **Szukaj:** dolna belka zostaje widoczna pod szukaniem („Szukaj” podświetlone); dotknięcie innej pozycji zamyka szukanie i przechodzi tam – otwarty dzień zostaje.
+
 ## 1.53.2
 - Rytuał na dniu zamkniętym bez oceny domyślnej (zamknięcie rano, bez modułu energii, dzień sprzed 1.53): gdy po zdjęciu ocen bloków nic nie zostaje wybrane, przycisk nazywa się „Zdejmij oceny”, a dymek mówi „N ocen zdjętych · Cofnij” – zamiast „Wszystkie domyślnie” i „wróciły do domyślnej oceny”, choć domyślnej tam nie ma.
 

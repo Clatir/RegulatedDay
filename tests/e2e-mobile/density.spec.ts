@@ -338,9 +338,9 @@ test('„Zwykła” po scaleniu z górą (D899): pasek „Teraz”, wiersz daty 
     return { dx: r.width - b.width, dy: r.height - b.height }
   })
   expect(Math.abs(hit.dx) + Math.abs(hit.dy), 'the icon’s area is its box').toBeLessThanOrEqual(1)
-  // The menu: places ≥ 52 px, icons 22, labels 11, „+” 48; the line's strip and the button of the menu away as in D898.
+  // The menu: places ≥ 52 px, icons 22, labels 11 – „+ Dodaj” too, one of six equal places (D951); the line's strip and the button of the menu away as in D898.
   expect((await boxOf(page, 'phone-nav')).height).toBeGreaterThanOrEqual(51.5)
-  for (const id of ['phone-nav-today', 'phone-nav-week', 'phone-nav-requests', 'phone-nav-search', 'phone-nav-more']) {
+  for (const id of ['phone-nav-today', 'phone-nav-week', 'phone-nav-quick', 'phone-nav-requests', 'phone-nav-search', 'phone-nav-more']) {
     const b = await boxOf(page, id)
     expect(b.height, `${id} height`).toBeGreaterThanOrEqual(51.5)
     expect(b.width, `${id} width`).toBeGreaterThanOrEqual(43.5)
@@ -349,9 +349,6 @@ test('„Zwykła” po scaleniu z górą (D899): pasek „Teraz”, wiersz daty 
     expect(svg!.width).toBeCloseTo(22, 0)
     expect(svg!.height).toBeCloseTo(22, 0)
   }
-  const plus = await page.getByTestId('phone-nav-quick').locator('span').boundingBox()
-  expect(plus!.width).toBeCloseTo(48, 0)
-  expect(plus!.height).toBeCloseTo(48, 0)
   expect((await boxOf(page, 'phone-nav-grip')).height).toBeCloseTo(7, 0)
 })
 

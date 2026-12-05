@@ -84,6 +84,12 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.52.0-ZD.6 Panel skończonego bloku: „Jak poszło?” i „z paska” (1.52.0)
    - [ ] 1.52.0-ZD.7 Telefon: rytuał i „Jak poszło?” w panelu bloku (1.52.0)
    - [ ] 1.52.0-ZD.8 Kalibracja i Statystyki: oceny bloków, stare dni bez zmian (1.52.0)
+   - [ ] 1.55.0-OS.1 Kolumna godzin: „+ Blok 09:15” na wolnej godzinie; zwykły klik w oś nic nie robi (1.55.0)
+   - [ ] 1.55.0-OS.2 Kolumna godzin na zajętej godzinie: blok obok od klikniętej godziny (1.55.0)
+   - [ ] 1.55.0-OS.3 Blok obok jedzie z blokiem; przeciągnięty wychodzi z grupy (1.55.0)
+   - [ ] 1.55.0-OS.4 Blok obok zaczyna się sam o swojej godzinie, „Cofnij” w pasku (1.55.0)
+   - [ ] 1.55.0-OS.5 Menu bloku: „Dodaj blok równolegle”, „Usuń” na końcu, szare linijki (1.55.0)
+   - [ ] 1.55.0-OS.6 Pełna grupa i dwa komputery (1.55.0)
    - [ ] 1.53.2-DJ.8 Rytuał: „Zdejmij oceny” na dniu bez domyślnej (1.53.2)
    - [ ] 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie” (1.53.1)
    - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
@@ -638,7 +644,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -689,6 +695,17 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-12.1 Pierwsza aktualizacja do 1.51.0 przez AltStore i sekcja „Wersja ekranów” (1.51.0)
    - [ ] TEL-12.3 „Sprawdź teraz” (1.51.0)
    - [ ] TEL-12.4 Powrót do wbudowanej – „Aktualizuj automatycznie” wyłączone (1.51.0)
+   - [ ] TEL-13.1 Aktualizacja do 1.54.0 przez AltStore – wtyczka klawiatury (1.54.0)
+   - [ ] TEL-13.2 Dolna belka: sześć równych pozycji, „+ Dodaj” bez koła (1.54.0)
+   - [ ] TEL-13.3 Arkusz „+” nad klawiaturą (1.54.0)
+   - [ ] TEL-13.4 Szkic „+ Blok”, notatka bloku, okienko w „Tygodniu” nad klawiaturą – oś stoi (1.54.0)
+   - [ ] TEL-13.5 Pole bez arkusza (Sprawy, Ustawienia) – ekran kończy się nad klawiaturą (1.54.0)
+   - [ ] TEL-13.6 Rozmiar tekstu 130 % z klawiaturą (1.54.0)
+   - [ ] TEL-13.7 „Szukaj” z dolną belką (1.54.0)
+   - [ ] TEL-14.1 Dotknięcie osi: „+ Blok 09:15” i szkic (1.55.0)
+   - [ ] TEL-14.2 Zajęta godzina: blok obok od dotkniętej godziny (1.55.0)
+   - [ ] TEL-14.3 Panel bloku: przyklejona stopka i „⋯” w nagłówku (1.55.0)
+   - [ ] TEL-14.4 Menu przytrzymania: „Dodaj blok równolegle”, „Usuń” na końcu, szare linijki (1.55.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 6. Po następnym wydaniu (nowszym niż 1.51.0):
@@ -1175,6 +1192,104 @@ Kolejność, która oszczędza czas:
   po włączeniu i kolejnym uruchomieniu znowu działa pobrana wersja, bez ponownego pobierania.
 - **Nie przechodzi, gdy:** po wyłączeniu i ponownym uruchomieniu dalej działa pobrana; przełącznik sam wraca do włączonego bez
   komunikatu „Nie udało się zapisać ustawienia…”; dane albo logowanie znikają.
+
+### TEL-13 – belka i klawiatura (przegląd intuicyjności, paczka A; D951, D954, D962, D968)
+
+#### TEL-13.1 Aktualizacja do 1.54.0 przez AltStore – wtyczka klawiatury (1.54.0)
+- [ ] Odebrane
+- **Tylko Ty:** AltStore i iPhone. CI: zadanie `ios` buduje plik z wtyczką `@capacitor/keyboard`.
+- **Jak sprawdzić:** zanim zaktualizujesz, zajrzyj do „Więcej → Telefon i synchronizacja → Wersja ekranów”; potem AltStore → My Apps →
+  Update do 1.54.0 i otwórz aplikację.
+- **Oczekiwany efekt:** przed aktualizacją sekcja mówi „Nowa wersja 1.54.0 wymaga aktualizacji w AltStore (My Apps → Update).” (zmieniła
+  się część natywna – ekrany nie pobiorą się same); po aktualizacji dane, logowanie i folder bez zmian, „Wersja ekranów: 1.54.0 (wbudowana)”.
+- **Nie przechodzi, gdy:** stara aplikacja pobrała ekrany 1.54.0 sama; po aktualizacji trzeba logować się ponownie albo dane zniknęły;
+  aplikacja nie startuje.
+
+#### TEL-13.2 Dolna belka: sześć równych pozycji, „+ Dodaj” bez koła (1.54.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/belka-klawiatura.spec.ts` (równe pola ±1 px), `density.spec.ts`, `tel4.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** spójrz na dolne menu na „Dziś”, „Tydzień” i „Sprawy”; dotknij „Dodaj”.
+- **Oczekiwany efekt:** Dziś · Tydzień · Dodaj · Sprawy · Szukaj · Więcej – sześć jednakowych pól, ikony w jednej linii, „Dodaj” to znak „+”
+  wielkości innych ikon w kolorze akcentu, bez koła; dotknięcie otwiera arkusz szybkiego wpisu.
+- **Nie przechodzi, gdy:** „+” dalej w kole albo większy od sąsiadów; pola nierówne; „Dodaj” nic nie otwiera.
+
+#### TEL-13.3 Arkusz „+” nad klawiaturą (1.54.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa klawiatura iOS. Automatycznie (udawana klawiatura): `tests/e2e-mobile/belka-klawiatura.spec.ts`,
+  `tests/mobile/keyboard-inset.test.ts`.
+- **Jak sprawdzić:** dotknij „Dodaj”; pisz w polu; schowaj klawiaturę (✓ albo dotknięcie poza polem). Zrzut ekranu z wysuniętą klawiaturą
+  – do porównania ze stanem sprzed 1.54.
+- **Oczekiwany efekt:** arkusz leży tuż nad klawiaturą, pole i „Dodaj” widać bez przewijania; nad klawiaturą pasek ◀ ▶ ✓ jak dotąd;
+  oś „Dziś” pod przyciemnieniem stoi w miejscu; po schowaniu klawiatury arkusz wraca na dół.
+- **Nie przechodzi, gdy:** pole pod klawiaturą albo trzeba przewinąć; arkusz wisi wysoko nad klawiaturą z pustym pasem; po schowaniu
+  arkusz zostaje w górze; znikł pasek ◀ ▶ ✓.
+
+#### TEL-13.4 Szkic „+ Blok”, notatka bloku, okienko w „Tygodniu” nad klawiaturą – oś stoi (1.54.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa klawiatura. Automatycznie (udawana): `tests/e2e-mobile/belka-klawiatura.spec.ts`.
+- **Jak sprawdzić:** „+ Blok” w „Dziś” → dotknij „Długość”, potem notatkę; panel istniejącego bloku → notatka; „Tydzień” → dotknij pustej
+  godziny → nazwa nowego bloku; notatka bloku „Powiększ”.
+- **Oczekiwany efekt:** za każdym razem podnosi się tylko arkusz (okienko, notatka) i pole z kursorem widać nad klawiaturą; oś, kafelki
+  i lista pod spodem nie przesuwają się.
+- **Nie przechodzi, gdy:** pole z kursorem pod klawiaturą; oś albo lista podskakuje przy wysuwaniu i chowaniu klawiatury.
+
+#### TEL-13.5 Pole bez arkusza (Sprawy, Ustawienia) – ekran kończy się nad klawiaturą (1.54.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa klawiatura (D968). Automatycznie (udawana): `tests/e2e-mobile/belka-klawiatura.spec.ts`.
+- **Jak sprawdzić:** „Sprawy” → „+ Zadanie” (pole w liście); „Więcej → Ustawienia” → pole nisko na ekranie.
+- **Oczekiwany efekt:** lista i dolne menu kończą się tuż nad klawiaturą (bez pustego pasa między menu a klawiaturą), pole z kursorem
+  przewija się w widok; po schowaniu klawiatury ekran wraca do pełnej wysokości.
+- **Nie przechodzi, gdy:** pole zostaje pod klawiaturą; między menu a klawiaturą pusty pas; po schowaniu klawiatury ekran zostaje krótszy.
+
+#### TEL-13.6 Rozmiar tekstu 130 % z klawiaturą (1.54.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa klawiatura. Automatycznie: `tests/mobile/keyboard-inset.test.ts` (skala strony).
+- **Jak sprawdzić:** „Więcej → Telefon i synchronizacja → Rozmiar tekstu” 130 %; powtórz TEL-13.3 i jeden krok z TEL-13.4; wróć do zwykłego rozmiaru.
+- **Oczekiwany efekt:** jak przy 100 % – arkusz leży na krawędzi klawiatury.
+- **Nie przechodzi, gdy:** przy 130 % arkusz wisi wyraźnie nad klawiaturą albo chowa się pod nią.
+
+#### TEL-13.7 „Szukaj” z dolną belką (1.54.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/belka-klawiatura.spec.ts`, `tests/mobile/day-panels-phone.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w „Tygodniu” otwórz czwartek (w „Dziś” widać „← Tydzień”), dotknij „Szukaj”, wpisz coś, potem dotknij „Dziś”;
+  drugi raz „Szukaj” → „Dodaj”; trzeci raz „Szukaj” → przesuń belkę w dół.
+- **Oczekiwany efekt:** pod szukaniem belka zostaje, aktywne jest „Szukaj”; lista wyników kończy się nad belką (z klawiaturą – nad
+  klawiaturą); „Dziś” zamyka szukanie i zostaje czwartek z „← Tydzień”; „Dodaj” otwiera arkusz z kursorem w jego polu; przy otwartym
+  szukaniu belki nie da się schować. „Zamknij” w rogu działa jak dotąd.
+- **Nie przechodzi, gdy:** belka znika pod szukaniem; „Dziś” skacze na dzisiejszy dzień; po „Dodaj” piszesz w innym polu; po zamknięciu
+  szukania belka sama się schowała.
+
+### TEL-14 – oś, blok obok, panel i menu bloku (przegląd intuicyjności, paczka B; D952, D963, D966, D967, D969)
+
+Ekrany 1.55.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
+
+#### TEL-14.1 Dotknięcie osi: „+ Blok 09:15” i szkic (1.55.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/axis-offer.spec.ts` – Ty: rzut oka (prawdziwy dotyk).
+- **Jak sprawdzić:** w „Dziś” dotknij wolnego miejsca osi przy ok. 9:15, potem przycisku; potem dotknij wolnego miejsca i przewiń.
+- **Oczekiwany efekt:** przy godzinie „+ Blok 09:15”; dotknięcie otwiera szkic od 9:15 nad klawiaturą, zapisuje się sam. Dotknięcie obok albo przewinięcie chowa przycisk.
+- **Nie przechodzi, gdy:** przewijanie osi pokazuje przycisk; godzina nie zgadza się z miejscem.
+
+#### TEL-14.2 Zajęta godzina: blok obok od dotkniętej godziny (1.55.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/axis-offer.spec.ts`, `tests/web/beside-draft.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** blok „X” 9:00–10:00; dotknij kolumny godzin przy 9:15 i zapisz szkic.
+- **Oczekiwany efekt:** nowy blok od 9:15 obok „X”; na komputerze ten sam układ po synchronizacji.
+- **Nie przechodzi, gdy:** blok zaczyna się o 9:00 albo po „X”.
+
+#### TEL-14.3 Panel bloku: przyklejona stopka i „⋯” w nagłówku (1.55.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/tel4-today.test.ts`, `tests/web/tel6-touch.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** otwórz panel bloku niezaczętego, biegnącego i zapauzowanego; przewiń długi panel; dotknij „⋯” w nagłówku.
+- **Oczekiwany efekt:** na dole zawsze widoczna stopka: „Start” / „Skończyłem: <nazwa>” / „Wznów” i „Przenieś na dzień…”; treść przewija się nad nią. „⋯” otwiera to samo menu co przytrzymanie kafelka. „Usuń” zostaje w treści panelu.
+- **Nie przechodzi, gdy:** stopka zasłania pola albo znika przy przewijaniu; czynność główna nie pasuje do stanu bloku; po „Start” na jednym bloku przycisk w panelu innego bloku jest wyłączony.
+
+#### TEL-14.4 Menu przytrzymania: „Dodaj blok równolegle”, „Usuń” na końcu, szare linijki (1.55.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/group-menu.test.ts`, `tests/e2e-mobile/tel6.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** przytrzymaj kafelek bloku.
+- **Oczekiwany efekt:** jak 1.55.0-OS.5 – „Dodaj blok równolegle” pod „Start”, „Usuń” na końcu w kolorze ostrzeżenia, szare linijki pod „Odwołaj” i „Zaparkuj”.
+- **Nie przechodzi, gdy:** kolejność inna; linijki ucięte poza ekranem.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony
@@ -4599,6 +4714,50 @@ Z plików strumieni; nie blokują odbioru.
 **Jak sprawdzić:** gdy następnym razem zobaczysz czerwony dymek „Błąd …” (gdziekolwiek w oknie), zapamiętaj godzinę; Ustawienia → „Otwórz logi” → `main.log`.
 **Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; fragmenty w cudzysłowach zastąpione „…”, a od ścieżki pliku do końca tekstu stoi `<ścieżka>`; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
 **Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
+
+### 1.55.0 – nowy blok o godzinie, blok obok, menu bloku (przegląd intuicyjności, paczka B; D953, D963, D965, D967, D969–D972)
+
+#### 1.55.0-OS.1 Kolumna godzin: „+ Blok 09:15” na wolnej godzinie; zwykły klik w oś nic nie robi
+- [ ] Odebrane
+**Automatycznie:** `tests/e2e/axis-offer.spec.ts`, `tests/web/axis-click.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** w „Dziś” kliknij kolumnę godzin (liczby z lewej osi) przy wolnej godzinie ok. 9:15; kliknij przycisk, wpisz nazwę, kliknij obok. Potem kliknij puste miejsce samej osi.
+**Oczekiwany efekt:** przy godzinie pojawia się „+ Blok 09:15” (co 15 min); klik otwiera szkic od 9:15, który zapisuje się sam. Klik obok albo przewinięcie chowa przycisk. Klik w puste miejsce osi – nic (jak dotąd).
+**Nie przechodzi, gdy:** godzina na przycisku nie zgadza się z miejscem kliknięcia; szkic zaczyna się o innej godzinie; klik w oś otwiera szkic.
+
+#### 1.55.0-OS.2 Kolumna godzin na zajętej godzinie: blok obok od klikniętej godziny
+- [ ] Odebrane
+**Automatycznie:** `tests/e2e/axis-offer.spec.ts`, `tests/web/beside-draft.test.ts`, `tests/unit/engine/parallel-offset.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** blok „X” 9:00–10:00; kliknij kolumnę godzin przy 9:15 → „+ Blok 09:15”, zapisz szkic na 30 min.
+**Oczekiwany efekt:** nowy blok stoi obok „X” od 9:15 do 9:45 (oba w jednej grupie, obok siebie na osi), nie od 9:00. Energia i prognoza liczą oba naraz.
+**Nie przechodzi, gdy:** nowy blok zaczyna się o 9:00 albo staje po „X” (10:00) przy niepełnej grupie.
+
+#### 1.55.0-OS.3 Blok obok jedzie z blokiem; przeciągnięty wychodzi z grupy
+- [ ] Odebrane
+**Automatycznie:** `tests/unit/engine/parallel-offset.test.ts`, `tests/unit/engine/week-copy.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** z OS.2 przeciągnij „X” na 11:00. Potem przeciągnij sam nowy blok na 13:00. Na koniec skopiuj dzień z blokiem obok na inny dzień („Tydzień”).
+**Oczekiwany efekt:** po przesunięciu „X” nowy blok stoi o 11:15 (trzyma odstęp 15 min); przeciągnięty sam stoi o 13:00 poza grupą, „X” bez zmian. W kopii blok obok trzyma odstęp od kopii „X”.
+**Nie przechodzi, gdy:** blok obok zostaje o 9:15 albo przeskakuje na 11:00; przeciągnięty ciągnie za sobą „X”.
+
+#### 1.55.0-OS.4 Blok obok zaczyna się sam o swojej godzinie, „Cofnij” w pasku
+- [ ] Odebrane
+**Automatycznie:** `tests/unit/engine/parallel-offset.test.ts` (timer i reguła `besideStart`) – Ty: raz przy zwykłej pracy.
+**Jak sprawdzić:** zacznij „X” o 9:00 (blok obok od 9:15 w planie); poczekaj do 9:15. Kliknij „Cofnij” w linii paska; pauza i wznowienie „X”.
+**Oczekiwany efekt:** o 9:00 zaczyna się tylko „X”; o 9:15 pasek: „<nazwa> zaczęty o 09:15 (w grupie, o swojej godzinie)” z „Cofnij”. Po „Cofnij” blok nie zaczyna się sam ponownie (także po pauzie i wznowieniu „X”).
+**Nie przechodzi, gdy:** blok obok zaczyna się o 9:00 z grupą; nie zaczyna się o 9:15; wraca po „Cofnij”; zaczyna się po końcu „X”.
+
+#### 1.55.0-OS.5 Menu bloku: „Dodaj blok równolegle”, „Usuń” na końcu, szare linijki
+- [ ] Odebrane
+**Automatycznie:** `tests/web/group-menu.test.ts`, `tests/web/context-menu.test.ts`, `tests/e2e/axis-offer.spec.ts` – Ty: rzut oka.
+**Jak sprawdzić:** prawy przycisk na bloku w „Dziś”; potem na bloku minionym; potem prawy przycisk w innym menu z wyszarzoną pozycją.
+**Oczekiwany efekt:** kolejność: „Start”, zaraz pod nim „Dodaj blok równolegle”, …, na końcu po kresce „Usuń” w kolorze ostrzeżenia. Pod „Odwołaj”: „Blok zniknie z planu dnia – nie odbędzie się”; pod „Zaparkuj”: „Blok czeka w „Zaparkowanych” – przeniesiesz go na inny dzień”. Na minionym „Dodaj blok równolegle” wyszarzone z linijką „Obok tego bloku nic już nie stanie – minął albo jest zdjęty z planu”. Każda wyszarzona pozycja w menu ma pod sobą powód. „Dodaj blok równolegle” daje szkic od startu bloku, obok niego. W „Tygodniu” i „Szablonach” tej pozycji nie ma.
+**Nie przechodzi, gdy:** „Usuń” nie jest ostatnie; brak linijek; szkic staje po bloku przy niepełnej grupie.
+
+#### 1.55.0-OS.6 Pełna grupa i dwa komputery
+- [ ] Odebrane
+**Automatycznie:** `tests/web/beside-draft.test.ts`, `tests/unit/engine/parallel-offset.test.ts` (zgodność ze starszą wersją) – **Tylko Ty:** dwa komputery.
+**Jak sprawdzić:** grupa z limitem N bloków (pełna) – „Dodaj blok równolegle” i kolumna godzin przy niej. Potem drugi komputer jeszcze na 1.54 przy włączonym 1.55.
+**Oczekiwany efekt:** przy pełnej grupie szkic staje zaraz po niej z dymkiem „pełna grupa”. Komputer z 1.54 nie prowadzi dnia, póki działa 1.55; po jego aktualizacji wszystko jak zwykle, bloki obok na swoich godzinach.
+**Nie przechodzi, gdy:** szkic wchodzi do pełnej grupy; komputer z 1.54 przesuwa blok obok na start „X”.
 
 ### 1.53.0 – domyślne „jak zwykle” (D928–D939)
 

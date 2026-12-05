@@ -54,7 +54,7 @@ function PaletteBody() {
   const viewToday = useData((s) => s.view?.today ?? null)
   const today = todayOf(viewToday)
   useEscapeLayer(true, closeSearch)
-  // The phone (TEL5, T4258): the palette is the whole screen, a „Zamknij” beside the field (no Esc), no hint of keys.
+  // The phone (TEL5, T4258): the palette is the whole screen above the menu (UX-TEL-8 – the menu stays, or the keyboard when it is up, D954), a „Zamknij” beside the field (no Esc), no hint of keys.
   const compact = useCompact()
   useEffect(() => {
     // A dialog of the page waits meanwhile (its shortcuts, as for any dialog); the focus comes back where it was.
@@ -131,7 +131,7 @@ function PaletteBody() {
           : null
 
   return (
-    <div className={compact ? 'fixed inset-0 z-50 flex flex-col bg-bg pt-[env(safe-area-inset-top)]' : 'fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]'} data-sheet={compact ? 'full' : undefined} onMouseDown={(e) => !compact && e.target === e.currentTarget && closeSearch()} {...{ [DIALOG_BACKDROP]: '' }} data-testid="search">
+    <div className={compact ? 'fixed inset-x-0 top-0 bottom-[max(var(--phone-nav-h,0px),var(--kb-inset,0px))] z-50 flex flex-col bg-bg pt-[env(safe-area-inset-top)]' : 'fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]'} data-sheet={compact ? 'full' : undefined} onMouseDown={(e) => !compact && e.target === e.currentTarget && closeSearch()} {...{ [DIALOG_BACKDROP]: '' }} data-testid="search">
       <div role="dialog" aria-modal="true" aria-label="Szukaj" className={compact ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-panel' : 'flex max-h-[70vh] w-full max-w-[640px] animate-fade-in flex-col overflow-hidden rounded-lg border border-line-strong bg-panel'}>
         <div className={compact ? 'flex shrink-0 items-center gap-2 border-b border-line pr-2' : 'contents'}>
         <input

@@ -94,17 +94,19 @@ describe('rytuał w folderze danych', () => {
     // London did not happen: cancelled. A second answer to a row that is gone is refused – with the code `gone` (T5200: the window says
     // it as „already so”, not as an error – D941) and, for the log only, the ids of the rows the day has now.
     const skipped = r.rows.find((x) => x.kind === 'skipped')!
-    const [p1, p2] = await Promise.all([folder.ritualAnswer(DAY, skipped.id, 'cancel'), folder.ritualAnswer(DAY, skipped.id, 'cancel')])
-    expect(p1.ok).toBe(true)
+    // T5251: which of the two wins is up to the race – exactly one is written, the other is refused.
+    const answers = await Promise.all([folder.ritualAnswer(DAY, skipped.id, 'cancel'), folder.ritualAnswer(DAY, skipped.id, 'cancel')])
+    expect(answers.filter((x) => x.ok)).toHaveLength(1)
+    const p2 = answers.find((x) => !x.ok)!
     expect(p2).toMatchObject({ ok: false, why: 'tego wiersza już nie ma', code: 'gone' })
     const left = (await folder.ritual(DAY)).rows.map((x) => x.id)
     expect(!p2.ok && p2.detail).toBe(`wiersze teraz: ${left.join(', ')}`)
     expect(await folder.ritualAnswer(DAY, r.rows[0]!.id, 'nonsense')).toMatchObject({ ok: false })
     expect(await folder.closeDay(DAY, 'bogus' as never)).toMatchObject({ ok: false, why: 'nieznany sposób zamknięcia dnia' })
     // A double click closes once: the second finds the day closed.
-    const [c1, c2] = await Promise.all([folder.closeDay(DAY, 'ritual'), folder.closeDay(DAY, 'ritual')])
-    expect(c1.ok).toBe(true)
-    expect(c2).toMatchObject({ ok: false, why: 'ten dzień jest już zamknięty', code: 'closed' })
+    const closes = await Promise.all([folder.closeDay(DAY, 'ritual'), folder.closeDay(DAY, 'ritual')])
+    expect(closes.filter((x) => x.ok)).toHaveLength(1)
+    expect(closes.find((x) => !x.ok)).toMatchObject({ ok: false, why: 'ten dzień jest już zamknięty', code: 'closed' })
     expect((await kinds(folder)).slice(-2)).toEqual(['work.end', 'ritual.close'])
     expect((await kinds(folder)).filter((k) => k === 'ritual.close')).toHaveLength(1)
     // T5200: closed once – the morning's „Wolne” of the same day later says the same, with the code (D942); a refusal of another kind has none.
