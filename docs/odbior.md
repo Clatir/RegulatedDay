@@ -4773,8 +4773,8 @@ Z plików strumieni; nie blokują odbioru.
 #### 1.56.0-CD.4 Błędne pole: komunikat tylko pod polem, bez dymka w rogu
 - [ ] Odebrane
 - **Automatycznie:** `tests/e2e/cofnij-dymki.spec.ts`, `tests/web/field-error.test.ts` – Ty: rzut oka.
-- **Jak sprawdzić:** w panelu bloku wpisz „25:99” w „Początek” i Tab; trzy razy w różne pola. Osobno: w „Tygodniu” w okienku nowego bloku wpisz zły „Koniec” i kliknij obok okienka.
-- **Oczekiwany efekt:** powód pod polem, bez czerwonego dymka w rogu, nic się nie piętrzy. Gdy okienko zamyka się razem z błędnym polem – jeden czerwony dymek z powodem (pola już nie widać).
+- **Jak sprawdzić:** w panelu bloku wpisz „25:99” w „Początek” i Tab; trzy razy w różne pola. Osobno: w „Tygodniu” w okienku nowego bloku wpisz zły „Koniec” i od razu (bez Tab) kliknij obok okienka.
+- **Oczekiwany efekt:** powód pod polem, bez czerwonego dymka w rogu, nic się nie piętrzy. Gdy okienko zamyka się w tym samym ruchu, w którym pole odrzuca wartość – jeden czerwony dymek z powodem, znika sam po ok. 6 s; „Anuluj” – bez dymka.
 - **Nie przechodzi, gdy:** dymek w rogu przy widocznym polu; po zamknięciu okienka z błędnym polem nic nie mówi, że wartość nie weszła.
 
 ### 1.55.0 – nowy blok o godzinie, blok obok, menu bloku (przegląd intuicyjności, paczka B; D953, D963, D965, D967, D969–D972)
