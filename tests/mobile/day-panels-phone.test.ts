@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { PHONE_NAV_VAR } from '@renderer/components/touchBars'
 import { DAY_PANELS_KEY, panelId, setPanelHidden, useDayPanels } from '@renderer/store/dayPanels'
 import { usePhoneChrome } from '@renderer/store/phoneChrome'
+import { useSearch } from '@renderer/features/search/searchStore'
 import { useUi } from '@renderer/store/ui'
 import type { PhoneHost } from '../../src/mobile/host/host'
 import { setPhoneHost } from '../../src/mobile/hostRef'
@@ -37,6 +38,7 @@ beforeEach(() => {
   useDayPanels.setState({ hidden: [] })
   useUi.setState({ page: 'today', day: null })
   usePhoneTab.setState({ tab: 'main', quick: false })
+  useSearch.setState({ open: false })
   usePhoneChrome.setState({ barOpen: false, hidden: false })
   usePhone.setState({ message: null, busy: false, expired: false, sync: { ...SYNC, state: 'idle' } })
   el = document.createElement('div')
@@ -285,18 +287,36 @@ describe('dolne menu w „Dziś” (D883, D898)', () => {
     expect(hidden()).toEqual(['nav'])
   })
 
-  it('wiersz przycisków 48 px: ikony 20 px, podpisy 10 px, „+” – koło 40 px w polu całego miejsca', () => {
+  it('wiersz przycisków 48 px: ikony 20 px, podpisy 10 px, „+ Dodaj” – zwykła pozycja jak inne, bez koła (D951)', () => {
     render(BottomNav)
     const week = byId('phone-nav-week')!
     expect(week.querySelector('svg')!.getAttribute('width')).toBe('20')
     expect(week.className).toContain('text-[10px]')
     const plus = byId('phone-nav-quick')!
-    // The place's whole field takes the finger (56 px × the row); the circle is its look.
-    expect(plus.className).toContain('w-[56px]')
-    expect(plus.className).toContain('self-stretch')
-    const circle = plus.querySelector('span[aria-hidden="true"]')!.className
-    expect(circle).toContain('h-[40px] w-[40px]')
-    expect(circle).toContain('rounded-full')
+    // Six equal places: the same classes of the row as the others, the sign an icon of 20 px, the caption „Dodaj”, the lamp's colour; no circle.
+    expect(plus.className).toContain('flex-1')
+    expect(plus.className).toContain('text-[10px]')
+    expect(plus.className).toContain('text-lamp')
+    expect(plus.className).not.toContain('w-[56px]')
+    expect(plus.querySelector('svg')!.getAttribute('width')).toBe('20')
+    expect(plus.textContent).toBe('Dodaj')
+    // WCAG 2.5.3: the name has the visible word in it.
+    expect(plus.getAttribute('aria-label')).toBe('Dodaj – szybki wpis do Skrzynki')
+    expect(plus.querySelector('.rounded-full')).toBeNull()
+  })
+
+  it('podczas szukania menu nie da się schować: bez uchwytu i bez przesunięcia w dół (review r1 p. 4); po zamknięciu szukania wszystko wraca', () => {
+    render(BottomNav)
+    expect(byId('phone-nav-hide')).not.toBeNull()
+    act(() => useSearch.setState({ open: true }))
+    expect(byId('phone-nav-hide')).toBeNull()
+    swipe(byId('phone-nav-panel')!, 0, 90)
+    expect(hidden()).toEqual([])
+    expect(byId('phone-nav-panel')).not.toBeNull()
+    act(() => useSearch.setState({ open: false }))
+    expect(byId('phone-nav-hide')).not.toBeNull()
+    swipe(byId('phone-nav-panel')!, 0, 90)
+    expect(hidden()).toEqual(['nav'])
   })
 
   it('aria-controls tylko do menu, które jest w oknie (T4812): uchwyt widocznego – tak, przycisk schowanego – bez', () => {

@@ -241,7 +241,7 @@ export function NewBlockPopover({
   return (
     <div
       ref={ref}
-      className={compact ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[85%] flex-col gap-2 overflow-y-auto rounded-t-xl border border-b-0 border-line-strong bg-raised p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg' : 'absolute z-30 flex flex-col gap-2 rounded border border-line-strong bg-raised p-3 shadow-lg'}
+      className={compact ? 'fixed inset-x-0 bottom-[var(--kb-inset,0px)] z-40 flex max-h-[min(85%,calc(100%-var(--kb-inset,0px)-44px))] flex-col gap-2 overflow-y-auto rounded-t-xl border border-b-0 border-line-strong bg-raised p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg' : 'absolute z-30 flex flex-col gap-2 rounded border border-line-strong bg-raised p-3 shadow-lg'}
       style={compact ? undefined : { left: place.left, top: place.top, width: NEW_BLOCK_WIDTH }}
       data-sheet={compact ? 'sheet' : undefined}
       data-testid="week-new"

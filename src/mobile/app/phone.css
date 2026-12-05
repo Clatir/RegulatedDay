@@ -240,14 +240,37 @@ html[data-phone][data-density='normal'] [data-testid='phone-nav'] svg {
   width: 22px;
   height: 22px;
 }
-html[data-phone][data-density='normal'] [data-testid='phone-nav'] > button:not([data-testid='phone-nav-quick']) {
+html[data-phone][data-density='normal'] [data-testid='phone-nav'] > button {
   font-size: 11px;
   gap: 2px;
 }
-html[data-phone][data-density='normal'] [data-testid='phone-nav-quick'] > span {
-  width: 48px;
-  height: 48px;
-  font-size: 28px;
+
+/*
+ * The keyboard (D954, D962; `useKeyboardInset` puts its height in `--kb-inset` and `data-kb` on <html>): the sheets that hold a field rest on its top edge –
+ * the quick entry, the sheets of `Dialog` and the menus (`SHEET_BACKDROP`), the small window of a new block and the note on the whole window have it in their
+ * classes; the block's sheet (`TodayPage`) here. The axis and the lists do not move. The home indicator's room is under the keyboard then – no padding for it.
+ */
+html[data-phone] [data-testid='phone-block-sheet'] {
+  bottom: var(--kb-inset, 0px);
+}
+html[data-phone][data-kb] :is([data-testid='phone-quick-sheet'], [data-testid='phone-block-sheet']) > :last-child {
+  padding-bottom: 0;
+}
+html[data-phone][data-kb] [data-testid='week-new'] {
+  padding-bottom: 0.75rem;
+}
+html[data-phone][data-kb] [data-sheet] > .border-t {
+  padding-bottom: 0.625rem;
+}
+/*
+ * No sheet over the window (D968): the screen ends above the keyboard (as the system's own resizing did) – a field low in a long form is scrolled to, and the safe area's
+ * room under the menu is the keyboard's then (the home indicator is under it): no empty strip between the menu and the keyboard. With a sheet nothing under it moves (D962).
+ */
+html[data-phone][data-kb]:not(:has([data-sheet], [role='dialog'], [data-testid='phone-quick-sheet'], [data-testid='phone-block-sheet'])) :is([data-testid='phone-nav-panel'], [data-testid='phone-nav-away']) {
+  padding-bottom: 0;
+}
+html[data-phone][data-kb]:not(:has([data-sheet], [role='dialog'], [data-testid='phone-quick-sheet'], [data-testid='phone-block-sheet'])) [data-testid='phone-shell'] {
+  padding-bottom: var(--kb-inset, 0px);
 }
 
 /* 1.50-D */

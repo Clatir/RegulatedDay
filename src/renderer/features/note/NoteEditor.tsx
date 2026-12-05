@@ -237,7 +237,7 @@ export function NoteEditor({ value, onCommit, olderComputers, readOnly }: { valu
   return (
     <div
       ref={wrap}
-      className={cx('flex flex-col gap-1.5', expanded && 'rd-note-expanded fixed inset-0 z-50 bg-bg p-6')}
+      className={cx('flex flex-col gap-1.5', expanded && 'rd-note-expanded fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-50 bg-bg p-6')}
       role={expanded ? 'dialog' : undefined}
       aria-modal={expanded ? true : undefined}
       aria-label={expanded ? 'Notatka na całe okno' : undefined}
