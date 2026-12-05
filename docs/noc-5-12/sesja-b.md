@@ -1,7 +1,7 @@
 # Sesja B (noc 4→5.12.2026) – błąd „tego bloku już nie ma”
 
-Stan pliku: **5.12 03:45** – PR #136 scalony do `main` (b3dcec0d) po zielonym CI; zadanie Windows na `main` buduje wydanie `v1.52.1`
-(plik jest uzupełniany do rana – ostatnia zmiana na górze sekcji „Dziennik”).
+Stan pliku: **5.12 04:05 – zakończone: 1.52.1 wydane** (PR #136 scalony do `main` b3dcec0d, wydanie `v1.52.1` opublikowane 03:46).
+Dalsze dopiski – na górze sekcji „Dziennik”.
 
 - Raport graficzny (makiety primary / secondary): https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5
 - Gałąź: `claude/blok-nie-ma` · PR: https://github.com/Clatir/RegulatedDay/pull/136 · wersja: **1.52.1** (sesja A wydała 1.52.0 wcześniej; `main` z 1.52.0 jest scalony do tej gałęzi)
@@ -79,7 +79,8 @@ promień dla dotyku, `itemGone`, „Zapisz” godziny).
   poprawione z testami; ostatnią turę poprawek przeczytała sesja główna (czwartej rundy nie ma).
 - Każda poprawka ma test, który bez niej nie przechodzi.
 - CI: PR #136 – wszystkie zadania zielone (Linux Node 22/24/26, E2E, Windows: jednostkowe NTFS, instalator, scenariusze instalacji 1–4,
-  aktualizacje, pomocnik C# 5, iPhone .ipa); scalony 5.12 03:43. Wydanie `v1.52.1`: przebieg na `main` w toku (wynik zostanie dopisany).
+  aktualizacje, pomocnik C# 5, iPhone .ipa); scalony 5.12 03:43. Wydanie `v1.52.1`: przebieg CI na `main` zielony, opublikowane 5.12 03:46
+  (`Regulated-Day-Setup.exe`, manifest, `Regulated-Day.ipa`, pliki ekranów telefonu, sumy SHA256).
 
 ## Pliki wspólne z sesją A (uwaga przy scalaniu)
 `src/renderer/features/ritual/RitualPanel.tsx` (funkcje `answer`, `close`, `timeEditor`, komponent `Act`, wiersz `row`,
@@ -113,6 +114,7 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 04:05 – wydanie `v1.52.1` opublikowane (03:46), sprawdzone; wpis w `docs/postep.md` (punkt 28) i raport zaktualizowane.
 - 5.12 03:45 – CI PR #136 zielone, PR scalony do `main` (b3dcec0d); czekam na wydanie `v1.52.1` z zadania Windows.
 - 5.12 03:20 – `main` (1.52.0 i wpis sesji A o wydaniu) scalony do gałęzi, pełne testy zielone, PR #136 otwarty.
 - 5.12 03:05 – D946/D947 w kodzie i testach (wiersz bez przygaszenia, „już nie ma” po cichu).
