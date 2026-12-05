@@ -36,9 +36,16 @@ export function costLine(p: CostProposal): string {
   return POOLS.map(([k, name]) => (p.from[k] === p.to[k] ? `${name} ${p.from[k]}` : `${name} ${p.from[k]} → ${p.to[k]}`)).join(' · ')
 }
 
-/** The felt cost of a category from the ritual (D319 – by category: beside a variant's proposal it says so), or null – none given. */
+/** A number of days of the felt counts: whole, or with the half of a day only the default gave (D934) – „2,5”. */
+const days = (n: number): string => formatNumber(n, Number.isInteger(n) ? 0 : 1)
+
+/**
+ * The felt cost of a category from the ritual (D319 – by category: beside a variant's proposal it says so), or null – none given. Days only the
+ * close's default „jak zwykle” gave count half (D932, D934): said with how many there were.
+ */
 export function feltLine(felt: FeltCounts, category: string, ofVariant = false): string | null {
   const f = felt[category]
   if (!f || f.lighter + f.usual + f.heavier === 0) return null
-  return `odczuwany w rytuale${ofVariant ? ' (cała kategoria)' : ''}: lżej ${f.lighter} · jak zwykle ${f.usual} · ciężej ${f.heavier}`
+  const half = f.byDefault ? ` (${countLabel(f.byDefault, 'dzień', 'dni', 'dni')} tylko domyślnie – ${f.byDefault === 1 ? 'liczony' : 'liczone'} w połowie)` : ''
+  return `odczuwany w rytuale${ofVariant ? ' (cała kategoria)' : ''}: lżej ${days(f.lighter)} · jak zwykle ${days(f.usual)} · ciężej ${days(f.heavier)}${half}`
 }

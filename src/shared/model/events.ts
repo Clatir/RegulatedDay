@@ -388,8 +388,12 @@ export type TimerEvent =
    * their costs in the settings; null – no rating of its own (taken off). `src` – where it was given (the bar shows „z paska HH:MM”).
    */
   | (EventBase & { k: 'block.felt'; at: number; ids: string[]; feel: FeltCost | null; src?: FeltSource })
-  /** „Jak minął dzień?” of the ritual (D907, D909; T5000): the rating of the day's blocks without one of their own; null – taken off. */
-  | (EventBase & { k: 'day.felt'; at: number; feel: FeltCost | null })
+  /**
+   * „Jak minął dzień?” of the ritual (D907, D909; T5000): the rating of the day's blocks without one of their own; null – taken off. `byDefault`
+   * (1.53.0, D929, T5142): the default „jak zwykle” written by „Zamknij dzień” for the question left untouched – a field 1.52 does not check, so
+   * it reads the line as a plain answer „jak zwykle”.
+   */
+  | (EventBase & { k: 'day.felt'; at: number; feel: FeltCost | null; byDefault?: true })
   /**
    * A routine's steps ticked off (D328, spec „Rutyna”: after you are back at the computer, all at once or one by one):
    * the routine of a block of the plan, the version picked with it and the steps done (their ids). Only a record – the
@@ -533,7 +537,7 @@ const NEEDS: Record<string, Record<string, (v: unknown) => boolean>> = {
   'rest.not': { at: isNum, from: isNum, to: isNum },
   'cost.felt': { at: isNum, category: isStr, feel: (v) => (FELT_COSTS as readonly unknown[]).includes(v) },
   'block.felt': { at: isNum, ids: (v) => Array.isArray(v) && v.length > 0 && v.length <= MAX_FELT_IDS && v.every(isStr), feel: (v) => v === null || (FELT_COSTS as readonly unknown[]).includes(v), src: (v) => v === undefined || (FELT_SOURCES as readonly unknown[]).includes(v) },
-  'day.felt': { at: isNum, feel: (v) => v === null || (FELT_COSTS as readonly unknown[]).includes(v) },
+  'day.felt': { at: isNum, feel: (v) => v === null || (FELT_COSTS as readonly unknown[]).includes(v), byDefault: (v) => v === undefined || v === true },
   'routine.done': { block: isStr, at: isNum, routine: isStr, version: (v) => (ROUTINE_VERSIONS as readonly unknown[]).includes(v), steps: (v) => Array.isArray(v) && v.length <= MAX_STEPS && v.every(isStr) },
   'day.freeze': { at: isNum, how: (v) => v === 'ready' || v === 'timeout', know: isPlain, missing: Array.isArray, grade: isPlain },
   'presence.first': { at: isNum },

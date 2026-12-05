@@ -7,6 +7,7 @@ paths:
   - "tests/unit/engine/explain.test.ts"
   - "tests/unit/engine/ritual.test.ts"
   - "tests/unit/engine/felt.test.ts"
+  - "tests/unit/engine/felt-default.test.ts"
   - "tests/fs/ritual.test.ts"
   - "src/renderer/features/ritual/*.ts*"
   - "tests/web/ritual-*.test.ts"
@@ -28,7 +29,12 @@ paths:
 - `engine/ritual.ts` – `ritualRows`, `ritualAnswer`, `ritualEffect`, `closeEvents`, `closeEffect`, `closeUndoEvents`, `unclosedDays`.
 - `engine/felt.ts` (D907–D909, T5000–T5005) – `block.felt` / `day.felt` (bierne, ostatnia w kolejności logu, null zdejmuje): `feltItems`
   (bloki i prośby z minutami, po starcie; `legacy` – ostatnia `cost.felt` kategorii, notka karty, T5120; `RitualView.feel` – jedyne źródło karty, wierszy kategorii `feltRows` już nie ma, T5105), `feltItemName`,
-  `categoryFelts` (własna ?? `cost.felt` ?? dzień, minutami).
+  `categoryFelts` (własna ?? `cost.felt` ?? dzień, minutami). 1.53 (D928–D934, T5141–T5146): `ordered` pomija cofnięte (`undoneIds` z `facts.ts`,
+  ta sama reguła co fakty); `dayAnswer` (`byDefault` – domyślne „jak zwykle” zapisane przez „Zamknij dzień”), `DEFAULT_FELT`, `feltDefault`
+  (`cost.felt` ?? dzień ?? „jak zwykle” – co pokazuje blok bez własnej), `categoryFeltsOf` (+ `minutes`: `clicked` / `byDefault`, `byDefaultOnly`).
+  `ritual.ts` `closeFeltDraft` – `closeEvents(…, felt)` (tylko `ritual`, moduł energii – `folder.closeDay` z rd.json; brak odpowiedzi teraz –
+  także zdjętej; elementy do oceny): `day.felt` `dom: 'energy'` (`checked` przepuszcza `energy`), ta sama chwila – `closeUndoEvents` go cofa.
+  `RitualView.feel.day` – tylko kliknięta (domyślna z zamknięcia = brak).
 - `facts.ts`: `closed` (`ritual.close`), `notRest` (`rest.not`), `block.fix` (po kolei, niepasująca = problem),
   `block.mark`, `request.person`. `main/data/folder.ts`: `ritual`, `ritualAnswer`, `closeDay`, `undoClose`, `unclosedDays`.
 
@@ -56,7 +62,7 @@ paths:
 - Skutek ✓: ocena „jak zapisano” (`asWritten`) z ✓ i bez; wieczorem z prognozą regeneracji do pory snu.
 - „Cofnij” zamknięcia rano (D468): `closeDay` oddaje id zapisanych zdarzeń (`dayAction` → `written`, z `writeOn`), okno
   posyła je do `undoClose` (też `dayAction`) – `closeUndoEvents` pisze `undo` tylko dla nich: jedno `ritual.close` i to, co
-  `closeEvents` pisze z nim (ten sam komputer i ta sama chwila: `work.end`, `block.end` z regułą `workEnd`). Odmowa: dzień
+  `closeEvents` pisze z nim (ten sam komputer i ta sama chwila: `work.end`, `block.end` z regułą `workEnd`, `day.felt` z `byDefault`). Odmowa: dzień
   zamrożony, zamknięcie cofnięte / nie w logu, obce id, inne niecofnięte `ritual.close` dnia. Wszystko poza faktami czyta
   zamknięcie przez `foldFacts` (`facts.closed`), więc cofnięte znika wszędzie; `undo` z logu innego komputera składa się tak samo.
 
@@ -88,5 +94,9 @@ paths:
   `skippedText` (T5111–T5113, T5121). Przytrzymany klawisz (`repeat`, poza ↑ ↓) – `held`, połknięty (T5114). Zapisy karty w toku – `useWrites`
   (`liveWrites`: od naciśnięcia do odczytu rytuału zaczętego po zapisie; `useRitual` daje `read` i `begun`): ocena pokazana od razu i czytana
   przez kolejny klawisz, ✓ (`ok:<wiersz>`) i zamknięcie (`close`) nie idą drugi raz (T5115–T5117). Notka i podsumowanie – `ratedWord`
-  (odmiana wg N, T5122). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
+  (odmiana wg N, T5122; bez Twojej odpowiedzi „· reszta domyślnie”, D929). Domyślne (D928, D933, T5143): przycisk `day ?? DEFAULT_FELT` /
+  `own ?? feltDefault(legacy, day)` z `aria-pressed`, obok `FeltDefault` („domyślnie”, `aria-describedby`; też `today/blockFelt.tsx` –
+  `defaultFeel`); klik – `pickedFeel(własna, k)`. „Wszystkie jak zwykle” (D931) – przy podsumowaniu listy, `allUsual` w `RitualPanel`
+  (`itemEvents` null, `undoToast` `feltResetText`, „Cofnij” – `feltRestoreEvents`: grupy wartość/źródło/chwila z oryginalnym `at`, tylko
+  bloki dalej bez własnej – `shownItems`). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
   (`li[data-row]`, wiersz na jego miejscu, karta), tylko gdy fokus zniknął (`focusLost`). Ctrl+A w karcie poza listą – połknięty (T5124).

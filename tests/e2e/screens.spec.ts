@@ -1086,11 +1086,18 @@ test('rytuał (D907, D910, D912): „Jak minął dzień?” klawiszem 2, ocena p
       await expect(page.getByTestId('ritual-feel')).toBeVisible({ timeout: 10_000 })
       await expect(page.getByTestId('ritual-keys')).toContainText('Ctrl+Enter')
       const logText = async () => readFileSync(join(dataDir, 'log', today.slice(0, 4), today, `${(await page.evaluate(() => window.rd.dataView())).computer}.jsonl`), 'utf8')
-      // The focus in the card (a row): 2 answers „Jak minął dzień?” – „jak zwykle”.
+      // D928: nobody answered – „jak zwykle” looks chosen with „domyślnie” beside it.
+      await expect(page.getByTestId('ritual-feel-day-usual')).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByTestId('ritual-feel-day-default')).toHaveText('domyślnie')
+      // The focus in the card (a row): 2 answers „Jak minął dzień?” – „jak zwykle”, an answer of its own (the „domyślnie” goes).
       await page.getByTestId('ritual-row-workEnd').focus()
       await page.keyboard.press('2')
       await expect(page.getByTestId('ritual-feel-day-usual')).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByTestId('ritual-feel-day-default')).toHaveCount(0)
       expect(await logText()).toMatch(/"k":"day\.felt"[^\n]*"feel":"usual"/)
+      // 2 again takes it off – the default again (D933); the close writes it then (D929).
+      await page.keyboard.press('2')
+      await expect(page.getByTestId('ritual-feel-day-default')).toHaveText('domyślnie')
       // The request rated on its own from the unfolded list.
       await page.getByTestId('ritual-feel-unfold').click()
       const item = page.locator('[data-testid="ritual-feel-item"][data-item="e2e-rq"]')
@@ -1106,6 +1113,7 @@ test('rytuał (D907, D910, D912): „Jak minął dzień?” klawiszem 2, ocena p
       if (await page.getByTestId('ritual-close-left').isVisible()) await page.keyboard.press('Control+Enter')
       await expect(page.getByTestId('ritual-left')).toContainText('dzień zamknięty o')
       expect(await logText()).toContain('"k":"ritual.close"')
+      expect(await logText()).toMatch(/"k":"day\.felt"[^\n]*"feel":"usual"[^\n]*"byDefault":true/)
     })
     expect(errors).toEqual([])
   } finally {

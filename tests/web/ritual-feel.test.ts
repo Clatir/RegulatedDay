@@ -110,9 +110,10 @@ describe('„Jak minął dzień?” zamiast wierszy kategorii (D907, D909)', () 
     expect(el('ritual-feel')!.textContent).toContain('Jak minął dzień?')
     expect(el('ritual-feel')!.textContent).toContain('wobec kosztów w ustawieniach · nieobowiązkowo')
     expect(['lighter', 'usual', 'heavier'].map((k) => el(`ritual-feel-day-${k}`)!.textContent)).toEqual(['lżej1', 'jak zwykle2', 'ciężej3'])
-    expect(['lighter', 'usual', 'heavier'].map((k) => pressed(`ritual-feel-day-${k}`))).toEqual(['false', 'false', 'false'])
+    // D928: nobody answered – „jak zwykle” looks chosen, „domyślnie” beside it.
+    expect(['lighter', 'usual', 'heavier'].map((k) => pressed(`ritual-feel-day-${k}`))).toEqual(['false', 'true', 'false'])
     expect(document.querySelector('[data-testid^="ritual-felt"]')).toBeNull()
-    expect(el('ritual-feel-note')!.textContent).toBe('1 z 4 bloków oceniony z biegu – reszta bez oceny')
+    expect(el('ritual-feel-note')!.textContent).toBe('1 z 4 bloków oceniony z biegu · reszta domyślnie')
   })
 
   it('klik zapisuje day.felt; klik w wybraną – zdejmuje (feel null); notka mówi, dokąd trafi odpowiedź', async () => {
@@ -128,6 +129,9 @@ describe('„Jak minął dzień?” zamiast wierszy kategorii (D907, D909)', () 
     await click(el('ritual-feel-day-heavier')!)
     expect(lastFelt()).toMatchObject({ k: 'day.felt', feel: null })
     expect(pressed('ritual-feel-day-heavier')).toBe('false')
+    // Taken off: the default again (D933).
+    expect(pressed('ritual-feel-day-usual')).toBe('true')
+    expect(el('ritual-feel-day-default')).not.toBeNull()
   })
 
   it('bez modułu energii albo bez bloków do oceny – pytania nie ma', async () => {
@@ -167,14 +171,17 @@ describe('„Rozwiń bloki ▸” – własna ocena bloku (D907, D910)', () => {
   it('odpowiedź kategorii sprzed 1.52 (cost.felt): wiersz bez własnej oceny ma notkę „kategoria: … (przed 1.52)”, notka karty liczy go jako oceniony', async () => {
     view = { ...view, feel: { day: null, items: [block('a', 'analiza', at(8, 30), at(10), null, 'heavier'), block('b', 'analiza', at(10, 15), at(11), { feel: 'lighter', at: at(11, 2), src: 'ritual' }, 'heavier'), block('c', 'inne', at(13), at(15, 10))] } }
     await mount()
-    expect(el('ritual-feel-note')!.textContent).toBe('2 z 3 bloków ocenione – reszta bez oceny')
+    expect(el('ritual-feel-note')!.textContent).toBe('2 z 3 bloków ocenione · reszta domyślnie')
     await click(el('ritual-feel-unfold')!)
     expect(el('ritual-feel-legacy', row('a'))!.textContent).toBe('kategoria: ciężej (przed 1.52)')
     // Its own rating first: no note; none at all – none.
     expect(el('ritual-feel-legacy', row('b'))).toBeNull()
     expect(el('ritual-feel-legacy', row('c'))).toBeNull()
-    // The toggles say only its own rating.
-    expect(el('ritual-feel-item-heavier', row('a'))!.getAttribute('aria-pressed')).toBe('false')
+    // D928: without its own rating the toggles show what counts – the category's answer of before 1.52 – as the default.
+    expect(el('ritual-feel-item-heavier', row('a'))!.getAttribute('aria-pressed')).toBe('true')
+    expect(el('ritual-feel-item-default', row('a'))).not.toBeNull()
+    expect(el('ritual-feel-item-lighter', row('b'))!.getAttribute('aria-pressed')).toBe('true')
+    expect(el('ritual-feel-item-default', row('b'))).toBeNull()
     expect(el('ritual-feel-rated')!.textContent).toBe('2 z 3 bloków ocenione')
   })
 
@@ -267,5 +274,92 @@ describe('telefon (D907, D910 w CompactContext)', () => {
     expect(lastFelt()).toMatchObject({ k: 'block.felt', ids: ['a', 'b'], feel: 'usual', src: 'ritual' })
     await click(el('ritual-feel-all')!)
     expect(el('ritual-feel-selected')!.textContent).toBe('Zaznaczone: 4 →')
+  })
+})
+
+describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
+  const describedBy = (node: HTMLElement) => document.getElementById(node.getAttribute('aria-describedby') ?? '')
+
+  it('„Jak minął dzień?” bez odpowiedzi: „jak zwykle” wybrane (aria-pressed), obok „domyślnie” – opis przycisku dla czytnika; klik zapisuje je jako własne', async () => {
+    const rd = await mount()
+    const usual = el('ritual-feel-day-usual')!
+    expect(usual.getAttribute('aria-pressed')).toBe('true')
+    expect(el('ritual-feel-day-default')!.textContent).toBe('domyślnie')
+    expect(describedBy(usual)).toBe(el('ritual-feel-day-default'))
+    expect(el('ritual-feel-day-lighter')!.hasAttribute('aria-describedby')).toBe(false)
+    // The click on the default: an answer of its own, the note says where it goes; the „domyślnie” goes.
+    await click(usual)
+    expect(rd.logEvents).toHaveBeenCalledTimes(1)
+    expect(lastFelt()).toMatchObject({ k: 'day.felt', feel: 'usual' })
+    expect(lastFelt()).not.toHaveProperty('byDefault')
+    expect(el('ritual-feel-day-default')).toBeNull()
+    expect(el('ritual-feel-day-usual')!.hasAttribute('aria-describedby')).toBe(false)
+    expect(el('ritual-feel-note')!.textContent).toBe('„jak zwykle” trafi do bloków bez własnej oceny · 1 z 4 oceniony')
+  })
+
+  it('wiersz bez własnej oceny: domyślna to odpowiedź dnia, bez niej „jak zwykle”; „domyślnie” w wierszu; klik w domyślną – własna ocena tej wartości', async () => {
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-item-usual', row('a'))!.getAttribute('aria-pressed')).toBe('true')
+    expect(describedBy(el('ritual-feel-item-usual', row('a'))!)).toBe(el('ritual-feel-item-default', row('a')))
+    // Its own rating: no „domyślnie”.
+    expect(el('ritual-feel-item-default', row('b'))).toBeNull()
+    await click(el('ritual-feel-day-heavier')!)
+    expect(el('ritual-feel-item-heavier', row('a'))!.getAttribute('aria-pressed')).toBe('true')
+    expect(el('ritual-feel-item-usual', row('a'))!.getAttribute('aria-pressed')).toBe('false')
+    await click(el('ritual-feel-item-heavier', row('a'))!)
+    expect(lastFelt()).toMatchObject({ k: 'block.felt', ids: ['a'], feel: 'heavier', src: 'ritual' })
+    expect(el('ritual-feel-item-default', row('a'))).toBeNull()
+    // The own one clicked again – taken off, the default again.
+    await click(el('ritual-feel-item-heavier', row('a'))!)
+    expect(lastFelt()).toMatchObject({ k: 'block.felt', ids: ['a'], feel: null })
+    expect(el('ritual-feel-item-default', row('a'))).not.toBeNull()
+  })
+
+  it('domyślna z zamknięcia (widok: odpowiedź dnia null) – karta jak bez odpowiedzi', async () => {
+    view = { ...view, closed: { at: 0, how: 'ritual' }, feel: { day: null, items: ITEMS } }
+    await mount()
+    expect(pressed('ritual-feel-day-usual')).toBe('true')
+    expect(el('ritual-feel-day-default')).not.toBeNull()
+  })
+
+  it('„Wszystkie jak zwykle” (D931): zdejmuje własne oceny bloków listy jednym block.felt, dymek z „Cofnij” przywraca je (z paska – z jego chwilą)', async () => {
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-all-usual')!.textContent).toBe('Wszystkie jak zwykle')
+    await click(el('ritual-feel-item-lighter', row('c'))!)
+    logged = []
+    await click(el('ritual-feel-all-usual')!)
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b', 'c'], feel: null, src: 'ritual' }]])
+    expect(el('ritual-feel-rated')!.textContent).toBe('0 z 4 bloków ocenionych')
+    expect(['b', 'c'].map((id) => el('ritual-feel-item-default', row(id)) != null)).toEqual([true, true])
+    const t = useUi.getState().toasts.at(-1)!
+    expect(t.text).toBe('2 bloki wróciły do domyślnej oceny')
+    expect(t.action?.label).toBe('Cofnij')
+    expect((el('ritual-feel-all-usual') as HTMLButtonElement).disabled).toBe(true)
+    logged = []
+    await act(async () => void (await t.action!.run()))
+    await flush()
+    expect(logged).toEqual([
+      [
+        { k: 'block.felt', day: DAY, at: at(11, 2), ids: ['b'], feel: 'heavier', src: 'bar' },
+        { k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['c'], feel: 'lighter', src: 'ritual' }
+      ]
+    ])
+  })
+
+  it('„Wszystkie jak zwykle” nieaktywne, gdy żaden blok nie ma własnej oceny (stara ocena kategorii to nie własna)', async () => {
+    view = { ...view, feel: { day: null, items: [block('a', 'analiza', at(8, 30), at(10), null, 'heavier'), block('c', 'inne', at(13), at(15, 10))] } }
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    expect((el('ritual-feel-all-usual') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('telefon: „domyślnie” i „Wszystkie jak zwykle” też', async () => {
+    await mount(true)
+    expect(el('ritual-feel-day-default')).not.toBeNull()
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-item-default', row('a'))).not.toBeNull()
+    expect((el('ritual-feel-all-usual') as HTMLButtonElement).disabled).toBe(false)
   })
 })

@@ -23,6 +23,7 @@ import { endShiftOf, OPEN, ranMinutes } from './facts'
 import { blockEvidence } from './game'
 import { idxOf } from './grid'
 import { liveEnergyEvent } from './clickUndo'
+import { byDefaultOnly, type FeltMinutes } from './felt'
 
 export const CALIBRATION_DAYS = 14
 export const CALIBRATION_MAX_DAYS = 28
@@ -32,8 +33,32 @@ export const MIN_COST_DAYS = 5
 /** After this many „Nie teraz” the morning plan stops asking (D119). */
 export const REVIEW_DEFERRALS = 3
 
-/** The felt cost the ritual gathered in the period (D319, spec „dodatkowe źródło”): by category, the days of each answer. */
-export type FeltCounts = Record<string, Record<FeltCost, number>>
+/**
+ * The felt cost the ritual gathered in the period (D319, spec „dodatkowe źródło”): by category, the days of each answer – a day whose answer only
+ * the default of „Zamknij dzień” gave counts `DEFAULT_FELT_WEIGHT` (D932, D934), so a number may have a half; `byDefault` – how many such days.
+ */
+export type FeltCounts = Record<string, Record<FeltCost, number> & { byDefault?: number }>
+
+/** What a day only the default „jak zwykle” of the close gave weighs in the felt counts (D934): half of a clicked one. */
+export const DEFAULT_FELT_WEIGHT = 0.5
+
+/**
+ * The felt counts of days (D908, D932, D934; T5145): each category's answer of each day (`DaySummary.felt`) – a whole day when any minute of it
+ * was clicked (or it has no minutes: an answer of before 1.52), `DEFAULT_FELT_WEIGHT` when only the default gave it.
+ */
+export function feltCountsOf(days: ReadonlyArray<{ felt: Readonly<Record<string, FeltCost>>; feltMinutes?: Readonly<Record<string, FeltMinutes>> }>): FeltCounts {
+  const out: FeltCounts = {}
+  for (const d of days) {
+    for (const [category, feel] of Object.entries(d.felt)) {
+      // `byDefault` only with such a day: without one the counts are as before 1.53.
+      const row = (out[category] ??= { lighter: 0, usual: 0, heavier: 0 })
+      const only = byDefaultOnly(d.feltMinutes?.[category])
+      row[feel] += only ? DEFAULT_FELT_WEIGHT : 1
+      if (only) row.byDefault = (row.byDefault ?? 0) + 1
+    }
+  }
+  return out
+}
 /** A signal is set against the blocks of at most this many minutes before it (since the anchor before it). */
 const ANCHOR_WINDOW_MIN = 180
 

@@ -155,6 +155,13 @@ export function meanBars(rows: readonly MeanRow[], label: (key: number) => strin
   return rows.map((r) => ({ label: label(r.key), value: r.mean, text: energyText(r.mean) }))
 }
 
+/** „Odpowiedzi” of a category (D932, D934): the number, and with answers only the close's default gave – both („5 (klikiem 3 · domyślnie 2)”). */
+export const feltAnswersText = (r: Pick<FeltRow, 'answers' | 'clicked' | 'byDefault'>): string => (r.byDefault > 0 ? `${r.answers} (klikiem ${r.clicked} · domyślnie ${r.byDefault})` : String(r.answers))
+
+/** What „domyślnie” means under the table (D934) – only when some answer is one. */
+export const feltDefaultNote = (rows: ReadonlyArray<Pick<FeltRow, 'byDefault'>>): string | null =>
+  rows.some((r) => r.byDefault > 0) ? '„Domyślnie” – dzień, w którym kategoria miała tylko „jak zwykle” zapisane przy „Zamknij dzień” za nieruszone „Jak minął dzień?” (żaden jej blok nie dostał oceny kliknięciem).' : null
+
 /** The categories whose felt cost came out „ciężej”: the ones with enough answers, most often first; at most `limit`. */
 export function feltBars(rows: readonly FeltRow[], name: (id: string) => string, limit = 8): ChartBar[] {
   return rows

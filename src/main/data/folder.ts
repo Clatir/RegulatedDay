@@ -47,7 +47,7 @@ import { sideBOf, storedModules, type DayMeasure, type MeasureModules, type Side
 import type { DaySummary } from '@shared/engine/daySummary'
 import { periodFrom, statsOf, type DayStats, type StatsPeriod, type StatsResult } from '@shared/engine/stats'
 import { blockDurations, DURATION_HISTORY_DAYS, durationHistoryOf, type DurationHistory, type DurationSample } from '@shared/engine/durationHistory'
-import { calibrationPeriod, costProposals, feltCosts, feltDays, inCalibration, timeProposals, type CalibrationDay, type CalibrationPeriod, type CostEvidence, type CostProposal, type FeltCounts, type FeltEstimate, type TimeProposal, type TimeSample } from '@shared/engine/calibration'
+import { calibrationPeriod, costProposals, feltCosts, feltCountsOf, feltDays, inCalibration, timeProposals, type CalibrationDay, type CalibrationPeriod, type CostEvidence, type CostProposal, type FeltCounts, type FeltEstimate, type TimeProposal, type TimeSample } from '@shared/engine/calibration'
 
 import { inProcess, type Worker } from '../worker/host'
 import { casesFrom, casesRitual, dayFactsOf, taskQuestions, type CasesRitual } from '@shared/engine/cases'
@@ -2282,16 +2282,18 @@ export class DataFolder {
     const summaryOf = this.summaries(today, at)
     const samples: TimeSample[] = []
     const evidence: CostEvidence[] = []
-    const felt: FeltCounts = {}
+    const felts: DaySummary[] = []
     for (const d of period.days) {
       const s = await summaryOf(d)
       if (!s) continue
       samples.push(...s.summary.samples)
       if (s.summary.costs) evidence.push(s.summary.costs)
-      // The felt cost (spec „dodatkowe źródło” beside the signals): each category's of the day as its grade counts it – composed of its
-      // blocks' ratings by minutes, the day's answer for the rest, an answer of the ritual before 1.52 kept (D908, D909, T5001).
-      for (const [cat, feel] of Object.entries(s.summary.felt)) (felt[cat] ??= { lighter: 0, usual: 0, heavier: 0 })[feel]++
+      felts.push(s.summary)
     }
+    // The felt cost (spec „dodatkowe źródło” beside the signals): each category's of the day as its grade counts it – composed of its
+    // blocks' ratings by minutes, the day's answer for the rest, an answer of the ritual before 1.52 kept (D908, D909, T5001); a day only the
+    // close's default „jak zwykle” gave – half (D932, D934, `feltCountsOf`).
+    const felt: FeltCounts = feltCountsOf(felts)
     // The proposals go against the values the window changes – its own view, with your edits still in the queue.
     const inp = await this.inputs(true)
     const settings = settingsOn(inp.changes, today, at)
@@ -2897,8 +2899,9 @@ export class DataFolder {
     const now = this.clock.now()
     const ready: EventDraft[] = []
     for (const d of drafts) {
-      // A record that changes no timing (a routine ticked off) says so: an older version skips it without waiting for an update.
-      const draft: EventDraft = { ...d, day, dom: d.dom === 'meta' ? 'meta' : 'timer' }
+      // A record that changes no timing (a routine ticked off) says so: an older version skips it without waiting for an update; so does the
+      // energy's passive answer (the close's default „jak zwykle”, D929).
+      const draft: EventDraft = { ...d, day, dom: d.dom === 'meta' || d.dom === 'energy' ? d.dom : 'timer' }
       const check = parseEvent(JSON.stringify({ ...draft, id: 'x', c: this.o.computer, n: 0, t: now, l: now, v: this.rulesVersion }))
       if (!check.ok || !isKnown(check.event)) throw new Error(`zdarzenie ${d.k}: ${check.ok ? 'nieznane' : check.why}`)
       ready.push(draft)
@@ -3363,8 +3366,11 @@ export class DataFolder {
    * Closing a day: the evening ritual, or the morning's „Jak zapisano”, „Wolne”, „Nie pamiętam” (spec); `written` – the ids
    * of the events of the close, for its „Cofnij” (D468, T1081).
    */
-  closeDay(day: string, how: CloseHow): Promise<DayActionResult> {
-    return this.dayAction(day, (state, now) => (day > logicalDayOf(now) ? 'ten dzień jeszcze się nie zaczął' : (closeRefusal(state, how) ?? closeEvents(state, how, now))))
+  async closeDay(day: string, how: CloseHow): Promise<DayActionResult> {
+    // D929: the ritual's close writes the default answer of the day too – with the energy module on (the card's question is the energy's, as
+    // the window's `feelShown`); settings not readable now – the defaults (as the bar's other readers).
+    const felt = how === 'ritual' && rdFrom(await this.recordView(paths.settings).catch(() => undefined)).general.modules.energy
+    return this.dayAction(day, (state, now, ctx) => (day > logicalDayOf(now) ? 'ten dzień jeszcze się nie zaczął' : (closeRefusal(state, how) ?? closeEvents(state, how, now, felt ? ctx : null))))
   }
 
   /**

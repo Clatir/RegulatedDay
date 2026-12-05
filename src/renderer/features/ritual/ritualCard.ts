@@ -2,17 +2,25 @@
  * The words and keys of the ritual's card (D907, D909, D910, D912; T5100–T5110, T5114–T5120), pure – the card (`RitualPanel`, `FeltCard`)
  * only draws them: the felt cost's words („lżej · jak zwykle · ciężej” and their keys 1 / 2 / 3), the note under „Jak minął dzień?”, how
  * many blocks are rated, a click on the chosen rating (it takes it off), the rating of a selection, „N zadania zrobione”, which key of the
- * card is which action, and which of the card's writes still stand over the view read.
+ * card is which action, and which of the card's writes still stand over the view read. 1.53.0 (D928, D931, D933; T5143): „domyślnie”, the
+ * message of „Wszystkie jak zwykle” and the ratings its „Cofnij” gives back.
  */
-import type { FeltItem } from '@shared/engine/felt'
+import type { FeltItem, OwnFelt } from '@shared/engine/felt'
 import { countLabel, plural } from '@shared/format'
-import type { FeltCost } from '@shared/model/events'
+import { MAX_FELT_IDS, type FeltCost } from '@shared/model/events'
+import type { EventIn } from '@shared/api'
 
 /** The words of a felt cost (as the old rows of the categories said them, D319). */
 export const FELT_WORD: Readonly<Record<FeltCost, string>> = { lighter: 'lżej', usual: 'jak zwykle', heavier: 'ciężej' }
 
 /** The key of each answer on the computer (D912): 1 – lighter, 2 – as usual, 3 – heavier. */
 export const FELT_DIGIT: Readonly<Record<FeltCost, string>> = { lighter: '1', usual: '2', heavier: '3' }
+
+/** Beside the answer shown while nobody answered (D928): the default (the ritual's card and the block's panel; the screen reader hears it too). */
+export const FELT_DEFAULT_TEXT = 'domyślnie'
+
+/** The button of the unfolded list that takes every block's own rating off (D931). */
+export const ALL_USUAL_TEXT = 'Wszystkie jak zwykle'
 
 /** „Wszystkie zrobione (N)” stands from this many questions „Zadanie zrobione?” without an answer (D912). */
 export const ALL_DONE_FROM = 2
@@ -33,9 +41,9 @@ const ofBlocks = (m: number): string => `${m} ${plural(m, 'bloku', 'bloków', 'b
 const ratedWord = (n: number): string => plural(n, 'oceniony', 'ocenione', 'ocenionych')
 
 /**
- * The note under „Jak minął dzień?” (D909): with an answer – where it goes („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6
- * ocenione”); without – how many are rated, „z biegu” when every rating came from the bar or the block's panel, „– reszta bez oceny” only
- * while some are left (T5122); none rated – short.
+ * The note under „Jak minął dzień?” (D909): with an answer you gave – where it goes („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6
+ * ocenione”); without (or only the close's default) – how many are rated, „z biegu” when every rating came from the bar or the block's panel,
+ * „· reszta domyślnie” only while some are left (T5122; D929 – the rest takes the default); none rated – short.
  */
 export function feltNote(day: FeltCost | null, items: readonly FeltItem[]): string {
   const n = ratedOf(items).length
@@ -43,13 +51,37 @@ export function feltNote(day: FeltCost | null, items: readonly FeltItem[]): stri
   if (day) return `„${FELT_WORD[day]}” trafi do bloków bez własnej oceny · ${n} z ${m} ${ratedWord(n)}`
   if (!n) return `${countLabel(m, 'blok', 'bloki', 'bloków')} bez oceny`
   const onTheRun = ratedOf(items).every((x) => x.own?.feel != null && (x.own.src === 'bar' || x.own.src === 'panel'))
-  return `${n} z ${ofBlocks(m)} ${ratedWord(n)}${onTheRun ? ' z biegu' : ''}${n < m ? ' – reszta bez oceny' : ''}`
+  return `${n} z ${ofBlocks(m)} ${ratedWord(n)}${onTheRun ? ' z biegu' : ''}${n < m ? ' · reszta domyślnie' : ''}`
 }
 
 /** The unfolded list's summary (D910): „3 z 6 bloków ocenione”, „1 z 6 bloków oceniony”, „5 z 6 bloków ocenionych”. */
 export const ratedText = (items: readonly FeltItem[]): string => {
   const n = ratedOf(items).length
   return `${n} z ${ofBlocks(items.length)} ${ratedWord(n)}`
+}
+
+/** The message of „Wszystkie jak zwykle” (D931): „1 blok wrócił”, „3 bloki wróciły”, „5 bloków wróciło do domyślnej oceny”. */
+export const feltResetText = (n: number): string => `${countLabel(n, 'blok', 'bloki', 'bloków')} ${plural(n, 'wrócił', 'wróciły', 'wróciło')} do domyślnej oceny`
+
+/**
+ * What „Cofnij” of „Wszystkie jak zwykle” writes (D931, T5143): the ratings taken off (`before`) back – one `block.felt` for each rating, place and
+ * instant (its own instant: a rating of the bar still says „z paska HH:MM”; the log's order makes it the last), in portions of `MAX_FELT_IDS`. Only
+ * the items still without a rating of their own (`now`); one rated again since stays as it is.
+ */
+export function feltRestoreEvents(date: string, before: ReadonlyArray<{ id: string; own: OwnFelt }>, now: readonly FeltItem[]): EventIn[] {
+  const bare = new Set(now.filter((x) => x.own?.feel == null).map((x) => x.id))
+  const groups = new Map<string, { own: OwnFelt; ids: string[] }>()
+  for (const b of before) {
+    if (b.own.feel == null || !bare.has(b.id)) continue
+    const key = `${b.own.feel}|${b.own.src ?? ''}|${b.own.at}`
+    const g = groups.get(key) ?? { own: b.own, ids: [] }
+    g.ids.push(b.id)
+    groups.set(key, g)
+  }
+  const out: EventIn[] = []
+  for (const { own, ids } of groups.values())
+    for (let i = 0; i < ids.length; i += MAX_FELT_IDS) out.push({ k: 'block.felt', day: date, at: own.at, ids: ids.slice(i, i + MAX_FELT_IDS), feel: own.feel, ...(own.src ? { src: own.src } : {}) })
+  return out
 }
 
 /** „3 zadania zrobione”, „5 zadań zrobionych” (D912: the message of „Wszystkie zrobione”). */

@@ -176,3 +176,49 @@ describe('„Cofnij” zamknięcia dnia rano (D468)', () => {
     expect(await open(b.folder)).toEqual([DAY])
   })
 })
+
+describe('„Zamknij dzień” rytuału zapisuje domyślne „jak zwykle” (D929, T5142)', () => {
+  const felts = async (f: DataFolder) => (await events(f)).filter((e) => e.k === 'day.felt') as unknown as Array<{ id: string; dom: string; feel: string | null; byDefault?: boolean; at: number }>
+
+  it('nieruszona odpowiedź dnia: day.felt energii „jak zwykle” z byDefault w tym samym zapisie co zamknięcie; „Cofnij” cofa też je', async () => {
+    const { folder } = await worked()
+    const before = (await events(folder)).map((e) => e.id)
+    const closed = await folder.closeDay(DAY, 'ritual')
+    expect(closed.ok).toBe(true)
+    const written = closed.ok ? closed.written : []
+    const mine = (await events(folder)).filter((e) => !before.includes(e.id))
+    expect(written).toEqual(mine.map((e) => e.id))
+    const close = mine.find((e) => e.k === 'ritual.close') as unknown as { at: number }
+    const [felt] = await felts(folder)
+    expect(felt).toMatchObject({ dom: 'energy', feel: 'usual', byDefault: true, at: close.at })
+    expect(written).toContain(felt!.id)
+    // The ritual's card: no answer you gave (the default is shown as the default).
+    expect((await folder.ritual(DAY)).feel.day).toBeNull()
+    expect((await folder.undoClose(DAY, written)).ok).toBe(true)
+    expect(await undos(folder)).toContain(felt!.id)
+    expect(await open(folder)).toEqual([DAY])
+    // Closed again: the default again (the undone one is none).
+    expect((await folder.closeDay(DAY, 'ritual')).ok).toBe(true)
+    expect((await felts(folder)).filter((e) => e.byDefault)).toHaveLength(2)
+  })
+
+  it('odpowiedź dnia kliknięta – zamknięcie nic nie dopisuje', async () => {
+    const { folder, clock } = await worked()
+    await folder.userEvents([{ k: 'day.felt', day: DAY, at: clock.now, feel: 'heavier' }])
+    expect((await folder.closeDay(DAY, 'ritual')).ok).toBe(true)
+    expect((await felts(folder)).map((e) => [e.feel, e.byDefault ?? false])).toEqual([['heavier', false]])
+  })
+
+  it('zamknięcie poranne („Jak zapisano”) – nic (pytania nie widziałeś)', async () => {
+    const { folder } = await worked()
+    expect((await folder.closeDay(DAY, 'asWritten')).ok).toBe(true)
+    expect(await felts(folder)).toEqual([])
+  })
+
+  it('bez modułu energii – nic (pytania w karcie nie ma)', async () => {
+    writeFileSync(join(dataDir, paths.settings), JSON.stringify({ general: { modules: { energy: false } } }))
+    const { folder } = await worked()
+    expect((await folder.closeDay(DAY, 'ritual')).ok).toBe(true)
+    expect(await felts(folder)).toEqual([])
+  })
+})

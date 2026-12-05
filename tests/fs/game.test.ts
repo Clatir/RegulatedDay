@@ -420,6 +420,31 @@ describe('„Strona B tygodnia” i kalibracja z folderu', () => {
     expect((await m.folder.calibration()).felt).toEqual({ analiza: { lighter: 0, usual: 1, heavier: 1 }, inne: { lighter: 1, usual: 0, heavier: 0 } })
   })
 
+  it('dzień tylko z domyślnym „jak zwykle” zamknięcia waży w kalibracji połowę i mówi, ile takich dni (D932, D934, T5145)', async () => {
+    mkdirSync(join(dataDir, 'grades', '2026'), { recursive: true })
+    const grade = (day: string) => `${JSON.stringify({ day, at: placeLogical(addDays(day, 2), 9 * 60), v: 1, how: 'ready', know: { pca: 100 }, missing: [], grade: { boundary: 'kept', closed: 'ritual', dayType: 'zwykly' } })}
+`
+    const days = ['2026-10-12', '2026-10-13']
+    writeFileSync(join(dataDir, paths.grades('2026', 'pca')), days.map(grade).join(''))
+    const log = (d: string, rated: boolean) => {
+      let n = 0
+      const out: string[] = []
+      const ev = (k: string, at: number, extra: Record<string, unknown>, dom = 'timer') => out.push(line(d, 'pca', n++, k, at, { dom, ...extra }))
+      ev('block.start', placeLogical(d, 8 * 60), { block: 'b0', bg: false, planned: { categoryId: 'analiza', variantId: null, durationMin: 60, fixed: false }, confirmUntil: null, how: 'click' })
+      ev('block.end', placeLogical(d, 9 * 60), { block: 'b0', done: true, rule: null })
+      // The first day: the block rated by a click; the second: nothing clicked – the close wrote the default.
+      if (rated) ev('block.felt', placeLogical(d, 21 * 60), { ids: ['b0'], feel: 'heavier', src: 'ritual' }, 'energy')
+      ev('day.felt', placeLogical(d, 21 * 60 + 1), { feel: 'usual', byDefault: true }, 'energy')
+      ev('ritual.close', placeLogical(d, 21 * 60 + 1), { how: 'ritual' })
+      return out.join('')
+    }
+    for (const d of days) mkdirSync(join(dataDir, paths.logDir(d)), { recursive: true })
+    writeFileSync(join(dataDir, paths.log(days[0]!, 'pca')), log(days[0]!, true))
+    writeFileSync(join(dataDir, paths.log(days[1]!, 'pca')), log(days[1]!, false))
+    const m = await make('2026-10-01')
+    expect((await m.folder.calibration()).felt).toEqual({ analiza: { lighter: 0, usual: 0.5, heavier: 1, byDefault: 1 } })
+  })
+
   it('poza okresem kalibracji (przed pierwszym rytuałem) reakcje energii mają warianty', async () => {
     const m = await make('2026-10-01')
     expect((await m.folder.calibration()).period).toBeNull()

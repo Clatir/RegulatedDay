@@ -17,7 +17,7 @@ import { POOLS } from '../model/categories'
 import { computeDay, type DayContext } from './day'
 import { checkinStates } from './energy'
 import { OPEN } from './facts'
-import { categoryFelts } from './felt'
+import { byDefaultOnly, categoryFeltsOf, type FeltMinutes } from './felt'
 import { estimatedBlocks, weekOf } from './game'
 import { countedEvents, isFreeDay } from './freeze'
 import { dayOutcome, type BoundaryOutcome } from './outcome'
@@ -50,6 +50,8 @@ export interface DayStats {
   checkins: Array<{ minute: number; energy: number }>
   /** The felt cost of each category: composed of its blocks' ratings by minutes, the day's answer, an answer of before 1.52 (`categoryFelts`, T5001). */
   felt: Record<string, FeltCost>
+  /** The minutes of each category's felt cost given by a click and by the close's default (D932, `categoryFeltsOf`). */
+  feltMinutes: Record<string, FeltMinutes>
   /** The blocks the estimate was judged on, each with the tolerance in % it was judged by (the day's setting, UX13). */
   estimates: Array<{ category: string; plannedMin: number; realMin: number; accurate: boolean; tolerancePct: number }>
   /** Requests by person ('?' – nobody named); null – the requests module was off that day („brak pomiaru”). */
@@ -77,7 +79,7 @@ export function dayStats(ctx: DayContext, know: Readonly<Record<string, number>>
   const state = computeDay(counted)
   const checkins: DayStats['checkins'] = []
   const mods = modulesOfDay(counted.events, modules)
-  const felt: Record<string, FeltCost> = mods.energy ? categoryFelts(counted, state) : {}
+  const felts = mods.energy ? categoryFeltsOf(counted, state) : { felt: {}, minutes: {} }
   for (const e of counted.events.filter(isKnown).sort(compareEvents)) {
     if (e.k === 'energy.checkin' && mods.energy && !state.facts.undone.has(e.id)) {
       const v = checkinStates(e.answers)
@@ -98,7 +100,7 @@ export function dayStats(ctx: DayContext, know: Readonly<Record<string, number>>
     }
   }
   const boundary = storedBoundary(grade) ?? (isFreeDay(state, counted.events) ? 'free' : dayOutcome(state).boundary)
-  return { date: state.grid.date, energyOn: mods.energy, checkins, felt, estimates: estimatedBlocks(counted, state).map(({ category, plannedMin, realMin, accurate, tolerancePct }) => ({ category, plannedMin, realMin, accurate, tolerancePct })), requests, boundary }
+  return { date: state.grid.date, energyOn: mods.energy, checkins, felt: felts.felt, feltMinutes: felts.minutes, estimates: estimatedBlocks(counted, state).map(({ category, plannedMin, realMin, accurate, tolerancePct }) => ({ category, plannedMin, realMin, accurate, tolerancePct })), requests, boundary }
 }
 
 export interface MeanRow {
@@ -111,7 +113,10 @@ export interface MeanRow {
 
 export interface FeltRow {
   category: string
+  /** The days with an answer of the category: `clicked` – given by a click (any minute of it), `byDefault` – only by the close's default (D932, D934). */
   answers: number
+  clicked: number
+  byDefault: number
   heavier: number
   /** heavier / answers, 0–1. */
   share: number
@@ -190,15 +195,17 @@ export function statsOf(period: StatsPeriod, days: readonly DayStats[], unreadab
   )
   const byWeekday = means([1, 2, 3, 4, 5, 6, 7], samples.map((s) => ({ key: weekday(s.day), energy: s.energy })))
 
-  const feltBy = new Map<string, { answers: number; heavier: number }>()
+  const feltBy = new Map<string, { answers: number; byDefault: number; heavier: number }>()
   for (const d of sorted)
     for (const [category, feel] of Object.entries(d.felt)) {
-      const row = feltBy.get(category) ?? { answers: 0, heavier: 0 }
+      const row = feltBy.get(category) ?? { answers: 0, byDefault: 0, heavier: 0 }
       row.answers += 1
+      // D932: an answer only the close's default gave, said apart (a day counted by a version without the minutes – clicked).
+      if (byDefaultOnly(d.feltMinutes?.[category])) row.byDefault += 1
       if (feel === 'heavier') row.heavier += 1
       feltBy.set(category, row)
     }
-  const felt: FeltRow[] = [...feltBy].map(([category, r]) => ({ category, answers: r.answers, heavier: r.heavier, share: r.heavier / r.answers, reliable: r.answers >= MIN_FELT_ANSWERS }))
+  const felt: FeltRow[] = [...feltBy].map(([category, r]) => ({ category, answers: r.answers, clicked: r.answers - r.byDefault, byDefault: r.byDefault, heavier: r.heavier, share: r.heavier / r.answers, reliable: r.answers >= MIN_FELT_ANSWERS }))
   felt.sort((a, b) => Number(b.reliable) - Number(a.reliable) || b.share - a.share || b.answers - a.answers || (a.category < b.category ? -1 : 1))
 
   const estBy = new Map<string, DayStats['estimates']>()

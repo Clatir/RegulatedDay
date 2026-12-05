@@ -24,7 +24,9 @@ import {
   statsNote,
   ENERGY_AXIS,
   energyText,
+  feltAnswersText,
   feltBars,
+  feltDefaultNote,
   hourLabel,
   lastWeeks,
   MAX_WEEKS,
@@ -193,9 +195,10 @@ export function StatsPage() {
                     {felt.length > 0 && <BarChart bars={felt} axis={SHARE_AXIS} format={percentText} label="Odsetek odpowiedzi „ciężej” według kategorii" testId="stats-felt-chart" />}
                     <Table head={['Kategoria', 'Odpowiedzi', '„Ciężej”', 'Udział']} testId="stats-felt-table">
                       {result.energy.felt.map((r) => (
-                        <Row key={r.category} cells={[category(r.category), r.answers, r.heavier, r.reliable ? percentText(r.share) : `za mało odpowiedzi (od ${MIN_FELT_ANSWERS})`]} />
+                        <Row key={r.category} cells={[category(r.category), feltAnswersText(r), r.heavier, r.reliable ? percentText(r.share) : `za mało odpowiedzi (od ${MIN_FELT_ANSWERS})`]} />
                       ))}
                     </Table>
+                    {feltDefaultNote(result.energy.felt) && <Note testId="stats-felt-default">{feltDefaultNote(result.energy.felt)}</Note>}
                   </>
                 )}
               </Section>

@@ -242,7 +242,7 @@ describe('dotrzymane granice', () => {
   })
 
   it('na tydzień od poniedziałku: dotrzymane, niedotrzymane, bez danych i wolne', () => {
-    const d = (date: string, boundary: DayStats['boundary']): DayStats => ({ date, energyOn: true, checkins: [], felt: {}, estimates: [], requests: {}, boundary })
+    const d = (date: string, boundary: DayStats['boundary']): DayStats => ({ date, energyOn: true, checkins: [], felt: {}, feltMinutes: {}, estimates: [], requests: {}, boundary })
     // 2026-10-26 is a Monday.
     const r = statsOf('all', [d('2026-11-02', 'free'), d('2026-10-26', 'kept'), d('2026-10-27', 'kept'), d('2026-11-01', 'broken'), d('2026-10-28', 'noData')], 0).boundaries
     expect(r.weeks).toEqual([

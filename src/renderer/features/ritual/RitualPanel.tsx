@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { namingOf } from '@shared/engine/context'
-import { feltItemName } from '@shared/engine/felt'
+import { feltItemName, type FeltItem } from '@shared/engine/felt'
 import type { OutcomeChange } from '@shared/engine/outcome'
 import type { RitualEffect, RitualRow, RitualValue, RitualView } from '@shared/engine/ritual'
 import { atOf, gridOf } from '@shared/engine/grid'
@@ -26,13 +26,13 @@ import { isEditable } from '../../lib/deleteKey'
 import { modalOpen } from '../../lib/escape'
 import { logEvents, useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
-import { openDay, toast } from '../../store/ui'
+import { openDay, toast, undoToast } from '../../store/ui'
 import { nameById, type Names } from '../plan/blockView'
 import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
-import { pickedFeel, ritualKey, rowStep } from './ritualCard'
+import { feltResetText, feltRestoreEvents, pickedFeel, ritualKey, rowStep } from './ritualCard'
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
 
@@ -176,6 +176,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const [confirm, setConfirm] = useState(false)
   const compact = useCompact()
   const card = useRef<HTMLElement>(null)
+  // D931: the rows as shown now – „Cofnij” of „Wszystkie jak zwykle” gives back only the ratings nobody gave again since.
+  const shownItems = useRef<readonly FeltItem[]>([])
   // D912 (T5123): the keys go on without a click when the element with the focus goes away – the button of the close with its question
   // (the focus to the button now in its place), the ✓ of a row and its fields with the answer (`keep`: the row, the row in its place, the card).
   const keep = useRef<KeepFocus | null>(null)
@@ -278,17 +280,38 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
    * The felt cost written (D907–D910): the day's answer (`day.felt`) or one rating of blocks (`block.felt`, src ritual); null takes it off.
    * Shown at once and read by the next press until the ritual read after it says it (`felt`, T5115).
    */
-  const writeFelt = async (keys: readonly string[], feel: FeltCost | null, events: EventIn[]) => {
+  const writeFelt = async (keys: readonly string[], feel: FeltCost | null, events: EventIn[]): Promise<boolean> => {
     const token = felt.start(keys, feel)
-    felt.end(token, await logEvents(events))
+    const ok = await logEvents(events)
+    felt.end(token, ok)
     reload()
+    return ok
   }
   const rateDay = (feel: FeltCost | null) => void writeFelt(['day'], feel, [{ k: 'day.felt', day: date, at: Date.now(), feel }])
-  const rateItems = (ids: readonly string[], feel: FeltCost | null) => {
+  /** One rating of items: `block.felt` src ritual, in portions of `MAX_FELT_IDS`. */
+  const itemEvents = (ids: readonly string[], feel: FeltCost | null): EventIn[] => {
     const at = Date.now()
     const events: EventIn[] = []
     for (let i = 0; i < ids.length; i += MAX_FELT_IDS) events.push({ k: 'block.felt', day: date, at, ids: ids.slice(i, i + MAX_FELT_IDS), feel, src: 'ritual' })
-    if (events.length) void writeFelt(ids.map((id) => `item:${id}`), feel, events)
+    return events
+  }
+  const rateItems = (ids: readonly string[], feel: FeltCost | null) => {
+    if (ids.length) void writeFelt(ids.map((id) => `item:${id}`), feel, itemEvents(ids, feel))
+  }
+  /**
+   * „Wszystkie jak zwykle” (D931, T5143): every row's own rating taken off at once – all back to the default; the message „N bloków wróciło do
+   * domyślnej oceny · Cofnij” (also Ctrl+Z, the window's stack) gives the ratings back as they were (`feltRestoreEvents`).
+   */
+  const allUsual = async () => {
+    const rated = shownItems.current.filter((x) => x.own?.feel != null)
+    if (!rated.length) return
+    const before = rated.map((x) => ({ id: x.id, own: x.own! }))
+    const ids = rated.map((x) => x.id)
+    if (!(await writeFelt(ids.map((id) => `item:${id}`), null, itemEvents(ids, null)))) return
+    undoToast(feltResetText(ids.length), async () => {
+      const events = feltRestoreEvents(date, before, shownItems.current)
+      if (events.length && (await logEvents(events))) reload()
+    })
   }
   const dayWrite = felt.live('day')
   const dayFeel = dayWrite ? dayWrite.value : view.feel.day
@@ -296,6 +319,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     const w = felt.live(`item:${x.id}`)
     return w ? { ...x, own: { feel: w.value, at: x.own?.at ?? x.from, src: 'ritual' as const } } : x
   })
+  shownItems.current = feelItems
   // D907: the question with the energy module on and blocks of the day to rate (the felt cost is the energy's).
   const feelShown = rd.general.modules.energy && view.feel.items.length > 0
   /** „Zamknij dzień” (its button and Ctrl+Enter): with rows not chosen it asks first, then closes; a close going – nothing (T5117). */
@@ -658,6 +682,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
           clock={tm}
           onDay={rateDay}
           onItems={rateItems}
+          onAllUsual={() => void allUsual()}
           compact={compact}
         />
       )}
