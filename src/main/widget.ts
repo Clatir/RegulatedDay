@@ -852,17 +852,20 @@ export class WidgetEngine {
     const at = feltLineOf(id)
     if (at && this.feltLine?.kind === 'feltSaid' && this.feltLine.day === at.day && this.feltLine.block === at.block) {
       this.feltLine = null
-      this.felt.change(id)
+      this.felt.change(id, this.now)
     }
     return this.refresh()
   }
 
-  /** „Oceń jednak” of the line after „×” (D911): the question back on this bar. */
+  /**
+   * „Oceń jednak” of the line after „×” (D911): the question back on this bar – only while that line stands (T5174, as „Zmień”): a late click (a view
+   * sent before the line went) does nothing.
+   */
   private feltUnskip(id: string): Promise<void> {
     const at = feltLineOf(id)
-    if (at) {
-      this.felt.unskip(id)
-      if (this.feltLine?.kind === 'feltSkip' && this.feltLine.day === at.day && this.feltLine.block === at.block) this.feltLine = null
+    if (at && this.feltLine?.kind === 'feltSkip' && this.feltLine.day === at.day && this.feltLine.block === at.block) {
+      this.feltLine = null
+      this.felt.unskip(id, this.now)
     }
     return this.refresh()
   }

@@ -13,7 +13,7 @@ import { liveEnergyEvent } from './engine/clickUndo'
 import type { Activity } from './engine/activity'
 import { plannedSpan, type BlockInfo } from './engine/blocks'
 import { answered, contactEnded, waterDue, workRunStart, type CareSettings } from './engine/care'
-import { FELT_COSTS, type AnyEvent } from './model/events'
+import { FELT_COSTS, type AnyEvent, type FeltCost } from './model/events'
 import type { DayContext, DayState } from './engine/day'
 import { energyNow, type Descent, type EnergyState } from './engine/energy'
 import { reserveMessageId } from './engine/game'
@@ -41,9 +41,9 @@ import { ENGINE_TONE_SET, iconColor, toneColor, type Tone, type WarnStep } from 
 import { firstOpen } from './model/steps'
 import { barCostOf } from './engine/costChange'
 import { wideCostWarning } from './model/blockCosts'
-import { feltAskFact, feltEndAt } from './engine/feltAsk'
-import { ownFelts } from './engine/felt'
-import { barAllDay, FELT_SKIP_LABEL, FELT_TEXT, feltAskText, finishedLineText, nextLabel, NO_VARIANTS, type BarAction, type BarCost, type BarLine, type BarPending, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from './widget'
+import { feltAskedAt, feltAskFact, feltEndAt } from './engine/feltAsk'
+import { dayFelt, feltItems, ownFelts } from './engine/felt'
+import { barAllDay, FELT_LINE_MS, FELT_SKIP_LABEL, FELT_TEXT, feltAskText, feltChosenAria, finishedLineText, nextLabel, NO_VARIANTS, type BarAction, type BarCost, type BarLine, type BarPending, type BarRoutine, type BarSteps, type FeltBack, type RunningRequest, type WidgetView } from './widget'
 
 const MIN = 60_000
 
@@ -105,9 +105,10 @@ export interface EngineInput {
   /**
    * Ocena z biegu (D911) – the main process's memory of this bar (`FeltMemory`, T5061, T5066), keys `<dzień>:<blok>`: `skipped` – the questions its
    * „×” put away; `passed` – the questions it showed that the end of a later block took the place of (never back); `again` – the question „Zmień” of
-   * an answer asks again on this computer although the log rates the block.
+   * an answer asks again on this computer although the log rates the block; `back` – the question „Zmień” or „Oceń jednak” brought back and when (its
+   * 10 min count from that click, D930).
    */
-  felt?: { skipped?: ReadonlySet<string>; passed?: ReadonlySet<string>; again?: string | null }
+  felt?: { skipped?: ReadonlySet<string>; passed?: ReadonlySet<string>; again?: string | null; back?: FeltBack | null }
   /**
    * The day before today's bar (T5067): its context and state when a block of it may have ended after 04:00 – a block through 04:00 is asked of on
    * today's bar while nothing of today ended later. Null or none – not asked of.
@@ -115,28 +116,54 @@ export interface EngineInput {
   feltBefore?: { ctx: DayContext; state: DayState } | null
 }
 
-/** The answers of „Jak poszło?” (D911) – the action ids of its line – and its „×”. */
-const FELT_ACTIONS: readonly BarAction[] = [...FELT_COSTS.map((k) => ({ id: k, label: FELT_TEXT[k] })), { id: 'skip', label: '×', aria: FELT_SKIP_LABEL }]
+/**
+ * The answers of „Jak poszło?” (D911) – the action ids of its line – and its „×”. The one that counts now looks chosen (D928, T5172, T5173; no word
+ * beside it on the bar): the block's own rating (`own` – „Zmień” asks again; read „lżej (wybrane)”), else the default `fallback` (read „jak zwykle
+ * (domyślnie)”).
+ */
+function feltActions(own: FeltCost | null, fallback: FeltCost): BarAction[] {
+  const pick = own ?? fallback
+  return [
+    ...FELT_COSTS.map((k): BarAction => (k === pick ? { id: k, label: FELT_TEXT[k], chosen: own ? 'own' : 'default', aria: feltChosenAria(k, !own) } : { id: k, label: FELT_TEXT[k] })),
+    { id: 'skip', label: '×', aria: FELT_SKIP_LABEL }
+  ]
+}
+
+/**
+ * D928 (T5173): what counts for block `id` of a day without a rating of its own – the answer of its category of the ritual before 1.52 (`cost.felt`,
+ * `FeltItem.legacy`) ?? the day's („Jak minął dzień?”, `dayFelt`) ?? „jak zwykle” – as `categoryFelts` composes it.
+ */
+function feltFallback(ctx: DayContext, state: DayState, id: string): FeltCost {
+  return feltItems(ctx, state).find((x) => x.kind === 'block' && x.id === id)?.legacy ?? dayFelt(ctx.events) ?? 'usual'
+}
 
 /**
  * „Jak poszło: <nazwa>?” (D911, T5060–T5068): one quiet line (no dot, no sound) of the block rated on the run that ended last (`feltAskFact`) – of the
  * bar's day, or on today's bar of the day before's block ended after 04:00 (`feltBefore`, T5067; the later end wins, a tie – today's) – while the log of
  * its day has no rating of it (a rating taken off – none either: it never comes back to the bar), unless „Zmień” asks again; not after this bar's „×”,
- * nor once the end of a later block took its place on this bar (`passed`, T5066). The energy module on, the block's day neither closed nor frozen; the
- * caller cuts off the night and „Odcinam się”.
+ * nor once the end of a later block took its place on this bar (`passed`, T5066). D930 (T5170): without a click it stands `FELT_LINE_MS` from its
+ * block's end (`feltAskedAt`; brought back by „Zmień” / „Oceń jednak” – from that click, `back`), then it is gone for good – an older block's question
+ * never comes in its place. The energy module on, the block's day neither closed nor frozen; the caller cuts off the night and „Odcinam się”.
  */
 function feltLines(i: EngineInput): BarLine[] {
   if (!i.energy?.enabled) return []
   const open = (s: DayState) => !s.facts.closed && !s.facts.frozen
   const own = open(i.state) ? feltAskFact(i.state) : null
   const b = i.feltBefore && open(i.feltBefore.state) ? feltAskFact(i.feltBefore.state, i.state.grid.start) : null
-  const asked = b && (!own || feltEndAt(i.feltBefore!.state, b) > feltEndAt(i.state, own)) ? { ...i.feltBefore!, id: b.id } : own ? { ctx: i.ctx, state: i.state, id: own.id } : null
+  const asked = b && (!own || feltEndAt(i.feltBefore!.state, b) > feltEndAt(i.state, own)) ? { ...i.feltBefore!, fact: b, id: b.id } : own ? { ctx: i.ctx, state: i.state, fact: own, id: own.id } : null
   if (!asked) return []
   const key = `${asked.state.grid.date}:${asked.id}`
-  if (i.felt?.skipped?.has(key) || i.felt?.passed?.has(key) || (ownFelts(asked.ctx.events).has(asked.id) && i.felt?.again !== key)) return []
+  const rated = ownFelts(asked.ctx.events).get(asked.id)
+  if (i.felt?.skipped?.has(key) || i.felt?.passed?.has(key) || (rated && i.felt?.again !== key)) return []
+  if (i.now >= feltSince(feltAskedAt(asked.state, asked.fact), key, i.felt?.back) + FELT_LINE_MS) return []
   const named = namedById(asked.id, namingOf(asked.ctx, asked.state.facts))
-  return [{ id: `felt:${key}`, text: feltAskText(named ? i.name(named) : 'blok'), actions: FELT_ACTIONS.map((a) => ({ ...a })), dot: false }]
+  // D928 (T5173): the answer that counts looks chosen – its own rating (asked again by „Zmień”), else the default.
+  const mine = rated?.feel ?? null
+  return [{ id: `felt:${key}`, text: feltAskText(named ? i.name(named) : 'blok'), actions: feltActions(mine, mine ? 'usual' : feltFallback(asked.ctx, asked.state, asked.id)), dot: false }]
 }
+
+/** D930: what the 10 min of the question `key` count from – its block's end (`asked`), or the later click of this bar that brought it back (`back`). */
+const feltSince = (asked: number, key: string, back: FeltBack | null | undefined): number => (back?.key === key ? Math.max(asked, back.at) : asked)
 
 /** A request without a person (spec „osoba: ?”). */
 const NO_PERSON = 'osoba: ?'
