@@ -3,7 +3,8 @@
  * effect of a ✓ (the outcome as frozen), closing the day (untouched rows as written), the days the morning shows.
  */
 import { describe, expect, it } from 'vitest'
-import { closeEffect, closeEvents, feltRows, ritualActivity, ritualAnswer, ritualDue, ritualEffect, ritualRows, unclosedDays, type RitualRow } from '@shared/engine/ritual'
+import { closeEffect, closeEvents, ritualActivity, ritualAnswer, ritualDue, ritualEffect, ritualRows, ritualView, unclosedDays, type RitualRow } from '@shared/engine/ritual'
+import { categoryFelts } from '@shared/engine/felt'
 import { activityOf } from '@shared/engine/activity'
 import { answerEvents, questionsOf } from '@shared/engine/auto'
 import { dayOutcome } from '@shared/engine/outcome'
@@ -561,8 +562,8 @@ describe('niezamknięte dni', () => {
   })
 })
 
-describe('odczuwany koszt (D319)', () => {
-  it('wiersz na każdą kategorię dnia, w kolejności startów; ostatnia odpowiedź wygrywa', () => {
+describe('odczuwany koszt (D907 zamiast wierszy kategorii D319)', () => {
+  it('każdy blok dnia osobno, w kolejności startów; stara odpowiedź kategorii (cost.felt) – ostatnia wygrywa – liczy się dalej', () => {
     const plan = [
       block({ id: 'a', cat: 'analiza', at: '08:00', min: 60 }),
       block({ id: 'b', cat: 'inne', at: '10:00', min: 10 }),
@@ -577,22 +578,27 @@ describe('odczuwany koszt (D319)', () => {
     s.raw({ k: 'cost.felt', at: s.at('20:00'), category: 'analiza', feel: 'heavier' }, '20:00')
     s.raw({ k: 'cost.felt', at: s.at('20:01'), category: 'analiza', feel: 'usual' }, '20:01')
     const t = s.at('20:05')
-    expect(feltRows(s.contextAt(t), s.stateAt(t))).toEqual([
-      { category: 'analiza', minutes: 60, feel: 'usual' },
-      { category: 'inne', minutes: 40, feel: null },
-      { category: 'regeneracja', minutes: 30, feel: null }
+    const v = ritualView(s.contextAt(t), t)
+    expect(v.feel.items.map((x) => [x.id, x.category, x.minutes, x.own])).toEqual([
+      ['a', 'analiza', 60, null],
+      ['b', 'inne', 10, null],
+      ['r', 'regeneracja', 30, null],
+      ['c', 'inne', 30, null]
     ])
+    expect(v.feel.day).toBeNull()
+    expect(categoryFelts(s.contextAt(t), s.stateAt(t))).toEqual({ analiza: 'usual' })
   })
 
-  it('prośby zrobione poza blokiem mają wiersz „Prośby domowe” – w kolejności pierwszego startu (A2-08)', () => {
+  it('prośby zrobione poza blokiem są elementami „Prośby domowe” – w kolejności startu (A2-08)', () => {
     const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '08:00', min: 60 })] }).using('07:00', '23:59')
     s.request('r1', '07:30', '07:50')
     s.ran('a', '08:00', '09:00')
     s.request('r2', '15:00', '15:30', 'urgent')
     const t = s.at('20:05')
-    expect(feltRows(s.contextAt(t), s.stateAt(t))).toEqual([
-      { category: 'prosby', minutes: 50, feel: null },
-      { category: 'analiza', minutes: 60, feel: null }
+    expect(ritualView(s.contextAt(t), t).feel.items.map((x) => [x.id, x.kind, x.category, x.minutes])).toEqual([
+      ['r1', 'request', 'prosby', 20],
+      ['a', 'block', 'analiza', 60],
+      ['r2', 'request', 'prosby', 30]
     ])
   })
 })

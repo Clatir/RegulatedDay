@@ -1,13 +1,14 @@
 /**
  * A day as the week's „Strona B” and the calibration read it: counted once, as its grade counts it (the events the
  * freeze names, as written), with the modules it had – its measure (none for a day without your presence), its samples
- * of time, its evidence of costs. The helper process runs it (two weeks or a calibration period at once).
+ * of time, its evidence of costs, its felt cost by category. The helper process runs it (two weeks or a calibration period at once).
  */
-import { isKnown } from '../model/events'
+import { isKnown, type FeltCost } from '../model/events'
 import { dayEnd } from '../time/day'
 import { activityOf } from './activity'
 import { costEvidence, timeSamples, type CostEvidence, type TimeSample } from './calibration'
 import { computeDay, type DayContext } from './day'
+import { categoryFelts } from './felt'
 import { countedEvents, isFreeDay } from './freeze'
 import { atOf } from './grid'
 import { dayMeasure, modulesOfDay, type DayMeasure, type MeasureModules } from './sideB'
@@ -17,6 +18,11 @@ export interface DaySummary {
   measure: DayMeasure | null
   samples: TimeSample[]
   costs: CostEvidence | null
+  /**
+   * The felt cost of each category (D908, D909, T5001: composed of its blocks' ratings by minutes – `categoryFelts`), whatever the
+   * modules (the calibration counts it so, as before 1.52).
+   */
+  felt: Record<string, FeltCost>
 }
 
 /**
@@ -32,6 +38,7 @@ export function daySummary(ctx: DayContext, know: Readonly<Record<string, number
   return {
     measure: activity ? dayMeasure(state, counted.events, activity, modules, isFreeDay(state, counted.events)) : null,
     samples: timeSamples(counted, state),
-    costs: costEvidence(counted, state, modules.energy)
+    costs: costEvidence(counted, state, modules.energy),
+    felt: categoryFelts(counted, state)
   }
 }

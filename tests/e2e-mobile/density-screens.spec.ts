@@ -25,7 +25,8 @@ const BLOCKS = {
   today: [
     { id: 'b1', categoryId: 'inne', name: 'Raport z komputera', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' },
     { id: 'b2', categoryId: 'sesja', name: 'Sesja nauki', startMin: 27 * 60, durationMin: 90, fixed: true, origin: 'user' },
-    { id: 'b4', categoryId: 'inne', name: 'Obiad', startMin: 12 * 60, durationMin: 60, fixed: false, origin: 'user' }
+    // Fixed: a flexible block whose hour has passed is placed by the forecast at „now” (after midnight at night it would be „+1” too) – a fixed one keeps 12:00 at any hour.
+    { id: 'b4', categoryId: 'inne', name: 'Obiad', startMin: 12 * 60, durationMin: 60, fixed: true, origin: 'user' }
   ],
   tomorrow: [{ id: 'b3', categoryId: 'inne', name: 'Analiza', startMin: 13 * 60, durationMin: 60, fixed: false, origin: 'user' }]
 }

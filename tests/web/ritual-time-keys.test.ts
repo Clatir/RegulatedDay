@@ -22,7 +22,7 @@ import { useUi } from '@renderer/store/ui'
 const DAY = '2026-11-13'
 const workEnd = { id: 'we', afterClose: false, kind: 'workEnd', end: 780, confirmed: false, explain: { from: 780, asProject: false } } as unknown as RitualRow
 const rest = { id: 'rs', afterClose: false, kind: 'rest', from: 1080, to: 1200, marked: [], answered: false } as unknown as RitualRow
-const ritualView: RitualView = { rows: [workEnd], effects: {}, asWritten: { changes: [], forecast: false }, closed: null, felt: [] }
+const ritualView: RitualView = { rows: [workEnd], effects: {}, asWritten: { changes: [], forecast: false }, closed: null, feel: { day: null, items: [] } }
 const model = { date: DAY, ctx: { date: DAY, plan: [], snapshot: { settings: { sessions: [] }, blocks: [] } }, state: { facts: { blocks: new Map() }, now: 0 } } as unknown as DayModel
 const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
 const day: UnclosedDay = { date: DAY, presence: true, closed: false, ritual: ritualView }

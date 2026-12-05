@@ -3,9 +3,13 @@ paths:
   - "src/shared/engine/explain.ts"
   - "src/shared/engine/ritual.ts"
   - "src/shared/engine/outcome.ts"
+  - "src/shared/engine/felt.ts"
   - "tests/unit/engine/explain.test.ts"
   - "tests/unit/engine/ritual.test.ts"
+  - "tests/unit/engine/felt.test.ts"
   - "tests/fs/ritual.test.ts"
+  - "src/renderer/features/ritual/*.ts*"
+  - "tests/web/ritual-*.test.ts"
 ---
 
 # Czas do wyjaśnienia, rytuał, ocena dnia (logika E6, część 1)
@@ -22,6 +26,9 @@ paths:
   `asWritten` (zamrożenie, „Jak zapisano”: po pracy odpoczynek także do minimum); `regen.explainMin`, `forecastMin`.
 - `engine/outcome.ts` – `dayOutcome` (granica kept / broken / noData, regeneracja, projekty, pula), `outcomeChanges`.
 - `engine/ritual.ts` – `ritualRows`, `ritualAnswer`, `ritualEffect`, `closeEvents`, `closeEffect`, `closeUndoEvents`, `unclosedDays`.
+- `engine/felt.ts` (D907–D909, T5000–T5005) – `block.felt` / `day.felt` (bierne, ostatnia w kolejności logu, null zdejmuje): `feltItems`
+  (bloki i prośby z minutami, po starcie; `legacy` – ostatnia `cost.felt` kategorii, notka karty, T5120; `RitualView.feel` – jedyne źródło karty, wierszy kategorii `feltRows` już nie ma, T5105), `feltItemName`,
+  `categoryFelts` (własna ?? `cost.felt` ?? dzień, minutami).
 - `facts.ts`: `closed` (`ritual.close`), `notRest` (`rest.not`), `block.fix` (po kolei, niepasująca = problem),
   `block.mark`, `request.person`. `main/data/folder.ts`: `ritual`, `ritualAnswer`, `closeDay`, `undoClose`, `unclosedDays`.
 
@@ -70,5 +77,16 @@ paths:
   ritualActivity(ctx, state))` – z `null` sesja dostaje godziny z planu.
 - Ekrany (0.12.0): `renderer/features/ritual/` – `RitualPanel` (karta w „Dziś”, wiersze po godzinach, `effectText`,
   `untouched`), `UnclosedDays` (rano, `undoToast` „Zamknięto … · Cofnij” – `closedToastText`, `dayTitle`; toast jest globalny, więc przeżywa „Pomiń” i zmianę ekranu; limit 4 dymków świadomy; „Pomiń” listy = `useUi.unclosedSkipped` (dzień logiczny z `view.today`, B5 D563) – po zmianie ekranu lista nie wraca, następnego dnia tak); IPC `ritual`, `ritualAnswer`,
-  `closeDay`, `undoClose`, `unclosedDays` (hub). Odczuwany koszt –
-  zdarzenie `cost.felt` (`feltRows`); do propozycji kosztów wchodzi z ekranem kalibracji (T505).
+  `closeDay`, `undoClose`, `unclosedDays` (hub). Odczuwany koszt (1.52, D907–D910, T5100–T5106) – `FeltCard` (z modułem energii i
+  elementami): „Jak minął dzień?” = `day.felt`, „Rozwiń bloki ▸” – wiersze `feel.items`, każdy `block.felt` src `ritual`; zaznaczenie
+  `useSelection` (`when` – fokus w `[data-ritual-felt-list]`, `scope` dzień + rozwinięcie), „Wszystkie”/kategoria = Ctrl+klik po kolei;
+  słowa i reguły czyste w `ritualCard.ts` (`feltNote`, `ratedText`, `pickedFeel` – klik w wybraną zdejmuje, `groupFeel`, `tasksDoneText`).
+  Klawisze (D912, T5107–T5110): `onKeyDown` karty (`tabIndex -1`, nie okno; nie `compact`, nie pole, nie `modalOpen`), `ritualKey`:
+  ↑ ↓ – `rowStep` po `[data-ritual-row]` (wiersze `li tabIndex -1`), Enter – `[data-ritual-ok]` (✓ `Act ok`), cyfry najpierw `FeltCard`
+  (zaznaczone w liście / wiersz listy), potem karta – dzień; Ctrl+Enter – `closeAsked` (pytanie, drugi raz – zamknij). „Wszystkie
+  zrobione (N)” (`CasesRitual`, od `ALL_DONE_FROM` 2): `doneCases` (krok „Tak”), dymek `undoToast` z `undoGroup` (stos, Ctrl+Z), pominięte –
+  `skippedText` (T5111–T5113, T5121). Przytrzymany klawisz (`repeat`, poza ↑ ↓) – `held`, połknięty (T5114). Zapisy karty w toku – `useWrites`
+  (`liveWrites`: od naciśnięcia do odczytu rytuału zaczętego po zapisie; `useRitual` daje `read` i `begun`): ocena pokazana od razu i czytana
+  przez kolejny klawisz, ✓ (`ok:<wiersz>`) i zamknięcie (`close`) nie idą drugi raz (T5115–T5117). Notka i podsumowanie – `ratedWord`
+  (odmiana wg N, T5122). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
+  (`li[data-row]`, wiersz na jego miejscu, karta), tylko gdy fokus zniknął (`focusLost`). Ctrl+A w karcie poza listą – połknięty (T5124).

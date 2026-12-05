@@ -788,8 +788,8 @@ function Line({ line, mode, onSteps }: { line: BarLine; mode: BarMode; onSteps?:
             key={a.id}
             mode={mode}
             testId={`bar-act-${line.id.split(':')[0]}-${a.id}`}
-            // „×” of a line (the phone's line of the connection, D868) is read as „Zamknij”.
-            label={a.label === '×' ? 'Zamknij' : undefined}
+            // „×” of a line is read by its name (`aria` – „Pomiń” of „Jak poszło?”, D911), else as „Zamknij” (the phone's line of the connection, D868).
+            label={a.aria ?? (a.label === '×' ? 'Zamknij' : undefined)}
             onAct={() => (a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id))}
           >
             {a.label}
@@ -885,14 +885,15 @@ function usePulse(step: string | null, key: string): string | null {
 export const beatsNow = (beaten: string | null, id: string | null): boolean => id != null && id !== beaten
 
 /**
- * The lines on view and those gathered in „⋯”: in a quiet mode one fits, otherwise two; a routine's line (D328) and
- * „Zadanie zrobione?” (D384) in a quiet mode always wait in „⋯” – never in the only row beside the session's countdown. The lines of a change with its
+ * The lines on view and those gathered in „⋯”: in a quiet mode one fits, otherwise two; a routine's line (D328),
+ * „Zadanie zrobione?” (D384) and „Jak poszło?” with its lines after an answer (D911, T5063) in a quiet mode always wait in „⋯” – never in the only
+ * row beside the session's countdown. The lines of a change with its
  * „Cofnij” (`moved:`, after the day's own – its questions and warnings come first) take one row at most: the newest; the
  * other waits in „⋯”, its „Cofnij” working there. Only the lines on view count as seen (`useSeen`).
  */
 export function barLines(lines: readonly BarLine[], quiet: boolean): { shown: BarLine[]; extra: BarLine[] } {
   const fit = quiet ? 1 : 2
-  const folds = (l: BarLine) => quiet && (l.id.startsWith('routine:') || l.id.startsWith('task:'))
+  const folds = (l: BarLine) => quiet && (l.id.startsWith('routine:') || l.id.startsWith('task:') || /^felt(Said|Skip)?:/.test(l.id))
   const moved = lines.filter((l) => l.id.startsWith('moved:') || l.id.startsWith('quick:'))
   const later = new Set([...lines.filter(folds), ...moved.slice(1)])
   const front = lines.filter((l) => !later.has(l))
