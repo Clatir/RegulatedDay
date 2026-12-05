@@ -3368,7 +3368,7 @@ export class DataFolder {
     return this.dayAction(day, (state, now, ctx) => {
       const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone)
       const row = rows.find((r) => r.id === rowId)
-      // T5200: the row answered already (a second click, another device) – `gone`, said as „already so” (D941); the rows there are now for the log.
+      // T5200: the row answered already (a second click, another device) – `gone`, nothing said in the window (D947); the rows there are now for the log.
       if (!row) return { why: 'tego wiersza już nie ma', code: 'gone', detail: `wiersze teraz: ${rows.map((r) => r.id).join(', ') || 'brak'}` }
       // The same for a block of the summary row („Bez odpowiedzi na »Dalej?«”) answered or corrected meanwhile – not the refusal of the choice;
       // `itemGone`: the row stays on the list, the window says it of the item (D945).

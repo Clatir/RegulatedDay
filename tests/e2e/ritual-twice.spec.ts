@@ -1,6 +1,6 @@
 /**
- * „Tego wiersza już nie ma” (D940, D941): a double click on „Nie było” of a block not done in the evening ritual answers once – the row goes
- * and no red toast comes up (before: the second click met the row the first one had taken, and its refusal stayed red in the corner). The
+ * „Tego wiersza już nie ma” (D946, D947): a double click on „Nie było” of a block not done in the evening ritual answers once – the row goes
+ * and no toast comes up (before: the second click met the row the first one had taken, and its refusal stayed red in the corner). The
  * day without work makes the ritual due at any hour (D318); its first day is today (D320). Not run in the first 70 minutes of the logical
  * day (the block stands before now, after its start at 04:00).
  */
@@ -12,7 +12,7 @@ import { logicalMinuteOf } from '../../src/shared/time/day'
 import { launch, logicalToday, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
-test('rytuał: dwuklik „Nie było” – jedna odpowiedź, wiersz znika, bez czerwonego dymka (D940, D941)', async () => {
+test('rytuał: dwuklik „Nie było” – jedna odpowiedź, wiersz znika, bez czerwonego dymka (D946, D947)', async () => {
   const nowMin = logicalMinuteOf(logicalToday(), Date.now())
   test.skip(nowMin < 4 * 60 + 70, 'blok przed „teraz” nie mieści się jeszcze w dobie logicznej (od 04:00)')
   const start = Math.floor((nowMin - 65) / 5) * 5

@@ -1490,7 +1490,7 @@ export class DataHub {
     // The leader's own effects of an answer (an automatic end undone, the end of work) at once, not at the next check.
     if (r.ok) void this.service?.tick()
     this.refused('ritualAnswer', day, `wiersz=${logValue(row)} wybór=${logValue(choice)}`, r)
-    // T5200: the code goes to the window – `gone` is no error there (D941).
+    // T5200: the code goes to the window – `gone` is no error there (D947: nothing said, the list read again).
     return r.ok ? { ok: true, why: null, confirm: null } : { ok: false, why: r.why, confirm: null, ...codeOf(r) }
   }
 

@@ -146,14 +146,17 @@ describe('rytuał: drugie kliknięcie w to samo (D946, D947, D942)', () => {
     // The answer came, the list is being read: still one click at a time.
     rd.ritual.mockImplementationOnce(() => read.promise)
     await act(async () => answered.resolve({ ok: true, why: null, confirm: null }))
-    await act(async () => void el('ritual-skipped-happened-z1')!.click())
+    // Another button of the row (a click of its own, elsewhere): the row still held – skipped.
+    await pressAt('ritual-skipped-happened-z1', 300, 180)
     expect(rd.ritualAnswer).toHaveBeenCalledTimes(1)
     expect(li().getAttribute('aria-busy')).toBe('true')
     await act(async () => read.resolve(view([skipped])))
     await flush()
     // Read again (here the row stays – the answer of another device took nothing): free again.
     expect(li().getAttribute('aria-busy')).toBeNull()
-    await act(async () => void el('ritual-skipped-happened-z1')!.click())
+    // A while after the new list (its end guards the spot of the last press for 400 ms, T5206).
+    later()
+    await pressAt('ritual-skipped-happened-z1', 300, 180)
     await flush()
     expect(rd.ritualAnswer).toHaveBeenCalledTimes(2)
   })

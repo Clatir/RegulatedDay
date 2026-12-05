@@ -90,13 +90,14 @@ paths:
   przez kolejny klawisz, ✓ (`ok:<wiersz>`) i zamknięcie (`close`) nie idą drugi raz (T5115–T5117). Notka i podsumowanie – `ratedWord`
   (odmiana wg N, T5122). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
   (`li[data-row]`, wiersz na jego miejscu, karta), tylko gdy fokus zniknął (`focusLost`). Ctrl+A w karcie poza listą – połknięty (T5124).
-- Drugie kliknięcie w to samo (D940–D942, T5200–T5202, T5204): okno pokazuje stan sprzed chwili, więc odpowiedź wiersza i „Zamknij dzień” idą
+- Drugie kliknięcie w to samo (D946, D947, D942, T5200–T5202, T5204): okno pokazuje stan sprzed chwili, więc odpowiedź wiersza i „Zamknij dzień” idą
   przez `answerGuard.ts` `useKeyGuard` (karta: klucz `row.id` / `'close'`, rano – data dnia; zajętość z refa, nie ze stanu – drugi klik dwukliku
-  jest przed renderem) i trzymają do końca ponownego odczytu (`ReadWaiters`: `useRitual` `reload()` i lista rano zwracają obietnicę); wiersz / dzień
-  `aria-busy` + `pointer-events-none opacity-60` (bez `inert` – fokus zostaje), przyciski zamknięcia `disabled`. Odmowy z kodem (`dayAction` przyjmuje
+  jest przed renderem) i trzymają do końca ponownego odczytu (`ReadWaiters`: `useRitual` `reload()` i lista rano zwracają obietnicę; `useRitual`
+  zasila z jednego odczytu i `ReadWaiters`, i `read`/`begun` dla `useWrites`); wiersz / dzień wygląda jak zawsze (D946 – tylko `aria-busy`),
+  przyciski zamknięcia nie są `disabled` – kliknięcie w zajęty klucz strażnik pomija po cichu. Odmowy z kodem (`dayAction` przyjmuje
   `DayRefusal`): `gone` – wiersza nie ma (`detail` z id wierszy tylko do logu), `itemGone` – wiersz `silent` jest, jego pozycji nie ma (`item` spoza
-  `row.items`, `detail` „pozycje teraz: …”; D945), `closed` – dzień zamknięty; `sayRefused` – szary `ROW_GONE_TEXT` / `ITEM_GONE_TEXT` /
-  `DAY_CLOSED_TEXT`, inne odmowy czerwone jak dotąd. „Cofnij” z dymka rano (`run`) – poza blokadą i bez czekania na odczyt (w `act` testów czekanie
+  `row.items`, `detail` „pozycje teraz: …”; D945), `closed` – dzień zamknięty; `sayRefused` – `gone` bez dymka (D947: lista czytana od nowa,
+  śladem jest linia logu), szary `ITEM_GONE_TEXT` (D945) / `DAY_CLOSED_TEXT` (D942), inne odmowy czerwone jak dotąd. „Cofnij” z dymka rano (`run`) – poza blokadą i bez czekania na odczyt (w `act` testów czekanie
   na efekt wewnątrz wywołania to zakleszczenie). Każda odmowa działań dnia w hubie – `info` „działanie dnia odrzucone: …” (`dayRefusalLine`, T5201;
   wartości od wołającego przez `logValue` = `shared/oneLine.ts` – nowa linia spacją, bez znaków sterujących, 120 znaków, powód i `detail` 600 – T5208).
   T5206: kliknięcie ocenia się po chwili swojego naciśnięcia (`Spot.at` z `pointerdown`; bez niej – teraz). Po zwolnieniu klucza `keyGuard` nie
