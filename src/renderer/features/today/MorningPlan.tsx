@@ -603,8 +603,9 @@ export function BehindBefore({ model, names }: { model: DayModel; names: Names }
 
 /** `BehindBefore` over yesterday read already (`before`; null – not yet). */
 function BehindQuestions({ model, names, before }: { model: DayModel; names: Names; before: DayModel | null }) {
-  // D949: „Skończyłem…” written – the card goes only with yesterday read again (after the view), so the buttons hold until that read or 5 s; a click in the
-  // gap would end it again (refused – the block is over). „Zostaw” frees them at once, as before.
+  // D949 (T5224): „Skończyłem…” written – the card goes only with yesterday read again (after the view), so the buttons hold until that read or 5 s; a
+  // click in the gap would end it again (refused – the block is over). „Zostaw” frees them at once, as before. T5227: free again, the next card may
+  // stand where the pressed one was – a click in the same spot within 0,4 s, or the rest of a double click, is skipped (the hook's guard).
   const [busy, run] = useHeldBusy([before?.data])
   if (!before) return null
   // Review xhigh r4: once something has begun today, yesterday's block in front holds the bar no more – it is asked of too.

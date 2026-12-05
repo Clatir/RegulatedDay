@@ -56,7 +56,7 @@ describe('„Wstałeś później?” – propozycja po „Tak”', () => {
   })
 })
 
-describe('„Zastosuj” – drugie kliknięcie, zanim przyjdzie nowy model dnia (D949)', () => {
+describe('„Zastosuj” – drugie kliknięcie, zanim przyjdzie nowy model dnia (D949, T5224)', () => {
   // A start the app made while you slept (D490): „Zastosuj” takes it back first – a second „undo” of it is refused by the main process.
   const ru = block({ id: 'ru', cat: 'rutyny', at: '06:00', min: 45 })
   const lw: LateWake = { first: ru, plannedMin: lm('06:00'), movedMin: lm('06:45'), wakeMin: lm('06:00'), delayMin: 45, waitUntilMin: null, shifts: [{ block: ru, toStartMin: lm('06:45'), undo: 'auto-1' }], shortens: [], parks: [], passed: [] }

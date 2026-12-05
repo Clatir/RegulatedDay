@@ -1,6 +1,6 @@
 # Sesja B (noc 4→5.12.2026) – błąd „tego bloku już nie ma”
 
-Stan pliku: **5.12 04:05 – zakończone: 1.52.1 wydane** (PR #136 scalony do `main` b3dcec0d, wydanie `v1.52.1` opublikowane 03:46).
+Stan pliku: **5.12 05:10 – 1.52.1 wydane** (PR #136 scalony do `main` b3dcec0d, wydanie `v1.52.1` opublikowane 03:46); **paczka 1.52.2 w toku** (drugi audyt – niżej; gałąź `claude/trusting-hamilton-zx6a97`, potem PR).
 Dalsze dopiski – na górze sekcji „Dziennik”.
 
 - Raport graficzny (makiety primary / secondary): https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5
@@ -118,6 +118,13 @@ Uwaga dla sesji A: nowy przycisk, który staje w miejscu klikniętego (potwierdz
 nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne bez lookbehind (`npm run lint` to sprawdza).
 
 ## Uwagi na później
+- (1.52.2) Strażnik „karta wskoczyła pod kursor” obejmuje tylko przyciski kart wczorajszych bloków; gdy znika ostatnia taka karta,
+  pod kursor może wskoczyć inna karta planu porannego (pytanie o sesję, święto, serię) – wspólny strażnik wszystkich kart kroku
+  planu to osobna, szersza zmiana.
+- (1.52.2) Miejsce chronione po odświeżeniu to ostatnie naciśnięcie okna, nie naciśnięcie, które zaczęło akcję (klawisz wciśnięty w
+  czasie czekania je kasuje) – tak samo w rytuale; do zmiany razem (`keyGuard.readEnded(miejsce)`).
+- (1.52.2) „Nie” i „Zostaw bez zmian” karty „Wstałeś później?” nie mają `useBusy` (powtórny zapis tego samego `asked` nie daje dymka).
+- (1.52.2) `.claude/rules/sprawy.md` jest przy limicie 20 KB – przy następnej zmianie trzeba go podzielić.
 - Po D947 wiersz, którego już nie ma, znika po cichu, a pozycja wiersza (D945) dalej mówi szarym dymkiem – do rozważenia,
   czy D945 nie powinna pójść za D947.
 - Enter na przycisku „Zamknij dzień” w pytaniu o wiersze bez wyboru w ciągu 0,4 s od pokazania jest pomijany (jak
@@ -139,6 +146,7 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 05:10 – PR #137 scalony (03:48 UTC); paczka 1.52.2: cztery miejsca odtworzone testami i poprawione, dwie rundy przeglądu high (bez błędów blokujących, uwagi w poprawce), E2E 194 zaliczone, 20 pominiętych.
 - 5.12 04:30 – drugi audyt: jedna nowa droga potwierdzona („Usuń” sprawy), dwie możliwe; PR #137 (dokumenty) – CI padło na teście telefonu zależnym od pory (blok o 05:00 jeszcze nie miniony tuż po 04:00), test poprawiony (T5222).
 - 5.12 04:05 – wydanie `v1.52.1` opublikowane (03:46), sprawdzone; wpis w `docs/postep.md` (punkt 28) i raport zaktualizowane.
 - 5.12 03:45 – CI PR #136 zielone, PR scalony do `main` (b3dcec0d); czekam na wydanie `v1.52.1` z zadania Windows.

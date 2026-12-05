@@ -21,7 +21,7 @@ export function LateWakeCard({ model, lw, names }: { model: DayModel; lw: LateWa
   const date = model.date
   const raw = model.data.dayFile
   const answer = (a: string) => saveDay(date, raw, (r) => setAsked(r, 'lateWake', a))
-  // D949: saved – the card goes only with the day read again (after the view), so „Zastosuj” holds until that read or 5 s; a click in the gap would
+  // D949 (T5224): saved – the card goes only with the day read again (after the view), so „Zastosuj” holds until that read or 5 s; a click in the gap would
   // take back the starts again (refused – „tego działania nie ma już na liście”) and park the blocks twice.
   const [busy, run] = useHeldBusy([model.data])
   // The starts the app made while you slept are taken back first (D490); the blocks are parked only when the moves were

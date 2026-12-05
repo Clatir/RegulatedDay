@@ -134,7 +134,7 @@ describe('sprawy w oknie (store/cases.ts)', () => {
     expect(sent[1]![0]).toMatchObject({ rel: paths.record('request', 't1'), create: true })
   })
 
-  it('D948: usunięcie sprawy, której już nie ma (usunięta chwilę wcześniej albo na innym urządzeniu) – cisza: nic nie wysłane, bez dymka, bez „Cofnij”', async () => {
+  it('D948 (T5223): usunięcie sprawy, której już nie ma (usunięta chwilę wcześniej albo na innym urządzeniu) – cisza: nic nie wysłane, bez dymka, bez „Cofnij”', async () => {
     const { sent } = stub([])
     const r = await removeCase('gone')
     expect(sent).toEqual([])

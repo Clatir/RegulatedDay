@@ -78,7 +78,7 @@ export function blockNowOf(model: DayModel, today: string): BlockNow {
 
 /** A call of the main process that failed (IPC): our words, never Electron's (as T3197). */
 export const END_AT_FAILED_TEXT = 'Nie zakończono – sprawdź oś.'
-/** D949: „Skończyłem o planowanym końcu” of a block that is over already – what you wanted is so (its hour may be another): grey, never red. */
+/** D949 (T5225): „Skończyłem o planowanym końcu” of a block that is over already – what you wanted is so (its hour may be another): grey, never red. */
 export const ALREADY_ENDED_TEXT = 'Ten blok jest już zakończony.'
 
 /** The field's range with now read again (the day is counted every half a minute: the minute of now is always allowed). */
@@ -87,7 +87,7 @@ export const liveEndAt = (date: string, range: EndAtRange, now = Date.now()): En
 /**
  * „Zakończ o…” (D700, D706): the running block `id` of `date` ended at the logical minute `minute` (the main process judges it on the day as it is then – a
  * block over meanwhile is said); the line of „Dziś” „Zakończono o HH:MM · Cofnij” – its „Cofnij” takes the end back (the block runs on). True – written.
- * `overDone` (D949, the morning's card of yesterday's block): a block over already (`alreadyOver` – the same click a moment before, another device) is
+ * `overDone` (D949, T5225 – only the morning's card of yesterday's block): a block over already (`alreadyOver` – the same click a moment before, another device) is
  * the card's goal – the data read again, the grey `ALREADY_ENDED_TEXT`, true; other refusals red as ever.
  */
 export async function endBlockAt(date: string, id: string, minute: number, range?: EndAtRange, opts: { overDone?: boolean } = {}): Promise<boolean> {

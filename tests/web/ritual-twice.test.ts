@@ -479,7 +479,7 @@ describe('godzina „Pracowałem do …”: „Zapisz” staje w miejscu otwiera
   })
 })
 
-describe('„Zaznacz odcinek” w wierszu odpoczynku: „Zapisz” może stanąć w miejscu otwieracza (T5221)', () => {
+describe('„Zaznacz odcinek” w wierszu odpoczynku: „Zapisz” może stanąć w miejscu otwieracza (T5226)', () => {
   const rest = { id: `ritual:${DAY}:rest`, kind: 'rest', from: 1080, to: 1200, marked: [], answered: false, afterClose: false } as unknown as RitualRow
 
   it('dwuklik na „Zaznacz odcinek” nie zapisuje całego odpoczynku jako „nie był odpoczynkiem” (także wolny dwuklik); klik po 400 ms – zapisuje', async () => {

@@ -190,7 +190,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const question = useSettled()
   // The same for „Zapisz” of a time: it comes up in place of „Pracowałem do …” (Enter in the field writes at once).
   const opened = useSettled()
-  // T5221: and for „Zapisz” of a stretch – the row wraps by the card's width, so it can stand where „Zaznacz odcinek” was; a double click would write the
+  // T5226: and for „Zapisz” of a stretch – the row wraps by the card's width, so it can stand where „Zaznacz odcinek” was; a double click would write the
   // whole rest as not rest (Enter in its fields writes at once).
   const stretchOpened = useSettled()
   // D946 (T5202): one answer at a time for a row – and one close – held until the ritual is read again; a click meanwhile skipped quietly.

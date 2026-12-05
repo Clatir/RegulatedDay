@@ -378,7 +378,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const [stepsOpen, setStepsOpen] = useState(false)
   const counter = isTask ? stepsProgress(r.steps) : null
   const set = (patch: Parameters<typeof changeCase>[1]) => void changeCase(r.id, patch)
-  // D948: one removal at a time – the second click of a double click (or a held Enter, a second Del) is skipped silently, caught before any render
+  // D948 (T5223): one removal at a time – the second click of a double click (or a held Enter, a second Del) is skipped silently, caught before any render
   // (no `disabled`: nothing to see); a sprawa gone meanwhile – `removeCase` writes nothing and says nothing, so there is no „Cofnij” either.
   const [removing] = useState(() => oneAtATime())
   const remove = () =>

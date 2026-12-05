@@ -107,6 +107,12 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Raport z makietami: https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5; skrót i **uwagi na później** – `docs/noc-5-12/sesja-b.md`.
     **Do Ciebie:** odbiór 1.52.1-DK.1–DK.4 (`docs/odbior.md`); gdyby czerwony dymek „… już nie ma” wrócił gdzie indziej – godzina i wiersz
     „okno: czerwony dymek – …” z `main.log`. Punkt 26a zamknięty.
+    **1.52.2 (ta sama sesja, D948, D949, T5222–T5227): W PR** – drugi audyt po wydaniu znalazł jeszcze cztery miejsca drugiego kliknięcia,
+    każde odtworzone testem: „Usuń” sprawy (czerwone „Tej sprawy już nie ma.”), karta wczorajszego bloku w planie porannym (czerwone „Nie
+    zakończono: ten blok już się skończył”; drugi klik mógł zakończyć blok z następnej karty), „Zastosuj” w „Wstałeś później?” (drugie cofnięcie
+    startów i parkowanie), dwuklik „Zaznacz odcinek” w rytuale (zapis całego odpoczynku jako „nie był odpoczynkiem”). Nowy hak `useHeldBusy`
+    (przyciski czekają na nowy odczyt dnia, ≤ 5 s), strażnik kliknięć w `lib/pressGuard.ts`. Dwie rundy `/code-review` high.
+    **Do Ciebie:** potwierdzić D948 i D949 (przyjęte bez pytania; makiety w raporcie), odbiór 1.52.2-DK.1–DK.3.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

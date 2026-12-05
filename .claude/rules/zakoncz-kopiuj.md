@@ -35,7 +35,7 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
 - Okno: `blockNowOf` → `BlockNow.endAt` (zakres `EndAtRange` z `shared/blockEnd.ts`: start, teraz, `initial` = planowany koniec ≤ teraz), `EndAtButton`
   w `BlockNowActions` (`block-end-at`, pole `block-end-at-field`, `block-end-at-ok`, powód `block-end-at-why`; Esc – warstwa), menu – `MenuNow.endAt`
   + `on.finishAt` (`block-menu-end-at`, pole w podmenu; jeden zaznaczony). Walidacja `parseEndAt(text, liveEndAt(date, range))` – „teraz” czytane
-  przy zatwierdzeniu. Zapis `endBlockAt` → `window.rd.timer({ a: 'finishAt' })` (`overDone` – karta planu porannego, D949: `alreadyOver` szarym `ALREADY_ENDED_TEXT`, `true`), linia `showGroupLine('today', endAtLineText)` „Zakończono o HH:MM”,
+  przy zatwierdzeniu. Zapis `endBlockAt` → `window.rd.timer({ a: 'finishAt' })` (`overDone` – karta planu porannego, D949, T5225: `alreadyOver` szarym `ALREADY_ENDED_TEXT`, `true`), linia `showGroupLine('today', endAtLineText)` „Zakończono o HH:MM”,
   „Cofnij” → `undoFinishAt` (`UNDO_DONE`; odmowa – tekst; IPC – `UndoNotDone`). Nigdy na pasku pulpitu. `TIMER_ACTIONS` w `main/index.ts`.
 
 ## Przeciąganie minionych (D706)
