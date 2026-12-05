@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.52.1
+Koniec z czerwonym błędem „… już nie ma”, gdy nic złego się nie stało. Drugie kliknięcie w coś, co pierwsze już załatwiło, nie straszy.
+
+**Rytuał zamknięcia i poranna lista dni**
+- Wiersz przyjmuje jedno kliknięcie odpowiedzi naraz – do końca zapisu i odświeżenia listy; drugie kliknięcie jest po cichu pomijane, nic się nie wyszarza. To samo „Zamknij dzień”.
+- Odpowiedź na wiersz, którego już nie ma (załatwiony przed chwilą albo na innym urządzeniu): lista po prostu się odświeża – bez błędu i bez dymka. Gdy zniknęła tylko jedna pozycja wiersza „Bez odpowiedzi na »Dalej?«”: „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.”
+- „Zamknij dzień” na dniu już zamkniętym: widok pokazuje dzień zamknięty i szary dymek „Ten dzień jest już zamknięty.”
+- Dwuklik nie robi dwóch rzeczy: pytanie „N wierszy bez wyboru” przy „Zamknij dzień” czeka na osobne kliknięcie (0,4 s od pokazania), powtórzone kliknięcie w tym samym miejscu zaraz po odświeżeniu listy (0,4 s) nie trafia w wiersz, który wskoczył pod kursor, a dwuklik na „Pracowałem do …” / „Skończył się o …” nie zapisuje od razu domyślnej godziny. Enter na wierszu i Ctrl+Enter działają bez czekania.
+- Gdyby odświeżenie listy się zawiesiło, przygaszony wiersz wraca do użytku po 5 s – nic nie blokuje na stałe.
+
+**„Potwierdź minione wg planu” i „Odbył się wg planu”**
+- Bloki już potwierdzone przechodzą po cichu, a oś odświeża się zaraz po zapisie – nie proponuje ich drugi raz. Szybki drugi klik nie potwierdza bloku, który odznaczyłeś na liście. Gdy potwierdzić się nie da z innego powodu: „Tych bloków nie ma już do potwierdzenia – oś jest aktualna.”
+
+**Dziennik**
+- Każdy czerwony dymek okna zostawia wiersz w `main.log` („okno: czerwony dymek – <ekran>: <tekst>”; fragmenty w cudzysłowach i ścieżki plików są zastąpione „…” i <ścieżka>, żeby treść zapisów nie trafiała do dziennika), a każda odmowa rytuału, zamknięcia dnia i potwierdzenia minionych – wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami. Jeśli podobny błąd pojawi się gdzie indziej, po godzinie da się go znaleźć.
 ## 1.52.0
 Lżejsze zamknięcie dnia: mniej klikania w rytuale, ocena bloków zamiast kategorii i ocena „z biegu” zaraz po bloku. Na komputerze i na telefonie.
 

@@ -91,22 +91,46 @@ describe('rytuał w folderze danych', () => {
     expect(r.closed).toBeNull()
     // „Jak zapisano” would confirm the end of work: the boundary kept instead of without data.
     expect(r.asWritten.changes).toContainEqual({ kind: 'boundary', before: 'noData', after: 'kept' })
-    // London did not happen: cancelled. A second answer to a row that is gone is refused.
+    // London did not happen: cancelled. A second answer to a row that is gone is refused – with the code `gone` (T5200: the window says
+    // it as „already so”, not as an error – D941) and, for the log only, the ids of the rows the day has now.
     const skipped = r.rows.find((x) => x.kind === 'skipped')!
     const [p1, p2] = await Promise.all([folder.ritualAnswer(DAY, skipped.id, 'cancel'), folder.ritualAnswer(DAY, skipped.id, 'cancel')])
     expect(p1.ok).toBe(true)
-    expect(p2).toMatchObject({ ok: false, why: 'tego wiersza już nie ma' })
+    expect(p2).toMatchObject({ ok: false, why: 'tego wiersza już nie ma', code: 'gone' })
+    const left = (await folder.ritual(DAY)).rows.map((x) => x.id)
+    expect(!p2.ok && p2.detail).toBe(`wiersze teraz: ${left.join(', ')}`)
     expect(await folder.ritualAnswer(DAY, r.rows[0]!.id, 'nonsense')).toMatchObject({ ok: false })
     expect(await folder.closeDay(DAY, 'bogus' as never)).toMatchObject({ ok: false, why: 'nieznany sposób zamknięcia dnia' })
     // A double click closes once: the second finds the day closed.
     const [c1, c2] = await Promise.all([folder.closeDay(DAY, 'ritual'), folder.closeDay(DAY, 'ritual')])
     expect(c1.ok).toBe(true)
-    expect(c2).toMatchObject({ ok: false, why: 'ten dzień jest już zamknięty' })
+    expect(c2).toMatchObject({ ok: false, why: 'ten dzień jest już zamknięty', code: 'closed' })
     expect((await kinds(folder)).slice(-2)).toEqual(['work.end', 'ritual.close'])
     expect((await kinds(folder)).filter((k) => k === 'ritual.close')).toHaveLength(1)
+    // T5200: closed once – the morning's „Wolne” of the same day later says the same, with the code (D942); a refusal of another kind has none.
+    expect(await folder.closeDay(DAY, 'free')).toMatchObject({ ok: false, why: 'ten dzień jest już zamknięty', code: 'closed' })
+    expect(await folder.closeDay(DAY, 'bogus' as never)).not.toHaveProperty('code')
     const after = await folder.ritual(DAY)
     expect(after.closed).toMatchObject({ how: 'ritual' })
     expect(after.rows.find((x) => x.kind === 'workEnd')).toMatchObject({ confirmed: true })
+  })
+
+  it('pozycja wiersza „Bez odpowiedzi na »Dalej?«”, której już nie ma – odmowa z kodem itemGone (wiersz jest, nie ma pozycji – D945), pozycje tylko do logu (T5200)', async () => {
+    const { folder, at } = await make()
+    await folder.timerClick({ a: 'start', block: 'a' })
+    // Ended by the app after two asks, half an hour past its planned end (11:00): an item of the summary row.
+    folder.append({ day: DAY, dom: 'timer', k: 'block.end', at: placeLogical(DAY, 11 * 60 + 30), block: 'a', done: null, rule: 'twoQuestions', autoRule: 'twoQuestions' })
+    await folder.log.flush()
+    at(DAY, 20 * 60)
+    const silent = (await folder.ritual(DAY)).rows.find((x) => x.kind === 'silent')!
+    expect(silent).toMatchObject({ kind: 'silent', items: [expect.objectContaining({ block: 'a' })] })
+    // An item answered or corrected elsewhere is not among them any more: the window says it as „already so” (D941), not „the hour is off”.
+    expect(await folder.ritualAnswer(DAY, silent.id, 'endedAt', placeLogical(DAY, 11 * 60), 'b')).toMatchObject({ ok: false, code: 'itemGone', detail: 'pozycje teraz: a' })
+    expect(await folder.ritualAnswer(DAY, silent.id, 'rest', null, 'b')).toMatchObject({ ok: false, code: 'itemGone' })
+    // The whole row gone – `gone`, as any row (the window says it in its own words).
+    expect(await folder.ritualAnswer(DAY, `${silent.id}-x`, 'rest', null, 'a')).toMatchObject({ ok: false, code: 'gone' })
+    // An item that is there – answered as before.
+    expect(await folder.ritualAnswer(DAY, silent.id, 'endedAt', placeLogical(DAY, 11 * 60), 'a')).toMatchObject({ ok: true })
   })
 
   it('sesja bez „Zacznij”, która „odbyła się”: czasy z użycia komputera zapisanego w logu (T500)', async () => {
@@ -298,8 +322,10 @@ describe('„Potwierdź minione wg planu” w folderze danych (D655)', () => {
     const skipped = async () => (await folder.ritual(DAY)).rows.flatMap((x) => (x.kind === 'skipped' ? [x.block] : []))
     expect(await skipped()).not.toContain('a')
     expect(await skipped()).not.toContain('b')
-    // Nothing left to confirm: refused, nothing written.
-    expect(await folder.confirmPast(DAY, ['a'])).toMatchObject({ ok: false })
+    // Asked again (a second click, the window not read again yet): already as you wanted it – nothing written, no refusal (T5204, D943).
+    const count = (await folder.readDay(DAY)).events.length
+    expect(await folder.confirmPast(DAY, ['a'])).toEqual({ ok: true, events: [], confirm: null, written: [], taken: [], skipped: ['a'] })
+    expect((await folder.readDay(DAY)).events.length).toBe(count)
     if (!r.ok) return
     const u = await folder.undoConfirmPast(DAY, r.written)
     expect(u).toMatchObject({ ok: true, restored: ['a', 'b'], kept: [] })
@@ -308,11 +334,28 @@ describe('„Potwierdź minione wg planu” w folderze danych (D655)', () => {
 
   it('tylko dziś; blok, którego nie ma do potwierdzenia, pomija (z nazwą w `skipped`)', async () => {
     const { folder } = await make(placeLogical(DAY, 10 * 60 + 30))
-    expect(await folder.confirmPast(DAY, ['a', 'b'])).toMatchObject({ ok: false })
+    // Not offered and not done by its plan: refused with the code `gone` (T5200 – the window says „the axis is current”, D943).
+    expect(await folder.confirmPast(DAY, ['a', 'b'])).toMatchObject({ ok: false, why: 'tych bloków nie ma już do potwierdzenia', code: 'gone' })
     const next = await make(placeLogical(addDays(DAY, 1), 9 * 60))
     expect(await next.folder.confirmPast(DAY, ['a'])).toMatchObject({ ok: false, why: 'potwierdzić wg planu można tylko dzisiejsze bloki' })
     const late = await make(placeLogical(DAY, 11 * 60 + 30))
     expect(await late.folder.confirmPast(DAY, ['a', 'b'])).toMatchObject({ ok: true, taken: ['a'], skipped: ['b'] })
+  })
+
+  it('drugie potwierdzenie (T5204): „już tak” tylko, gdy KAŻDY blok odbył się wg planu; blok zaczęty przez Ciebie – odmowa `gone`', async () => {
+    const { folder, at } = await make()
+    await folder.timerClick({ a: 'start', block: 'a' })
+    at(DAY, 11 * 60)
+    // „Skończyłem” – nothing else begins („Dalej” would start „b”).
+    expect((await folder.timerClick({ a: 'finish', block: 'a' })).ok).toBe(true)
+    at(DAY, 14 * 60)
+    expect(await folder.confirmPast(DAY, ['b'])).toMatchObject({ ok: true, taken: ['b'] })
+    const count = (await folder.readDay(DAY)).events.length
+    expect(await folder.confirmPast(DAY, ['b'])).toMatchObject({ ok: true, written: [], taken: [], skipped: ['b'] })
+    // „a” ran by your clicks – not what „Potwierdź minione” would have written: not „already so”.
+    expect(await folder.confirmPast(DAY, ['a', 'b'])).toMatchObject({ ok: false, code: 'gone' })
+    expect(await folder.confirmPast(DAY, [])).toMatchObject({ ok: false, code: 'gone' })
+    expect((await folder.readDay(DAY)).events.length).toBe(count)
   })
 })
 

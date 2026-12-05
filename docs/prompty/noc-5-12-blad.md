@@ -33,8 +33,15 @@ ani przy którym działaniu – ustal to z kodu i testów.
   stan widoku), żeby następne wystąpienie dało się zdiagnozować, i opisz w raporcie, co sprawdzić w logu.
 
 ## Sposób pracy
-- Główna sesja: Opus 5.5 · high; testy i poprawki – `wykonawca-opus` (silnik, folder danych, pasek). `/code-review`
-  xhigh, najwyżej 3 rundy (D551). Każda poprawka z testem, który bez niej pada; pełne testy raz przed commitem.
+- **Model (wyjątek od D351 na prośbę użytkownika 4.12 – błąd może mieć głębszą przyczynę):** główna sesja na
+  **Fable 5.2 · high** i **śledztwo prowadzi sama** – czyta przepływ od kliknięcia (okno / pasek / telefon) przez IPC,
+  `DataHub`, kolejkę zapisów, synchronizację kopii do silnika dnia i z powrotem; nie zleca go wykonawcy. Hipotezy
+  sprawdza testem, nie tylko czytaniem. Poprawki z testami pisze `wykonawca-opus` według jej diagnozy (jego kontekst
+  zostaje na rundy przeglądu – SendMessage). `/code-review` xhigh, najwyżej 3 rundy (D551). Każda poprawka z testem,
+  który bez niej pada; pełne testy raz przed commitem.
+- Jeśli przyczyn jest kilka albo sięgają architektury (np. id wierszy / bloków niestabilne między przeliczeniami):
+  napraw to, co bezpieczne w tę noc, a większą przebudowę opisz w raporcie jako plan z wariantami (primary /
+  secondary) do decyzji rano – nie zaczynaj jej bez zgody.
 - Numery: decyzje **D940–D959**, techniczne **T5200–T5299** (sesja A ma D913–D939 i T5000–T5199).
 - Wersja: **1.51.1**, jeśli scalasz przed sesją A; jeśli A wydała już 1.52.0 – **1.52.1**. Odbiór w `docs/odbior.md`.
 - `docs/postep.md`: swój wpis jako punkt 28 (nie ruszaj punktu 27 sesji A); ≤ 20 KB.

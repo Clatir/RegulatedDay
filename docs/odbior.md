@@ -591,6 +591,10 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E6c.1 Pierwszy dzień rytuału
    - [ ] E6c.2 Rytuał po końcu pracy – karta i „Rytuał” w pasku
    - [ ] E6c.3 „Zamknij dzień” z wierszami bez wyboru
+   - [ ] 1.52.1-DK.1 Dwuklik odpowiedzi w rytuale – jeden zapis, bez czerwonego „… już nie ma” (1.52.1)
+   - [ ] 1.52.1-DK.2 „Zamknij dzień” dwuklikiem – pytanie zostaje, dzień zamyka się raz (1.52.1)
+   - [ ] 1.52.1-DK.3 „Potwierdź minione wg planu” i zaraz „Odbył się wg planu” – bez błędu, oś od razu aktualna (1.52.1)
+   - [ ] 1.52.1-DK.4 Czerwony dymek gdziekolwiek – wiersz „okno: czerwony dymek” w `main.log` (1.52.1)
    - [ ] E6c.4 Odczuwany koszt
    - [ ] E8k.3 Godzina w rytuale: błędny tekst i odcinek „nie odpoczynek”
    - [ ] E6c.5 Rano: niezamknięte dni
@@ -4531,6 +4535,36 @@ Z plików strumieni; nie blokują odbioru.
 - **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
+
+### 1.52.1 – drugie kliknięcie bez czerwonego błędu (D942–D947)
+
+#### 1.52.1-DK.1 Dwuklik odpowiedzi w rytuale – jeden zapis, bez czerwonego „… już nie ma”
+- [ ] Odebrane
+**Automatycznie:** `tests/e2e/ritual-twice.spec.ts`, `tests/web/ritual-twice.test.ts`, `tests/web/answer-guard.test.ts`, `tests/fs/ritual.test.ts` – Ty: rzut oka przy zwykłym zamykaniu dnia.
+**Jak sprawdzić:** wieczorem w karcie „Rytuał zamknięcia” kliknij szybko dwa razy tę samą odpowiedź wiersza (np. „Nie było” przy niezaczętym bloku); rano to samo na liście niezamkniętych dni („Wolne” albo „✓” przy dniu).
+**Oczekiwany efekt:** wiersz (rano – cały dzień) znika po jednym zapisie, bez wyszarzania; żadnego dymka; sąsiedni wiersz, który wskoczył w to miejsce, zostaje nietknięty. Gdyby wiersz załatwiło wcześniej inne urządzenie – lista po prostu się odświeża, bez dymka.
+**Nie przechodzi, gdy:** czerwony dymek „Błąd tego wiersza już nie ma”; drugi klik odpowiada na sąsiedni wiersz albo zamyka następny dzień; wiersz szarzeje albo przestaje przyjmować kliknięcia na dłużej niż kilka sekund.
+
+#### 1.52.1-DK.2 „Zamknij dzień” dwuklikiem – pytanie zostaje, dzień zamyka się raz
+- [ ] Odebrane
+**Automatycznie:** `tests/web/ritual-twice.test.ts`, `tests/fs/ritual.test.ts` (kod `closed`) – Ty: rzut oka.
+**Jak sprawdzić:** (a) z wierszami bez wyboru kliknij dwa razy szybko „Zamknij dzień”; (b) bez takich wierszy – też dwa razy szybko; (c) w wierszu końca pracy kliknij dwa razy szybko „Pracowałem do …”.
+**Oczekiwany efekt:** (a) pytanie „N wierszy bez wyboru · zostaną jak zapisano” stoi i czeka na osobne kliknięcie; (b) dzień zamyka się raz, jeden dymek „Zamknięto …: po rytuale · Cofnij”, żadnego czerwonego; (c) edytor godziny stoi otwarty z polem i „Zapisz”, nic nie jest zapisane, a zwykłe kliknięcie „Zapisz” chwilę później działa. Dzień zamknięty wcześniej gdzie indziej – szary „Ten dzień jest już zamknięty.” i karta pokazuje „dzień zamknięty o …”.
+**Nie przechodzi, gdy:** dwuklik w (a) zamyka dzień bez pytania; dwuklik w (c) zapisuje godzinę i wiersz znika; zwykłe, osobne kliknięcie potwierdzenia albo „Zapisz” trzeba powtarzać; czerwony „Błąd ten dzień jest już zamknięty”; dwa dymki „Zamknięto …”.
+
+#### 1.52.1-DK.3 „Potwierdź minione wg planu” i zaraz „Odbył się wg planu” – bez błędu, oś od razu aktualna
+- [ ] Odebrane
+**Automatycznie:** `tests/web/confirm-past.test.ts`, `tests/fs/ritual.test.ts` („drugie potwierdzenie”), `tests/e2e/confirm-past.spec.ts` – Ty: rzut oka.
+**Jak sprawdzić:** w „Dziś” z dwoma minionymi niezaczętymi blokami kliknij „Potwierdź minione wg planu (2)”, a od razu potem „Odbył się wg planu” w panelu albo menu jednego z nich; osobno: odznacz jeden blok na liście „▸” i kliknij przycisk dwa razy szybko.
+**Oczekiwany efekt:** jeden dymek „Potwierdzono wg planu: 2 bloki · Cofnij”, żadnego czerwonego; kafelki od razu jako odbyte, przycisk nad osią znika albo pokazuje tylko to, co zostało; blok odznaczony nie zostaje potwierdzony drugim kliknięciem.
+**Nie przechodzi, gdy:** czerwony „Nie potwierdzono: tych bloków nie ma już do potwierdzenia”; przycisk dalej proponuje bloki już potwierdzone; odznaczony blok zapisany jako odbyty.
+
+#### 1.52.1-DK.4 Czerwony dymek gdziekolwiek – wiersz „okno: czerwony dymek” w `main.log`
+- [ ] Odebrane
+**Tylko Ty:** prawdziwy czerwony dymek przy zwykłej pracy. Automatycznie: `tests/unit/error-toast.test.ts`, `tests/web/error-toast.test.ts`, `tests/unit/main-window.test.ts`, `tests/fs/hub.test.ts` (linia „działanie dnia odrzucone”).
+**Jak sprawdzić:** gdy następnym razem zobaczysz czerwony dymek „Błąd …” (gdziekolwiek w oknie), zapamiętaj godzinę; Ustawienia → „Otwórz logi” → `main.log`.
+**Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; fragmenty w cudzysłowach zastąpione „…”, a od ścieżki pliku do końca tekstu stoi `<ścieżka>`; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
+**Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
 
 ### 1.52.0 – lżejsze zamknięcie dnia (D907–D927)
 

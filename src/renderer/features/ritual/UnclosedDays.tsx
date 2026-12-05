@@ -11,6 +11,7 @@
 import { useEffect, useState } from 'react'
 import type { UnclosedDay } from '@shared/api'
 import type { RitualRow } from '@shared/engine/ritual'
+import type { ResultCode } from '@shared/engine/timer'
 import { atOf, gridOf } from '@shared/engine/grid'
 import { countLabel, logicalClock, plDate } from '@shared/format'
 import type { CloseHow } from '@shared/model/events'
@@ -18,6 +19,7 @@ import { logicalMinuteOf } from '@shared/time/day'
 import { weekday } from '@shared/time/zone'
 import { useData } from '../../store/data'
 import { openDay, skipUnclosed, toast, undoToast, useUi } from '../../store/ui'
+import { sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { effectText } from './RitualPanel'
 
@@ -53,16 +55,24 @@ export function UnclosedDays() {
   const time = useTypedTime()
   // A read that fails keeps the days read before and says so – the section never vanishes quietly (A6-09).
   const [failed, setFailed] = useState(false)
+  // D946 (T5202, T5204): one action at a time for a day (a click meanwhile skipped quietly), held until the list is read again (the days are counted long – each day's ritual).
+  const waiters = useReadWaiters()
+  const guard = useKeyGuard(waiters)
+  // T5206: „Zapisz” of a time comes up in place of „Pracowałem do …” – the second click of a double click never writes it (Enter does at once).
+  const opened = useSettled()
   useEffect(() => {
     let alive = true
+    const read = waiters.begin()
     window.rd
       .unclosedDays()
       .then((d) => alive && (setDays(d), setFailed(false)))
       .catch(() => alive && setFailed(true))
+      .finally(read.end)
     return () => {
       alive = false
+      read.drop()
     }
-  }, [stamp, tick])
+  }, [stamp, tick, waiters])
   if (skipped) return null
   if (!days.length)
     return failed ? (
@@ -73,24 +83,30 @@ export function UnclosedDays() {
         </button>
       </section>
     ) : null
-  const run = async (what: () => Promise<{ ok: boolean; why: string | null }>) => {
+  /** What an action answered said, the list read again; `wait` – answered once it is read (T5204: the guard of the day holds until then). */
+  const run = async (what: () => Promise<{ ok: boolean; why: string | null; code?: ResultCode }>, wait = false) => {
     setEditing(null)
     try {
       const r = await what()
-      if (!r.ok && r.why) toast(r.why, 'error')
+      // D947: a row gone – nothing said, the list read again; D942: the day closed already – grey; others red.
+      if (!r.ok) sayRefused(r)
     } catch (e) {
       toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
+    const read = wait ? waiters.wait() : null
     setTick((x) => x + 1)
+    await read
   }
+  /** An action of the day `date` – one at a time for a day (D946); the toast's „Cofnij” goes by `run`, as before. */
+  const once = (date: string, what: () => Promise<{ ok: boolean; why: string | null; code?: ResultCode }>) => guard.run(date, () => run(what, true))
   const close = (date: string, how: MorningClose) =>
-    run(async () => {
+    once(date, async () => {
       const r = await window.rd.closeDay(date, how)
       // „Cofnij” (D468) undoes the events of this close (their ids, T1081); a refusal is said as the others are.
       if (r.ok) offerUndo(date, how, r.written, run)
       return r
     })
-  const answer = (date: string, row: string, choice: string, value: number | null = null) => run(() => window.rd.ritualAnswer(date, row, choice, value))
+  const answer = (date: string, row: string, choice: string, value: number | null = null) => once(date, () => window.rd.ritualAnswer(date, row, choice, value))
   const clockOf = (date: string, idx: number) => logicalClock(logicalMinuteOf(date, atOf(gridOf(date), idx)))
 
   /** „Pracowałem do …” / „Projekt do …”: the time set in the field, written by „Zapisz”. */
@@ -103,7 +119,7 @@ export function UnclosedDays() {
     return editing?.date === d.date && editing.choice === choice ? (
       <span className="inline-flex items-center gap-1.5">
         {time.shown && <DayTime date={d.date} value={time.shown} onTyped={time.onTyped} onEnter={save} onEscape={() => setEditing(null)} label={label} />}
-        <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={save}>
+        <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={() => opened.ready() && save()}>
           Zapisz
         </button>
         <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={() => setEditing(null)}>
@@ -111,7 +127,7 @@ export function UnclosedDays() {
         </button>
       </span>
     ) : (
-      <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={() => (time.start(typedOf(d.date, at)), setEditing({ date: d.date, choice }))} data-testid={`unclosed-${choice}-${d.date}`}>
+      <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={() => (opened.shown(), time.start(typedOf(d.date, at)), setEditing({ date: d.date, choice }))} data-testid={`unclosed-${choice}-${d.date}`}>
         {label}
       </button>
     )
@@ -146,8 +162,10 @@ export function UnclosedDays() {
         const end = work && work.kind === 'workEnd' && !work.confirmed ? work : null
         const effect = effectText(d.ritual.asWritten)
         const explainFrom = end?.explain ? atOf(gridOf(d.date), end.explain.from) : null
+        // D946: while an action of the day is saved and the list read again it looks as ever – a click on it is skipped (`aria-busy` only).
+        const held = guard.busy.has(d.date)
         return (
-          <div key={d.date} className="flex flex-col gap-1" data-testid={`unclosed-${d.date}`}>
+          <div key={d.date} className="flex flex-col gap-1" aria-busy={held || undefined} data-testid={`unclosed-${d.date}`}>
             <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
               <span className="min-w-[170px] font-medium">{title}</span>
               {end && (

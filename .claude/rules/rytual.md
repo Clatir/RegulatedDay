@@ -90,3 +90,27 @@ paths:
   przez kolejny klawisz, ✓ (`ok:<wiersz>`) i zamknięcie (`close`) nie idą drugi raz (T5115–T5117). Notka i podsumowanie – `ratedWord`
   (odmiana wg N, T5122). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
   (`li[data-row]`, wiersz na jego miejscu, karta), tylko gdy fokus zniknął (`focusLost`). Ctrl+A w karcie poza listą – połknięty (T5124).
+- Drugie kliknięcie w to samo (D946, D947, D942, T5200–T5202, T5204): okno pokazuje stan sprzed chwili, więc odpowiedź wiersza i „Zamknij dzień” idą
+  przez `answerGuard.ts` `useKeyGuard` (karta: klucz `row.id` / `'close'`, rano – data dnia; zajętość z refa, nie ze stanu – drugi klik dwukliku
+  jest przed renderem) i trzymają do końca ponownego odczytu (`ReadWaiters`: `useRitual` `reload()` i lista rano zwracają obietnicę; `useRitual`
+  zasila z jednego odczytu i `ReadWaiters`, i `read`/`begun` dla `useWrites`); wiersz / dzień wygląda jak zawsze (D946 – tylko `aria-busy`),
+  przyciski zamknięcia nie są `disabled` – kliknięcie w zajęty klucz strażnik pomija po cichu. Odmowy z kodem (`dayAction` przyjmuje
+  `DayRefusal`): `gone` – wiersza nie ma (`detail` z id wierszy tylko do logu), `itemGone` – wiersz `silent` jest, jego pozycji nie ma (`item` spoza
+  `row.items`, `detail` „pozycje teraz: …”; D945), `closed` – dzień zamknięty; `sayRefused` – `gone` bez dymka (D947: lista czytana od nowa,
+  śladem jest linia logu), szary `ITEM_GONE_TEXT` (D945) / `DAY_CLOSED_TEXT` (D942), inne odmowy czerwone jak dotąd. „Cofnij” z dymka rano (`run`) – poza blokadą i bez czekania na odczyt (w `act` testów czekanie
+  na efekt wewnątrz wywołania to zakleszczenie). Każda odmowa działań dnia w hubie – `info` „działanie dnia odrzucone: …” (`dayRefusalLine`, T5201;
+  wartości od wołającego przez `logValue` = `shared/oneLine.ts` – nowa linia spacją, bez znaków sterujących, 120 znaków, powód i `detail` 600 – T5208).
+  T5206: kliknięcie ocenia się po chwili swojego naciśnięcia (`Spot.at` z `pointerdown`; bez niej – teraz). Po zwolnieniu klucza `keyGuard` nie
+  zaczyna akcji naciśniętej w ciągu `SETTLE_MS` (400 ms) w tym samym miejscu (`SAME_SPOT_PX` 8 px w obu osiach, dotyk i pióro – `TOUCH_SPOT_PX`
+  24 px, rodzaj z naciśnięcia teraz) co zwolniona – następny wiersz / dzień wskakuje pod kursor; klik gdzie indziej i klawiatura idą od razu.
+  Liczy się każda taka chwila z ostatnich `HOLD_MAX_MS` (lista): zwolnienie i koniec odczytu listy, na który czekała akcja (`ReadWaiters.listen` →
+  `readEnded`; `useKeyGuard(reads)` – `useRitual` oddaje swoje `ReadWaiters`; miejsce – ostatnie naciśnięcie przed końcem): odczyt dłuższy niż
+  `HOLD_MAX_MS` daje nową listę po zwolnieniu. Naciśnięcie sprzed chwili (puszczone po niej) jej nie podlega – tylko blokadzie swojego klucza.
+  Kliknięcie serii (`detail` > 1, `Spot.seriesFrom` – chwila poprzedniego naciśnięcia, z `click` w capture; klik z `detail` ≤ 1 – bez niej:
+  czytnik ekranu, `element.click()`) nic nie zaczyna, gdy poprzednie naciśnięcie było nie później niż taka chwila. Miejsce – ostatni
+  `pointerdown` okna (`watchPresses`, capture, raz), `keydown` i brak naciśnięcia = null (idzie); `keyGuard(onChange, now, where)`.
+  `useSettled` (`shown`, `ready`) – przycisk, który staje w miejscu klikniętego: pytanie „N wierszy bez wyboru” i „Zapisz” godziny w miejscu
+  „Pracowałem do …” / „Skończył się o …” (rytuał, niezamknięte dni; Enter w polu – od razu) nie przyjmują kliknięcia przez 400 ms od pokazania
+  ani kliknięcia serii, której poprzednie naciśnięcie było nie później niż pokazanie; zegar `guardClock`, miejsce `guardPointer` (testy – własne,
+  `later()`, `pressAt`, `secondClickAt`).
+  T5207: `ReadWaiters.wait` czeka najwyżej `HOLD_MAX_MS` (5 s) – odczyt, który nie odpowiada, nie trzyma wiersza na stałe (D72).
