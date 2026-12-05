@@ -116,7 +116,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Odpowiedzi (5.12) → D951–D961, paczki A–H w `docs/plan.md`. **Dalej:** A i B równolegle po „dalej”; **Do Ciebie:** zrzuty ręczne.
 30. **Paczki A i B przeglądu intuicyjności (D964–D973; 5.12) – WYDANE** 1.54.0 (PR #147) i 1.55.0 (PR #148); wpis, rundy przeglądu i uwagi na później – `docs/archiwum/postep-przeglad-A-B.md`; odbiór TEL-13.x, 1.55.0-OS.x, TEL-14.x.
 31. **Ciąg autonomiczny C → E → D → F → G → H (D974; od 5.12 20:55)** – prompt `docs/raport-autonomiczny/prompt.md`, raport dla Ciebie `docs/raport-autonomiczny.md` (stan, decyzje D975+ ze zrzutami, uwagi). Decyzje przyjęte bez pytania: D975–D986. Rejestr D400–D499 przeniesiony do `docs/archiwum/decyzje-D400-D499.md`.
-    - **C – 1.56.0 (T5320–T5326):** `wykonawca-sonnet`, drzewo `w156c` (gałąź `claude/1.56-cofnij`), scalona squashem do gałęzi sesji (729454eb). Przegląd high: 3 rundy + 4. na poprawkach (odmowa pola przy zamknięciu – uproszczona do D981). Testy lokalne zielone (poza znanym `config.test.ts`). Dalej: E2E PC i telefonu, zrzuty „po”, PR.
+    - **C – 1.56.0 (T5320–T5326):** `wykonawca-sonnet`, drzewo `w156c` (gałąź `claude/1.56-cofnij`), scalona squashem do gałęzi sesji (729454eb). Przegląd high: 3 rundy + 4. na poprawkach (odmowa pola przy zamknięciu – uproszczona do D981). Testy lokalne zielone (unit poza `config.test.ts`, E2E PC 203, telefon 148 + 2 znane). Zrzuty „po” w raporcie. Dalej: PR → CI → scalenie → wydanie v1.56.0.
     - **E – 1.57.0 (T5400–):** E1 (`w157a`, telefon „Dziś”) i E2 (`w157b`, „Sprawy” i „3 dni”) – `wykonawca-sonnet`, przegląd high r2 → poprawki. Przed PR: scalić `origin/main` z C.
 
 ## Do odbioru na Windows

@@ -32,6 +32,8 @@ Czerwony błąd, który czeka na „×”, zostaje. Cofnięcie: nowa decyzja –
 Przed (zrzuty z przeglądu intuicyjności): ![Dwa dymki na telefonie](../przeglad-intuicyjnosci/img/tel-dymki.png)
 ![Komputer: przeciągnięcie bez potwierdzenia](../przeglad-intuicyjnosci/img/pc-przeciaganie.png)
 
+Po (telefon, dwa usunięcia pod rząd – jeden dymek): ![Jeden dymek „Usunięty: Spacer · Cofnij”](raport-autonomiczny/C-tel-jeden-dymek-po.png)
+
 Po (komputer): ![Przeniesiono „Ogród na balkonie” na 16:30 · Cofnij](raport-autonomiczny/C-pc-przeniesienie-po.png)
 
 **D981 – pole, które znika razem z błędem.** Pytanie (wyszło w przeglądzie kodu): po zdjęciu czerwonego dymka z D959 okienko zamknięte kliknięciem obok, gdy pole „Koniec” ma złą wartość, zapisywało stare godziny i nic nie mówiło dlaczego.
@@ -48,7 +50,7 @@ Po: komunikat „Nie ma takiej godziny.” tylko pod polem „Początek”, bez 
 - 5.12 21:05 – start; wykonawca `wykonawca-sonnet` w osobnym drzewie. Przegląd kodu (high): 4 rundy (4. tylko na poprawkach, bo 3. znalazła poważny błąd).
   Najważniejsze znaleziska: dymek „Cofnij” zdejmował świeże ostrzeżenie z tej samej zmiany (teraz ostrzeżenie zostaje 1 s); odmowa pola przy zamknięciu
   okienka przepadała bez słowa (→ D981); „Cofnij” szybkiego wpisu na telefonie mówił „Cofnięto”, gdy nic nie cofnął; pierwsza wersja D981 pokazywała stare powody – uproszczona.
-- Testy lokalne: jednostkowe zielone (poza znanym błędem piaskownicy), E2E komputera 203/203, E2E telefonu – w toku.
+- Testy lokalne: jednostkowe zielone (poza znanym błędem piaskownicy), E2E komputera 203/203, E2E telefonu 148 zielonych (2 znane błędy piaskownicy: ikona 404).
 - Sprawdzone przy zrzutach: przeniesienie bloku na dziś, gdy prognoza stawia na tym miejscu niezaczęty miniony blok, daje linię nad osią „Nakłada się na 1 blok · Cofnij” (D708), a nie dymek – zgodnie z D975.
 
 ## Uwagi na później i ryzyka
