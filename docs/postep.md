@@ -114,24 +114,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 29. **Przegląd intuicyjności – komputer i telefon (5.12, T5231): RAPORT GOTOWY**, aplikacja bez zmian. Raport:
     `docs/przeglad-intuicyjnosci/raport.md` (figury w `img/`), dokument: https://claude.ai/artifact/BmKeicJKArdFPoStgGcLsv.
     Odpowiedzi (5.12) → D951–D961, paczki A–H w `docs/plan.md`. **Dalej:** A i B równolegle po „dalej”; **Do Ciebie:** zrzuty ręczne.
-30. **Paczki A i B przeglądu intuicyjności jednym ciągiem (D964–D972; 5.12) – A WYDANA, B W TOKU.** Przed etapem: pytania odpowiedziane – dwa wydania
-    (A → 1.54.0, B → 1.55.0, D964), blok obok jedzie z blokiem (D965), stopka panelu bloku (D966), menu bloku (D967); w trakcie D968
-    (ekran bez arkusza kończy się nad klawiaturą), D969–D972 (teksty menu, blok obok jak każdy blok grupy, pełna grupa, powód pod pozycją).
-    - **A – 1.54.0 (T5240–T5250):** `wykonawca-sonnet`, drzewo `w154a` (gałąź `claude/1.54-belka` → gałąź sesji). Belka sześciu równych
-      pozycji, `@capacitor/keyboard` 8.0.6 (`resize: none`, hak `useKeyboardInset`, `minNative` 1.54.0 – nowy plik z AltStore), belka pod
-      „Szukaj”. `/code-review` high r1 (6 znalezisk) → r2 (2 ważne, 5 nitów) – poprawione z testami; r3 pominięta (poprawki lokalne). Lokalnie:
-      typecheck, unit 9325 (1 pada tylko jako root – `config.test.ts` chmod), build+lint, E2E PC 196, E2E telefonu 139 (`smoke`/`phone.spec`
-      – 404 favicony w tej piaskownicy, padają też na `main`; `tel6` „przytrzymanie bez ruchu” chwiejny pod obciążeniem). Czas ok. 2 h 50.
-      **WYDANE** 5.12 16:21 (PR #147, `main` eb54cd36, `v1.54.0`); CI: dwa chwiejne testy (`tests/fs/ritual.test.ts` – wyścig w teście,
-      poprawiony T5251; `tests/fs/horizon.test.ts` – ponowienie, zgłoszone osobne zadanie). Odbiór TEL-13.1–13.7. **Uwagi na później:** `przeglad-tel-makiety.spec.ts` ma stare selektory koła „+”;
-      dubel `keyboardDidHide`/`WillHide` (nieszkodliwy); WKWebView `visualViewport.scale` – sprawdzić na iPhonie.
-    - **B – 1.55.0 (T5280–T5315):** `wykonawca-opus`, drzewo `w155b` (lokalna `claude/1.55-os`). `/code-review` xhigh: r1 – 8 ważnych,
-      r2 – 6, r3 – 6 (lustro `putBlock`, `besideDue` w jednym przebiegu, „Cofnij” wraca, blok bez grupy, zdjęty pierwszy, remis bazy) +
-      T5308 (głowa zaczęta sama = głowa grupy), r4 (wyjątek D551 – r3 znalazła odtworzone błędy silnika) – 4 ważne (start po końcu grupy,
-      „Odcinam się”, pełna grupa przy szybkich dotknięciach, wstrzymanie stopki per blok) + T5311–T5313; wszystko z testami czerwonymi
-      przed. Tekst paska D970 zatwierdzony (5.12). Lokalnie: unit 9420 (1 – root), build+lint. `RULES_VERSION` 29. **Uwagi na później:**
-      remis bazy przy dwóch kliknięciach w tej samej minucie (T5305); T5309 zachowawcze (start bloku obok do ~10 min później przy końcu
-      innego bloku grupy); wspólny `keyGuard` stopki (400 ms). Odbiór 1.55.0-OS.1–6, TEL-14.1–14.4.
+30. **Paczki A i B przeglądu intuicyjności (D964–D973; 5.12) – WYDANE** 1.54.0 (PR #147) i 1.55.0 (PR #148); wpis, rundy przeglądu i uwagi na później – `docs/archiwum/postep-przeglad-A-B.md`; odbiór TEL-13.x, 1.55.0-OS.x, TEL-14.x.
+31. **Ciąg autonomiczny C → E → D → F → G → H (D974; od 5.12 20:55)** – prompt `docs/raport-autonomiczny/prompt.md`, raport dla Ciebie `docs/raport-autonomiczny.md` (stan, decyzje D975+ ze zrzutami, uwagi). Decyzje przyjęte bez pytania: D975–D986. Rejestr D400–D499 przeniesiony do `docs/archiwum/decyzje-D400-D499.md`.
+    - **C – 1.56.0 (T5320–T5326):** `wykonawca-sonnet`, drzewo `w156c` (gałąź `claude/1.56-cofnij`), scalona squashem do gałęzi sesji (729454eb). Przegląd high: 3 rundy + 4. na poprawkach (odmowa pola przy zamknięciu – uproszczona do D981). Testy lokalne zielone (unit poza `config.test.ts`, E2E PC 203, telefon 148 + 2 znane). Zrzuty „po” w raporcie. Dalej: PR → CI → scalenie → wydanie v1.56.0.
+    - **E – 1.57.0 (T5400–):** E1 (`w157a`, telefon „Dziś”) i E2 (`w157b`, „Sprawy” i „3 dni”) – `wykonawca-sonnet`, przegląd high r2 → poprawki. Przed PR: scalić `origin/main` z C.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

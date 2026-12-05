@@ -1,6 +1,6 @@
 /**
- * E8k.3, D347 (1.0.4): a refused value says why under its field, as long as it stays refused – in the common handling of
- * the fields (so in all of them, also the time of an answer about a day) – and the corner's message stays as it was.
+ * E8k.3, D347 (1.0.4), D959: a refused value says why under its field, as long as it stays refused – in the common handling of
+ * the fields (so in all of them, also the time of an answer about a day) – and nowhere else: no message in the corner of the window.
  */
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
@@ -78,14 +78,15 @@ describe('komunikat pod odrzuconym polem (D347)', () => {
     expect(req.match(/errorPlacement="float"/g)).toHaveLength(5)
   })
 
-  it('CommitField i pole tekstowe z wymaganą wartością pokazują komunikat we wspólnej powłoce, a w rogu zostaje toast', () => {
+  it('CommitField i pole tekstowe z wymaganą wartością pokazują komunikat we wspólnej powłoce, a w rogu nie ma dymka (D959)', () => {
     const commit = fields.slice(fields.indexOf('export function CommitField'), fields.indexOf('/** A length typed within'))
     expect(commit).toContain('<FieldShell')
-    expect(commit).toContain("refusalToast(r.refused, 6000)")
     expect(commit).toContain('aria-describedby')
     const text = fields.slice(fields.indexOf('export function TextField'))
     expect(text).toContain('<FieldShell')
-    expect(text).toContain("refusalToast('To pole nie może być puste.'")
+    // The corner's message is gone: the common handling of the fields says nothing itself – only `lib/closing` says a refusal that a closing commit meets (D981, T5325).
+    expect(fields).not.toMatch(/store\/ui/)
+    expect(fields.match(/\btoast\(|refusalToast|goneFieldToast/g)).toBeNull()
   })
 
   it('godzina odpowiedzi o dniu (dayTime) idzie przez to samo pole', () => {

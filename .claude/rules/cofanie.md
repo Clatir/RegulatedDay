@@ -13,6 +13,7 @@ paths:
   - "src/renderer/features/week/WeekPushLine.tsx"
   - "src/renderer/features/allday/AllDayLines.tsx"
   - "src/renderer/features/allday/allDayUndo.ts"
+  - "src/mobile/app/quickAdded.ts"
   - "tests/web/undo-*.test.ts"
   - "tests/web/ux19-undo.test.ts"
   - "tests/e2e/undo-stack.spec.ts"
@@ -47,6 +48,12 @@ paths:
   zawsze zmiana kroku, który go pokazał (`undoRunning`), nigdy nowa – także poza krokiem (T2847); miejsce zwraca `UNDO_KEPT`, `run` oddaje obietnicę.
   Klik zamyka go i zaczyna krok; zmiany nie ma na stosie – tylko zamyka. Dymki błędu zmiany znikają przy jej następnym kroku i gdy schodzi (T2845).
   `pressToast` w trakcie kroku blokuje tylko przyciski stosu (`undoOff`), inne działają (T2843).
+- Jedna reguła (D975, D976, T5321): zmiana planu jednym ruchem = dymek „co się stało · Cofnij” (`undoToast` / `undoEditToast` – ten sam krok co Ctrl+Z): przeniesienie i zmiana długości
+  krawędzią w „Dziś” – `saveMove` (`movedText` „Przeniesiono „X” na 09:15”, `resizedText` „Zmieniono długość „X”: 09:15–10:45”; trwający blok – zegar, bez „Cofnij”); „Tydzień” / „3 dni” (bez
+  krawędzi) – `WeekMoved.said` → `tellMoved(push, tekst)` w `DayGrid.land`; szybki wpis telefonu – `mobile/app/quickAdded.ts` (`quickAddedToast`, cofnięcie = `quickUndo(batch)`; batch z
+  `hub.quickAdd(…, { undo: true })` przez `mobile/quickBatch.ts`; `QuickApp` zostaje wspólny z komputerem). Nałożenie na inne, rozsunięcie i blok, który został – sama linia (`showMoveLine`,
+  `showWeekLine`), nigdy linia i dymek razem. Jeden dymek „Cofnij” naraz (`replacedBy` w `showToast`): nowy zamyka stojący (jego zmiana zostaje na stosie); na telefonie jeden dymek naraz – nowy „Cofnij” albo nowy zwykły (bez przycisku, nie czerwony) zamyka też stojący zwykły bez
+  przycisku, ale nie młodszy niż `SAME_ACTION_MS` (1 s, `Toast.at` – ostrzeżenie D701 tej samej czynności zostaje obok „Cofnij”); błąd z „Cofnij”, „Cofnij” przy zwykłym dymku i czerwony na „×” zostają; pole z `sayWhenGone`, które odrzuca wartość w zatwierdzeniu zamknięcia okna (`closingCommit` w `lib/closing`: klik poza okienkiem „Nowy blok”, „Zamknij” / tło / „×” / przesunięcie arkusza, inny blok, nowy szkic, ekran ze szkicem), mówi powód jednym czerwonym dymkiem z czasem; powód, który już stał, klik obok szkicu, „Anuluj”, Esc – cisza (D981, T5325); na telefonie przesunięcie dymka w bok o `SWIPE_PX` zamyka go (`ToastRow`, `pointer*`, `touch-action: pan-y`, bez przechwycenia).
 - Linie: `showGroupLine(view, { text, undo, redo })` (po zniknięciu linii – jej `undo` z tymi samymi komunikatami), `showWeekLine`, `showAllDayChange`,
   linia szablonu – `registerUndo` w `TemplatesPage.saveChange` (ze stosu `undoTemplatePush`: tylko gdy szablon jak po zmianie, inaczej
   `TEMPLATE_CHANGED_TEXT`; szablon z problemem widoku – `TEMPLATE_UNREADABLE_TEXT` z „Cofnij” i `UNDO_KEPT`, D638, T2842); „Skopiuj tydzień do…”

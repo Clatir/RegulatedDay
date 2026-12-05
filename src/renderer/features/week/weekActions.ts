@@ -248,8 +248,8 @@ export async function undoWeekPush(push: WeekPush): Promise<WeekUndone> {
  * A move of „Przenieś na…” said (D424, T964): the words of the line of „Tydzień” („Przeniesiono: <nazwa> na <dzień> · <nazwa>
  * został – …”) in a toast with its „Cofnij” – both days back, or none (`undoWeekPush`).
  */
-export function tellMoved(push: WeekPush): void {
-  undoToast(weekPushLineText(push), () => undoWeekPush(push), { redo: true })
+export function tellMoved(push: WeekPush, text = weekPushLineText(push)): void {
+  undoToast(text, () => undoWeekPush(push), { redo: true })
 }
 
 /**

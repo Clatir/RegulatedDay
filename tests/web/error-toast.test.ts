@@ -29,7 +29,7 @@ describe('ślad czerwonego dymka (T5203)', () => {
     toast('Gotowe', 'success')
     expect(marked()).toEqual(['[rd-dymek] today: tego wiersza już nie ma'])
     useUi.setState({ page: 'calendar' })
-    toast('Nie zapisano: brak folderu', 'error', 4000, undefined, true)
+    toast('Nie zapisano: brak folderu', 'error', 4000)
     expect(marked().at(-1)).toBe('[rd-dymek] calendar: Nie zapisano: brak folderu')
   })
 

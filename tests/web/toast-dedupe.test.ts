@@ -38,24 +38,22 @@ describe('dymki: identyczny nie dubluje się (F7)', () => {
     ])
   })
 
-  it('ten sam tekst z „Cofnij”: dwa dymki, każdy z własnym „Cofnij”', () => {
+  it('ten sam tekst z „Cofnij”: nie scala się – drugi zastępuje pierwszy (D976), każdy ma własny „Cofnij” na stosie', () => {
     const first = vi.fn()
     const second = vi.fn()
     const a = undoToast('Usunięto blok', first)
     const b = undoToast('Usunięto blok', second)
     expect(b).not.toBe(a)
-    expect(shown()).toHaveLength(2)
+    expect(shown().map((t) => t.id)).toEqual([b])
     shown()[0]!.action!.run()
-    expect(first).toHaveBeenCalledTimes(1)
-    expect(second).not.toHaveBeenCalled()
-    shown()[1]!.action!.run()
     expect(second).toHaveBeenCalledTimes(1)
+    expect(first).not.toHaveBeenCalled()
   })
 
-  it('„Cofnij” różnych operacji (inny tekst) zostają osobne', () => {
+  it('„Cofnij” innej operacji (inny tekst): też jeden dymek naraz – nowy zastępuje stary (D976)', () => {
     undoToast('Usunięto blok A', () => undefined)
     undoToast('Usunięto blok B', () => undefined)
-    expect(shown()).toHaveLength(2)
+    expect(shown().map((t) => t.text)).toEqual(['Usunięto blok B'])
   })
 
   it('ten sam tekst, jeden z akcją, drugi bez: osobne', () => {

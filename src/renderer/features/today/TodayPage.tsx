@@ -31,6 +31,7 @@ import { EmptyState, SIDE_PANEL_WIDTH, cx } from '../../components/ui'
 import { useSheetDrag } from '../../components/sheet'
 import { CompactContext } from '../../components/compact'
 import { commitActiveField } from '../../lib/commit'
+import { closingCommit } from '../../lib/closing'
 import { useOutsidePointer } from '../../lib/outside'
 import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
@@ -84,7 +85,7 @@ import { hasEnergy } from '../plan/energyDraw'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
-import { clickResize, moveBegunBlock, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, showMoveLine, tellFreed, type MoveLies } from './dayActions'
+import { clickResize, movedText, moveBegunBlock, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
 import { copyDayBlock } from '../week/weekMove'
 import { addChange, daySwap, daySwapTrial, dragChange, moveOverlap, moveSpread, panelChange, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, type DayChange, type DaySwap } from './dayPush'
@@ -639,12 +640,21 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const after = planAfter(plan, c)
     return { text, ...(spread.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('today', [daySpread(date, after, spread, [c.block.id, ...also])]) } } : {}) }
   }
-  /** D305, D708: a block moved by its body or an edge saved – only it moves; what it lies on said in the line of „Dziś” (`liesOf`). */
-  const saveMove = async (c: DayChange) => {
+  /**
+   * D305, D708: a block moved by its body or an edge saved – only it moves; what it lies on said in the line of „Dziś” (`liesOf`). D975: lying on
+   * nothing – one message with „Cofnij” (`undoEditToast`: „Przeniesiono „X” na 09:15”, `edge` – „Zmieniono długość „X”: 09:15–10:45”); the line
+   * alone when it lies on others (no second message).
+   */
+  const saveMove = async (c: DayChange, edge = false) => {
     const lies = liesOf(c)
     const sent: { entry: EditEntry | null; made: RawRecord | null } = { entry: null, made: null }
     const r = await saveChange(c, sent)
-    if (lies.text && isSaved(r.out) && sent.entry) showMoveLine(date, sent.entry, sent.made, lies.text, lies.act)
+    if (!isSaved(r.out) || !sent.entry) return r
+    if (lies.text) showMoveLine(date, sent.entry, sent.made, lies.text, lies.act)
+    else {
+      const name = blockName(c.block, names)
+      undoEditToast(date, sent.entry, sent.made, edge ? resizedText(name, c.block.startMin ?? undefined, c.block.durationMin) : movedText(name, c.block.startMin ?? 0))
+    }
     return r
   }
   /**
@@ -897,7 +907,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       if (running) await running
       return true
     }
-    commitActiveField()
+    // D981: a leave that closes the panel (another block, a new draft, a screen, „Zamknij”) – a refusal in this commit is said; a click away
+    // from the draft was committed by `useOutsidePointer` already (the panel stays as the saved block's – its field has the words under it).
+    closingCommit()
     const started = firstSave.of(draft.id)
     if (started) return started.run
     const d = useUi.getState().blockDraft
@@ -938,13 +950,16 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     setSelected(null)
   }
   /** The panel closed („Zamknij”, Esc): a new block left first – the panel stays when it is not saved (the exchange asks). */
-  const closePanel = () =>
-    leaveDraft().then((left) => {
+  const closePanel = () => {
+    // D981: also a saved block's panel and the swipe of the phone's sheet (no pointer on the field before): the field's refusal is said as it closes.
+    closingCommit()
+    return leaveDraft().then((left) => {
       if (!left) return false
       setDraft(null)
       setSelected(null)
       return true
     })
+  }
   const leaving = useRef(leaveDraft)
   leaving.current = leaveDraft
   // A change of the screen or the day first leaves it (`store/ui`), then a click anywhere outside the panel does.
@@ -1212,7 +1227,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                       const item = axis.items.find((i) => i.id === id)
                       const c = movableChange(id, span, edge, shown)
                       if (c) {
-                        void saveMove(c)
+                        void saveMove(c, true)
                         return span
                       }
                       // A running block: no change of its plan – the timer moves its end (D365), counted at the drop.
@@ -1300,6 +1315,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
           <BlockEditor
             key={block.id}
             day={date}
+            sayRefusals
             block={block}
             plan={plan}
             // D662 (T3098): a new block and a block of your own are defined here – one of a template, a series or a layer has its length from there.
@@ -1488,7 +1504,8 @@ function BlockSheet({ onClose, footer, onMore, children }: { onClose: () => void
   const drag = useSheetDrag(onClose)
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" data-testid="phone-block-sheet">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} data-testid="phone-sheet-backdrop" />
+      {/* D981: the press commits the active field as a closing's (the blur of the press would be before the click) – a refusal in it is said. */}
+      <div className="absolute inset-0 bg-black/50" onPointerDown={() => closingCommit()} onClick={onClose} data-testid="phone-sheet-backdrop" />
       <div
         className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl animate-slide-up transition-transform duration-150')}
         style={drag.style}
@@ -1505,7 +1522,7 @@ function BlockSheet({ onClose, footer, onMore, children }: { onClose: () => void
               ⋯
             </button>
           )}
-          <button type="button" className="flex h-[44px] w-[52px] shrink-0 items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onClick={onClose} data-testid="phone-sheet-close">
+          <button type="button" className="flex h-[44px] w-[52px] shrink-0 items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onPointerDown={() => closingCommit()} onClick={onClose} data-testid="phone-sheet-close">
             ×
           </button>
         </div>

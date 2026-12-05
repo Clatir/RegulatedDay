@@ -24,7 +24,7 @@ import { installEscape } from '@renderer/lib/escape'
 import { useOutsidePointer } from '@renderer/lib/outside'
 import { useData } from '@renderer/store/data'
 import { useMachine } from '@renderer/store/machine'
-import { closeToast, openHistoryOf, refusalToast, toast, undoToast, useUi } from '@renderer/store/ui'
+import { closeToast, openHistoryOf, toast, undoToast, useUi } from '@renderer/store/ui'
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -88,21 +88,6 @@ describe('dymki błędów (F7 cz. 2, P26)', () => {
     expect(useUi.getState().toasts).toHaveLength(1)
     vi.advanceTimersByTime(1)
     expect(useUi.getState().toasts).toHaveLength(0)
-  })
-
-  it('odmowa pola (refusalToast) – błąd z dawnym czasem: znika po nim, nie czeka na „×”', () => {
-    vi.useFakeTimers()
-    refusalToast('To pole nie może być puste.', 6000)
-    expect(useUi.getState().toasts[0]!.kind).toBe('error')
-    vi.advanceTimersByTime(5_999)
-    expect(useUi.getState().toasts).toHaveLength(1)
-    vi.advanceTimersByTime(1)
-    expect(useUi.getState().toasts).toHaveLength(0)
-    // The same words as an error that stays: that one is not made to go by a refusal.
-    toast('Tak samo', 'error')
-    refusalToast('Tak samo', 6000)
-    vi.advanceTimersByTime(60_000)
-    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Tak samo'])
   })
 
   it('limit stosu dotyczy tylko zwykłych dymków bez akcji – błąd, który stoi, i „Cofnij” nie odpadają nigdy (stos bywa wtedy dłuższy)', () => {

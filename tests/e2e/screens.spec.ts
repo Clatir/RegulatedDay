@@ -402,7 +402,8 @@ test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, hi
       const budget = page.getByTestId('setting-zwykly-budgetMin')
       await budget.fill('17h')
       await budget.press('Enter')
-      await expect(page.getByRole('alert').filter({ has: page.getByTestId('toast-close') }).filter({ hasText: 'Najdłużej 16 h' })).toBeVisible()
+      // D959: the reason stands under the field (no red message in the corner – `cofnij-dymki.spec.ts`).
+      await expect(page.getByTestId('setting-zwykly-budgetMin-error')).toContainText('Najdłużej 16 h')
       await budget.fill('7h')
       await budget.press('Enter')
       await expect(budget).toHaveValue('7 h')

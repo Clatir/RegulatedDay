@@ -24,6 +24,7 @@ import { Field } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { useEscapeLayer } from '../../lib/escape'
 import { holdGesture, useOutsidePointer } from '../../lib/outside'
+import { closingCommit } from '../../lib/closing'
 import { useDay, type DayModel } from '../../store/day'
 import { onLeaveBlockDraft, toast } from '../../store/ui'
 import { blockName, categoryOptions, groupedCategoryOptions, type Names } from '../plan/blockView'
@@ -207,7 +208,7 @@ export function NewBlockPopover({
     }
     void add(undefined, press)
   }
-  useOutsidePointer(true, ref, (press) => leave.current(press))
+  useOutsidePointer(true, ref, (press) => leave.current(press), () => !busy && !exchange)
   // A change of the screen or the day (`navigate`, `openDay`, `openPick`, `openRitual`) leaves the window as the screen's own draft is
   // left: touched – saved as it stands (the same `add`: saved / pending / failed as after a click outside), untouched – closed.
   const handedOn = useRef(false)
@@ -215,6 +216,8 @@ export function NewBlockPopover({
   leaveScreen.current = () => {
     // „Więcej” hands the block to the draft of „Dziś” and opens the day itself: that change of the day is not a leave of this window.
     if (handedOn.current || busy || exchange) return
+    // D981: the screen changes – a refusal in the commit of the field being typed in is said (the window goes with the screen).
+    closingCommit()
     if (!dragged && !touched.current) return onClose()
     if (todayIn && !model) {
       toast(TODAY_UNCOUNTED_TEXT, 'error', 8000)
@@ -269,6 +272,7 @@ export function NewBlockPopover({
           }}
           autoFocus
           errorPlacement="below"
+          sayWhenGone
           aria-label="Nazwa bloku"
           data-testid="week-new-name"
         />
@@ -277,13 +281,13 @@ export function NewBlockPopover({
         <Choice value={categoryId} groups={groupedCategoryOptions(names, categoryId)} onChange={(categoryId) => change({ categoryId, ...lengthOf(categoryId) })} aria-label="Podkategoria" data-testid="week-new-category" />
       </Field>
       <Field label="Początek" labelWidth={70}>
-        <TimeField value={start} onCommit={(start) => change({ start })} aria-label="Godzina początku" errorPlacement="below" data-testid="week-new-start" />
+        <TimeField value={start} onCommit={(start) => change({ start })} aria-label="Godzina początku" errorPlacement="below" sayWhenGone data-testid="week-new-start" />
       </Field>
       <Field label="Koniec" labelWidth={70}>
-        <EndField startMin={start} durationMin={length} onCommit={(length) => change({ length })} aria-label="Godzina końca" errorPlacement="below" data-testid="week-new-end" />
+        <EndField startMin={start} durationMin={length} onCommit={(length) => change({ length })} aria-label="Godzina końca" errorPlacement="below" sayWhenGone data-testid="week-new-end" />
       </Field>
       <Field label="Długość" labelWidth={70}>
-        <DurationField value={length} onCommit={(length) => change({ length })} aria-label="Długość" errorPlacement="below" data-testid="week-new-duration" />
+        <DurationField value={length} onCommit={(length) => change({ length })} aria-label="Długość" errorPlacement="below" sayWhenGone data-testid="week-new-duration" />
       </Field>
       {/* D713: „Regeneracja po bloku” – the subcategory's until chosen (not for a regeneration). */}
       {names.settings.categories[categoryId]?.kind !== 'regen' && (

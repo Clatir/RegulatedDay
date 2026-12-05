@@ -143,8 +143,10 @@ describe('zapisy okna liczone od pliku w swojej kolejce', () => {
     const a = planBlock({ id: 'spacer', categoryId: 'inne', startMin: 10 * 60, durationMin: 30, origin: 'template' })
     const b = planBlock({ id: 'zakupy', categoryId: 'inne', startMin: 12 * 60, durationMin: 30, origin: 'template' })
     expect(await removeDayBlock(date, null, a, true, 'Spacer')).toBe(true)
-    expect(await removeDayBlock(date, null, b, true, 'Zakupy')).toBe(true)
+    // D976: one „Cofnij” message at a time – the second removal takes the first one's place; the first one's undo (the stack's step) is what is run.
     const undo = useUi.getState().toasts.find((t) => t.text === 'Odwołany: Spacer')!.action!
+    expect(await removeDayBlock(date, null, b, true, 'Zakupy')).toBe(true)
+    expect(useUi.getState().toasts.filter((t) => t.action != null && t.text.startsWith('Odwołany')).map((t) => t.text)).toEqual(['Odwołany: Zakupy'])
     undo.run()
     await vi.waitFor(() => expect(fileOf(date)!.cancelled).toEqual({ zakupy: true }))
     expect(await questions()).toEqual([])

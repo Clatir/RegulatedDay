@@ -63,7 +63,7 @@ import { renameDayBlock } from '../plan/nameSave'
 import { onTileName, renameInfo, TileNameField, useOpenWait, useTileRename, type OpenWait, type RenameInfo, type TimelineRename } from '../plan/tileRename'
 import { afterMoveWeek, copyDayBlock, moveWeekBlock } from './weekMove'
 import { aheadDropOk } from '@shared/engine/moveAhead'
-import { showWeekLine } from './weekActions'
+import { showWeekLine, tellMoved } from './weekActions'
 import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, regenLine, WEEKDAY_FULL, type Tone } from './weekText'
 import { BEFORE_NOW_TEXT, COPY_ONLY_TEXT, DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, weekSwap, type BlockDrop, type WeekSwap } from './weekViews'
 import { grabHalf, inParallelZone, SWAP_CURSOR, tileAt } from '../plan/parallelDrag'
@@ -487,7 +487,9 @@ export function DayGrid({
       const res = await moveWeekBlock(m)
       // D706: a begun block gone by, written – its run off the day, the line of the columns with one „Cofnij” of both; not written at once (a question, a
       // fate not known) or refused while a day has a question waiting – its run stays, said by the move (T3359, T3360).
-      if (!(await afterMoveWeek(m, res)) && res.push) showWeekLine(res.push)
+      // D975: a plain move (nothing pushed, nothing under it) – the message with „Cofnij”, not the line above the columns.
+      if (res.said) tellMoved(res.said.push, res.said.text)
+      else if (!(await afterMoveWeek(m, res)) && res.push) showWeekLine(res.push)
       // D492: „Równolegle z …” – with „Cofnij” when no line above the columns takes it back.
       if (res.parallel) {
         const u = res.parallel.undo

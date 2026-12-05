@@ -340,6 +340,52 @@ test('Tydzień (D366, D461): klik w pusty wtorek – okienko, Enter w nazwie zap
   }
 })
 
+test('Tydzień (D959, T5325): odrzucone „Koniec” w okienku „Nowy blok” zamkniętym kliknięciem poza nim – powód mówi czerwony dymek z czasem (pod polem już go nie ma komu pokazać)', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-week-gone-'))
+  seed(dataDir)
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      const { tue } = await nextWeek(page)
+      const h = await freeHour(page, tue, 120)
+      await page.mouse.click(await centreOf(page, tue), await hourY(page, h))
+      const small = page.getByTestId('week-new')
+      await expect(small).toBeVisible()
+      // While the window stands, a refused value says why under its field only – no message in the corner.
+      await page.getByTestId('week-new-end').fill('25:99')
+      await page.getByTestId('week-new-end').press('Tab')
+      await expect(page.getByTestId('week-new-end-error')).toBeVisible()
+      const reason = ((await page.getByTestId('week-new-end-error').textContent()) ?? '').trim()
+      expect(reason).not.toBe('')
+      await expect(page.locator('[data-toast] > *')).toHaveCount(0, { timeout: 1000 })
+      // A click outside closes the window (the field goes with its message): the same reason is said once in a red message.
+      await page.getByTestId('week-new-end').fill('25:99')
+      await page.getByTestId('week-title').click()
+      await expect(small).toBeHidden()
+      const said = page.locator('[data-toast] [role="alert"]')
+      await expect(said).toHaveCount(1)
+      await expect(said.first()).toHaveText(new RegExp(reason.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+      // It has its time – it goes by itself (not a message that waits for „×”).
+      await expect(said).toHaveCount(0, { timeout: 15_000 })
+
+      // „Anuluj” is no click away (D981): the same refusal, the window cancelled – nothing is said.
+      await page.mouse.click(await centreOf(page, tue), await hourY(page, h))
+      await expect(small).toBeVisible()
+      await page.getByTestId('week-new-end').fill('25:99')
+      await page.getByTestId('week-new-end').press('Tab')
+      await expect(page.getByTestId('week-new-end-error')).toBeVisible()
+      await page.getByTestId('week-new-cancel').click()
+      await expect(small).toBeHidden()
+      await expect(page.locator('[data-toast] > *')).toHaveCount(0, { timeout: 1000 })
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('Tydzień (D366, D431, D461): „Więcej” otwiera pełną edycję dnia z blokiem jeszcze niezapisanym (z nazwą z okienka), „Zamknij” go zapisuje', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-week-more-'))
   seed(dataDir)
@@ -887,12 +933,15 @@ test('Przeciąganie bloku (SNT1, D417, D422): wtorek → środa z podglądem mie
       await expect.poll(() => planOf(dataDir, tue).some((b) => b.id === 'mv1'), { timeout: 15_000 }).toBe(false)
       await expect(page.getByTestId(`week-block-${wed}-mv1`)).toBeVisible({ timeout: 15_000 })
       await expect(page.getByTestId(`week-block-${tue}-mv1`)).toHaveCount(0)
+      // D975: a plain move to another day – the message with the hour and „Cofnij”, no line above the columns.
       const line = page.getByTestId('week-pushed')
-      await expect(line).toContainText(`Przeniesiono: Inne obowiązki na ${headingOf(wed)}`)
+      await expect(line).toHaveCount(0)
+      const said = page.locator('[data-toast] [role="status"]').filter({ hasText: `Przeniesiono „Inne obowiązki” na ${headingOf(wed)} ${clockOf(h)}` })
+      await expect(said).toHaveCount(1)
       await shot(page, 'snt1-03-moved')
       // „Cofnij”: both days as they were.
-      await page.getByTestId('week-pushed-undo').click()
-      await expect(line).toHaveCount(0)
+      await said.getByTestId('toast-action').click()
+      await expect(said).toHaveCount(0)
       await expect.poll(() => planOf(dataDir, tue).find((b) => b.id === 'mv1')?.startMin, { timeout: 15_000 }).toBe(12 * 60)
       await expect.poll(() => planOf(dataDir, wed).some((b) => b.id === 'mv1'), { timeout: 15_000 }).toBe(false)
       await expect(page.getByTestId(`week-block-${tue}-mv1`)).toBeVisible({ timeout: 15_000 })
@@ -923,6 +972,9 @@ test('Przeciąganie bloku (SNT1, D417, D422): wtorek → środa z podglądem mie
       await page.mouse.up()
       await expect.poll(() => planOf(dataDir, tomorrow).find((b) => b.id === 'mv2')?.startMin, { timeout: 15_000 }).toBe(h2)
       await expect(page.getByTestId('week-pushed')).toHaveCount(0)
+      // D975: …and the message „Przeniesiono „X” na HH:MM · Cofnij” says it instead (one at a time).
+      await expect(page.locator('[data-toast] [role="status"]').filter({ hasText: `Przeniesiono „Inne obowiązki” na ${clockOf(h2)}` })).toHaveCount(1)
+      await expect(page.locator('[data-toast]').getByTestId('toast-action')).toHaveCount(1)
     })
     expect(errors).toEqual([])
   } finally {

@@ -1253,16 +1253,17 @@ export class DataHub {
    * the title. „@jutro 15:00” (D601): the task is put on that day's axis at once, as „Zaplanuj” of one sprawa does (`casePlan`,
    * nothing pushed apart) – a day gone by, a file of the day or the settings that cannot be read now: saved without a block,
    * `notPlaced` says why. Without an open folder, or without a title – not saved, with why; a folder away – it waits in the
-   * queue as every new record (saved).
+   * queue as every new record (saved). `undo` – the phone's quick entry (D975): the result has `batch`, the id of its „Cofnij” (`quickUndo`).
    */
-  async quickAdd(title: unknown): Promise<QuickAddResult> {
+  async quickAdd(title: unknown, o: { undo?: boolean } = {}): Promise<QuickAddResult> {
     const f = this.service?.folder
     if (!f) return { ok: false, error: 'Folder danych nie jest otwarty – nic nie zapisano.', id: null, title: null }
     const draft = await this.quickDraft(f, [typeof title === 'string' ? title : ''], f.clock.now())
     const line = draft.lines[0]
     if (!line) return { ok: false, error: 'Wpisz, co zapisać.', id: null, title: null }
-    const w = await this.quickWrite(draft, false)
-    return { ok: w.ok, error: w.ok ? null : 'Nie zapisano – spróbuj jeszcze raz.', id: w.ok ? line.id : null, title: w.ok ? line.title : null, ...(w.ok && line.placed && !w.asked ? { placed: line.placed } : {}), ...(w.ok && w.asked ? { asked: true as const } : {}), ...(w.ok && line.notPlaced ? { notPlaced: line.notPlaced } : {}) }
+    // `undo` (the phone's sheet, D975): the write is kept for `quickUndo` – its `batch` comes back.
+    const w = await this.quickWrite(draft, o.undo === true)
+    return { ok: w.ok, error: w.ok ? null : 'Nie zapisano – spróbuj jeszcze raz.', id: w.ok ? line.id : null, title: w.ok ? line.title : null, ...(w.ok && line.placed && !w.asked ? { placed: line.placed } : {}), ...(w.ok && w.asked ? { asked: true as const } : {}), ...(w.ok && line.notPlaced ? { notPlaced: line.notPlaced } : {}), ...(w.batch ? { batch: w.batch } : {}) }
   }
 
   /**
