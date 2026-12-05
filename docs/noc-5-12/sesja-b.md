@@ -85,7 +85,7 @@ Cztery miejsca odtworzone testami i poprawione w paczce **1.52.2**:
 | D944 | potwierdzona | pytanie przy „Zamknij dzień” i „Zapisz” edytora godziny nie przyjmują kliknięcia przez 0,4 s; po odświeżeniu listy przez 0,4 s pomijany klik w tym samym miejscu |
 | D945 | potwierdzona | pozycja wiersza już rozstrzygnięta: szary dymek „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.” |
 
-Techniczne: T5200–T5227 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
+Techniczne: T5200–T5228 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
 ślad czerwonego dymka, blokada do odświeżenia, `reloadData` w „Potwierdź minione”, okno 0,4 s, limit 5 s, maskowanie
 cytatów i ścieżek, `oneLine`, reguła składni dla telefonu, `tracedToast`, okno od końca odczytu, seria kliknięć,
 promień dla dotyku, `itemGone`, „Zapisz” godziny).
@@ -154,6 +154,7 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 05:30 – PR #138 (1.52.2) otwarty, CI w toku; lokalne E2E na końcowym kodzie: 194 zaliczone, 1 niezaliczony – wyścig w teście „Ctrl+V na jutro” (`end-copy.spec.ts`), obecny też na `main` (3 z 30 powtórek); test poprawiony (T5228, 40 z 40), wejdzie z dokumentami po wydaniu.
 - 5.12 05:10 – PR #137 scalony (03:48 UTC); paczka 1.52.2: cztery miejsca odtworzone testami i poprawione, dwie rundy przeglądu high (bez błędów blokujących, uwagi w poprawce), E2E 194 zaliczone, 20 pominiętych.
 - 5.12 04:30 – drugi audyt: jedna nowa droga potwierdzona („Usuń” sprawy), dwie możliwe; PR #137 (dokumenty) – CI padło na teście telefonu zależnym od pory (blok o 05:00 jeszcze nie miniony tuż po 04:00), test poprawiony (T5222).
 - 5.12 04:05 – wydanie `v1.52.1` opublikowane (03:46), sprawdzone; wpis w `docs/postep.md` (punkt 28) i raport zaktualizowane.
