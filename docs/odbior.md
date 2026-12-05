@@ -84,6 +84,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.52.0-ZD.6 Panel skończonego bloku: „Jak poszło?” i „z paska” (1.52.0)
    - [ ] 1.52.0-ZD.7 Telefon: rytuał i „Jak poszło?” w panelu bloku (1.52.0)
    - [ ] 1.52.0-ZD.8 Kalibracja i Statystyki: oceny bloków, stare dni bez zmian (1.52.0)
+   - [ ] 1.53.2-DJ.8 Rytuał: „Zdejmij oceny” na dniu bez domyślnej (1.53.2)
    - [ ] 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie” (1.53.1)
    - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
    - [ ] 1.53.0-DJ.2 „Zamknij dzień” liczy nieruszone jako „jak zwykle”; „Cofnij” zamknięcia (1.53.0)
@@ -4600,6 +4601,13 @@ Z plików strumieni; nie blokują odbioru.
 **Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
 
 ### 1.53.0 – domyślne „jak zwykle” (D928–D939)
+
+#### 1.53.2-DJ.8 Rytuał: „Zdejmij oceny” na dniu bez domyślnej
+- [ ] Odebrane
+**Automatycznie:** `tests/web/ritual-feel.test.ts`, `tests/web/ritual-card-words.test.ts` (D950) – Ty: rzut oka.
+**Jak sprawdzić:** dzień zamknięty rano „Jak zapisano”, bez odpowiedzi na „Jak minął dzień?”; w rytuale tego dnia „Rozwiń bloki ▸”, oceń 2 bloki, kliknij przycisk obok notki, potem „Cofnij”. Drugi raz: najpierw kliknij „ciężej” przy „Jak minął dzień?”.
+**Oczekiwany efekt:** bez odpowiedzi dnia przycisk „Zdejmij oceny”, dymek „2 oceny zdjęte · Cofnij”, wiersze bez wyboru; „Cofnij” przywraca. Z odpowiedzią dnia – „Wszystkie domyślnie” i „2 bloki wróciły do domyślnej oceny” (wiersze wracają do „ciężej · domyślnie”).
+**Nie przechodzi, gdy:** tekst nie zgadza się z tym, co widać w wierszach po kliknięciu.
 
 #### 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie”
 - [ ] Odebrane
