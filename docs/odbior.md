@@ -90,6 +90,10 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.55.0-OS.4 Blok obok zaczyna się sam o swojej godzinie, „Cofnij” w pasku (1.55.0)
    - [ ] 1.55.0-OS.5 Menu bloku: „Dodaj blok równolegle”, „Usuń” na końcu, szare linijki (1.55.0)
    - [ ] 1.55.0-OS.6 Pełna grupa i dwa komputery (1.55.0)
+   - [ ] 1.56.0-CD.1 Przeniesienie bloku: dymek „Przeniesiono … · Cofnij” („Dziś”, „Tydzień”) (1.56.0)
+   - [ ] 1.56.0-CD.2 Zmiana długości krawędzią: dymek „Zmieniono długość … · Cofnij” (1.56.0)
+   - [ ] 1.56.0-CD.3 Jeden dymek „Cofnij” naraz; Ctrl+Z cofa też wcześniejszą zmianę (1.56.0)
+   - [ ] 1.56.0-CD.4 Błędne pole: komunikat tylko pod polem, bez dymka w rogu (1.56.0)
    - [ ] 1.53.2-DJ.8 Rytuał: „Zdejmij oceny” na dniu bez domyślnej (1.53.2)
    - [ ] 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie” (1.53.1)
    - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
@@ -644,7 +648,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -706,6 +710,9 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-14.2 Zajęta godzina: blok obok od dotkniętej godziny (1.55.0)
    - [ ] TEL-14.3 Panel bloku: przyklejona stopka i „⋯” w nagłówku (1.55.0)
    - [ ] TEL-14.4 Menu przytrzymania: „Dodaj blok równolegle”, „Usuń” na końcu, szare linijki (1.55.0)
+   - [ ] TEL-15.1 „+”: „Dodano do Skrzynki: X · Cofnij” (1.56.0)
+   - [ ] TEL-15.2 Jeden dymek naraz; przesunięcie dymka w bok zamyka (1.56.0)
+   - [ ] TEL-15.3 Błędne pole: jeden komunikat pod polem (1.56.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 6. Po następnym wydaniu (nowszym niż 1.51.0):
@@ -1290,6 +1297,31 @@ Ekrany 1.55.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
 - **Jak sprawdzić:** przytrzymaj kafelek bloku.
 - **Oczekiwany efekt:** jak 1.55.0-OS.5 – „Dodaj blok równolegle” pod „Start”, „Usuń” na końcu w kolorze ostrzeżenia, szare linijki pod „Odwołaj” i „Zaparkuj”.
 - **Nie przechodzi, gdy:** kolejność inna; linijki ucięte poza ekranem.
+
+### TEL-15 – „Cofnij” i dymki (przegląd intuicyjności, paczka C; D959, D975, D976)
+
+Ekrany 1.56.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
+
+#### TEL-15.1 „+”: „Dodano do Skrzynki: X · Cofnij” (1.56.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/quick-added.test.ts`, `tests/mobile/phone-quick-undo.test.ts`, `tests/e2e-mobile/cofnij-dymki.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** „Dodaj” na belce, wpisz „Test cofania”, zapisz; dotknij „Cofnij” w dymku. Drugi raz: zapisz i użyj „⋯ → Cofnij ostatnią zmianę”.
+- **Oczekiwany efekt:** dymek „Dodano do Skrzynki: Test cofania · Cofnij” stoi ok. 20 s; „Cofnij” zdejmuje sprawę ze Skrzynki (i blok, jeśli wpis postawił go na osi).
+- **Nie przechodzi, gdy:** dymek bez „Cofnij”; po „Cofnij” sprawa zostaje; „Cofnięto” pojawia się, choć sprawa była już usunięta na komputerze.
+
+#### TEL-15.2 Jeden dymek naraz; przesunięcie dymka w bok zamyka (1.56.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/toast-one-undo.test.ts`, `tests/e2e-mobile/tel6.spec.ts` (dwa przeniesienia pod rząd), `tests/e2e-mobile/cofnij-dymki.spec.ts` – Ty: prawdziwy palec.
+- **Jak sprawdzić:** przenieś palcem dwa bloki jeden po drugim; potem przesuń dymek palcem w bok. Na koniec „⋯ → Cofnij ostatnią zmianę” dwa razy.
+- **Oczekiwany efekt:** zawsze jeden dymek nad belką (drugi zastępuje pierwszy); przesunięcie w bok zamyka dymek; dwa cofnięcia przywracają oba bloki po kolei.
+- **Nie przechodzi, gdy:** dwa dymki jeden na drugim; dotknięcie „Cofnij” zamyka dymek zamiast cofnąć; pierwsza zmiana nie daje się już cofnąć.
+
+#### TEL-15.3 Błędne pole: jeden komunikat pod polem (1.56.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/cofnij-dymki.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w panelu bloku wpisz w „Początek” „25:99” i zatwierdź.
+- **Oczekiwany efekt:** „Nie ma takiej godziny.” raz, pod polem; bez czerwonej ramki nad etykietą i bez dymka nad belką.
+- **Nie przechodzi, gdy:** komunikat dwa razy; ramka zasłania etykietę pola.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony
@@ -4714,6 +4746,36 @@ Z plików strumieni; nie blokują odbioru.
 **Jak sprawdzić:** gdy następnym razem zobaczysz czerwony dymek „Błąd …” (gdziekolwiek w oknie), zapamiętaj godzinę; Ustawienia → „Otwórz logi” → `main.log`.
 **Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; fragmenty w cudzysłowach zastąpione „…”, a od ścieżki pliku do końca tekstu stoi `<ścieżka>`; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
 **Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
+
+### 1.56.0 – „Cofnij” po każdej zmianie, jeden dymek, błąd pola pod polem (przegląd intuicyjności, paczka C; D959, D975, D976)
+
+#### 1.56.0-CD.1 Przeniesienie bloku: dymek „Przeniesiono … · Cofnij” („Dziś”, „Tydzień”)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/cofnij-dymki.spec.ts`, `tests/e2e/week.spec.ts`, `tests/web/week-move.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w „Dziś” przeciągnij blok na wolne miejsce (np. na 18:30); potem na inny blok. W „Tygodniu” przeciągnij blok na inny dzień w wolne miejsce. Kliknij „Cofnij” w dymku.
+- **Oczekiwany efekt:** na wolnym miejscu dymek „Przeniesiono „<nazwa>” na 18:30 · Cofnij” (w „Tygodniu” z dniem: „na wt 08.12 12:00”), 10 s; „Cofnij” przywraca blok. Na innym bloku – jak dotąd linia nad osią z „Rozsuń” i „Cofnij”, bez dymka.
+- **Nie przechodzi, gdy:** po przeniesieniu nic nie widać; linia i dymek naraz; Ctrl+Z trzeba nacisnąć dwa razy, żeby cofnąć jedno przeniesienie.
+
+#### 1.56.0-CD.2 Zmiana długości krawędzią: dymek „Zmieniono długość … · Cofnij”
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/cofnij-dymki.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w „Dziś” pociągnij dolną krawędź niezaczętego bloku, potem górną.
+- **Oczekiwany efekt:** dymek „Zmieniono długość „<nazwa>”: 09:15–10:45 · Cofnij”; „Cofnij” wraca do poprzednich godzin. Blok trwający (krawędź przez timer) – jak dotąd, bez dymka.
+- **Nie przechodzi, gdy:** brak dymka po zmianie długości niezaczętego bloku; godziny w dymku nie zgadzają się z kafelkiem.
+
+#### 1.56.0-CD.3 Jeden dymek „Cofnij” naraz; Ctrl+Z cofa też wcześniejszą zmianę
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/toast-one-undo.test.ts`, `tests/e2e/cofnij-dymki.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** przenieś dwa bloki jeden po drugim (w ciągu 10 s), potem naciśnij Ctrl+Z dwa razy.
+- **Oczekiwany efekt:** w rogu jeden dymek – drugiej zmiany; dwa Ctrl+Z przywracają oba bloki po kolei. Czerwony błąd, który czeka na „×”, zostaje obok.
+- **Nie przechodzi, gdy:** dwa dymki „Cofnij” naraz; pierwsza zmiana znika ze stosu; ostrzeżenie „nakłada się na stały” znika razem z dymkiem nowego bloku.
+
+#### 1.56.0-CD.4 Błędne pole: komunikat tylko pod polem, bez dymka w rogu
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/cofnij-dymki.spec.ts`, `tests/web/field-error.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w panelu bloku wpisz „25:99” w „Początek” i Tab; trzy razy w różne pola. Osobno: w „Tygodniu” w okienku nowego bloku wpisz zły „Koniec” i kliknij obok okienka.
+- **Oczekiwany efekt:** powód pod polem, bez czerwonego dymka w rogu, nic się nie piętrzy. Gdy okienko zamyka się razem z błędnym polem – jeden czerwony dymek z powodem (pola już nie widać).
+- **Nie przechodzi, gdy:** dymek w rogu przy widocznym polu; po zamknięciu okienka z błędnym polem nic nie mówi, że wartość nie weszła.
 
 ### 1.55.0 – nowy blok o godzinie, blok obok, menu bloku (przegląd intuicyjności, paczka B; D953, D963, D965, D967, D969–D972)
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.56.0
+Każda zmiana planu jednym ruchem kończy się dymkiem z „Cofnij”, dymki nie piętrzą się, a błąd w polu widać tylko przy polu. Na komputerze i na telefonie (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**„Cofnij” po każdej zmianie**
+- Przeniesienie bloku na wolne miejsce („Dziś”, „Tydzień”, „3 dni”) mówi „Przeniesiono „<nazwa>” na 18:30 · Cofnij” – w „Tygodniu” także z dniem. Gdy blok kładzie się na inne, zostaje jak dotąd linia nad osią z „Rozsuń” i „Cofnij”.
+- Zmiana długości bloku krawędzią mówi „Zmieniono długość „<nazwa>”: 09:15–10:45 · Cofnij”.
+- Na telefonie zapis z „+” mówi „Dodano do Skrzynki: <tytuł> · Cofnij” – „Cofnij” zdejmuje sprawę (i blok, jeśli wpis postawił go na osi).
+- Dymek z „Cofnij” stoi jak przy usuwaniu: 10 s na komputerze, 20 s na telefonie. Ctrl+Z i „⋯ → Cofnij ostatnią zmianę” cofają te same kroki.
+
+**Jeden dymek naraz**
+- Nowy dymek z „Cofnij” zastępuje poprzedni – wcześniejszą zmianę dalej cofniesz Ctrl+Z albo „⋯ → Cofnij ostatnią zmianę”. Na telefonie stoi zawsze jeden dymek, a przesunięcie go palcem w bok go zamyka. Czerwony błąd, który czeka na „×”, zostaje.
+
+**Błąd w polu**
+- Odrzucona wartość pola („Nie ma takiej godziny.”) jest mówiona tylko pod polem – bez czerwonego dymka w rogu, który zostawał i się piętrzył. Gdy okienko zamyka się razem z błędnym polem, powód mówi jeden dymek.
+
 ## 1.55.0
 Łatwiejsze dodawanie bloku w wybranym miejscu dnia i porządniejsze menu bloku. Na komputerze i na telefonie (telefon pobierze nowe ekrany sam – bez AltStore).
 
