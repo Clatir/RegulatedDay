@@ -862,6 +862,11 @@ export interface BesideDue {
  * log) – none whose own start you took back („Cofnij”, `userUndone`): its instant moves with the group's run (a pause), its id with it.
  */
 export function besideDue(state: DayState, t: TimerNow, events?: DayContext['events']): BesideDue[] {
+  // T5310 (review r4): „Odcinam się” or a request open – nothing begins beside the group by itself (as `fixedStartLists`, `awayStarts`, `deskChainOf`);
+  // the hour in one over – from its end.
+  if (state.facts.disconnect.some((d) => d.to === OPEN) || state.facts.requests.some((r) => r.to === OPEN)) return []
+  const breaks = [...state.facts.disconnect, ...state.facts.requests].sort((a, b) => a.from - b.from)
+  const pastBreaks = (idx: number): number => breaks.reduce((k, x) => (x.from <= k && x.to > k ? x.to : k), idx)
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
   const out: BesideDue[] = []
   const seen = new Set<string>()
@@ -893,12 +898,18 @@ export function besideDue(state: DayState, t: TimerNow, events?: DayContext['eve
       const info = byId.get(id)
       const f = state.facts.blocks.get(id)
       if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id)) continue
-      const at = atOf(state.grid, Math.max(base + info.besideMin!, since))
+      const at = atOf(state.grid, pastBreaks(Math.max(base + info.besideMin!, since)))
       if (mayJoin(state, info, f, at, byId, base)) out.push({ info, at, group, ids })
     }
   }
   return out
 }
+
+/**
+ * T5312 (review r4): the group of a running block – the one it began with; none and it is the first block of its group in the plan (begun alone,
+ * the group put beside it later) – its own: a start in it makes it the group's (`foldFacts`, T5311), so it is one already.
+ */
+export const runGroupOf = (plan: DayContext['plan'], x: TimerBlock): string | null => x.fact.group ?? (groupRootIn(plan, x.info.id) === x.info.id ? x.info.id : null)
 
 /** The running blocks of the parallel group `group` (the one in front and those behind). */
 export const runningOfGroup = (t: TimerNow, group: string): TimerBlock[] => [t.fg, ...t.bg].filter((x): x is TimerBlock => x != null && x.fact.group === group)
@@ -911,7 +922,7 @@ export const groupMate = (x: TimerBlock): boolean => !isFixedLike(x.info) && !x.
  * first block at the start (`fact.group`), or a block beside that one; so also when that first block left the plan.
  */
 export function inGroupOf(plan: DayContext['plan'], fg: TimerBlock, id: string): boolean {
-  const root = fg.fact.group
+  const root = runGroupOf(plan, fg)
   if (root == null) return false
   const ids = groupOf(plan, id)
   return ids.includes(fg.info.id) || ids.includes(root) || ids.some((x) => plan.find((p) => p.id === x)?.alongside === root)
@@ -925,7 +936,7 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   const toBg = info.bg
   // A block of the running parallel group in front (D476): the clicked one of the same group comes to the front, the one in
   // front goes behind it (T1194); a block outside the group pauses the whole group (D499, T1195).
-  const fgGroup = fg?.fact.group ?? null
+  const fgGroup = fg ? runGroupOf(ctx.plan, fg) : null
   const sameGroup = fg != null && inGroupOf(ctx.plan, fg, info.id)
   // The group the clicked block begins with: the running one it belongs to, else its group in the plan (T1251).
   const clickedGroup = sameGroup ? fgGroup : groupRootIn(ctx.plan, info.id)

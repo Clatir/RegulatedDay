@@ -1080,10 +1080,23 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     }
   }
 
+  // T5309 (review r4): an end of a running block written later with an earlier instant – a close (`shutdown`, also one not past the gate yet) or a fixed
+  // block (a session) at its planned end (in front `fixedNoReaction` – 10 min after it): by that instant the block no longer ran.
+  const endsBy = (tb: RunningBlock, when: number): boolean => {
+    const closed = shutdowns.get(tb.info.id)
+    if (closed && !state.facts.undone.has(closed.end.id) && closed.end.at <= when) return true
+    const session = tb.info.rules.kind === 'session'
+    if (!tb.info.fixed && !session) return false
+    const endAt = at(tb.plannedEnd)
+    const rule = tb === t.fg && !session ? 'fixedNoReaction' : 'plan'
+    return endAt <= when && !state.facts.undone.has(derivedId(date, 'auto', rule, 'block.end', tb.info.id, endAt))
+  }
   // D970 (T5299): a block beside a running group with a start of its own (D963) begins at its hour behind, as a block of the group – each on its own
   // row with „Cofnij” (taken back – never again by itself, T5302); work past the approved boundary nobody confirmed waits for its own „Zacznij” (T1205).
   for (const d of besideDue(state, t, ctx.events)) {
     if (!due(d.at) || startCost(state, d.info, d.at)) continue
+    // T5309: a block of its group with such an end by its hour – the pass after that end is written judges it (the group may not run then).
+    if ([...(t.fg ? [t.fg] : []), ...t.bg].some((tb) => d.ids.includes(tb.info.id) && endsBy(tb, d.at))) continue
     // T5301 (review r3): `besideDue` counts the state before this pass – a start of the block written in it (`fixedStart`), or an end or a pause of a
     // block of its group by its hour (`fixedNoReaction`, a close): the next pass judges it on the state with them.
     const decided = out.some((e) => {

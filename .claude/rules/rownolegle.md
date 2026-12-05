@@ -55,7 +55,7 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - E2E: `screens.spec.ts` („bloki równoległe”, „zamiana przeciągnięciem (D720)”), `week.spec.ts` („Bloki równoległe w „Tygodniu””) – kafelek chwytany
   za lewą połowę (prawa to zamiana, D720), upuszczany na prawą część celu.
 
-## Blok obok z własnym startem (D963, D965, D970, T5280–T5286, T5293–T5308)
+## Blok obok z własnym startem (D963, D965, D970, T5280–T5286, T5293–T5313)
 - Para `besideOf` + `besideMin` liczy się tylko przy `besideOf === alongside` (`besideMinOf`; `besideAt(pierwszy, odstęp)` ustawia obie,
   `NOT_BESIDE` zdejmuje grupę z parą). Start = start pierwszego + odstęp wszędzie, gdzie liczy się start bloku obok: `plannedStart`,
   `blockInfos` (`BlockInfo.besideMin`), `plannedSpan`, `putBeside` w prognozie, `putBlock`. Nowe miejsce, które przepisuje `alongside`
@@ -69,17 +69,19 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - Zastępca znikniętego pierwszego – najmniejszy odstęp; `regrouped` trzyma czas bloków przy nowym pierwszym. Zmiana miejsca bloku z
   odstępem wyjmuje go z grupy (`placePatch`, D970, T5283); ruch z grupą (`moveTarget`) trzyma odstęp (T5293); timer grupy nie startuje go
   przed startem grupy + odstęp (`mayJoin`; baza – start pierwszego, bez niego najwcześniejszy zaczęty mniej jego odstępu – remis: największy odstęp, jak
-  `leadBase`, T5305; `groupBaseIdx`, T5285), a póki grupa biegnie (grupa planu – także pierwszy zaczęty sam: ten start czyni go głową grupy w `foldFacts`, T5303, T5308), zaczyna go o tej
+  `leadBase`, T5305; `groupBaseIdx`, T5285), a póki grupa biegnie (grupa planu – także pierwszy zaczęty sam: każdy start z `group` = jego id (reguły ≥ 29, `GROUP_HEAD_FROM`) czyni go głową w `foldFacts`
+  od tej minuty – `groupSince`, widoki sprzed bez grupy; „Start” bloku grupy przy nim – `runGroupOf` w `inGroupOf`/`startEvents`; T5303, T5308, T5311–T5313), zaczyna go o tej
   godzinie reguła `besideStart` (`besideDue`, `autoActions`, `RULES_VERSION` 29, T5299): nie w przebiegu, który już zaczął ten blok albo skończył /
-  zapauzował blok grupy do tej godziny (T5301); cofnięty przez Ciebie nie wraca (`userUndone`, T5302). Prognoza: blok z odstępem trzyma
+  zapauzował blok grupy do tej godziny (T5301), ani gdy blok grupy ma do zapisania koniec nie później (zamknięcie, stały o planowanym końcu – `endsBy`,
+  T5309); przy otwartym „Odcinam się” / prośbie nic, godzina w zamkniętym – od jego końca (T5310); cofnięty przez Ciebie nie wraca (`userUndone`, T5302). Prognoza: blok z odstępem trzyma
   kursor tylko w ciągłym zasięgu od przodu, po luce – tylko swoje okno (`lateFg`, łańcuch je przeskakuje; `heldTo`, T5294). Kopie grupy: głowa – najwcześniejszy
   start (`copyHeads`); `spansOf` liczy odstęp (bliźniak w `weekCopy` – każda kopia z odstępem od grupy celu, T5286).
 
 ## Nowy blok obok (D953, T5287–T5289)
 - `besideNew` (sonda `parallelDrop` z odstępem, `at { base, nowMin }` – start = baza + odstęp, nie przed teraz) → `besideDraft`
   (`today/besideDraft.ts`); `hourTarget` – blok pod minutą kolumny godzin i odstęp od `groupBase` (pierwszy, jak go rysuje oś; T5295; minuta przed
-  bazą – null, szkic bez pary); `besideNewDraft` – po `leaveDraft()` na planie czytanym od nowa, koniec grupy `axisEndOf` (T5297; z planu tylko szkic właśnie
-  zapisany – `fresh`, od miejsca grupy na osi; blok nierysowany – bez końca, T5306). „Dziś”: `Timeline offer` („+ Blok 9:15”, `axis-offer`) → `offerPick`; menu „Dodaj blok równolegle”
+  bazą – null, szkic bez pary); `besideNewDraft` – po `leaveDraft()` na planie czytanym od nowa, koniec grupy `axisEndOf` (T5297; z planu – warunek `fromPlan`: szkic właśnie
+  zapisany i blok spoza planu narysowanej osi, od miejsca grupy na osi; blok celowo nierysowany – bez końca, T5306, T5314). „Dziś”: `Timeline offer` („+ Blok 9:15”, `axis-offer`) → `offerPick`; menu „Dodaj blok równolegle”
   (`BlockMenuOn.parallel`, `useAxisGroup({ parallel })`) → `besideNewDraft(id, 0)`; pełna grupa – szkic po niej i `parallelFullText` (D971).
   `offer.scope` (data) – przycisk nie przeżywa „Zaznacz” ani zmiany dnia.
   Szkic z parą zapisuje `add` → `addChange` (rozsuwa jak „Zaplanuj…” obok, D708 p. 4).

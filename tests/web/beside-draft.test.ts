@@ -107,7 +107,9 @@ describe('przegląd r1 – szkic obok liczony po opuszczeniu poprzedniego (T5297
     // draft (its id taken before it is left) counts by its plan, from the group's place on the axis.
     expect(body.indexOf('const fresh = draft?.id ?? null')).toBeGreaterThan(-1)
     expect(body.indexOf('const fresh = draft?.id ?? null')).toBeLessThan(leave)
-    expect(body).toMatch(/besideDraft\(there, target, max, axisEndOf\(there, \(x\) => forecastEndOf\(axis\.items, x\), fresh, at\)/)
+    // r4 (T5314): also every block not in the plan the axis was drawn from (saved by an earlier tap).
+    expect(body).toMatch(/const drawn = new Set\(plan\.map\(\(b\) => b\.id\)\)/)
+    expect(body).toMatch(/besideDraft\(there, target, max, axisEndOf\(there, \(x\) => forecastEndOf\(axis\.items, x\), \(x\) => x === fresh \|\| !drawn\.has\(x\), at\)/)
   })
 })
 
@@ -116,10 +118,10 @@ describe('przegląd r2 – koniec pełnej grupy ze szkicem właśnie zapisanym (
     const x = flex('x', '09:00', 60)
     const saved = along(flex('s', '09:00', 90), 'x')
     const shown = (id: string) => (id === 'x' ? lm('10:00') : null)
-    const d = besideDraft([x, saved], 'x', 2, axisEndOf([x, saved], shown, 's'), 15)!
+    const d = besideDraft([x, saved], 'x', 2, axisEndOf([x, saved], shown, (id) => id === 's'), 15)!
     expect([d.full, d.startMin]).toEqual([true, lm('10:30')])
     // Drawn – the axis' end wins.
-    expect(axisEndOf([x, saved], (id) => (id === 's' ? lm('10:45') : null), 's')('s')).toBe(lm('10:45'))
+    expect(axisEndOf([x, saved], (id) => (id === 's' ? lm('10:45') : null), (id) => id === 's')('s')).toBe(lm('10:45'))
   })
 })
 
@@ -141,17 +143,35 @@ describe('przegląd r3 – koniec pełnej grupy we współrzędnych osi (T5306)'
   const shown = (id: string) => (id === 'x' ? lm('10:30') : null)
 
   it('blok celowo nierysowany (zaparkowany, odwołany) nie wydłuża grupy; szkic właśnie zapisany – od miejsca grupy na osi (baza + odstęp)', () => {
-    const endOf = axisEndOf([x, parked, saved], shown, 's', { base: lm('09:30'), nowMin: lm('09:35') })
+    const endOf = axisEndOf([x, parked, saved], shown, (id) => id === 's', { base: lm('09:30'), nowMin: lm('09:35') })
     expect(endOf('p')).toBeNull()
     expect(endOf('s')).toBe(lm('11:15'))
     const d = besideDraft([x, parked, saved], 'x', 3, endOf, 0)!
     expect([d.full, d.startMin]).toEqual([true, lm('11:15')])
     // Its hour gone by (now 9:50): from now, as the draft stood (`besideNew`).
-    expect(axisEndOf([x, saved], shown, 's', { base: lm('09:30'), nowMin: lm('09:50') })('s')).toBe(lm('11:20'))
+    expect(axisEndOf([x, saved], shown, (id) => id === 's', { base: lm('09:30'), nowMin: lm('09:50') })('s')).toBe(lm('11:20'))
   })
 
   it('bez miejsca grupy na osi – szkic zapisany od swojego planu; rysowany – koniec z osi', () => {
-    expect(axisEndOf([x, saved], shown, 's')('s')).toBe(lm('10:45'))
-    expect(axisEndOf([x, saved], (id) => (id === 's' ? lm('11:00') : null), 's', { base: lm('09:30') })('s')).toBe(lm('11:00'))
+    expect(axisEndOf([x, saved], shown, (id) => id === 's')('s')).toBe(lm('10:45'))
+    expect(axisEndOf([x, saved], (id) => (id === 's' ? lm('11:00') : null), (id) => id === 's', { base: lm('09:30') })('s')).toBe(lm('11:00'))
+  })
+})
+
+describe('przegląd r4 – koniec pełnej grupy z blokami, których oś jeszcze nie rysuje (T5314)', () => {
+  it('blok zapisany wcześniejszym dotknięciem (nie ostatni szkic, poza planem osi) – od miejsca grupy na osi; zaparkowany z planu osi – bez końca', () => {
+    const x = flex('x', '09:00', 60)
+    const parked = along(flex('p', '09:00', 120), 'x')
+    const earlier = along({ ...flex('e', '09:15', 120), besideOf: 'x', besideMin: 15 }, 'x')
+    const saved = along({ ...flex('s', '09:20', 30), besideOf: 'x', besideMin: 20 }, 'x')
+    const shown = (id: string) => (id === 'x' ? lm('10:30') : null)
+    // The axis is drawn from the plan with „X” and „P” (parked – not drawn on purpose); „E” and „S” came after it.
+    const drawn = new Set(['x', 'p'])
+    const endOf = axisEndOf([x, parked, earlier, saved], shown, (id) => id === 's' || !drawn.has(id), { base: lm('09:30'), nowMin: lm('09:35') })
+    expect(endOf('p')).toBeNull()
+    expect(endOf('e')).toBe(lm('11:45'))
+    expect(endOf('s')).toBe(lm('10:20'))
+    const d = besideDraft([x, parked, earlier, saved], 'x', 4, endOf, 0)!
+    expect([d.full, d.startMin]).toEqual([true, lm('11:45')])
   })
 })

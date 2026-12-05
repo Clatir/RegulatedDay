@@ -154,6 +154,12 @@ export const REGRADE_FROM_RULES = 22
 /** The rules since which a block's start writes the cost of its routine (D512, `planned.routineCosts`): an earlier start had none. */
 export const ROUTINE_COSTS_FROM = 14
 
+/**
+ * T5311 (1.55): the rules since which a start naming as its group a head begun alone (not ended) makes that head the group's (`foldFacts`) – a start of
+ * an older version leaves the head as it was.
+ */
+export const GROUP_HEAD_FROM = 29
+
 /** What a block's start wrote of its plan (`block.start.planned`). */
 export interface StartPlanned {
   categoryId: string

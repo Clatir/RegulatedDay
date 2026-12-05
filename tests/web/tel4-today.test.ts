@@ -288,6 +288,26 @@ describe('przegląd r3 – wstrzymanie stopki należy do bloku (T5307)', () => {
   })
 })
 
+describe('przegląd r4 – wstrzymanie każdego bloku osobno, bez nowej stopki (T5315)', () => {
+  it('„Start” na „A”, potem „B” i znów „A” na tym samym odczycie dnia – „A” dalej wstrzymane, „B” nie; nowy odczyt – „A” czynne', async () => {
+    const read = {}
+    const onMain = vi.fn(() => Promise.resolve(true))
+    const props = { main: { kind: 'start' as const, label: 'Start' }, onMain, onMove: () => undefined }
+    const show = (block: string, seen: unknown[]) => act(async () => root!.render(createElement(SheetFooter, { ...props, block, seen })))
+    await render(createElement(SheetFooter, { ...props, block: 'a', seen: [read] }))
+    await click(q('block-timer-start')!)
+    await show('b', [read])
+    expect((q('block-timer-start') as HTMLButtonElement).disabled).toBe(false)
+    await show('a', [read])
+    const a = q('block-timer-start') as HTMLButtonElement
+    expect(a.disabled).toBe(true)
+    await click(a)
+    expect(onMain).toHaveBeenCalledTimes(1)
+    await show('a', [{}])
+    expect((q('block-timer-start') as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
 describe('szybki wpis w arkuszu (QuickApp)', () => {
   const type = async (text: string) => {
     const input = q('quick-title') as HTMLInputElement

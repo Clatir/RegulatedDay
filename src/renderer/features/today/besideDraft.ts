@@ -67,17 +67,17 @@ export function hourTarget(plan: readonly PlanBlock[], tiles: readonly HourTile[
 }
 
 /**
- * T5297 (review r2), T5306 (review r3): where a block ends for the end of a full group – where the axis ends it (`shown`); the draft saved a moment
- * ago (`fresh`, not drawn yet) – in the axis' terms too: where the draft stood (`besideNew` with the same `at`: the group's place on the axis and its
- * offset, never before now), without the group's place where its plan ends it. Any other block the axis does not draw (parked, cancelled – on
- * purpose) has no end there: null.
+ * T5297 (review r2), T5306 (review r3), T5314 (review r4): where a block ends for the end of a full group – where the axis ends it (`shown`); a block
+ * the axis cannot draw yet (`fromPlan`: the draft saved a moment ago, a block saved by an earlier tap and not in the plan the axis was drawn from) – in
+ * the axis' terms too: where it stands (`besideNew` with the same `at`: the group's place on the axis and its offset, never before now), without the
+ * group's place where its plan ends it. Any other block the axis does not draw (parked, cancelled – on purpose) has no end there: null.
  */
-export function axisEndOf(plan: readonly PlanBlock[], shown: (id: string) => number | null, fresh: string | null = null, at: GroupAt = {}): (id: string) => number | null {
+export function axisEndOf(plan: readonly PlanBlock[], shown: (id: string) => number | null, fromPlan: (id: string) => boolean = () => false, at: GroupAt = {}): (id: string) => number | null {
   const map = new Map(plan.map((b) => [b.id, b]))
   return (id) => {
     const end = shown(id)
     if (end != null) return end
-    const b = id === fresh ? map.get(id) : undefined
+    const b = fromPlan(id) ? map.get(id) : undefined
     if (!b) return null
     const start = at.base != null && groupRootOf(map, id) != null ? Math.max(at.nowMin ?? Number.NEGATIVE_INFINITY, at.base + besideOffset(map, id)) : plannedStart(b, map)
     return start == null ? null : start + b.durationMin

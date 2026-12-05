@@ -48,66 +48,81 @@ const CARD = 'card'
  * click is guarded as the ritual's rows are (`keyGuard`, T5206): none pressed in the same spot within `SETTLE_MS` after the read, nor a click of a
  * series whose press before it came no later than that; a click elsewhere and the keyboard go at once. Free by `HELD_MAX_MS` – no such moment
  * (the screen did not change).
+ * T5315 (review r4): `key` – what the card shows now (the phone sheet's block, T5307): each key held on its own – an action holds the key shown at
+ * its click, the card showing another key is free (unless an action runs), back on the held one – held still, till a new read or `HELD_MAX_MS`.
  */
-export function useHeldBusy(seen: readonly unknown[]): readonly [boolean, (fn: () => Promise<boolean>) => Promise<boolean | undefined>] {
-  const [busy, setBusy] = useState(false)
-  const latest = useRef(seen)
+export function useHeldBusy(seen: readonly unknown[], key = ''): readonly [boolean, (fn: () => Promise<boolean>) => Promise<boolean | undefined>] {
+  const [, setTick] = useState(0)
+  const latest = useRef({ seen, key })
   const [hold] = useState(() => {
     watchPresses()
     const guard = keyGuard()
     let closed = false
-    let held: { seen: readonly unknown[]; timer: ReturnType<typeof setTimeout> } | null = null
-    const stop = () => {
-      if (held) clearTimeout(held.timer)
-      held = null
+    let running = false
+    // T5315 (review r4): the hold of each `key` (a phone sheet's block) of its own – one held stays held while the card shows another, and back.
+    const held = new Map<string, { seen: readonly unknown[]; timer: ReturnType<typeof setTimeout> }>()
+    const changed = () => setTick((n) => n + 1)
+    const stop = (k: string) => {
+      const h = held.get(k)
+      if (h) clearTimeout(h.timer)
+      held.delete(k)
     }
     // Free. `fresh` – a new read came (the screen is new from now: its spot – the last press, `readEnded`); after `HELD_MAX_MS` without one the
     // card is as it was – nothing new under the pointer, a click there goes at once.
-    const free = (fresh: boolean) => {
-      stop()
+    const free = (keys: readonly string[], fresh: boolean) => {
+      for (const k of keys) stop(k)
       if (fresh) guard.readEnded()
-      setBusy(false)
+      changed()
     }
     const run = async (fn: () => Promise<boolean>): Promise<boolean | undefined> => {
-      if (held || closed) return undefined
+      const k = latest.current.key
+      if (held.has(k) || closed) return undefined
       let out: boolean | undefined
       await guard.run(CARD, async () => {
-        setBusy(true)
+        running = true
+        changed()
         let done = false
         try {
           done = await fn()
           out = done
         } finally {
+          running = false
           if (!closed) {
-            if (done) held = { seen: latest.current, timer: setTimeout(() => free(false), HELD_MAX_MS) }
-            else setBusy(false)
+            if (done) {
+              stop(k)
+              held.set(k, { seen: latest.current.seen, timer: setTimeout(() => free([k], false), HELD_MAX_MS) })
+            }
+            changed()
           }
         }
       })
       return out
     }
-    /** A render with `now`: a read other than the one the hold began on frees the button. */
+    /** A render with `now`: a read other than the one a hold began on frees it. */
     const saw = (now: readonly unknown[]) => {
-      if (held && (now.length !== held.seen.length || now.some((v, i) => !Object.is(v, held!.seen[i])))) free(true)
+      const gone = [...held].filter(([, h]) => now.length !== h.seen.length || now.some((v, i) => !Object.is(v, h.seen[i]))).map(([k]) => k)
+      if (gone.length) free(gone, true)
     }
     return {
       run,
       saw,
+      /** Busy for `k`: an action runs (one of the card at a time), or `k`'s is held. */
+      busy: (k: string) => running || held.has(k),
       open: () => void (closed = false),
       close: () => {
         closed = true
-        stop()
+        for (const k of [...held.keys()]) stop(k)
       }
     }
   })
-  // After every render: what the screen shows now (the hold compares the reads with it).
+  // After every render: what the screen shows now (the hold compares the reads with it; a click holds the key shown).
   useEffect(() => {
-    latest.current = seen
+    latest.current = { seen, key }
     hold.saw(seen)
   })
   useEffect(() => {
     hold.open()
     return hold.close
   }, [hold])
-  return [busy, hold.run] as const
+  return [hold.busy(key), hold.run] as const
 }
