@@ -52,7 +52,11 @@ D956–D958 i D973 to Twoje decyzje z 5.12; poniżej tylko to, co rozstrzygnął
 Warianty: (a) każdy blok w tle ma własny wąski pasek, paski obok siebie w kolejności startu, linia „w tle: 2 bloki · do HH:MM”; (b) jeden pasek z cyfrą „2”.
 Wybrałem **(a)**: każdy pasek pokazuje swój czas (bloki w tle kończą się o różnych porach), a dotknięcie paska otwiera właściwy blok – w (b) trzeba by dodatkowego wyboru. Pasy są wąskie (pole dotyku dzielone), więc więcej niż trzy naraz robi się ciasne – to rzadkie (limit grupy N).
 Cofnięcie: nowa decyzja – wariant (b) to zmiana w `axisStrips.ts`.
-<!-- E-D977 -->
+Przyjęty (paski obok siebie) i odrzucony (jeden pasek z cyfrą – narysowany tylko na potrzeby zrzutu):
+
+| Przyjęty: dwa paski | Odrzucony: jeden pasek „2” |
+|---|---|
+| ![Dwa paski obok siebie](raport-autonomiczny/E-d977-paski-przyjete.png) | ![Jeden pasek z liczbą](raport-autonomiczny/E-d977-jeden-pasek-odrzucone.png) |
 
 **D978 – „Dziś”: linia budżetu, legenda, karta planu, „teraz”.** Pytanie: jak odzyskać miejsce nad osią (raport ZP-4.1 a, b, e) bez gubienia informacji.
 Wybrałem: linia budżetu krótkimi słowami „2 z 9 h · regen. 1 h 30 · proj. 4 h” (pełne zdanie po dotknięciu, najwyżej dwie linie, gdy obok stoi „Potwierdź (N)”); „?” legendy zamienione na litery „G E B C” nad pasami pul (dotknięcie otwiera legendę); zwinięta karta planu porannego ok. 36 px; etykieta „teraz HH:MM” w kolumnie godzin. Warianty odrzucone: schowanie linii budżetu w „⋯” (gubi stałą informację), osobny przycisk legendy (zabiera miejsce).
@@ -71,7 +75,12 @@ Wariant odrzucony: jedna linia (gubi stan dnia).
 Wybrałem: nad kafelkiem mała pigułka „09:30–10:00”, znika po puszczeniu. Wariant odrzucony: godziny na kafelku tylko w trakcie przeciągania (kafelek zmienia wysokość treści pod palcem).
 
 Przed → po (iPhone 13, dane testowe, 9:30):
-<!-- E-zrzuty -->
+
+| Ekran | Przed | Po |
+|---|---|---|
+| „Dziś” | ![Dziś przed](raport-autonomiczny/E-dzis-przed.png) | ![Dziś po](raport-autonomiczny/E-dzis-po.png) |
+| „Sprawy” | ![Sprawy przed](raport-autonomiczny/E-sprawy-przed.png) | ![Sprawy po](raport-autonomiczny/E-sprawy-po.png) |
+| „Tydzień · 3 dni” | ![3 dni przed](raport-autonomiczny/E-3dni-przed.png) | ![3 dni po](raport-autonomiczny/E-3dni-po.png) |
 
 ## Przebieg paczek
 ### C – 1.56.0
@@ -83,4 +92,5 @@ Przed → po (iPhone 13, dane testowe, 9:30):
 
 ## Uwagi na później i ryzyka
 - **C:** zmiana długości trwającego bloku krawędzią nadal bez dymka „Cofnij” (ma własną linię paska); w „Szablonach” przeniesienie i krawędź bez dymka (mają linię `template-pushed` tylko przy rozsunięciu); okno szybkiego wpisu na komputerze bez „Cofnij” (paczka D dodaje tylko potwierdzenie „✓ W Skrzynce”).
+- **E, „3 dni”:** na średnich kafelkach (ok. 1 h) liczby kosztu ucinają się wielokropkiem („9 · 3 · 3…”) – kafelek ma za mało szerokości na cztery liczby. Do rozważenia w F: słupki jak w „Dziś” albo bez kosztu przy wąskiej kolumnie.
 - **E, „Sprawy” w gęstości „Gęsta”:** pole dotyku nazwy sprawy ma ok. 27 px (mniej niż 44 px z wytycznych), bo wiersz ma ok. 70 px, żeby mieściło się 7 spraw, a nazwa nie może zachodzić na „Zaplanuj”. Sprawę rozwija też szara linia pod nazwą. W „Zwykłej” wiersz jest wyższy. Gdyby to przeszkadzało: wiersz ok. 80 px (mieści się 6 spraw).
