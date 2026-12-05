@@ -27,10 +27,11 @@ Wykluczone: sam upływ czasu (także przejście przez 04:00) nie usuwa żadnego 
 dzień z tego samego kontekstu; identyfikatory wierszy (`ritual:<dzień>:<rodzaj>:<klucz>`) są stałe między przeliczeniami.
 
 ## Co naprawione
-- Wiersz rytuału i dzień porannej listy: jedno kliknięcie naraz, przygaszone do końca zapisu i odświeżenia (D940);
-  blokada trwa najwyżej 5 s (T5207 – D72: nic nie blokuje na stałe).
-- Odmowy „nie ma już / już zamknięty” mają kod (`gone`, `closed`, T5200); okno pokazuje je jako zwykły szary dymek
-  (D941, D942), dla pozycji wiersza „Bez odpowiedzi na »Dalej?«” osobnym tekstem (D945).
+- Wiersz rytuału i dzień porannej listy: jedno kliknięcie naraz do końca zapisu i odświeżenia, drugie po cichu
+  pomijane, bez zmiany wyglądu (D946); blokada trwa najwyżej 5 s (T5207 – D72: nic nie blokuje na stałe).
+- Odmowy „nie ma już / już zamknięty” mają kod (`gone`, `itemGone`, `closed`, T5200): wiersza już nie ma – cisza,
+  lista się odświeża (D947); dzień już zamknięty i pozycja wiersza „Bez odpowiedzi na »Dalej?«” już rozstrzygnięta –
+  zwykły szary dymek (D942, D945).
 - `confirmPast`: bloki już potwierdzone = sukces bez zapisu; okno robi `reloadData()` po zapisie, a przycisk czeka na
   odświeżenie (D943, T5204, T5205, T5209).
 - Dwuklik: pytanie o wiersze bez wyboru przy „Zamknij dzień” i „Zapisz” edytora godziny („Pracowałem do …”) nie
@@ -49,15 +50,15 @@ dzień z tego samego kontekstu; identyfikatory wierszy (`ritual:<dzień>:<rodzaj
   (`src/main/widget.ts:200` – pasek, nie okno), załączniki (`hub.ts:1114`), serie, sprawy, zapisy źródła kosztu.
   Jeśli błąd wróci tam, dziennik powie, na którym ekranie i z jakim tekstem.
 
-## Decyzje przyjęte bez pytania – do potwierdzenia rano
-| Nr | Primary (przyjęte) | Secondary (alternatywa) |
+## Decyzje – rozstrzygnięte przez użytkownika 5.12 (w nocy)
+| Nr | Stan | Co obowiązuje |
 |---|---|---|
-| D940 | wiersz przygaszony i zablokowany do końca zapisu i odświeżenia | wiersz aktywny, drugie kliknięcie po cichu pomijane |
-| D941 | szary dymek „Tego wiersza nie ma już na liście – nic nie trzeba robić.” | cisza, lista tylko się odświeża |
-| D942 | szary dymek „Ten dzień jest już zamknięty.” + widok zamknięty | cisza, widok zamknięty |
-| D943 | już potwierdzone – cisza; inny powód – szary dymek „Tych bloków nie ma już do potwierdzenia – oś jest aktualna.” | zawsze szary dymek |
-| D944 | pytanie przy „Zamknij dzień” i „Zapisz” edytora godziny nie przyjmują kliknięcia przez 0,4 s; po odświeżeniu listy przez 0,4 s pomijany klik w tym samym miejscu | „Wróć” w miejscu pierwszego przycisku, bez okna czasu |
-| D945 | pozycja wiersza już rozstrzygnięta: szary dymek „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.” | ten sam tekst co D941 |
+| D940 | zastąpiona przez **D946** (wybrany wariant cichy) | wiersz przyjmuje jedno kliknięcie naraz, bez przygaszenia – drugie po cichu pomijane |
+| D941 | zastąpiona przez **D947** (wybrany wariant cichy) | wiersza już nie ma: cisza, lista tylko się odświeża; ślad w `main.log` |
+| D942 | potwierdzona | szary dymek „Ten dzień jest już zamknięty.” + widok zamknięty |
+| D943 | potwierdzona | już potwierdzone – cisza; inny powód – szary dymek „Tych bloków nie ma już do potwierdzenia – oś jest aktualna.” |
+| D944 | potwierdzona | pytanie przy „Zamknij dzień” i „Zapisz” edytora godziny nie przyjmują kliknięcia przez 0,4 s; po odświeżeniu listy przez 0,4 s pomijany klik w tym samym miejscu |
+| D945 | potwierdzona | pozycja wiersza już rozstrzygnięta: szary dymek „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.” |
 
 Techniczne: T5200–T5221 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
 ślad czerwonego dymka, blokada do odświeżenia, `reloadData` w „Potwierdź minione”, okno 0,4 s, limit 5 s, maskowanie
@@ -82,13 +83,19 @@ promień dla dotyku, `itemGone`, „Zapisz” godziny).
 `src/renderer/features/ritual/RitualPanel.tsx` (funkcje `answer`, `close`, `timeEditor`, komponent `Act`, wiersz `row`,
 pytanie `ritual-close-confirm`, `useRitual` – czwarty element), `UnclosedDays.tsx`, `src/renderer/store/ui.ts`
 (`traceError`, `tracedToast`), `src/main/data/folder.ts` i `hub.ts` (kody odmów, `logValue`), `scripts/check-code.mjs`, `tests/fs/ritual.test.ts`, `docs/postep.md` (punkt 28; archiwum 1.43–1.47 →
-`docs/archiwum/postep-1.43-1.47.md`), `docs/decyzje.md` (D940–D945), `docs/decyzje-techniczne.md` (T5200+),
+`docs/archiwum/postep-1.43-1.47.md`), `docs/decyzje.md` (D940–D947), `docs/decyzje-techniczne.md` (T5200+),
 `docs/specyfikacja.md` (akapit ekranów rytuału, wiersz „Dymki”), `docs/odbior.md`, `CHANGELOG.md`, `package.json`.
 Nowe pliki tylko sesji B: `src/renderer/features/ritual/answerGuard.ts`, `src/shared/errorToast.ts`, `src/shared/oneLine.ts`.
 Uwaga dla sesji A: nowy przycisk, który staje w miejscu klikniętego (potwierdzenie, „Zapisz”), powinien użyć `useSettled`;
 nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne bez lookbehind (`npm run lint` to sprawdza).
 
 ## Uwagi na później
+- Po D947 wiersz, którego już nie ma, znika po cichu, a pozycja wiersza (D945) dalej mówi szarym dymkiem – do rozważenia,
+  czy D945 nie powinna pójść za D947.
+- Enter na przycisku „Zamknij dzień” w pytaniu o wiersze bez wyboru w ciągu 0,4 s od pokazania jest pomijany (jak
+  kliknięcie); Ctrl+Enter i Enter na wierszu działają od razu.
+- `useWrites` sesji A i `answerGuard` sesji B nakładają się na ✓ wiersza i na zamknięcie dnia (podwójna ochrona,
+  bez zakleszczenia) – zostawione oba; do uproszczenia przy okazji.
 - Blokada kliknięć jest na cały wiersz / dzień; osobno na pozycję wiersza – dopiero gdy okaże się potrzebne.
 - Inne miejsca z „już nie ma” (cofnięcia, pasek, serie, kroki, źródła kosztu i długości) nie mają kodu odmowy –
   czerwony dymek zostaje, ale trafia do dziennika; przerobić, gdy dziennik pokaże, że się zdarzają.
@@ -104,6 +111,7 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 03:15 – użytkownik rozstrzygnął decyzje: D940 i D941 w wariancie cichym (→ D946, D947), D942–D945 potwierdzone; kod i testy w zmianie.
 - 5.12 03:00 – końcowy pełny zestaw po rundzie 3 zielony (jednostkowe 9099 + znany `config.test.ts`, E2E 180 zaliczonych, 33 pominięte przez porę doby); `main` z 1.52.0 scalany do gałęzi, wersja zmieniona na 1.52.1.
 - 5.12 02:45 – runda 3 przeglądu: 2 ważne i 5 drobnych uwag poprawionych z testami; końcowy pełny zestaw w toku.
 - 5.12 01:35 – runda 2 przeglądu: 12 uwag u wykonawcy; raport zaktualizowany (D944, D945, stan testów).

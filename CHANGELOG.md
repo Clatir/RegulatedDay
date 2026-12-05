@@ -4,10 +4,10 @@
 Koniec z czerwonym błędem „… już nie ma”, gdy nic złego się nie stało. Drugie kliknięcie w coś, co pierwsze już załatwiło, nie straszy.
 
 **Rytuał zamknięcia i poranna lista dni**
-- Wiersz po kliknięciu odpowiedzi przygasa i przyjmuje jedno kliknięcie naraz – do końca zapisu i odświeżenia listy. To samo „Zamknij dzień”.
-- Odpowiedź na wiersz, którego już nie ma (załatwiony przed chwilą albo na innym urządzeniu): zwykły szary dymek „Tego wiersza nie ma już na liście – nic nie trzeba robić.” zamiast przypiętego błędu. Gdy zniknęła tylko jedna pozycja wiersza „Bez odpowiedzi na »Dalej?«”: „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.”
+- Wiersz przyjmuje jedno kliknięcie odpowiedzi naraz – do końca zapisu i odświeżenia listy; drugie kliknięcie jest po cichu pomijane, nic się nie wyszarza. To samo „Zamknij dzień”.
+- Odpowiedź na wiersz, którego już nie ma (załatwiony przed chwilą albo na innym urządzeniu): lista po prostu się odświeża – bez błędu i bez dymka. Gdy zniknęła tylko jedna pozycja wiersza „Bez odpowiedzi na »Dalej?«”: „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.”
 - „Zamknij dzień” na dniu już zamkniętym: widok pokazuje dzień zamknięty i szary dymek „Ten dzień jest już zamknięty.”
-- Dwuklik nie robi dwóch rzeczy: pytanie „N wierszy bez wyboru” przy „Zamknij dzień” czeka na osobne kliknięcie (0,4 s od pokazania), powtórzone kliknięcie w tym samym miejscu zaraz po odświeżeniu listy (0,4 s) nie trafia w wiersz, który wskoczył pod kursor, a dwuklik na „Pracowałem do …” / „Skończył się o …” nie zapisuje od razu domyślnej godziny. Klawiatura działa bez czekania.
+- Dwuklik nie robi dwóch rzeczy: pytanie „N wierszy bez wyboru” przy „Zamknij dzień” czeka na osobne kliknięcie (0,4 s od pokazania), powtórzone kliknięcie w tym samym miejscu zaraz po odświeżeniu listy (0,4 s) nie trafia w wiersz, który wskoczył pod kursor, a dwuklik na „Pracowałem do …” / „Skończył się o …” nie zapisuje od razu domyślnej godziny. Enter na wierszu i Ctrl+Enter działają bez czekania.
 - Gdyby odświeżenie listy się zawiesiło, przygaszony wiersz wraca do użytku po 5 s – nic nie blokuje na stałe.
 
 **„Potwierdź minione wg planu” i „Odbył się wg planu”**

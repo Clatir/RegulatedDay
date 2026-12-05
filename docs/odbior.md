@@ -591,7 +591,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E6c.1 Pierwszy dzień rytuału
    - [ ] E6c.2 Rytuał po końcu pracy – karta i „Rytuał” w pasku
    - [ ] E6c.3 „Zamknij dzień” z wierszami bez wyboru
-   - [ ] 1.52.1-DK.1 Dwuklik odpowiedzi w rytuale – wiersz przygasa, bez czerwonego „… już nie ma” (1.52.1)
+   - [ ] 1.52.1-DK.1 Dwuklik odpowiedzi w rytuale – jeden zapis, bez czerwonego „… już nie ma” (1.52.1)
    - [ ] 1.52.1-DK.2 „Zamknij dzień” dwuklikiem – pytanie zostaje, dzień zamyka się raz (1.52.1)
    - [ ] 1.52.1-DK.3 „Potwierdź minione wg planu” i zaraz „Odbył się wg planu” – bez błędu, oś od razu aktualna (1.52.1)
    - [ ] 1.52.1-DK.4 Czerwony dymek gdziekolwiek – wiersz „okno: czerwony dymek” w `main.log` (1.52.1)
@@ -4536,14 +4536,14 @@ Z plików strumieni; nie blokują odbioru.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
 
-### 1.52.1 – drugie kliknięcie bez czerwonego błędu (D940–D945)
+### 1.52.1 – drugie kliknięcie bez czerwonego błędu (D942–D947)
 
-#### 1.52.1-DK.1 Dwuklik odpowiedzi w rytuale – wiersz przygasa, bez czerwonego „… już nie ma”
+#### 1.52.1-DK.1 Dwuklik odpowiedzi w rytuale – jeden zapis, bez czerwonego „… już nie ma”
 - [ ] Odebrane
 **Automatycznie:** `tests/e2e/ritual-twice.spec.ts`, `tests/web/ritual-twice.test.ts`, `tests/web/answer-guard.test.ts`, `tests/fs/ritual.test.ts` – Ty: rzut oka przy zwykłym zamykaniu dnia.
 **Jak sprawdzić:** wieczorem w karcie „Rytuał zamknięcia” kliknij szybko dwa razy tę samą odpowiedź wiersza (np. „Nie było” przy niezaczętym bloku); rano to samo na liście niezamkniętych dni („Wolne” albo „✓” przy dniu).
-**Oczekiwany efekt:** wiersz (rano – cały dzień) na chwilę przygasa i znika po jednym zapisie; żadnego czerwonego dymka; sąsiedni wiersz, który wskoczył w to miejsce, zostaje nietknięty. Gdyby wiersz załatwiło wcześniej inne urządzenie – szary dymek „Tego wiersza nie ma już na liście – nic nie trzeba robić.”, który sam znika.
-**Nie przechodzi, gdy:** czerwony dymek „Błąd tego wiersza już nie ma”; drugi klik odpowiada na sąsiedni wiersz albo zamyka następny dzień; wiersz zostaje szary dłużej niż kilka sekund.
+**Oczekiwany efekt:** wiersz (rano – cały dzień) znika po jednym zapisie, bez wyszarzania; żadnego dymka; sąsiedni wiersz, który wskoczył w to miejsce, zostaje nietknięty. Gdyby wiersz załatwiło wcześniej inne urządzenie – lista po prostu się odświeża, bez dymka.
+**Nie przechodzi, gdy:** czerwony dymek „Błąd tego wiersza już nie ma”; drugi klik odpowiada na sąsiedni wiersz albo zamyka następny dzień; wiersz szarzeje albo przestaje przyjmować kliknięcia na dłużej niż kilka sekund.
 
 #### 1.52.1-DK.2 „Zamknij dzień” dwuklikiem – pytanie zostaje, dzień zamyka się raz
 - [ ] Odebrane
