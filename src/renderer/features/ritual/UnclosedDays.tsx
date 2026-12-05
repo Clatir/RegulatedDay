@@ -20,7 +20,7 @@ import { weekday } from '@shared/time/zone'
 import { useData } from '../../store/data'
 import { cx } from '../../components/ui'
 import { openDay, skipUnclosed, toast, undoToast, useUi } from '../../store/ui'
-import { sayRefused, useKeyGuard, useReadWaiters } from './answerGuard'
+import { sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { effectText } from './RitualPanel'
 
@@ -59,6 +59,8 @@ export function UnclosedDays() {
   // D940 (T5202, T5204): one action at a time for a day, held until the list is read again (the days are counted long – each day's ritual).
   const waiters = useReadWaiters()
   const guard = useKeyGuard(waiters)
+  // T5206: „Zapisz” of a time comes up in place of „Pracowałem do …” – the second click of a double click never writes it (Enter does at once).
+  const opened = useSettled()
   useEffect(() => {
     let alive = true
     const read = waiters.begin()
@@ -118,7 +120,7 @@ export function UnclosedDays() {
     return editing?.date === d.date && editing.choice === choice ? (
       <span className="inline-flex items-center gap-1.5">
         {time.shown && <DayTime date={d.date} value={time.shown} onTyped={time.onTyped} onEnter={save} onEscape={() => setEditing(null)} label={label} />}
-        <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={save}>
+        <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={() => opened.ready() && save()}>
           Zapisz
         </button>
         <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={() => setEditing(null)}>
@@ -126,7 +128,7 @@ export function UnclosedDays() {
         </button>
       </span>
     ) : (
-      <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={() => (time.start(typedOf(d.date, at)), setEditing({ date: d.date, choice }))} data-testid={`unclosed-${choice}-${d.date}`}>
+      <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={() => (opened.shown(), time.start(typedOf(d.date, at)), setEditing({ date: d.date, choice }))} data-testid={`unclosed-${choice}-${d.date}`}>
         {label}
       </button>
     )

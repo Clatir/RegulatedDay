@@ -9,14 +9,15 @@
  *   (the screen draws `busy`). It holds until the list is read again (`ReadWaiters`), not only until the answer.
  * - `ReadWaiters` / `useReadWaiters` (T5204): a read done again that can be awaited – at most `HOLD_MAX_MS` (T5207).
  * - T5206: once a key is let go the list is new – the row answered goes and the next one moves under the pointer with its buttons in the same
- *   places; a repeated click would answer it quietly. For `SETTLE_MS` after a key is let go the guard begins nothing pressed in the same spot
- *   (`SAME_SPOT_PX` each way, a finger or a pen `TOUCH_SPOT_PX`) as the action let go – only there: a click elsewhere (the next row on purpose)
- *   and the keyboard go at once (no change to the look). Every key let go in the last `SETTLE_MS` counts, not only the last one; so does the
- *   end of a read of the list an action waited for (`ReadWaiters.listen` → `readEnded` – the spot of the last press before it): a read longer
- *   than `HOLD_MAX_MS` brings the new list after the key was let go. The second (third…) click of a series (a double click, `detail` > 1)
- *   whose press before it came before a key was let go or such a read ended begins nothing at all. The place is that of the last
- *   `pointerdown` in the window, `keydown` makes it none (`watchPresses`). The question of „Zamknij dzień” comes up where its button was:
- *   `useSettled` – no click for `SETTLE_MS` after it is shown (and no second click of a series – the screen checks `detail`).
+ *   places; a repeated click would answer it quietly. A click is judged by when it was pressed: pressed within `SETTLE_MS` after a key was let
+ *   go, in the same spot (`SAME_SPOT_PX` each way, a finger or a pen `TOUCH_SPOT_PX`) as the action let go, it begins nothing – only there: a
+ *   click elsewhere (the next row on purpose) and the keyboard go at once (no change to the look). Every key let go counts, not only the last
+ *   one; so does the end of a read of the list an action waited for (`ReadWaiters.listen` → `readEnded` – the spot of the last press before
+ *   it): a read longer than `HOLD_MAX_MS` brings the new list after the key was let go. A press begun before such a moment is meant (only its
+ *   key's own hold stops it). The second (third…) click of a series (a double click, `detail` > 1) whose press before it came no later than
+ *   such a moment begins nothing at all. The place is that of the last `pointerdown` in the window, `keydown` makes it none (`watchPresses`).
+ *   A button that comes up where the click that showed it was – the question of „Zamknij dzień”, „Zapisz” of a time in place of „Pracowałem
+ *   do …”: `useSettled` – no click for `SETTLE_MS` after it is shown, nor a click of a series begun before.
  * - `sayRefused`: a refusal with the code `gone` (the row is not there any more), `itemGone` (the row is, its item answered is not – D945) or
  *   `closed` (the day is closed) in a grey toast that goes by itself; any other – as before (red).
  */
@@ -42,6 +43,8 @@ export interface Spot {
   y: number
   /** A finger or a pen (`pointerType` not `mouse`): „the same spot” reaches `TOUCH_SPOT_PX`. */
   touch?: boolean
+  /** When it was pressed (`guardClock`) – none: now. */
+  at?: number
   /** The second (third…) click of a series (`click`'s `detail` > 1 – a double click): when the press before it came (`guardClock`). */
   seriesFrom?: number
 }
@@ -64,7 +67,7 @@ export function watchPresses(): void {
     (e) => {
       before = pressedAt
       pressedAt = guardClock.now()
-      guardPointer.last = { x: e.clientX, y: e.clientY, ...(e.pointerType && e.pointerType !== 'mouse' ? { touch: true } : {}) }
+      guardPointer.last = { x: e.clientX, y: e.clientY, at: pressedAt, ...(e.pointerType && e.pointerType !== 'mouse' ? { touch: true } : {}) }
     },
     true
   )
@@ -72,7 +75,10 @@ export function watchPresses(): void {
     'click',
     (e) => {
       const last = guardPointer.last
-      if (last && e.detail > 1 && before != null) guardPointer.last = { ...last, seriesFrom: before }
+      if (!last) return
+      // A click with no press of its own (a screen reader, voice control, `element.click()`) is no part of a series.
+      const { seriesFrom: _, ...press } = last
+      guardPointer.last = e.detail > 1 && before != null ? { ...press, seriesFrom: before } : press
     },
     true
   )
@@ -97,7 +103,7 @@ export interface KeyGuard {
   /**
    * The action `fn` for `key` – nothing (answered at once) while another action of the same key runs; when pressed in the same spot as an
    * action let go or as the last press before a read of the list ended, less than `SETTLE_MS` after (T5206); or as a click of a series whose
-   * press before it came before either. The key is let go when `fn` ends, also by throwing.
+   * press before it came no later than either – each only for a press begun after it. The key is let go when `fn` ends, also by throwing.
    */
   run(key: string, fn: () => Promise<unknown>): Promise<void>
   busy(key: string): boolean
@@ -111,20 +117,20 @@ export interface KeyGuard {
  */
 export function keyGuard(onChange?: (held: ReadonlySet<string>) => void, now: () => number = () => guardClock.now(), where: () => Spot | null = () => guardPointer.last): KeyGuard {
   const held = new Set<string>()
-  // Every moment the list became new in the last `SETTLE_MS` (a key let go, a read ended) and the spot it is guarded at; the last one – kept
-  // longer, for a click of a series begun before it.
+  // The moments the list became new (a key let go, a read ended) and the spot each is guarded at – the last few seconds (a press held down
+  // is judged by when it began) and always the last one.
   let moments: Array<{ at: number; spot: Spot | null }> = []
-  let lastMoment = Number.NEGATIVE_INFINITY
   const changed = () => onChange?.(new Set(held))
   const settle = (spot: Spot | null) => {
     const at = now()
-    moments = [...moments.filter((m) => at - m.at < SETTLE_MS), { at, spot }]
-    lastMoment = at
+    moments = [...moments.filter((m) => at - m.at < HOLD_MAX_MS), { at, spot }]
   }
+  // A click is judged by when it was pressed: only a moment before that press counts (a press begun before the list changed is meant).
   const refused = (here: Spot | null): boolean => {
-    if (here?.seriesFrom != null && here.seriesFrom <= lastMoment) return true
-    const at = now()
-    return moments.some((m) => at - m.at < SETTLE_MS && sameSpot(here, m.spot))
+    const pressed = here?.at ?? now()
+    return moments.some(
+      (m) => m.at <= pressed && ((here?.seriesFrom != null && here.seriesFrom <= m.at) || (pressed - m.at < SETTLE_MS && sameSpot(here, m.spot)))
+    )
   }
   return {
     busy: (key) => held.has(key),
@@ -146,16 +152,21 @@ export function keyGuard(onChange?: (held: ReadonlySet<string>) => void, now: ()
 }
 
 /**
- * T5206: a button that comes up where the click that showed it was (the question of „Zamknij dzień” over rows without a choice) – `shown()`
- * when it is shown, `ready()` – a click on it counts: not for `SETTLE_MS` after (the second click of a double click never answers a question
- * not read). Stable for the life of the component.
+ * T5206: a button that comes up where the click that showed it was (the question of „Zamknij dzień” over rows without a choice, „Zapisz” of
+ * a time in place of „Pracowałem do …”) – `shown()` when it is shown, `ready()` – a click on it counts: not for `SETTLE_MS` after, nor a
+ * click of a series whose press before it was no later than that (the second click of a double click never answers what was not read).
+ * Stable for the life of the component.
  */
 export function useSettled(): { shown: () => void; ready: () => boolean } {
   const [settled] = useState(() => {
+    watchPresses()
     let at = Number.NEGATIVE_INFINITY
     return {
       shown: () => void (at = guardClock.now()),
-      ready: () => guardClock.now() - at >= SETTLE_MS
+      ready: () => {
+        const from = guardPointer.last?.seriesFrom
+        return guardClock.now() - at >= SETTLE_MS && !(from != null && from <= at)
+      }
     }
   })
   return settled

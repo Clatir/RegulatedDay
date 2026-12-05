@@ -18,7 +18,10 @@ describe('linia logu z czerwonego dymka (T5203)', () => {
     const line = (text: string) => errorToastLine(errorToastMessage('today', text))
     const head = 'okno: czerwony dymek – today: '
     expect(line('Nie zapisano: rutyny „Poranek” już nie ma.')).toBe(`${head}Nie zapisano: rutyny „…” już nie ma.`)
-    expect(line('Nie zapisano: "Blok A", \'Mama\', «Sprawy», “Nauka” i „bez końca')).toBe(`${head}Nie zapisano: „…”, „…”, „…”, „…” i „…”`)
+    // From the first quote to the last – several names give one „…” (a quote inside a name never shows its middle); one opening at the
+    // end („bez końca) – to the end.
+    expect(line('Nie zapisano: "Blok A", \'Mama\', «Sprawy», “Nauka” i „bez końca')).toBe(`${head}Nie zapisano: „…”`)
+    expect(line('Nie zapisano: „Blok A” i „Blok B” – spróbuj ponownie.')).toBe(`${head}Nie zapisano: „…” – spróbuj ponownie.`)
     expect(line('nie można zapisać C:\\Users\\Jan Kowalski\\OneDrive\\RD\\rd.json')).toBe(`${head}nie można zapisać <ścieżka>`)
     // A path runs to the end of the words (T5208, round 2): what follows it in a sentence is no longer told from its own folders.
     expect(line('nie można odczytać /home/jan/RD dane/rd.json – spróbuj ponownie')).toBe(`${head}nie można odczytać <ścieżka>`)
@@ -48,14 +51,26 @@ describe('linia logu z czerwonego dymka (T5203)', () => {
     expect(line('brak //serwer/udział/RD')).toBe(`${head}brak <ścieżka>`)
   })
 
-  it('proste cudzysłowy: "…" od pierwszego do ostatniego; \'…\' tylko para poza słowem – apostrof w słowie nic nie otwiera, niedomknięty – do końca', () => {
+  it('cudzysłowy każdego rodzaju: od pierwszego do ostatniego, jeden – do końca; apostrof między literami nic nie otwiera', () => {
     const line = (text: string) => errorToastLine(errorToastMessage('today', text))
     const head = 'okno: czerwony dymek – today: '
     expect(line('Nie zapisano "Blok "A" B" teraz')).toBe(`${head}Nie zapisano „…” teraz`)
     expect(line('nazwa "Blok bez końca')).toBe(`${head}nazwa „…”`)
-    expect(line("Jan's 'Blok O'Brien' i rock'n'roll")).toBe(`${head}Jan's „…” i rock'n'roll`)
     expect(line("nazwa 'Blok bez końca")).toBe(`${head}nazwa „…”`)
-    expect(line("open 'D:\\x'. users' files")).toBe(`${head}open „…”. users' files`)
+    // An apostrophe between letters opens nothing; the last quote of any kind – an apostrophe too – closes.
+    expect(line("Jan's 'Blok O'Brien' i rock'n'roll")).toBe(`${head}Jan's „…”roll`)
+    expect(line("Jan's plan, rock'n'roll")).toBe(`${head}Jan's plan, rock'n'roll`)
+    // A name with a quote inside (T5208, round 3): never its middle.
+    expect(line('Blok „Czytanie "Atomowe nawyki"” nie otworzył się – spróbuj ponownie.')).toBe(`${head}Blok „…” nie otworzył się – spróbuj ponownie.`)
+    expect(line('Nie zapisano: „Raport ”Q4” dla Jana”.')).toBe(`${head}Nie zapisano: „…”.`)
+    expect(line('Nie zapisano: „Mama 5" tablet”.')).toBe(`${head}Nie zapisano: „…”.`)
+    expect(line('Nie zapisano: ‘Jan’s plan’.')).toBe(`${head}Nie zapisano: „…”.`)
+    expect(line('Nie zapisano: ”Blok” i ‚Mama’.')).toBe(`${head}Nie zapisano: „…”.`)
+    // A path in a name and a quote in a path: nothing of either shows.
+    expect(line("open 'D:\\x'. users' files")).toBe(`${head}open „…”`)
+    expect(line('Nie zapisano: "A" i "B C:\\Users\\Jan" – dalej')).toBe(`${head}Nie zapisano: „…”`)
+    expect(line("nie można zapisać C:\\Users\\Jan's files\\„Raport” Q4\\rd.json")).toBe(`${head}nie można zapisać <ścieżka>`)
+    expect(line("open 'C:\\Users\\Jan\\x'y\\Jan Kowalski\\rd.json")).toBe(`${head}open „…”`)
   })
 
   it('jedna linia i nie dłuższa niż 300 znaków tekstu', () => {

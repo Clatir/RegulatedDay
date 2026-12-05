@@ -69,12 +69,12 @@ const pressAt = (testId: string, x: number, y: number) =>
     target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }))
     target.click()
   })
-/** The second click of a double click (`detail` 2) at a point of the window: its `pointerdown`, then the click with the count of the series. */
-const secondClickAt = (testId: string, x: number, y: number) =>
+/** The second (`detail` 2, or later) click of a series at a point of the window: its `pointerdown`, then the click with the count of the series. */
+const secondClickAt = (testId: string, x: number, y: number, detail = 2) =>
   act(async () => {
     const target = el(testId)!
     target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }))
-    target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2, clientX: x, clientY: y }))
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: y }))
   })
 const toasts = () => useUi.getState().toasts.map((t) => ({ kind: t.kind, text: t.text }))
 
@@ -246,14 +246,17 @@ describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
     expect(rd.closeDay).toHaveBeenCalledTimes(1)
   })
 
-  it('pytanie „N wierszy bez wyboru”: drugi klik dwukliku (`detail` 2) nie zamyka dnia także po 400 ms; zwykły klik – tak', async () => {
+  it('pytanie „N wierszy bez wyboru”: klik serii, której poprzednie naciśnięcie było przed pytaniem – nic także po 400 ms; klik serii zaczętej po pytaniu – zamyka dzień', async () => {
     const rd = await panel()
-    await act(async () => void el('ritual-close')!.click())
-    later()
-    const confirm = el('ritual-close-confirm')!
-    await act(async () => void confirm.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
+    // The question comes up at 0 on the click of „Zamknij dzień”.
+    await pressAt('ritual-close', 300, 400)
+    // A slow double click: its second click at 450 – the press before it (0) was no later than the question.
+    later(450)
+    await secondClickAt('ritual-close-confirm', 300, 400)
     expect(rd.closeDay).not.toHaveBeenCalled()
-    await act(async () => void confirm.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })))
+    // The third click of the series at 900: the press before it (450) came after the question – it is read, the day closes.
+    later(450)
+    await secondClickAt('ritual-close-confirm', 300, 400, 3)
     await flush()
     expect(rd.closeDay).toHaveBeenCalledTimes(1)
   })
@@ -414,5 +417,50 @@ describe('rytuał: szybkie odpowiedzi wiersz po wierszu (T5206)', () => {
     await flush()
     expect(rd.ritualAnswer.mock.calls.map((c) => c[1])).toEqual([skipped.id, second.id])
     expect(toasts()).toEqual([])
+  })
+})
+
+describe('godzina „Pracowałem do …”: „Zapisz” staje w miejscu otwieracza (D944, T5206)', () => {
+  const work = { id: `ritual:${DAY}:workEnd`, kind: 'workEnd', end: 600, confirmed: false, explain: { from: 600, asProject: false }, afterClose: false } as unknown as RitualRow
+  /** A click of the mouse on `target` at a point of the window (a button with no test id). */
+  const pressOn = (target: () => HTMLElement, x: number, y: number, detail?: number) =>
+    act(async () => {
+      target().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }))
+      if (detail == null) target().click()
+      else target().dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: y }))
+    })
+
+  it('rytuał: „Zapisz” w 400 ms od otwarcia edytora i drugi klik wolnego dwukliku na otwieracz nic nie zapisują; zwykły klik po 400 ms – zapisuje', async () => {
+    const rd = await panel([work])
+    // The editor opens at 0; the second click of a double click lands on „Zapisz”, now where the opener was.
+    await pressAt('ritual-workEnd-workedUntil', 300, 400)
+    await pressAt('ritual-time-save-workedUntil', 300, 400)
+    expect(rd.ritualAnswer).not.toHaveBeenCalled()
+    // A slow double click: its second click at 450 – the press before it (0) was no later than the editor opened.
+    later(450)
+    await secondClickAt('ritual-time-save-workedUntil', 300, 400)
+    expect(rd.ritualAnswer).not.toHaveBeenCalled()
+    await pressAt('ritual-time-save-workedUntil', 300, 400)
+    await flush()
+    expect(rd.ritualAnswer.mock.calls.map((c) => (c as unknown[])[2])).toEqual(['workedUntil'])
+  })
+
+  it('niezamknięte dni: to samo dla „Zapisz” przy „Pracowałem do …”', async () => {
+    const rd = {
+      unclosedDays: vi.fn(async () => [{ date: DAY, presence: true, closed: false, ritual: view([work]) }] as UnclosedDay[]),
+      ritualAnswer: vi.fn(async (): Promise<TimerResult> => ({ ok: true, why: null, confirm: null }))
+    }
+    ;(window as unknown as { rd: unknown }).rd = rd
+    await render(createElement(UnclosedDays))
+    const save = () => [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Zapisz')!
+    await pressAt(`unclosed-workedUntil-${DAY}`, 300, 400)
+    await pressOn(save, 300, 400)
+    expect(rd.ritualAnswer).not.toHaveBeenCalled()
+    later(450)
+    await pressOn(save, 300, 400, 2)
+    expect(rd.ritualAnswer).not.toHaveBeenCalled()
+    await pressOn(save, 300, 400)
+    await flush()
+    expect(rd.ritualAnswer.mock.calls.map((c) => c.slice(0, 3))).toEqual([[DAY, work.id, 'workedUntil']])
   })
 })

@@ -241,7 +241,8 @@ const LOG_TEXT_MAX = 600
  * line break – a space, never a line forged after it; no control characters), at most `max` characters with „…”.
  */
 export function logValue(v: unknown, max = LOG_VALUE_MAX): string {
-  const s = oneLine(String(v))
+  // Cut before the clean-up (T5208): a value of any length costs the same – more than the limit, for what the clean-up takes away.
+  const s = oneLine(String(v).slice(0, max * 4))
   return s.length > max ? `${s.slice(0, max - 1)}…` : s
 }
 

@@ -4,9 +4,9 @@
  * so a report „a red message came up” can be told from the log afterwards.
  *
  * T5208: never the content of a record (the log's rule): a red toast quotes names of blocks, routines and subcategories, a text typed into
- * a field and raw messages of exceptions. Every fragment in quotes becomes „…”, a path of a file (or an address) and everything after it
- * `<ścieżka>` – in the window already (the console never hears the words), and once more in the main process (a message without it). A toast
- * that names things without quotes gives its trace in words of its own (`tracedToast`).
+ * a field and raw messages of exceptions. The words from the first quote to the last become „…”, a path of a file (or an address) and
+ * everything after it `<ścieżka>` – in the window already (the console never hears the words), and once more in the main process (a
+ * message without it). A toast that names things without quotes gives its trace in words of its own (`tracedToast`).
  *
  * The phone runs this too (iOS 16.0): no lookbehind and no flag `v` in the expressions here (`checkPhoneSyntax` of `scripts/check-code.mjs`).
  */
@@ -21,38 +21,29 @@ const TEXT_MAX = 300
 const QUOTE_MASK = '„…”'
 const PATH_MASK = '<ścieżka>'
 
-/** In typographic quotes: „…” (closed by ” “ " – or by the end, cut), “…”, «…», ‘…’ (each closed by its own or by the end). */
-const CURLY = /„[^”“"]*(?:[”“"]|$)|“[^”]*(?:”|$)|«[^»]*(?:»|$)|‘[^’]*(?:’|$)/g
+/** A quote of any kind. */
+const QUOTES = '„“”«»‚‘’"\''
+/** Quotes that only open a name: the last quote one of them – the name runs to the end of the words. */
+const OPENING = '„‚'
 
 /** A letter or a digit of any script. */
 const WORD = /[\p{L}\p{N}]/u
 const inWord = (c: string | undefined): boolean => c != null && WORD.test(c)
 
-/** Straight double quotes: from the first to the last (a name with a quote inside never shows its middle); a single one – to the end. */
-function maskDouble(text: string): string {
-  const first = text.indexOf('"')
-  if (first < 0) return text
-  const last = text.lastIndexOf('"')
-  return `${text.slice(0, first)}${QUOTE_MASK}${last > first ? text.slice(last + 1) : ''}`
-}
-
 /**
- * Straight single quotes: only a pair out of a word – the opening `'` with no letter or digit before it, the closing one with none after it.
- * An apostrophe in a word („Jan's”, „rock'n'roll”, „users' files”) opens nothing; an opening never closed – to the end.
+ * Where the quoted part of the words lies (T5208, round 3): from the first quote of any kind (an apostrophe – `'` or `’` – between letters
+ * or digits, „Jan's”, opens nothing) to the last one of any kind, both in it – one part, however many names (a name with a quote inside
+ * never shows its middle). A single quote, or the last one opening – to the end. Null – no quote.
  */
-function maskSingle(text: string): string {
-  let out = ''
+function quotedPart(text: string): { from: number; to: number } | null {
+  const quote = (i: number, of = QUOTES) => of.includes(text.charAt(i))
   let from = 0
-  for (let i = text.indexOf("'"); i >= 0; i = text.indexOf("'", i + 1)) {
-    if (inWord(text[i - 1])) continue
-    let end = text.indexOf("'", i + 1)
-    while (end >= 0 && inWord(text[end + 1])) end = text.indexOf("'", end + 1)
-    out += `${text.slice(from, i)}${QUOTE_MASK}`
-    if (end < 0) return out
-    from = end + 1
-    i = end
-  }
-  return out + text.slice(from)
+  const apostrophe = (i: number) => (text[i] === "'" || text[i] === '’') && inWord(text[i - 1]) && inWord(text[i + 1])
+  while (from < text.length && (!quote(from) || apostrophe(from))) from++
+  if (from === text.length) return null
+  let last = text.length - 1
+  while (last > from && !quote(last)) last--
+  return { from, to: last === from || quote(last, OPENING) ? text.length : last + 1 }
 }
 
 /**
@@ -83,13 +74,19 @@ function pathStart(text: string): number {
 }
 
 /**
- * The words of a toast fit for the log (T5208): one line (`oneLine` – the same clean-up as the log's values), quotes → „…”, a path or an
- * address and the rest of the words → `<ścieżka>`. The same words again give the same.
+ * The words of a toast fit for the log (T5208): one line (`oneLine` – the same clean-up as the log's values), the quoted part → „…”, a path
+ * or an address and the rest of the words → `<ścieżka>`. Both found in the same words: a path begun in the quoted part – „…” to the end; a
+ * quote in a path – the path's. The same words again give the same.
  */
 export function maskToastText(text: string): string {
-  const quoted = maskSingle(maskDouble(oneLine(text).replace(CURLY, QUOTE_MASK)))
-  const at = pathStart(quoted)
-  return at < 0 ? quoted : `${quoted.slice(0, at)}${PATH_MASK}`
+  const line = oneLine(text)
+  const quoted = quotedPart(line)
+  const path = pathStart(line)
+  if (path >= 0 && (quoted == null || path < quoted.from)) return `${line.slice(0, path)}${PATH_MASK}`
+  if (quoted == null) return line
+  const head = `${line.slice(0, quoted.from)}${QUOTE_MASK}`
+  if (path < 0) return `${head}${line.slice(quoted.to)}`
+  return path < quoted.to ? head : `${head}${line.slice(quoted.to, path)}${PATH_MASK}`
 }
 
 /** What the window says to its console: the mark, the screen, the words of the toast – masked (T5208). */

@@ -195,6 +195,36 @@ describe('jedno kliknięcie naraz na klucz (T5202)', () => {
     expect(did).toEqual(['a', 'b', 'c'])
   })
 
+  it('kliknięcie ocenia się po chwili jego naciśnięcia: wciśnięte przed końcem odczytu, puszczone po nim – idzie; wciśnięte po nim w miejscu odpowiedzi – nic', async () => {
+    let now = 1000
+    let at: Spot | null = { x: 100, y: 200, at: 1000 }
+    const guard = keyGuard(undefined, () => now, () => at)
+    const w = new ReadWaiters()
+    w.open()
+    w.listen(guard.readEnded)
+    const did: string[] = []
+    // Row 1 answered at A (100, 200): its key holds until the list is read again.
+    const row1 = guard.run('row1', async () => {
+      did.push('row1')
+      await w.wait()
+    })
+    const read = w.begin()
+    // Row 3's button at C (100, 300) pressed at 1250; the read ends at 1300 (the last press before it – C); the click comes at 1330.
+    now = 1250
+    at = { x: 100, y: 300, at: 1250 }
+    now = 1300
+    read.end()
+    await row1
+    now = 1330
+    await guard.run('row3', async () => void did.push('row3'))
+    expect(did).toEqual(['row1', 'row3'])
+    // A press at A begun after the read ended (1350) – the row that moved under it is not answered.
+    now = 1350
+    at = { x: 100, y: 200, at: 1350 }
+    await guard.run('row2', async () => void did.push('row2'))
+    expect(did).toEqual(['row1', 'row3'])
+  })
+
   it('naciśnięcia z okna: dotyk i pióro (`pointerType`), początek serii kliknięć (`click` z `detail` > 1)', () => {
     const real = guardClock.now
     let t = 500
@@ -209,11 +239,19 @@ describe('jedno kliknięcie naraz na klucz (T5202)', () => {
       t = 600
       window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 5, clientY: 6, pointerType: 'mouse' }))
       window.dispatchEvent(new MouseEvent('click', { detail: 1 }))
-      expect(guardPointer.last).toEqual({ x: 5, y: 6 })
+      expect(guardPointer.last).toEqual({ x: 5, y: 6, at: 600 })
       t = 800
       window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 5, clientY: 6, pointerType: 'mouse' }))
       window.dispatchEvent(new MouseEvent('click', { detail: 2 }))
-      expect(guardPointer.last).toEqual({ x: 5, y: 6, seriesFrom: 600 })
+      expect(guardPointer.last).toEqual({ x: 5, y: 6, at: 800, seriesFrom: 600 })
+      // A click with no press of its own (a screen reader, voice control, `element.click()` – `detail` 0 or 1) is no part of that series.
+      window.dispatchEvent(new MouseEvent('click', { detail: 0 }))
+      expect(guardPointer.last?.seriesFrom).toBeUndefined()
+      expect(guardPointer.last).toMatchObject({ x: 5, y: 6 })
+      window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 5, clientY: 6, pointerType: 'mouse' }))
+      window.dispatchEvent(new MouseEvent('click', { detail: 2 }))
+      window.dispatchEvent(new MouseEvent('click', { detail: 1 }))
+      expect(guardPointer.last?.seriesFrom).toBeUndefined()
     } finally {
       guardClock.now = real
     }
@@ -225,7 +263,7 @@ describe('jedno kliknięcie naraz na klucz (T5202)', () => {
     watchPresses()
     expect(guardPointer.last).toBeNull()
     window.dispatchEvent(new MouseEvent('pointerdown', { clientX: 12, clientY: 34 }))
-    expect(guardPointer.last).toEqual({ x: 12, y: 34 })
+    expect(guardPointer.last).toMatchObject({ x: 12, y: 34 })
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
     expect(guardPointer.last).toBeNull()
   })

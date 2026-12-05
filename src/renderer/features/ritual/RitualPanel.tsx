@@ -149,6 +149,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const [confirm, setConfirm] = useState(false)
   // T5206: the question comes up under the pointer – the second click of a double click on „Zamknij dzień” never answers it.
   const asked = useSettled()
+  // The same for „Zapisz” of a time: it comes up in place of „Pracowałem do …” (Enter in the field writes at once).
+  const opened = useSettled()
   // D940 (T5202): one answer at a time for a row – and one close – held until the ritual is read again.
   const guard = useKeyGuard(reads)
   if (!view)
@@ -229,7 +231,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         {time.shown && (
           <DayTime date={date} value={time.shown} onTyped={time.onTyped} onEnter={() => saveTime(row, choice, item)} onEscape={() => setEditing(null)} label={label} testId={`ritual-time-${choice}`} />
         )}
-        <Act onClick={() => saveTime(row, choice, item)} testId={`ritual-time-save-${choice}`}>
+        <Act onClick={() => opened.ready() && saveTime(row, choice, item)} testId={`ritual-time-save-${choice}`}>
           Zapisz
         </Act>
         <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={() => setEditing(null)}>
@@ -237,7 +239,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         </button>
       </span>
     ) : (
-      <Act onClick={() => (time.start(typedOf(date, at)), setEditing({ row: row.id, choice, item }))} testId={`ritual-${row.kind}-${choice}`}>
+      <Act onClick={() => (opened.shown(), time.start(typedOf(date, at)), setEditing({ row: row.id, choice, item }))} testId={`ritual-${row.kind}-${choice}`}>
         {label}
       </Act>
     )
@@ -526,7 +528,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
               <button type="button" className="btn" onClick={() => setConfirm(false)} data-testid="ritual-close-back">
                 Wróć
               </button>
-              <button type="button" className="btn btn-accent" disabled={closing} onClick={(e) => e.detail <= 1 && asked.ready() && void close()} data-testid="ritual-close-confirm">
+              <button type="button" className="btn btn-accent" disabled={closing} onClick={() => asked.ready() && void close()} data-testid="ritual-close-confirm">
                 Zamknij dzień
               </button>
             </>

@@ -13,7 +13,7 @@ import { paths } from '@shared/data/paths'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { nodeFs, type DataFs } from '../../src/main/data/fsio'
-import { CHANGED_SLOW_MS, DataHub, questionFields, type HubOptions } from '../../src/main/data/hub'
+import { CHANGED_SLOW_MS, DataHub, logValue, questionFields, type HubOptions } from '../../src/main/data/hub'
 import { STOP_TIMEOUT_MS, type DataService, type ServiceOptions } from '../../src/main/data/service'
 
 let root: string
@@ -449,6 +449,13 @@ describe('odmowy działań dnia przez hub (T5200, T5201)', () => {
     } finally {
       await hub.close('quit')
     }
+  })
+
+  it('wartość od wołającego tnie się przed czyszczeniem (T5208): najwyżej 4 × limit znaków trafia do `oneLine`', () => {
+    expect(logValue('a\nb', 10)).toBe('a b')
+    // Only the first 40 characters are read: spaces – nothing is left of them.
+    expect(logValue(`${' '.repeat(1000)}x`, 10)).toBe('')
+    expect(logValue(`${'w'.repeat(39)}\n${'x'.repeat(1000)}`, 10)).toBe(`${'w'.repeat(9)}…`)
   })
 
   it('długa lista identyfikatorów w logu – najwyżej 20 i „+N”', async () => {

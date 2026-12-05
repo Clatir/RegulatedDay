@@ -170,16 +170,22 @@ export function checkHelperCalls(text) {
 }
 
 /**
- * A regular expression with the flag `v`: a literal `/…/v` (after what may start an expression; not a closing tag of JSX – `</div>`) or
- * `new RegExp(…, '…v…')`.
+ * A regular expression with the flag `v`: a literal `/…/v` after what may start an expression (not a closing tag of JSX – `</div>`), or
+ * `RegExp(…, '…v…')` – its flags the last argument, on one line. Comments do not count. A text that looks like one after what may start an
+ * expression (`<p>a: /b/v</p>`, `':/x/v'`) is caught too (the heuristic does not tell texts) – cut it (`/b/{'v'}`, `'/x/' + 'v'`).
  */
-const FLAG_V = /(?:^|[=(,:!&|?{;[]|\breturn)\s*\/(?![*/>])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[dgimsuy]*v[dgimsuy]*(?![\w$>])|RegExp\([^)]*,\s*['"`][dgimsuy]*v/m
+const FLAG_V =
+  /(?:^|[=(,:!&|?{;[)+<]|=>|\b(?:return|typeof|case))\s*\/(?![*/>])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[dgimsuy]*v[dgimsuy]*(?![\w$>])|RegExp\([^;\n]*,\s*(['"`])[dgimsuy]*v[dgimsuy]*\1\s*\)/m
 
-/** Code the phone runs too: no lookbehind and no flag `v` (iOS 16.0 – a SyntaxError, a white screen). Comments too – the simplest rule. */
+/** The code without its comments (`//` after a colon is an address – `https://`, kept). */
+const uncommented = (text) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/.*$/gm, '$1')
+
+/** Code the phone runs too: no lookbehind (comments too – the simplest rule) and no flag `v` (iOS 16.0 – a SyntaxError, a white screen). */
 export function checkPhoneSyntax(text) {
   const problems = []
   if (/\(\?<[=!]/.test(text)) problems.push('wyrażenie regularne z lookbehind – iOS 16.0–16.3 go nie zna (telefon: SyntaxError, biały ekran)')
-  if (FLAG_V.test(text)) problems.push('wyrażenie regularne z flagą v – iOS przed 17 jej nie zna (telefon: SyntaxError, biały ekran)')
+  if (FLAG_V.test(uncommented(text)))
+    problems.push("wyrażenie regularne z flagą v – iOS przed 17 jej nie zna (telefon: SyntaxError, biały ekran); jeśli to tekst, nie wyrażenie – rozdziel go (`/b/{'v'}`, `'/x/' + 'v'`)")
   return problems
 }
 
@@ -248,6 +254,15 @@ function selfTest() {
     [checkPhoneSyntax("new RegExp(src, 'gv')").length === 1, 'telefon: flaga v w RegExp'],
     [checkPhoneSyntax("const A = /(?<name>x)\\k<name>/u; const B = /a\\/v/g; const n = a / b / v; const u = 'x/y/v'").length === 0, 'telefon: ok (grupa nazwana, dzielenie, ukośnik w tekście)'],
     [checkPhoneSyntax('{x ? <A onClick={() => f()} /> : <div className="p">Czytam</div>}').length === 0, 'telefon: ok (JSX – znacznik zamykający)'],
+    [checkPhoneSyntax('const f = (s) => /[a-z]/v.test(s)').length === 1, 'telefon: flaga v po =>'],
+    [checkPhoneSyntax('if (ok) /[a-z]/v.test(s)').length === 1, 'telefon: flaga v po )'],
+    [checkPhoneSyntax("const s = 'x' + /[a-z]/v.source").length === 1, 'telefon: flaga v po +'],
+    [checkPhoneSyntax('if (n < /[a-z]/v.lastIndex) x()').length === 1, 'telefon: flaga v po <'],
+    [checkPhoneSyntax('const t = typeof /[a-z]/v').length === 1, 'telefon: flaga v po typeof'],
+    [checkPhoneSyntax('switch (s) { case /[a-z]/v.source: x() }').length === 1, 'telefon: flaga v po case'],
+    [checkPhoneSyntax('const re = new RegExp(`(${a})|(b)`, \'v\')').length === 1, 'telefon: flaga v w RegExp z nawiasami w pierwszym argumencie'],
+    [checkPhoneSyntax("const u = 'https://x.pl'; const re = /[a-z]/v").length === 1, 'telefon: flaga v za adresem (:// to nie komentarz)'],
+    [checkPhoneSyntax('// see: /usr/v\n/* a: /b/v */ const x = 1').length === 0, 'telefon: ok (komentarze)'],
     [checkHelperCalls("helper?.send('toastSetting')").length === 1, 'pomocnik: send bez id'],
     [checkHelperCalls("helper?.send('bar.watch', { hwnd }); void helper.request('toastSetting')").length === 0, 'pomocnik: ok'],
     [checkQuickWindow(QUICK_OK).length === 0, 'okienko: ok'],
