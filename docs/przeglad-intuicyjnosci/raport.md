@@ -22,12 +22,12 @@ W zalecanej kolejności. Pierwsze cztery to Twoje zgłoszenia z 5.12.
 | # | Zmiana | Gdzie | Co daje | Szac. |
 |---|--------|-------|---------|-------|
 | 1 | **Szybki wpis nad klawiaturą** – arkusz „+” podnosi się razem z klawiaturą (ZP-2) | telefon | pole i „Dodaj” widać od razu, bez przewijania | M |
-| 2 | **Dolna belka: sześć równych pozycji, „+ Dodaj” bez koła** (ZP-1, wariant 1) | telefon | belka symetryczna, nic nie „odstaje” | S |
+| 2 | **Dolna belka: sześć równych pozycji, „+ Dodaj” bez koła** (ZP-1, wariant 1; jeśli „+” ma stać dokładnie na środku – wariant 2) | telefon | równa belka, nic nie „odstaje” | S |
 | 3 | **Dotknięcie pustej osi proponuje „+ Blok o tej godzinie”** (ZP-3, wariant A) | telefon | nowy blok tam, gdzie patrzysz, bez szukania „+ Blok” | M |
 | 4 | **Panel bloku: „Start” i „⋯” zawsze widoczne** (ZP-4.4, UX-TEL-1, UX-TEL-2) | telefon | start bloku bez przewijania 450 px; menu bloku bez znajomości gestu przytrzymania | M |
-| 5 | **Sprawy: zwarty wiersz** (ZP-4.2) | telefon | około 8 spraw na ekranie zamiast 4 | M |
+| 5 | **Sprawy: zwarty wiersz** (ZP-4.2) | telefon | 7 spraw na ekranie zamiast 4 | M |
 | 6 | **Jedna reguła „Cofnij”** – po każdej zmianie planu dymek z „Cofnij”, jeden dymek naraz (UX-WSP-2, UX-TEL-6) | oba | wiesz, że zmiana się zapisała, i masz ją pod palcem | M |
-| 7 | **„Dziś”: mniej pasów nad osią, nazwa zamiast liczb kosztu na niskich kafelkach** (ZP-4.1, ZP-4.3) | telefon | ok. 1,5 godziny osi więcej; krótkie bloki mają nazwę | M |
+| 7 | **„Dziś”: mniej pasów nad osią, nazwa zamiast liczb kosztu na niskich kafelkach** (ZP-4.1, ZP-4.3) | telefon | 1,6 godziny osi więcej (7 bloków zamiast 5); krótkie bloki mają nazwę | M |
 | 8 | **Menu bloku: „Usuń” na końcu, objaśnienia podobnych czynności** (UX-WSP-6) | oba | trudniej usunąć blok zamiast go zacząć | S |
 | 9 | **Pasek pulpitu: podpowiedzi przy ikonach, czytelna pauza, „Koniec pracy” dalej od „Skończyłem”** (UX-PC-10 – UX-PC-13) | komputer | pasek da się zrozumieć bez prób | M |
 | 10 | **Słowa: jedna nazwa „Do Skrzynki”, objaśnienia „G E B C” i liczb w miejscu, błąd pola pokazany raz** (UX-WSP-1, 3, 5) | oba | mniej zgadywania | M |
@@ -60,12 +60,14 @@ jako szósta) środka belki po prostu nie ma – wypada między trzecią a czwar
 | | Wariant 1 (polecany) | Wariant 2 | Wariant 3 |
 |---|---|---|---|
 | Układ | sześć równych pozycji; „+” to zwykła pozycja: znak „+” wielkości ikon i podpis „Dodaj”, w kolorze akcentu, bez koła | pięć pozycji, „+” w kole dokładnie na środku; „Szukaj” wraca do „Więcej” (i lupa w nagłówku „Spraw”) | pięć równych zakładek; „+” jako okrągły przycisk pływający nad belką, po prawej |
-| Zalety | belka symetryczna; nic nie zmienia się w tym, co gdzie jest; „+” dalej wyróżnia kolor | klasyczny układ z dużym „+” na środku | „+” najbliżej kciuka; belka to same zakładki |
-| Wady | „+” mniej rzuca się w oczy niż koło | „Szukaj” o jedno dotknięcie dalej – cofa Twoją decyzję z 3.12 | pływający przycisk zasłania kawałek osi i koliduje z okrągłym „pokaż menu” (ten sam róg); dochodzi nowy rodzaj elementu |
+| Zalety | sześć jednakowych pól po 65 px – nie ma elementu, który „powinien” stać na środku; nic nie zmienia miejsca; „+” dalej wyróżnia kolor | klasyczny układ z dużym „+” na środku | „+” najbliżej kciuka; belka to same zakładki |
+| Wady | „+” nadal nie jest na środku ekranu (środek pola 162,5 px – przy sześciu pozycjach środka nie ma), tylko przestaje to być widać; mniej rzuca się w oczy niż koło | „Szukaj” o jedno dotknięcie dalej – cofa Twoją decyzję z 3.12 | pływający przycisk zasłania kawałek osi i koliduje z okrągłym „pokaż menu” (ten sam róg); dochodzi nowy rodzaj elementu |
 | Decyzje | zmienia wygląd „+” z D898 (koło 40 px); D823 bez zmian | zmienia D823 | zmienia D813 / D898 |
 | Szacunek, ryzyko | S, małe (sam `Shell.tsx` i `phone.css`, testy `density.spec.ts`, `tel4.spec.ts`) | M, małe | M, średnie (schowane menu, tryb „Zaznacz”, arkusze) |
 
-**Polecam wariant 1:** naprawia oba zgłoszone objawy (brak środka, odstające koło) najmniejszą zmianą i nie rusza „Szukaj”.
+**Polecam wariant 1:** usuwa koło, które odstaje i zdradza brak środka, najmniejszą zmianą i bez ruszania „Szukaj”. Uczciwie:
+wariant 1 niczego nie przesuwa – jeśli zależy Ci, żeby „+” stał **dokładnie na środku**, da to tylko wariant 2 (pięć pozycji).
+W wariancie 3 pływający „+” zasłania prawy brzeg osi: pas pul, końcówki kafelków i napis „propozycja granicy 12:45”.
 
 ### ZP-2. Po „+” klawiatura zasłania pole szybkiego wpisu
 
@@ -86,6 +88,8 @@ notatka istniejącego bloku – 144 px.
 **Propozycja (polecana): arkusz jedzie nad klawiaturę.**
 
 ![Szybki wpis po zmianie: arkusz nad klawiaturą](img/zp2-wpis-po.png)
+
+W makiecie pole i „Dodaj” stoją ok. 50 px nad górną krawędzią klawiatury (dziś: ok. 250 px pod nią).
 
 Jeden wspólny hak (`useKeyboardInset`): słucha `window.visualViewport` (zmiana wysokości = klawiatura), zapisuje wysokość klawiatury
 w zmiennej CSS `--kb-inset`; arkusze (`QuickSheet`, `Sheet`, `BlockSheet`, okienko nowego bloku w „Tygodniu”) dostają
@@ -130,7 +134,8 @@ komputera, gdzie jest przeciąganie. Telefon ją odziedziczył: `TodayPage.tsx:1
   a działa także w wolnym miejscu obok węższego bloku.
 - **B – stały wąski pas „+” po prawej stronie kafelków** (ok. 30 px między kafelkami a pulami): dotknięcie pasa na wysokości
   godziny otwiera szkic bloku o tej godzinie, także tam, gdzie blok już stoi (blok równoległy). Zawsze widoczny i odkrywalny, ale
-  zabiera kafelkom 30 px szerokości (nazwy ucinają się wcześniej).
+  zabiera kafelkom 30 px szerokości (265 → 235 px: „Zakupy spożywcze” już się ucina) i nachodzi na napisy przy prawej
+  krawędzi („maksimum 19:00”, „propozycja granicy 12:45”).
 - **C – jedno dotknięcie od razu otwiera szkic** (jak w „Tygodniu”). Najmniej kroków, największe ryzyko przypadkowych szkiców
   podczas przewijania; szkic nietknięty i tak znika bez śladu (D845).
 
@@ -155,15 +160,15 @@ do 84 px; pomiar pokazuje, że i tak mieszczą się tylko 4 sprawy).
 
 | Ekran | Dziś (pomiar) | Po zmianie | Zysk |
 |---|---|---|---|
-| „Dziś” | oś zaczyna się na 280 px; nad nią 233 px pasów; widać 11,2 h osi | oś od ok. ⟦M4-axis⟧ px; widać ⟦M4-h⟧ h | ⟦M4-gain⟧ |
-| „Sprawy” | pierwszy wiersz na 264 px; wiersz 84–122 px; **4 sprawy z 15** | pierwszy wiersz na ⟦M5-y⟧ px; wiersz ⟦M5-row⟧ px; **⟦M5-n⟧ spraw** | ⟦M5-gain⟧ |
-| „Tydzień · 3 dni” | nagłówek dni 136 px; krótkie kafelki pokazują same liczby kosztu | nagłówek ⟦M6-head⟧ px; na kafelkach nazwy | ⟦M6-gain⟧ |
+| „Dziś” | nad osią do 233 px pasów; widać 10,0 h osi i 5 bloków | oś 70 px wyżej; widać 11,6 h i 7 bloków | +1,6 h osi |
+| „Sprawy” | pierwszy wiersz na 264 px; wiersz 84–122 px; **4 sprawy z 15** | pierwszy wiersz na 199 px; wiersz 70 px; **7 spraw** | +3 sprawy na ekranie |
+| „Tydzień · 3 dni” | nagłówek dni 136 px; widać 8,5 h; krótkie kafelki pokazują same liczby kosztu | nagłówek 67–80 px; widać do 9,9 h; na kafelkach nazwy | +1 do 1,4 h osi |
 | Panel bloku | arkusz zasłania całą oś; „Start” 452 px poniżej dolnej krawędzi | „Start” w przyklejonej stopce | 0 przewijania do startu |
 | „Kalendarz” | 334 px pustego ekranu pod siatką | pod siatką od razu lista dzisiejszego dnia | pusty obszar wykorzystany |
 | „Więcej” | 8 wierszy u góry, 325 px pustego ekranu między listą a kciukiem | lista przy dolnej krawędzi | pozycje w zasięgu kciuka |
-| Check-in planu porannego | 8 kart po 134 px = ok. 1300 px; „Zapisz” 1400 px niżej | ⟦M10⟧ | ⟦M10-gain⟧ |
+| Check-in planu porannego | krok ma 1234 px; „Zapisz” na 1426 px (dwa ekrany niżej) | krok 414 px; „Zapisz” na 606 px | wszystko na jednym ekranie |
 | Rytuał zamknięcia | 1136 px; „Zamknij dzień” na samym końcu | „Zamknij dzień” przyklejone u dołu | przycisk zawsze widoczny |
-| Pasek „Teraz” | „Bez bloku ▾” 145 px, obok ucięte „Start: Analiza raport…” | „Bez bloku ▾” na szerokość napisu | ⟦M11⟧ |
+| Pasek „Teraz” | „Bez bloku ▾” 145 px, obok ucięte „Start: Analiza raport…” | „Bez bloku ▾” 88 px, nazwa ma 204 px | „Start: Analiza raportu kwartaln…” |
 
 #### ZP-4.1. „Dziś”: 233 px pasów nad osią
 
@@ -176,11 +181,15 @@ jednowierszowego kafelka („Poranny przegląd…” ucięte), a etykieta „ter
 
 ![„Dziś” przed i po](img/zp4-dzis-po.png)
 
-**Propozycja.** (a) Budżet w jednej linii krótszymi słowami („praca 2 h z 9 h · regeneracja min. 1 h 30 · projekty 4 h”;
-dotknięcie pokazuje pełne zdanie), „?” przeniesione na litery „G E B C” (dotknięcie liter otwiera legendę – i tak jej dotyczą);
+**Propozycja.** (a) Budżet w jednej linii krótszymi słowami (dotknięcie pokazuje pełne zdanie), „?” przeniesione na litery
+„G E B C” (dotknięcie liter otwiera legendę – i tak jej dotyczą). Makieta pokazała, że gdy obok stoi „Potwierdź (3)”, nawet
+krótsze zdanie ucina się przed „projekty 4 h” – przy wdrożeniu do wyboru: jeszcze krótsza forma („2 z 9 h · regen. 1 h 30 ·
+proj. 4 h”) albo dwie linie tylko wtedy, gdy stoi „Potwierdź” (zysk 58 zamiast 70 px);
 (b) karta planu porannego w stanie zwiniętym 36 px zamiast 52; (c) pusty wiersz „całodn.” schowany, wydarzenie całodniowe dodaje
 się z „⋯” dnia („+ Wydarzenie całodniowe”) – dziś to niewidoczny przycisk na pustym pasku; (d) na kafelkach jednowierszowych
 bez liczb kosztu (zostają na wyższych i w panelu bloku); (e) etykieta „teraz 10:30” w kolumnie godzin, nie na kafelku.
+Razem oś zaczyna się 70 px wyżej: widać 11,6 h zamiast 10,0 h i 7 bloków zamiast 5 (ten sam stan ekranu, plan zwinięty).
+Do dalszych oszczędności zostaje wiersz „Zwykły · pobudka · + Blok” (34 px).
 
 **Pliki:** `src/renderer/features/today/TodayPage.tsx`, `MorningPlan`, `features/allday/`, `features/plan/Timeline.tsx`,
 `TileCost.tsx`, `EnergyLanes.tsx`, `src/mobile/app/phone.css` – wszystko za `useCompact()` / `useDense()`.
@@ -201,7 +210,8 @@ Wiersz ma 84–122 px, więc na ekranie mieszczą się **4 sprawy z 15** (w „Z
 **Propozycja.** Wiersz jak w zwykłej liście zadań: pole wyboru · tytuł (do dwóch linii) · „…”; pod tytułem jedna szara linia
 „10 min · termin za 3 dni” i po prawej „Zaplanuj”. Bez „▸” – sprawę i tak rozwija dotknięcie tytułu (D877); szacunek zmienia się
 w rozwiniętej sprawie. Podpowiedź o „!jutro” przechodzi do pola nowego zadania (tam, gdzie się pisze). Licznik próśb chowa się,
-gdy jest zerowy, a gdy coś liczy – dostaje słowo „Prośby”.
+gdy jest zerowy, a gdy coś liczy – dostaje słowo „Prośby”. W makiecie wiersz ma 70 px (z tytułem w dwóch liniach 89 px),
+pierwszy stoi 65 px wyżej, a w całości widać **7 spraw zamiast 4**.
 
 **Pliki:** `src/renderer/features/cases/CasesPage.tsx`, `CasesPanel.tsx`, `casesUi.ts`, `phone.css`; testy `tests/web/phone-*.test.ts`,
 E2E `screens-n3b`. **Szacunek:** M · **Ryzyko:** średnie (dużo testów ekranów spraw) · **Decyzje:** zmienia układ wiersza
@@ -218,6 +228,8 @@ Krótkie kafelki (15–30 min) pokazują **same liczby kosztu „3 · 3 · …�
 
 **Propozycja.** Nagłówek dnia w dwóch liniach (data + typ; jedna linia stanu), reszta po dotknięciu nagłówka (i tak otwiera
 dzień). Na kafelkach niskich i wąskich nazwa zamiast liczb kosztu. Przełącznik widoku i tytuł zostają jak są (D906).
+Makieta: nagłówek 67 px zamiast 136 i 9,9 h zamiast 8,5 h – ale tylko drobnym drukiem (data 11 px, plakietka typu 10 px).
+Przy czytelnych 12 px plakietka spada do drugiej linii: nagłówek ok. 80 px, zysk ok. 1 h osi. Polecam tę drugą wersję.
 
 **Pliki:** `src/renderer/features/week/WeekPage.tsx`, `DayGrid.tsx`, `weekText.ts`, `phone.css`. **Szacunek:** M ·
 **Ryzyko:** małe · **Decyzje:** zmienia D501 dla kafelków telefonu; D875 (cele, legenda) i D906 zostają.
@@ -233,13 +245,16 @@ kafelka** – w panelu nie ma do niego drogi (UX-TEL-1).
 ![Panel bloku przed i po](img/zp4-panel-bloku-po.png)
 
 **Propozycja.** Przyklejona stopka arkusza z czynnościami bloku („Start” jako główny) i „⋯” w nagłówku arkusza otwierające to
-samo menu co przytrzymanie. **Pliki:** `src/renderer/features/plan/BlockEditor.tsx`, `today/TodayPage.tsx` (`CompactPanel`,
+samo menu co przytrzymanie. W makiecie w stopce stoją „Start” i „Przenieś na…”; „Usuń” zostaje w treści, daleko od „Start”.
+**Pliki:** `src/renderer/features/plan/BlockEditor.tsx`, `today/TodayPage.tsx` (`CompactPanel`,
 `BlockSheet`), `components/sheet.tsx`. **Szacunek:** M · **Ryzyko:** małe · **Decyzje:** nie zmienia D.
 
 #### ZP-4.5. Pozostałe ekrany
 
 - **„Kalendarz”** – pod siatką miesiąca 334 px pustego ekranu, dopóki nie dotkniesz dnia. Propozycja: po wejściu lista
-  dzisiejszego dnia jest już rozwinięta (to samo, co po dotknięciu dziś). S, `calendar/CalendarPage.tsx`; uzupełnia D864.
+  dzisiejszego dnia jest już rozwinięta (to samo, co po dotknięciu dziś), ale **bez** przewijania ekranu – dziś dotknięcie dnia
+  przewija widok tak, że nazwa miesiąca i „‹ ›” wychodzą nad ekran (widać to na rysunku „Po”). S, `calendar/CalendarPage.tsx`;
+  uzupełnia D864.
 
   ![„Kalendarz” przed i po](img/zp4-kalendarz-po.png)
 
@@ -249,7 +264,10 @@ samo menu co przytrzymanie. **Pliki:** `src/renderer/features/plan/BlockEditor.t
   ![„Więcej” przed i po](img/zp4-wiecej-po.png)
 
 - **Check-in planu porannego** – osiem kart po 134 px; „Zapisz” / „Pomiń” 1400 px niżej; rozwinięty check-in wypycha oś z ekranu
-  na start dnia. Propozycja: jedno pytanie = jeden wiersz (nazwa po lewej, skala po prawej).
+  na start dnia. Propozycja: jedno pytanie = jeden wiersz (nazwa po lewej, odpowiedzi po prawej): krok ma 414 px zamiast 1234
+  i mieści się na jednym ekranie razem z „Zapisz” / „Pomiń”. Dzisiejszy pionowy słupek „nie / trochę / tak” wygląda zresztą na
+  usterkę układu (przyciski 44 px zawijają się jeden pod drugim, choć w rzędzie zajmują 147 px). S–M, `today/MorningPlan`,
+  `phone.css`; nie zmienia D879 / D888.
 
   ![Check-in przed i po](img/zp4-checkin-po.png)
 
@@ -259,7 +277,8 @@ samo menu co przytrzymanie. **Pliki:** `src/renderer/features/plan/BlockEditor.t
   ![Rytuał: „Zamknij dzień” na końcu długiej karty](img/zp4-rytual-przed.png)
 
 - **Pasek „Teraz”** – „Bez bloku ▾” rozciąga się na 145 px, a obok „Start: Analiza raport…” jest ucięte. Propozycja: „Bez bloku ▾”
-  na szerokość napisu. S, `src/renderer/widget/Bar.tsx` (`PhoneLine`), `phoneLine.ts`.
+  na szerokość napisu (88 px) – nazwa dostaje 204 px zamiast 147 („Start: Analiza raportu kwartaln…”). S,
+  `src/renderer/widget/Bar.tsx` (`PhoneLine`), `phoneLine.ts`.
 
   ![Pasek „Teraz” przed i po](img/tel-pasek-teraz-po.png)
 
