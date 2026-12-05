@@ -188,6 +188,17 @@ export function forecast(inp: ForecastInput): Forecast {
     return out
   }
 
+  /**
+   * D963, D970 (T5294): how far a group holds the foreground chain from `to` (its block in front ends there) – through each other block of it that
+   * starts by then (with it, or a start of its own inside it), one after another; a block with a start of its own after a gap holds no more than
+   * its own time (the chain goes on in the gap).
+   */
+  const heldTo = (to: number, mates: readonly Placed[]): number => {
+    let reach = to
+    for (const x of [...mates].sort((a, b) => a.from - b.from)) if (x.from <= reach) reach = Math.max(reach, x.to)
+    return reach
+  }
+
   // 1. Started blocks: running ones go on from now to their planned end (past it: they end now); paused ones wait.
   const paused: BlockInfo[] = []
   for (const b of inp.blocks) {
@@ -287,8 +298,8 @@ export function forecast(inp: ForecastInput): Forecast {
   // The group of a running block: its blocks in the foreground hold the foreground as the running one does.
   // A parallel group begun (1.23-B, T1207): its blocks behind hold the foreground to the end of the longest, as before its start.
   const groupBehind = placed.filter((p) => p.running && p.bg && !p.block.bg && fact(p.block.id)?.group != null)
-  const heldFg = [...runningFg, ...besideRunning, ...groupBehind]
-  let cursor = heldFg.length ? Math.max(...heldFg.map((p) => p.to)) : m
+  const heldFg = [...runningFg, ...groupBehind]
+  let cursor = heldTo(heldFg.length ? Math.max(...heldFg.map((p) => p.to)) : m, besideRunning)
   let cursorDue = cursor
   // An urgent request runs to its estimate (spec „Prośba”: the forecast knows it at once) – the foreground is free after it.
   for (const r of view.requests) if (r.to === OPEN && r.mode === 'urgent' && r.estimateMin != null) cursor = Math.max(cursor, r.from + r.estimateMin)
@@ -395,7 +406,7 @@ export function forecast(inp: ForecastInput): Forecast {
       const bp: Placed = { block: b, from: start, to: start + len, bg: false, due: srcEnd, running: false }
       put(bp)
       // Blocks saved beside it (an older file, T2482 – no drop makes one now) run with it.
-      const groupTo = Math.max(bp.to, ...putBeside(bp).map((x) => x.to))
+      const groupTo = heldTo(bp.to, putBeside(bp))
       cursor = Math.max(cursor, groupTo)
       cursorDue = Math.max(cursorDue, srcEnd + (groupTo - start))
       // The buffer is the break: no transition buffer after it.
@@ -467,7 +478,7 @@ export function forecast(inp: ForecastInput): Forecast {
       put(q)
       group.push(q)
     }
-    const groupTo = Math.max(...group.map((x) => x.to))
+    const groupTo = heldTo(p.to, group.slice(1))
     if (pushedByExt) ext = { at: groupTo, cat: catAfter(b) }
     if (!b.anchor || place != null || from >= cursor) {
       cursor = Math.max(cursor, groupTo)

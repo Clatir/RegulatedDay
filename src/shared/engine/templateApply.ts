@@ -35,7 +35,7 @@ import type { DayContext, DayState } from './day'
 import { OPEN, type DayFacts } from './facts'
 import { gridOf, logicalSpan } from './grid'
 import { happenedDrafts, happenedEnd } from './happened'
-import { groupRootOf } from './parallel'
+import { besideOffset, groupRootOf } from './parallel'
 import { DEFAULT_GENERAL } from '../model/rd'
 import type { TimerDraft } from './timer'
 
@@ -144,7 +144,9 @@ export function spansOf(blocks: readonly PlanBlock[]): Map<string, { start: numb
   const span = (b: PlanBlock, depth: number): { start: number; end: number } | null => {
     if (memo.has(b.id)) return memo.get(b.id)!
     const root = depth < 20 ? groupRootOf(byId, b.id) : null
-    let start: number | null = root != null ? (span(byId.get(root)!, depth + 1)?.start ?? null) : b.startMin
+    // D963 (T5286): beside another block – its group's start and its own offset after it.
+    const rootStart = root != null ? (span(byId.get(root)!, depth + 1)?.start ?? null) : null
+    let start: number | null = root != null ? (rootStart == null ? null : Math.min(PLAN_MAX, rootStart + besideOffset(byId, b.id))) : b.startMin
     if (root == null && start == null && b.anchor && depth < 20) {
       const a = byId.get(b.anchor)
       const s = a ? span(a, depth + 1) : null

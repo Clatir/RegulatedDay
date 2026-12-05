@@ -12,7 +12,7 @@ import type { Routine } from '@shared/model/routines'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { rdFrom } from '@shared/model/rd'
 import { installEscape } from '@renderer/lib/escape'
-import { CompactPanel, foldSummary, SidePanel } from '@renderer/features/today/TodayPage'
+import { CompactPanel, foldSummary, SheetFooter, SidePanel } from '@renderer/features/today/TodayPage'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { QuickApp } from '@renderer/widget/QuickApp'
@@ -219,6 +219,35 @@ describe('stopka arkusza bloku i „⋯” (D966, ZP-4.4)', () => {
     await render(createElement(CompactPanel, { compact: false, open: true, onClose: () => undefined, footer: createElement('span', null, 'x'), onMore: () => undefined, children: createElement('aside', { 'data-testid': 'block-editor' }, 'panel') }))
     expect(q('phone-sheet-footer')).toBeNull()
     expect(q('phone-sheet-more')).toBeNull()
+  })
+})
+
+describe('przegląd r1 – czynność główna stopki raz naraz (T5291)', () => {
+  it('podwójne dotknięcie „Start” – jedno kliknięcie timera; przycisk wyłączony, póki trwa', async () => {
+    let done: () => void = () => undefined
+    const onMain = vi.fn(() => new Promise<void>((r) => (done = r)))
+    const onMove = vi.fn()
+    await render(createElement(SheetFooter, { main: { kind: 'start', label: 'Start' }, onMain, onMove }))
+    const start = q('block-timer-start') as HTMLButtonElement
+    await click(start)
+    await click(start)
+    expect(onMain).toHaveBeenCalledTimes(1)
+    expect(start.disabled).toBe(true)
+    await act(async () => done())
+    expect(start.disabled).toBe(false)
+    await click(q('block-move')!)
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(q('block-move')!.textContent).toBe('Przenieś na dzień…')
+  })
+
+  it('„Skończyłem: …” – test id `block-finish`; bez czynności głównej – samo „Przenieś na dzień…”', async () => {
+    await render(createElement(SheetFooter, { main: { kind: 'finish', label: 'Skończyłem: A' }, onMain: () => Promise.resolve(), onMove: () => undefined }))
+    expect(q('block-finish')!.textContent).toBe('Skończyłem: A')
+    act(() => root!.unmount())
+    host!.remove()
+    await render(createElement(SheetFooter, { main: null, onMain: () => Promise.resolve(), onMove: () => undefined }))
+    expect(q('block-timer-start')).toBeNull()
+    expect(q('block-move')).not.toBeNull()
   })
 })
 

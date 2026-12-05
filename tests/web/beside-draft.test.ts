@@ -3,8 +3,9 @@
  * and „+ Blok 9:15” of the column of hours over a block (from the minute tapped, its offset from the group's first block as the axis draws it);
  * a full group – right after it, with the note (D492, limit N).
  */
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { besideDraft, hourTarget } from '@renderer/features/today/besideDraft'
+import { besideDraft, groupBase, hourTarget } from '@renderer/features/today/besideDraft'
 import type { PlanBlock } from '@shared/model/plan'
 import { block, lm } from '../unit/engine/dsl'
 
@@ -57,5 +58,50 @@ describe('szkic obok bloku (D953 a, D963)', () => {
 
   it('blok spoza planu – brak miejsca', () => {
     expect(besideDraft([x], 'nie-ma', 3, endOf)).toBeNull()
+  })
+})
+
+describe('przegląd r1 – jedna baza: kafelek pierwszego bloku grupy na osi (D963, D970, T5295)', () => {
+  const x = flex('x', '09:00', 60)
+  const y = along({ ...flex('y', '09:15', 30), besideOf: 'x', besideMin: 15 }, 'x')
+  const endOf = () => lm('10:00')
+
+  it('pierwszy blok bez kafelka (albo przygaszony): baza z kafelka bloku grupy mniej jego odstępu', () => {
+    expect(groupBase([x, y], [tile(x)], 'y')).toBe(lm('09:00'))
+    expect(groupBase([x, y], [tile(y, { shift: 30 })], 'y')).toBe(lm('09:30'))
+    expect(groupBase([x, y], [tile(x, { dim: true }), tile(y, { shift: 10 })], 'y')).toBe(lm('09:10'))
+    expect(hourTarget([x, y], [tile(y)], lm('09:30'))).toEqual({ target: 'y', offsetMin: 30 })
+  })
+
+  it('pierwszy blok później w prognozie (9:30): „+ Blok 9:45” – szkic i plik o 9:45, odstęp 15 od miejsca na osi', () => {
+    const at = hourTarget([x], [tile(x, { shift: 30 })], lm('09:45'))!
+    expect(at).toEqual({ target: 'x', offsetMin: 15 })
+    const d = besideDraft([x], 'x', 3, endOf, at.offsetMin, { base: lm('09:30'), nowMin: lm('09:30') })!
+    expect([d.startMin, d.patch.alongside, d.patch.besideMin]).toEqual([lm('09:45'), 'x', 15])
+  })
+
+  it('grupa już biegnie (od 9:10): „Dodaj blok równolegle” o 9:40 – szkic od teraz, nie w przeszłości; z odstępem – od startu grupy + odstęp, nie wcześniej niż teraz', () => {
+    const d = besideDraft([x], 'x', 3, endOf, 0, { base: lm('09:10'), nowMin: lm('09:40') })!
+    expect([d.startMin, d.patch.alongside, d.patch.besideMin]).toEqual([lm('09:40'), 'x', undefined])
+    const later = besideDraft([x], 'x', 3, endOf, 40, { base: lm('09:10'), nowMin: lm('09:40') })!
+    expect([later.startMin, later.patch.besideMin]).toEqual([lm('09:50'), 40])
+  })
+})
+
+describe('przegląd r1 – szkic obok liczony po opuszczeniu poprzedniego (T5297)', () => {
+  // Two drafts beside one group one after another: the first one is saved when left – the second one is counted on the plan with it (limit N),
+  // never on the plan from before the first one was saved; and from the group's place on the axis (`groupBase`), not before now.
+  const page = readFileSync('src/renderer/features/today/TodayPage.tsx', 'utf8')
+  const body = page.slice(page.indexOf('const besideNewDraft = '), page.indexOf('parallelAdd.current = '))
+
+  it('najpierw `leaveDraft`, potem plan dnia z tej chwili (`dayFilesNow`), dopiero na nim `besideDraft`', () => {
+    const leave = body.indexOf('await leaveDraft()')
+    const read = body.indexOf('await dayFilesNow([date]')
+    const count = body.indexOf('besideDraft(there, ')
+    expect(leave).toBeGreaterThan(-1)
+    expect(read).toBeGreaterThan(leave)
+    expect(count).toBeGreaterThan(read)
+    expect(body).toMatch(/const there = dayPlan\(model\.ctx\.snapshot, /)
+    expect(body).toMatch(/base: groupBase\(plan, axisItems\.items, target\), nowMin: isToday \? logicalMinuteOf\(date, Date\.now\(\)\) : null/)
   })
 })

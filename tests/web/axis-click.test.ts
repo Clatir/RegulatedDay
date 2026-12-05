@@ -121,6 +121,29 @@ describe('„+ Blok 9:15” – dotknięcie osi i kolumny godzin (D952, D953 b)'
   })
 })
 
+describe('przegląd r1 – przycisk „+ Blok” nie przeżywa trybu zaznaczania ani zmiany dnia (T5287)', () => {
+  async function shown(offer: { axis: boolean; pick: () => void; scope?: string } | undefined) {
+    const props = { items: [], markers: [], selected: null, onSelect: () => undefined, onCreate: () => undefined, clickCreates: false, from: 6 * 60, to: 22 * 60, ...(offer ? { offer } : {}) }
+    await act(async () => root!.render(createElement(CompactContext.Provider, { value: true }, createElement(Timeline, props))))
+  }
+
+  it('oferta zdjęta („Zaznacz”) i wrócona – przycisk nie wraca sam; inny dzień (Ctrl+→) – też nie', async () => {
+    const pick = vi.fn()
+    const { axisEl } = await offerAxis(true)
+    await shown({ axis: true, pick, scope: '2026-12-05' })
+    await tap(axisEl, 200)
+    expect(offerEl()).not.toBeNull()
+    await shown(undefined)
+    expect(offerEl()).toBeNull()
+    await shown({ axis: true, pick, scope: '2026-12-05' })
+    expect(offerEl()).toBeNull()
+    await tap(axisEl, 200)
+    expect(offerEl()).not.toBeNull()
+    await shown({ axis: true, pick, scope: '2026-12-06' })
+    expect(offerEl()).toBeNull()
+  })
+})
+
 describe('znaczniki na osi (D5, UX7)', () => {
   it('scalony napis „propozycja · maksimum” ma oba identyfikatory: marker-propozycja i marker-maksimum, na tej samej wysokości', async () => {
     host = document.createElement('div')

@@ -19,7 +19,8 @@ import type { EditEntry, RawRecord, SeriesScope } from '@shared/api'
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
 import { categoryName } from '@shared/model/rd'
 import { seriesOfBlock } from '@shared/model/series'
-import type { PlanBlock } from '@shared/model/plan'
+import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
+import { dayPlan } from '@shared/engine/createDay'
 import { besideOpen, NOT_BESIDE, parallelFullText } from '@shared/engine/parallel'
 import type { StepOp } from '@shared/model/steps'
 import { DAY_TYPE_NAMES, RANGES } from '@shared/model/settings'
@@ -34,7 +35,7 @@ import { useOutsidePointer } from '../../lib/outside'
 import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { usePeriodKeys } from '../../lib/periodKeys'
-import { isSaved, saveAnswer, useData, type SaveAnswer, type SendState } from '../../store/data'
+import { dayFilesNow, isSaved, saveAnswer, useData, type SaveAnswer, type SendState } from '../../store/data'
 import { dayUsable, useDay, type DayModel } from '../../store/day'
 import { useDense } from '../../store/density'
 import { dropSavedDraft, navigate, onLeaveBlockDraft, openDay, patchBlockDraft, setBlockDraft, takePick, toast, useUi } from '../../store/ui'
@@ -101,7 +102,7 @@ import { caseTitle } from '../cases/casesLogic'
 import { nextFreeStart } from '../cases/casesUi'
 import { caseFreeStart } from '../cases/gapSlots'
 import { forecastEndOf, panelPlace } from './axisPlace'
-import { besideDraft, hourTarget } from './besideDraft'
+import { besideDraft, groupBase, hourTarget } from './besideDraft'
 import { besideSpecOf } from '../cases/besidePlan'
 import { planOnAxis } from '../cases/planOnAxis'
 import { useCaseDrag } from '../cases/useCaseDrag'
@@ -427,22 +428,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   /** D966: the phone's sheet footer of a block of the plan – its main action (the bar's own „Cofnij” after it) and „Przenieś na dzień…”. */
   const sheetFooter =
     compact && block && !draft ? (
-      <>
-        {mainAction && (
-          <button
-            type="button"
-            className="btn btn-accent min-w-0 flex-1 truncate"
-            title={mainAction.label}
-            onClick={() => void (mainAction.kind === 'finish' ? finishBlock(block.id) : startBlock(model, block))}
-            data-testid={mainAction.kind === 'finish' ? 'block-finish' : 'block-timer-start'}
-          >
-            {mainAction.label}
-          </button>
-        )}
-        <button type="button" className={cx('btn shrink-0', !mainAction && 'ml-auto')} onClick={() => setDialog({ move: block })} data-testid="block-move">
-          Przenieś na dzień…
-        </button>
-      </>
+      <SheetFooter main={mainAction} onMain={() => (mainAction?.kind === 'finish' ? finishBlock(block.id) : startBlock(model, block))} onMove={() => setDialog({ move: block })} />
     ) : undefined
   // Stable while the day's model is: the menu opened counts its entries again when the day or its data change (T1720), not at every render.
   const stateOf = useCallback((id: string, tile: AxisTile): MenuState => {
@@ -775,18 +761,24 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * D953, D963: a new block's draft beside block `target`, `offsetMin` after its group's first block (0 – with it, „Dodaj blok równolegle”) – as a block
    * dropped onto it (D492): in its group, or right after a full one with the note. No place – the plain draft at `fallback` (the hour tapped), or nothing.
    */
-  const besideNewDraft = (target: string, offsetMin: number, fallback: number | null) => {
+  const besideNewDraft = async (target: string, offsetMin: number, fallback: number | null) => {
+    // T5297: counted once the draft before is left – on the day's plan of that moment (that draft saved stands in the group, its limit N counts it).
+    if (!(await leaveDraft())) return
+    const raw = (await dayFilesNow([date], () => model.data.dayFile))[date] ?? null
+    const there = dayPlan(model.ctx.snapshot, raw ? dayFileFrom(raw, date) : null)
     const max = rd.general.parallelMax
-    const d = besideDraft(plan, target, max, (x) => forecastEndOf(axis.items, x), offsetMin)
+    // D970 (T5295): from the group's place on the axis (the forecast's), never before now – the draft stands where the block will.
+    const at = { base: groupBase(plan, axisItems.items, target), nowMin: isToday ? logicalMinuteOf(date, Date.now()) : null }
+    const d = besideDraft(there, target, max, (x) => forecastEndOf(axis.items, x), offsetMin, at)
     if (!d) return fallback == null ? undefined : void create(fallback, undefined, true, true)
     if (d.full) toast(parallelFullText(max), 'info')
     void create(d.startMin, undefined, true, true, d.patch)
   }
-  parallelAdd.current = (id) => besideNewDraft(id, 0, null)
+  parallelAdd.current = (id) => void besideNewDraft(id, 0, null)
   /** D952, D953 b: „+ Blok 9:15” pressed – a free hour: the draft there (as „+ Blok”); the column of hours over a block: beside it from that minute (D963). */
   const offerPick = (min: number, hours: boolean) => {
     const at = hours ? hourTarget(plan, axisItems.items, min) : null
-    if (at) besideNewDraft(at.target, at.offsetMin, min)
+    if (at) void besideNewDraft(at.target, at.offsetMin, min)
     else void create(min, undefined, true, true)
   }
   /** Puts `b` into the day: a work block added today after the approval gets the exchange first (spec „Wymiana”); `quiet` – no dialog now. */
@@ -1180,7 +1172,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               // D496: a bare click on the axis makes no draft – only a drag over it does.
               clickCreates={false}
               // D952, D953 b: „+ Blok 9:15” – the column of hours (both), the phone's tap of an empty place of the axis; not in the pick mode („Zaznacz”).
-              offer={group.picking ? undefined : { axis: compact, pick: offerPick }}
+              offer={group.picking ? undefined : { axis: compact, pick: offerPick, scope: date }}
               // D513: dropped with Ctrl held – a copy at that hour, the original where it is (today and later), pushing apart as a new block.
               onCopy={date >= today ? copyHere : undefined}
               copyDenied={copyDeniedAt}
@@ -1409,6 +1401,33 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       {dialog && typeof dialog === 'object' && 'move' in dialog && <MoveDialog model={model} block={dialog.move} names={names} today={today} onClose={() => setDialog(null)} />}
       {group.overlay}
     </div>
+  )
+}
+
+/**
+ * D966: the phone's sheet footer of a block of the plan – its main action (`main`: the menu's words and conditions, `blockMainAction`) and
+ * „Przenieś na dzień…”. T5291: the main action one at a time (`useBusy`) – a second tap while the timer's click runs does nothing.
+ */
+export function SheetFooter({ main, onMain, onMove }: { main: { kind: 'finish' | 'resume' | 'start'; label: string } | null; onMain: () => Promise<unknown>; onMove: () => void }) {
+  const [busy, run] = useBusy()
+  return (
+    <>
+      {main && (
+        <button
+          type="button"
+          className="btn btn-accent min-w-0 flex-1 truncate"
+          title={main.label}
+          disabled={busy}
+          onClick={() => void run(onMain)}
+          data-testid={main.kind === 'finish' ? 'block-finish' : 'block-timer-start'}
+        >
+          {main.label}
+        </button>
+      )}
+      <button type="button" className={cx('btn shrink-0', !main && 'ml-auto')} onClick={onMove} data-testid="block-move">
+        Przenieś na dzień…
+      </button>
+    </>
   )
 }
 

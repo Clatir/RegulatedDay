@@ -6,11 +6,12 @@
  * start events.
  */
 import { REGEN_CATEGORY, type CategoryRules, type Costs } from '../model/categories'
-import type { PlanBlock } from '../model/plan'
+import { PLAN_MAX, type PlanBlock } from '../model/plan'
 import { routineCostApplies, routineCostOf, type RoutineCosts } from '../model/routines'
 import type { RulesSettings } from '../model/settings'
 import type { BlockFact, DayFacts, Run } from './facts'
-import { idxOfLogical, type Grid } from './grid'
+import { atOf, idxOfLogical, type Grid } from './grid'
+import { logicalMinuteOf } from '../time/day'
 import { besideOffset, groupRootOf, placedAfter } from './parallel'
 import { derivedId } from '../model/ids'
 
@@ -244,8 +245,12 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
     const off = besideOffset(planned, b.id)
     const rootStart = byId.get(root)!.start
     b.alongside = root
-    b.start = rootStart == null ? null : rootStart + off
-    if (off > 0) b.besideMin = off
+    // T5298: the offset is minutes of the clock (the file's hours) – a day of 23 or 25 hours keeps the hour; `besideMin` is then the minutes of the
+    // grid after the group's block (plan, forecast, timer). Never before it (a doubled hour) – then the minutes as they are.
+    const clock = rootStart != null && off > 0 ? idxOfLogical(grid, Math.min(PLAN_MAX, logicalMinuteOf(grid.date, atOf(grid, rootStart)) + off)) : null
+    b.start = rootStart == null ? null : clock != null && clock > rootStart ? clock : rootStart + off
+    const gridOff = rootStart == null || b.start == null ? off : b.start - rootStart
+    if (gridOff > 0) b.besideMin = gridOff
     b.anchor = null
   }
   // D359: a remote class on a day of „zjazd” – of the import, of the template, added by you – is a block of the „zjazd”

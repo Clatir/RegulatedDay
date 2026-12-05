@@ -342,7 +342,7 @@ export function templateGroupCopy(day: TemplateDay, ids: readonly string[], minu
     return [{ dayId: id, copy: { ...copy, sourceId: copy.id }, of }]
   })
   // D492 (T1770): the copies of one group stay a group – beside the copy of its first block, or (that one not copied) of the first of the part.
-  const heads = copyHeads(made.map((m) => ({ key: groupRootOf(plan, m.dayId) ?? m.dayId, of: m.dayId, copy: m.copy.id })))
+  const heads = copyHeads(made.map((m) => ({ key: groupRootOf(plan, m.dayId) ?? m.dayId, of: m.dayId, copy: m.copy.id, start: m.copy.startMin })))
   const byCopy = new Map(made.map((m) => [m.copy.id, m.copy]))
   // D963 (T5286): a copy with its own start after the copy of its group's block keeps it.
   const grouped = made.map((m) => (heads.has(m.copy.id) ? { ...m, copy: besideCopy(m.copy, byCopy.get(heads.get(m.copy.id)!) ?? { id: heads.get(m.copy.id)!, startMin: null }) } : m))

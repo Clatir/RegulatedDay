@@ -17,7 +17,7 @@ import type { DayState } from './day'
 import { stayingIds, type BlockFact, type DayFacts } from './facts'
 import type { RulesSettings } from '../model/settings'
 import { atOf, idxOfLogical } from './grid'
-import { NOT_BESIDE, plannedStart } from './parallel'
+import { besideOffset, groupRootOf, NOT_BESIDE, plannedStart } from './parallel'
 
 /** A start kept in the logical day (04:00–03:59). */
 const inDay = (startMin: number): number => Math.max(PLAN_MIN, Math.min(PLAN_MAX - 1, startMin))
@@ -293,7 +293,11 @@ export function moveTarget(
     return moveRoutineSteps(fromRaw, setStepsDone(setMovedTo(was ? putRawBlock(raw, blockJson(moved, was)) : putBlock(raw, moved), moved.id, null), moved.id, stepsDoneIn(fromRaw, moved.id)), moved.id)
   }
   const mark = byVariant ? { byVariant: true } : {}
-  let target = put(dayRaw(toRaw, toDate), { ...movedBlock(b, plan, fromDate, byYou, startMin), ...mark, alongside })
+  // D970 (T5293): beside the first block of its own group, which goes too – its offset goes with it (D963); beside a block it was dropped on – with it.
+  const byId = new Map(plan.map((x) => [x.id, x]))
+  const own = alongside != null && alongside === groupRootOf(byId, b.id)
+  const beside = alongside != null ? besideAt(alongside, own ? besideOffset(byId, b.id) : 0) : {}
+  let target = put(dayRaw(toRaw, toDate), { ...movedBlock(b, plan, fromDate, byYou, startMin), ...mark, ...beside })
   // A follower keeps its anchor (its hour is its anchor's end), the day it came from and one move more, as the block; it stays
   // beside a block that goes too, else leaves its group (T1167).
   const going = new Set([b.id, ...followers.map((f) => f.id)])

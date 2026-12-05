@@ -520,10 +520,16 @@ export const BESIDE_MAX_MIN = PLAN_MAX - PLAN_MIN
 
 type Beside = Pick<PlanBlock, 'alongside' | 'besideOf' | 'besideMin'>
 
-/** D963 (T5280): the pair of a block beside another with a start of its own as a file holds it – only one that counts (`besideMinOf`), else none. */
+/**
+ * D963 (T5280, T5296): the pair of a block beside another with a start of its own as a file holds it – only one that counts (`besideMinOf`), else
+ * none. It counts only at the start it was written with (`besideStart`, the block's `startMin` then – `besideJson`): a version that does not know the
+ * pair writes the block's start as it places it (taken out of its group and back again – its group's start; its first block moved – that one's), the
+ * pair then says nothing – the block stands as that version showed it.
+ */
 function besideFrom(v: Record<string, unknown>): Pick<PlanBlock, 'besideOf' | 'besideMin'> {
   const min = intIn(v.besideMin, 1, BESIDE_MAX_MIN)
-  return typeof v.besideOf === 'string' && v.besideOf && v.besideOf === v.alongside && v.besideOf !== v.id && min != null ? { besideOf: v.besideOf, besideMin: min } : {}
+  const written = typeof v.startMin === 'number' && v.besideStart === v.startMin
+  return written && typeof v.besideOf === 'string' && v.besideOf && v.besideOf === v.alongside && v.besideOf !== v.id && min != null ? { besideOf: v.besideOf, besideMin: min } : {}
 }
 
 /**
@@ -537,14 +543,15 @@ export const besideMinOf = (b: Beside): number => (b.alongside != null && b.besi
 export const besideAt = (root: string, min: number): Beside => (min > 0 ? { alongside: root, besideOf: root, besideMin: min } : { alongside: root, besideOf: undefined, besideMin: undefined })
 
 /**
- * A block's pair as written (T5280): one that counts stays, one that does not goes from the raw block (a block that left its group, joined
- * another) – a version that does not know the fields keeps them as they are.
+ * A block's pair as written (T5280): one that counts stays – with the start it is written at (`besideStart` = the raw block's `startMin`, T5296) –,
+ * one that does not goes from the raw block (a block that left its group, joined another) – a version that does not know the fields keeps them as
+ * they are.
  */
 export function besideJson(out: Record<string, unknown>, b: Beside): Record<string, unknown> {
   const min = besideMinOf(b)
-  if (min > 0) return { ...out, besideOf: b.besideOf, besideMin: min }
-  if (!('besideOf' in out) && !('besideMin' in out)) return out
-  const { besideOf: _of, besideMin: _min, ...rest } = out
+  if (min > 0) return { ...out, besideOf: b.besideOf, besideMin: min, besideStart: out.startMin }
+  if (!('besideOf' in out) && !('besideMin' in out) && !('besideStart' in out)) return out
+  const { besideOf: _of, besideMin: _min, besideStart: _start, ...rest } = out
   return rest
 }
 

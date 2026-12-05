@@ -796,10 +796,12 @@ function mayJoin(state: DayState, info: BlockInfo, f: BlockFact | undefined, at:
   if (f?.endedAt != null || (f && isRunning(f))) return false
   if (f?.startedAt == null && f && (f.parkedAt != null || f.cancelledAt != null)) return false
   if (f?.startedAt == null && info.waits) return false
-  // D963 (T5285): a start of its own inside its group's block – not before it (as a fixed block's window, T1208); then its own „Zacznij”.
+  // D963, D970 (T5285): a start of its own inside its group's block – not before its hour: the group's start as it began (its first block's start; not
+  // begun – this click) and its offset, as the forecast has it (`putBeside`); then its own „Zacznij”.
   if (f?.startedAt == null && (info.besideMin ?? 0) > 0) {
-    const span = plannedSpan(info, byId)
-    if (span && idxOf(state.grid, at) < span.start) return false
+    const root = info.alongside != null ? state.facts.blocks.get(info.alongside) : undefined
+    const m = idxOf(state.grid, at)
+    if (m < (root?.startedAt != null ? idxOf(state.grid, root.startedAt) : m) + info.besideMin!) return false
   }
   if (f?.startedAt == null && info.fixed) {
     const span = plannedSpan(info, byId)

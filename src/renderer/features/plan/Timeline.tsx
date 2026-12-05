@@ -429,9 +429,10 @@ export function Timeline({
   /**
    * D952, D953 b (ZP-3, „Dziś”): a click or tap of the column of hours – and with `axis` (the phone) a tap of an empty place of the axis – shows
    * „+ Blok 9:15” at that quarter; a press of it gives the minute to `pick`, `hours` – it was the column of hours (the screen makes the draft there,
-   * or – the column over a block – beside that block, D963). A press elsewhere, a scroll or Esc hides it. Left out – none (a click as `clickCreates` says).
+   * or – the column over a block – beside that block, D963). A press elsewhere, a scroll or Esc hides it; so do the offer taken away and another
+   * `scope` (the day, T5287). Left out – none (a click as `clickCreates` says).
    */
-  offer?: { axis: boolean; pick: (min: number, hours: boolean) => void }
+  offer?: { axis: boolean; pick: (min: number, hours: boolean) => void; scope?: string }
   /**
    * A movable block dragged with the left button to a new start (logical minute); it may return the span the block stands
    * at after it (a template's morning the day's wake moves – D372), where it is held until the day shows it.
@@ -652,7 +653,7 @@ export function Timeline({
       const quarter = Math.round(min / 15) * 15
       // D952, D953 b: the column of hours (both) and the phone's axis offer „+ Blok” first – a computer's bare click of the axis stays nothing (D496).
       const hours = column === hoursEl.current
-      if (offer && (offer.axis || hours)) return setOfferAt({ min: quarter, hours })
+      if (offer && (offer.axis || hours)) return setOfferAt({ min: quarter, hours, scope: offer.scope ?? '' })
       if (clickCreates) onCreate?.(quarter)
     },
     onRange: (r) => onCreate?.(r.startMin, r.endMin - r.startMin)
@@ -660,8 +661,13 @@ export function Timeline({
   const gridBind = onCreate ? grid.bind : {}
   // D952, D953 b: the quarter „+ Blok” stands at (null – none); a press anywhere but on it, a scroll (also of the phone's page) or Esc hides it.
   const hoursEl = useRef<HTMLDivElement>(null)
-  const [offerAt, setOfferAt] = useState<{ min: number; hours: boolean } | null>(null)
-  const offered = offer != null && offerAt != null
+  // T5287: it belongs to the axis it was shown on (`offer.scope` – the day) – never brought back by the offer given back (after „Zaznacz”) or another day.
+  const [offerAt, setOfferAt] = useState<{ min: number; hours: boolean; scope: string } | null>(null)
+  const offered = offer != null && offerAt != null && offerAt.scope === (offer.scope ?? '')
+  const offerOn = offer != null
+  useEffect(() => {
+    if (!offerOn) setOfferAt(null)
+  }, [offerOn])
   useEffect(() => {
     if (!offered) return
     const hide = (e: Event) => {

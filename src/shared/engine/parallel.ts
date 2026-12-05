@@ -187,19 +187,30 @@ export function parallelDrop(plan: readonly PlanBlock[], id: string, target: str
   return { kind: 'join', root, patch: { startMin: Math.min(PLAN_MAX, start + off), anchor: null, ...besideAt(root, off) }, others }
 }
 
+/** Where an axis has a group now (D970, T5295): its first block's place there (`base` – running: where it began; null – the plan's), and now (`nowMin`; null – a day not today). */
+export interface GroupAt {
+  base?: number | null
+  nowMin?: number | null
+}
+
 /**
  * D953, D963 (T5284): where a new block beside block `target` stands – the rule of a block dropped onto it (D492, `parallelDrop`): in its
  * group, `offsetMin` minutes after the group's first block (0 – with it: „Dodaj blok równolegle”; the minute of the column of hours inside a
  * block – D963), or – the group holding `max` blocks – right after it (`endMin`) as a block of its own. Null – no place (the target is not in
- * the plan, the group's start is not known).
+ * the plan, the group's start is not known). D970 (T5295): `at` – the group as the axis has it: the start is counted from there, never before now
+ * (a group begun: from now, as `besidePlace`) – the block stands where the forecast puts it (`forecast.ts` `putBeside`).
  */
-export function besideNew(plan: readonly PlanBlock[], target: string, max: number, endMin: (root: string) => number, offsetMin = 0): Exclude<ParallelDrop, { kind: 'same' }> | null {
+export function besideNew(plan: readonly PlanBlock[], target: string, max: number, endMin: (root: string) => number, offsetMin = 0, at: GroupAt = {}): Exclude<ParallelDrop, { kind: 'same' }> | null {
   const t = plan.find((b) => b.id === target)
   if (!t) return null
   // The new block for the rule of the drop only (never written): a block of no group, after nothing, nothing after it.
   const probe: PlanBlock = { ...t, id: `${target}\u0000new`, origin: 'user', anchor: null, ...NOT_BESIDE, startMin: 0 }
   const drop = parallelDrop([...plan, probe], probe.id, target, max, endMin, offsetMin)
-  return drop && drop.kind !== 'same' ? drop : null
+  if (!drop || drop.kind === 'same') return null
+  if (drop.kind === 'full' || (at.base == null && at.nowMin == null)) return drop
+  const off = Math.max(0, Math.round(offsetMin))
+  const from = at.base != null ? at.base + off : drop.patch.startMin!
+  return { ...drop, patch: { ...drop.patch, startMin: Math.min(PLAN_MAX, Math.max(at.nowMin ?? Number.NEGATIVE_INFINITY, from)) } }
 }
 
 /** Where the group of block `root` ends on an axis (`endOf` – each block's end there, by id; null – not on it): its longest block. */
