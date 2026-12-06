@@ -2,7 +2,8 @@
  * „Agenda” (D418): the days from today as a list, one day after another – the all-day events on top, then the blocks by the
  * hour (its hour, its name, its length, its category); a day with nothing is one line. A click on a day opens it (`openDay`, as in
  * „Tydzień”), a click on a block opens the block in its day (`openPick`, as the result of Ctrl K does – D418). Ctrl or Shift on a block selects it
- * instead (N18, D596: `group` – the selection of `useWeekGroup`, ringed, the menu of the right button).
+ * instead (N18, D596: `group` – the selection of `useWeekGroup`, ringed, the menu of the right button). A block that shares time with
+ * others says „równolegle z „…”” (D1026, `parallelNote`).
  */
 import type { AgendaDay } from '@shared/engine/calendarViews'
 import { logicalClock } from '@shared/format'
@@ -16,6 +17,7 @@ import { cx } from '../../components/ui'
 import { useData } from '../../store/data'
 import { openDay, openPick } from '../../store/ui'
 import { blockColor, type Names } from '../plan/blockView'
+import { parallelNote } from './agendaParallel'
 import { blockStateText } from './weekText'
 import { AGENDA_EMPTY, agendaHeading, agendaRow } from './weekViews'
 import type { WeekGroup } from './weekSelect'
@@ -42,6 +44,9 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
   // D901 (T4964): the phone's „Gęsta” – the day's card and its rows closer; the time column wide enough for „02:00 +1” in one line (it wrapped into two and made the row taller).
   const dense = useDense()
   const empty = day.allDay.length === 0 && day.blocks.length === 0
+  // D1026: the row of a block that shares time with others names the other one – by the name the row itself shows (T5620).
+  const rows = day.blocks.map((b) => agendaRow(b, names))
+  const parallel = parallelNote(day.blocks.map((b, i) => ({ id: b.id, name: rows[i]!.name, startMin: b.startMin, endMin: b.startMin + b.durationMin })))
   return (
     <section className={cx('rounded border', dense ? 'px-2.5 py-1.5' : 'px-3 py-2', day.date === today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid={`agenda-day-${day.date}`} data-when={day.when}>
       <button type="button" className={cx('num text-left text-[13px] font-medium hover:underline', day.date === today && 'text-lamp')} onClick={() => openDay(day.date)} title="Otwórz plan dnia" data-testid={`agenda-heading-${day.date}`}>
@@ -82,8 +87,9 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
               nie da się teraz odczytać
             </li>
           )}
-          {day.blocks.map((b) => {
-            const row = agendaRow(b, names)
+          {day.blocks.map((b, i) => {
+            const row = rows[i]!
+            const together = parallel.get(b.id)
             // A block named after its category would say it twice.
             const category = (row.name.startsWith('+ ') ? row.name.slice(2) : row.name) === row.category ? '' : row.category
             const marked = group.isMarked(day.date, b.id)
@@ -112,6 +118,12 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
                   <span className={cx('min-w-0 text-fg', compact ? 'break-words' : 'truncate')} data-testid="agenda-name">
                     {row.name}
                     {b.state !== 'planned' && <span className="ml-1 text-muted">{`· ${blockStateText(b.state, b.outsidePlan)}`}</span>}
+                    {/* The computer: in the name's cell, cut with it (T5621). */}
+                    {together && !compact && (
+                      <span className="ml-1 text-muted" data-testid={`agenda-parallel-${day.date}-${b.id}`}>
+                        {together}
+                      </span>
+                    )}
                   </span>
                   <span className="num text-muted">{row.length}</span>
                   {compact ? (
@@ -123,6 +135,12 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
                   ) : (
                     <span className="min-w-0 truncate text-muted" data-testid="agenda-category">
                       {category}
+                    </span>
+                  )}
+                  {/* The phone: its own line under the name (columns 2–3), as the category – the row only gets taller (T5621). */}
+                  {together && compact && (
+                    <span className="col-span-2 col-start-2 min-w-0 break-words text-[11.5px] text-muted" data-testid={`agenda-parallel-${day.date}-${b.id}`}>
+                      {together}
                     </span>
                   )}
                 </button>
