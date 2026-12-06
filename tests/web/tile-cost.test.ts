@@ -174,7 +174,7 @@ describe('napis kosztu na kafelku', () => {
     await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))])
     const label = q('block-a-cost')!
     expect(label.textContent).toBe('3 · 1 · 1 · 0')
-    const colours = [...label.querySelectorAll<HTMLElement>('span > span:last-child')].map((s) => s.style.color)
+    const colours = [...label.querySelectorAll<HTMLElement>('span[style*="color"]')].map((s) => s.style.color)
     expect(colours).toEqual(['rgb(242, 182, 109)', 'rgb(212, 154, 151)', 'rgb(121, 175, 171)', 'rgb(180, 159, 204)'])
   })
 
@@ -937,3 +937,19 @@ describe('D655: znacznik „nie licz” na bloku potwierdzonym wg planu i przyci
   })
 })
 
+describe('etykieta kosztu – klikalna (D997, r1)', () => {
+  it('liczby bez „Term” (etykieta jest przyciskiem, jej title zostaje) – objaśnienie liczb w title', async () => {
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))])
+    const label = q('block-a-cost')!
+    expect(label.querySelector('[data-term]')).toBeNull()
+    expect(label.getAttribute('title')).toContain('Koszt bloku')
+    expect(label.getAttribute('title')).toContain('1 = 1 punkt puli')
+  })
+
+  it('r3: nazwa dostępności (aria-label) nie niesie objaśnienia liczb – tylko w title', async () => {
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))])
+    const label = q('block-a-cost')!
+    expect(label.getAttribute('title')).toContain('1 = 1 punkt puli')
+    expect(label.getAttribute('aria-label') ?? '').not.toContain('1 = 1 punkt puli')
+  })
+})

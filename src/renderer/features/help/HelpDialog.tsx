@@ -41,7 +41,8 @@ function ShortcutsDialog() {
         {SHORTCUTS.map(([k, what]) => (
           <div key={k} className="contents">
             <dt>
-              <span className="kbd">{k}</span>
+              {/* r3: a long key of the mouse part („Mysz – …”) wraps in its column, not over the words beside it (`.kbd` is nowrap). */}
+              <span className="kbd whitespace-normal break-words text-left">{k}</span>
             </dt>
             <dd className="text-muted">{what}</dd>
           </div>

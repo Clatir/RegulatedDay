@@ -136,7 +136,7 @@ export function StatsPage() {
   const category = (id: string) => categoryName(rd, id)
   const person = (id: string) => (id === '?' ? 'Bez osoby' : personName(rd, id))
   const weeks = lastWeeks(result?.boundaries.weeks ?? [])
-  const little = result ? tooLittle(result, MIN_STATS_DAYS) : null
+  const little = result ? tooLittle(result, MIN_STATS_DAYS, compact) : null
   const felt = result ? feltBars(result.energy.felt, category) : []
   const people = result ? personBars(result.requests.people, person) : []
   return (

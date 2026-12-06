@@ -37,6 +37,21 @@ import {
 import { useCompact } from '../../components/compact'
 import { useDense } from '../../store/density'
 import { axisY } from './weekLayout'
+import { Term } from '../../components/Term'
+import { NO_GRID } from '../plan/gridDrag'
+
+
+/** D997 (r1): the caption „przyjęte” of a column's strip – only the word takes the pointer (its explanation); the strip keeps its moves. */
+export function StripAssumed({ date }: { date: string }) {
+  return (
+    <span className="pointer-events-none absolute top-0.5 right-1 text-[10px] leading-none text-muted" data-testid={`week-energy-assumed-${date}`}>
+      {/* The word only, with `NO_GRID`: a press on it is no new block in the column (as the axis caption). */}
+      <span className="pointer-events-auto" {...NO_GRID}>
+        <Term id="assumed">{ASSUMED_CAPTION}</Term>
+      </span>
+    </span>
+  )
+}
 
 export { ASSUMED_CAPTION, ASSUMED_FACTOR }
 /** The strip's width; the blocks of the column start one pixel right of it (D500: nothing under them). */
@@ -163,11 +178,7 @@ export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; tr
           </div>,
           document.body
         )}
-      {assumed && (
-        <span className="pointer-events-none absolute top-0.5 right-1 text-[10px] leading-none text-muted" data-testid={`week-energy-assumed-${date}`}>
-          {ASSUMED_CAPTION}
-        </span>
-      )}
+      {assumed && <StripAssumed date={date} />}
     </>
   )
 }

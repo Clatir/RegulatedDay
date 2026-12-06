@@ -1808,7 +1808,7 @@ describe('prośby w pasku (D311, D312)', () => {
     expect(w.current().requests.people.map((p) => p.name)).toEqual(['Ania', 'Mama', 'Ola'])
   })
 
-  it('„Pilne” z szacunkiem z paska; bez osoby – „osoba: ?”', async () => {
+  it('„Pilne” z szacunkiem z paska; bez osoby – „bez osoby”', async () => {
     const { w, at } = await make()
     await w.refresh()
     await w.act('request', 'urgent|mama|30', 'bar')
@@ -1816,7 +1816,7 @@ describe('prośby w pasku (D311, D312)', () => {
     await w.act('requestEnd', undefined, 'bar')
     at(10 * 60 + 5)
     await w.act('request', 'now||', 'panel')
-    expect(w.current().requests.running).toMatchObject({ mode: 'now', person: 'osoba: ?' })
+    expect(w.current().requests.running).toMatchObject({ mode: 'now', person: 'bez osoby' })
   })
 
   it('prośba sprzed 04:00 trwa w pasku dzisiejszego dnia; „Koniec” trafia do jej dnia', async () => {

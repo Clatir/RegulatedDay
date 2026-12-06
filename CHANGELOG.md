@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.60.0
+Słowa-skróty („przyjęte”, „granica”, „G E B C”) mają objaśnienie w miejscu, lista F1 mówi też o myszy, a karta „Niezamknięte dni” mówi, co zrobi każdy przycisk. Komputer i telefon (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Objaśnienia w miejscu**
+- Słowa z kropkowanym podkreśleniem – „G E B C”, „przyjęte”, „granica”, „co się zmieni”, „propozycja granicy” – mają objaśnienie: na komputerze po najechaniu, na telefonie po dotknięciu (notka mieści się w ekranie). To ten sam tekst co w „Jak to działa”.
+- Liczby kosztu na kafelku zostają przyciskiem zmiany kosztu; objaśnienie skali jest w ich podpowiedzi po najechaniu.
+
+**Komputer**
+- Lista skrótów (F1) ma część „Mysz”: przeciągnięcie po pustej osi, prawy przycisk, Ctrl+klik, dwuklik w nazwę, przeciągnięcie krawędzi bloku. Dopisane F2 (nazwa w miejscu) i Ctrl+C / Ctrl+V (kopiowanie bloków).
+- „Sprawy”: licznik zaczyna się od słowa „Prośby” – „Prośby – dziś: 0 · w tym tygodniu: 3 (1 h) · Ania: 3 (1 h)”.
+- „Niezamknięte dni”: pod przyciskami „Jak zapisano · Popraw · Wolne · Nie pamiętam” po jednym zdaniu, co się stanie z planem, oceną dnia i passą. „skutek:” nazywa się teraz „co się zmieni:” (także w rytuale).
+
+**Telefon**
+- Puste „Sprawy” mówią „…wpiszesz tutaj albo przyciskiem „+” na dole” (bez skrótu klawiszowego), pusty „Dziś” – „Dotknij kolumny godzin albo „+ Blok”, żeby dodać pierwszy blok”, puste „Statystyki” mówią naszymi słowami.
+- W „Więcej” jest „Jak to działa” – ten sam słownik co F1 na komputerze.
+
+**Oba urządzenia**
+- Prośba bez osoby: zamiast „osoba: ?” – „bez osoby” (na liście, w filtrze i w rytuale), bez przedrostka przed tytułem.
+
 ## 1.59.0
 Na telefonie reszta ekranów mieści więcej i ma przyciski w zasięgu kciuka: „Kalendarz”, „Więcej”, plan poranny, rytuał, „Zaplanuj…”, „3 dni” i pasek „Teraz”. Tylko telefon – komputer bez zmian (telefon pobierze nowe ekrany sam – bez AltStore).
 

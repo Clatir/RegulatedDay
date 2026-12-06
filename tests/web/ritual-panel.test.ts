@@ -7,10 +7,10 @@ import type { RitualRow } from '@shared/engine/ritual'
 import { closedText, effectText, rowAt, untouched } from '@renderer/features/ritual/RitualPanel'
 
 describe('karta rytuału', () => {
-  it('skutek ✓ słowami: każda nagroda i pula, którą zmienia; „bez zmian”; wieczorem „(prognoza)”', () => {
-    expect(effectText({ changes: [{ kind: 'boundary', before: 'noData', after: 'kept' }], forecast: false })).toBe('skutek: granica dotrzymana zamiast bez danych')
-    expect(effectText({ changes: [{ kind: 'projects', deltaMin: 70, limitMin: 240 }, { kind: 'pool', deltaMin: -30 }], forecast: true })).toBe('skutek: projekty +1 h 10 min z limitu 4 h, pula −30 min (prognoza)')
-    expect(effectText({ changes: [], forecast: false })).toBe('skutek: bez zmian')
+  it('co się zmieni (dawniej „skutek”) słowami: każda nagroda i pula, którą zmienia; „bez zmian”; wieczorem „(prognoza)”', () => {
+    expect(effectText({ changes: [{ kind: 'boundary', before: 'noData', after: 'kept' }], forecast: false })).toBe('co się zmieni: granica dotrzymana zamiast bez danych')
+    expect(effectText({ changes: [{ kind: 'projects', deltaMin: 70, limitMin: 240 }, { kind: 'pool', deltaMin: -30 }], forecast: true })).toBe('co się zmieni: projekty +1 h 10 min z limitu 4 h, pula −30 min (prognoza)')
+    expect(effectText({ changes: [], forecast: false })).toBe('co się zmieni: bez zmian')
     expect(effectText(undefined)).toBeNull()
   })
 

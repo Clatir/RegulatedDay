@@ -326,7 +326,10 @@ export function categoryName(rd: Pick<RdFile, 'categories'>, id: string): string
   return rd.categories[id]?.name ?? 'kategoria usunięta'
 }
 
+/** D1003: the word for a request without a person (the filter, the counter, the ritual, the names – one place). */
+export const NO_PERSON_WORD = 'bez osoby'
+
 export function personName(rd: Pick<RdFile, 'people'>, id: string | null): string {
-  if (!id) return 'osoba: ?'
+  if (!id) return NO_PERSON_WORD
   return rd.people.find((p) => p.id === id)?.name ?? 'osoba usunięta'
 }

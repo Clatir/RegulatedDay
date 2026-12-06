@@ -16,7 +16,7 @@ import { paths } from '@shared/data/paths'
 import { dueBadge } from '@shared/engine/caseDates'
 import { estimateOf, type CaseItem } from '@shared/engine/cases'
 import { durationLabel } from '@shared/format'
-import { personName } from '@shared/model/rd'
+import { NO_PERSON_WORD, personName } from '@shared/model/rd'
 import { stepsProgress } from '@shared/model/steps'
 import { CASE_LIST_NAMES, CASE_LISTS, ESTIMATE_RANGE, PRIORITY_NAMES, priorityFrom, TITLE_MAX, CASE_NOTE_MAX, DEFAULT_ESTIMATE_MIN, DEFAULT_TASK_CATEGORY, type CaseList } from '@shared/model/requests'
 import { settingsOn } from '@shared/model/settings'
@@ -47,9 +47,10 @@ import { groupedCategoryOptions } from '../plan/blockView'
 import { DurationHintLine } from '../plan/DurationHint'
 import { useDurationHint } from '../../store/durationHistory'
 import { caseSamples } from '@shared/durationHint'
-import { caseTitle, dueTone, DATE_PRESETS, afterRequestAdded, doDateNote, filterOf, PRIORITY_CHOICES, presetDate, sectionsOf, statusParts, type PriorityChoice } from './casesLogic'
+import { caseTitle, CASES_EMPTY_WHY, CASES_EMPTY_WHY_PHONE, dueTone, DATE_PRESETS, afterRequestAdded, doDateNote, filterOf, PRIORITY_CHOICES, presetDate, sectionsOf, statusParts, type PriorityChoice } from './casesLogic'
 import { CasesMatrix } from './CasesMatrix'
 import { readCasesView, rememberCasesView, type CasesView } from './casesView'
+import { countersLine } from './requestCounts'
 import { CaseMenuButton } from './CaseMenuButton'
 import { DueMark } from './DueMark'
 import { PriorityMark } from './PriorityMark'
@@ -184,7 +185,7 @@ export function CasesPage() {
       ? [
           { id: 'kind:request', label: 'prośby', count: all.filter((x) => x.record.kind === 'request').length },
           ...rd.people.filter((p) => !p.archived).map((p) => ({ id: `person:${p.id}`, label: p.name, count: all.filter((x) => x.record.person === p.id).length })),
-          { id: 'person:?', label: 'osoba: ?', count: all.filter((x) => x.record.kind === 'request' && !x.record.person).length }
+          { id: 'person:?', label: NO_PERSON_WORD, count: all.filter((x) => x.record.kind === 'request' && !x.record.person).length }
         ]
       : [])
   ].filter((o) => o.count > 0 || filters.includes(o.id))
@@ -215,7 +216,7 @@ export function CasesPage() {
           {group.summary}
         </p>
       )}
-      {all.length === 0 && !adding && <EmptyState why="Nic tu jeszcze nie ma. Zadanie „na kiedyś” wpiszesz tutaj albo skrótem Win+Alt+N z dowolnego miejsca – ląduje w Skrzynce, a rano wybierzesz je w planie." action={{ label: '+ Zadanie', run: () => setAdding(true) }} />}
+      {all.length === 0 && !adding && <EmptyState why={compact ? CASES_EMPTY_WHY_PHONE : CASES_EMPTY_WHY} action={{ label: '+ Zadanie', run: () => setAdding(true) }} />}
       {all.length > 0 && view === 'matrix' && <CasesMatrix items={all} today={today} onOpen={(id) => {
             const x = all.find((r) => r.record.id === id)
             if (x) openRow(x)
@@ -897,7 +898,7 @@ export function PersonChoice({ value, onChange, className }: { value: string | n
   return (
     <Choice
       value={value ?? '?'}
-      options={[{ value: '?', label: 'osoba: ?' }, ...rd.people.filter((p) => !p.archived || p.id === value).map((p) => ({ value: p.id, label: p.name })), { value: '+', label: '+ dodaj osobę…' }]}
+      options={[{ value: '?', label: NO_PERSON_WORD }, ...rd.people.filter((p) => !p.archived || p.id === value).map((p) => ({ value: p.id, label: p.name })), { value: '+', label: '+ dodaj osobę…' }]}
       onChange={(v) => (v === '+' ? setAdding(true) : onChange(v === '?' ? null : v))}
       className={className}
       aria-label="Osoba"
@@ -928,27 +929,15 @@ function Counters({ dense = false }: { dense?: boolean }) {
       alive = false
     }
   }, [stamp, tick])
-  const sum = (x: { count: number; minutes: number }) => `${x.count} · ${durationLabel(x.minutes)}`
-  const people = c ? Object.entries(c.byPerson).sort(([a], [b]) => (a === '?' ? 1 : b === '?' ? -1 : personName(rd, a).localeCompare(personName(rd, b), 'pl'))) : []
-  if (compact && ((!c && !failed) || (c && !failed && c.complete && c.today.count === 0 && c.week.count === 0 && people.every(([, x]) => x.count === 0)))) return null
+  const line = c ? countersLine(c, (id) => personName(rd, id)) : ''
+  if (compact && ((!c && !failed) || (c && !failed && c.complete && c.today.count === 0 && c.week.count === 0 && Object.values(c.byPerson).every((x) => x.count === 0)))) return null
   return (
     <div className={cx('flex flex-wrap rounded border border-line bg-panel px-3 text-[12.5px]', dense ? 'gap-x-3 gap-y-0.5 py-1.5' : 'gap-4 py-2')} data-testid="request-counters">
-      {compact && <span className="text-muted">Prośby</span>}
       {!c ? (
         <span className="text-muted">{failed ? 'Nie da się teraz policzyć próśb z logów dni.' : 'Liczę prośby…'}</span>
       ) : (
         <>
-          <span>
-            Dziś: <span className="num" data-testid="request-count-today">{sum(c.today)}</span>
-          </span>
-          <span>
-            W tym tygodniu: <span className="num">{sum(c.week)}</span>
-          </span>
-          {people.map(([id, x]) => (
-            <span key={id} className="text-muted">
-              {id === '?' ? 'osoba: ?' : personName(rd, id)}: <span className="num">{sum(x)}</span>
-            </span>
-          ))}
+          <span data-testid="request-count-line">{line}</span>
           {!c.complete && <span className="text-[11.5px] text-rose">Nie wszystkie logi tygodnia dało się teraz odczytać – liczby mogą być niepełne.</span>}
           {failed && <span className="text-[11.5px] text-rose">Nie da się teraz odświeżyć liczników – widać stan sprzed chwili.</span>}
         </>

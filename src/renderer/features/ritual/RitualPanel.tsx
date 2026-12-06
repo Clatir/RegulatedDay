@@ -16,7 +16,7 @@ import type { RitualEffect, RitualRow, RitualValue, RitualView } from '@shared/e
 import { atOf, gridOf } from '@shared/engine/grid'
 import { countLabel, durationLabel, logicalClock } from '@shared/format'
 import { MAX_FELT_IDS, type FeltCost } from '@shared/model/events'
-import { categoryName } from '@shared/model/rd'
+import { categoryName, NO_PERSON_WORD } from '@shared/model/rd'
 import { logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import type { EventIn } from '@shared/api'
@@ -72,9 +72,16 @@ function changeText(c: OutcomeChange): string {
   }
 }
 
-export function effectText(e: RitualEffect | undefined): string | null {
+/** What a close changes, in words without the label („granica dotrzymana …, projekty …”, „bez zmian”, „(prognoza)”). */
+export function effectWords(e: RitualEffect | undefined): string | null {
   if (!e) return null
-  return `skutek: ${e.changes.length ? e.changes.map(changeText).join(', ') : 'bez zmian'}${e.forecast ? ' (prognoza)' : ''}`
+  return `${e.changes.length ? e.changes.map(changeText).join(', ') : 'bez zmian'}${e.forecast ? ' (prognoza)' : ''}`
+}
+
+/** D1000: „co się zmieni:” (the glossary's „Co się zmieni”) – what the close changes, before the click. */
+export function effectText(e: RitualEffect | undefined): string | null {
+  const words = effectWords(e)
+  return words == null ? null : `co się zmieni: ${words}`
 }
 
 /** „dzień zamknięty o …” – the close's instant is a minute of the day (its index), never milliseconds. */
@@ -605,7 +612,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         }
       case 'person':
         return {
-          text: `Prośba ${t(r.from)}–${r.to === Number.POSITIVE_INFINITY || r.to == null ? '…' : t(r.to)} · osoba: ?`,
+          text: `Prośba ${t(r.from)}–${r.to === Number.POSITIVE_INFINITY || r.to == null ? '…' : t(r.to)} · ${NO_PERSON_WORD}`,
           // With „+ dodaj osobę…” (spec „Słowniki”): a new person is added here, not on the screen of requests (A6-18).
           acts: <PersonChoice value={null} onChange={(id) => id && void answer(r, 'person', id)} />
 

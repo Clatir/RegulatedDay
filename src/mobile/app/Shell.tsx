@@ -35,6 +35,7 @@ import { ScrollAway } from '@renderer/components/ScrollAway'
 import { useHandleFocus, useSwipe } from '@renderer/components/PanelHandle'
 import { PhoneSlotsContext, type PhoneSlots } from '@renderer/components/phoneSlots'
 import { leaveWindow, usePhoneChrome } from '@renderer/store/phoneChrome'
+import { openConcepts } from '@renderer/store/help'
 import { focusHandleOf, panelId, setPanelHidden, usePanelAway } from '@renderer/store/dayPanels'
 import { dismissMessage, dismissNotes, dismissStorage, dismissSyncMessage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
@@ -573,6 +574,15 @@ function MoreItem({ onClick, label, testId }: { onClick: () => void; label: stri
   )
 }
 
+/** D1002 (UX-TEL-17): the word of „Więcej” that opens the glossary „Jak to działa” – the same as F1 on the computer. */
+export const MORE_CONCEPTS_LABEL = 'Jak to działa'
+
+/** D1002: „Jak to działa” from „Więcej” – the window comes back first (its `HelpHost` is on the window, hidden under „Więcej”), then the glossary opens. */
+export function openConceptsFromMore(): void {
+  setPhoneTab('main')
+  openConcepts()
+}
+
 /** „Więcej”: the screens that are not in the menu and the phone's settings (the search has its own place, D823).
  * D990: the title stays at the top, the list is pushed to the bottom, just above the bar (the thumb's reach: `mt-auto` in a column – with a list longer than
  * the screen (a larger text) the margin is 0 and the page scrolls from the top as any, nothing is cut). */
@@ -586,6 +596,7 @@ function MoreScreen() {
         {MORE_PAGES.map((p) => (
           <MoreItem key={p} onClick={() => goPage(p)} label={PAGE_LABEL[p]} testId={`phone-more-${p}`} />
         ))}
+        <MoreItem onClick={openConceptsFromMore} label={MORE_CONCEPTS_LABEL} testId="phone-more-concepts" />
         <MoreItem onClick={() => setPhoneTab('phone')} label="Telefon i synchronizacja" testId="phone-more-phone" />
       </div>
     </div>

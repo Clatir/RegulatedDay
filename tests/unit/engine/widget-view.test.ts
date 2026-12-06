@@ -91,7 +91,7 @@ describe('widok paska z silnika', () => {
       const at = s.at(time)
       const ctx = s.contextAt(at)
       const state = s.stateAt(at)
-      return engineView({ ctx, state, energy: null, activity: activityOf(ctx.events, state.grid.start, at, 'pca'), now: at, name: () => 'Inne obowiązki', care, modePrefs: { sessionMode: true, classMode: true }, pending: null, person: (id) => (id === 'mama' ? 'Mama' : (id ?? 'osoba: ?')) })
+      return engineView({ ctx, state, energy: null, activity: activityOf(ctx.events, state.grid.start, at, 'pca'), now: at, name: () => 'Inne obowiązki', care, modePrefs: { sessionMode: true, classMode: true }, pending: null, person: (id) => (id === 'mama' ? 'Mama' : (id ?? 'bez osoby')) })
     }
     const v = named('08:42')
     expect(v.requests.running).toMatchObject({ id: 'r1', day: DATE, mode: 'urgent', person: 'Mama', from: s.at('08:30'), estimateMin: 30 })
@@ -102,7 +102,7 @@ describe('widok paska z silnika', () => {
     // Resumed from the main window meanwhile: it waits for nothing – no line.
     expect(click(s, '08:45', { a: 'start', block: 'a' }).ok).toBe(true)
     expect(named('08:46').requests.interrupted).toBeNull()
-    // Without a person: „osoba: ?”.
+    // Without a person: „bez osoby” (D1003).
     const t2 = s.at('08:50')
     const end = requestAction(s.stateAt(t2), { a: 'requestEnd', request: 'r1' }, t2)
     if (!end.ok) throw new Error(end.why)
@@ -110,7 +110,7 @@ describe('widok paska z silnika', () => {
     const n = requestAction(s.stateAt(s.at('09:00')), { a: 'requestNow', request: 'r2', person: null }, s.at('09:00'))
     if (!n.ok) throw new Error(n.why)
     s.write(n.events, s.at('09:00'))
-    expect(named('09:01').requests.running).toMatchObject({ id: 'r2', mode: 'now', person: 'osoba: ?', estimateMin: null })
+    expect(named('09:01').requests.running).toMatchObject({ id: 'r2', mode: 'now', person: 'bez osoby', estimateMin: null })
   })
 
   it('„Rytuał” w pasku po końcu pracy – także w „Odcinam się”, nie przed pierwszym dniem rytuału (D318, T505)', () => {

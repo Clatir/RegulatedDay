@@ -1590,6 +1590,8 @@ export function DayTitle({ compact, isToday, onToday, children }: { compact: boo
 
 /** The phone's hints (TEL4): no dragging of a sprawa or a range over the axis there (TEL6) – „+ Blok” and „Zaplanuj”. */
 export const COMPACT_AXIS_HINT = 'Nowy blok: „+ Blok” na początku planu dnia.'
+/** D1001: the phone's empty „Dziś” says how to add the first block (the tap of the axis' column of hours or „+ Blok”). */
+export const COMPACT_EMPTY_DAY_HINT = 'Dotknij kolumny godzin albo „+ Blok”, żeby dodać pierwszy blok.'
 export const COMPACT_CASES_HINT = 'Dotknij „Zaplanuj” – sprawa trafi w najbliższe wolne miejsce osi.'
 
 /** The hint under the side panel (D496): a bare click of the axis makes nothing in „Dziś”, a new block is a drag, „+ Blok” or Ctrl+N. */
@@ -1648,6 +1650,12 @@ export function SidePanel({ model, names, routines, past, onSelect, onMove, case
             </div>
           )}
         </section>
+        {/* D1001 (r1): the empty day says how to add its first block outside the fold – a closed „Dzień” must not hide it. */}
+        {model.ctx.plan.length === 0 && (
+          <p className="px-1 text-[11.5px] text-muted" data-testid="empty-day-hint">
+            {COMPACT_EMPTY_DAY_HINT}
+          </p>
+        )}
       </>
     )
   return (

@@ -548,3 +548,14 @@ describe('okienko kosztu: wysokość mierzona (D7)', () => {
     }
   })
 })
+
+describe('telefon: podpowiedź pustego dnia (D1001, r1)', () => {
+  it('pusty plan, panel „Dzień” zwinięty: podpowiedź „Dotknij kolumny godzin…” widoczna poza panelem', async () => {
+    const s = new Scenario({ date: DATE, plan: [] })
+    const t = s.at('07:30')
+    const model = { date: DATE, state: s.stateAt(t), ctx: s.contextAt(t), energy: { warnings: [] }, dayFile: null, data: { dayFile: null } } as unknown as DayModel
+    await render(createElement(SidePanel, { model, names, routines: false, past: false, onSelect: () => undefined, onMove: () => undefined, compact: true }))
+    expect(q('day-fold-body')).toBeNull()
+    expect(q('empty-day-hint')!.textContent).toBe('Dotknij kolumny godzin albo „+ Blok”, żeby dodać pierwszy blok.')
+  })
+})

@@ -49,9 +49,9 @@ describe('blok próśb pokazuje treść prośby (D671)', () => {
     expect(blockName(requestBlock(['r5']), long)).toBe(`Prośba: Mama – ${'x'.repeat(300)}`)
   })
 
-  it('bez osoby – „osoba: ?”; prośby już nie ma – sama osoba nieznana', () => {
-    expect(blockName(requestBlock(['r4']), withRequests)).toBe('Prośba: osoba: ? – cokolwiek')
-    expect(blockName(requestBlock(['gone']), withRequests)).toBe('Prośba: osoba: ?')
+  it('bez osoby – „bez osoby” (D1003); prośby już nie ma – sama osoba nieznana', () => {
+    expect(blockName(requestBlock(['r4']), withRequests)).toBe('Prośba: bez osoby – cokolwiek')
+    expect(blockName(requestBlock(['gone']), withRequests)).toBe('Prośba: bez osoby')
   })
 
   it('kilka próśb: „Prośby: <osoby>” (każda osoba raz)', () => {

@@ -59,6 +59,9 @@ export function statusParts(x: CaseItem, today?: string): string[] {
   return out
 }
 
+/** The empty „Sprawy” (D1001): the computer names its shortcut; the phone has none (D866) – it names the „+” at the bottom. */
+export const CASES_EMPTY_WHY = 'Nic tu jeszcze nie ma. Zadanie „na kiedyś” wpiszesz tutaj albo skrótem Win+Alt+N z dowolnego miejsca – ląduje w Skrzynce, a rano wybierzesz je w planie.'
+export const CASES_EMPTY_WHY_PHONE = 'Nic tu jeszcze nie ma. Zadanie „na kiedyś” wpiszesz tutaj albo przyciskiem „+” na dole – ląduje w Skrzynce, a rano wybierzesz je w planie.'
 
 /** The ritual's Sunday line (D402): how many sprawy wait in „Kiedyś / Może”. */
 export const somedayText = (n: number): string => `Na liście „Kiedyś / Może”: ${countLabel(n, 'sprawa', 'sprawy', 'spraw')} – przejrzyj ją raz w tygodniu.`

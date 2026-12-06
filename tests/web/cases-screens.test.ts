@@ -99,12 +99,12 @@ describe('listy strony „Sprawy” (D383, D402)', () => {
   })
 })
 
-describe('nazwy spraw (D383: zadanie tytułem, nie „osoba: ?”)', () => {
+describe('nazwy spraw (D383: zadanie tytułem; prośba bez osoby – „bez osoby”, D1003)', () => {
   const rd = rdFrom({ people: [{ id: 'p1', name: 'Ania' }] })
-  it('zadanie – tytuł; prośba – osoba i notatka; prośba bez osoby – „osoba: ?”', () => {
+  it('zadanie – tytuł; prośba – osoba i notatka; prośba bez osoby – „bez osoby”', () => {
     expect(caseTitle(requestFrom(task('t', { title: 'Wymienić filtr' }))!, rd)).toBe('Wymienić filtr')
     expect(caseTitle(requestFrom(newRequest('r', 1, { person: 'p1', estimateMin: null, note: 'zakupy' }))!, rd)).toBe('Ania: zakupy')
-    expect(caseTitle(requestFrom(newRequest('r2', 1, { person: null, estimateMin: null, note: '' }))!, rd)).toBe('osoba: ?')
+    expect(caseTitle(requestFrom(newRequest('r2', 1, { person: null, estimateMin: null, note: '' }))!, rd)).toBe('bez osoby')
   })
 
   it('Historia, kopie i pytania: zadanie nazwane tytułem', () => {

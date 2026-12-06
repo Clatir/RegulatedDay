@@ -12,6 +12,10 @@
 import { useId, useMemo, useState, type MouseEvent } from 'react'
 import { create } from 'zustand'
 import { useCompact } from '../../components/compact'
+import { Term } from '../../components/Term'
+import { NO_GRID } from './gridDrag'
+
+
 import { useDense } from '../../store/density'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
 import {
@@ -219,11 +223,7 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor, legend = 
         ) : (
           letters
         )}
-        {assumed && (
-          <span className="pointer-events-none absolute top-3 right-0 left-0 text-center text-[9px] leading-[10px] text-muted" data-testid="energy-assumed">
-            {ASSUMED_CAPTION}
-          </span>
-        )}
+        {assumed && <AssumedCaption />}
       </div>
       {nowAt != null && now && (
         // Each number centred on the line „teraz”: its top half its height above the line.
@@ -250,17 +250,36 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor, legend = 
   )
 }
 
+/**
+ * D997 (r1): the caption „przyjęte” under the letters. Only the word takes the pointer (for its explanation) – the caption's full width
+ * stays out of it, so the enlarged field of the legend under it keeps its touches (T4903).
+ */
+export function AssumedCaption() {
+  return (
+    <span className="pointer-events-none absolute top-3 right-0 left-0 text-center text-[9px] leading-[10px] text-muted" data-testid="energy-assumed">
+      {/* The word only: a press on it is its own (no new block, no move of the block under it – `NO_GRID`, as the axis labels). */}
+      <span className="pointer-events-auto" {...NO_GRID}>
+        <Term id="assumed">{ASSUMED_CAPTION}</Term>
+      </span>
+    </span>
+  )
+}
+
 /** The legend of the lanes (D500): the scale, the four letters with their pools, the reserve, the lighter bar below it. */
 export function EnergyLegend({ reserve }: { reserve: number }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted" data-testid="energy-legend">
       <span>{ENERGY_SCALE}</span>
-      {POOLS.map((p) => (
-        <span key={p} className="inline-flex items-center gap-1">
-          <span className="inline-block h-2.5 w-2.5 rounded-[2px]" style={{ background: POOL_COLOR[p], opacity: BAR_OPACITY }} />
-          {POOL_LETTER[p]} {POOL_NAME[p]}
-        </span>
-      ))}
+      {/* D997 (r2): one explanation for the row of the four pools. The entries are inline (not flex) so the underline runs under the text
+          and the gaps are the entries' own margins – a flex child would lose both. */}
+      <Term id="pools">
+        {POOLS.map((p) => (
+          <span key={p} className="whitespace-nowrap [&:not(:last-child)]:mr-3">
+            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-[2px] align-middle" style={{ background: POOL_COLOR[p], opacity: BAR_OPACITY }} />
+            {POOL_LETTER[p]} {POOL_NAME[p]}
+          </span>
+        ))}
+      </Term>
       <span className="inline-flex items-center gap-1">
         <span className="inline-block h-3 w-0 border-l border-dashed" style={{ borderColor: RESERVE_COLOR }} />
         rezerwa {reserve}
