@@ -38,14 +38,14 @@ describe('„Strona B tygodnia” jako tabela', () => {
     expect(row('Projekty')).toMatchObject({ now: '5 h', arrow: '→' })
     expect(row('Komputer po końcu pracy poza blokami')).toMatchObject({ now: '1 h 35 min', before: '10 min', arrow: '' })
     expect(row('Komputer po porze snu').now).toBe('2 dni · najpóźniej 45 min po porze snu')
-    expect(row('Prośby według osób').now).toBe('Mama 1 h 10 min · osoba: ? 15 min')
+    expect(row('Prośby według osób').now).toBe('Mama 1 h 10 min · bez osoby 15 min')
   })
 
   it('miara z dni z wyłączonym modułem: „brak pomiaru” zamiast zera; bez poprzedniego tygodnia – kreska, bez strzałki', () => {
     const rows = sideBRows(week({ signals: { value: 0, missing: 7 }, projectsMin: { value: 120, missing: 2 }, requestsMissing: 3 }), null, rd)
     expect(rows.find((r) => r.label === 'Sygnały przeciążenia')).toMatchObject({ now: 'brak pomiaru', before: '—', arrow: '' })
     expect(rows.find((r) => r.label === 'Projekty')!.now).toBe('2 h · brak pomiaru: 2 dni')
-    expect(rows.find((r) => r.label === 'Prośby według osób')!.now).toBe('Mama 1 h 10 min · osoba: ? 15 min · brak pomiaru: 3 dni')
+    expect(rows.find((r) => r.label === 'Prośby według osób')!.now).toBe('Mama 1 h 10 min · bez osoby 15 min · brak pomiaru: 3 dni')
   })
 
   it('tydzień bez żadnego zmierzonego dnia: wszędzie „brak pomiaru”, żadnych zer ani strzałek (z przeglądu)', () => {

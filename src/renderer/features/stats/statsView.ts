@@ -134,9 +134,19 @@ export function statsNote(r: Pick<StatsResult, 'days' | 'first' | 'last' | 'unre
   return `${daysNote(r)}. Liczą się tylko dni zamrożone – potwierdzone dane, bez dnia dzisiejszego. Aplikacja zamraża dzień po oknie korekty: ${CORRECTION_H} h od otwarcia następnego dnia, najpóźniej ${FREEZE_MAX_H} h po końcu dnia.`
 }
 
+/**
+ * D1001 (r2): the phone's too-few text – the words of the window, not of the engine (no „zamrożony dzień”, no „okno korekty”). A day counts
+ * by itself: the app freezes it 24 h after the next day opens (`CORRECTION_H`), at the latest `FREEZE_MAX_H` after its end. The text is for
+ * the phone's zero and few days only; unreadable days (`unreadable` > 0) keep the computer's words (they are not „no frozen day”).
+ */
+export const PLAIN_NO_DAYS_TEXT = 'Za mało danych: w tym okresie nie ma jeszcze dnia, który liczy się na stałe. Statystyki liczą się od takich dni.'
+export const plainFewDaysText = (days: number, min: number): string =>
+  `Za mało danych: w tym okresie ${countLabel(days, 'dzień liczony', 'dni liczone', 'dni liczonych')}. Statystyki pokazuję od ${min} takich dni – dzień liczy się na stałe sam, najpóźniej w ciągu ${FREEZE_MAX_H / 24} dni po swoim końcu.`
+
 /** Why the screen shows no numbers (too few frozen days), or null. */
-export function tooLittle(r: Pick<StatsResult, 'enough' | 'days' | 'unreadable'>, min: number): string | null {
+export function tooLittle(r: Pick<StatsResult, 'enough' | 'days' | 'unreadable'>, min: number, plain = false): string | null {
   if (r.enough) return null
+  if (plain && r.unreadable === 0) return r.days === 0 ? PLAIN_NO_DAYS_TEXT : plainFewDaysText(r.days, min)
   // Frozen days there are, but none can be read now: not „no frozen day” (OneDrive may still be bringing the logs).
   if (r.days === 0 && r.unreadable > 0) return `Za mało danych: nie da się teraz odczytać ${countLabel(r.unreadable, 'zamrożonego dnia', 'zamrożonych dni', 'zamrożonych dni')} (np. OneDrive jeszcze je pobiera). Spróbuję przy następnym otwarciu strony.`
   return r.days === 0

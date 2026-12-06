@@ -298,6 +298,8 @@ export const todayHeader = (minutes: number): string => (minutes > 0 ? `Dziś ·
 /** How a sprawa is named in a line (the bar, the ritual): a task by its title, a request by its person (`person`) and note. */
 export function caseName(r: RequestRecord, person: (id: string | null) => string): string {
   if (r.kind === 'task') return r.title || 'zadanie'
+  // D1003: a request without a person says its note alone – no „bez osoby:” in front of it.
+  if (!r.person && r.note) return r.note
   return r.note ? `${person(r.person)}: ${r.note}` : person(r.person)
 }
 

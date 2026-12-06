@@ -100,6 +100,10 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.58.0-PD.4 „⋯”: linijka pod „Odcinam się”, „Mniej pytań” z „Cofnij”, powrót z rozwinięcia (1.58.0)
    - [ ] 1.58.0-PD.5 „Wypite”: kropla w wierszu albo na końcu „⋯”, nic nie skacze pod kursorem (1.58.0)
    - [ ] 1.58.0-PD.6 Okienko „Do Skrzynki”: podpowiedź słów, „✓ W Skrzynce”, pisanie po Enter nic nie zapisuje (1.58.0)
+   - [ ] 1.60.0-SO.1 Objaśnienia w miejscu: „G E B C”, „przyjęte”, „granica”, „co się zmieni” (1.60.0)
+   - [ ] 1.60.0-SO.2 F1: część „Mysz”, F2, Ctrl+C / Ctrl+V (1.60.0)
+   - [ ] 1.60.0-SO.3 „Sprawy”: licznik „Prośby – …”, prośba „bez osoby” (1.60.0)
+   - [ ] 1.60.0-SO.4 „Niezamknięte dni”: zdanie pod każdym przyciskiem, „co się zmieni:” (1.60.0)
    - [ ] 1.53.2-DJ.8 Rytuał: „Zdejmij oceny” na dniu bez domyślnej (1.53.2)
    - [ ] 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie” (1.53.1)
    - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
@@ -654,7 +658,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0), TEL-19.1 … TEL-19.3 (1.60.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -730,6 +734,9 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-18.3 Rytuał: „Zamknij dzień · N do potwierdzenia” przyklejone u dołu (1.59.0)
    - [ ] TEL-18.4 „Zaplanuj…” w arkuszu; „Przesuń resztę +60 min” w karcie (1.59.0)
    - [ ] TEL-18.5 „3 dni”: słupki zamiast uciętych liczb; pasek „Teraz” (1.59.0)
+   - [ ] TEL-19.1 Puste „Sprawy”, „Dziś” i „Statystyki” mówią, co zrobić (1.60.0)
+   - [ ] TEL-19.2 „Więcej” → „Jak to działa”; objaśnienie słowa po dotknięciu (1.60.0)
+   - [ ] TEL-19.3 Prośba „bez osoby” zamiast „osoba: ?” (1.60.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 6. Po następnym wydaniu (nowszym niż 1.51.0):
@@ -1428,6 +1435,31 @@ Ekrany 1.59.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
 - **Jak sprawdzić:** „Tydzień” → „3 dni”; zmień koszt jednego bloku na mały i wróć. Gdy nic nie biegnie, spójrz na pasek „Teraz”.
 - **Oczekiwany efekt:** kafelki, na których liczby się nie mieszczą, mają cztery słupki pul; mały koszt, który się mieści, wraca jako liczby. „Bez bloku ▾” ma szerokość napisu, „Start: <nazwa>” resztę wiersza (długa nazwa z wielokropkiem); dotknięcie pustego miejsca obok nazwy rozwija pasek.
 - **Nie przechodzi, gdy:** liczby ucięte „9 · 3 · 3…”; godziny kafelka pod słupkami; „Start” wychodzi poza wiersz albo zajmuje go całego przy krótkiej nazwie.
+
+### TEL-19 – słowa i objaśnienia (przegląd intuicyjności, paczka G; D997, D1001–D1003)
+
+Ekrany 1.60.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
+
+#### TEL-19.1 Puste „Sprawy”, „Dziś” i „Statystyki” mówią, co zrobić (1.60.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-empty-states.test.ts`, `tests/web/ux9-today.test.ts` – Ty: przeczytaj.
+- **Jak sprawdzić:** na czystym folderze (albo dniu bez bloków) otwórz „Sprawy”, „Dziś” i „Więcej” → „Statystyki”.
+- **Oczekiwany efekt:** „Sprawy”: „…wpiszesz tutaj albo przyciskiem „+” na dole” – bez „Win+Alt+N”; „Dziś”: pod panelem „Dzień” „Dotknij kolumny godzin albo „+ Blok”, żeby dodać pierwszy blok” (także przy zwiniętym planie porannym); „Statystyki” bez słów technicznych.
+- **Nie przechodzi, gdy:** gdziekolwiek skrót klawiszowy; podpowiedź „Dziś” schowana pod zwiniętym panelem.
+
+#### TEL-19.2 „Więcej” → „Jak to działa”; objaśnienie słowa po dotknięciu (1.60.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/phone-more-concepts.test.ts`, `tests/web/term-words.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** „Więcej” → „Jak to działa”; wróć na „Dziś” i dotknij „przyjęte” nad pasami pul, potem dotknij gdziekolwiek obok.
+- **Oczekiwany efekt:** „Jak to działa” to słownik pojęć na pełnym ekranie; po dotknięciu „przyjęte” notka z objaśnieniem mieści się w ekranie i znika po dotknięciu obok; dotknięcie słowa nie tworzy bloku.
+- **Nie przechodzi, gdy:** notka wychodzi poza ekran; dotknięcie słowa otwiera „+ Blok”.
+
+#### TEL-19.3 Prośba „bez osoby” zamiast „osoba: ?” (1.60.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/no-person.test.ts`, `tests/web/phone-cases.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** dodaj prośbę bez osoby („+” → „Prośba”) i spójrz na listę „Spraw” i filtry.
+- **Oczekiwany efekt:** prośba bez przedrostka przed tytułem; filtr „bez osoby”.
+- **Nie przechodzi, gdy:** widać „osoba: ?”.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony
@@ -4852,6 +4884,36 @@ Z plików strumieni; nie blokują odbioru.
 **Jak sprawdzić:** gdy następnym razem zobaczysz czerwony dymek „Błąd …” (gdziekolwiek w oknie), zapamiętaj godzinę; Ustawienia → „Otwórz logi” → `main.log`.
 **Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; fragmenty w cudzysłowach zastąpione „…”, a od ścieżki pliku do końca tekstu stoi `<ścieżka>`; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
 **Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
+
+### 1.60.0 – słowa i objaśnienia (przegląd intuicyjności, paczka G; D997–D1004)
+
+#### 1.60.0-SO.1 Objaśnienia w miejscu: „G E B C”, „przyjęte”, „granica”, „co się zmieni”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/term-words.test.ts`, `tests/web/tile-cost.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** na „Dziś” najedź kursorem na litery „G E B C” nad pasami pul, na „przyjęte” (dzień przed check-inem), na „Granica” w „Dzień w liczbach” i na „propozycja granicy” na osi; potem na liczby kosztu „3 · 3 · 3 · 3” na kafelku.
+- **Oczekiwany efekt:** słowa mają kropkowane podkreślenie; po chwili podpowiedź z tekstem jak w „Jak to działa”. Liczby kosztu bez podkreślenia – ich podpowiedź mówi koszt bloku, „kliknij, aby zmienić” i skalę. Kliknięcie liczb dalej otwiera okienko kosztu; przeciąganie po osi przez te słowa działa jak dotąd.
+- **Nie przechodzi, gdy:** podpowiedź pusta albo inna niż w słowniku; kliknięcie „przyjęte” albo „propozycja granicy” tworzy blok; liczby kosztu nie otwierają okienka.
+
+#### 1.60.0-SO.2 F1: część „Mysz”, F2, Ctrl+C / Ctrl+V
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/ux-pc3-shortcuts.test.ts`, `tests/web/ux15-help.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** naciśnij F1 i przewiń listę do końca.
+- **Oczekiwany efekt:** są wiersze F2, Ctrl+C, Ctrl+V i część „Mysz” (przeciągnięcie po pustej osi, prawy przycisk, Ctrl+klik, dwuklik w nazwę, przeciągnięcie krawędzi); długie nazwy klawiszy zawijają się w swojej kolumnie.
+- **Nie przechodzi, gdy:** tekst klawisza nachodzi na opis; brak części „Mysz”.
+
+#### 1.60.0-SO.3 „Sprawy”: licznik „Prośby – …”, prośba „bez osoby”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/requests-counter.test.ts`, `tests/unit/no-person.test.ts`, `tests/web/cases-screens.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** dodaj prośbę z osobą i prośbę bez osoby; spójrz na licznik nad listą, na filtry i na rytuał zamknięcia.
+- **Oczekiwany efekt:** licznik zaczyna się od „Prośby – dziś: …”; prośba bez osoby ma w polu osoby „bez osoby”, filtr „bez osoby”, w rytuale „bez osoby” – nigdzie „osoba: ?”.
+- **Nie przechodzi, gdy:** gdziekolwiek „osoba: ?”; licznik bez słowa „Prośby”.
+
+#### 1.60.0-SO.4 „Niezamknięte dni”: zdanie pod każdym przyciskiem, „co się zmieni:”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/ux-pc9-unclosed.test.ts`, `tests/web/ritual-panel.test.ts` – Ty: przeczytaj.
+- **Jak sprawdzić:** zostaw dzień niezamknięty (bez rytuału) i następnego dnia spójrz na kartę „Niezamknięte dni”.
+- **Oczekiwany efekt:** pod przyciskami cztery krótkie zdania: „Jak zapisano – …”, „Popraw – …”, „Wolne – …”, „Nie pamiętam – …”; linia „co się zmieni:” zamiast „skutek:” (także w rytuale). Przyciski działają jak dotąd.
+- **Nie przechodzi, gdy:** zdanie mówi coś innego niż robi przycisk (np. „Wolne” zmienia passę); zostało „skutek:”.
 
 ### 1.58.0 – pasek pulpitu i „Do Skrzynki” (przegląd intuicyjności, paczka D; D960, D961, D982–D985, D987, D988)
 

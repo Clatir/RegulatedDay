@@ -97,7 +97,7 @@ test('dolne menu: Dziś · Tydzień · Dodaj · Sprawy · Szukaj · Więcej (res
   // „Więcej”: the screens that are not in the menu and the phone's settings (the search has its own place, D823).
   await page.getByTestId('phone-nav-more').click()
   await expect(page.getByTestId('phone-nav-more')).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByTestId('phone-more').getByRole('button')).toHaveText(['Kalendarz', 'Statystyki', 'Szablony', 'Rutyny', 'Pokój', 'Historia', 'Ustawienia', 'Telefon i synchronizacja'])
+  await expect(page.getByTestId('phone-more').getByRole('button')).toHaveText(['Kalendarz', 'Statystyki', 'Szablony', 'Rutyny', 'Pokój', 'Historia', 'Ustawienia', 'Jak to działa', 'Telefon i synchronizacja'])
   await expect(page.getByTestId('phone-more-search')).toHaveCount(0)
   await shot(page, 'more')
   await page.getByTestId('phone-more-calendar').click()

@@ -5,6 +5,7 @@
  * the „?” beside a concept take them from here; `FIELD_TERMS` says which field of the settings has which one.
  */
 import type { SearchRecord } from '@shared/search'
+import { CHOICE_EFFECTS } from '../ritual/choiceEffects'
 
 export interface Term {
   id: string
@@ -20,6 +21,25 @@ export const GLOSSARY: readonly Term[] = [
     title: 'Pule energii: G · E · B · C',
     text: 'Energia ma cztery pule w skali 0–100: G – głowa (myślenie, decyzje, nauka), E – emocje (kontakt z ludźmi, prośby, stres), B – bodźce (hałas, światło, ekran) i C – ciało (wysiłek, ruch). Stanu nie oceniasz liczbą: aplikacja liczy go z Twoich odpowiedzi o objawy i z sygnałów, które klikasz w ciągu dnia, a każdy blok zjada pule według swoich kosztów (regeneracja oddaje). Koszt bloku to koszt całego bloku: 1 = 1 punkt puli, bez względu na długość bloku, rozłożony równo na jego minuty. Kolejność pul jest wszędzie ta sama.',
     keys: 'głowa emocje bodźce ciało energia pula koszt objawy sygnały'
+  },
+  {
+    id: 'cost',
+    title: 'Liczby kosztu',
+    text: 'Cztery liczby kosztu bloku (np. 3 · 3 · 3 · 3) na kafelku – w rogu albo w wierszu godzin – i w panelu bloku to koszt CAŁEGO bloku dla pul G · E · B · C, w tej kolejności, w skali od −100 do 100: 1 = 1 punkt puli. Długość bloku ich nie zmienia; koszt schodzi równo przez jego minuty.',
+    keys: 'koszt pula energia g e b c punkty'
+  },
+  {
+    id: 'assumed',
+    title: 'Przyjęte',
+    text: 'Energia dnia, który jeszcze nie ma Twojego zgłoszenia (check-in) albo jest przed nim: liczona od przyjętego zgłoszenia – „nie” na każde pytanie, od początku dnia (4:00). Pasy są wtedy jaśniejsze. Gdy zapiszesz zgłoszenie, liczy się od niego.',
+    keys: 'check-in zgłoszenie energia założenie domyślne'
+  },
+  {
+    id: 'effect',
+    title: 'Co się zmieni',
+    // D1000 (r3): the four sentences under the buttons, verbatim (one source: `CHOICE_EFFECTS`).
+    text: `Jedno zdanie pod każdym wyborem: co zrobi z planem dnia, ocenami i passą, zanim klikniesz. ${Object.values(CHOICE_EFFECTS).join(' ')}`,
+    keys: 'skutek wybór rytuał jak zapisano popraw wolne nie pamiętam'
   },
   {
     id: 'reserve',

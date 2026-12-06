@@ -21,7 +21,9 @@ import { useData } from '../../store/data'
 import { openDay, skipUnclosed, toast, undoToast, useUi } from '../../store/ui'
 import { sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
-import { effectText } from './RitualPanel'
+import { effectWords } from './RitualPanel'
+import { CHOICE_EFFECTS } from './choiceEffects'
+import { Term } from '../../components/Term'
 
 const WEEKDAYS = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela']
 
@@ -160,7 +162,7 @@ export function UnclosedDays() {
         }
         const work = d.ritual.rows.find((r) => r.kind === 'workEnd')
         const end = work && work.kind === 'workEnd' && !work.confirmed ? work : null
-        const effect = effectText(d.ritual.asWritten)
+        const effect = effectWords(d.ritual.asWritten)
         const explainFrom = end?.explain ? atOf(gridOf(d.date), end.explain.from) : null
         // D946: while an action of the day is saved and the list read again it looks as ever – a click on it is skipped (`aria-busy` only).
         const held = guard.busy.has(d.date)
@@ -190,7 +192,17 @@ export function UnclosedDays() {
                 Nie pamiętam
               </button>
             </div>
-            {effect && <div className="text-[12px] text-muted">„Jak zapisano” – {effect}</div>}
+            {/* UX-PC-9 (D1000): one short sentence of what each choice does, under the buttons. */}
+            <ul className="flex flex-col gap-0.5 text-[12px] text-muted" data-testid={`unclosed-effects-${d.date}`}>
+              {Object.values(CHOICE_EFFECTS).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {effect && (
+              <div className="text-[12px] text-muted">
+                „Jak zapisano” – <Term id="effect">co się zmieni</Term>: {effect}
+              </div>
+            )}
             {!d.presence && <div className="text-[12px] text-muted">Bez Twojej obecności – bez odpowiedzi zamrozi się jako wolny.</div>}
           </div>
         )

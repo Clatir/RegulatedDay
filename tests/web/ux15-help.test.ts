@@ -112,6 +112,14 @@ describe('E5: lista skrótów pod F1 i „Skróty” w menu', () => {
     expect(q('help-shortcuts')).toBeNull()
   })
 
+  it('r3: klawisze listy zawijają się w swojej kolumnie (długi klawisz „Mysz – …” nie wchodzi na opis)', async () => {
+    await mount()
+    key({ key: 'F1', code: 'F1' })
+    const kbds = [...document.querySelectorAll<HTMLElement>('[data-testid="shortcuts"] .kbd')]
+    expect(kbds.length).toBe(SHORTCUTS.length)
+    for (const k of kbds) expect(k.className).toContain('whitespace-normal')
+  })
+
   it('F1 z modyfikatorem nic nie robi; przy otwartym oknie strony (dialog) – też nic', async () => {
     await mount()
     key({ key: 'F1', code: 'F1', ctrlKey: true })

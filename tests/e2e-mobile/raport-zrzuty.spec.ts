@@ -161,3 +161,48 @@ test('F: pasek „Teraz” – „Bez bloku ▾” na szerokość słów, „Sta
   const r = await page.getByTestId('bar-phone-line').boundingBox()
   await snap(page, 'F-pasek-teraz-po', { y: Math.max(0, r!.y - 60), h: Math.min(r!.height + 120, 844 - Math.max(0, r!.y - 60)) })
 })
+
+test('G: „Sprawy” puste – bez skrótu Win+Alt+N', async ({ page }) => {
+  await openPhone(page, { hour: 9.5, seed: 'empty' })
+  await go(page, 'requests')
+  const why = page.getByText('Nic tu jeszcze nie ma')
+  await expect(why).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('Win+Alt+N')
+  await page.evaluate(() => document.fonts.ready)
+  await snap(page, 'G-tel-puste-sprawy-po')
+})
+
+test('G: „Dziś” puste – podpowiedź pod nagłówkiem dnia', async ({ page }) => {
+  await openPhone(page, { hour: 9.5, seed: 'empty' })
+  // Poranny plan zwinięty: podpowiedź jest pod nim, poza zwiniętym panelem „Dzień” (D1001).
+  await foldMorning(page)
+  const hint = page.getByTestId('empty-day-hint')
+  await expect(hint).toBeVisible()
+  await hint.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await page.evaluate(() => document.fonts.ready)
+  await snap(page, 'G-tel-pusty-dzis-po')
+})
+
+test('G: „Więcej” z „Jak to działa”', async ({ page }) => {
+  await openPhone(page, { hour: 9.5 })
+  await go(page, 'more')
+  await expect(page.getByTestId('phone-more-concepts')).toBeVisible()
+  await expect(page.getByTestId('phone-more-concepts')).toContainText('Jak to działa')
+  await page.evaluate(() => document.fonts.ready)
+  await snap(page, 'G-tel-wiecej-po')
+})
+
+test('G: notka słowa „przyjęte” na telefonie – cała w ekranie', async ({ page }) => {
+  await openPhone(page, { hour: 9.5 })
+  const term = page.getByTestId('term-assumed').first()
+  await expect(term).toBeVisible()
+  await term.tap()
+  const note = page.getByTestId('term-note-assumed').first()
+  await expect(note).toBeVisible()
+  const box = (await note.boundingBox())!
+  const vp = page.viewportSize()!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(vp.width)
+  await page.evaluate(() => document.fonts.ready)
+  await snap(page, 'G-tel-objasnienie-po')
+})

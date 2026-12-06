@@ -9,9 +9,9 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 | C. „Cofnij” i dymki | 1.56.0 | **wydana** 6.12 0:28 (7 plików) | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
 | E. Telefon: miejsce | 1.57.0 | **wydana** 6.12 1:45 (7 plików) | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
 | D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | **wydana** 6.12 3:36 (7 plików) | [#151](https://github.com/Clatir/RegulatedDay/pull/151) | 1.58.0-PD.1–6, TEL-17.1 |
-| F. Telefon: reszta miejsca | 1.59.0 | gotowa, PR po wydaniu 1.58.0 | – | TEL-18.1–18.5 |
-| G. Słowa i objaśnienia | 1.60.0 | w pracy (od 6.12 3:05) | – | – |
-| H. Dostępność i wąskie okno | 1.61.0 | czeka | – | – |
+| F. Telefon: reszta miejsca | 1.59.0 | **wydana** 6.12 5:24 (7 plików) | [#152](https://github.com/Clatir/RegulatedDay/pull/152) | TEL-18.1–18.5 |
+| G. Słowa i objaśnienia | 1.60.0 | PR, CI w toku | – | 1.60.0-SO.1–4, TEL-19.1–19.3 |
+| H. Dostępność i wąskie okno | 1.61.0 | w pracy (od 6.12 4:10) – przegląd r2 | – | – |
 
 ## Decyzje przyjęte bez pytania (do przejrzenia)
 Każda: numer D, pytanie, warianty, co wybrałem i dlaczego, jak to cofnąć; przy wyglądzie – zrzut „przed → po”.
@@ -138,7 +138,18 @@ Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je
 - **D1000 – „Niezamknięte dni”:** pod każdym przyciskiem zdanie, co się zmieni (plan, oceny, passa); „skutek:” → „co się zmieni:”.
 - **D1001 – puste stany telefonu** bez skrótu Win+Alt+N, z „+” i kolumną godzin; **D1002** – „Jak to działa” w „Więcej”; **D1003** – prośba bez osoby bez „osoba: ?:”, filtr „bez osoby”. UX-TEL-19 zamknęła już paczka C („Dodano do Skrzynki · Cofnij”); „Pokaż” – nie (dymek ma jedno działanie).
 - **D1004 – liczby kosztu na kafelku** (zmienia D997 w tej części): bez kropkowanego podkreślenia – to przycisk zmiany kosztu; objaśnienie w podpowiedzi po najechaniu (komputer), na telefonie w „Jak to działa”. Odrzucone: podkreślenie na przycisku (gubiło dotychczasową podpowiedź „kliknij, aby zmienić”).
-<!-- G-zrzuty -->
+
+| Przed | Po |
+|---|---|
+| ![F1 – przed: bez gestów myszy](raport-autonomiczny/G-f1-przed.png) | ![F1 – po: F2, Ctrl+C, Ctrl+V i część „Mysz”](raport-autonomiczny/G-f1-mysz-po.png) |
+| ![Sprawy – przed: licznik bez opisu](raport-autonomiczny/G-sprawy-przed.png) | ![Sprawy – po: „Prośby – …”, prośba „bez osoby”](raport-autonomiczny/G-sprawy-prosby-po.png) |
+| ![Niezamknięte dni – przed](raport-autonomiczny/G-niezamkniete-przed.png) | ![Niezamknięte dni – po: zdanie pod każdym przyciskiem](raport-autonomiczny/G-niezamkniete-po.png) |
+| ![Telefon, puste Sprawy – przed: Win+Alt+N](raport-autonomiczny/G-tel-puste-sprawy-przed.png) | ![Telefon, puste Sprawy – po: przycisk „+”](raport-autonomiczny/G-tel-puste-sprawy-po.png) |
+
+![Objaśnienie na komputerze: „przyjęte” i „Granica” z kropkowanym podkreśleniem](raport-autonomiczny/G-objasnienie-po.png)
+![Telefon: notka „przyjęte” po dotknięciu – w ekranie](raport-autonomiczny/G-tel-objasnienie-po.png)
+![Telefon: pusty „Dziś” – podpowiedź pod panelem](raport-autonomiczny/G-tel-pusty-dzis-po.png)
+![Telefon: „Więcej” – „Jak to działa” nad „Telefon i synchronizacja”, lista przy belce](raport-autonomiczny/G-tel-wiecej-po.png)
 
 ## Przebieg paczek
 ### C – 1.56.0
@@ -162,7 +173,10 @@ Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je
 - 5.12 23:45 – start (wykonawca `wykonawca-opus`, drzewo od gałęzi sesji z C). 6.12 0:30 – gotowe; przegląd xhigh r1: 3 ważne (okienko „Do Skrzynki” przyjmowało klawisze w 0,5 s potwierdzenia; drugi zapis w tym czasie gubił komunikat; „Cofnij” przy „Mniej pytań” z nieświeżego widoku wyłączało tryb) i 4 drobne. Pytania wykonawcy → D987. Przegląd r2 (na poprawkach): 2 ważne („Wypite” znikające spod kursora odsłaniało „Kończę pracę na dziś”; okienko pokazane ponownie mogło być jeszcze tylko do odczytu) i drobne; widoczne drobiazgi → D988. Przegląd r3: 1 ważny (okienko schowane w trakcie zapisu zostawało tylko do odczytu) → poprawki. Przegląd r4 (tylko diff r3): 1 ważny (licznik w oknie mógł odblokować pole przed schowaniem okna) → zapas 1 s. 6.12 2:50 – scalone jednym commitem do gałęzi sesji; testy lokalne: unit (poza znanym `config.test.ts`), build, E2E PC 191/191. PR #151: CI 1 anulowane przez znany niestabilny `tests/fs/horizon.test.ts` (Node 24) → ponowienie raz; CI 2 anulowane przez `cofnij-dymki.spec.ts` (paczka C) – wyścig w teście: drugie Ctrl+Z trafiało w trwający krok cofnięcia (aplikacja celowo je pomija, T2825) → test naciska do skutku (T5327), lokalnie 3× zielony; CI 3 – success, scalone 6.12 3:32; wydanie v1.58.0 3:36 (7 plików).
 
 ### F – 1.59.0
-- 6.12 1:55 – start (`wykonawca-sonnet`, drzewo od gałęzi sesji z C+E). 2:35 – D989–D992, D994–D996 gotowe. Przegląd high r1: 4 ważne (słupki kosztu nie wracały do liczb po zmianie kosztu; Kalendarz po powrocie z „Więcej” i po północy pokazywał stary wybór; wybrany dzień spoza siatki – pusto pod siatką; godziny kafelka pod znakami „zmieniony”/„nie licz”) → poprawki. r2: drobne (arkusz „Zaplanuj” bez uchwytu – tło znowu zamyka; ten sam błąd odstępu w „Dziś”) → poprawki. Po scaleniu D do F: D993 (pasek „Teraz”); przegląd: przycisk „Start” zajmował cały wiersz (dotknięcie pustego miejsca startowało blok), przy 130 % wychodził poza wiersz → poprawki z testami. Zrzuty „po” obejrzane.
+- 6.12 1:55 – start (`wykonawca-sonnet`, drzewo od gałęzi sesji z C+E). 2:35 – D989–D992, D994–D996 gotowe. Przegląd high r1: 4 ważne (słupki kosztu nie wracały do liczb po zmianie kosztu; Kalendarz po powrocie z „Więcej” i po północy pokazywał stary wybór; wybrany dzień spoza siatki – pusto pod siatką; godziny kafelka pod znakami „zmieniony”/„nie licz”) → poprawki. r2: drobne (arkusz „Zaplanuj” bez uchwytu – tło znowu zamyka; ten sam błąd odstępu w „Dziś”) → poprawki. Po scaleniu D do F: D993 (pasek „Teraz”); przegląd: przycisk „Start” zajmował cały wiersz (dotknięcie pustego miejsca startowało blok), przy 130 % wychodził poza wiersz → poprawki z testami. Zrzuty „po” obejrzane. PR #152: trzy przebiegi CI anulowane przez testy, nie aplikację – (1) E2E „nowy blok”: po 04:00 w niedzielę „jutro” to poniedziałek z warstwą „Sesja NY”, klik w środek osi trafiał w sesję → klik w puste miejsce (T5329); (2) iPhone/WebKit: test „Zaplanuj” zakładał stałe 20 px od dołu, a WebKit na macOS nie ma marginesu iPhone'a → odstęp z `env(safe-area-inset-bottom)` (T5330); (3) ta sama asercja za ciasna o 1,7 px (arkusz kończy się pod ekranem w trakcie wjazdu) → liczone od dołu arkusza. CI 4 – success, scalone 6.12 5:12; wydanie v1.59.0 5:24 (7 plików).
+
+### G – 1.60.0
+- 6.12 2:20 – start (`wykonawca-haiku`, drzewo od gałęzi sesji z F). Przegląd high r1: 7 ważnych (podpowiedź pustego „Dziś” schowana w zwiniętym panelu, słowa na osi tworzyły blok przy dotknięciu, objaśnienie zastępowało podpowiedź kosztu, zdania „Niezamkniętych dni” nie zgadzały się z silnikiem, tekst statystyk, notka poza ekranem) → poprawki; r2: 3 ważne (reguła „Nie pamiętam”, „przyjęte” bez wyłączenia z gestu osi, legenda bez odstępów) + D1004; r3: 1 ważny (przerwanie passy – dzień ochronny) → teksty sprawdzone z silnikiem. Zrzuty: F1 pierwotnie bez części „Mysz” i nieczytelny wycinek objaśnienia → powtórzone; przy okazji długie klawisze w F1 nachodziły na opisy → zawijanie (test). 6.12 5:20 – scalone jednym commitem do gałęzi sesji (konflikty: „Więcej” z F i G – lista przy dole z „Jak to działa”).
 
 ## Uwagi na później i ryzyka
 - **G, „Statystyki” na telefonie:** gdy część dni jest jeszcze nieczytelna (np. OneDrive nie ściągnął plików), telefon mówi słowami komputera („dni zamrożone”). Reszta pustych stanów – słowami interfejsu.

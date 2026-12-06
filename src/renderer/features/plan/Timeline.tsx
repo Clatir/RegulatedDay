@@ -30,6 +30,8 @@ import { SERIES_MARK } from '@shared/seriesText'
 import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
 import { menuBind } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
+import { Term } from '../../components/Term'
+
 import { CopyToggle } from '../../components/touchBars'
 import { cx } from '../../components/ui'
 import { TOUCH_EDGE_DENSE_PX, touchEdgeAt, usePressGesture } from '../../lib/usePressGesture'
@@ -376,6 +378,26 @@ function tileDrop(id: string, take: (id: string, dt: DataTransfer) => void, over
     }
   }
 }
+
+/**
+ * D997 (r1): the words of an axis label – „granica” / „propozycja granicy” explained in place. The word takes the pointer for its
+ * explanation, but not the grid: `NO_GRID` – a press on it is no new block and no move of the block under it.
+ */
+export function MarkerText({ label }: { label: string }) {
+  const word = boundaryWord(label)
+  if (!word) return <>{label}</>
+  return (
+    <>
+      <span className="pointer-events-auto" {...NO_GRID}>
+        <Term id="boundary">{word}</Term>
+      </span>
+      {label.slice(word.length)}
+    </>
+  )
+}
+
+/** D997: the word of a boundary's label („granica”, „propozycja granicy”) – it gets its explanation in place; null for other labels. */
+const boundaryWord = (label: string): string | null => /^(propozycja granicy|granica)(?= )/.exec(label)?.[1] ?? null
 
 export function Timeline({
   items,
@@ -1516,7 +1538,7 @@ export function Timeline({
               </span>
             ) : (
               <span className="num absolute right-1 -translate-y-full rounded-sm bg-bg/80 px-1 text-[10.5px]" style={{ color: TONE[m.tone] }}>
-                {m.label}
+                <MarkerText label={m.label} />
               </span>
             )}
           </div>

@@ -20,6 +20,7 @@ import { reserveMessageId } from './engine/game'
 import { hardEndCurrent, type HardEndNow } from './engine/hardEnd'
 import { suggestRegen } from './engine/reserve'
 import { POOLS, REGEN_CATEGORY, type Pool } from './model/categories'
+import { NO_PERSON_WORD } from './model/rd'
 import { isRunningRequest, lastRunEnd, OPEN, pausedPlaceOf, workSince, type AutoAction, type BlockFact, type RequestFact } from './engine/facts'
 import { atOf, type Grid } from './engine/grid'
 import { ritualDue } from './engine/ritual'
@@ -159,7 +160,7 @@ function feltLines(i: EngineInput): BarLine[] {
 const feltSince = (asked: number, key: string, back: FeltBack | null | undefined): number => (back?.key === key ? Math.max(asked, back.at) : asked)
 
 /** A request without a person (spec „osoba: ?”). */
-const NO_PERSON = 'osoba: ?'
+const NO_PERSON = NO_PERSON_WORD
 
 /** A request running now as the bar shows it (D312): its line and the day its „Koniec” goes to. */
 export function runningRequestOf(r: RequestFact, grid: Grid, person: (id: string | null) => string): RunningRequest {

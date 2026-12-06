@@ -26,6 +26,8 @@ import { COST_MAX, COST_MIN, costNumber, costSet, costStep, costsText, resetLabe
 import { POOLS as POOL_ORDER, type Costs, type Pool } from '@shared/model/categories'
 import { cx } from '../../components/ui'
 import { useCompact } from '../../components/compact'
+import { termById } from '../help/glossary'
+
 import { commitActiveField } from '../../lib/commit'
 import { useEscapeLayer } from '../../lib/escape'
 import { useOutsidePointer } from '../../lib/outside'
@@ -120,6 +122,9 @@ export const shownRestore = (src: TileSource | undefined, cost: Pick<TileCostInf
 
 /** What „Przywróć z szablonu” said after its save (D656) – „Cofnij” writes the cost before it. */
 export const restoredText = (name: string): string => `Przywrócono koszt z szablonu „${name}”`
+
+/** D997 (r2): the numbers of a tile are explained in the label's title – the glossary's text „Liczby kosztu” (one source, `termById`). */
+const NUMBERS_HINT = termById('cost')?.text ?? ''
 
 /** The size the window is first placed by: its width is fixed, its height is an estimate (the heading – the title and its sentence, which wraps to two lines –, four rows and the button); once drawn, it is placed again by the height it has. */
 const POP_W = 232
@@ -487,11 +492,25 @@ export function TileCost({
 
   const c = cost.costs
   const sep = tight ? '·' : ' · '
+  const numbers = (
+    <>
+      {POOL_ORDER.map((p, k) => (
+        <span key={p}>
+          {k > 0 && <span className="text-muted">{sep}</span>}
+          <span style={{ color: POOL_COLOR[p] }}>{costNumber(c[p])}</span>
+        </span>
+      ))}
+    </>
+  )
   // D656: the mark's words after what the label says (its `title`, and what a reader of the screen hears).
   // D661: and the bolt's words after them – D655: of a block begun only „według planu” its own (it counts in no energy, read only).
   const noEnergy = noEnergyMarked(cost)
   const noEnergyWords = cost.noEnergyKept ? NO_ENERGY_KEPT_TEXT : NO_ENERGY_TEXT
-  const labelTitle = [costTitle(cost, editable), ...(changed ? [changed] : []), ...(noEnergy ? [noEnergyWords] : [])].join(' · ')
+  // D997 (r1): the label is a button – its explanation of the numbers goes into its title (no `Term` here: it would replace this title).
+  // r3: the numbers' explanation is in the title only; the accessible name (`aria-label`) keeps what the label says without it.
+  const extra = [...(changed ? [changed] : []), ...(noEnergy ? [noEnergyWords] : [])]
+  const labelTitle = [costTitle(cost, editable), NUMBERS_HINT, ...extra].filter(Boolean).join(' · ')
+  const labelName = [costTitle(cost, editable), ...extra].filter(Boolean).join(' · ')
   return (
     <>
       <span
@@ -527,7 +546,7 @@ export function TileCost({
         data-changed={changed ? 'true' : undefined}
         data-no-energy={noEnergy ? 'true' : undefined}
         title={labelTitle}
-        aria-label={editable || changed || noEnergy ? labelTitle : undefined}
+        aria-label={editable || changed || noEnergy ? labelName : undefined}
         className={cx('num max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-sm bg-bg px-1 text-[11px] leading-[14px]', editable ? 'cursor-pointer hover:ring-1 hover:ring-line-strong' : 'cursor-default', editable && !at && 'phone:inline-flex phone:min-h-[44px] phone:min-w-[44px] phone:items-center phone:justify-center', className)}
       >
         {noEnergy && (
@@ -540,12 +559,7 @@ export function TileCost({
             {CHANGED_MARK}
           </span>
         )}
-        {POOL_ORDER.map((p, k) => (
-          <span key={p}>
-            {k > 0 && <span className="text-muted">{sep}</span>}
-            <span style={{ color: POOL_COLOR[p] }}>{costNumber(c[p])}</span>
-          </span>
-        ))}
+        {numbers}
       </span>
       {/* Stepped aside while a question of a series' scope is open – it comes back where it stood after it. */}
       {place &&

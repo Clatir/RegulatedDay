@@ -8,6 +8,7 @@ paths:
   - "src/renderer/lib/sameWords.ts"
   - "src/renderer/lib/shortcuts.ts"
   - "tests/web/ux15-*"
+  - "src/renderer/components/Term.tsx"
 ---
 
 # Pojęcia, skróty i pierwsze kroki (UX15, D565 P23, T2360–T2369)
@@ -20,3 +21,4 @@ paths:
 - Kreator: „Zakończ z domyślnymi” (`wizard-finish-defaults`, od kroku po folderze, ta sama funkcja `finish` co „Zakończ”), podsumowanie z `SummaryLine` (`wizard-goto-<krok>`), po pierwszym komputerze `useFirstDay.show` → `FirstDayBanner` w `app/Banners.tsx` (`first-day`; pamięć okna, bez zapisu; kolejny komputer go nie ma).
 - „Pokój”: nota `room-note` z „?” i `stepHelp(move)` (`game/gameText.ts`) jako `title` dnia.
 - Testy: `tests/web/ux15-hints|help|room|wizard.test.ts`, E2E `wizard`.
+- Słowa z objaśnieniem w miejscu (`Term`, D997), lista F1 z częścią „Mysz” (D998), „Więcej” → „Jak to działa” (D1002): `slowa-objasnienia.md`.

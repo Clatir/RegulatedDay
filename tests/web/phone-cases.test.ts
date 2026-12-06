@@ -326,11 +326,11 @@ describe('zwarty wiersz sprawy na telefonie (D956, D979)', () => {
     expect(q('case-due', row('b'))!.dataset.tone).toBe('over')
     expect(q('case-meta-text', row('c'))!.textContent).toBe('30 min · termin jutro · P1')
   })
-  it('prośba bez szacunku – szara linia bez liczby minut; z osobą i notatką jak dotąd (osoba: ?: …) – tytuł się nie zmienia', async () => {
+  it('prośba bez szacunku – szara linia bez liczby minut; prośba bez osoby – sama notatka, bez „osoba: ?:” (D1003)', async () => {
     const rq = newRequest('q1', Date.now() - 1000, { person: null, estimateMin: null, note: 'Odkurzyć salon' }) as RawRecord
     stub([rq])
     await render(true)
-    expect(q('case-title-text', row('q1'))!.textContent).toBe('osoba: ?: Odkurzyć salon')
+    expect(q('case-title-text', row('q1'))!.textContent).toBe('Odkurzyć salon')
     expect(q('case-meta-text', row('q1'))?.textContent ?? '').not.toMatch(/min/)
   })
   it('dotknięcie tytułu albo szarej linii rozwija; w rozwiniętej jest pole szacunku i „▾”, który zwija', async () => {
@@ -406,15 +406,14 @@ describe('zwarty wiersz sprawy na telefonie (D956, D979)', () => {
     await settle()
     const c = q('request-counters')!
     expect(c.textContent).toMatch(/^Prośby/)
-    expect(c.textContent).toContain('Dziś: 1 · 20 min')
-    expect(c.textContent).toContain('W tym tygodniu: 2 · 35 min')
+    expect(c.textContent).toBe('Prośby – dziś: 1 (20 min) · w tym tygodniu: 2 (35 min)')
   })
-  it('komputer: licznik zawsze, także z zerami, bez słowa „Prośby”', async () => {
+  it('komputer: licznik zawsze, także z zerami, ze słowem „Prośby” jak na telefonie (D999)', async () => {
     stub([task('a', 1)])
     counters([0, 0], [0, 0])
     await render(false)
     await settle()
-    expect(q('request-counters')!.textContent).toBe('Dziś: 0 · 0 minW tym tygodniu: 0 · 0 min')
+    expect(q('request-counters')!.textContent).toBe('Prośby – dziś: 0 · w tym tygodniu: 0')
   })
 })
 
