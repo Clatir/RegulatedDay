@@ -13,6 +13,12 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
+## Po 1.62.0 – bloki równoległe na telefonie (D1029)
+
+| Zadanie | Decyzje | Co | Wykonawca | Przegląd | Szacunek | Gotowe, gdy |
+|---|---|---|---|---|---|---|
+| R1 | D1022, D1029 | Przytrzymanie wiersza arkusza otwartego z paska „Teraz” („+K w tle”) – menu bloku jak w arkuszu z osi (T5626) | `wykonawca-sonnet` | high | 1–2 h | unit + E2E telefonu: przytrzymanie wiersza arkusza z paska otwiera menu tego bloku; dotknięcie dalej panel |
+
 ## Poprawki z przeglądu intuicyjności (D951–D961, raport `docs/przeglad-intuicyjnosci/raport.md`)
 
 Kolejność D955: **A i B równolegle** (dwie sesje, każda we własnym drzewie od `origin/main`, własne `npm ci`), potem C → E → D → F → G → H.
