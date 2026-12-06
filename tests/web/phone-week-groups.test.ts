@@ -17,7 +17,7 @@ import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { BlockBox, DayGrid } from '@renderer/features/week/DayGrid'
 import { moveWeekBlock } from '@renderer/features/week/weekMove'
 import { THREE_DAYS_PPM, WEEK_PPM } from '@renderer/features/week/weekLayout'
-import { behindIdsOf, columnGroups, groupDraw, rowState, runsBehind } from '@renderer/features/week/weekGroups'
+import { behindIdsOf, behindKeyOf, behindSetOf, columnGroups, groupDraw, rowState, rowStates, runsBehind } from '@renderer/features/week/weekGroups'
 import { installEscape } from '@renderer/lib/escape'
 import { HOLD_MS } from '@renderer/lib/usePressGesture'
 import { useData } from '@renderer/store/data'
@@ -233,6 +233,11 @@ describe('przegląd 1.62-tydzień – poprawki', () => {
     mount('3days', [block('q', 560, 700, { state: 'running' }), block('p', 580, 690, { state: 'running' }), block('w', 540, 750, { background: true })])
     expect(q(`week-row-front-${TODAY}-q`)).not.toBeNull()
     expect(q(`week-row-front-${TODAY}-p`)).toBeNull()
+    // The words follow the timer: the block behind says „w tle” (though it is the plan's front), the one the timer has in front says „z przodu”.
+    expect(tile('q')!.textContent).toContain('w tle')
+    expect(tile('q')!.textContent).not.toContain('z przodu')
+    expect(tile('p')!.textContent).toContain('z przodu')
+    expect(tile('w')!.textContent).toContain('w tle')
     // Nothing behind by the timer – no button, though two blocks run.
     act(() => root?.unmount())
     host?.remove()
@@ -246,6 +251,27 @@ describe('przegląd 1.62-tydzień – poprawki', () => {
     click(q(`week-group-strip-${TODAY}-a`)!)
     expect(q('parallel-front-a')).not.toBeNull()
     expect(q('parallel-front-b')).toBeNull()
+    expect(q('parallel-row-a')!.getAttribute('data-state')).toBe('background')
+    expect(q('parallel-row-b')!.getAttribute('data-state')).toBe('front')
+  })
+  it('„↑ przód” stoi pod nazwą i godzinami wiersza – nie zakrywa godzin', () => {
+    behindNow('p')
+    mount('3days', [block('q', 560, 700, { state: 'running' }), block('p', 580, 690, { state: 'running' }), block('w', 540, 750, { background: true })])
+    const wrapper = q(`week-row-front-${TODAY}-p`)!.parentElement!
+    expect(parseFloat(wrapper.style.top) - parseFloat(tile('p')!.style.top)).toBeGreaterThanOrEqual(25)
+  })
+  it('widok paska co 15 s: klucz zbioru bloków z tyłu jest stabilnym napisem, zbiór z niego – ten sam', () => {
+    const a = behindKeyOf([{ id: 'x', group: true }, { id: 'y' }, { id: 'z', group: true }])
+    expect(a).toBe(behindKeyOf([{ id: 'x', group: true }, { id: 'z', group: true }]))
+    expect([...behindSetOf(a)]).toEqual(['x', 'z'])
+    expect(behindSetOf(behindKeyOf([])).size).toBe(0)
+  })
+  it('słowa wierszy: dziś wg zegara, inny dzień wg planu; nic z tyłu – wg planu', () => {
+    const g = { ids: ['q', 'w', 'p'], front: 'q', frontLabel: true }
+    const blocks = new Map(trio().map((b) => [b.id, { ...b, state: b.id === 'w' ? ('planned' as const) : ('running' as const) }]))
+    expect([...rowStates(g, blocks, new Set(['q']))]).toEqual([['q', 'background'], ['w', 'background'], ['p', 'front']])
+    expect(rowStates(g, blocks, null).get('q')).toBe('front')
+    expect(rowStates(g, blocks, new Set()).get('q')).toBe('front')
   })
   it('przeciągnięcie wiersza (trzeciego) bez ruchu w pionie nie zmienia startu – chwyt liczony od własnego miejsca bloku', () => {
     mount('3days', [block('w', 540, 750, { background: true }), block('q', 560, 640), block('p', 580, 630, { movable: true })])

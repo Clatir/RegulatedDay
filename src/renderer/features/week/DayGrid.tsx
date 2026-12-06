@@ -79,7 +79,7 @@ import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { blockKey, parseBlockKey } from '../plan/groupMenu'
 import { WeekDays, WeekTrial, type WeekTrialDrop } from './WeekTrial'
 import { GroupBadge, GroupHead, GroupStrip, openBlockOf, RowBar, RowFront, WeekGroupSheet } from './WeekGroupTiles'
-import { behindIdsOf, columnGroups, groupDraw, GROUP_SIDE_PX, rowState, rowTop, runsBehind, STRIP_ROOM_PX } from './weekGroups'
+import { behindKeyOf, behindSetOf, columnGroups, groupDraw, GROUP_SIDE_PX, rowStates, rowTop, runsBehind, STRIP_ROOM_PX } from './weekGroups'
 import { useWidget } from '../../store/widget'
 import { GROUP_ROW_PX } from '../plan/phoneGroups'
 import { PARALLEL_STATE_TEXT } from '../plan/ParallelSheet'
@@ -264,8 +264,10 @@ export function DayGrid({
   // D1020, D1021: the sheet of a group's blocks that a strip or a badge opened (the phone) – the day and a block of the group.
   const [sheet, setSheet] = useState<{ date: string; id: string } | null>(null)
   // D1025: the blocks of today running behind as blocks of a group – the timer's, as the bar tells them (not the plan's order).
-  const widgetBackground = useWidget((s) => s.view?.background)
-  const behind = useMemo(() => behindIdsOf(widgetBackground), [widgetBackground])
+  // A stable string (the view comes every 15 s – the computer's grid does not draw again for nothing).
+  const phone = useCompact()
+  const behindKey = useWidget((s) => (phone ? behindKeyOf(s.view?.background) : ''))
+  const behind = useMemo(() => behindSetOf(behindKey), [behindKey])
   const brightness = useMachine((s) => s.prefs.brightness)
   const { lo, hi } = axisRange(from, to)
   const height = axisHeight(lo, hi, ppm)
@@ -1116,6 +1118,8 @@ function DayColumn({
   // D1020 (the phone): the groups of overlapping blocks – drawn as one tile of rows, a strip or a badge (`weekGroups.ts`); the computer has none (lanes).
   const parallel = useMemo(() => columnGroups(day.blocks, ppm, compact), [day.blocks, ppm, compact])
   const byBlock = useMemo(() => new Map(day.blocks.map((b) => [b.id, b])), [day.blocks])
+  // D1023, D1025: what each row says – today by the timer („w tle” of a block behind, „z przodu” of the one in front), another day by the plan.
+  const states = useMemo(() => new Map(parallel.groups.map((g) => [g.front, rowStates(g, byBlock, day.when === 'today' ? behind : null)])), [parallel, byBlock, behind, day.when])
   // D410: the attachments of each block (its own, the template's, the series') – 📎N on its tile.
   const attachments = useData((s) => s.attachments)
   const templates = useData((s) => s.templates)
@@ -1190,7 +1194,7 @@ function DayColumn({
           // D1020: a row of the group tile – a tile of its own, one under another (a tap, a hold and a drag are the tile's, D1022).
           if (draw === 'rows') {
             const i = g.ids.indexOf(item.id)
-            return box(0, 1, { place: { top: rowTop(g, i, lo, ppm), height: GROUP_ROW_PX, left: `${GROUP_SIDE_PX}px`, width: `calc(100% - ${2 * GROUP_SIDE_PX}px)` }, row: { state: rowState(g, item), bar: <RowBar member={item} group={g} /> } })
+            return box(0, 1, { place: { top: rowTop(g, i, lo, ppm), height: GROUP_ROW_PX, left: `${GROUP_SIDE_PX}px`, width: `calc(100% - ${2 * GROUP_SIDE_PX}px)` }, row: { state: states.get(g.front)?.get(item.id) ?? null, bar: <RowBar member={item} group={g} /> } })
           }
           // Only the front block is drawn beside the others' strip or badge; the others are in the sheet.
           if (item.id !== g.front) return null

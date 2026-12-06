@@ -14,7 +14,7 @@ import { ParallelSheet, type ParallelRow } from '../plan/ParallelSheet'
 import { reloadData } from '../../store/data'
 import { openDay, openPick, toast } from '../../store/ui'
 import { blockSpan } from './weekLayout'
-import { BADGE_PX, columnGroups, GROUP_SIDE_PX, rowState, rowTop, runsBehind } from './weekGroups'
+import { BADGE_PX, columnGroups, GROUP_SIDE_PX, rowStates, rowTop, runsBehind } from './weekGroups'
 import type { WeekGroup } from './weekSelect'
 
 /** What a tap on a block does in the columns (D462): its panel with it selected, a block outside the plan only opens its day. */
@@ -44,6 +44,8 @@ export async function frontBlock(id: string): Promise<boolean> {
   return true
 }
 
+/** D1025: the button's top in its row – under the name (13 px + 1) and the hours (11 px), so it never covers them. */
+export const ROW_FRONT_TOP_PX = 25
 /** D1025: the text of the button inside a row (the sheet has the full words, `FRONT_TEXT`; a row is ~100 px wide). */
 export const ROW_FRONT_TEXT = '↑ przód'
 const ROW_FRONT_TITLE = 'Na pierwszy plan'
@@ -139,7 +141,7 @@ export function GroupBadge({ group, date, front, lo, ppm, onOpen }: { group: Pho
 /** D1025: „Na pierwszy plan” in a row of the group tile – a block running behind; beside the row's tile (a button does not stand in a button), at its bottom right. */
 export function RowFront({ group, index, id, date, lo, ppm }: { group: PhoneGroup; index: number; id: string; date: string; lo: number; ppm: number }) {
   return (
-    <span className="absolute z-20" style={{ top: rowTop(group, index, lo, ppm) + GROUP_ROW_PX - 22, right: GROUP_SIDE_PX + 5 }}>
+    <span className="absolute z-20" style={{ top: rowTop(group, index, lo, ppm) + ROW_FRONT_TOP_PX, right: GROUP_SIDE_PX + 5 }}>
       <button
         type="button"
         onClick={() => void frontBlock(id)}
@@ -170,6 +172,7 @@ export function WeekGroupSheet({ days, ppm, open, namesOf, today, group, behind,
   const names = namesOf(day.date)
   const byId = new Map(day.blocks.map((b) => [b.id, b]))
   const front = byId.get(g.front)
+  const states = rowStates(g, byId, day.date === today ? behind : null)
   const rows: ParallelRow[] = g.ids.flatMap((id) => {
     const b = byId.get(id)
     if (!b) return []
@@ -179,7 +182,7 @@ export function WeekGroupSheet({ days, ppm, open, namesOf, today, group, behind,
         id,
         name: blockName(b.named, names),
         hours: `${logicalClock(b.startMin)}–${logicalClock(b.endMin)}`,
-        state: rowState(g, b),
+        state: states.get(id) ?? null,
         color: blockColor(b.categoryId, names),
         running: b.state === 'running',
         // D1022: a tap – the block's panel (the sheet goes); a hold – its menu (the sheet stays under it).
