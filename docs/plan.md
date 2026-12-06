@@ -13,23 +13,9 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
-## Poprawki z przeglądu intuicyjności (D951–D961, raport `docs/przeglad-intuicyjnosci/raport.md`)
-
-Kolejność D955: **A i B równolegle** (dwie sesje, każda we własnym drzewie od `origin/main`, własne `npm ci`), potem C → E → D → F → G → H.
-Każda paczka to jedno wydanie (D413; numer w kolejności scalenia, od 1.54.0); zadania paczki – wykonawca bez commitów, koordynator
-(Opus 5.5 · high) sprawdza, `/code-review` według kolumny „Przegląd”, jeden PR z pełnym CI (Linux, Windows, iOS). Opisy zadań, pliki
-i rysunki „przed → po” – rozdziały 2–5 raportu; T od T5240 (A), T5280 (B), T5320 (C), T5360 (D), T5400 (E), T5440 (F), T5480 (G), T5520 (H).
-
-| Paczka | Decyzje | Co | Wykonawca | Przegląd | Szacunek | Gotowe, gdy |
-|---|---|---|---|---|---|---|
-| A. Belka i klawiatura | D951, D954, D962 | ZP-1 belka: sześć równych pozycji, „+ Dodaj” bez koła; ZP-2 wtyczka klawiatury Capacitor – arkusz „+”, szkic, notatki nad klawiaturą (nowy plik z AltStore); UX-TEL-8 belka pod „Szukaj” | `wykonawca-sonnet` | high | 2,5–3,5 h | E2E telefonu: środki pozycji belki równo (±1 px), pole z kursorem nad klawiaturą (udawana wysokość klawiatury); CI `ios` buduje plik z wtyczką |
-| B. Oś i blok równoległy | D952, D953, D963 | ZP-3 dotknięcie osi telefonu „+ Blok 17:15” (dwa dotknięcia); „Dodaj blok równolegle” w menu bloku i „⋯” panelu; kolumna godzin „+ Blok” (zajęta godzina → blok od dotkniętej godziny obok, z własnym startem w grupie – D963, nowa reguła silnika); ZP-4.4 + UX-TEL-1 stopka i „⋯” panelu bloku; UX-WSP-6 menu bloku | `wykonawca-opus` | xhigh | 4–6 h | unit grupy równoległej (D492, limit N, start wewnątrz bloku – D963); E2E PC i telefonu: przewinięcie nie tworzy szkicu, goły klik PC dalej nic (D496), kolumna godzin na zajętej godzinie daje blok obok |
-| C. „Cofnij” i dymki | D959 | UX-WSP-2 jedna reguła „Cofnij”, UX-TEL-6 jeden dymek, UX-WSP-5 błąd pola tylko pod polem | `wykonawca-sonnet` | high | 1,5–2 h | E2E: błędne pole bez dymka w rogu (PC, telefon) |
-| E. Telefon: miejsce (po B) | D956–D958, D973 | ZP-4.1 „Dziś” (pusty „całodn.” schowany, całodniowe z „⋯” dnia; niskie kafelki bez liczb kosztu), ZP-4.2 zwarty wiersz sprawy bez szacunku, ZP-4.3 „Tydzień · 3 dni”; kafelki osi telefonu „nazwa najpierw” i pas tła dla bloków w tle (D973; w „Przed etapem” – kilka bloków w tle naraz: paski obok siebie czy jeden z liczbą) | `wykonawca-sonnet` | high | 3–4 h | pomiary z raportu: oś „Dziś” ≥ 11 h, „Sprawy” ≥ 7 wierszy, nagłówek „Tygodnia” ≤ 80 px; E2E telefonu: nazwa 30-min bloku z makiety bez wielokropka, blok z przodu grupy na całą szerokość osi |
-| D. Pasek pulpitu i „Do Skrzynki” | D960, D961 | UX-PC-10 podpowiedzi i uchwyt, UX-PC-11 „Kończę pracę na dziś” w „⋯”, UX-PC-12–13, UX-PC-14 + UX-WSP-1 jedna nazwa „Do Skrzynki” | `wykonawca-opus` | xhigh | 2–3 h | E2E paska: wiersz bez „Koniec pracy”, „⋯” z „Kończę pracę na dziś”; brak „Szybki wpis” w tekstach |
-| F. Telefon: reszta miejsca (po A) | – (pytania w „Przed etapem”) | ZP-4.5 Kalendarz, Więcej, check-in, rytuał, pasek „Teraz”; UX-TEL-7 „Zaplanuj” jako arkusz; UX-TEL-4 | `wykonawca-sonnet` | high | 2–3 h | pomiary z raportu, E2E telefonu zielone |
-| G. Słowa i objaśnienia (po C) | – (pytania w „Przed etapem”) | UX-WSP-3, UX-PC-3, UX-PC-8/9, UX-TEL-16–19 | `wykonawca-haiku` | medium–high | 1,5–2 h | testy tekstów, E2E zielone |
-| H. Dostępność i wąskie okno (po D) | – (pytania w „Przed etapem”) | UX-TEL-12–15 (tekst 130 %, pola dotyku, czytnik, kontrast), UX-PC-7, UX-PC-16–17 | `wykonawca-sonnet` | high | 2–3 h | E2E telefonu przy tekście 130 %, kontrast ≥ 4,5:1 |
+## Poprawki z przeglądu intuicyjności – zakończone z wydaniem 1.61.0 (D951–D1011)
+Paczki A–H wydane: A, B – 1.54.0, 1.55.0 (`docs/archiwum/postep-przeglad-A-B.md`); C → E → D → F → G → H – 1.56.0–1.61.0 ciągiem autonomicznym
+(D974; decyzje D975–D1011 przyjęte bez pytania, przebieg i uwagi na później – `docs/raport-autonomiczny.md`). Odbiór – `docs/odbior.md`.
 
 ## Paczka 1.49.0 – odchudzony telefon (D898–D900), potem 1.50.0 (D901)
 
