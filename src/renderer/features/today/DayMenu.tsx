@@ -16,6 +16,8 @@ const MENU_WIDTH = 220
 
 /** The phone's first entry (D862, T4600): the stack's newest change taken back – what Ctrl+Z does at a computer (the dymek is gone after 20 s). */
 export const UNDO_LAST_LABEL = 'Cofnij ostatnią zmianę'
+/** D1007 (UX-TEL-14): the phone's „⋯” of the day is „Menu dnia” – „Więcej” is the bottom menu's place. */
+export const DAY_MENU_LABEL = 'Menu dnia'
 export const UNDO_LAST_NONE = 'Nie ma nic do cofnięcia'
 
 export function DayMenu({ items }: { items: readonly MenuEntry[] }) {
@@ -30,7 +32,7 @@ export function DayMenu({ items }: { items: readonly MenuEntry[] }) {
       <button
         type="button"
         className={compact ? PHONE_ROW_BUTTON : 'btn h-[26px] px-2'}
-        aria-label="Więcej"
+        aria-label={compact ? DAY_MENU_LABEL : 'Więcej'}
         aria-haspopup="menu"
         aria-expanded={at != null}
         data-day-menu-opener=""
@@ -45,7 +47,7 @@ export function DayMenu({ items }: { items: readonly MenuEntry[] }) {
       >
         ⋯
       </button>
-      {at && <ContextMenu title="" label="Więcej" at={at} items={all} onClose={() => setAt(null)} keep={OPENER} testId="day-menu-list" />}
+      {at && <ContextMenu title="" label={compact ? DAY_MENU_LABEL : 'Więcej'} at={at} items={all} onClose={() => setAt(null)} keep={OPENER} testId="day-menu-list" />}
     </div>
   )
 }

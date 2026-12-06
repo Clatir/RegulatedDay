@@ -445,7 +445,9 @@ test('Tydzień (D431): okienko „Nowy blok” – kursor w polu „Nazwa”, En
       await expect.poll(() => planOf(dataDir, tue).map((b) => [b.categoryId, b.name, b.startMin, b.durationMin]), { timeout: 15_000 }).toEqual([['inne', 'Analiza rynku', h, 60]])
       const tile = page.getByTestId(`week-block-${tue}-${planOf(dataDir, tue)[0]!.id}`)
       await expect(tile).toContainText('Analiza rynku')
-      await expect(tile).toContainText(`${clockOf(h)}–${clockOf(h + 60)} · Inne obowiązki`)
+      // D1009: the hours are always in the tile's hint; on the tile they stand only when they fit whole (a column narrowed by the cost does not show them) – the kind stays either way.
+      await expect(tile).toHaveAttribute('title', new RegExp(`${clockOf(h)}–${clockOf(h + 60)}`))
+      await expect(tile).toContainText('Inne obowiązki')
     })
     expect(errors).toEqual([])
   } finally {

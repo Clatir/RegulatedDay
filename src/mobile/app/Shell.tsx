@@ -9,7 +9,7 @@
  * can be put away – the top by the icon ⌃/⌄ in the day's row (`PhoneTopToggle`, with the sync's dot while away), the menu by the line on its edge,
  * away a round button in the corner; D900 – both at once by a double tap of the day's row. The strip of the pools is the day's (`TodayPage`).
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { create } from 'zustand'
 import { App, PHONE_TOP_HIDE, showPhoneTop } from '@renderer/app/App'
 import { PAGE_LABEL, SEARCH_LABEL } from '@renderer/app/pages'
@@ -21,6 +21,8 @@ import { commitActiveField } from '@renderer/lib/commit'
 import { installEscape, useEscapeLayer } from '@renderer/lib/escape'
 import { OnView } from '@renderer/lib/onView'
 import { useKeyboardInset } from '@renderer/lib/useKeyboardInset'
+import { useDialogFocus } from '@renderer/lib/useDialogFocus'
+import { BARE_DIALOG } from '@renderer/lib/outside'
 import { nativeKeyboard } from '../keyboard'
 import { closeSearch, openSearch, useSearch } from '@renderer/features/search/searchStore'
 import { loadData } from '@renderer/store/data'
@@ -349,6 +351,8 @@ function NavButton({ active, accent, onClick, label, icon, testId, name }: { act
 
 export const PHONE_TOP_SHOW = 'Pokaż górę ekranu'
 export const NAV_HIDE = 'Schowaj dolne menu'
+/** D1007 (UX-TEL-14): the name of the bottom bar for a screen reader. */
+export const NAV_LABEL = 'Menu główne'
 export const NAV_SHOW = 'Pokaż dolne menu'
 
 /** A chevron of 16 px (the icon of the top, the round button of the menu): `up` ⌃, else ⌄. */
@@ -452,8 +456,8 @@ function useNavHeight(nav: RefObject<HTMLElement | null>, away: boolean): void {
 }
 
 /**
- * The line on the menu's upper edge (D898, T4902): 28×4 in the strip of 8 px (the menu's border with 7 px); its hit area is the strip 88 px wide –
- * never the menu's places below it nor the day above (T4498). A tap, a drag of it down (any pointer) or a finger's swipe of the whole menu down puts
+ * The line on the menu's upper edge (D898, T4902): 28×4 in the strip of 8 px (the menu's border with 7 px); its hit area is the strip 120 px wide, and D1006
+ * (UX-TEL-13) 20 pt high: the strip and 13 px over it, up into the content (`phone.css` – its pseudo-element) – never the menu's places below it (T4498). A tap, a drag of it down (any pointer) or a finger's swipe of the whole menu down puts
  * the menu away. A key's toggle gives the focus to the round button.
  */
 function NavGrip({ onHide }: { onHide: () => void }) {
@@ -463,7 +467,7 @@ function NavGrip({ onHide }: { onHide: () => void }) {
     <button
       ref={ref}
       type="button"
-      className="flex h-full w-[88px] items-center justify-center p-0 [touch-action:none]"
+      className="relative flex h-full w-[120px] items-center justify-center p-0 [touch-action:none]"
       aria-label={NAV_HIDE}
       aria-expanded
       aria-controls={panelId('nav')}
@@ -552,7 +556,7 @@ export function BottomNav() {
       <div className="flex h-[7px] justify-center" data-testid="phone-nav-grip">
         {onToday && !searching && <NavGrip onHide={hide} />}
       </div>
-      <nav className="flex h-[48px] items-stretch" data-testid="phone-nav">
+      <nav className="flex h-[48px] items-stretch" aria-label={NAV_LABEL} data-testid="phone-nav">
         {/* D951: six equal places; „+” is one of them (an icon and „Dodaj” in the lamp's colour). With the search open the place of the search is the shown one (UX-TEL-8) and a touch of another closes it. */}
         <NavButton active={!searching && onWindow && page === 'today'} onClick={() => leaveSearch(() => goPage('today'), onWindow && page === 'today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
         <NavButton active={!searching && onWindow && page === 'week'} onClick={() => leaveSearch(() => goPage('week'), onWindow && page === 'week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
@@ -609,12 +613,20 @@ function QuickSheet() {
   const text = usePhoneTab((s) => s.quickText)
   useEscapeLayer(open, closeQuick)
   if (!open) return null
+  return <QuickSheetBody text={text} />
+}
+
+function QuickSheetBody({ text }: { text: string }) {
+  // D1007 (UX-TEL-14): a named modal dialog for a screen reader – the focus comes in, circles in it and goes back to the „Dodaj” of the menu.
+  const box = useRef<HTMLDivElement>(null)
+  useDialogFocus(box)
+  const titleId = useId()
   return (
     <div className="fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-40 flex flex-col justify-end" data-testid="phone-quick-sheet">
       <div className="absolute inset-0 bg-black/50" onClick={closeQuick} data-testid="phone-quick-backdrop" />
-      <div className="relative animate-slide-up rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl">
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} {...{ [BARE_DIALOG]: '' }} className="relative animate-slide-up rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none">
         <div className="flex items-center justify-between pl-4">
-          <h2 className="text-[14px] font-medium">{QUICK_NAME}</h2>
+          <h2 id={titleId} className="text-[14px] font-medium">{QUICK_NAME}</h2>
           <button className="flex h-[44px] w-[52px] items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onClick={closeQuick} data-testid="phone-quick-close">
             ×
           </button>

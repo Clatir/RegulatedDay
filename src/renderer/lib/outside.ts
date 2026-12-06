@@ -11,8 +11,13 @@ import { commitActiveField } from './commit'
 
 /** The overlay a dialog stands on (`Dialog`, the search): its own, never „elsewhere” – a press on it is for the dialog. */
 export const DIALOG_BACKDROP = 'data-dialog-backdrop'
+/**
+ * A sheet that has `role="dialog"` for a screen reader only (D1007: the block's sheet, the quick entry's, the new block's small window – they are the part's own, a press on them is
+ * heard as before): no dialog for the rules of the look (`phone.css`) and of „elsewhere” (`useOutsidePointer`).
+ */
+export const BARE_DIALOG = 'data-bare-dialog'
 /** A dialog over the window with the overlay it stands on (the overlay is no `role="dialog"`). */
-export const IN_DIALOG = `[role="dialog"], [${DIALOG_BACKDROP}]`
+export const IN_DIALOG = `[role="dialog"]:not([${BARE_DIALOG}]), [${DIALOG_BACKDROP}]`
 /** What is never a click „elsewhere”: a dialog standing over the window (with its overlay) and a toast (its „Cofnij”, an error’s „×” – the container has `data-toast`, UX18). */
 const NEVER_OUTSIDE = `${IN_DIALOG}, [role="status"], [data-toast]`
 

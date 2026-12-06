@@ -32,6 +32,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['Mysz – dwuklik w nazwę bloku', 'zmienia nazwę na miejscu (tak samo jak F2)'],
   ['Mysz – przeciągnięcie krawędzi bloku', 'zmienia długość; w trwającym bloku tylko dolna krawędź'],
   ['Shift+klik', 'zaznacza zakres od ostatnio klikniętego elementu'],
+  ['↑ / ↓ na osi „Dziś”', 'poprzedni / następny blok osi, z zaznaczeniem i panelem bloku; Enter otwiera panel bloku z fokusem; oś jest jednym krokiem Tab (nie w polu)'],
   ['Shift+↑ ↓ (← →)', 'rozszerza zaznaczenie o kolejny element (w Kalendarzu: o kolejny dzień)'],
   ['Ctrl+A', 'zaznacza wszystko widoczne: dzień, szablon, widok „Tygodnia” albo „3 dni”, listę Spraw, rozwinięte bloki rytuału'],
   ['Shift+F10 / prawy przycisk', 'menu „Zmień …” dla zaznaczonych elementów (klawisz menu też)']

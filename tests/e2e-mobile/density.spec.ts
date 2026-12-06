@@ -252,7 +252,8 @@ test('„Gęsta” po scaleniu z górą (D898, D904): pasek „Teraz” 40 px (+
   })
   expect(hit.width).toBeGreaterThanOrEqual(43.5)
   expect(hit.height).toBeGreaterThanOrEqual(38.5)
-  expect((await after(page, 'phone-nav-hide')).content).toBe('none')
+  // D1006: the line's reach is its own pseudo-element – 13 px over its strip (never under it, over the menu's places).
+  expect((await after(page, 'phone-nav-hide')).content).toBe('""')
 })
 
 /** Who takes each pixel of the day's row (`ids` in the row's order) – each button's pixels one run, its own box its own, the reach of ‹ and „⋯” where the row says. */

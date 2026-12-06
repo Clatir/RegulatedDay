@@ -15,6 +15,7 @@ import { handleEscape, onEscapeLayer, onModal, useEscapeLayer } from '../lib/esc
 import { useOutsidePointer } from '../lib/outside'
 import { useCompact } from './compact'
 import { Sheet, SHEET_BACKDROP } from './sheet'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import { cx } from './ui'
 
 /** A pick of the menu. `check`: every selected one has the value ('all' – ✓) or only some do ('some' – „—”). */
@@ -208,6 +209,9 @@ function sheetLevels(entries: readonly MenuEntry[], path: readonly SheetStep[]):
 function SheetMenu({ label, title, entries, closeAll, testId }: { label: string; title?: string; entries: readonly MenuEntry[]; closeAll: () => void; testId: string }) {
   const [path, setPath] = useState<SheetStep[]>([])
   const [error, setError] = useState<{ index: number; text: string } | null>(null)
+  // D1007 (UX-TEL-14): the sheet is a dialog for a screen reader – the focus comes in, circles in it and goes back (`useDialogFocus`).
+  const box = useRef<HTMLDivElement>(null)
+  useDialogFocus(box)
   const levels = sheetLevels(entries, path)
   // An entry on the way gone from the menu: the sheet stays at the last submenu that is there.
   if (levels.length < path.length) {
@@ -266,7 +270,7 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
         ev.stopPropagation()
       }}
     >
-      <Sheet title={sub ? sub.label : title || label} aria-label={sub ? sub.label : label} onClose={closeAll}>
+      <Sheet title={sub ? sub.label : title || label} aria-label={sub ? sub.label : label} boxRef={box} onClose={closeAll}>
         <div role="menu" aria-label={sub ? sub.label : label} data-testid={sub ? (sub.testId ? `${sub.testId}-menu` : undefined) : testId} className="-mx-2 flex flex-col pb-[env(safe-area-inset-bottom)]">
           {sub && (
             <button type="button" className={cx(row, 'text-muted')} onClick={back} data-testid="context-menu-back">

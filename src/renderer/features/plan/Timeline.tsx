@@ -14,8 +14,9 @@
  * the right half of its tile (D720, `swapPreview`, `onSwap`; the cursor „⇄” over that half) and dropped onto another block, the two swap places – the
  * target ringed, „⇄ Zamień z „…”” over the dragged one; dropped elsewhere it is the drag of the left half (D492 too).
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { useEscapeLayer } from '../../lib/escape'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { isEditable } from '../../lib/deleteKey'
+import { modalOpen, useEscapeLayer } from '../../lib/escape'
 import { durationLabel, logicalClock } from '@shared/format'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
 import type { DragPreview } from '@shared/engine/groupDrag'
@@ -46,6 +47,7 @@ import { EnergyLanes } from './EnergyLanes'
 import { CUTOFF_FILL, cutoffText, hasEnergy, SUPPOSED_TILE_TEXT } from './energyDraw'
 import { DEFAULT_NEW_BLOCK_MIN, DRAG_FROM_PX } from './gridCreate'
 import { NO_GRID, RangeBand, useGridCreate } from './gridDrag'
+import { arrowTarget, axisKeyStep, tabStopOf } from './axisKeys'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from './ReserveCauseHint'
 import { grabHalf, inParallelZone, SWAP_CURSOR, tileAt, tileLanes } from './parallelDrag'
 import { behindText, phoneLayout, type PhoneLayout, type StripLane } from './axisStrips'
@@ -54,6 +56,7 @@ import type { TileSource } from './costSourceSave'
 import type { OnScaleOpen } from '../costWizard/onScaleStore'
 import { costRoom, noEnergyMarked, TileCost } from './TileCost'
 import { barsRoom, TileCostBars } from './TileCostBars'
+import { TileFit } from './TileFit'
 import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest, type Trial } from './trialEnergy'
 import { onTileName, TileNameField, type TimelineRename } from './tileRename'
@@ -440,6 +443,7 @@ export function Timeline({
   extent,
   energyPanel,
   phone = false,
+  arrowKeys = false,
   ...rest
 }: {
   items: TimelineItem[]
@@ -572,6 +576,11 @@ export function Timeline({
    * hours; the letters over the lanes open the legend. Left out – the tiles as ever (a computer, the templates).
    */
   phone?: boolean
+  /**
+   * D1011 (UX-PC-17, „Dziś” of a computer): the axis is one stop of Tab (roving tabindex: 0 for the selected tile, else the one running, else the first from now, else the first;
+   * `tabStopOf`) and ↑ / ↓ on a focused tile go to the previous / next block by the start – the focus and the selection together (`onSelect`, as a click). Left out – every tile a stop.
+   */
+  arrowKeys?: boolean
   'data-testid'?: string
 }) {
   const brightness = useMachine((s) => s.prefs.brightness)
@@ -689,6 +698,18 @@ export function Timeline({
   const hi = Math.ceil(Math.max(to, ...span.map((i) => i.endMin), ...markers.map((m) => m.at)) / 60) * 60
   // The line „teraz” of the axis: the lanes stand its numbers on it and draw it in its colour (D500).
   const nowMarker = markers.find((m) => m.now)
+  // D1011: the tile that is the axis' stop of Tab (none without `arrowKeys`: every tile stays one).
+  const stopId = arrowKeys ? tabStopOf(items, selected, nowMarker?.at ?? null) : null
+  // D1011: a bare ↑ / ↓ on a focused tile – the neighbour in the order of the start gets the focus and the selection (the panel follows). Not in a field, with a dialog open, while a block is dragged.
+  const arrowTo = (e: ReactKeyboardEvent<HTMLElement>, id: string) => {
+    const step = axisKeyStep(e)
+    if (step === 0 || e.defaultPrevented || e.target !== e.currentTarget || dragRef.current || modalOpen() || isEditable(e.target)) return
+    const to = arrowTarget(items, id, step)
+    if (to == null) return
+    e.preventDefault()
+    e.currentTarget.closest('[data-axis]')?.querySelector<HTMLElement>(`[data-tile-id="${CSS.escape(to)}"]`)?.focus()
+    onSelect(to, { ctrl: false, shift: false })
+  }
   // D366: a click on a gap (or in the column of hours) creates a block on the quarter, a drag one with its start and end;
   // with `clickCreates` off (D496, „Dziś”) a bare click makes nothing – only a drag does.
   const grid = useGridCreate({
@@ -1028,7 +1049,7 @@ export function Timeline({
     const barsPad = bars && i.cost ? barsRoom(changed != null, noEnergyMarked(i.cost)) : undefined
     const costLabel = (className: string) =>
       i.cost && costAt && (
-        <TileCost cost={i.cost} id={`tile:${i.id}`} testId={`block-${i.id}-cost`} className={className} place={costAt} changed={changed} trial={energyTrial?.cost ? { day: () => energyTrial.day, change: (day, costs) => energyTrial.cost!(day, i.id, costs) } : undefined} source={onCosts && costSource ? () => costSource(i.id) : undefined} scale={onCosts && costScale ? () => costScale(i.id) : undefined} onNoEnergy={onCosts && onNoEnergy ? (on, ask) => onNoEnergy(i.id, on, ask) : undefined} onChange={onCosts ? (costs, ask) => onCosts(i.id, costs, ask) : undefined} />
+        <TileCost cost={i.cost} id={`tile:${i.id}`} testId={`block-${i.id}-cost`} className={className} place={costAt} changed={changed} trial={energyTrial?.cost ? { day: () => energyTrial.day, change: (day, costs) => energyTrial.cost!(day, i.id, costs) } : undefined} source={onCosts && costSource ? () => costSource(i.id) : undefined} scale={onCosts && costScale ? () => costScale(i.id) : undefined} onNoEnergy={onCosts && onNoEnergy ? (on, ask) => onNoEnergy(i.id, on, ask) : undefined} onChange={onCosts ? (costs, ask) => onCosts(i.id, costs, ask) : undefined} tabStop={!arrowKeys || stopId === i.id} />
       )
     const menu = onContext ? menuBind((at) => onContext(i.id, at)) : undefined
     return (
@@ -1076,7 +1097,9 @@ export function Timeline({
         // D528: the right button and the menu key open the menu of the selection (the screen puts this block into it first).
         {...(menu ? { onContextMenu: menu.onContextMenu } : {})}
         // N20: the hint of a tile that is a cause (its pointer, focus and Tab) – the key handler of the menu goes on through it.
-        {...reserveTileProps(reserveHint, i.id, i.reserve, () => !!dragRef.current, menu?.onKeyDown)}
+        {...reserveTileProps(reserveHint, i.id, i.reserve, () => !!dragRef.current, arrowKeys ? (e) => (menu?.onKeyDown(e), arrowTo(e, i.id)) : menu?.onKeyDown)}
+        // D1011: the axis is one stop of Tab – the tile that is not the stop is reached by the arrows.
+        tabIndex={arrowKeys && stopId !== i.id ? -1 : undefined}
         // D305: the left button drags a movable block from where it is shown; its start goes on the 5-min grid. D365: from
         // an edge's handle the edge goes (never both at once), a block with no handle under the pointer is moved as before.
         onPointerDown={(e) => {
@@ -1342,15 +1365,17 @@ export function Timeline({
           </div>
         )}
         {showHours && (
-          <div className={cx('truncate text-[11px] text-muted', phone && 'leading-[13px]')} style={phone ? { paddingRight: barsPad } : costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs, changed != null, noEnergyMarked(i.cost)) } : undefined}>
+          <div className={cx('truncate text-[11px] text-muted', phone && 'leading-[13px]')} data-tile-hours="" style={phone ? { paddingRight: barsPad } : costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs, changed != null, noEnergyMarked(i.cost)) } : undefined}>
             {logicalClock(start)}–{logicalClock(end)}
             {i.kind ? ` · ${i.kind}` : ''}
             {i.marks.length ? ` · ${i.marks.join(' · ')}` : ''}
           </div>
         )}
         {bars && <TileCostBars cost={i.cost!} testId={`block-${i.id}-cost`} changed={changed} className="absolute right-1.5 bottom-[5px] z-20" />}
+        {/* D1005: at a „Rozmiar tekstu” of 115 / 130 % the name comes first – the hours line only when it fits whole, the bars only when the name fits beside them. */}
+        {phone && (bars || showHours) && <TileFit lines={tiny ? 1 : 2} />}
         {costAt === 'corner' && costLabel('absolute right-1 bottom-px z-20')}
-        {costAt === 'hover' && costLabel('absolute top-px right-1 z-20 hidden group-hover:inline-block')}
+        {costAt === 'hover' && costLabel('pointer-events-none absolute top-px right-1 z-20 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100')}
       </button>
     )
   }

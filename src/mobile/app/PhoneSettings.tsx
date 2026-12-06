@@ -183,7 +183,7 @@ export function PhoneSettings() {
       </section>
       <section className={SECTION}>
         <h2 className="mb-2 text-[14px] font-medium text-fg-strong">Powiadomienia</h2>
-        <Toggle checked={host.notifyOn} onChange={(on) => void host.setNotify(on)} label="Powiadomienia na telefonie" data-testid="phone-notify" />
+        <Toggle checked={host.notifyOn} onChange={(on) => void host.setNotify(on)} label="Powiadomienia na telefonie" aria-label="Powiadomienia na telefonie" data-testid="phone-notify" />
         {/* D842 (T4471): iOS's refusal said under the switch – it stays „on” and nothing comes, so the way out is named. */}
         {host.notifyOn && host.noticePermission === 'denied' && (
           <p className="mt-2 text-[12px] leading-snug text-rose" data-testid="phone-notify-denied">

@@ -15,6 +15,10 @@ paths:
   - "tests/mobile/day-panels-phone.test.ts"
   - "tests/e2e/day-panels.spec.ts"
   - "tests/e2e-mobile/day-panels.spec.ts"
+  - "src/renderer/features/plan/axisKeys.ts"
+  - "src/renderer/components/narrow.ts"
+  - "tests/web/axis-keys.test.ts"
+  - "tests/e2e/intuicyjnosc-pc.spec.ts"
 ---
 
 # „Dziś” lżej (UX9)
@@ -86,3 +90,12 @@ paths:
 - D958: pusty wiersz „całodn.” znika (`AllDayBar away`), „+ Wydarzenie całodniowe” w „⋯” dnia (`askAllDay`, `store/allDayAsk.ts`). D978: linia budżetu `daySummaryShort` (`PhoneSummary` – pełne zdania po dotknięciu),
   litery „G E B C” (`energy-legend-toggle`, `EnergyLegendRow`) zamiast „?”, karta planu zwinięta ok. 36 px, „teraz HH:MM” w kolumnie godzin (`marker-now-label`).
 - Testy: `tests/e2e-mobile/dzis-miejsce.spec.ts` (pomiar: oś ≥ 11 h, nazwy bez wielokropka, pasek, „całodn.”), `tests/web/phone-axis-strips.test.ts`.
+
+## Wąskie okno i klawiatura osi (D1010, D1011)
+
+- Okno komputera węższe niż `NARROW_WINDOW_PX` (1000, `components/ui.tsx`; `useNarrowWindow`): panel otwartego bloku to `PanelOverlay` (`block-panel-overlay`, `absolute` nad prawą częścią osi, `z-40`, cień) – oś ma pod spodem całą szerokość
+  (bez panelu bocznego „Dzień”, który wraca po zamknięciu bloku). Zamykanie, szkic nowego bloku (`DRAFT_OWN` – `block-editor`) i klik w inny blok obok nakładki – jak w kolumnie. Szersze okno i telefon (arkusz) bez zmian.
+  Okno ma minimum 1024 px (`MIN_WINDOW`) – nakładka pojawia się na małym obszarze roboczym.
+- Oś „Dziś” komputera (`Timeline arrowKeys`) to jeden przystanek Tab: `tabIndex` 0 ma kafelek wg `axisKeys.tabStopOf` (zaznaczony, trwający, pierwszy od teraz, pierwszy), reszta −1. Goła ↑ / ↓ na kafelku
+  (`axisKeyStep`; Ctrl, Alt, Shift, Meta zostają skrótom, Home – „wróć do dziś”) przenosi fokus i `onSelect` na sąsiada w kolejności startu (`arrowTarget`); nie w polu, z oknem (`modalOpen`) ani w trakcie przeciągania. Enter – klik z klawiatury (panel). Koszt na kafelku (`TileCost tabStop`) jest przystankiem Tab tylko na kafelku-przystanku (Tab: kafelek → jego koszt → poza oś; ↑ / ↓ przenosi oba; koszt „hover” jest widoczny przy najechaniu i fokusie z klawiatury, nie po kliknięciu) – panel bloku nie ma pola kosztu, to jedyna droga z klawiatury do okienka kosztu.
+  Testy: `tests/web/axis-keys.test.ts`, `tests/e2e/intuicyjnosc-pc.spec.ts`.

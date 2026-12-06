@@ -10,8 +10,8 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 | E. Telefon: miejsce | 1.57.0 | **wydana** 6.12 1:45 (7 plików) | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
 | D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | **wydana** 6.12 3:36 (7 plików) | [#151](https://github.com/Clatir/RegulatedDay/pull/151) | 1.58.0-PD.1–6, TEL-17.1 |
 | F. Telefon: reszta miejsca | 1.59.0 | **wydana** 6.12 5:24 (7 plików) | [#152](https://github.com/Clatir/RegulatedDay/pull/152) | TEL-18.1–18.5 |
-| G. Słowa i objaśnienia | 1.60.0 | PR, CI w toku | – | 1.60.0-SO.1–4, TEL-19.1–19.3 |
-| H. Dostępność i wąskie okno | 1.61.0 | w pracy (od 6.12 4:10) – przegląd r2 | – | – |
+| G. Słowa i objaśnienia | 1.60.0 | scalona 6.12 6:15, wydanie w toku | [#153](https://github.com/Clatir/RegulatedDay/pull/153) | 1.60.0-SO.1–4, TEL-19.1–19.3 |
+| H. Dostępność i wąskie okno | 1.61.0 | gotowa, testy przed PR | – | 1.61.0-DW.1–3, TEL-20.1–20.3 |
 
 ## Decyzje przyjęte bez pytania (do przejrzenia)
 Każda: numer D, pytanie, warianty, co wybrałem i dlaczego, jak to cofnąć; przy wyglądzie – zrzut „przed → po”.
@@ -151,6 +151,28 @@ Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je
 ![Telefon: pusty „Dziś” – podpowiedź pod panelem](raport-autonomiczny/G-tel-pusty-dzis-po.png)
 ![Telefon: „Więcej” – „Jak to działa” nad „Telefon i synchronizacja”, lista przy belce](raport-autonomiczny/G-tel-wiecej-po.png)
 
+### Paczka H
+Plan dawał H „pytania w Przed etapem”; rozstrzygnąłem je według propozycji raportu przeglądu:
+- **D1005 – tekst 115 / 130 % na telefonie:** kafelek „Dziś” – nazwa najpierw, godziny i słupki kosztu tylko, gdy się mieszczą; nagłówek daty krótszy zamiast uciętego („Dziś, niedz. 6.12”); „Tydzień” nie szerszy niż ekran (już był – test pilnuje). Odrzucone: włączenie powiększania dwoma palcami (gesty osi); systemowy rozmiar tekstu iOS – zmiana natywna, poza paczką.
+- **D1006 – kreska dolnego menu:** pole dotyku ok. 120 × 20 pt, w bok i w górę nad oś, nigdy nad pozycjami menu. Pozostałe małe pola (okrągły „pokaż menu”, „⌃”, pola 34 pt – D903) – bez zmian, do Twojej oceny na iPhonie.
+- **D1007 – czytnik ekranu:** arkusze to okna z nazwą i fokusem w środku (wraca po zamknięciu), belka „Menu główne”, „⋯” dnia „Menu dnia”, przełącznik powiadomień z nazwą. Przy krótszym nagłówku daty czytnik słyszy widoczny tekst i resztę pełnej daty (sterowanie głosem trafia).
+- **D1008 – kontrast:** pomiar w przeglądarce pokazał, że poniżej 4,5 : 1 był tylko **wyłączony** „Dodaj” (krycie 45–50 %: 2,6–3,7 : 1); aktywna pozycja belki (8,45) i „Kopiuj” (9,4–12) mają zapas – wartości z raportu przeglądu się nie powtórzyły. Wyłączony „Dodaj” ma teraz krycie 75 % (≥ 4,5 : 1); wszystkie pary dopisane do testu kontrastu. Do oceny: różnica między wyłączonym a włączonym jest mniejsza.
+- **D1009 – „Tydzień” na komputerze:** godzina na kafelku cała albo wcale (zawsze w podpowiedzi); „regeneracja 300 min ✓ (minimum 90)”, „granica: —” (pełne zdanie w podpowiedzi). Siedem wąskich kolumn telefonu zostaje przy krótkim „✓ 95 z 90 min” (nowy zapis podnosił nagłówek ponad limit gęstości).
+- **D1010 – wąskie okno:** poniżej 1000 px panel bloku „Dziś” jest nakładką nad prawą częścią osi. Uwaga: okno ma najmniej 1024 px, więc nakładka pojawi się tylko na małym obszarze roboczym (np. 1366 × 768 ze skalą 150 %).
+- **D1011 – klawiatura na osi „Dziś”:** oś to jeden przystanek Tab, ↑ / ↓ przechodzą między blokami (z panelem), Enter otwiera panel; następny Tab – koszt tego bloku (jedyna droga z klawiatury do okienka kosztu – panel bloku nie ma pola kosztu), potem dalej. Wiersz w F1.
+
+| Przed | Po |
+|---|---|
+| ![Telefon 130 % – przed: „P…”, ucięta data](raport-autonomiczny/H-tel-130-przed.png) | ![Telefon 130 % – po: pełne nazwy, „Dziś, niedz. 6.12”](raport-autonomiczny/H-tel-130-dzis-po.png) |
+| ![Tydzień 1280 – przed: „08:0…”](raport-autonomiczny/H-tydzien-1280-przed.png) | ![Tydzień 1280 – po: godziny całe albo wcale, „(minimum 90)”, „granica: —”](raport-autonomiczny/H-tydzien-1280-po.png) |
+| ![Tydzień 860 – przed](raport-autonomiczny/H-tydzien-860-przed.png) | ![Tydzień 860 – po](raport-autonomiczny/H-tydzien-860-po.png) |
+| ![Dziś 860 – przed: oś 190 px](raport-autonomiczny/H-860-przed.png) | ![Dziś 860 – po: panel nakładką nad osią](raport-autonomiczny/H-860-panel-po.png) |
+
+![Telefon: „Tydzień · 3 dni” przy 130 % – mieści się w ekranie](raport-autonomiczny/H-tel-130-tydzien-po.png)
+![Telefon: pole dotyku kreski (czerwone) – nad osią, nie nad menu](raport-autonomiczny/H-tel-kreska-po.png)
+![Telefon: wyłączony „Dodaj” – krycie 75 %](raport-autonomiczny/H-tel-arkusz-po.png)
+![Komputer: oś „Dziś” – kafelek-przystanek z fokusem z klawiatury](raport-autonomiczny/H-os-klawiatura-po.png)
+
 ## Przebieg paczek
 ### C – 1.56.0
 - 5.12 21:05 – start; wykonawca `wykonawca-sonnet` w osobnym drzewie. Przegląd kodu (high): 4 rundy (4. tylko na poprawkach, bo 3. znalazła poważny błąd).
@@ -176,9 +198,20 @@ Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je
 - 6.12 1:55 – start (`wykonawca-sonnet`, drzewo od gałęzi sesji z C+E). 2:35 – D989–D992, D994–D996 gotowe. Przegląd high r1: 4 ważne (słupki kosztu nie wracały do liczb po zmianie kosztu; Kalendarz po powrocie z „Więcej” i po północy pokazywał stary wybór; wybrany dzień spoza siatki – pusto pod siatką; godziny kafelka pod znakami „zmieniony”/„nie licz”) → poprawki. r2: drobne (arkusz „Zaplanuj” bez uchwytu – tło znowu zamyka; ten sam błąd odstępu w „Dziś”) → poprawki. Po scaleniu D do F: D993 (pasek „Teraz”); przegląd: przycisk „Start” zajmował cały wiersz (dotknięcie pustego miejsca startowało blok), przy 130 % wychodził poza wiersz → poprawki z testami. Zrzuty „po” obejrzane. PR #152: trzy przebiegi CI anulowane przez testy, nie aplikację – (1) E2E „nowy blok”: po 04:00 w niedzielę „jutro” to poniedziałek z warstwą „Sesja NY”, klik w środek osi trafiał w sesję → klik w puste miejsce (T5329); (2) iPhone/WebKit: test „Zaplanuj” zakładał stałe 20 px od dołu, a WebKit na macOS nie ma marginesu iPhone'a → odstęp z `env(safe-area-inset-bottom)` (T5330); (3) ta sama asercja za ciasna o 1,7 px (arkusz kończy się pod ekranem w trakcie wjazdu) → liczone od dołu arkusza. CI 4 – success, scalone 6.12 5:12; wydanie v1.59.0 5:24 (7 plików).
 
 ### G – 1.60.0
-- 6.12 2:20 – start (`wykonawca-haiku`, drzewo od gałęzi sesji z F). Przegląd high r1: 7 ważnych (podpowiedź pustego „Dziś” schowana w zwiniętym panelu, słowa na osi tworzyły blok przy dotknięciu, objaśnienie zastępowało podpowiedź kosztu, zdania „Niezamkniętych dni” nie zgadzały się z silnikiem, tekst statystyk, notka poza ekranem) → poprawki; r2: 3 ważne (reguła „Nie pamiętam”, „przyjęte” bez wyłączenia z gestu osi, legenda bez odstępów) + D1004; r3: 1 ważny (przerwanie passy – dzień ochronny) → teksty sprawdzone z silnikiem. Zrzuty: F1 pierwotnie bez części „Mysz” i nieczytelny wycinek objaśnienia → powtórzone; przy okazji długie klawisze w F1 nachodziły na opisy → zawijanie (test). 6.12 5:20 – scalone jednym commitem do gałęzi sesji (konflikty: „Więcej” z F i G – lista przy dole z „Jak to działa”).
+- 6.12 2:20 – start (`wykonawca-haiku`, drzewo od gałęzi sesji z F). Przegląd high r1: 7 ważnych (podpowiedź pustego „Dziś” schowana w zwiniętym panelu, słowa na osi tworzyły blok przy dotknięciu, objaśnienie zastępowało podpowiedź kosztu, zdania „Niezamkniętych dni” nie zgadzały się z silnikiem, tekst statystyk, notka poza ekranem) → poprawki; r2: 3 ważne (reguła „Nie pamiętam”, „przyjęte” bez wyłączenia z gestu osi, legenda bez odstępów) + D1004; r3: 1 ważny (przerwanie passy – dzień ochronny) → teksty sprawdzone z silnikiem. Zrzuty: F1 pierwotnie bez części „Mysz” i nieczytelny wycinek objaśnienia → powtórzone; przy okazji długie klawisze w F1 nachodziły na opisy → zawijanie (test). 6.12 5:20 – scalone jednym commitem do gałęzi sesji (konflikty: „Więcej” z F i G – lista przy dole z „Jak to działa”). PR #153: CI zielone za pierwszym razem („success” sprawdzone), scalona 6.12 6:15.
+
+### H – 1.61.0
+- 6.12 4:10 – start: dwóch wykonawców we własnych drzewach – telefon (D1005–D1008, `wykonawca-sonnet`) i komputer (D1009–D1011, `wykonawca-sonnet`); obie części połączone na gałęzi telefonu. Przegląd kodu (high): 4 rundy (4. tylko na poprawkach, bo 3. znalazła ważne).
+  r1: koszt kafelka był osobnym przystankiem Tab przy każdym bloku (oś przestawała być jednym przystankiem) – pierwsza poprawka zabrała klawiaturze drogę do okienka kosztu, więc koszt jest przystankiem tylko przy bloku z fokusem; godziny kafelka liczone ze starego odstępu. r2: koszt „po najechaniu” był niewidoczny przy fokusie z klawiatury; nazwa nagłówka daty łamała zasadę „nazwa zawiera widoczny tekst” (sterowanie głosem) → widoczny tekst + reszta daty dla czytnika. r3: koszt pokazywał się po kliknięciu myszą (tylko klawiatura ma go odsłaniać); test Shift+Tab; „Dziś” powtórzone w nazwie. r4: tylko uwaga (niżej).
+  Po scaleniu F+G do gałęzi H: konflikty w osi, „Tydzień”, „Więcej” i rejestrze decyzji – rozwiązane, testy wykonawców zielone. Zrzuty „po” obejrzane (telefon i komputer).
+- 6.12 6:20 – scalone jednym commitem do gałęzi sesji (bez konfliktów).
 
 ## Uwagi na później i ryzyka
+- **H, wyłączony „Dodaj”:** krycie 75 % daje kontrast ≥ 4,5 : 1, ale różnica między wyłączonym a włączonym przyciskiem jest mniejsza – do oceny w odbiorze (TEL-20.3).
+- **H, koszt „po najechaniu” (wąski albo równoległy kafelek):** gaśnie, gdy mysz przejdzie z kafelka do okienka kosztu – tak samo jak przed paczką. Poprawka: etykieta widoczna przy otwartym okienku. Ukryty koszt jest w drzewie dostępności (czytnik słyszy go przy nazwie – jak przy kafelkach z kosztem w rogu).
+- **H, nakładka panelu (D1010):** tylko poniżej 1000 px, a okno ma najmniej 1024 px – zobaczysz ją przy małym obszarze roboczym (np. 1366 × 768 ze skalą 150 %).
+- **H, fokus w arkuszach telefonu:** przy kilku arkuszach naraz „najwyższy” wybierany jest po kolejności w stronie, nie otwarcia (arkusze nie są przenoszone na koniec strony). Dziś nie ma dwóch arkuszy naraz.
+- **H, systemowy rozmiar tekstu iOS:** aplikacja ma własne 115 / 130 %; zgodność z ustawieniem iOS wymaga zmiany części natywnej – poza paczkami telefonu bez AltStore.
 - **G, „Statystyki” na telefonie:** gdy część dni jest jeszcze nieczytelna (np. OneDrive nie ściągnął plików), telefon mówi słowami komputera („dni zamrożone”). Reszta pustych stanów – słowami interfejsu.
 - **Testy zależne od pory dnia (naprawione):** `cofnij-dymki` (drugie Ctrl+Z w trwający krok cofnięcia, T5327) i rytuał w `screens.spec.ts` (o 03:00–04:00 blok testu był już miniony, T5328) – oba padały tylko czasem; aplikacja bez zmian.
 - **D, okienko „Do Skrzynki”:** gdy okienko schowasz i otworzysz ponownie, zanim wolny folder (OneDrive) odpowie na zapis, odpowiedź wyczyści nowo wpisany tekst i schowa okienko po pół sekundy. Rzadkie; poprawka wymaga licznika otwarć okienka.

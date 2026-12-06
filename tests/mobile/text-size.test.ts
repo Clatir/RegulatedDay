@@ -31,6 +31,32 @@ afterEach(() => {
   root = el = null
 })
 
+describe('D1005: znacznik data-text-scaled na <html>', () => {
+  it('applyTextSize ustawia go przy 115 / 130 % i zdejmuje przy 100 % – na przekazanym dokumencie', () => {
+    const other = document.implementation.createHTMLDocument('inny')
+    other.head.innerHTML = `<meta name="viewport" content="${VIEWPORT_100}" />`
+    applyTextSize(1.3, other)
+    expect(other.documentElement.hasAttribute('data-text-scaled')).toBe(true)
+    expect(document.documentElement.hasAttribute('data-text-scaled')).toBe(false)
+    applyTextSize(1.15, other)
+    expect(other.documentElement.hasAttribute('data-text-scaled')).toBe(true)
+    applyTextSize(1, other)
+    expect(other.documentElement.hasAttribute('data-text-scaled')).toBe(false)
+  })
+
+  it('resetTextSize zdejmuje znacznik z dokumentu, który dostał (ten sam parametr co applyTextSize), a bez parametru – z document', () => {
+    const other = document.implementation.createHTMLDocument('inny')
+    applyTextSize(1.3, other)
+    applyTextSize(1.3)
+    expect(document.documentElement.hasAttribute('data-text-scaled')).toBe(true)
+    resetTextSize(other)
+    expect(other.documentElement.hasAttribute('data-text-scaled')).toBe(false)
+    expect(document.documentElement.hasAttribute('data-text-scaled')).toBe(true)
+    resetTextSize()
+    expect(document.documentElement.hasAttribute('data-text-scaled')).toBe(false)
+  })
+})
+
 describe('rozmiar tekstu telefonu (D863)', () => {
   it('viewport: 100 % – jak w index.html; 115 % i 130 % – węższy układ powiększony do szerokości ekranu', () => {
     expect(viewportContent(1, 390)).toBe(VIEWPORT_100)

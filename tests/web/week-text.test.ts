@@ -45,7 +45,16 @@ describe('granica dnia w kolumnie', () => {
     expect(boundaryLine(day({ boundary: 'broken', extensionMin: 25 }))).toMatchObject({ text: '✗ granica +25 min', tone: 'bad' })
     expect(boundaryLine(day({ boundary: 'broken', extensionMin: 0 }))?.text).toBe('✗ granica')
     expect(boundaryLine(day({ boundary: 'free' }))).toMatchObject({ text: 'wolne', tone: 'muted' })
-    expect(boundaryLine(day({ boundary: 'noData' }))).toMatchObject({ text: 'granica: brak danych', tone: 'muted' })
+    expect(boundaryLine(day({ boundary: 'noData' }))).toMatchObject({ text: 'granica: —', tone: 'muted' })
+  })
+
+  it('UX-PC-7 (D1009): „granica: —” w kolumnie, pełne zdanie w podpowiedzi i dla czytnika ekranu', () => {
+    const line = boundaryLine(day({ boundary: 'noData' }))
+    expect(line?.text).toBe('granica: —')
+    expect(line?.title).toBe('Granica: brak danych (koniec pracy niepotwierdzony)')
+    expect(line?.label).toBe('Granica: brak danych (koniec pracy niepotwierdzony)')
+    // Reszta linii czyta się tak, jak jest napisana.
+    expect(boundaryLine(day({ boundary: 'kept' }))?.label).toBeUndefined()
   })
 
   it('dziś – „w toku”, z dopiskiem przedłużenia, gdy jest; dzień przyszły – nic', () => {
@@ -62,10 +71,17 @@ describe('granica dnia w kolumnie', () => {
 })
 
 describe('regeneracja wobec minimum w kolumnie', () => {
-  it('minione dni i dziś: „95 z 90 min” z ✓ po osiągnięciu minimum', () => {
-    expect(regenLine(day({ regen: regen(95, 90) }))).toMatchObject({ text: 'regeneracja ✓ 95 z 90 min', tone: 'ok' })
-    expect(regenLine(day({ regen: regen(40, 90) }))).toMatchObject({ text: 'regeneracja 40 z 90 min', tone: 'plain' })
-    expect(regenLine(day({ when: 'today', regen: regen(12.4, 90) }))?.text).toBe('regeneracja 12 z 90 min')
+  it('UX-PC-7 (D1009): minione dni i dziś – „regeneracja 300 min ✓ (minimum 90)”, nieosiągnięte „regeneracja 30 min (minimum 90)”', () => {
+    expect(regenLine(day({ regen: regen(300, 90) }))).toMatchObject({ text: 'regeneracja 300 min ✓ (minimum 90)', tone: 'ok' })
+    expect(regenLine(day({ regen: regen(95, 90) }))).toMatchObject({ text: 'regeneracja 95 min ✓ (minimum 90)', tone: 'ok' })
+    expect(regenLine(day({ regen: regen(30, 90) }))).toMatchObject({ text: 'regeneracja 30 min (minimum 90)', tone: 'plain' })
+    expect(regenLine(day({ when: 'today', regen: regen(12.4, 90) }))?.text).toBe('regeneracja 12 min (minimum 90)')
+  })
+
+  it('telefon (siedem wąskich kolumn): krótszy zapis jak dotąd – „regeneracja ✓ 95 z 90 min”', () => {
+    expect(regenLine(day({ regen: regen(95, 90) }), true)?.text).toBe('regeneracja ✓ 95 z 90 min')
+    expect(regenLine(day({ regen: regen(40, 90) }), true)?.text).toBe('regeneracja 40 z 90 min')
+    expect(regenLine(day({ regen: regen(40, 90) }), true)?.title).toBe(regenLine(day({ regen: regen(40, 90) }))?.title)
   })
 
   it('dzień przyszły – samo minimum, bez prognozy', () => {
@@ -156,7 +172,7 @@ describe('jedna linia stanu w nagłówku dnia „3 dni” na telefonie (D980)', 
     expect(dayStateLine(day({ when: 'today', boundary: 'open', regen: regen(30, 90) }))?.text).toBe('granica w toku')
     expect(dayStateLine(day({ boundary: 'kept', regen: regen(95, 90) }))?.text).toBe('✓ granica')
     expect(dayStateLine(day({ boundary: 'broken', extensionMin: 25 }))?.text).toBe('✗ granica +25 min')
-    expect(dayStateLine(day({ boundary: 'noData' }))?.text).toBe('granica: brak danych')
+    expect(dayStateLine(day({ boundary: 'noData' }))?.text).toBe('granica: —')
     expect(dayStateLine(unknownDay('2026-11-04', 'past'))?.text).toBe('nie da się teraz odczytać')
   })
 

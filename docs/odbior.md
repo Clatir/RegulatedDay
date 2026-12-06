@@ -104,6 +104,9 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.60.0-SO.2 F1: część „Mysz”, F2, Ctrl+C / Ctrl+V (1.60.0)
    - [ ] 1.60.0-SO.3 „Sprawy”: licznik „Prośby – …”, prośba „bez osoby” (1.60.0)
    - [ ] 1.60.0-SO.4 „Niezamknięte dni”: zdanie pod każdym przyciskiem, „co się zmieni:” (1.60.0)
+   - [ ] 1.61.0-DW.1 „Tydzień”: godziny całe albo wcale, „regeneracja … (minimum …)”, „granica: —” (1.61.0)
+   - [ ] 1.61.0-DW.2 „Dziś” w wąskim oknie: panel bloku nad osią (1.61.0)
+   - [ ] 1.61.0-DW.3 Klawiatura na osi „Dziś”: Tab, ↑ / ↓, Enter (1.61.0)
    - [ ] 1.53.2-DJ.8 Rytuał: „Zdejmij oceny” na dniu bez domyślnej (1.53.2)
    - [ ] 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie” (1.53.1)
    - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
@@ -658,7 +661,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0), TEL-19.1 … TEL-19.3 (1.60.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0), TEL-19.1 … TEL-19.3 (1.60.0), TEL-20.1 … TEL-20.3 (1.61.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -737,6 +740,9 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-19.1 Puste „Sprawy”, „Dziś” i „Statystyki” mówią, co zrobić (1.60.0)
    - [ ] TEL-19.2 „Więcej” → „Jak to działa”; objaśnienie słowa po dotknięciu (1.60.0)
    - [ ] TEL-19.3 Prośba „bez osoby” zamiast „osoba: ?” (1.60.0)
+   - [ ] TEL-20.1 Tekst 130 %: nazwy bloków całe, krótsza data (1.61.0)
+   - [ ] TEL-20.2 Kreska dolnego menu łatwiejsza do trafienia (1.61.0)
+   - [ ] TEL-20.3 VoiceOver: arkusze, „Menu główne”, „Menu dnia”; kontrast „Dodaj” (1.61.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 6. Po następnym wydaniu (nowszym niż 1.51.0):
@@ -1460,6 +1466,31 @@ Ekrany 1.60.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
 - **Jak sprawdzić:** dodaj prośbę bez osoby („+” → „Prośba”) i spójrz na listę „Spraw” i filtry.
 - **Oczekiwany efekt:** prośba bez przedrostka przed tytułem; filtr „bez osoby”.
 - **Nie przechodzi, gdy:** widać „osoba: ?”.
+
+### TEL-20 – dostępność telefonu (przegląd intuicyjności, paczka H; D1005–D1008)
+
+Ekrany 1.61.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
+
+#### TEL-20.1 Tekst 130 %: nazwy bloków całe, krótsza data (1.61.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/telefon-dostepnosc.spec.ts`, `tests/web/tile-fit.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** „Więcej” → „Ustawienia” → „Rozmiar tekstu: 130 %”; „Dziś”, inny dzień (‹ ›), „Tydzień”; potem 100 %.
+- **Oczekiwany efekt:** kafelki pokazują nazwę (nie „P…”); godziny i słupki tylko, gdy jest miejsce; nagłówek „Dziś, niedz. 6.12” albo „sob. 5.12” – bez ucięcia; „Tydzień” nie przewija się w bok całą stroną. Przy 100 % wszystko jak dotąd.
+- **Nie przechodzi, gdy:** nazwa ucięta do jednej litery; data z wielokropkiem; przy 100 % zmienił się wygląd.
+
+#### TEL-20.2 Kreska dolnego menu łatwiejsza do trafienia (1.61.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/telefon-dostepnosc.spec.ts`, `tests/e2e-mobile/density.spec.ts` – Ty: kciukiem.
+- **Jak sprawdzić:** na „Dziś” dotknij tuż nad kreską nad dolnym menu (ok. 1 cm w bok i trochę wyżej niż sama kreska); potem pokaż menu i dotknij pozycji menu tuż pod kreską.
+- **Oczekiwany efekt:** dotknięcie przy kresce chowa menu; dotknięcie pozycji menu zawsze otwiera tę pozycję. Pozostałe małe pola (okrągły „pokaż menu”, „⌃”, pola 34 pt) – bez zmian, do Twojej oceny.
+- **Nie przechodzi, gdy:** dotknięcie pozycji menu chowa menu; kreskę trudno trafić jak dotąd.
+
+#### TEL-20.3 VoiceOver: arkusze, „Menu główne”, „Menu dnia”; kontrast „Dodaj” (1.61.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/telefon-dostepnosc.spec.ts`, `tests/web/telefon-dostepnosc.test.ts`, `tests/unit/theme.test.ts` – Ty: tylko gdy używasz VoiceOver; kontrast – rzut oka.
+- **Jak sprawdzić:** z VoiceOver: otwórz arkusz (np. „+ Blok”), przesuwaj w prawo do końca; zamknij; dotknij dolnej belki i „⋯” dnia. Bez VoiceOver: otwórz „+” → „Blok” z pustą nazwą i spójrz na „Dodaj”.
+- **Oczekiwany efekt:** VoiceOver czyta nazwę arkusza i nie wychodzi pod arkusz; po zamknięciu wraca na przycisk, który go otworzył; belka – „Menu główne”, „⋯” – „Menu dnia”. Wyłączony „Dodaj” czytelny, ale wyraźnie słabszy niż włączony.
+- **Nie przechodzi, gdy:** VoiceOver czyta elementy pod arkuszem; „⋯” czyta się „Więcej”; wyłączony „Dodaj” wygląda jak włączony.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony
@@ -4884,6 +4915,29 @@ Z plików strumieni; nie blokują odbioru.
 **Jak sprawdzić:** gdy następnym razem zobaczysz czerwony dymek „Błąd …” (gdziekolwiek w oknie), zapamiętaj godzinę; Ustawienia → „Otwórz logi” → `main.log`.
 **Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; fragmenty w cudzysłowach zastąpione „…”, a od ścieżki pliku do końca tekstu stoi `<ścieżka>`; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
 **Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
+
+### 1.61.0 – dostępność i wąskie okno (przegląd intuicyjności, paczka H; D1009–D1011)
+
+#### 1.61.0-DW.1 „Tydzień”: godziny całe albo wcale, „regeneracja … (minimum …)”, „granica: —”
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/intuicyjnosc-pc.spec.ts`, `tests/web/week-text.test.ts`, `tests/web/tile-hours.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** „Tydzień” przy zwykłym oknie i przy oknie zwężonym do minimum; najedź na kafelek bez godziny. Spójrz na nagłówki dni minionych.
+- **Oczekiwany efekt:** na kafelkach nigdy „08:0…” – godzina jest cała albo jej nie ma (wtedy jest w podpowiedzi); nagłówek „regeneracja 300 min ✓ (minimum 90)” albo „regeneracja 30 min (minimum 90)”; dzień bez danych – „granica: —”, pełne zdanie w podpowiedzi.
+- **Nie przechodzi, gdy:** godzina ucięta wielokropkiem; godzina zachodzi pod liczby kosztu; nagłówek „z 90 min”.
+
+#### 1.61.0-DW.2 „Dziś” w wąskim oknie: panel bloku nad osią
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/intuicyjnosc-pc.spec.ts` (okno 860 px przez obszar roboczy testu) – Ty: tylko gdy masz mały ekran albo skalę 150 %.
+- **Jak sprawdzić:** okno węższe niż 1000 px (np. 1366 × 768 przy skali 150 %); otwórz blok na „Dziś”, potem kliknij inny blok obok panelu, potem Esc.
+- **Oczekiwany efekt:** panel leży nad prawą częścią osi (z cieniem), oś zostaje szeroka, nazwy bloków nie są ucięte do kilku liter; klik w inny blok przełącza panel; Esc zamyka. Szersze okno – panel jak dotąd (kolumna).
+- **Nie przechodzi, gdy:** oś ma ok. 190 px; panel zasłania blok, którego nie da się kliknąć po zamknięciu.
+
+#### 1.61.0-DW.3 Klawiatura na osi „Dziś”: Tab, ↑ / ↓, Enter
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/intuicyjnosc-pc.spec.ts`, `tests/web/axis-keys.test.ts` – Ty: sprawdź na Windows.
+- **Jak sprawdzić:** na „Dziś” naciskaj Tab od menu bocznego, aż obrys stanie na bloku; potem ↓ kilka razy, Enter, Esc; potem Tab dalej.
+- **Oczekiwany efekt:** oś to jeden krok Tab (blok zaznaczony, trwający albo najbliższy); ↓ / ↑ przechodzą do następnego / poprzedniego bloku i otwierają jego panel; Enter otwiera panel; następny Tab – liczby kosztu tego bloku (widoczne także na wąskim kafelku), kolejny – poza oś. Shift+↓ dalej rozszerza zaznaczenie, Home wraca do dziś.
+- **Nie przechodzi, gdy:** Tab przechodzi po kolei przez wszystkie bloki; strzałki przewijają stronę zamiast zmieniać blok; strzałki działają w polu tekstowym panelu.
 
 ### 1.60.0 – słowa i objaśnienia (przegląd intuicyjności, paczka G; D997–D1004)
 

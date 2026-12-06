@@ -16,6 +16,9 @@ import { HelpMark } from './HelpMark'
  */
 export const SIDE_PANEL_WIDTH = 'w-[320px]'
 
+/** D1010: a window narrower than this (px) – the block's panel of „Dziś” is an overlay over the right part of the axis, not a column that squeezes it. */
+export const NARROW_WINDOW_PX = 1000
+
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ')
 }

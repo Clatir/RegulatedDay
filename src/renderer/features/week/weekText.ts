@@ -46,8 +46,12 @@ export interface ColumnLine {
   text: string
   /** The whole sentence for the hint and for a screen reader. */
   title: string
+  /** D1009: the sentence a screen reader reads instead of `text` when the text is shortened („granica: —”); absent – `text` is read as it stands. */
+  label?: string
   tone: Tone
 }
+
+const NO_BOUNDARY_TEXT = 'Granica: brak danych (koniec pracy niepotwierdzony)'
 
 /**
  * The boundary of a day: kept ✓ / not kept ✗ (with the extension), „w toku” today (with the extension so far), „wolne”,
@@ -62,7 +66,8 @@ export function boundaryLine(d: HorizonDay): ColumnLine | null {
     case 'broken':
       return { text: ext ? `✗ granica +${ext}` : '✗ granica', title: ext ? `Granica nie dotrzymana – przedłużenie ${ext}` : 'Granica nie dotrzymana', tone: 'bad' }
     case 'noData':
-      return { text: 'granica: brak danych', title: 'Granica: brak danych (koniec pracy niepotwierdzony)', tone: 'muted' }
+      // D1009 (UX-PC-7): the dash in the column, the whole sentence in the hint and for a screen reader.
+      return { text: 'granica: —', title: NO_BOUNDARY_TEXT, label: NO_BOUNDARY_TEXT, tone: 'muted' }
     case 'free':
       return { text: 'wolne', title: 'Dzień wolny – nie liczy się do granicy', tone: 'muted' }
     case 'open':
@@ -74,7 +79,7 @@ export function boundaryLine(d: HorizonDay): ColumnLine | null {
 
 /**
  * The one line of state under a day's heading in the phone's „3 dni” (D980): the boundary's verdict – the most important of what a column says – kept, not kept, in progress,
- * no data, „wolne” or „nie da się teraz odczytać”. What stays out of the heading (it is in the day, one tap away): the regeneration („30 z 90 min”) and the minimum of a day to come
+ * no data („granica: —”), „wolne” or „nie da się teraz odczytać”. What stays out of the heading (it is in the day, one tap away): the regeneration („30 z 90 min”) and the minimum of a day to come
  * (a day of the type „Wolne” says it by its badge; a day to come has no boundary). A day closed as free, or a day gone by counted as free (`closedFree`, `isFreeDay`), has another type: its line says „wolne”. Null – no line.
  */
 export function dayStateLine(d: HorizonDay): ColumnLine | null {
@@ -83,17 +88,18 @@ export function dayStateLine(d: HorizonDay): ColumnLine | null {
 }
 
 /**
- * The regeneration of a day against its minimum: „95 z 90 min” (✓ once reached); a day to come – the minimum only, no
- * forecast; a day gone by without your presence – „brak danych”; a day that cannot be read – nothing (the boundary line says so).
+ * The regeneration of a day against its minimum (D1009): „regeneracja 300 min ✓ (minimum 90)”, not reached „regeneracja 30 min (minimum 90)”; a day to come – the minimum only, no
+ * forecast; a day gone by without your presence – „brak danych”; a day that cannot be read – nothing (the boundary line says so). `phone` – the phone's seven narrow
+ * columns keep the shorter „regeneracja ✓ 95 z 90 min” (the heading of a 96 px column is tight, `density-screens.spec.ts`).
  */
-export function regenLine(d: HorizonDay): ColumnLine | null {
+export function regenLine(d: HorizonDay, phone = false): ColumnLine | null {
   if (d.read === 'unknown') return null
   if (d.regen == null) return { text: 'regeneracja: brak danych', title: 'Regeneracja: brak danych – nie było Cię w aplikacji tego dnia', tone: 'muted' }
   const r = d.regen
   if (d.when === 'future') return { text: `minimum ${durationLabel(r.requiredMin)}`, title: `Minimum regeneracji tego dnia: ${durationLabel(r.requiredMin)}`, tone: 'muted' }
   const toward = Math.round(r.towardMin)
-  const text = `${r.reached ? '✓ ' : ''}${ofLabel(toward, Math.round(r.requiredMin))} min`
-  return { text: `regeneracja ${text}`, title: `Regeneracja ${toward} min z minimum ${Math.round(r.requiredMin)} min${r.reached ? ' – minimum osiągnięte' : ''}`, tone: r.reached ? 'ok' : 'plain' }
+  const text = phone ? `regeneracja ${r.reached ? '✓ ' : ''}${ofLabel(toward, Math.round(r.requiredMin))} min` : `regeneracja ${toward} min${r.reached ? ' ✓' : ''} (minimum ${Math.round(r.requiredMin)})`
+  return { text, title: `Regeneracja ${toward} min z minimum ${Math.round(r.requiredMin)} min${r.reached ? ' – minimum osiągnięte' : ''}`, tone: r.reached ? 'ok' : 'plain' }
 }
 
 /** What a block's state says in its hint. */
