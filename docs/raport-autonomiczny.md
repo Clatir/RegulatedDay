@@ -7,7 +7,7 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 | Paczka | Wersja | Stan | PR | Odbiór |
 |---|---|---|---|---|
 | C. „Cofnij” i dymki | 1.56.0 | **wydana** 6.12 0:28 (7 plików) | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
-| E. Telefon: miejsce | 1.57.0 | PR otwarty; 1. CI – 14 nowych testów padło w WebKit (funkcja tylko Chromium) → poprawione, CI ponownie | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
+| E. Telefon: miejsce | 1.57.0 | scalona 6.12 1:42 (CI PR zielone za 2. razem); CI na `main` w toku | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
 | D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | przegląd kodu xhigh r1 → poprawki | – | – |
 | F. Telefon: reszta miejsca | 1.59.0 | czeka | – | – |
 | G. Słowa i objaśnienia | 1.60.0 | czeka | – | – |
@@ -92,7 +92,7 @@ D960 i D961 to Twoje decyzje z 5.12. D982–D985 przyjąłem na podstawie propoz
 **D987 – szczegóły paska (pytania wykonawcy).** (1) Zwinięta linia paska na telefonie mówiła „Koniec pracy” – teraz „Kończę pracę na dziś”, jak w „⋯”. (2) W ciszy nocnej pasek nie ma „⋯”, więc „Koniec pracy” zostaje w wierszu – inaczej nie byłoby go wcale. (3) „Wypite”: D984 zostawiało je tylko w wierszu, a kropla stoi tylko, gdy woda jest należna – poza tym z paska nie dałoby się zapisać wody; teraz „Wypite” jest w „⋯”, gdy wiersz nie ma kropli (zawsze jedna droga). (4) Podpowiedź to linia w samym pasku, nie dymek systemowy – pasek nie może mieć dymków (D229).
 Cofnięcie: każdy punkt osobno, nowa decyzja.
 
-**D988 – drobne zachowania z przeglądu kodu D.** (1) Klik „Mniej pytań”, gdy tryb już jest włączony (pasek pokazywał stary stan), nic nie robi i nie daje „Cofnij” – wcześniej „Cofnij” wyłączało tryb włączony przed kliknięciem. (2) Przez pół sekundy „✓ W Skrzynce” pole nie przyjmuje klawiszy – pisanie zaraz po Enter (np. do aplikacji pod spodem) nie robi drugiej sprawy. (3) Nagłówek pauzy bez minut, gdy nie wiadomo, od kiedy trwa.
+**D988 – drobne zachowania z przeglądu kodu D.** (1) Klik „Mniej pytań”, gdy tryb już jest włączony (pasek pokazywał stary stan), nic nie robi i nie daje „Cofnij” – wcześniej „Cofnij” wyłączało tryb włączony przed kliknięciem. (2) Przez pół sekundy „✓ W Skrzynce” pole nie przyjmuje klawiszy – pisanie zaraz po Enter (np. do aplikacji pod spodem) nie robi drugiej sprawy. (3) Nagłówek pauzy bez minut, gdy nie wiadomo, od kiedy trwa. (4) „Wypite” w „⋯” stoi na końcu ostatniego wiersza; gdy woda jest należna (kropla w wierszu), jego miejsce zostaje puste – żeby nic nie wjeżdżało pod kursor (wcześniej mogło tam wjechać „Kończę pracę na dziś”); przy wyłączonym module wody „Wypite” nie ma. (5) Przy otwartym „⋯” wiersz nie skacze – zostaje „Wznów: <nazwa>”, a linia pauzy w „⋯” ma tylko „Zaparkuj”.
 Warianty odrzucone: (1) linia „„Mniej pytań” jest już włączone” – zbędny komunikat; (2) okienko znika od razu bez „✓” – D985.
 
 Przed (pasek z 5.12, ten sam scenariusz testu): blok trwa, pauza, rozwinięte „⋯”:
@@ -117,9 +117,10 @@ Przed (pasek z 5.12, ten sam scenariusz testu): blok trwa, pauza, rozwinięte �
   Najważniejsze znaleziska: paski bloków w tle zamieniały się w kafelki podczas przeciągania i dzieliły kafelki według starego miejsca trzymanego bloku; pasek zasłaniał nazwę bloku z przodu; legenda zostawała otwarta po schowaniu pul; pole dotyku nazwy sprawy nachodziło na „Zaplanuj” (sąsiedni wiersz).
 - Po połączeniu z C: jeden test C (`tel6`) szukał godziny na kafelku – teraz mówi ją pigułka (D986); poprawiony.
 - Testy: jednostkowe zielone (poza znanym), E2E komputera 202, telefonu 160 (znane błędy piaskownicy: ikona 404, chwiejny „przytrzymanie bez ruchu”).
+- PR [#150](https://github.com/Clatir/RegulatedDay/pull/150): 1. CI – 14 nowych testów padło w zadaniu iPhone (WebKit), bo pomocnik testów ustawiał wcięcia ekranu funkcją tylko Chromium; poprawione (T5412), 2. CI zielone („success” sprawdzone), scalona 6.12 1:42.
 
 ### D – 1.58.0
-- 5.12 23:45 – start (wykonawca `wykonawca-opus`, drzewo od gałęzi sesji z C). 6.12 0:30 – gotowe; przegląd xhigh r1: 3 ważne (okienko „Do Skrzynki” przyjmowało klawisze w 0,5 s potwierdzenia; drugi zapis w tym czasie gubił komunikat; „Cofnij” przy „Mniej pytań” z nieświeżego widoku wyłączało tryb) i 4 drobne. Pytania wykonawcy → D987. Przegląd r2 (na poprawkach): 2 ważne („Wypite” znikające spod kursora odsłaniało „Kończę pracę na dziś”; okienko pokazane ponownie mogło być jeszcze tylko do odczytu) i drobne; widoczne drobiazgi → D988.
+- 5.12 23:45 – start (wykonawca `wykonawca-opus`, drzewo od gałęzi sesji z C). 6.12 0:30 – gotowe; przegląd xhigh r1: 3 ważne (okienko „Do Skrzynki” przyjmowało klawisze w 0,5 s potwierdzenia; drugi zapis w tym czasie gubił komunikat; „Cofnij” przy „Mniej pytań” z nieświeżego widoku wyłączało tryb) i 4 drobne. Pytania wykonawcy → D987. Przegląd r2 (na poprawkach): 2 ważne („Wypite” znikające spod kursora odsłaniało „Kończę pracę na dziś”; okienko pokazane ponownie mogło być jeszcze tylko do odczytu) i drobne; widoczne drobiazgi → D988. Przegląd r3: 1 ważny (okienko schowane w trakcie zapisu zostawało tylko do odczytu) → poprawki, r4 tylko na nich.
 
 ## Uwagi na później i ryzyka
 - **C:** zmiana długości trwającego bloku krawędzią nadal bez dymka „Cofnij” (ma własną linię paska); w „Szablonach” przeniesienie i krawędź bez dymka (mają linię `template-pushed` tylko przy rozsunięciu); okno szybkiego wpisu na komputerze bez „Cofnij” (paczka D dodaje tylko potwierdzenie „✓ W Skrzynce”).
