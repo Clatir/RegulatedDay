@@ -18,6 +18,9 @@
  * - the code the phone runs too (`vite.mobile.config.mts`: `safari16` – the phone bundles `src/renderer`, `src/shared` and parts of
  *   `src/main`, so all of `src`) has no regular expression WebKit of iOS 16.0 cannot read – a lookbehind (16.4) or the flag `v` (17):
  *   the whole module throws a SyntaxError and the phone's app is a white screen (`checkPhoneSyntax`).
+ * - no two files of `src`, `tests` or `scripts` in one folder have names that differ only in letter case, extension aside
+ *   (`TileFit.tsx` and `tileFit.ts`): Windows and macOS do not tell them apart, so an import without extension finds the
+ *   other file there – Linux builds, the Windows and iPhone builds fail (`checkCaseClash`, T5533).
  * `--self-test` proves each check catches its case.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -189,6 +192,20 @@ export function checkPhoneSyntax(text) {
   return problems
 }
 
+/** Paths (relative, with `/`) whose folder and name without extension are the same ignoring letter case. */
+export function checkCaseClash(paths) {
+  const seen = new Map()
+  const problems = []
+  for (const p of paths) {
+    const key = p.replace(/\.[^./]+$/, '').toLowerCase()
+    const other = seen.get(key)
+    if (other !== undefined && other !== p)
+      problems.push(`${other} i ${p} różnią się tylko wielkością liter – na Windows i macOS import bez rozszerzenia trafia w zły plik`)
+    else seen.set(key, p)
+  }
+  return problems
+}
+
 function run() {
   const problems = []
   const startJs = join(root, 'out', 'main', 'start.js')
@@ -201,6 +218,8 @@ function run() {
   for (const f of files(join(root, 'src', 'renderer', 'widget'), ['.tsx', '.ts'])) problems.push(...checkBarComponent(readFileSync(f, 'utf8')).map((p) => `${rel(f)}: ${p}`))
   for (const f of files(join(root, 'src', 'renderer'), ['.tsx', '.ts'])) problems.push(...checkRenderer(readFileSync(f, 'utf8')).map((p) => `${rel(f)}: ${p}`))
   for (const f of files(join(root, 'src'), ['.tsx', '.ts', '.mts', '.mjs', '.js'])) problems.push(...checkPhoneSyntax(readFileSync(f, 'utf8')).map((p) => `${rel(f)}: ${p}`))
+  const sources = ['src', 'tests', 'scripts'].flatMap((d) => files(join(root, d), ['.tsx', '.ts', '.mts', '.mjs', '.js', '.cjs'])).map(rel)
+  problems.push(...checkCaseClash(sources))
   const openers = {}
   for (const f of files(join(root, 'src', 'main'), ['.ts'])) {
     const code = readFileSync(f, 'utf8').replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')
@@ -263,6 +282,8 @@ function selfTest() {
     [checkPhoneSyntax('const re = new RegExp(`(${a})|(b)`, \'v\')').length === 1, 'telefon: flaga v w RegExp z nawiasami w pierwszym argumencie'],
     [checkPhoneSyntax("const u = 'https://x.pl'; const re = /[a-z]/v").length === 1, 'telefon: flaga v za adresem (:// to nie komentarz)'],
     [checkPhoneSyntax('// see: /usr/v\n/* a: /b/v */ const x = 1').length === 0, 'telefon: ok (komentarze)'],
+    [checkCaseClash(['src/a/TileFit.tsx', 'src/a/tileFit.ts']).length === 1, 'pliki: nazwy różne tylko wielkością liter'],
+    [checkCaseClash(['src/a/TileFit.tsx', 'src/a/tileFitRules.ts', 'src/b/tileFit.ts']).length === 0, 'pliki: ok (inna nazwa, inny folder)'],
     [checkHelperCalls("helper?.send('toastSetting')").length === 1, 'pomocnik: send bez id'],
     [checkHelperCalls("helper?.send('bar.watch', { hwnd }); void helper.request('toastSetting')").length === 0, 'pomocnik: ok'],
     [checkQuickWindow(QUICK_OK).length === 0, 'okienko: ok'],

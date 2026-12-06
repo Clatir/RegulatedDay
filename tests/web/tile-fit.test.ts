@@ -1,6 +1,6 @@
 // Paczka H (D1005): czysta reguła kafelka osi telefonu przy tekście 115 / 130 % – nazwa pierwsza, godziny i słupki kosztu ustępują.
 import { describe, expect, it } from 'vitest'
-import { fitsLines, tileFit, WRAP_SLACK_PX } from '@renderer/features/plan/tileFit'
+import { fitsLines, tileFit, WRAP_SLACK_PX } from '@renderer/features/plan/tileFitRules'
 
 describe('tileFit (D1005): nazwa ma pierwszeństwo przed godzinami i słupkami kosztu', () => {
   const base = { rowW: 150, nameW: 80, others: 0, lines: 2, hoursW: null, barsRoom: 28 } as const

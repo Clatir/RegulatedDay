@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { textScaled } from '../../lib/textScaled'
 import { BARS_ROOM_PX } from './TileCostBars'
-import { tileFit } from './tileFit'
+import { tileFit } from './tileFitRules'
 
 /** The natural single-line width of `el`'s text: a copy of it in the same font, never wrapped. */
 function naturalWidth(el: HTMLElement): number {

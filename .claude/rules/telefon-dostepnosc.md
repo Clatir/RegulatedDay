@@ -5,7 +5,7 @@ paths:
   - "src/renderer/lib/textScaled.ts"
   - "src/renderer/lib/outside.ts"
   - "src/renderer/features/plan/TileFit.tsx"
-  - "src/renderer/features/plan/tileFit.ts"
+  - "src/renderer/features/plan/tileFitRules.ts"
   - "src/mobile/textSize.ts"
   - "tests/e2e-mobile/telefon-dostepnosc.spec.ts"
   - "tests/web/telefon-dostepnosc.test.ts"
@@ -14,7 +14,7 @@ paths:
 
 # Telefon: dostępność – rozmiar tekstu, arkusze, kontrast (D1005–D1008, T5520–T5531)
 
-- **Rozmiar tekstu 115 / 130 %** (D1005): `textSize.ts` ustawia `data-text-scaled` na `<html>`; tylko z nim działa ciaśniejsza reguła. Kafelek osi (`TileFit` + czysta `tileFit`): nazwa pierwsza, godziny tylko gdy
+- **Rozmiar tekstu 115 / 130 %** (D1005): `textSize.ts` ustawia `data-text-scaled` na `<html>`; tylko z nim działa ciaśniejsza reguła. Kafelek osi (`TileFit` + czysta `tileFit` w `tileFitRules.ts`): nazwa pierwsza, godziny tylko gdy
   linia mieści się cała (`data-fit-hours`), słupki kosztu tylko gdy nazwa mieści się obok nich (`data-fit-bars`); CSS w końcowym bloku `phone.css`. Nagłówek dnia (`DayTitle` `shorter`, `dayTitleShorter`) skraca się o formę, dopóki
   się nie mieści. Nie dopisuj skracania „na stałe” – 100 % i komputer mają zostać jak były. Powiększanie dwoma palcami wyłączone; systemowy rozmiar iOS poza zakresem (natywne).
 - **Kreska chowania menu** (D1006): pole 120 × 20 pt = przycisk 120 px w pasie 7 px + `::after` 13 px w górę (`phone.css`); nigdy nad pozycjami menu (T4902).

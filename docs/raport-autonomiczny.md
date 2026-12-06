@@ -205,6 +205,7 @@ Plan dawał H „pytania w Przed etapem”; rozstrzygnąłem je według propozyc
   r1: koszt kafelka był osobnym przystankiem Tab przy każdym bloku (oś przestawała być jednym przystankiem) – pierwsza poprawka zabrała klawiaturze drogę do okienka kosztu, więc koszt jest przystankiem tylko przy bloku z fokusem; godziny kafelka liczone ze starego odstępu. r2: koszt „po najechaniu” był niewidoczny przy fokusie z klawiatury; nazwa nagłówka daty łamała zasadę „nazwa zawiera widoczny tekst” (sterowanie głosem) → widoczny tekst + reszta daty dla czytnika. r3: koszt pokazywał się po kliknięciu myszą (tylko klawiatura ma go odsłaniać); test Shift+Tab; „Dziś” powtórzone w nazwie. r4: tylko uwaga (niżej).
   Po scaleniu F+G do gałęzi H: konflikty w osi, „Tydzień”, „Więcej” i rejestrze decyzji – rozwiązane, testy wykonawców zielone. Zrzuty „po” obejrzane (telefon i komputer).
 - 6.12 6:20 – scalone jednym commitem do gałęzi sesji (bez konfliktów).
+- PR [#154](https://github.com/Clatir/RegulatedDay/pull/154): CI 1 – build na Windows i iPhonie oraz testy na NTFS padły: plik reguł `tileFit.ts` i komponent `TileFit.tsx` w jednym katalogu – Windows i macOS nie rozróżniają wielkości liter, więc import trafiał w zły plik (na Linuksie wszystko przechodziło). Plik reguł ma nową nazwę, a `npm run lint` łapie teraz takie pary już na Linuksie (T5533).
 
 ## Uwagi na później i ryzyka
 - **H, wyłączony „Dodaj”:** krycie 75 % daje kontrast ≥ 4,5 : 1, ale różnica między wyłączonym a włączonym przyciskiem jest mniejsza – do oceny w odbiorze (TEL-20.3).
