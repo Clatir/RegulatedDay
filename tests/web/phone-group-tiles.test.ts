@@ -302,16 +302,23 @@ describe('przegląd fazy 2 i 3 (T5641–T5648)', () => {
     expect([q('block-a')!.getAttribute('data-lane'), q('block-b')!.getAttribute('data-lane')]).toEqual([null, null])
   })
 
-  it('T5644: krawędź ciągnięta (dłużej, krócej) zostawia grupy – znikają tylko przy ruchu całego bloku', () => {
+  it('T5644: krawędź kafelka z przodu grupy ciągnięta – bez grup, pozostałe bloki jako kafelki w pasach; puszczona – grupa wraca', () => {
     const onResize = vi.fn((): false => false)
-    mount([...FITS, item('c', 'Mail', 720, 750, false, { movable: true })], { onMove: vi.fn(), onResize })
-    const edge = q('block-c-edge-end')!
+    const list = [item('a', 'Praca', 540, 600, false, { movable: true }), item('b', 'Pranie', 555, 585, true), item('c', 'Zmywarka', 560, 580, true)]
+    mount(list, { onMove: vi.fn(), onResize })
+    expect(q('group-strip-a')).not.toBeNull()
+    expect(q('block-b')).toBeNull()
+    const edge = q('block-a-edge-end')!
     mouse(edge, 'pointerdown', 40, 300)
     mouse(edge, 'pointermove', 40, 340)
     expect(q('edge-hint'), 'the edge is held').not.toBeNull()
-    expect(q('group-a')).not.toBeNull()
-    expect(q('block-b')!.dataset.groupRow).toBe('1')
+    expect(q('group-strip-a')).toBeNull()
+    expect(document.querySelector('[data-group-row]')).toBeNull()
+    expect([q('block-b')!.getAttribute('data-lane'), q('block-c')!.getAttribute('data-lane')]).toEqual(['0/2', '1/2'])
     mouse(edge, 'pointerup', 40, 340)
+    // Nothing written: the drag is over – the strip of the group is back.
+    expect(q('group-strip-a')).not.toBeNull()
+    expect(q('block-b')).toBeNull()
   })
 
   it('T5648: pole zmiany nazwy wiersza stoi na jego nazwie – jej góra i wysokość (dwie linie)', () => {

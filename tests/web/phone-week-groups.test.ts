@@ -180,13 +180,19 @@ describe('„3 dni” na telefonie – grupa, której wiersze się nie mieszczą
     expect(tile('b')).toBeNull()
     expect(q(`week-group-head-${TODAY}-a`)).toBeNull()
   })
-  it('dotknięcie paska – arkusz „Równolegle z „A””, wiersze: A (z przodu), B', () => {
+  it('dotknięcie paska – arkusz „Równolegle z „A””, wiersze: A, B; zwykła kolizja bez „z przodu” (T5611)', () => {
     mount('3days', pair())
     click(q(`week-group-strip-${TODAY}-a`)!)
     const sheet = q('parallel-sheet')!
     expect(sheet.textContent).toContain('Równolegle z „A”')
-    expect(q('parallel-row-a')!.getAttribute('data-state')).toBe('front')
+    expect(q('parallel-row-a')!.getAttribute('data-state')).toBeNull()
     expect(q('parallel-row-b')).not.toBeNull()
+  })
+  it('arkusz paska z blokiem w tle – A „z przodu”, B „w tle” (T5611)', () => {
+    mount('3days', [block('a', 600, 660), block('b', 610, 650, { background: true })])
+    click(q(`week-group-strip-${TODAY}-a`)!)
+    expect(q('parallel-row-a')!.getAttribute('data-state')).toBe('front')
+    expect(q('parallel-row-b')!.getAttribute('data-state')).toBe('background')
   })
   it('dotknięcie wiersza arkusza – panel bloku i zamknięcie arkusza', () => {
     mount('3days', pair())

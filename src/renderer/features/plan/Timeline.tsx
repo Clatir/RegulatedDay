@@ -876,12 +876,11 @@ export function Timeline({
       return { id: i.id, startMin: s.start, endMin: s.end, background: i.background }
     })
   // D1020, D1023: the phone's „Dziś” – blocks that run at once (`mostAtOnce` ≥ 2) and overlap where they are drawn are one group: its tile with a row for each, or –
-  // the rows do not fit – the front block's tile and the strip of the others. T5644: once a held block's body moves (alone, a selection – D531 –, a copy; an
-  // edge drawn longer or shorter keeps the groups) there are none till it is let go or Esc: every tile stands in its lane (`tileLanes` with the phone's least
+  // the rows do not fit – the front block's tile and the strip of the others. T5644: once a held block moves (its body – alone, a selection – D531 –, a copy –
+  // or an edge) there are no groups till it is let go or Esc: every tile stands in its lane (`tileLanes` with the phone's least
   // height, as on a computer) at the place the drag shows – pushed apart, the selection at its new place, a drop onto a tile (D492) as on a computer. T5641: out of
   // such a drag the tiles in no group stand side by side only where they overlap as drawn.
-  const bodyMoves = drag?.moved === true && drag.edge == null
-  const groups: PhoneGroups | null = phone && !bodyMoves ? phoneGroups(laid, { ppm, minMin: minH / ppm }) : null
+  const groups: PhoneGroups | null = phone && !drag?.moved ? phoneGroups(laid, { ppm, minMin: minH / ppm }) : null
   const lanes: ReadonlyMap<string, TileLane> = groups ? tileLanes(laid.filter((s) => !groups.byId.has(s.id)), minH / ppm) : tileLanes(laid, minH / ppm)
   // D1020: the group whose sheet is open (by its front block). Its group gone – the sheet is closed for good (T5645): it never opens again by itself.
   const [sheetOf, setSheetOf] = useState<string | null>(null)
