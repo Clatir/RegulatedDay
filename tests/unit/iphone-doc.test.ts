@@ -40,3 +40,26 @@ describe('docs/iphone.md – instalacja próbnej .ipa (R-2)', () => {
     expect(renew).toMatch(/Sideload|AltServer[^.\n]*(zainstalowan|wgran)/)
   })
 })
+
+describe('docs/iphone.md – drugi komputer do odnawiania (T5535)', () => {
+  const renew = between(doc, '## 4.', '## 5.')
+  const second = renew.slice(renew.indexOf('**Drugi komputer'), renew.indexOf('- **Limit:**')).replace(/\s+/g, ' ')
+
+  it('część 4 opisuje drugi komputer: kroki 1–3 części 2, synchronizacja przez Wi-Fi, sprawdzenie przez Refresh All', () => {
+    expect(second.length, 'brak punktu „Drugi komputer”').toBeGreaterThan(0)
+    expect(second).toMatch(/kroki 1–3/)
+    expect(second).toMatch(/Synchronizuj z tym iPhone'em przez Wi-Fi/)
+    expect(second).toMatch(/Refresh All/)
+  })
+
+  it('ostrzega, żeby na drugim komputerze nie robić „Install AltStore” (unieważnia podpis)', () => {
+    expect(second).toMatch(/\*\*nie\*\* klikaj \*\*Install AltStore\*\*/)
+    expect(second).toMatch(/unieważnić/)
+  })
+
+  it('odróżnia program AltServer (instalujesz) od aplikacji AltStore (już na iPhonie)', () => {
+    expect(second).toMatch(/zainstaluj program AltServer/)
+    expect(second).toMatch(/\*\*AltServer\*\* to program na komputerze/)
+    expect(second).toMatch(/\*\*AltStore\*\* to aplikacja na iPhonie/)
+  })
+})

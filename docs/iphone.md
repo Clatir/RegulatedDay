@@ -111,6 +111,16 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
   otwarciu i powrocie aplikacji na ekran – po odświeżeniu w AltStore nowy termin widać od razu.
 - **Dotyczy aplikacji z AltStore.** Aplikacja zainstalowana przez AltServer „Sideload .ipa” nie jest w **My Apps**
   i nie jest odnawiana – trzeba ją co 7 dni instalować ponownie; dlatego instaluj przez **My Apps** → **+** (część 3).
+- **Drugi komputer (np. laptop obok PC):** podpis może odnawiać każdy komputer z AltServerem – Apple ID i podpis trzyma
+  AltStore na iPhonie, AltServer tylko wykonuje odnowienie. Odnawia ten, który AltStore znajdzie w sieci; gdy włączone
+  są oba, nic się nie gryzie. Uwaga na podobne nazwy: **AltServer** to program na komputerze (ikona przy zegarze),
+  **AltStore** to aplikacja na iPhonie – tę już masz. Na drugim komputerze zrób z części 2 tylko kroki 1–3: iTunes
+  i iCloud ze strony Apple, **zainstaluj program AltServer** (z **Launch at Login**), kabel → „Ufaj temu komputerowi”
+  → **„Synchronizuj z tym iPhone'em przez Wi-Fi”**. W menu ikony AltServer na drugim komputerze **nie** klikaj
+  **Install AltStore** (krok 4 – wgrywa aplikację AltStore na iPhone'a od nowa): ponowna instalacja z innego komputera
+  może unieważnić obecny podpis – aplikacje przestaną się uruchamiać do odświeżenia. Gdyby AltServer przy
+  pierwszym odnowieniu zapytał o Apple ID, podaj to samo konto. Sprawdzenie: wyłącz AltServer na pierwszym komputerze
+  i na iPhonie AltStore → **My Apps** → **Refresh All**. Limit 3 aplikacji i 7 dni się nie zmienia.
 - **Limit:** darmowe Apple ID pozwala na **3 aplikacje** podpisane naraz; sam AltStore liczy się jako jedna, więc
   Regulated Day to druga. Jeśli instalujesz inne aplikacje przez AltStore, usuń te, których nie używasz.
 
