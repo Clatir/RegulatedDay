@@ -14,7 +14,7 @@
  * the right half of its tile (D720, `swapPreview`, `onSwap`; the cursor „⇄” over that half) and dropped onto another block, the two swap places – the
  * target ringed, „⇄ Zamień z „…”” over the dragged one; dropped elsewhere it is the drag of the left half (D492 too).
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { isEditable } from '../../lib/deleteKey'
 import { modalOpen, useEscapeLayer } from '../../lib/escape'
 import { durationLabel, logicalClock } from '@shared/format'
@@ -49,8 +49,10 @@ import { DEFAULT_NEW_BLOCK_MIN, DRAG_FROM_PX } from './gridCreate'
 import { NO_GRID, RangeBand, useGridCreate } from './gridDrag'
 import { arrowTarget, axisKeyStep, tabStopOf } from './axisKeys'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from './ReserveCauseHint'
-import { grabHalf, inParallelZone, SWAP_CURSOR, tileAt, tileLanes } from './parallelDrag'
-import { behindText, phoneLayout, type PhoneLayout, type StripLane } from './axisStrips'
+import { grabHalf, inParallelZone, SWAP_CURSOR, tileAt, tileLanes, type TileLane } from './parallelDrag'
+import { barOf, GROUP_ROW_PX, GROUP_STRIP_PX, groupHeadText, groupRowTopPx, groupSheetTitle, groupStripLabel, phoneGroups, type PhoneGroup, type PhoneGroups } from './phoneGroups'
+import { FRONT_TEXT, PARALLEL_STATE_TEXT, ParallelSheet, type ParallelRow } from './ParallelSheet'
+import { laneLayout } from '../week/weekLayout'
 import type { CostAsk } from './costSave'
 import type { TileSource } from './costSourceSave'
 import type { OnScaleOpen } from '../costWizard/onScaleStore'
@@ -204,11 +206,17 @@ const MIN_H = 20
 const PHONE_MIN_H = 16
 const PHONE_TWO_LINES_PX = 32
 const PHONE_HOURS_PX = 56
-/** The line „w tle: …” stands from this height (two lines of the name, the line); with the hours as well – `PHONE_HOURS_BEHIND_PX`. */
-const PHONE_BEHIND_PX = 47
-const PHONE_HOURS_BEHIND_PX = 60
-/** D973, D977: the width of the strips' zone at the axis' left edge, shared by the strips of a cluster (the touch area of the zone – each strip a share of it). */
-const STRIP_ZONE_PX = 26
+/** D1020 (T5613): the gap between the front block's tile and the strip of its group. */
+const GROUP_STRIP_GAP_PX = 2
+/** D1020 (T5613): a group's rows stand this far in from the edges of its tile. */
+const GROUP_ROW_INSET_PX = 4
+/** D1025 (T5614): „Na pierwszy plan” in a row – its height, and the room the row leaves it at its right. */
+const FRONT_BUTTON_PX = 30
+const FRONT_ROOM_PX = 128
+/** D1020: the segments of the others in the strip of a group – at most this many lanes side by side (more overlap the last). */
+const STRIP_SEGMENT_LANES = 3
+/** The phone's lanes: none – a block that overlaps another is in a group (D1020), every other tile has the whole width. */
+const NO_LANES: ReadonlyMap<string, TileLane> = new Map()
 /** The hour labels this close (px) to the „teraz” line are hidden on the phone – its label has two lines (about 26 px tall, centred on the line). */
 const NOW_LABEL_CLEAR_PX = 20
 /** D952: the button „+ Blok 9:15” of the axis – a press on it is no press „elsewhere”. */
@@ -443,6 +451,7 @@ export function Timeline({
   extent,
   energyPanel,
   phone = false,
+  runs,
   arrowKeys = false,
   ...rest
 }: {
@@ -570,12 +579,18 @@ export function Timeline({
   /** The phone's „Dziś” (D883): the lanes of the energy in its panel with a handle, or in its place what is left of it put away. */
   energyPanel?: (lanes: ReactNode) => ReactNode
   /**
-   * D973, D977, D978 (the phone's „Dziś” only): the tiles with the name first – no hour on a tile (the axis says it; the hours from 80 min), the name over the whole
-   * width and in two lines from about 45 min, the cost of a tall tile as four small bars, a block of 15 min at least 16 px high; the blocks in the background of a
-   * parallel group as strips at the axis' left edge (`phoneLayout`), the block in front with the line „w tle: …”; the line „teraz” says its hour in the column of
-   * hours; the letters over the lanes open the legend. Left out – the tiles as ever (a computer, the templates).
+   * D973, D978 (the phone's „Dziś” only): the tiles with the name first – no hour on a tile (the axis says it; the hours from 80 min), the name over the whole
+   * width and in two lines from about 45 min, the cost of a tall tile as four small bars, a block of 15 min at least 16 px high; D1020: blocks that overlap are one
+   * group tile „N naraz · od–do” with a row for each (D1022: a row is its block's tile), or – the rows do not fit – the front block's tile and a strip that opens the
+   * sheet of the others (`phoneGroups`); the line „teraz” says its hour in the column of hours; the letters over the lanes open the legend. Left out – the tiles as
+   * ever (a computer, the templates).
    */
   phone?: boolean
+  /**
+   * D1020, D1025 (the phone's groups): the blocks running now – their rows say „trwa” – and those running in the background of the group in front (`toFront`): their
+   * row and their line of the sheet have „Na pierwszy plan” (`onFront`). Left out – nothing said of what runs.
+   */
+  runs?: { running: (id: string) => boolean; toFront: (id: string) => boolean; onFront: (id: string) => void }
   /**
    * D1011 (UX-PC-17, „Dziś” of a computer): the axis is one stop of Tab (roving tabindex: 0 for the selected tile, else the one running, else the first from now, else the first;
    * `tabStopOf`) and ↑ / ↓ on a focused tile go to the previous / next block by the start – the focus and the selection together (`onSelect`, as a click). Left out – every tile a stop.
@@ -862,19 +877,13 @@ export function Timeline({
       const s = spanOf(i)
       return { id: i.id, startMin: s.start, endMin: s.end, background: i.background }
     })
-  // D973, D977: the phone's „Dziś” – the blocks in the background of a group in front of them are strips, not lanes. The held block counts at its own place only for
-  // what is a strip and what is not (the strips behind it stay strips while it is held); the lanes of the tiles are counted without it, where the others are drawn now.
-  let phoneLay: PhoneLayout | null = null
-  if (phone) {
-    const heldId = drag?.moved && !drag.copy ? drag.id : null
-    const all = items.map((i) => (i.id === heldId ? { id: i.id, startMin: i.startMin, endMin: i.endMin, background: i.background } : laid.find((l) => l.id === i.id)!))
-    phoneLay = phoneLayout(all, minH / ppm)
-    if (heldId) {
-      const strips = phoneLay.strips
-      phoneLay = { ...phoneLay, tiles: tileLanes(laid.filter((l) => !strips.has(l.id)), minH / ppm) }
-    }
-  }
-  const lanes = phoneLay ? phoneLay.tiles : tileLanes(laid, MIN_H / ppm)
+  // D1020, D1023: the phone's „Dziś” – the blocks that overlap where they are drawn are one group (its tile with a row for each, or the front block's tile and the
+  // strip of the others); every other tile has the whole width. The dragged block is not among them (`laid`): once it moves it leaves its group – drawn as its tile.
+  const groups: PhoneGroups | null = phone ? phoneGroups(laid, { ppm, minMin: minH / ppm }) : null
+  const lanes = groups ? NO_LANES : tileLanes(laid, MIN_H / ppm)
+  // D1020: the group whose sheet is open (by its front block; a group gone – no sheet).
+  const [sheetOf, setSheetOf] = useState<string | null>(null)
+  const sheetGroup = sheetOf != null ? (groups?.byId.get(sheetOf) ?? null) : null
   const draggedLane = (id: string) => (onto && drag?.id === id ? { lane: 1, lanes: 2 } : drag?.moved && !drag.copy && drag.id === id ? { lane: 0, lanes: 1 } : null)
 
   /** The tile under the pointer at (`x`, `y`) whose right part takes the dragged block `id` (D492), or null. */
@@ -966,32 +975,377 @@ export function Timeline({
     )
   }
 
+  /** D706: a block gone by drags too (to now or later – `onMove` refuses the rest). */
+  const draggableOf = (i: TimelineItem): boolean => !!onMove && (i.movable === true || i.ahead === true)
+
   /**
-   * D973, D977: a block in the background of a group as a strip – narrow, in its colour, at the axis' left edge over its time, in the lane after the strips that start before it;
-   * the zone of the strips is shared out between them (the touch area of a strip is its share), a tap opens its block (the panel of a tap on a tile). It is no tile: no drag, no menu.
+   * The handlers of a block's tile – and of its row in a group tile of the phone (D1022: a row is its block's tile: a tap opens it, a finger held grabs it –
+   * then drags it, or let go opens its menu –, the right button its menu, a block dropped onto it stands beside it, D492). `edges` – the handles it has (a row
+   * none: its length is in the panel, T5612).
    */
-  const stripBox = (i: TimelineItem, at: StripLane) => {
-    const { start, end } = spanOf(i)
-    const w = STRIP_ZONE_PX / at.lanes
+  const tileEvents = (i: TimelineItem, edges: { top: boolean; end: boolean }) => {
+    const draggable = draggableOf(i)
+    const topEdge = edges.top
+    const endEdge = edges.end
+    const menu = onContext ? menuBind((at) => onContext(i.id, at)) : undefined
+    return {
+      onClick: (e: ReactMouseEvent<HTMLElement>) => {
+        e.stopPropagation()
+        if (dropped.current) {
+          dropped.current = false
+          return
+        }
+        // A click of the keyboard (no pointer) is never muted.
+        if (escaped.current && e.detail > 0) {
+          escaped.current()
+          return
+        }
+        // D527: a press that moved this far is a drag, not a click – also on a tile that cannot be dragged (it has no drag to say so); a click of the
+        // keyboard (no pointer) is always one.
+        const from = pressed.current
+        pressed.current = null
+        if (from && e.detail > 0 && Math.hypot(e.clientX - from.x, e.clientY - from.y) >= DRAG_FROM_PX) return
+        // N9: the second click of a double click on the name only renames (its first click opened the block already).
+        if (e.detail >= 2 && !e.ctrlKey && !e.shiftKey && rename?.info(i.id) && onTileName(e, e.currentTarget)) return
+        onSelect(i.id, { ctrl: e.ctrlKey, shift: e.shiftKey })
+      },
+      // N9: a double click on the name – the name in place (`rename`); anywhere else on the tile nothing.
+      onDoubleClick: (e: ReactMouseEvent<HTMLElement>) => {
+        if (e.ctrlKey || e.shiftKey || !rename?.info(i.id) || !onTileName(e, e.currentTarget)) return
+        e.stopPropagation()
+        rename.start(i.id)
+      },
+      // D528: the right button and the menu key open the menu of the selection (the screen puts this block into it first).
+      ...(menu ? { onContextMenu: menu.onContextMenu } : {}),
+      // N20: the hint of a tile that is a cause (its pointer, focus and Tab) – the key handler of the menu goes on through it.
+      ...reserveTileProps(reserveHint, i.id, i.reserve, () => !!dragRef.current, arrowKeys ? (e) => (menu?.onKeyDown(e), arrowTo(e, i.id)) : menu?.onKeyDown),
+      // D1011: the axis is one stop of Tab – the tile that is not the stop is reached by the arrows.
+      tabIndex: arrowKeys && stopId !== i.id ? -1 : undefined,
+      // D305: the left button drags a movable block from where it is shown; its start goes on the 5-min grid. D365: from
+      // an edge's handle the edge goes (never both at once), a block with no handle under the pointer is moved as before.
+      onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+        if (e.button !== 0) return
+        // TEL6: a finger on the phone – the press gesture: held still it grabs the block (the body, or an edge's zone of 24 px), let go then – the
+        // menu of the right button; moved before that – the browser scrolls (nothing moves). The mouse, and every computer, below as before.
+        if (compact && e.pointerType === 'touch') {
+          pressed.current = { x: e.clientX, y: e.clientY }
+          if (i.reserve) reserveHint.hide(true)
+          const el = e.currentTarget
+          const rect = el.getBoundingClientRect()
+          const edge = touchEdgeAt(e.clientY - rect.top, rect.height, { top: topEdge, end: endEdge }, dense ? TOUCH_EDGE_DENSE_PX : undefined)
+          const grabs = edge != null || draggable
+          if (!grabs && !onContext) return
+          const pointer = e.pointerId
+          press.start(e, {
+            el,
+            axes: 'y',
+            onHold: (at) => {
+              // Nothing to grab (a block that does not move, a zone of no edge): the hold stays a hold – its release is the menu.
+              if (!grabs) return false
+              try {
+                el.setPointerCapture(pointer)
+              } catch {
+                // A pointer the browser no longer has: its moves still come to the tile (a touch is captured by its target).
+              }
+              dropped.current = false
+              touchCopy.current = false
+              setCopySwitch(false)
+              const limits = (edge === 'end' && i.resize === 'end' ? edgeLimits?.(i.id) : null) ?? {}
+              const group = edge == null && !!groupDrag?.has(i.id)
+              setDrag({ id: i.id, pointer, y0: at.y, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: false, group, grabRight: false, swapWith: null, touch: true })
+              return true
+            },
+            ...(onContext
+              ? {
+                  onMenu: (at: { x: number; y: number }) => {
+                    const d = dragRef.current
+                    if (d?.touch && d.id === i.id && !d.moved) setDrag(null)
+                    onContext(i.id, at)
+                  }
+                }
+              : {}),
+            onScroll: () => {
+              const d = dragRef.current
+              const at = lastAt.current
+              if (d?.touch && !d.dropped && at) dragMoveRef.current(d, at.x, at.y, false)
+            },
+            // The press cancelled (the browser took the touch, the tile gone from the page – its release never comes here): the grab with it.
+            onEnd: (how) => {
+              const d = dragRef.current
+              if (how === 'cancel' && d?.touch && d.pointer === pointer && !d.dropped) setDrag(null)
+            }
+          })
+          return
+        }
+        pressed.current = { x: e.clientX, y: e.clientY }
+        if (swapOver != null) setSwapOver(null)
+        if (i.reserve) reserveHint.hide(true)
+        const at = (e.target as HTMLElement).dataset.edge
+        const edge: DragEdge | null = at === 'top' && topEdge ? 'top' : at === 'end' && endEdge ? 'end' : null
+        if (edge == null && !draggable) return
+        dropped.current = false
+        e.currentTarget.setPointerCapture(e.pointerId)
+        const limits = (edge === 'end' && i.resize === 'end' ? edgeLimits?.(i.id) : null) ?? {}
+        const group = edge == null && !!groupDrag?.has(i.id)
+        // D720: the body grabbed by the right half of the tile (never a group's – D531) – a swap when dropped onto a block that takes it.
+        const grabRight = swapsOn && edge == null && !group && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
+        setDrag({ id: i.id, pointer: e.pointerId, y0: e.clientY, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: (!!onCopy || group) && edge == null && e.ctrlKey, group, grabRight, swapWith: null })
+      },
+      onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
+        const d = dragRef.current
+        // D720 p. 5: no block held – the cursor „⇄” over the right half of a tile that may be dragged (on the phone a finger has no cursor; a computer's
+        // touch screen as before).
+        if (!d && swapsOn && !(compact && e.pointerType === 'touch')) {
+          // T3462: never over a block of a selection of two and more (its drag is the group's, D531).
+          const right = draggable && !groupDrag?.has(i.id) && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
+          if (right ? swapOver !== i.id : swapOver === i.id) setSwapOver(right ? i.id : null)
+        }
+        if (!d || d.id !== i.id || d.pointer !== e.pointerId || d.dropped) return
+        // TEL6: a grab moves only once the finger dragged past the slop (still, the release is the menu).
+        if (d.touch && press.phase() !== 'dragging') return
+        dragMove(d, e.clientX, e.clientY, e.ctrlKey)
+      },
+      onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
+        const d = dragRef.current
+        if (!d || d.id !== i.id || d.pointer !== e.pointerId || d.dropped) return
+        // D531: a group let go – every selected block by the difference (with Ctrl – copied); the group stays drawn where it goes until the
+        // day shows the grabbed one moved (or the hold runs out). The same place – nothing.
+        if (d.group) {
+          const minutes = d.start - d.from
+          const copy = copyOn(d, e)
+          if (!d.moved || minutes === 0) setDrag(null)
+          else {
+            // T1776: the preview of the very place it is let go at (a release in the frame of the last move has no render of it yet) – what it holds.
+            const shown = groupPreviewAt(d, copy)
+            groupDrag?.drop(i.id, minutes, copy)
+            // The grabbed block stays where it is (its rule leaves it, T1767), or a copy: nothing to hold – back at once.
+            if (copy || !shown?.moved.has(d.id)) setDrag(null)
+            else {
+              const held = { ...d, copy, dropped: true }
+              setDrag(held)
+              setTimeout(() => dragRef.current === held && setDrag(null), DROP_HOLD_MS)
+            }
+          }
+          if (!d.moved) return
+          dropped.current = true
+          setTimeout(() => (dropped.current = false), 0)
+          return
+        }
+        // Where it will stand: as drawn now (`dragShown`), under the pointer otherwise.
+        const at = drag?.id === d.id && dragShown ? dragShown : { startMin: d.start, endMin: d.end }
+        // D513: let go with Ctrl held – a copy at that hour (the block stays: nothing to hold); at its own place – nothing.
+        if (d.moved && copyOn(d, e)) {
+          setDrag(null)
+          if (!staysPut(at, d)) onCopy!(i.id, d.start)
+          dropped.current = true
+          setTimeout(() => (dropped.current = false), 0)
+          return
+        }
+        // D720: dropped onto a block it swaps places with – the two swap; held at its new place until the day shows it (nothing asked – back at once).
+        const swapped = d.moved && d.swapWith && onSwap && swapHintOf(d.id, d.swapWith) ? d.swapWith : null
+        // D492: dropped onto another block – beside it (onto a block of its own group: nothing changes). What it does is read now,
+        // for the drag as the last move left it (`dragRef`), not from the last render.
+        const over = d.moved && d.onto && onParallel ? hintOf(d.id, d.onto) : null
+        if (swapped) {
+          const asked = onSwap!(i.id, swapped)
+          if (!asked) setDrag(null)
+          else {
+            const held = { ...d, start: asked.startMin, end: asked.endMin, dropped: true }
+            setDrag(held)
+            setTimeout(() => dragRef.current === held && setDrag(null), DROP_HOLD_MS)
+          }
+        } else if (d.moved && d.onto && over && onParallel) {
+          const asked = over.same ? false : onParallel(i.id, d.onto)
+          // Nothing saved (its own group, or the day changed since the preview): the block goes back at once.
+          if (!asked) setDrag(null)
+          else {
+            const held = { ...d, start: asked.startMin, end: asked.endMin, dropped: true }
+            setDrag(held)
+            setTimeout(() => dragRef.current === held && setDrag(null), DROP_HOLD_MS)
+          }
+        } else if (!d.moved || staysPut(at, d)) {
+          setDrag(null)
+          if (!d.moved) return
+        } else {
+          // The block stays where it was dropped until the day shows it there – at the end the edit asked for.
+          const asked: BlockSpan | false = d.edge ? onResize!(i.id, { startMin: d.start, endMin: d.end }, d.edge, { startMin: d.from, endMin: d.fromEnd }) : (onMove!(i.id, d.start) ?? { startMin: d.start, endMin: d.end })
+          if (asked === false) setDrag(null)
+          else {
+            const held = { ...d, start: asked.startMin, end: asked.endMin, dropped: true }
+            setDrag(held)
+            setTimeout(() => dragRef.current === held && setDrag(null), DROP_HOLD_MS)
+          }
+        }
+        // The click comes right after this event, if at all: it alone is swallowed, never a later one.
+        dropped.current = true
+        setTimeout(() => (dropped.current = false), 0)
+      },
+      onPointerLeave: () => swapOver === i.id && setSwapOver(null),
+      ...(onAttachDrop && i.attach !== undefined ? tileDrop(i.id, onAttachDrop, dropOver, setDropOver) : {})
+    }
+  }
+
+  /** D1020: the words of a block's row („z przodu” – the group's front block when the group has a block in the background, „w tle”), with „trwa” while it runs. */
+  const rowState = (i: TimelineItem, g: PhoneGroup): 'front' | 'background' | null => (i.id === g.front && g.frontLabel ? 'front' : i.background ? 'background' : null)
+
+  /**
+   * D1020, D1022, D1023: a block's row in its group tile – its name, its hours, „z przodu” / „w tle”, „trwa”, the bar of the mini-axis (when it runs in the group's
+   * time), the cost's bars; the same handlers as its tile (`tileEvents`, no edges). It keeps the tile's key and element: once dragged it leaves the group and is drawn
+   * as its tile – the finger's capture stays on it (T5612).
+   */
+  const groupRow = (i: TimelineItem, g: PhoneGroup) => {
+    const k = g.ids.indexOf(i.id)
+    const { pushedTo, start, end } = spanOf(i)
+    const held = drag?.touch === true && drag.id === i.id && !drag.moved && !drag.dropped
+    const draggable = draggableOf(i)
     const ringed = marked ? marked(i.id) : selected === i.id
-    const words = `w tle: ${i.title} · ${logicalClock(start)}–${logicalClock(end)}`
+    const running = runs?.running(i.id) === true
+    const front = runs?.toFront(i.id) === true
+    const state = rowState(i, g)
+    const said = [state ? PARALLEL_STATE_TEXT[state] : null, running ? 'trwa' : null].filter(Boolean).join(' · ')
+    const bar = barOf({ startMin: start, endMin: end }, g)
+    const changed = i.cost ? costChanged?.(i.id) : undefined
+    // T5614: the cost's bars at the row's bottom right – not in a row with „Na pierwszy plan” (the button stands there).
+    const bars = i.cost != null && !front
+    const dimmed = i.dim && !i.supposed
     return (
       <button
         key={i.id}
         type="button"
-        data-testid={`block-${i.id}-strip`}
-        data-strip={`${at.lane}/${at.lanes}`}
-        data-strip-of={i.id}
+        data-testid={`block-${i.id}`}
+        data-tile-id={i.id}
+        data-group-row={k}
+        data-group-of={g.front}
+        {...NO_GRID}
+        data-dense=""
         data-block-title={i.title}
+        data-reserve-cause={i.reserve?.drops[0]?.pool}
+        data-movable={draggable ? 'true' : undefined}
         data-selected={selected === i.id ? 'true' : undefined}
+        data-marked={marked?.(i.id) ? 'true' : undefined}
+        data-del={`block:${i.id}`}
+        data-state={state ?? undefined}
+        data-running={running ? 'true' : undefined}
+        data-held={held ? 'true' : undefined}
+        data-pushed={pushedTo ? 'true' : undefined}
+        data-dim={dimmed ? 'on' : undefined}
+        data-swap-target={swapWith === i.id ? 'true' : undefined}
+        {...tileEvents(i, { top: false, end: false })}
+        className={cx(
+          'group absolute flex flex-col justify-center overflow-hidden rounded-[3px] border-l-[3px] px-2 text-left leading-tight transition-colors',
+          ringed ? 'ring-1 ring-lamp' : 'hover:brightness-110',
+          i.waits && 'border-dashed',
+          draggable && 'cursor-grab',
+          held && 'z-20 shadow-lg ring-2 ring-lamp',
+          (onto === i.id || swapWith === i.id || dropOver === i.id) && 'ring-2 ring-lamp'
+        )}
+        style={{
+          top: y(g.startMin) + groupRowTopPx(k),
+          height: GROUP_ROW_PX,
+          left: GROUP_ROW_INSET_PX,
+          width: `calc(100% - ${2 * GROUP_ROW_INSET_PX}px)`,
+          ...(front ? { paddingRight: FRONT_ROOM_PX } : {}),
+          background: dimmed ? blockFillDim(i.color, brightness) : blockFill(i.color, brightness),
+          borderLeftColor: dimmed ? blockEdgeDim(i.color) : i.color,
+          ...(i.supposed ? { borderTop: `1px dashed ${i.color}`, borderRight: `1px dashed ${i.color}`, borderBottom: `1px dashed ${i.color}` } : {}),
+          ...(pushedTo ? { outline: `1px dashed ${i.color}`, outlineOffset: -1 } : {}),
+          ...(compact ? { touchAction: drag?.touch && drag.id === i.id && !drag.dropped ? 'none' : 'pan-y', WebkitTouchCallout: 'none' } : {})
+        }}
+        title={i.supposed ? `${i.title} · ${SUPPOSED_TILE_TEXT}` : i.title}
+        aria-description={i.supposed ? SUPPOSED_TILE_TEXT : undefined}
+      >
+        {i.priority && <PriorityMark priority={i.priority} testId="block-priority" apart />}
+        <ReserveRing cause={i.reserve} />
+        <div className="flex min-w-0 items-baseline gap-1.5 text-[12px] leading-[14px]" data-testid={`block-${i.id}-row`}>
+          <span className="min-w-0 flex-1 truncate text-fg" data-tile-name="">
+            {i.finished && (
+              <span className="text-muted" aria-label="ukończony" data-testid="block-finished">
+                ✓{' '}
+              </span>
+            )}
+            {i.title}
+          </span>
+          <span className="num shrink-0 text-[11px] text-muted" data-tile-hours="">
+            {logicalClock(start)}–{logicalClock(end)}
+          </span>
+        </div>
+        <div className="mt-[3px] flex min-w-0 items-center gap-1.5 text-[11px] leading-[13px] text-muted" style={bars ? { paddingRight: barsRoom(changed != null, noEnergyMarked(i.cost!)) } : undefined} data-testid={`block-${i.id}-sub`}>
+          {said && (
+            <span className="shrink-0" data-testid={`block-${i.id}-state`}>
+              {said}
+            </span>
+          )}
+          {/* D1020: the mini-axis – the group's time, the block's part of it in its colour. */}
+          <span className="relative h-1 min-w-0 flex-1 rounded-full bg-fg/15" data-testid={`block-${i.id}-bar`}>
+            <span className="absolute inset-y-0 rounded-full" style={{ left: `${bar.leftPct}%`, width: `${bar.widthPct}%`, background: i.color }} data-bar-of={i.id} />
+          </span>
+        </div>
+        {bars && <TileCostBars cost={i.cost!} testId={`block-${i.id}-cost`} changed={changed} className="absolute right-1.5 bottom-[5px] z-20" />}
+      </button>
+    )
+  }
+
+  /**
+   * D1020: what a group draws besides its blocks – the tile of the group under its rows with the head „N naraz · od–do” (its rows fit), or the strip beside the front
+   * block's tile with the count of the others and their segments by time (they do not fit) – a tap of it opens their sheet; D1025: „Na pierwszy plan” over the right
+   * of the row of a block running in the background of the group in front.
+   */
+  const groupDecor = (g: PhoneGroup): ReactNode[] => {
+    const top = y(g.startMin)
+    const h = Math.max(minH, (g.endMin - g.startMin) * ppm - 1)
+    if (g.fits) {
+      const frame = (
+        <div key={`group-${g.front}`} className="absolute right-0 left-0 overflow-hidden rounded-[3px] border border-line bg-panel" style={{ top, height: h }} {...NO_GRID} data-testid={`group-${g.front}`} data-group={g.ids.join(' ')}>
+          <div className="num truncate px-2 pt-[2px] text-[11px] leading-[14px] text-muted" data-testid={`group-${g.front}-head`}>
+            {groupHeadText(g)}
+          </div>
+        </div>
+      )
+      const fronts = runs
+        ? g.ids
+            .filter((id) => runs.toFront(id) && !(drag?.moved && !drag.copy && drag.id === id))
+            .map((id) => (
+              <button
+                key={`front-${id}`}
+                type="button"
+                className="btn absolute z-20 px-2 text-[12px]"
+                style={{ top: top + groupRowTopPx(g.ids.indexOf(id)) + (GROUP_ROW_PX - FRONT_BUTTON_PX) / 2, right: GROUP_ROW_INSET_PX + 4, height: FRONT_BUTTON_PX }}
+                {...NO_GRID}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  runs.onFront(id)
+                }}
+                data-testid={`block-${id}-front`}
+              >
+                {FRONT_TEXT}
+              </button>
+            ))
+        : []
+      return [frame, ...fronts]
+    }
+    const others = g.ids.slice(1).map((id) => items.find((x) => x.id === id)).filter((x): x is TimelineItem => x != null)
+    const laidOthers = laneLayout(
+      others.map((o) => {
+        const at = spanOf(o)
+        return { o, startMin: at.start, endMin: at.end }
+      })
+    )
+    const ringed = others.some((o) => (marked ? marked(o.id) : selected === o.id))
+    const words = groupStripLabel(others.length)
+    return [
+      <button
+        key={`group-strip-${g.front}`}
+        type="button"
         {...NO_GRID}
         data-dense=""
         aria-label={words}
         title={words}
+        data-testid={`group-strip-${g.front}`}
+        data-group={g.ids.join(' ')}
         onPointerDown={(e) => void (pressed.current = { x: e.clientX, y: e.clientY })}
         onClick={(e) => {
           e.stopPropagation()
-          // The same guards as a tile's click: the one that ends a drag, the one after Esc, a press that moved (a scroll of the finger) – no tap.
+          // The guards of a tile's click: the one that ends a drag, the one after Esc, a press that moved (a scroll of the finger) – no tap.
           if (dropped.current) {
             dropped.current = false
             return
@@ -1003,19 +1357,37 @@ export function Timeline({
           const from = pressed.current
           pressed.current = null
           if (from && e.detail > 0 && Math.hypot(e.clientX - from.x, e.clientY - from.y) >= DRAG_FROM_PX) return
-          onSelect(i.id, { ctrl: e.ctrlKey, shift: e.shiftKey })
+          setSheetOf(g.front)
         }}
-        className="absolute z-[15] block p-0"
-        style={{ top: y(start), height: Math.max(minH, (end - start) * ppm - 1), left: at.lane * w, width: w, touchAction: 'pan-y', WebkitTouchCallout: 'none' }}
+        className={cx('absolute right-0 overflow-hidden rounded-[3px] border border-line bg-panel p-0', ringed && 'ring-1 ring-lamp')}
+        style={{ top, height: h, width: GROUP_STRIP_PX, touchAction: 'pan-y', WebkitTouchCallout: 'none' }}
       >
-        <span className={cx('absolute inset-y-0 right-px left-px rounded-[3px]', ringed && 'ring-1 ring-lamp')} style={{ background: i.dim ? blockEdgeDim(i.color) : i.color, opacity: i.dim ? 0.6 : 0.9 }} />
+        <span className="num absolute top-0.5 left-1 text-[11px] leading-[13px] font-medium text-fg" aria-hidden="true">
+          +{others.length}
+        </span>
+        {/* The others by time: a segment in each one's colour, over its share of the group's time (side by side where they overlap). */}
+        {laidOthers.map((l) => {
+          const b = barOf(l.item, g)
+          return (
+            <span
+              key={l.item.o.id}
+              className="absolute w-[4px] rounded-full"
+              style={{ top: `${b.leftPct}%`, height: `${b.widthPct}%`, right: 3 + Math.min(l.lane, STRIP_SEGMENT_LANES - 1) * 6, background: l.item.o.color }}
+              data-segment-of={l.item.o.id}
+            />
+          )
+        })}
       </button>
-    )
+    ]
   }
 
   const box = (i: TimelineItem) => {
-    const asStrip = phoneLay?.strips.get(i.id)
-    if (asStrip) return stripBox(i, asStrip)
+    const g = groups?.byId.get(i.id)
+    // D1020: a group whose rows do not fit – its other blocks are in the sheet (the strip opens it); only the front block's tile stands.
+    if (g && !g.fits && g.front !== i.id) return null
+    if (g?.fits) return groupRow(i, g)
+    // The front block's tile beside the strip of its group (D1020).
+    const besideStrip = g != null
     const { dragged, pushedTo, waiting, start, end } = spanOf(i)
     const held = drag?.touch === true && drag.id === i.id && !drag.moved && !drag.dropped
     const lane = draggedLane(i.id) ?? lanes.get(i.id) ?? { lane: 0, lanes: 1 }
@@ -1026,15 +1398,9 @@ export function Timeline({
     // D898: „Gęsta” – a tile lower than 35 px is one line (the hour and the name; two lines need 35 px with the padding).
     // D973: the phone's „Dziś” – under 32 px one line of the name (45 min and more: two lines), no hour on the tile.
     const tiny = phone ? h < PHONE_TWO_LINES_PX : h < (dense ? 35 : 34)
-    // D977: the blocks in the background behind this one (strips) – the line „w tle: …” and the room for the strips' zone.
-    const behind = phone && !asStrip && !dragged ? (phoneLay?.behind.get(i.id) ?? []).map((id) => items.find((x) => x.id === id)).filter((x): x is TimelineItem => x != null) : []
-    const behindEnd = behind.length ? Math.max(...behind.map((x) => spanOf(x).end)) : 0
-    const behindRoom = phone && !dragged && lane.lane === 0 && (phoneLay?.nearStrip.has(i.id) ?? false)
-    const showBehind = behind.length > 0 && h >= PHONE_BEHIND_PX
-    const showHours = phone ? h >= (behind.length > 0 ? PHONE_HOURS_BEHIND_PX : PHONE_HOURS_PX) : !tiny && !narrow
+    const showHours = phone ? h >= PHONE_HOURS_PX : !tiny && !narrow
     const bars = phone && i.cost != null && !tiny
-    // D706: a block gone by drags too (to now or later – `onMove` refuses the rest).
-    const draggable = !!onMove && (i.movable === true || i.ahead === true)
+    const draggable = draggableOf(i)
     // D527: the ring of the selection of many – or, without one, of the open block.
     const ringed = marked ? marked(i.id) : selected === i.id
     // D365: a movable block has both edges; one that only runs on – the bottom one.
@@ -1051,7 +1417,6 @@ export function Timeline({
       i.cost && costAt && (
         <TileCost cost={i.cost} id={`tile:${i.id}`} testId={`block-${i.id}-cost`} className={className} place={costAt} changed={changed} trial={energyTrial?.cost ? { day: () => energyTrial.day, change: (day, costs) => energyTrial.cost!(day, i.id, costs) } : undefined} source={onCosts && costSource ? () => costSource(i.id) : undefined} scale={onCosts && costScale ? () => costScale(i.id) : undefined} onNoEnergy={onCosts && onNoEnergy ? (on, ask) => onNoEnergy(i.id, on, ask) : undefined} onChange={onCosts ? (costs, ask) => onCosts(i.id, costs, ask) : undefined} tabStop={!arrowKeys || stopId === i.id} />
       )
-    const menu = onContext ? menuBind((at) => onContext(i.id, at)) : undefined
     return (
       <button
         key={i.id}
@@ -1059,6 +1424,7 @@ export function Timeline({
         data-testid={`block-${i.id}`}
         data-tile-id={i.id}
         data-lane={lane.lanes > 1 ? `${lane.lane}/${lane.lanes}` : undefined}
+        data-beside-strip={besideStrip ? 'true' : undefined}
         {...NO_GRID}
         data-dense=""
         data-block-title={i.title}
@@ -1068,197 +1434,8 @@ export function Timeline({
         data-marked={marked?.(i.id) ? 'true' : undefined}
         // D462: Del on the focused tile removes the block (the screen says what – `useDeleteResolver('block')`).
         data-del={`block:${i.id}`}
-        onClick={(e) => {
-          e.stopPropagation()
-          if (dropped.current) {
-            dropped.current = false
-            return
-          }
-          // A click of the keyboard (no pointer) is never muted.
-          if (escaped.current && e.detail > 0) {
-            escaped.current()
-            return
-          }
-          // D527: a press that moved this far is a drag, not a click – also on a tile that cannot be dragged (it has no drag to say so); a click of the
-          // keyboard (no pointer) is always one.
-          const from = pressed.current
-          pressed.current = null
-          if (from && e.detail > 0 && Math.hypot(e.clientX - from.x, e.clientY - from.y) >= DRAG_FROM_PX) return
-          // N9: the second click of a double click on the name only renames (its first click opened the block already).
-          if (e.detail >= 2 && !e.ctrlKey && !e.shiftKey && rename?.info(i.id) && onTileName(e, e.currentTarget)) return
-          onSelect(i.id, { ctrl: e.ctrlKey, shift: e.shiftKey })
-        }}
-        // N9: a double click on the name – the name in place (`rename`); anywhere else on the tile nothing.
-        onDoubleClick={(e) => {
-          if (e.ctrlKey || e.shiftKey || !rename?.info(i.id) || !onTileName(e, e.currentTarget)) return
-          e.stopPropagation()
-          rename.start(i.id)
-        }}
-        // D528: the right button and the menu key open the menu of the selection (the screen puts this block into it first).
-        {...(menu ? { onContextMenu: menu.onContextMenu } : {})}
-        // N20: the hint of a tile that is a cause (its pointer, focus and Tab) – the key handler of the menu goes on through it.
-        {...reserveTileProps(reserveHint, i.id, i.reserve, () => !!dragRef.current, arrowKeys ? (e) => (menu?.onKeyDown(e), arrowTo(e, i.id)) : menu?.onKeyDown)}
-        // D1011: the axis is one stop of Tab – the tile that is not the stop is reached by the arrows.
-        tabIndex={arrowKeys && stopId !== i.id ? -1 : undefined}
-        // D305: the left button drags a movable block from where it is shown; its start goes on the 5-min grid. D365: from
-        // an edge's handle the edge goes (never both at once), a block with no handle under the pointer is moved as before.
-        onPointerDown={(e) => {
-          if (e.button !== 0) return
-          // TEL6: a finger on the phone – the press gesture: held still it grabs the block (the body, or an edge's zone of 24 px), let go then – the
-          // menu of the right button; moved before that – the browser scrolls (nothing moves). The mouse, and every computer, below as before.
-          if (compact && e.pointerType === 'touch') {
-            pressed.current = { x: e.clientX, y: e.clientY }
-            if (i.reserve) reserveHint.hide(true)
-            const el = e.currentTarget
-            const rect = el.getBoundingClientRect()
-            const edge = touchEdgeAt(e.clientY - rect.top, rect.height, { top: topEdge, end: endEdge }, dense ? TOUCH_EDGE_DENSE_PX : undefined)
-            const grabs = edge != null || draggable
-            if (!grabs && !onContext) return
-            const pointer = e.pointerId
-            press.start(e, {
-              el,
-              axes: 'y',
-              onHold: (at) => {
-                // Nothing to grab (a block that does not move, a zone of no edge): the hold stays a hold – its release is the menu.
-                if (!grabs) return false
-                try {
-                  el.setPointerCapture(pointer)
-                } catch {
-                  // A pointer the browser no longer has: its moves still come to the tile (a touch is captured by its target).
-                }
-                dropped.current = false
-                touchCopy.current = false
-                setCopySwitch(false)
-                const limits = (edge === 'end' && i.resize === 'end' ? edgeLimits?.(i.id) : null) ?? {}
-                const group = edge == null && !!groupDrag?.has(i.id)
-                setDrag({ id: i.id, pointer, y0: at.y, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: false, group, grabRight: false, swapWith: null, touch: true })
-                return true
-              },
-              ...(onContext
-                ? {
-                    onMenu: (at: { x: number; y: number }) => {
-                      const d = dragRef.current
-                      if (d?.touch && d.id === i.id && !d.moved) setDrag(null)
-                      onContext(i.id, at)
-                    }
-                  }
-                : {}),
-              onScroll: () => {
-                const d = dragRef.current
-                const at = lastAt.current
-                if (d?.touch && !d.dropped && at) dragMoveRef.current(d, at.x, at.y, false)
-              },
-              // The press cancelled (the browser took the touch, the tile gone from the page – its release never comes here): the grab with it.
-              onEnd: (how) => {
-                const d = dragRef.current
-                if (how === 'cancel' && d?.touch && d.pointer === pointer && !d.dropped) setDrag(null)
-              }
-            })
-            return
-          }
-          pressed.current = { x: e.clientX, y: e.clientY }
-          if (swapOver != null) setSwapOver(null)
-          if (i.reserve) reserveHint.hide(true)
-          const at = (e.target as HTMLElement).dataset.edge
-          const edge: DragEdge | null = at === 'top' && topEdge ? 'top' : at === 'end' && endEdge ? 'end' : null
-          if (edge == null && !draggable) return
-          dropped.current = false
-          e.currentTarget.setPointerCapture(e.pointerId)
-          const limits = (edge === 'end' && i.resize === 'end' ? edgeLimits?.(i.id) : null) ?? {}
-          const group = edge == null && !!groupDrag?.has(i.id)
-          // D720: the body grabbed by the right half of the tile (never a group's – D531) – a swap when dropped onto a block that takes it.
-          const grabRight = swapsOn && edge == null && !group && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
-          setDrag({ id: i.id, pointer: e.pointerId, y0: e.clientY, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: (!!onCopy || group) && edge == null && e.ctrlKey, group, grabRight, swapWith: null })
-        }}
-        onPointerMove={(e) => {
-          const d = dragRef.current
-          // D720 p. 5: no block held – the cursor „⇄” over the right half of a tile that may be dragged (on the phone a finger has no cursor; a computer's
-          // touch screen as before).
-          if (!d && swapsOn && !(compact && e.pointerType === 'touch')) {
-            // T3462: never over a block of a selection of two and more (its drag is the group's, D531).
-            const right = draggable && !groupDrag?.has(i.id) && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
-            if (right ? swapOver !== i.id : swapOver === i.id) setSwapOver(right ? i.id : null)
-          }
-          if (!d || d.id !== i.id || d.pointer !== e.pointerId || d.dropped) return
-          // TEL6: a grab moves only once the finger dragged past the slop (still, the release is the menu).
-          if (d.touch && press.phase() !== 'dragging') return
-          dragMove(d, e.clientX, e.clientY, e.ctrlKey)
-        }}
-        onPointerUp={(e) => {
-          const d = dragRef.current
-          if (!d || d.id !== i.id || d.pointer !== e.pointerId || d.dropped) return
-          // D531: a group let go – every selected block by the difference (with Ctrl – copied); the group stays drawn where it goes until the
-          // day shows the grabbed one moved (or the hold runs out). The same place – nothing.
-          if (d.group) {
-            const minutes = d.start - d.from
-            const copy = copyOn(d, e)
-            if (!d.moved || minutes === 0) setDrag(null)
-            else {
-              // T1776: the preview of the very place it is let go at (a release in the frame of the last move has no render of it yet) – what it holds.
-              const shown = groupPreviewAt(d, copy)
-              groupDrag?.drop(i.id, minutes, copy)
-              // The grabbed block stays where it is (its rule leaves it, T1767), or a copy: nothing to hold – back at once.
-              if (copy || !shown?.moved.has(d.id)) setDrag(null)
-              else {
-                const held = { ...d, copy, dropped: true }
-                setDrag(held)
-                setTimeout(() => dragRef.current === held && setDrag(null), DROP_HOLD_MS)
-              }
-            }
-            if (!d.moved) return
-            dropped.current = true
-            setTimeout(() => (dropped.current = false), 0)
-            return
-          }
-          // Where it will stand: as drawn now (`dragShown`), under the pointer otherwise.
-          const at = drag?.id === d.id && dragShown ? dragShown : { startMin: d.start, endMin: d.end }
-          // D513: let go with Ctrl held – a copy at that hour (the block stays: nothing to hold); at its own place – nothing.
-          if (d.moved && copyOn(d, e)) {
-            setDrag(null)
-            if (!staysPut(at, d)) onCopy!(i.id, d.start)
-            dropped.current = true
-            setTimeout(() => (dropped.current = false), 0)
-            return
-          }
-          // D720: dropped onto a block it swaps places with – the two swap; held at its new place until the day shows it (nothing asked – back at once).
-          const swapped = d.moved && d.swapWith && onSwap && swapHintOf(d.id, d.swapWith) ? d.swapWith : null
-          // D492: dropped onto another block – beside it (onto a block of its own group: nothing changes). What it does is read now,
-          // for the drag as the last move left it (`dragRef`), not from the last render.
-          const over = d.moved && d.onto && onParallel ? hintOf(d.id, d.onto) : null
-          if (swapped) {
-            const asked = onSwap!(i.id, swapped)
-            if (!asked) setDrag(null)
-            else {
-              const held = { ...d, start: asked.startMin, end: asked.endMin, dropped: true }
-              setDrag(held)
-              setTimeout(() => dragRef.current === held && setDrag(null), DROP_HOLD_MS)
-            }
-          } else if (d.moved && d.onto && over && onParallel) {
-            const asked = over.same ? false : onParallel(i.id, d.onto)
-            // Nothing saved (its own group, or the day changed since the preview): the block goes back at once.
-            if (!asked) setDrag(null)
-            else {
-              const held = { ...d, start: asked.startMin, end: asked.endMin, dropped: true }
-              setDrag(held)
-              setTimeout(() => dragRef.current === held && setDrag(null), DROP_HOLD_MS)
-            }
-          } else if (!d.moved || staysPut(at, d)) {
-            setDrag(null)
-            if (!d.moved) return
-          } else {
-            // The block stays where it was dropped until the day shows it there – at the end the edit asked for.
-            const asked: BlockSpan | false = d.edge ? onResize!(i.id, { startMin: d.start, endMin: d.end }, d.edge, { startMin: d.from, endMin: d.fromEnd }) : (onMove!(i.id, d.start) ?? { startMin: d.start, endMin: d.end })
-            if (asked === false) setDrag(null)
-            else {
-              const held = { ...d, start: asked.startMin, end: asked.endMin, dropped: true }
-              setDrag(held)
-              setTimeout(() => dragRef.current === held && setDrag(null), DROP_HOLD_MS)
-            }
-          }
-          // The click comes right after this event, if at all: it alone is swallowed, never a later one.
-          dropped.current = true
-          setTimeout(() => (dropped.current = false), 0)
-        }}
+        // The click, the menu, the drag by the body and by the edges (D305, D365), the gesture of a finger (TEL6) – one set with a group's row (D1022).
+        {...tileEvents(i, { top: topEdge, end: endEdge })}
         className={cx(
           'group absolute overflow-hidden rounded-[3px] border-l-[3px] text-left leading-tight transition-colors',
           // D898: „Gęsta” – the padding 3 px 8 px (a one-line tile 2 px: it is 20 px at least).
@@ -1282,11 +1459,9 @@ export function Timeline({
           height: h,
           // D720 p. 5: over the right half of a tile that may be dragged – „⇄” (no block held).
           ...(swapOver === i.id && draggable && !drag && !groupDrag?.has(i.id) ? { cursor: SWAP_CURSOR } : {}),
-          // Its lane across the column (D476): side by side with the tiles it overlaps, 2 px apart.
+          // Its lane across the column (D476): side by side with the tiles it overlaps, 2 px apart. D1020: the front block's tile leaves the strip of its group its room.
           left: `calc(${(lane.lane / lane.lanes) * 100}% + ${lane.lane ? 1 : 0}px)`,
-          width: `calc(${100 / lane.lanes}% - ${lane.lanes > 1 ? 2 : 0}px)`,
-          // D977: the strips behind stand over the tile's left edge – the words start after their zone.
-          ...(behindRoom ? { paddingLeft: STRIP_ZONE_PX + 4 } : {}),
+          width: besideStrip && lane.lanes === 1 ? `calc(100% - ${GROUP_STRIP_PX + GROUP_STRIP_GAP_PX}px)` : `calc(${100 / lane.lanes}% - ${lane.lanes > 1 ? 2 : 0}px)`,
           background: i.dim && !i.supposed ? blockFillDim(i.color, brightness) : blockFill(i.color, brightness),
           borderLeftColor: i.dim && !i.supposed ? blockEdgeDim(i.color) : i.color,
           // D644: assumed by its plan – a dashed frame in its own colour, as the dashed line of the energy (its left edge stays as it is).
@@ -1310,8 +1485,6 @@ export function Timeline({
         data-dim={i.dim && !i.supposed ? 'on' : undefined}
         data-drop={dropOver === i.id ? 'on' : undefined}
         data-swap-target={swapWith === i.id ? 'true' : undefined}
-        onPointerLeave={() => swapOver === i.id && setSwapOver(null)}
-        {...(onAttachDrop && i.attach !== undefined ? tileDrop(i.id, onAttachDrop, dropOver, setDropOver) : {})}
       >
         {i.priority && <PriorityMark priority={i.priority} testId="block-priority" apart />}
         {/* N20: the pool that first goes below the reserve in this block's time – a ring in its colour. */}
@@ -1357,13 +1530,6 @@ export function Timeline({
           ) : null}
           {costAt === 'row' && costLabel('ml-auto shrink-0')}
         </div>
-        {/* D977: one strip behind – its name, several – how many; both till the latest end. */}
-        {showBehind && (
-          <div className="truncate text-[11px] leading-[13px] text-muted" style={{ paddingRight: barsPad }} data-testid={`block-${i.id}-back`}>
-            <span className="mr-1 inline-block h-2 w-2 rounded-full align-[-1px]" style={{ background: behind[0]!.color }} />
-            {behindText(behind.map((x) => x.title), behindEnd, logicalClock)}
-          </div>
-        )}
         {showHours && (
           <div className={cx('truncate text-[11px] text-muted', phone && 'leading-[13px]')} data-tile-hours="" style={phone ? { paddingRight: barsPad } : costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs, changed != null, noEnergyMarked(i.cost)) } : undefined}>
             {logicalClock(start)}–{logicalClock(end)}
@@ -1380,6 +1546,31 @@ export function Timeline({
     )
   }
 
+  /** D1020, D1022, D1025: the lines of a group's sheet – every block of it in the order of its rows (D1023). */
+  const sheetRows = (g: PhoneGroup): ParallelRow[] =>
+    g.ids.flatMap((id) => {
+      const i = items.find((x) => x.id === id)
+      if (!i) return []
+      const { start, end } = spanOf(i)
+      const front = runs?.toFront(id) === true
+      return [
+        {
+          id,
+          name: i.title,
+          hours: `${logicalClock(start)}–${logicalClock(end)}`,
+          state: rowState(i, g),
+          color: i.color,
+          running: runs?.running(id) === true,
+          onOpen: () => {
+            setSheetOf(null)
+            onSelect(id, { ctrl: false, shift: false })
+          },
+          onMenu: (at: { x: number; y: number }) => onContext?.(id, at),
+          ...(front && runs ? { onFront: () => runs.onFront(id) } : {})
+        }
+      ]
+    })
+
   /** N9: the field of the name in place over the name row of the tile being renamed (where the tile is drawn now; the tile under it is never reached by its mouse). */
   const nameField = (): ReactNode => {
     const i = rename?.active != null ? items.find((x) => x.id === rename.active) : undefined
@@ -1387,17 +1578,24 @@ export function Timeline({
     if (!i || !info) return null
     const { start, end } = spanOf(i)
     const lane = draggedLane(i.id) ?? lanes.get(i.id) ?? { lane: 0, lanes: 1 }
+    // D1020: the row of a group – the field over its name's line.
+    const g = groups?.byId.get(i.id)
+    const row = g?.fits ? { top: y(g.startMin) + groupRowTopPx(g.ids.indexOf(i.id)), left: `${GROUP_ROW_INSET_PX}px`, width: `calc(100% - ${2 * GROUP_ROW_INSET_PX}px)` } : null
     return (
       <TileNameField
         key={`name-${i.id}`}
         text={info.text}
         hint={info.hint}
-        style={{
-          top: y(start),
-          height: Math.min(Math.max(minH, (end - start) * ppm - 1), 24),
-          left: `calc(${(lane.lane / lane.lanes) * 100}% + ${lane.lane ? 1 : 0}px)`,
-          width: `calc(${100 / lane.lanes}% - ${lane.lanes > 1 ? 2 : 0}px)`
-        }}
+        style={
+          row
+            ? { ...row, height: 24 }
+            : {
+                top: y(start),
+                height: Math.min(Math.max(minH, (end - start) * ppm - 1), 24),
+                left: `calc(${(lane.lane / lane.lanes) * 100}% + ${lane.lane ? 1 : 0}px)`,
+                width: `calc(${100 / lane.lanes}% - ${lane.lanes > 1 ? 2 : 0}px)`
+              }
+        }
         onDone={(text) => rename!.finish(i.id, text)}
       />
     )
@@ -1429,6 +1627,8 @@ export function Timeline({
           <div key={h} className="pointer-events-none absolute right-0 left-0 border-t border-line/60" style={{ top: y(h) }} />
         ))}
         <div className="absolute inset-y-0 right-1.5 left-1.5">
+          {/* D1020: the tiles of the groups under their rows, the strips beside the front blocks' tiles, „Na pierwszy plan” over the rows (D1025). */}
+          {groups?.groups.flatMap(groupDecor)}
           {items.map((i) => box(i))}
           {nameField()}
           {copying && !drag.group && dragShown && copyGhost(items.find((x) => x.id === drag.id), dragShown)}
@@ -1569,6 +1769,8 @@ export function Timeline({
           </div>
         ))}
       </div>
+      {/* D1020: the sheet of a group's blocks – a tap of a line closes it and opens the block (T5607), a hold its menu, „Na pierwszy plan” (D1025). */}
+      {sheetGroup && <ParallelSheet title={groupSheetTitle(sheetGroup, items.find((x) => x.id === sheetGroup.front)?.title ?? '')} rows={sheetRows(sheetGroup)} onClose={() => setSheetOf(null)} />}
       {/* TEL6: „Kopiuj” while a finger holds a block's body (the phone's Ctrl, D513). */}
       {drag?.touch && !drag.dropped && drag.edge == null && (!!onCopy || drag.group) && <CopyToggle on={copySwitch} onChange={switchCopy} />}
       {/* N20: the hint of the tile that is a cause. */}

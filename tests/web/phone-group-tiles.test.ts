@@ -1,0 +1,203 @@
+// @vitest-environment jsdom
+/**
+ * D1020, D1022, D1023, D1025 (telefon, „Dziś”): bloki, które na siebie nachodzą, są kafelkiem grupy „N naraz · od–do” z wierszem na każdy blok (z przodu pierwszy,
+ * „z przodu” / „w tle”, pasek mini-osi); gdy wiersze się nie mieszczą – kafelek bloku z przodu i pasek 36 px z liczbą pozostałych, który otwiera arkusz. Wiersz działa
+ * jak kafelek: dotknięcie – panel, przytrzymanie – chwyt (przesunięty – blok wychodzi z grupy, ten sam element), puszczenie bez ruchu – menu. „Na pierwszy plan” tylko
+ * przy bloku biegnącym w tle grupy z przodu. Komputer – pasy obok siebie jak dotąd.
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReserveCause } from '@shared/engine/reserveCause'
+import type { TileCost } from '@shared/model/blockCosts'
+import { CompactContext } from '@renderer/components/compact'
+import { GROUP_STRIP_PX } from '@renderer/features/plan/phoneGroups'
+import { Timeline, type TimelineItem } from '@renderer/features/plan/Timeline'
+import { installEscape } from '@renderer/lib/escape'
+import { HOLD_MS } from '@renderer/lib/usePressGesture'
+
+let root: Root | null = null
+let host: HTMLElement | null = null
+let offEsc: () => void = () => undefined
+const capture = ['setPointerCapture', 'releasePointerCapture', 'hasPointerCapture'] as const
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+})
+beforeEach(() => {
+  vi.useFakeTimers()
+  offEsc = installEscape()
+  for (const name of capture) Object.defineProperty(Element.prototype, name, { value: name === 'hasPointerCapture' ? () => false : () => undefined, configurable: true, writable: true })
+})
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = host = null
+  document.body.innerHTML = ''
+  offEsc()
+  for (const name of capture) Reflect.deleteProperty(Element.prototype, name)
+  vi.useRealTimers()
+})
+
+const item = (id: string, title: string, startMin: number, endMin: number, background: boolean, more: Partial<TimelineItem> = {}): TimelineItem => ({ id, title, startMin, endMin, marks: [], color: '#F2B66D', categoryId: 'inne', background, ...more })
+/** Praca 9:00–11:00 in front, Pranie 9:15–9:45 behind: 120 min × 1,1 px = 132 px – the two rows (112 px) fit. */
+const FITS = [item('a', 'Praca', 540, 660, false), item('b', 'Pranie', 555, 585, true)]
+/** Praca 9:00–10:00: 66 px – the rows do not fit. */
+const TIGHT = [item('a', 'Praca', 540, 600, false), item('b', 'Pranie', 555, 585, true)]
+const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
+/** A finger's pointer event (jsdom has no PointerEvent: a mouse event with the pointer's id and type). */
+function touch(target: EventTarget, type: string, y: number, pointerId = 1): void {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 40, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1 })
+  Object.defineProperties(e, { pointerId: { value: pointerId }, pointerType: { value: 'touch' } })
+  act(() => void target.dispatchEvent(e))
+}
+type Props = Parameters<typeof Timeline>[0]
+function mount(items: TimelineItem[], more: Partial<Props> = {}, compact = true): { onSelect: ReturnType<typeof vi.fn>; onContext: ReturnType<typeof vi.fn> } {
+  const onSelect = vi.fn()
+  const onContext = vi.fn()
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  const props: Props = { items, markers: [], selected: null, onSelect, onContext, from: 8 * 60, to: 13 * 60, phone: compact, ...more }
+  act(() => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(Timeline, props))))
+  return { onSelect, onContext }
+}
+const topOf = (el: HTMLElement) => parseFloat(el.style.top)
+
+describe('kafelek grupy (D1020, D1023)', () => {
+  it('wiersze się mieszczą: kafelek grupy z nagłówkiem, wiersz na każdy blok – z przodu pierwszy, „z przodu” / „w tle”, pasek mini-osi', () => {
+    mount([FITS[1]!, FITS[0]!])
+    expect(q('group-a')).not.toBeNull()
+    expect(q('group-a-head')!.textContent).toBe('2 naraz · 09:00–11:00')
+    const a = q('block-a')!
+    const b = q('block-b')!
+    expect(a.dataset.groupRow).toBe('0')
+    expect(b.dataset.groupRow).toBe('1')
+    expect(a.tagName).toBe('BUTTON')
+    expect(b.dataset.tileId).toBe('b')
+    expect(topOf(b)).toBeGreaterThan(topOf(a))
+    expect(parseFloat(b.style.height)).toBeGreaterThanOrEqual(44)
+    expect(q('block-a-state')!.textContent).toBe('z przodu')
+    expect(q('block-b-state')!.textContent).toBe('w tle')
+    expect(a.textContent).toContain('Praca')
+    expect(a.textContent).toContain('09:00–11:00')
+    const bar = b.querySelector<HTMLElement>('[data-bar-of="b"]')!
+    expect(parseFloat(bar.style.left)).toBeCloseTo(12.5)
+    expect(parseFloat(bar.style.width)).toBeCloseTo(25)
+    expect(q('group-strip-a')).toBeNull()
+  })
+
+  it('kolizja dwóch bloków nie w tle – bez „z przodu”', () => {
+    mount([item('a', 'A', 540, 660, false), item('c', 'C', 570, 690, false)])
+    expect(q('group-a')).not.toBeNull()
+    expect(q('block-a-state')).toBeNull()
+    expect(q('block-c-state')).toBeNull()
+  })
+
+  it('wiersz ma pierścień zaznaczenia, pierścień przyczyny rezerwy (N20) i słupki kosztu', () => {
+    const reserve = { drops: [{ pool: 'head', from: 28, to: 19 }] } as unknown as ReserveCause
+    const cost = { costs: { head: 9, emotions: 3, senses: 3, body: 0 }, edit: false, own: false } as unknown as TileCost
+    mount([FITS[0]!, { ...FITS[1]!, reserve, cost }], { selected: 'b' })
+    const b = q('block-b')!
+    expect(b.className).toContain('ring-1')
+    expect(b.querySelector('[data-testid="reserve-ring"]')).not.toBeNull()
+    expect(b.dataset.reserveCause).toBe('head')
+    expect(b.querySelector('[data-testid="block-b-cost"]')).not.toBeNull()
+  })
+
+  it('wiersze się nie mieszczą: kafelek bloku z przodu węższy o pasek, obok pasek z liczbą; dotknięcie paska – arkusz; wiersz arkusza – panel i arkusz znika (T5607)', () => {
+    const { onSelect } = mount(TIGHT)
+    expect(q('group-a')).toBeNull()
+    expect(q('block-b')).toBeNull()
+    const a = q('block-a')!
+    expect(a.dataset.groupRow).toBeUndefined()
+    expect(a.style.width).toBe(`calc(100% - ${GROUP_STRIP_PX + 2}px)`)
+    const strip = q('group-strip-a')!
+    expect(strip.getAttribute('aria-label')).toBe('1 blok w tle – pokaż')
+    expect(strip.textContent).toContain('+1')
+    expect(strip.querySelector('[data-segment-of="b"]')).not.toBeNull()
+    click(strip)
+    const sheet = q('parallel-sheet')!
+    expect(sheet.querySelector('[role="dialog"]')!.getAttribute('aria-label')).toBe('Równolegle z „Praca”')
+    expect([...sheet.querySelectorAll<HTMLElement>('[data-parallel-row]')].map((r) => r.dataset.parallelRow)).toEqual(['a', 'b'])
+    expect(q('parallel-row-b')!.textContent).toContain('09:15–09:45 · w tle')
+    click(q('parallel-row-b')!)
+    expect(onSelect).toHaveBeenCalledWith('b', { ctrl: false, shift: false })
+    expect(q('parallel-sheet')).toBeNull()
+  })
+
+  it('komputer: bez kafelka grupy – pasy obok siebie jak dotąd', () => {
+    mount(FITS, {}, false)
+    expect(q('group-a')).toBeNull()
+    expect(q('block-b')!.dataset.groupRow).toBeUndefined()
+    expect(q('block-b')!.getAttribute('data-lane')).toBe('1/2')
+  })
+})
+
+describe('wiersz jak kafelek (D1022)', () => {
+  it('dotknięcie wiersza – panel tego bloku', () => {
+    const { onSelect } = mount(FITS)
+    click(q('block-b')!)
+    expect(onSelect).toHaveBeenCalledWith('b', { ctrl: false, shift: false })
+  })
+
+  it('przytrzymanie i puszczenie bez ruchu – menu tego bloku, bez panelu', () => {
+    const { onSelect, onContext } = mount(FITS)
+    const b = q('block-b')!
+    touch(b, 'pointerdown', 100)
+    act(() => void vi.advanceTimersByTime(HOLD_MS))
+    touch(b, 'pointerup', 100)
+    click(b)
+    expect(onContext).toHaveBeenCalledTimes(1)
+    expect(onContext.mock.calls[0]![0]).toBe('b')
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('przytrzymanie i ruch – chwyt bloku: wychodzi z grupy jako kafelek (ten sam element), puszczony – nowa godzina', () => {
+    const onMove = vi.fn()
+    mount([FITS[0]!, { ...FITS[1]!, movable: true }], { onMove })
+    const b = q('block-b')!
+    touch(b, 'pointerdown', 100)
+    act(() => void vi.advanceTimersByTime(HOLD_MS))
+    expect(b.dataset.held, 'grabbed – still a row, lifted').toBe('true')
+    expect(b.dataset.groupRow).toBe('1')
+    // 66 px down – an hour on the axis of 1,1 px a minute.
+    touch(b, 'pointermove', 166)
+    expect(q('block-b')).toBe(b)
+    expect(b.dataset.groupRow).toBeUndefined()
+    expect(q('group-a'), 'Praca stands alone – no group').toBeNull()
+    expect(q('drag-hours')!.textContent).toBe('10:15–10:45')
+    touch(b, 'pointerup', 166)
+    expect(onMove).toHaveBeenCalledWith('b', 615)
+  })
+})
+
+describe('„Na pierwszy plan” (D1025)', () => {
+  const runs = (onFront: (id: string) => void) => ({ running: (id: string) => id === 'a' || id === 'b', toFront: (id: string) => id === 'b', onFront })
+
+  it('tylko przy wierszu bloku biegnącego w tle grupy z przodu; dotknięcie – akcja, nie panel', () => {
+    const onFront = vi.fn()
+    const { onSelect } = mount(FITS, { runs: runs(onFront) })
+    expect(q('block-a-front')).toBeNull()
+    const front = q('block-b-front')!
+    expect(front.textContent).toBe('Na pierwszy plan')
+    expect(q('block-b-state')!.textContent).toBe('w tle · trwa')
+    expect(q('block-a-state')!.textContent).toBe('z przodu · trwa')
+    click(front)
+    expect(onFront).toHaveBeenCalledWith('b')
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('bez `runs` – nigdzie; w arkuszu grupy, która się nie mieści – przy tym samym bloku', () => {
+    mount(FITS)
+    expect(q('block-b-front')).toBeNull()
+    act(() => root?.unmount())
+    document.body.innerHTML = ''
+    const onFront = vi.fn()
+    mount(TIGHT, { runs: runs(onFront) })
+    click(q('group-strip-a')!)
+    expect(q('parallel-front-a')).toBeNull()
+    click(q('parallel-front-b')!)
+    expect(onFront).toHaveBeenCalledWith('b')
+  })
+})

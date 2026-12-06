@@ -117,7 +117,7 @@ describe('daySummaryShort (D978)', () => {
   })
 })
 
-describe('Timeline phone (D973, D977)', () => {
+describe('Timeline phone (D973, D1020)', () => {
   let root: Root | null = null
   const capture = ['setPointerCapture', 'releasePointerCapture', 'hasPointerCapture'] as const
   beforeAll(() => void ((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true))
@@ -140,19 +140,20 @@ describe('Timeline phone (D973, D977)', () => {
     await act(async () => root!.render(createElement(Timeline, { items, markers: [], selected: null, onSelect, from: 8 * 60, to: 13 * 60, phone })))
   }
 
-  it('the block in the background is a strip with its own button; a tap opens it; the front block says what stands behind', async () => {
+  it('D1020 (zastępuje pasek D977): blok w tle i blok z przodu to wiersze kafelka grupy; dotknięcie wiersza otwiera jego blok', async () => {
     const onSelect = vi.fn()
     await render(true, onSelect)
-    expect(q('block-bg')).toBeNull()
-    const strip = q('block-bg-strip')!
-    expect(strip.getAttribute('data-strip')).toBe('0/1')
-    expect(q('block-front')).not.toBeNull()
-    expect(q('block-front-back')!.textContent).toBe('w tle: Pranie · do 09:45')
-    act(() => void strip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
+    expect(q('block-bg-strip')).toBeNull()
+    expect(q('block-front-back')).toBeNull()
+    expect(q('group-front')).not.toBeNull()
+    expect(q('block-front')!.dataset.groupRow).toBe('0')
+    const row = q('block-bg')!
+    expect(row.dataset.groupRow).toBe('1')
+    act(() => void row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
     expect(onSelect).toHaveBeenCalledWith('bg', { ctrl: false, shift: false })
   })
 
-  it('blok z przodu przeciągany: paski tła zostają paskami (nie kafelkami na całą szerokość)', async () => {
+  it('D1020: blok z przodu przeciągany wychodzi z grupy (ten sam element) – blok w tle zostaje sam, kafelkiem na całą szerokość', async () => {
     const host = document.createElement('div')
     document.body.append(host)
     root = createRoot(host)
@@ -167,8 +168,11 @@ describe('Timeline phone (D973, D977)', () => {
     ptr('pointerdown', 100)
     ptr('pointermove', 180)
     expect(q('drag-hours')).not.toBeNull()
-    expect(q('block-bg-strip')).not.toBeNull()
-    expect(q('block-bg')).toBeNull()
+    expect(q('block-front')).toBe(front)
+    expect(front.dataset.groupRow).toBeUndefined()
+    expect(q('group-front')).toBeNull()
+    expect(q('block-bg')!.dataset.groupRow).toBeUndefined()
+    expect(q('block-bg')!.getAttribute('data-lane')).toBeNull()
     ptr('pointerup', 180)
   })
 
@@ -193,35 +197,36 @@ describe('Timeline phone (D973, D977)', () => {
     ptr('pointerup', 20)
   })
 
-  it('kafelek tła nad paskiem ma lewy odstęp strefy pasków; kafelek daleko od pasków – nie', async () => {
-    const list = [item('f', 'Przód', 540, 600, false), item('b1', 'Pierwsze', 570, 630, true), item('b2', 'Drugie', 600, 660, true), item('z', 'Później', 720, 780, false)]
+  it('D1020: łańcuch nakładań to jedna grupa (wiersz na każdy blok); blok daleko od niej – zwykły kafelek na całą szerokość', async () => {
+    const list = [item('f', 'Przód', 540, 660, false), item('b1', 'Pierwsze', 570, 630, true), item('b2', 'Drugie', 600, 690, true), item('z', 'Później', 720, 780, false)]
     const host = document.createElement('div')
     document.body.append(host)
     root = createRoot(host)
     await act(async () => root!.render(createElement(Timeline, { items: list, markers: [], selected: null, onSelect: vi.fn(), from: 8 * 60, to: 14 * 60, phone: true })))
-    expect(q('block-b1-strip')).not.toBeNull()
-    expect(q('block-b2')!.style.paddingLeft).toBe('30px')
-    expect(q('block-z')!.style.paddingLeft).toBe('')
+    expect(q('group-f')!.dataset.group).toBe('f b1 b2')
+    expect(['f', 'b1', 'b2'].map((id) => q(`block-${id}`)!.dataset.groupRow)).toEqual(['0', '1', '2'])
+    expect(q('block-z')!.dataset.groupRow).toBeUndefined()
+    expect(q('block-z')!.style.width).toBe('calc(100% - 0px)')
   })
 
-  it('dotknięcie paska po ruchu palca (≥ progu przeciągnięcia) nic nie otwiera; bez ruchu – otwiera', async () => {
-    const onSelect = vi.fn()
-    await render(true, onSelect)
-    const strip = q('block-bg-strip')!
-    const down = (y: number) => {
-      const e = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 10, clientY: y })
-      act(() => void strip.dispatchEvent(e))
-    }
+  it('pasek grupy, która się nie mieści: dotknięcie po ruchu palca (≥ progu przeciągnięcia) nic nie otwiera; bez ruchu – otwiera arkusz', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const tight = [item('front', 'Analiza', 555, 615, false), items[1]!]
+    await act(async () => root!.render(createElement(Timeline, { items: tight, markers: [], selected: null, onSelect: vi.fn(), from: 8 * 60, to: 13 * 60, phone: true })))
+    const strip = q('group-strip-front')!
+    const down = (y: number) => act(() => void strip.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 10, clientY: y })))
     const click = (y: number) => act(() => void strip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 10, clientY: y })))
     down(100)
     click(160)
-    expect(onSelect).not.toHaveBeenCalled()
+    expect(q('parallel-sheet')).toBeNull()
     down(100)
     click(101)
-    expect(onSelect).toHaveBeenCalledTimes(1)
+    expect(q('parallel-sheet')).not.toBeNull()
   })
 
-  it('słupki kosztu: pole obok tekstu liczy też znak „zmieniony” i ikonkę „nie liczy się” (D973, przegląd r2)', async () => {
+  it('słupki kosztu wiersza: pole obok paska mini-osi liczy też znak „zmieniony” i ikonkę „nie liczy się” (D973, przegląd r2)', async () => {
     const cost = (noEnergy: boolean) => ({ costs: { head: 9, emotions: 3, senses: 3, body: 3 }, edit: false, own: false, ...(noEnergy ? { noEnergy: true } : {}) }) as unknown as TileCost
     const mount = async (front: TimelineItem, changed?: string) => {
       const host = document.createElement('div')
@@ -231,11 +236,11 @@ describe('Timeline phone (D973, D977)', () => {
     }
     await mount({ ...items[0]!, cost: cost(false) })
     expect(q('block-front-cost')!.getAttribute('data-place')).toBe('bars')
-    expect(q('block-front-back')!.style.paddingRight).toBe(`${BARS_ROOM_PX}px`)
+    expect(q('block-front-sub')!.style.paddingRight).toBe(`${BARS_ROOM_PX}px`)
     act(() => root?.unmount())
     document.body.innerHTML = ''
     await mount({ ...items[0]!, cost: cost(true) }, 'zmieniony')
-    expect(q('block-front-back')!.style.paddingRight).toBe(`${BARS_ROOM_PX + ROOM_MARK_PX + ROOM_NO_ENERGY_PX}px`)
+    expect(q('block-front-sub')!.style.paddingRight).toBe(`${BARS_ROOM_PX + ROOM_MARK_PX + ROOM_NO_ENERGY_PX}px`)
   })
 
   it('a computer\'s Timeline keeps both as tiles side by side', async () => {

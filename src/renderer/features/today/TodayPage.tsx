@@ -60,7 +60,7 @@ import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
 import { saveTileCosts, saveTileNoEnergy } from '../plan/costSave'
 import { ConfirmPast, pastOffered } from './ConfirmPast'
-import { BlockNowActions, blockNowOf, finishBlock, startBlockNow } from './blockNow'
+import { BlockNowActions, blockNowOf, finishBlock, frontBlock, startBlockNow } from './blockNow'
 import { BlockFelt } from './blockFelt'
 import { planSource, tileSource } from '../plan/costSourceSave'
 import { blockLengthSource } from '../plan/lengthSourceSave'
@@ -183,6 +183,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // D666, D669, D670: the block running in front („Skończyłem: <nazwa>”) and today's blocks gone by not begun („Odbył się wg planu”) – the block's
   // panel and the menu of its tile.
   const blockNow = useMemo(() => blockNowOf(model, today), [model, today])
+  const phoneRuns = useMemo(
+    () => ({ running: (id: string) => id === blockNow.front || blockNow.behind.has(id), toFront: (id: string) => blockNow.toFront.has(id), onFront: (id: string) => void frontBlock(id) }),
+    [blockNow]
+  )
   // D410: the attachments of the day's blocks – the 📎 on a tile, a drop of files on it, the panel's section.
   const attachments = useData((s) => s.attachments)
   const templates = useData((s) => s.templates)
@@ -1328,8 +1332,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               from={axis.from}
               to={axis.to}
               energyPanel={compact ? (lanes) => (poolsAway ? <PoolsGutter /> : <PoolsPanel>{lanes}</PoolsPanel>) : undefined}
-              // D973, D977, D978: the phone's tiles – the name first, the strips of the background, „teraz” in the hours' column.
+              // D973, D978, D1020: the phone's tiles – the name first, the groups of blocks at once, „teraz” in the hours' column.
               phone={compact}
+              // D1020, D1025: what runs now – „trwa” in a group's row, „Na pierwszy plan” for a block running in the background of the group in front.
+              runs={compact ? phoneRuns : undefined}
               // D1011 (UX-PC-17): a computer's axis – one stop of Tab, ↑ / ↓ between the blocks.
               arrowKeys={!compact}
             />

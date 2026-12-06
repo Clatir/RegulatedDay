@@ -4,7 +4,7 @@
  * first, then the rest by their starts. When the head and the rows do not fit the group's height on the axis, the screen draws the front block's tile and a strip
  * beside it (`GROUP_STRIP_PX`) that opens the sheet of the others. Pure, without a DOM; the computer draws lanes as before (`tileLanes`).
  */
-import { logicalClock } from '@shared/format'
+import { logicalClock, plural } from '@shared/format'
 import { laneLayout } from '../week/weekLayout'
 
 /** A block as the axis draws it (its place now – dragged, pushed – as `Timeline` feeds `tileLanes`), and whether it is in the background of a group. */
@@ -21,8 +21,12 @@ export interface PhoneGroup {
   ids: string[]
   /** The block in front: the earliest not in the background; all in the background – the earliest of them. */
   front: string
-  /** The front block's row says „z przodu” – only when it is not in the background. */
+  /** The front block's row says „z przodu” – only when it is not in the background and the group has a block in the background (a collision of two blocks in front – none, T5611). */
   frontLabel: boolean
+  /** The most blocks at once (the cluster's lanes – `laneLayout`): the head's „N naraz” (T5611); the rows are every block (`ids`). */
+  most: number
+  /** Every other block overlaps the front block (their real hours): the sheet is „Równolegle z „…””; else its title is the head (`groupSheetTitle`, T5611). */
+  aroundFront: boolean
   /** The group's time: the earliest start and the latest end of its blocks (their real hours, not the least drawn height). */
   startMin: number
   endMin: number
@@ -56,6 +60,13 @@ export const GROUP_PAD_PX = 6
 export const GROUP_STRIP_PX = 36
 
 export const GROUP_SIZES: GroupSizes = { headPx: GROUP_HEAD_PX, rowPx: GROUP_ROW_PX, gapPx: GROUP_GAP_PX, padPx: GROUP_PAD_PX }
+/** T5603: the part of `GROUP_PAD_PX` over the head (the rest – under the last row and the axis' 1 px). */
+export const GROUP_PAD_TOP_PX = 3
+
+/** T5608: where the row `k` (0 – the first, D1023) of a group tile stands, in pixels from the tile's top: the padding, the head, the rows and gaps before it. */
+export function groupRowTopPx(k: number): number {
+  return GROUP_PAD_TOP_PX + GROUP_HEAD_PX + k * (GROUP_ROW_PX + GROUP_GAP_PX)
+}
 
 /** What fits needs: the axis' scale (`usePpm` – „Gęsta” has fewer pixels a minute) and, left out, the sizes of `GROUP_SIZES`. */
 export type GroupFit = { ppm: number } & Partial<GroupSizes>
@@ -91,22 +102,25 @@ const byStart = (a: GroupSpan, b: GroupSpan): number => a.startMin - b.startMin 
 export function phoneGroups(spans: readonly GroupSpan[], o: GroupFit & { minMin?: number }): PhoneGroups {
   const minMin = o.minMin ?? 0
   const laid = laneLayout(spans.map((span) => ({ span, startMin: span.startMin, endMin: Math.max(span.endMin, span.startMin + minMin) })))
-  const clusters = new Map<number, GroupSpan[]>()
+  const clusters = new Map<number, { members: GroupSpan[]; lanes: number }>()
   for (const l of laid) {
     if (l.lanes < 2) continue
-    const members = clusters.get(l.cluster)
-    if (members) members.push(l.item.span)
-    else clusters.set(l.cluster, [l.item.span])
+    const c = clusters.get(l.cluster)
+    if (c) c.members.push(l.item.span)
+    else clusters.set(l.cluster, { members: [l.item.span], lanes: l.lanes })
   }
   const groups: PhoneGroup[] = []
   const byId = new Map<string, PhoneGroup>()
-  for (const members of clusters.values()) {
+  const overlaps = (a: GroupSpan, b: GroupSpan) => a.startMin < b.endMin && b.startMin < a.endMin
+  for (const { members, lanes } of clusters.values()) {
     const sorted = [...members].sort(byStart)
     const front = sorted.find((s) => !s.background) ?? sorted[0]!
     const ids = [front.id, ...sorted.filter((s) => s !== front).map((s) => s.id)]
     const startMin = Math.min(...members.map((s) => s.startMin))
     const endMin = Math.max(...members.map((s) => s.endMin))
-    const group: PhoneGroup = { ids, front: front.id, frontLabel: !front.background, startMin, endMin, fits: false }
+    const frontLabel = !front.background && members.some((s) => s.background)
+    const aroundFront = members.every((s) => s === front || overlaps(s, front))
+    const group: PhoneGroup = { ids, front: front.id, frontLabel, most: lanes, aroundFront, startMin, endMin, fits: false }
     group.fits = groupFits(group, o)
     groups.push(group)
     for (const id of ids) byId.set(id, group)
@@ -123,12 +137,22 @@ export function barOf(member: { startMin: number; endMin: number }, group: { sta
   return { leftPct: ((from - group.startMin) / span) * 100, widthPct: ((to - from) / span) * 100 }
 }
 
-/** D1020: the head of a group tile – „3 naraz · 09:00–10:30”. */
-export function groupHeadText(g: Pick<PhoneGroup, 'ids' | 'startMin' | 'endMin'>, clock: (min: number) => string = logicalClock): string {
-  return `${g.ids.length} naraz · ${clock(g.startMin)}–${clock(g.endMin)}`
+/** D1020: the head of a group tile – „3 naraz · 09:00–10:30” (the most blocks at once, T5611). */
+export function groupHeadText(g: Pick<PhoneGroup, 'most' | 'startMin' | 'endMin'>, clock: (min: number) => string = logicalClock): string {
+  return `${g.most} naraz · ${clock(g.startMin)}–${clock(g.endMin)}`
 }
 
 /** D1020: the title of the sheet of a group's blocks – „Równolegle z „Praca”” (the front block's name). */
 export function parallelSheetTitle(frontName: string): string {
   return `Równolegle z „${frontName}”`
+}
+
+/** D1020 (T5611): the title of a group's sheet – „Równolegle z „<front>”” when every block overlaps the front one, else the group's head („2 naraz · 09:00–11:30”). */
+export function groupSheetTitle(g: Pick<PhoneGroup, 'most' | 'startMin' | 'endMin' | 'aroundFront'>, frontName: string, clock: (min: number) => string = logicalClock): string {
+  return g.aroundFront ? parallelSheetTitle(frontName) : groupHeadText(g, clock)
+}
+
+/** D1020 (T5609): the name of the strip beside the front block's tile – „2 bloki w tle – pokaż” (`n` – the other blocks of the group). */
+export function groupStripLabel(n: number): string {
+  return `${n} ${plural(n, 'blok', 'bloki', 'bloków')} w tle – pokaż`
 }

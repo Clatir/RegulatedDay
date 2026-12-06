@@ -44,9 +44,14 @@ export interface BlockNow {
   pausable: string | null
   /** D714: today's paused blocks „Wznów” of the menu resumes – only on the bar's conditions (`resumablePaused`: nothing in front, no request, no „Odcinam się”, not night). */
   resumable: ReadonlySet<string>
+  /**
+   * D1025 (T5610): the blocks running in the background of the group in front – „Na pierwszy plan” brings one in front (`frontBlock`); the bar's condition of the
+   * same button (`engineView` – `background[].group`): a block of a group, not in the background by its nature, of the group of the block in front.
+   */
+  toFront: ReadonlySet<string>
 }
 
-const NOTHING: BlockNow = { front: null, behind: new Set(), parkable: new Set(), past: new Set(), endAt: new Map(), pausable: null, resumable: new Set() }
+const NOTHING: BlockNow = { front: null, behind: new Set(), parkable: new Set(), past: new Set(), endAt: new Map(), pausable: null, resumable: new Set(), toFront: new Set() }
 
 /** What the day `model` has now (D666, D670, D674, D675) – only today; another day – nothing. */
 export function blockNowOf(model: DayModel, today: string): BlockNow {
@@ -72,7 +77,8 @@ export function blockNowOf(model: DayModel, today: string): BlockNow {
     past: new Set(pastHappened(model.state).map((x) => x.id)),
     endAt,
     pausable: pausableFront(t.fg, night) ? t.fg!.info.id : null,
-    resumable: new Set(resumablePaused(model.state, t, night))
+    resumable: new Set(resumablePaused(model.state, t, night)),
+    toFront: new Set(t.bg.filter((b) => b.fact.group != null && !b.info.bg && b.fact.group === t.fg?.fact.group).map((b) => b.info.id))
   }
 }
 
@@ -195,7 +201,7 @@ export const BAR_ACT_FAILED_TEXT = 'Nie zapisano – sprawdź oś.'
  * before; a refusal is said in the window too (the bar's words – the bar may be hidden), and after a write the window reads the data again at once (never
  * only by the main process's signal of a change). True – written.
  */
-async function barAction(action: 'finished' | 'park' | 'pause', id: string): Promise<boolean> {
+async function barAction(action: 'finished' | 'park' | 'pause' | 'front', id: string): Promise<boolean> {
   let r: WidgetActResult | null | void
   try {
     r = await window.rd.widgetAction(action, id)
@@ -220,6 +226,9 @@ export const parkBlock = (id: string): Promise<boolean> => barAction('park', id)
 
 /** D714: „Pauza” of the block in front – the bar's own action (`pause`), with the block's id (another one in front by then – refused, T3389). */
 export const pauseBlock = (id: string): Promise<boolean> => barAction('pause', id)
+
+/** D1025 (T5610): „Na pierwszy plan” of a block running in the background of a group – the action of the unfolded bar (`front`); a refusal is said, the data read again. */
+export const frontBlock = (id: string): Promise<boolean> => barAction('front', id)
 
 /**
  * D714: „Wznów” of a paused block (and „Start” of the panel): the main process starts it; a cost after the boundary asks the second click. True –

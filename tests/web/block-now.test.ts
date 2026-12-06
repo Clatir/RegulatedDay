@@ -12,7 +12,7 @@ import type { RdApi } from '@shared/api'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import type { PlanBlock } from '@shared/model/plan'
-import { BlockNowActions, blockNowOf } from '@renderer/features/today/blockNow'
+import { BlockNowActions, blockNowOf, frontBlock } from '@renderer/features/today/blockNow'
 import { HAPPENED_LABEL } from '@renderer/features/plan/groupMenu'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
@@ -71,12 +71,12 @@ const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid
 describe('panel bloku „Dziś” (D666, D670)', () => {
   it('blockNowOf: blok z przodu; minione niezaczęte – także w tle i bez modułu energii; inny dzień – nic', () => {
     const m = model('10:30', { started: '10:00' })
-    const pause = { pausable: 'b', resumable: new Set() }
+    const pause = { pausable: 'b', resumable: new Set(), toFront: new Set() }
     expect(blockNowOf(m, DATE)).toEqual({ front: 'b', behind: new Set(), parkable: new Set(['b']), past: new Set(['a', 'w']), endAt: expect.any(Map), ...pause })
     expect(blockNowOf(model('10:30', { started: '10:00', energy: false }), DATE)).toEqual({ front: 'b', behind: new Set(), parkable: new Set(['b']), past: new Set(['a', 'w']), endAt: expect.any(Map), ...pause })
-    expect(blockNowOf(m, '2026-12-01')).toEqual({ front: null, behind: new Set(), parkable: new Set(), past: new Set(), endAt: new Map(), pausable: null, resumable: new Set() })
+    expect(blockNowOf(m, '2026-12-01')).toEqual({ front: null, behind: new Set(), parkable: new Set(), past: new Set(), endAt: new Map(), pausable: null, resumable: new Set(), toFront: new Set() })
     // D675: a block running behind; a block parked before its hour gets no „Odbył się wg planu”.
-    expect(blockNowOf(model('10:30', { started: '10:00', behind: '10:10', parked: '07:00' }), DATE)).toEqual({ front: 'b', behind: new Set(['c']), parkable: new Set(['b', 'c']), past: new Set(['w']), endAt: expect.any(Map), pausable: 'b', resumable: new Set() })
+    expect(blockNowOf(model('10:30', { started: '10:00', behind: '10:10', parked: '07:00' }), DATE)).toEqual({ front: 'b', behind: new Set(['c']), parkable: new Set(['b', 'c']), past: new Set(['w']), endAt: expect.any(Map), pausable: 'b', resumable: new Set(), toFront: new Set() })
   })
 
   it('„Skończyłem: <nazwa>” bloku z przodu – akcja paska z id bloku', async () => {
@@ -177,5 +177,35 @@ describe('D714, przegląd xhigh r3: „Wznów” menu kafelka tylko na warunkach
     const now = blockNowOf({ date: DATE, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }) } as unknown as DayModel, DATE)
     expect(now.front).toBe('c')
     expect(now.pausable).toBeNull()
+  })
+})
+
+describe('„Na pierwszy plan” (D1025)', () => {
+  /** A group begun at 10:00: `b` in front, `c` behind as a block of the group; `w` (in the background by its nature) and `x` (outside the group) behind too. */
+  function grouped(): DayModel {
+    const extra = { ...block({ id: 'x', cat: 'inne', at: '10:00', min: 60, bg: true }), origin: 'user' as const }
+    const s = new Scenario({ date: DATE, plan: [...plan, extra], wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
+    const t = s.at('10:00')
+    const planned = { categoryId: 'inne', variantId: null, durationMin: 60, fixed: false, costs: null, bgCostPct: null }
+    s.write(['b', 'c', 'w'].map((id) => ({ k: 'block.start', block: id, at: t, bg: id !== 'b', planned, confirmUntil: null, how: 'click', group: 'b' })), t)
+    s.start('x', '10:00', { bg: true })
+    const ctx = s.contextAt(s.at('10:30'))
+    const state = computeDay(ctx)
+    return { date: DATE, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }) } as unknown as DayModel
+  }
+
+  it('tylko blok grupy biegnący w tle grupy z przodu (warunek paska): nie blok spoza grupy, nie blok z przodu', () => {
+    const now = blockNowOf(grouped(), DATE)
+    expect(now.front).toBe('b')
+    expect(now.toFront.has('c')).toBe(true)
+    expect(now.toFront.has('x')).toBe(false)
+    expect(now.toFront.has('b')).toBe(false)
+  })
+
+  it('`frontBlock` – akcja paska `front` z id bloku; odmowa – dymek z jej słowami', async () => {
+    rd.widgetAction.mockResolvedValueOnce({ ok: false, why: 'na pierwszym planie biegnie blok spoza tej grupy' } as never)
+    expect(await frontBlock('c')).toBe(false)
+    expect(rd.widgetAction).toHaveBeenCalledWith('front', 'c')
+    expect(useUi.getState().toasts.at(-1)?.text).toBe('na pierwszym planie biegnie blok spoza tej grupy')
   })
 })

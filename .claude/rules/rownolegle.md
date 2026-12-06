@@ -88,11 +88,14 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   `offer.scope` (data) – przycisk nie przeżywa „Zaznacz” ani zmiany dnia.
   Szkic z parą zapisuje `add` → `addChange` (rozsuwa jak „Zaplanuj…” obok, D708 p. 4).
 
-## Telefon (D973, D977)
-- „Dziś” na telefonie rysuje blok w tle grupy jako pasek przy lewej krawędzi osi (`axisStrips.ts`) – reguły w `dzis-lzej.md`; komputer i „Tydzień” – pasy `tileLanes` jak wyżej.
-- D1020–D1025 (1.62, w budowie; T5600–T5606): `phoneGroups.ts` – grupy = klastry `laneLayout` (`Lane.cluster`) z ≥ 2 blokami, `ids` z przodu i po starcie, `front`/`frontLabel`,
-  `fits` (`groupFits`: pad 6 + nagłówek 16 + n × wiersz 44 + odstępy 2 ≤ wysokość grupy × `ppm`), `barOf` (mini-oś), `GROUP_STRIP_PX` 36, `groupHeadText`, `parallelSheetTitle`;
-  `ParallelSheet.tsx` – arkusz „Równolegle z „…”” (wiersz: dotknięcie `onOpen`, przytrzymanie `onMenu` bez chwytu, „Na pierwszy plan” przy `onFront`). Testy `tests/web/phone-groups.test.ts`, `phone-parallel-sheet.test.ts`.
+## Telefon (D1020–D1025, T5600–T5619)
+- „Dziś” telefonu (`Timeline phone`, `TodayPage` pod `compact`): bez pasów `tileLanes` (`NO_LANES`); komputer, szablony i „Tydzień” – pasy jak wyżej. Paski tła D977 (`axisStrips.phoneLayout`) już nieużywane.
+- `phoneGroups.ts`: grupy = klastry `laneLayout` (`Lane.cluster`) z ≥ 2 blokami, bez przeciąganego; `ids` – z przodu, potem po starcie; `most` (pasy klastra – „N naraz”), `frontLabel` (jest blok w tle),
+  `aroundFront`, `fits` (`groupFits`: pad 6 + nagłówek 16 + n × 44 + odstępy 2 ≤ wysokość × `ppm`), `groupRowTopPx`, `barOf`, `groupHeadText`, `groupSheetTitle`, `groupStripLabel`.
+- `fits`: ramka `group-<przód>` z nagłówkiem, wiersz `block-<id>` (`data-group-row`) = kafelek bloku (`tileEvents`, bez krawędzi; `<button key={id}>` obok kafelków – przeciągany wychodzi z grupy w tym samym elemencie).
+  Bez `fits`: kafelek z przodu węższy o 36 + 2 px, pasek `group-strip-<przód>` („+N”, odcinki) → `ParallelSheet` (wiersz: dotknięcie – zamyka i otwiera panel, przytrzymanie – menu).
+- D1025: „Na pierwszy plan” (`block-<id>-front`, w arkuszu `parallel-front-<id>`) tylko przy `runs.toFront` = `BlockNow.toFront` (warunek paska); `frontBlock` = `barAction('front')`.
+- Testy: `tests/web/phone-groups.test.ts`, `phone-group-tiles.test.ts`, `phone-parallel-sheet.test.ts`, `phone-axis-strips.test.ts`, `block-now.test.ts`; E2E `tests/e2e-mobile/dzis-miejsce.spec.ts`.
 
 ## Zamiana przeciągnięciem (D720, D721, T3450–T3472)
 - Gest: `parallelDrag.ts` `grabHalf(x, rect)` (prawa połowa od środka włącznie; kafelek bez szerokości – lewa), `SWAP_CURSOR` (⇄ w data URI, zapasowo

@@ -14,6 +14,9 @@ import {
   groupFits,
   groupHeadText,
   groupHeightPx,
+  groupRowTopPx,
+  groupSheetTitle,
+  groupStripLabel,
   parallelSheetTitle,
   phoneGroups,
   type GroupSpan
@@ -69,8 +72,8 @@ describe('D1023 – kolejność i blok z przodu', () => {
     expect(g.groups[0]).toMatchObject({ front: 'a', frontLabel: false, ids: ['a', 'b'] })
   })
 
-  it('kolizja dwóch bloków nie w tle – z przodu wcześniejszy (remis startu – krótszy, potem id)', () => {
-    expect(phoneGroups([at('late', H(9, 30), H(11)), at('early', H(9), H(10))], { ppm: PPM_NORMAL }).groups[0]).toMatchObject({ front: 'early', frontLabel: true, ids: ['early', 'late'] })
+  it('kolizja dwóch bloków nie w tle – z przodu wcześniejszy (remis startu – krótszy, potem id), bez napisu „z przodu” (nic nie jest w tle)', () => {
+    expect(phoneGroups([at('late', H(9, 30), H(11)), at('early', H(9), H(10))], { ppm: PPM_NORMAL }).groups[0]).toMatchObject({ front: 'early', frontLabel: false, ids: ['early', 'late'] })
     expect(phoneGroups([at('long', H(9), H(11)), at('short', H(9), H(10))], { ppm: PPM_NORMAL }).groups[0]).toMatchObject({ front: 'short', ids: ['short', 'long'] })
     expect(phoneGroups([at('q', H(9), H(10)), at('p', H(9), H(10))], { ppm: PPM_NORMAL }).groups[0]).toMatchObject({ front: 'p', ids: ['p', 'q'] })
   })
@@ -129,8 +132,38 @@ describe('D1020 – pasek mini-osi wiersza', () => {
 
 describe('D1020 – teksty grupy', () => {
   it('nagłówek „N naraz · od–do” i tytuł arkusza „Równolegle z „…””', () => {
-    expect(groupHeadText({ ids: ['a', 'b', 'c'], startMin: H(9), endMin: H(10, 30) })).toBe('3 naraz · 09:00–10:30')
-    expect(groupHeadText({ ids: ['a', 'b'], startMin: H(23), endMin: H(25) })).toBe('2 naraz · 23:00–01:00 +1')
+    expect(groupHeadText({ most: 3, startMin: H(9), endMin: H(10, 30) })).toBe('3 naraz · 09:00–10:30')
+    expect(groupHeadText({ most: 2, startMin: H(23), endMin: H(25) })).toBe('2 naraz · 23:00–01:00 +1')
     expect(parallelSheetTitle('Praca')).toBe('Równolegle z „Praca”')
+    expect(groupStripLabel(1)).toBe('1 blok w tle – pokaż')
+    expect(groupStripLabel(2)).toBe('2 bloki w tle – pokaż')
+    expect(groupStripLabel(5)).toBe('5 bloków w tle – pokaż')
+  })
+
+  it('„N naraz” – najwięcej bloków naraz, nie liczba bloków grupy: łańcuch a 9–10, b 9:30–11, c 10:30–11:30 to „2 naraz”; wierszy i tak trzy', () => {
+    const g = phoneGroups([at('a', H(9), H(10)), at('b', H(9, 30), H(11)), at('c', H(10, 30), H(11, 30))], { ppm: PPM_NORMAL }).groups[0]!
+    expect(g.ids).toEqual(['a', 'b', 'c'])
+    expect(g.most).toBe(2)
+    expect(groupHeadText(g)).toBe('2 naraz · 09:00–11:30')
+    // `fits` counts the rows: three rows need 158 px – 150 min × 1,1 = 165.
+    expect(g.fits).toBe(true)
+    expect(phoneGroups([at('a', H(9), H(10)), at('b', H(9, 30), H(10)), at('c', H(9, 45), H(10))], { ppm: PPM_NORMAL }).groups[0]!.most).toBe(3)
+  })
+
+  it('tytuł arkusza: każdy blok nachodzi na blok z przodu – „Równolegle z „…””; któryś nie – nagłówek grupy', () => {
+    const chain = phoneGroups([at('a', H(9), H(10)), at('b', H(9, 30), H(11), true), at('c', H(10, 30), H(11, 30), true)], { ppm: PPM_NORMAL }).groups[0]!
+    expect(chain.aroundFront).toBe(false)
+    expect(groupSheetTitle(chain, 'A')).toBe('2 naraz · 09:00–11:30')
+    const star = phoneGroups([at('a', H(9), H(11)), at('b', H(9, 30), H(10), true), at('c', H(10, 30), H(11, 30), true)], { ppm: PPM_NORMAL }).groups[0]!
+    expect(star.aroundFront).toBe(true)
+    expect(groupSheetTitle(star, 'A')).toBe('Równolegle z „A”')
+  })
+})
+
+describe('D1020 – miejsce wierszy w kafelku grupy', () => {
+  it('pierwszy wiersz pod marginesem i nagłówkiem, kolejne co wiersz i odstęp; ostatni kończy się nad dolnym marginesem', () => {
+    expect(groupRowTopPx(0)).toBe(3 + GROUP_HEAD_PX)
+    expect(groupRowTopPx(2)).toBe(3 + GROUP_HEAD_PX + 2 * (GROUP_ROW_PX + GROUP_GAP_PX))
+    expect(groupRowTopPx(2) + GROUP_ROW_PX + (GROUP_PAD_PX - 3)).toBe(groupHeightPx(3))
   })
 })
