@@ -8,9 +8,9 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 |---|---|---|---|---|
 | C. „Cofnij” i dymki | 1.56.0 | **wydana** 6.12 0:28 (7 plików) | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
 | E. Telefon: miejsce | 1.57.0 | **wydana** 6.12 1:45 (7 plików) | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
-| D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | przegląd kodu xhigh r4 (ostatnia) → poprawka zapasu licznika | – | – |
-| F. Telefon: reszta miejsca | 1.59.0 | w pracy (od 6.12 1:55) | – | – |
-| G. Słowa i objaśnienia | 1.60.0 | czeka | – | – |
+| D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | testy lokalne → PR | – | 1.58.0-PD.1–6, TEL-17.1 |
+| F. Telefon: reszta miejsca | 1.59.0 | przegląd high r1–r2 zrobiony; D993 po scaleniu D | – | – |
+| G. Słowa i objaśnienia | 1.60.0 | w pracy (od 6.12 3:05) | – | – |
 | H. Dostępność i wąskie okno | 1.61.0 | czeka | – | – |
 
 ## Decyzje przyjęte bez pytania (do przejrzenia)
@@ -122,6 +122,15 @@ Cofnięcie: każda decyzja osobno.
 Przed (zrzuty i makiety z przeglądu intuicyjności): ![Kalendarz](../przeglad-intuicyjnosci/img/zp4-kalendarz-po.png) ![Więcej](../przeglad-intuicyjnosci/img/zp4-wiecej-po.png) ![Check-in](../przeglad-intuicyjnosci/img/zp4-checkin-po.png) ![Rytuał](../przeglad-intuicyjnosci/img/zp4-rytual-przed.png) ![Zaplanuj](../przeglad-intuicyjnosci/img/tel-zaplanuj.png) ![Blok trwa](../przeglad-intuicyjnosci/img/tel-blok-trwa.png)
 <!-- F-zrzuty -->
 
+### Paczka G
+Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je według jego propozycji:
+- **D997 – objaśnienie w miejscu:** słowa „G E B C”, „przyjęte”, „granica”, „co się zmieni”, liczby kosztu – kropkowane podkreślenie, tekst ze słownika „Jak to działa” po najechaniu (komputer) albo dotknięciu (telefon). Odrzucone: tylko słownik pod F1.
+- **D998 – F1 „Mysz”:** gesty myszy i brakujące F2, Ctrl+C / Ctrl+V w liście F1. Odrzucone: podpowiedź po zatrzymaniu myszy nad osią (jest już kolumna godzin „+ Blok”, D953).
+- **D999 – licznik próśb na komputerze:** „Prośby – dziś: 0 · w tym tygodniu: 3 (1 h) · …”. Wiersz sprawy jako tekst zamieniany w pole – odłożone (ryzyko średnie).
+- **D1000 – „Niezamknięte dni”:** pod każdym przyciskiem zdanie, co się zmieni (plan, oceny, passa); „skutek:” → „co się zmieni:”.
+- **D1001 – puste stany telefonu** bez skrótu Win+Alt+N, z „+” i kolumną godzin; **D1002** – „Jak to działa” w „Więcej”; **D1003** – prośba bez osoby bez „osoba: ?:”, filtr „bez osoby”. UX-TEL-19 zamknęła już paczka C („Dodano do Skrzynki · Cofnij”); „Pokaż” – nie (dymek ma jedno działanie).
+<!-- G-zrzuty -->
+
 ## Przebieg paczek
 ### C – 1.56.0
 - 5.12 21:05 – start; wykonawca `wykonawca-sonnet` w osobnym drzewie. Przegląd kodu (high): 4 rundy (4. tylko na poprawkach, bo 3. znalazła poważny błąd).
@@ -141,9 +150,12 @@ Przed (zrzuty i makiety z przeglądu intuicyjności): ![Kalendarz](../przeglad-i
 - PR [#150](https://github.com/Clatir/RegulatedDay/pull/150): 1. CI – 14 nowych testów padło w zadaniu iPhone (WebKit), bo pomocnik testów ustawiał wcięcia ekranu funkcją tylko Chromium; poprawione (T5412), 2. CI zielone („success” sprawdzone), scalona 6.12 1:42.
 
 ### D – 1.58.0
-- 5.12 23:45 – start (wykonawca `wykonawca-opus`, drzewo od gałęzi sesji z C). 6.12 0:30 – gotowe; przegląd xhigh r1: 3 ważne (okienko „Do Skrzynki” przyjmowało klawisze w 0,5 s potwierdzenia; drugi zapis w tym czasie gubił komunikat; „Cofnij” przy „Mniej pytań” z nieświeżego widoku wyłączało tryb) i 4 drobne. Pytania wykonawcy → D987. Przegląd r2 (na poprawkach): 2 ważne („Wypite” znikające spod kursora odsłaniało „Kończę pracę na dziś”; okienko pokazane ponownie mogło być jeszcze tylko do odczytu) i drobne; widoczne drobiazgi → D988. Przegląd r3: 1 ważny (okienko schowane w trakcie zapisu zostawało tylko do odczytu) → poprawki, r4 tylko na nich.
+- 5.12 23:45 – start (wykonawca `wykonawca-opus`, drzewo od gałęzi sesji z C). 6.12 0:30 – gotowe; przegląd xhigh r1: 3 ważne (okienko „Do Skrzynki” przyjmowało klawisze w 0,5 s potwierdzenia; drugi zapis w tym czasie gubił komunikat; „Cofnij” przy „Mniej pytań” z nieświeżego widoku wyłączało tryb) i 4 drobne. Pytania wykonawcy → D987. Przegląd r2 (na poprawkach): 2 ważne („Wypite” znikające spod kursora odsłaniało „Kończę pracę na dziś”; okienko pokazane ponownie mogło być jeszcze tylko do odczytu) i drobne; widoczne drobiazgi → D988. Przegląd r3: 1 ważny (okienko schowane w trakcie zapisu zostawało tylko do odczytu) → poprawki. Przegląd r4 (tylko diff r3): 1 ważny (licznik w oknie mógł odblokować pole przed schowaniem okna) → zapas 1 s. 6.12 2:50 – scalone jednym commitem do gałęzi sesji; testy lokalne: unit (poza znanym `config.test.ts`), build, E2E PC 191/191.
 
 ## Uwagi na później i ryzyka
+- **D, okienko „Do Skrzynki”:** gdy okienko schowasz i otworzysz ponownie, zanim wolny folder (OneDrive) odpowie na zapis, odpowiedź wyczyści nowo wpisany tekst i schowa okienko po pół sekundy. Rzadkie; poprawka wymaga licznika otwarć okienka.
+- **F, check-in w „Zwykłej”:** krok mieści się na ekranie z zapasem 10 px (przyciski 44 px – D899); dłuższy komunikat o krótkiej nocy go zje. Gdyby przeszkadzało – krótszy tekst wstępny.
+- **F, „3 dni”:** na iPhonie 13 liczby kosztu (ok. 100 px) nie mieszczą się w kafelku (92 px), więc praktycznie każdy kafelek ma słupki (D996); liczby w panelu bloku. Do rozważenia: krótszy zapis liczb.
 - **C:** zmiana długości trwającego bloku krawędzią nadal bez dymka „Cofnij” (ma własną linię paska); w „Szablonach” przeniesienie i krawędź bez dymka (mają linię `template-pushed` tylko przy rozsunięciu); okno szybkiego wpisu na komputerze bez „Cofnij” (paczka D dodaje tylko potwierdzenie „✓ W Skrzynce”).
 - **E, „3 dni”:** na średnich kafelkach (ok. 1 h) liczby kosztu ucinają się wielokropkiem („9 · 3 · 3…”) – kafelek ma za mało szerokości na cztery liczby. Do rozważenia w F: słupki jak w „Dziś” albo bez kosztu przy wąskiej kolumnie.
 - **E, „Sprawy” w gęstości „Gęsta”:** pole dotyku nazwy sprawy ma ok. 27 px (mniej niż 44 px z wytycznych), bo wiersz ma ok. 70 px, żeby mieściło się 7 spraw, a nazwa nie może zachodzić na „Zaplanuj”. Sprawę rozwija też szara linia pod nazwą. W „Zwykłej” wiersz jest wyższy. Gdyby to przeszkadzało: wiersz ok. 80 px (mieści się 6 spraw).
