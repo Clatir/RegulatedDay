@@ -78,6 +78,10 @@ import { clipCopiedText, pasteBlocks, PASTE_WHERE_TEXT } from '../plan/blockPast
 import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { blockKey, parseBlockKey } from '../plan/groupMenu'
 import { WeekDays, WeekTrial, type WeekTrialDrop } from './WeekTrial'
+import { GroupBadge, GroupHead, GroupStrip, openBlockOf, RowBar, RowFront, WeekGroupSheet } from './WeekGroupTiles'
+import { columnGroups, groupDraw, GROUP_SIDE_PX, rowState, rowTop, runsBehind, STRIP_ROOM_PX } from './weekGroups'
+import { GROUP_ROW_PX } from '../plan/phoneGroups'
+import { PARALLEL_STATE_TEXT } from '../plan/ParallelSheet'
 import { countDragDays, dragDayGroup, dragDaySwap, dragGoing } from '../plan/groupDrag'
 
 const AXIS_PX = 48
@@ -254,6 +258,8 @@ export function DayGrid({
   const asks = useRef(0)
   const [pick, setPick] = useState<NewPick | null>(null)
   const [held, setHeld] = useState<Held | null>(null)
+  // D1020, D1021: the sheet of a group's blocks that a strip or a badge opened (the phone) – the day and a block of the group.
+  const [sheet, setSheet] = useState<{ date: string; id: string } | null>(null)
   const brightness = useMachine((s) => s.prefs.brightness)
   const { lo, hi } = axisRange(from, to)
   const height = axisHeight(lo, hi, ppm)
@@ -871,6 +877,8 @@ export function DayGrid({
             reserveAction={reserveAction}
             counted={allDays?.find((x) => x.date === d.date)?.blocks}
             lifted={() => lift.current != null || flight != null}
+            mode={mode}
+            onSheet={(id) => setSheet({ date: d.date, id })}
           />
         ))}
         {pick && (
@@ -896,6 +904,7 @@ export function DayGrid({
         )}
       </div>
       {group.overlay}
+      {compact && sheet && <WeekGroupSheet days={days} ppm={ppm} open={sheet} namesOf={namesOf} today={today} group={group} onClose={() => setSheet(null)} />}
       {/* TEL6: „Kopiuj” while a finger holds a block (the phone's Ctrl, D513). */}
       {heldKey != null && <CopyToggle on={copySwitch} onChange={switchCopy} />}
       {dayMenu && (
@@ -1042,7 +1051,9 @@ function DayColumn({
   openWait,
   reserveAction,
   lifted,
-  counted
+  counted,
+  mode,
+  onSheet
 }: {
   day: HorizonDay
   index: number
@@ -1079,10 +1090,17 @@ function DayColumn({
   counted?: readonly HorizonBlock[]
   /** Whether any block of the grid is held (a drag, a copy with Ctrl): no tile opens its hint then. */
   lifted?: () => boolean
+  /** The view: „3 dni” draws a group of the phone's parallel blocks as rows or a strip, „Tydzień” as the front block's tile with „+N” (D1020, D1021). */
+  mode: 'week' | '3days'
+  /** D1020: a strip or a badge asks for the sheet of a group (the id of a block of it). */
+  onSheet: (id: string) => void
 }) {
   const lanes = useMemo(() => laneLayout(day.blocks), [day.blocks])
   // TEL6: on the phone a block begun outside the plan is pressed too – a finger's hold opens its menu (it never moves).
   const compact = useCompact()
+  // D1020 (the phone): the groups of overlapping blocks – drawn as one tile of rows, a strip or a badge (`weekGroups.ts`); the computer has none (lanes).
+  const parallel = useMemo(() => columnGroups(day.blocks, ppm, compact), [day.blocks, ppm, compact])
+  const byBlock = useMemo(() => new Map(day.blocks.map((b) => [b.id, b])), [day.blocks])
   // D410: the attachments of each block (its own, the template's, the series') – 📎N on its tile.
   const attachments = useData((s) => s.attachments)
   const templates = useData((s) => s.templates)
@@ -1143,9 +1161,34 @@ function DayColumn({
       {/* D500: the energy as a strip at the left edge; the blocks stand right of it (nothing under them). */}
       <EnergyStrip date={day.date} track={day.energy} lo={lo} ppm={ppm} height={height} />
       <div className="absolute inset-y-0 right-0" style={{ left: stripped ? STRIP_WIDTH + 1 : 0 }} data-testid={`week-blocks-${day.date}`}>
-        {lanes.map(({ item, lane, lanes: n }) => (
-          <BlockBox key={item.id} block={item} swaps={!(group.sel.count >= 2 && group.isMarked(day.date, item.id))} swapTarget={drop?.swap?.target === item.id} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.outsidePlan && !compact ? undefined : grab(item)} tight={tight} marked={group.isMarked(day.date, item.id)} picking={group.picking} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} changed={changed.get(item.id)} source={item.outsidePlan ? undefined : () => tileSource(horizonSource(item), day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} onRegenAfter={(mode, ask) => saveTileRegenAfter({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, mode, { ask })} />
+        {/* D1020 (the phone, „3 dni”): the head of a group tile whose rows fit stands under its rows. */}
+        {parallel.groups.filter((g) => groupDraw(g, mode) === 'rows').map((g) => (
+          <GroupHead key={`head-${g.front}`} group={g} date={day.date} lo={lo} ppm={ppm} />
         ))}
+        {lanes.map(({ item, lane, lanes: n }) => {
+          const box = (l: number, c: number, extra: BlockLook = {}) => (
+            <BlockBox key={item.id} block={item} swaps={!(group.sel.count >= 2 && group.isMarked(day.date, item.id))} swapTarget={drop?.swap?.target === item.id} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={l} lanes={c} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.outsidePlan && !compact ? undefined : grab(item)} tight={tight} marked={group.isMarked(day.date, item.id)} picking={group.picking} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} changed={changed.get(item.id)} source={item.outsidePlan ? undefined : () => tileSource(horizonSource(item), day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} onRegenAfter={(mode, ask) => saveTileRegenAfter({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, mode, { ask })} {...extra} />
+          )
+          const g = parallel.byId.get(item.id)
+          if (!g) return box(lane, n)
+          const draw = groupDraw(g, mode)
+          // D1020: a row of the group tile – a tile of its own, one under another (a tap, a hold and a drag are the tile's, D1022).
+          if (draw === 'rows') {
+            const i = g.ids.indexOf(item.id)
+            return box(0, 1, { place: { top: rowTop(g, i, lo, ppm), height: GROUP_ROW_PX, left: `${GROUP_SIDE_PX}px`, width: `calc(100% - ${2 * GROUP_SIDE_PX}px)` }, row: { state: rowState(g, item), bar: <RowBar member={item} group={g} /> } })
+          }
+          // Only the front block is drawn beside the others' strip or badge; the others are in the sheet.
+          if (item.id !== g.front) return null
+          return box(0, 1, draw === 'strip' ? { place: { width: `calc(100% - ${STRIP_ROOM_PX + 2}px)` } } : {})
+        })}
+        {parallel.groups.map((g) => {
+          const draw = groupDraw(g, mode)
+          const front = byBlock.get(g.front)
+          if (draw === 'strip') return <GroupStrip key={`strip-${g.front}`} group={g} date={day.date} others={g.ids.slice(1).flatMap((id) => byBlock.get(id) ?? [])} names={names} lo={lo} ppm={ppm} height={height} onOpen={() => onSheet(g.front)} />
+          if (draw === 'badge' && front) return <GroupBadge key={`badge-${g.front}`} group={g} date={day.date} front={front} lo={lo} ppm={ppm} onOpen={() => onSheet(g.front)} />
+          // D1025: „Na pierwszy plan” of a row whose block runs behind – today's column only.
+          return day.when === 'today' ? g.ids.map((id, i) => (byBlock.get(id) && runsBehind(g, byBlock.get(id)!, front) ? <RowFront key={`front-${id}`} group={g} index={i} id={id} date={day.date} lo={lo} ppm={ppm} /> : null)) : null
+        })}
         {/* The place a new or a dragged block would take – where the blocks stand, right of the strip (T1288). */}
         {shown && <RangeBand range={shown} lo={lo} ppm={ppm} testId={held ? 'week-range' : 'week-range-waiting'} />}
         {drop && <DropBand range={{ startMin: drop.startMin, endMin: drop.startMin + drop.durationMin }} lo={lo} ppm={ppm} denied={drop.denied} why={drop.why} note={drop.onto?.text ?? drop.swap?.text} />}
@@ -1200,9 +1243,22 @@ export const moreDraft = (date: string, block: PlanBlock, ranged: boolean): void
 /** D662 (T3098, przegląd 3): a range whose length is yours – dragged up or down; a click, or a drag across days only (`GridRange.flat`), is not. */
 export const rangedPick = (r: GridRange, dragged: boolean): boolean => dragged && r.flat !== true
 
+/**
+ * D1020 (the phone): how a tile of a group differs from a lane – `place`: where it stands instead of its own span and lane; `row`: it is a row of a group tile (its name, a small „z przodu” / „w tle”, its bar
+ * on the group's mini-axis – no hours, no cost: the row is 44 px, T5632).
+ */
+export interface BlockLook {
+  place?: { top?: number; height?: number; left?: string; width?: string }
+  row?: { state: 'front' | 'background' | null; bar: ReactNode }
+}
+
 /** A block on the axis: its colour as on the day's axis; not begun on a day gone by – dimmed; taken off – dimmed too. A click opens its day (D366). */
-export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve, reserveAction, lifted, lo, ppm = WEEK_PPM, lane, lanes, names, brightness, date, attach, grab, tight = false, marked = false, picking = false, onPick, onContext, onCosts, onNoEnergy, onRegenAfter, rename, openWait, trial, source, changed }: { block: HorizonBlock; swaps?: boolean; swapTarget?: boolean; picking?: boolean; reserve?: ReserveCause; reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode; lifted?: () => boolean; lo: number; ppm?: number; lane: number; lanes: number; names: Names; brightness: number; date: string; attach: number; grab?: BlockGrab; tight?: boolean; marked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void; onContext?: (at: { x: number; y: number }) => void; onCosts?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>; onNoEnergy?: (on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>; onRegenAfter?: (mode: RegenAfter, ask: CostAsk) => void | Promise<SaveAnswer>; rename?: BlockRename; openWait?: OpenWait; trial?: CostTrial; source?: () => TileSource | undefined; changed?: string }) {
-  const { top, height } = blockSpan(b, lo, ppm)
+export function BlockBox({ place, row, block: b, swaps = false, swapTarget = false, reserve, reserveAction, lifted, lo, ppm = WEEK_PPM, lane, lanes, names, brightness, date, attach, grab, tight = false, marked = false, picking = false, onPick, onContext, onCosts, onNoEnergy, onRegenAfter, rename, openWait, trial, source, changed }: BlockLook & { block: HorizonBlock; swaps?: boolean; swapTarget?: boolean; picking?: boolean; reserve?: ReserveCause; reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode; lifted?: () => boolean; lo: number; ppm?: number; lane: number; lanes: number; names: Names; brightness: number; date: string; attach: number; grab?: BlockGrab; tight?: boolean; marked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void; onContext?: (at: { x: number; y: number }) => void; onCosts?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>; onNoEnergy?: (on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>; onRegenAfter?: (mode: RegenAfter, ask: CostAsk) => void | Promise<SaveAnswer>; rename?: BlockRename; openWait?: OpenWait; trial?: CostTrial; source?: () => TileSource | undefined; changed?: string }) {
+  const spanOf = blockSpan(b, lo, ppm)
+  const top = place?.top ?? spanOf.top
+  const height = place?.height ?? spanOf.height
+  const left = place?.left ?? `calc(${(lane / lanes) * 100}% + 1px)`
+  const width = place?.width ?? `calc(${100 / lanes}% - 2px)`
   // TEL6: the browser pans the columns under a finger until the block is grabbed (then the finger is the block's alone).
   const compact = useCompact()
   // D720 p. 5: the pointer over the right half of a tile that may be dragged (no block held) – the cursor „⇄”.
@@ -1219,7 +1275,7 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
   const counter = stepsCounter(b.steps)
   // D501: the cost in the tile's bottom right; a low tile has it at the end of the name's row, one beside another shows it only while the pointer is over it.
   // D957 (the phone): a low tile (under 30 px – the name's row is all it has) says its name, not the label of the cost – it stays on a taller tile (a corner under the name, in the seven columns too) and in the block's panel.
-  const costAt = !b.cost ? null : lanes > 1 ? 'hover' : height >= 30 ? 'corner' : compact ? null : 'row'
+  const costAt = !b.cost || row ? null : lanes > 1 ? 'hover' : height >= 30 ? 'corner' : compact ? null : 'row'
   // D996 (the phone): the corner's four numbers that do not fit the tile's width become the four bars of the pools (`TileCostBars`, as „Dziś”).
   const tileRef = useRef<HTMLButtonElement>(null)
   const costBars = useCostBars(tileRef, compact && costAt === 'corner', b.cost ? `${b.cost.costs.head}|${b.cost.costs.emotions}|${b.cost.costs.senses}|${b.cost.costs.body}|${changed ?? ''}|${noEnergyMarked(b.cost) ? 1 : 0}|${b.cost.own ? 1 : 0}|${tight ? 1 : 0}` : '')
@@ -1327,14 +1383,15 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
       data-supposed={b.supposed ? 'true' : undefined}
       data-swap-target={swapTarget ? 'true' : undefined}
       data-held={grab?.held ? 'true' : undefined}
+      data-group-row={row ? 'true' : undefined}
       aria-description={b.supposed ? SUPPOSED_TILE_TEXT : undefined}
       className={cx('group absolute overflow-hidden rounded-[3px] border-l-[3px] px-1 text-left text-[11px] leading-tight', grab && (b.movable || b.ahead) ? 'cursor-grab' : 'cursor-pointer', grab?.dragging && 'opacity-40', grab?.held && 'z-20 shadow-lg ring-2 ring-lamp', blockRinged(b.state) && 'ring-1 ring-lamp', (marked || swapTarget) && 'ring-2 ring-lamp', blockDashed(b.state) && 'border-dashed', b.state === 'cancelled' && 'line-through')}
       // Dimmed by its fill and edge, never its text (as on the day's axis, A8-05).
       style={{
         top,
         height,
-        left: `calc(${(lane / lanes) * 100}% + 1px)`,
-        width: `calc(${100 / lanes}% - 2px)`,
+        left,
+        width,
         background: dim ? blockFillDim(color, brightness) : blockFill(color, brightness),
         borderLeftColor: dim ? blockEdgeDim(color) : color,
         // T3462: never over a block of a selection of two and more (`swaps` false – its drag is the group's, D531).
@@ -1347,7 +1404,17 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
     >
       {/* N20: the pool that first goes below the reserve in this block's time – a ring in its colour. */}
       <ReserveRing cause={reserve} />
-      {costAt === 'row' ? (
+      {row ? (
+        <>
+          <span className="block truncate pt-px text-fg" data-tile-name="">
+            {nameContent}
+          </span>
+          <span className="block truncate text-[10.5px] leading-[14px] text-muted" data-testid={`week-row-state-${date}-${b.id}`}>
+            {row.state ? PARALLEL_STATE_TEXT[row.state] : ''}
+          </span>
+          {row.bar}
+        </>
+      ) : costAt === 'row' ? (
         <span className="flex items-baseline gap-1 pt-px text-fg">
           <span className="min-w-0 flex-1 truncate" data-tile-name="">
             {nameContent}
@@ -1359,7 +1426,7 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
           {nameContent}
         </span>
       )}
-      {height >= 30 && (
+      {height >= 30 && !row && (
         // D1009: the hours whole or not at all (in the hint of the tile always).
         <TileHours
           clock={`${logicalClock(b.startMin)}–${logicalClock(b.endMin)}`}
@@ -1393,7 +1460,7 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
           text={rename.info.text}
           hint={rename.info.hint}
           compact
-          style={{ top, height: Math.min(height, 22), left: `calc(${(lane / lanes) * 100}% + 1px)`, width: `calc(${100 / lanes}% - 2px)` }}
+          style={{ top, height: Math.min(height, 22), left, width }}
           onDone={rename.finish}
         />
       )}
