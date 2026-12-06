@@ -46,7 +46,7 @@ function seed(dir: string, o: { sessions?: boolean } = {}): void {
     mkdirSync(dirname(join(dir, r.rel)), { recursive: true })
     writeFileSync(join(dir, r.rel), JSON.stringify(r.value, null, 2))
   }
-  // Today: an ordinary day with a work block at 03:00 of the night after (always still to come).
+  // Today: an ordinary day with a work block at 03:00 of the night after (still to come until 03:00).
   const day = {
     schema: 1,
     date: today,
@@ -1035,7 +1035,10 @@ test('rytuał zamknięcia (D318): po „Koniec pracy” karta w „Dziś” i �
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('block-late')).toBeVisible({ timeout: 30_000 })
-      await expect(page.getByTestId('ritual')).toHaveCount(0)
+      // Before the work block at 03:00 the ritual waits for the end of work. In the day's last hour (03:00–04:00) that block
+      // is already gone by – unbegun planned work over (D329) makes the ritual due at once, so only the rest is checked (T5328).
+      const today = logicalToday()
+      if (logicalMinuteOf(today, Date.now()) < 27 * 60 - 1) await expect(page.getByTestId('ritual')).toHaveCount(0)
       await openBlock(page.getByTestId('block-late'))
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
