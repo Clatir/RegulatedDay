@@ -7,7 +7,7 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 | Paczka | Wersja | Stan | PR | Odbiór |
 |---|---|---|---|---|
 | C. „Cofnij” i dymki | 1.56.0 | **wydana** 6.12 0:28 (7 plików) | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
-| E. Telefon: miejsce | 1.57.0 | scalona 6.12 1:42 (CI PR zielone za 2. razem); CI na `main` w toku | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
+| E. Telefon: miejsce | 1.57.0 | **wydana** 6.12 1:45 (7 plików) | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
 | D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | przegląd kodu xhigh r1 → poprawki | – | – |
 | F. Telefon: reszta miejsca | 1.59.0 | w pracy (od 6.12 1:55) | – | – |
 | G. Słowa i objaśnienia | 1.60.0 | czeka | – | – |
