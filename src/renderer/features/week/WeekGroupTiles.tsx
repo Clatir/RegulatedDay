@@ -14,7 +14,7 @@ import { ParallelSheet, type ParallelRow } from '../plan/ParallelSheet'
 import { reloadData } from '../../store/data'
 import { openDay, openPick, toast } from '../../store/ui'
 import { blockSpan } from './weekLayout'
-import { BADGE_PX, columnGroups, GROUP_SIDE_PX, rowStates, rowTop, runsBehind } from './weekGroups'
+import { BADGE_PX, columnGroups, GROUP_SIDE_PX, ROW_FRONT_EM, rowStates, rowTop, runsBehind } from './weekGroups'
 import type { WeekGroup } from './weekSelect'
 
 /** What a tap on a block does in the columns (D462): its panel with it selected, a block outside the plan only opens its day. */
@@ -44,8 +44,6 @@ export async function frontBlock(id: string): Promise<boolean> {
   return true
 }
 
-/** D1025: the button's top in its row – under the name (13 px + 1) and the hours (11 px), so it never covers them. */
-export const ROW_FRONT_TOP_PX = 25
 /** D1025: the text of the button inside a row (the sheet has the full words, `FRONT_TEXT`; a row is ~100 px wide). */
 export const ROW_FRONT_TEXT = '↑ przód'
 const ROW_FRONT_TITLE = 'Na pierwszy plan'
@@ -74,10 +72,10 @@ export function GroupHead({ group, date, lo, ppm, onOpen }: { group: PhoneGroup;
 }
 
 /** The mini-axis bar under a row (D1020): where the block stands in the group's time. */
-export function RowBar({ member, group }: { member: Pick<HorizonBlock, 'startMin' | 'endMin'>; group: PhoneGroup }) {
+export function RowBar({ member, group, reserve }: { member: Pick<HorizonBlock, 'startMin' | 'endMin'>; group: PhoneGroup; reserve?: string }) {
   const { leftPct, widthPct } = barOf(member, group)
   return (
-    <span className="pointer-events-none absolute right-1.5 bottom-[3px] left-1.5 block h-1 rounded-full bg-black/25" aria-hidden="true">
+    <span className="pointer-events-none absolute right-1.5 bottom-[3px] left-1.5 block h-1 rounded-full bg-black/25" style={reserve ? { right: reserve } : undefined} aria-hidden="true">
       <span className="absolute inset-y-0 rounded-full bg-fg/70" style={{ left: `${leftPct}%`, width: `${Math.max(widthPct, 4)}%` }} data-testid="week-row-bar" />
     </span>
   )
@@ -138,22 +136,25 @@ export function GroupBadge({ group, date, front, lo, ppm, onOpen }: { group: Pho
   )
 }
 
-/** D1025: „Na pierwszy plan” in a row of the group tile – a block running behind; beside the row's tile (a button does not stand in a button), at its bottom right. */
+/**
+ * D1025: „Na pierwszy plan” in a row of the group tile – a block running behind. Beside the row's tile (a button does not stand in a button), in a column at its right that the row keeps free
+ * (`ROW_FRONT_ROOM` – the name, the hours and the bar end before it); the wrapper is as high as the row and so is the button – its touch area never leaves the row. Sizes in em: they follow the text.
+ */
 export function RowFront({ group, index, id, date, lo, ppm }: { group: PhoneGroup; index: number; id: string; date: string; lo: number; ppm: number }) {
   return (
-    <span className="absolute z-20" style={{ top: rowTop(group, index, lo, ppm) + ROW_FRONT_TOP_PX, right: GROUP_SIDE_PX + 5 }}>
+    <span className="absolute z-20" style={{ top: rowTop(group, index, lo, ppm), height: GROUP_ROW_PX, right: GROUP_SIDE_PX + 2, width: `${ROW_FRONT_EM}em`, fontSize: 11 }} data-testid={`week-row-front-box-${date}-${id}`}>
       <button
         type="button"
         onClick={() => void frontBlock(id)}
         {...NO_GRID}
-        data-hit=""
+        data-dense=""
         title={ROW_FRONT_TITLE}
         aria-label={ROW_FRONT_TITLE}
         data-testid={`week-row-front-${date}-${id}`}
-        className="block rounded-[3px] border border-line-strong bg-bg px-1 text-[10px] leading-[16px] font-medium text-fg"
+        className="flex h-full w-full items-center justify-center"
         style={{ touchAction: 'pan-x pan-y', WebkitTouchCallout: 'none' }}
       >
-        {ROW_FRONT_TEXT}
+        <span className="block rounded-[3px] border border-line-strong bg-bg px-1 text-[1em] leading-[1.5] font-medium whitespace-nowrap text-fg">{ROW_FRONT_TEXT}</span>
       </button>
     </span>
   )

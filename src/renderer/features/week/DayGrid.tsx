@@ -79,7 +79,7 @@ import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { blockKey, parseBlockKey } from '../plan/groupMenu'
 import { WeekDays, WeekTrial, type WeekTrialDrop } from './WeekTrial'
 import { GroupBadge, GroupHead, GroupStrip, openBlockOf, RowBar, RowFront, WeekGroupSheet } from './WeekGroupTiles'
-import { behindKeyOf, behindSetOf, columnGroups, groupDraw, GROUP_SIDE_PX, rowStates, rowTop, runsBehind, STRIP_ROOM_PX } from './weekGroups'
+import { behindKeyOf, behindSetOf, columnGroups, groupDraw, GROUP_SIDE_PX, ROW_FRONT_ROOM, rowStates, rowTop, runsBehind, STRIP_ROOM_PX } from './weekGroups'
 import { useWidget } from '../../store/widget'
 import { GROUP_ROW_PX } from '../plan/phoneGroups'
 import { PARALLEL_STATE_TEXT } from '../plan/ParallelSheet'
@@ -265,8 +265,8 @@ export function DayGrid({
   const [sheet, setSheet] = useState<{ date: string; id: string } | null>(null)
   // D1025: the blocks of today running behind as blocks of a group – the timer's, as the bar tells them (not the plan's order).
   // A stable string (the view comes every 15 s – the computer's grid does not draw again for nothing).
-  const phone = useCompact()
-  const behindKey = useWidget((s) => (phone ? behindKeyOf(s.view?.background) : ''))
+  const compact = useCompact()
+  const behindKey = useWidget((s) => (compact ? behindKeyOf(s.view?.background) : ''))
   const behind = useMemo(() => behindSetOf(behindKey), [behindKey])
   const brightness = useMachine((s) => s.prefs.brightness)
   const { lo, hi } = axisRange(from, to)
@@ -440,7 +440,6 @@ export function DayGrid({
   const [bands, setBands] = useState<GroupBand[]>([])
   const [flightKeys, setFlightKeys] = useState<ReadonlySet<string>>(() => new Set())
   // TEL6: the phone's touch – a finger held still grabs a block (then drags it to another hour or day, or let go opens its menu), a finger moved scrolls.
-  const compact = useCompact()
   const press = usePressGesture(compact)
   // The block a finger holds (its key; null – none), „Kopiuj” of the grab (the phone's Ctrl, D513: the ref for the handlers, the state for the switch),
   // and what the hold in progress does when „Kopiuj” changes or the view scrolls under the finger.
@@ -1194,7 +1193,9 @@ function DayColumn({
           // D1020: a row of the group tile – a tile of its own, one under another (a tap, a hold and a drag are the tile's, D1022).
           if (draw === 'rows') {
             const i = g.ids.indexOf(item.id)
-            return box(0, 1, { place: { top: rowTop(g, i, lo, ppm), height: GROUP_ROW_PX, left: `${GROUP_SIDE_PX}px`, width: `calc(100% - ${2 * GROUP_SIDE_PX}px)` }, row: { state: states.get(g.front)?.get(item.id) ?? null, bar: <RowBar member={item} group={g} /> } })
+            // D1025: a row with „↑ przód” keeps its right column free for it.
+            const room = day.when === 'today' && runsBehind(item, behind)
+            return box(0, 1, { place: { top: rowTop(g, i, lo, ppm), height: GROUP_ROW_PX, left: `${GROUP_SIDE_PX}px`, width: `calc(100% - ${2 * GROUP_SIDE_PX}px)` }, row: { state: states.get(g.front)?.get(item.id) ?? null, ...(room ? { reserve: ROW_FRONT_ROOM } : {}), bar: <RowBar member={item} group={g} {...(room ? { reserve: ROW_FRONT_ROOM } : {})} /> } })
           }
           // Only the front block is drawn beside the others' strip or badge; the others are in the sheet.
           if (item.id !== g.front) return null
@@ -1268,7 +1269,7 @@ export const rangedPick = (r: GridRange, dragged: boolean): boolean => dragged &
  */
 export interface BlockLook {
   place?: { top?: number; height?: number; left?: string; width?: string }
-  row?: { state: 'front' | 'background' | null; bar: ReactNode }
+  row?: { state: 'front' | 'background' | null; bar: ReactNode; /** The right padding of a row with „↑ przód” (a CSS length). */ reserve?: string }
 }
 
 /** A block on the axis: its colour as on the day's axis; not begun on a day gone by – dimmed; taken off – dimmed too. A click opens its day (D366). */
@@ -1418,6 +1419,7 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
         // D644: assumed by its plan – a dashed frame in its own colour, as the dashed strip of the energy (its left edge stays as it is).
         ...(b.supposed ? { borderTop: `1px dashed ${color}`, borderRight: `1px dashed ${color}`, borderBottom: `1px dashed ${color}` } : {}),
         // TEL6: a finger scrolls the columns both ways until it grabs the block; no callout of a held finger (iOS).
+        ...(row?.reserve ? { paddingRight: row.reserve } : {}),
         ...(compact ? { touchAction: grab?.held || grab?.dragging ? 'none' : 'pan-x pan-y', WebkitTouchCallout: 'none' } : {})
       }}
     >

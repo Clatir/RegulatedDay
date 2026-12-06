@@ -17,7 +17,7 @@ import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { BlockBox, DayGrid } from '@renderer/features/week/DayGrid'
 import { moveWeekBlock } from '@renderer/features/week/weekMove'
 import { THREE_DAYS_PPM, WEEK_PPM } from '@renderer/features/week/weekLayout'
-import { behindIdsOf, behindKeyOf, behindSetOf, columnGroups, groupDraw, rowState, rowStates, runsBehind } from '@renderer/features/week/weekGroups'
+import { behindKeyOf, behindSetOf, columnGroups, groupDraw, rowState, rowStates, runsBehind } from '@renderer/features/week/weekGroups'
 import { installEscape } from '@renderer/lib/escape'
 import { HOLD_MS } from '@renderer/lib/usePressGesture'
 import { useData } from '@renderer/store/data'
@@ -254,11 +254,35 @@ describe('przegląd 1.62-tydzień – poprawki', () => {
     expect(q('parallel-row-a')!.getAttribute('data-state')).toBe('background')
     expect(q('parallel-row-b')!.getAttribute('data-state')).toBe('front')
   })
-  it('„↑ przód” stoi pod nazwą i godzinami wiersza – nie zakrywa godzin', () => {
+  it('wiersz z „↑ przód” zostawia prawą kolumnę przycisku: nazwa, godziny i pasek kończą się przed nim; pole dotyku nie wychodzi z wiersza', () => {
     behindNow('p')
     mount('3days', [block('q', 560, 700, { state: 'running' }), block('p', 580, 690, { state: 'running' }), block('w', 540, 750, { background: true })])
-    const wrapper = q(`week-row-front-${TODAY}-p`)!.parentElement!
-    expect(parseFloat(wrapper.style.top) - parseFloat(tile('p')!.style.top)).toBeGreaterThanOrEqual(25)
+    const row = tile('p')!
+    const box = q(`week-row-front-box-${TODAY}-p`)!
+    // The row keeps the room in em (it follows the text size), no pixel offsets inside the text.
+    expect(row.style.paddingRight).toContain('4.4em')
+    expect(row.querySelector<HTMLElement>('[data-testid="week-row-bar"]')!.parentElement!.style.right).toContain('4.4em')
+    // The button's column is as high as the row, at the same place – its touch area (the button's own box) stays in the row.
+    expect(box.style.top).toBe(row.style.top)
+    expect(box.style.height).toBe(row.style.height)
+    expect(box.style.width).toBe('4.4em')
+    expect(q(`week-row-front-${TODAY}-p`)!.className).toContain('h-full')
+    expect(q(`week-row-front-${TODAY}-p`)!.hasAttribute('data-hit')).toBe(false)
+    // Another row keeps its whole width.
+    expect(tile('q')!.style.paddingRight).toBe('')
+  })
+  it('„z przodu” nie dostaje blok zaplanowany w tle, nawet gdy biegnie', () => {
+    const g = { ids: ['q', 'w', 'p'], front: 'q', frontLabel: true }
+    const blocks = new Map([
+      ['q', { id: 'q', state: 'running' as const, background: false }],
+      ['w', { id: 'w', state: 'running' as const, background: true }],
+      ['p', { id: 'p', state: 'running' as const, background: false }]
+    ])
+    // q is behind (the timer's), w runs planned in the background, p is the timer's front.
+    expect([...rowStates(g, blocks, new Set(['q']))]).toEqual([['q', 'background'], ['w', 'background'], ['p', 'front']])
+    // Everything but the plan-background block behind – nobody is „z przodu” (w never is).
+    expect(rowStates(g, blocks, new Set(['q', 'p'])).get('w')).toBe('background')
+    expect([...rowStates(g, blocks, new Set(['q', 'p'])).values()]).not.toContain('front')
   })
   it('widok paska co 15 s: klucz zbioru bloków z tyłu jest stabilnym napisem, zbiór z niego – ten sam', () => {
     const a = behindKeyOf([{ id: 'x', group: true }, { id: 'y' }, { id: 'z', group: true }])
@@ -355,11 +379,11 @@ describe('weekGroups – logika', () => {
     expect(rowState(g, { id: 'a', background: false })).toBe('front')
     expect(rowState(g, { id: 'b', background: true })).toBe('background')
     expect(rowState(g, { id: 'c', background: false })).toBeNull()
-    const behind = behindIdsOf([{ id: 'b', group: true }, { id: 'x' }])
+    const behind = behindSetOf(behindKeyOf([{ id: 'b', group: true }, { id: 'x' }]))
     expect(runsBehind({ id: 'b' }, behind)).toBe(true)
     expect(runsBehind({ id: 'a' }, behind)).toBe(false)
     // Only a block behind as a block of a group (not one planned in the background).
     expect(runsBehind({ id: 'x' }, behind)).toBe(false)
-    expect(behindIdsOf(undefined).size).toBe(0)
+    expect(behindSetOf(behindKeyOf(undefined)).size).toBe(0)
   })
 })
