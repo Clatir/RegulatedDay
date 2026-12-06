@@ -788,7 +788,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         </Act>
       </div>
       {!view.closed && (
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-2">
+        // D992 (phone): the bar of the close sticks to the bottom of the screen over the menu while the card is long (the rest of it scrolls under it); at the card's end it stays where it is.
+        <div className={cx('flex flex-wrap items-center justify-end gap-2 border-t border-line pt-2', compact && 'sticky bottom-0 z-10 -mx-3 -mb-3 rounded-b-md bg-panel px-3 pb-3')} data-testid="ritual-close-bar">
           {confirm ? (
             <>
               <span className="text-[12.5px]" data-testid="ritual-close-left">
@@ -803,8 +804,9 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-accent" onClick={closeAsked} data-ritual-close="ask" data-testid="ritual-close">
+            <button type="button" className={cx('btn btn-accent', compact && 'flex-1')} onClick={closeAsked} data-ritual-close="ask" data-testid="ritual-close">
               Zamknij dzień
+              {compact && left > 0 && ` · ${left} do potwierdzenia`}
               {closeKey}
             </button>
           )}

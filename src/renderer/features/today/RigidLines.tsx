@@ -6,13 +6,15 @@
  *   Regeneracja put in as any insertion (the blocks it moves later written with it, D367), the line „Wstawiono regenerację po „X” · Cofnij”.
  */
 import { useMemo, useState } from 'react'
+import { cx } from '../../components/ui'
 import { putBlock } from '@shared/data/dayEdits'
 import { plannedSpan } from '@shared/engine/blocks'
 import { bufferProposals, insertedBuffer, type BufferProposal } from '@shared/engine/context'
 import { pushedText } from '@shared/engine/pushApart'
-import { BUFFER_INSERT_LABEL, bufferProposalText, overrunAction, overrunOf, overrunText } from '@shared/engine/rigid'
+import { BUFFER_INSERT_LABEL, bufferProposalText, overrunAction, overrunActionShort, overrunOf, overrunText } from '@shared/engine/rigid'
 import type { PlanBlock } from '@shared/model/plan'
 import type { RawRecord } from '@shared/api'
+import { useCompact } from '../../components/compact'
 import { isSaved, useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { showGroupLine } from '../../store/groupLine'
@@ -59,6 +61,7 @@ export async function insertBuffer(model: DayModel, seen: RawRecord | null, sour
 
 export function RigidLines({ model, seen, isToday, ahead, nameOf }: { model: DayModel; seen: RawRecord | null; isToday: boolean; ahead: boolean; nameOf: (b: PlanBlock) => string }) {
   const changes = useData((s) => s.rd.settings)
+  const compact = useCompact()
   const [busy, setBusy] = useState(false)
   const overrun = useMemo(() => (isToday ? overrunOf(model.state) : null), [isToday, model.state])
   // D712, T3383: the nearest proposal with room – the minutes it says are those „Wstaw” writes (cut to the room now, as `insertBuffer`); none – no line.
@@ -79,11 +82,12 @@ export function RigidLines({ model, seen, isToday, ahead, nameOf }: { model: Day
   return (
     <div className="flex flex-col gap-1">
       {overrun && onto && (
-        <div className="flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" data-testid="overrun-line">
-          <span role="status">{overrunText(nameOf(onto))}</span>
+        // D995 (phone): the line is the screen's width, the name takes what the button leaves (it wraps); the button's words wrap in it when the line is narrower – nothing leaves the button or the screen.
+        <div className={cx('flex items-center gap-2 rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]', compact ? 'flex-wrap self-stretch' : 'self-start')} data-testid="overrun-line">
+          <span role="status" className={compact ? 'min-w-0 flex-[1_1_9rem]' : undefined}>{overrunText(nameOf(onto))}</span>
           <button
             type="button"
-            className="btn"
+            className={cx('btn', compact && 'h-auto max-w-full whitespace-normal py-1 text-left')}
             disabled={busy}
             data-testid="overrun-line-act"
             onClick={() => {
@@ -91,7 +95,7 @@ export function RigidLines({ model, seen, isToday, ahead, nameOf }: { model: Day
               void runBlockGroup('today', [overrun.onto], { kind: 'shiftRest', minutes: overrun.minutes }, { date: model.date }).finally(() => setBusy(false))
             }}
           >
-            {overrunAction(overrun.minutes)}
+            {compact ? overrunActionShort(overrun.minutes) : overrunAction(overrun.minutes)}
           </button>
         </div>
       )}

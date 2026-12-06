@@ -158,3 +158,24 @@ describe('plan poranny na telefonie – czeka pytanie (D888)', () => {
     expect(open()).toBe('true')
   })
 })
+
+describe('check-in na telefonie – jedno pytanie = jeden wiersz (D991)', () => {
+  it('wiersz: nazwa bierze resztę (zawija się), „nie / trochę / tak” obok siebie i nie kurczą się; przy braku miejsca schodzą pod nazwę, ale w rzędzie; osiem pytań', async () => {
+    await render(createElement(CompactContext.Provider, { value: true }, createElement(MorningPlan, { model: model(null), names })))
+    expect(q('checkin')).not.toBeNull()
+    for (let i = 0; i < 8; i++) {
+      const name = q(`checkin-name-${i}`)!
+      expect(name.className).toContain('phone:flex-[1_1_9rem]')
+      expect(name.className).toContain('phone:min-w-0')
+      const row = name.parentElement!
+      expect(row.className).toContain('phone:flex-wrap')
+      const group = q(`checkin-${i}`)!
+      expect(group.parentElement).toBe(row)
+      expect(row.className).toContain('phone:[&>[role=radiogroup]]:flex-nowrap')
+      expect(row.className).toContain('phone:[&>[role=radiogroup]]:shrink-0')
+      expect(group.querySelectorAll('[role=radio]')).toHaveLength(3)
+    }
+    expect(q('checkin-save')).not.toBeNull()
+    expect(q('checkin-skip')).not.toBeNull()
+  })
+})

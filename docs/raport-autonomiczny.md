@@ -8,8 +8,8 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 |---|---|---|---|---|
 | C. „Cofnij” i dymki | 1.56.0 | **wydana** 6.12 0:28 (7 plików) | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
 | E. Telefon: miejsce | 1.57.0 | **wydana** 6.12 1:45 (7 plików) | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
-| D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | testy lokalne → PR | – | 1.58.0-PD.1–6, TEL-17.1 |
-| F. Telefon: reszta miejsca | 1.59.0 | przegląd high r1–r2 zrobiony; D993 po scaleniu D | – | – |
+| D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | **wydana** 6.12 3:36 (7 plików) | [#151](https://github.com/Clatir/RegulatedDay/pull/151) | 1.58.0-PD.1–6, TEL-17.1 |
+| F. Telefon: reszta miejsca | 1.59.0 | gotowa, PR po wydaniu 1.58.0 | – | TEL-18.1–18.5 |
 | G. Słowa i objaśnienia | 1.60.0 | w pracy (od 6.12 3:05) | – | – |
 | H. Dostępność i wąskie okno | 1.61.0 | czeka | – | – |
 
@@ -120,7 +120,15 @@ Bez zmian w tej paczce (bez makiet w raporcie, do „Uwag”): „Statystyki” 
 Cofnięcie: każda decyzja osobno.
 
 Przed (zrzuty i makiety z przeglądu intuicyjności): ![Kalendarz](../przeglad-intuicyjnosci/img/zp4-kalendarz-po.png) ![Więcej](../przeglad-intuicyjnosci/img/zp4-wiecej-po.png) ![Check-in](../przeglad-intuicyjnosci/img/zp4-checkin-po.png) ![Rytuał](../przeglad-intuicyjnosci/img/zp4-rytual-przed.png) ![Zaplanuj](../przeglad-intuicyjnosci/img/tel-zaplanuj.png) ![Blok trwa](../przeglad-intuicyjnosci/img/tel-blok-trwa.png)
-<!-- F-zrzuty -->
+Po (1.59.0, dane testowe, iPhone 13):
+![Kalendarz – po: lista dziś pod siatką od wejścia](raport-autonomiczny/F-kalendarz-po.png)
+![Więcej – po: lista przy belce](raport-autonomiczny/F-wiecej-po.png)
+![Plan poranny – po: pytanie w jednym wierszu, „Zapisz” na ekranie](raport-autonomiczny/F-checkin-po.png)
+![Rytuał – po: „Zamknij dzień · 11 do potwierdzenia” przyklejone u dołu](raport-autonomiczny/F-rytual-po.png)
+![Zaplanuj – po: arkusz od dołu](raport-autonomiczny/F-zaplanuj-po.png)
+![Blok trwa dłużej – po: „Przesuń resztę +60 min” w karcie](raport-autonomiczny/F-blok-trwa-po.png)
+![3 dni – po: słupki zamiast uciętych liczb](raport-autonomiczny/F-3dni-po.png)
+![Pasek „Teraz” – po: „Bez bloku ▾” na szerokość napisu](raport-autonomiczny/F-pasek-teraz-po.png)
 
 ### Paczka G
 Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je według jego propozycji:
@@ -129,6 +137,7 @@ Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je
 - **D999 – licznik próśb na komputerze:** „Prośby – dziś: 0 · w tym tygodniu: 3 (1 h) · …”. Wiersz sprawy jako tekst zamieniany w pole – odłożone (ryzyko średnie).
 - **D1000 – „Niezamknięte dni”:** pod każdym przyciskiem zdanie, co się zmieni (plan, oceny, passa); „skutek:” → „co się zmieni:”.
 - **D1001 – puste stany telefonu** bez skrótu Win+Alt+N, z „+” i kolumną godzin; **D1002** – „Jak to działa” w „Więcej”; **D1003** – prośba bez osoby bez „osoba: ?:”, filtr „bez osoby”. UX-TEL-19 zamknęła już paczka C („Dodano do Skrzynki · Cofnij”); „Pokaż” – nie (dymek ma jedno działanie).
+- **D1004 – liczby kosztu na kafelku** (zmienia D997 w tej części): bez kropkowanego podkreślenia – to przycisk zmiany kosztu; objaśnienie w podpowiedzi po najechaniu (komputer), na telefonie w „Jak to działa”. Odrzucone: podkreślenie na przycisku (gubiło dotychczasową podpowiedź „kliknij, aby zmienić”).
 <!-- G-zrzuty -->
 
 ## Przebieg paczek
@@ -150,9 +159,14 @@ Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je
 - PR [#150](https://github.com/Clatir/RegulatedDay/pull/150): 1. CI – 14 nowych testów padło w zadaniu iPhone (WebKit), bo pomocnik testów ustawiał wcięcia ekranu funkcją tylko Chromium; poprawione (T5412), 2. CI zielone („success” sprawdzone), scalona 6.12 1:42.
 
 ### D – 1.58.0
-- 5.12 23:45 – start (wykonawca `wykonawca-opus`, drzewo od gałęzi sesji z C). 6.12 0:30 – gotowe; przegląd xhigh r1: 3 ważne (okienko „Do Skrzynki” przyjmowało klawisze w 0,5 s potwierdzenia; drugi zapis w tym czasie gubił komunikat; „Cofnij” przy „Mniej pytań” z nieświeżego widoku wyłączało tryb) i 4 drobne. Pytania wykonawcy → D987. Przegląd r2 (na poprawkach): 2 ważne („Wypite” znikające spod kursora odsłaniało „Kończę pracę na dziś”; okienko pokazane ponownie mogło być jeszcze tylko do odczytu) i drobne; widoczne drobiazgi → D988. Przegląd r3: 1 ważny (okienko schowane w trakcie zapisu zostawało tylko do odczytu) → poprawki. Przegląd r4 (tylko diff r3): 1 ważny (licznik w oknie mógł odblokować pole przed schowaniem okna) → zapas 1 s. 6.12 2:50 – scalone jednym commitem do gałęzi sesji; testy lokalne: unit (poza znanym `config.test.ts`), build, E2E PC 191/191.
+- 5.12 23:45 – start (wykonawca `wykonawca-opus`, drzewo od gałęzi sesji z C). 6.12 0:30 – gotowe; przegląd xhigh r1: 3 ważne (okienko „Do Skrzynki” przyjmowało klawisze w 0,5 s potwierdzenia; drugi zapis w tym czasie gubił komunikat; „Cofnij” przy „Mniej pytań” z nieświeżego widoku wyłączało tryb) i 4 drobne. Pytania wykonawcy → D987. Przegląd r2 (na poprawkach): 2 ważne („Wypite” znikające spod kursora odsłaniało „Kończę pracę na dziś”; okienko pokazane ponownie mogło być jeszcze tylko do odczytu) i drobne; widoczne drobiazgi → D988. Przegląd r3: 1 ważny (okienko schowane w trakcie zapisu zostawało tylko do odczytu) → poprawki. Przegląd r4 (tylko diff r3): 1 ważny (licznik w oknie mógł odblokować pole przed schowaniem okna) → zapas 1 s. 6.12 2:50 – scalone jednym commitem do gałęzi sesji; testy lokalne: unit (poza znanym `config.test.ts`), build, E2E PC 191/191. PR #151: CI 1 anulowane przez znany niestabilny `tests/fs/horizon.test.ts` (Node 24) → ponowienie raz; CI 2 anulowane przez `cofnij-dymki.spec.ts` (paczka C) – wyścig w teście: drugie Ctrl+Z trafiało w trwający krok cofnięcia (aplikacja celowo je pomija, T2825) → test naciska do skutku (T5327), lokalnie 3× zielony; CI 3 – success, scalone 6.12 3:32; wydanie v1.58.0 3:36 (7 plików).
+
+### F – 1.59.0
+- 6.12 1:55 – start (`wykonawca-sonnet`, drzewo od gałęzi sesji z C+E). 2:35 – D989–D992, D994–D996 gotowe. Przegląd high r1: 4 ważne (słupki kosztu nie wracały do liczb po zmianie kosztu; Kalendarz po powrocie z „Więcej” i po północy pokazywał stary wybór; wybrany dzień spoza siatki – pusto pod siatką; godziny kafelka pod znakami „zmieniony”/„nie licz”) → poprawki. r2: drobne (arkusz „Zaplanuj” bez uchwytu – tło znowu zamyka; ten sam błąd odstępu w „Dziś”) → poprawki. Po scaleniu D do F: D993 (pasek „Teraz”); przegląd: przycisk „Start” zajmował cały wiersz (dotknięcie pustego miejsca startowało blok), przy 130 % wychodził poza wiersz → poprawki z testami. Zrzuty „po” obejrzane.
 
 ## Uwagi na później i ryzyka
+- **G, „Statystyki” na telefonie:** gdy część dni jest jeszcze nieczytelna (np. OneDrive nie ściągnął plików), telefon mówi słowami komputera („dni zamrożone”). Reszta pustych stanów – słowami interfejsu.
+- **Testy zależne od pory dnia (naprawione):** `cofnij-dymki` (drugie Ctrl+Z w trwający krok cofnięcia, T5327) i rytuał w `screens.spec.ts` (o 03:00–04:00 blok testu był już miniony, T5328) – oba padały tylko czasem; aplikacja bez zmian.
 - **D, okienko „Do Skrzynki”:** gdy okienko schowasz i otworzysz ponownie, zanim wolny folder (OneDrive) odpowie na zapis, odpowiedź wyczyści nowo wpisany tekst i schowa okienko po pół sekundy. Rzadkie; poprawka wymaga licznika otwarć okienka.
 - **F, check-in w „Zwykłej”:** krok mieści się na ekranie z zapasem 10 px (przyciski 44 px – D899); dłuższy komunikat o krótkiej nocy go zje. Gdyby przeszkadzało – krótszy tekst wstępny.
 - **F, „3 dni”:** na iPhonie 13 liczby kosztu (ok. 100 px) nie mieszczą się w kafelku (92 px), więc praktycznie każdy kafelek ma słupki (D996); liczby w panelu bloku. Do rozważenia: krótszy zapis liczb.

@@ -27,12 +27,31 @@ const blocksOn = (dir: string, date: string) => {
 }
 const spans = (dir: string, date: string) => blocksOn(dir, date).map((b) => [b.categoryId, b.startMin, b.durationMin, b.name])
 
-/** A click on an empty place of the axis (nothing is planned on tomorrow) – not the column of hours: that one offers „+ Blok” (D953 b, `axis-offer.spec.ts`). */
-async function clickAxis(page: Page, at = 0.5): Promise<void> {
+/**
+ * A click on an empty place of the axis – not the column of hours: that one offers „+ Blok” (D953 b, `axis-offer.spec.ts`). Tomorrow has no plan of
+ * its own, but a weekday's layer (a trading session – „Sesja NY” on a Monday) stands on it: the click goes to the first place in view with no tile
+ * under it (T5329 – after 04:00 on a Sunday the middle of the axis was the session, and the click opened its panel).
+ */
+async function clickAxis(page: Page): Promise<void> {
   const axis = page.getByTestId('timeline-axis')
   await axis.scrollIntoViewIfNeeded()
   const box = (await axis.boundingBox())!
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height * at)
+  const view = page.viewportSize()!
+  const top = Math.max(box.y, 0) + 10
+  const bottom = Math.min(box.y + box.height, view.height) - 10
+  const x = box.x + box.width / 2
+  const free = await page.evaluate(
+    ({ x, top, bottom }) => {
+      for (let y = top; y <= bottom; y += 8) {
+        const el = document.elementFromPoint(x, y)
+        if (el && el.closest('[data-testid="timeline-axis"]') && !el.closest('[data-testid^="block-"]') && !el.closest('[data-no-grid]')) return y
+      }
+      return null
+    },
+    { x, top, bottom },
+  )
+  expect(free, 'an empty place on the axis').not.toBeNull()
+  await page.mouse.click(x, free!)
 }
 
 /** A drag over the column of hours (an hour: 66 px) – a range made on purpose. */

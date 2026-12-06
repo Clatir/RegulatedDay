@@ -3,7 +3,6 @@
  * dots) shows what the day holds – its type and marks, all-day events, the blocks by the hour, what the dots say – and „Otwórz dzień” opens the day.
  * Nothing on a computer (a click there opens the day at once).
  */
-import type { Ref } from 'react'
 import { useDense } from '../../store/density'
 import type { MonthBlock } from '@shared/engine/calendarViews'
 import { logicalClock } from '@shared/format'
@@ -52,8 +51,7 @@ export function peekOf(o: { date: string; today: string; typeName: string; marks
   return { date: o.date, heading: agendaHeading(o.date, o.today), typeName: o.typeName, marks: o.marks, rows, notes: [o.cell?.load?.title, o.cell?.energy?.title].filter((x): x is string => !!x) }
 }
 
-/** `boxRef` – the list's box: the page brings it into view at each tap on a day (it stands under the grid, T4624). */
-export function DayPeek({ peek, onOpen, onClose, boxRef }: { peek: PeekView; onOpen: () => void; onClose: () => void; boxRef?: Ref<HTMLElement> }) {
+export function DayPeek({ peek, onOpen, onClose }: { peek: PeekView; onOpen: () => void; onClose: () => void }) {
   // D901 (T4966): the phone's „Gęsta” – smaller paddings, „Otwórz dzień” in the heading's row (it was a row of its own under the list), the hours of a row in one line (a block over midnight: „02:00 +1–03:00 +1” took two).
   const dense = useDense()
   const open = (
@@ -62,7 +60,7 @@ export function DayPeek({ peek, onOpen, onClose, boxRef }: { peek: PeekView; onO
     </button>
   )
   return (
-    <section ref={boxRef} className={dense ? 'flex flex-col gap-1.5 rounded border border-line bg-panel px-3 py-1.5' : 'flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2'} data-testid="day-peek" data-date={peek.date}>
+    <section className={dense ? 'flex flex-col gap-1.5 rounded border border-line bg-panel px-3 py-1.5' : 'flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2'} data-testid="day-peek" data-date={peek.date}>
       <div className={dense ? 'flex items-center gap-2' : 'flex items-baseline gap-2'}>
         <span className="num min-w-0 flex-1 text-[13px] font-medium" data-testid="day-peek-heading">
           {peek.heading}

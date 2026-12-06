@@ -248,12 +248,14 @@ export function Checkin({ model, onSkip, hint: given = null }: { model: DayModel
       await window.rd.timer({ a: 'fewer', day: model.date }).catch((e: unknown) => toast(`Nie włączono „mniej pytań”: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000))
     })
   return (
-    <div className="flex flex-col gap-2" data-testid="checkin">
+    <div className="flex flex-col gap-2 phone:gap-1" data-testid="checkin">
       <span className="text-[12.5px] text-muted">Pytania o objawy – z nich aplikacja wylicza energię na dziś (nie oceniasz jej liczbą).</span>
       {QUESTIONS.map((q, i) => (
         <div key={q.text} className="flex flex-col gap-0.5" data-checkin-row>
-          <div className="flex items-center gap-3">
-            <span className="w-[300px]">{q.text}</span>
+          {/* D991 (phone): one question = one row – the name on the left (it takes what is left, wraps), the three answers side by side on the right (`flex-nowrap`);
+              on a narrow screen or a larger text the answers go under the name, never one under another. */}
+          <div className="flex items-center gap-3 phone:flex-wrap phone:gap-x-2 phone:gap-y-1 phone:[&>[role=radiogroup]]:shrink-0 phone:[&>[role=radiogroup]]:flex-nowrap">
+            <span className="w-[300px] phone:min-w-0 phone:flex-[1_1_9rem] phone:text-[13.5px] phone:leading-[1.2]" data-testid={`checkin-name-${i}`}>{q.text}</span>
             <Segmented
               value={answers[i]!}
               options={[

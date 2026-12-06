@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { addDays } from '../../src/shared/time/zone'
 import { closePhones, foldMorning, go, openPhone } from './przegladPhone'
 
 const OUT = process.env.RD_RAPORT ?? ''
@@ -58,4 +59,105 @@ test('C: dwa usunięcia pod rząd – jeden dymek', async ({ page }) => {
   await expect(page.locator('[data-toast] > div')).toHaveCount(1)
   await page.evaluate(() => document.fonts.ready)
   await snap(page, 'tel-dymek')
+})
+
+// ---------------------------------------------------------------- Paczka F (1.59.0): „po” – telefon, reszta miejsca (D989–D996)
+const ready = async (page: Page): Promise<void> => {
+  await page.evaluate(() => document.fonts.ready)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+}
+
+test('F: Kalendarz – lista dzisiejszego dnia rozwinięta po wejściu (D989)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await foldMorning(page)
+  await go(page, 'more')
+  await page.getByTestId('phone-more-calendar').click()
+  await expect(page.getByTestId('calendar')).toHaveAttribute('data-counted', 'true')
+  await expect(page.getByTestId('day-peek')).toBeVisible()
+  await ready(page)
+  await snap(page, 'F-kalendarz-po')
+})
+
+test('F: „Więcej” – tytuł u góry, lista przy belce (D990)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await foldMorning(page)
+  await go(page, 'more')
+  await expect(page.getByTestId('more-list')).toBeVisible()
+  await ready(page)
+  await snap(page, 'F-wiecej-po')
+})
+
+test('F: check-in – krok z „Zapisz” i „Pomiń” na jednym ekranie (D991)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await expect(page.getByTestId('checkin')).toBeVisible()
+  await ready(page)
+  await snap(page, 'F-checkin-po')
+})
+
+test('F: rytuał – „Zamknij dzień · N do potwierdzenia” przyklejone u dołu (D992)', async ({ page }) => {
+  const { srv, today } = await openPhone(page, { hour: 22 })
+  const item = Array.from(srv.drive.items.values()).find((i) => i.name === 'rd.json' && i.data)!
+  const rd = JSON.parse(new TextDecoder().decode(item.data!)) as Record<string, unknown>
+  srv.drive.put('Dokumenty/Regulated Day/rd.json', JSON.stringify({ ...rd, ritualFrom: addDays(today, -6), gameFrom: addDays(today, -6) }, null, 2))
+  await go(page, 'more')
+  await page.getByTestId('phone-more-phone').click()
+  await page.getByTestId('phone-sync-now').click()
+  await expect(page.getByTestId('phone-sync')).toHaveAttribute('data-pending', '0')
+  await go(page, 'today')
+  await expect(page.getByTestId('ritual')).toHaveCount(1)
+  await page.evaluate(() => {
+    const s = document.querySelector('[data-testid="day-scroll"]') as HTMLElement
+    const r = document.querySelector('[data-testid="ritual"]') as HTMLElement
+    s.scrollTop += r.getBoundingClientRect().top - s.getBoundingClientRect().top - 8
+  })
+  await ready(page)
+  await snap(page, 'F-rytual-po')
+})
+
+test('F: „Sprawy” – „Zaplanuj” jako arkusz od dołu (D994)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await foldMorning(page)
+  await go(page, 'requests')
+  const open = page.locator('[data-testid="case-plan-open"]:visible').last()
+  await open.scrollIntoViewIfNeeded()
+  await open.click()
+  await expect(page.getByTestId('case-plan-sheet')).toBeVisible()
+  await ready(page)
+  await snap(page, 'F-zaplanuj-po')
+})
+
+test('F: blok trwa dłużej – „Przesuń resztę +60 min” (D995)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await foldMorning(page)
+  await page.getByTestId('block-r3').click()
+  await expect(page.getByTestId('phone-block-panel')).toBeVisible()
+  await page.getByTestId('block-timer-start').click()
+  for (let i = 0; i < 3 && (await page.getByTestId('phone-sheet-close').count()); i++) {
+    await page.getByTestId('phone-sheet-close').first().click()
+    await ready(page)
+  }
+  await expect(page.getByTestId('overrun-line-act')).toHaveText('Przesuń resztę +60 min')
+  await page.getByTestId('overrun-line').scrollIntoViewIfNeeded()
+  await ready(page)
+  await snap(page, 'F-blok-trwa-po')
+})
+
+test('F: „Tydzień · 3 dni” – cztery słupki pul, gdy liczby się nie mieszczą (D996)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await foldMorning(page)
+  await go(page, 'week')
+  await page.getByTestId('week-mode-3days').click()
+  await expect(page.getByTestId('week-mode-3days')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-testid^="week-block-"][data-place="bars"]').first()).toBeVisible()
+  await ready(page)
+  await snap(page, 'F-3dni-po')
+})
+
+test('F: pasek „Teraz” – „Bez bloku ▾” na szerokość słów, „Start: …” dostaje resztę (D993)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await foldMorning(page)
+  await expect(page.getByTestId('bar-phone-main')).toHaveAttribute('data-main', 'start')
+  await ready(page)
+  const r = await page.getByTestId('bar-phone-line').boundingBox()
+  await snap(page, 'F-pasek-teraz-po', { y: Math.max(0, r!.y - 60), h: Math.min(r!.height + 120, 844 - Math.max(0, r!.y - 60)) })
 })

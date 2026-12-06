@@ -14,6 +14,7 @@ import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import type { SettingsChange } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
+import { CompactContext } from '@renderer/components/compact'
 import { RigidLines } from '@renderer/features/today/RigidLines'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
@@ -100,5 +101,25 @@ describe('D708 – linie nad osią „Dziś”', () => {
     const m = model(plan, '08:30', s)
     act(() => root.render(createElement(RigidLines, { model: m, seen: null, isToday: true, ahead: true, nameOf: (b: PlanBlock) => b.name ?? b.id })))
     expect(q('buffer-proposal')!.getAttribute('data-source')).toBe('a')
+  })
+
+  it('telefon (D995): przycisk „Przesuń resztę +20 min”, zawija się w przycisku; linia na całą szerokość, nazwa zawija się obok; komputer – jak dotąd', () => {
+    const meeting: PlanBlock = { ...flex('meet', '09:00', 90, 'Spotkanie'), costs: { head: 0, emotions: 18, senses: 0, body: 0 } }
+    const plan = [meeting, flex('r', '10:30', 30, 'Przygotowanie prezentacji na spotkanie zespołu projektowego – wersja robocza')]
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null).start('meet', '09:20')
+    useData.setState({ rd: { ...rdFrom({}), settings: [ON] } })
+    const m = model(plan, '10:05', s)
+    const draw = (compact: boolean) => act(() => root.render(createElement(CompactContext.Provider, { value: compact }, createElement(RigidLines, { model: m, seen: null, isToday: true, ahead: false, nameOf: (b: PlanBlock) => b.name ?? b.id }))))
+    draw(true)
+    const act_ = q('overrun-line-act')!
+    expect(act_.textContent).toBe('Przesuń resztę +20 min')
+    expect(act_.className).toContain('whitespace-normal')
+    expect(act_.className).toContain('max-w-full')
+    expect(q('overrun-line')!.className).toContain('flex-wrap')
+    expect(q('overrun-line')!.className).toContain('self-stretch')
+    draw(false)
+    expect(q('overrun-line-act')!.textContent).toBe('Przesuń resztę o 20 min')
+    expect(q('overrun-line-act')!.className).not.toContain('whitespace-normal')
+    expect(q('overrun-line')!.className).toContain('self-start')
   })
 })

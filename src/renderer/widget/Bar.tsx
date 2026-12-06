@@ -109,7 +109,7 @@ function useHint(text: string | undefined): { onPointerEnter?: () => void; onPoi
  * the lamp, never the others' fill, T5153), `data-chosen`, no `aria-pressed`. `hint` – a button without words says what it does over the bar's first line
  * while the pointer is over it (D982, `useHint`).
  */
-function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, label, repeat, fit, disabled, className, main, hint }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap'; disabled?: boolean; className?: string; main?: string; hint?: string }) {
+function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, label, repeat, fit, disabled, className, main, hint }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap' | 'rest'; disabled?: boolean; className?: string; main?: string; hint?: string }) {
   const last = useContext(ButtonClicks)
   const hinted = useHint(hint)
   /** This click again on the button clicked just before (a step clicked quickly once more). */
@@ -148,7 +148,8 @@ function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, lab
         'inline-flex h-[24px] items-center rounded border px-2 text-[12px] leading-none whitespace-nowrap',
         // Its basis 0 and least width break the row's lines; it grows to its whole label where the row has room. „wrap” (D673): its label's
         // width breaks them – a line of its own at most, cut only there.
-        fit === 'wrap' ? 'max-w-full min-w-[4.5rem] flex-[0_1_auto] overflow-hidden' : fit ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : 'shrink-0',
+        // „rest” (D993, the phone's line): beside a short fixed word it takes the room left first (the growth of 100 against the 1 of the word's button), never more than its label.
+        fit === 'wrap' ? 'max-w-full min-w-[4.5rem] flex-[0_1_auto] overflow-hidden' : fit === 'rest' ? 'max-w-max min-w-[4.5rem] flex-[100_1_0%] overflow-hidden' : fit ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : 'shrink-0',
         accent ? 'border-lamp/60 text-fg' : 'border-line-strong text-fg',
         disabled ? 'bg-transparent opacity-40' : pressed ? 'bg-raised' : chosen ? 'bg-raised hover:border-lamp/60' : 'bg-transparent hover:bg-hover',
         className
@@ -994,24 +995,30 @@ function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: n
   const left = block ? (block.endsAt ?? now) - now : 0
   // The time only beside the block's name – a request's words have their own, the other lines none.
   const timed = !note && !view.hidden && view.day != null && !run && block
-  const words = note ? (
-    note.text
-  ) : view.hidden ? (
-    view.stateLine
-  ) : view.day == null ? (
-    view.lines[0]?.text
-  ) : run ? (
-    <RequestWords run={run} now={now} />
-  ) : block ? (
-    block.name
-  ) : view.night ? (
-    clockOf(now)
-  ) : view.paused ? (
-    // D983: the header of the full bar – which block waits paused and how long.
-    pausedHead(view.paused, now)
-  ) : (
-    'Bez bloku'
-  )
+  // The kind of the line, counted once: its words and the layout of the row follow it.
+  const kind = note ? 'note' : view.hidden ? 'hidden' : view.day == null ? 'free' : run ? 'request' : block ? 'block' : view.night ? 'night' : view.paused ? 'paused' : 'idle'
+  const words =
+    kind === 'note' ? (
+      note!.text
+    ) : kind === 'hidden' ? (
+      view.stateLine
+    ) : kind === 'free' ? (
+      view.lines[0]?.text
+    ) : kind === 'request' ? (
+      <RequestWords run={run!} now={now} />
+    ) : kind === 'block' ? (
+      block!.name
+    ) : kind === 'night' ? (
+      clockOf(now)
+    ) : kind === 'paused' ? (
+      // D983: the header of the full bar – which block waits paused and how long.
+      pausedHead(view.paused!, now)
+    ) : (
+      'Bez bloku'
+    )
+  // D993: nothing in front and „Start: <nazwa>” the button – „Bez bloku ▾” is as wide as its words (it gives way to the name when the row is short), the name beside it
+  // has the rest of the row, up to its own words.
+  const startRest = kind === 'idle' && main?.kind === 'act' && main.id === 'start'
   // D898: 30 px – the bar „Teraz” is a row of 40 px (the hit area of 44 pt is the phone's styles', `phone.css`).
   const big = 'min-h-[30px]'
   return (
@@ -1022,7 +1029,7 @@ function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: n
       data-tone={view.tone}
       data-warn={view.warn}
     >
-      <button type="button" className={cx('flex min-w-0 flex-1 items-center gap-2 pl-3 text-left', big)} aria-expanded="false" onClick={open} data-testid="bar-phone-open">
+      <button type="button" className={cx('flex min-w-0 items-center gap-2 pl-3 text-left', startRest ? 'flex-[1_1_auto] pr-2' : 'flex-1', big)} aria-expanded="false" onClick={open} data-testid="bar-phone-open">
         {view.dot && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" data-testid="bar-phone-dot" />}
         <span className={cx('min-w-0 truncate', note && !note.ok ? 'text-rose' : 'text-fg')} data-testid="bar-phone-text">
           {words}
@@ -1047,7 +1054,7 @@ function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: n
         </>
       )}
       {main?.kind === 'act' && (
-        <BarButton mode="main" testId="bar-phone-main" main={main.id} accent={main.accent} label={main.aria} fit={!main.whole} className={big} onAct={() => act(main.action, main.arg)}>
+        <BarButton mode="main" testId="bar-phone-main" main={main.id} accent={main.accent} label={main.aria} fit={main.whole ? false : startRest ? 'rest' : true} className={big} onAct={() => act(main.action, main.arg)}>
           {main.label}
         </BarButton>
       )}

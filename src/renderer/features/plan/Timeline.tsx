@@ -51,7 +51,7 @@ import type { CostAsk } from './costSave'
 import type { TileSource } from './costSourceSave'
 import type { OnScaleOpen } from '../costWizard/onScaleStore'
 import { costRoom, noEnergyMarked, TileCost } from './TileCost'
-import { BARS_ROOM_PX, TileCostBars } from './TileCostBars'
+import { barsRoom, TileCostBars } from './TileCostBars'
 import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest, type Trial } from './trialEnergy'
 import { onTileName, TileNameField, type TimelineRename } from './tileRename'
@@ -1002,6 +1002,8 @@ export function Timeline({
     // D973: on the phone's „Dziś” the cost is the bars of a tall tile (`TileCostBars`), never the numbers.
     const costAt = !i.cost || phone ? null : !tiny && !narrow ? 'corner' : tiny && lane.lanes === 1 ? 'row' : 'hover'
     const changed = i.cost ? costChanged?.(i.id) : undefined
+    // D973, D996: the bars' room beside the text – with the marks drawn before the bars („zmieniony”, „nie liczy się”).
+    const barsPad = bars && i.cost ? barsRoom(changed != null, noEnergyMarked(i.cost)) : undefined
     const costLabel = (className: string) =>
       i.cost && costAt && (
         <TileCost cost={i.cost} id={`tile:${i.id}`} testId={`block-${i.id}-cost`} className={className} place={costAt} changed={changed} trial={energyTrial?.cost ? { day: () => energyTrial.day, change: (day, costs) => energyTrial.cost!(day, i.id, costs) } : undefined} source={onCosts && costSource ? () => costSource(i.id) : undefined} scale={onCosts && costScale ? () => costScale(i.id) : undefined} onNoEnergy={onCosts && onNoEnergy ? (on, ask) => onNoEnergy(i.id, on, ask) : undefined} onChange={onCosts ? (costs, ask) => onCosts(i.id, costs, ask) : undefined} />
@@ -1275,7 +1277,7 @@ export function Timeline({
         <div
           className={cx('flex min-w-0 items-baseline gap-1.5', phone ? 'text-[12px] leading-[14px]' : dense ? 'text-[12px]' : tiny ? 'text-[11px]' : 'pt-0.5 text-[12px]')}
           // D973: the bars of a tile of two lines of the name stand in its corner – the name leaves them their room.
-          style={bars && h < PHONE_HOURS_PX ? { paddingRight: BARS_ROOM_PX } : undefined}
+          style={bars && h < PHONE_HOURS_PX ? { paddingRight: barsPad } : undefined}
           data-testid={`block-${i.id}-row`}
         >
           {!narrow && !phone && <span className="num shrink-0 text-[11px] text-muted">{logicalClock(start)}</span>}
@@ -1312,13 +1314,13 @@ export function Timeline({
         </div>
         {/* D977: one strip behind – its name, several – how many; both till the latest end. */}
         {showBehind && (
-          <div className="truncate text-[11px] leading-[13px] text-muted" style={{ paddingRight: bars ? BARS_ROOM_PX : undefined }} data-testid={`block-${i.id}-back`}>
+          <div className="truncate text-[11px] leading-[13px] text-muted" style={{ paddingRight: barsPad }} data-testid={`block-${i.id}-back`}>
             <span className="mr-1 inline-block h-2 w-2 rounded-full align-[-1px]" style={{ background: behind[0]!.color }} />
             {behindText(behind.map((x) => x.title), behindEnd, logicalClock)}
           </div>
         )}
         {showHours && (
-          <div className={cx('truncate text-[11px] text-muted', phone && 'leading-[13px]')} style={phone ? { paddingRight: bars ? BARS_ROOM_PX : undefined } : costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs, changed != null, noEnergyMarked(i.cost)) } : undefined}>
+          <div className={cx('truncate text-[11px] text-muted', phone && 'leading-[13px]')} style={phone ? { paddingRight: barsPad } : costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs, changed != null, noEnergyMarked(i.cost)) } : undefined}>
             {logicalClock(start)}–{logicalClock(end)}
             {i.kind ? ` · ${i.kind}` : ''}
             {i.marks.length ? ` · ${i.marks.join(' · ')}` : ''}
