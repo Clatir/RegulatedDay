@@ -109,7 +109,8 @@ export async function openPhone(page: Page, opts: OpenOpts = {}): Promise<{ srv:
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [DENSITY_KEY, density])
   page.on('pageerror', (e) => console.error('pageerror', e))
   await page.setViewportSize(viewport)
-  if (insets) {
+  // The insets of the notch and the home bar – Chromium only (CDP); WebKit (the iPhone's CI job) measures without them, which only leaves more room.
+  if (insets && page.context().browser()?.browserType().name() === 'chromium') {
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top: insets.top, bottom: insets.bottom, left: 0, right: 0 } } as never)
   }
