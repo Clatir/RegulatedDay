@@ -118,9 +118,9 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 31. **Ciąg autonomiczny C → E → D → F → G → H (D974; od 5.12 20:55)** – prompt `docs/raport-autonomiczny/prompt.md`, raport dla Ciebie `docs/raport-autonomiczny.md` (stan, decyzje D975+ ze zrzutami, uwagi). Decyzje przyjęte bez pytania: D975–D996 (D989–D996 – paczka F). Rejestr D400–D499 przeniesiony do `docs/archiwum/decyzje-D400-D499.md`.
     - **C – 1.56.0 – WYDANE** (PR #149, 6.12 0:28; T5320–T5326). Odbiór 1.56.0-CD.1–4, TEL-15.1–3.
     - **E – 1.57.0 – WYDANE** (PR #150, 6.12 1:45; T5400–T5412). Odbiór TEL-16.1–16.5.
-    - **F – 1.59.0 (T5440–T5447):** `wykonawca-sonnet`, drzewo `w159f` (gałąź `claude/1.59-telefon`, „WIP F r0”); D989–D992, D994–D996 zrobione; przegląd high w toku. D993 (pasek „Teraz”) – po scaleniu D; odbiór F jako TEL-18.x.
-    - **D – 1.58.0 (T5360–T5376) – PR w toku:** `wykonawca-opus`, drzewo `w158d` (gałąź `claude/1.58-pasek`, „WIP D r0–r4”), scalona jednym commitem do gałęzi sesji. Przegląd xhigh r1–r4; D982–D985, D987, D988. Odbiór 1.58.0-PD.1–6, TEL-17.1. Zrzuty paska z `faketime` (`FAKETIME=-13h LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1`, w nowym kontenerze `apt-get install faketime`; testy paska pomijają się po 21:20). Po wydaniu: usunąć `w158d` i gałąź.
-    - **F, G, H** – czekają (kolejność F → G → H; G po C, H po D).
+    - **F – 1.59.0 (T5440–T5448) – gotowa, scalona jednym commitem do gałęzi sesji:** D989–D996, przegląd high r1–r3, zrzuty „po” w raporcie, odbiór TEL-18.1–18.5. Dalej: PR po potwierdzeniu wydania 1.58.0; potem usunąć `w159f` i `claude/1.59-telefon`.
+    - **D – 1.58.0 – SCALONE** (PR #151, 6.12 3:55; T5360–T5376, T5327 – test `cofnij-dymki`). Odbiór 1.58.0-PD.1–6, TEL-17.1. Wydanie v1.58.0 – sprawdzić 7 plików; potem usunąć `w158d` i gałąź `claude/1.58-pasek`. Zrzuty paska z `faketime` (`FAKETIME=-13h LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1`, `apt-get install faketime`; testy paska pomijają się po 21:20).
+    - **G – 1.60.0 (T5480–T5487):** `wykonawca-haiku`, drzewo `w160g` (gałąź `claude/1.60-slowa`); D997–D1003; przegląd high r1 → poprawki. **H** – czeka (po D).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

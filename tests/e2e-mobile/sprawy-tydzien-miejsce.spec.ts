@@ -50,7 +50,8 @@ test('„3 dni” „Gęsta”: kafelek 30-minutowego bloku ma nazwę, nie liczb
   expect(m.visible, 'nazwa „Spacer” w całości, nie ucięta liczbami kosztu').toBe(true)
   expect(m.cost, 'niski kafelek bez liczb kosztu').toBe(0)
   const tall = page.getByTestId(`week-block-${today}-r9`)
-  const cost = tall.locator('[data-cost-of]')
+  // D996: the numbers that do not fit the tile (92 px) are the four bars of the pools – the cost stays on a tall tile, as the same label.
+  const cost = tall.getByTestId(`week-block-${today}-r9-cost`)
   await expect(cost, 'wysoki kafelek (120 min) zostaje z kosztem').toHaveCount(1)
   expect((await cost.boundingBox())!.width).toBeGreaterThan(20)
 })

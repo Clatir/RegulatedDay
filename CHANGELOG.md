@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.59.0
+Na telefonie reszta ekranów mieści więcej i ma przyciski w zasięgu kciuka: „Kalendarz”, „Więcej”, plan poranny, rytuał, „Zaplanuj…”, „3 dni” i pasek „Teraz”. Tylko telefon – komputer bez zmian (telefon pobierze nowe ekrany sam – bez AltStore).
+
+- „Kalendarz”: po wejściu lista dzisiejszego dnia jest już rozwinięta pod siatką; dotknięcie innego dnia nie przewija ekranu – nazwa miesiąca i „‹ ›” zostają na miejscu.
+- „Więcej”: lista pozycji stoi przy dole ekranu, tuż nad belką.
+- Plan poranny: każde pytanie to jeden wiersz z „nie / trochę / tak” obok siebie – cały krok razem z „Zapisz” mieści się na ekranie.
+- Rytuał zamknięcia: „Zamknij dzień” jest przyklejone u dołu i mówi, ile bloków czeka („Zamknij dzień · 3 do potwierdzenia”).
+- „Zaplanuj…” w „Sprawach” otwiera się w arkuszu od dołu – „Postaw na osi” nie chowa się już pod belką.
+- Blok trwający dłużej niż plan: przycisk „Przesuń resztę +60 min” mieści się w karcie.
+- „Tydzień · 3 dni”: gdy cztery liczby kosztu nie mieszczą się na kafelku, stoją cztery małe słupki pul (liczby – w panelu bloku).
+- Pasek „Teraz”: „Bez bloku ▾” ma szerokość napisu, a „Start: <nazwa>” dostaje resztę wiersza.
+
 ## 1.58.0
 Pasek pulpitu mówi, co robi każdy przycisk, a pauza ma swój nagłówek; okienko „Do Skrzynki” podpowiada słowa i potwierdza zapis. Głównie komputer; na telefonie tylko słowa (telefon pobierze nowe ekrany sam – bez AltStore).
 

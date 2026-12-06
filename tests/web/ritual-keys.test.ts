@@ -391,7 +391,7 @@ describe('telefon: bez klawiszy (D912 tylko PC)', () => {
     const rd = await mount(true)
     expect(el('ritual-keys')).toBeNull()
     expect(el('ritual-close')!.querySelector('.kbd')).toBeNull()
-    expect(el('ritual-close')!.textContent).toBe('Zamknij dzień')
+    expect(el('ritual-close')!.textContent).toBe('Zamknij dzień · 2 do potwierdzenia')
     expect(el('ritual-row-workEnd')!.hasAttribute('tabindex')).toBe(false)
     el('ritual-close')!.focus()
     for (const [k, c, init] of [['2', 'Digit2', {}], ['ArrowDown', 'ArrowDown', {}], ['Enter', 'Enter', { ctrlKey: true }]] as const) {
@@ -399,5 +399,26 @@ describe('telefon: bez klawiszy (D912 tylko PC)', () => {
     }
     expect(logged).toEqual([])
     expect(rd.closeDay).not.toHaveBeenCalled()
+  })
+})
+
+describe('telefon: „Zamknij dzień” przyklejone u dołu (D992)', () => {
+  it('pasek zamknięcia stoi przyklejony nad belką, a przycisk mówi, ile wierszy czeka; komputer – zwykły pasek i sam „Zamknij dzień”', async () => {
+    await mount(true)
+    const bar = el('ritual-close-bar')!
+    expect(bar.className).toContain('sticky')
+    expect(bar.className).toContain('bottom-0')
+    expect(el('ritual-close')!.textContent).toBe('Zamknij dzień · 2 do potwierdzenia')
+    act(() => root?.unmount())
+    host?.remove()
+    await mount(false)
+    expect(el('ritual-close-bar')!.className).not.toContain('sticky')
+    expect(el('ritual-close')!.textContent).toBe('Zamknij dzieńCtrl+Enter')
+  })
+  it('bez wierszy do potwierdzenia sam „Zamknij dzień”', async () => {
+    view = { ...view, rows: [] }
+    await mount(true)
+    expect(el('ritual-close')!.textContent).toBe('Zamknij dzień')
+    expect(el('ritual-close-bar')!.className).toContain('sticky')
   })
 })

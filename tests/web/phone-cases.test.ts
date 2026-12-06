@@ -429,3 +429,48 @@ describe('pamięć listy przed „zrobione” (D886)', () => {
     expect(doneFromOf('c10')).toBe('today')
   })
 })
+
+describe('„Zaplanuj” na telefonie – arkusz od dołu (D994)', () => {
+  it('dotknięcie „Zaplanuj” otwiera arkusz (okno telefonu), nie formularz w wierszu; „Anuluj” go zamyka', async () => {
+    stub([task('a', 1)])
+    await render(true)
+    await click(q('case-plan-open', row('a'))!)
+    const sheet = q('case-plan-sheet')!
+    expect(sheet).not.toBeNull()
+    expect(sheet.getAttribute('data-sheet')).toBe('sheet')
+    expect(sheet.getAttribute('role')).toBe('dialog')
+    expect(sheet.textContent).toContain('Zaplanuj: zadanie a')
+    expect(sheet.contains(q('case-plan-form'))).toBe(true)
+    expect(sheet.contains(q('case-plan-save'))).toBe(true)
+    await click(q('case-plan-cancel')!)
+    expect(q('case-plan-sheet')).toBeNull()
+    expect(q('case-plan-form')).toBeNull()
+  })
+  it('dotknięcie w arkusz nie zaznacza wiersza', async () => {
+    stub([task('a', 1)])
+    await render(true)
+    await click(q('case-plan-open', row('a'))!)
+    await click(q('case-plan-length')!)
+    expect(row('a').className).not.toContain('border-lamp')
+  })
+  it('dotknięcie szarego tła zamyka arkusz (jedyna droga dotykiem – arkusz telefonu nie ma uchwytu); Esc też', async () => {
+    stub([task('a', 1)])
+    await render(true)
+    const open = async () => click(q('case-plan-open', row('a'))!)
+    await open()
+    const backdrop = q('case-plan-sheet')!.closest<HTMLElement>('[data-dialog-backdrop]')!
+    await act(async () => void backdrop.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })))
+    expect(q('case-plan-sheet')).toBeNull()
+    await open()
+    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    expect(q('case-plan-sheet')).toBeNull()
+  })
+  it('komputer: formularz w wierszu jak dotąd, bez arkusza', async () => {
+    stub([task('a', 1)])
+    await render(false)
+    await click(q('case-plan-open', row('a'))!)
+    expect(q('case-plan-sheet')).toBeNull()
+    expect(q('case-plan-form', row('a'))).not.toBeNull()
+    expect(q('case-plan-form')!.closest('[role="dialog"]')).toBeNull()
+  })
+})

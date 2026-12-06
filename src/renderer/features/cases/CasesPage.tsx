@@ -24,6 +24,7 @@ import { quickPreview } from '@shared/quickDates'
 import { quickCategories } from '@shared/quickCategories'
 import { quickNowMin } from '@shared/quickSaid'
 import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
+import { Dialog } from '../../components/Dialog'
 import { FilterBar, useFilters } from '../../components/FilterBar'
 import { GroupLine } from '../../components/GroupLine'
 import { Choice, DateField, DurationField, EndField, TextField, TimeField } from '../../components/fields'
@@ -750,6 +751,7 @@ function DateRow({ label, id, value, today, note, onSet }: { label: string; id: 
  * stands; typing an hour, a day or a click on a gap lets the block go).
  */
 function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; title: string; onDone: () => void }) {
+  const compact = useContext(CompactContext)
   const now = useNow(60_000)
   const [date, setDate] = useState(x.scheduled?.day && x.scheduled.day >= today ? x.scheduled.day : today)
   const [start, setStart] = useState<number | null>(null)
@@ -782,8 +784,21 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
       setBusy(false)
     }
   }
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-line pt-1.5 text-[12px]" data-row-form="" data-testid="case-plan-form">
+  // T3078: off with its reason while the day is not read yet, or cannot be read now (nothing would be written), or with no hour.
+  const saveButton = (
+    <button
+      type="button"
+      className="btn btn-accent h-[24px] px-2 text-[12px]"
+      disabled={!model || failed || (at == null && !beside) || busy}
+      title={failed ? AXIS_UNREADABLE_TEXT : !model ? AXIS_COUNTING_TEXT : at == null && !beside ? NO_PLACE_TEXT : undefined}
+      onClick={() => void save()}
+      data-testid="case-plan-save"
+    >
+      Postaw na osi
+    </button>
+  )
+  const fields = (
+    <>
       <span className="text-muted">Dzień</span>
       <DateField value={date} today={today} onCommit={(d) => (setDate(d), setStart(null), setBeside(null))} shellClassName="w-[130px]" aria-label="Dzień" data-testid="case-plan-date" />
       <span className="text-muted">od</span>
@@ -793,20 +808,10 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
       <span className="text-muted" data-testid="case-plan-length">
         {durationLabel(long)}
       </span>
-      {/* T3078: off with its reason while the day is not read yet, or cannot be read now (nothing would be written), or with no hour. */}
-      <button
-        type="button"
-        className="btn btn-accent h-[24px] px-2 text-[12px]"
-        disabled={!model || failed || (at == null && !beside) || busy}
-        title={failed ? AXIS_UNREADABLE_TEXT : !model ? AXIS_COUNTING_TEXT : at == null && !beside ? NO_PLACE_TEXT : undefined}
-        onClick={() => void save()}
-        data-testid="case-plan-save"
-      >
-        Postaw na osi
-      </button>
-      <button type="button" className="text-muted hover:text-fg" onClick={onDone}>
-        anuluj
-      </button>
+    </>
+  )
+  const places = (
+    <>
       <GapSlotButtons
         found={slots}
         today={today}
@@ -819,6 +824,41 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
         className="basis-full"
       />
       <PlanAxis state={axis} slots={slots} onPick={pickStart} onBeside={setBeside} className="basis-full" />
+    </>
+  )
+  // D994 (the phone): the form is a sheet from the bottom (the window of every other thing on the phone), not a form in the row – a low row put it under the bar. The buttons stand in the sheet's footer.
+  if (compact)
+    return (
+      // `data-row-form`: a touch in the sheet is no touch on the row (it would select it).
+      <div data-row-form="">
+        <Dialog
+          title={`Zaplanuj: ${title}`}
+          onClose={onDone}
+          data-testid="case-plan-sheet"
+          actions={
+            <>
+              <button type="button" className="btn" onClick={onDone} data-testid="case-plan-cancel">
+                Anuluj
+              </button>
+              {saveButton}
+            </>
+          }
+        >
+          <div className="flex flex-wrap items-center gap-2 text-[12px]" data-testid="case-plan-form">
+            {fields}
+            {places}
+          </div>
+        </Dialog>
+      </div>
+    )
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-line pt-1.5 text-[12px]" data-row-form="" data-testid="case-plan-form">
+      {fields}
+      {saveButton}
+      <button type="button" className="text-muted hover:text-fg" onClick={onDone}>
+        anuluj
+      </button>
+      {places}
     </div>
   )
 }

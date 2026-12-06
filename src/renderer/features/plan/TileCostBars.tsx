@@ -11,10 +11,12 @@ import { NoEnergyIcon } from './NoEnergyIcon'
 import { POOL_COLOR } from './energyDraw'
 import { NO_GRID } from './gridDrag'
 import { NO_ENERGY_KEPT_TEXT } from './NoEnergyRow'
-import { CHANGED_MARK, costTitle, NO_ENERGY_TEXT, noEnergyMarked } from './TileCost'
+import { CHANGED_MARK, costTitle, NO_ENERGY_TEXT, noEnergyMarked, ROOM_MARK_PX, ROOM_NO_ENERGY_PX } from './TileCost'
 
 /** The bars' room beside a tile's text: 4 × 4 px + 3 × 2 px and the corner's offset. */
 export const BARS_ROOM_PX = 28
+/** The bars' room with the marks drawn before them (`changed` – „zmieniony”, `noEnergy` – „nie liczy się”), as `costRoom` counts them for the numbers (D996, T5446). */
+export const barsRoom = (changed = false, noEnergy = false): number => BARS_ROOM_PX + (changed ? ROOM_MARK_PX : 0) + (noEnergy ? ROOM_NO_ENERGY_PX : 0)
 const BAR_MIN_PX = 3
 const BAR_MAX_PX = 14
 

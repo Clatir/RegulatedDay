@@ -13,6 +13,7 @@ import { CompactContext } from '@renderer/components/compact'
 import { CalendarPage } from '@renderer/features/calendar/CalendarPage'
 import { useCalendarFilter } from '@renderer/features/calendars/calendarFilter'
 import { useData } from '@renderer/store/data'
+import { OnView } from '@renderer/lib/onView'
 import { useMonthView } from '@renderer/store/horizon'
 import { NO_MEMORY, useUi } from '@renderer/store/ui'
 
@@ -58,49 +59,94 @@ afterEach(() => {
   useData.setState({ view: null, allDay: [], rd: rdFrom(undefined) })
 })
 
+/** `onView` – the window is on the phone's „Dziś” side (false: under „Więcej”, still mounted). */
+async function render(compact: boolean, onView = true): Promise<void> {
+  await act(async () => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(OnView, { when: onView, children: createElement(CalendarPage) }))))
+  await act(async () => undefined)
+}
 async function mount(compact: boolean): Promise<void> {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  await act(async () => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(CalendarPage))))
-  await act(async () => undefined)
+  await render(compact)
 }
 
 describe('komórka Kalendarza na telefonie (D864)', () => {
-  it('dotknięcie dnia pokazuje jego listę pod siatką, nie otwiera dnia; „Otwórz dzień” go otwiera', async () => {
+  it('po wejściu lista dzisiejszego dnia jest już rozwinięta (D989); dotknięcie innego dnia ją zmienia, „Otwórz dzień” otwiera dzień', async () => {
     await mount(true)
-    expect(q('day-peek')).toBeNull()
-    await tap(`day-${TODAY}`)
-    expect(useUi.getState().page).toBe('calendar')
     expect(q('day-peek')!.getAttribute('data-date')).toBe(TODAY)
+    expect(useUi.getState().page).toBe('calendar')
     expect(q('day-peek-heading')!.textContent).toBe('Dziś · środa 18.11')
     expect(q('day-peek-row')!.textContent).toContain('Raport z komputera')
     expect(q('day-peek-row')!.textContent).toContain('10:00–11:00')
+    await tap('day-2026-11-19')
+    expect(q('day-peek')!.getAttribute('data-date')).toBe('2026-11-19')
     await act(async () => void q('day-peek-open')!.click())
     expect(useUi.getState().page).toBe('today')
   })
-  it('lista dnia przewija się do widoku przy każdym dotknięciu dnia (też tego samego), nie przy powrocie po „Zaznacz dni” (przegląd TELN3)', async () => {
+  it('dotknięcie dnia nie przewija ekranu – nazwa miesiąca i „‹ ›” zostają na miejscu (D989)', async () => {
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
     await mount(true)
     await tap(`day-${TODAY}`)
-    expect(scrolled).toHaveBeenCalledTimes(1)
-    await tap(`day-${TODAY}`)
-    expect(scrolled).toHaveBeenCalledTimes(2)
+    await tap('day-2026-11-19')
+    await act(async () => void q('calendar-pick')!.click())
+    await act(async () => void q('calendar-pick')!.click())
+    await tap('day-2026-11-20')
+    expect(scrolled).not.toHaveBeenCalled()
+    scrolled.mockRestore()
+  })
+  it('„×” zamyka listę i ona nie wraca sama; po „Zaznacz dni” wraca wybrany dzień (D989)', async () => {
+    await mount(true)
+    await act(async () => void q('day-peek-close')!.click())
+    expect(q('day-peek')).toBeNull()
+    await act(async () => void q('calendar-pick')!.click())
+    await act(async () => void q('calendar-pick')!.click())
+    expect(q('day-peek')).toBeNull()
+    await tap('day-2026-11-19')
+    expect(q('day-peek')!.getAttribute('data-date')).toBe('2026-11-19')
     await act(async () => void q('calendar-pick')!.click())
     expect(q('day-peek')).toBeNull()
     await act(async () => void q('calendar-pick')!.click())
-    expect(q('day-peek')!.getAttribute('data-date')).toBe(TODAY)
-    expect(scrolled).toHaveBeenCalledTimes(2)
-    await tap('day-2026-11-19')
-    expect(scrolled).toHaveBeenCalledTimes(3)
-    scrolled.mockRestore()
+    expect(q('day-peek')!.getAttribute('data-date')).toBe('2026-11-19')
   })
-  it('dzień bez niczego: „nic”; „×” zamyka listę', async () => {
+  it('po wyjściu na „Więcej” i powrocie lista dziś jest znów rozwinięta (D989, T5440) – po „×” i po dotknięciu innego dnia', async () => {
+    await mount(true)
+    await act(async () => void q('day-peek-close')!.click())
+    expect(q('day-peek')).toBeNull()
+    await render(true, false)
+    await render(true, true)
+    expect(q('day-peek')!.getAttribute('data-date')).toBe(TODAY)
+    await tap('day-2026-11-10')
+    expect(q('day-peek')!.getAttribute('data-date')).toBe('2026-11-10')
+    await render(true, false)
+    await render(true, true)
+    expect(q('day-peek')!.getAttribute('data-date')).toBe(TODAY)
+  })
+  it('północ: po zmianie dnia „dziś” wraca wybór do nowego dziś (D989)', async () => {
+    await mount(true)
+    await tap('day-2026-11-10')
+    await act(async () => useData.setState({ view: { today: '2026-11-19', allDay: [], computers: [] } as unknown as DataView }))
+    expect(q('day-peek')!.getAttribute('data-date')).toBe('2026-11-19')
+  })
+  it('wybrany dzień spoza siatki miesiąca: lista dziś, gdy siatka je ma; po „×” zostaje zamknięta (T5440)', async () => {
+    // Today is the grid's Monday of the last week: the grids of both November and December show it; 27.10 only the November's.
+    const today = '2026-11-30'
+    useData.setState({ view: { today, allDay: [], computers: [] } as unknown as DataView })
+    vi.mocked(useMonthView).mockReturnValue({ view: { month: '2026-11', today, days: [{ ...DAY, date: today }] } as MonthView, failed: false })
+    await mount(true)
+    await tap('day-2026-10-27')
+    expect(q('day-peek')!.getAttribute('data-date')).toBe('2026-10-27')
+    await act(async () => void q('month-next')!.click())
+    expect(q('day-peek')!.getAttribute('data-date')).toBe(today)
+    await act(async () => void q('month-prev')!.click())
+    await act(async () => void q('day-peek-close')!.click())
+    await act(async () => void q('month-next')!.click())
+    expect(q('day-peek')).toBeNull()
+  })
+  it('dzień bez niczego: „nic”', async () => {
     await mount(true)
     await tap('day-2026-11-19')
     expect(q('day-peek-empty')!.textContent).toBe('nic')
-    await act(async () => void q('day-peek-close')!.click())
-    expect(q('day-peek')).toBeNull()
   })
   it('komórka: kropki zamiast pasków z napisem, bez znaczników tekstowych', async () => {
     await mount(true)
@@ -123,21 +169,9 @@ describe('komórka Kalendarza na telefonie (D864)', () => {
     expect(q(`month-more-${TODAY}`)!.textContent).toBe('+2')
     expect(q('month-more-2026-11-19')).toBeNull()
   })
-  it('lista dnia wsuwa się w widok po zmianie dnia (nearest)', async () => {
-    const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
-    try {
-      await mount(true)
-      await tap(`day-${TODAY}`)
-      expect(spy).toHaveBeenCalledWith({ block: 'nearest' })
-      spy.mockClear()
-      await tap('day-2026-11-19')
-      expect(spy).toHaveBeenCalledWith({ block: 'nearest' })
-    } finally {
-      spy.mockRestore()
-    }
-  })
   it('komputer: klik otwiera dzień od razu, bez listy; pasek z nazwą', async () => {
     await mount(false)
+    expect(q('day-peek')).toBeNull()
     expect(q(`month-bar-${TODAY}`)!.textContent).toBe('Raport z komputera')
     await tap(`day-${TODAY}`)
     expect(q('day-peek')).toBeNull()

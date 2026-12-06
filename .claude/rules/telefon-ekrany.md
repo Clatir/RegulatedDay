@@ -97,8 +97,8 @@ Dopełnienie `telefon.md` (poprawki po przeglądzie telefonu, TELN3): kto co rob
 - **Krok (D865, D887, T4603, T4615):** nazwa na całą szerokość, czas / ↑ ↓ / „×” w `step-tools` tylko przy kroku dotkniętym (`touched` z `focus` i `click`, nigdy z `pointerdown`);
   bez dotknięcia krok z czasem ma pod nazwą mały czas (`step-time-hint`); ↑/↓ nie oddają fokusu nazwie (klawiatura nie wyskakuje).
 - **Agenda i Tydzień (D874, D875, T4604, T4605):** nazwa bloku bez ucinania, podkategoria pod nią; cele w trzech kolumnach jednej linii; legenda energii pod „?”; „Skopiuj tydzień do…” w „⋯” (`week-menu`).
-- **Kalendarz (D864, D893, T4606, T4612, T4617, T4624):** komórka = numer, kolor typu, kropki (6 pt) w pełnym kolorze kategorii (`b.edge`, nie tło paska), przy > 3 pozycjach małe „+N”;
-  dotknięcie dnia – lista `DayPeek` pod siatką z „Otwórz dzień”; wsuwa ją w widok `CalendarPage` przy każdym dotknięciu (`peekTap`), nie przy powrocie po „Zaznacz dni”; w „Zaznacz dni” dotknięcie zaznacza.
+- **Kalendarz (D864, D893, T4606, T4612, T4617; D989, T5440):** komórka = numer, kolor typu, kropki (6 pt) w pełnym kolorze kategorii (`b.edge`, nie tło paska), przy > 3 pozycjach małe „+N”;
+  dotknięcie dnia – lista `DayPeek` pod siatką z „Otwórz dzień”; dziś rozwinięty od wejścia, dotknięcie dnia nie przewija (D989, `telefon-reszta-miejsca.md`); w „Zaznacz dni” dotknięcie zaznacza.
 - **Sprawy (D877, D878, D886, T4607, T4616, T4619, T4620):** słowa sprawy to przycisk (`case-title-text`) – dotknięcie rozwija; tytuł jest polem dopiero w rozwiniętej; pole „zrobione” (`case-done-check`, w „Dzień” `case-chip-done`);
   odznaczenie w „Zrobione” – na listę, z której sprawa przyszła (pamięć telefonu `doneFrom.ts`, rekord jej nie trzyma); bez pamięci – „Dziś”. Każda droga telefonu do i z „Zrobione” (pole, „Zrobione”, menu, ruch po pytaniu
   o niezapisane powtarzanie, rytuał) idzie przez `noteCaseMove`: do – zapamiętuje listę z chwilą, z – puszcza; `doneFromOf(id, doneAt)` – pamięć tylko tego „zrobione” (±10 min, inaczej „Dziś”).

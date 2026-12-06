@@ -57,6 +57,7 @@ import { dayWakeMin, freeHourStart, newBlockDay, NO_NEW_DAY_TEXT, type BusySpan 
 import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
 import { logicalMinuteOf } from '@shared/time/day'
 import { setWakeOnDays } from '../today/dayActions'
+import { useOnView } from '../../lib/onView'
 import { DAY_TYPE_COLORS, holidayMarks } from './dayTypes'
 import { emptyMonthDay, monthCellView, visibleMonthDay } from './monthCellView'
 import { gridDates, MONTH_NAMES, MonthGrid, monthOf, shiftMonth } from './MonthGrid'
@@ -99,18 +100,24 @@ export function CalendarPage() {
   const dense = useDense()
   const [picking, setPicking] = useState(false)
   // The phone (D864, T4606): a tap on a day shows its list under the grid (with „Otwórz dzień”) – the cell has only the number and dots.
-  const [peeked, setPeeked] = useState<string | null>(null)
-  // Each tap on a day (the same one too) brings its list into view – never its return after „Zaznacz dni” (T4624): the taps counted, the list scrolled on a new one.
-  const [peekTap, setPeekTap] = useState(0)
-  const peekBox = useRef<HTMLElement>(null)
+  // D989: the list of today stands open at once (`undefined` – not chosen yet: today, once the grid has it; „×” and a tap choose), and a tap never scrolls the screen
+  // (the month's name and „‹ ›” stay where they are – the list stands under the grid, which is already in view).
+  const [chosen, setChosen] = useState<string | null | undefined>(undefined)
+  // The window stays mounted under „Więcej” (the phone): leaving the screen – or the day turning – puts the choice back to today (D989: a visit finds today open).
+  const onView = useOnView()
   useEffect(() => {
-    if (peekTap) peekBox.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [peekTap])
+    if (!onView) setChosen(undefined)
+  }, [onView])
+  useEffect(() => {
+    setChosen(undefined)
+  }, [today])
   const [fresh, setFresh] = useState<{ seq: number; date: string; startMin: number; place: { left: number; top: number } } | null>(null)
   // PgUp / PgDn / Home (D6, P8): the month before, the next, the current one.
   usePeriodKeys({ prev: () => setMonth(shiftMonth(month, -1)), next: () => setMonth(shiftMonth(month, 1)), today: () => setMonth(thisMonth) }, !importing && !fresh && !asking)
   const [wake, setWake] = useState<number | null>(null)
   const dates = useMemo(() => gridDates(month), [month])
+  // A day the grid does not show (another month was chosen) is as none chosen: today again, once the grid has it; `null` („×”) stays closed.
+  const peeked = chosen === null ? null : chosen !== undefined && dates.includes(chosen) ? chosen : dates.includes(today) ? today : null
   // Whether a block is selected (N18, set below by the selection of blocks): the days' keys wait while one is.
   const blocksOn = useRef(false)
   // The selection of days (D527): kept across months (a day of another month stays selected), Ctrl+A takes the days of the month shown.
@@ -450,7 +457,7 @@ export function CalendarPage() {
             selection={selection}
             tapSelects={compact && picking}
             onContext={openMenu}
-            onOpen={(d) => (compact ? (setPeeked(d), setPeekTap((n) => n + 1)) : openDay(d))}
+            onOpen={(d) => (compact ? setChosen(d) : openDay(d))}
             bars={bars}
             cell={(d) => {
               const i = info(d)
@@ -480,8 +487,7 @@ export function CalendarPage() {
                 cell: cells.get(peeked)
               })}
               onOpen={() => openDay(peeked)}
-              onClose={() => setPeeked(null)}
-              boxRef={peekBox}
+              onClose={() => setChosen(null)}
             />
           )}
           {compact && (

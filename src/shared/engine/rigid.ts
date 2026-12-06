@@ -33,6 +33,9 @@ export const overrunText = (name: string): string => `Nachodzi na „${name}”`
 /** D708 p. 1: its button – the rest of the day later by the minutes it runs into it („Przesuń resztę dnia o…”, D672). */
 export const overrunAction = (minutes: number): string => `Przesuń resztę o ${minutes} min`
 
+/** D995: the phone's shorter button – „Przesuń resztę +60 min” (the line is a narrow screen's width). */
+export const overrunActionShort = (minutes: number): string => `Przesuń resztę +${minutes} min`
+
 /** D708 p. 5, D712: „Regeneracja po „Analiza” (10 min)” – the regeneration the app proposes after a block (before: „Bufor po…”). */
 export const bufferProposalText = (name: string, minutes: number): string => `Regeneracja po „${name}” (${minutes} min)`
 

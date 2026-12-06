@@ -145,7 +145,7 @@ const ROOM_PX = { spaced: 108, tight: 74 } as const
 const ROOM_CHAR_PX = 6
 const ROOM_FRAME_PX = 6
 /** The mark „zmieniony” (D656): one character and its gap before the numbers. */
-const ROOM_MARK_PX = ROOM_CHAR_PX + 2
+export const ROOM_MARK_PX = ROOM_CHAR_PX + 2
 /** The struck-through bolt (D661): its 10 px and the gap after it. */
 export const ROOM_NO_ENERGY_PX = 10 + 2
 

@@ -9,7 +9,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { behindText, phoneLayout, type StripSpan } from '@renderer/features/plan/axisStrips'
 import { daySummaryShort } from '@renderer/features/plan/dayItems'
 import { Timeline, type TimelineItem } from '@renderer/features/plan/Timeline'
-import { barHeight } from '@renderer/features/plan/TileCostBars'
+import { barHeight, BARS_ROOM_PX } from '@renderer/features/plan/TileCostBars'
+import { ROOM_MARK_PX, ROOM_NO_ENERGY_PX } from '@renderer/features/plan/TileCost'
+import type { TileCost } from '@shared/model/blockCosts'
 import type { DayModel } from '@renderer/store/day'
 
 const span = (id: string, startMin: number, endMin: number, background = false): StripSpan => ({ id, startMin, endMin, background })
@@ -217,6 +219,23 @@ describe('Timeline phone (D973, D977)', () => {
     down(100)
     click(101)
     expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
+  it('słupki kosztu: pole obok tekstu liczy też znak „zmieniony” i ikonkę „nie liczy się” (D973, przegląd r2)', async () => {
+    const cost = (noEnergy: boolean) => ({ costs: { head: 9, emotions: 3, senses: 3, body: 3 }, edit: false, own: false, ...(noEnergy ? { noEnergy: true } : {}) }) as unknown as TileCost
+    const mount = async (front: TimelineItem, changed?: string) => {
+      const host = document.createElement('div')
+      document.body.append(host)
+      root = createRoot(host)
+      await act(async () => root!.render(createElement(Timeline, { items: [front, items[1]!], markers: [], selected: null, onSelect: vi.fn(), from: 8 * 60, to: 13 * 60, phone: true, costChanged: () => changed })))
+    }
+    await mount({ ...items[0]!, cost: cost(false) })
+    expect(q('block-front-cost')!.getAttribute('data-place')).toBe('bars')
+    expect(q('block-front-back')!.style.paddingRight).toBe(`${BARS_ROOM_PX}px`)
+    act(() => root?.unmount())
+    document.body.innerHTML = ''
+    await mount({ ...items[0]!, cost: cost(true) }, 'zmieniony')
+    expect(q('block-front-back')!.style.paddingRight).toBe(`${BARS_ROOM_PX + ROOM_MARK_PX + ROOM_NO_ENERGY_PX}px`)
   })
 
   it('a computer\'s Timeline keeps both as tiles side by side', async () => {

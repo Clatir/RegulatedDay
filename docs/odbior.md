@@ -654,7 +654,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -725,6 +725,11 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-16.4 „Sprawy”: zwarty wiersz, siedem spraw na ekranie (1.57.0)
    - [ ] TEL-16.5 „Tydzień · 3 dni”: niski nagłówek dnia (1.57.0)
    - [ ] TEL-17.1 Linia paska „Teraz”: „Kończę pracę na dziś”; „Dodaj” – „Do Skrzynki” (1.58.0)
+   - [ ] TEL-18.1 „Kalendarz”: lista dziś od razu, dotknięcie dnia bez przewijania (1.59.0)
+   - [ ] TEL-18.2 „Więcej” przy dole, plan poranny w wierszach (1.59.0)
+   - [ ] TEL-18.3 Rytuał: „Zamknij dzień · N do potwierdzenia” przyklejone u dołu (1.59.0)
+   - [ ] TEL-18.4 „Zaplanuj…” w arkuszu; „Przesuń resztę +60 min” w karcie (1.59.0)
+   - [ ] TEL-18.5 „3 dni”: słupki zamiast uciętych liczb; pasek „Teraz” (1.59.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 6. Po następnym wydaniu (nowszym niż 1.51.0):
@@ -1384,6 +1389,45 @@ Ekrany 1.58.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
 - **Jak sprawdzić:** pod koniec dnia pracy, gdy zwinięta linia paska „Teraz” proponuje koniec pracy, przeczytaj przycisk; dotknij go. Osobno dotknij „Dodaj” na belce.
 - **Oczekiwany efekt:** przycisk mówi „Kończę pracę na dziś” (cały napis, bez ucinania) i kończy pracę jak dotąd. Arkusz „Dodaj” nazywa się „Do Skrzynki”.
 - **Nie przechodzi, gdy:** przycisk mówi „Koniec pracy” albo jest ucięty; w arkuszu inna nazwa („szybki wpis”, „Do skrzynki”).
+
+### TEL-18 – telefon: reszta miejsca (przegląd intuicyjności, paczka F; D989–D996)
+
+Ekrany 1.59.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
+
+#### TEL-18.1 „Kalendarz”: lista dziś od razu, dotknięcie dnia bez przewijania (1.59.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/telefon-reszta-miejsca.spec.ts`, `tests/web/phone-calendar.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** „Więcej” → „Kalendarz”; dotknij innego dnia, potem „×”; wróć do „Więcej” i znowu „Kalendarz”.
+- **Oczekiwany efekt:** od wejścia pod siatką stoi lista dzisiejszego dnia; dotknięcie dnia zmienia listę bez przewijania (nazwa miesiąca i „‹ ›” zostają); po powrocie na ekran znowu lista dziś.
+- **Nie przechodzi, gdy:** pod siatką pusto po wejściu; ekran podskakuje przy dotknięciu dnia; po powrocie widać stary wybór.
+
+#### TEL-18.2 „Więcej” przy dole, plan poranny w wierszach (1.59.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/telefon-reszta-miejsca.spec.ts`, `tests/web/phone-morning.test.ts` – Ty: kciuk.
+- **Jak sprawdzić:** otwórz „Więcej”; rano rozwiń plan poranny w „Dziś” (w „Gęstej” i „Zwykłej”).
+- **Oczekiwany efekt:** pozycje „Więcej” kończą się tuż nad belką; w planie porannym każde pytanie to jeden wiersz z „nie / trochę / tak”, a „Zapisz” / „Pomiń” są na tym samym ekranie.
+- **Nie przechodzi, gdy:** lista „Więcej” u góry z pustką nad belką; odpowiedzi pod pytaniem jedna pod drugą; „Zapisz” trzeba przewijać.
+
+#### TEL-18.3 Rytuał: „Zamknij dzień · N do potwierdzenia” przyklejone u dołu (1.59.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/telefon-reszta-miejsca.spec.ts`, `tests/web/ritual-keys.test.ts` – Ty: rzut oka wieczorem.
+- **Jak sprawdzić:** wieczorem otwórz rytuał zamknięcia; przewiń kartę; potwierdź kilka wierszy.
+- **Oczekiwany efekt:** przycisk stoi zawsze tuż nad belką, treść przewija się pod nim; liczba „do potwierdzenia” maleje, a przy zerze zostaje samo „Zamknij dzień”.
+- **Nie przechodzi, gdy:** przycisk dopiero na końcu karty; liczba się nie zmienia.
+
+#### TEL-18.4 „Zaplanuj…” w arkuszu; „Przesuń resztę +60 min” w karcie (1.59.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/telefon-reszta-miejsca.spec.ts`, `tests/web/phone-cases.test.ts`, `tests/web/rigid-lines.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w „Sprawach” dotknij „Zaplanuj” przy sprawie na dole listy, postaw ją na osi. Osobno: blok trwający dłużej niż plan, gdy nachodzi na następny.
+- **Oczekiwany efekt:** arkusz od dołu z dniem, godzinami i mini-osią; „Postaw na osi” w całości nad krawędzią; dotknięcie tła albo „Anuluj” zamyka. Karta bloku ma przycisk „Przesuń resztę +60 min” w całości.
+- **Nie przechodzi, gdy:** formularz w wierszu chowa się pod belką; przycisk w karcie wystaje poza ekran.
+
+#### TEL-18.5 „3 dni”: słupki zamiast uciętych liczb; pasek „Teraz” (1.59.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/telefon-reszta-miejsca.spec.ts`, `tests/web/week-cost-bars.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** „Tydzień” → „3 dni”; zmień koszt jednego bloku na mały i wróć. Gdy nic nie biegnie, spójrz na pasek „Teraz”.
+- **Oczekiwany efekt:** kafelki, na których liczby się nie mieszczą, mają cztery słupki pul; mały koszt, który się mieści, wraca jako liczby. „Bez bloku ▾” ma szerokość napisu, „Start: <nazwa>” resztę wiersza (długa nazwa z wielokropkiem); dotknięcie pustego miejsca obok nazwy rozwija pasek.
+- **Nie przechodzi, gdy:** liczby ucięte „9 · 3 · 3…”; godziny kafelka pod słupkami; „Start” wychodzi poza wiersz albo zajmuje go całego przy krótkiej nazwie.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony
