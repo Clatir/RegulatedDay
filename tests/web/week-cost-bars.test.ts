@@ -74,6 +74,22 @@ describe('koszt na kafelku „3 dni” – słupki, gdy liczby się nie mieszcz�
     expect(label()!.textContent).toContain('9')
     expect(host!.querySelector('[data-place="bars"]')).toBeNull()
   })
+  it('kafelek za wąski nawet na słupki (21 px obok paska grupy, 130 %) – bez kosztu, godziny bez miejsca na niego (T5649)', async () => {
+    width = 18
+    await mount(tile('a', 90, cost({ head: 9, emotions: 3, senses: 3, body: 3 })), true)
+    expect(label()).toBeNull()
+    expect(host!.querySelector('[data-place="bars"]')).toBeNull()
+    expect(hoursPad()).toBe('')
+  })
+  it('kafelek, który urósł (obrót, mniejszy tekst) – wraca słupki (T5649)', async () => {
+    width = 18
+    await mount(tile('a', 90, cost({ head: 9, emotions: 3, senses: 3, body: 3 })), true)
+    expect(label()).toBeNull()
+    width = 60
+    await act(async () => void window.dispatchEvent(new Event('resize')))
+    await render(tile('a', 90, cost({ head: 9, emotions: 3, senses: 3, body: 3 })), true, undefined, true)
+    expect(label()).not.toBeNull()
+  })
   it('komputer: zawsze liczby, choćby się nie mieściły', async () => {
     width = 60
     await mount(tile('a', 90, cost({ head: 9, emotions: 3, senses: 3, body: 3 })), false)

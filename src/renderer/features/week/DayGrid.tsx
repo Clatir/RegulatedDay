@@ -46,7 +46,7 @@ import { AllDayBar } from '../allday/AllDayBar'
 import { attachBadge, attachBadgeTitle, dayPlace } from '../attachments/attachView'
 import { EnergyStrip, STRIP_WIDTH } from './EnergyStrip'
 import { costRoom, noEnergyMarked, TileCost, type CostTrial } from '../plan/TileCost'
-import { barsRoom, TileCostBars } from '../plan/TileCostBars'
+import { BARS_EDGE_PX, barsRoom, TileCostBars } from '../plan/TileCostBars'
 import { useCostBars } from './useCostFit'
 import { costTrial } from '@shared/engine/trialEnergy'
 import { hasEnergy, SUPPOSED_TILE_TEXT } from '../plan/energyDraw'
@@ -1298,7 +1298,8 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
   const costAt = !b.cost || row ? null : lanes > 1 ? 'hover' : height >= 30 ? 'corner' : compact ? null : 'row'
   // D996 (the phone): the corner's four numbers that do not fit the tile's width become the four bars of the pools (`TileCostBars`, as „Dziś”).
   const tileRef = useRef<HTMLButtonElement>(null)
-  const costBars = useCostBars(tileRef, compact && costAt === 'corner', b.cost ? `${b.cost.costs.head}|${b.cost.costs.emotions}|${b.cost.costs.senses}|${b.cost.costs.body}|${changed ?? ''}|${noEnergyMarked(b.cost) ? 1 : 0}|${b.cost.own ? 1 : 0}|${tight ? 1 : 0}` : '')
+  const costFit = useCostBars(tileRef, compact && costAt === 'corner', b.cost ? `${b.cost.costs.head}|${b.cost.costs.emotions}|${b.cost.costs.senses}|${b.cost.costs.body}|${changed ?? ''}|${noEnergyMarked(b.cost) ? 1 : 0}|${b.cost.own ? 1 : 0}|${tight ? 1 : 0}` : '', barsRoom(changed != null, b.cost ? noEnergyMarked(b.cost) : false) - BARS_EDGE_PX)
+  const costBars = costFit === 'bars'
   // D526: a tile beside another has its label without spaces („1·1·1·1”) also in „3 dni”, so most of its top row still drags the block.
   // D713: „Regeneracja po bloku” in the window of the cost – a block of the plan, not a regeneration (its own, else its routine's, variant's, subcategory's).
   const rules = names.settings.categories[b.categoryId]
@@ -1464,11 +1465,11 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
               </span>
             ) : undefined
           }
-          padRight={costAt === 'corner' && b.cost ? (costBars ? barsRoom(changed != null, noEnergyMarked(b.cost)) : costRoom(tight, b.cost.costs, changed != null, noEnergyMarked(b.cost))) : undefined}
+          padRight={costAt === 'corner' && b.cost && costFit !== 'none' ? (costBars ? barsRoom(changed != null, noEnergyMarked(b.cost)) : costRoom(tight, b.cost.costs, changed != null, noEnergyMarked(b.cost))) : undefined}
           testId={`week-hours-${date}-${b.id}`}
         />
       )}
-      {costAt === 'corner' && (costBars && b.cost ? <TileCostBars cost={b.cost} testId={`week-block-${date}-${b.id}-cost`} changed={changed} className="absolute right-px bottom-px z-20" /> : costLabel('absolute right-px bottom-px z-20'))}
+      {costAt === 'corner' && costFit !== 'none' && (costBars && b.cost ? <TileCostBars cost={b.cost} testId={`week-block-${date}-${b.id}-cost`} changed={changed} className="absolute right-px bottom-px z-20" /> : costLabel('absolute right-px bottom-px z-20'))}
       {costAt === 'hover' && costLabel('absolute top-px right-px z-20 hidden group-hover:inline-block')}
     </button>
   )

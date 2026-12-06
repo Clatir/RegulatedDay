@@ -268,17 +268,17 @@ describe('przegląd 1.62-tydzień – poprawki', () => {
     const box = q(`week-row-front-box-${TODAY}-p`)!
     const button = q(`week-row-front-${TODAY}-p`)!
     // Only the name line keeps room, in em (it follows the text size); the tile, the hours and the bar are whole.
-    expect(row.querySelector<HTMLElement>('[data-tile-name]')!.style.paddingRight).toContain('1.6em')
+    expect(row.querySelector<HTMLElement>('[data-tile-name]')!.style.paddingRight).toContain('4.4em')
     expect(row.style.paddingRight).toBe('')
     expect(q(`week-row-hours-${TODAY}-p`)!.style.paddingRight).toBe('')
     expect(row.querySelector<HTMLElement>('[data-testid="week-row-bar"]')!.parentElement!.style.right).toBe('')
     expect(button.getAttribute('aria-label')).toBe('Na pierwszy plan')
     expect(button.getAttribute('title')).toBe('Na pierwszy plan')
-    expect(button.textContent).toBe('↑')
-    // The wrapper and the button are as high as the row, at its place; the width is ~1.6em, 44 px by phone.css's pseudo-element (horizontally only).
+    expect(button.textContent).toBe('↑ przód')
+    // The wrapper and the button are as high as the row, at its place; the width is the text's (4.4em, ≥ 44 px).
     expect(box.style.top).toBe(row.style.top)
     expect(box.style.height).toBe(row.style.height)
-    expect(box.style.width).toBe('1.6em')
+    expect(box.style.width).toBe('4.4em')
     expect(button.className).toContain('h-full')
     expect(button.hasAttribute('data-row-front')).toBe(true)
     const css = readFileSync('src/mobile/app/phone.css', 'utf8')

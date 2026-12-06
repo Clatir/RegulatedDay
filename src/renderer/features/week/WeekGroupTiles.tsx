@@ -45,7 +45,7 @@ export async function frontBlock(id: string): Promise<boolean> {
 }
 
 /** D1025: the text of the button inside a row (the sheet has the full words, `FRONT_TEXT`; a row is ~100 px wide). */
-export const ROW_FRONT_TEXT = '↑'
+export const ROW_FRONT_TEXT = '↑ przód'
 const ROW_FRONT_TITLE = 'Na pierwszy plan'
 
 /** The head of a group tile behind its rows (D1020): „3 naraz · 09:00–10:30”, the tile's frame; the head and the gaps between the rows are a button that opens the sheet (never a new block under a finger). */
@@ -137,7 +137,7 @@ export function GroupBadge({ group, date, front, lo, ppm, onOpen }: { group: Pho
 }
 
 /**
- * D1025: „Na pierwszy plan” in a row of the group tile – a block running behind: an icon „↑” (an aria-label and a title say the words) at the right end of the row's name line, beside the row's tile (a button
+ * D1025: „Na pierwszy plan” in a row of the group tile – a block running behind: „↑ przód” as in „Dziś” (an aria-label and a title say the words) at the right end of the row's name line, beside the row's tile (a button
  * does not stand in a button). Only the name line keeps its room (`ROW_FRONT_ROOM`); the hours and the bar have the whole row. The wrapper and the button are as high as the row, the icon at its top: the touch area
  * is 44 px wide by `phone.css` (`data-row-front`) and never leaves the row. Sizes in em: they follow the text.
  */
@@ -156,7 +156,7 @@ export function RowFront({ group, index, id, date, lo, ppm }: { group: PhoneGrou
         className="relative flex h-full w-full items-start justify-center"
         style={{ touchAction: 'pan-x pan-y', WebkitTouchCallout: 'none' }}
       >
-        <span className="block h-[1.4em] w-full rounded-[3px] border border-line-strong bg-bg text-center text-[1em] leading-[1.2em] font-medium text-fg" aria-hidden="true">{ROW_FRONT_TEXT}</span>
+        <span className="block h-[1.4em] w-full rounded-[3px] border border-line-strong bg-bg text-center text-[1em] leading-[1.2em] font-medium whitespace-nowrap text-fg" aria-hidden="true">{ROW_FRONT_TEXT}</span>
       </button>
     </span>
   )
