@@ -46,7 +46,8 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
   const empty = day.allDay.length === 0 && day.blocks.length === 0
   // D1026: the row of a block that shares time with others names the other one – by the name the row itself shows (T5620).
   const rows = day.blocks.map((b) => agendaRow(b, names))
-  const parallel = parallelNote(day.blocks.map((b, i) => ({ id: b.id, name: rows[i]!.name, startMin: b.startMin, endMin: b.startMin + b.durationMin })))
+  // A block that never ran (`missed`) took no time: it neither gets a note nor makes one for the others (T5622).
+  const parallel = parallelNote(day.blocks.flatMap((b, i) => (b.state === 'missed' ? [] : [{ id: b.id, name: rows[i]!.name, startMin: b.startMin, endMin: b.startMin + b.durationMin }])))
   return (
     <section className={cx('rounded border', dense ? 'px-2.5 py-1.5' : 'px-3 py-2', day.date === today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid={`agenda-day-${day.date}`} data-when={day.when}>
       <button type="button" className={cx('num text-left text-[13px] font-medium hover:underline', day.date === today && 'text-lamp')} onClick={() => openDay(day.date)} title="Otwórz plan dnia" data-testid={`agenda-heading-${day.date}`}>
@@ -115,13 +116,13 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
                   data-marked={marked ? 'true' : undefined}
                 >
                   <span className="num text-fg">{logicalClock(b.startMin)}</span>
-                  <span className={cx('min-w-0 text-fg', compact ? 'break-words' : 'truncate')} data-testid="agenda-name">
+                  <span className={cx('min-w-0 text-fg', compact ? 'break-words' : 'truncate')} data-testid="agenda-name" title={together && !compact ? `${row.name} ${together}` : undefined}>
                     {row.name}
                     {b.state !== 'planned' && <span className="ml-1 text-muted">{`· ${blockStateText(b.state, b.outsidePlan)}`}</span>}
                     {/* The computer: in the name's cell, cut with it (T5621). */}
                     {together && !compact && (
                       <span className="ml-1 text-muted" data-testid={`agenda-parallel-${day.date}-${b.id}`}>
-                        {together}
+                        {` ${together}`}
                       </span>
                     )}
                   </span>
@@ -140,7 +141,7 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
                   {/* The phone: its own line under the name (columns 2–3), as the category – the row only gets taller (T5621). */}
                   {together && compact && (
                     <span className="col-span-2 col-start-2 min-w-0 break-words text-[11.5px] text-muted" data-testid={`agenda-parallel-${day.date}-${b.id}`}>
-                      {together}
+                      {` ${together}`}
                     </span>
                   )}
                 </button>

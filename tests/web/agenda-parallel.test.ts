@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * „Agenda”: a block that shares time with others says so – „równolegle z „…”” (D1026, T5620–T5629). The helper (clusters as `laneLayout`:
+ * „Agenda”: a block that shares time with others says so – „równolegle z „…”” (D1026, T5620–T5622). The helper (clusters as `laneLayout`:
  * blocks chained by overlaps; touching ends are none) and the row of the list (computer and phone).
  */
 import { act, createElement } from 'react'
@@ -32,11 +32,17 @@ describe('parallelNote: reguły', () => {
     expect(n.get('a')).toBe('równolegle z „Kawa”')
     expect(n.get('b')).toBe('równolegle z „Wykład”')
   })
-  it('łańcuch A–B, B–C (A i C się nie nakładają): to jedna grupa – każdy wymienia pozostałych, pierwszy z nich i „+N”', () => {
+  it('łańcuch A–B, B–C (A i C się nie nakładają): dopisek nazywa tylko bloki, z którymi blok naprawdę się nakłada', () => {
     const n = parallelNote([pb('a', 540, 620), pb('b', 600, 700), pb('c', 650, 720)])
-    expect(n.get('a')).toBe('równolegle z „B” +1')
+    expect(n.get('a')).toBe('równolegle z „B”')
     expect(n.get('b')).toBe('równolegle z „A” +1')
-    expect(n.get('c')).toBe('równolegle z „A” +1')
+    expect(n.get('c')).toBe('równolegle z „B”')
+  })
+  it('dwa bloki stykające się końcami, oba nakładające się na trzeci: żaden nie nazywa drugiego', () => {
+    const n = parallelNote([pb('a', 540, 600), pb('b', 590, 650), pb('c', 600, 700)])
+    expect(n.get('a')).toBe('równolegle z „B”')
+    expect(n.get('c')).toBe('równolegle z „B”')
+    expect(n.get('b')).toBe('równolegle z „A” +1')
   })
   it('„pierwszy” to ten, który zaczyna się najwcześniej; remis – wcześniejszy koniec, potem id; kolejność wejścia nie ma znaczenia', () => {
     const rows = [pb('z', 600, 700), pb('c', 540, 700), pb('b', 540, 650), pb('a', 540, 650)]
@@ -84,7 +90,7 @@ const day = (date: string, blocks: HorizonBlock[]): HorizonDay => ({
 /** Today: Wykład 9:00–11:00 with Kawa (background) 10:00–10:30 and Notatki 10:15–12:00 (a chain); Spacer 14:00 alone. Tomorrow: two blocks touching. */
 const blocksOf = (date: string): HorizonBlock[] =>
   date === TODAY
-    ? [block('w', 540, 660, 'Wykład'), block('k', 600, 630, 'Kawa', { background: true }), block('n', 615, 720, 'Notatki'), block('s', 840, 900, 'Spacer')]
+    ? [block('w', 540, 660, 'Wykład'), block('k', 600, 630, 'Kawa', { background: true }), block('n', 615, 720, 'Notatki'), block('s', 840, 900, 'Spacer'), block('x', 560, 580, 'Nieodbyty', { state: 'missed' })]
     : date === D1
       ? [block('t1', 540, 600, 'Pierwszy'), block('t2', 600, 660, 'Drugi')]
       : []
@@ -123,9 +129,12 @@ describe('„Agenda”: dopisek „równolegle z …” w wierszu bloku (D1026)'
   for (const compact of [false, true]) {
     it(`${compact ? 'telefon' : 'komputer'}: grupa ma dopiski z nazwami (nie id), blok sam i bloki stykające się – żadnego`, async () => {
       await mount(compact)
-      expect(note(TODAY, 'w')!.textContent).toBe('równolegle z „Kawa” +1')
-      expect(note(TODAY, 'k')!.textContent).toBe('równolegle z „Wykład” +1')
-      expect(note(TODAY, 'n')!.textContent).toBe('równolegle z „Wykład” +1')
+      // A leading space keeps it from running into the name (T5622).
+      expect(note(TODAY, 'w')!.textContent).toBe(' równolegle z „Kawa” +1')
+      expect(note(TODAY, 'k')!.textContent).toBe(' równolegle z „Wykład” +1')
+      expect(note(TODAY, 'n')!.textContent).toBe(' równolegle z „Wykład” +1')
+      // A block that never ran neither gets a note nor makes one for the others (T5622).
+      expect(note(TODAY, 'x')).toBeNull()
       expect(note(TODAY, 's')).toBeNull()
       expect(note(D1, 't1')).toBeNull()
       expect(note(D1, 't2')).toBeNull()
@@ -134,6 +143,12 @@ describe('„Agenda”: dopisek „równolegle z …” w wierszu bloku (D1026)'
       expect(note(TODAY, 'w')!.className).toContain('text-muted')
     })
   }
+  it('komputer: komórka nazwy z dopiskiem ma title z pełną nazwą i dopiskiem; bez dopisku – bez title', async () => {
+    await mount(false)
+    const name = (id: string) => q(`agenda-block-${TODAY}-${id}`)!.querySelector('[data-testid="agenda-name"]')!
+    expect(name('w').getAttribute('title')).toBe('Wykład równolegle z „Kawa” +1')
+    expect(name('s').getAttribute('title')).toBeNull()
+  })
   it('telefon: dopisek ma własną linię siatki pod nazwą (kolumny 2–3), komputer – jest w komórce nazwy, wiersz bez nowej kolumny', async () => {
     await mount(true)
     expect(note(TODAY, 'w')!.className).toContain('col-start-2')
