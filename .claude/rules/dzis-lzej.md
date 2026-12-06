@@ -81,15 +81,14 @@ paths:
 - Testy: `tests/web/day-panels.test.ts`, `tests/mobile/day-panels-phone.test.ts`, E2E `tests/e2e/day-panels.spec.ts`, `tests/e2e-mobile/day-panels.spec.ts` (Chromium i WebKit, `RD_SHOTS`;
   zakładka pul przy osi i nagłówek planu porannego przy 100–130 %).
 
-## Telefon: miejsce na „Dziś” (D957, D958, D973, D977, D978, T5400–T5410)
+## Telefon: miejsce na „Dziś” (D957, D958, D973, D978, D1020, T5400–T5410)
 
 - `Timeline phone` (tylko `TodayPage` pod `compact`; szablony, kreator i „Tydzień” bez zmian): kafelek „nazwa najpierw” – bez godzin (godziny od 56 px), nazwa `line-clamp-2` na całej szerokości od 32 px, `PHONE_MIN_H` 16 px;
   koszt = cztery słupki pul `TileCostBars` od 32 px (niżej bez kosztu, D957), liczby w panelu bloku. Przesuwany kafelek mówi godzinę w `drag-hours`.
-- Bloki w tle grupy (`plan/axisStrips.ts` `phoneLayout`): blok w tle nachodzący na blok z przodu to pasek `block-<id>-strip` (`data-strip="k/n"`) przy lewej krawędzi osi, strefa 26 px dzielona między paski,
-  dotknięcie = panel bloku; blok z przodu ma pełną szerokość i linię `block-<id>-back` „w tle: <nazwa> · do HH:MM” / „w tle: N bloki · …” (`behindText`). Gromada bez bloku z przodu i blok w tle bez nachodzenia na przód – zwykłe pasy / kafelek.
+- Bloki naraz (D1020, zastępuje paski D977): kafelek grupy z wierszami albo kafelek bloku z przodu i pasek 36 px → arkusz – reguły w `rownolegle.md` („Telefon”).
 - D958: pusty wiersz „całodn.” znika (`AllDayBar away`), „+ Wydarzenie całodniowe” w „⋯” dnia (`askAllDay`, `store/allDayAsk.ts`). D978: linia budżetu `daySummaryShort` (`PhoneSummary` – pełne zdania po dotknięciu),
   litery „G E B C” (`energy-legend-toggle`, `EnergyLegendRow`) zamiast „?”, karta planu zwinięta ok. 36 px, „teraz HH:MM” w kolumnie godzin (`marker-now-label`).
-- Testy: `tests/e2e-mobile/dzis-miejsce.spec.ts` (pomiar: oś ≥ 11 h, nazwy bez wielokropka, pasek, „całodn.”), `tests/web/phone-axis-strips.test.ts`.
+- Testy: `tests/e2e-mobile/dzis-miejsce.spec.ts` (pomiar: oś ≥ 11 h, nazwy bez wielokropka, grupy, „całodn.”), `tests/web/phone-axis-strips.test.ts`.
 
 ## Wąskie okno i klawiatura osi (D1010, D1011)
 

@@ -112,3 +112,13 @@ export function resumablePaused(state: DayState, t: Pick<TimerNow, 'fg' | 'pause
   const held = new Set(heldByRequests(state))
   return t.paused.filter((p) => !held.has(p.info.id)).map((p) => p.info.id)
 }
+
+/**
+ * D1025 (T5640, T5647): the blocks running in the background of the group in front that „Na pierwszy plan” stands for – in „Dziś” of the phone (`blockNowOf`) and
+ * in the unfolded bar (`engineView`, `background[].group`): a block of a group (`fact.group`), not in the background by its nature (`info.bg`), of the group of
+ * the block in front; none while „Odcinam się” is open (the bar hides its background) or in the night's quiet.
+ */
+export function frontableBehind(state: DayState, t: Pick<TimerNow, 'fg' | 'bg'>, night: boolean): string[] {
+  if (night || state.facts.disconnect.some((d) => d.to === OPEN)) return []
+  return t.bg.filter((b) => b.fact.group != null && !b.info.bg && b.fact.group === t.fg?.fact.group).map((b) => b.info.id)
+}

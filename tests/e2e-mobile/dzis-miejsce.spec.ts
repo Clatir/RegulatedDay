@@ -1,6 +1,6 @@
 // Paczka E (D957, D958, D973, D977, D978): „Dziś” na telefonie – miejsce nad osią i kafelki osi. iPhone 13 (390×844, bezpieczne obszary 47/34, „Gęsta”),
 // dane „rich” z `przegladPhone.ts` o 9:30, plan poranny zwinięty. Pomiar jak M4 w `przeglad-tel-makiety.spec.ts`.
-// Selektory pasków tła (D977, rysunek wariantu odrzuconego w raporcie): `block-<id>-strip` (`data-strip="k/n"` – pas k z n), linia na bloku z przodu `block-<id>-back`.
+// Grupy bloków równoległych (D1020, zastępują paski D977): kafelek `group-<z przodu>` z wierszami `block-<id>` (`data-group-row`), albo kafelek z przodu i pasek `group-strip-<z przodu>` → arkusz `parallel-sheet`.
 import { expect, test, type Page } from '@playwright/test'
 import { PRZEGLAD, shot } from '../e2e/przegladShot'
 import { backgroundBlock, closePhones, foldMorning, openPhone, type OpenOpts } from './przegladPhone'
@@ -93,46 +93,57 @@ test('kafelek 15 min ma najmniej 16 px; od 45 min nazwa w dwóch liniach i słup
   expect(dluga).toBeGreaterThanOrEqual(26)
 })
 
-test('blok z przodu grupy ma całą szerokość osi, blok w tle to pasek; dotknięcie paska otwiera blok w tle (D973, D977)', async ({ page }) => {
+test('grupa, która się nie mieści („Gęsta”): kafelek bloku z przodu węższy o pasek 36 px z liczbą; pasek otwiera arkusz, jego wiersz – blok w tle (D1020, T5607)', async ({ page }) => {
   await dzis(page)
-  const axis = await box(page, 'timeline-axis')
   const front = await box(page, 'block-r3')
   const alone = await box(page, 'block-r5')
-  expect(Math.abs(front.w - alone.w), 'blok z przodu na całą szerokość osi').toBeLessThanOrEqual(2)
-  expect(front.x).toBeGreaterThanOrEqual(axis.x)
+  const strip = await box(page, 'group-strip-r3')
+  expect(Math.abs(strip.w - 36), 'pasek 36 px').toBeLessThanOrEqual(1)
+  expect(Math.abs(front.w + strip.w + 2 - alone.w), 'kafelek z przodu i pasek – cała szerokość osi').toBeLessThanOrEqual(2)
+  expect(strip.x).toBeGreaterThanOrEqual(front.x + front.w)
+  expect(Math.abs(strip.y - front.y)).toBeLessThanOrEqual(1)
+  expect(strip.h).toBeGreaterThanOrEqual(front.h - 1)
   await expect(page.getByTestId('block-r11')).toHaveCount(0)
-  const strip = page.getByTestId('block-r11-strip')
-  await expect(strip).toBeVisible()
-  expect(await strip.getAttribute('data-strip')).toBe('0/1')
-  const sb = await box(page, 'block-r11-strip')
-  // Pasek przy lewej krawędzi osi, na czas bloku w tle (30 min = ok. 22 px), nie szerszy niż pas dotyku.
-  expect(sb.x).toBeLessThanOrEqual(front.x + 2)
-  expect(sb.w).toBeGreaterThanOrEqual(10)
-  expect(sb.w).toBeLessThanOrEqual(30)
-  expect(sb.h).toBeGreaterThanOrEqual(20)
-  // Linia na bloku z przodu.
-  await expect(page.getByTestId('block-r3-back')).toHaveText('w tle: Pranie w tle · do 09:45')
-  // Dotknięcie paska – ten sam panel co dotknięcie kafelka.
-  await strip.tap()
+  await expect(page.getByTestId('group-strip-r3')).toHaveAttribute('aria-label', '1 blok w tle – pokaż')
+  await page.getByTestId('group-strip-r3').tap()
+  await expect(page.getByTestId('parallel-sheet').getByRole('dialog')).toHaveAttribute('aria-label', 'Równolegle z „Analiza raportu kwartalnego”')
+  await expect(page.getByTestId('parallel-row-r3')).toContainText('z przodu')
+  await expect(page.getByTestId('parallel-row-r11')).toContainText('09:15–09:45 · w tle')
+  await page.getByTestId('parallel-row-r11').tap()
+  await expect(page.getByTestId('parallel-sheet')).toHaveCount(0)
   await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
   await expect(page.getByTestId('phone-block-panel').getByTestId('block-name')).toHaveValue('Pranie w tle')
 })
 
-test('dwa bloki w tle: dwa paski obok siebie w kolejności startu, pas dotyku dzielony; linia „w tle: 2 bloki · do HH:MM” (D977)', async ({ page }) => {
+test('grupa, której wiersze się mieszczą („Zwykła”): kafelek „2 naraz · od–do” z wierszem na każdy blok (≥ 44 px), z przodu pierwszy; dotknięcie wiersza otwiera blok (D1020, D1022, D1023)', async ({ page }) => {
+  await dzis(page, { density: 'normal' })
+  await expect(page.getByTestId('group-r3-head')).toHaveText('2 naraz · 09:15–11:15')
+  const group = await box(page, 'group-r3')
+  const r3 = await box(page, 'block-r3')
+  const r11 = await box(page, 'block-r11')
+  expect(r3.h).toBeGreaterThanOrEqual(43.5)
+  expect(r11.y, 'blok w tle pod blokiem z przodu').toBeGreaterThan(r3.y + r3.h - 1)
+  expect(r11.y + r11.h).toBeLessThanOrEqual(group.y + group.h + 1)
+  await expect(page.getByTestId('block-r3-state')).toHaveText('z przodu')
+  await expect(page.getByTestId('block-r11-state')).toHaveText('w tle')
+  // T5643: the whole name – wrapped, never cut.
+  for (const id of ['block-r3-row', 'block-r11-row']) {
+    const cut = await page.getByTestId(id).evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+    expect(cut, `${id}: nazwa bez ucięcia`).toBe(false)
+  }
+  await page.getByTestId('block-r11').tap()
+  await expect(page.getByTestId('phone-block-panel').getByTestId('block-name')).toHaveValue('Pranie w tle')
+})
+
+test('dwa bloki w tle: pasek mówi „2 bloki w tle”, odcinki obu; arkusz – z przodu, potem po starcie (D1020, D1023)', async ({ page }) => {
   await dzis(page, { extraToday: [backgroundBlock('r12', 'Zmywarka', 9, 30, 30)] })
-  const a = await box(page, 'block-r11-strip')
-  const b = await box(page, 'block-r12-strip')
-  expect(await page.getByTestId('block-r11-strip').getAttribute('data-strip')).toBe('0/2')
-  expect(await page.getByTestId('block-r12-strip').getAttribute('data-strip')).toBe('1/2')
-  expect(b.x).toBeGreaterThan(a.x)
-  expect(Math.abs(a.w - b.w)).toBeLessThanOrEqual(1)
-  expect(a.w + b.w, 'pole dotyku pasa dzielone między paski').toBeLessThanOrEqual(27)
-  expect(b.y).toBeGreaterThan(a.y)
-  await expect(page.getByTestId('block-r3-back')).toHaveText('w tle: 2 bloki · do 10:00')
-  const front = await box(page, 'block-r3')
-  const alone = await box(page, 'block-r5')
-  expect(Math.abs(front.w - alone.w)).toBeLessThanOrEqual(2)
-  await page.getByTestId('block-r12-strip').tap()
+  await expect(page.getByTestId('group-strip-r3')).toHaveAttribute('aria-label', '2 bloki w tle – pokaż')
+  await expect(page.getByTestId('group-strip-r3').locator('[data-segment-of]')).toHaveCount(2)
+  await page.getByTestId('group-strip-r3').tap()
+  const rows = page.getByTestId('parallel-sheet').locator('[data-parallel-row]')
+  await expect(rows).toHaveCount(3)
+  expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-parallel-row')))).toEqual(['r3', 'r11', 'r12'])
+  await page.getByTestId('parallel-row-r12').tap()
   await expect(page.getByTestId('phone-block-panel').getByTestId('block-name')).toHaveValue('Zmywarka')
 })
 
@@ -231,25 +242,15 @@ test('etykieta „teraz 09:30” stoi w kolumnie godzin, nie na kafelku (D978)',
   expect(await page.getByTestId('marker-now-label').innerText()).toBe('teraz\n09:30')
 })
 
-// Zrzuty do raportu (tylko z RD_PRZEGLAD): wariant przyjęty (paski) i odrzucony – jeden pasek z liczbą; ten drugi powstaje zmianą DOM, aplikacja go nie ma.
-test('zrzut wariantu odrzuconego D977: jeden pasek z liczbą', async ({ page }) => {
+// Zrzuty do raportu (tylko z RD_PRZEGLAD): kafelek grupy z wierszami („Zwykła”) i kafelek z przodu z paskiem („Gęsta”) – D1020.
+test('zrzut D1020: kafelek grupy z wierszami („Zwykła”)', async ({ page }) => {
+  test.skip(!PRZEGLAD, 'zrzuty przeglądu – tylko z RD_PRZEGLAD')
+  await dzis(page, { density: 'normal' })
+  await shot(page, 'makiety', 'd1020-wiersze', '„Zwykła”: kafelek „2 naraz · 09:15–11:15” – wiersz „Analiza raportu kwartalnego” (z przodu) i „Pranie w tle” (w tle), każdy z paskiem mini-osi.', { front: await box(page, 'group-r3') })
+})
+
+test('zrzut D1020: kafelek z przodu i pasek z liczbą („Gęsta”)', async ({ page }) => {
   test.skip(!PRZEGLAD, 'zrzuty przeglądu – tylko z RD_PRZEGLAD')
   await dzis(page, { extraToday: [backgroundBlock('r12', 'Zmywarka', 9, 30, 30)] })
-  const area = await box(page, 'block-r3')
-  await shot(page, 'makiety', 'd977-paski', 'Dwa bloki w tle („Pranie w tle”, „Zmywarka”): dwa paski obok siebie przy lewej krawędzi osi, na bloku z przodu „w tle: 2 bloki · do 10:00”.', { front: area })
-  await page.evaluate(() => {
-    const strips = [...document.querySelectorAll<HTMLElement>('[data-strip]')]
-    const first = strips[0]!
-    const last = strips[strips.length - 1]!
-    const top = Math.min(...strips.map((s) => s.offsetTop))
-    const bottom = Math.max(...strips.map((s) => s.offsetTop + s.offsetHeight))
-    for (const s of strips.slice(1)) s.remove()
-    first.style.cssText += `;top:${top}px;height:${bottom - top}px;left:0;width:26px`
-    const bar = first.firstElementChild as HTMLElement
-    bar.style.cssText += ';display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#211B23'
-    bar.textContent = String(strips.length)
-    void last
-  })
-  await settle(page)
-  await shot(page, 'makiety', 'd977-jeden-pasek', 'Wariant odrzucony: jeden pasek z liczbą („2”) na czas obu bloków w tle; nie mówi, które to bloki.')
+  await shot(page, 'makiety', 'd1020-pasek', '„Gęsta”: kafelek „Analiza raportu kwartalnego” i obok pasek 36 px „+2” z odcinkami „Pranie w tle” i „Zmywarka”.', { front: await box(page, 'block-r3') })
 })

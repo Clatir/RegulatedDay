@@ -17,6 +17,8 @@ import { CHANGED_MARK, costTitle, NO_ENERGY_TEXT, noEnergyMarked, ROOM_MARK_PX, 
 export const BARS_ROOM_PX = 28
 /** The bars' room with the marks drawn before them (`changed` – „zmieniony”, `noEnergy` – „nie liczy się”), as `costRoom` counts them for the numbers (D996, T5446). */
 export const barsRoom = (changed = false, noEnergy = false): number => BARS_ROOM_PX + (changed ? ROOM_MARK_PX : 0) + (noEnergy ? ROOM_NO_ENERGY_PX : 0)
+/** T5649: of that room the bars themselves take this much less (6 px are the name's air) – a tile narrower than the bars says no cost. */
+export const BARS_EDGE_PX = 6
 const BAR_MIN_PX = 3
 const BAR_MAX_PX = 14
 

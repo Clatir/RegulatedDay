@@ -24,6 +24,8 @@ paths:
   - "src/renderer/features/today/besideDraft.ts"
   - "tests/unit/engine/parallel-offset.test.ts"
   - "tests/web/beside-draft.test.ts"
+  - "src/renderer/features/plan/phoneGroups.ts"
+  - "src/renderer/features/plan/ParallelSheet.tsx"
 ---
 
 # Bloki równoległe – plan i widoki (1.23-A)
@@ -86,8 +88,16 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   `offer.scope` (data) – przycisk nie przeżywa „Zaznacz” ani zmiany dnia.
   Szkic z parą zapisuje `add` → `addChange` (rozsuwa jak „Zaplanuj…” obok, D708 p. 4).
 
-## Telefon (D973, D977)
-- „Dziś” na telefonie rysuje blok w tle grupy jako pasek przy lewej krawędzi osi (`axisStrips.ts`) – reguły w `dzis-lzej.md`; komputer i „Tydzień” – pasy `tileLanes` jak wyżej.
+## Telefon (D1020–D1025, T5600–T5648)
+- „Dziś” telefonu (`Timeline phone`, `TodayPage` pod `compact`): kafelki poza grupami – `tileLanes` tylko tam, gdzie zachodzą na siebie rysowane (T5641); komputer, szablony i „Tydzień” – pasy jak wyżej.
+- `phoneGroups.ts`: grupy = klastry `laneLayout` (`Lane.cluster`) z ≥ 2 blokami, bez przeciąganego; `ids` – z przodu, potem po starcie; `most` (`mostAtOnce` – prawdziwe godziny, blok bez długości – tylko ściśle w środku innego; 1 – nie grupa), `frontLabel` (jest blok w tle),
+  `aroundFront`, `fits` (`groupFits`: pad 6 + nagłówek 16 + n × 44 + odstępy 2 ≤ wysokość × `ppm`), `groupRowTopPx`, `barOf`, `groupHeadText`, `groupSheetTitle`, `groupStripLabel`.
+- `fits`: ramka `group-<przód>` z nagłówkiem, wiersz `block-<id>` (`data-group-row`) = kafelek bloku (`tileEvents`, bez krawędzi; `<button key={id}>` obok kafelków – przeciągany wychodzi z grupy w tym samym elemencie).
+  Nazwa wiersza do 2 linii, godziny i stan w mniejszej linii. Blok w ruchu (`drag.moved` – ciało albo krawędź) – bez grup, pasy `tileLanes` (`minH / ppm`) jak na komputerze (T5644). Bez `fits`: kafelek z przodu węższy o 36 + 2 px, pasek
+  `group-strip-<przód>` („+N”, odcinki; podpis `groupStripLabel(n, w tle)`) → `ParallelSheet` (wiersz: dotknięcie – zamyka i otwiera panel; grupa znika – arkusz zamknięty na stałe).
+- D1025: „↑ przód” na wierszu (`block-<id>-front`, `aria-label` „Na pierwszy plan”), w arkuszu pełny tekst (`parallel-front-<id>`); tylko przy `runs.toFront` = `BlockNow.toFront` = `frontableBehind` (ta sama reguła w `engineView`, bez nocy i „Odcinam się”); `frontBlock` = `barAction('front')`.
+- Testy: `tests/web/phone-groups.test.ts`, `phone-group-tiles.test.ts`, `phone-parallel-sheet.test.ts`, `phone-axis-strips.test.ts`, `block-now.test.ts`; E2E `tests/e2e-mobile/dzis-miejsce.spec.ts`.
+- „3 dni” i „Tydzień” telefonu (D1020–D1022, D1025; T5630–T5639; `week/weekGroups.ts`, `WeekGroupTiles.tsx`, `DayColumn` w `DayGrid.tsx`; `CompactContext`, komputer bez zmian): „3 dni” – grupa, która się mieści, to `GroupHead` + wiersze (ten sam `BlockBox` z `place`/`row`: dotknięcie, chwyt, menu i `data-testid` kafelka), niemieszcząca się – kafelek bloku z przodu zwężony o `GroupStrip` (→ arkusz); „Tydzień” – kafelek z przodu na całą szerokość i `GroupBadge` „+N” (`data-hit`, → arkusz); pozostałe bloki grupy bez kafelków (są w arkuszu `WeekGroupSheet`, stoi w `DayGrid`). „Na pierwszy plan” (`behindSetOf(behindKeyOf(…))` z `useWidget.view.background` z `group` – zegar, nie plan; `frontBlock` = `window.rd.timer({ a: 'front' })`) tylko dziś, w wierszu „↑ przód” (T5636; miejsce tylko w linii nazwy); kafelek zwężony o pasek, za wąski nawet na słupki kosztu – bez kosztu (`useCostBars` `none`, T5649); głowa grupy to przycisk (arkusz), wiersz ma godziny i 📎N, chwyt liczony od własnego miejsca bloku. Test `tests/web/phone-week-groups.test.ts`.
 
 ## Zamiana przeciągnięciem (D720, D721, T3450–T3472)
 - Gest: `parallelDrag.ts` `grabHalf(x, rect)` (prawa połowa od środka włącznie; kafelek bez szerokości – lewa), `SWAP_CURSOR` (⇄ w data URI, zapasowo

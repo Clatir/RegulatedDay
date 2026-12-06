@@ -123,6 +123,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     - **G – 1.60.0 – WYDANE** (PR #153, 6.12 6:19; T5480–T5487). Odbiór 1.60.0-SO.1–4, TEL-19.1–19.3.
     - **H – 1.61.0 (T5520–T5532 telefon, T5540–T5544 PC) – gotowa, scalona jednym commitem do gałęzi sesji** (wersja, CHANGELOG, odbiór 1.61.0-DW.1–3, TEL-20.1–20.3, zrzuty). Dalej: pełne testy → PR → CI → scalenie → wydanie v1.61.0; potem usunąć drzewa `w161t`, `w161p` i gałęzie `claude/1.61-tel`, `claude/1.61-pc`, podsumowanie na górze raportu.
 
+32. **1.62.0 – bloki równoległe na telefonie (D1020–D1026, T5600–T5648; 6.12) – PR #155, CI w toku.** Makiety B+D: https://claude.ai/artifact/5hpKJraqsyuEBHk5aoyM8D. Gałąź `claude/1.62-rownolegle` (drzewo `RegulatedDay-w162`; części `claude/1.62-tydzien` w162b i `claude/1.62-agenda` w162c scalone). Przeglądy high (pasek xhigh), „Dziś” 4 rundy (r3 – important). Dalej: zielone CI → scalić, sprawdzić wydanie, usunąć drzewa w162/w162b/w162c i gałęzie części; pytania i uwagi na później – `docs/archiwum/postep-1.62.md` (po scaleniu). Odbiór TEL-21.1–21.5.
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany

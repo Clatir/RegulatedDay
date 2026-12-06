@@ -661,7 +661,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0), TEL-19.1 … TEL-19.3 (1.60.0), TEL-20.1 … TEL-20.3 (1.61.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0), TEL-19.1 … TEL-19.3 (1.60.0), TEL-20.1 … TEL-20.3 (1.61.0), TEL-21.1 … TEL-21.5 (1.62.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -743,6 +743,11 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-20.1 Tekst 130 %: nazwy bloków całe, krótsza data (1.61.0)
    - [ ] TEL-20.2 Kreska dolnego menu łatwiejsza do trafienia (1.61.0)
    - [ ] TEL-20.3 VoiceOver: arkusze, „Menu główne”, „Menu dnia”; kontrast „Dodaj” (1.61.0)
+   - [ ] TEL-21.1 „Dziś”: kafelek grupy „N naraz” z wierszami (1.62.0)
+   - [ ] TEL-21.2 „Dziś”: krótka grupa – pasek z liczbą i arkusz (1.62.0)
+   - [ ] TEL-21.3 „3 dni” i „Tydzień”: grupy, pasek, „+N” (1.62.0)
+   - [ ] TEL-21.4 Pasek „Teraz”: „+K w tle” otwiera arkusz; „Na pierwszy plan” (1.62.0)
+   - [ ] TEL-21.5 Agenda: „równolegle z „…”” (1.62.0, też komputer)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 6. Po następnym wydaniu (nowszym niż 1.51.0):
@@ -1491,6 +1496,45 @@ Ekrany 1.61.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
 - **Jak sprawdzić:** z VoiceOver: otwórz arkusz (np. „+ Blok”), przesuwaj w prawo do końca; zamknij; dotknij dolnej belki i „⋯” dnia. Bez VoiceOver: otwórz „+” → „Blok” z pustą nazwą i spójrz na „Dodaj”.
 - **Oczekiwany efekt:** VoiceOver czyta nazwę arkusza i nie wychodzi pod arkusz; po zamknięciu wraca na przycisk, który go otworzył; belka – „Menu główne”, „⋯” – „Menu dnia”. Wyłączony „Dodaj” czytelny, ale wyraźnie słabszy niż włączony.
 - **Nie przechodzi, gdy:** VoiceOver czyta elementy pod arkuszem; „⋯” czyta się „Więcej”; wyłączony „Dodaj” wygląda jak włączony.
+
+### TEL-21 – bloki równoległe na telefonie (D1020–D1026)
+
+Ekrany 1.62.0 telefon pobiera sam (bez AltStore). Makiety: https://claude.ai/artifact/5hpKJraqsyuEBHk5aoyM8D (tablica „B + D”). Na komputerze zmienia się tylko Agenda (TEL-21.5).
+
+#### TEL-21.1 „Dziś”: kafelek grupy „N naraz” z wierszami (1.62.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-group-tiles.test.ts`, `tests/web/phone-groups.test.ts`, `tests/e2e-mobile/dzis-miejsce.spec.ts` – Ty: palcem.
+- **Jak sprawdzić:** na dziś albo jutro postaw trzy bloki, które na siebie nachodzą, na co najmniej ok. 2 h (np. blok 9:00–11:00 i dwa bloki „Równolegle z …” w środku). Dotknij wiersza; przytrzymaj wiersz i puść bez ruchu; przytrzymaj i przeciągnij wiersz w inne miejsce.
+- **Oczekiwany efekt:** zamiast wąskich pasków jeden kafelek „N naraz · od–do”; w każdym wierszu nazwa (do dwóch linii), godziny, „z przodu” / „w tle” i pasek, kiedy blok biegnie; blok z przodu pierwszy. Dotknięcie – panel bloku, przytrzymanie – menu bloku, przeciągnięcie – blok jedzie za palcem (w trakcie przeciągania bloki stoją obok siebie jak na komputerze, po upuszczeniu grupa wraca). Biegnący blok w tle grupy ma „↑ przód” – przenosi go na pierwszy plan.
+- **Nie przechodzi, gdy:** zostają wąskie paski bez nazw; dotknięcie wiersza otwiera inny blok; przeciągnięty wiersz ląduje o innej godzinie; „↑ przód” stoi przy bloku, który już jest z przodu.
+
+#### TEL-21.2 „Dziś”: krótka grupa – pasek z liczbą i arkusz (1.62.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-group-tiles.test.ts`, `tests/web/phone-parallel-sheet.test.ts` – Ty: palcem.
+- **Jak sprawdzić:** dwa bloki nachodzące na siebie na ok. 30 min (np. 11:15–11:45 i 11:20–11:40). Dotknij paska z liczbą obok kafelka; w arkuszu dotknij wiersza.
+- **Oczekiwany efekt:** kafelek bloku z przodu i obok pasek 36 px z liczbą i kolorowymi odcinkami; arkusz „Równolegle z „…”” z listą (blok z przodu pierwszy); dotknięcie wiersza zamyka arkusz i otwiera panel bloku; przytrzymanie – menu.
+- **Nie przechodzi, gdy:** pasek bez liczby albo nie do trafienia; arkusz pokazuje inne bloki niż grupa; arkusz otwiera się sam później.
+
+#### TEL-21.3 „3 dni” i „Tydzień”: grupy, pasek, „+N” (1.62.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-week-groups.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** te same bloki co w TEL-21.1 i 21.2 w „3 dni” i w „Tydzień”.
+- **Oczekiwany efekt:** „3 dni” – kafelek grupy z wierszami (nazwa, godziny, „z przodu” / „w tle”, pasek mini-osi) albo pasek z liczbą przy krótkiej grupie; „Tydzień” – kafelek bloku z przodu z „+N” w rogu, dotknięcie „+N” – arkusz. Dotknięcie nagłówka grupy otwiera arkusz (nie nowy blok). Biegnący blok w tle – ikona „↑”.
+- **Nie przechodzi, gdy:** wąskie kreski jak dotąd; dotknięcie nagłówka grupy otwiera okienko nowego bloku; godziny ucięte do „09:2…”.
+
+#### TEL-21.4 Pasek „Teraz”: „+K w tle” otwiera arkusz; „Na pierwszy plan” (1.62.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-bar-parallel.test.ts` – Ty: palcem.
+- **Jak sprawdzić:** zacznij blok i drugi blok z jego grupy (oba biegną). W zwiniętym pasku dotknij „+1 w tle”; w arkuszu dotknij „Na pierwszy plan”; potem dotknij wiersza. Spróbuj też szybkiego podwójnego dotknięcia „+1 w tle”.
+- **Oczekiwany efekt:** zwinięty pasek pokazuje „+K w tle” (szary tekst); arkusz z blokiem z przodu i blokami w tle po godzinie startu, z godzinami; „Na pierwszy plan” zamienia bloki; wiersz otwiera blok w „Dziś” (dziś zostaje „dzisiaj” także po północy). Podwójne dotknięcie nie zamyka arkusza od razu. Pasek na komputerze bez zmian.
+- **Nie przechodzi, gdy:** brak dopisku przy dwóch biegnących blokach; arkusz miga i znika; przeciągnięcie uchwytu arkusza w górę chowa pasek „Teraz”.
+
+#### TEL-21.5 Agenda: „równolegle z „…”” (1.62.0, też komputer)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/agenda-parallel.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** „Tydzień” → „Agenda” z dniem, w którym bloki na siebie nachodzą (telefon i komputer).
+- **Oczekiwany efekt:** wiersz bloku nachodzącego na inny ma dopisek „równolegle z „X”” (przy kilku „+N”), tylko gdy bloki naprawdę się pokrywają; blok pominięty (nie odbył się) nie daje dopisku. Na telefonie dopisek w osobnej linii, na komputerze za nazwą (całość w podpowiedzi).
+- **Nie przechodzi, gdy:** dopisek przy blokach, które tylko stykają się końcami; nazwa zlepiona z dopiskiem.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony
