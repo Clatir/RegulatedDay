@@ -20,7 +20,7 @@ import { reserveMessageId } from './engine/game'
 import { hardEndCurrent, type HardEndNow } from './engine/hardEnd'
 import { suggestRegen } from './engine/reserve'
 import { POOLS, REGEN_CATEGORY, type Pool } from './model/categories'
-import { isRunningRequest, OPEN, pausedPlaceOf, workSince, type AutoAction, type RequestFact } from './engine/facts'
+import { isRunningRequest, lastRunEnd, OPEN, pausedPlaceOf, workSince, type AutoAction, type BlockFact, type RequestFact } from './engine/facts'
 import { atOf, type Grid } from './engine/grid'
 import { ritualDue } from './engine/ritual'
 import { reminderWords, remindersDue } from './engine/reminders'
@@ -43,7 +43,7 @@ import { barCostOf } from './engine/costChange'
 import { wideCostWarning } from './model/blockCosts'
 import { feltAskedAt, feltAskFact, feltEndAt } from './engine/feltAsk'
 import { blockFeltDefault, feltCategoryOf, ownFelts } from './engine/felt'
-import { barAllDay, FELT_LINE_MS, FELT_SKIP_LABEL, FELT_TEXT, feltAskText, feltChosenAria, finishedLineText, nextLabel, NO_VARIANTS, type BarAction, type BarCost, type BarLine, type BarPending, type BarRoutine, type BarSteps, type FeltBack, type RunningRequest, type WidgetView } from './widget'
+import { barAllDay, FELT_LINE_MS, FELT_SKIP_LABEL, FELT_TEXT, feltAskText, feltChosenAria, finishedLineText, nextLabel, NO_VARIANTS, type BarAction, type BarCost, type BarLine, type BarPaused, type BarPending, type BarRoutine, type BarSteps, type FeltBack, type RunningRequest, type WidgetView } from './widget'
 
 const MIN = 60_000
 
@@ -373,6 +373,20 @@ function hardEndLines(state: DayState, now: HardEndNow | null, modes: Modes): Ba
 const NOT_EXTENDED_MIN = 30
 
 /**
+ * D983 (T5363, T5371): the paused block the bar's header names while nothing runs in front – the one „Wznów: <nazwa>” resumes (`resumed`), else
+ * the one paused last. `since` – the end of its last run (`lastRunEnd`, a minute's instant); none ended – null, the header without minutes (a run
+ * not ended has no minute of its pause; its start only orders the choice).
+ */
+export function barPausedOf(waiting: ReadonlyArray<{ info: { id: string }; fact: BlockFact }>, resumed: string | null, nameOf: (id: string) => string, at: (idx: number) => number): BarPaused | null {
+  const order = (p: (typeof waiting)[number]) => lastRunEnd(p.fact) ?? p.fact.startedAt ?? -1
+  const chosen = waiting.find((p) => p.info.id === resumed)
+  const last = chosen ?? waiting.reduce<(typeof waiting)[number] | undefined>((a, p) => (!a || order(p) >= order(a) ? p : a), undefined)
+  if (!last) return null
+  const end = lastRunEnd(last.fact)
+  return { block: last.info.id, name: nameOf(last.info.id), since: end == null ? null : at(end), resumes: !!chosen }
+}
+
+/**
  * The lines of the day's moments (A1-12; spec „Sesje tradingowe”, „Granica i koniec pracy”, Timer):
  * - `anchor:<id>` – a block anchored to one that ended: „Zacznij · Zaparkuj · Koniec pracy”, with the dot (D194);
  * - `fixedLeft:<id>` – after „Koniec pracy” a fixed block of work still ahead: „Sesja NY o 14:00 zostaje · Odwołaj” (D216, D338);
@@ -571,6 +585,14 @@ export function engineView(i: EngineInput): WidgetView {
   const sessionAny = session || t.bg.some((b) => b.info.rules.kind === 'session')
   // While a request runs, its „Koniec” is the bar's action: no „Start” nor „Wznów” of a block beside it.
   const start = !fg && t.next && !running ? `${t.paused.some((p) => p.info.id === t.next!.id) ? 'Wznów' : 'Start'}: ${nameOf(t.next.id)}` : null
+  // D983: nothing in front and a block waits paused – the header says it („Pauza: <nazwa> · 12 min”): the one „Wznów: <nazwa>” resumes, else the
+  // one paused last. Where the bar shows its lines „Wznów · Zaparkuj” only (no request running – its „Koniec” resumes what it holds –, not hidden, not night).
+  const paused = ((): BarPaused | null => {
+    if (fg || hidden || modes.night || running) return null
+    const held = new Set(heldByRequests(state))
+    const waiting = t.paused.filter((p) => !held.has(p.info.id))
+    return barPausedOf(waiting, start?.startsWith('Wznów') ? (t.next?.id ?? null) : null, nameOf, at)
+  })()
 
   // „Zrobione automatycznie” (D350): the actions as the plan said them (a fixed block's start, an end by the plan) in one
   // row that unfolds into them, each with „Cofnij”; what changes the counting of time – a flexible block's pause at a fixed
@@ -629,6 +651,7 @@ export function engineView(i: EngineInput): WidgetView {
     iconColor: iconColor(tone, warn, modes.quiet, hidden),
     dot,
     drop: !hidden && water.due,
+    waterOn: i.care.waterOn,
     block: hidden ? null : block,
     question: hidden ? null : question,
     lines,
@@ -665,6 +688,7 @@ export function engineView(i: EngineInput): WidgetView {
     routines,
     allDay: barAllDay(i.allDay ?? [], logicalDayOf(now)),
     steps: hidden ? null : steps,
-    cost
+    cost,
+    paused
   }
 }

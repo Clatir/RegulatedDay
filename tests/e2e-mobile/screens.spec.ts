@@ -231,7 +231,7 @@ test('Ustawienia: wspólne edytowalne, bez sekcji tylko komputera – jedna lini
   await expect(page.getByTestId('page-settings')).toBeVisible()
   for (const id of ['settings-bar', 'settings-data', 'settings-updates', 'settings-info', 'field-autostart', 'field-zoom', 'field-sound']) await expect(page.getByTestId(id), id).toHaveCount(0)
   for (const id of ['settings-modules', 'settings-daytypes', 'settings-categories', 'settings-calendars', 'settings-lectures', 'settings-computers', 'settings-notices', 'settings-machine', 'field-notices', 'field-brightness']) await expect(page.getByTestId(id), id).toHaveCount(1)
-  await expect(page.getByTestId('settings-pc-only')).toHaveText('Na komputerze: pasek, autostart, skrót szybkiego zapisu, skala, kopie, aktualizacje.')
+  await expect(page.getByTestId('settings-pc-only')).toHaveText('Na komputerze: pasek, autostart, skrót „Do Skrzynki”, skala, kopie, aktualizacje.')
   // The table of types is a card each; a value typed is saved (the same as on a computer).
   await expect(page.getByTestId('daytype-card-zwykly')).toBeVisible()
   const budget = page.getByTestId('setting-zwykly-budgetMin')

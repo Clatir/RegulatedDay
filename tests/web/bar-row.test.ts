@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 /**
- * The row of the bar's buttons (UX12, D564 P17–P20, C4–C7, B7): a block of work has „Dalej: <nazwa>”, Pauza, Przedłuż, Koniec
- * pracy, „+ Skrzynka” and „⋯” – Odcinam się, „Prośba ▸” and „Sygnały ▸” wait in „⋯” (in the night's quiet, without „⋯”, „Prośba ▸”
- * stands in the row); under „Dalej?” the row never repeats its answers; a cost waiting for its second click has „Anuluj”; the
- * handle ⠿ is always seen, dimmed; the desktop bar's „×” draws its hint (Shift+×) in the bar; a running request says
+ * The row of the bar's buttons (UX12, D564 P17–P20, C4–C7, B7): a block of work has „Dalej: <nazwa>”, Pauza, Przedłuż,
+ * „+ Do Skrzynki” and „⋯” – Odcinam się, „Prośba ▸”, „Sygnały ▸” and „Kończę pracę na dziś” (D960) wait in „⋯” (in the night's quiet, without „⋯”,
+ * „Koniec pracy” and „Prośba ▸” stand in the row); under „Dalej?” the row never repeats its answers; a cost waiting for its second click has „Anuluj”; the
+ * handle ⠿ is always seen (D982); the desktop bar's „×” draws its hint (Shift+×) in the bar; a running request says
  * „Prośba: <osoba>”; the main process's line „<akcja> · Cofnij” answers with `line`.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RdApi } from '@shared/api'
-import { Bar, CLOSE_HINT_TEXT, type BarMode } from '@renderer/widget/Bar'
+import { Bar, type BarMode } from '@renderer/widget/Bar'
 import { ALL_BUTTONS, noFolderView, type BarLine, type WidgetView } from '@shared/widget'
 
 beforeAll(() => {
@@ -67,10 +67,10 @@ const rowIds = () => [...q('bar-buttons')!.querySelectorAll('button')].map((b) =
 const acts = () => widgetAction.mock.calls.map(([a, arg]) => (arg == null ? a : `${a}|${arg}`))
 
 describe('wiersz bloku pracy (D564 P17, C4)', () => {
-  it('Dalej: <nazwa>, Pauza, Przedłuż, Koniec pracy, „+ Skrzynka”, „⋯” – rzadsze akcje w „⋯”', async () => {
+  it('Dalej: <nazwa>, Pauza, Przedłuż, „+ Do Skrzynki”, „⋯” – rzadsze akcje w „⋯” (D960: „Koniec pracy” też tam)', async () => {
     for (const mode of ['main', 'panel', 'desktop'] as const) {
       await bar(work(), mode)
-      expect(rowIds(), mode).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-end-work', 'bar-quick', 'bar-group-more'])
+      expect(rowIds(), mode).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-quick', 'bar-group-more'])
       expect(q('bar-next')!.textContent).toBe('Dalej: Nauka')
       act(() => root?.unmount())
       host?.remove()
@@ -103,9 +103,9 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     expect(q('bar-pause')!.className).toContain('shrink-0')
   })
 
-  it('D666: „Skończyłem: <nazwa>” bloku z przodu – po „Koniec pracy”, nazwa tnie się jak w „Dalej: <nazwa>”; klik wysyła „finished”', async () => {
+  it('D666: „Skończyłem: <nazwa>” bloku z przodu – po „Przedłuż” (D960: „Koniec pracy” w „⋯”), nazwa tnie się jak w „Dalej: <nazwa>”; klik wysyła „finished”', async () => {
     await bar(work({ block: { name: 'Bardzo długa nazwa bloku, który biegnie teraz z przodu', className: 'praca', endsAt: Date.UTC(2026, 10, 21, 11, 0) }, buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true } }))
-    expect(rowIds()).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-end-work', 'bar-finished', 'bar-quick', 'bar-group-more'])
+    expect(rowIds()).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-finished', 'bar-quick', 'bar-group-more'])
     const finished = q('bar-finished')!
     expect(finished.textContent).toBe('Skończyłem: Bardzo długa nazwa bloku, który biegnie teraz z przodu')
     expect(finished.querySelector('span')!.className).toContain('truncate')
@@ -122,7 +122,7 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     host?.remove()
     // Under „Dalej?” (its „Dalej” not in the row) the name takes the room the row has left, as „Dalej: <nazwa>” alone does.
     await bar(work({ buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true }, question: { id: 'next:2026-11-21:a:0', text: 'Dalej?', dot: true, actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }] } }))
-    expect(rowIds()).toEqual(['bar-pause', 'bar-end-work', 'bar-finished', 'bar-quick', 'bar-group-more'])
+    expect(rowIds()).toEqual(['bar-pause', 'bar-finished', 'bar-quick', 'bar-group-more'])
     expect(q('bar-finished')!.className).toContain('flex-[1_1_0%]')
     expect(q('bar-finished')!.className).toContain('min-w-[4.5rem]')
   })
@@ -149,11 +149,11 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     expect(rowIds()).toEqual(['bar-next', 'bar-extend', 'bar-end-work', 'bar-group-request', 'bar-quick'])
   })
 
-  it('uchwyt ⠿ stale widoczny, przygaszony (P17)', async () => {
+  it('uchwyt ⠿ stale widoczny – kolor przygaszonego tekstu, bez przezroczystości (P17, D982)', async () => {
     await bar(work(), 'desktop')
     const grip = q('bar-drag')!
-    expect(grip.className).toContain('opacity-40')
-    expect(grip.className).not.toContain('opacity-0')
+    expect(grip.className).toContain('text-muted')
+    expect(grip.className).not.toContain('opacity-')
   })
 })
 
@@ -165,14 +165,18 @@ describe('„Dalej?” bez dubli w wierszu (C5)', () => {
     actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }, ...(withWorkEnd ? [{ id: 'workEnd', label: 'Koniec pracy' }] : [])]
   })
 
-  it('odpowiedzi pytania nie stoją drugi raz w wierszu; „Koniec pracy” zostaje, gdy pytanie go nie ma', async () => {
+  it('odpowiedzi pytania nie stoją drugi raz w wierszu; „Kończę pracę na dziś” w „⋯” zostaje, gdy pytanie nie ma „Koniec pracy” (D960)', async () => {
     await bar(work({ question: question(true) }))
     expect(rowIds()).toEqual(['bar-pause', 'bar-quick', 'bar-group-more'])
     expect(q('bar-q-next')!.textContent).toBe('Dalej: Nauka')
+    click(q('bar-group-more')!)
+    expect(q('bar-end-work')).toBeNull()
     act(() => root?.unmount())
     host?.remove()
     await bar(work({ question: question(false) }))
-    expect(rowIds()).toEqual(['bar-pause', 'bar-end-work', 'bar-quick', 'bar-group-more'])
+    expect(rowIds()).toEqual(['bar-pause', 'bar-quick', 'bar-group-more'])
+    click(q('bar-group-more')!)
+    expect(q('bar-end-work')!.textContent).toBe('Kończę pracę na dziś')
   })
 
   it('długa nazwa w „Dalej: <nazwa>” pytania się tnie – „Przedłuż” i „Koniec pracy” zostają w pasku (pytanie może się zwęzić)', async () => {
@@ -210,17 +214,17 @@ describe('koszt z „Potwierdź · Anuluj” (C6)', () => {
   })
 })
 
-describe('podpowiedź Shift+× w pasku (C6)', () => {
+describe('podpowiedź Shift+× w pasku (C6, D982 – słowami stopki panelu)', () => {
   it('kursor nad „×” rysuje podpowiedź w samym pasku (bez okna i bez zmiany wysokości); zjechanie ją chowa', async () => {
     await bar(work(), 'desktop')
-    expect(q('bar-close-hint')).toBeNull()
+    expect(q('bar-hint')).toBeNull()
     act(() => void q('bar-close')!.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })))
-    const hint = q('bar-close-hint')!
-    expect(hint.textContent).toBe(CLOSE_HINT_TEXT)
+    const hint = q('bar-hint')!
+    expect(hint.textContent).toBe('Schowaj pasek pulpitu (z Shift – zakończ aplikację)')
     expect(hint.className).toContain('absolute')
     expect(hint.className).toContain('pointer-events-none')
     act(() => void q('bar-close')!.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body })))
-    expect(q('bar-close-hint')).toBeNull()
+    expect(q('bar-hint')).toBeNull()
   })
 
   it('podpowiedź znika po puszczeniu „×”, przerwaniu wskaźnika i utracie fokusu okna (nie zostaje po schowaniu paska)', async () => {
@@ -234,9 +238,9 @@ describe('podpowiedź Shift+× w pasku (C6)', () => {
       () => document.dispatchEvent(new Event('visibilitychange'))
     ]) {
       over()
-      expect(q('bar-close-hint')).not.toBeNull()
+      expect(q('bar-hint')).not.toBeNull()
       act(() => void end())
-      expect(q('bar-close-hint')).toBeNull()
+      expect(q('bar-hint')).toBeNull()
     }
   })
 })

@@ -104,7 +104,7 @@ Po (1.58.0, ten sam scenariusz):
 ![Pasek: pauza – po](raport-autonomiczny/D-pasek-pauza-po.png)
 ![Pasek: „⋯” – po („Kończę pracę na dziś” w „⋯”, puste miejsce „Wypite”, gdy kropla należna)](raport-autonomiczny/D-pasek-wiecej-po.png)
 ![Pasek: podpowiedź po najechaniu na „×” – w pasku, nie w dymku systemu](raport-autonomiczny/D-pasek-podpowiedz-po.png)
-<!-- D-zrzuty -->
+![Okienko „Do Skrzynki” – po: linia podpowiedzi słów pod polem](raport-autonomiczny/D-skrzynka-okienko-po.png)
 
 ### Paczka F
 Raport przeglądu zostawił pytania F „na Przed etapem”; rozstrzygnąłem je sam według propozycji z makietami (ZP-4.5, UX-TEL-4, UX-TEL-7) i uwagi z paczki E:

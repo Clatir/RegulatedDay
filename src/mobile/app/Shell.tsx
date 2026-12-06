@@ -2,7 +2,7 @@
 /**
  * The phone's window (TEL3, TEL4): the computers' main window (`App`) in one narrow column (`CompactContext` – no side menu), a thin
  * line with the sync, the banner of versions (D810, D815 – a warning, saving goes on) and the menu at the bottom (D813, D823): Dziś ·
- * Tydzień · „+” (the quick entry as a sheet from the bottom – the protocol of the computers' „Do skrzynki”) · Sprawy · Szukaj (the
+ * Tydzień · „+” (the quick entry as a sheet from the bottom – the protocol of the computers' „Do Skrzynki”) · Sprawy · Szukaj (the
  * palette on the full screen) · Więcej (the other screens and the phone's own settings). The window stays mounted under „Więcej” and the settings: its state
  * (the day shown, an open panel) is kept. D898: on the window's tab the sync's short state stands in the row of the bar „Teraz” (`BarSync` – the
  * window's `PhoneSlot`); „Więcej” and „Telefon” keep the line at the top. On „Dziś” (D883) the top (the bar with the sync) and the menu at the bottom
@@ -29,6 +29,7 @@ import { loadUpdate } from '@renderer/store/update'
 import { loadWidget } from '@renderer/store/widget'
 import { navigate, openDay, toast, useUi, type Page } from '@renderer/store/ui'
 import { versionWarningKey } from '@shared/phoneVersion'
+import { QUICK_NAME } from '@shared/quickName'
 import { QuickApp } from '@renderer/widget/QuickApp'
 import { ScrollAway } from '@renderer/components/ScrollAway'
 import { useHandleFocus, useSwipe } from '@renderer/components/PanelHandle'
@@ -554,7 +555,7 @@ export function BottomNav() {
         {/* D951: six equal places; „+” is one of them (an icon and „Dodaj” in the lamp's colour). With the search open the place of the search is the shown one (UX-TEL-8) and a touch of another closes it. */}
         <NavButton active={!searching && onWindow && page === 'today'} onClick={() => leaveSearch(() => goPage('today'), onWindow && page === 'today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
         <NavButton active={!searching && onWindow && page === 'week'} onClick={() => leaveSearch(() => goPage('week'), onWindow && page === 'week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
-        <NavButton active={false} accent onClick={openQuickFromNav} label="Dodaj" name="Dodaj – szybki wpis do Skrzynki" icon={ICONS.add} testId="phone-nav-quick" />
+        <NavButton active={false} accent onClick={openQuickFromNav} label="Dodaj" name="Dodaj – „Do Skrzynki”" icon={ICONS.add} testId="phone-nav-quick" />
         <NavButton active={!searching && onWindow && page === 'requests'} onClick={() => leaveSearch(() => goPage('requests'), onWindow && page === 'requests')} label={PAGE_LABEL.requests} icon={ICONS.requests} testId="phone-nav-requests" />
         <NavButton active={searching} onClick={showSearch} label={SEARCH_LABEL} icon={ICONS.search} testId="phone-nav-search" />
         <NavButton active={!searching && (!onWindow || !NAV_PAGES.includes(page))} onClick={() => leaveSearch(() => setPhoneTab('more'))} label="Więcej" icon={ICONS.more} testId="phone-nav-more" />
@@ -584,7 +585,7 @@ function MoreScreen() {
   )
 }
 
-/** The quick entry (D813): the computers' „Do skrzynki” field as a sheet from the bottom; a saved title closes it, „×” and the backdrop too – the text typed stays (D847). */
+/** The quick entry (D813): the computers' „Do Skrzynki” field as a sheet from the bottom (one name, D961); a saved title closes it, „×” and the backdrop too – the text typed stays (D847). */
 function QuickSheet() {
   const open = usePhoneTab((s) => s.quick)
   const text = usePhoneTab((s) => s.quickText)
@@ -595,7 +596,7 @@ function QuickSheet() {
       <div className="absolute inset-0 bg-black/50" onClick={closeQuick} data-testid="phone-quick-backdrop" />
       <div className="relative animate-slide-up rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl">
         <div className="flex items-center justify-between pl-4">
-          <h2 className="text-[14px] font-medium">Szybki wpis</h2>
+          <h2 className="text-[14px] font-medium">{QUICK_NAME}</h2>
           <button className="flex h-[44px] w-[52px] items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onClick={closeQuick} data-testid="phone-quick-close">
             ×
           </button>

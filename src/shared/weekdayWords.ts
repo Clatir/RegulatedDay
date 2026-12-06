@@ -1,6 +1,6 @@
 /**
  * The weekdays as a typed word names them (the quick capture „!pt”, „!pon”, „!piątek”; the fields of a date – D660), without the Polish
- * letters too, 1 = Monday. One map for both: light and without imports (the window „Do skrzynki” and `format` share it, no cycle).
+ * letters too, 1 = Monday. One map for both: light and without imports (the window „Do Skrzynki” and `format` share it, no cycle).
  */
 export const WEEKDAY_WORDS = new Map<string, number>([
   ...['pn', 'pon', 'poniedziałek', 'poniedzialek'].map((w) => [w, 1] as const),

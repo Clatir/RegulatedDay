@@ -8,7 +8,7 @@
  * is no desktop – the bar stays under the windows (G4) – and after „failed” the helper tries again by itself (D341). A
  * line's button clicked with the real cursor (the gap's „Przesuń resztę wcześniej”, D368) writes its change and opens no
  * window, the bar staying where it lay in the order. The bar's „↗” clicked for real brings the main window to the foreground
- * with one click (D564 P12), its „+ Skrzynka” the window „Do skrzynki” on top with the focus (P15) – the bar stays under the
+ * with one click (D564 P12), its „+ Do Skrzynki” the window „Do Skrzynki” on top with the focus (P15) – the bar stays under the
  * other windows. Hidden by its „×” and shown again by the settings (P16), it lies under them too. The row of a block of work stands in
  * one line at 100% and 125% (C4, P17 – with a shot of the bar), and a real „Dalej” with its „Cofnij” (P18) opens no window, nor do the
  * real clicks of „⋯”, „Koszt ▸” and its [+] (D585) – the cost unfolds inside the bar, which stays under the other windows; a chain at the
@@ -346,7 +346,7 @@ test('kursor nad każdym przyciskiem paska nie otwiera okna i nie zmienia kolejn
         shown.forEach((b, i) => b.addEventListener('pointerenter', () => w.rdEntered.add(i)))
         return shown.map((b) => b.getBoundingClientRect()).map((r) => [r.x + r.width / 2, r.y + r.height / 2])
       })
-      // At least Dalej, Przedłuż and Koniec pracy (the night's quiet keeps only these and what runs).
+      // At least Dalej, Pauza and Przedłuż (the night's quiet keeps only Dalej, Przedłuż, Koniec pracy and what runs).
       expect(rects.length).toBeGreaterThan(2)
       const k = bar.scale
       const points = rects.map(([x, y]) => [(bar.bounds.x + x! * bar.zoom) * k, (bar.bounds.y + y! * bar.zoom) * k] as [number, number])
@@ -529,7 +529,7 @@ async function barPoint(app: ElectronApplication, id: string): Promise<[number, 
   return [(bar.bounds.x + (r.x + r.width / 2) * bar.zoom) * k, (bar.bounds.y + (r.y + r.height / 2) * bar.zoom) * k]
 }
 
-test('„↗” i „+ Skrzynka” paska pulpitu prawdziwym kliknięciem: okno główne na pierwszym planie, okienko „Do skrzynki” na wierzchu z fokusem – pasek dalej pod oknami (D564 P12, P15)', async () => {
+test('„↗” i „+ Do Skrzynki” paska pulpitu prawdziwym kliknięciem: okno główne na pierwszym planie, okienko „Do Skrzynki” na wierzchu z fokusem – pasek dalej pod oknami (D564 P12, P15)', async () => {
   test.setTimeout(120_000)
   const { app, page: main, userData } = await launch({ data: true })
   try {
@@ -550,8 +550,8 @@ test('„↗” i „+ Skrzynka” paska pulpitu prawdziwym kliknięciem: okno g
       let order = topWindows()
       expect(zIndex(order, bar.hwnd)).toBeLessThan(desktopIndex(order, bar.hwnd))
 
-      // „+ Skrzynka”: the window „Do skrzynki” as by its shortcut.
-      const quickHwnd = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Regulated Day – do skrzynki')!.getNativeWindowHandle().readBigUInt64LE(0).toString())
+      // „+ Do Skrzynki”: the window „Do Skrzynki” as by its shortcut.
+      const quickHwnd = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Regulated Day – Do Skrzynki')!.getNativeWindowHandle().readBigUInt64LE(0).toString())
       // The main window over the bar now: into the tray again, the bar's point free.
       await win.evaluate((w) => w.hide())
       uncover(bar.hwnd)
@@ -560,9 +560,9 @@ test('„↗” i „+ Skrzynka” paska pulpitu prawdziwym kliknięciem: okno g
       click(...plus)
       await expect.poll(() => foreground(), { timeout: 10_000 }).toBe(quickHwnd)
       expect(topMost(quickHwnd)).toBe(true)
-      expect(readFileSync(join(userData, 'logs', 'main.log'), 'utf8')).toContain('okienko „Do skrzynki” otwarte przyciskiem „+ Skrzynka” paska pulpitu')
+      expect(readFileSync(join(userData, 'logs', 'main.log'), 'utf8')).toContain('okienko „Do Skrzynki” otwarte przyciskiem „+ Do Skrzynki” paska pulpitu')
       keys(['1B'])
-      await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Regulated Day – do skrzynki')!.isVisible())).toBe(false)
+      await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Regulated Day – Do Skrzynki')!.isVisible())).toBe(false)
       expect(topMost(quickHwnd)).toBe(false)
       order = topWindows()
       expect(zIndex(order, bar.hwnd)).toBeLessThan(desktopIndex(order, bar.hwnd))
@@ -612,8 +612,8 @@ test('pasek schowany „×” pokazany z ustawień (przełącznik, miejsce paska
 
 /**
  * The row of the desktop bar at 100% and at 125% (a scale forced on the app – the text is drawn at it as on such a screen): with one name
- * („Start: <nazwa>”, nothing in front) one line (C4, D564 P17); a block of work – „Dalej: <nazwa>”, Pauza, Przedłuż, Koniec pracy,
- * „Skończyłem: <nazwa>” (D666), „+ Skrzynka” and „⋯” – may go on in a second line, both names whole (D673, it replaces that part of P17), and the
+ * („Start: <nazwa>”, nothing in front) one line (C4, D564 P17); a block of work – „Dalej: <nazwa>”, Pauza, Przedłuż,
+ * „Skończyłem: <nazwa>” (D666), „+ Do Skrzynki” and „⋯” (D960: „Koniec pracy” in „⋯”) – may go on in a second line, both names whole (D673, it replaces that part of P17), and the
  * bar grows to it (its height from the content – nothing cut). The shot of the bar is attached to the report of the run.
  */
 test('wiersz paska pulpitu przy 100 % i 125 %: jedna nazwa – jedna linia; „Dalej: <nazwa>” i „Skończyłem: <nazwa>” – najwyżej dwie, nazwy całe – zrzut paska (C4, D564 P17, D673)', async () => {
@@ -648,7 +648,8 @@ test('wiersz paska pulpitu przy 100 % i 125 %: jedna nazwa – jedna linia; „D
         const shot = await page.screenshot()
         await test.info().attach(`pasek-pulpitu-${scale * 100}.png`, { body: shot, contentType: 'image/png' })
         if (process.env.RD_E2E_SHOTS) writeFileSync(join(process.env.RD_E2E_SHOTS, `ux12-pasek-${scale * 100}.png`), shot)
-        expect(row.map((b) => b.id)).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-end-work', 'bar-finished', 'bar-quick', 'bar-group-more'])
+        // D960: „Koniec pracy” is no longer in the row – „Kończę pracę na dziś” waits in „⋯”.
+        expect(row.map((b) => b.id)).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-finished', 'bar-quick', 'bar-group-more'])
         // D673: at most two lines, both names whole (not cut), the bar's window as high as its content (the second line not cut off).
         expect(new Set(row.map((b) => b.top)).size, `wiersz w więcej niż dwóch liniach: ${JSON.stringify(row)}`).toBeLessThanOrEqual(2)
         for (const id of ['bar-next', 'bar-finished']) {

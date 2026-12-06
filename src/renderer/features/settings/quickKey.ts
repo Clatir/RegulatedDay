@@ -20,7 +20,7 @@ export const quickKeyShown = (key: string): string => key.replace(/\bSuper\b/g, 
 
 /** What the settings say of the shortcut now: the note and whether it is a warning (held by another program). */
 export function quickKeyNote(s: QuickShortcut | null, saved: string | null): { text: string; warn: boolean } {
-  if (saved == null || s?.state === 'off') return { text: 'Wyłączony na tym komputerze – szybki zapis zostaje w „+” na pasku.', warn: false }
+  if (saved == null || s?.state === 'off') return { text: 'Wyłączony na tym komputerze – „+ Do Skrzynki” zostaje na pasku.', warn: false }
   if (s?.state === 'taken') return { text: 'Skrót zajęty przez inny program – wybierz inny albo zwolnij go w tamtym programie.', warn: true }
-  return { text: 'Otwiera małe okienko „Do skrzynki” na wierzchu – tylko wtedy, gdy go naciśniesz.', warn: false }
+  return { text: 'Otwiera małe okienko „Do Skrzynki” na wierzchu – tylko wtedy, gdy go naciśniesz.', warn: false }
 }

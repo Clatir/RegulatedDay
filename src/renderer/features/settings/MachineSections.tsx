@@ -144,7 +144,7 @@ function ComputerFields() {
       >
         <Toggle checked={!!auto?.willStart} disabled={!auto?.supported} onChange={(v) => void window.rd.setAutostart(v).then(setAuto)} label={auto?.willStart ? 'włączone' : 'wyłączone'} data-testid="autostart" />
       </Field>
-      <Field label="Skrót szybkiego zapisu" data-testid="field-quick-key" hint={`${QUICK_KEY_HELP}`}>
+      <Field label="Skrót „Do Skrzynki”" data-testid="field-quick-key" hint={`${QUICK_KEY_HELP}`}>
         <QuickKeyField />
       </Field>
       <Field label="Na nagraniach ekranu" data-testid="field-hide-capture" hint="Panel ikony i pasek pulpitu nie pojawiają się na nagraniach i udostępnianiu ekranu (przed Windows 10 2004 są tam czarnym prostokątem). Wyłącz np. do zrzutu ekranu z błędem.">

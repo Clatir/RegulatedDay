@@ -103,7 +103,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroupInfo[] = [
 export const SETTINGS_SECTIONS: readonly SettingsSectionInfo[] = SETTINGS_GROUPS.flatMap((g) => g.sections)
 
 /** The line the phone puts where the sections and fields of a computer are not (D812, T4267): the bar, the autostart, the quick shortcut, the scale, the backups, the updates. */
-export const PC_ONLY_LINE = 'Na komputerze: pasek, autostart, skrót szybkiego zapisu, skala, kopie, aktualizacje.'
+export const PC_ONLY_LINE = 'Na komputerze: pasek, autostart, skrót „Do Skrzynki”, skala, kopie, aktualizacje.'
 
 export const sectionOf = (id: string): SettingsSectionInfo | undefined => SETTINGS_SECTIONS.find((s) => s.id === id)
 

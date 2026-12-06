@@ -1,6 +1,6 @@
 // adapted from FI src/preload/index.ts @ de81f2b
 /**
- * `window.rd` for every window (the main one, the icon's panel, the desktop bar, „Do skrzynki”): the view comes from the
+ * `window.rd` for every window (the main one, the icon's panel, the desktop bar, „Do Skrzynki”): the view comes from the
  * window's arguments. In the desktop bar a tooltip would be a separate Chromium window on top of every other (D229): the
  * preload removes every `title` attribute and empties the text inside `<title>` elements (SVG) through nodeValue – never removing
  * an element or a node by textContent, which would break React at its next change.
@@ -162,7 +162,7 @@ function stripElement(el: Element): void {
   stripTooltips(el)
 }
 
-// The window „Do skrzynki” is on top while it is open (D385): no tooltip window over it either.
+// The window „Do Skrzynki” is on top while it is open (D385): no tooltip window over it either.
 if (view === 'bar' || view === 'quick') {
   window.addEventListener('DOMContentLoaded', () => {
     stripTooltips(document)

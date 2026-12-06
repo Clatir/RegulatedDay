@@ -57,7 +57,7 @@ const LISTED: readonly SettingField[] = [
   { id: 'field-notices', title: 'Powiadomienia Windows', phoneTitle: 'Powiadomienia', section: 'settings-notices', keys: 'rezerwa energia sesja zajęcia dojazd twardy koniec projektów przypomnienia plan poranny rytuał' },
   { id: 'field-sound', title: 'Dźwięk', section: 'settings-notices', keys: 'głośność', pcOnly: true },
   { id: 'field-autostart', title: 'Uruchamiaj z Windows', section: 'settings-machine', keys: 'autostart', pcOnly: true },
-  { id: 'field-quick-key', title: 'Skrót szybkiego zapisu', section: 'settings-machine', keys: 'skrzynka klawisz', pcOnly: true },
+  { id: 'field-quick-key', title: 'Skrót „Do Skrzynki”', section: 'settings-machine', keys: 'skrzynka klawisz do skrzynki', pcOnly: true },
   { id: 'field-hide-capture', title: 'Na nagraniach ekranu', section: 'settings-machine', keys: 'ukryte udostępnianie', pcOnly: true },
   { id: 'field-zoom', title: 'Skala interfejsu', section: 'settings-machine', keys: 'rozmiar powiększenie', pcOnly: true },
   { id: 'field-brightness', title: 'Jasność', section: 'settings-machine', keys: 'przyciemnienie' },

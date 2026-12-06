@@ -9,7 +9,8 @@ import { autoActions } from '@shared/engine/auto'
 import { requestAction } from '@shared/engine/requests'
 import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { fewerAt, resumablePaused } from '@shared/engine/modes'
-import { engineView, HARD_END_TEXT, warnDeadlines } from '@shared/engineView'
+import { barPausedOf, engineView, HARD_END_TEXT, warnDeadlines } from '@shared/engineView'
+import type { BlockFact } from '@shared/engine/facts'
 import { stepDelay, toneOnChange } from '../../../src/main/widget'
 import { wideCostWarning } from '@shared/model/blockCosts'
 import { costsOf } from '@shared/model/categories'
@@ -214,6 +215,51 @@ describe('widok paska z silnika', () => {
     const back = view(s, '09:01')
     expect(back.hidden).toBe(false)
     expect(back.lines.find((l) => l.id === 'paused:a')).toMatchObject({ actions: [{ id: 'start', label: 'Wznów' }, { id: 'park', label: 'Zaparkuj' }], dot: true })
+  })
+
+  it('D983: blok w pauzie, nic z przodu – `paused` mówi nagłówkowi, który blok i od kiedy; „resumes” – „Wznów: <nazwa>” wiersza wznowi właśnie jego', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 120 }), block({ id: 'm', cat: 'posilek', at: '13:00', min: 30 })] }).observe('07:00', null)
+    expect(view(s, '07:50').paused).toBeNull()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    expect(view(s, '08:10').paused).toBeNull()
+    click(s, '08:18', { a: 'pause' })
+    const v = view(s, '08:30')
+    expect(v.paused).toEqual({ block: 'a', name: 'Inne obowiązki', since: s.at('08:18'), resumes: true })
+    expect(v.buttons.start).toBe('Wznów: Inne obowiązki')
+    expect(v.lines.find((l) => l.id === 'paused:a')).toBeDefined()
+    // Another block begun in front: no pause in the header – the block in front is its name.
+    click(s, '08:40', { a: 'start', block: 'm' })
+    expect(view(s, '08:45').paused).toBeNull()
+    // Two paused: the header says the one „Wznów: <nazwa>” of the row resumes (here the earlier one), not the one paused last.
+    click(s, '08:50', { a: 'pause' })
+    const two = view(s, '08:55')
+    expect(two.buttons.start).toBe('Wznów: Inne obowiązki')
+    expect(two.paused).toMatchObject({ block: 'a', since: s.at('08:18'), resumes: true })
+    // Nor while „Odcinam się” hides the bar.
+    click(s, '09:00', { a: 'cutOff' })
+    expect(view(s, '09:05').paused).toBeNull()
+  })
+
+  it('D983: blok w pauzie, a „Start: <inny>” wiersza zaczyna inny – nagłówek mówi pauzę, `resumes` false', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'm', cat: 'posilek', at: '09:00', min: 30 })] }).observe('07:00', null)
+    click(s, '08:00', { a: 'start', block: 'm' })
+    click(s, '08:10', { a: 'pause' })
+    const v = view(s, '08:20')
+    expect(v.buttons.start).toBe('Start: Inne obowiązki')
+    expect(v.paused).toEqual({ block: 'm', name: 'Posiłek', since: s.at('08:10'), resumes: false })
+  })
+
+  it('D983: blok w pauzie bez zakończonego biegu – `since` null (nagłówek bez minut), nie chwila z czego innego; z biegiem – koniec biegu', () => {
+    const at = (idx: number) => 1_000_000 + idx * 60_000
+    const name = (id: string) => `blok ${id}`
+    const fact = (id: string, runs: Array<{ from: number; to: number }>, startedAt: number | null) => ({ info: { id }, fact: { id, startedAt, runs } as unknown as BlockFact })
+    expect(barPausedOf([fact('a', [], 300)], null, name, at)).toEqual({ block: 'a', name: 'blok a', since: null, resumes: false })
+    expect(barPausedOf([fact('a', [], null)], 'a', name, at)).toEqual({ block: 'a', name: 'blok a', since: null, resumes: true })
+    // The one paused last (its run's end) unless „Wznów” names another; the minute of a run's end – its instant.
+    const two = [fact('a', [{ from: 300, to: 320 }], 300), fact('b', [{ from: 330, to: 350 }], 330)]
+    expect(barPausedOf(two, null, name, at)).toMatchObject({ block: 'b', since: at(350), resumes: false })
+    expect(barPausedOf(two, 'a', name, at)).toMatchObject({ block: 'a', since: at(320), resumes: true })
+    expect(barPausedOf([], null, name, at)).toBeNull()
   })
 
   it('„Odcinam się” kończy się samo o 04:00 (działanie informacyjne, bez „Cofnij”)', () => {

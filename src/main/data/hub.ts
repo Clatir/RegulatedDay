@@ -1247,7 +1247,7 @@ export class DataHub {
   }
 
   /**
-   * The quick capture (D385, D402): a task of your own – only its title – into „Skrzynka”, from the window „Do skrzynki”
+   * The quick capture (D385, D402): a task of your own – only its title – into „Skrzynka”, from the window „Do Skrzynki”
    * and the bar's field; the words at the title's end (`parseQuickWords`: „!jutro”, „@pt”, „!20.11” – D409; a length „1h30”,
    * „#anal” – its subcategory, D600, D602) set its due date, its date of doing, its estimate and its subcategory and leave
    * the title. „@jutro 15:00” (D601): the task is put on that day's axis at once, as „Zaplanuj” of one sprawa does (`casePlan`,

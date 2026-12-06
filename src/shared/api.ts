@@ -390,7 +390,7 @@ export type WidgetAction =
   | 'extendStep'
   /** The bar's field of the quick capture (D385): its title into „Skrzynka”. */
   | 'quickAdd'
-  /** „+ Skrzynka” of the desktop bar (D564 P15): the window „Do skrzynki” as the shortcut shows it – only from the desktop bar. */
+  /** „+ Do Skrzynki” of the desktop bar (D564 P15): the window „Do Skrzynki” as the shortcut shows it – only from the desktop bar. */
   | 'quickOpen'
   /** The tick of the bar's step line (D440): `<block>|<step>` ticked off on the bar's day. */
   | 'step'
@@ -1247,19 +1247,19 @@ export interface RdApi {
   openAttachments(ids: string[]): Promise<AttachmentOpen[]>
   /** „Pokaż w folderze” of a file attachment. */
   showAttachment(id: string): Promise<AttachmentOpen>
-  /** The quick capture (D385): a task of your own with this title into „Skrzynka” (the window „Do skrzynki”). */
+  /** The quick capture (D385): a task of your own with this title into „Skrzynka” (the window „Do Skrzynki”). */
   quickAdd(title: string): Promise<QuickAddResult>
   /** A pasted list (N11, D605): each line as the quick capture takes a title, at most 50, in one edit; its „Cofnij” is `quickUndo(batch)`. */
   quickAddMany(lines: string[]): Promise<QuickAddManyResult>
   /** „Cofnij” of a pasted list saved by `quickAddMany` (D606): its sprawy and blocks taken away – except what changed since. */
   quickUndo(batch: string): Promise<QuickUndoResult>
-  /** The window „Do skrzynki” closes (Esc, after Enter saved). */
+  /** The window „Do Skrzynki” closes (Esc, after Enter saved). */
   quickClose(): void
   /** The logical day by the main process's clock – the one the quick capture saves with; the preview of its words counts from it (D454). */
   quickToday(): Promise<QuickClock>
   /** The subcategories „#…” of the quick capture may name, in the order of the tree of „Kategorie” (D600) – the preview names the one chosen. */
   quickCategories(): Promise<QuickCategory[]>
-  /** The window „Do skrzynki” was shown by the shortcut: its field takes the keys. */
+  /** The window „Do Skrzynki” was shown by the shortcut: its field takes the keys. */
   onQuickShown(cb: () => void): () => void
   /** The global shortcut of the quick capture on this computer, for the settings (D402: „Skrót zajęty przez inny program”). */
   quickShortcut(): Promise<QuickShortcut>

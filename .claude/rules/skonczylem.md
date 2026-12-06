@@ -25,7 +25,7 @@ paths:
 Źródło prawdy: specyfikacja „Timer” (punkty „Skończyłem: <nazwa>” i „Zaparkuj” biegnącego), „Regeneracja przy komputerze (D667)”, „Rytuał
 zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), „Zaznaczanie wielu” (menu).
 
-- Pasek: `buttons.finished` = blok na pierwszym planie i nie noc; w wierszu po „Koniec pracy”, napis `finishedLabel(view.block.name)`
+- Pasek: `buttons.finished` = blok na pierwszym planie i nie noc; w wierszu po „Przedłuż” („Koniec pracy” w „⋯” – D960, `pasek-wiersz.md`), napis `finishedLabel(view.block.name)`
   (`shared/widget.ts`). Z „Dalej: <nazwa>” w wierszu oba `fit="wrap"` (D673, T3182: podstawa = szerokość napisu, `max-w-full`, bez rośnięcia – wiersz
   łamie się po napisach, nazwy całe; wysokość paska pulpitu z treści – `useReportLayout` → `barLayout` → `layoutBar`, T3183); sam – `fit` jak „Dalej”.
   Blok w tle w „⋯”: `bar-bg-finish-<id>` „Skończyłem: <nazwa>” (D680; `fit="wrap"` – raczej nowa linia niż cięcie obok „W tle: …”, cięcie tylko do szerokości linii, T3196, T3199; akcja `bgEnd`, linia „Skończono: …”). E2E `bar-windows.spec.ts` – tylko CI Windows.

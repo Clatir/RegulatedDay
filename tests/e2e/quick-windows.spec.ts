@@ -1,5 +1,5 @@
 /**
- * Windows with the real helper (D385, D402, D229): the window „Do skrzynki” is hidden and not „topmost” while the app
+ * Windows with the real helper (D385, D402, D229): the window „Do Skrzynki” is hidden and not „topmost” while the app
  * starts and the bar settles; Win+Alt+N pressed for real (keybd_event) brings it over the other windows with the
  * focus; Enter saves a task into „Skrzynka” and it goes – no longer „topmost”; Esc the same without saving. The desktop
  * bar stays under the windows the whole time. Only in CI on Windows (the local tools work outside the desktop).
@@ -12,7 +12,7 @@ import { foreground, keys, topMost, topWindows } from './win32'
 
 test.skip(process.platform !== 'win32' || process.env.RD_E2E_REAL_HELPER !== '1', 'Windows with the real helper only')
 
-const QUICK_TITLE = 'Regulated Day – do skrzynki'
+const QUICK_TITLE = 'Regulated Day – Do Skrzynki'
 /** VK_LWIN, VK_MENU (Alt), N – Win+Alt+N (D408). */
 const WIN_ALT_N = ['5B', '12', '4E']
 
@@ -28,7 +28,7 @@ async function quickPage(app: ElectronApplication): Promise<Page> {
     for (const p of app.windows()) if ((await p.evaluate(() => document.documentElement.dataset.view).catch(() => null)) === 'quick') return p
     await new Promise((r) => setTimeout(r, 100))
   }
-  throw new Error('Okno „Do skrzynki” nie pojawiło się.')
+  throw new Error('Okno „Do Skrzynki” nie pojawiło się.')
 }
 
 async function titles(app: ElectronApplication): Promise<string[]> {
@@ -43,7 +43,7 @@ async function titles(app: ElectronApplication): Promise<string[]> {
   }
 }
 
-test('Win+Alt+N: „Do skrzynki” na wierzchu z fokusem tylko na skrót; Enter zapisuje do Skrzynki, Esc chowa – potem nie na wierzchu', async () => {
+test('Win+Alt+N: „Do Skrzynki” na wierzchu z fokusem tylko na skrót; Enter zapisuje do Skrzynki, Esc chowa – potem nie na wierzchu', async () => {
   const { app, page, userData, errors } = await launch({ data: true })
   try {
     await withMainLog(userData, async () => {
@@ -56,7 +56,7 @@ test('Win+Alt+N: „Do skrzynki” na wierzchu z fokusem tylko na skrót; Enter 
       // never shown – the main log says every time it comes up – and is not „topmost”.
       await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.getTitle() === 'Regulated Day – pasek')?.isVisible() ?? false), { timeout: 30_000 }).toBe(true)
       await settledBarBounds(app)
-      expect(readFileSync(join(userData, 'logs', 'main.log'), 'utf8')).not.toContain('okienko „Do skrzynki” otwarte')
+      expect(readFileSync(join(userData, 'logs', 'main.log'), 'utf8')).not.toContain('okienko „Do Skrzynki” otwarte')
       expect((await quick(app)).visible).toBe(false)
       expect(topMost(w.hwnd)).toBe(false)
       expect(topWindows().some((x) => x.hwnd === w.hwnd && x.visible)).toBe(false)

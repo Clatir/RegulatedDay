@@ -68,6 +68,11 @@ describe('szukanie po etykietach', () => {
     expect(hits('kopie').map((r) => r.id)).toEqual(expect.arrayContaining(['settings-data', 'field-backups', 'field-backup-extra']))
   })
 
+  it('skrót „Do Skrzynki” (D961, D987): słowa nazwy także w kluczach szukania – „do skrzynki” znajduje pole', () => {
+    expect(SETTING_FIELDS.find((f) => f.id === 'field-quick-key')?.keys).toContain('do skrzynki')
+    expect(hits('do skrzynki').map((r) => r.id)).toContain('field-quick-key')
+  })
+
   it('sekcje też: „pasek” znajduje sekcję „Pasek pulpitu”', () => {
     expect(hits('pasek').map((r) => r.id)).toContain('settings-bar')
   })

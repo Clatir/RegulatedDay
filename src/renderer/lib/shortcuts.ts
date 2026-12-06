@@ -9,7 +9,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl+N', 'nowy rekord w bieżącym widoku: blok w planie, zadanie w Sprawach, szablon, rutyna; w „Tygodniu”, „3 dniach” i Kalendarzu – okienko nowego bloku dziś (albo w pierwszym widocznym dniu od dziś) o najbliższej wolnej godzinie'],
   ['PgUp / PgDn', 'poprzedni / następny okres: dzień w „Dziś” i „3 dniach”, tydzień w „Tygodniu”, 7 dni w „Agendzie”, miesiąc w Kalendarzu (nie w polu)'],
   ['Home', 'wraca do dziś: do dzisiejszego dnia, tygodnia albo miesiąca (nie w polu)'],
-  ['Win+Alt+N', 'szybki zapis zadania do Skrzynki z dowolnego programu (skrót globalny, do zmiany i wyłączenia w Ustawieniach)'],
+  ['Win+Alt+N', 'okienko „Do Skrzynki” – zadanie do Skrzynki z dowolnego programu (skrót globalny, do zmiany i wyłączenia w Ustawieniach)'],
   ['Ctrl+Z', 'cofa po kolei ostatnie zmiany z „Cofnij” w tym oknie (do 20, także gdy dymek albo linia już zniknęły); w polu tekstowym cofa wpis w polu'],
   ['Ctrl+Y / Ctrl+Shift+Z', 'ponawia zmianę cofniętą ostatnio; w polu tekstowym ponawia wpis w polu'],
   ['Enter', 'zatwierdza pole; w pytaniu o usunięcie – potwierdza'],

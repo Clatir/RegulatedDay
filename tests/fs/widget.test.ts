@@ -3411,6 +3411,75 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:finished:\d+$/), text: 'Skończono: Obiad' })
     expect(w.current().lines.some((l) => l.id === 'overrun:m')).toBe(false)
   })
+
+  it('D984: „Mniej pytań” z „⋯” – „Włączono „Mniej pytań” · Cofnij”; „Cofnij” wyłącza; „Jest lepiej” – „Wyłączono „Mniej pytań” · Cofnij”, „Cofnij” włącza znowu', async () => {
+    const { w, folder, clock } = await make()
+    await w.refresh()
+    await w.act('fewer', undefined, 'bar')
+    expect(w.current().fewer).toBe(true)
+    expect(w.current().lines[0]).toEqual({ id: expect.stringMatching(/^clickUndo:fewer:\d+$/), text: 'Włączono „Mniej pytań”', actions: [{ id: 'undo', label: 'Cofnij' }], dot: false })
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|undo`, 'bar')
+    expect(w.current().fewer).toBe(false)
+    expect(undoLine(w)).toBeNull()
+    // Taken back by the opposite switch – an event every version reads (`fewerOn` knows no `undo`).
+    expect((await folder.readDay(DAY)).events.filter((e) => e.k.startsWith('fewer.')).map((e) => e.k)).toEqual(['fewer.start', 'fewer.end'])
+
+    clock.now += 1_000
+    await w.act('fewer', undefined, 'panel')
+    clock.now += 1_000
+    await w.act('better', undefined, 'panel')
+    expect(w.current().fewer).toBe(false)
+    expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:better:\d+$/), text: 'Wyłączono „Mniej pytań”' })
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|undo`, 'panel')
+    expect(w.current().fewer).toBe(true)
+    expect(undoLine(w)).toBeNull()
+  })
+
+  it('D984: widok paska nieświeży – „Mniej pytań” już włączone gdzie indziej: kliknięcie nic nie zapisuje i nie daje linii „Cofnij” (jej „Cofnij” wyłączyłoby cudze)', async () => {
+    const { w, folder, clock } = await make()
+    await w.refresh()
+    expect(w.current().fewer).toBe(false)
+    // Switched on elsewhere (the window's settings, another computer) – the bar has not refreshed yet.
+    await folder.timerClick({ a: 'fewer' })
+    clock.now += 1_000
+    await w.act('fewer', undefined, 'bar')
+    expect(undoLine(w)).toBeNull()
+    expect(w.current().fewer).toBe(true)
+    expect((await folder.readDay(DAY)).events.filter((e) => e.k.startsWith('fewer.')).map((e) => e.k)).toEqual(['fewer.start'])
+    // And „Jest lepiej” of a bar that still shows it off-turned: the same – nothing written twice, no line.
+    await folder.timerClick({ a: 'better' })
+    clock.now += 1_000
+    await w.act('better', undefined, 'bar')
+    expect(undoLine(w)).toBeNull()
+    expect((await folder.readDay(DAY)).events.filter((e) => e.k.startsWith('fewer.')).map((e) => e.k)).toEqual(['fewer.start', 'fewer.end'])
+  })
+
+  it('D984: dzień paska minął przed kliknięciem „Mniej pytań” (04:00, widok jeszcze wczorajszy) – nic nie zapisane w żadnym dniu, bez linii', async () => {
+    const { w, folder, clock } = await make()
+    await w.refresh()
+    expect(w.current().day).toBe(DAY)
+    const next = addDays(DAY, 1)
+    clock.now = placeLogical(next, 4 * 60 + 10)
+    await w.act('fewer', undefined, 'bar')
+    expect(w.current().day).toBe(next)
+    expect(undoLine(w)).toBeNull()
+    for (const d of [DAY, next]) expect((await folder.readDay(d)).events.filter((e) => e.k.startsWith('fewer.')), d).toEqual([])
+  })
+
+  it('D984: „Cofnij” przełącznika, który zmienił się od kliknięcia (np. w innym oknie) – nic nie zapisuje, linia mówi, że nieaktualna', async () => {
+    const { w, folder, clock } = await make()
+    await w.refresh()
+    await w.act('fewer', undefined, 'bar')
+    // „Jest lepiej” elsewhere (the window's settings, another computer) in the meantime.
+    await folder.timerClick({ a: 'better' })
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|undo`, 'bar')
+    expect(w.current().note?.text).toBe('tego już nie cofniesz – po kliknięciu zmieniło się coś w dniu')
+    expect(undoLine(w)).toBeNull()
+    expect((await folder.readDay(DAY)).events.filter((e) => e.k.startsWith('fewer.')).map((e) => e.k)).toEqual(['fewer.start', 'fewer.end'])
+  })
 })
 
 describe('„Koszt ▸” z paska (D585, N12)', () => {

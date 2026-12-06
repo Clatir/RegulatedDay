@@ -6,6 +6,7 @@ import { eventsOn, type AllDayEvent } from './model/allDay'
 import { costSet, sameCosts, type BlockCosts } from './model/blockCosts'
 import { POOLS, type Costs, type Pool } from './model/categories'
 import type { FeltCost } from './model/events'
+import { durationLabel } from './format'
 import { ALL_DAY_COLOR_HEX, ENGINE_TONE_SET, iconColor, TONE_SETS, toneColor, type Tone, type ToneSetId, type WarnStep } from './theme'
 
 /**
@@ -124,6 +125,8 @@ export interface WidgetView {
   iconColor: string
   dot: boolean
   drop: boolean
+  /** The water's reminder on (D81 – `care.waterOn`): „Wypite” of „⋯” stands only then (D987); off – no drop and no „Wypite”. */
+  waterOn: boolean
   block: { name: string; className: string; endsAt: number | null } | null
   /** „Dalej?” has its fixed place at the start of the bar. */
   question: BarLine | null
@@ -186,6 +189,29 @@ export interface WidgetView {
   steps: BarSteps | null
   /** „Koszt ▸” of „⋯” (D585): the cost per hour of the block in front, begun and not ended (also paused), now; null – none. */
   cost: BarCost | null
+  /**
+   * D983: a block waits paused and nothing is in front – the bar's header says „Pauza: <nazwa> · 12 min” (`pausedHead`) in place of „Bez bloku”;
+   * null – nothing in front waits paused (also a block in front, the night's quiet, „Odcinam się”, a request running).
+   */
+  paused: BarPaused | null
+}
+
+/**
+ * The paused block of the bar's header (D983): the one „Wznów: <nazwa>” of the row resumes (`resumes`), else the one paused last; `since` – when it
+ * was paused (the minute of its last run's end, ms).
+ */
+export interface BarPaused {
+  block: string
+  name: string
+  /** When it was paused (the end of its last run, ms); null – not known (no run ended): the header without the minutes. */
+  since: number | null
+  /** „Wznów: <nazwa>” of the row (`buttons.start`) resumes this block – while its line „<nazwa> · Wznów · Zaparkuj” is on view the row leaves it out. */
+  resumes: boolean
+}
+
+/** D983: the header of the bar while a block waits paused – „Pauza: Pisanie · 12 min” (how long it waits; an hour and more – `durationLabel`). */
+export function pausedHead(p: Pick<BarPaused, 'name' | 'since'>, now: number): string {
+  return p.since == null ? `Pauza: ${p.name}` : `Pauza: ${p.name} · ${durationLabel(Math.max(0, Math.floor((now - p.since) / 60_000)))}`
 }
 
 /**
@@ -410,6 +436,30 @@ export const OPEN_MAIN_TEXT = 'Otwórz okno główne'
 /** One name for the end of the app (D564 P13, P20): the icon's menu and the panel's footer. */
 export const QUIT_APP_TEXT = 'Zakończ aplikację'
 
+/**
+ * D982 (UX-PC-10): the hints of the desktop bar's buttons without words, in the words of the icon's panel's footer – drawn in the bar itself while the
+ * pointer is over the button (`BarHint`; a tooltip would be a window of its own, D229). „↗” – `OPEN_MAIN_TEXT`.
+ */
+export const BAR_HINT = {
+  close: 'Schowaj pasek pulpitu (z Shift – zakończ aplikację)',
+  drag: 'Przeciągnij, żeby przesunąć pasek · dwuklik – okno główne',
+  more: 'Więcej działań'
+} as const
+
+/** D960 (UX-PC-11): „Koniec pracy” of the row of a block of work, moved into „⋯” – the end of the day's work, not of the block („Skończyłem: <nazwa>”). */
+export const END_WORK_TODAY_TEXT = 'Kończę pracę na dziś'
+
+/**
+ * D984 (UX-PC-13): the grey line under „Odcinam się” in „⋯” – what it does and until when: the bar goes, no questions, notifications nor sounds; the block in
+ * front pauses when it can (`pausing` – its name; a fixed block or a session runs on); it lasts until „Wracam”, at the longest to 04:00 (it ends by itself then).
+ */
+export function cutOffHint(pausing: string | null): string {
+  return `Pasek znika, bez pytań, powiadomień i dźwięków${pausing ? `; „${pausing}” pauzuje` : ''} – do „Wracam”, najdłużej do 04:00`
+}
+
+/** D984: the line of „Mniej pytań” switched in „⋯” (with its „Cofnij”, `CLICK_UNDO_MS`): on – „Mniej pytań”, off – „Jest lepiej”. */
+export const FEWER_LINE_TEXT = { fewer: 'Włączono „Mniej pytań”', better: 'Wyłączono „Mniej pytań”' } as const
+
 export const BAR_NOTE_HELPER = 'Pasek pulpitu ukryty: pomocnik nie działa'
 export const BAR_NOTE_FAILED = 'Paska pulpitu nie udało się położyć pod oknami (inny program trzyma okno na dole)'
 /** The way back of a desktop bar not on the screen – beside its note (D270) and beside the bar hidden by its „×” (D564 P16). */
@@ -445,6 +495,7 @@ export function noFolderView(status: 'none' | 'opening' | 'failed' = 'none'): Wi
     iconColor: iconColor('brak', 'none', false, false, tones),
     dot: false,
     drop: false,
+    waterOn: false,
     block: null,
     question: null,
     lines: [{ id: NO_FOLDER_LINE, text, actions: status === 'opening' ? [] : [{ id: 'open', label: OPEN_MAIN_TEXT }], dot: false }],
@@ -472,7 +523,8 @@ export function noFolderView(status: 'none' | 'opening' | 'failed' = 'none'): Wi
     routines: [],
     allDay: null,
     steps: null,
-    cost: null
+    cost: null,
+    paused: null
   }
 }
 

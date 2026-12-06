@@ -94,6 +94,12 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.56.0-CD.2 Zmiana długości krawędzią: dymek „Zmieniono długość … · Cofnij” (1.56.0)
    - [ ] 1.56.0-CD.3 Jeden dymek „Cofnij” naraz; Ctrl+Z cofa też wcześniejszą zmianę (1.56.0)
    - [ ] 1.56.0-CD.4 Błędne pole: komunikat tylko pod polem, bez dymka w rogu (1.56.0)
+   - [ ] 1.58.0-PD.1 Pasek: podpowiedź w linii po najechaniu na „↗ × ⠿ ⋯” (1.58.0)
+   - [ ] 1.58.0-PD.2 Pasek: „Kończę pracę na dziś” w „⋯”, w ciszy nocnej „Koniec pracy” w wierszu (1.58.0)
+   - [ ] 1.58.0-PD.3 Pasek w pauzie: „Pauza: <nazwa> · N min”, jedno „Wznów”, „Zaparkuj” w „⋯” (1.58.0)
+   - [ ] 1.58.0-PD.4 „⋯”: linijka pod „Odcinam się”, „Mniej pytań” z „Cofnij”, powrót z rozwinięcia (1.58.0)
+   - [ ] 1.58.0-PD.5 „Wypite”: kropla w wierszu albo na końcu „⋯”, nic nie skacze pod kursorem (1.58.0)
+   - [ ] 1.58.0-PD.6 Okienko „Do Skrzynki”: podpowiedź słów, „✓ W Skrzynce”, pisanie po Enter nic nie zapisuje (1.58.0)
    - [ ] 1.53.2-DJ.8 Rytuał: „Zdejmij oceny” na dniu bez domyślnej (1.53.2)
    - [ ] 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie” (1.53.1)
    - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
@@ -648,7 +654,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -718,6 +724,7 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-16.3 Linia budżetu, litery „G E B C”, „teraz” w kolumnie godzin, „całodn.” schowane (1.57.0)
    - [ ] TEL-16.4 „Sprawy”: zwarty wiersz, siedem spraw na ekranie (1.57.0)
    - [ ] TEL-16.5 „Tydzień · 3 dni”: niski nagłówek dnia (1.57.0)
+   - [ ] TEL-17.1 Linia paska „Teraz”: „Kończę pracę na dziś”; „Dodaj” – „Do Skrzynki” (1.58.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 6. Po następnym wydaniu (nowszym niż 1.51.0):
@@ -1366,6 +1373,17 @@ Ekrany 1.57.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
 - **Jak sprawdzić:** „Tydzień” → „3 dni”; dotknij nagłówka dnia.
 - **Oczekiwany efekt:** nagłówek w dwóch liniach drukiem 12 px – data z typem dnia i jedna linia stanu („granica w toku”, „wolne”); dotknięcie otwiera dzień z resztą; na niskich i wąskich kafelkach nazwa zamiast liczb kosztu.
 - **Nie przechodzi, gdy:** nagłówek ma trzy linie albo drobny druk; po dotknięciu nic się nie dzieje.
+
+### TEL-17 – pasek „Teraz” i nazwa „Do Skrzynki” (przegląd intuicyjności, paczka D; D961, D987)
+
+Ekrany 1.58.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
+
+#### TEL-17.1 Linia paska „Teraz”: „Kończę pracę na dziś”; „Dodaj” – „Do Skrzynki” (1.58.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/day-panels-phone.test.ts`, `tests/e2e-mobile/screens.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** pod koniec dnia pracy, gdy zwinięta linia paska „Teraz” proponuje koniec pracy, przeczytaj przycisk; dotknij go. Osobno dotknij „Dodaj” na belce.
+- **Oczekiwany efekt:** przycisk mówi „Kończę pracę na dziś” (cały napis, bez ucinania) i kończy pracę jak dotąd. Arkusz „Dodaj” nazywa się „Do Skrzynki”.
+- **Nie przechodzi, gdy:** przycisk mówi „Koniec pracy” albo jest ucięty; w arkuszu inna nazwa („szybki wpis”, „Do skrzynki”).
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony
@@ -4790,6 +4808,50 @@ Z plików strumieni; nie blokują odbioru.
 **Jak sprawdzić:** gdy następnym razem zobaczysz czerwony dymek „Błąd …” (gdziekolwiek w oknie), zapamiętaj godzinę; Ustawienia → „Otwórz logi” → `main.log`.
 **Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; fragmenty w cudzysłowach zastąpione „…”, a od ścieżki pliku do końca tekstu stoi `<ścieżka>`; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
 **Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
+
+### 1.58.0 – pasek pulpitu i „Do Skrzynki” (przegląd intuicyjności, paczka D; D960, D961, D982–D985, D987, D988)
+
+#### 1.58.0-PD.1 Pasek: podpowiedź w linii po najechaniu na „↗ × ⠿ ⋯”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/bar-hints.test.ts`, `tests/e2e/bar-menu.spec.ts` – Ty: rzut oka (prawdziwy kursor na Windows).
+- **Jak sprawdzić:** najedź kursorem kolejno na „↗”, „×”, uchwyt ⠿ (z lewej) i „⋯”; odczekaj chwilę na każdym. Potem zacznij przeciągać pasek za uchwyt.
+- **Oczekiwany efekt:** w górnej linii paska na chwilę stoi podpowiedź słowami stopki panelu („Otwórz okno główne”, „Schowaj pasek pulpitu (z Shift – zakończ aplikację)”, „Przeciągnij, żeby przesunąć pasek · dwuklik – okno główne”, „Więcej”); po zjechaniu kursorem wraca nazwa bloku. Uchwyt widać zawsze; przy przeciąganiu podpowiedź znika.
+- **Nie przechodzi, gdy:** pojawia się systemowy dymek Windows nad paskiem; podpowiedź zostaje po zjechaniu kursorem; pasek zmienia rozmiar albo wychodzi nad inne okna.
+
+#### 1.58.0-PD.2 Pasek: „Kończę pracę na dziś” w „⋯”, w ciszy nocnej „Koniec pracy” w wierszu
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/bar-row.test.ts`, `tests/web/bar-more.test.ts`, `tests/e2e/bar-menu.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w dzień pracy z blokiem w toku spójrz na wiersz paska, potem otwórz „⋯” i kliknij „Kończę pracę na dziś”. Wieczorem, w ciszy nocnej, spójrz na pasek jeszcze raz.
+- **Oczekiwany efekt:** w wierszu „Dalej”, „Pauza”, „Przedłuż”, „Skończyłem: <nazwa>” – bez „Koniec pracy”; w „⋯” jest „Kończę pracę na dziś” i działa jak dawny „Koniec pracy” (linia „Koniec pracy · Cofnij”). W ciszy nocnej (pasek bez „⋯”) „Koniec pracy” stoi w wierszu.
+- **Nie przechodzi, gdy:** „Koniec pracy” nie ma nigdzie; jest i w wierszu, i w „⋯”.
+
+#### 1.58.0-PD.3 Pasek w pauzie: „Pauza: <nazwa> · N min”, jedno „Wznów”, „Zaparkuj” w „⋯”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/bar-pause.test.ts`, `tests/unit/engine/widget-view.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij blok z paska, kliknij „Pauza”, odczekaj kilka minut; otwórz „⋯” i zamknij.
+- **Oczekiwany efekt:** nagłówek „Pauza: <nazwa> · N min” (minuty rosną) zamiast „Bez bloku”; „Wznów” jest tylko raz w wierszu i nie znika po otwarciu „⋯”; w „⋯” linia pauzy z „Zaparkuj”.
+- **Nie przechodzi, gdy:** w pauzie nagłówek mówi „Bez bloku”; dwa „Wznów”; otwarcie „⋯” przesuwa przyciski wiersza.
+
+#### 1.58.0-PD.4 „⋯”: linijka pod „Odcinam się”, „Mniej pytań” z „Cofnij”, powrót z rozwinięcia
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/bar-more.test.ts`, `tests/e2e/bar-menu.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** otwórz „⋯”; przeczytaj linię pod „Odcinam się”; kliknij „Mniej pytań”, potem „Cofnij” w linii; otwórz „Prośba ▸” i wróć.
+- **Oczekiwany efekt:** pod „Odcinam się” szara linia „Pasek znika, bez pytań, powiadomień i dźwięków; … – do „Wracam”, najdłużej do 04:00”. „Mniej pytań” mówi „Włączono „Mniej pytań” · Cofnij”; „Cofnij” przywraca poprzedni tryb. Z rozwinięcia wracasz jednym kliknięciem.
+- **Nie przechodzi, gdy:** po „Mniej pytań” nic nie widać; „Cofnij” wyłącza tryb włączony wcześniej; z rozwinięcia trzeba zamknąć całe „⋯”.
+
+#### 1.58.0-PD.5 „Wypite”: kropla w wierszu albo na końcu „⋯”, nic nie skacze pod kursorem
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/bar-more.test.ts`, `tests/e2e/bar-menu.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** gdy kropla „💧 wypite” stoi w pasku, otwórz „⋯”; kliknij kroplę i otwórz „⋯” jeszcze raz. Na koniec wyłącz moduł wody w Ustawieniach i otwórz „⋯”.
+- **Oczekiwany efekt:** z kroplą w wierszu – na końcu ostatniego wiersza „⋯” puste miejsce; bez kropli – tam „Wypite” (po „Przestaw plan”, nigdy obok „Kończę pracę na dziś”). Przy wyłączonym module wody „Wypite” nie ma.
+- **Nie przechodzi, gdy:** „Wypite” jest w dwóch miejscach naraz albo nigdzie (moduł włączony); po kliknięciu kropli pod kursor wjeżdża inny przycisk.
+
+#### 1.58.0-PD.6 Okienko „Do Skrzynki”: podpowiedź słów, „✓ W Skrzynce”, pisanie po Enter nic nie zapisuje
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/quick.spec.ts`, `tests/web/quick-saved.test.ts`, `tests/unit/quick-name.test.ts` – Ty: Win+Alt+N na Windows.
+- **Jak sprawdzić:** Win+Alt+N (albo „+ Do Skrzynki” w pasku); wpisz „Test okienka 30m”, Enter i od razu pisz dalej „ok” + Enter. Otwórz okienko jeszcze raz.
+- **Oczekiwany efekt:** pod polem szara linia „!jutro – termin · @pt – dzień · 30m – czas”; po Enter przez pół sekundy „✓ W Skrzynce”, potem okienko znika; „ok” nie trafia nigdzie, w Skrzynce jest tylko „Test okienka”. Ponownie otwarte okienko – puste, pole przyjmuje klawisze od razu. Wszędzie ta sama nazwa „Do Skrzynki”.
+- **Nie przechodzi, gdy:** w Skrzynce jest druga sprawa „ok”; okienko nie znika; po ponownym otwarciu pole nie przyjmuje pierwszych liter albo stoi w nim „✓”.
 
 ### 1.56.0 – „Cofnij” po każdej zmianie, jeden dymek, błąd pola pod polem (przegląd intuicyjności, paczka C; D959, D975, D976)
 

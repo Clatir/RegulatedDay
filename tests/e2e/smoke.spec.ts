@@ -113,7 +113,7 @@ Add-Type -TypeDefinition $src
 // which it prevents and ends the app (T396, E4a.13). A quit begun inside that event was cancelled: the windows closed,
 // the app went on without them until the installer killed it (CI) – seen only with a real WM_CLOSE (Windows); elsewhere
 // the same event from code.
-for (const title of ['Regulated Day – panel', 'Regulated Day – dźwięk', 'Regulated Day – pasek', 'Regulated Day – do skrzynki']) {
+for (const title of ['Regulated Day – panel', 'Regulated Day – dźwięk', 'Regulated Day – pasek', 'Regulated Day – Do Skrzynki']) {
   test(`zamknięcie z zewnątrz okna „${title}”: aplikacja kończy pracę do końca – „aplikacja zamknięta”`, async () => {
     const { app, page, userData } = await launch()
     await expect(page.getByTestId('bar-main')).toBeVisible()
@@ -600,7 +600,7 @@ test('role powierzchni (UX10, D564): „↗” paska pulpitu otwiera okno głów
       await expect.poll(barShown, { timeout: 30_000 }).toBe(true)
       const bar = await viewPage(app, 'bar')
       await expect(bar.getByTestId('bar-desktop')).not.toHaveAttribute('data-day', 'none', { timeout: 30_000 })
-      await expect(bar.getByTestId('bar-quick')).toHaveText('+ Skrzynka')
+      await expect(bar.getByTestId('bar-quick')).toHaveText('+ Do Skrzynki')
       // P12, C2: the main window in the tray – one click on the bar's „↗” brings it.
       await win.evaluate((w) => w.hide())
       await expect.poll(mainShown).toBe(false)

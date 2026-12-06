@@ -50,7 +50,7 @@ const source = {
       developerName: 'Regulated Day',
       subtitle: 'Ten sam dzień co na komputerze (OneDrive)',
       localizedDescription:
-        'Plan dnia z modelem energii i regeneracji: Dziś, Tydzień, Sprawy, szybki wpis, timer i powiadomienia. Czyta i zapisuje ten sam folder danych na OneDrive co aplikacja na Windows.',
+        'Plan dnia z modelem energii i regeneracji: Dziś, Tydzień, Sprawy, „Do Skrzynki”, timer i powiadomienia. Czyta i zapisuje ten sam folder danych na OneDrive co aplikacja na Windows.',
       iconURL: `https://raw.githubusercontent.com/${repo}/main/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png`,
       tintColor: 'f2b66d',
       category: 'utilities',

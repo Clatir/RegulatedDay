@@ -40,11 +40,11 @@ describe('phoneMain – jeden przycisk (D827, D831)', () => {
     expect(phoneMain(work({ question }), null)).toMatchObject({ id: 'finished', label: 'Skończyłem' })
   })
 
-  it('cisza nocna (pasek bez „Skończyłem”, D346): kolejność wiersza – „Dalej: <nazwa>”, bez „Dalej” – Pauza, potem Koniec pracy', () => {
+  it('cisza nocna (pasek bez „Skończyłem”, D346): kolejność wiersza – „Dalej: <nazwa>”, bez „Dalej” – Pauza, potem „Kończę pracę na dziś” (D987)', () => {
     const night = (b: Partial<WidgetView['buttons']>) => work({ night: true, buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: false, ...b } })
     expect(phoneMain(night({}), null)).toEqual({ kind: 'act', id: 'next', label: 'Dalej: Nauka', action: 'next', accent: false })
     expect(phoneMain(night({ next: false }), null)).toMatchObject({ id: 'pause', label: 'Pauza', action: 'pause' })
-    expect(phoneMain(night({ next: false, pause: false }), null)).toMatchObject({ id: 'workEnd', label: 'Koniec pracy', action: 'endWork' })
+    expect(phoneMain(night({ next: false, pause: false }), null)).toMatchObject({ id: 'workEnd', label: 'Kończę pracę na dziś', action: 'endWork' })
   })
 
   it('„Przedłuż” nie jest głównym (jego klik rozwija długości – w pełnym pasku)', () => {
@@ -53,7 +53,8 @@ describe('phoneMain – jeden przycisk (D827, D831)', () => {
 
   it('bez bloku: Start/Wznów, „Koniec pracy” przed nim, „Rytuał”; nic – bez przycisku', () => {
     expect(phoneMain(idle({ start: 'Start: Nauka' }), null)).toEqual({ kind: 'act', id: 'start', label: 'Start: Nauka', action: 'start', accent: false })
-    expect(phoneMain(idle({ workEnd: true, start: 'Start: Nauka' }), null)).toMatchObject({ id: 'workEnd', action: 'endWork' })
+    // D987: the line's one button says the end of the day's work as „⋯” of the full bar does (D960).
+    expect(phoneMain(idle({ workEnd: true, start: 'Start: Nauka' }), null)).toMatchObject({ id: 'workEnd', label: 'Kończę pracę na dziś', action: 'endWork' })
     expect(phoneMain(idle({}, { ritual: true }), null)).toEqual({ kind: 'act', id: 'ritual', label: 'Rytuał', action: 'openMain', arg: 'ritual', accent: false })
     expect(phoneMain(idle(), null)).toBeNull()
     expect(phoneMain(idle({}, { night: true }), null)).toBeNull()
@@ -111,6 +112,19 @@ const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('c
 const acts = () => widgetAction.mock.calls.map(([a, arg]) => (arg == null ? a : `${a}|${arg}`))
 
 describe('zwinięty pasek telefonu (D827)', () => {
+  it('„Kończę pracę na dziś” (D987) całe – stałe słowa nie ucinają się (bez `fit`, shrink-0); nazwa obok tnie się zamiast nich', async () => {
+    await render(createElement(Bar, { view: idle({ workEnd: true }), mode: 'main', grows: 'down', fold: { open: false, toggle: vi.fn() } }))
+    const main = q('bar-phone-main')!
+    expect(main.textContent).toBe('Kończę pracę na dziś')
+    expect(main.className).toContain('shrink-0')
+    expect(main.className).not.toContain('overflow-hidden')
+    expect(main.querySelector('.truncate')).toBeNull()
+    expect(q('bar-phone-text')!.className).toContain('truncate')
+    // A name in the button („Start: <nazwa>”) still fits the room it has (C4).
+    act(() => root!.render(createElement(Bar, { view: idle({ start: 'Start: Przegląd tygodnia i planowanie' }), mode: 'main', grows: 'down', fold: { open: false, toggle: vi.fn() } })))
+    expect(q('bar-phone-main')!.querySelector('.truncate')).not.toBeNull()
+  })
+
   it('jedna linia: nazwa, odliczanie paska, jeden przycisk; bez wiersza przycisków; przycisk działa, linia rozwija', async () => {
     const toggle = vi.fn()
     await render(createElement(Bar, { view: work(), mode: 'main', grows: 'down', fold: { open: false, toggle } }))

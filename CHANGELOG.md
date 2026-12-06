@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.58.0
+Pasek pulpitu mówi, co robi każdy przycisk, a pauza ma swój nagłówek; okienko „Do Skrzynki” podpowiada słowa i potwierdza zapis. Głównie komputer; na telefonie tylko słowa (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Pasek pulpitu**
+- Po najechaniu na „↗”, „×”, uchwyt ⠿ i „⋯” w samym pasku pojawia się linia z podpowiedzią – tymi samymi słowami co w panelu ikony (np. „Schowaj pasek pulpitu (z Shift – zakończ aplikację)”). Uchwyt ⠿ widać zawsze.
+- „Koniec pracy” wyszło z wiersza do „⋯” jako „Kończę pracę na dziś”; w wierszu zostaje „Skończyłem: <nazwa>”. W ciszy nocnej (bez „⋯”) „Koniec pracy” zostaje w wierszu.
+- Blok w pauzie: nagłówek „Pauza: <nazwa> · 12 min” zamiast „Bez bloku”, „Wznów” tylko w jednym miejscu; w „⋯” przy pauzie – „Zaparkuj”.
+- W „⋯”: pod „Odcinam się” szara linijka, co się stanie i do kiedy; „Mniej pytań” / „Jest lepiej” mówi „Włączono „Mniej pytań” · Cofnij”; z rozwinięcia („Prośba ▸” itd.) wracasz jednym kliknięciem.
+- „Wypite”: kropla w wierszu, gdy woda jest należna; poza tym „Wypite” na końcu „⋯” (przy wyłączonym module wody – wcale).
+
+**„Do Skrzynki”**
+- Jedna nazwa wszędzie: okienko, przycisk „+ Do Skrzynki”, skróty i „Dodaj” na telefonie.
+- Okienko ma pod polem szarą linię „!jutro – termin · @pt – dzień · 30m – czas”; po Enter przez pół sekundy stoi „✓ W Skrzynce”, potem okienko znika. W tej chwili pole nie przyjmuje klawiszy – pisanie zaraz po Enter nie zrobi drugiej sprawy.
+
+**Telefon**
+- Zwinięta linia paska „Teraz” mówi „Kończę pracę na dziś” zamiast „Koniec pracy”.
+
 ## 1.57.0
 Na telefonie więcej miejsca na plan: oś „Dziś” pokazuje ok. 11 godzin, „Sprawy” mieszczą siedem spraw, a nagłówek „3 dni” jest niski i czytelny. Tylko telefon – komputer bez zmian (telefon pobierze nowe ekrany sam – bez AltStore).
 

@@ -71,7 +71,7 @@ paths:
   `PanelHandle` `panel`/`expanded` → `aria-expanded`, `aria-controls` (`panelId`), `useHandleFocus` (klawisz – fokus na uchwyt po drugiej stronie; szyna „Dzień” też), `data-no-axis`
   (`onAxis` je pomija). Rozwinięty pasek telefonu – bez gestu góry. Linia budżetu telefonu: własny wiersz (`day-summary-row`, T4760).
 - Runda 2 (T4810–T4814): schowana góra nie jest na widoku – `lib/onView.ts` (`OnView when={!away}` w `TopFrame` i `PhoneHead`, `useOnView`): `useSeen` paska nic nie
-  mówi (D231), `useEscapeLayer` zostawia warstwę na miejscu, ale jej `applies` jest fałszywe – Esc idzie dalej (pole „Do skrzynki”, pytanie o wklejoną listę, odmowa pola kosztu).
+  mówi (D231), `useEscapeLayer` zostawia warstwę na miejscu, ale jej `applies` jest fałszywe – Esc idzie dalej (pole „Do Skrzynki”, pytanie o wklejoną listę, odmowa pola kosztu).
   `aria-controls` uchwytu tylko do panelu w oknie (`PanelHandle controls` – domyślnie `expanded`; `top-show`/`phone-top-show` – `controls`, szyna „Dzień” bez). Telefon:
   `MorningHeader` – `flex-wrap justify-end`, przycisk zwijania `flex-auto [overflow-wrap:normal]` (T4814).
 - Testy: `tests/web/day-panels.test.ts`, `tests/mobile/day-panels-phone.test.ts`, E2E `tests/e2e/day-panels.spec.ts`, `tests/e2e-mobile/day-panels.spec.ts` (Chromium i WebKit, `RD_SHOTS`;

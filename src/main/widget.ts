@@ -21,6 +21,7 @@ import { closeGap, gapId, gapNow, gapsNow, gapText } from '@shared/engine/gaps'
 import { atOf, idxOf } from '@shared/engine/grid'
 import { hardEndCurrent, hardEndMessage, type HardEndNow } from '@shared/engine/hardEnd'
 import { classModeEnd, fewerAt, modesOf, type ModePrefs, type Modes } from '@shared/engine/modes'
+import { CLICK_UNDO_TEXT } from '@shared/engine/clickUndo'
 import { REMINDER_NOTICE_MIN, reminderWords, remindersDue } from '@shared/engine/reminders'
 import { suggestRegen } from '@shared/engine/reserve'
 import { DESK_CHAIN_RULE, deskChainPair, MOVED_ON, REGEN_PLAN_RULE, regenPlanUndoable, timerNow, type TimerNow } from '@shared/engine/timer'
@@ -48,8 +49,9 @@ import { addDays } from '@shared/time/zone'
 import { answered } from '@shared/engine/care'
 import { batteryLine, NO_SYNC, syncLines } from '@shared/sync/syncLines'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
+import { QUICK_NAME } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
-import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, feltSaidText, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
+import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, FELT_CHANGE_LABEL, FEWER_LINE_TEXT, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, feltSaidText, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
 import { ownFelts } from '@shared/engine/felt'
 import { FeltMemory } from './feltMemory'
 import type { DayContext, DayState } from '@shared/engine/day'
@@ -120,7 +122,7 @@ export interface WidgetDeps {
   quickAdd?: (title: string) => Promise<{ ok: boolean; error: string | null; title: string | null; placed?: string; notPlaced?: string; asked?: boolean }>
   /** „Cofnij” of a pasted list (N11, D606): its sprawy and blocks taken away, the count of what went and what stayed. */
   quickUndo?: (batch: string) => Promise<{ ok: boolean; error: string | null; undone: number; kept: number; asked?: boolean; again?: boolean }>
-  /** „+ Skrzynka” of the desktop bar (D564 P15): it takes no keys – the window „Do skrzynki” opens as by its shortcut. */
+  /** „+ Do Skrzynki” of the desktop bar (D564 P15): it takes no keys – the window „Do Skrzynki” opens as by its shortcut. */
   openQuick?: () => void
   /** The phone's bar (TEL3): its line of the connection speaks of the phone, with „×” (D868). */
   phone?: boolean
@@ -162,10 +164,11 @@ export const CLICK_LINE_GONE = 'Ta linia jest już nieaktualna – nic nie cofni
 
 /**
  * The bar's line after a click it can take back (D564 P18, B7): „Dalej”, „Skończyłem” (also of a block behind, D680), „Koniec pracy”, a signal or a
- * pool's assessment of „Sygnały ▸” – its words, the day it wrote to and the events its „Cofnij” takes back (`undoClick`).
+ * pool's assessment of „Sygnały ▸” – its words, the day it wrote to and the events its „Cofnij” takes back (`undoClick`); „Mniej pytań” and „Jest
+ * lepiej” of „⋯” (D984: `fewer` / `better`) – its „Cofnij” is the opposite switch (`undoToggle`).
  */
 interface ClickUndo {
-  kind: 'next' | 'finished' | 'park' | 'workEnd' | 'bgEnd' | 'signal'
+  kind: 'next' | 'finished' | 'park' | 'workEnd' | 'bgEnd' | 'signal' | 'fewer' | 'better'
   /** Its token in the line's id (`clickUndo:<kind>:<seq>`): „Cofnij” on an older line is no „Cofnij” of this one. */
   seq: number
   text: string
@@ -1279,7 +1282,7 @@ export class WidgetEngine {
     }
     // The quick capture (D385, D402): always – also without a day counted now, in the night, „Odcinam się”, a session, a class.
     if (action === 'quickAdd') return this.quickAdd(arg ?? '')
-    // „+ Skrzynka” of the desktop bar (D564 P15): the window „Do skrzynki” – only for the desktop bar's own click (the window
+    // „+ Do Skrzynki” of the desktop bar (D564 P15): the window „Do Skrzynki” – only for the desktop bar's own click (the window
     // and the panel unfold the field in their bar; nothing else may bring that window up).
     if (action === 'quickOpen') {
       if (from === 'bar') this.d.openQuick?.()
@@ -1340,11 +1343,16 @@ export class WidgetEngine {
         click = { a: 'drink' }
         break
       case 'fewer':
-        click = { a: 'fewer' }
+      case 'better': {
+        // D984 (T5368): the view clicked may be up to 15 s old – the switch is judged on a fresh one. The mode already as asked (switched in the
+        // window, on another computer, by its offer) or another day by now: nothing written and no line – its „Cofnij” would switch back what
+        // another click made.
+        await this.refreshed()
+        const fresh = this.view
+        if (!fresh || fresh.day !== v.day || fresh.fewer === (action === 'fewer')) return
+        click = action === 'fewer' ? { a: 'fewer' } : { a: 'better' }
         break
-      case 'better':
-        click = { a: 'better' }
-        break
+      }
       case 'start':
         if (this.nextBlock) click = { a: 'start', block: this.nextBlock }
         label = 'Start'
@@ -1557,9 +1565,11 @@ export class WidgetEngine {
     // An answer alone (a mark – „nie dziś”, „Kontynuuję”): the view without its line at once.
     if (!click) return this.refresh()
     const c = { ...click, day }
-    // A click the bar can take back (D564 P18): what it ends is named before it – its line „Skończono: …” (or „Koniec pracy”).
-    const undoKind = action === 'next' ? 'next' : action === 'finished' ? 'finished' : action === 'park' ? 'park' : action === 'bgEnd' ? 'bgEnd' : c.a === 'workEnd' ? 'workEnd' : null
-    const ended = undoKind && undoKind !== 'workEnd' ? (this.endingName(undoKind, c.a === 'finish' || c.a === 'park' ? c.block : undefined) ?? 'blok') : null
+    // A click the bar can take back (D564 P18): what it ends is named before it – its line „Skończono: …” (or „Koniec pracy”); „Mniej pytań” switched
+    // on or off (D984) – „Włączono „Mniej pytań”” / „Wyłączono „Mniej pytań””.
+    const toggled = action === 'fewer' || action === 'better' ? action : null
+    const undoKind = action === 'next' ? 'next' : action === 'finished' ? 'finished' : action === 'park' ? 'park' : action === 'bgEnd' ? 'bgEnd' : c.a === 'workEnd' ? 'workEnd' : toggled
+    const ended = undoKind === 'next' || undoKind === 'finished' || undoKind === 'park' || undoKind === 'bgEnd' ? (this.endingName(undoKind, c.a === 'finish' || c.a === 'park' ? c.block : undefined) ?? 'blok') : null
     const aimed = undoKind === 'next' ? (this.nextBlock ?? undefined) : undefined
     r = await this.d.timer(c)
     // What the window hears (1.43.0): a cost waiting for its „Potwierdź” is the bar's – nothing refused.
@@ -1568,7 +1578,7 @@ export class WidgetEngine {
     const begun = undoKind === 'next' && !r.confirm ? begunOf(aimed, r.wrote?.begun) : undefined
     // „Dalej” after the shown block ended elsewhere (T2869): it wrote only the start – „Zaczęto: <nazwa>”, no „Skończono”.
     const onlyStart = undoKind === 'next' && r.ok && !!r.wrote && r.wrote.ids.length === (r.wrote.begun?.length ?? 0) && begun != null
-    const text = undoKind === 'workEnd' ? 'Koniec pracy' : onlyStart ? `Zaczęto: ${this.blockNameOf(begun!) ?? 'blok'}` : undoKind === 'park' ? parkedLineText(ended ?? 'blok') : finishedLineText(ended ?? 'blok')
+    const text = toggled ? FEWER_LINE_TEXT[toggled] : undoKind === 'workEnd' ? 'Koniec pracy' : onlyStart ? `Zaczęto: ${this.blockNameOf(begun!) ?? 'blok'}` : undoKind === 'park' ? parkedLineText(ended ?? 'blok') : finishedLineText(ended ?? 'blok')
     const undo = r.ok && undoKind ? this.clickDone(undoKind, text, r.wrote, onlyStart ? undefined : begun, aimed) : null
     if (r.confirm) {
       const cost = r.confirm
@@ -1590,20 +1600,20 @@ export class WidgetEngine {
 
   /** A title from the bar's field into „Skrzynka” (D385): saved – the bar says what was added (D470); refused – why. */
   private async quickAdd(title: string): Promise<void> {
-    const r = this.d.quickAdd ? await this.d.quickAdd(title) : { ok: false, error: 'Szybki zapis nie działa teraz.', title: null }
+    const r = this.d.quickAdd ? await this.d.quickAdd(title) : { ok: false, error: `„${QUICK_NAME}” nie działa teraz.`, title: null }
     if (r.ok) this.say(quickSavedText(r.title ?? '', r), true)
     else if (r.error) this.say(r.error)
     return this.refresh()
   }
 
-  /** The quick capture saved by the global shortcut (the window „Do skrzynki”, D470): the bar says it as it does for its own field. */
+  /** The quick capture saved by the global shortcut (the window „Do Skrzynki”, D470): the bar says it as it does for its own field. */
   quickSaid(title: string, o: { placed?: string; notPlaced?: string; asked?: boolean } = {}): Promise<void> {
     this.say(quickSavedText(title, o), true)
     return this.refresh()
   }
 
   /**
-   * A list pasted into the quick capture saved (N11, D606): the window „Do skrzynki” (`batch` null) – the bar says it as it says one title; the
+   * A list pasted into the quick capture saved (N11, D606): the window „Do Skrzynki” (`batch` null) – the bar says it as it says one title; the
    * window's bar and the panel – a line „Dodano 5 spraw · Cofnij” for `UNDO_LINE_MS` (one list at a time; a newer one takes its place).
    */
   quickListSaid(text: string, batch: string | null): Promise<void> {
@@ -1885,6 +1895,7 @@ export class WidgetEngine {
       return this.refresh()
     }
     if (u.undoing) return
+    if (u.kind === 'fewer' || u.kind === 'better') return this.undoToggle(u)
     u.undoing = true
     const held = this.pending?.undoOf === u
     if (held) this.setPending(null)
@@ -1896,6 +1907,35 @@ export class WidgetEngine {
     } catch (e) {
       this.say(`Nie cofnięto: ${e instanceof Error ? e.message : String(e)}`)
       this.d.log('warn', 'pasek: cofnięcie kliknięcia', e)
+    } finally {
+      u.undoing = false
+    }
+    return this.refresh()
+  }
+
+  /**
+   * „Cofnij” of „Mniej pytań” / „Jest lepiej” switched from „⋯” (D984): the opposite switch – `fewer.end` / `fewer.start`, events every version folds
+   * (`fewerOn` knows no `undo` of them, so an `undo` would leave an older computer's bar in the other state). Only while the day still has the state the
+   * click left (the day counted afresh first): switched back since – here, in the window, on another computer – or the day gone, nothing is written,
+   * the line goes with `CLICK_UNDO_TEXT.later`. Refused or a throw – the line stays for another „Cofnij” until its 10 s end, as `undoClickLine`.
+   */
+  private async undoToggle(u: ClickUndo): Promise<void> {
+    u.undoing = true
+    this.markUndoing(u, false)
+    try {
+      await this.refresh()
+      const v = this.view
+      if (!v || v.day !== u.day || v.fewer !== (u.kind === 'fewer')) {
+        if (this.clickUndo === u) this.clickUndo = null
+        this.say(CLICK_UNDO_TEXT.later)
+        return this.refresh()
+      }
+      const r = await this.d.timer({ a: u.kind === 'fewer' ? 'better' : 'fewer', day: u.day })
+      if (r.ok && this.clickUndo === u) this.clickUndo = null
+      if (!r.ok && r.why) this.say(r.why)
+    } catch (e) {
+      this.say(`Nie cofnięto: ${e instanceof Error ? e.message : String(e)}`)
+      this.d.log('warn', 'pasek: cofnięcie „Mniej pytań”', e)
     } finally {
       u.undoing = false
     }

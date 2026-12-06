@@ -78,7 +78,7 @@ test('dolne menu (D951): sześć równych pozycji, każda wyśrodkowana w swoim 
   }
   const quick = page.getByTestId('phone-nav-quick')
   await expect(quick).toHaveText('Dodaj')
-  await expect(quick).toHaveAccessibleName('Dodaj – szybki wpis do Skrzynki')
+  await expect(quick).toHaveAccessibleName('Dodaj – „Do Skrzynki”')
   // As the others: an icon of the same size, a caption of the same size – no circle with a frame.
   const look = await page.evaluate(() => {
     const of = (id: string) => {

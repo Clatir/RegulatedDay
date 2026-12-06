@@ -3,7 +3,7 @@
  * („Dodać 5 spraw? · Enter · Esc – jeden tytuł”) – the markers of a list at the start of a line leave („- ”, „* ”, „• ”, „1. ”, „1) ”,
  * „[ ] ”, „[x] ”, also „- [ ] ”), the empty lines and the lines of a marker alone are left out, at most `LIST_MAX` lines at once; each line
  * then goes through the words of the quick capture (`parseQuickWords`). Esc takes the paste as one title. And the words the fields say
- * after the save and the „Cofnij”. Pure and light – the window „Do skrzynki”, the bar's field, the page „Sprawy” and the main process.
+ * after the save and the „Cofnij”. Pure and light – the window „Do Skrzynki”, the bar's field, the page „Sprawy” and the main process.
  */
 import { countLabel, plural } from './format'
 import { keptText } from './groupText'

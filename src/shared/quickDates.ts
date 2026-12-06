@@ -1,6 +1,6 @@
 /**
  * The words of the quick capture (HKU2: D409, T856; N10: D600–D602) and how a day is said in the lines of „Sprawy” – pure and
- * light (the window „Do skrzynki” shows the line under its field without the engine): at the end of a title „!jutro”,
+ * light (the window „Do Skrzynki” shows the line under its field without the engine): at the end of a title „!jutro”,
  * „!pt”, „!20.11” set the due date, „@…” – the date of doing (with an hour right after it – „@jutro 15:00”, or alone –
  * „@15:00” – the place on that day's axis), „1h30” – the estimate, „#anal” – the subcategory; the words recognised leave the title.
  */
