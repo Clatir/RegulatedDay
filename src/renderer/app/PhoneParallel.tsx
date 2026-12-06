@@ -11,6 +11,7 @@ import { settingsOn } from '@shared/model/settings'
 import { ParallelSheet, type ParallelRow } from '../features/plan/ParallelSheet'
 import { parallelSheetTitle } from '../features/plan/phoneGroups'
 import { blockColor } from '../features/plan/blockView'
+import { todayOf } from '../features/search/paletteLogic'
 import { openPick } from '../store/ui'
 import { useData } from '../store/data'
 import { clockOf } from '../widget/Bar'
@@ -21,7 +22,9 @@ const byStart = (a: WidgetView['background'][number], b: WidgetView['background'
 
 export function PhoneParallel({ view, onClose }: { view: WidgetView; onClose: () => void }) {
   const rd = useData((s) => s.rd)
-  const today = useData((s) => s.view?.today)
+  const viewToday = useData((s) => s.view?.today)
+  // The data view's day, else the one of this computer's clock (as the search has it).
+  const today = todayOf(viewToday)
   const front = view.block
   const day = view.day
   const rows = useMemo<ParallelRow[]>(() => {
@@ -34,7 +37,7 @@ export function PhoneParallel({ view, onClose }: { view: WidgetView; onClose: ()
       // As the search and the agenda do: today's own day is `null` of „Dziś”.
       if (id) openPick({ page: 'today', day: day === today ? null : day }, { kind: 'block', id, date: day }, false)
     }
-    const hours = (startsAt: number | undefined, endsAt: number | null) => (endsAt == null ? '' : startsAt == null ? `do ${clockOf(endsAt)}` : `${clockOf(startsAt)}–${clockOf(endsAt)}`)
+    const hours = (startsAt: number | undefined, endsAt: number | null) => (endsAt == null ? (startsAt == null ? '' : `od ${clockOf(startsAt)}`) : startsAt == null ? `do ${clockOf(endsAt)}` : `${clockOf(startsAt)}–${clockOf(endsAt)}`)
     const idle = () => undefined
     return [
       { id: front.id ?? 'front', name: front.name, hours: hours(front.startsAt, front.endsAt), state: 'front', color: color(front.categoryId), running: true, onOpen: open(front.id), onMenu: idle },

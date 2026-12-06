@@ -102,6 +102,9 @@ describe('„+K w tle” w zwiniętej linii telefonu (D1024)', () => {
     // Its own button – not inside the one that unfolds the bar, nor the line's main one.
     expect(more.closest('[data-testid="bar-phone-open"]')).toBeNull()
     expect(more.closest('[data-testid="bar-phone-main"]')).toBeNull()
+    // Grey words, no border: the look it had before the double-tap guard.
+    expect(more.className).toContain('text-muted')
+    expect(more.className).not.toMatch(/border/)
     // The same number as the unfolded bar's button.
     click(q('bar-phone-open')!)
     expect(q('bar-parallel')!.textContent).toContain('+2 w tle')
@@ -193,7 +196,7 @@ describe('arkusz bloków równoległych z paska (D1020, D1023, D1025)', () => {
     // The control: the same swipe on the folded line hides the top.
     swipe(q('bar-phone-open')!, 0, -120)
     expect(useDayPanels.getState().hidden).toEqual(['top'])
-    useDayPanels.setState({ hidden: [] })
+    act(() => useDayPanels.setState({ hidden: [] }))
     click(q('bar-phone-parallel')!)
     swipe(sheet('parallel-row-b')!, 0, -120)
     swipe(sheet('parallel-sheet')!, 0, -120)
@@ -216,17 +219,43 @@ describe('arkusz bloków równoległych z paska (D1020, D1023, D1025)', () => {
     expect(sheet('parallel-sheet')).toBeNull()
   })
 
-  it('podwójne dotknięcie „+K w tle”: drugi klik nic nie robi (arkusz nie migocze) – ani na przycisku, ani na tle arkusza', async () => {
+  it('podwójne dotknięcie „+K w tle”: drugi klik nic nie robi (arkusz nie migocze) – ani na przycisku, ani na tle arkusza zaraz po otwarciu (do 500 ms)', async () => {
+    let mono = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => mono)
+    try {
+      await head(grouped())
+      click(q('bar-phone-parallel')!, 2)
+      expect(sheet('parallel-sheet')).toBeNull()
+      click(q('bar-phone-parallel')!)
+      expect(sheet('parallel-sheet')).not.toBeNull()
+      // The second tap of the pair lands on the dark backdrop that has come under the finger.
+      mono = 300
+      click(sheet('parallel-sheet')!, 2)
+      expect(sheet('parallel-sheet')).not.toBeNull()
+      // A double tap of the backdrop later closes it – only the pair that opened it is ignored.
+      mono = 600
+      click(sheet('parallel-sheet')!, 2)
+      expect(sheet('parallel-sheet')).toBeNull()
+      click(q('bar-phone-parallel')!)
+      click(sheet('parallel-sheet')!)
+      expect(sheet('parallel-sheet')).toBeNull()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('dzień bez widoku danych: „dziś” z zegara komputera (`todayOf`, jak w wyszukiwarce) – dzień paska równy dzisiejszemu to `null`', async () => {
+    expect(useData.getState().view).toBeNull()
     await head(grouped())
-    click(q('bar-phone-parallel')!, 2)
-    expect(sheet('parallel-sheet')).toBeNull()
     click(q('bar-phone-parallel')!)
-    expect(sheet('parallel-sheet')).not.toBeNull()
-    // The second tap of the pair lands on the dark backdrop that has come under the finger.
-    click(sheet('parallel-sheet')!, 2)
-    expect(sheet('parallel-sheet')).not.toBeNull()
-    click(sheet('parallel-sheet')!)
-    expect(sheet('parallel-sheet')).toBeNull()
+    click(sheet('parallel-row-b')!)
+    expect(useUi.getState().day).toBeNull()
+  })
+
+  it('blok z przodu z początkiem, bez końca: „od 11:00”', async () => {
+    await head(grouped({ block: { id: 'a', name: 'Pisanie', className: 'praca', endsAt: null, startsAt: END - 60 * MIN } }))
+    click(q('bar-phone-parallel')!)
+    expect(sheet('parallel-row-a')!.textContent).toBe('Pisanie' + 'od 11:00 · z przodu · trwa')
   })
 
   it('„Na pierwszy plan” tylko przy bloku w tle; ta sama akcja `front` co w rozwiniętym pasku; arkusz zamknięty (odmowę mówi pasek)', async () => {

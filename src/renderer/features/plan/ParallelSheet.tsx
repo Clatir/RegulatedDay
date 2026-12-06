@@ -43,12 +43,16 @@ export const PARALLEL_STATE_TEXT: Record<'front' | 'background', string> = { fro
 /** D1025: the button of a block running in the background – the words of the block's menu. */
 export const FRONT_TEXT = 'Na pierwszy plan'
 
+/** The second click of the double tap that opened the sheet comes within this after it. */
+const DOUBLE_TAP_MS = 500
+
 export function ParallelSheet({ title, rows, onClose }: { title: string; rows: readonly ParallelRow[]; onClose: () => void }) {
   const compact = useCompact()
   // D1022: a finger held on a row is its menu – never a grab (`onHold` answers false: nothing moves); a finger moved first scrolls the list.
   const press = usePressGesture(compact)
   const brightness = useMachine((s) => s.prefs.brightness)
   const box = useRef<HTMLDivElement>(null)
+  const mounted = useRef(performance.now())
   useEscapeLayer(true, onClose)
   // D1007: a named modal dialog – the focus comes in, circles in it and goes back.
   useDialogFocus(box)
@@ -62,8 +66,8 @@ export function ParallelSheet({ title, rows, onClose }: { title: string; rows: r
       {...{ [DIALOG_BACKDROP]: '' }}
       data-testid="parallel-sheet"
       onClick={(e) => {
-        // The second click of a double tap on „+K w tle” (the sheet came under the finger) is no tap of the backdrop.
-        if (e.target === e.currentTarget && e.detail < 2) onClose()
+        // The second click of a double tap on „+K w tle” (the sheet came under the finger) is no tap of the backdrop – only just after the sheet came (a double tap later closes it).
+        if (e.target === e.currentTarget && !(e.detail >= 2 && performance.now() - mounted.current < DOUBLE_TAP_MS)) onClose()
       }}
     >
       <Sheet title={title} aria-label={title} boxRef={box} onClose={onClose}>
