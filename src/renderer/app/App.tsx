@@ -128,26 +128,34 @@ function PhoneHead({ view }: { view: WidgetView | null }) {
   // D1024: the sheet of the group opened by „+K w tle” of the folded line (`PhoneParallel`) – it goes when the bar unfolds or nothing is behind any more.
   const [group, setGroup] = useState(false)
   const closeGroup = useCallback(() => setGroup(false), [])
+  // The bar unfolded or its view gone: the sheet is closed for good – folded again, it never comes back by itself.
+  const noView = view == null
+  useEffect(() => {
+    if (open || noView) setGroup(false)
+  }, [open, noView])
   const sheet = group && !open
   return (
-    <div className="shrink-0" hidden={away} inert={away} data-testid="phone-head-kept">
-      <OnView when={!away}>
-        <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
-          <div {...(swipes ? swipe.handlers : {})} className={swipes ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
-            <header className={cx('flex shrink-0 border-b border-line bg-bg px-2 py-1', open ? 'flex-col' : 'items-center gap-1.5')} data-testid="phone-header">
-              {open && (
-                <div className="flex justify-end">
-                  <PhoneSlot name="sync" />
-                </div>
-              )}
-              <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen, parallel: () => setGroup(true) }} />}</div>
-              {sheet && view && <PhoneParallel view={view} onClose={closeGroup} />}
-              {!open && <PhoneSlot name="sync" />}
-            </header>
-          </div>
-        </ScrollAway>
-      </OnView>
-    </div>
+    <>
+      <div className="shrink-0" hidden={away} inert={away} data-testid="phone-head-kept">
+        <OnView when={!away}>
+          <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
+            <div {...(swipes ? swipe.handlers : {})} className={swipes ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
+              <header className={cx('flex shrink-0 border-b border-line bg-bg px-2 py-1', open ? 'flex-col' : 'items-center gap-1.5')} data-testid="phone-header">
+                {open && (
+                  <div className="flex justify-end">
+                    <PhoneSlot name="sync" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen, parallel: () => setGroup(true) }} />}</div>
+                {!open && <PhoneSlot name="sync" />}
+              </header>
+            </div>
+          </ScrollAway>
+        </OnView>
+      </div>
+      {/* Outside the swipe's div and `OnView`: the sheet's events bubble through the React tree – a drag of its grip would swipe the top away. */}
+      {sheet && view && <PhoneParallel view={view} onClose={closeGroup} />}
+    </>
   )
 }
 

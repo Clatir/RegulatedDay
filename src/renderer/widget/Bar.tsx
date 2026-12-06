@@ -1050,9 +1050,10 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
       </button>
       {behind > 0 && (
         // A button of its own – a tap of it never unfolds the bar (`bar-phone-open`) nor is the line's main button's; `phone.css` gives it the area of a finger.
-        <button type="button" className={cx('shrink-0 rounded-md px-1.5 text-[12.5px] text-muted', big)} onClick={parallel} data-testid="bar-phone-parallel">
+        // The second click of a double tap never acts again (`BarButton`) – the sheet does not open and close at once.
+        <BarButton mode="main" testId="bar-phone-parallel" className={big} onAct={() => parallel!()}>
           +{behind} w tle
-        </button>
+        </BarButton>
       )}
       {main?.kind === 'confirm' && (
         <>

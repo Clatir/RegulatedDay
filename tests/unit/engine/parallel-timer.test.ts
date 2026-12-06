@@ -317,6 +317,23 @@ describe('grupa – poprawki po przeglądzie (T1195, T1200–T1207)', () => {
     expect(click(s, '08:16', { a: 'front', block: 'f' })).toMatchObject({ ok: false })
   })
 
+  it('widok paska niesie id, kategorię i początek bloku z przodu i bloków grupy w tle – arkusz telefonu otwiera je, koloruje i układa po starcie (D1023, D1024, T5624)', () => {
+    const s = day(plan())
+    const planned = (id: string) => {
+      const p = s.opts.plan.find((b) => b.id === id)!
+      return { categoryId: p.categoryId, variantId: null, durationMin: p.durationMin, fixed: false, costs: null, bgCostPct: null }
+    }
+    // „c” begun first, then „b” (both behind), „a” last and in front – all of one group.
+    for (const [time, id] of [['08:00', 'c'], ['08:10', 'b'], ['08:20', 'a']] as const) s.write([{ k: 'block.start', block: id, at: s.at(time), bg: id !== 'a', planned: planned(id), confirmUntil: null, how: 'click', group: 'a' }], s.at(time))
+    const t = s.at('08:30')
+    const ctx = s.contextAt(t)
+    const state = s.stateAt(t)
+    const care = { waterOn: false, waterEveryMin: 45, breakAfterMin: 90, solitudeAfterMin: 30 }
+    const v = engineView({ ctx, state, energy: null, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'Blok', care, modePrefs: { sessionMode: true, classMode: true }, pending: null })
+    expect(v.block).toMatchObject({ id: 'a', categoryId: 'analiza', startsAt: s.at('08:20') })
+    expect(Object.fromEntries(v.background.map((b) => [b.id, [b.categoryId, b.startsAt, b.group]]))).toEqual({ c: ['nauka', s.at('08:00'), true], b: ['analiza', s.at('08:10'), true] })
+  })
+
   it('cofnięcie startu bloku bez komputera albo późniejszy log cofa też starty reszty grupy (T1204)', () => {
     const plan = [block({ id: 'p', cat: 'posilek', at: '13:00', min: 30 }), beside(block({ id: 'r', cat: 'regeneracja', at: '13:00', min: 30 }), 'p')]
     const s = day(plan).gap('12:50', null)

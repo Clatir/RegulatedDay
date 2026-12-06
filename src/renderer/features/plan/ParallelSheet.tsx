@@ -62,7 +62,8 @@ export function ParallelSheet({ title, rows, onClose }: { title: string; rows: r
       {...{ [DIALOG_BACKDROP]: '' }}
       data-testid="parallel-sheet"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        // The second click of a double tap on „+K w tle” (the sheet came under the finger) is no tap of the backdrop.
+        if (e.target === e.currentTarget && e.detail < 2) onClose()
       }}
     >
       <Sheet title={title} aria-label={title} boxRef={box} onClose={onClose}>
