@@ -10,7 +10,7 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 | E. Telefon: miejsce | 1.57.0 | **wydana** 6.12 1:45 (7 plików) | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
 | D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | **wydana** 6.12 3:36 (7 plików) | [#151](https://github.com/Clatir/RegulatedDay/pull/151) | 1.58.0-PD.1–6, TEL-17.1 |
 | F. Telefon: reszta miejsca | 1.59.0 | **wydana** 6.12 5:24 (7 plików) | [#152](https://github.com/Clatir/RegulatedDay/pull/152) | TEL-18.1–18.5 |
-| G. Słowa i objaśnienia | 1.60.0 | gotowa, na gałęzi sesji – pełne testy, potem PR | – | 1.60.0-SO.1–4, TEL-19.1–19.3 |
+| G. Słowa i objaśnienia | 1.60.0 | PR, CI w toku | – | 1.60.0-SO.1–4, TEL-19.1–19.3 |
 | H. Dostępność i wąskie okno | 1.61.0 | w pracy (od 6.12 4:10) – przegląd r2 | – | – |
 
 ## Decyzje przyjęte bez pytania (do przejrzenia)
@@ -149,7 +149,7 @@ Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je
 ![Objaśnienie na komputerze: „przyjęte” i „Granica” z kropkowanym podkreśleniem](raport-autonomiczny/G-objasnienie-po.png)
 ![Telefon: notka „przyjęte” po dotknięciu – w ekranie](raport-autonomiczny/G-tel-objasnienie-po.png)
 ![Telefon: pusty „Dziś” – podpowiedź pod panelem](raport-autonomiczny/G-tel-pusty-dzis-po.png)
-<!-- G-wiecej -->
+![Telefon: „Więcej” – „Jak to działa” nad „Telefon i synchronizacja”, lista przy belce](raport-autonomiczny/G-tel-wiecej-po.png)
 
 ## Przebieg paczek
 ### C – 1.56.0
