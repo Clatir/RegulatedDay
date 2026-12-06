@@ -433,5 +433,5 @@ którą zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-
 | D1022 | Wiersz kafelka grupy (D1020) działa jak kafelek bloku dziś: dotknięcie – panel tego bloku; przytrzymanie – chwyt tego bloku (przeciągnięcie), puszczony bez ruchu – menu tego bloku. Wiersz arkusza: dotknięcie – panel, przytrzymanie – menu (arkusz zasłania oś, więc bez przeciągania). Decyzja użytkownika, 6.12.2026 |
 | D1023 | Kolejność w kafelku grupy i arkuszu (D1020): blok z przodu pierwszy (z napisem „z przodu”), potem pozostałe po godzinie startu. Decyzja użytkownika, 6.12.2026 |
 | D1024 | Dopisek „+K w tle” w pasku „Teraz” telefonu (D494; dotąd tylko w rozwiniętym pasku) stoi też w zwiniętym wierszu paska; dotknięcie otwiera ten sam arkusz bloków równoległych co pasek z liczbą (D1020). Decyzja użytkownika, 6.12.2026 |
-| D1025 | Wiersz kafelka grupy i wiersz arkusza bloku, który biegnie w tle, ma przycisk „Na pierwszy plan” (ta sama akcja co w menu bloku). Decyzja użytkownika, 6.12.2026 |
+| D1025 | Wiersz kafelka grupy i wiersz arkusza bloku, który biegnie w tle, ma przycisk „Na pierwszy plan” (ta sama akcja co w rozwiniętym pasku, D494). Decyzja użytkownika, 6.12.2026 |
 | D1026 | Agenda: wiersz bloku z grupy równoległej dostaje dopisek „równolegle z „…”” (nazwa drugiego bloku; przy kilku – pierwszy z nich i „+N”). Decyzja użytkownika, 6.12.2026 |

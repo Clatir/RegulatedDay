@@ -1,0 +1,134 @@
+/**
+ * The phone's parallel blocks (D1020, D1023; T5600–T5605): blocks that overlap where the axis draws them – the clusters of `laneLayout`, with the shortest a tile is
+ * drawn counted as `tileLanes` counts it – are one group tile „N naraz · od–do” over their joint time, a row for each block inside it. Its rows: the block in front
+ * first, then the rest by their starts. When the head and the rows do not fit the group's height on the axis, the screen draws the front block's tile and a strip
+ * beside it (`GROUP_STRIP_PX`) that opens the sheet of the others. Pure, without a DOM; the computer draws lanes as before (`tileLanes`).
+ */
+import { logicalClock } from '@shared/format'
+import { laneLayout } from '../week/weekLayout'
+
+/** A block as the axis draws it (its place now – dragged, pushed – as `Timeline` feeds `tileLanes`), and whether it is in the background of a group. */
+export interface GroupSpan {
+  id: string
+  startMin: number
+  endMin: number
+  background: boolean
+}
+
+/** A group of overlapping blocks (a cluster of two and more). */
+export interface PhoneGroup {
+  /** D1023: the block in front first, then the rest by their starts (a tie – by their ends, then by id). */
+  ids: string[]
+  /** The block in front: the earliest not in the background; all in the background – the earliest of them. */
+  front: string
+  /** The front block's row says „z przodu” – only when it is not in the background. */
+  frontLabel: boolean
+  /** The group's time: the earliest start and the latest end of its blocks (their real hours, not the least drawn height). */
+  startMin: number
+  endMin: number
+  /** The head and every row fit the group's height on the axis (`groupFits`); false – the front block's tile and the strip. */
+  fits: boolean
+}
+
+/** The groups of an axis in time order, and the group of each block in one (a block in none is not in the map). */
+export interface PhoneGroups {
+  groups: PhoneGroup[]
+  byId: Map<string, PhoneGroup>
+}
+
+/** The pixels a group tile needs: its head, each row, the gap between two rows, its padding (with the axis' 1 px between tiles). */
+export interface GroupSizes {
+  headPx: number
+  rowPx: number
+  gapPx: number
+  padPx: number
+}
+
+/** T5600: the head „N naraz · od–do” – one line of 12 px text (14 px) and 2 px under it. */
+export const GROUP_HEAD_PX = 16
+/** T5601: a row – the touch target of a finger (44 pt): two lines (the name with the hours and „z przodu” / „w tle”, the mini-axis bar). The same in „Gęsta”. */
+export const GROUP_ROW_PX = 44
+/** T5602: the gap between two rows (no touch area of a row reaches into the next). */
+export const GROUP_GAP_PX = 2
+/** T5603: the tile's padding top and bottom (3 + 2 px, as a phone's tile) and the axis' 1 px between two tiles. */
+export const GROUP_PAD_PX = 6
+/** T5604 (D1020): the strip beside the front block's tile when the rows do not fit – the count of the others and their segments. */
+export const GROUP_STRIP_PX = 36
+
+export const GROUP_SIZES: GroupSizes = { headPx: GROUP_HEAD_PX, rowPx: GROUP_ROW_PX, gapPx: GROUP_GAP_PX, padPx: GROUP_PAD_PX }
+
+/** What fits needs: the axis' scale (`usePpm` – „Gęsta” has fewer pixels a minute) and, left out, the sizes of `GROUP_SIZES`. */
+export type GroupFit = { ppm: number } & Partial<GroupSizes>
+
+/** The height in pixels a group tile of `n` rows needs. */
+export function groupHeightPx(n: number, sizes: GroupSizes = GROUP_SIZES): number {
+  return sizes.padPx + sizes.headPx + n * sizes.rowPx + Math.max(0, n - 1) * sizes.gapPx
+}
+
+/** A rounding error of the scale (44/60 px a minute) is no missing pixel. */
+const EPS = 1e-6
+
+/** D1020: the head and the rows of group `g` fit its height on the axis (`(endMin − startMin) × ppm`). */
+export function groupFits(g: Pick<PhoneGroup, 'ids' | 'startMin' | 'endMin'>, o: GroupFit): boolean {
+  const sizes = { ...GROUP_SIZES, ...definedOf(o) }
+  return (g.endMin - g.startMin) * o.ppm + EPS >= groupHeightPx(g.ids.length, sizes)
+}
+
+/** The sizes given (an `undefined` field keeps the constant). */
+function definedOf(o: Partial<GroupSizes>): Partial<GroupSizes> {
+  const out: Partial<GroupSizes> = {}
+  for (const k of ['headPx', 'rowPx', 'gapPx', 'padPx'] as const) if (o[k] != null) out[k] = o[k]
+  return out
+}
+
+/** The order of D1023 after the front block: by start, a tie by end, then by id (one order on every render). */
+const byStart = (a: GroupSpan, b: GroupSpan): number => a.startMin - b.startMin || a.endMin - b.endMin || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+/**
+ * The groups of an axis' blocks: `minMin` – the shortest a tile is drawn, in minutes (a short block covers that much of the axis, as in `tileLanes`); `ppm` and the
+ * sizes – for `fits`.
+ */
+export function phoneGroups(spans: readonly GroupSpan[], o: GroupFit & { minMin?: number }): PhoneGroups {
+  const minMin = o.minMin ?? 0
+  const laid = laneLayout(spans.map((span) => ({ span, startMin: span.startMin, endMin: Math.max(span.endMin, span.startMin + minMin) })))
+  const clusters = new Map<number, GroupSpan[]>()
+  for (const l of laid) {
+    if (l.lanes < 2) continue
+    const members = clusters.get(l.cluster)
+    if (members) members.push(l.item.span)
+    else clusters.set(l.cluster, [l.item.span])
+  }
+  const groups: PhoneGroup[] = []
+  const byId = new Map<string, PhoneGroup>()
+  for (const members of clusters.values()) {
+    const sorted = [...members].sort(byStart)
+    const front = sorted.find((s) => !s.background) ?? sorted[0]!
+    const ids = [front.id, ...sorted.filter((s) => s !== front).map((s) => s.id)]
+    const startMin = Math.min(...members.map((s) => s.startMin))
+    const endMin = Math.max(...members.map((s) => s.endMin))
+    const group: PhoneGroup = { ids, front: front.id, frontLabel: !front.background, startMin, endMin, fits: false }
+    group.fits = groupFits(group, o)
+    groups.push(group)
+    for (const id of ids) byId.set(id, group)
+  }
+  return { groups, byId }
+}
+
+/** D1020: where a block's bar stands on its row's mini-axis – the share of the group's time before it and of its own time (per cent, cut to the group). */
+export function barOf(member: { startMin: number; endMin: number }, group: { startMin: number; endMin: number }): { leftPct: number; widthPct: number } {
+  const span = group.endMin - group.startMin
+  if (span <= 0) return { leftPct: 0, widthPct: 100 }
+  const from = Math.min(Math.max(member.startMin, group.startMin), group.endMin)
+  const to = Math.min(Math.max(member.endMin, from), group.endMin)
+  return { leftPct: ((from - group.startMin) / span) * 100, widthPct: ((to - from) / span) * 100 }
+}
+
+/** D1020: the head of a group tile – „3 naraz · 09:00–10:30”. */
+export function groupHeadText(g: Pick<PhoneGroup, 'ids' | 'startMin' | 'endMin'>, clock: (min: number) => string = logicalClock): string {
+  return `${g.ids.length} naraz · ${clock(g.startMin)}–${clock(g.endMin)}`
+}
+
+/** D1020: the title of the sheet of a group's blocks – „Równolegle z „Praca”” (the front block's name). */
+export function parallelSheetTitle(frontName: string): string {
+  return `Równolegle z „${frontName}”`
+}
