@@ -214,7 +214,7 @@ describe('„Na pierwszy plan” (D1025)', () => {
   })
 })
 
-describe('przegląd fazy 2 (T5641–T5648)', () => {
+describe('przegląd fazy 2 i 3 (T5641–T5648)', () => {
   it('T5643: cała nazwa wiersza – do dwóch linii (bez ucięcia w jednej); godziny i „w tle” w mniejszej linii pod nią', () => {
     mount([FITS[0]!, { ...FITS[1]!, title: 'Spotkanie zespołu projektowego w sprawie budżetu' }])
     const name = q('block-b-row')!
@@ -289,6 +289,29 @@ describe('przegląd fazy 2 (T5641–T5648)', () => {
     act(() => void vi.advanceTimersByTime(5000))
     expect(q('block-a')!.dataset.groupRow).toBe('0')
     expect(q('group-a')).not.toBeNull()
+  })
+
+  it('T5644: na początku przeciągania kafelki bez grupy nie skaczą w pasy – pasy z najniższą wysokością telefonu (16 px)', () => {
+    // Kawa 9:00–9:10 drawn 16 px (to 9:14,5) and Mail from 9:16: apart on the phone (20 px of a computer would set them side by side).
+    mount([item('a', 'Kawa', 540, 550, false), item('b', 'Mail', 556, 570, false), item('c', 'Spacer', 720, 750, false, { movable: true })], { onMove: vi.fn() })
+    expect(q('block-a')!.getAttribute('data-lane')).toBeNull()
+    const c = q('block-c')!
+    mouse(c, 'pointerdown', 40, 300)
+    mouse(c, 'pointermove', 40, 250)
+    expect(q('drag-hours')).not.toBeNull()
+    expect([q('block-a')!.getAttribute('data-lane'), q('block-b')!.getAttribute('data-lane')]).toEqual([null, null])
+  })
+
+  it('T5644: krawędź ciągnięta (dłużej, krócej) zostawia grupy – znikają tylko przy ruchu całego bloku', () => {
+    const onResize = vi.fn((): false => false)
+    mount([...FITS, item('c', 'Mail', 720, 750, false, { movable: true })], { onMove: vi.fn(), onResize })
+    const edge = q('block-c-edge-end')!
+    mouse(edge, 'pointerdown', 40, 300)
+    mouse(edge, 'pointermove', 40, 340)
+    expect(q('edge-hint'), 'the edge is held').not.toBeNull()
+    expect(q('group-a')).not.toBeNull()
+    expect(q('block-b')!.dataset.groupRow).toBe('1')
+    mouse(edge, 'pointerup', 40, 340)
   })
 
   it('T5648: pole zmiany nazwy wiersza stoi na jego nazwie – jej góra i wysokość (dwie linie)', () => {

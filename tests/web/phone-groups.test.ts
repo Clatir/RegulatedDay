@@ -69,6 +69,17 @@ describe('D1020 – grupy telefonu z bloków, które na siebie nachodzą', () =>
     expect(g.groups.map((x) => [x.ids, x.most])).toEqual([[['a', 'b'], 2]])
   })
 
+  it('T5646: dwa bloki bez długości w jednej minucie i blok bez długości na starcie innego – nie „naraz”, nie grupa', () => {
+    const twin = [at('a', H(9, 30), H(9, 30)), at('b', H(9, 30), H(9, 30), true)]
+    expect(mostAtOnce(twin)).toBe(1)
+    expect(phoneGroups(twin, { ppm: PPM_NORMAL, minMin: 15 }).groups).toEqual([])
+    const atStart = [at('a', H(9), H(10)), at('b', H(9), H(9), true)]
+    expect(mostAtOnce(atStart)).toBe(1)
+    expect(phoneGroups(atStart, { ppm: PPM_NORMAL, minMin: 15 }).groups).toEqual([])
+    // Two of no length strictly inside one block: each runs with it – „2 naraz”, not 3.
+    expect(mostAtOnce([at('a', H(9), H(10)), at('b', H(9, 30), H(9, 30)), at('c', H(9, 30), H(9, 30))])).toBe(2)
+  })
+
   it('wejście w dowolnej kolejności, bez zmiany tablicy wejściowej', () => {
     const spans = [at('b', H(9, 30), H(11)), at('a', H(9), H(10))]
     const g = phoneGroups(spans, { ppm: PPM_NORMAL })

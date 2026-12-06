@@ -97,12 +97,14 @@ const byStart = (a: GroupSpan, b: GroupSpan): number => a.startMin - b.startMin 
 
 /**
  * T5641: the most of `spans` at once by their real hours – a sweep of their starts and ends (one ending when another starts – not at once). A block of no length
- * (begun and ended in the same minute, T5646) counts as a minute: inside another it runs at once with it.
+ * (begun and ended in the same minute, T5646) runs at once only with a block it stands strictly inside (after its start, before its end) – not with another of no
+ * length in the same minute, not at another's start.
  */
 export function mostAtOnce(spans: ReadonlyArray<{ startMin: number; endMin: number }>): number {
-  const edges = spans.flatMap((s) => [
+  const long = spans.filter((s) => s.endMin > s.startMin)
+  const edges = long.flatMap((s) => [
     { at: s.startMin, d: 1 },
-    { at: Math.max(s.endMin, s.startMin + 1), d: -1 }
+    { at: s.endMin, d: -1 }
   ])
   edges.sort((a, b) => a.at - b.at || a.d - b.d)
   let now = 0
@@ -111,6 +113,7 @@ export function mostAtOnce(spans: ReadonlyArray<{ startMin: number; endMin: numb
     now += e.d
     most = Math.max(most, now)
   }
+  for (const z of spans) if (z.endMin <= z.startMin) most = Math.max(most, 1 + long.filter((s) => z.startMin > s.startMin && z.startMin < s.endMin).length)
   return most
 }
 
