@@ -124,8 +124,12 @@ test('zmiana długości krawędzią (D975): dymek „Zmieniono długość „Rap
       await page.mouse.move(5, 5)
       await page.keyboard.press('Control+z')
       await expect.poll(() => saved(tomorrowFile, 'notatki').startMin).toBe(780)
-      await page.keyboard.press('Control+z')
-      await expect.poll(() => saved(tomorrowFile, 'raport').durationMin).toBe(60)
+      // The file is written before the first step ends; Ctrl+Z pressed while a step runs is taken and does nothing (T2825) – press again
+      // until the length is back (the stack holds nothing more, so a press too many takes nothing; T5327).
+      await expect.poll(async () => {
+        if (saved(tomorrowFile, 'raport').durationMin !== 60) await page.keyboard.press('Control+z')
+        return saved(tomorrowFile, 'raport').durationMin
+      }, { intervals: [300, 500, 1000] }).toBe(60)
     })
     expect(errors).toEqual([])
   } finally {
