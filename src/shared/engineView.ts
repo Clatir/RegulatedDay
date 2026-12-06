@@ -617,7 +617,7 @@ export function engineView(i: EngineInput): WidgetView {
   const fgSteps = fgPlan ? shownSteps(fgPlan, i.routines, i.dayFile) : undefined
   const open1 = fgSteps?.length ? firstOpen(fgSteps) : null
   const steps: BarSteps | null = front && fgSteps?.length ? { block: front.fg.info.id, step: open1 ? { id: open1.step.id, title: open1.step.title, n: open1.n } : null, total: fgSteps.length } : null
-  const block = front ? { name: nameOf(front.fg.info.id), className: `${CLASS_NAME[front.fg.info.rules.cls] ?? ''}${reserve ? ' · rezerwa energii' : ''}`, endsAt: front.endsAt } : null
+  const block = front ? { id: front.fg.info.id, categoryId: front.fg.info.categoryId, name: nameOf(front.fg.info.id), className: `${CLASS_NAME[front.fg.info.rules.cls] ?? ''}${reserve ? ' · rezerwa energii' : ''}`, endsAt: front.endsAt } : null
   // „Koszt ▸” (D585): the block in front – with nothing in front the paused one „Wznów” resumes –, never one behind nor of a day gone by;
   // its cost now as its tile counts it (`barCostOf` – `begunCosts`, koszt.md: never `b.costs ?? costsOf(…)`).
   const costOf = barCostOf(i.ctx, state, t, now)
@@ -673,7 +673,7 @@ export function engineView(i: EngineInput): WidgetView {
       start: modes.night ? null : start
     },
     // Only its hour in words („W tle: … do 10:30”): the day's minute, as in 1.0.1 – no countdown, no steps (E4a.1).
-    background: hidden || modes.night ? [] : t.bg.map((b) => ({ id: b.info.id, name: nameOf(b.info.id), endsAt: at(b.plannedEnd), ...(b.fact.group != null && !b.info.bg && b.fact.group === t.fg?.fact.group ? { group: true } : {}) })),
+    background: hidden || modes.night ? [] : t.bg.map((b) => ({ id: b.info.id, categoryId: b.info.categoryId, name: nameOf(b.info.id), endsAt: at(b.plannedEnd), ...(b.fact.group != null && !b.info.bg && b.fact.group === t.fg?.fact.group ? { group: true } : {}) })),
     autos: hidden ? { groups: [], items: [] } : { groups, items },
     fewer: modes.fewer,
     signals: !!i.energy?.enabled,

@@ -6,7 +6,7 @@
  * creates a record in the current view (when it has records), Ctrl+K opens the search (D387), F1 the list of shortcuts (UX15). On „Dziś”
  * the top of the window and the side menu can be put away (D883 – `DayPanels.tsx`; Ctrl+\ – all the panels at once).
  */
-import { useContext, useEffect, useRef } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { WidgetView } from '@shared/widget'
 import { navigate, openRitual, PAGES, useUi, type Page } from '../store/ui'
 import { useWidget } from '../store/widget'
@@ -22,6 +22,7 @@ import { isEditable, useDeleteKey } from '../lib/deleteKey'
 import { useUndoKey } from '../lib/undoKey'
 import { DeleteDialog } from '../components/DeleteDialog'
 import { Bar } from '../widget/Bar'
+import { PhoneParallel } from './PhoneParallel'
 import { OnScaleHost } from '../features/costWizard/OnScaleDialog'
 import { Palette } from '../features/search/Palette'
 import { SeriesScopeDialog } from '../features/series/scopeAsk'
@@ -124,6 +125,10 @@ function PhoneHead({ view }: { view: WidgetView | null }) {
   const away = usePanelAway('top', today)
   const swipe = useSwipe('up', () => setPanelHidden('top', true), true)
   const swipes = today && !open
+  // D1024: the sheet of the group opened by „+K w tle” of the folded line (`PhoneParallel`) – it goes when the bar unfolds or nothing is behind any more.
+  const [group, setGroup] = useState(false)
+  const closeGroup = useCallback(() => setGroup(false), [])
+  const sheet = group && !open
   return (
     <div className="shrink-0" hidden={away} inert={away} data-testid="phone-head-kept">
       <OnView when={!away}>
@@ -135,7 +140,8 @@ function PhoneHead({ view }: { view: WidgetView | null }) {
                   <PhoneSlot name="sync" />
                 </div>
               )}
-              <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
+              <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen, parallel: () => setGroup(true) }} />}</div>
+              {sheet && view && <PhoneParallel view={view} onClose={closeGroup} />}
               {!open && <PhoneSlot name="sync" />}
             </header>
           </div>

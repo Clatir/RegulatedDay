@@ -57,7 +57,8 @@ function act(action: WidgetAction, arg?: string): void {
   void window.rd.widgetAction(action, arg)
 }
 
-const clockOf = (ms: number) => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
+/** The clock of the bar's hours (also the phone's sheet of a group, D1024). */
+export const clockOf = (ms: number) => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
 
 /** The bar's last click on a button – on the desktop bar its release too (where and when). */
 interface LastClick {
@@ -935,8 +936,10 @@ interface BarProps {
   /**
    * The phone's window only (D827): folded (`open` false) the bar is one line – what runs, its time, one button (`PhoneLine`) – and a tap of
    * the line asks `toggle(true)`; unfolded it is the full bar with „Zwiń” under it (`toggle(false)`). Absent – the bar as ever (a computer).
+   * `parallel` (D1024): the folded line says „+K w tle” of the blocks behind as a group (the unfolded bar's `bar-parallel` counts them) as a button of its own,
+   * and its tap asks this – the window opens the sheet of the group (`PhoneParallel`); left out – no such button.
    */
-  fold?: { open: boolean; toggle: (open: boolean) => void }
+  fold?: { open: boolean; toggle: (open: boolean) => void; parallel?: () => void }
 }
 
 /**
@@ -965,7 +968,7 @@ export function Bar(props: BarProps) {
   return (
     <ButtonClicks.Provider value={clicks}>
       <BarHintSet.Provider value={setHint}>
-        {fold && !fold.open ? <PhoneLine view={props.view} receivedAt={receivedAt} open={() => fold.toggle(true)} /> : <BarView {...props} receivedAt={receivedAt} hint={hint} />}
+        {fold && !fold.open ? <PhoneLine view={props.view} receivedAt={receivedAt} open={() => fold.toggle(true)} parallel={fold.parallel} /> : <BarView {...props} receivedAt={receivedAt} hint={hint} />}
       </BarHintSet.Provider>
       {fold?.open && (
         <button type="button" className="flex min-h-[44px] w-full items-center justify-center gap-1 text-[12.5px] text-muted" aria-expanded="true" onClick={() => fold.toggle(false)} data-testid="bar-phone-close">
@@ -982,7 +985,7 @@ export function Bar(props: BarProps) {
  * of the line (not of its button) unfolds the full bar. A refusal of a click (`note`) stands in the line in place of the name while it
  * holds – the line never wraps. Not seen: the questions count as seen only in the full bar (`useSeen`), whose lines say them.
  */
-function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: number; open: () => void }) {
+function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; receivedAt: number; open: () => void; parallel?: () => void }) {
   const now = useNow()
   const brightness = useMachine((s) => s.prefs.brightness)
   // The terms of the view (the cost waiting, the note) count from the moment this view reached the window (`Bar`), as in the full bar.
@@ -1021,6 +1024,8 @@ function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: n
   const startRest = kind === 'idle' && main?.kind === 'act' && main.id === 'start'
   // D898: 30 px – the bar „Teraz” is a row of 40 px (the hit area of 44 pt is the phone's styles', `phone.css`).
   const big = 'min-h-[30px]'
+  // D1024: „+K w tle” as in the unfolded bar (`bar-parallel`: the blocks behind as a group of the block in front) – beside a block in front only.
+  const behind = kind === 'block' && parallel ? view.background.filter((b) => b.group).length : 0
   return (
     <div
       className="flex min-w-0 items-center gap-1.5 rounded-md border border-line pr-1"
@@ -1043,6 +1048,12 @@ function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: n
           ▾
         </span>
       </button>
+      {behind > 0 && (
+        // A button of its own – a tap of it never unfolds the bar (`bar-phone-open`) nor is the line's main button's; `phone.css` gives it the area of a finger.
+        <button type="button" className={cx('shrink-0 rounded-md px-1.5 text-[12.5px] text-muted', big)} onClick={parallel} data-testid="bar-phone-parallel">
+          +{behind} w tle
+        </button>
+      )}
       {main?.kind === 'confirm' && (
         <>
           <BarButton mode="main" testId="bar-phone-confirm" accent fit className={big} onAct={() => act('confirm')}>
