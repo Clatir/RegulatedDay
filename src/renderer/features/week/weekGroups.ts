@@ -46,9 +46,14 @@ export function rowTop(g: Pick<PhoneGroup, 'startMin'>, i: number, lo: number, p
 export const STRIP_ROOM_PX = GROUP_STRIP_PX + STRIP_GAP_PX
 
 /**
- * D1025: a block that runs behind its group – only what the horizon knows: it runs now, is not planned in the background (such a block never comes to the front, T1192) and is not the group's front by plan,
- * while that front runs too (two blocks of a group running – one is behind). The horizon does not say which of two running blocks the timer has in front (T5637); the main process refuses the other.
+ * D1025 (T5637): a block that runs behind its group – by the timer, not the plan: `behind` are the ids of the widget view's `background` entries with `group` (the bar's „+K w tle” and „Na pierwszy plan”,
+ * D494); the block started last is in front, the earlier ones go behind (T1194), so the plan's order says nothing. Today's column only (the caller).
  */
-export function runsBehind(g: Pick<PhoneGroup, 'front'>, b: Pick<HorizonBlock, 'id' | 'state' | 'background'>, front: Pick<HorizonBlock, 'state'> | undefined): boolean {
-  return b.state === 'running' && !b.background && b.id !== g.front && front?.state === 'running'
+export function runsBehind(b: Pick<HorizonBlock, 'id'>, behind: ReadonlySet<string>): boolean {
+  return behind.has(b.id)
+}
+
+/** The ids of today's blocks running behind as blocks of a group (`WidgetView.background` with `group`). */
+export function behindIdsOf(background: ReadonlyArray<{ id: string; group?: boolean }> | undefined): ReadonlySet<string> {
+  return new Set((background ?? []).filter((b) => b.group).map((b) => b.id))
 }

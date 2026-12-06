@@ -12,13 +12,20 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { DataView } from '@shared/api'
 import type { HorizonBlock, HorizonDay } from '@shared/engine/week'
 import { CompactContext } from '@renderer/components/compact'
-import { DayGrid } from '@renderer/features/week/DayGrid'
+import { rdFrom } from '@shared/model/rd'
+import { DEFAULT_SETTINGS } from '@shared/model/settings'
+import { BlockBox, DayGrid } from '@renderer/features/week/DayGrid'
+import { moveWeekBlock } from '@renderer/features/week/weekMove'
 import { THREE_DAYS_PPM, WEEK_PPM } from '@renderer/features/week/weekLayout'
-import { columnGroups, groupDraw, rowState, runsBehind } from '@renderer/features/week/weekGroups'
+import { behindIdsOf, columnGroups, groupDraw, rowState, runsBehind } from '@renderer/features/week/weekGroups'
 import { installEscape } from '@renderer/lib/escape'
 import { HOLD_MS } from '@renderer/lib/usePressGesture'
 import { useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
+import { useWidget } from '@renderer/store/widget'
+import type { WidgetView } from '@shared/widget'
+
+vi.mock('@renderer/features/week/weekMove', async (orig) => ({ ...(await orig<typeof import('@renderer/features/week/weekMove')>()), moveWeekBlock: vi.fn(), copyDayBlock: vi.fn(), afterMoveWeek: vi.fn(async () => false) }))
 
 const TODAY = '2026-11-18'
 const DATES = ['2026-11-17', TODAY, '2026-11-19']
@@ -57,6 +64,8 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined
   useData.setState({ view: { today: TODAY, allDay: [], computers: [] } as unknown as DataView })
   useUi.setState({ page: 'week', day: null, pick: null, toasts: [] })
+  vi.mocked(moveWeekBlock).mockReset()
+  useWidget.setState({ view: null })
 })
 afterEach(() => {
   act(() => root?.unmount())
@@ -68,6 +77,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
   useData.setState({ view: null })
+  useWidget.setState({ view: null })
 })
 
 /** One block (`blocks`) of every column of the days given – the group is on the day `on`. */
@@ -89,6 +99,10 @@ function touch(target: EventTarget, type: string, x = 20, y = 30, pointerId = 1)
 }
 const hold = () => act(() => void vi.advanceTimersByTime(HOLD_MS))
 const top = (el: HTMLElement) => parseFloat(el.style.top)
+const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
+
+/** D1025: the widget view's blocks running behind a group (the bar's `background` with `group`) – the timer's word, not the plan's. */
+const behindNow = (...ids: string[]) => useWidget.setState({ view: { background: ids.map((id) => ({ id, name: id.toUpperCase(), endsAt: 0, group: true })) } as unknown as WidgetView })
 
 /** 09:00–12:30 „W” in the background, 09:20–10:40 „Q” (the earliest in front), 09:40–10:30 „P”: 210 min – 252 px at 1.2 px a minute, three rows need 158 px. */
 const trio = () => [block('w', 540, 750, { background: true }), block('q', 560, 640), block('p', 580, 630)]
@@ -134,6 +148,7 @@ describe('„3 dni” na telefonie – grupa, której wiersze się mieszczą (D1
   })
   it('„Na pierwszy plan” w wierszu tylko przy bloku z grupy, który biegnie w tle – i tylko w dzisiejszej kolumnie', () => {
     const running = [block('q', 560, 700, { state: 'running' }), block('p', 580, 690, { state: 'running' }), block('w', 540, 750, { state: 'planned', background: true })]
+    behindNow('p')
     mount('3days', running)
     expect(q(`week-row-front-${TODAY}-p`)).not.toBeNull()
     expect(q(`week-row-front-${TODAY}-q`)).toBeNull()
@@ -146,6 +161,7 @@ describe('„3 dni” na telefonie – grupa, której wiersze się mieszczą (D1
   it('„Na pierwszy plan” – `timer({ a: front })`, odświeżenie danych po zapisie', async () => {
     const timer = vi.fn(async () => ({ ok: true, why: null, confirm: null }))
     ;(window as unknown as { rd: unknown }).rd = { timer }
+    behindNow('p')
     mount('3days', [block('q', 560, 700, { state: 'running' }), block('p', 580, 690, { state: 'running' }), block('w', 540, 750, { background: true })])
     await act(async () => q(`week-row-front-${TODAY}-p`)!.click())
     expect(timer).toHaveBeenCalledWith({ a: 'front', block: 'p' })
@@ -179,6 +195,7 @@ describe('„3 dni” na telefonie – grupa, której wiersze się nie mieszczą
     expect(q('parallel-sheet')).toBeNull()
   })
   it('wiersz arkusza ma „Na pierwszy plan” tylko dla biegnącego w tle', () => {
+    behindNow('b')
     mount('3days', [block('a', 600, 660, { state: 'running' }), block('b', 610, 650, { state: 'running' })])
     click(q(`week-group-strip-${TODAY}-a`)!)
     expect(q('parallel-front-b')).not.toBeNull()
@@ -207,6 +224,77 @@ describe('„Tydzień” na telefonie (D1021)', () => {
     expect(q('parallel-sheet')).toBeNull()
     click(tile('q')!)
     expect(useUi.getState().pick).toMatchObject({ kind: 'block', id: 'q', date: TODAY })
+  })
+})
+
+describe('przegląd 1.62-tydzień – poprawki', () => {
+  it('„Na pierwszy plan” idzie za zegarem, nie za planem: B włączony po A – z tyłu jest A (blok z przodu wg planu)', () => {
+    behindNow('q')
+    mount('3days', [block('q', 560, 700, { state: 'running' }), block('p', 580, 690, { state: 'running' }), block('w', 540, 750, { background: true })])
+    expect(q(`week-row-front-${TODAY}-q`)).not.toBeNull()
+    expect(q(`week-row-front-${TODAY}-p`)).toBeNull()
+    // Nothing behind by the timer – no button, though two blocks run.
+    act(() => root?.unmount())
+    host?.remove()
+    behindNow()
+    mount('3days', [block('q', 560, 700, { state: 'running' }), block('p', 580, 690, { state: 'running' }), block('w', 540, 750, { background: true })])
+    expect(q(`week-row-front-${TODAY}-p`)).toBeNull()
+  })
+  it('arkusz: „Na pierwszy plan” tylko przy bloku, który zegar ma z tyłu', () => {
+    behindNow('a')
+    mount('3days', [block('a', 600, 660, { state: 'running' }), block('b', 610, 650, { state: 'running' })])
+    click(q(`week-group-strip-${TODAY}-a`)!)
+    expect(q('parallel-front-a')).not.toBeNull()
+    expect(q('parallel-front-b')).toBeNull()
+  })
+  it('przeciągnięcie wiersza (trzeciego) bez ruchu w pionie nie zmienia startu – chwyt liczony od własnego miejsca bloku', () => {
+    mount('3days', [block('w', 540, 750, { background: true }), block('q', 560, 640), block('p', 580, 630, { movable: true })])
+    const col = q(`week-col-${TODAY}`)!
+    const lo = Number(col.getAttribute('data-lo'))
+    const colTop = 100
+    const row = tile('p')!
+    const rowTop = colTop + parseFloat(row.style.top)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const id = this.getAttribute('data-testid') ?? ''
+      if (id === 'week-body') return rect(60, colTop, 400, 2000)
+      const c = DATES.findIndex((d) => id === `week-col-${d}`)
+      if (c >= 0) return rect(60 + c * 100, colTop, 96, 2000)
+      if (id === `week-block-${TODAY}-p`) return rect(160, rowTop, 96, 44)
+      return rect(0, 0, 0, 0)
+    })
+    expect(lo).toBeGreaterThan(0)
+    touch(row, 'pointerdown', 200, rowTop + 20)
+    hold()
+    touch(row, 'pointermove', 205, rowTop + 20)
+    touch(row, 'pointermove', 225, rowTop + 20)
+    touch(row, 'pointerup', 225, rowTop + 20)
+    expect(moveWeekBlock).not.toHaveBeenCalled()
+  })
+  it('wiersz mówi godziny pod nazwą (osobna linia), przed „z przodu” / „w tle”', () => {
+    mount('3days', trio())
+    expect(q(`week-row-hours-${TODAY}-q`)!.textContent).toBe('09:20–10:40')
+    expect(q(`week-row-hours-${TODAY}-w`)!.textContent).toBe('09:00–12:30')
+    expect(q(`week-row-state-${TODAY}-p`)).toBeNull()
+  })
+  it('liczba załączników 📎N stoi w linii nazwy wiersza', () => {
+    const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => root!.render(createElement(BlockBox, { block: block('q', 560, 640), lo: 360, lane: 0, lanes: 1, names, brightness: 1, date: TODAY, attach: 2, place: { top: 100, height: 44 }, row: { state: 'front', bar: null } })))
+    const name = q(`week-block-${TODAY}-q`)!.querySelector('[data-tile-name]')!
+    expect(name.querySelector('[data-testid="attach-badge"]')).not.toBeNull()
+  })
+  it('dotknięcie nagłówka grupy otwiera arkusz i nie zaczyna nowego bloku', () => {
+    mount('3days', trio())
+    const head = q(`week-group-${TODAY}-q`)!
+    expect(head.tagName).toBe('BUTTON')
+    expect(head.hasAttribute('data-no-grid')).toBe(true)
+    touch(head, 'pointerdown')
+    touch(head, 'pointerup')
+    click(head)
+    expect(q('week-new')).toBeNull()
+    expect(q('parallel-sheet')).not.toBeNull()
   })
 })
 
@@ -241,9 +329,11 @@ describe('weekGroups – logika', () => {
     expect(rowState(g, { id: 'a', background: false })).toBe('front')
     expect(rowState(g, { id: 'b', background: true })).toBe('background')
     expect(rowState(g, { id: 'c', background: false })).toBeNull()
-    expect(runsBehind(g, { id: 'b', state: 'running', background: false }, { state: 'running' })).toBe(true)
-    expect(runsBehind(g, { id: 'a', state: 'running', background: false }, { state: 'running' })).toBe(false)
-    expect(runsBehind(g, { id: 'b', state: 'running', background: true }, { state: 'running' })).toBe(false)
-    expect(runsBehind(g, { id: 'b', state: 'running', background: false }, { state: 'planned' })).toBe(false)
+    const behind = behindIdsOf([{ id: 'b', group: true }, { id: 'x' }])
+    expect(runsBehind({ id: 'b' }, behind)).toBe(true)
+    expect(runsBehind({ id: 'a' }, behind)).toBe(false)
+    // Only a block behind as a block of a group (not one planned in the background).
+    expect(runsBehind({ id: 'x' }, behind)).toBe(false)
+    expect(behindIdsOf(undefined).size).toBe(0)
   })
 })

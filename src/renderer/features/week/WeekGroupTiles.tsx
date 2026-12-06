@@ -48,13 +48,18 @@ export async function frontBlock(id: string): Promise<boolean> {
 export const ROW_FRONT_TEXT = '↑ przód'
 const ROW_FRONT_TITLE = 'Na pierwszy plan'
 
-/** The head of a group tile behind its rows (D1020): „3 naraz · 09:00–10:30”, the tile's frame. Not a target – a press on it asks for nothing. */
-export function GroupHead({ group, date, lo, ppm }: { group: PhoneGroup; date: string; lo: number; ppm: number }) {
+/** The head of a group tile behind its rows (D1020): „3 naraz · 09:00–10:30”, the tile's frame; the head and the gaps between the rows are a button that opens the sheet (never a new block under a finger). */
+export function GroupHead({ group, date, lo, ppm, onOpen }: { group: PhoneGroup; date: string; lo: number; ppm: number; onOpen: () => void }) {
   const { top, height } = blockSpan(group, lo, ppm)
   return (
-    <div
-      className="pointer-events-none absolute right-px left-px overflow-hidden rounded-[3px] border border-line-strong bg-black/20 px-1.5 pt-[3px]"
-      style={{ top, height }}
+    <button
+      type="button"
+      onClick={onOpen}
+      {...NO_GRID}
+      data-dense=""
+      title="Pokaż bloki równolegle"
+      className="absolute right-px left-px overflow-hidden rounded-[3px] border border-line-strong bg-black/20 px-1.5 pt-[3px] text-left"
+      style={{ top, height, touchAction: 'pan-x pan-y', WebkitTouchCallout: 'none' }}
       data-testid={`week-group-${date}-${group.front}`}
       data-group-fits="true"
       data-count={group.ids.length}
@@ -62,7 +67,7 @@ export function GroupHead({ group, date, lo, ppm }: { group: PhoneGroup; date: s
       <span className="num block truncate text-[12px] leading-[14px] text-muted" data-testid={`week-group-head-${date}-${group.front}`}>
         {groupHeadText(group)}
       </span>
-    </div>
+    </button>
   )
 }
 
@@ -153,7 +158,7 @@ export function RowFront({ group, index, id, date, lo, ppm }: { group: PhoneGrou
 }
 
 /** The sheet a strip, a badge or the bar „Teraz” opens: the group of block `id` of `date`, its rows in the order of D1023; it closes when the group is gone. */
-export function WeekGroupSheet({ days, ppm, open, namesOf, today, group, onClose }: { days: readonly HorizonDay[]; ppm: number; open: { date: string; id: string }; namesOf: (date: string) => Names; today: string; group: WeekGroup; onClose: () => void }) {
+export function WeekGroupSheet({ days, ppm, open, namesOf, today, group, behind, onClose }: { days: readonly HorizonDay[]; ppm: number; open: { date: string; id: string }; namesOf: (date: string) => Names; today: string; group: WeekGroup; behind: ReadonlySet<string>; onClose: () => void }) {
   const day = days.find((d) => d.date === open.date)
   const g = day ? columnGroups(day.blocks, ppm, true).byId.get(open.id) : undefined
   // The group is gone (its blocks moved, ended or were removed meanwhile): the sheet goes with it.
@@ -168,7 +173,7 @@ export function WeekGroupSheet({ days, ppm, open, namesOf, today, group, onClose
   const rows: ParallelRow[] = g.ids.flatMap((id) => {
     const b = byId.get(id)
     if (!b) return []
-    const behind = day.date === today && runsBehind(g, b, front)
+    const isBehind = day.date === today && runsBehind(b, behind)
     return [
       {
         id,
@@ -183,7 +188,7 @@ export function WeekGroupSheet({ days, ppm, open, namesOf, today, group, onClose
           openBlockOf(day.date, b)
         },
         onMenu: (at) => group.context(day.date, id, at),
-        ...(behind
+        ...(isBehind
           ? {
               onFront: () => {
                 onClose()

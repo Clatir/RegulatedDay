@@ -79,7 +79,8 @@ import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { blockKey, parseBlockKey } from '../plan/groupMenu'
 import { WeekDays, WeekTrial, type WeekTrialDrop } from './WeekTrial'
 import { GroupBadge, GroupHead, GroupStrip, openBlockOf, RowBar, RowFront, WeekGroupSheet } from './WeekGroupTiles'
-import { columnGroups, groupDraw, GROUP_SIDE_PX, rowState, rowTop, runsBehind, STRIP_ROOM_PX } from './weekGroups'
+import { behindIdsOf, columnGroups, groupDraw, GROUP_SIDE_PX, rowState, rowTop, runsBehind, STRIP_ROOM_PX } from './weekGroups'
+import { useWidget } from '../../store/widget'
 import { GROUP_ROW_PX } from '../plan/phoneGroups'
 import { PARALLEL_STATE_TEXT } from '../plan/ParallelSheet'
 import { countDragDays, dragDayGroup, dragDaySwap, dragGoing } from '../plan/groupDrag'
@@ -154,6 +155,8 @@ interface Lift {
 
 /** Where a block is grabbed: the press of a mouse, or the hold of a finger (TEL6 – `touch`: where it was held). */
 interface GrabAt {
+  /** D1020: where the block's own tile would stand (a row of a group tile is drawn elsewhere) – the drag counts its grip from there. */
+  ownTop?: number
   button: number
   ctrlKey: boolean
   pointerId: number
@@ -260,6 +263,9 @@ export function DayGrid({
   const [held, setHeld] = useState<Held | null>(null)
   // D1020, D1021: the sheet of a group's blocks that a strip or a badge opened (the phone) – the day and a block of the group.
   const [sheet, setSheet] = useState<{ date: string; id: string } | null>(null)
+  // D1025: the blocks of today running behind as blocks of a group – the timer's, as the bar tells them (not the plan's order).
+  const widgetBackground = useWidget((s) => s.view?.background)
+  const behind = useMemo(() => behindIdsOf(widgetBackground), [widgetBackground])
   const brightness = useMachine((s) => s.prefs.brightness)
   const { lo, hi } = axisRange(from, to)
   const height = axisHeight(lo, hi, ppm)
@@ -565,7 +571,12 @@ export function DayGrid({
   const grab = (b: HorizonBlock, date: string, col: number) => (e: PointerEvent<HTMLElement>) => {
     // TEL6: a finger on the phone – the press gesture (held still it grabs, let go then – the menu; moved before – the browser scrolls).
     if (compact && e.pointerType === 'touch') return touchGrab(b, date, col, e)
-    liftBlock(b, date, col, { button: e.button, ctrlKey: e.ctrlKey, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, rect: e.currentTarget.getBoundingClientRect() })
+    liftBlock(b, date, col, { button: e.button, ctrlKey: e.ctrlKey, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, rect: e.currentTarget.getBoundingClientRect(), ...ownTopOf(e.currentTarget, b, col) })
+  }
+  /** D1020: a row of a group tile stands in the group's rows, not at its block's hour – where its own tile would stand (the column's top and the block's start on the axis). */
+  const ownTopOf = (el: HTMLElement, b: HorizonBlock, col: number): { ownTop: number } | undefined => {
+    const c = el.hasAttribute('data-group-row') ? columnRect(col) : null
+    return c ? { ownTop: c.top + axisY(b.startMin, latest.current.lo, latest.current.ppm) } : undefined
   }
   /**
    * TEL6: a finger down on a block of the columns. Held still – a block that moves (D417, D706) is lifted where the finger is (the same drag as the mouse's
@@ -585,7 +596,7 @@ export function DayGrid({
         if (!moves) return false
         touchCopy.current = false
         setCopySwitch(false)
-        const lifted = liftBlock(b, date, col, { button: 0, ctrlKey: false, pointerId, clientX: at.x, clientY: at.y, rect: el.getBoundingClientRect(), touch: true })
+        const lifted = liftBlock(b, date, col, { button: 0, ctrlKey: false, pointerId, clientX: at.x, clientY: at.y, rect: el.getBoundingClientRect(), touch: true, ...ownTopOf(el, b, col) })
         if (lifted) setHeldKey(blockKey(date, b.id))
         return lifted
       },
@@ -617,7 +628,7 @@ export function DayGrid({
     const members = group.sel.count >= 2 && group.isMarked(date, b.id) ? membersOf() : null
     // D720: grabbed alone by the right half of its tile – a swap when dropped onto a block that takes it (a group, a block that only copies, a finger – never).
     const grabRight = !e.touch && !members && !copyOnly && grabHalf(e.clientX, e.rect) === 'right'
-    const h: Lift = { id: b.id, date, name: blockName(b.named, namesOf(date)), durationMin: b.endMin - b.startMin, startMin: b.startMin, col, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, grabPx: e.clientY - e.rect.top, moved: false, last: null, plain: null, members, counted: null, placedFor: null, ahead: b.ahead === true && !b.movable, copyOnly, copyAt: null, grabRight, ...(e.touch ? { touch: true as const } : {}) }
+    const h: Lift = { id: b.id, date, name: blockName(b.named, namesOf(date)), durationMin: b.endMin - b.startMin, startMin: b.startMin, col, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, grabPx: e.clientY - (e.ownTop ?? e.rect.top), moved: false, last: null, plain: null, members, counted: null, placedFor: null, ahead: b.ahead === true && !b.movable, copyOnly, copyAt: null, grabRight, ...(e.touch ? { touch: true as const } : {}) }
     // D513: Ctrl of the event – or, for a finger, „Kopiuj” of the grab.
     const ctrlOf = (ev: { ctrlKey: boolean }): boolean => ev.ctrlKey || (h.touch === true && touchCopy.current)
     const key = blockKey(date, b.id)
@@ -878,6 +889,7 @@ export function DayGrid({
             counted={allDays?.find((x) => x.date === d.date)?.blocks}
             lifted={() => lift.current != null || flight != null}
             mode={mode}
+            behind={behind}
             onSheet={(id) => setSheet({ date: d.date, id })}
           />
         ))}
@@ -904,7 +916,7 @@ export function DayGrid({
         )}
       </div>
       {group.overlay}
-      {compact && sheet && <WeekGroupSheet days={days} ppm={ppm} open={sheet} namesOf={namesOf} today={today} group={group} onClose={() => setSheet(null)} />}
+      {compact && sheet && <WeekGroupSheet days={days} ppm={ppm} open={sheet} namesOf={namesOf} today={today} group={group} behind={behind} onClose={() => setSheet(null)} />}
       {/* TEL6: „Kopiuj” while a finger holds a block (the phone's Ctrl, D513). */}
       {heldKey != null && <CopyToggle on={copySwitch} onChange={switchCopy} />}
       {dayMenu && (
@@ -1053,6 +1065,7 @@ function DayColumn({
   lifted,
   counted,
   mode,
+  behind,
   onSheet
 }: {
   day: HorizonDay
@@ -1092,6 +1105,8 @@ function DayColumn({
   lifted?: () => boolean
   /** The view: „3 dni” draws a group of the phone's parallel blocks as rows or a strip, „Tydzień” as the front block's tile with „+N” (D1020, D1021). */
   mode: 'week' | '3days'
+  /** D1025: today's blocks running behind a group (the widget view's), for „Na pierwszy plan”. */
+  behind: ReadonlySet<string>
   /** D1020: a strip or a badge asks for the sheet of a group (the id of a block of it). */
   onSheet: (id: string) => void
 }) {
@@ -1163,7 +1178,7 @@ function DayColumn({
       <div className="absolute inset-y-0 right-0" style={{ left: stripped ? STRIP_WIDTH + 1 : 0 }} data-testid={`week-blocks-${day.date}`}>
         {/* D1020 (the phone, „3 dni”): the head of a group tile whose rows fit stands under its rows. */}
         {parallel.groups.filter((g) => groupDraw(g, mode) === 'rows').map((g) => (
-          <GroupHead key={`head-${g.front}`} group={g} date={day.date} lo={lo} ppm={ppm} />
+          <GroupHead key={`head-${g.front}`} group={g} date={day.date} lo={lo} ppm={ppm} onOpen={() => onSheet(g.front)} />
         ))}
         {lanes.map(({ item, lane, lanes: n }) => {
           const box = (l: number, c: number, extra: BlockLook = {}) => (
@@ -1187,7 +1202,7 @@ function DayColumn({
           if (draw === 'strip') return <GroupStrip key={`strip-${g.front}`} group={g} date={day.date} others={g.ids.slice(1).flatMap((id) => byBlock.get(id) ?? [])} names={names} lo={lo} ppm={ppm} height={height} onOpen={() => onSheet(g.front)} />
           if (draw === 'badge' && front) return <GroupBadge key={`badge-${g.front}`} group={g} date={day.date} front={front} lo={lo} ppm={ppm} onOpen={() => onSheet(g.front)} />
           // D1025: „Na pierwszy plan” of a row whose block runs behind – today's column only.
-          return day.when === 'today' ? g.ids.map((id, i) => (byBlock.get(id) && runsBehind(g, byBlock.get(id)!, front) ? <RowFront key={`front-${id}`} group={g} index={i} id={id} date={day.date} lo={lo} ppm={ppm} /> : null)) : null
+          return day.when === 'today' ? g.ids.map((id, i) => (byBlock.get(id) && runsBehind(byBlock.get(id)!, behind) ? <RowFront key={`front-${id}`} group={g} index={i} id={id} date={day.date} lo={lo} ppm={ppm} /> : null)) : null
         })}
         {/* The place a new or a dragged block would take – where the blocks stand, right of the strip (T1288). */}
         {shown && <RangeBand range={shown} lo={lo} ppm={ppm} testId={held ? 'week-range' : 'week-range-waiting'} />}
@@ -1299,7 +1314,7 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
           {counter}
         </span>
       )}
-      {attach > 0 && height < 30 && (
+      {attach > 0 && (height < 30 || row) && (
         <span className="num ml-1 text-muted" data-testid="attach-badge">
           {attachBadge(attach)}
         </span>
@@ -1406,12 +1421,18 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
       <ReserveRing cause={reserve} />
       {row ? (
         <>
-          <span className="block truncate pt-px text-fg" data-tile-name="">
+          <span className="block truncate pt-px leading-[13px] text-fg" data-tile-name="">
             {nameContent}
           </span>
-          <span className="block truncate text-[10.5px] leading-[14px] text-muted" data-testid={`week-row-state-${date}-${b.id}`}>
-            {row.state ? PARALLEL_STATE_TEXT[row.state] : ''}
+          {/* D1020: the hours – a line of their own (the row is ~100 px wide); then „z przodu” / „w tle”. */}
+          <span className="num block truncate text-[10.5px] leading-[11px] text-muted" data-testid={`week-row-hours-${date}-${b.id}`}>
+            {logicalClock(b.startMin)}–{logicalClock(b.endMin)}
           </span>
+          {row.state && (
+            <span className="block truncate text-[10px] leading-[11px] text-muted" data-testid={`week-row-state-${date}-${b.id}`}>
+              {PARALLEL_STATE_TEXT[row.state]}
+            </span>
+          )}
           {row.bar}
         </>
       ) : costAt === 'row' ? (
