@@ -24,6 +24,8 @@ paths:
   - "src/renderer/features/today/besideDraft.ts"
   - "tests/unit/engine/parallel-offset.test.ts"
   - "tests/web/beside-draft.test.ts"
+  - "src/renderer/features/plan/phoneGroups.ts"
+  - "src/renderer/features/plan/ParallelSheet.tsx"
 ---
 
 # Bloki równoległe – plan i widoki (1.23-A)
@@ -88,6 +90,9 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 
 ## Telefon (D973, D977)
 - „Dziś” na telefonie rysuje blok w tle grupy jako pasek przy lewej krawędzi osi (`axisStrips.ts`) – reguły w `dzis-lzej.md`; komputer i „Tydzień” – pasy `tileLanes` jak wyżej.
+- D1020–D1025 (1.62, w budowie; T5600–T5606): `phoneGroups.ts` – grupy = klastry `laneLayout` (`Lane.cluster`) z ≥ 2 blokami, `ids` z przodu i po starcie, `front`/`frontLabel`,
+  `fits` (`groupFits`: pad 6 + nagłówek 16 + n × wiersz 44 + odstępy 2 ≤ wysokość grupy × `ppm`), `barOf` (mini-oś), `GROUP_STRIP_PX` 36, `groupHeadText`, `parallelSheetTitle`;
+  `ParallelSheet.tsx` – arkusz „Równolegle z „…”” (wiersz: dotknięcie `onOpen`, przytrzymanie `onMenu` bez chwytu, „Na pierwszy plan” przy `onFront`). Testy `tests/web/phone-groups.test.ts`, `phone-parallel-sheet.test.ts`.
 
 ## Zamiana przeciągnięciem (D720, D721, T3450–T3472)
 - Gest: `parallelDrag.ts` `grabHalf(x, rect)` (prawa połowa od środka włącznie; kafelek bez szerokości – lewa), `SWAP_CURSOR` (⇄ w data URI, zapasowo

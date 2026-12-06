@@ -45,6 +45,8 @@ export interface Lane<T> {
   lane: number
   /** How many lanes its cluster of overlapping blocks has: its width is 1 / lanes. */
   lanes: number
+  /** Its cluster of overlapping blocks: 0 – the first of the day, in time order (D1020: a cluster of the phone is one tile of a group). */
+  cluster: number
 }
 
 /**
@@ -58,18 +60,22 @@ export function laneLayout<T extends { startMin: number; endMin: number }>(items
   let cluster: Array<Lane<T>> = []
   let laneEnds: number[] = []
   let clusterEnd = Number.NEGATIVE_INFINITY
+  let index = -1
   const close = () => {
     for (const l of cluster) l.lanes = laneEnds.length
     cluster = []
     laneEnds = []
   }
   for (const item of sorted) {
-    if (item.startMin >= clusterEnd) close()
+    if (item.startMin >= clusterEnd) {
+      close()
+      index++
+    }
     let lane = laneEnds.findIndex((end) => end <= item.startMin)
     if (lane < 0) lane = laneEnds.length
     laneEnds[lane] = item.endMin
     clusterEnd = Math.max(clusterEnd, item.endMin)
-    const placed: Lane<T> = { item, lane, lanes: 1 }
+    const placed: Lane<T> = { item, lane, lanes: 1, cluster: index }
     cluster.push(placed)
     out.push(placed)
   }

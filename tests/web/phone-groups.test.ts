@@ -1,0 +1,136 @@
+/**
+ * D1020, D1023 (telefon): bloki, które na siebie nachodzą (jak je rysuje oś – `laneLayout` z najniższą wysokością kafelka), są jedną grupą –
+ * blok z przodu pierwszy, potem pozostałe po starcie; blok z przodu to najwcześniejszy nie w tle (wszystkie w tle – najwcześniejszy); wiersze
+ * grupy mieszczą się w jej wysokości na osi albo nie (wtedy kafelek z przodu i pasek z liczbą); pasek mini-osi wiersza – kiedy blok biegnie w czasie grupy.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  barOf,
+  GROUP_GAP_PX,
+  GROUP_HEAD_PX,
+  GROUP_PAD_PX,
+  GROUP_ROW_PX,
+  GROUP_STRIP_PX,
+  groupFits,
+  groupHeadText,
+  groupHeightPx,
+  parallelSheetTitle,
+  phoneGroups,
+  type GroupSpan
+} from '@renderer/features/plan/phoneGroups'
+import { PPM_DENSE, PPM_NORMAL } from '@renderer/store/density'
+
+const at = (id: string, startMin: number, endMin: number, background = false): GroupSpan => ({ id, startMin, endMin, background })
+const H = (h: number, m = 0) => h * 60 + m
+
+describe('D1020 – grupy telefonu z bloków, które na siebie nachodzą', () => {
+  it('bloki jeden po drugim (także stykające się) nie tworzą grupy', () => {
+    const g = phoneGroups([at('a', H(9), H(10)), at('b', H(10), H(11)), at('c', H(12), H(13))], { ppm: PPM_NORMAL })
+    expect(g.groups).toEqual([])
+    expect(g.byId.size).toBe(0)
+  })
+
+  it('jedna grupa na łańcuch nakładań; reszta dnia bez grupy; mapa po id wskazuje tę samą grupę', () => {
+    const g = phoneGroups([at('a', H(9), H(10)), at('b', H(9, 30), H(11)), at('c', H(10, 30), H(11, 30)), at('d', H(12), H(13)), at('e', H(14), H(15)), at('f', H(14, 30), H(15, 30))], { ppm: PPM_NORMAL })
+    expect(g.groups.map((x) => x.ids)).toEqual([
+      ['a', 'b', 'c'],
+      ['e', 'f']
+    ])
+    expect(g.groups[0]).toMatchObject({ startMin: H(9), endMin: H(11, 30) })
+    expect(g.byId.get('c')).toBe(g.groups[0])
+    expect(g.byId.get('f')).toBe(g.groups[1])
+    expect(g.byId.has('d')).toBe(false)
+  })
+
+  it('najniższa wysokość kafelka (`minMin`) liczy się jak w `tileLanes`: krótki blok rysowany dłużej łączy się z następnym; godziny grupy – prawdziwe', () => {
+    const spans = [at('a', H(9), H(9, 5)), at('b', H(9, 10), H(10))]
+    expect(phoneGroups(spans, { ppm: PPM_NORMAL }).groups).toEqual([])
+    const g = phoneGroups(spans, { ppm: PPM_NORMAL, minMin: 20 })
+    expect(g.groups.map((x) => x.ids)).toEqual([['a', 'b']])
+    expect(g.groups[0]).toMatchObject({ startMin: H(9), endMin: H(10) })
+  })
+
+  it('wejście w dowolnej kolejności, bez zmiany tablicy wejściowej', () => {
+    const spans = [at('b', H(9, 30), H(11)), at('a', H(9), H(10))]
+    const g = phoneGroups(spans, { ppm: PPM_NORMAL })
+    expect(g.groups[0]!.ids).toEqual(['a', 'b'])
+    expect(spans.map((s) => s.id)).toEqual(['b', 'a'])
+  })
+})
+
+describe('D1023 – kolejność i blok z przodu', () => {
+  it('blok z przodu pierwszy, potem pozostałe po starcie (remis – po końcu, potem po id)', () => {
+    const g = phoneGroups([at('tlo1', H(8), H(12), true), at('praca', H(9), H(11)), at('z', H(9, 30), H(10), true), at('y', H(9, 30), H(10), true), at('x', H(9, 30), H(9, 45), true)], { ppm: PPM_NORMAL })
+    expect(g.groups[0]).toMatchObject({ front: 'praca', frontLabel: true, ids: ['praca', 'tlo1', 'x', 'y', 'z'] })
+  })
+
+  it('wszystkie w tle – z przodu najwcześniejszy, bez napisu „z przodu”', () => {
+    const g = phoneGroups([at('b', H(9, 15), H(10), true), at('a', H(9), H(10), true)], { ppm: PPM_NORMAL })
+    expect(g.groups[0]).toMatchObject({ front: 'a', frontLabel: false, ids: ['a', 'b'] })
+  })
+
+  it('kolizja dwóch bloków nie w tle – z przodu wcześniejszy (remis startu – krótszy, potem id)', () => {
+    expect(phoneGroups([at('late', H(9, 30), H(11)), at('early', H(9), H(10))], { ppm: PPM_NORMAL }).groups[0]).toMatchObject({ front: 'early', frontLabel: true, ids: ['early', 'late'] })
+    expect(phoneGroups([at('long', H(9), H(11)), at('short', H(9), H(10))], { ppm: PPM_NORMAL }).groups[0]).toMatchObject({ front: 'short', ids: ['short', 'long'] })
+    expect(phoneGroups([at('q', H(9), H(10)), at('p', H(9), H(10))], { ppm: PPM_NORMAL }).groups[0]).toMatchObject({ front: 'p', ids: ['p', 'q'] })
+  })
+
+  it('blok w tle przed blokiem z przodu – z przodu i tak blok nie w tle', () => {
+    const g = phoneGroups([at('pranie', H(8), H(9, 30), true), at('praca', H(9), H(10))], { ppm: PPM_NORMAL })
+    expect(g.groups[0]).toMatchObject({ front: 'praca', frontLabel: true, ids: ['praca', 'pranie'] })
+  })
+})
+
+describe('D1020 – wiersze mieszczą się w wysokości grupy na osi', () => {
+  it('stałe: wiersz ≥ 44 px (pole dotyku), pasek obok kafelka 36 px', () => {
+    expect(GROUP_ROW_PX).toBeGreaterThanOrEqual(44)
+    expect(GROUP_STRIP_PX).toBe(36)
+    expect(groupHeightPx(2)).toBe(GROUP_PAD_PX + GROUP_HEAD_PX + 2 * GROUP_ROW_PX + GROUP_GAP_PX)
+    expect(groupHeightPx(3)).toBe(GROUP_PAD_PX + GROUP_HEAD_PX + 3 * GROUP_ROW_PX + 2 * GROUP_GAP_PX)
+  })
+
+  it('próg: „Zwykła” (1,1 px/min) – dwa wiersze od 102 min, trzy od 144 min; „Gęsta” (44 px/h) – dwa od 153 min', () => {
+    const g = (n: number, min: number) => ({ ids: Array.from({ length: n }, (_, k) => `b${k}`), startMin: H(9), endMin: H(9) + min })
+    expect(groupFits(g(2, 102), { ppm: PPM_NORMAL })).toBe(true)
+    expect(groupFits(g(2, 101), { ppm: PPM_NORMAL })).toBe(false)
+    expect(groupFits(g(3, 144), { ppm: PPM_NORMAL })).toBe(true)
+    expect(groupFits(g(3, 143), { ppm: PPM_NORMAL })).toBe(false)
+    expect(groupFits(g(2, 153), { ppm: PPM_DENSE })).toBe(true)
+    expect(groupFits(g(2, 152), { ppm: PPM_DENSE })).toBe(false)
+  })
+
+  it('dokładnie na granicy mieści się (bez błędu zaokrągleń); własne wymiary zastępują stałe', () => {
+    // 60 min × 44/60 px = 44 px: a head of 0, one row of 44, no pad – exactly.
+    expect(groupFits({ ids: ['a'], startMin: 0, endMin: 60 }, { ppm: PPM_DENSE, headPx: 0, rowPx: 44, gapPx: 0, padPx: 0 })).toBe(true)
+    expect(groupFits({ ids: ['a'], startMin: 0, endMin: 60 }, { ppm: PPM_DENSE, headPx: 1, rowPx: 44, gapPx: 0, padPx: 0 })).toBe(false)
+  })
+
+  it('`fits` grupy liczone z `ppm` – ta sama grupa mieści się w „Zwykłej”, nie w „Gęstej”', () => {
+    const spans = [at('a', H(9), H(10, 50)), at('b', H(9, 30), H(10), true)]
+    expect(phoneGroups(spans, { ppm: PPM_NORMAL }).groups[0]!.fits).toBe(true)
+    expect(phoneGroups(spans, { ppm: PPM_DENSE }).groups[0]!.fits).toBe(false)
+  })
+})
+
+describe('D1020 – pasek mini-osi wiersza', () => {
+  const group = { startMin: H(9), endMin: H(11) }
+  it('cały czas grupy – 0 % i 100 %; środek – jego część', () => {
+    expect(barOf({ startMin: H(9), endMin: H(11) }, group)).toEqual({ leftPct: 0, widthPct: 100 })
+    expect(barOf({ startMin: H(9, 30), endMin: H(10) }, group)).toEqual({ leftPct: 25, widthPct: 25 })
+    expect(barOf({ startMin: H(10), endMin: H(11) }, group)).toEqual({ leftPct: 50, widthPct: 50 })
+  })
+
+  it('poza czasem grupy – przycięty do niej; grupa bez długości – cała szerokość', () => {
+    expect(barOf({ startMin: H(8), endMin: H(9, 30) }, group)).toEqual({ leftPct: 0, widthPct: 25 })
+    expect(barOf({ startMin: H(10, 30), endMin: H(12) }, group)).toEqual({ leftPct: 75, widthPct: 25 })
+    expect(barOf({ startMin: H(9), endMin: H(9) }, { startMin: H(9), endMin: H(9) })).toEqual({ leftPct: 0, widthPct: 100 })
+  })
+})
+
+describe('D1020 – teksty grupy', () => {
+  it('nagłówek „N naraz · od–do” i tytuł arkusza „Równolegle z „…””', () => {
+    expect(groupHeadText({ ids: ['a', 'b', 'c'], startMin: H(9), endMin: H(10, 30) })).toBe('3 naraz · 09:00–10:30')
+    expect(groupHeadText({ ids: ['a', 'b'], startMin: H(23), endMin: H(25) })).toBe('2 naraz · 23:00–01:00 +1')
+    expect(parallelSheetTitle('Praca')).toBe('Równolegle z „Praca”')
+  })
+})
