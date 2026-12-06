@@ -229,6 +229,9 @@ test('rozciągnięcie: przytrzymanie przy dolnej krawędzi i ruch – nowa dług
   await expect.poll(() => blocksOn(tomorrow).c).toEqual({ startMin: 1020, durationMin: 90 })
 })
 
+/** T5650: how far a measured 44 px may fall short – WebKit's layout rounding (43.99997), never a real half pixel. */
+const SUBPIXEL = 0.5
+
 test('przytrzymanie bez ruchu – menu bloku jako arkusz od dołu; tło zamyka', async ({ page, browserName }) => {
   await prepare(page)
   await tomorrowAxis(page)
@@ -248,8 +251,8 @@ test('przytrzymanie bez ruchu – menu bloku jako arkusz od dołu; tło zamyka',
   const view = page.viewportSize()!
   // (After its slide-in.)
   await expect.poll(async () => { const b = (await sheet.locator('[role="dialog"]').boundingBox())!; return Math.round(b.y + b.height) }).toBe(view.height)
-  // Every entry a finger's size.
-  expect((await page.getByTestId('block-menu-shift').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // Every entry a finger's size (T5650: WebKit lays 44 px out as 43.99997 – a sub-pixel, not a smaller entry).
+  expect((await page.getByTestId('block-menu-shift').boundingBox())!.height).toBeGreaterThanOrEqual(44 - SUBPIXEL)
   await shot(page, 'menu')
   // A submenu in its place, „‹ Wstecz” back.
   await page.getByTestId('block-menu-shift').click()
@@ -260,8 +263,8 @@ test('przytrzymanie bez ruchu – menu bloku jako arkusz od dołu; tło zamyka',
   const top = (await sheet.locator('[role="dialog"]').boundingBox())!.y
   expect(top, 'the backdrop above the sheet').toBeGreaterThanOrEqual(44)
   const close = (await page.getByTestId('sheet-close').boundingBox())!
-  expect(close.height).toBeGreaterThanOrEqual(44)
-  expect(close.width).toBeGreaterThanOrEqual(44)
+  expect(close.height).toBeGreaterThanOrEqual(44 - SUBPIXEL)
+  expect(close.width).toBeGreaterThanOrEqual(44 - SUBPIXEL)
   await page.getByTestId('sheet-close').click()
   await expect(sheet).toHaveCount(0)
   expect(startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1020 })
