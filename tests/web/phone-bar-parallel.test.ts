@@ -104,6 +104,7 @@ describe('„+K w tle” w zwiniętej linii telefonu (D1024)', () => {
     expect(more.closest('[data-testid="bar-phone-main"]')).toBeNull()
     // Grey words, no border: the look it had before the double-tap guard.
     expect(more.className).toContain('text-muted')
+    expect(more.className).toContain('rounded-md')
     expect(more.className).not.toMatch(/border/)
     // The same number as the unfolded bar's button.
     click(q('bar-phone-open')!)

@@ -1,8 +1,8 @@
 /**
  * The phone's sheet of the blocks running in parallel, opened by „+K w tle” of the folded bar line (D1024; the sheet and its rows – D1020, D1022, D1023, D1025): „Równolegle
  * z „<blok z przodu>”” – the block in front first („z przodu”), then the blocks behind as its group by their starts (D1023: `startsAt` of the view, a tie – by name, then
- * id; a block without one after those with). Hours „09:00–10:30”, or „do 12:00” where the view has no start. A tap of a row opens the block in „Dziś” (as the search does –
- * `openPick`, today's own day as `null`); a block behind has „Na pierwszy plan” (the unfolded bar's `front` action – a refusal stands in the bar's line, as after its list).
+ * id; a block without one after those with). Hours „09:00–10:30”; „do 12:00” where the view has no start, „od 09:00” no end. A tap of a row opens the block in „Dziś” (as the search does –
+ * `openPick`, today's own day – `todayOf` of the data view, else the clock – as `null`); a block behind has „Na pierwszy plan” (the unfolded bar's `front` action – a refusal stands in the bar's line, as after its list).
  * A hold does nothing special (the block's menu needs the day's model with the axis' tiles and costs, T5626). Phone only: the computer's bar has no such sheet.
  */
 import { useEffect, useMemo } from 'react'

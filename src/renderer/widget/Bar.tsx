@@ -1051,7 +1051,7 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
       {behind > 0 && (
         // A button of its own – a tap of it never unfolds the bar (`bar-phone-open`) nor is the line's main button's; `phone.css` gives it the area of a finger.
         // Grey words, no border (as the dopisek of the unfolded bar's line); the second click of a double tap never acts again – the sheet does not open and close at once.
-        <button type="button" className={cx('shrink-0 px-1.5 text-[12.5px] text-muted', big)} onClick={(e) => e.detail < 2 && parallel!()} data-testid="bar-phone-parallel">
+        <button type="button" className={cx('shrink-0 rounded-md px-1.5 text-[12.5px] text-muted', big)} onClick={(e) => e.detail < 2 && parallel!()} data-testid="bar-phone-parallel">
           +{behind} w tle
         </button>
       )}
