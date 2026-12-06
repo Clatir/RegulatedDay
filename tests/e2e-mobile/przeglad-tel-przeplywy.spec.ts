@@ -508,7 +508,7 @@ test('F: menu dnia i zmiana dnia', async ({ page }) => {
   await foldMorning(page)
   await resetIds(page)
   const f = await finger(page)
-  const title = () => page.getByTestId('day-title').textContent()
+  const title = () => page.getByTestId('day-title-text').textContent()
   await step('F1 menu dnia', async () => {
     await page.getByTestId('day-menu').tap()
     await expect(page.getByTestId('day-menu-list')).toBeVisible()

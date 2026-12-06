@@ -5,6 +5,7 @@
  * coordinate of a gesture is counted again. Kept in the phone's small values, never synced.
  */
 import { create } from 'zustand'
+import { TEXT_SCALED_ATTR } from '@renderer/lib/textScaled'
 import type { KeyValue } from './host/host'
 
 export const TEXT_SIZES = [1, 1.15, 1.3] as const
@@ -42,6 +43,8 @@ export function applyTextSize(size: TextSize, doc: Document = document, screenWi
   const meta = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]')
   const content = viewportContent(size, screenWidth)
   if (meta && meta.content !== content) meta.content = content
+  // D1005: the screens that must make room at 115 / 130 % (the axis' tiles, the day's heading) read it from <html> (`renderer/lib/textScaled.ts`).
+  doc.documentElement.toggleAttribute(TEXT_SCALED_ATTR, size > 1)
   useTextSize.setState({ size })
 }
 
@@ -72,7 +75,8 @@ export function setTextSize(size: TextSize): void {
 }
 
 /** Tests: a start with an empty memory. */
-export function resetTextSize(): void {
+export function resetTextSize(doc: Document = document): void {
+  doc.documentElement.removeAttribute(TEXT_SCALED_ATTR)
   store = null
   chosen = false
   useTextSize.setState({ size: 1 })

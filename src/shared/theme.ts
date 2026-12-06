@@ -177,6 +177,13 @@ export function themeVars(brightness: number): Record<string, string> {
   }
 }
 
+/**
+ * D1008 (UX-TEL-15): the opacity of a disabled „Dodaj” of a phone's sheet (the quick entry's, the block draft's, the new block's window) – the
+ * button as a whole (text, fill and frame) over what it stands on; at the old 45–50 % its text had 2.6–3.7 : 1. The least that gives 4.5 : 1
+ * for the lamp on its soft fill over a raised surface at every brightness (the pairs of `contrastPairs`) is 0.75 – the class is `disabled:opacity-75`.
+ */
+export const DISABLED_ACTION_OPACITY = 0.75
+
 /** The name of the pair of the mark „zmieniony” on a tile's cost (D656) in `contrastPairs`. */
 export const CHANGED_MARK_PAIR = 'znak „zmieniony” na napisie kosztu'
 /** The name of the pair of the struck-through bolt „nie liczy się do energii” on a tile's cost (D661) in `contrastPairs`. */
@@ -246,5 +253,20 @@ export function contrastPairs(brightness: number): Array<{ name: string; text: s
     out.push({ name: `${name} na miękkim tle ${name}`, text: accent, bg: soft })
     out.push({ name: `tekst na miękkim tle ${name}`, text: PALETTE.text, bg: soft })
   }
+  // D1008 (UX-TEL-15): the phone's „Dodaj” of the sheets – enabled (the text colour / the lamp on the lamp's soft fill, over the card / the raised surface) and
+  // disabled (the same, the whole button at `DISABLED_ACTION_OPACITY`: text and fill blended with what is under it); the active place of the bottom menu (the lamp
+  // on the card), and „Kopiuj” of a held block (the text on the card; the window's colour on the lamp when on).
+  const soft = v['--color-lamp-soft']!
+  for (const [name, text, under] of [
+    ['arkusz bloku i Do Skrzynki', PALETTE.text, v['--color-panel']!],
+    ['okienko nowego bloku', PALETTE.lamp, v['--color-raised']!]
+  ] as const) {
+    out.push({ name: `Dodaj – ${name}`, text, bg: soft })
+    out.push({ name: `Dodaj wyłączony – ${name}`, text: mix(under, text, DISABLED_ACTION_OPACITY), bg: mix(under, soft, DISABLED_ACTION_OPACITY) })
+  }
+  out.push({ name: 'dolne menu – aktywna pozycja', text: PALETTE.lamp, bg: v['--color-panel']! })
+  out.push({ name: 'dolne menu – pozycja', text: PALETTE.muted, bg: v['--color-panel']! })
+  out.push({ name: 'Kopiuj', text: PALETTE.text, bg: v['--color-panel']! })
+  out.push({ name: 'Kopiuj włączony', text: v['--color-bg']!, bg: PALETTE.lamp })
   return out
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { BRIGHTNESS_STEPS } from '@shared/machine'
-import { BLOCK_COLORS, blockFill, blockFillDim, CHANGED_MARK_PAIR, contrast, contrastPairs, iconColor, NO_ENERGY_MARK_PAIR, PALETTE, PRIORITY_COLORS, SEASON_COLORS, themeVars, toneColor, TONES, HIDDEN_ICON } from '@shared/theme'
+import { BLOCK_COLORS, blockFill, blockFillDim, CHANGED_MARK_PAIR, contrast, contrastPairs, DISABLED_ACTION_OPACITY, iconColor, mix, NO_ENERGY_MARK_PAIR, PALETTE, PRIORITY_COLORS, SEASON_COLORS, themeVars, toneColor, TONES, HIDDEN_ICON } from '@shared/theme'
 
 describe('kontrast (Wygląd i nazwy: co najmniej 4,5:1 przy każdej jasności)', () => {
   for (const step of BRIGHTNESS_STEPS) {
@@ -36,6 +36,27 @@ describe('kontrast (Wygląd i nazwy: co najmniej 4,5:1 przy każdej jasności)',
       expect(pair, `przy ${step}`).toMatchObject({ text: PALETTE.muted, bg: themeVars(step)['--color-bg'] })
       expect(contrast(pair!.text, pair!.bg)).toBeGreaterThanOrEqual(4.5)
     }
+  })
+
+  it('D1008 (UX-TEL-15): „Dodaj” arkuszy telefonu (włączony i wyłączony), aktywna pozycja dolnego menu i „Kopiuj” – pary w contrastPairs, ≥ 4,5 : 1 przy każdej jasności', () => {
+    for (const step of BRIGHTNESS_STEPS) {
+      const pairs = contrastPairs(step)
+      for (const name of ['Dodaj – arkusz bloku i Do Skrzynki', 'Dodaj wyłączony – arkusz bloku i Do Skrzynki', 'Dodaj – okienko nowego bloku', 'Dodaj wyłączony – okienko nowego bloku', 'dolne menu – aktywna pozycja', 'Kopiuj', 'Kopiuj włączony']) {
+        const pair = pairs.find((p) => p.name === name)
+        expect(pair, `${name} przy ${step}`).toBeDefined()
+        expect(contrast(pair!.text, pair!.bg), `${name} przy ${step}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('D1008: wyłączony „Dodaj” przy dawnych 45–50 % krycia miał 2,6–3,7 : 1 – stała krycia jest tym, co daje 4,5 : 1, a klasa przycisków ją nosi', () => {
+    const v = themeVars(1)
+    const at = (a: number, text: string, under: string) => contrast(mix(under, text, a), mix(under, v['--color-lamp-soft']!, a))
+    expect(at(0.45, PALETTE.lamp, v['--color-raised']!)).toBeLessThan(3)
+    expect(at(0.5, PALETTE.text, v['--color-panel']!)).toBeLessThan(4)
+    expect(at(DISABLED_ACTION_OPACITY, PALETTE.lamp, v['--color-raised']!)).toBeGreaterThanOrEqual(4.5)
+    const cls = `disabled:opacity-${Math.round(DISABLED_ACTION_OPACITY * 100)}`
+    for (const f of ['src/renderer/features/plan/BlockEditor.tsx', 'src/renderer/widget/QuickApp.tsx', 'src/renderer/features/week/NewBlockPopover.tsx']) expect(readFileSync(f, 'utf8'), f).toContain(cls)
   })
 
   it('okładki kaset (D322) to kolory bloków – napis na nich ma sprawdzony kontrast', () => {

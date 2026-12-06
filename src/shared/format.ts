@@ -65,11 +65,24 @@ export const WEEKDAY_NAMES = ['poniedziałek', 'wtorek', 'środa', 'czwartek', '
 /** The short names of the weekdays, Monday first („pn”, „wt”, … – the settings' table, the badges of „Sprawy”). */
 export const WEEKDAY_SHORT = ['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'] as const
 
+/** The abbreviated names of the weekdays with a dot („pon.”, „wt.”, … „niedz.”) – the phone's day heading when the full one does not fit (D1005). */
+export const WEEKDAY_ABBR = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.'] as const
+
 /** 'RRRR-MM-DD' → „12.10.2030 · sobota” (the date with the day of the week). */
 export const plDateWithWeekday = (date: string): string => `${plDate(date)} · ${WEEKDAY_NAMES[weekday(date) - 1]}`
 
 /** 'RRRR-MM-DD' → „21.10” (a short date). */
 export const plDayMonth = (date: string): string => `${date.slice(8, 10)}.${date.slice(5, 7)}`
+
+/**
+ * D1005 (UX-TEL-12): the shorter forms of the day's heading for a narrow row (the phone at a „Rozmiar tekstu” of 115 / 130 %), from the longer to the shortest:
+ * „Dziś, niedz. 6.12” – „Dziś 6.12” (today) or „niedz. 6.12” – „6.12” (another day). The full one („Dziś, niedziela 06.12.2026”) is the caller's own.
+ */
+export function dayTitleShorter(date: string, isToday: boolean): string[] {
+  const short = `${Number(date.slice(8, 10))}.${Number(date.slice(5, 7))}`
+  const day = WEEKDAY_ABBR[weekday(date) - 1]!
+  return isToday ? [`Dziś, ${day} ${short}`, `Dziś ${short}`] : [`${day} ${short}`, short]
+}
 
 /** Minutes since midnight → „07:05” (24-hour clock, the day wraps). */
 export function clock(minutes: number): string {

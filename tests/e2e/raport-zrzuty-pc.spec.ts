@@ -7,8 +7,12 @@ import { expect, test, type Page } from '@playwright/test'
 import { paths } from '../../src/shared/data/paths'
 import { DEFAULT_SESSIONS } from '../../src/shared/model/settings'
 import { newRequest } from '../../src/shared/model/requests'
+import { defaultTemplates, firstComputerRecords } from '../../src/shared/model/defaults'
+import { DEFAULT_GENERAL, rdFrom } from '../../src/shared/model/rd'
+import { DEFAULT_SETTINGS } from '../../src/shared/model/settings'
 import { addDays } from '../../src/shared/time/zone'
-import { launch } from './app'
+import { placeLogical } from '../../src/shared/time/day'
+import { launch, logicalToday, openBlock } from './app'
 import { seedAwake } from './seedAwake'
 
 const OUT = process.env.RD_RAPORT ?? ''
@@ -168,6 +172,92 @@ test('G: objaśnienie słowa „przyjęte” na osi „Dziś”', async () => {
     const y = Math.max(0, b.y - 20)
     mkdirSync(OUT, { recursive: true })
     await page.screenshot({ path: join(OUT, 'G-objasnienie-po.png'), clip: { x, y, width: 700, height: Math.min(300, vp.height - y) } })
+  } finally {
+    await app.close()
+  }
+})
+
+/** H: zasiew dla zrzutów paczki H – dziś i dni tego tygodnia z blokami (w tym dwa równoległe), zmyślone dane. */
+function seedH(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'rd-raport-h-'))
+  const today = logicalToday()
+  const zwykly = { ...DEFAULT_SETTINGS.dayTypes.zwykly, bedtimeMin: 27 * 60 + 59 }
+  const settings = { ...DEFAULT_SETTINGS, dayTypes: { ...DEFAULT_SETTINGS.dayTypes, zwykly } }
+  const records = firstComputerRecords({ settings, general: DEFAULT_GENERAL, categories: rdFrom(undefined).categories, people: [], templates: defaultTemplates(), lectures: [], days: {} }, Date.now(), 'seed')
+  const put = (rel: string, value: unknown) => {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true })
+    writeFileSync(join(dir, rel), JSON.stringify(value, null, 2))
+  }
+  for (const r of records) put(r.rel, r.value)
+  const sessions = Object.fromEntries(DEFAULT_SESSIONS.map((x) => [x.id, 'no']))
+  const day = (date: string, blocks: unknown[], extra: Record<string, unknown> = {}) => put(paths.day(date), { schema: 1, date, dayType: 'zwykly', blocks, ...extra })
+  day(today, [block('a1', 'Raport tygodniowy', 8 * 60, 60, 'analiza'), block('a2', 'Kurs angielskiego', 9 * 60 + 30, 60, 'nauka'), block('a3', 'Ogród na balkonie', 11 * 60, 60, 'projekty'), block('a4', 'Rozmowa kwartalna', 13 * 60, 60), block('a5', 'Przegląd notatek', 15 * 60, 60, 'analiza')], { wakeMin: 4 * 60, sessions })
+  for (let k = 1; k <= 6; k++) {
+    const date = addDays(today, k)
+    day(date, [block(`b${k}1`, 'Raport miesięczny', 8 * 60, 90, 'analiza'), block(`b${k}2`, 'Kurs angielskiego', 8 * 60, 90, 'nauka'), block(`b${k}3`, 'Ogród na balkonie', 11 * 60, 60, 'projekty')])
+    const past = addDays(today, -k)
+    day(past, [block(`c${k}1`, 'Raport miesięczny', 9 * 60, 90, 'analiza'), block(`c${k}2`, 'Kurs angielskiego', 13 * 60, 60, 'nauka')], { wakeMin: 7 * 60 })
+    // Dzień zamrożony z obecnością w dzienniku: granica dotrzymana / nie dotrzymana / bez danych, regeneracja osiągnięta albo nie.
+    const [boundary, extensionMin, toward] = ([['kept', 0, 300], ['noData', 0, 30], ['broken', 25, 120], ['kept', 0, 95], ['noData', 0, 60], ['kept', 0, 150]] as const)[k - 1]!
+    mkdirSync(join(dir, 'log', past.slice(0, 4), past), { recursive: true })
+    const presence = { id: `seed-${past}-0`, c: 'seed', n: 0, t: placeLogical(past, 7 * 60), l: placeLogical(past, 7 * 60), v: 1, day: past, dom: 'meta', k: 'presence.first', at: placeLogical(past, 7 * 60) }
+    writeFileSync(join(dir, 'log', past.slice(0, 4), past, 'seed.jsonl'), JSON.stringify(presence) + '\n')
+    mkdirSync(join(dir, 'grades', past.slice(0, 4)), { recursive: true })
+    const grade = { day: past, at: placeLogical(addDays(past, 2), 9 * 60), v: 1, how: 'ready', know: { seed: 0 }, missing: [], grade: { boundary, free: false, closed: 'ritual', dayType: 'zwykly', extensionMin, regen: { towardMin: toward, requiredMin: 90, reached: toward >= 90 } } }
+    writeFileSync(join(dir, 'grades', past.slice(0, 4), `seed-${k}.jsonl`), JSON.stringify(grade) + '\n')
+  }
+  return dir
+}
+
+for (const width of [1280, 860]) {
+  test(`H: „Tydzień” przy ${width} px – godziny całe albo wcale, nagłówek dnia`, async () => {
+    const { app, page } = await launch({ env: { RD_DATA_DIR: seedH(), RD_WORK_AREA: `${width}x800` }, args: ['--force-device-scale-factor=2'] })
+    try {
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('nav-week').click()
+      await expect(page.getByTestId('week')).toBeVisible()
+      await expect(page.getByTestId(`week-regen-${logicalToday()}`)).toBeVisible({ timeout: 30_000 })
+      await page.waitForTimeout(800)
+      await snap(page, `H-tydzien-${width}-po`)
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+test('H: „Dziś” przy 860 px – panel bloku jako nakładka nad osią', async () => {
+  const { app, page } = await launch({ env: { RD_DATA_DIR: seedH(), RD_WORK_AREA: '860x800' }, args: ['--force-device-scale-factor=2'] })
+  try {
+    await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+    await page.getByTestId('block-a2').scrollIntoViewIfNeeded()
+    await openBlock(page.getByTestId('block-a2'))
+    await expect(page.getByTestId('block-editor')).toBeVisible()
+    await page.mouse.move(2, 2)
+    await page.waitForTimeout(600)
+    await snap(page, 'H-860-panel-po')
+  } finally {
+    await app.close()
+  }
+})
+
+test('H: oś „Dziś” z klawiatury – kafelek-przystanek z fokusem', async () => {
+  const { app, page } = await launch({ env: { RD_DATA_DIR: seedH(), RD_WORK_AREA: '1280x800' }, args: ['--force-device-scale-factor=2'] })
+  try {
+    await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('block-a1')).toBeVisible({ timeout: 30_000 })
+    const folded = page.getByTestId('morning-toggle')
+    if ((await folded.count()) > 0) await folded.evaluate((el) => (el as HTMLElement).click())
+    await page.getByTestId('menu-hide').focus()
+    for (let i = 0; i < 25; i++) {
+      await page.keyboard.press('Tab')
+      if (await page.evaluate(() => document.activeElement?.hasAttribute('data-tile-id'))) break
+    }
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('[data-axis="true"] [data-tile-id]:focus')).toHaveCount(1)
+    await page.getByTestId('block-a2').scrollIntoViewIfNeeded()
+    await page.mouse.move(2, 2)
+    await page.waitForTimeout(600)
+    await snap(page, 'H-os-klawiatura-po')
   } finally {
     await app.close()
   }

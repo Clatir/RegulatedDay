@@ -205,7 +205,8 @@ export function TileCost({
   onNoEnergy,
   regenAfter,
   onRegenAfter,
-  onChange
+  onChange,
+  tabStop = true
 }: {
   cost: TileCostInfo
   /** What the label and its window belong to together (a press on either is „inside”). */
@@ -244,6 +245,8 @@ export function TileCost({
    * first change). Left out: no window (the label only says).
    */
   onChange?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>
+  /** D1011: false – the label is no stop of Tab (the axis of „Dziś” is one stop; a click works as ever). Only the tile that is the axis' stop keeps its label reachable by Tab – the block's panel has no field of its cost, so that is the keyboard's way to the window (T5543). */
+  tabStop?: boolean
 }) {
   // The phone (TEL6): a tap on a tile's cost is the tap of the tile (its sheet has the cost) – the label on a tile only says; off a tile (a routine) it opens.
   const compact = useCompact()
@@ -519,7 +522,7 @@ export function TileCost({
         {...(editable
           ? {
               role: 'button',
-              tabIndex: 0,
+              tabIndex: tabStop ? 0 : -1,
               onPointerDown: (e: PointerEvent) => e.stopPropagation(),
               onClick: (e: MouseEvent) => {
                 e.stopPropagation()

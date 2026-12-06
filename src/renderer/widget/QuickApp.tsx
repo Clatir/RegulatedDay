@@ -186,7 +186,7 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
           data-testid="quick-title"
         />
         {compact && (
-          <button type="button" className="h-[44px] shrink-0 rounded-md border border-lamp bg-lamp-soft px-4 text-[14px] text-fg-strong disabled:opacity-50" disabled={busy || !text.trim()} onClick={() => void save()} data-testid="quick-save">
+          <button type="button" className="h-[44px] shrink-0 rounded-md border border-lamp bg-lamp-soft px-4 text-[14px] text-fg-strong disabled:opacity-75" disabled={busy || !text.trim()} onClick={() => void save()} data-testid="quick-save">
             Dodaj
           </button>
         )}

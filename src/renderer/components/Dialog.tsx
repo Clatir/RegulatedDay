@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, type ReactNode } from 'react'
 import { onModal, tabTarget, topModal, useEscapeLayer } from '../lib/escape'
+import { openerNow, restoreFocus, stepTabAfterOwnKeys, tabStops } from '../lib/useDialogFocus'
 import { DIALOG_BACKDROP } from '../lib/outside'
 import { FieldFocusContext, useCompact } from './compact'
 import { Sheet, SHEET_BACKDROP } from './sheet'
@@ -48,7 +49,8 @@ export function Dialog({
   const fieldsFocus = !compact || typing === true
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // The phone: also the button just tapped (WebKit focuses none by a tap – T5534).
+    const before = compact ? openerNow() : document.activeElement instanceof HTMLElement ? document.activeElement : null
     const modal = onModal()
     // The first field (or the box) takes the focus, so keys go to the dialog – on the phone a field only in a window for typing (D872).
     const first = box.current?.querySelector<HTMLElement>(fieldsFocus ? 'input, textarea, select, button[data-autofocus]' : 'button[data-autofocus]')
@@ -58,6 +60,8 @@ export function Dialog({
     const onKey = (e: KeyboardEvent) => {
       const b = box.current
       if (e.key !== 'Tab' || e.defaultPrevented || !b || topModal() !== modal.id) return
+      // The phone (WebKit skips buttons on Tab – T5534): every step the app's own, after the focused field's keys; a computer – the browser's in the middle.
+      if (compact) return stepTabAfterOwnKeys(e, b, () => tabStops(b, FOCUSABLE))
       const items = Array.from(b.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((x) => x.offsetParent !== null)
       const active = document.activeElement
       const index = active instanceof HTMLElement && b.contains(active) ? items.indexOf(active) : -1
@@ -70,7 +74,10 @@ export function Dialog({
     return () => {
       document.removeEventListener('keydown', onKey, true)
       modal.off()
-      if (before?.isConnected) before.focus()
+      if (before?.isConnected) {
+        if (compact) restoreFocus(before)
+        else before.focus()
+      }
     }
   }, [])
   if (compact)

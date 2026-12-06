@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom'
 import type { ReserveCause } from '@shared/engine/reserveCause'
 import { logicalClock } from '@shared/format'
 import { POOL_COLOR, POOL_NAME, SUPPOSED_WORD } from './energyDraw'
+import { focusRestoring } from '../../lib/useDialogFocus'
 
 /**
  * The ring of a tile that is a cause (T2560): inside its edge, in the colour of the first pool that goes below the reserve there. A layer of its own
@@ -133,7 +134,8 @@ export type ReserveHint = ReturnType<typeof useReserveHint>
 export function reserveTileProps(hint: ReserveHint, key: string, cause: ReserveCause | undefined, held: () => boolean, next?: (e: KeyboardEvent<HTMLElement>) => void) {
   if (!cause) return next ? { onKeyDown: next } : {}
   const show = (e: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
-    if (!held()) hint.show(key, e.currentTarget)
+    // The focus given back after a phone's sheet (T5534) is no wish to read the hint.
+    if (!held() && !(e.type === 'focus' && focusRestoring())) hint.show(key, e.currentTarget)
   }
   return {
     onMouseEnter: show,

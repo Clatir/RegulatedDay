@@ -206,3 +206,60 @@ test('G: notka słowa „przyjęte” na telefonie – cała w ekranie', async (
   await page.evaluate(() => document.fonts.ready)
   await snap(page, 'G-tel-objasnienie-po')
 })
+
+// ---------------------------------------------------------------- Paczka H (1.61.0): „po” – telefon, dostępność (D1005–D1008)
+async function setTextSize(page: Page, label: string): Promise<void> {
+  await go(page, 'more')
+  await page.getByTestId('phone-more-phone').click()
+  await expect(page.getByTestId('phone-settings')).toBeVisible()
+  await page.getByTestId('phone-text-size-pick').getByRole('radio', { name: label }).click()
+}
+
+test('H: „Dziś” przy 130 % – nazwy kafelków, krótszy nagłówek daty (D1005)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await foldMorning(page)
+  await setTextSize(page, '130 %')
+  await go(page, 'today')
+  await expect(page.getByTestId('block-r6')).toBeVisible()
+  await ready(page)
+  await snap(page, 'H-tel-130-dzis-po')
+})
+
+test('H: „Tydzień · 3 dni” przy 130 % (D1005)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await foldMorning(page)
+  await setTextSize(page, '130 %')
+  await go(page, 'week')
+  await page.getByTestId('week-mode-3days').click()
+  await expect(page.getByTestId('week-mode-3days')).toHaveAttribute('aria-pressed', 'true')
+  await ready(page)
+  await snap(page, 'H-tel-130-tydzien-po')
+})
+
+test('H: kreska chowania dolnego menu – pole dotyku 120 × 20 pt zaznaczone na czas zrzutu (D1006)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await foldMorning(page)
+  // Tylko w tym teście: pole dotyku (przycisk – niebieski obrys, jego `::after` w górę – czerwone wypełnienie).
+  await page.addStyleTag({ content: "[data-testid='phone-nav-hide'] { outline: 1px solid #4aa3ff; } [data-testid='phone-nav-hide']::after { background: rgba(255, 60, 60, 0.45); outline: 1px solid #ff3c3c; }" })
+  await ready(page)
+  const g = (await page.getByTestId('phone-nav-hide').boundingBox())!
+  const box = await page.evaluate((id) => { const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect(); const a = getComputedStyle(document.querySelector(`[data-testid="${id}"]`)!, '::after'); return { w: Math.round(r.width), h: Math.round(r.height), after: a.inset } }, 'phone-nav-hide')
+  console.log('kreska', JSON.stringify(box), Math.round(g.y))
+  await snap(page, 'H-tel-kreska-po', { y: g.y - 150, h: 844 - (g.y - 150) })
+})
+
+test('H: arkusz „Do Skrzynki” – „Dodaj” wyłączony i włączony, kontrast ≥ 4,5 : 1 (D1008)', async ({ page }) => {
+  await openPhone(page, { hour: 10.5 })
+  await foldMorning(page)
+  await page.getByTestId('phone-nav-quick').click()
+  await expect(page.getByTestId('phone-quick-sheet')).toBeVisible()
+  await expect(page.getByTestId('quick-save')).toBeDisabled()
+  await ready(page)
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))
+  const sheet = (await page.getByTestId('phone-quick-sheet').locator('[role="dialog"]').boundingBox())!
+  await snap(page, 'H-tel-arkusz-po', { y: sheet.y - 10, h: 844 - sheet.y + 10 })
+  await page.getByTestId('quick-title').fill('Zadzwonić do biura')
+  await expect(page.getByTestId('quick-save')).toBeEnabled()
+  await ready(page)
+  await snap(page, 'H-tel-arkusz-po-wlaczony', { y: sheet.y - 10, h: 844 - sheet.y + 10 })
+})

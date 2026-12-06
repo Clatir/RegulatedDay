@@ -3,7 +3,7 @@
  * sheets – the full width of the screen, rounded at the top, the buttons within a thumb's reach, the safe area of the home
  * indicator under them. One layout for all of them: the window (`Dialog`) and the palette take it from here.
  */
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { cx } from './ui'
 
 /** The dark layer behind a sheet: the sheet at the bottom of it; on the phone it ends over the keyboard (`--kb-inset`, D954 – on a computer the variable is none: the whole screen). */
@@ -87,6 +87,8 @@ export const SHEET_TOP_BACKDROP_PX = 44
 
 export function Sheet({ title, children, actions, full, boxRef, onClose, ...rest }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; /** The whole screen (the search, a long form). */ full?: boolean; boxRef?: React.Ref<HTMLDivElement>; /** D846: the sheet has the grip and „×”, and keeps 44 pt of the backdrop above it. */ onClose?: () => void; 'data-testid'?: string; 'aria-label'?: string }) {
   const drag = useSheetDrag(() => onClose?.())
+  // D1007: the sheet is a named dialog – by its own label, else by its heading.
+  const titleId = useId()
   return (
     <div
       ref={boxRef}
@@ -94,13 +96,14 @@ export function Sheet({ title, children, actions, full, boxRef, onClose, ...rest
       role="dialog"
       aria-modal="true"
       aria-label={rest['aria-label']}
+      aria-labelledby={rest['aria-label'] || title == null ? undefined : titleId}
       data-testid={rest['data-testid']}
       data-sheet={full ? 'full' : 'sheet'}
       className={cx('flex w-full animate-slide-up flex-col border border-b-0 border-line-strong bg-panel outline-none', full ? 'h-full' : onClose ? 'rounded-t-xl' : 'max-h-[92%] rounded-t-xl')}
       style={onClose ? { ...drag.style, maxHeight: `calc(100% - ${SHEET_TOP_BACKDROP_PX}px - env(safe-area-inset-top, 0px))` } : undefined}
     >
       {onClose && <SheetGrabBar grip={drag.grip} onClose={onClose} testId="sheet" />}
-      {title != null && <h2 className="shrink-0 border-b border-line px-4 py-3 text-[15px] font-medium">{title}</h2>}
+      {title != null && <h2 id={titleId} className="shrink-0 border-b border-line px-4 py-3 text-[15px] font-medium">{title}</h2>}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-scroll overscroll-contain px-4 py-3">{children}</div>
       {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">{actions}</div>}
     </div>

@@ -4,8 +4,8 @@
  * exception), getting up later, the change of the day's type, the exchange for a work block added after the approval,
  * moving and copying.
  */
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { durationLabel, logicalClock, plDate, plural } from '@shared/format'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { dayTitleShorter, durationLabel, logicalClock, plDate, plural } from '@shared/format'
 import { clipText } from '@shared/engine/blockPaste'
 import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
 import { clipCopiedText, COPY_BEFORE_NOW_TEXT, pasteBlocks } from '../plan/blockPaste'
@@ -27,12 +27,14 @@ import { DAY_TYPE_NAMES, RANGES } from '@shared/model/settings'
 import { logicalMinuteOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { TimeField } from '../../components/fields'
+import { useNarrowWindow } from '../../components/narrow'
 import { EmptyState, SIDE_PANEL_WIDTH, cx } from '../../components/ui'
 import { useSheetDrag } from '../../components/sheet'
+import { useDialogFocus } from '../../lib/useDialogFocus'
 import { CompactContext } from '../../components/compact'
 import { commitActiveField } from '../../lib/commit'
 import { closingCommit } from '../../lib/closing'
-import { useOutsidePointer } from '../../lib/outside'
+import { BARE_DIALOG, useOutsidePointer } from '../../lib/outside'
 import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { usePeriodKeys } from '../../lib/periodKeys'
@@ -161,6 +163,8 @@ export function TodayPage() {
 function DayView({ model, today, placed }: { model: DayModel; today: string; placed: PlacedDay }) {
   // The phone (TEL3): no room beside the axis – the block's panel over it, the day's side panel not shown (its place – TEL4).
   const compact = useContext(CompactContext)
+  // D1010 (UX-PC-16): in a window narrower than ~1000 px the block's panel is an overlay over the right part of the axis (the axis keeps its whole width beneath).
+  const narrowWindow = useNarrowWindow()
   // D898: the phone's „Gęsta” – the rows over the axis tighter (the type, the wake, the notes and „+ Blok” in one row, the budget with „Potwierdź” in the next), the strip of the pools 34 px.
   const dense = useDense()
   const lanesWidth = useLaneDims().width
@@ -1047,9 +1051,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       <button type="button" className={compact ? PHONE_ROW_BUTTON : 'btn h-[26px] px-2'} onClick={() => openDay(addDays(date, -1))} aria-label="Poprzedni dzień" data-testid="day-prev">
         ‹
       </button>
-      <DayTitle compact={compact} isToday={isToday} onToday={() => openDay(null)}>
-        {isToday ? 'Dziś, ' : ''}
-        {WEEKDAY_NAMES[weekday(date) - 1]} {plDate(date)}
+      <DayTitle compact={compact} isToday={isToday} onToday={() => openDay(null)} shorter={dayTitleShorter(date, isToday)}>
+        {`${isToday ? 'Dziś, ' : ''}${WEEKDAY_NAMES[weekday(date) - 1]} ${plDate(date)}`}
       </DayTitle>
       <button type="button" className={compact ? PHONE_ROW_BUTTON : 'btn h-[26px] px-2'} onClick={() => openDay(addDays(date, 1))} aria-label="Następny dzień" data-testid="day-next">
         ›
@@ -1081,7 +1084,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
           {dayMenu}
         </div>
       )}
-      <div className={cx('flex min-h-0 flex-1', compact && 'relative')}>
+      <div className={cx('flex min-h-0 flex-1', (compact || (narrowWindow && block != null)) && 'relative')}>
         <div className="min-w-0 flex-1 overflow-y-auto" ref={scrollRef} data-testid="day-scroll">
           {/* D898: „Gęsta” – 8 px between the rows and 10 px over the first (the sides stay 16 px: the pools' tab and its hit area are counted on them, T4499). */}
           <div className={cx('flex flex-col', dense ? 'gap-2 px-4 pt-2.5 pb-3' : 'gap-3 p-4')} data-testid="day-column">
@@ -1327,12 +1330,15 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               energyPanel={compact ? (lanes) => (poolsAway ? <PoolsGutter /> : <PoolsPanel>{lanes}</PoolsPanel>) : undefined}
               // D973, D977, D978: the phone's tiles – the name first, the strips of the background, „teraz” in the hours' column.
               phone={compact}
+              // D1011 (UX-PC-17): a computer's axis – one stop of Tab, ↑ / ↓ between the blocks.
+              arrowKeys={!compact}
             />
             {compact && side}
           </div>
         </div>
         <CompactPanel compact={compact} open={block != null} onClose={closePanel} footer={sheetFooter} onMore={block && !draft ? () => group.onContext(block.id, { x: 0, y: 0 }) : undefined}>
         {block ? (
+          <PanelOverlay on={narrowWindow && !compact}>
           <BlockEditor
             key={block.id}
             day={date}
@@ -1414,6 +1420,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               )
             }
           />
+          </PanelOverlay>
         ) : compact ? null : sideAway ? (
           <DayRail model={model} routines={isToday} past={date < today} />
         ) : (
@@ -1443,6 +1450,19 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       {dialog && typeof dialog === 'object' && 'save' in dialog && <SaveAsWindow open={dialog.save} view="today" onClose={() => setDialog(null)} />}
       {dialog && typeof dialog === 'object' && 'move' in dialog && <MoveDialog model={model} block={dialog.move} names={names} today={today} onClose={() => setDialog(null)} />}
       {group.overlay}
+    </div>
+  )
+}
+
+/**
+ * D1010: the block's panel of a computer's narrow window – over the right part of the axis (the row of the axis and the panel is `relative`), with a shadow on its
+ * left edge; above the axis' tiles and bars. Closed as the column was (the panel's „Zamknij”, Esc, a click away of a new block). `on` false – the panel as it is.
+ */
+function PanelOverlay({ on, children }: { on: boolean; children: ReactNode }) {
+  if (!on) return <>{children}</>
+  return (
+    <div className="absolute inset-y-0 right-0 z-40 flex shadow-[-10px_0_18px_rgba(0,0,0,0.4)]" data-testid="block-panel-overlay">
+      {children}
     </div>
   )
 }
@@ -1523,13 +1543,22 @@ export function CompactPanel({
  */
 function BlockSheet({ onClose, footer, onMore, children }: { onClose: () => void | Promise<boolean>; footer?: ReactNode; onMore?: () => void; children: ReactNode }) {
   const drag = useSheetDrag(onClose)
+  // D1007 (UX-TEL-14): a named modal dialog for a screen reader – the focus comes in, circles in it and goes back (`useDialogFocus`).
+  const box = useRef<HTMLDivElement>(null)
+  useDialogFocus(box)
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" data-testid="phone-block-sheet">
       {/* D981: the press commits the active field as a closing's (the blur of the press would be before the click) – a refusal in it is said. */}
       <div className="absolute inset-0 bg-black/50" onPointerDown={() => closingCommit()} onClick={onClose} data-testid="phone-sheet-backdrop" />
       <div
-        className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl animate-slide-up transition-transform duration-150')}
+        ref={box}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Panel bloku"
+        className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none animate-slide-up transition-transform duration-150')}
         style={drag.style}
+        {...{ [BARE_DIALOG]: '' }}
         data-phone-sheet=""
       >
         <div className="flex shrink-0 items-center">
@@ -1561,12 +1590,46 @@ function BlockSheet({ onClose, footer, onMore, children }: { onClose: () => void
   )
 }
 
+/** The full heading without its „Dziś, ” (the short form of today keeps „Dziś”): what the short form lacks. */
+const fullHeading = (full: string, isToday: boolean): string => (isToday && full.startsWith('Dziś, ') ? full.slice('Dziś, '.length) : full)
+
 /**
  * The day's date in its heading. The phone (D895, T4651): a button – a tap brings today back (the heading has no „Dziś”, D848; the
  * „Dziś” tab tapped again does it too); on today's day it does nothing. D898: 14.5 px, as wide as its text – the room after „›” is the row's
  * (its double tap, D900). A computer: the text, „Dziś” is its own button.
  */
-export function DayTitle({ compact, isToday, onToday, children }: { compact: boolean; isToday: boolean; onToday: () => void; children: ReactNode }) {
+export function DayTitle({ compact, isToday, onToday, shorter, children }: { compact: boolean; isToday: boolean; onToday: () => void; /** D1005: the phone's shorter texts of the heading, the longer first – the first that fits the row is shown (the full `children` is tried first). */ shorter?: readonly string[]; children: ReactNode }) {
+  const [level, setLevel] = useState(0)
+  const text = useRef<HTMLSpanElement>(null)
+  const forms = typeof children === 'string' && shorter?.length ? [children, ...shorter] : null
+  const shown = forms ? forms[Math.min(level, forms.length - 1)]! : children
+  // D1005: a heading the row cannot hold whole is not cut – the next, shorter form comes (the row's width changing – a „Rozmiar tekstu”, a turn – starts again from the full one).
+  useLayoutEffect(() => {
+    const el = text.current
+    if (!forms || !el) return
+    if (el.scrollWidth > el.clientWidth + 1 && level < forms.length - 1) setLevel(level + 1)
+  })
+  useEffect(() => {
+    const row = text.current?.closest<HTMLElement>('[data-testid="day-head"]')
+    if (!forms || !row || typeof ResizeObserver === 'undefined') return
+    let width = row.clientWidth
+    const watch = new ResizeObserver(() => {
+      if (row.clientWidth !== width) {
+        width = row.clientWidth
+        setLevel(0)
+      }
+    })
+    watch.observe(row)
+    return () => watch.disconnect()
+  }, [forms != null])
+  // A new day or another text starts from the full form (not at the mount: that one would undo the first step of the layout effect).
+  const full = typeof children === 'string' ? children : ''
+  const seen = useRef(full)
+  useEffect(() => {
+    if (seen.current === full) return
+    seen.current = full
+    setLevel(0)
+  }, [full])
   if (!compact)
     return (
       <span className="min-w-[210px] text-center text-[14px] font-medium" data-testid="day-title">
@@ -1583,7 +1646,12 @@ export function DayTitle({ compact, isToday, onToday, children }: { compact: boo
       data-testid="day-title"
     >
       {/* Cut inside the button, not by it: its area of 44 pt is a pseudo-element, which its own `overflow: hidden` would clip. */}
-      <span className="block truncate">{children}</span>
+      <span ref={text} className="block truncate" data-testid="day-title-text">
+        {shown}
+      </span>
+      {/* A shortened form („6.12”): the name for a screen reader begins with what is seen (the voice control's „dotknij Dziś 6.12”, WCAG 2.5.3) and goes on with what the short form lacks – the full heading
+          without its „Dziś, ” („Dziś 6.12, niedziela 06.12.2026”; „6.12, sobota 05.12.2026”). */}
+      {forms && shown !== forms[0] && <span className="sr-only">{`, ${fullHeading(forms[0]!, isToday)}`}</span>}
     </button>
   )
 }

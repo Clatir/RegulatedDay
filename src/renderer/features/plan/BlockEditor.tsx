@@ -282,7 +282,7 @@ export function BlockEditor({
       )}
       {newBlock?.onAdd && newBlock.onDiscard && compact && (
         <div className="flex gap-2" data-testid="block-draft-actions">
-          <button type="button" className="h-[44px] flex-1 rounded-md border border-lamp bg-lamp-soft text-[14px] text-fg-strong disabled:opacity-50" disabled={newBlock.saving} onClick={newBlock.onAdd} data-testid="block-draft-add">
+          <button type="button" className="h-[44px] flex-1 rounded-md border border-lamp bg-lamp-soft text-[14px] text-fg-strong disabled:opacity-75" disabled={newBlock.saving} onClick={newBlock.onAdd} data-testid="block-draft-add">
             Dodaj
           </button>
           <button type="button" className="h-[44px] flex-1 rounded-md border border-line-strong text-[14px] text-fg disabled:opacity-50" disabled={newBlock.saving} onClick={newBlock.onDiscard} data-testid="block-draft-discard">

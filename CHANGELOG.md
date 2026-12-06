@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.61.0
+Dostępność i wąskie okno: na telefonie powiększony tekst nie zjada nazw bloków, czytnik ekranu rozpoznaje arkusze i menu, a przyciski mają lepszy kontrast. Na komputerze „Tydzień” nie ucina godzin, panel bloku w wąskim oknie nie ściska osi, a po osi „Dziś” można chodzić klawiaturą (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Telefon**
+- Przy rozmiarze tekstu 115 % i 130 % kafelek „Dziś” pokazuje najpierw nazwę: godziny tylko, gdy mieszczą się całe, słupki kosztu tylko, gdy zostaje na nie miejsce (koszt jest w panelu bloku). Nagłówek daty skraca się, zamiast się ucinać („Dziś, niedz. 6.12”).
+- Kreskę chowania dolnego menu łatwiej trafić – jej pole dotyku jest szersze i sięga nad oś (nigdy nad pozycje menu).
+- Czytnik ekranu (VoiceOver): arkusze od dołu są oknami z nazwą, fokus zostaje w arkuszu i wraca po zamknięciu; dolna belka to „Menu główne”, „⋯” dnia to „Menu dnia”, przełącznik powiadomień ma nazwę.
+- Wyłączony przycisk „Dodaj” jest czytelniejszy (kontrast co najmniej 4,5 : 1).
+
+**Komputer**
+- „Tydzień”: godzina na kafelku jest cała albo jej nie ma (zawsze jest w podpowiedzi). Nagłówek dnia mówi „regeneracja 300 min ✓ (minimum 90)”; zamiast „granica: brak danych” – „granica: —” (pełne zdanie w podpowiedzi).
+- „Dziś” w oknie węższym niż 1000 px: panel otwartego bloku leży nad prawą częścią osi, a oś zostaje szeroka.
+- Klawiatura na osi „Dziś”: Tab wchodzi na oś jednym krokiem (na zaznaczony, trwający albo najbliższy blok), ↑ / ↓ przechodzą między blokami, Enter otwiera panel; następny Tab – koszt tego bloku, potem dalej. Wiersz w liście F1.
+
 ## 1.60.0
 Słowa-skróty („przyjęte”, „granica”, „G E B C”) mają objaśnienie w miejscu, lista F1 mówi też o myszy, a karta „Niezamknięte dni” mówi, co zrobi każdy przycisk. Komputer i telefon (telefon pobierze nowe ekrany sam – bez AltStore).
 

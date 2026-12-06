@@ -66,7 +66,8 @@ import { onTileName, renameInfo, TileNameField, useOpenWait, useTileRename, type
 import { afterMoveWeek, copyDayBlock, moveWeekBlock } from './weekMove'
 import { aheadDropOk } from '@shared/engine/moveAhead'
 import { showWeekLine, tellMoved } from './weekActions'
-import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, dayStateLine, regenLine, WEEKDAY_FULL, type Tone } from './weekText'
+import { TileHours } from './TileHours'
+import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, dayStateLine, regenLine, WEEKDAY_FULL, type ColumnLine, type Tone } from './weekText'
 import { BEFORE_NOW_TEXT, COPY_ONLY_TEXT, DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, weekSwap, type BlockDrop, type WeekSwap } from './weekViews'
 import { grabHalf, inParallelZone, SWAP_CURSOR, tileAt } from '../plan/parallelDrag'
 import { swappedText, undoEditToast } from '../today/dayActions'
@@ -917,13 +918,26 @@ export function DayGrid({
   )
 }
 
+/** D1009: a line of a heading as it is drawn; one whose text is shortened („granica: —”) has its whole sentence for a screen reader beside it. */
+function lineText(l: ColumnLine): ReactNode {
+  if (!l.label) return l.text
+  return (
+    <>
+      <span aria-hidden="true">{l.text}</span>
+      <span className="sr-only">{l.label}</span>
+    </>
+  )
+}
+
 function ColumnHeading({ day, brightness, short = false, onContext }: { day: HorizonDay; brightness: number; short?: boolean; onContext: (at: { x: number; y: number }) => void }) {
   const today = day.when === 'today'
   // The weekday of the date, not the place of the column: „3 dni” does not start on a Monday.
   const index = weekday(day.date) - 1
   const type = day.dayType != null && day.dayType in DAY_TYPE_COLORS ? (day.dayType as DayTypeId) : null
   const boundary = boundaryLine(day)
-  const regen = regenLine(day)
+  // D1009: the computer's longer „regeneracja 300 min ✓ (minimum 90)”; the phone's narrow columns keep the shorter words.
+  const phone = useCompact()
+  const regen = regenLine(day, phone)
   // D901 (T4963): the phone's „Gęsta” – the heading's lines closer (the day, its type, the boundary and the regeneration were five to six lines of a 96 px column).
   const dense = useDense()
   if (short) {
@@ -955,7 +969,7 @@ function ColumnHeading({ day, brightness, short = false, onContext }: { day: Hor
         </span>
         {state && (
           <span className={TONE_CLASS[state.tone]} title={state.title} data-testid={`week-boundary-${day.date}`}>
-            {state.text}
+            {lineText(state)}
           </span>
         )}
       </button>
@@ -984,7 +998,7 @@ function ColumnHeading({ day, brightness, short = false, onContext }: { day: Hor
       )}
       {boundary && (
         <span className={TONE_CLASS[boundary.tone]} title={boundary.title} data-testid={`week-boundary-${day.date}`}>
-          {boundary.text}
+          {lineText(boundary)}
         </span>
       )}
       {regen && (
@@ -1346,15 +1360,20 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
         </span>
       )}
       {height >= 30 && (
-        <span className="num block truncate text-muted" style={costAt === 'corner' && b.cost ? { paddingRight: costBars ? barsRoom(changed != null, noEnergyMarked(b.cost)) : costRoom(tight, b.cost.costs, changed != null, noEnergyMarked(b.cost)) } : undefined} data-testid={`week-hours-${date}-${b.id}`}>
-          {logicalClock(b.startMin)}–{logicalClock(b.endMin)}
-          {kind ? ` · ${kind}` : ''}
-          {attach > 0 && (
-            <span className="ml-1" data-testid="attach-badge">
-              {attachBadge(attach)}
-            </span>
-          )}
-        </span>
+        // D1009: the hours whole or not at all (in the hint of the tile always).
+        <TileHours
+          clock={`${logicalClock(b.startMin)}–${logicalClock(b.endMin)}`}
+          kind={kind}
+          attach={
+            attach > 0 ? (
+              <span className="ml-1 shrink-0" data-testid="attach-badge">
+                {attachBadge(attach)}
+              </span>
+            ) : undefined
+          }
+          padRight={costAt === 'corner' && b.cost ? (costBars ? barsRoom(changed != null, noEnergyMarked(b.cost)) : costRoom(tight, b.cost.costs, changed != null, noEnergyMarked(b.cost))) : undefined}
+          testId={`week-hours-${date}-${b.id}`}
+        />
       )}
       {costAt === 'corner' && (costBars && b.cost ? <TileCostBars cost={b.cost} testId={`week-block-${date}-${b.id}-cost`} changed={changed} className="absolute right-px bottom-px z-20" /> : costLabel('absolute right-px bottom-px z-20'))}
       {costAt === 'hover' && costLabel('absolute top-px right-px z-20 hidden group-hover:inline-block')}

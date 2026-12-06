@@ -411,11 +411,12 @@ test('tryb skupienia (D900): dwukrotne dotknięcie pustej części wiersza daty 
   expect(await kept(page)).toBeNull()
   // The date (another day): a double tap brings today back once and puts nothing away (D895).
   const title = page.getByTestId('day-title')
-  const today = await title.innerText()
+  const text = page.getByTestId('day-title-text')
+  const today = await text.innerText()
   await page.getByTestId('day-next').click()
-  await expect(title).not.toHaveText(today)
+  await expect(text).not.toHaveText(today)
   await title.dblclick()
-  await expect(title).toHaveText(today)
+  await expect(text).toHaveText(today)
   // An arrow's double tap: two days on, no panel away.
   await page.getByTestId('day-next').dblclick()
   await expect(page.getByTestId('phone-header')).toBeVisible()

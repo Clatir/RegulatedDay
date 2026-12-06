@@ -167,26 +167,26 @@ html[data-phone] input[type='checkbox']:checked::after {
  * sheets and windows (`role='dialog'`), menus, toasts, the bottom menu, the buttons of a segmented control (`role='radio'` – its box clips a reach and its buttons touch each other) and every full-width button (`w-full` – a row of a list: the rows touch, a reach over a neighbour would take its taps).
  * A button inside `overflow: hidden` has its area cut at the edge: such a button is `data-dense` (as the tiles) or has room around it.
  */
-html[data-phone][data-density='dense'] :is(button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]), .btn):not([data-dense]):not([data-hit]):not([role='radio']):not(.w-full):not([role='dialog'] *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *) {
+html[data-phone][data-density='dense'] :is(button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]), .btn):not([data-dense]):not([data-hit]):not([role='radio']):not(.w-full):not([role='dialog']:not([data-bare-dialog]) *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *) {
   min-height: 30px;
 }
-html[data-phone][data-density='dense'] button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]):not(.w-full):not([role='dialog'] *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *) {
+html[data-phone][data-density='dense'] button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]):not(.w-full):not([role='dialog']:not([data-bare-dialog]) *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *) {
   min-width: 32px;
 }
 /* The frame of the reach: a button that is not positioned by its classes (a corner mark, a sticky one) – a positioned one is the frame already. */
-html[data-phone][data-density='dense'] :is(button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]), .btn):not([data-dense]):not([data-hit]):not([role='radio']):not(.absolute):not(.fixed):not(.sticky):not(.w-full):not([role='dialog'] *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *) {
+html[data-phone][data-density='dense'] :is(button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]), .btn):not([data-dense]):not([data-hit]):not([role='radio']):not(.absolute):not(.fixed):not(.sticky):not(.w-full):not([role='dialog']:not([data-bare-dialog]) *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *) {
   position: relative;
 }
-html[data-phone][data-density='dense'] :is(button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]), .btn):not([data-dense]):not([data-hit]):not([role='radio']):not(.w-full):not([role='dialog'] *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *)::after {
+html[data-phone][data-density='dense'] :is(button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]), .btn):not([data-dense]):not([data-hit]):not([role='radio']):not(.w-full):not([role='dialog']:not([data-bare-dialog]) *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *)::after {
   content: '';
   position: absolute;
   /* Out to 44 px, no further: a side that is 44 px or more has no reach (the percentage is the button's own size). */
   inset: min(0px, calc((100% - 44px) / 2));
 }
-html[data-phone][data-density='dense'] :is(select, input:not([type='checkbox']):not([type='radio']):not([type='range']):not([data-dense]), .input):not([role='dialog'] *):not([role='menu'] *) {
+html[data-phone][data-density='dense'] :is(select, input:not([type='checkbox']):not([type='radio']):not([type='range']):not([data-dense]), .input):not([role='dialog']:not([data-bare-dialog]) *):not([role='menu'] *) {
   min-height: 34px;
 }
-html[data-phone][data-density='dense'] .chip:not([role='dialog'] *) {
+html[data-phone][data-density='dense'] .chip:not([role='dialog']:not([data-bare-dialog]) *) {
   min-height: 28px;
 }
 /*
@@ -385,4 +385,28 @@ html[data-phone] button[data-testid='case-title-text'][data-hit]::after {
 }
 html[data-phone][data-density='dense'] button[data-testid='case-title-text'][data-hit]::after {
   inset: -5px 0 0;
+}
+
+/*
+ * D1005 (UX-TEL-12; `TileFit`): a „Rozmiar tekstu” of 115 / 130 % – a tile's name comes first. The hours line goes when it does not fit whole, the cost's bars when the name does not
+ * fit beside them (the room they kept goes back to the name); the marks are put on the tile by the measure, only at those sizes (`data-text-scaled` on <html>).
+ */
+html[data-text-scaled] [data-tile-id][data-fit-hours='off'] [data-tile-hours] {
+  display: none;
+}
+html[data-text-scaled] [data-tile-id][data-fit-bars='off'] [data-place='bars'] {
+  visibility: hidden;
+}
+html[data-text-scaled] [data-tile-id][data-fit-bars='off'] :is([data-testid$='-row'], [data-testid$='-back'], [data-tile-hours]) {
+  padding-right: 0 !important;
+}
+
+/*
+ * D1006 (UX-TEL-13; changes T4902's 88×7 – never over the menu's places): the line that puts the bottom menu away has a touch area of 120 × 20 pt – the strip of 7 px (120 wide, its own box)
+ * and 13 px over it, into the content; the places of the menu are below the strip, so none is covered.
+ */
+html[data-phone] [data-testid='phone-nav-hide']::after {
+  content: '';
+  position: absolute;
+  inset: -13px 0 0 0;
 }

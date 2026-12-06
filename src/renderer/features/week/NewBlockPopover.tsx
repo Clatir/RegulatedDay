@@ -23,7 +23,8 @@ import { useCompact } from '../../components/compact'
 import { Field } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { useEscapeLayer } from '../../lib/escape'
-import { holdGesture, useOutsidePointer } from '../../lib/outside'
+import { BARE_DIALOG, holdGesture, useOutsidePointer } from '../../lib/outside'
+import { useDialogFocus } from '../../lib/useDialogFocus'
 import { closingCommit } from '../../lib/closing'
 import { useDay, type DayModel } from '../../store/day'
 import { onLeaveBlockDraft, toast } from '../../store/ui'
@@ -191,6 +192,7 @@ export function NewBlockPopover({
   const warning = pastWarning(dates, today)
   // The phone (TEL5, T4254): a sheet over the bottom of the screen, with its own „Dodaj” (no Enter of a keyboard to count on).
   const compact = useCompact()
+  useDialogFocus(ref, compact)
   const locked = busy || (todayIn && !model)
   // A click outside waits for today to be counted (the exchange is asked from it): the window stays meanwhile (T1049).
   const [waiting, setWaiting] = useState(false)
@@ -247,6 +249,8 @@ export function NewBlockPopover({
       className={compact ? 'fixed inset-x-0 bottom-[var(--kb-inset,0px)] z-40 flex max-h-[min(85%,calc(100%-var(--kb-inset,0px)-44px))] flex-col gap-2 overflow-y-auto rounded-t-xl border border-b-0 border-line-strong bg-raised p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg' : 'absolute z-30 flex flex-col gap-2 rounded border border-line-strong bg-raised p-3 shadow-lg'}
       style={compact ? undefined : { left: place.left, top: place.top, width: NEW_BLOCK_WIDTH }}
       data-sheet={compact ? 'sheet' : undefined}
+      // D1007 (UX-TEL-14): on the phone the small window is a named dialog for a screen reader (the focus circles in it, `useDialogFocus`).
+      {...(compact ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Nowy blok', tabIndex: -1, [BARE_DIALOG]: '' } : {})}
       data-testid="week-new"
       data-date={dates[0]}
       data-dates={dates.join(',')}
@@ -306,7 +310,7 @@ export function NewBlockPopover({
       )}
       <div className="flex gap-2 pt-1">
         {compact && (
-          <button type="button" className="btn btn-accent" disabled={locked} onClick={() => void add()} data-testid="week-new-add">
+          <button type="button" className="btn btn-accent disabled:opacity-75" disabled={locked} onClick={() => void add()} data-testid="week-new-add">
             Dodaj
           </button>
         )}

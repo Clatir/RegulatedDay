@@ -17,7 +17,7 @@ import { ESTIMATE_RANGE } from '@shared/model/requests'
 import { STEP_RANGE } from '@shared/model/routines'
 import { durationParser, fieldCommit } from '@renderer/components/fields'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
-import { modalOpen, onModal, tabTarget, topModal } from '@renderer/lib/escape'
+import { modalOpen, onModal, tabStep, tabTarget, topModal } from '@renderer/lib/escape'
 import { closeSideB, patchBlockDraft, setBlockDraft, useUi } from '@renderer/store/ui'
 
 describe('godzina wpisana w rytuale (A6-14, A8-09)', () => {
@@ -109,6 +109,9 @@ describe('okna dialogowe trzymają fokus i skróty stron czekają (A6-21)', () =
     expect(tabTarget(3, -1, false)).toBe(0)
     expect(tabTarget(3, 1, false)).toBeNull()
     expect(tabTarget(0, -1, false)).toBe(-1)
+    // T5534: każdy krok aplikacji (telefon) – w środku też.
+    expect([tabStep(3, 1, false), tabStep(3, 2, false), tabStep(3, -1, false)]).toEqual([2, 0, 0])
+    expect([tabStep(3, 1, true), tabStep(3, 0, true), tabStep(3, -1, true), tabStep(0, -1, false)]).toEqual([0, 2, 2, -1])
   })
 
   it('póki okno jest otwarte, Ctrl+N i Ctrl+1 … stron nie działają; Tab trzyma tylko najnowsze okno; dwa zamknięcia liczą się raz', () => {
