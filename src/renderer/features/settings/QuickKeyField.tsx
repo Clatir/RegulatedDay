@@ -1,5 +1,5 @@
 /**
- * „Skrót szybkiego zapisu” in the settings of this computer (D385, D402): the global shortcut of the window „Do skrzynki”
+ * „Skrót szybkiego zapisu” in the settings of this computer (D385, D402): the global shortcut of the window „Do Skrzynki”
  * – changed (a typed shortcut is validated before it is sent), switched off, and the note „Skrót zajęty przez inny program”
  * when Windows refused to register it. The main process registers it again at once on a change.
  */
@@ -19,7 +19,7 @@ export function QuickKeyField() {
       <div className="flex flex-wrap items-center gap-3">
         {/* Off and on again: your own shortcut comes back (T759), never the default instead. */}
         <Toggle checked={on} onChange={(v) => void setMachinePrefs({ quickOn: v })} label={on ? 'włączony' : 'wyłączony'} data-testid="pref-quick-on" />
-        {on && <CommitField value={key} onCommit={(next) => void setMachinePrefs({ quickKey: next })} parse={parseQuickKey} format={quickKeyShown} shellClassName="w-[170px]" aria-label="Skrót szybkiego zapisu" data-testid="pref-quick-key" />}
+        {on && <CommitField value={key} onCommit={(next) => void setMachinePrefs({ quickKey: next })} parse={parseQuickKey} format={quickKeyShown} shellClassName="w-[170px]" aria-label="Skrót „Do Skrzynki”" data-testid="pref-quick-key" />}
       </div>
       <span className={cx('text-[12px]', note.warn ? 'text-rose' : 'text-muted')} data-testid="pref-quick-note" role={note.warn ? 'alert' : undefined}>
         {note.text}

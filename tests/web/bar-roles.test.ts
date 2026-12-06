@@ -2,7 +2,7 @@
 /**
  * The roles of the bar's three surfaces (UX10, D564 P12–P15, C1, C2, C7, C8): the desktop bar's „↗” above its „×” opens the
  * main window with one click; the icon's panel has a header „Regulated Day” with „×” and a footer „↗ Otwórz okno główne ·
- * ▣ Pasek pulpitu: pokaż / schowaj · ⏻ Zakończ aplikację”; „+ Skrzynka” of the desktop bar opens the window „Do skrzynki”
+ * ▣ Pasek pulpitu: pokaż / schowaj · ⏻ Zakończ aplikację”; „+ Do Skrzynki” of the desktop bar opens the window „Do Skrzynki”
  * (the main process – `quickOpen`), in the window's bar and the panel it unfolds the field; the second click of a double
  * click on a button never acts again (also on another button that came in its place), the steps ±5 min count each click;
  * the panel opened again shows nothing unfolded from before it hid.
@@ -138,13 +138,13 @@ describe('„↗” paska pulpitu (P12, C2)', () => {
   })
 })
 
-describe('„+ Skrzynka” (P15, C1)', () => {
-  it('przycisk mówi „+ Skrzynka” w oknie, w panelu i na pasku pulpitu – z dniem i bez', () => {
+describe('„+ Do Skrzynki” (P15, C1, D961)', () => {
+  it('przycisk mówi „+ Do Skrzynki” w oknie, w panelu i na pasku pulpitu – z dniem i bez', () => {
     for (const view of [dayView(), noFolderView()])
-      for (const mode of ['main', 'panel', 'desktop'] as const) expect(html(view, mode)).toMatch(/data-testid="bar-quick"[^>]*>\+ Skrzynka</)
+      for (const mode of ['main', 'panel', 'desktop'] as const) expect(html(view, mode)).toMatch(/data-testid="bar-quick"[^>]*>\+ Do Skrzynki</)
   })
 
-  it('na pasku pulpitu puszczenie prosi proces główny o okienko „Do skrzynki” – pole nie rozwija się w pasku', async () => {
+  it('na pasku pulpitu puszczenie prosi proces główny o okienko „Do Skrzynki” – pole nie rozwija się w pasku', async () => {
     await bar(dayView(), 'desktop')
     release(q('bar-quick')!)
     expect(acts()).toEqual(['quickOpen'])
@@ -400,7 +400,7 @@ describe('pasek schowany „×” – linia „Pasek pulpitu schowany · Pokaż 
 })
 
 describe('panel otwarty ponownie – nic rozwiniętego sprzed schowania (C8)', () => {
-  it('„Prośba ▸”, „⋯”, pole „+ Skrzynka” i ±5 min „Skończył się o…” zwijają się przy otwarciu', async () => {
+  it('„Prośba ▸”, „⋯”, pole „+ Do Skrzynki” i ±5 min „Skończył się o…” zwijają się przy otwarciu', async () => {
     act(() => useWidget.setState({ view: dayView() }))
     await render(createElement(PanelApp))
     await opened()

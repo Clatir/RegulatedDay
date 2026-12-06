@@ -1,6 +1,6 @@
 /**
- * The window „Do skrzynki” (D385, D402) with Electron faked: hidden at the start and never shown by anything but the
- * shortcut's callback and the desktop bar's „+ Skrzynka” (`openFromBar`, D564 P15) – then over the other windows with the
+ * The window „Do Skrzynki” (D385, D402) with Electron faked: hidden at the start and never shown by anything but the
+ * shortcut's callback and the desktop bar's „+ Do Skrzynki” (`openFromBar`, D564 P15) – then over the other windows with the
  * focus; hidden (Esc, saved, the focus gone) it is no longer on top. The shortcut: registered once, again on a change,
  * off – given back; refused by Windows – „zajęty”.
  */
@@ -56,6 +56,7 @@ vi.mock('electron', () => {
 })
 
 const { QuickWindow, shortcutOf, touchesShortcut } = await import('../../src/main/windows/quickWindow')
+const { QUICK_SAVED_MS } = await import('../../src/shared/quickName')
 
 function make(o: { refuse?: string[]; throws?: string[]; logs?: string[]; registered?: string[] } = {}) {
   calls.length = 0
@@ -77,7 +78,7 @@ function make(o: { refuse?: string[]; throws?: string[]; logs?: string[]; regist
   return { q, win, pressed, unregistered, states }
 }
 
-describe('okienko „Do skrzynki” nie nawiguje i nie otwiera okien (jak okno główne, T755)', () => {
+describe('okienko „Do Skrzynki” nie nawiguje i nie otwiera okien (jak okno główne, T755)', () => {
   it('przeciągnięty plik albo link nie wczytuje się w okienku, nowe okno jest odrzucone', () => {
     const { q } = make()
     const wc = (q as unknown as { win: { webContents: { open?: () => { action: string }; navigate?: (e: { preventDefault: () => void }, url: string) => void } } }).win.webContents
@@ -91,7 +92,7 @@ describe('okienko „Do skrzynki” nie nawiguje i nie otwiera okien (jak okno g
   })
 })
 
-describe('okienko „Do skrzynki”', () => {
+describe('okienko „Do Skrzynki”', () => {
   it('ukryte od startu; tylko skrót pokazuje je na wierzchu z fokusem; ukryte – już nie na wierzchu', () => {
     const { q, win, pressed } = make()
     expect([win.visible, win.onTop, q.isOpen]).toEqual([false, false, false])
@@ -108,7 +109,7 @@ describe('okienko „Do skrzynki”', () => {
     expect([win.visible, win.onTop]).toEqual([false, false])
   })
 
-  it('„+ Skrzynka” paska pulpitu (D564 P15): to samo okienko co skrót – na wierzchu z fokusem, także bez skrótu; ukryte – już nie na wierzchu', () => {
+  it('„+ Do Skrzynki” paska pulpitu (D564 P15): to samo okienko co skrót – na wierzchu z fokusem, także bez skrótu; ukryte – już nie na wierzchu', () => {
     const logs: string[] = []
     const { q, win } = make({ logs })
     q.setShortcut(null)
@@ -116,9 +117,71 @@ describe('okienko „Do skrzynki”', () => {
     q.openFromBar()
     expect([win.visible, win.onTop]).toEqual([true, true])
     expect(calls).toEqual(['onTop true', 'show', 'focus', 'send rd:onQuickShown'])
-    expect(logs).toContain('okienko „Do skrzynki” otwarte przyciskiem „+ Skrzynka” paska pulpitu')
+    expect(logs).toContain('okienko „Do Skrzynki” otwarte przyciskiem „+ Do Skrzynki” paska pulpitu')
     win.handlers.get('blur')!()
     expect([win.visible, win.onTop]).toEqual([false, false])
+  })
+
+  it('D985: zapisane – „✓ W Skrzynce” stoi pół sekundy, potem okienko się chowa (nie na wierzchu); ponowne otwarcie w tej chwili zostawia je otwarte', () => {
+    vi.useFakeTimers()
+    try {
+      const logs: string[] = []
+      const { q, win, pressed } = make({ logs })
+      q.setShortcut('Super+Alt+N')
+      pressed.get('Super+Alt+N')!()
+      q.closeSoon('zapisano')
+      expect(QUICK_SAVED_MS).toBe(500)
+      vi.advanceTimersByTime(QUICK_SAVED_MS - 1)
+      expect([win.visible, win.onTop]).toEqual([true, true])
+      vi.advanceTimersByTime(1)
+      expect([win.visible, win.onTop]).toEqual([false, false])
+      expect(logs).toContain('okienko „Do Skrzynki” zamknięte: zapisano')
+      // Your shortcut again within that half second: the window stays for the next title.
+      pressed.get('Super+Alt+N')!()
+      q.closeSoon('zapisano')
+      vi.advanceTimersByTime(200)
+      pressed.get('Super+Alt+N')!()
+      vi.advanceTimersByTime(QUICK_SAVED_MS)
+      expect([win.visible, win.onTop]).toEqual([true, true])
+      // Hidden before its time (Esc, the focus gone): the later close does nothing more.
+      q.closeSoon('zapisano')
+      win.handlers.get('blur')!()
+      expect(win.visible).toBe(false)
+      const before = logs.length
+      vi.advanceTimersByTime(QUICK_SAVED_MS)
+      expect(logs.length).toBe(before)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('D985: po zapisie chowa tylko tytuł zapisany bez pytania; pytanie kolejki, odmowa i wklejona lista („Dodano N spraw · Cofnij”) zostają – także gdy chowanie po wcześniejszym zapisie czeka', () => {
+    vi.useFakeTimers()
+    try {
+      const { q, win, pressed } = make()
+      q.setShortcut('Super+Alt+N')
+      pressed.get('Super+Alt+N')!()
+      q.afterSave({ ok: true }, 'title')
+      vi.advanceTimersByTime(QUICK_SAVED_MS)
+      expect(win.visible).toBe(false)
+      for (const [r, kind] of [
+        [{ ok: true, asked: true }, 'title'],
+        [{ ok: false }, 'title'],
+        [{ ok: true }, 'list'],
+        [{ ok: true, asked: true }, 'list'],
+        [{ ok: false }, 'list']
+      ] as const) {
+        // An earlier title's hiding waits; this answer stays under the field.
+        pressed.get('Super+Alt+N')!()
+        q.afterSave({ ok: true }, 'title')
+        vi.advanceTimersByTime(200)
+        q.afterSave(r, kind)
+        vi.advanceTimersByTime(QUICK_SAVED_MS)
+        expect([win.visible, win.onTop], `${kind} ${JSON.stringify(r)}`).toEqual([true, true])
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('skrót: zmiana rejestruje nowy i oddaje stary; wyłączony – oddany; zajęty przez inny program – stan „taken”', () => {

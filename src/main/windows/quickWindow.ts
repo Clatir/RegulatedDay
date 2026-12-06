@@ -1,15 +1,16 @@
 /**
- * The window „Do skrzynki” (D385, D402): one small field over every window – only on your shortcut (Win+Alt+N by
- * default, changed or switched off in the settings of this computer) or your click of „+ Skrzynka” on the desktop bar
+ * The window „Do Skrzynki” (D385, D402, D961 – one name): one small field over every window – only on your shortcut (Win+Alt+N by
+ * default, changed or switched off in the settings of this computer) or your click of „+ Do Skrzynki” on the desktop bar
  * (D564 P15), an exception of D229 like „Zawsze na wierzchu” (D291). It never comes up by itself: the one way up is
  * `raise`, called only by the global shortcut registered here and by `openFromBar` (scripts/check-code.mjs checks this
  * file – show, focus and „on top” only in `raise`, `raise` only from the shortcut's callback and `openFromBar`). Enter
- * saves the task into „Skrzynka” and hides it, Esc hides it; losing the focus hides it too – its text stays for the next
- * time (the window's own state). Hidden, it is no longer on top. Never destroyed while the app runs.
+ * saves the task into „Skrzynka” and hides it half a second later – „✓ W Skrzynce” stands under its field meanwhile (D985, `closeSoon`) –, Esc hides it;
+ * losing the focus hides it too – its text stays for the next time (the window's own state). Hidden, it is no longer on top. Never destroyed while the app runs.
  */
 import { BrowserWindow, globalShortcut, screen } from 'electron'
 import { CH, type QuickShortcut } from '@shared/api'
 import type { MachinePrefs } from '@shared/machine'
+import { QUICK_NAME, QUICK_SAVED_MS } from '@shared/quickName'
 import { PALETTE } from '@shared/theme'
 import { keepOnPage } from './navigation'
 
@@ -53,6 +54,8 @@ export class QuickWindow {
   quitting = false
   /** Called when something outside closes the hidden window (an installer's taskkill): the app quits. */
   onExternalClose: (() => void) | null = null
+  /** D985: the close waiting half a second after a save (`closeSoon`) – any other close or a new opening drops it. */
+  private closing: ReturnType<typeof setTimeout> | null = null
 
   constructor(
     preload: string,
@@ -73,7 +76,7 @@ export class QuickWindow {
       width: QUICK_SIZE.width,
       height: QUICK_SIZE.height,
       backgroundColor: PALETTE.surface,
-      title: 'Regulated Day – do skrzynki',
+      title: `Regulated Day – ${QUICK_NAME}`,
       webPreferences: {
         preload,
         contextIsolation: true,
@@ -142,7 +145,7 @@ export class QuickWindow {
     }
     // Said once per change: a retry that finds it still taken writes no line and tells no window (T759).
     if (was === `${this.key}|${this.state}`) return this.shortcut
-    this.d.log(this.state === 'on' ? `skrót szybkiego zapisu: ${key}` : this.state === 'taken' ? `skrót szybkiego zapisu ${key} zajęty przez inny program` : 'skrót szybkiego zapisu wyłączony')
+    this.d.log(this.state === 'on' ? `skrót „${QUICK_NAME}”: ${key}` : this.state === 'taken' ? `skrót „${QUICK_NAME}” ${key} zajęty przez inny program` : `skrót „${QUICK_NAME}” wyłączony`)
     this.d.changed(this.shortcut)
     return this.shortcut
   }
@@ -162,21 +165,23 @@ export class QuickWindow {
   }
 
   /**
-   * „+ Skrzynka” of the desktop bar clicked (D564 P15): the same window the shortcut shows – the desktop bar takes no keys
+   * „+ Do Skrzynki” of the desktop bar clicked (D564 P15): the same window the shortcut shows – the desktop bar takes no keys
    * (D229), so its field is this window. The main process calls it only for the desktop bar's own click (`WidgetEngine`:
    * `quickOpen` from the bar's window).
    */
   openFromBar(): void {
-    this.raise('przyciskiem „+ Skrzynka” paska pulpitu')
+    this.raise('przyciskiem „+ Do Skrzynki” paska pulpitu')
   }
 
   /**
-   * Your shortcut pressed or „+ Skrzynka” of the desktop bar clicked (the only callers – the global shortcut's callback and
+   * Your shortcut pressed or „+ Do Skrzynki” of the desktop bar clicked (the only callers – the global shortcut's callback and
    * `openFromBar`): over every window with the focus, in the upper third of the monitor with the cursor, its field taking the
    * keys. Windows lets the app that got the shortcut – or the input of your click – take the foreground.
    */
   private raise(how: string): void {
     if (this.win.isDestroyed()) return
+    // Opened again within the half second after a save (D985): it stays for the next title.
+    this.dropClosing()
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
     const z = this.d.zoom()
     const width = Math.min(Math.round(QUICK_SIZE.width * z), area.width - 16)
@@ -187,18 +192,48 @@ export class QuickWindow {
     this.win.show()
     this.win.focus()
     this.win.webContents.send(CH.onQuickShown)
-    this.d.log(`okienko „Do skrzynki” otwarte ${how}`)
+    this.d.log(`okienko „${QUICK_NAME}” otwarte ${how}`)
   }
 
   /** Hidden – and no longer on top (Esc, saved, the focus gone). */
   close(why: string): void {
+    this.dropClosing()
     if (!this.isOpen) return
     this.win.setAlwaysOnTop(false)
     this.win.hide()
-    this.d.log(`okienko „Do skrzynki” zamknięte: ${why}`)
+    this.d.log(`okienko „${QUICK_NAME}” zamknięte: ${why}`)
+  }
+
+  /**
+   * D985: Enter saved – the window hides `QUICK_SAVED_MS` later, „✓ W Skrzynce” stands under its field meanwhile (`QuickApp`). Hidden before
+   * (Esc, the focus gone) – nothing more; opened again by the shortcut meanwhile – it stays open (`raise` drops the waiting close).
+   */
+  closeSoon(why: string): void {
+    this.dropClosing()
+    if (!this.isOpen) return
+    this.closing = setTimeout(() => {
+      this.closing = null
+      this.close(why)
+    }, QUICK_SAVED_MS)
+  }
+
+  /**
+   * D985: what a save from the window's own field answered (`CH.quickAdd`, `CH.quickAddMany` of the view `quick`). A title saved without a question
+   * – the window hides half a second later (`closeSoon`). Anything else stays under the field – a refusal, the queue's question (D601), a pasted
+   * list with its „Cofnij” (N11) – and drops the hiding an earlier save still waits for: it would take the words along.
+   */
+  afterSave(r: { ok: boolean; asked?: boolean | undefined }, kind: 'title' | 'list'): void {
+    if (kind === 'title' && r.ok && !r.asked) this.closeSoon('zapisano')
+    else this.dropClosing()
+  }
+
+  private dropClosing(): void {
+    if (this.closing) clearTimeout(this.closing)
+    this.closing = null
   }
 
   destroy(): void {
+    this.dropClosing()
     this.stop()
     this.destroyed = true
     if (!this.win.isDestroyed()) this.win.destroy()

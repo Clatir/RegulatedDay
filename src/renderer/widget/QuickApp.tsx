@@ -1,9 +1,11 @@
 /**
- * „Do skrzynki” (D385): the window of the quick capture – one field, shown over every window only by your shortcut. Enter
- * saves a task of your own with this title into „Skrzynka” (the window hides then), Esc hides it; the text stays while
+ * „Do Skrzynki” (D385, D961 – one name): the window of the quick capture – one field, shown over every window only by your shortcut. Enter
+ * saves a task of your own with this title into „Skrzynka” – „✓ W Skrzynce” under the field for the half second before the main process hides
+ * the window (D985, `QuickWindow.afterSave`; the field read-only meanwhile – no keys taken) –, Esc hides it; the text stays while
  * it is hidden for another reason (a click elsewhere) and is gone once saved. A refusal (no folder, no title) is said
  * under the field. Prośby are added as before – this makes only tasks. The words of dates at the end of the title (`!jutro`,
- * `@pt` – D409) are told under the field before Enter, in the place of the refusal (the window's height stays) – with a length, an hour and a subcategory (`#anal`, D600–D602).
+ * `@pt` – D409) are told under the field before Enter, in the place of the refusal (the window's height stays) – with a length, an hour and a subcategory (`#anal`, D600–D602);
+ * with nothing to say there the grey line names the words it reads (D985, `QUICK_WORDS_HINT` – the computers' window only).
  * A list of lines pasted into the field (N11, D605, D606) is asked about under it first („Dodać 5 spraw? · Enter · Esc – jeden tytuł”); Enter saves the
  * lines as sprawy and the window stays open with „Dodano 5 spraw · Cofnij” under the field until the text changes (or `UNDO_LINE_MS`), Esc pastes one title.
  * The phone shows it as a sheet (TEL4, T4200): `onSaved` (a title saved) and `onDone` (Esc) close the sheet as they hide the computers' window.
@@ -14,6 +16,7 @@ import { useEffect, useRef, useState } from 'react'
 import { TITLE_MAX } from '@shared/model/requests'
 import { quickPreview } from '@shared/quickDates'
 import { QUICK_UNDO_ASKED, quickListSavedText, quickUndoText } from '@shared/quickList'
+import { QUICK_NAME, QUICK_SAVED_MARK, QUICK_SAVED_MS, QUICK_SAVED_SPARE_MS, QUICK_WORDS_HINT } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
 import { UNDO_LINE_MS } from '@shared/widget'
 import { useCompact } from '../components/compact'
@@ -35,6 +38,9 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
   // N11: what the pasted list made – its sentence and, while it can be taken back, the id of its „Cofnij”.
   // `until`: when the line goes (set once – a „Cofnij” that did not go through does not start its 15 minutes again); `note`: why the last „Cofnij” did not.
   const [listLine, setListLine] = useState<{ text: string; batch: string | null; until: number; note?: string } | null>(null)
+  // D985: Enter saved a title – „✓ W Skrzynce” for the half second until the window hides (the main process) or till it is hidden or shown again sooner. Only to be seen: the
+  // field is read-only meanwhile – keys typed for the program below („ok”, Enter) and a paste save nothing and stay nowhere.
+  const [saved, setSaved] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const { today, nowMin, categories, reload } = useQuickToday(text)
   const preview = quickPreview(text, today, categories, nowMin)
@@ -44,6 +50,7 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
       setError(null)
       setAsked(null)
       setListLine(null)
+      setSaved(false)
       reload()
       input.current?.focus()
       input.current?.select()
@@ -53,6 +60,22 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
       off()
     }
   }, [reload, onDone])
+  // The window hidden (Esc, a click elsewhere, the half second over – `blur`) or given the focus again (shown anew – `focus`): „✓” and the read-only
+  // field go at once – the next opening takes its first keys even before `onQuickShown` (sent after the window shows) comes. The timer is only a
+  // spare (`QUICK_SAVED_SPARE_MS` after the half second): a window the main process hides late stays read-only till then, and one hidden with no
+  // `blur` (Playwright's emulated focus – `hasFocus()` always true, no `blur`/`focus`) is freed (T5375).
+  useEffect(() => {
+    if (!saved) return
+    const gone = () => setSaved(false)
+    const timer = setTimeout(gone, QUICK_SAVED_MS + QUICK_SAVED_SPARE_MS)
+    window.addEventListener('blur', gone)
+    window.addEventListener('focus', gone)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('blur', gone)
+      window.removeEventListener('focus', gone)
+    }
+  }, [saved])
   const save = async () => {
     if (busy) return
     setBusy(true)
@@ -61,6 +84,9 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
       if (r.ok) setText('')
       setListLine(null)
       if (r.ok && !r.asked) onSaved?.(r.title ?? '')
+      // The phone's sheet closes at once (`onSaved`, D847) – the mark is the computers' window's; only while it has the focus: a window hidden
+      // before the answer came (Esc, a click elsewhere – its blur is past) would keep it until shown again (T5375).
+      setSaved(r.ok && !r.asked && !compact && document.hasFocus())
       setError(r.ok ? null : r.error)
       setAsked(r.ok && r.asked ? quickSavedText(r.title ?? '', { asked: true }) : null)
     } catch (e) {
@@ -82,6 +108,7 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
     setBusy(true)
     try {
       const r = await window.rd.quickAddMany(lines)
+      setSaved(false)
       setError(r.ok ? null : r.error)
       setAsked(r.ok && r.asked ? quickListSavedText(r.count, { asked: true }) : null)
       setListLine(r.ok && !r.asked ? { text: quickListSavedText(r.count, { notPlaced: r.notPlaced }), batch: r.batch, until: Date.now() + UNDO_LINE_MS } : null)
@@ -119,7 +146,7 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
     <div className={cx('flex flex-col justify-center gap-1 border border-line-strong bg-panel px-3 py-2', compact ? 'min-h-full' : 'h-full')} data-testid="quick">
       {!compact && (
         <label className="text-[12px] text-muted" htmlFor="quick-title">
-          Do skrzynki
+          {QUICK_NAME}
         </label>
       )}
       <div className="flex items-center gap-2">
@@ -129,18 +156,27 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
           autoFocus
           className={cx('input', compact ? 'min-w-0 flex-1' : 'w-full')}
           value={text}
+          readOnly={saved}
           maxLength={TITLE_MAX}
           placeholder={compact ? 'Co zapisać?' : 'Co zapisać? Enter zapisuje, Esc zamyka'}
           enterKeyHint={compact ? 'send' : undefined}
-          aria-label={compact ? 'Do skrzynki' : undefined}
+          aria-label={compact ? QUICK_NAME : undefined}
           onChange={(e) => {
+            if (saved) return
             setText(e.currentTarget.value)
             setError(null)
             setAsked(null)
             setListLine(null)
           }}
-          onPaste={paste.onPaste}
+          onPaste={(e) => {
+            if (saved) return e.preventDefault()
+            paste.onPaste(e)
+          }}
           onKeyDown={(e) => {
+            if (saved) {
+              if (e.key === 'Enter') e.preventDefault()
+              return
+            }
             if (paste.onKeyDown(e)) return
             if (e.key === 'Enter') {
               e.preventDefault()
@@ -174,10 +210,18 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
             </button>
           )}
         </span>
+      ) : saved ? (
+        <span className="text-[12px] text-fg" data-testid="quick-saved">
+          {QUICK_SAVED_MARK}
+        </span>
+      ) : preview ? (
+        <span className="text-[12px] text-muted" data-testid="quick-preview">
+          {preview}
+        </span>
       ) : (
-        preview && (
-          <span className="text-[12px] text-muted" data-testid="quick-preview">
-            {preview}
+        !compact && (
+          <span className="text-[12px] text-muted" data-testid="quick-hint">
+            {QUICK_WORDS_HINT}
           </span>
         )
       )}

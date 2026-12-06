@@ -1,8 +1,9 @@
 /**
- * Szybki zapis (OPS2, D385, D402): the window „Do skrzynki” exists hidden and never comes up by itself – not at the
- * start, not with the bar's refreshes; its field saves a task of your own into „Skrzynka” on Enter and hides, Esc hides
- * it without saving (shown here from the test, as the shortcut would). „+ Skrzynka” of the main window's bar unfolds the
- * same field in the bar; „+ Skrzynka” of the desktop bar (it takes no keys) brings up the window itself, as the shortcut does
+ * „Do Skrzynki” (OPS2, D385, D402, D961 – one name): the window „Do Skrzynki” exists hidden and never comes up by itself – not at the
+ * start, not with the bar's refreshes; its field saves a task of your own into „Skrzynka” on Enter and hides half a second later („✓ W Skrzynce”
+ * meanwhile, D985), Esc hides
+ * it without saving (shown here from the test, as the shortcut would). „+ Do Skrzynki” of the main window's bar unfolds the
+ * same field in the bar; „+ Do Skrzynki” of the desktop bar (it takes no keys) brings up the window itself, as the shortcut does
  * (D564 P15).
  * The shortcut itself – Win+Alt+N pressed for real, the window over the others with the focus, not on top after – only
  * in CI on Windows (`quick-windows.spec.ts`).
@@ -15,9 +16,9 @@ import { dayFileFrom } from '../../src/shared/model/plan'
 import { addDays } from '../../src/shared/time/zone'
 import { dataOpen, launch, viewPage, withMainLog } from './app'
 
-const QUICK_TITLE = 'Regulated Day – do skrzynki'
+const QUICK_TITLE = 'Regulated Day – Do Skrzynki'
 
-/** The window „Do skrzynki” as the main process has it. */
+/** The window „Do Skrzynki” as the main process has it. */
 const quickWindow = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }, title) => {
     const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() === title)
@@ -42,7 +43,7 @@ async function quickPage(app: ElectronApplication): Promise<Page> {
     for (const p of app.windows()) if ((await p.evaluate(() => document.documentElement.dataset.view).catch(() => null)) === 'quick') return p
     await new Promise((r) => setTimeout(r, 100))
   }
-  throw new Error('Okno „Do skrzynki” nie pojawiło się.')
+  throw new Error('Okno „Do Skrzynki” nie pojawiło się.')
 }
 
 /** As the shortcut shows it (the test cannot press a global shortcut on every system): shown, on top, with the focus. */
@@ -55,7 +56,7 @@ const showAsShortcut = (app: ElectronApplication) =>
     w.webContents.send('rd:onQuickShown')
   }, QUICK_TITLE)
 
-test('„Do skrzynki”: nie wychodzi sam; Enter zapisuje zadanie w Skrzynce i chowa okno, Esc chowa bez zapisu', async () => {
+test('„Do Skrzynki”: nie wychodzi sam; Enter zapisuje zadanie w Skrzynce i chowa okno, Esc chowa bez zapisu', async () => {
   const { app, page, userData, errors } = await launch({ data: true })
   try {
     await withMainLog(userData, async () => {
@@ -72,10 +73,27 @@ test('„Do skrzynki”: nie wychodzi sam; Enter zapisuje zadanie w Skrzynce i c
       await dataOpen(page)
       await showAsShortcut(app)
       const q = await quickPage(app)
+      // D985: with nothing else to say the grey line under the field names the words it reads.
+      await expect(q.getByTestId('quick-hint')).toHaveText('!jutro – termin · @pt – dzień · 30m – czas')
       await q.getByTestId('quick-title').fill('Zamówić karmę dla kota')
+      // What the half second shows is watched as it comes (the window hides by itself, and its page forgets it then): „✓ W Skrzynce” under the
+      // field and the field read-only – its keys are for the program below.
+      await q.evaluate(() => {
+        const w = window as unknown as { rdSaw: { mark: string | null; readOnly: boolean } }
+        w.rdSaw = { mark: null, readOnly: false }
+        new MutationObserver(() => {
+          const mark = document.querySelector('[data-testid="quick-saved"]')
+          if (mark) w.rdSaw = { mark: mark.textContent, readOnly: w.rdSaw.readOnly || (document.querySelector('[data-testid="quick-title"]') as HTMLInputElement).readOnly }
+        }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
+      })
       await q.getByTestId('quick-title').press('Enter')
       await expect.poll(() => tasks(app)).toEqual([expect.objectContaining({ kind: 'task', title: 'Zamówić karmę dla kota', list: 'inbox', estimateMin: 30, categoryId: 'inne' })])
       await expect.poll(() => quickWindow(app)).toMatchObject({ visible: false, onTop: false })
+      expect(await q.evaluate(() => (window as unknown as { rdSaw: unknown }).rdSaw)).toEqual({ mark: '✓ W Skrzynce', readOnly: true })
+      // Hidden: the mark and the read-only field are gone at once (T5375) – the next Win+Alt+N takes its first keys.
+      await expect(q.getByTestId('quick-saved')).toHaveCount(0)
+      await expect(q.getByTestId('quick-title')).not.toHaveAttribute('readonly')
+      await expect.poll(() => readFile(join(userData, 'logs', 'main.log'), 'utf8')).toContain('okienko „Do Skrzynki” zamknięte: zapisano')
 
       // Esc: hidden, nothing saved.
       await showAsShortcut(app)
@@ -90,7 +108,7 @@ test('„Do skrzynki”: nie wychodzi sam; Enter zapisuje zadanie w Skrzynce i c
   }
 })
 
-test('„+ Skrzynka” w pasku okna głównego rozwija pole – Enter zapisuje do Skrzynki; „+ Skrzynka” paska pulpitu otwiera okienko „Do skrzynki” (D564 P15)', async () => {
+test('„+ Do Skrzynki” w pasku okna głównego rozwija pole – Enter zapisuje do Skrzynki; „+ Do Skrzynki” paska pulpitu otwiera okienko „Do Skrzynki” (D564 P15)', async () => {
   const { app, page, userData, errors } = await launch({ data: true })
   try {
     await withMainLog(userData, async () => {
@@ -105,9 +123,9 @@ test('„+ Skrzynka” w pasku okna głównego rozwija pole – Enter zapisuje d
       await expect(bar.getByTestId('bar-quick-field')).toHaveCount(0)
 
       expect(await quickWindow(app)).toMatchObject({ visible: false, onTop: false })
-      // The desktop bar takes no keys: its „+ Skrzynka” brings up the window „Do skrzynki”, on top with the focus – no panel.
+      // The desktop bar takes no keys: its „+ Do Skrzynki” brings up the window „Do Skrzynki”, on top with the focus – no panel.
       const desktop = await viewPage(app, 'bar')
-      await expect(desktop.getByTestId('bar-quick')).toHaveText('+ Skrzynka')
+      await expect(desktop.getByTestId('bar-quick')).toHaveText('+ Do Skrzynki')
       await desktop.getByTestId('bar-quick').click()
       await expect.poll(() => quickWindow(app)).toMatchObject({ visible: true, onTop: true })
       const q = await quickPage(app)
@@ -117,7 +135,7 @@ test('„+ Skrzynka” w pasku okna głównego rozwija pole – Enter zapisuje d
       await expect.poll(async () => (await tasks(app)).map((t) => t.title).sort()).toEqual(['Sprawdzić błąd w kodzie', 'Zadzwonić do ubezpieczyciela'])
       await expect.poll(() => quickWindow(app)).toMatchObject({ visible: false, onTop: false })
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.getTitle() === 'Regulated Day – panel' && w.isVisible()))).toBe(false)
-      await expect.poll(() => readFile(join(userData, 'logs', 'main.log'), 'utf8')).toContain('okienko „Do skrzynki” otwarte przyciskiem „+ Skrzynka” paska pulpitu')
+      await expect.poll(() => readFile(join(userData, 'logs', 'main.log'), 'utf8')).toContain('okienko „Do Skrzynki” otwarte przyciskiem „+ Do Skrzynki” paska pulpitu')
     })
     expect(errors).toEqual([])
   } finally {
@@ -125,7 +143,7 @@ test('„+ Skrzynka” w pasku okna głównego rozwija pole – Enter zapisuje d
   }
 })
 
-test('szybki zapis z „!jutro” (D409): podgląd „Termin: jutro” pod polem okienka i pola paska przed Enter; zadanie bez słowa w tytule z terminem na jutro', async () => {
+test('„Do Skrzynki” z „!jutro” (D409): podgląd „Termin: jutro” pod polem okienka i pola paska przed Enter; zadanie bez słowa w tytule z terminem na jutro', async () => {
   const { app, page, userData, errors } = await launch({ data: true })
   try {
     await withMainLog(userData, async () => {
@@ -158,7 +176,7 @@ test('szybki zapis z „!jutro” (D409): podgląd „Termin: jutro” pod polem
   }
 })
 
-test('szybki zapis z długością, godziną i podkategorią (N10, D600–D602): podgląd mówi wszystko, blok stoi na osi jutra', async () => {
+test('„Do Skrzynki” z długością, godziną i podkategorią (N10, D600–D602): podgląd mówi wszystko, blok stoi na osi jutra', async () => {
   const { app, page, userData, errors } = await launch({ data: true })
   try {
     await withMainLog(userData, async () => {
@@ -243,7 +261,7 @@ test('wklejona lista (N11, D605, D606): okienko pyta, Enter zapisuje 5 spraw z b
   }
 })
 
-test('wklejona lista w polu „+ Skrzynka” paska okna (N11): Enter zapisuje, pasek mówi „Dodano 3 sprawy · Cofnij”, „Cofnij” zdejmuje wszystkie', async () => {
+test('wklejona lista w polu „+ Do Skrzynki” paska okna (N11): Enter zapisuje, pasek mówi „Dodano 3 sprawy · Cofnij”, „Cofnij” zdejmuje wszystkie', async () => {
   const { app, page, userData, errors } = await launch({ data: true })
   try {
     await withMainLog(userData, async () => {

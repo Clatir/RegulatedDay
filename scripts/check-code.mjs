@@ -9,7 +9,7 @@
  * - no window uses Notification (only the main process does, through notify.ts);
  * - the helper's commands that answer only a request (with an id) are never sent without one – their answer would be
  *   lost (`helper.send('toastSetting')` read Windows' setting and said nothing);
- * - the window „Do skrzynki” (D385, D564 P15) comes over the other windows only on your shortcut or your click of „+ Skrzynka”
+ * - the window „Do Skrzynki” (D385, D564 P15) comes over the other windows only on your shortcut or your click of „+ Do Skrzynki”
  *   on the desktop bar: show, focus (also of its contents) and „on top” only in its private `raise`, `raise` only from the
  *   callback of the global shortcut it registers and as the one direct statement of `openFromBar`, never shown nor on top by
  *   the options it is made with, and its window never under another name (`checkQuickWindow`);
@@ -81,32 +81,32 @@ function methodBody(text, head) {
 const RAISES = /this\.win\.(?:show|showInactive|focus|moveTop|moveAbove|restore|maximize|setFullScreen|setParentWindow)\(|this\.win\.setAlwaysOnTop\((?!\s*false\s*\))|this\.win\.webContents\.focus\(/g
 
 /**
- * The window „Do skrzynki” (D385, D564 P15): on top only by the shortcut or the desktop bar's „+ Skrzynka” – `raise` private,
+ * The window „Do Skrzynki” (D385, D564 P15): on top only by the shortcut or the desktop bar's „+ Do Skrzynki” – `raise` private,
  * alone raising, called once by the shortcut's callback and at most once by `openFromBar`, nowhere else.
  */
 export function checkQuickWindow(text) {
   const code = text.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')
   const problems = []
   const body = methodBody(code, 'private raise(how: string): void {')
-  if (!body) return ['okienko „Do skrzynki”: brak prywatnej metody raise(how) – jedynej drogi na wierzch']
-  for (const m of code.matchAll(RAISES)) if (m.index < body.from || m.index >= body.to) problems.push(`okienko „Do skrzynki”: ${m[0]} poza raise() – na wierzch wychodzi tylko na skrót (D385)`)
+  if (!body) return ['okienko „Do Skrzynki”: brak prywatnej metody raise(how) – jedynej drogi na wierzch']
+  for (const m of code.matchAll(RAISES)) if (m.index < body.from || m.index >= body.to) problems.push(`okienko „Do Skrzynki”: ${m[0]} poza raise() – na wierzch wychodzi tylko na skrót (D385)`)
   // Shown or on top from its making: before any shortcut (the options of `new BrowserWindow`).
   for (const m of code.matchAll(/new BrowserWindow\(\s*\{([\s\S]*?)\}\s*\)/g)) {
     const opts = m[1].replace(/webPreferences:\s*\{[\s\S]*?\}/g, '')
-    if (/\bshow:(?!\s*false\b)/.test(opts)) problems.push('okienko „Do skrzynki”: show w opcjach okna inne niż false – pokazane bez skrótu')
-    if (/\balwaysOnTop:(?!\s*false\b)/.test(opts)) problems.push('okienko „Do skrzynki”: alwaysOnTop w opcjach okna – na wierzchu bez skrótu')
+    if (/\bshow:(?!\s*false\b)/.test(opts)) problems.push('okienko „Do Skrzynki”: show w opcjach okna inne niż false – pokazane bez skrótu')
+    if (/\balwaysOnTop:(?!\s*false\b)/.test(opts)) problems.push('okienko „Do Skrzynki”: alwaysOnTop w opcjach okna – na wierzchu bez skrótu')
   }
   // The window under another name would escape every check above.
-  if (/=\s*this\.win\s*(?:[;,)\n]|$)|\{[^}]*\bwin\b[^}]*\}\s*=\s*this\b/m.test(code)) problems.push('okienko „Do skrzynki”: this.win pod inną nazwą – zmiany okna tylko przez this.win')
+  if (/=\s*this\.win\s*(?:[;,)\n]|$)|\{[^}]*\bwin\b[^}]*\}\s*=\s*this\b/m.test(code)) problems.push('okienko „Do Skrzynki”: this.win pod inną nazwą – zmiany okna tylko przez this.win')
   const calls = [...code.matchAll(/this\.raise\(/g)].length
   const byShortcut = [...code.matchAll(/\.register\([^,()]+,\s*\(\)\s*=>\s*this\.raise\('[^']*'\)\s*\)/g)].length
-  // „+ Skrzynka” of the desktop bar (D564 P15): `openFromBar` is one direct `this.raise('…')` – no callback, no condition –
+  // „+ Do Skrzynki” of the desktop bar (D564 P15): `openFromBar` is one direct `this.raise('…')` – no callback, no condition –
   // and the window never calls it itself.
   const bar = methodBody(code, 'openFromBar(): void {')
   const byBar = bar ? [...code.slice(bar.from, bar.to).matchAll(/this\.raise\(/g)].length : 0
-  if (bar && !/^\{\s*this\.raise\('[^']*'\);?\s*\}$/.test(code.slice(bar.from, bar.to))) problems.push("okienko „Do skrzynki”: openFromBar() to tylko jedno wprost this.raise('…') – bez warunku, setTimeout ani wywołania zwrotnego")
-  if (/this\.openFromBar\(/.test(code)) problems.push('okienko „Do skrzynki”: openFromBar() wołane w samym okienku – woła je tylko proces główny na kliknięcie paska')
-  if (byShortcut !== 1 || byBar > 1 || calls !== byShortcut + byBar) problems.push('okienko „Do skrzynki”: raise() wołane gdzie indziej niż w wywołaniu skrótu globalnego (register) i raz w openFromBar()')
+  if (bar && !/^\{\s*this\.raise\('[^']*'\);?\s*\}$/.test(code.slice(bar.from, bar.to))) problems.push("okienko „Do Skrzynki”: openFromBar() to tylko jedno wprost this.raise('…') – bez warunku, setTimeout ani wywołania zwrotnego")
+  if (/this\.openFromBar\(/.test(code)) problems.push('okienko „Do Skrzynki”: openFromBar() wołane w samym okienku – woła je tylko proces główny na kliknięcie paska')
+  if (byShortcut !== 1 || byBar > 1 || calls !== byShortcut + byBar) problems.push('okienko „Do Skrzynki”: raise() wołane gdzie indziej niż w wywołaniu skrótu globalnego (register) i raz w openFromBar()')
   return problems
 }
 
@@ -117,7 +117,7 @@ const OPEN_QUICK_ALLOWED = {
 }
 
 /**
- * Who brings the window „Do skrzynki” up besides its shortcut (D564 P15): `openFromBar` only from the widget's dependency
+ * Who brings the window „Do Skrzynki” up besides its shortcut (D564 P15): `openFromBar` only from the widget's dependency
  * `openQuick` in `index.ts`; `openQuick` itself only where `OPEN_QUICK_ALLOWED` says – once each: its declaration and its
  * one call for the desktop bar's own click (`from === 'bar'`) in `widget.ts`, the dependency given in `index.ts`; every
  * other mention (a call, a bare reference passed on or read) in any file of the main process is a problem.
@@ -125,11 +125,11 @@ const OPEN_QUICK_ALLOWED = {
  */
 export function checkQuickOpeners(sources) {
   const problems = []
-  for (const path of Object.keys(OPEN_QUICK_ALLOWED)) if (!(path in sources)) problems.push(`${path}: brak pliku – sprawdzenie, kto otwiera okienko „Do skrzynki”, nie ma czego sprawdzić`)
+  for (const path of Object.keys(OPEN_QUICK_ALLOWED)) if (!(path in sources)) problems.push(`${path}: brak pliku – sprawdzenie, kto otwiera okienko „Do Skrzynki”, nie ma czego sprawdzić`)
   for (const [path, code] of Object.entries(sources)) {
     const calls = [...code.matchAll(/\.openFromBar\(/g)].length
     const allowed = path === 'src/main/index.ts' ? [...code.matchAll(/\bopenQuick:\s*\(\)\s*=>\s*quick\?\.openFromBar\(\)/g)].length : 0
-    if (calls !== allowed || allowed > 1) problems.push(`${path}: openFromBar() poza zależnością openQuick paska (index.ts) – okienko „Do skrzynki” wychodzi tylko na skrót albo „+ Skrzynka” paska pulpitu`)
+    if (calls !== allowed || allowed > 1) problems.push(`${path}: openFromBar() poza zależnością openQuick paska (index.ts) – okienko „Do Skrzynki” wychodzi tylko na skrót albo „+ Do Skrzynki” paska pulpitu`)
     const rules = OPEN_QUICK_ALLOWED[path] ?? []
     const counts = rules.map((re) => [...code.matchAll(re)].length)
     const mentions = [...code.matchAll(/\bopenQuick\b/g)].length
@@ -217,7 +217,7 @@ function run() {
   console.log('check-code: ok')
 }
 
-/** A window „Do skrzynki” as it must be (the self-test changes it one way at a time). */
+/** A window „Do Skrzynki” as it must be (the self-test changes it one way at a time). */
 const QUICK_OK = `class Q {
   constructor() { this.win = new BrowserWindow({ show: false, frame: false, webPreferences: { preload } }) }
   setShortcut(key) { ok = this.shortcuts.register(key, () => this.raise('skrótem')) }
@@ -226,7 +226,7 @@ const QUICK_OK = `class Q {
   close(): void { this.win.setAlwaysOnTop(false); this.win.hide() }
 }`
 
-/** Who brings the window „Do skrzynki” up, as it must be (the self-test changes it one way at a time). */
+/** Who brings the window „Do Skrzynki” up, as it must be (the self-test changes it one way at a time). */
 const OPENERS_OK = {
   'src/main/index.ts': 'const widget = new WidgetEngine({ openQuick: () => quick?.openFromBar() })',
   'src/main/widget.ts': "interface WidgetDeps { openQuick?: () => void } if (action === 'quickOpen') { if (from === 'bar') this.d.openQuick?.(); return }"

@@ -1,5 +1,5 @@
 /**
- * Przegląd intuicyjności – komputer, grupa „pc-pasek”: pasek pulpitu, panel ikony, „Do skrzynki”, okno główne przy różnych
+ * Przegląd intuicyjności – komputer, grupa „pc-pasek”: pasek pulpitu, panel ikony, „Do Skrzynki”, okno główne przy różnych
  * szerokościach i skalowaniu. Przechodzenie ekranów ze zrzutami i pomiarem (nie test regresji). Tylko z RD_PRZEGLAD=<folder>.
  */
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs'
@@ -124,8 +124,8 @@ test('A1. Pasek: dzień z blokami – stany', async () => {
       await bar.getByTestId('bar-drop').hover()
       await barShot(app, bar, '06-pasek-hover-woda', 'Pasek: kursor nad „💧 wypite”.')
       await bar.getByTestId('bar-close').hover()
-      await expect(bar.getByTestId('bar-close-hint')).toBeVisible()
-      note('A1-hint-x', await bar.getByTestId('bar-close-hint').innerText())
+      await expect(bar.getByTestId('bar-hint')).toBeVisible()
+      note('A1-hint-x', await bar.getByTestId('bar-hint').innerText())
       await barShot(app, bar, '07-pasek-hover-krzyzyk', 'Pasek: kursor nad „×” – dymek „Schowaj pasek · Shift+× – zakończ aplikację” rysowany w stronie.')
       await bar.getByTestId('bar-open-main').hover()
       await barShot(app, bar, '08-pasek-hover-strzalka', 'Pasek: kursor nad „↗” (Otwórz okno główne) – czy pojawia się podpowiedź.')
@@ -251,9 +251,6 @@ test('A2. Pasek: ocena z biegu, rozwinięcia „⋯”, „Dalej”, „Koniec p
       await snap('A2-mniej-pytan', '33-pasek-mniej-pytan', 'Pasek po kliknięciu „Mniej pytań” w „⋯”.')
       await openMore()
       if (await bar.getByTestId('bar-fewer').count()) await bar.getByTestId('bar-fewer').click()
-      await openMore()
-      await bar.getByTestId('bar-water').click()
-      await snap('A2-wypite-w-menu', '34-pasek-wypite-w-menu', 'Pasek po kliknięciu „Wypite” w „⋯” – czy jest potwierdzenie.')
       if ((await more.getAttribute('aria-pressed')) === 'true') await more.click()
 
       // Ocena z biegu wymaga min. 1 min biegu: czekamy na odliczanie, nie na stałą chwilę.
@@ -273,7 +270,8 @@ test('A2. Pasek: ocena z biegu, rozwinięcia „⋯”, „Dalej”, „Koniec p
         await feltBtn.first().click()
         await snap('A2-po-ocenie', '36-pasek-po-ocenie', 'Pasek po kliknięciu „lżej” w linii „Jak poszło?”.')
       }
-      // „Dalej”/Start następnego i „Koniec pracy”.
+      // „Kończę pracę na dziś” – w „⋯” (D960).
+      await openMore()
       await bar.getByTestId('bar-end-work').click()
       await snap('A2-koniec-pracy', '37-pasek-koniec-pracy', 'Pasek po kliknięciu „Koniec pracy”.')
       await shot(page, G, '38-okno-glowne-po-koncu-pracy', 'Okno główne po „Koniec pracy” z paska.')
@@ -434,7 +432,7 @@ test('B. Panel ikony (zasobnik): stany i przyciski', async () => {
   }
 })
 
-test('C. „Do skrzynki”: okienko szybkiego wpisu i pole w pasku okna głównego', async () => {
+test('C. „Do Skrzynki”: okienko szybkiego wpisu i pole w pasku okna głównego', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-przeglad-quick-'))
   seedDay(dataDir)
   const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
@@ -445,7 +443,7 @@ test('C. „Do skrzynki”: okienko szybkiego wpisu i pole w pasku okna główne
       const bar = await viewPage(app, 'bar')
       await expect(bar.getByTestId('bar-quick')).toBeVisible({ timeout: 30_000 })
       await dataOpen(page)
-      const QUICK = 'Regulated Day – do skrzynki'
+      const QUICK = 'Regulated Day – Do Skrzynki'
       const qwin = () => win(app, QUICK)
       const tasks = () => {
         try {
@@ -454,7 +452,7 @@ test('C. „Do skrzynki”: okienko szybkiego wpisu i pole w pasku okna główne
           return []
         }
       }
-      // Kliknięcie „+ Skrzynka” w pasku pulpitu: okienko.
+      // Kliknięcie „+ Do Skrzynki” w pasku pulpitu: okienko.
       await bar.getByTestId('bar-quick').click()
       await expect.poll(async () => (await qwin())?.visible, { timeout: 10_000 }).toBe(true)
       note('C-klik-pasek', { okienkoWidoczne: true, bounds: (await qwin())!.bounds, naWierzchu: (await qwin())!.onTop })
@@ -468,7 +466,7 @@ test('C. „Do skrzynki”: okienko szybkiego wpisu i pole w pasku okna główne
         note(`${key}-tekst`, (await q.getByTestId('quick').innerText()).replace(/\n/g, ' | '))
         await shot(q, G, file, opis, { quickWindow: st ? { width: st.bounds.width, height: st.bounds.height, widoczne: st.visible } : null })
       }
-      await qshot('C-puste', '60-quick-puste', 'Okienko „Do skrzynki” otwarte kliknięciem „+ Skrzynka” w pasku pulpitu: puste pole, podpowiedź w polu.')
+      await qshot('C-puste', '60-quick-puste', 'Okienko „Do Skrzynki” otwarte kliknięciem „+ Do Skrzynki” w pasku pulpitu: puste pole, podpowiedź w polu.')
       note('C-kontrolki', await controls(q))
       // Podgląd dat.
       await q.getByTestId('quick-title').fill('Zadzwonić do serwisu !jutro @pt 30m')
@@ -514,15 +512,15 @@ test('C. „Do skrzynki”: okienko szybkiego wpisu i pole w pasku okna główne
       await q.keyboard.press('Escape')
       await expect.poll(async () => (await qwin())?.visible).toBe(false)
       note('C-esc', { zapisane: tasks() })
-      // Pole „+ Skrzynka” w pasku okna głównego.
+      // Pole „+ Do Skrzynki” w pasku okna głównego.
       const mainBar = page.getByTestId('bar-main')
       await mainBar.getByTestId('bar-quick').click()
       await expect(mainBar.getByTestId('bar-quick-title')).toBeVisible()
       await mainBar.getByTestId('bar-quick-title').fill('Kupić kawę')
-      await shot(page, G, '66-okno-glowne-pasek-skrzynka', 'Okno główne: pasek okna z rozwiniętym polem „+ Skrzynka” (wpisano „Kupić kawę”).')
+      await shot(page, G, '66-okno-glowne-pasek-skrzynka', 'Okno główne: pasek okna z rozwiniętym polem „+ Do Skrzynki” (wpisano „Kupić kawę”).')
       await mainBar.getByTestId('bar-quick-title').press('Enter')
       await page.waitForTimeout(800)
-      await shot(page, G, '67-okno-glowne-pasek-po-zapisie', 'Okno główne: pasek okna zaraz po Enter w polu „+ Skrzynka”.')
+      await shot(page, G, '67-okno-glowne-pasek-po-zapisie', 'Okno główne: pasek okna zaraz po Enter w polu „+ Do Skrzynki”.')
       note('C-pasek-okna-po-enter', { tekst: (await mainBar.innerText()).replace(/\n/g, ' | '), zapisane: tasks() })
     })
   } finally {

@@ -37,3 +37,5 @@ paths:
 - „Na wierzchu” pasek chowa się też przy oknie głównym na pierwszym planie (D302, `mainInFront`; focus, blur, hide,
   minimize okna głównego wołają `layoutBar` tylko przy „na wierzchu”). Test tylko w CI (prawdziwe kliknięcia).
 
+- Podpowiedź przycisku paska (D982) – tylko `useHint` / `BarButton hint` (linia `bar-hint` w samym pasku); `title`, dymek Chromium i okno
+  podpowiedzi wychodzą nad inne aplikacje (D229, check-code). W testach `tests/web` podpowiedź pokazuje `pointerenter`, chowa `pointerleave` / puszczenie.

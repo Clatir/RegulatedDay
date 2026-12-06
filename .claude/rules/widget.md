@@ -71,9 +71,9 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
   „osoba: ?”, szacunek), `requestEnd`, `openMain` z `requests`. Szacunek „Pilne” i „inna…” rozstrzyga pasek
   (`RequestUnfold`: w ciszy i „Odcinam się” bez okna, domyślne 15 min).
 - Sprawy (D384, D385, D402, reguły `sprawy.md`): cicha linia `task:<dzień>:<blok>` „Zadanie zrobione? · Tak · Wraca na
-  listę” (`engineView` z `cases`, odpowiedź `WidgetEngine.answerTask` – zapis rekordu); „+ Skrzynka” (`QuickButton`) w każdym trybie:
+  listę” (`engineView` z `cases`, odpowiedź `WidgetEngine.answerTask` – zapis rekordu); „+ Do Skrzynki” (`QuickButton`, `QUICK_BUTTON_TEXT` – jedna nazwa D961, `shared/quickName.ts`) w każdym trybie:
   w oknie i panelu pole w pasku (akcja `quickAdd`), na pasku pulpitu akcja `quickOpen` – tylko od nadawcy `bar` → `openQuick` →
-  `QuickWindow.openFromBar` (okienko „Do skrzynki” jak skrót, D564 P15). Po udanym zapisie pasek mówi „Dodano do Skrzynki: <tytuł bez słów dat, ≤ 40 znaków>” (D470: `quickSavedText`, `say(…, ok)` – `note.ok`, spokojny kolor zamiast czerwonego; skrótem globalnym – `WidgetEngine.quickSaid` z uchwytu `CH.quickAdd`). Lista wklejona w pole okna / panelu (N11, `CH.quickAddMany`): linia `quick:<batch>` „Dodano 5 spraw · Cofnij” (`quickListSaid`, `UNDO_LINE_MS`, po liniach `moved:`; „Cofnij” → `undoQuickList` → `hub.quickUndo`); lista z okienka – sam komunikat. Okienko „Do skrzynki” (`windows/quickWindow.ts`) na wierzch tylko ze skrótu i z `openFromBar` – `checkQuickWindow`.
+  `QuickWindow.openFromBar` (okienko „Do Skrzynki” jak skrót, D564 P15). Po udanym zapisie pasek mówi „Dodano do Skrzynki: <tytuł bez słów dat, ≤ 40 znaków>” (D470: `quickSavedText`, `say(…, ok)` – `note.ok`, spokojny kolor zamiast czerwonego; skrótem globalnym – `WidgetEngine.quickSaid` z uchwytu `CH.quickAdd`). Lista wklejona w pole okna / panelu (N11, `CH.quickAddMany`): linia `quick:<batch>` „Dodano 5 spraw · Cofnij” (`quickListSaid`, `UNDO_LINE_MS`, po liniach `moved:`; „Cofnij” → `undoQuickList` → `hub.quickUndo`); lista z okienka – sam komunikat. Okienko „Do Skrzynki” (`windows/quickWindow.ts`) na wierzch tylko ze skrótu i z `openFromBar` – `checkQuickWindow`; po zapisie chowa się po pół sekundy (`closeSoon`, D985 – `sprawy-skrzynka.md`).
 - Warianty (D313, T502): `WidgetView.variants` (znacznik, panel) ustawia `WidgetEngine.variantsView` po `engineView`;
   akcja `variants` `open` / `close` / `pick|i`, „Przestawiono … · Cofnij” to linia `moved:variant`. „Ułóż pod energię” (D369, T612): `openVariants`
   dokłada `energyOrderVariant` (tylko dzień paska = dziś) przed ostatnim „Zostaw”; bez przyczyny panel = ten wariant + `keepPlan`
@@ -112,7 +112,7 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
   `setBarProblem` – rozsyła widok przy zmianie (notka `barNote`). `panel-quit` (`panelClose('quit')`). Nagłówek i stopka (`data-panel-chrome`) nie są wolnym polem. Jedna nazwa
   okna i wyjścia: `OPEN_MAIN_TEXT` / `QUIT_APP_TEXT` (`shared/widget.ts`) – menu ikony (`trayMenuItems` w `tray.ts`), stopka, „↗”, linia bez folderu.
   Każde otwarcie wysyła `rd:panelTarget` = `PanelOpening { target, reopened }` (`reopened` – panel był schowany): tylko wtedy `PanelApp` liczy
-  `opening`, a `Bar` zwija rozwinięcie (także pole „+ Skrzynka”; linie mają klucz z `opening` – ±5 min „Skończył się o…” znika) i zamyka panel
+  `opening`, a `Bar` zwija rozwinięcie (także pole „+ Do Skrzynki”; linie mają klucz z `opening` – ±5 min „Skończył się o…” znika) i zamyka panel
   wariantów otwarty przez panel (`view.variants.by` – okno, które go otworzyło, z procesu głównego, także gdy „Odcinam się” go chowa; otwarty w oknie
   głównym zostaje; widoki zastępcze bez dnia też mają `by`, a `variants|close` przechodzi bez dnia). Każde nowe otwarcie – `useReportLayout(…, opening)`
   mówi układ od nowa (proces główny bierze otwarcie za zwinięte; warianty z okna głównego zostają rozwinięte). Poproszony przy otwartym (powiadomienie)
@@ -121,26 +121,7 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
   kliknięcie w wolne pole – `opensMain` w `PanelApp.tsx` → `showMain` (wciśnięcie i kliknięcie poza przyciskiem/polem/linkiem/etykietą, nic rozwiniętego, brak `[data-busy]`;
   drugie kliknięcie dwukliku, którego pierwsze wciśnięcie było na kontrolce – nic, C8).
   Nowy stan lokalny paska, który coś rozwija bez `onUnfold`, oznacz `data-busy` – inaczej klik obok otworzy okno.
-- Dwuklik w przycisk (C8): `BarButton` pomija drugie kliknięcie dwukliku – w oknie i panelu `detail > 1` (klawisz daje 0), na pasku pulpitu
-  puszczenia `secondRelease` z ostatniego (`ButtonClicks` – kontekst jednego `Bar`: ostatni przycisk i puszczenie); `repeat` – krok ±5 min liczy szybkie
-  kliknięcie tylko po kliknięciu w siebie (dwuklik w „Skończył się o…” nie trafia w −5, które stanęło w jego miejscu). Przyciski
-  nagłówka i stopki panelu (`PanelButton`) – to samo `detail`.
-- Pasek pulpitu „↗” i „×” (D564 P12, D559, T1975): `BarCorner` (`bar-corner`) w pasie 24 px – u góry `bar-open-main` (`showMain` na puszczenie),
-  pod nim „×” (`bar-close`, kursor – `bar-close-hint` w pasku); `BAR_BASE_WIDTH` 504, treść `pr-8` → `barClose('x'|'quit')`,
-  `barCloseOf` tylko od nadawcy `bar`; `barClosed` w `barWanted` do pokazania albo restartu.
-  Dwuklik ikony → `openMainFromIcon`; dwuklik w panelu – `doubleOpensMain` (bez warunku `data-busy` i rozwinięcia).
-- Pasek schowany „×” (D564 P16, UX11): `WidgetView.barClosed` = schowany i włączony (`widgetView`; wyłączony – false). Pokazują go: „Pasek pulpitu” w menu
-  ikony (`trayMenuItems`: zawsze, `type: 'checkbox'`, ptaszek = `barChosen`, klik → `barWant(…, barState(), 'z menu ikony')`; bez zmiany log „już …” tylko przy pasku na ekranie), stopka panelu, linia `bar-closed`
-  „Pasek pulpitu schowany · Pokaż pasek” (`BarNote` w `Bar`, tylko `mode === 'panel'`, także przy ukrytym widgecie – wtedy „Pokaż po „Wracam”” (`SHOW_BAR_AFTER_BACK_TEXT`); `showBar`), Ustawienia (`settings/BarSwitch.tsx`:
-  przełącznik `barSwitchOf` – „schowany” niezaznaczony, `Toggle once` – dwuklik działa raz; linia `settings-bar-closed`; oba `setPrefs({ desktopBar: true })` przez
-  `CH.setPrefs` = `by: 'settings'`), wybór miejsca w makiecie (`CH.placeBar`) i rogu w kreatorze (`barAction('corner')`) – `showClosedAt` po zapisie miejsca, tylko włączony – i `barBackWithMain`. Które zapisy zdejmują
-  „×” – `unclosesBar`: wyłączony → włączony zawsze, już włączony tylko `settings` (kreator `setPrefs(w.prefs)` nie).
-  `barNote` (pomocnik, nieudane położenie) i linia „schowany” nigdy razem – notka tylko bez „×”.
-- Dwuklik paska pulpitu (D560, T1976): `barDouble.ts` – dwa puszczenia (nie `dblclick`: wciśnięcie często nie dochodzi, T1500) ≤ 500 ms i ≤ 4 px na `freeSpot` → `showMain`. Powrót paska: `barBackWithMain` przy `minimize`/`hide` okna głównego, pref `barBackWithMain` (domyślnie true).
-- Wiersz przycisków (UX12, D564 P17–P20): `bar-buttons` – „Dalej: <nazwa>” (`buttons.nextName`, `nextLabel`; też odpowiedź „Dalej?”), Pauza,
-  Przedłuż, Koniec pracy, „+ Skrzynka”, „⋯”; Odcinam się, „Prośba ▸”, „Sygnały ▸” – `bar-more-actions` w „⋯” (noc: „Prośba ▸” w wierszu); przy
-  „Dalej?” wiersz bez jego odpowiedzi (C5); `BarButton fit` – nazwa się tnie (jeden wiersz przy 100 %; z dwiema nazwami `fit="wrap"` – może być druga linia, D673); koszt z „Anuluj” (`cancelPending`);
-  linia `clickUndo:<rodzaj>:<n>` „<akcja> · Cofnij” – pierwsza, `CLICK_UNDO_MS` 10 s; znika po udanym albo `clickGone` (`undoClick` – `timer.md`).
+- Dwuklik w przycisk, róg „↗ ×”, pasek schowany, dwuklik paska pulpitu, wiersz przycisków, „⋯”, podpowiedzi i pauza w nagłówku – `pasek-wiersz.md`.
 - „Skończyłem: <nazwa>” w wierszu i cicha linia `overrun:` (D666, D668) – reguły `skonczylem.md`.
 - Ciąg przy komputerze (N1, D620, D621): linia „Dalej: … · Cofnij”, `shown`, czekające „Przedłuż” – reguły `ciag-przy-komputerze.md`.
 - „Koszt ▸” (D585, N12, T2500–T2514): `WidgetView.cost` (`BarCost` z `barCostOf` w `engine/costChange.ts` – blok na pierwszym planie, bez niego

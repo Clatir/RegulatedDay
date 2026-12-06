@@ -86,7 +86,7 @@ export function BarPlaceMap() {
         <div className={cx('pointer-events-none absolute min-h-[3px] rounded-[2px]', own ? 'bg-lamp' : 'bg-lamp/60')} style={box(screens.bar.bounds)} data-testid="bar-place-bar" />
       </div>
       <span className="text-[12px] text-muted" data-testid="bar-place-note">
-        {own ? 'Własne miejsce – pasek przeciągnięty za uchwyt ⠿.' : 'Kliknij miejsce na monitorze albo przeciągnij pasek za uchwyt ⠿ (pojawia się po najechaniu).'}
+        {own ? 'Własne miejsce – pasek przeciągnięty za uchwyt ⠿.' : 'Kliknij miejsce na monitorze albo przeciągnij pasek za uchwyt ⠿.'}
       </span>
     </div>
   )

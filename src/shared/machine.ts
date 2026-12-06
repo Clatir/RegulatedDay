@@ -60,7 +60,7 @@ export interface MachinePrefs {
   sound: boolean
   soundVolume: number
   /**
-   * The global shortcut of the quick capture „Do skrzynki” (D385, D402, D408): an accelerator of Electron („Super+Alt+N” –
+   * The global shortcut of the quick capture „Do Skrzynki” (D385, D402, D408): an accelerator of Electron („Super+Alt+N” –
    * Win+Alt+N – by default); kept also while it is switched off, so switching it on again brings your own back (T759).
    */
   quickKey: string

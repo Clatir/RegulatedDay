@@ -2,17 +2,18 @@
  * The bar (spec „Widget”, „Cisza”): the same content at the top of the main window, in the icon's panel and on the
  * desktop bar – the engine's view from the main process (one neutral line without a data folder, D327). „Dalej?” has its fixed
  * place at the start, and the row under it never repeats its answers (C5); the row of a block of work is „Dalej: <nazwa>”, Pauza,
- * Przedłuż, Koniec pracy, „Skończyłem: <nazwa>” (D666), „+ Skrzynka” and „⋯” (D564 P17 – one line of the desktop bar at 100%),
- * and „⋯” holds Odcinam się, „Prośba ▸”, „Sygnały ▸” and – with a block in front begun – „Koszt ▸” first (D585; in the night's quiet,
- * without „⋯”, „Prośba ▸” stands in the row, D346); the other questions and lines at the end, and what does not fit gathers in „⋯” with a count. Everything is chosen by a
+ * Przedłuż, „Skończyłem: <nazwa>” (D666), „+ Do Skrzynki” (D961) and „⋯” (D564 P17 – one line of the desktop bar at 100%),
+ * and „⋯” holds Odcinam się with a grey line of what it does (D984), „Prośba ▸”, „Sygnały ▸”, „Koszt ▸” (D585) – each of them with „‹ Wstecz” to „⋯” –,
+ * „Kończę pracę na dziś” (D960 – „Koniec pracy” out of the row; in the night's quiet, without „⋯”, „Koniec pracy” and „Prośba ▸” stand in the row,
+ * D346); the other questions and lines at the end, and what does not fit gathers in „⋯” with a count. Everything is chosen by a
  * click inside the bar – groups, the lengths of „Przedłuż”, the steps of „Skończył się o …” unfold within the bar itself,
  * never as a separate window (D229). A first click with a cost shows it in place of its button; the second within 10 s
  * does it, „Anuluj” drops it (C6). After a click it can take back the main process gives a line „<akcja> · Cofnij” (D564 P18).
  * The second click of a double click on a button never acts again (C8). On the desktop bar the buttons act on the
- * mouse button's release and there are no tooltips; its „↗” opens the main window with one click (D564 P12), and so does a
- * double click on a free spot of it (D560).
+ * mouse button's release and there are no tooltips – the buttons without words say what they do over the bar's first line (D982); its „↗” opens the
+ * main window with one click (D564 P12), and so does a double click on a free spot of it (D560).
  */
-import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { WidgetAction } from '@shared/api'
 import { REQUEST_ESTIMATE_MAX_MIN, REQUEST_ESTIMATE_MIN } from '@shared/engine/requests'
 import { COST_MAX, COST_MIN, costNumber, resetLabel } from '@shared/model/blockCosts'
@@ -21,8 +22,9 @@ import { checkField, formatField, parseField } from '@shared/model/fields'
 import { TITLE_MAX } from '@shared/model/requests'
 import { RANGES } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
+import { QUICK_BUTTON_TEXT, QUICK_NAME } from '@shared/quickName'
 import { barBackground, TONE_SETS } from '@shared/theme'
-import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, barCostArg, barStepText, finishedLabel, nextLabel, OPEN_MAIN_TEXT, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from '@shared/widget'
+import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barStepText, cutOffHint, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine } from '../store/machine'
 import { CommitField } from '../components/fields'
@@ -72,6 +74,28 @@ interface LastClick {
 const ButtonClicks = createContext<{ current: LastClick } | null>(null)
 
 /**
+ * D982 (UX-PC-10): the hint of a button without words („↗”, „×”, the handle ⠿, „⋯”) in the words of the icon's panel's footer – drawn in the bar
+ * itself over its first line while the pointer is over the button (`BarView`: one line, never changing the bar's height – T748; a tooltip or `title`
+ * would be a window of its own over every other, D229). One per bar (`Bar`); a part of the bar drawn alone (tests) has none.
+ */
+const BarHintSet = createContext<Dispatch<SetStateAction<string | null>> | null>(null)
+
+/**
+ * The pointer's handlers that show `text` as the bar's hint: over the element – shown; off it, its press let go or cancelled – gone (a click opens
+ * a window or folds the bar: nothing left behind). The element gone while its hint stands (the layout changed under the pointer) takes it along.
+ */
+function useHint(text: string | undefined): { onPointerEnter?: () => void; onPointerLeave?: () => void; onPointerCancel?: () => void; onPointerUpCapture?: () => void } {
+  const set = useContext(BarHintSet)
+  useEffect(() => {
+    if (!text || !set) return
+    return () => set((h) => (h === text ? null : h))
+  }, [text, set])
+  if (!text || !set) return {}
+  const off = () => set((h) => (h === text ? null : h))
+  return { onPointerEnter: () => set(text), onPointerLeave: off, onPointerCancel: off, onPointerUpCapture: off }
+}
+
+/**
  * A button of the bar: on the desktop bar it acts on the release of the mouse button (no activation, D229). The second
  * click of a double click does nothing (C8) – in the window and the panel Chromium counts it (`detail` 2 and more: the
  * clicks of one spot; a key gives 0), on the desktop bar the releases do (its window often never hears the press, T1500).
@@ -82,10 +106,12 @@ const ButtonClicks = createContext<{ current: LastClick } | null>(null)
  * the desktop bar, which never has the focus: „Koszt ▸” steps by 10 with it, D585). `disabled`: it does nothing (the end of a cost's range).
  * `className` – the phone's folded line only (a finger's size, D827); `main` – its data attribute there (which action, for the tests).
  * `chosen` – an answer that looks chosen without being a toggle (D928 – „Jak poszło?”): the chosen look, kept under the cursor too (its hover – a border of
- * the lamp, never the others' fill, T5153), `data-chosen`, no `aria-pressed`.
+ * the lamp, never the others' fill, T5153), `data-chosen`, no `aria-pressed`. `hint` – a button without words says what it does over the bar's first line
+ * while the pointer is over it (D982, `useHint`).
  */
-function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, label, repeat, fit, disabled, className, main }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap'; disabled?: boolean; className?: string; main?: string }) {
+function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, label, repeat, fit, disabled, className, main, hint }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap'; disabled?: boolean; className?: string; main?: string; hint?: string }) {
   const last = useContext(ButtonClicks)
+  const hinted = useHint(hint)
   /** This click again on the button clicked just before (a step clicked quickly once more). */
   const again = (button: EventTarget) => !last || last.current.button === button
   const props =
@@ -127,6 +153,7 @@ function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, lab
         disabled ? 'bg-transparent opacity-40' : pressed ? 'bg-raised' : chosen ? 'bg-raised hover:border-lamp/60' : 'bg-transparent hover:bg-hover',
         className
       )}
+      {...hinted}
       {...props}
     >
       {fit ? <span className="min-w-0 truncate">{children}</span> : children}
@@ -179,62 +206,45 @@ function endGrip(g: Grip, why: 'up' | 'cancel' | 'lost' | null): void {
   if (why) window.rd.barDrag('end', why)
 }
 
-/** The hint of the desktop bar's „×” (C6), drawn in the bar while the pointer is over it. */
-export const CLOSE_HINT_TEXT = 'Schowaj pasek · Shift+× – zakończ aplikację'
-
-const CORNER_BUTTON = 'flex h-5 w-5 items-center justify-center rounded text-[14px] leading-none text-muted hover:bg-hover hover:text-fg'
+/** „↗” and „×” of the desktop bar: 24 × 24 px (D982 – they were 20). */
+const CORNER_BUTTON = 'flex h-6 w-6 items-center justify-center rounded text-[14px] leading-none text-muted hover:bg-hover hover:text-fg'
 
 /**
  * The desktop bar's own strip of 24 px on the right (D559, D564 P12; the bar is wider by it – the content stays as before),
  * above the content: „↗” on top opens the main window with one click (C2), „×” under it hides the bar until „Pokaż pasek
  * pulpitu” in the icon's menu, with Shift ends the app. Like every button of the desktop bar both act on the release (the
- * window without activation often never hears the press – no `click`, T1500). The pointer over „×” draws its hint in the bar
- * itself (C6: a tooltip would be a window of its own, D229) – over the row, never changing the bar's height (T748).
+ * window without activation often never hears the press – no `click`, T1500). The pointer over either draws its hint in the bar
+ * itself in the words of the icon's panel's footer (D982, `useHint`; C6: a tooltip would be a window of its own, D229) – over the first line, never
+ * over the buttons beside them, never changing the bar's height (T748).
  */
 function BarCorner() {
-  const [hint, setHint] = useState(false)
-  // The window's focus gone or the bar hidden (its „×”, a rule – the desktop bar never has the focus): no hint left for its return.
-  useEffect(() => {
-    const off = () => setHint(false)
-    window.addEventListener('blur', off)
-    document.addEventListener('visibilitychange', off)
-    return () => {
-      window.removeEventListener('blur', off)
-      document.removeEventListener('visibilitychange', off)
-    }
-  }, [])
+  const openHint = useHint(OPEN_MAIN_TEXT)
+  const closeHint = useHint(BAR_HINT.close)
   return (
-    <div className="absolute top-1 right-1 z-10 flex flex-col gap-1" data-testid="bar-corner">
-      <button type="button" className={CORNER_BUTTON} aria-label={OPEN_MAIN_TEXT} onPointerUp={(e) => e.button === 0 && window.rd.showMain()} data-testid="bar-open-main">
+    <div className="absolute top-1 right-1 z-10 flex flex-col gap-0.5" data-testid="bar-corner">
+      <button type="button" className={CORNER_BUTTON} aria-label={OPEN_MAIN_TEXT} {...openHint} onPointerUp={(e) => e.button === 0 && window.rd.showMain()} data-testid="bar-open-main">
         ↗
       </button>
       <button
         type="button"
         className={CORNER_BUTTON}
-        aria-label="Schowaj pasek (z Shift – zakończ aplikację)"
-        // Its release hides the bar or ends the app: no hint left behind (nor after a cancelled pointer, nor the window's blur).
+        aria-label={BAR_HINT.close}
+        {...closeHint}
+        // Its release hides the bar or ends the app (its hint goes with the press – `useHint`).
         onPointerUp={(e) => {
-          setHint(false)
           if (e.button === 0) window.rd.barClose(e.shiftKey ? 'quit' : 'x')
         }}
-        onPointerEnter={() => setHint(true)}
-        onPointerLeave={() => setHint(false)}
-        onPointerCancel={() => setHint(false)}
         data-testid="bar-close"
       >
         ×
       </button>
-      {hint && (
-        <span className="pointer-events-none absolute top-6 right-full mr-1 rounded border border-line bg-raised px-1.5 py-1 text-[11px] leading-none whitespace-nowrap text-fg" data-testid="bar-close-hint">
-          {CLOSE_HINT_TEXT}
-        </span>
-      )}
     </div>
   )
 }
 
 /**
- * The handle the desktop bar is dragged by (D303), always seen dimmed and full on hover (D564 P17), over the left padding of the bar's main part: the
+ * The handle the desktop bar is dragged by (D303), always seen in the muted text – no transparency, ≥ 3 : 1 on every background of the bar (D982; it was
+ * dimmed until hovered, D564 P17) – with its hint over the bar's first line on hover (`useHint`), over the left padding of the bar's main part: the
  * main process moves the bar after the cursor and remembers where it is let go. The drag begins at the press – or, when
  * Windows never handed the page the press (T1500), at the first move over the handle with the button held; while it is
  * held the whole page listens to the pointer that grabbed it: a move without the left button or a release anywhere ends it,
@@ -242,7 +252,12 @@ function BarCorner() {
  */
 function DragHandle() {
   const ref = useRef<HTMLSpanElement>(null)
+  const hint = useHint(BAR_HINT.drag)
   const grip = useRef<Grip>({ held: false, pointer: -1, frame: 0, prevButtons: null, prevOnHandle: false, pressHeard: false })
+  // A drag begins (its press, or a move with the button held – T1500): the hint goes – it would stand over the moving bar; while it is held the
+  // pointer coming over the handle again (the bar follows it) brings no hint back.
+  const hideHint = useRef(hint.onPointerLeave)
+  hideHint.current = hint.onPointerLeave
   useEffect(() => {
     const g = grip.current
     // Held: only the pointer that grabbed it; else only the mouse – a pen or a touch never grabs the handle by a move.
@@ -258,6 +273,7 @@ function DragHandle() {
       if (!g.held) {
         if (pressFromMove(e.buttons, before)) {
           Object.assign(g, { held: true, pointer: e.pointerId })
+          hideHint.current?.()
           window.rd.barDrag('start', 'move')
         }
         return
@@ -308,8 +324,11 @@ function DragHandle() {
       ref={ref}
       aria-label="przeciągnij pasek"
       data-testid="bar-drag"
-      className="absolute top-0 left-0 z-10 flex h-full w-3 cursor-grab items-center justify-center text-[12px] text-muted opacity-40 transition-opacity group-hover:opacity-100 active:cursor-grabbing"
+      className="absolute top-0 left-0 z-10 flex h-full w-3 cursor-grab items-center justify-center text-[12px] text-muted active:cursor-grabbing"
+      {...hint}
+      onPointerEnter={() => void (!grip.current.held && hint.onPointerEnter?.())}
       onPointerDown={(e) => {
+        hint.onPointerLeave?.()
         if (e.button !== 0) return
         e.stopPropagation()
         // The cursor's capture: a heard press gives the window the moves beyond it too.
@@ -500,7 +519,7 @@ function RequestUnfold({ view, mode, close }: { view: WidgetView; mode: BarMode;
 /**
  * The field of the quick capture (D385, D402): a title, Enter saves it as a task into „Skrzynka” (the main process says
  * why when it cannot), Esc folds it – in the main window's bar and in the icon's panel (the desktop bar takes no keys: its
- * „+ Skrzynka” opens the window „Do skrzynki”, D564 P15). The words of dates at the end of the title (`!jutro`, `@pt` – D409) are told in a line
+ * „+ Do Skrzynki” opens the window „Do Skrzynki”, D564 P15). The words of dates at the end of the title (`!jutro`, `@pt` – D409) are told in a line
  * under the field before Enter – the field is never in the desktop bar itself, so its height does not change (D229). A list of lines pasted into it
  * (N11, D605) is asked about under the field first (`usePasteList`); Enter saves the lines as sprawy – the bar then says „Dodano 5 spraw · Cofnij” as a
  * line of its own (the main process), a refusal is said under the field. D607: what was typed before the paste stays – the field neither clears nor
@@ -560,7 +579,7 @@ function QuickField({ mode, close, text, setText, takeFocus, input }: { mode: Ba
   return (
     <div className="flex flex-col gap-0.5" data-testid="bar-quick-field">
       <div className="flex items-center gap-1.5">
-        <span className="shrink-0 text-[12px] text-muted">Do skrzynki:</span>
+        <span className="shrink-0 text-[12px] text-muted">{QUICK_NAME}:</span>
         <input
           ref={input}
           className="input h-[24px] min-w-0 flex-1 text-[12px]"
@@ -605,14 +624,14 @@ function QuickField({ mode, close, text, setText, takeFocus, input }: { mode: Ba
 }
 
 /**
- * „+ Skrzynka” of the quick capture (D402: always – in the night's quiet, „Odcinam się”, a session and a class too; D564 P15):
- * in the window's bar and the panel the field unfolds in the bar; on the desktop bar (it takes no keys) the main process
- * opens the window „Do skrzynki”, as its shortcut does.
+ * „+ Do Skrzynki” of the quick capture (D961 – it was „+ Skrzynka”; D402: always – in the night's quiet, „Odcinam się”, a session and a class too;
+ * D564 P15): in the window's bar and the panel the field unfolds in the bar; on the desktop bar (it takes no keys) the main process
+ * opens the window „Do Skrzynki”, as its shortcut does.
  */
 function QuickButton({ mode, open, toggle }: { mode: BarMode; open: boolean; toggle: () => void }) {
   return (
     <BarButton mode={mode} testId="bar-quick" pressed={open} onAct={() => (mode === 'desktop' ? act('quickOpen') : toggle())}>
-      + Skrzynka
+      {QUICK_BUTTON_TEXT}
     </BarButton>
   )
 }
@@ -920,19 +939,33 @@ interface BarProps {
 }
 
 /**
- * The bar with its own memory of the last click on a button (the second click of a double click on a button, C8) and of the moment its
+ * The bar with its own memory of the last click on a button (the second click of a double click on a button, C8), of the hint under the pointer (D982) and of the moment its
  * view reached the window: the view's terms (the cost waiting for „Potwierdź”, the note) count from it on the window's monotonic clock –
  * one stamp for the phone's line and its full bar (D827), so folding or unfolding never starts a term again.
  */
 export function Bar(props: BarProps) {
   const clicks = useRef<LastClick>({ button: null, release: null })
+  // D982: the hint of the button without words under the pointer (`useHint`) – `BarView` draws it over its first line.
+  const [hint, setHint] = useState<string | null>(null)
+  // The window's focus gone or the bar hidden (its „×”, a rule – the desktop bar never has the focus): no hint left for its return.
+  useEffect(() => {
+    const off = () => setHint(null)
+    window.addEventListener('blur', off)
+    document.addEventListener('visibilitychange', off)
+    return () => {
+      window.removeEventListener('blur', off)
+      document.removeEventListener('visibilitychange', off)
+    }
+  }, [])
   const received = useRef<{ view: WidgetView; at: number }>({ view: props.view, at: performance.now() })
   if (received.current.view !== props.view) received.current = { view: props.view, at: performance.now() }
   const receivedAt = received.current.at
   const { fold } = props
   return (
     <ButtonClicks.Provider value={clicks}>
-      {fold && !fold.open ? <PhoneLine view={props.view} receivedAt={receivedAt} open={() => fold.toggle(true)} /> : <BarView {...props} receivedAt={receivedAt} />}
+      <BarHintSet.Provider value={setHint}>
+        {fold && !fold.open ? <PhoneLine view={props.view} receivedAt={receivedAt} open={() => fold.toggle(true)} /> : <BarView {...props} receivedAt={receivedAt} hint={hint} />}
+      </BarHintSet.Provider>
       {fold?.open && (
         <button type="button" className="flex min-h-[44px] w-full items-center justify-center gap-1 text-[12.5px] text-muted" aria-expanded="true" onClick={() => fold.toggle(false)} data-testid="bar-phone-close">
           Zwiń <span aria-hidden="true">▴</span>
@@ -973,6 +1006,9 @@ function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: n
     block.name
   ) : view.night ? (
     clockOf(now)
+  ) : view.paused ? (
+    // D983: the header of the full bar – which block waits paused and how long.
+    pausedHead(view.paused, now)
   ) : (
     'Bez bloku'
   )
@@ -1011,7 +1047,7 @@ function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: n
         </>
       )}
       {main?.kind === 'act' && (
-        <BarButton mode="main" testId="bar-phone-main" main={main.id} accent={main.accent} label={main.aria} fit className={big} onAct={() => act(main.action, main.arg)}>
+        <BarButton mode="main" testId="bar-phone-main" main={main.id} accent={main.accent} label={main.aria} fit={!main.whole} className={big} onAct={() => act(main.action, main.arg)}>
           {main.label}
         </BarButton>
       )}
@@ -1019,8 +1055,15 @@ function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: n
   )
 }
 
-function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: BarProps & { receivedAt: number }) {
+function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint }: BarProps & { receivedAt: number; hint: string | null }) {
   const now = useNow()
+  // D982: the hint (`useHint`) – one line over the first line of the content (the corner's strip and the handle stay free), cut to its width: the
+  // bar's height never changes.
+  const hintLine = hint && (
+    <span className={cx('pointer-events-none absolute top-1 left-3 z-20 truncate rounded border border-line bg-raised px-1.5 py-1 text-[11px] leading-none text-fg', mode === 'desktop' ? 'right-8' : 'right-2')} data-testid="bar-hint">
+      {hint}
+    </span>
+  )
   const brightness = useMachine((s) => s.prefs.brightness)
   const pulse = useMachine((s) => s.prefs.barPulse)
   const [unfold, setUnfold] = useState<Unfold>(null)
@@ -1095,17 +1138,28 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: Ba
   const asked = new Set(view.question?.actions.map((a) => a.id) ?? [])
   const rowNext = view.buttons.next && !asked.has('next')
   const rowExtend = view.buttons.extend && (!asked.has('extend') || pending?.button === 'extend')
-  const rowWorkEnd = view.buttons.workEnd && !asked.has('workEnd')
+  const workEnd = view.buttons.workEnd && !asked.has('workEnd')
   // „⋯” stands (not in the night's quiet): Odcinam się, „Prośba ▸” and „Sygnały ▸” wait in it (D564 P17).
   const more = !view.night
-  // What came out of „⋯” („Prośba ▸”, „Sygnały ▸”, „Koszt ▸”) keeps it pressed; its click folds it.
-  const fromMore = unfold === 'more' || unfold === 'request' || unfold === 'signals' || unfold === 'cost'
+  // D960: the end of the day's work waits in „⋯” as „Kończę pracę na dziś” – the row keeps „Skończyłem: <nazwa>”, the end of the block; in the
+  // night's quiet (no „⋯”, D346) it stays in the row as „Koniec pracy”.
+  const rowWorkEnd = workEnd && !more
+  const moreWorkEnd = workEnd && more
+  // D983: a block paused, nothing in front – its line „<nazwa> · Wznów · Zaparkuj” on view under the row resumes it: the row leaves out its
+  // „Wznów: <nazwa>” (one „Wznów”). Folded into „⋯” the row keeps it – also while „⋯” is open (the row never moves under the cursor, T5373): the
+  // line there goes without its own „Wznów”.
+  const resumeShown = !!view.paused?.resumes && shownLines.some((l) => l.id === `paused:${view.paused!.block}`)
+  const rowResumes = !!view.paused?.resumes && !resumeShown && !!view.buttons.start
+  const inMore = (l: BarLine): BarLine => (rowResumes && l.id === `paused:${view.paused!.block}` ? { ...l, actions: l.actions.filter((x) => x.id !== 'start') } : l)
+  // What came out of „⋯” („Prośba ▸”, „Sygnały ▸”, „Koszt ▸”) keeps it pressed; its click folds it, „‹ Wstecz” in it goes back to „⋯” (D984).
+  const outOfMore = more && (unfold === 'request' || unfold === 'signals' || unfold === 'cost')
+  const fromMore = unfold === 'more' || outOfMore
   // The cost stands in place of its button when that button is on view; otherwise in the row under the buttons.
   const inPlace =
     !!pending &&
     ((pending.button === 'next' && rowNext) ||
       (pending.button === 'extend' && rowExtend) ||
-      (pending.button === 'start' && !!view.buttons.start) ||
+      (pending.button === 'start' && !!view.buttons.start && !resumeShown) ||
       (pending.button.startsWith('bgExtend:') && unfold === 'more' && view.background.some((b) => `bgExtend:${b.id}` === pending.button)))
 
   useEffect(() => {
@@ -1179,6 +1233,14 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: Ba
 
   const unfolded = (unfold || variantsOpen) && (
     <div className="flex flex-col gap-1.5 border-line px-2 py-2" data-testid={`bar-unfold-${unfold ?? 'variants'}`}>
+      {/* D984: one click back from what unfolded out of „⋯” to „⋯” itself (it was „⋯” twice). */}
+      {outOfMore && (
+        <div className="flex">
+          <BarButton mode={mode} testId="bar-more-back" onAct={() => setUnfold('more')}>
+            ‹ Wstecz
+          </BarButton>
+        </div>
+      )}
       {variantsOpen && (
         <div className="flex flex-col gap-1" data-testid="bar-variants-panel">
           {view.variants.open!.map((v) => (
@@ -1243,26 +1305,34 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: Ba
       {unfold === 'more' && (
         <div className="flex flex-col gap-1.5">
           {/* The rarer actions of the row (D564 P17): „Prośba ▸” and „Sygnały ▸” unfold in place of „⋯”. */}
-          <div className="flex flex-wrap gap-1.5" data-testid="bar-more-actions">
+          <div className="flex flex-col gap-1.5" data-testid="bar-more-actions">
             {view.buttons.cutOff && (
-              <BarButton mode={mode} testId="bar-cut-off" onAct={() => act('cutOff')}>
-                Odcinam się
-              </BarButton>
+              // D984: what „Odcinam się” does and until when – a grey line right under it.
+              <div className="flex flex-col items-start gap-0.5">
+                <BarButton mode={mode} testId="bar-cut-off" onAct={() => act('cutOff')}>
+                  Odcinam się
+                </BarButton>
+                <span className="text-[11.5px] leading-snug text-muted" data-testid="bar-cut-off-hint">
+                  {cutOffHint(view.buttons.pause && view.block ? view.block.name : null)}
+                </span>
+              </div>
             )}
-            <BarButton mode={mode} testId="bar-group-request" onAct={() => toggle('request')}>
-              Prośba ▸
-            </BarButton>
-            {view.signals && (
-              <BarButton mode={mode} testId="bar-group-signals" onAct={() => toggle('signals')}>
-                Sygnały ▸
+            <div className="flex flex-wrap gap-1.5">
+              <BarButton mode={mode} testId="bar-group-request" onAct={() => toggle('request')}>
+                Prośba ▸
               </BarButton>
-            )}
-            {/* D585: the cost of the block in front from now on – only while one is begun and not ended. */}
-            {view.cost && (
-              <BarButton mode={mode} testId="bar-group-cost" onAct={openCost}>
-                Koszt ▸
-              </BarButton>
-            )}
+              {view.signals && (
+                <BarButton mode={mode} testId="bar-group-signals" onAct={() => toggle('signals')}>
+                  Sygnały ▸
+                </BarButton>
+              )}
+              {/* D585: the cost of the block in front from now on – only while one is begun and not ended. */}
+              {view.cost && (
+                <BarButton mode={mode} testId="bar-group-cost" onAct={openCost}>
+                  Koszt ▸
+                </BarButton>
+              )}
+            </div>
           </div>
           {view.background.map((b) => (
             <div key={b.id} className="flex flex-wrap items-center gap-1.5" data-testid={`bar-bg-${b.id}`}>
@@ -1278,19 +1348,32 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: Ba
             </div>
           ))}
           <div className="flex flex-wrap gap-1.5">
-            <BarButton mode={mode} testId="bar-water" onAct={() => act('water')}>
-              Wypite
-            </BarButton>
+            {/* D960: the end of the day's work, out of the row – its words say it is not the end of the block. */}
+            {moreWorkEnd && (
+              <BarButton mode={mode} testId="bar-end-work" onAct={() => act('endWork')}>
+                {END_WORK_TODAY_TEXT}
+              </BarButton>
+            )}
             <BarButton mode={mode} testId="bar-fewer" onAct={() => act(view.fewer ? 'better' : 'fewer')}>
               {view.fewer ? 'Jest lepiej' : 'Mniej pytań'}
             </BarButton>
             <BarButton mode={mode} testId="bar-replan" onAct={() => toggle('variants')}>
               Przestaw plan
             </BarButton>
+            {/* D984, D987: „Wypite” one way only – the drop of the row („💧 wypite”) while water is due, else here: last, never beside „Kończę pracę
+                na dziś”, and its place kept while the drop stands (invisible) – the water coming due under the cursor moves no other button. Water
+                off (D81) – none. */}
+            {view.waterOn && (
+              <span className={cx('flex', view.drop && 'invisible')} aria-hidden={view.drop || undefined}>
+                <BarButton mode={mode} testId="bar-water" onAct={() => void (!view.drop && act('water'))}>
+                  Wypite
+                </BarButton>
+              </span>
+            )}
           </div>
           <AutosList autos={view.autos} mode={mode} open={groupOpen} onToggle={(id) => setGroupOpen((x) => (x === id ? null : id))} />
           {extra.map((l) => (
-            <Line key={`${l.id}|${opening ?? 0}`} line={l} mode={mode} onSteps={openRoutine} />
+            <Line key={`${l.id}|${opening ?? 0}`} line={inMore(l)} mode={mode} onSteps={openRoutine} />
           ))}
         </div>
       )}
@@ -1361,6 +1444,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: Ba
         <div className={cx('relative flex flex-col gap-1.5 py-1.5 pl-3', mode === 'desktop' ? 'pr-8' : 'pr-2')}>
           {mode === 'desktop' && <DragHandle />}
           {mode === 'desktop' && <BarCorner />}
+          {hintLine}
           {view.lines.map((l) => (
             <div key={l.id} className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid={`bar-line-${l.id}`}>
               <span className="min-w-0 text-[12.5px] leading-snug text-fg">{l.text}</span>
@@ -1420,6 +1504,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: Ba
       <div className={cx('relative flex flex-col gap-1.5 py-1.5 pl-3', mode === 'desktop' ? 'pr-8' : 'pr-2', quiet && 'gap-1 py-1')}>
         {mode === 'desktop' && <DragHandle />}
         {mode === 'desktop' && <BarCorner />}
+        {hintLine}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {view.question && (
             // It narrows to the row (`min-w-0`): a long name of its „Dalej: <nazwa>” is cut, its other answers stay on the bar.
@@ -1446,7 +1531,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: Ba
             <span className="flex min-w-[120px] flex-1 items-center gap-2">
               {allDayLabel}
               <span className="min-w-0 flex-1 truncate text-fg" data-testid="bar-block">
-                {view.block ? view.block.name : view.night ? clockOf(now) : 'Bez bloku'}
+                {view.block ? view.block.name : view.night ? clockOf(now) : view.paused ? pausedHead(view.paused, now) : 'Bez bloku'}
                 {view.block && !quiet && <span className="ml-1.5 text-[12px] text-muted">{view.block.className}</span>}
               </span>
             </span>
@@ -1522,7 +1607,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: Ba
               {finishedLabel(view.block?.name ?? null)}
             </BarButton>
           )}
-          {view.buttons.start && own('start', view.buttons.start, 'start', 'bar-start', undefined, true)}
+          {view.buttons.start && !resumeShown && own('start', view.buttons.start, 'start', 'bar-start', undefined, true)}
           {view.ritual && (
             <BarButton mode={mode} testId="bar-ritual" onAct={() => act('openMain', 'ritual')}>
               Rytuał
@@ -1536,7 +1621,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: Ba
           )}
           <QuickButton mode={mode} open={unfold === 'quick'} toggle={() => toggle('quick')} />
           {more && (
-            <BarButton mode={mode} testId="bar-group-more" pressed={fromMore} onAct={() => setUnfold(fromMore ? null : 'more')}>
+            <BarButton mode={mode} testId="bar-group-more" pressed={fromMore} hint={BAR_HINT.more} label={extra.length ? `${BAR_HINT.more} (${extra.length})` : BAR_HINT.more} onAct={() => setUnfold(fromMore ? null : 'more')}>
               ⋯{extra.length ? ` ${extra.length}` : ''}
             </BarButton>
           )}

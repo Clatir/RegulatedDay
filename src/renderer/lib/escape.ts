@@ -113,7 +113,7 @@ export function tabTarget(count: number, index: number, shift: boolean): number 
 /**
  * A layer while `open`: Esc closes it (`base` – under the ordinary ones, `applies` – whose Esc it is; see `onEscapeLayer`). Inside a part of the
  * window not on view (`OnView` – the top of „Dziś” put away, T4811) the layer keeps its place and lets every Esc through – nothing invisible folds
- * (the field „Do skrzynki” with its text, T767); on view again it is where it was.
+ * (the field „Do Skrzynki” with its text, T767); on view again it is where it was.
  */
 export function useEscapeLayer(open: boolean, close: () => void, base = false, applies?: (e?: KeyboardEvent) => boolean): void {
   const ref = useRef(close)

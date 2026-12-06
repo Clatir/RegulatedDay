@@ -7,10 +7,10 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 | Paczka | Wersja | Stan | PR | Odbiór |
 |---|---|---|---|---|
 | C. „Cofnij” i dymki | 1.56.0 | **wydana** 6.12 0:28 (7 plików) | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
-| E. Telefon: miejsce | 1.57.0 | PR otwarty, CI w toku | – | TEL-16.1–16.5 |
-| D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | przegląd kodu xhigh r1 → poprawki | – | – |
-| F. Telefon: reszta miejsca | 1.59.0 | czeka | – | – |
-| G. Słowa i objaśnienia | 1.60.0 | czeka | – | – |
+| E. Telefon: miejsce | 1.57.0 | **wydana** 6.12 1:45 (7 plików) | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
+| D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | testy lokalne → PR | – | 1.58.0-PD.1–6, TEL-17.1 |
+| F. Telefon: reszta miejsca | 1.59.0 | przegląd high r1–r2 zrobiony; D993 po scaleniu D | – | – |
+| G. Słowa i objaśnienia | 1.60.0 | w pracy (od 6.12 3:05) | – | – |
 | H. Dostępność i wąskie okno | 1.61.0 | czeka | – | – |
 
 ## Decyzje przyjęte bez pytania (do przejrzenia)
@@ -91,7 +91,45 @@ D960 i D961 to Twoje decyzje z 5.12. D982–D985 przyjąłem na podstawie propoz
 
 **D987 – szczegóły paska (pytania wykonawcy).** (1) Zwinięta linia paska na telefonie mówiła „Koniec pracy” – teraz „Kończę pracę na dziś”, jak w „⋯”. (2) W ciszy nocnej pasek nie ma „⋯”, więc „Koniec pracy” zostaje w wierszu – inaczej nie byłoby go wcale. (3) „Wypite”: D984 zostawiało je tylko w wierszu, a kropla stoi tylko, gdy woda jest należna – poza tym z paska nie dałoby się zapisać wody; teraz „Wypite” jest w „⋯”, gdy wiersz nie ma kropli (zawsze jedna droga). (4) Podpowiedź to linia w samym pasku, nie dymek systemowy – pasek nie może mieć dymków (D229).
 Cofnięcie: każdy punkt osobno, nowa decyzja.
-<!-- D-zrzuty -->
+
+**D988 – drobne zachowania z przeglądu kodu D.** (1) Klik „Mniej pytań”, gdy tryb już jest włączony (pasek pokazywał stary stan), nic nie robi i nie daje „Cofnij” – wcześniej „Cofnij” wyłączało tryb włączony przed kliknięciem. (2) Przez pół sekundy „✓ W Skrzynce” pole nie przyjmuje klawiszy – pisanie zaraz po Enter (np. do aplikacji pod spodem) nie robi drugiej sprawy. (3) Nagłówek pauzy bez minut, gdy nie wiadomo, od kiedy trwa. (4) „Wypite” w „⋯” stoi na końcu ostatniego wiersza; gdy woda jest należna (kropla w wierszu), jego miejsce zostaje puste – żeby nic nie wjeżdżało pod kursor (wcześniej mogło tam wjechać „Kończę pracę na dziś”); przy wyłączonym module wody „Wypite” nie ma. (5) Przy otwartym „⋯” wiersz nie skacze – zostaje „Wznów: <nazwa>”, a linia pauzy w „⋯” ma tylko „Zaparkuj”.
+Warianty odrzucone: (1) linia „„Mniej pytań” jest już włączone” – zbędny komunikat; (2) okienko znika od razu bez „✓” – D985.
+
+Przed (pasek z 5.12, ten sam scenariusz testu): blok trwa, pauza, rozwinięte „⋯”:
+![Pasek: blok trwa – przed](raport-autonomiczny/D-pasek-blok-trwa-przed.png)
+![Pasek: pauza – przed](raport-autonomiczny/D-pasek-pauza-przed.png)
+![Pasek: „⋯” – przed](raport-autonomiczny/D-pasek-wiecej-przed.png)
+Po (1.58.0, ten sam scenariusz):
+![Pasek: blok trwa – po (bez „Koniec pracy” w wierszu)](raport-autonomiczny/D-pasek-blok-trwa-po.png)
+![Pasek: pauza – po](raport-autonomiczny/D-pasek-pauza-po.png)
+![Pasek: „⋯” – po („Kończę pracę na dziś” w „⋯”, puste miejsce „Wypite”, gdy kropla należna)](raport-autonomiczny/D-pasek-wiecej-po.png)
+![Pasek: podpowiedź po najechaniu na „×” – w pasku, nie w dymku systemu](raport-autonomiczny/D-pasek-podpowiedz-po.png)
+![Okienko „Do Skrzynki” – po: linia podpowiedzi słów pod polem](raport-autonomiczny/D-skrzynka-okienko-po.png)
+
+### Paczka F
+Raport przeglądu zostawił pytania F „na Przed etapem”; rozstrzygnąłem je sam według propozycji z makietami (ZP-4.5, UX-TEL-4, UX-TEL-7) i uwagi z paczki E:
+- **D989 – „Kalendarz”:** dzisiejsza lista rozwinięta od razu pod siatką; dotknięcie dnia nie przewija ekranu (nazwa miesiąca i „‹ ›” zostają). Odrzucone: pustka 334 px do pierwszego dotknięcia.
+- **D990 – „Więcej”:** lista dosunięta do dołu nad belkę (kciuk), tytuł u góry. Odrzucone: lista u góry (325 px pustki nad belką).
+- **D991 – check-in:** pytanie w jednym wierszu, odpowiedzi „nie / trochę / tak” w rzędzie; krok z „Zapisz” / „Pomiń” na jednym ekranie. Odrzucone: karty po 134 px („Zapisz” 1400 px niżej).
+- **D992 – rytuał:** „Zamknij dzień” przyklejone u dołu, z liczbą bloków do potwierdzenia. Odrzucone: przycisk na końcu karty 1136 px.
+- **D993 – pasek „Teraz”:** „Bez bloku ▾” na szerokość napisu, nazwa obok dostaje resztę (zrobione po paczce D – te same pliki).
+- **D994 – „Zaplanuj…” w „Sprawach”:** arkusz od dołu zamiast formularza w wierszu (wypadał pod belkę).
+- **D995 – blok trwa dłużej:** „Przesuń resztę +60 min”, zawija się w przycisku. Odrzucone: tylko zawijanie starego napisu (dłuższy przycisk).
+- **D996 – „3 dni”:** gdzie cztery liczby kosztu się nie mieszczą, słupki pul jak w „Dziś”. Odrzucone: zostawić ucięte liczby.
+Bez zmian w tej paczce (bez makiet w raporcie, do „Uwag”): „Statystyki” przy małej liczbie danych, długie „Ustawienia”.
+Cofnięcie: każda decyzja osobno.
+
+Przed (zrzuty i makiety z przeglądu intuicyjności): ![Kalendarz](../przeglad-intuicyjnosci/img/zp4-kalendarz-po.png) ![Więcej](../przeglad-intuicyjnosci/img/zp4-wiecej-po.png) ![Check-in](../przeglad-intuicyjnosci/img/zp4-checkin-po.png) ![Rytuał](../przeglad-intuicyjnosci/img/zp4-rytual-przed.png) ![Zaplanuj](../przeglad-intuicyjnosci/img/tel-zaplanuj.png) ![Blok trwa](../przeglad-intuicyjnosci/img/tel-blok-trwa.png)
+<!-- F-zrzuty -->
+
+### Paczka G
+Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je według jego propozycji:
+- **D997 – objaśnienie w miejscu:** słowa „G E B C”, „przyjęte”, „granica”, „co się zmieni”, liczby kosztu – kropkowane podkreślenie, tekst ze słownika „Jak to działa” po najechaniu (komputer) albo dotknięciu (telefon). Odrzucone: tylko słownik pod F1.
+- **D998 – F1 „Mysz”:** gesty myszy i brakujące F2, Ctrl+C / Ctrl+V w liście F1. Odrzucone: podpowiedź po zatrzymaniu myszy nad osią (jest już kolumna godzin „+ Blok”, D953).
+- **D999 – licznik próśb na komputerze:** „Prośby – dziś: 0 · w tym tygodniu: 3 (1 h) · …”. Wiersz sprawy jako tekst zamieniany w pole – odłożone (ryzyko średnie).
+- **D1000 – „Niezamknięte dni”:** pod każdym przyciskiem zdanie, co się zmieni (plan, oceny, passa); „skutek:” → „co się zmieni:”.
+- **D1001 – puste stany telefonu** bez skrótu Win+Alt+N, z „+” i kolumną godzin; **D1002** – „Jak to działa” w „Więcej”; **D1003** – prośba bez osoby bez „osoba: ?:”, filtr „bez osoby”. UX-TEL-19 zamknęła już paczka C („Dodano do Skrzynki · Cofnij”); „Pokaż” – nie (dymek ma jedno działanie).
+<!-- G-zrzuty -->
 
 ## Przebieg paczek
 ### C – 1.56.0
@@ -109,11 +147,15 @@ Cofnięcie: każdy punkt osobno, nowa decyzja.
   Najważniejsze znaleziska: paski bloków w tle zamieniały się w kafelki podczas przeciągania i dzieliły kafelki według starego miejsca trzymanego bloku; pasek zasłaniał nazwę bloku z przodu; legenda zostawała otwarta po schowaniu pul; pole dotyku nazwy sprawy nachodziło na „Zaplanuj” (sąsiedni wiersz).
 - Po połączeniu z C: jeden test C (`tel6`) szukał godziny na kafelku – teraz mówi ją pigułka (D986); poprawiony.
 - Testy: jednostkowe zielone (poza znanym), E2E komputera 202, telefonu 160 (znane błędy piaskownicy: ikona 404, chwiejny „przytrzymanie bez ruchu”).
+- PR [#150](https://github.com/Clatir/RegulatedDay/pull/150): 1. CI – 14 nowych testów padło w zadaniu iPhone (WebKit), bo pomocnik testów ustawiał wcięcia ekranu funkcją tylko Chromium; poprawione (T5412), 2. CI zielone („success” sprawdzone), scalona 6.12 1:42.
 
 ### D – 1.58.0
-- 5.12 23:45 – start (wykonawca `wykonawca-opus`, drzewo od gałęzi sesji z C). 6.12 0:30 – gotowe; przegląd xhigh r1: 3 ważne (okienko „Do Skrzynki” przyjmowało klawisze w 0,5 s potwierdzenia; drugi zapis w tym czasie gubił komunikat; „Cofnij” przy „Mniej pytań” z nieświeżego widoku wyłączało tryb) i 4 drobne. Pytania wykonawcy → D987.
+- 5.12 23:45 – start (wykonawca `wykonawca-opus`, drzewo od gałęzi sesji z C). 6.12 0:30 – gotowe; przegląd xhigh r1: 3 ważne (okienko „Do Skrzynki” przyjmowało klawisze w 0,5 s potwierdzenia; drugi zapis w tym czasie gubił komunikat; „Cofnij” przy „Mniej pytań” z nieświeżego widoku wyłączało tryb) i 4 drobne. Pytania wykonawcy → D987. Przegląd r2 (na poprawkach): 2 ważne („Wypite” znikające spod kursora odsłaniało „Kończę pracę na dziś”; okienko pokazane ponownie mogło być jeszcze tylko do odczytu) i drobne; widoczne drobiazgi → D988. Przegląd r3: 1 ważny (okienko schowane w trakcie zapisu zostawało tylko do odczytu) → poprawki. Przegląd r4 (tylko diff r3): 1 ważny (licznik w oknie mógł odblokować pole przed schowaniem okna) → zapas 1 s. 6.12 2:50 – scalone jednym commitem do gałęzi sesji; testy lokalne: unit (poza znanym `config.test.ts`), build, E2E PC 191/191.
 
 ## Uwagi na później i ryzyka
+- **D, okienko „Do Skrzynki”:** gdy okienko schowasz i otworzysz ponownie, zanim wolny folder (OneDrive) odpowie na zapis, odpowiedź wyczyści nowo wpisany tekst i schowa okienko po pół sekundy. Rzadkie; poprawka wymaga licznika otwarć okienka.
+- **F, check-in w „Zwykłej”:** krok mieści się na ekranie z zapasem 10 px (przyciski 44 px – D899); dłuższy komunikat o krótkiej nocy go zje. Gdyby przeszkadzało – krótszy tekst wstępny.
+- **F, „3 dni”:** na iPhonie 13 liczby kosztu (ok. 100 px) nie mieszczą się w kafelku (92 px), więc praktycznie każdy kafelek ma słupki (D996); liczby w panelu bloku. Do rozważenia: krótszy zapis liczb.
 - **C:** zmiana długości trwającego bloku krawędzią nadal bez dymka „Cofnij” (ma własną linię paska); w „Szablonach” przeniesienie i krawędź bez dymka (mają linię `template-pushed` tylko przy rozsunięciu); okno szybkiego wpisu na komputerze bez „Cofnij” (paczka D dodaje tylko potwierdzenie „✓ W Skrzynce”).
 - **E, „3 dni”:** na średnich kafelkach (ok. 1 h) liczby kosztu ucinają się wielokropkiem („9 · 3 · 3…”) – kafelek ma za mało szerokości na cztery liczby. Do rozważenia w F: słupki jak w „Dziś” albo bez kosztu przy wąskiej kolumnie.
 - **E, „Sprawy” w gęstości „Gęsta”:** pole dotyku nazwy sprawy ma ok. 27 px (mniej niż 44 px z wytycznych), bo wiersz ma ok. 70 px, żeby mieściło się 7 spraw, a nazwa nie może zachodzić na „Zaplanuj”. Sprawę rozwija też szara linia pod nazwą. W „Zwykłej” wiersz jest wyższy. Gdyby to przeszkadzało: wiersz ok. 80 px (mieści się 6 spraw).

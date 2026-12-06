@@ -19,7 +19,7 @@
 [data-compact='true'] .input {
   min-height: 44px;
 }
-/* The bar of the window (timer, „Start”, „+ Skrzynka”, „⋯”): its buttons are the timer's – a finger's size. */
+/* The bar of the window (timer, „Start”, „+ Do Skrzynki”, „⋯”): its buttons are the timer's – a finger's size. */
 [data-compact='true'] header button {
   min-height: 44px;
   padding-inline: 12px;

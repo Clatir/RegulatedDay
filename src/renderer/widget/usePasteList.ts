@@ -1,10 +1,10 @@
 /**
- * A list pasted into a field of the quick capture (N11, D605, D606): the one hook of the three fields (the window „Do skrzynki”, the bar's
- * „+ Skrzynka” in the window and the panel, „Nowe zadanie” of „Sprawy”). A text of two or more lines (`pastedLines`) is not put into the
+ * A list pasted into a field of the quick capture (N11, D605, D606): the one hook of the three fields (the window „Do Skrzynki”, the bar's
+ * „+ Do Skrzynki” in the window and the panel, „Nowe zadanie” of „Sprawy”). A text of two or more lines (`pastedLines`) is not put into the
  * field: `question` stands under it – „Dodać 5 spraw? · Enter · Esc – jeden tytuł”. Enter hands the lines to `save` (the field keeps what
  * it held; a `save` that does not take them – one already running, `false` – leaves the question standing); Esc puts the paste into the field as one title, as an ordinary paste would – at the caret, the lines joined with a space, the
  * title cut to `TITLE_MAX`; the first Esc only answers the question (it neither closes the field nor the window). Any change of the text
- * drops the question. A text of one line is pasted as always. Light – the window „Do skrzynki” and the bar load it.
+ * drops the question. A text of one line is pasted as always. Light – the window „Do Skrzynki” and the bar load it.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react'
 import { TITLE_MAX } from '@shared/model/requests'

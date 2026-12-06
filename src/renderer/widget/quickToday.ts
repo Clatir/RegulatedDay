@@ -1,7 +1,7 @@
 /**
  * The logical day and minute the preview of the quick capture's words counts from (D454, T869, D604): the main process's, the clock
  * `hub.quickAdd` saves with – not the window's own `Date.now()` – and the subcategories its „#…” may name (D600, the tree of
- * „Kategorie” as the main process has it: the window „Do skrzynki” and the bar load no settings). Asked again when the field
+ * „Kategorie” as the main process has it: the window „Do Skrzynki” and the bar load no settings). Asked again when the field
  * opens (with the list), at every change of the text (a word typed after 04:00 counts from the new day) and while the text stays – every 30 s
  * (04:00 passing under a field left alone, D455), and when the window is shown (`reload`); until the answer comes (or
  * without one) – no preview.

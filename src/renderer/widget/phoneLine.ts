@@ -3,18 +3,18 @@
  * the button clicked, the click must be seen to do something), „Wracam” of „Odcinam się”, a request's „Koniec” (D312 – the line names the
  * request), then with a block running in front „Skończyłem” (D831 – the word alone, the block's name stands beside it; „Dalej: <nazwa>”
  * waits in the unfolded bar); otherwise in the full bar's own order: the answer of „Dalej?” (its fixed place at the start, D564), then the
- * row – Dalej · Pauza · Koniec pracy · Start/Wznów · Rytuał (D564 P17). A click that only unfolds something in the full bar („Przedłuż” – its
- * lengths, „Prośba ▸”, „+ Skrzynka”, „⋯”) is never the line's: the line has no room for an unfold. Pure – the labels are the bar's
+ * row – Dalej · Pauza · „Kończę pracę na dziś” (D987) · Start/Wznów · Rytuał (D564 P17). A click that only unfolds something in the full bar („Przedłuż” – its
+ * lengths, „Prośba ▸”, „+ Do Skrzynki”, „⋯”) is never the line's: the line has no room for an unfold. Pure – the labels are the bar's
  * (`nextLabel`, `finishedLabel`), the actions the same `widgetAction`s.
  */
 import type { WidgetAction } from '@shared/api'
-import { finishedLabel, nextLabel, type BarPending, type WidgetView } from '@shared/widget'
+import { END_WORK_TODAY_TEXT, finishedLabel, nextLabel, type BarPending, type WidgetView } from '@shared/widget'
 
 /**
  * The line's button: the confirmation of a cost waiting (with „Anuluj”, C6), or one action of the bar (`id` – which, for the tests; `aria` –
- * its whole name where the label is shorter: „Skończyłem: <nazwa>”).
+ * its whole name where the label is shorter: „Skończyłem: <nazwa>”; `whole` – fixed words drawn whole, not fitted to the room left).
  */
-export type PhoneMain = { kind: 'confirm'; text: string } | { kind: 'act'; id: string; label: string; aria?: string; action: WidgetAction; arg?: string; accent: boolean }
+export type PhoneMain = { kind: 'confirm'; text: string } | { kind: 'act'; id: string; label: string; aria?: string; action: WidgetAction; arg?: string; accent: boolean; whole?: true }
 
 const own = (id: string, label: string, action: WidgetAction, arg?: string): PhoneMain => ({ kind: 'act', id, label, action, ...(arg != null ? { arg } : {}), accent: false })
 
@@ -35,7 +35,9 @@ export function phoneMain(view: WidgetView, pending: BarPending | null): PhoneMa
   const asked = new Set(q?.actions.map((a) => a.id) ?? [])
   if (b.next && !asked.has('next')) return own('next', nextLabel(b.nextName), 'next')
   if (b.pause) return own('pause', 'Pauza', 'pause')
-  if (b.workEnd && !asked.has('workEnd')) return own('workEnd', 'Koniec pracy', 'endWork')
+  // D987: the end of the day's work in the words of „⋯” of the full bar (D960) – the line has no room to say it is not the block's end.
+  // `whole`: fixed words, never cut (shrink-0) – the name beside them is cut instead (T5374).
+  if (b.workEnd && !asked.has('workEnd')) return { kind: 'act', id: 'workEnd', label: END_WORK_TODAY_TEXT, action: 'endWork', accent: false, whole: true }
   if (b.finished) return own('finished', finishedLabel(view.block?.name ?? null), 'finished')
   if (b.start) return own('start', b.start, 'start')
   if (view.ritual) return own('ritual', 'Rytuał', 'openMain', 'ritual')

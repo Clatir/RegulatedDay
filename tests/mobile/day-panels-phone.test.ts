@@ -301,7 +301,7 @@ describe('dolne menu w „Dziś” (D883, D898)', () => {
     expect(plus.querySelector('svg')!.getAttribute('width')).toBe('20')
     expect(plus.textContent).toBe('Dodaj')
     // WCAG 2.5.3: the name has the visible word in it.
-    expect(plus.getAttribute('aria-label')).toBe('Dodaj – szybki wpis do Skrzynki')
+    expect(plus.getAttribute('aria-label')).toBe('Dodaj – „Do Skrzynki”')
     expect(plus.querySelector('.rounded-full')).toBeNull()
   })
 
