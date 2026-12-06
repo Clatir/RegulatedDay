@@ -6,7 +6,7 @@
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CompactContext } from '@renderer/components/compact'
 import { Dialog } from '@renderer/components/Dialog'
 import { TextField } from '@renderer/components/fields'
@@ -70,5 +70,36 @@ describe('fokus w oknach telefonu (D872)', () => {
     host!.remove()
     open(false, { field: 'autoFocus' })
     expect(active()).toBe('name')
+  })
+})
+
+describe('Tab w oknie (T5534)', () => {
+  const tab = () => {
+    const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    document.dispatchEvent(e)
+    return e
+  }
+  function three(compact: boolean): HTMLElement[] {
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body)
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const kids = ['a', 'b', 'c'].map((id) => createElement('button', { key: id, type: 'button', 'data-testid': id }, id))
+    act(() => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(Dialog, { title: 'Okno', onClose: () => undefined, 'data-testid': 'win', children: kids }))))
+    return ['a', 'b', 'c'].map((id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!)
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  it('telefon: krok ze środka okna robi aplikacja (WebKit pomija przyciski przy Tab)', () => {
+    const [a, b] = three(true)
+    a!.focus()
+    expect(tab().defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(b)
+  })
+
+  it('komputer: w środku krok przeglądarki (bez zmian)', () => {
+    const [a] = three(false)
+    a!.focus()
+    expect(tab().defaultPrevented).toBe(false)
   })
 })

@@ -111,6 +111,16 @@ export function tabTarget(count: number, index: number, shift: boolean): number 
 }
 
 /**
+ * Every step of Tab inside a dialog done by the app (T5534): WebKit – the phone's Safari, an iPhone with a keyboard – skips buttons on Tab, so its
+ * own step from the middle of a sheet of buttons went out of it. The next (Shift: the previous) element, round; −1 – none, the box.
+ */
+export function tabStep(count: number, index: number, shift: boolean): number {
+  if (count === 0) return -1
+  if (shift) return index <= 0 ? count - 1 : index - 1
+  return index < 0 || index >= count - 1 ? 0 : index + 1
+}
+
+/**
  * A layer while `open`: Esc closes it (`base` – under the ordinary ones, `applies` – whose Esc it is; see `onEscapeLayer`). Inside a part of the
  * window not on view (`OnView` – the top of „Dziś” put away, T4811) the layer keeps its place and lets every Esc through – nothing invisible folds
  * (the field „Do Skrzynki” with its text, T767); on view again it is where it was.
