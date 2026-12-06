@@ -28,7 +28,7 @@ import { reminderWords, remindersDue } from './engine/reminders'
 import { ROUTINE_LINE_MIN, routinesDue } from './engine/routineCheck'
 import { TASK_ANSWERS, TASK_LINE_MIN, taskLineText, taskQuestions } from './engine/cases'
 import { logicalDayOf } from './time/day'
-import { modesOf, pausableFront, type ModePrefs, type Modes } from './engine/modes'
+import { frontableBehind, modesOf, pausableFront, type ModePrefs, type Modes } from './engine/modes'
 import { awayEndUndo, awayStartUndoable, deskChainPair, endsAtOf, fixedStartPair, heldByRequests, laterWork, plannedEndOf, regenPlanUndoable, runningOfGroup, setsWorkEnd, timerNow, workEndOpen, type TimerNow } from './engine/timer'
 import { workedUntilOf } from './engine/explain'
 import { namedById, type NamedBlock } from './blockName'
@@ -640,6 +640,7 @@ export function engineView(i: EngineInput): WidgetView {
   const recording = !!i.computer && recorders.includes(i.computer)
   // A buffer of decompression in front is quiet (D403): no tone at its 5 and 0.
   const soundOk = !hidden && !modes.fewer && dayType !== 'zjazd-stacjonarny' && !recording && !fg?.info.decompress
+  const frontable = new Set(frontableBehind(state, t, modes.night))
   return {
     soundOk,
     recording,
@@ -673,7 +674,8 @@ export function engineView(i: EngineInput): WidgetView {
       start: modes.night ? null : start
     },
     // Only its hour in words („W tle: … do 10:30”): the day's minute, as in 1.0.1 – no countdown, no steps (E4a.1).
-    background: hidden || modes.night ? [] : t.bg.map((b) => ({ id: b.info.id, name: nameOf(b.info.id), endsAt: at(b.plannedEnd), ...(b.fact.group != null && !b.info.bg && b.fact.group === t.fg?.fact.group ? { group: true } : {}) })),
+    // D494, D1025 (T5647): „Na pierwszy plan” of a block of the group in front – one rule with the phone's „Dziś” (`frontableBehind`).
+    background: hidden || modes.night ? [] : t.bg.map((b) => ({ id: b.info.id, name: nameOf(b.info.id), endsAt: at(b.plannedEnd), ...(frontable.has(b.info.id) ? { group: true } : {}) })),
     autos: hidden ? { groups: [], items: [] } : { groups, items },
     fewer: modes.fewer,
     signals: !!i.energy?.enabled,

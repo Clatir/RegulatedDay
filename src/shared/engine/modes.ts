@@ -114,8 +114,8 @@ export function resumablePaused(state: DayState, t: Pick<TimerNow, 'fg' | 'pause
 }
 
 /**
- * D1025 (T5640): the blocks running in the background of the group in front that „Na pierwszy plan” stands for in „Dziś” of the phone (`blockNowOf`) – where the
- * unfolded bar has it (`engineView`, `background[].group`): a block of a group (`fact.group`), not in the background by its nature (`info.bg`), of the group of
+ * D1025 (T5640, T5647): the blocks running in the background of the group in front that „Na pierwszy plan” stands for – in „Dziś” of the phone (`blockNowOf`) and
+ * in the unfolded bar (`engineView`, `background[].group`): a block of a group (`fact.group`), not in the background by its nature (`info.bg`), of the group of
  * the block in front; none while „Odcinam się” is open (the bar hides its background) or in the night's quiet.
  */
 export function frontableBehind(state: DayState, t: Pick<TimerNow, 'fg' | 'bg'>, night: boolean): string[] {

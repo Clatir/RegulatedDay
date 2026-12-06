@@ -8,6 +8,7 @@ import { activityOf } from '@shared/engine/activity'
 import { autoActions, type AutoEvent } from '@shared/engine/auto'
 import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { autoText, engineView } from '@shared/engineView'
+import { frontableBehind } from '@shared/engine/modes'
 import { requestAction } from '@shared/engine/requests'
 import { computeDay } from '@shared/engine/day'
 import { block, lm, Scenario } from './dsl'
@@ -315,6 +316,29 @@ describe('grupa – poprawki po przeglądzie (T1195, T1200–T1207)', () => {
     const v = engineView({ ctx, state, energy: null, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'Blok', care, modePrefs: { sessionMode: true, classMode: true }, pending: null })
     expect(v.background.map((b) => [b.id, b.group ?? false])).toEqual([['f', false]])
     expect(click(s, '08:16', { a: 'front', block: 'f' })).toMatchObject({ ok: false })
+  })
+
+  it('„Na pierwszy plan” paska i „Dziś” telefonu – jedna reguła (`frontableBehind`, T5647): bloki grupy z przodu w tle; „Odcinam się” – pasek bez tła', () => {
+    const s = new Scenario({ date: DATE, plan: [...plan(), block({ id: 'x', cat: 'inne', at: '08:00', min: 60, bg: true })] }).observe('07:00', null)
+    startGroup(s, '08:00', 'a', ['b', 'c'])
+    s.start('x', '08:00', { bg: true })
+    const viewAt = (time: string) => {
+      const t = s.at(time)
+      const ctx = s.contextAt(t)
+      const state = s.stateAt(t)
+      const care = { waterOn: false, waterEveryMin: 45, breakAfterMin: 90, solitudeAfterMin: 30 }
+      const v = engineView({ ctx, state, energy: null, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'Blok', care, modePrefs: { sessionMode: true, classMode: true }, pending: null })
+      return { v, state }
+    }
+    const { v, state } = viewAt('08:15')
+    expect(v.background.map((b) => [b.id, b.group ?? false])).toEqual([
+      ['b', true],
+      ['c', true],
+      ['x', false]
+    ])
+    expect(frontableBehind(state, timerNow(state), false)).toEqual(['b', 'c'])
+    s.disconnect('08:20', null)
+    expect(viewAt('08:25').v.background).toEqual([])
   })
 
   it('cofnięcie startu bloku bez komputera albo późniejszy log cofa też starty reszty grupy (T1204)', () => {

@@ -63,6 +63,12 @@ describe('D1020 – grupy telefonu z bloków, które na siebie nachodzą', () =>
     expect(mostAtOnce([])).toBe(0)
   })
 
+  it('T5646: blok bez długości (zaczęty i skończony w tej samej minucie) wewnątrz innego liczy się jak minuta – grupa „2 naraz”', () => {
+    expect(mostAtOnce([at('a', H(9), H(10)), at('b', H(9, 30), H(9, 30))])).toBe(2)
+    const g = phoneGroups([at('a', H(9), H(10)), at('b', H(9, 30), H(9, 30), true)], { ppm: PPM_NORMAL, minMin: 15 })
+    expect(g.groups.map((x) => [x.ids, x.most])).toEqual([[['a', 'b'], 2]])
+  })
+
   it('wejście w dowolnej kolejności, bez zmiany tablicy wejściowej', () => {
     const spans = [at('b', H(9, 30), H(11)), at('a', H(9), H(10))]
     const g = phoneGroups(spans, { ppm: PPM_NORMAL })

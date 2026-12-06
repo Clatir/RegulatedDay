@@ -8,6 +8,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DragPreview } from '@shared/engine/groupDrag'
 import type { ReserveCause } from '@shared/engine/reserveCause'
 import type { TileCost } from '@shared/model/blockCosts'
 import { CompactContext } from '@renderer/components/compact'
@@ -213,7 +214,7 @@ describe('„Na pierwszy plan” (D1025)', () => {
   })
 })
 
-describe('przegląd fazy 2 (T5641–T5645)', () => {
+describe('przegląd fazy 2 (T5641–T5648)', () => {
   it('T5643: cała nazwa wiersza – do dwóch linii (bez ucięcia w jednej); godziny i „w tle” w mniejszej linii pod nią', () => {
     mount([FITS[0]!, { ...FITS[1]!, title: 'Spotkanie zespołu projektowego w sprawie budżetu' }])
     const name = q('block-b-row')!
@@ -237,30 +238,72 @@ describe('przegląd fazy 2 (T5641–T5645)', () => {
     expect(q('parallel-sheet')).toBeNull()
   })
 
-  it('T5644: przeciągany blok nad wierszem grupy (D492) – podgląd rozsuwa bloki, a wiersz stoi pod palcem; puszczony – „obok” tego bloku', () => {
-    const onParallel = vi.fn(() => ({ startMin: 555, endMin: 585 }))
-    // The preview pushes Praca to 10:00–12:00 – drawn at once, Pranie would leave its group and its row would jump.
-    const parallelPreview = () => ({ text: 'Równolegle z „Pranie”', span: { startMin: 555, endMin: 585 }, pushed: new Map([['a', { startMin: 600, endMin: 720 }]]) })
+  it('T5644: blok w ruchu – bez grup, kafelki w pasach jak na komputerze; upuszczenie na kafelek (D492); po nim grupy wracają', () => {
+    const onParallel = vi.fn((): false => false)
+    const parallelPreview = () => ({ text: 'Równolegle z „Pranie”', span: { startMin: 555, endMin: 585 }, pushed: null })
     const under = vi.fn((): Element[] => [])
     Object.defineProperty(document, 'elementsFromPoint', { value: under, configurable: true, writable: true })
     try {
       mount([...FITS, item('c', 'Mail', 720, 750, false, { movable: true })], { onMove: vi.fn(), parallelPreview, onParallel })
-      const row = q('block-b')!
-      under.mockImplementation(() => [row])
-      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100, top: 0, bottom: 400, width: 100, height: 400, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)
+      expect(q('block-b')!.dataset.groupRow).toBe('1')
       const c = q('block-c')!
       mouse(c, 'pointerdown', 40, 300)
+      mouse(c, 'pointermove', 40, 250)
+      expect(document.querySelector('[data-group-row]'), 'no rows while a block moves').toBeNull()
+      expect(q('group-a')).toBeNull()
+      expect([q('block-a')!.getAttribute('data-lane'), q('block-b')!.getAttribute('data-lane')]).toEqual(['0/2', '1/2'])
+      // Over the right part of Pranie's tile – a drop beside it, as on a computer.
+      const tile = q('block-b')!
+      under.mockImplementation(() => [tile])
+      vi.spyOn(tile, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100, top: 0, bottom: 400, width: 100, height: 400, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)
       mouse(c, 'pointermove', 90, 200)
       mouse(c, 'pointermove', 90, 190)
-      expect(row.dataset.groupRow, 'Pranie stays a row of its group').toBe('1')
-      expect(q('block-b')).toBe(row)
-      expect(q('group-a')).not.toBeNull()
-      expect(row.className).toContain('ring-2')
+      expect(tile.className).toContain('ring-2')
       mouse(c, 'pointerup', 90, 190)
       expect(onParallel).toHaveBeenCalledWith('c', 'b')
+      // Nothing written (the preview's day changed): the drag is over – the group is back.
+      expect(q('block-b')!.dataset.groupRow).toBe('1')
+      expect(q('group-a')).not.toBeNull()
     } finally {
       Reflect.deleteProperty(document, 'elementsFromPoint')
     }
+  })
+
+  it('T5644: przeciąganie zaznaczenia (D531) – zaznaczone bloki jako kafelki na miejscach podglądu, nie wiersze; po upuszczeniu grupy wracają', () => {
+    const drop = vi.fn()
+    const preview = (_id: string, minutes: number): DragPreview => ({ moved: new Map([['a', { startMin: 540 + minutes, endMin: 660 + minutes }], ['c', { startMin: 720 + minutes, endMin: 750 + minutes }]]), pushed: new Map(), copies: new Map() })
+    const groupDrag = { has: (id: string) => id === 'a' || id === 'c', preview, drop }
+    mount([...FITS, item('c', 'Mail', 720, 750, false, { movable: true })], { onMove: vi.fn(), groupDrag })
+    const c = q('block-c')!
+    mouse(c, 'pointerdown', 40, 300)
+    // 33 px down – 30 minutes.
+    mouse(c, 'pointermove', 40, 333)
+    const a = q('block-a')!
+    expect(a.dataset.groupRow).toBeUndefined()
+    expect(a.getAttribute('data-group-moved')).toBe('true')
+    // Praca at 9:30 – its preview's place: 90 min × 1,1 px under 8:00.
+    expect(topOf(a)).toBeCloseTo(99)
+    expect(q('group-a')).toBeNull()
+    mouse(c, 'pointerup', 40, 333)
+    expect(drop).toHaveBeenCalledWith('c', 30, false)
+    act(() => void vi.advanceTimersByTime(5000))
+    expect(q('block-a')!.dataset.groupRow).toBe('0')
+    expect(q('group-a')).not.toBeNull()
+  })
+
+  it('T5648: pole zmiany nazwy wiersza stoi na jego nazwie – jej góra i wysokość (dwie linie)', () => {
+    const rename = { active: null as string | null, info: () => ({ text: 'Pranie', hint: 'Inne' }), start: vi.fn(), finish: vi.fn() }
+    const { rerender } = mount(FITS, { rename })
+    const name = q('block-b-row')!
+    for (const [k, v] of Object.entries({ offsetTop: 1, offsetLeft: 11, offsetWidth: 200, offsetHeight: 28 })) Object.defineProperty(name, k, { value: v, configurable: true })
+    rename.active = 'b'
+    rerender(FITS)
+    const field = q('tile-name')!
+    // Pranie's row: the axis from 8:00 at 1,1 px a minute – the group from 9:00 (66 px), the second row 3 + 16 + 46 px under it.
+    expect(parseFloat(field.style.top)).toBeCloseTo(66 + 65 + 1)
+    expect(parseFloat(field.style.height)).toBe(28)
+    expect(field.style.left).toBe('15px')
+    expect(field.style.width).toBe('200px')
   })
 
   it('T5642: pasek grupy bez bloku w tle – „+N równolegle – pokaż”', () => {

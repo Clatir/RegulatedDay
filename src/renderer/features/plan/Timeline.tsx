@@ -14,7 +14,7 @@
  * the right half of its tile (D720, `swapPreview`, `onSwap`; the cursor „⇄” over that half) and dropped onto another block, the two swap places – the
  * target ringed, „⇄ Zamień z „…”” over the dragged one; dropped elsewhere it is the drag of the left half (D492 too).
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { isEditable } from '../../lib/deleteKey'
 import { modalOpen, useEscapeLayer } from '../../lib/escape'
 import { durationLabel, logicalClock } from '@shared/format'
@@ -875,17 +875,11 @@ export function Timeline({
       const s = spanOf(i)
       return { id: i.id, startMin: s.start, endMin: s.end, background: i.background }
     })
-  // D1020, D1023: the phone's „Dziś” – the blocks that overlap where they are drawn are one group (its tile with a row for each, or the front block's tile and the
-  // strip of the others); every other tile has the whole width. The dragged block is not among them (`laid`): once it moves it leaves its group – drawn as its tile.
-  // T5644: while a block is dragged the groups stand as the day has them – the push preview moves no row under the finger (a drop onto a row, D492); the dragged block
-  // is not among them.
-  const grouped = drag?.moved
-    ? items
-        .filter((i) => !(!drag.copy && drag.id === i.id))
-        .map((i) => ({ id: i.id, startMin: i.startMin, endMin: attached?.id === i.id ? attached.endMin : i.endMin, background: i.background }))
-    : laid
-  const groups: PhoneGroups | null = phone ? phoneGroups(grouped, { ppm, minMin: minH / ppm }) : null
-  // T5641: the phone – the tiles in no group side by side only where they overlap as drawn (two short blocks one after another), else the whole width.
+  // D1020, D1023: the phone's „Dziś” – blocks that run at once (`mostAtOnce` ≥ 2) and overlap where they are drawn are one group: its tile with a row for each, or –
+  // the rows do not fit – the front block's tile and the strip of the others. T5644: once a held block moves (alone, a selection – D531 –, a copy) there are no groups
+  // till it is let go or Esc: every tile stands in its lane (`tileLanes`, as on a computer) at the place the drag shows – pushed apart, the selection at its new
+  // place, a drop onto a tile (D492) as on a computer. T5641: out of a drag the tiles in no group stand side by side only where they overlap as drawn.
+  const groups: PhoneGroups | null = phone && !drag?.moved ? phoneGroups(laid, { ppm, minMin: minH / ppm }) : null
   const lanes: ReadonlyMap<string, TileLane> = groups ? tileLanes(laid.filter((s) => !groups.byId.has(s.id)), minH / ppm) : tileLanes(laid, MIN_H / ppm)
   // D1020: the group whose sheet is open (by its front block). Its group gone – the sheet is closed for good (T5645): it never opens again by itself.
   const [sheetOf, setSheetOf] = useState<string | null>(null)
@@ -894,6 +888,17 @@ export function Timeline({
   useEffect(() => {
     if (sheetGone) setSheetOf(null)
   }, [sheetGone])
+  // T5648: the field of a group row's rename over its name – one line or two, read off the row once it is drawn (before the paint).
+  const renamingRow = rename?.active != null && groups?.byId.get(rename.active)?.fits ? rename.active : null
+  const renamingTitle = renamingRow != null ? items.find((x) => x.id === renamingRow)?.title : undefined
+  const [rowName, setRowName] = useState<{ id: string; top: number; left: number; width: number; height: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = renamingRow != null ? hoursEl.current?.parentElement?.querySelector<HTMLElement>(`[data-group-row][data-tile-id="${renamingRow}"] [data-tile-name]`) : null
+    // From the row's outer edge: its border (the left one of the block's colour) and the name's place inside it.
+    const box = el?.offsetParent instanceof HTMLElement ? el.offsetParent : null
+    const next = el && renamingRow != null ? { id: renamingRow, top: (box?.clientTop ?? 0) + el.offsetTop, left: (box?.clientLeft ?? 0) + el.offsetLeft, width: el.offsetWidth, height: el.offsetHeight } : null
+    setRowName((was) => (was?.id === next?.id && was?.top === next?.top && was?.left === next?.left && was?.width === next?.width && was?.height === next?.height ? was : next))
+  }, [renamingRow, renamingTitle, ppm])
   const draggedLane = (id: string) => (onto && drag?.id === id ? { lane: 1, lanes: 2 } : drag?.moved && !drag.copy && drag.id === id ? { lane: 0, lanes: 1 } : null)
 
   /** The tile under the pointer at (`x`, `y`) whose right part takes the dragged block `id` (D492), or null. */
@@ -1592,9 +1597,16 @@ export function Timeline({
     if (!i || !info) return null
     const { start, end } = spanOf(i)
     const lane = draggedLane(i.id) ?? lanes.get(i.id) ?? { lane: 0, lanes: 1 }
-    // D1020: the row of a group – the field over its name's line.
+    // D1020: the row of a group – the field over its name (T5648: its top and height as drawn – one line or two; not read yet – the row's top part).
     const g = groups?.byId.get(i.id)
-    const row = g?.fits ? { top: y(g.startMin) + groupRowTopPx(g.ids.indexOf(i.id)), left: `${GROUP_ROW_INSET_PX}px`, width: `calc(100% - ${2 * GROUP_ROW_INSET_PX}px)` } : null
+    const rowTop = g?.fits ? y(g.startMin) + groupRowTopPx(g.ids.indexOf(i.id)) : null
+    const at = rowName?.id === i.id ? rowName : null
+    const row =
+      rowTop == null
+        ? null
+        : at
+          ? { top: rowTop + at.top, left: `${GROUP_ROW_INSET_PX + at.left}px`, width: `${at.width}px`, height: Math.max(at.height, PHONE_MIN_H) }
+          : { top: rowTop, left: `${GROUP_ROW_INSET_PX}px`, width: `calc(100% - ${2 * GROUP_ROW_INSET_PX}px)`, height: 24 }
     return (
       <TileNameField
         key={`name-${i.id}`}
@@ -1602,7 +1614,7 @@ export function Timeline({
         hint={info.hint}
         style={
           row
-            ? { ...row, height: 24 }
+            ? row
             : {
                 top: y(start),
                 height: Math.min(Math.max(minH, (end - start) * ppm - 1), 24),

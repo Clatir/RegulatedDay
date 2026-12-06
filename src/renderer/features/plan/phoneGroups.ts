@@ -95,9 +95,15 @@ function definedOf(o: Partial<GroupSizes>): Partial<GroupSizes> {
 /** The order of D1023 after the front block: by start, a tie by end, then by id (one order on every render). */
 const byStart = (a: GroupSpan, b: GroupSpan): number => a.startMin - b.startMin || a.endMin - b.endMin || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
-/** T5641: the most of `spans` at once by their real hours – a sweep of their starts and ends (one ending when another starts – not at once). */
+/**
+ * T5641: the most of `spans` at once by their real hours – a sweep of their starts and ends (one ending when another starts – not at once). A block of no length
+ * (begun and ended in the same minute, T5646) counts as a minute: inside another it runs at once with it.
+ */
 export function mostAtOnce(spans: ReadonlyArray<{ startMin: number; endMin: number }>): number {
-  const edges = spans.flatMap((s) => (s.endMin > s.startMin ? [{ at: s.startMin, d: 1 }, { at: s.endMin, d: -1 }] : []))
+  const edges = spans.flatMap((s) => [
+    { at: s.startMin, d: 1 },
+    { at: Math.max(s.endMin, s.startMin + 1), d: -1 }
+  ])
   edges.sort((a, b) => a.at - b.at || a.d - b.d)
   let now = 0
   let most = 0
