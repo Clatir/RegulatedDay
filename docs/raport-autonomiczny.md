@@ -99,6 +99,11 @@ Przed (pasek z 5.12, ten sam scenariusz testu): blok trwa, pauza, rozwinięte �
 ![Pasek: blok trwa – przed](raport-autonomiczny/D-pasek-blok-trwa-przed.png)
 ![Pasek: pauza – przed](raport-autonomiczny/D-pasek-pauza-przed.png)
 ![Pasek: „⋯” – przed](raport-autonomiczny/D-pasek-wiecej-przed.png)
+Po (1.58.0, ten sam scenariusz):
+![Pasek: blok trwa – po (bez „Koniec pracy” w wierszu)](raport-autonomiczny/D-pasek-blok-trwa-po.png)
+![Pasek: pauza – po](raport-autonomiczny/D-pasek-pauza-po.png)
+![Pasek: „⋯” – po („Kończę pracę na dziś” w „⋯”, puste miejsce „Wypite”, gdy kropla należna)](raport-autonomiczny/D-pasek-wiecej-po.png)
+![Pasek: podpowiedź po najechaniu na „×” – w pasku, nie w dymku systemu](raport-autonomiczny/D-pasek-podpowiedz-po.png)
 <!-- D-zrzuty -->
 
 ### Paczka F
