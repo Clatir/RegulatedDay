@@ -126,6 +126,11 @@ test('grupa, której wiersze się mieszczą („Zwykła”): kafelek „2 naraz 
   expect(r11.y + r11.h).toBeLessThanOrEqual(group.y + group.h + 1)
   await expect(page.getByTestId('block-r3-state')).toHaveText('z przodu')
   await expect(page.getByTestId('block-r11-state')).toHaveText('w tle')
+  // T5643: the whole name – wrapped, never cut.
+  for (const id of ['block-r3-row', 'block-r11-row']) {
+    const cut = await page.getByTestId(id).evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+    expect(cut, `${id}: nazwa bez ucięcia`).toBe(false)
+  }
   await page.getByTestId('block-r11').tap()
   await expect(page.getByTestId('phone-block-panel').getByTestId('block-name')).toHaveValue('Pranie w tle')
 })

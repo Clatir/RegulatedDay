@@ -26,7 +26,7 @@ import { showGroupLine, UndoNotDone, type GroupAnswer } from '../../store/groupL
 import { toast } from '../../store/ui'
 import { HAPPENED_LABEL, PAUSE_LABEL } from '../plan/groupMenu'
 import { confirmPast } from './ConfirmPast'
-import { nightAt, pausableFront, resumablePaused } from '@shared/engine/modes'
+import { frontableBehind, nightAt, pausableFront, resumablePaused } from '@shared/engine/modes'
 import { costText } from '@shared/costText'
 
 /**
@@ -46,7 +46,8 @@ export interface BlockNow {
   resumable: ReadonlySet<string>
   /**
    * D1025 (T5610): the blocks running in the background of the group in front – „Na pierwszy plan” brings one in front (`frontBlock`); the bar's condition of the
-   * same button (`engineView` – `background[].group`): a block of a group, not in the background by its nature, of the group of the block in front.
+   * same button (`engineView` – `background[].group`, `frontableBehind`): a block of a group, not in the background by its nature, of the group of the block in
+   * front; none with „Odcinam się” open or in the night's quiet (T5640).
    */
   toFront: ReadonlySet<string>
 }
@@ -78,7 +79,7 @@ export function blockNowOf(model: DayModel, today: string): BlockNow {
     endAt,
     pausable: pausableFront(t.fg, night) ? t.fg!.info.id : null,
     resumable: new Set(resumablePaused(model.state, t, night)),
-    toFront: new Set(t.bg.filter((b) => b.fact.group != null && !b.info.bg && b.fact.group === t.fg?.fact.group).map((b) => b.info.id))
+    toFront: new Set(frontableBehind(model.state, t, night))
   }
 }
 

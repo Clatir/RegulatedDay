@@ -23,7 +23,7 @@ export interface PhoneGroup {
   front: string
   /** The front block's row says „z przodu” – only when it is not in the background and the group has a block in the background (a collision of two blocks in front – none, T5611). */
   frontLabel: boolean
-  /** The most blocks at once (the cluster's lanes – `laneLayout`): the head's „N naraz” (T5611); the rows are every block (`ids`). */
+  /** The most blocks at once by their real hours (`mostAtOnce`, T5641): the head's „N naraz” (T5611); the rows are every block (`ids`). */
   most: number
   /** Every other block overlaps the front block (their real hours): the sheet is „Równolegle z „…””; else its title is the head (`groupSheetTitle`, T5611). */
   aroundFront: boolean
@@ -95,24 +95,40 @@ function definedOf(o: Partial<GroupSizes>): Partial<GroupSizes> {
 /** The order of D1023 after the front block: by start, a tie by end, then by id (one order on every render). */
 const byStart = (a: GroupSpan, b: GroupSpan): number => a.startMin - b.startMin || a.endMin - b.endMin || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
+/** T5641: the most of `spans` at once by their real hours – a sweep of their starts and ends (one ending when another starts – not at once). */
+export function mostAtOnce(spans: ReadonlyArray<{ startMin: number; endMin: number }>): number {
+  const edges = spans.flatMap((s) => (s.endMin > s.startMin ? [{ at: s.startMin, d: 1 }, { at: s.endMin, d: -1 }] : []))
+  edges.sort((a, b) => a.at - b.at || a.d - b.d)
+  let now = 0
+  let most = 0
+  for (const e of edges) {
+    now += e.d
+    most = Math.max(most, now)
+  }
+  return most
+}
+
 /**
- * The groups of an axis' blocks: `minMin` – the shortest a tile is drawn, in minutes (a short block covers that much of the axis, as in `tileLanes`); `ppm` and the
- * sizes – for `fits`.
+ * The groups of an axis' blocks: `minMin` – the shortest a tile is drawn, in minutes (a short block covers that much of the axis, as in `tileLanes`: it decides
+ * which blocks are one cluster); a cluster of blocks of which no two run at once by their real hours (`mostAtOnce` 1 – two short blocks one after another) is no
+ * group (T5641). `ppm` and the sizes – for `fits`.
  */
 export function phoneGroups(spans: readonly GroupSpan[], o: GroupFit & { minMin?: number }): PhoneGroups {
   const minMin = o.minMin ?? 0
   const laid = laneLayout(spans.map((span) => ({ span, startMin: span.startMin, endMin: Math.max(span.endMin, span.startMin + minMin) })))
-  const clusters = new Map<number, { members: GroupSpan[]; lanes: number }>()
+  const clusters = new Map<number, GroupSpan[]>()
   for (const l of laid) {
     if (l.lanes < 2) continue
     const c = clusters.get(l.cluster)
-    if (c) c.members.push(l.item.span)
-    else clusters.set(l.cluster, { members: [l.item.span], lanes: l.lanes })
+    if (c) c.push(l.item.span)
+    else clusters.set(l.cluster, [l.item.span])
   }
   const groups: PhoneGroup[] = []
   const byId = new Map<string, PhoneGroup>()
   const overlaps = (a: GroupSpan, b: GroupSpan) => a.startMin < b.endMin && b.startMin < a.endMin
-  for (const { members, lanes } of clusters.values()) {
+  for (const members of clusters.values()) {
+    const most = mostAtOnce(members)
+    if (most < 2) continue
     const sorted = [...members].sort(byStart)
     const front = sorted.find((s) => !s.background) ?? sorted[0]!
     const ids = [front.id, ...sorted.filter((s) => s !== front).map((s) => s.id)]
@@ -120,7 +136,7 @@ export function phoneGroups(spans: readonly GroupSpan[], o: GroupFit & { minMin?
     const endMin = Math.max(...members.map((s) => s.endMin))
     const frontLabel = !front.background && members.some((s) => s.background)
     const aroundFront = members.every((s) => s === front || overlaps(s, front))
-    const group: PhoneGroup = { ids, front: front.id, frontLabel, most: lanes, aroundFront, startMin, endMin, fits: false }
+    const group: PhoneGroup = { ids, front: front.id, frontLabel, most, aroundFront, startMin, endMin, fits: false }
     group.fits = groupFits(group, o)
     groups.push(group)
     for (const id of ids) byId.set(id, group)
@@ -152,7 +168,11 @@ export function groupSheetTitle(g: Pick<PhoneGroup, 'most' | 'startMin' | 'endMi
   return g.aroundFront ? parallelSheetTitle(frontName) : groupHeadText(g, clock)
 }
 
-/** D1020 (T5609): the name of the strip beside the front block's tile – „2 bloki w tle – pokaż” (`n` – the other blocks of the group). */
-export function groupStripLabel(n: number): string {
-  return `${n} ${plural(n, 'blok', 'bloki', 'bloków')} w tle – pokaż`
+/**
+ * D1020 (T5609, T5642): the name of the strip beside the front block's tile – `n` the other blocks of the group, `behind` how many of them are in the background:
+ * all – „2 bloki w tle – pokaż”; none – „+2 równolegle – pokaż”; some – „+2 równolegle, 1 w tle – pokaż”.
+ */
+export function groupStripLabel(n: number, behind: number = n): string {
+  if (behind >= n) return `${n} ${plural(n, 'blok', 'bloki', 'bloków')} w tle – pokaż`
+  return behind > 0 ? `+${n} równolegle, ${behind} w tle – pokaż` : `+${n} równolegle – pokaż`
 }

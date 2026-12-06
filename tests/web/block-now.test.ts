@@ -182,14 +182,16 @@ describe('D714, przegląd xhigh r3: „Wznów” menu kafelka tylko na warunkach
 
 describe('„Na pierwszy plan” (D1025)', () => {
   /** A group begun at 10:00: `b` in front, `c` behind as a block of the group; `w` (in the background by its nature) and `x` (outside the group) behind too. */
-  function grouped(): DayModel {
+  function grouped(o: { at?: string; now?: string; more?: (s: Scenario) => Scenario } = {}): DayModel {
+    const at = o.at ?? '10:00'
     const extra = { ...block({ id: 'x', cat: 'inne', at: '10:00', min: 60, bg: true }), origin: 'user' as const }
     const s = new Scenario({ date: DATE, plan: [...plan, extra], wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
-    const t = s.at('10:00')
-    const planned = { categoryId: 'inne', variantId: null, durationMin: 60, fixed: false, costs: null, bgCostPct: null }
+    const t = s.at(at)
+    const planned = { categoryId: 'inne', variantId: null, durationMin: 120, fixed: false, costs: null, bgCostPct: null }
     s.write(['b', 'c', 'w'].map((id) => ({ k: 'block.start', block: id, at: t, bg: id !== 'b', planned, confirmUntil: null, how: 'click', group: 'b' })), t)
-    s.start('x', '10:00', { bg: true })
-    const ctx = s.contextAt(s.at('10:30'))
+    s.start('x', at, { bg: true })
+    o.more?.(s)
+    const ctx = s.contextAt(s.at(o.now ?? '10:30'))
     const state = computeDay(ctx)
     return { date: DATE, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }) } as unknown as DayModel
   }
@@ -200,6 +202,14 @@ describe('„Na pierwszy plan” (D1025)', () => {
     expect(now.toFront.has('c')).toBe(true)
     expect(now.toFront.has('x')).toBe(false)
     expect(now.toFront.has('b')).toBe(false)
+  })
+
+  it('jak pasek (T5640): otwarte „Odcinam się” i noc (po porze snu) – nigdzie', () => {
+    expect(blockNowOf(grouped({ more: (s) => s.disconnect('10:20', null) }), DATE).toFront).toEqual(new Set())
+    const night = blockNowOf(grouped({ at: '21:30', now: '22:30' }), DATE)
+    expect(night.front).toBe('b')
+    expect(night.toFront).toEqual(new Set())
+    expect(blockNowOf(grouped({ at: '21:30', now: '21:45' }), DATE).toFront).toEqual(new Set(['c']))
   })
 
   it('`frontBlock` – akcja paska `front` z id bloku; odmowa – dymek z jej słowami', async () => {

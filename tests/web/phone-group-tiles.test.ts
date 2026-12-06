@@ -52,15 +52,24 @@ function touch(target: EventTarget, type: string, y: number, pointerId = 1): voi
   act(() => void target.dispatchEvent(e))
 }
 type Props = Parameters<typeof Timeline>[0]
-function mount(items: TimelineItem[], more: Partial<Props> = {}, compact = true): { onSelect: ReturnType<typeof vi.fn>; onContext: ReturnType<typeof vi.fn> } {
+function mount(items: TimelineItem[], more: Partial<Props> = {}, compact = true): { onSelect: ReturnType<typeof vi.fn>; onContext: ReturnType<typeof vi.fn>; rerender: (items: TimelineItem[]) => void } {
   const onSelect = vi.fn()
   const onContext = vi.fn()
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  const props: Props = { items, markers: [], selected: null, onSelect, onContext, from: 8 * 60, to: 13 * 60, phone: compact, ...more }
-  act(() => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(Timeline, props))))
-  return { onSelect, onContext }
+  const draw = (list: TimelineItem[]) => {
+    const props: Props = { items: list, markers: [], selected: null, onSelect, onContext, from: 8 * 60, to: 13 * 60, phone: compact, ...more }
+    act(() => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(Timeline, props))))
+  }
+  draw(items)
+  return { onSelect, onContext, rerender: draw }
+}
+/** A mouse's pointer event at (`x`, `y`). */
+function mouse(target: EventTarget, type: string, x: number, y: number): void {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1 })
+  Object.defineProperty(e, 'pointerId', { value: 7 })
+  act(() => void target.dispatchEvent(e))
 }
 const topOf = (el: HTMLElement) => parseFloat(el.style.top)
 
@@ -180,7 +189,9 @@ describe('„Na pierwszy plan” (D1025)', () => {
     const { onSelect } = mount(FITS, { runs: runs(onFront) })
     expect(q('block-a-front')).toBeNull()
     const front = q('block-b-front')!
-    expect(front.textContent).toBe('Na pierwszy plan')
+    // T5643: short on the row – its name for a screen reader stays whole.
+    expect(front.textContent).toBe('↑ przód')
+    expect(front.getAttribute('aria-label')).toBe('Na pierwszy plan')
     expect(q('block-b-state')!.textContent).toBe('w tle · trwa')
     expect(q('block-a-state')!.textContent).toBe('z przodu · trwa')
     click(front)
@@ -199,5 +210,78 @@ describe('„Na pierwszy plan” (D1025)', () => {
     expect(q('parallel-front-a')).toBeNull()
     click(q('parallel-front-b')!)
     expect(onFront).toHaveBeenCalledWith('b')
+  })
+})
+
+describe('przegląd fazy 2 (T5641–T5645)', () => {
+  it('T5643: cała nazwa wiersza – do dwóch linii (bez ucięcia w jednej); godziny i „w tle” w mniejszej linii pod nią', () => {
+    mount([FITS[0]!, { ...FITS[1]!, title: 'Spotkanie zespołu projektowego w sprawie budżetu' }])
+    const name = q('block-b-row')!
+    expect(name.className).toContain('line-clamp-2')
+    expect(name.className).toContain('break-words')
+    expect(name.className).not.toContain('truncate')
+    expect(name.textContent).toBe('Spotkanie zespołu projektowego w sprawie budżetu')
+    const sub = q('block-b-sub')!
+    expect(sub.textContent).toContain('09:15–09:45')
+    expect(sub.textContent).toContain('w tle')
+  })
+
+  it('T5645: arkusz grupy, której już nie ma, nie otwiera się sam, gdy grupa wraca', () => {
+    const { rerender } = mount(TIGHT)
+    click(q('group-strip-a')!)
+    expect(q('parallel-sheet')).not.toBeNull()
+    rerender([TIGHT[0]!])
+    expect(q('parallel-sheet')).toBeNull()
+    rerender(TIGHT)
+    expect(q('group-strip-a')).not.toBeNull()
+    expect(q('parallel-sheet')).toBeNull()
+  })
+
+  it('T5644: przeciągany blok nad wierszem grupy (D492) – podgląd rozsuwa bloki, a wiersz stoi pod palcem; puszczony – „obok” tego bloku', () => {
+    const onParallel = vi.fn(() => ({ startMin: 555, endMin: 585 }))
+    // The preview pushes Praca to 10:00–12:00 – drawn at once, Pranie would leave its group and its row would jump.
+    const parallelPreview = () => ({ text: 'Równolegle z „Pranie”', span: { startMin: 555, endMin: 585 }, pushed: new Map([['a', { startMin: 600, endMin: 720 }]]) })
+    const under = vi.fn((): Element[] => [])
+    Object.defineProperty(document, 'elementsFromPoint', { value: under, configurable: true, writable: true })
+    try {
+      mount([...FITS, item('c', 'Mail', 720, 750, false, { movable: true })], { onMove: vi.fn(), parallelPreview, onParallel })
+      const row = q('block-b')!
+      under.mockImplementation(() => [row])
+      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100, top: 0, bottom: 400, width: 100, height: 400, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)
+      const c = q('block-c')!
+      mouse(c, 'pointerdown', 40, 300)
+      mouse(c, 'pointermove', 90, 200)
+      mouse(c, 'pointermove', 90, 190)
+      expect(row.dataset.groupRow, 'Pranie stays a row of its group').toBe('1')
+      expect(q('block-b')).toBe(row)
+      expect(q('group-a')).not.toBeNull()
+      expect(row.className).toContain('ring-2')
+      mouse(c, 'pointerup', 90, 190)
+      expect(onParallel).toHaveBeenCalledWith('c', 'b')
+    } finally {
+      Reflect.deleteProperty(document, 'elementsFromPoint')
+    }
+  })
+
+  it('T5642: pasek grupy bez bloku w tle – „+N równolegle – pokaż”', () => {
+    mount([item('a', 'Praca', 540, 600, false), item('c', 'Telefon', 555, 585, false)])
+    expect(q('group-strip-a')!.getAttribute('aria-label')).toBe('+1 równolegle – pokaż')
+  })
+
+  it('T5641: bloki tylko rysowane na sobie (9:00–9:05 i 9:05–9:10) – nie grupa: dwa kafelki obok siebie', () => {
+    mount([item('a', 'Kawa', 540, 545, false), item('b', 'Pranie', 545, 550, true)])
+    expect(q('group-a')).toBeNull()
+    expect(q('group-strip-a')).toBeNull()
+    expect(q('block-a')!.dataset.groupRow).toBeUndefined()
+    expect([q('block-a')!.getAttribute('data-lane'), q('block-b')!.getAttribute('data-lane')]).toEqual(['0/2', '1/2'])
+  })
+
+  it('wiersz bloku, którego koniec czeka na „Potwierdź · Anuluj” – przerywany dół i `data-waiting`, jak kafelek', () => {
+    mount(FITS, { attached: { id: 'b', endMin: 600, seq: 1, node: null } })
+    const b = q('block-b')!
+    expect(b.dataset.groupRow).toBe('1')
+    expect(b.dataset.waiting).toBe('true')
+    expect(b.style.borderBottom).toContain('dashed')
+    expect(q('block-b-sub')!.textContent).toContain('09:15–10:00')
   })
 })

@@ -88,13 +88,14 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   `offer.scope` (data) – przycisk nie przeżywa „Zaznacz” ani zmiany dnia.
   Szkic z parą zapisuje `add` → `addChange` (rozsuwa jak „Zaplanuj…” obok, D708 p. 4).
 
-## Telefon (D1020–D1025, T5600–T5619)
-- „Dziś” telefonu (`Timeline phone`, `TodayPage` pod `compact`): bez pasów `tileLanes` (`NO_LANES`); komputer, szablony i „Tydzień” – pasy jak wyżej. Paski tła D977 (`axisStrips.phoneLayout`) już nieużywane.
-- `phoneGroups.ts`: grupy = klastry `laneLayout` (`Lane.cluster`) z ≥ 2 blokami, bez przeciąganego; `ids` – z przodu, potem po starcie; `most` (pasy klastra – „N naraz”), `frontLabel` (jest blok w tle),
+## Telefon (D1020–D1025, T5600–T5645)
+- „Dziś” telefonu (`Timeline phone`, `TodayPage` pod `compact`): kafelki poza grupami – `tileLanes` tylko tam, gdzie zachodzą na siebie rysowane (T5641); komputer, szablony i „Tydzień” – pasy jak wyżej.
+- `phoneGroups.ts`: grupy = klastry `laneLayout` (`Lane.cluster`) z ≥ 2 blokami, bez przeciąganego; `ids` – z przodu, potem po starcie; `most` (`mostAtOnce` – prawdziwe godziny; 1 – nie grupa), `frontLabel` (jest blok w tle),
   `aroundFront`, `fits` (`groupFits`: pad 6 + nagłówek 16 + n × 44 + odstępy 2 ≤ wysokość × `ppm`), `groupRowTopPx`, `barOf`, `groupHeadText`, `groupSheetTitle`, `groupStripLabel`.
 - `fits`: ramka `group-<przód>` z nagłówkiem, wiersz `block-<id>` (`data-group-row`) = kafelek bloku (`tileEvents`, bez krawędzi; `<button key={id}>` obok kafelków – przeciągany wychodzi z grupy w tym samym elemencie).
-  Bez `fits`: kafelek z przodu węższy o 36 + 2 px, pasek `group-strip-<przód>` („+N”, odcinki) → `ParallelSheet` (wiersz: dotknięcie – zamyka i otwiera panel, przytrzymanie – menu).
-- D1025: „Na pierwszy plan” (`block-<id>-front`, w arkuszu `parallel-front-<id>`) tylko przy `runs.toFront` = `BlockNow.toFront` (warunek paska); `frontBlock` = `barAction('front')`.
+  Nazwa wiersza do 2 linii, godziny i stan w mniejszej linii; w trakcie przeciągania grupy z godzin dnia (bez podglądu, T5644). Bez `fits`: kafelek z przodu węższy o 36 + 2 px, pasek
+  `group-strip-<przód>` („+N”, odcinki; podpis `groupStripLabel(n, w tle)`) → `ParallelSheet` (wiersz: dotknięcie – zamyka i otwiera panel; grupa znika – arkusz zamknięty na stałe).
+- D1025: „↑ przód” na wierszu (`block-<id>-front`, `aria-label` „Na pierwszy plan”), w arkuszu pełny tekst (`parallel-front-<id>`); tylko przy `runs.toFront` = `BlockNow.toFront` = `frontableBehind` (warunek paska, bez nocy i „Odcinam się”); `frontBlock` = `barAction('front')`.
 - Testy: `tests/web/phone-groups.test.ts`, `phone-group-tiles.test.ts`, `phone-parallel-sheet.test.ts`, `phone-axis-strips.test.ts`, `block-now.test.ts`; E2E `tests/e2e-mobile/dzis-miejsce.spec.ts`.
 
 ## Zamiana przeciągnięciem (D720, D721, T3450–T3472)

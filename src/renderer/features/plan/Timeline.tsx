@@ -51,7 +51,7 @@ import { arrowTarget, axisKeyStep, tabStopOf } from './axisKeys'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from './ReserveCauseHint'
 import { grabHalf, inParallelZone, SWAP_CURSOR, tileAt, tileLanes, type TileLane } from './parallelDrag'
 import { barOf, GROUP_ROW_PX, GROUP_STRIP_PX, groupHeadText, groupRowTopPx, groupSheetTitle, groupStripLabel, phoneGroups, type PhoneGroup, type PhoneGroups } from './phoneGroups'
-import { FRONT_TEXT, PARALLEL_STATE_TEXT, ParallelSheet, type ParallelRow } from './ParallelSheet'
+import { FRONT_SHORT_TEXT, FRONT_TEXT, PARALLEL_STATE_TEXT, ParallelSheet, type ParallelRow } from './ParallelSheet'
 import { laneLayout } from '../week/weekLayout'
 import type { CostAsk } from './costSave'
 import type { TileSource } from './costSourceSave'
@@ -210,13 +210,11 @@ const PHONE_HOURS_PX = 56
 const GROUP_STRIP_GAP_PX = 2
 /** D1020 (T5613): a group's rows stand this far in from the edges of its tile. */
 const GROUP_ROW_INSET_PX = 4
-/** D1025 (T5614): „Na pierwszy plan” in a row – its height, and the room the row leaves it at its right. */
+/** D1025 (T5614, T5643): „↑ przód” in a row – its height, and the room the row leaves it at its right. */
 const FRONT_BUTTON_PX = 30
-const FRONT_ROOM_PX = 128
+const FRONT_ROOM_PX = 72
 /** D1020: the segments of the others in the strip of a group – at most this many lanes side by side (more overlap the last). */
 const STRIP_SEGMENT_LANES = 3
-/** The phone's lanes: none – a block that overlaps another is in a group (D1020), every other tile has the whole width. */
-const NO_LANES: ReadonlyMap<string, TileLane> = new Map()
 /** The hour labels this close (px) to the „teraz” line are hidden on the phone – its label has two lines (about 26 px tall, centred on the line). */
 const NOW_LABEL_CLEAR_PX = 20
 /** D952: the button „+ Blok 9:15” of the axis – a press on it is no press „elsewhere”. */
@@ -879,11 +877,23 @@ export function Timeline({
     })
   // D1020, D1023: the phone's „Dziś” – the blocks that overlap where they are drawn are one group (its tile with a row for each, or the front block's tile and the
   // strip of the others); every other tile has the whole width. The dragged block is not among them (`laid`): once it moves it leaves its group – drawn as its tile.
-  const groups: PhoneGroups | null = phone ? phoneGroups(laid, { ppm, minMin: minH / ppm }) : null
-  const lanes = groups ? NO_LANES : tileLanes(laid, MIN_H / ppm)
-  // D1020: the group whose sheet is open (by its front block; a group gone – no sheet).
+  // T5644: while a block is dragged the groups stand as the day has them – the push preview moves no row under the finger (a drop onto a row, D492); the dragged block
+  // is not among them.
+  const grouped = drag?.moved
+    ? items
+        .filter((i) => !(!drag.copy && drag.id === i.id))
+        .map((i) => ({ id: i.id, startMin: i.startMin, endMin: attached?.id === i.id ? attached.endMin : i.endMin, background: i.background }))
+    : laid
+  const groups: PhoneGroups | null = phone ? phoneGroups(grouped, { ppm, minMin: minH / ppm }) : null
+  // T5641: the phone – the tiles in no group side by side only where they overlap as drawn (two short blocks one after another), else the whole width.
+  const lanes: ReadonlyMap<string, TileLane> = groups ? tileLanes(laid.filter((s) => !groups.byId.has(s.id)), minH / ppm) : tileLanes(laid, MIN_H / ppm)
+  // D1020: the group whose sheet is open (by its front block). Its group gone – the sheet is closed for good (T5645): it never opens again by itself.
   const [sheetOf, setSheetOf] = useState<string | null>(null)
   const sheetGroup = sheetOf != null ? (groups?.byId.get(sheetOf) ?? null) : null
+  const sheetGone = sheetOf != null && sheetGroup == null
+  useEffect(() => {
+    if (sheetGone) setSheetOf(null)
+  }, [sheetGone])
   const draggedLane = (id: string) => (onto && drag?.id === id ? { lane: 1, lanes: 2 } : drag?.moved && !drag.copy && drag.id === id ? { lane: 0, lanes: 1 } : null)
 
   /** The tile under the pointer at (`x`, `y`) whose right part takes the dragged block `id` (D492), or null. */
@@ -1195,7 +1205,7 @@ export function Timeline({
    */
   const groupRow = (i: TimelineItem, g: PhoneGroup) => {
     const k = g.ids.indexOf(i.id)
-    const { pushedTo, start, end } = spanOf(i)
+    const { pushedTo, waiting, start, end } = spanOf(i)
     const held = drag?.touch === true && drag.id === i.id && !drag.moved && !drag.dropped
     const draggable = draggableOf(i)
     const ringed = marked ? marked(i.id) : selected === i.id
@@ -1228,6 +1238,7 @@ export function Timeline({
         data-running={running ? 'true' : undefined}
         data-held={held ? 'true' : undefined}
         data-pushed={pushedTo ? 'true' : undefined}
+        data-waiting={waiting ? 'true' : undefined}
         data-dim={dimmed ? 'on' : undefined}
         data-swap-target={swapWith === i.id ? 'true' : undefined}
         {...tileEvents(i, { top: false, end: false })}
@@ -1249,6 +1260,8 @@ export function Timeline({
           borderLeftColor: dimmed ? blockEdgeDim(i.color) : i.color,
           ...(i.supposed ? { borderTop: `1px dashed ${i.color}`, borderRight: `1px dashed ${i.color}`, borderBottom: `1px dashed ${i.color}` } : {}),
           ...(pushedTo ? { outline: `1px dashed ${i.color}`, outlineOffset: -1 } : {}),
+          // An end waiting for „Potwierdź · Anuluj” (D365) – the dashed bottom of its tile.
+          ...(waiting ? { borderBottom: `2px dashed ${i.color}` } : {}),
           ...(compact ? { touchAction: drag?.touch && drag.id === i.id && !drag.dropped ? 'none' : 'pan-y', WebkitTouchCallout: 'none' } : {})
         }}
         title={i.supposed ? `${i.title} · ${SUPPOSED_TILE_TEXT}` : i.title}
@@ -1256,20 +1269,19 @@ export function Timeline({
       >
         {i.priority && <PriorityMark priority={i.priority} testId="block-priority" apart />}
         <ReserveRing cause={i.reserve} />
-        <div className="flex min-w-0 items-baseline gap-1.5 text-[12px] leading-[14px]" data-testid={`block-${i.id}-row`}>
-          <span className="min-w-0 flex-1 truncate text-fg" data-tile-name="">
-            {i.finished && (
-              <span className="text-muted" aria-label="ukończony" data-testid="block-finished">
-                ✓{' '}
-              </span>
-            )}
-            {i.title}
-          </span>
-          <span className="num shrink-0 text-[11px] text-muted" data-tile-hours="">
+        {/* D1020: the whole name – up to two lines (T5643); the hours, „z przodu” / „w tle” and the mini-axis on a smaller line under it. */}
+        <div className="line-clamp-2 min-w-0 text-[12px] leading-[14px] break-words text-fg" data-testid={`block-${i.id}-row`} data-tile-name="">
+          {i.finished && (
+            <span className="text-muted" aria-label="ukończony" data-testid="block-finished">
+              ✓{' '}
+            </span>
+          )}
+          {i.title}
+        </div>
+        <div className="mt-[2px] flex min-w-0 items-center gap-1.5 text-[10px] leading-[12px] text-muted" style={bars ? { paddingRight: barsRoom(changed != null, noEnergyMarked(i.cost!)) } : undefined} data-testid={`block-${i.id}-sub`}>
+          <span className="num shrink-0" data-tile-hours="">
             {logicalClock(start)}–{logicalClock(end)}
           </span>
-        </div>
-        <div className="mt-[3px] flex min-w-0 items-center gap-1.5 text-[11px] leading-[13px] text-muted" style={bars ? { paddingRight: barsRoom(changed != null, noEnergyMarked(i.cost!)) } : undefined} data-testid={`block-${i.id}-sub`}>
           {said && (
             <span className="shrink-0" data-testid={`block-${i.id}-state`}>
               {said}
@@ -1311,13 +1323,15 @@ export function Timeline({
                 className="btn absolute z-20 px-2 text-[12px]"
                 style={{ top: top + groupRowTopPx(g.ids.indexOf(id)) + (GROUP_ROW_PX - FRONT_BUTTON_PX) / 2, right: GROUP_ROW_INSET_PX + 4, height: FRONT_BUTTON_PX }}
                 {...NO_GRID}
+                aria-label={FRONT_TEXT}
+                title={FRONT_TEXT}
                 onClick={(e) => {
                   e.stopPropagation()
                   runs.onFront(id)
                 }}
                 data-testid={`block-${id}-front`}
               >
-                {FRONT_TEXT}
+                {FRONT_SHORT_TEXT}
               </button>
             ))
         : []
@@ -1331,7 +1345,7 @@ export function Timeline({
       })
     )
     const ringed = others.some((o) => (marked ? marked(o.id) : selected === o.id))
-    const words = groupStripLabel(others.length)
+    const words = groupStripLabel(others.length, others.filter((o) => o.background).length)
     return [
       <button
         key={`group-strip-${g.front}`}

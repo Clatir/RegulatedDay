@@ -17,6 +17,7 @@ import {
   groupRowTopPx,
   groupSheetTitle,
   groupStripLabel,
+  mostAtOnce,
   parallelSheetTitle,
   phoneGroups,
   type GroupSpan
@@ -45,12 +46,21 @@ describe('D1020 – grupy telefonu z bloków, które na siebie nachodzą', () =>
     expect(g.byId.has('d')).toBe(false)
   })
 
-  it('najniższa wysokość kafelka (`minMin`) liczy się jak w `tileLanes`: krótki blok rysowany dłużej łączy się z następnym; godziny grupy – prawdziwe', () => {
-    const spans = [at('a', H(9), H(9, 5)), at('b', H(9, 10), H(10))]
-    expect(phoneGroups(spans, { ppm: PPM_NORMAL }).groups).toEqual([])
+  it('najniższa wysokość kafelka (`minMin`) liczy się jak w `tileLanes`: krótki blok rysowany dłużej łączy się z grupą następnych; godziny grupy – prawdziwe', () => {
+    const spans = [at('a', H(9), H(9, 5)), at('b', H(9, 10), H(10)), at('c', H(9, 30), H(9, 45), true)]
+    expect(phoneGroups(spans, { ppm: PPM_NORMAL }).groups.map((x) => x.ids)).toEqual([['b', 'c']])
     const g = phoneGroups(spans, { ppm: PPM_NORMAL, minMin: 20 })
-    expect(g.groups.map((x) => x.ids)).toEqual([['a', 'b']])
-    expect(g.groups[0]).toMatchObject({ startMin: H(9), endMin: H(10) })
+    expect(g.groups.map((x) => x.ids)).toEqual([['a', 'b', 'c']])
+    expect(g.groups[0]).toMatchObject({ startMin: H(9), endMin: H(10), most: 2 })
+  })
+
+  it('T5641: bloki, które tylko rysowane nachodzą na siebie (żadne dwa naraz naprawdę) – nie grupa: 9:00–9:05 i 9:05–9:10 przy `minMin` 15', () => {
+    const spans = [at('a', H(9), H(9, 5)), at('b', H(9, 5), H(9, 10), true)]
+    expect(phoneGroups(spans, { ppm: PPM_NORMAL, minMin: 15 }).groups).toEqual([])
+    expect(phoneGroups([at('a', H(9), H(9, 10)), at('b', H(9, 10), H(9, 20)), at('c', H(9, 15), H(9, 18))], { ppm: PPM_NORMAL, minMin: 15 }).groups[0]!.most).toBe(2)
+    expect(mostAtOnce([at('a', H(9), H(9, 5)), at('b', H(9, 5), H(9, 10))])).toBe(1)
+    expect(mostAtOnce([at('a', H(9), H(10)), at('b', H(9, 30), H(11)), at('c', H(9, 45), H(9, 50))])).toBe(3)
+    expect(mostAtOnce([])).toBe(0)
   })
 
   it('wejście w dowolnej kolejności, bez zmiany tablicy wejściowej', () => {
@@ -138,6 +148,11 @@ describe('D1020 – teksty grupy', () => {
     expect(groupStripLabel(1)).toBe('1 blok w tle – pokaż')
     expect(groupStripLabel(2)).toBe('2 bloki w tle – pokaż')
     expect(groupStripLabel(5)).toBe('5 bloków w tle – pokaż')
+    // T5642: none of the others in the background – neutral; some – counted apart.
+    expect(groupStripLabel(2, 0)).toBe('+2 równolegle – pokaż')
+    expect(groupStripLabel(1, 0)).toBe('+1 równolegle – pokaż')
+    expect(groupStripLabel(3, 1)).toBe('+3 równolegle, 1 w tle – pokaż')
+    expect(groupStripLabel(2, 2)).toBe('2 bloki w tle – pokaż')
   })
 
   it('„N naraz” – najwięcej bloków naraz, nie liczba bloków grupy: łańcuch a 9–10, b 9:30–11, c 10:30–11:30 to „2 naraz”; wierszy i tak trzy', () => {

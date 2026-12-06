@@ -42,6 +42,8 @@ export interface ParallelRow {
 export const PARALLEL_STATE_TEXT: Record<'front' | 'background', string> = { front: 'z przodu', background: 'w tle' }
 /** D1025: the button of a block running in the background – the words of the block's menu. */
 export const FRONT_TEXT = 'Na pierwszy plan'
+/** D1025 (T5643): the same action on a group's row on the axis – short, so the row keeps room for its name; its accessible name stays `FRONT_TEXT`. */
+export const FRONT_SHORT_TEXT = '↑ przód'
 
 export function ParallelSheet({ title, rows, onClose }: { title: string; rows: readonly ParallelRow[]; onClose: () => void }) {
   const compact = useCompact()
