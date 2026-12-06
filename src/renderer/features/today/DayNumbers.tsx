@@ -3,12 +3,15 @@
  * words are the specification's (boundary and maximum, the end of work, the hard end of projects, the pool, the minimum of regeneration).
  * A hint is a `title` – it shows under the pointer; nothing here changes the day.
  */
-import { Fragment } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { logicalClock } from '@shared/format'
 import { atOf } from '@shared/engine/grid'
 import { logicalMinuteOf } from '@shared/time/day'
+import { useCompact } from '../../components/compact'
+import { useEscapeLayer } from '../../lib/escape'
+import { useOutsidePointer } from '../../lib/outside'
 import type { DayModel } from '../../store/day'
-import { daySummaryParts } from '../plan/dayItems'
+import { daySummaryParts, daySummaryShort } from '../plan/dayItems'
 
 export const DAY_NUMBER_HINTS = {
   boundary: 'Do kiedy planujesz dziś pracę. Zatwierdzenie planu zatwierdza granicę; praca po niej zmniejsza pulę projektów.',
@@ -54,8 +57,47 @@ export function DayNumbers({ model }: { model: DayModel }) {
   )
 }
 
+/**
+ * D978 (the phone): the line in short words (`daySummaryShort`) – one line, two where „Potwierdź (N)” leaves it less room –, a button: a tap opens the whole
+ * sentences with what each means (`day-summary-full`, a title shows nothing under a finger), a tap again, a press elsewhere or Esc closes it. The note stands
+ * over the day's row (the row is its frame – `relative` in `TodayPage`).
+ */
+function PhoneSummary({ model }: { model: DayModel }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEscapeLayer(open, () => setOpen(false))
+  useOutsidePointer(open, box, () => setOpen(false))
+  const parts = daySummaryParts(model)
+  return (
+    <div ref={box}>
+      <button
+        type="button"
+        data-dense=""
+        className={`${hint} flex min-h-[30px] w-full items-center text-left text-[12px] text-muted`}
+        aria-expanded={open}
+        aria-label={parts.map((p) => p.text).join(' · ')}
+        onClick={() => setOpen(!open)}
+        data-testid="day-summary"
+      >
+        <span className="line-clamp-2">{daySummaryShort(model).join(' · ')}</span>
+      </button>
+      {open && (
+        <div role="note" className="absolute inset-x-0 top-full z-30 mt-1 flex flex-col gap-1.5 rounded border border-line-strong bg-panel p-2.5 text-[12px] text-muted shadow-lg" data-testid="day-summary-full">
+          {parts.map((p) => (
+            <p key={p.text}>
+              <span className="text-fg">{p.text.charAt(0).toUpperCase() + p.text.slice(1)}</span> – {p.hint}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** The line over the axis: the budget, the minimum of regeneration and the pool, the parts with their hints. */
 export function DaySummary({ model }: { model: DayModel }) {
+  const compact = useCompact()
+  if (compact) return <PhoneSummary model={model} />
   return (
     <span className="text-[12px] text-muted" data-testid="day-summary">
       {daySummaryParts(model).map((p, i) => (

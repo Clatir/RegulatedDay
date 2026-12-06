@@ -375,3 +375,14 @@ html[data-phone][data-density='dense'] [data-sheet] > .border-t {
 html[data-phone][data-density='dense'] div[data-testid^='filters-'] {
   gap: 8px;
 }
+/*
+ * The title of a closed sprawa on „Sprawy” (D979; a `data-hit` button, so no 44 px of its own): its box is the height of its words (a line or two) and its touch area reaches 5 px over it – the row's own padding and
+ * border, never the gap to the row above (that is the reach of the „Zaplanuj” above) – and under it as far as the grey line's gap allows: 8 px in „Zwykła” (the line starts 8 px under the box; „Zaplanuj” is 44 px there,
+ * no reach of its own), none in „Gęsta” (the reach of „Zaplanuj”, 7 px over its 30 px, begins 1 px under the box: the two areas never meet). Aside – none (the box of „zrobione” is beside it).
+ */
+html[data-phone] button[data-testid='case-title-text'][data-hit]::after {
+  inset: -5px 0 -8px;
+}
+html[data-phone][data-density='dense'] button[data-testid='case-title-text'][data-hit]::after {
+  inset: -5px 0 0;
+}

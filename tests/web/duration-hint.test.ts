@@ -456,22 +456,17 @@ describe('„Szacunek” sprawy na telefonie (D901, T4974)', () => {
   }
   afterEach(() => useDensity.setState({ density: 'normal' }))
 
-  it('„Gęsta”: podpowiedź w kolumnie wiersza pod linią z polem szacunku (nie pod „▸”)', async () => {
+  // D956: the closed row has no estimate field (the estimate is the grey line), so the hint of it is in the opened sprawa only, under the line that has the field.
+  it.each(['dense', 'normal'] as const)('„%s”: zamknięty wiersz bez podpowiedzi; w rozwiniętej – w kolumnie wiersza pod linią z polem szacunku', async (density) => {
     stub(FIVE, { records: [task] })
-    await mount(phone('dense'))
+    await mount(phone(density))
+    expect(q('case-estimate-hint')).toBeNull()
+    await click(q('case-title-text')!)
     const hint = q('case-estimate-hint')!
     expect(hint).not.toBeNull()
     const meta = q('case-line-meta')!
     expect(hint.parentElement, 'in the column that holds the estimate’s line').toBe(meta.parentElement)
     expect(hint.previousElementSibling).toBe(meta)
     expect(hint.className).not.toContain('pl-[30px]')
-  })
-
-  it('„Zwykła”: podpowiedź pod wierszem, wcięta za „▸” jak w 1.49.0', async () => {
-    stub(FIVE, { records: [task] })
-    await mount(phone('normal'))
-    const hint = q('case-estimate-hint')!
-    expect(hint.closest('[data-testid="case-line"]')).toBeNull()
-    expect(hint.className).toContain('pl-[30px]')
   })
 })

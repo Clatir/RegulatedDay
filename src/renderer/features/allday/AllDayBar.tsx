@@ -8,17 +8,21 @@
  * gestures of the axis, which stands in another element. The events never touch the plan (D405). A bar dragged with Ctrl held when
  * it is let go (D513) is copied – as many days later or earlier as the columns it was taken over (in „Dziś” the same day), the cursor
  * with „+” and the band of the copy while Ctrl is held; without Ctrl a drag of a bar changes nothing (an event has no move by drag).
+ * D958 (the phone's „Dziś”): a day with no event has no strip at all (its empty row was 28 px of the axis' place); the new event is added from the day's „⋯”
+ * (`askAllDay` – the strip appears with the card of a new event and goes again when it closes with nothing saved); with one event the strip is as ever.
  */
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { copiedAllDay } from '@shared/engine/copy'
 import { allDayDraft, type AllDayEvent } from '@shared/model/allDay'
 import { newId } from '@shared/model/ids'
 import { addDays } from '@shared/time/zone'
 import { ALL_DAY_COLOR_HEX, blockFill } from '@shared/theme'
 import { weekStart } from '@shared/time/day'
+import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
 import { useData } from '../../store/data'
 import { removeAllDay, saveAllDay } from '../../store/allDay'
+import { useAllDayAsk } from '../../store/allDayAsk'
 import { type AllDayLinePage } from '../../store/allDayLine'
 import { showAllDayChange } from './allDayUndo'
 import { undoToast } from '../../store/ui'
@@ -68,6 +72,7 @@ export function AllDayBar({
   onOpened?: () => void
 }) {
   const events = useData((s) => s.allDay)
+  const compact = useCompact()
   const brightness = useMachine((s) => s.prefs.brightness)
   const wrap = useRef<HTMLDivElement>(null)
   const asks = useRef(0)
@@ -104,6 +109,17 @@ export function AllDayBar({
     const now = events.find((e) => e.id === card.event.id)
     if (now && filterAllDay([now], hiddenCalendars, rd).hiddenCount > 0) put(null)
   }, [card, events, hiddenCalendars, rd])
+  // D958: the phone's „Dziś” without an event (and no card, no question) has no strip; the day's „⋯” asks for the card of a new one (`askAllDay`) – the strip stands
+  // for the commit it takes to place the card, the card keeps it standing while it is open.
+  const ask = useAllDayAsk((s) => s.ask)
+  const seen = useRef(useAllDayAsk.getState().ask?.seq ?? 0)
+  const [adding, setAdding] = useState(false)
+  useEffect(() => {
+    if (!ask || ask.seq === seen.current) return
+    seen.current = ask.seq
+    if (page === 'today' && ask.date === dates[0]) setAdding(true)
+  }, [ask, page, dates])
+  const away = compact && page === 'today' && layout.lanes.bars.length === 0 && !card && !typeToday && !adding
   const columns = `${axisPx}px repeat(${dates.length}, minmax(0, 1fr))${endPx ? ` ${endPx}px` : ''}`
   const col = (i: number) => i + 2
 
@@ -242,12 +258,20 @@ export function AllDayBar({
   }
 
   const band = held ?? (card && !card.base ? { from: Math.max(0, dates.indexOf(card.event.startDate)), to: Math.max(0, dates.indexOf(card.event.endDate)) } : null)
+  useLayoutEffect(() => {
+    if (!adding) return
+    setAdding(false)
+    const r = cellRect(0)
+    const x = r ? (r.left + r.right) / 2 : 0
+    openNew(0, 0, x, x)
+  }, [adding])
   const onFree = (r: FreeDaysResult) => {
     if (r.change) showAllDayChange(page, { kind: 'free', change: r.change })
     // Today, the day made: its change of type is the one during the day, with its own proposals (D406).
     if (r.duringDay) setTypeToday(true)
   }
 
+  if (away) return null
   return (
     <div ref={wrap} className={cx('relative select-none', copyBand && '[&_*]:cursor-copy!')} data-testid={`allday-${page}`} data-rows={layout.rows}>
       <div className={cx('grid', gapClass)} style={{ gridTemplateColumns: columns, gridTemplateRows: `repeat(${layout.rows}, ${ROW_PX}px)`, rowGap: ROW_GAP_PX }}>

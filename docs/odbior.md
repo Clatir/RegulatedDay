@@ -648,7 +648,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -713,6 +713,11 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-15.1 „+”: „Dodano do Skrzynki: X · Cofnij” (1.56.0)
    - [ ] TEL-15.2 Jeden dymek naraz; przesunięcie dymka w bok zamyka (1.56.0)
    - [ ] TEL-15.3 Błędne pole: jeden komunikat pod polem (1.56.0)
+   - [ ] TEL-16.1 „Dziś”: oś ok. 11 h, nazwa najpierw, bez kosztu na niskich kafelkach (1.57.0)
+   - [ ] TEL-16.2 Blok w tle jako pasek przy lewej krawędzi osi (1.57.0)
+   - [ ] TEL-16.3 Linia budżetu, litery „G E B C”, „teraz” w kolumnie godzin, „całodn.” schowane (1.57.0)
+   - [ ] TEL-16.4 „Sprawy”: zwarty wiersz, siedem spraw na ekranie (1.57.0)
+   - [ ] TEL-16.5 „Tydzień · 3 dni”: niski nagłówek dnia (1.57.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 6. Po następnym wydaniu (nowszym niż 1.51.0):
@@ -1322,6 +1327,45 @@ Ekrany 1.56.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
 - **Jak sprawdzić:** w panelu bloku wpisz w „Początek” „25:99” i zatwierdź.
 - **Oczekiwany efekt:** „Nie ma takiej godziny.” raz, pod polem; bez czerwonej ramki nad etykietą i bez dymka nad belką.
 - **Nie przechodzi, gdy:** komunikat dwa razy; ramka zasłania etykietę pola.
+
+### TEL-16 – telefon: miejsce (przegląd intuicyjności, paczka E; D956–D958, D973, D977–D980, D986)
+
+Ekrany 1.57.0 telefon pobiera sam (bez AltStore – część natywna bez zmian). Komputer bez zmian.
+
+#### TEL-16.1 „Dziś”: oś ok. 11 h, nazwa najpierw, bez kosztu na niskich kafelkach (1.57.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/dzis-miejsce.spec.ts` (pomiar osi, nazwa 30-min bloku bez wielokropka), `tests/web/phone-axis-strips.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** otwórz „Dziś” ze zwiniętą kartą planu porannego; obejrzyj krótkie (30 min) i długie (2 h) bloki; przeciągnij jeden blok palcem.
+- **Oczekiwany efekt:** widać ok. 11 godzin osi; kafelek zaczyna się od nazwy (bez godziny), godziny „08:00–08:30” tylko na wysokim kafelku; niski kafelek bez liczb kosztu, wysoki – cztery małe słupki; przy przeciąganiu nad kafelkiem pigułka z nowymi godzinami, znika po puszczeniu.
+- **Nie przechodzi, gdy:** nazwa 30-min bloku ucięta wielokropkiem, choć mieści się w dwóch liniach; liczby kosztu zasłaniają nazwę; pigułka zostaje po puszczeniu.
+
+#### TEL-16.2 Blok w tle jako pasek przy lewej krawędzi osi (1.57.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-axis-strips.test.ts`, `tests/e2e-mobile/dzis-miejsce.spec.ts` – Ty: prawdziwy palec.
+- **Jak sprawdzić:** dodaj blok równoległy do trwającego (menu bloku → „Dodaj blok równolegle”) i przełącz jeden w tło; potem dwa bloki w tle naraz. Dotknij paska.
+- **Oczekiwany efekt:** blok z przodu ma całą szerokość i linię „w tle: <nazwa> · do HH:MM” (przy dwóch: „w tle: 2 bloki · do …”); blok w tle to wąski kolorowy pasek przy lewej krawędzi (dwa – obok siebie); dotknięcie paska otwiera blok w tle.
+- **Nie przechodzi, gdy:** blok z przodu zwęża się do połowy; pasek zasłania nazwę bloku z przodu; dotknięcie paska otwiera blok z przodu.
+
+#### TEL-16.3 Linia budżetu, litery „G E B C”, „teraz” w kolumnie godzin, „całodn.” schowane (1.57.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/dzis-miejsce.spec.ts`, `tests/e2e-mobile/density-screens.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** spójrz na linię nad osią; dotknij jej; dotknij liter „G E B C” nad pasami pul; znajdź kreskę „teraz”. Dzień bez wydarzeń całodniowych, potem dodaj jedno z „⋯” dnia.
+- **Oczekiwany efekt:** linia w jednej (najwyżej dwóch) liniach „2 z 9 h · regen. 1 h 30 · proj. 4 h”, pełne zdanie po dotknięciu; litery otwierają i zamykają legendę; „teraz HH:MM” w kolumnie godzin, nie na kafelku; bez wydarzeń wiersz „całodn.” jest schowany, po dodaniu wraca.
+- **Nie przechodzi, gdy:** linia budżetu zajmuje trzy linie; legenda nie otwiera się z liter; etykieta „teraz” zasłania nazwę kafelka.
+
+#### TEL-16.4 „Sprawy”: zwarty wiersz, siedem spraw na ekranie (1.57.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/sprawy-tydzien-miejsce.spec.ts` (7 wierszy), `tests/e2e-mobile/density-screens.spec.ts` (pola dotyku), `tests/web/phone-cases.test.ts` – Ty: prawdziwy palec.
+- **Jak sprawdzić:** otwórz „Sprawy” w gęstości „Gęsta” i „Zwykła”; dotknij tytułu, szarej linii pod nim i „Zaplanuj” w kilku wierszach.
+- **Oczekiwany efekt:** w „Gęstej” siedem całych spraw bez przewijania; wiersz: pole wyboru, tytuł (do dwóch linii), „…”, pod spodem szara linia „10 min · termin za 3 dni”, po prawej „Zaplanuj”; tytuł i szara linia rozwijają sprawę, „Zaplanuj” planuje; licznik „Prośby” tylko, gdy coś liczy.
+- **Nie przechodzi, gdy:** dotknięcie tuż nad „Zaplanuj” rozwija sprawę zamiast planować (albo odwrotnie); „Zaplanuj” wiersza wyżej łapie dotknięcie tytułu niższego.
+
+#### TEL-16.5 „Tydzień · 3 dni”: niski nagłówek dnia (1.57.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/sprawy-tydzien-miejsce.spec.ts` (nagłówek ≤ 80 px), `tests/web/week-phone-heading.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** „Tydzień” → „3 dni”; dotknij nagłówka dnia.
+- **Oczekiwany efekt:** nagłówek w dwóch liniach drukiem 12 px – data z typem dnia i jedna linia stanu („granica w toku”, „wolne”); dotknięcie otwiera dzień z resztą; na niskich i wąskich kafelkach nazwa zamiast liczb kosztu.
+- **Nie przechodzi, gdy:** nagłówek ma trzy linie albo drobny druk; po dotknięciu nic się nie dzieje.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony

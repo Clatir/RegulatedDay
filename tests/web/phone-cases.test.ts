@@ -9,7 +9,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { DataView, EditEntry, RawRecord, RdApi } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { rdFrom } from '@shared/model/rd'
-import { newTask, requestFrom } from '@shared/model/requests'
+import { newRequest, newTask, requestFrom } from '@shared/model/requests'
+import { addDays } from '@shared/time/zone'
 import { logicalDayOf } from '@shared/time/day'
 import { CompactContext } from '@renderer/components/compact'
 import { CasesPage } from '@renderer/features/cases/CasesPage'
@@ -294,6 +295,126 @@ describe('sprawa na telefonie (D877, D878)', () => {
     stub([task('a', 1)])
     await render(false, createElement(CasesPanel, { drag: null, grab: () => undefined, onPlan: () => undefined }))
     expect(q('case-chip-done')).toBeNull()
+  })
+})
+
+describe('zwarty wiersz sprawy na telefonie (D956, D979)', () => {
+  const counters = (today: [number, number], week: [number, number]) => {
+    const rd = (window as unknown as { rd: Partial<RdApi> }).rd
+    rd.requestCounters = async () => ({ today: { count: today[0], minutes: today[1] }, week: { count: week[0], minutes: week[1] }, byPerson: {}, complete: true })
+  }
+  it('zamknięty: pole wyboru, tytuł, „…”; pod tytułem szara linia „30 min · termin za 3 dni” i „Zaplanuj”; bez „▸” i bez pola szacunku', async () => {
+    stub([task('a', 1, { dueDate: addDays(TODAY, 3) })])
+    await render(true)
+    const r = row('a')
+    expect(q('case-expand', r)).toBeNull()
+    expect(q('request-estimate', r)).toBeNull()
+    expect(q('case-done-check', r)).not.toBeNull()
+    expect(q('case-menu', r)).not.toBeNull()
+    expect(q('case-meta-text', r)!.textContent).toBe('30 min · termin za 3 dni')
+    expect(q('case-plan-open', r)!.textContent).toBe('Zaplanuj')
+    // The title above the grey line, the button at the line's right.
+    const body = q('case-line-body', r)!
+    expect([...body.children].map((c) => (c as HTMLElement).dataset.testid)).toEqual(['case-line-title', 'case-line-meta'])
+    expect(q('case-title-text', r)!.querySelector('.line-clamp-2')!.textContent).toBe('zadanie a')
+  })
+  it('szara linia: sam szacunek, gdy nie ma terminu; termin po czasie – „po terminie” czerwony; priorytet i stan za nimi', async () => {
+    stub([task('a', 1), task('b', 2, { dueDate: addDays(TODAY, -1) }), task('c', 3, { dueDate: addDays(TODAY, 1), priority: 'p1' } as never)])
+    await render(true)
+    expect(q('case-meta-text', row('a'))!.textContent).toBe('30 min')
+    expect(q('case-meta-text', row('b'))!.textContent).toBe('30 min · po terminie')
+    expect(q('case-due', row('b'))!.dataset.tone).toBe('over')
+    expect(q('case-meta-text', row('c'))!.textContent).toBe('30 min · termin jutro · P1')
+  })
+  it('prośba bez szacunku – szara linia bez liczby minut; z osobą i notatką jak dotąd (osoba: ?: …) – tytuł się nie zmienia', async () => {
+    const rq = newRequest('q1', Date.now() - 1000, { person: null, estimateMin: null, note: 'Odkurzyć salon' }) as RawRecord
+    stub([rq])
+    await render(true)
+    expect(q('case-title-text', row('q1'))!.textContent).toBe('osoba: ?: Odkurzyć salon')
+    expect(q('case-meta-text', row('q1'))?.textContent ?? '').not.toMatch(/min/)
+  })
+  it('dotknięcie tytułu albo szarej linii rozwija; w rozwiniętej jest pole szacunku i „▾”, który zwija', async () => {
+    stub([task('a', 1), task('b', 2)])
+    await render(true)
+    await click(q('case-meta-text', row('a'))!)
+    expect(q('case-more', row('a'))).not.toBeNull()
+    expect(q('request-estimate', row('a'))).not.toBeNull()
+    expect(q('case-meta-text', row('a'))).toBeNull()
+    expect(q('case-expand', row('a'))!.textContent).toBe('▾')
+    await click(q('case-expand', row('a'))!)
+    expect(q('request-estimate', row('a'))).toBeNull()
+    expect(q('case-meta-text', row('a'))).not.toBeNull()
+    await click(q('case-title-text', row('b'))!)
+    expect(q('request-estimate', row('b'))).not.toBeNull()
+    expect(q('case-plan-open', row('b'))).not.toBeNull()
+  })
+  it('dotknięcie szarej linii rozwija tak samo jak tytułu – bez zaznaczania wiersza (jak przy tytule); tytuł mówi, że jest zwinięty', async () => {
+    stub([task('a', 1), task('b', 2)])
+    await render(true)
+    const title = q('case-title-text', row('a'))!
+    expect(title.getAttribute('aria-expanded')).toBe('false')
+    expect(title.getAttribute('aria-label')).toBe('zadanie a – rozwiń sprawę')
+    expect(title.textContent).toBe('zadanie a')
+    const meta = q('case-meta-text', row('a'))!
+    expect(meta.tagName).toBe('BUTTON')
+    expect(meta.getAttribute('aria-expanded')).toBe('false')
+    await click(meta)
+    expect(q('case-more', row('a'))).not.toBeNull()
+    expect(row('a').className).not.toContain('border-lamp')
+    await click(q('case-title-text', row('b'))!)
+    expect(row('b').className).not.toContain('border-lamp')
+  })
+  it('komputer: wiersz jak dotąd – „▸”, pole szacunku i „Zaplanuj…” w wierszu', async () => {
+    stub([task('a', 1)])
+    await render(false)
+    expect(q('case-expand', row('a'))).not.toBeNull()
+    expect(q('request-estimate', row('a'))).not.toBeNull()
+    expect(q('case-meta-text', row('a'))).toBeNull()
+    expect(q('case-plan-open', row('a'))!.textContent).toBe('Zaplanuj…')
+  })
+  it('podpowiedź „!jutro … @pt” nie stoi nad listą – jest szarą linią pod polem nowego zadania, dopóki pole nie mówi, co ustawiły słowa', async () => {
+    stub([task('a', 1)])
+    await render(true)
+    expect(q('requests')!.textContent).not.toContain('„!jutro”')
+    await click(q('case-new')!)
+    expect(q('case-add-hint')!.textContent).toBe('„!jutro” na końcu tytułu ustawia termin, „@pt” – datę wykonania')
+    await act(async () => {
+      const input = q('case-add-title') as HTMLInputElement
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Kupić chleb !jutro')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(q('case-add-hint')).toBeNull()
+    expect(q('case-add-preview')!.textContent).toMatch(/termin/i)
+  })
+  it('komputer: podpowiedź stoi przy „+ Zadanie” (z Ctrl+N), pole nowego zadania jej nie ma', async () => {
+    stub([task('a', 1)])
+    await render(false)
+    expect(q('requests')!.textContent).toContain('Ctrl+N – nowe zadanie · „!jutro”')
+    await click(q('case-new')!)
+    expect(q('case-add-hint')).toBeNull()
+  })
+  it('licznik próśb: schowany, gdy „dziś” i „w tym tygodniu” są zerowe; gdy coś liczy – ze słowem „Prośby” na początku', async () => {
+    stub([task('a', 1)])
+    counters([0, 0], [0, 0])
+    await render(true)
+    await settle()
+    expect(q('request-counters')).toBeNull()
+    act(() => root?.unmount())
+    host?.remove()
+    counters([1, 20], [2, 35])
+    await render(true)
+    await settle()
+    const c = q('request-counters')!
+    expect(c.textContent).toMatch(/^Prośby/)
+    expect(c.textContent).toContain('Dziś: 1 · 20 min')
+    expect(c.textContent).toContain('W tym tygodniu: 2 · 35 min')
+  })
+  it('komputer: licznik zawsze, także z zerami, bez słowa „Prośby”', async () => {
+    stub([task('a', 1)])
+    counters([0, 0], [0, 0])
+    await render(false)
+    await settle()
+    expect(q('request-counters')!.textContent).toBe('Dziś: 0 · 0 minW tym tygodniu: 0 · 0 min')
   })
 })
 

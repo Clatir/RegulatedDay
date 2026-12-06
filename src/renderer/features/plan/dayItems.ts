@@ -259,6 +259,20 @@ export const DAY_SUMMARY_HINTS = {
   pool: 'Ile czasu na projekty zostało: mniejsza z dwóch wartości – dzienny limit projektów pomniejszony o to, co już zrobiłeś, i czas do twardego końca bez zaplanowanej regeneracji i bloków życia.'
 } as const
 
+/**
+ * D978: the phone's words of the line over the axis – „2 z 9 h · regen. 1 h 30 · proj. 4 h” (the hours' „h” once – only where both are whole hours, „min” left off after an hour and
+ * minutes); the whole sentences with their hints are `daySummaryParts` (the tap on the line shows them).
+ */
+export function daySummaryShort(model: DayModel): string[] {
+  const s = model.state
+  const short = (m: number) => durationLabel(m).replace(/^(\d+ h \d+) min$/, '$1')
+  const used = Math.round(s.budgetUsedMin + s.budget.forecastMin)
+  const limit = Math.round(s.budget.limitMin)
+  const out = [`${used === 0 || (used % 60 === 0 && limit % 60 === 0 && limit >= 60) ? used / 60 : short(used)} z ${short(limit)}`, `regen. ${short(s.regen.requiredMin)}`]
+  if (!s.hardEnd.unreachable) out.push(`proj. ${short(Math.max(0, s.pool.min))}`)
+  return out
+}
+
 /** The parts of the day's summary, each with its hint. */
 export function daySummaryParts(model: DayModel): Array<{ text: string; hint: string }> {
   const s = model.state

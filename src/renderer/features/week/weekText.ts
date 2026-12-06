@@ -73,6 +73,16 @@ export function boundaryLine(d: HorizonDay): ColumnLine | null {
 }
 
 /**
+ * The one line of state under a day's heading in the phone's „3 dni” (D980): the boundary's verdict – the most important of what a column says – kept, not kept, in progress,
+ * no data, „wolne” or „nie da się teraz odczytać”. What stays out of the heading (it is in the day, one tap away): the regeneration („30 z 90 min”) and the minimum of a day to come
+ * (a day of the type „Wolne” says it by its badge; a day to come has no boundary). A day closed as free, or a day gone by counted as free (`closedFree`, `isFreeDay`), has another type: its line says „wolne”. Null – no line.
+ */
+export function dayStateLine(d: HorizonDay): ColumnLine | null {
+  if (d.read !== 'unknown' && d.boundary === 'free' && d.dayType === 'wolne') return null
+  return boundaryLine(d)
+}
+
+/**
  * The regeneration of a day against its minimum: „95 z 90 min” (✓ once reached); a day to come – the minimum only, no
  * forecast; a day gone by without your presence – „brak danych”; a day that cannot be read – nothing (the boundary line says so).
  */

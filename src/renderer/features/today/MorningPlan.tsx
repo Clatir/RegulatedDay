@@ -41,6 +41,7 @@ import { goalsStepOpen } from './goalsStepLogic'
 import { WorseDayHead, WorseDayProposal } from './WorseDay'
 import { isSaved, logEvents, useData } from '../../store/data'
 import { useDay, useDayFiles, type DayModel } from '../../store/day'
+import { useDense } from '../../store/density'
 import { useBusy, useHeldBusy } from '../../lib/busy'
 import { moveCase, planMorning, useCases, type MorningResult } from '../../store/cases'
 import { caseTitle, isMorningChosen, morningChosen, morningDeadlines, morningPriorityLine } from '../cases/casesLogic'
@@ -100,6 +101,7 @@ function MorningCard({ model, names }: { model: DayModel; names: Names }) {
   const approvedByYou = s.boundary.approved != null && !s.boundary.auto
   // The phone (D879, X-9, T4608): the card starts folded – „Plan poranny · do zrobienia ▸”; opened, it covered the axis on opening „Dziś”.
   const compact = useCompact()
+  const dense = useDense()
   // D888 (T4618): unless a check-in or a question of the plan waits – then it opens by itself (when one comes later too), never against a fold of yours.
   // The plan's questions are read once (`PlanAsksProbe`) – the step of the plan takes them (T4622).
   const [planAsks, setPlanAsks] = useState(false)
@@ -150,7 +152,8 @@ function MorningCard({ model, names }: { model: DayModel; names: Names }) {
     return asks ? <Plan model={model} names={names} busy={busy} asks={asks} /> : <OwnPlan model={model} names={names} busy={busy} />
   }
   return (
-    <section className="rounded-lg border border-line bg-panel" data-testid="morning-plan" data-prompt-card={approvedByYou ? undefined : 'true'}>
+    // D978 („Gęsta”): the folded card is 36 px, so the reach of its 30 px button (7 px out to 44 pt) pokes out of it – 2 px over it and 4 under keep it clear of the buttons beside (T4942).
+    <section className={cx('rounded-lg border border-line bg-panel', dense && 'mt-0.5 mb-1')} data-testid="morning-plan" data-prompt-card={approvedByYou ? undefined : 'true'}>
       <MorningHeader model={model} open={open} plan={!sideB && !goals && !checkin} onToggle={() => (setOpen(!open), (folded.current = open))} busy={busy} />
       {allDayLine && (
         <div className="px-4 pb-2.5 text-[12.5px] text-muted" data-testid="morning-allday">
@@ -183,13 +186,15 @@ export function approveEvents(model: DayModel): Parameters<typeof logEvents>[0] 
 export function MorningHeader({ model, open, plan, onToggle, busy: shared }: { model: DayModel; open: boolean; plan: boolean; onToggle: () => void; busy?: Busy }) {
   const own = useBusy()
   const compact = useCompact()
+  const dense = useDense()
   const [busy, run] = shared ?? own
   const approvedByYou = model.state.boundary.approved != null && !model.state.boundary.auto
   const approve = plan ? approveEvents(model) : null
   return (
     // The phone (T4814): the header wraps – „Gorszy dzień” and „Zatwierdź” go under the name when they do not fit beside it (at 130 % the name's
     // words were squeezed and broke mid-word: `overflow-wrap: anywhere` of the phone's page); its words never break.
-    <div className={cx('flex items-center gap-2 px-4 py-2.5', compact && 'flex-wrap justify-end')} data-testid="morning-plan-head">
+    // D978: on „Gęsta” the folded card is 36 px (the 30 px button of „Gorszy dzień” between 2 px and the card's border), not 52.
+    <div className={cx('flex items-center gap-2 px-4', dense ? 'py-0.5' : 'py-2.5', compact && 'flex-wrap justify-end')} data-testid="morning-plan-head">
       <button type="button" className={cx('flex min-w-0 items-center gap-2 text-left', compact ? 'flex-auto [overflow-wrap:normal]' : 'flex-1')} onClick={onToggle} aria-expanded={open} data-testid="morning-toggle">
         <span className="text-[13px] font-medium">Plan poranny</span>
         <span className="text-[12px] text-muted">{approvedByYou ? 'zatwierdzony' : 'do zrobienia'}</span>

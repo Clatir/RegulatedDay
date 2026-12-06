@@ -168,7 +168,8 @@ test('przytrzymanie i przeciągnięcie – nowy start bloku zapisany na OneDrive
   await shot(page, 'chwyt')
   // An hour down: 44 px (44/60 px a minute) – 18:00.
   await f.move(p.x, p.y + 60 * PPM, 8)
-  await expect(c).toContainText('18:00')
+  // D973: no hours on a tile – the block being moved says where it stands (`drag-hours`).
+  await expect(page.getByTestId('drag-hours')).toContainText('18:00')
   await f.up()
   await expect.poll(() => startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1080 })
 })
@@ -181,13 +182,17 @@ test('ruch palca bez przytrzymania przewija oś i nie przesuwa bloku', async ({ 
   const p = await pointOf(a)
   const scroll = page.getByTestId('day-scroll')
   const before = await scroll.evaluate((el) => el.scrollTop)
+  // Where the tile stands on the axis (its top from the axis' top): the finger's pan scrolls the view, it must not move the block.
+  const place = () => page.evaluate(() => (document.querySelector('[data-testid="block-a"]') as HTMLElement).getBoundingClientRect().top - (document.querySelector('[data-testid="timeline-axis"]') as HTMLElement).getBoundingClientRect().top)
+  const placeBefore = await place()
   await f.down(p.x, p.y)
   await f.move(p.x, p.y - 200, 10)
   await f.up()
   // The axis scrolled (the browser's pan – real touches only), the block is where it was – on the screen and on OneDrive.
   if (browserName === 'chromium') await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(before + 50)
   await expect(a).not.toHaveAttribute('data-held', 'true')
-  await expect(a).toContainText('14:00')
+  await expect(page.getByTestId('drag-hours')).toHaveCount(0)
+  expect(Math.abs((await place()) - placeBefore), 'the tile stays where it was on the axis').toBeLessThanOrEqual(1)
   expect(startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1020 })
 })
 
@@ -413,7 +418,8 @@ test('przeniesienie palcem (D975, D976): dymek „Przeniesiono „C” na 18:00 
   const c = page.getByTestId('block-c')
   const pc = await hold(f, c)
   await f.move(pc.x, pc.y + 60 * PPM, 8)
-  await expect(c).toContainText('18:00')
+  // D973, D986: no hours on a tile – the pill over the held block says them.
+  await expect(page.getByTestId('drag-hours')).toContainText('18:00')
   await f.up()
   await expect.poll(() => startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1080 })
   await expect(cofnij).toHaveCount(1)

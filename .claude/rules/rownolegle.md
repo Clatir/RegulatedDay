@@ -86,6 +86,9 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   `offer.scope` (data) – przycisk nie przeżywa „Zaznacz” ani zmiany dnia.
   Szkic z parą zapisuje `add` → `addChange` (rozsuwa jak „Zaplanuj…” obok, D708 p. 4).
 
+## Telefon (D973, D977)
+- „Dziś” na telefonie rysuje blok w tle grupy jako pasek przy lewej krawędzi osi (`axisStrips.ts`) – reguły w `dzis-lzej.md`; komputer i „Tydzień” – pasy `tileLanes` jak wyżej.
+
 ## Zamiana przeciągnięciem (D720, D721, T3450–T3472)
 - Gest: `parallelDrag.ts` `grabHalf(x, rect)` (prawa połowa od środka włącznie; kafelek bez szerokości – lewa), `SWAP_CURSOR` (⇄ w data URI, zapasowo
   `grab`) – styl kafelka tylko bez trzymanego bloku i nie nad blokiem zaznaczenia 2+ (`Timeline` `swapOver` + `groupDrag.has`, `BlockBox` `swapHalf` +

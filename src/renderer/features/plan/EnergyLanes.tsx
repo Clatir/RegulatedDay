@@ -10,6 +10,7 @@
  * there adds „odcięcie – koszty stoją”.
  */
 import { useId, useMemo, useState, type MouseEvent } from 'react'
+import { create } from 'zustand'
 import { useCompact } from '../../components/compact'
 import { useDense } from '../../store/density'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
@@ -79,8 +80,17 @@ export function nowChipBox(i: number, lineY: number, d: LaneDims): { top: number
   return { top: i % 2 === 0 ? lineY - NOW_CHIP_HEIGHT : lineY, height: NOW_CHIP_HEIGHT, left: Math.min(Math.max(centre - width / 2, 0), d.width - width), width }
 }
 
-/** `nowColor` – the colour of the axis' line „teraz” (the tone of its marker in `Timeline`), the lanes draw it on. */
-export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track: EnergyTrack; lo: number; ppm: number; height: number; nowAt: number | null; nowColor: string }) {
+/** D978: whether the legend of the lanes is open on the phone's „Dziś” – its letters „G E B C” over the lanes open and close it (`EnergyLegendRow` under the budget's line); only the window keeps it. */
+export const useEnergyLegend = create<{ open: boolean }>(() => ({ open: false }))
+export const toggleEnergyLegend = (): void => useEnergyLegend.setState((s) => ({ open: !s.open }))
+const LEGEND_NAME = 'Co znaczą pasy energii i liczby kosztu'
+
+/**
+ * `nowColor` – the colour of the axis' line „teraz” (the tone of its marker in `Timeline`), the lanes draw it on. `legend` (the phone's „Dziś”, D978) – the letters
+ * over the lanes are the button of the legend (`energy-legend-toggle`: it replaces the „?” of the budget's line there); its touch area is 44 px high down over the lanes
+ * and out into the page's right padding, never up over the row above.
+ */
+export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor, legend = false }: { track: EnergyTrack; lo: number; ppm: number; height: number; nowAt: number | null; nowColor: string; legend?: boolean }) {
   const clip = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   // The phone (D882, FX-23, T4611): the row of the letters hides the lanes' dashed reserve lines under it – at 85 % they cut through „G E B C” and „przyjęte”.
   const compact = useCompact()
@@ -115,6 +125,12 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
   // D641: the assumed parts – the plain bars stand outside them, inside them fainter with a dashed edge; the numbers at „teraz” on one – fainter.
   const supposed = track.supposed?.filter((x) => x.to > x.from) ?? []
   const nowSupposed = nowAt != null && supposedAt(track, nowAt)
+  const legendOpen = useEnergyLegend((s) => s.open)
+  const letters = POOLS.map((p, i) => (
+    <span key={p} className="absolute top-0 text-center text-[9px] leading-3 font-medium" style={{ left: left(i), width: LW, color: POOL_COLOR[p] }} title={POOL_NAME[p]}>
+      {POOL_LETTER[p]}
+    </span>
+  ))
   return (
     <div className="relative shrink-0 border-l border-line" style={{ width: W, height }} onMouseMove={onMove} onMouseLeave={() => setHover(null)} data-testid="energy-track" data-assumed={assumed ? 'true' : undefined}>
       <svg width={W} height={height} className="absolute top-0 left-0" role="img" aria-label={`${ENERGY_SCALE}: ${POOLS.map((p) => POOL_NAME[p]).join(', ')}; rezerwa ${track.reserve}${assumed ? ` – ${ASSUMED_CAPTION}` : ''}${supposed.length ? `; ${supposedLabel(track)}` : ''}`}>
@@ -186,14 +202,25 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
         {sample && <line x1={0} x2={W} y1={y(sample.at)} y2={y(sample.at)} stroke={nowColor} strokeOpacity={0.5} strokeWidth={1} />}
       </svg>
       {/* The letters over the lanes – they stay at the top while the axis scrolls; counted from the assumed check-in, „przyjęte” under them. */}
-      <div className={`pointer-events-none sticky top-0 z-10 ${compact ? 'bg-bg' : 'bg-bg/85'} ${assumed ? 'h-[22px]' : 'h-3'}`} data-testid="energy-letters">
-        {POOLS.map((p, i) => (
-          <span key={p} className="absolute top-0 text-center text-[9px] leading-3 font-medium" style={{ left: left(i), width: LW, color: POOL_COLOR[p] }} title={POOL_NAME[p]}>
-            {POOL_LETTER[p]}
-          </span>
-        ))}
+      <div className={`sticky top-0 z-10 ${legend ? '' : 'pointer-events-none'} ${compact ? 'bg-bg' : 'bg-bg/85'} ${assumed ? 'h-[22px]' : 'h-3'}`} data-testid="energy-letters">
+        {legend ? (
+          <button
+            type="button"
+            data-dense=""
+            className="absolute top-0 left-0 block h-3 w-full cursor-pointer after:absolute after:top-0 after:-right-[16px] after:-bottom-[32px] after:left-0 after:content-['']"
+            aria-expanded={legendOpen}
+            aria-label={LEGEND_NAME}
+            title={LEGEND_NAME}
+            onClick={toggleEnergyLegend}
+            data-testid="energy-legend-toggle"
+          >
+            {letters}
+          </button>
+        ) : (
+          letters
+        )}
         {assumed && (
-          <span className="absolute top-3 right-0 left-0 text-center text-[9px] leading-[10px] text-muted" data-testid="energy-assumed">
+          <span className="pointer-events-none absolute top-3 right-0 left-0 text-center text-[9px] leading-[10px] text-muted" data-testid="energy-assumed">
             {ASSUMED_CAPTION}
           </span>
         )}
@@ -251,6 +278,12 @@ export function EnergyLegend({ reserve }: { reserve: number }) {
       <span data-testid="energy-legend-cost">liczby przy kafelku: {COST_SCALE_TEXT}</span>
     </div>
   )
+}
+
+/** D978: the legend of the phone's „Dziś” – a row under the budget's line while the letters over the lanes have it open (`useEnergyLegend`). */
+export function EnergyLegendRow({ reserve }: { reserve: number }) {
+  const open = useEnergyLegend((s) => s.open)
+  return open ? <EnergyLegend reserve={reserve} /> : null
 }
 
 /**

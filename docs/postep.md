@@ -115,9 +115,11 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     `docs/przeglad-intuicyjnosci/raport.md` (figury w `img/`), dokument: https://claude.ai/artifact/BmKeicJKArdFPoStgGcLsv.
     Odpowiedzi (5.12) → D951–D961, paczki A–H w `docs/plan.md`. **Dalej:** A i B równolegle po „dalej”; **Do Ciebie:** zrzuty ręczne.
 30. **Paczki A i B przeglądu intuicyjności (D964–D973; 5.12) – WYDANE** 1.54.0 (PR #147) i 1.55.0 (PR #148); wpis, rundy przeglądu i uwagi na później – `docs/archiwum/postep-przeglad-A-B.md`; odbiór TEL-13.x, 1.55.0-OS.x, TEL-14.x.
-31. **Ciąg autonomiczny C → E → D → F → G → H (D974; od 5.12 20:55)** – prompt `docs/raport-autonomiczny/prompt.md`, raport dla Ciebie `docs/raport-autonomiczny.md` (stan, decyzje D975+ ze zrzutami, uwagi). Decyzje przyjęte bez pytania: D975–D986. Rejestr D400–D499 przeniesiony do `docs/archiwum/decyzje-D400-D499.md`.
-    - **C – 1.56.0 (T5320–T5326):** `wykonawca-sonnet`, drzewo `w156c` (gałąź `claude/1.56-cofnij`), scalona squashem do gałęzi sesji (729454eb). Przegląd high: 3 rundy + 4. na poprawkach (odmowa pola przy zamknięciu – uproszczona do D981). Testy lokalne zielone (unit poza `config.test.ts`, E2E PC 203, telefon 148 + 2 znane). Zrzuty „po” w raporcie. Dalej: PR → CI → scalenie → wydanie v1.56.0.
-    - **E – 1.57.0 (T5400–):** E1 (`w157a`, telefon „Dziś”) i E2 (`w157b`, „Sprawy” i „3 dni”) – `wykonawca-sonnet`, przegląd high r2 → poprawki. Przed PR: scalić `origin/main` z C.
+31. **Ciąg autonomiczny C → E → D → F → G → H (D974; od 5.12 20:55)** – prompt `docs/raport-autonomiczny/prompt.md`, raport dla Ciebie `docs/raport-autonomiczny.md` (stan, decyzje D975+ ze zrzutami, uwagi). Decyzje przyjęte bez pytania: D975–D987. Rejestr D400–D499 przeniesiony do `docs/archiwum/decyzje-D400-D499.md`.
+    - **C – 1.56.0 – WYDANE** (PR #149, 6.12 0:28; T5320–T5326). Odbiór 1.56.0-CD.1–4, TEL-15.1–3.
+    - **E – 1.57.0 (T5400–T5411, T5420–T5424):** scalona squashem do gałęzi sesji (E1 `w157a`, E2 `w157b`, połączenie `w157`). Testy lokalne zielone. Dalej: PR → CI (sprawdź `conclusion == success`!) → scalenie → wydanie v1.57.0 → usunąć drzewa `w157*` i gałęzie `claude/1.57-*`.
+    - **D – 1.58.0 (T5360–):** `wykonawca-opus`, drzewo `w158d` (gałąź `claude/1.58-pasek`, commit „WIP D r0”). Przegląd xhigh r1 → poprawki u wykonawcy; D987 przyjęte. Potem: r2 na poprawkach, zrzuty przed/po paska (z `main` sprzed D), CHANGELOG 1.58.0, odbiór, PR po wydaniu 1.57.0.
+    - **F, G, H** – czekają (kolejność F → G → H; G po C, H po D).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

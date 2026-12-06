@@ -74,6 +74,20 @@ const padding = (page: Page, id: string) =>
 /** What a finger on (x, y) takes: the element or inside it is `id`. */
 const under = (page: Page, x: number, y: number, id: string) => page.evaluate(([x, y, id]) => document.elementFromPoint(x, y)?.closest(`[data-testid="${id}"]`) != null, [x, y, id] as const)
 
+/**
+ * The touch areas of the title and of „Zaplanuj” in the rows of a list of „Sprawy” (D979): the pixels just under the top edge of „Zaplanuj” are its own (the title's area does not lie over it), and the pixels 6 px under its
+ * bottom edge – the row's padding, the gap – are not the title's of the row that follows (its area reaches no further over it than its own row's padding).
+ */
+async function checkCaseAreas(page: Page): Promise<void> {
+  const rows = page.locator('[data-testid="cases-inbox-list"] [data-testid="case-row"]')
+  expect(await rows.count()).toBeGreaterThanOrEqual(2)
+  const plan = (await rows.nth(0).getByTestId('case-plan-open').boundingBox())!
+  const x = plan.x + plan.width / 2
+  expect(await under(page, x, plan.y + 1, 'case-plan-open'), '1 px under the top edge of „Zaplanuj”').toBe(true)
+  expect(await under(page, x, plan.y + 2, 'case-plan-open'), '2 px under the top edge of „Zaplanuj”').toBe(true)
+  expect(await under(page, x, plan.y + plan.height + 6, 'case-title-text'), '6 px under „Zaplanuj”: not the title of the next row').toBe(false)
+}
+
 async function goWeek(page: Page, mode: 'week' | '3days' | 'agenda'): Promise<void> {
   await page.getByTestId('phone-nav-week').click()
   await expect(page.getByTestId('week')).toBeVisible()
@@ -265,47 +279,71 @@ test('Sprawy „Zwykła”: padding 16 px, odstęp 16 px, przełącznik widoku n
   expect(add.y).toBeGreaterThan(sw.y + sw.height - 0.5)
 })
 
-test('Sprawy „Gęsta”: wiersz sprawy niższy (≤ 84 px), pole „zrobione” zostaje 44 px, każdy przycisk ma pole dotyku ≥ 44 pt i bierze swoje piksele', async ({ page }) => {
+test('Sprawy „Gęsta”: zwarty wiersz sprawy (D956, D979) ≤ 76 px, pole „zrobione” zostaje 44 px, każdy przycisk ma pole dotyku ≥ 44 pt i bierze swoje piksele', async ({ page }) => {
   await open(page)
   await page.getByTestId('phone-nav-requests').click()
   const row = page.locator('[data-testid="case-row"][data-case="t1"]')
   await expect(row).toBeVisible()
   const r = (await row.boundingBox())!
-  expect(r.height).toBeLessThanOrEqual(84)
+  expect(r.height).toBeLessThanOrEqual(76)
   const check = (await row.getByTestId('case-done-check').boundingBox())!
   expect(check.height, 'the box „zrobione” stays 44 px').toBeGreaterThanOrEqual(43.5)
   expect(check.width).toBeGreaterThanOrEqual(43.5)
-  for (const id of ['case-expand', 'case-menu', 'case-plan-open']) {
+  // No „▸” and no estimate field in the closed row (a tap on the title opens it, D877).
+  await expect(row.getByTestId('case-expand')).toHaveCount(0)
+  await expect(row.getByTestId('request-estimate')).toHaveCount(0)
+  // The title's own area is the words' box with 5 px over it (`phone.css`, `data-hit`): 27 px in „Gęsta” – the grey line under it opens the sprawa as well; not a button with a 44 pt area of its own.
+  expect(await touchHeight(row.getByTestId('case-title-text')), 'title').toBeGreaterThanOrEqual(26)
+  for (const id of ['case-menu', 'case-plan-open']) {
     expect(await touchHeight(row.getByTestId(id)), id).toBeGreaterThanOrEqual(43.5)
   }
-  // The title line and the meta line: the buttons' pixels at the border between the lines are each its own.
+  // „…” stands right of both lines and „Zaplanuj” in the grey line left of it: not one over the other (their reaches would take each other's pixels).
   const menu = (await row.getByTestId('case-menu').boundingBox())!
   const plan = (await row.getByTestId('case-plan-open').boundingBox())!
-  expect(plan.y, '„Zaplanuj…” in the second line').toBeGreaterThan(menu.y + menu.height)
-  const mx = menu.x + menu.width / 2
-  expect(await under(page, mx, menu.y + menu.height + 3, 'case-menu'), '„…” reaches 7 px under it').toBe(true)
-  const px = plan.x + plan.width / 2
-  expect(await under(page, px, plan.y - 3, 'case-plan-open'), '„Zaplanuj…” reaches 7 px over it').toBe(true)
-  // Content: title, estimate, the status and the menu are all there.
+  const title0 = (await row.getByTestId('case-title-text').boundingBox())!
+  expect(plan.x + plan.width, '„Zaplanuj” left of „…”').toBeLessThanOrEqual(menu.x - 4)
+  expect(plan.y, '„Zaplanuj” in the second line, under the title').toBeGreaterThan(title0.y + title0.height - 0.5)
+  expect(await under(page, menu.x + menu.width / 2, menu.y + menu.height + 3, 'case-menu'), '„…” reaches 7 px under it').toBe(true)
+  expect(await under(page, menu.x + menu.width / 2, menu.y - 3, 'case-menu'), '„…” reaches 7 px over it').toBe(true)
+  expect(await under(page, plan.x + plan.width / 2, plan.y + plan.height + 3, 'case-plan-open'), '„Zaplanuj” reaches 7 px under it').toBe(true)
+  // The touch area of „Zaplanuj” (its box and the reach of its pseudo-element) never lies over the box of the title: a tap on the words is theirs.
+  const reach = await row.getByTestId('case-plan-open').evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const a = getComputedStyle(el, '::after')
+    const px = (v: string) => (v === 'auto' ? 0 : parseFloat(v) || 0)
+    const on = a.content !== 'none' && a.position === 'absolute'
+    return { top: r.top - (on ? Math.max(0, -px(a.top)) : 0) }
+  })
+  expect(reach.top, 'the area of „Zaplanuj” begins under the title’s box').toBeGreaterThanOrEqual(title0.y + title0.height - 0.5)
+  // Content: the title, and the grey line under it with the estimate.
   await expect(row.getByTestId('case-title-text')).toHaveText('Wymienić filtr w kuchni')
-  await expect(row.getByTestId('request-estimate')).toBeVisible()
-  // The same list still opens and closes.
-  await row.getByTestId('case-expand').click()
+  const title = (await row.getByTestId('case-title-text').boundingBox())!
+  const meta = (await row.getByTestId('case-meta-text').boundingBox())!
+  expect(meta.y).toBeGreaterThan(title.y + title.height - 0.5)
+  await expect(row.getByTestId('case-meta-text')).toHaveText('30 min')
+  // A tap on the title opens it: the estimate field, „▾” closing it and „Zaplanuj” are there.
+  await row.getByTestId('case-title-text').click()
   await expect(row.getByTestId('case-more')).toBeVisible()
+  await expect(row.getByTestId('request-estimate')).toBeVisible()
+  await row.getByTestId('case-expand').click()
+  await expect(row.getByTestId('case-more')).toHaveCount(0)
+  await checkCaseAreas(page)
   await shot(page, 'cases-row-dense')
 })
 
-test('Sprawy „Zwykła”: wiersz sprawy jak w 1.49.0 – dwie linie pod sobą (tytuł, potem szacunek), przyciski 44 px', async ({ page }) => {
+test('Sprawy „Zwykła”: ten sam zwarty wiersz (D956) – tytuł, pod nim szara linia z szacunkiem, przyciski 44 px', async ({ page }) => {
   await open(page, 'normal')
   await page.getByTestId('phone-nav-requests').click()
   const row = page.locator('[data-testid="case-row"][data-case="t1"]')
   await expect(row).toBeVisible()
-  const r = (await row.boundingBox())!
-  expect(r.height).toBeGreaterThanOrEqual(96)
+  await expect(row.getByTestId('case-expand')).toHaveCount(0)
+  await expect(row.getByTestId('request-estimate')).toHaveCount(0)
   const title = (await row.getByTestId('case-title-text').boundingBox())!
-  const est = (await row.getByTestId('request-estimate').boundingBox())!
-  expect(est.y).toBeGreaterThan(title.y + title.height - 0.5)
+  const meta = (await row.getByTestId('case-meta-text').boundingBox())!
+  expect(meta.y).toBeGreaterThan(title.y + title.height - 0.5)
   expect((await row.getByTestId('case-plan-open').boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+  expect((await row.getByTestId('case-plan-open').boundingBox())!.y, '„Zaplanuj” under the title’s box').toBeGreaterThanOrEqual(title.y + title.height)
+  await checkCaseAreas(page)
 })
 
 test('Sprawy „Gęsta”: panel „Sprawy” w „Dziś” – wiersz niższy niż w „Zwykłej”', async ({ page }) => {
@@ -341,7 +379,7 @@ test('Sprawy „Gęsta”: rozwinięta sprawa – listy wyboru nie na całą sze
   await open(page)
   await page.getByTestId('phone-nav-requests').click()
   const row = page.locator('[data-testid="case-row"][data-case="t1"]')
-  await row.getByTestId('case-expand').click()
+  await row.getByTestId('case-title-text').click()
   const list = (await row.getByTestId('case-list').boundingBox())!
   const prio = (await row.getByTestId('case-priority-choice').boundingBox())!
   expect(list.width).toBeLessThan(250)
@@ -354,7 +392,7 @@ test('Sprawy „Zwykła”: rozwinięta sprawa – listy wyboru na całą szerok
   await open(page, 'normal')
   await page.getByTestId('phone-nav-requests').click()
   const row = page.locator('[data-testid="case-row"][data-case="t1"]')
-  await row.getByTestId('case-expand').click()
+  await row.getByTestId('case-title-text').click()
   expect((await row.getByTestId('case-list').boundingBox())!.width).toBeGreaterThanOrEqual(300)
 })
 

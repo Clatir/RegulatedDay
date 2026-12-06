@@ -122,7 +122,7 @@ test('„Gęsta”: przyciski wyglądają na ≤ 32 px, pole 34 px, a pole dotyk
   expect(await page.getByTestId('day-add').evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none')
 })
 
-test('„Gęsta”: typ dnia, pobudka i „+ Blok” w jednym wierszu; budżet w drugim razem z „?”; „Zwykła” – wiersze jak w 1.48.0 (budżet nad przyciskami)', async ({ page }) => {
+test('„Gęsta”: typ dnia, pobudka i „+ Blok” w jednym wierszu; budżet w drugim (litery pul G E B C zamiast „?”); „Zwykła” – wiersze jak w 1.48.0 (budżet nad przyciskami)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 })
   await open(page)
   await page.getByTestId('day-scroll').evaluate((el) => void (el.scrollTop = 0))
@@ -130,20 +130,21 @@ test('„Gęsta”: typ dnia, pobudka i „+ Blok” w jednym wierszu; budżet w
   expect(Math.max(...row.map(mid)) - Math.min(...row.map(mid)), 'type, wake and „+ Blok” on one line').toBeLessThanOrEqual(3)
   expect((await boxOf(page, 'day-add')).x).toBeGreaterThan(row[1]!.x + row[1]!.width)
   const summary = await boxOf(page, 'day-summary')
-  const help = await boxOf(page, 'energy-legend-toggle')
-  // The budget's line and „?” in one row: „?” stands within the line's height range, right of the line's start.
-  expect(help.y, 'the „?” in the budget row').toBeLessThan(summary.y + summary.height)
-  expect(help.y + help.height).toBeGreaterThan(summary.y)
-  expect(help.x).toBeGreaterThan(summary.x)
+  // D978: the budget's line in short words in one row (30 px) – the „?” of the legend is the letters G E B C over the lanes, below that row, in the pools' column.
+  expect(summary.height).toBeLessThanOrEqual(36)
+  await expect(page.getByTestId('energy-legend-help')).toHaveCount(0)
+  const letters = await boxOf(page, 'energy-legend-toggle')
+  expect(letters.y, 'the letters over the lanes, under the budget row').toBeGreaterThanOrEqual(summary.y + summary.height - 0.5)
+  expect(letters.x).toBeGreaterThan(summary.x + summary.width / 2)
   const dense = await boxOf(page, 'day-controls')
   const gap = await page.getByTestId('day-column').evaluate((el) => getComputedStyle(el).rowGap)
   expect(gap).toBe('8px')
 
   await chooseDensity(page, 'Zwykła')
   await page.getByTestId('day-scroll').evaluate((el) => void (el.scrollTop = 0))
-  const help2 = await boxOf(page, 'energy-legend-toggle')
+  const letters2 = await boxOf(page, 'energy-legend-toggle')
   const summary2 = await boxOf(page, 'day-summary')
-  expect(help2.y, 'normal: „?” under the budget line').toBeGreaterThanOrEqual(summary2.y + summary2.height - 0.5)
+  expect(letters2.y, 'normal: the letters under the budget line').toBeGreaterThanOrEqual(summary2.y + summary2.height - 0.5)
   expect(await page.getByTestId('day-column').evaluate((el) => getComputedStyle(el).rowGap)).toBe('12px')
   expect((await boxOf(page, 'day-controls')).height).toBeGreaterThanOrEqual(dense.height)
 })
