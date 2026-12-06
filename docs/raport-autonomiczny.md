@@ -9,7 +9,7 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 | C. „Cofnij” i dymki | 1.56.0 | **wydana** 6.12 0:28 (7 plików) | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
 | E. Telefon: miejsce | 1.57.0 | scalona 6.12 1:42 (CI PR zielone za 2. razem); CI na `main` w toku | [#150](https://github.com/Clatir/RegulatedDay/pull/150) | TEL-16.1–16.5 |
 | D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | przegląd kodu xhigh r1 → poprawki | – | – |
-| F. Telefon: reszta miejsca | 1.59.0 | czeka | – | – |
+| F. Telefon: reszta miejsca | 1.59.0 | w pracy (od 6.12 1:55) | – | – |
 | G. Słowa i objaśnienia | 1.60.0 | czeka | – | – |
 | H. Dostępność i wąskie okno | 1.61.0 | czeka | – | – |
 
@@ -100,6 +100,22 @@ Przed (pasek z 5.12, ten sam scenariusz testu): blok trwa, pauza, rozwinięte �
 ![Pasek: pauza – przed](raport-autonomiczny/D-pasek-pauza-przed.png)
 ![Pasek: „⋯” – przed](raport-autonomiczny/D-pasek-wiecej-przed.png)
 <!-- D-zrzuty -->
+
+### Paczka F
+Raport przeglądu zostawił pytania F „na Przed etapem”; rozstrzygnąłem je sam według propozycji z makietami (ZP-4.5, UX-TEL-4, UX-TEL-7) i uwagi z paczki E:
+- **D989 – „Kalendarz”:** dzisiejsza lista rozwinięta od razu pod siatką; dotknięcie dnia nie przewija ekranu (nazwa miesiąca i „‹ ›” zostają). Odrzucone: pustka 334 px do pierwszego dotknięcia.
+- **D990 – „Więcej”:** lista dosunięta do dołu nad belkę (kciuk), tytuł u góry. Odrzucone: lista u góry (325 px pustki nad belką).
+- **D991 – check-in:** pytanie w jednym wierszu, odpowiedzi „nie / trochę / tak” w rzędzie; krok z „Zapisz” / „Pomiń” na jednym ekranie. Odrzucone: karty po 134 px („Zapisz” 1400 px niżej).
+- **D992 – rytuał:** „Zamknij dzień” przyklejone u dołu, z liczbą bloków do potwierdzenia. Odrzucone: przycisk na końcu karty 1136 px.
+- **D993 – pasek „Teraz”:** „Bez bloku ▾” na szerokość napisu, nazwa obok dostaje resztę (zrobione po paczce D – te same pliki).
+- **D994 – „Zaplanuj…” w „Sprawach”:** arkusz od dołu zamiast formularza w wierszu (wypadał pod belkę).
+- **D995 – blok trwa dłużej:** „Przesuń resztę +60 min”, zawija się w przycisku. Odrzucone: tylko zawijanie starego napisu (dłuższy przycisk).
+- **D996 – „3 dni”:** gdzie cztery liczby kosztu się nie mieszczą, słupki pul jak w „Dziś”. Odrzucone: zostawić ucięte liczby.
+Bez zmian w tej paczce (bez makiet w raporcie, do „Uwag”): „Statystyki” przy małej liczbie danych, długie „Ustawienia”.
+Cofnięcie: każda decyzja osobno.
+
+Przed (zrzuty i makiety z przeglądu intuicyjności): ![Kalendarz](../przeglad-intuicyjnosci/img/zp4-kalendarz-po.png) ![Więcej](../przeglad-intuicyjnosci/img/zp4-wiecej-po.png) ![Check-in](../przeglad-intuicyjnosci/img/zp4-checkin-po.png) ![Rytuał](../przeglad-intuicyjnosci/img/zp4-rytual-przed.png) ![Zaplanuj](../przeglad-intuicyjnosci/img/tel-zaplanuj.png) ![Blok trwa](../przeglad-intuicyjnosci/img/tel-blok-trwa.png)
+<!-- F-zrzuty -->
 
 ## Przebieg paczek
 ### C – 1.56.0
