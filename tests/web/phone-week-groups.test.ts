@@ -6,6 +6,7 @@
  * Wiersz działa jak kafelek (dotknięcie – panel, przytrzymanie – chwyt, puszczone – menu); „Na pierwszy plan” tylko dla bloku w tle i tylko w dzisiejszej kolumnie.
  * Komputer – pasy bez zmian.
  */
+import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -254,22 +255,33 @@ describe('przegląd 1.62-tydzień – poprawki', () => {
     expect(q('parallel-row-a')!.getAttribute('data-state')).toBe('background')
     expect(q('parallel-row-b')!.getAttribute('data-state')).toBe('front')
   })
-  it('wiersz z „↑ przód” zostawia prawą kolumnę przycisku: nazwa, godziny i pasek kończą się przed nim; pole dotyku nie wychodzi z wiersza', () => {
+  it('„↑” w wierszu: miejsce tylko w linii nazwy (godziny i pasek – cały wiersz), podpis przycisku, pole dotyku w wierszu', () => {
     behindNow('p')
     mount('3days', [block('q', 560, 700, { state: 'running' }), block('p', 580, 690, { state: 'running' }), block('w', 540, 750, { background: true })])
     const row = tile('p')!
     const box = q(`week-row-front-box-${TODAY}-p`)!
-    // The row keeps the room in em (it follows the text size), no pixel offsets inside the text.
-    expect(row.style.paddingRight).toContain('4.4em')
-    expect(row.querySelector<HTMLElement>('[data-testid="week-row-bar"]')!.parentElement!.style.right).toContain('4.4em')
-    // The button's column is as high as the row, at the same place – its touch area (the button's own box) stays in the row.
+    const button = q(`week-row-front-${TODAY}-p`)!
+    // Only the name line keeps room, in em (it follows the text size); the tile, the hours and the bar are whole.
+    expect(row.querySelector<HTMLElement>('[data-tile-name]')!.style.paddingRight).toContain('1.6em')
+    expect(row.style.paddingRight).toBe('')
+    expect(q(`week-row-hours-${TODAY}-p`)!.style.paddingRight).toBe('')
+    expect(row.querySelector<HTMLElement>('[data-testid="week-row-bar"]')!.parentElement!.style.right).toBe('')
+    expect(button.getAttribute('aria-label')).toBe('Na pierwszy plan')
+    expect(button.getAttribute('title')).toBe('Na pierwszy plan')
+    expect(button.textContent).toBe('↑')
+    // The wrapper and the button are as high as the row, at its place; the width is ~1.6em, 44 px by phone.css's pseudo-element (horizontally only).
     expect(box.style.top).toBe(row.style.top)
     expect(box.style.height).toBe(row.style.height)
-    expect(box.style.width).toBe('4.4em')
-    expect(q(`week-row-front-${TODAY}-p`)!.className).toContain('h-full')
-    expect(q(`week-row-front-${TODAY}-p`)!.hasAttribute('data-hit')).toBe(false)
-    // Another row keeps its whole width.
-    expect(tile('q')!.style.paddingRight).toBe('')
+    expect(box.style.width).toBe('1.6em')
+    expect(button.className).toContain('h-full')
+    expect(button.hasAttribute('data-row-front')).toBe(true)
+    const css = readFileSync('src/mobile/app/phone.css', 'utf8')
+    const rule = css.slice(css.indexOf("button[data-row-front]::after"))
+    const body = rule.slice(0, rule.indexOf('}'))
+    expect(body).toContain('inset-block: 0;')
+    expect(body).toContain('inset-inline:')
+    // Another row keeps its whole name line.
+    expect(tile('q')!.querySelector<HTMLElement>('[data-tile-name]')!.style.paddingRight).toBe('')
   })
   it('„z przodu” nie dostaje blok zaplanowany w tle, nawet gdy biegnie', () => {
     const g = { ids: ['q', 'w', 'p'], front: 'q', frontLabel: true }

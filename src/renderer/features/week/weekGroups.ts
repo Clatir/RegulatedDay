@@ -58,9 +58,9 @@ export function rowTop(g: Pick<PhoneGroup, 'startMin'>, i: number, lo: number, p
   return axisY(g.startMin, lo, ppm) + GROUP_TOP_PX + GROUP_HEAD_PX + i * (GROUP_ROW_PX + GROUP_GAP_PX)
 }
 
-/** The room a row keeps at its right for „↑ przód” (T5636): the button's width in em (it scales with the text) and its gap – the name, the hours and the bar end before it. */
-export const ROW_FRONT_EM = 4.4
-export const ROW_FRONT_ROOM = `calc(${ROW_FRONT_EM}em + 6px)`
+/** The room the name line of a row keeps at its right for the icon „↑” (T5636): the button's width in em (it scales with the text) and its gap – the hours and the bar keep the whole row. */
+export const ROW_FRONT_EM = 1.6
+export const ROW_FRONT_ROOM = `calc(${ROW_FRONT_EM}em + 4px)`
 
 /** The width the front block's tile loses to the strip: the strip, its gap, and the 1 px the tile keeps at its edge. */
 export const STRIP_ROOM_PX = GROUP_STRIP_PX + STRIP_GAP_PX

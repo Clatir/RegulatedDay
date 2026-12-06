@@ -1195,7 +1195,7 @@ function DayColumn({
             const i = g.ids.indexOf(item.id)
             // D1025: a row with „↑ przód” keeps its right column free for it.
             const room = day.when === 'today' && runsBehind(item, behind)
-            return box(0, 1, { place: { top: rowTop(g, i, lo, ppm), height: GROUP_ROW_PX, left: `${GROUP_SIDE_PX}px`, width: `calc(100% - ${2 * GROUP_SIDE_PX}px)` }, row: { state: states.get(g.front)?.get(item.id) ?? null, ...(room ? { reserve: ROW_FRONT_ROOM } : {}), bar: <RowBar member={item} group={g} {...(room ? { reserve: ROW_FRONT_ROOM } : {})} /> } })
+            return box(0, 1, { place: { top: rowTop(g, i, lo, ppm), height: GROUP_ROW_PX, left: `${GROUP_SIDE_PX}px`, width: `calc(100% - ${2 * GROUP_SIDE_PX}px)` }, row: { state: states.get(g.front)?.get(item.id) ?? null, ...(room ? { reserve: ROW_FRONT_ROOM } : {}), bar: <RowBar member={item} group={g} /> } })
           }
           // Only the front block is drawn beside the others' strip or badge; the others are in the sheet.
           if (item.id !== g.front) return null
@@ -1269,7 +1269,7 @@ export const rangedPick = (r: GridRange, dragged: boolean): boolean => dragged &
  */
 export interface BlockLook {
   place?: { top?: number; height?: number; left?: string; width?: string }
-  row?: { state: 'front' | 'background' | null; bar: ReactNode; /** The right padding of a row with „↑ przód” (a CSS length). */ reserve?: string }
+  row?: { state: 'front' | 'background' | null; bar: ReactNode; /** The right padding of the name line of a row with the icon „↑” (a CSS length). */ reserve?: string }
 }
 
 /** A block on the axis: its colour as on the day's axis; not begun on a day gone by – dimmed; taken off – dimmed too. A click opens its day (D366). */
@@ -1419,7 +1419,6 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
         // D644: assumed by its plan – a dashed frame in its own colour, as the dashed strip of the energy (its left edge stays as it is).
         ...(b.supposed ? { borderTop: `1px dashed ${color}`, borderRight: `1px dashed ${color}`, borderBottom: `1px dashed ${color}` } : {}),
         // TEL6: a finger scrolls the columns both ways until it grabs the block; no callout of a held finger (iOS).
-        ...(row?.reserve ? { paddingRight: row.reserve } : {}),
         ...(compact ? { touchAction: grab?.held || grab?.dragging ? 'none' : 'pan-x pan-y', WebkitTouchCallout: 'none' } : {})
       }}
     >
@@ -1427,7 +1426,7 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
       <ReserveRing cause={reserve} />
       {row ? (
         <>
-          <span className="block truncate pt-px leading-[13px] text-fg" data-tile-name="">
+          <span className="block truncate pt-px leading-[13px] text-fg" style={row.reserve ? { paddingRight: row.reserve } : undefined} data-tile-name="">
             {nameContent}
           </span>
           {/* D1020: the hours – a line of their own (the row is ~100 px wide); then „z przodu” / „w tle”. */}
