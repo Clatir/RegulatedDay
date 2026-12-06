@@ -137,6 +137,7 @@ Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je
 - **D999 – licznik próśb na komputerze:** „Prośby – dziś: 0 · w tym tygodniu: 3 (1 h) · …”. Wiersz sprawy jako tekst zamieniany w pole – odłożone (ryzyko średnie).
 - **D1000 – „Niezamknięte dni”:** pod każdym przyciskiem zdanie, co się zmieni (plan, oceny, passa); „skutek:” → „co się zmieni:”.
 - **D1001 – puste stany telefonu** bez skrótu Win+Alt+N, z „+” i kolumną godzin; **D1002** – „Jak to działa” w „Więcej”; **D1003** – prośba bez osoby bez „osoba: ?:”, filtr „bez osoby”. UX-TEL-19 zamknęła już paczka C („Dodano do Skrzynki · Cofnij”); „Pokaż” – nie (dymek ma jedno działanie).
+- **D1004 – liczby kosztu na kafelku** (zmienia D997 w tej części): bez kropkowanego podkreślenia – to przycisk zmiany kosztu; objaśnienie w podpowiedzi po najechaniu (komputer), na telefonie w „Jak to działa”. Odrzucone: podkreślenie na przycisku (gubiło dotychczasową podpowiedź „kliknij, aby zmienić”).
 <!-- G-zrzuty -->
 
 ## Przebieg paczek
@@ -164,6 +165,8 @@ Raport przeglądu zostawił G pytania „na Przed etapem”; rozstrzygnąłem je
 - 6.12 1:55 – start (`wykonawca-sonnet`, drzewo od gałęzi sesji z C+E). 2:35 – D989–D992, D994–D996 gotowe. Przegląd high r1: 4 ważne (słupki kosztu nie wracały do liczb po zmianie kosztu; Kalendarz po powrocie z „Więcej” i po północy pokazywał stary wybór; wybrany dzień spoza siatki – pusto pod siatką; godziny kafelka pod znakami „zmieniony”/„nie licz”) → poprawki. r2: drobne (arkusz „Zaplanuj” bez uchwytu – tło znowu zamyka; ten sam błąd odstępu w „Dziś”) → poprawki. Po scaleniu D do F: D993 (pasek „Teraz”); przegląd: przycisk „Start” zajmował cały wiersz (dotknięcie pustego miejsca startowało blok), przy 130 % wychodził poza wiersz → poprawki z testami. Zrzuty „po” obejrzane.
 
 ## Uwagi na później i ryzyka
+- **G, „Statystyki” na telefonie:** gdy część dni jest jeszcze nieczytelna (np. OneDrive nie ściągnął plików), telefon mówi słowami komputera („dni zamrożone”). Reszta pustych stanów – słowami interfejsu.
+- **Testy zależne od pory dnia (naprawione):** `cofnij-dymki` (drugie Ctrl+Z w trwający krok cofnięcia, T5327) i rytuał w `screens.spec.ts` (o 03:00–04:00 blok testu był już miniony, T5328) – oba padały tylko czasem; aplikacja bez zmian.
 - **D, okienko „Do Skrzynki”:** gdy okienko schowasz i otworzysz ponownie, zanim wolny folder (OneDrive) odpowie na zapis, odpowiedź wyczyści nowo wpisany tekst i schowa okienko po pół sekundy. Rzadkie; poprawka wymaga licznika otwarć okienka.
 - **F, check-in w „Zwykłej”:** krok mieści się na ekranie z zapasem 10 px (przyciski 44 px – D899); dłuższy komunikat o krótkiej nocy go zje. Gdyby przeszkadzało – krótszy tekst wstępny.
 - **F, „3 dni”:** na iPhonie 13 liczby kosztu (ok. 100 px) nie mieszczą się w kafelku (92 px), więc praktycznie każdy kafelek ma słupki (D996); liczby w panelu bloku. Do rozważenia: krótszy zapis liczb.
