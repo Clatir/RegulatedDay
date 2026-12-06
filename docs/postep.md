@@ -115,7 +115,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     `docs/przeglad-intuicyjnosci/raport.md` (figury w `img/`), dokument: https://claude.ai/artifact/BmKeicJKArdFPoStgGcLsv.
     Odpowiedzi (5.12) → D951–D961, paczki A–H w `docs/plan.md`. **Dalej:** A i B równolegle po „dalej”; **Do Ciebie:** zrzuty ręczne.
 30. **Paczki A i B przeglądu intuicyjności (D964–D973; 5.12) – WYDANE** 1.54.0 (PR #147) i 1.55.0 (PR #148); wpis, rundy przeglądu i uwagi na później – `docs/archiwum/postep-przeglad-A-B.md`; odbiór TEL-13.x, 1.55.0-OS.x, TEL-14.x.
-31. **Ciąg autonomiczny C → E → D → F → G → H (D974; od 5.12 20:55)** – prompt `docs/raport-autonomiczny/prompt.md`, raport dla Ciebie `docs/raport-autonomiczny.md` (stan, decyzje D975+ ze zrzutami, uwagi). Decyzje przyjęte bez pytania: D975–D988. Rejestr D400–D499 przeniesiony do `docs/archiwum/decyzje-D400-D499.md`.
+31. **Ciąg autonomiczny C → E → D → F → G → H (D974; od 5.12 20:55)** – prompt `docs/raport-autonomiczny/prompt.md`, raport dla Ciebie `docs/raport-autonomiczny.md` (stan, decyzje D975+ ze zrzutami, uwagi). Decyzje przyjęte bez pytania: D975–D996 (D989–D996 – paczka F). Rejestr D400–D499 przeniesiony do `docs/archiwum/decyzje-D400-D499.md`.
     - **C – 1.56.0 – WYDANE** (PR #149, 6.12 0:28; T5320–T5326). Odbiór 1.56.0-CD.1–4, TEL-15.1–3.
     - **E – 1.57.0 – WYDANE** (PR #150, 6.12 1:45; T5400–T5412). Odbiór TEL-16.1–16.5.
     - **F – 1.59.0 (T5440–):** `wykonawca-sonnet`, drzewo `w159f` (gałąź `claude/1.59-telefon`, od gałęzi sesji z C+E); D989–D996. D993 (pasek „Teraz”) – po scaleniu D (te same pliki).
