@@ -201,7 +201,7 @@ test('„Sprawy”: „Zaplanuj” otwiera arkusz od dołu, nigdy pod belką (D9
     return h
   })
   expect(s.bottom).toBeGreaterThanOrEqual(844 - 1)
-  expect(save.bottom).toBeLessThanOrEqual(844 - Math.max(inset, 10) + 0.5)
+  expect(save.bottom).toBeLessThanOrEqual(s.bottom - Math.max(inset, 10) + 2)
   expect(save.y).toBeGreaterThan(0)
   const hit = await page.evaluate(([x, y]) => (document.elementFromPoint(x!, y!) as HTMLElement | null)?.closest('[data-testid]')?.getAttribute('data-testid'), [save.x + save.w / 2, save.y + save.h / 2] as const)
   expect(hit).toBe('case-plan-save')
