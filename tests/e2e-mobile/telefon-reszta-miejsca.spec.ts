@@ -190,9 +190,18 @@ test('„Sprawy”: „Zaplanuj” otwiera arkusz od dołu, nigdy pod belką (D9
   const s = await box(page, 'case-plan-sheet')
   const save = await box(page, 'case-plan-save')
   console.log('POMIAR zaplanuj', JSON.stringify({ sheet: s, save }))
-  // Arkusz przy dolnej krawędzi ekranu, przycisk w całości na ekranie i trafialny.
+  // Arkusz przy dolnej krawędzi ekranu, przycisk w całości na ekranie, nad paskiem „do domu” i trafialny. Pasek to env(safe-area-inset-bottom)
+  // tej przeglądarki (Chromium z iPhone 13 – 34 px, WebKit na macOS – 0, T5330): przycisk stoi nad nim, z odstępem wiersza przycisków (10 px).
+  const inset = await page.evaluate(() => {
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom, 0px)'
+    document.body.append(probe)
+    const h = probe.getBoundingClientRect().height
+    probe.remove()
+    return h
+  })
   expect(s.bottom).toBeGreaterThanOrEqual(844 - 1)
-  expect(save.bottom).toBeLessThanOrEqual(844 - 20)
+  expect(save.bottom).toBeLessThanOrEqual(844 - Math.max(inset, 10) + 0.5)
   expect(save.y).toBeGreaterThan(0)
   const hit = await page.evaluate(([x, y]) => (document.elementFromPoint(x!, y!) as HTMLElement | null)?.closest('[data-testid]')?.getAttribute('data-testid'), [save.x + save.w / 2, save.y + save.h / 2] as const)
   expect(hit).toBe('case-plan-save')
