@@ -3,6 +3,14 @@
 Ciąg: paczki C → E → D → F → G → H przeglądu intuicyjności (D955, `docs/plan.md`), jednym ciągiem, bez pytań (D974).
 Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych użytkownika). Na GitHubie obrazki widać przy podglądzie pliku.
 
+## Podsumowanie (6.12, koniec ciągu)
+Wszystkie sześć paczek wydanych: **1.56.0 → 1.61.0** (PR #149–#154), każda z kompletem 7 plików wydania; telefon pobiera nowe ekrany sam – część natywna bez zmian, bez AltStore.
+- **Do Ciebie (najważniejsze):** przejrzyj **D975–D1011** niżej („Decyzje przyjęte bez pytania”) – każda ma warianty, powód wyboru i sposób cofnięcia, przy wyglądzie zrzuty „przed → po”. Gdzie się nie zgadzasz – napisz numer D, poprawka będzie nową decyzją.
+- **Odbiór na Windows i iPhonie:** `docs/odbior.md` – 1.56.0-CD.1–4, 1.58.0-PD.1–6, 1.60.0-SO.1–4, 1.61.0-DW.1–3 oraz TEL-15 … TEL-20.
+- **Do oceny przy odbiorze:** wyłączony „Dodaj” na telefonie (D1008 – mniejsza różnica włączony/wyłączony), nakładka panelu w wąskim oknie (D1010 – widoczna tylko przy małym obszarze roboczym), liczby kosztu w „3 dni” (F).
+- **Co poszło nie tak:** w C scaliłem PR przy przerwanym, a nie zielonym CI (CI na main przeszło; od tej pory sprawdzam `success`). Kilka przebiegów CI przerwały testy zależne od dnia tygodnia, pory i marginesu ekranu WebKit – poprawione w testach (T5327–T5330), aplikacja bez zmian. W H CI złapało dwa błędy, których lokalny Linux/Chromium nie widzi: dwa pliki różniące się tylko wielkością liter (build Windows i iPhone; lint łapie to teraz na Linuksie – T5533) i Tab w arkuszach telefonu w WebKit (fokus wychodził z arkusza – T5534); oba poprawione przed scaleniem.
+- **Uwagi na później:** sekcja na końcu – drobiazgi, których nie poprawiałem (bez testu albo poza zakresem paczki), m.in. systemowy rozmiar tekstu iOS (zmiana natywna).
+
 ## Stan w skrócie
 | Paczka | Wersja | Stan | PR | Odbiór |
 |---|---|---|---|---|
@@ -11,7 +19,7 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 | D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | **wydana** 6.12 3:36 (7 plików) | [#151](https://github.com/Clatir/RegulatedDay/pull/151) | 1.58.0-PD.1–6, TEL-17.1 |
 | F. Telefon: reszta miejsca | 1.59.0 | **wydana** 6.12 5:24 (7 plików) | [#152](https://github.com/Clatir/RegulatedDay/pull/152) | TEL-18.1–18.5 |
 | G. Słowa i objaśnienia | 1.60.0 | **wydana** 6.12 6:19 (7 plików) | [#153](https://github.com/Clatir/RegulatedDay/pull/153) | 1.60.0-SO.1–4, TEL-19.1–19.3 |
-| H. Dostępność i wąskie okno | 1.61.0 | gotowa, testy przed PR | – | 1.61.0-DW.1–3, TEL-20.1–20.3 |
+| H. Dostępność i wąskie okno | 1.61.0 | **wydana** 6.12 8:19 (7 plików) | [#154](https://github.com/Clatir/RegulatedDay/pull/154) | 1.61.0-DW.1–3, TEL-20.1–20.3 |
 
 ## Decyzje przyjęte bez pytania (do przejrzenia)
 Każda: numer D, pytanie, warianty, co wybrałem i dlaczego, jak to cofnąć; przy wyglądzie – zrzut „przed → po”.
@@ -207,6 +215,7 @@ Plan dawał H „pytania w Przed etapem”; rozstrzygnąłem je według propozyc
 - 6.12 6:20 – scalone jednym commitem do gałęzi sesji (bez konfliktów).
 - PR [#154](https://github.com/Clatir/RegulatedDay/pull/154): CI 1 – build na Windows i iPhonie oraz testy na NTFS padły: plik reguł `tileFit.ts` i komponent `TileFit.tsx` w jednym katalogu – Windows i macOS nie rozróżniają wielkości liter, więc import trafiał w zły plik (na Linuksie wszystko przechodziło). Plik reguł ma nową nazwę, a `npm run lint` łapie teraz takie pary już na Linuksie (T5533).
   CI 2 – zadanie iPhone (WebKit): trzy testy D1007 – fokus wychodził z arkuszy przy Tab i nie wracał do „Dodaj”. WebKit pomija przyciski przy Tab (pułapka przejmowała tylko krawędzie) i nie daje fokusu dotkniętemu przyciskowi; lokalnie mam tylko Chromium, który tak nie robi. Poprawka: każdy krok Tab robi aplikacja, po klawiszach pola (lista notatki dalej bierze Tab), fokus wraca do naciśniętego przycisku (T5534); przegląd high tej poprawki – 4 rundy: menu telefonu zatrzymuje klawisze (krok jako słuchacz celu, nie dokumentu), przystanki jak w przeglądarce (`tabindex=-1`, grupy opcji, tekst notatki), fokus oddany kafelkowi otwierał dymek przyczyny rezerwy – poprawione z testami przed wypchnięciem; reszta w uwagach.
+  CI 3 – success („success” sprawdzone), scalona 6.12 8:16; wydanie v1.61.0 8:19 (7 plików). Drzewa `w161t`, `w161p` i ich gałęzie usunięte.
 
 ## Uwagi na później i ryzyka
 - **H, Tab na telefonie z klawiaturą (po T5534, do odbioru przy okazji):** powiększona notatka („Powiększ” w panelu bloku) ma własny Tab, który w środku dalej zostawia krok WebKitowi (może pominąć przyciski paska notatki); okno z polem `autoFocus` (np. „Nowa rutyna”) po zamknięciu nie oddaje fokusu przyciskowi, który je otworzył (tak było i przed paczką); okno otwarte samo (np. pytanie o konflikt) w 1,5 s po dotknięciu innego przycisku odda fokus temu przyciskowi. Na komputerze: ↑ / ↓ na osi przenosi fokus, zanim panel przyjmie zmianę wyboru – gdy szkic bloku odmówi, fokus stoi na innym kafelku niż przystanek Tab.
