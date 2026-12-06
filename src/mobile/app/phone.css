@@ -124,6 +124,13 @@ html[data-phone] button[data-hit]::after {
   position: absolute;
   inset: -15px;
 }
+/* „Na pierwszy plan” in a row of a group tile (D1025): an icon of ~18 px – 44 px wide by its pseudo-element, but never higher than its row (the button is as high as the row: no reach into the next one). */
+html[data-phone] button[data-row-front]::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline: min(0px, calc((100% - 44px) / 2));
+}
 /* A checkbox is a 44 px target with the usual box drawn inside it (the native one is 13 px). */
 html[data-phone] input[type='checkbox'] {
   appearance: none;

@@ -6,7 +6,7 @@
  * creates a record in the current view (when it has records), Ctrl+K opens the search (D387), F1 the list of shortcuts (UX15). On „Dziś”
  * the top of the window and the side menu can be put away (D883 – `DayPanels.tsx`; Ctrl+\ – all the panels at once).
  */
-import { useContext, useEffect, useRef } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { WidgetView } from '@shared/widget'
 import { navigate, openRitual, PAGES, useUi, type Page } from '../store/ui'
 import { useWidget } from '../store/widget'
@@ -22,6 +22,7 @@ import { isEditable, useDeleteKey } from '../lib/deleteKey'
 import { useUndoKey } from '../lib/undoKey'
 import { DeleteDialog } from '../components/DeleteDialog'
 import { Bar } from '../widget/Bar'
+import { PhoneParallel } from './PhoneParallel'
 import { OnScaleHost } from '../features/costWizard/OnScaleDialog'
 import { Palette } from '../features/search/Palette'
 import { SeriesScopeDialog } from '../features/series/scopeAsk'
@@ -124,24 +125,37 @@ function PhoneHead({ view }: { view: WidgetView | null }) {
   const away = usePanelAway('top', today)
   const swipe = useSwipe('up', () => setPanelHidden('top', true), true)
   const swipes = today && !open
+  // D1024: the sheet of the group opened by „+K w tle” of the folded line (`PhoneParallel`) – it goes when the bar unfolds or nothing is behind any more.
+  const [group, setGroup] = useState(false)
+  const closeGroup = useCallback(() => setGroup(false), [])
+  // The bar unfolded or its view gone: the sheet is closed for good – folded again, it never comes back by itself.
+  const noView = view == null
+  useEffect(() => {
+    if (open || noView) setGroup(false)
+  }, [open, noView])
+  const sheet = group && !open
   return (
-    <div className="shrink-0" hidden={away} inert={away} data-testid="phone-head-kept">
-      <OnView when={!away}>
-        <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
-          <div {...(swipes ? swipe.handlers : {})} className={swipes ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
-            <header className={cx('flex shrink-0 border-b border-line bg-bg px-2 py-1', open ? 'flex-col' : 'items-center gap-1.5')} data-testid="phone-header">
-              {open && (
-                <div className="flex justify-end">
-                  <PhoneSlot name="sync" />
-                </div>
-              )}
-              <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
-              {!open && <PhoneSlot name="sync" />}
-            </header>
-          </div>
-        </ScrollAway>
-      </OnView>
-    </div>
+    <>
+      <div className="shrink-0" hidden={away} inert={away} data-testid="phone-head-kept">
+        <OnView when={!away}>
+          <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
+            <div {...(swipes ? swipe.handlers : {})} className={swipes ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
+              <header className={cx('flex shrink-0 border-b border-line bg-bg px-2 py-1', open ? 'flex-col' : 'items-center gap-1.5')} data-testid="phone-header">
+                {open && (
+                  <div className="flex justify-end">
+                    <PhoneSlot name="sync" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen, parallel: () => setGroup(true) }} />}</div>
+                {!open && <PhoneSlot name="sync" />}
+              </header>
+            </div>
+          </ScrollAway>
+        </OnView>
+      </div>
+      {/* Outside the swipe's div and `OnView`: the sheet's events bubble through the React tree – a drag of its grip would swipe the top away. */}
+      {sheet && view && <PhoneParallel view={view} onClose={closeGroup} />}
+    </>
   )
 }
 

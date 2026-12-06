@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.62.0
+Bloki, które biegną równolegle, są na telefonie czytelne: zamiast wąskich pasków bez nazw jeden kafelek grupy z wierszami albo pasek z liczbą i arkusz z listą (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Telefon**
+- „Dziś” i „3 dni”: bloki, które na siebie nachodzą, są jednym kafelkiem „N naraz · od–do” – w każdym wierszu nazwa, godziny, „z przodu” / „w tle” i pasek, kiedy blok biegnie. Wiersz działa jak kafelek: dotknięcie – panel, przytrzymanie – menu albo przeciągnięcie.
+- Krótka grupa (wiersze się nie mieszczą): kafelek bloku z przodu i obok pasek z liczbą; dotknięcie otwiera arkusz „Równolegle z „…”” z listą. „Tydzień” – „+N” w rogu kafelka.
+- Biegnący blok w tle grupy ma „↑ przód” (na pierwszy plan) w wierszu i w arkuszu.
+- Zwinięty pasek „Teraz” pokazuje „+K w tle”; dotknięcie otwiera ten sam arkusz.
+
+**Telefon i komputer**
+- Agenda: wiersz bloku, który nachodzi na inny, mówi „równolegle z „…””.
+
 ## 1.61.0
 Dostępność i wąskie okno: na telefonie powiększony tekst nie zjada nazw bloków, czytnik ekranu rozpoznaje arkusze i menu, a przyciski mają lepszy kontrast. Na komputerze „Tydzień” nie ucina godzin, panel bloku w wąskim oknie nie ściska osi, a po osi „Dziś” można chodzić klawiaturą (telefon pobierze nowe ekrany sam – bez AltStore).
 

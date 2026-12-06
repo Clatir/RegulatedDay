@@ -127,7 +127,8 @@ export interface WidgetView {
   drop: boolean
   /** The water's reminder on (D81 – `care.waterOn`): „Wypite” of „⋯” stands only then (D987); off – no drop and no „Wypite”. */
   waterOn: boolean
-  block: { name: string; className: string; endsAt: number | null } | null
+  /** `id`, `categoryId`, `startsAt` (ms) – the phone's sheet of the group (D1024) opens the block, colours its row and says its hours by them; absent (a view made elsewhere) – no opening, the class's colour. */
+  block: { id?: string; categoryId?: string; startsAt?: number; name: string; className: string; endsAt: number | null } | null
   /** „Dalej?” has its fixed place at the start of the bar. */
   question: BarLine | null
   /** The other questions and silent icons at the end of the bar. */
@@ -149,7 +150,7 @@ export interface WidgetView {
   buttons: BarButtons
   /** Blocks in the background with „Skończyłem: <nazwa>” (D680 – it was „Zakończ teraz”) and „Przedłuż” (in „⋯”). */
   /** `group` – behind as a block of a parallel group (D476, D494): „+K w tle” counts it and „Na pierwszy plan” brings it in front. */
-  background: Array<{ id: string; name: string; endsAt: number; group?: boolean }>
+  background: Array<{ id: string; name: string; endsAt: number; group?: boolean; categoryId?: string; startsAt?: number }>
   /**
    * „Zrobione automatycznie” (D350): the actions as the plan said them in one row that unfolds on a click into the list of
    * them, each with „Cofnij”; the rest (a flexible block's pause at a fixed start too) each in a row of its own.
