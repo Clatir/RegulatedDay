@@ -1,0 +1,9 @@
+/* Wholes that never break between lines (D1031): `<Whole>` (data-whole) and the numbers of the interface (.num). */
+.num,
+[data-whole] {
+  white-space: nowrap;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}

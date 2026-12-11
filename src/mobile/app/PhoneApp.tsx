@@ -1,11 +1,9 @@
 // adapted from FI src/mobile/app/PhoneApp.tsx @ adfd8dd
 /** The phone's app (TEL3): the connecting screens until the folder is on the phone, then the window. */
-import '@fontsource/outfit/latin-400.css'
-import '@fontsource/outfit/latin-ext-400.css'
-import '@fontsource/outfit/latin-500.css'
-import '@fontsource/outfit/latin-ext-500.css'
-import '@fontsource/dm-mono/latin-400.css'
-import '@fontsource/dm-mono/latin-ext-400.css'
+import '@fontsource/inter/latin-400.css'
+import '@fontsource/inter/latin-ext-400.css'
+import '@fontsource/inter/latin-600.css'
+import '@fontsource/inter/latin-ext-600.css'
 import './phone.css'
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
