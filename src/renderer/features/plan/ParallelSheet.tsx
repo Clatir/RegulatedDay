@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { blockFill } from '@shared/theme'
+import { blockFill, categoryStrong } from '@shared/theme'
 import { menuBind } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
 import { Sheet, SHEET_BACKDROP } from '../../components/sheet'
@@ -15,7 +15,7 @@ import { onModal, useEscapeLayer } from '../../lib/escape'
 import { DIALOG_BACKDROP } from '../../lib/outside'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { usePressGesture, type Point } from '../../lib/usePressGesture'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 
 /** A row of the sheet: one block of the group. */
 export interface ParallelRow {
@@ -53,6 +53,7 @@ export function ParallelSheet({ title, rows, onClose }: { title: string; rows: r
   // D1022: a finger held on a row is its menu – never a grab (`onHold` answers false: nothing moves); a finger moved first scrolls the list.
   const press = usePressGesture(compact)
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   const box = useRef<HTMLDivElement>(null)
   const mounted = useRef(performance.now())
   useEscapeLayer(true, onClose)
@@ -83,7 +84,7 @@ export function ParallelSheet({ title, rows, onClose }: { title: string; rows: r
                   type="button"
                   className={cx('flex min-h-[44px] min-w-0 flex-1 flex-col justify-center rounded-[3px] border-l-[3px] px-2.5 py-1.5 text-left', r.running && 'ring-1 ring-lamp')}
                   // The fill and the edge of the block's tile: the text and the muted text on it are pairs of `contrastPairs` („… na bloku …”).
-                  style={{ background: blockFill(r.color, brightness), borderLeftColor: r.color, touchAction: 'pan-y', WebkitTouchCallout: 'none' }}
+                  style={{ background: blockFill(r.color, theme, brightness), borderLeftColor: categoryStrong(r.color, theme), touchAction: 'pan-y', WebkitTouchCallout: 'none' }}
                   data-testid={`parallel-row-${r.id}`}
                   data-parallel-row={r.id}
                   data-state={r.state ?? undefined}

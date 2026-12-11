@@ -9,7 +9,7 @@ import { BrowserWindow } from 'electron'
 import { minimumSize, windowBounds } from '@shared/bounds'
 import type { WindowPlace } from '@shared/config'
 import { errorToastLine } from '@shared/errorToast'
-import { PALETTE } from '@shared/theme'
+import { windowBackground, type Theme } from '@shared/theme'
 import { displays, primaryDisplay } from '../displays'
 import { keepOnPage } from './navigation'
 
@@ -26,6 +26,8 @@ export interface MainWindowDeps {
   log: (msg: string) => void
   /** A line of main.log at `warn` – a red toast of the window (T5203). */
   warn: (msg: string) => void
+  /** The mode at the window's making (D1034): its ground before the page paints (`windowTheme.ts`); later changes – `setBackgroundColor`. */
+  theme?: Theme
 }
 
 /** Main windows to maximize at their first showing (kept maximized when last closed to the tray). */
@@ -47,7 +49,7 @@ export function createMainWindow(d: MainWindowDeps): BrowserWindow {
     minWidth: min.width,
     minHeight: min.height,
     show: false,
-    backgroundColor: PALETTE.bg,
+    backgroundColor: windowBackground('main', d.theme ?? 'light'),
     title: d.title,
     autoHideMenuBar: true,
     webPreferences: {

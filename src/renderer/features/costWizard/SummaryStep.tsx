@@ -11,11 +11,12 @@ import { ladder, summaryRows, type SummaryRow, type WizardDraft, type WizardItem
 import { POOLS, type Pool } from '@shared/model/categories'
 import { Segmented, Toggle, cx } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
-import { POOL_COLOR, POOL_LETTER } from '../plan/energyDraw'
+import { poolColor, POOL_LETTER } from '../plan/energyDraw'
 import { FromBar } from '../settings/SharedSettings'
 import { costNumber } from '@shared/model/blockCosts'
 import { cellOf, COPIED_TITLE, POOL_FULL_NAME, sameCellHint, saveLabel, summaryTotals, totalsText, withTick } from './wizardView'
 import { changeDraft, goToStep, saveCosts } from './wizardStore'
+import { useTheme } from '../../store/machine'
 
 const GRID = 'grid grid-cols-[40px_minmax(180px,260px)_repeat(4,minmax(80px,1fr))_150px] items-center gap-x-2 px-3'
 
@@ -38,6 +39,7 @@ function Cell({ row, pool, off, hint }: { row: SummaryRow; pool: Pool; off: bool
 }
 
 export function SummaryStep({ draft, items }: { draft: WizardDraft; items: readonly WizardItem[] }) {
+  const theme = useTheme()
   const [busy, run] = useBusy()
   const [ladderOn, setLadderOn] = useState(false)
   const [ladderPool, setLadderPool] = useState<Pool>('head')
@@ -70,7 +72,7 @@ export function SummaryStep({ draft, items }: { draft: WizardDraft; items: reado
           <span />
           <span>Wydarzenie</span>
           {POOLS.map((p) => (
-            <span key={p} style={{ color: POOL_COLOR[p] }} title={POOL_LETTER[p]}>
+            <span key={p} style={{ color: poolColor(p, theme) }} title={POOL_LETTER[p]}>
               {POOL_FULL_NAME[p]}
             </span>
           ))}

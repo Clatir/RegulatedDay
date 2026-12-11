@@ -14,7 +14,7 @@ import { POOLS, type Pool } from '@shared/model/categories'
 import { Dialog } from '../../components/Dialog'
 import { cx, Segmented } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
-import { POOL_COLOR } from '../plan/energyDraw'
+import { poolColor } from '../plan/energyDraw'
 import { useWizardStored } from './costWizardSave'
 import { closeOnScale, useOnScale, type OnScaleOpen } from './onScaleStore'
 import { feltMark, useFeltCosts, applyOnScale } from './onScaleSave'
@@ -23,11 +23,13 @@ import { AxisHeader } from './PoolStep'
 import { PoolRow } from './PoolRow'
 import { useWizardItems } from './useWizardItems'
 import { FILTERS, groupRows, movedKey, POOL_FULL_NAME, saveLabel, visibleItems, type PoolFilter } from './wizardView'
+import { useTheme } from '../../store/machine'
 
 const COLUMNS = 'grid-cols-[230px_minmax(300px,1fr)_56px_minmax(170px,240px)]'
 const noop = (): void => undefined
 
 export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: () => void }) {
+  const theme = useTheme()
   const { target, onPick } = open
   const compact = useCompact()
   const items = useWizardItems()
@@ -147,7 +149,7 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
                 key={p}
                 type="button"
                 className={cx('rounded-md border-b-2 px-3 py-[6px] text-[14px] hover:bg-hover', on ? 'bg-raised font-medium' : 'border-transparent')}
-                style={{ color: POOL_COLOR[p], borderBottomColor: on ? POOL_COLOR[p] : undefined }}
+                style={{ color: poolColor(p, theme), borderBottomColor: on ? poolColor(p, theme) : undefined }}
                 aria-current={on ? 'step' : undefined}
                 onClick={() => {
                   setPool(p)
@@ -178,7 +180,7 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
             <div className={cx('grid items-end gap-x-4 px-2 pb-1.5 pt-1 text-[11px] text-muted', COLUMNS)}>
               <span>Wydarzenie · typowy blok</span>
               <AxisHeader scale={scale} />
-              <span className="text-right" style={{ color: POOL_COLOR[pool] }}>
+              <span className="text-right" style={{ color: poolColor(pool, theme) }}>
                 {POOL_FULL_NAME[pool]}
               </span>
               <span>Słowo · stan</span>

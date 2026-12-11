@@ -454,7 +454,7 @@ describe('gest na osi (Timeline): podgląd całej grupy, Esc, Ctrl – kopia', (
       tile('a').dispatchEvent(up)
     })
     expect(drop).toHaveBeenCalledWith('a', 60, false)
-    expect(tile('a').className).not.toContain('shadow-lg')
+    expect(tile('a').className).not.toContain('cursor-grabbing')
   })
 
   it('wyciszenie po Esc: klik z klawiatury nigdy; gaśnie po puszczeniu, także gdy klik nie przyszedł (T1777)', async () => {
@@ -486,10 +486,10 @@ describe('gest na osi (Timeline): podgląd całej grupy, Esc, Ctrl – kopia', (
     const tile = await mount({ preview: stays, drop })
     pointer(tile('a'), 'pointerdown', 100)
     pointer(tile('a'), 'pointermove', 133)
-    expect(tile('a').className).toContain('shadow-lg')
+    expect(tile('a').className).toContain('cursor-grabbing')
     pointer(tile('a'), 'pointerup', 133, false, 0)
     expect(drop).toHaveBeenCalledWith('a', 30, false)
-    expect(tile('a').className).not.toContain('shadow-lg')
+    expect(tile('a').className).not.toContain('cursor-grabbing')
   })
 
   it('Ctrl – oryginały zostają na miejscach, kafelek kopii każdego zaznaczonego; puszczenie z Ctrl – kopia grupy', async () => {

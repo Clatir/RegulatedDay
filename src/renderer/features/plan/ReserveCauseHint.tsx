@@ -8,16 +8,18 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { createPortal } from 'react-dom'
 import type { ReserveCause } from '@shared/engine/reserveCause'
 import { logicalClock } from '@shared/format'
-import { POOL_COLOR, POOL_NAME, SUPPOSED_WORD } from './energyDraw'
+import { poolColor, POOL_NAME, SUPPOSED_WORD } from './energyDraw'
 import { focusRestoring } from '../../lib/useDialogFocus'
+import { useTheme } from '../../store/machine'
 
 /**
  * The ring of a tile that is a cause (T2560): inside its edge, in the colour of the first pool that goes below the reserve there. A layer of its own
  * over the tile (never the tile's own `outline` nor `box-shadow`: the focus ring, the selection and the shadow of a drag stay as they are).
  */
 export function ReserveRing({ cause }: { cause: ReserveCause | undefined }) {
+  const theme = useTheme()
   if (!cause) return null
-  return <span aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-[3px]" style={{ boxShadow: `inset 0 0 0 2px ${POOL_COLOR[cause.drops[0]!.pool]}` }} data-testid="reserve-ring" />
+  return <span aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-[3px]" style={{ boxShadow: `inset 0 0 0 2px ${poolColor(cause.drops[0]!.pool, theme)}` }} data-testid="reserve-ring" />
 }
 
 /**
@@ -170,6 +172,7 @@ export function reserveTileProps(hint: ReserveHint, key: string, cause: ReserveC
  * closes (`leave`), the next Tab goes on from the tile as always.
  */
 export function ReserveCauseHint({ id, cause, anchor, hint, children }: { id: string; cause: ReserveCause; anchor: HintAnchor; hint: ReserveHint; children?: ReactNode }) {
+  const theme = useTheme()
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(HINT_MAX_PX)
   const [height, setHeight] = useState(HINT_LINE_PX)
@@ -183,7 +186,7 @@ export function ReserveCauseHint({ id, cause, anchor, hint, children }: { id: st
     <div
       ref={box}
       role="tooltip"
-      className="fixed z-50 max-w-[18rem] rounded-sm border border-line bg-bg/95 px-2 py-1 text-[11px] leading-snug text-fg shadow-lg"
+      className="fixed z-50 max-w-[18rem] rounded-sm border border-line bg-bg/95 px-2 py-1 text-[11px] leading-snug text-fg"
       style={style}
       onMouseEnter={hint.hold}
       onMouseLeave={() => hint.hide()}
@@ -215,7 +218,7 @@ export function ReserveCauseHint({ id, cause, anchor, hint, children }: { id: st
       data-pool={cause.drops[0]!.pool}
     >
       <div className="flex items-baseline gap-1.5">
-        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: POOL_COLOR[cause.drops[0]!.pool] }} aria-hidden />
+        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: poolColor(cause.drops[0]!.pool, theme) }} aria-hidden />
         <span data-testid="reserve-cause-text">{reserveCauseText(cause)}</span>
       </div>
       {children}

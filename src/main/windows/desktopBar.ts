@@ -12,7 +12,7 @@
  */
 import { BrowserWindow } from 'electron'
 import type { Rect } from '@shared/bounds'
-import { PALETTE } from '@shared/theme'
+import { windowBackground, type Theme } from '@shared/theme'
 import { keepOnPage } from './navigation'
 
 export interface BarApply {
@@ -101,7 +101,8 @@ export class DesktopBar {
   private bounds: Rect | null = null
   private top = false
 
-  constructor(preload: string, load: (win: BrowserWindow) => Promise<void>) {
+  /** `theme`: the mode at the bar's making – its window's ground before the page paints (D1034); never changed later (D229: only `apply` changes the bar's window, the page paints over it). */
+  constructor(preload: string, load: (win: BrowserWindow) => Promise<void>, theme: Theme = 'light') {
     this.win = new BrowserWindow({
       show: false,
       frame: false,
@@ -118,7 +119,7 @@ export class DesktopBar {
       thickFrame: false,
       hasShadow: false,
       transparent: false,
-      backgroundColor: PALETTE.surface,
+      backgroundColor: windowBackground('bar', theme),
       title: 'Regulated Day – pasek',
       webPreferences: {
         preload,

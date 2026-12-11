@@ -207,10 +207,12 @@ describe('pliki i barwy wydarzeń', () => {
 
   it('6 stałych barw; tekst na tle każdej sprawdzany w teście kontrastu', () => {
     expect(ALL_DAY_COLORS).toHaveLength(6)
-    const names = contrastPairs(1).map((p) => p.name)
-    for (const c of ALL_DAY_COLORS) {
-      expect(ALL_DAY_COLOR_HEX[c]).toMatch(/^#[0-9A-F]{6}$/i)
-      expect(names).toContain(`tekst na wydarzeniu ${c}`)
+    for (const theme of ['light', 'dark'] as const) {
+      const names = contrastPairs(theme, 1).map((p) => p.name)
+      for (const c of ALL_DAY_COLORS) {
+        expect(ALL_DAY_COLOR_HEX[c]).toMatch(/^#[0-9A-F]{6}$/i)
+        expect(names).toContain(`tekst na wydarzeniu ${c}`)
+      }
     }
   })
 })

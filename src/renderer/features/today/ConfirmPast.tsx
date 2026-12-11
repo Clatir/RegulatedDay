@@ -165,7 +165,7 @@ export function ConfirmPast({ model, names, offered }: { model: DayModel; names:
         {open ? '▾' : '▸'}
       </button>
       {open && (
-        <ul className="absolute top-full right-0 z-40 mt-0.5 flex w-max max-w-[320px] flex-col gap-0.5 rounded-sm border border-line bg-bg px-2 py-1 text-[12px] shadow-lg" data-testid="confirm-past-list">
+        <ul className="absolute top-full right-0 z-40 mt-0.5 flex w-max max-w-[320px] flex-col gap-0.5 rounded-sm border border-line bg-bg px-2 py-1 text-[12px]" data-testid="confirm-past-list">
           <li className="text-muted">{CONFIRM_PAST_TEXT}</li>
           {offered.map((x) => {
             const b = plan.get(x.id)

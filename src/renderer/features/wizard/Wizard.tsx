@@ -18,8 +18,7 @@ import { placeLogical } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { Choice, ClockField, DateField, DurationField, EndField, TextField, TimeField } from '../../components/fields'
 import { blockFill } from '@shared/theme'
-import { setMachinePrefs, useMachine } from '../../store/machine'
-import { BRIGHTNESS_STEPS } from '@shared/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { Field, Section, Segmented, Toggle, cx } from '../../components/ui'
 import { BAR_UNDER_WINDOWS, MAXIMUM_INTRO, moduleToggleLabel, ONEDRIVE_PIN, STATIONARY } from '../../lib/sameWords'
 import { useFirstDay } from '../../store/firstDay'
@@ -30,6 +29,7 @@ import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { MonthGrid, MONTH_NAMES, monthOf, shiftMonth } from '../calendar/MonthGrid'
 import { dayAxis } from '../plan/dayItems'
 import { Timeline } from '../plan/Timeline'
+import { BRIGHTNESS_HINT, BrightnessChoice } from '../settings/MachineSections'
 import { SettingNumber } from '../settings/SettingNumber'
 import { changedCostCategories, draftChanges, draftTemplates, failedFinish, finishRecords, newLecture, patchSettings, patchWizard, takeProbe, useWizard, type Corner } from './wizardStore'
 
@@ -432,6 +432,7 @@ function StepCalendar({ today }: { today: string }) {
   const days = useWizard((x) => x.days)
   const settings = useWizard((x) => x.settings)
   const brightness = useMachine((x) => x.prefs.brightness)
+  const theme = useTheme()
   const [month, setMonth] = useState(monthOf(today))
   const [sel, setSel] = useState<Set<string>>(new Set())
   const mark = (t: DayTypeId | null) => {
@@ -465,7 +466,7 @@ function StepCalendar({ today }: { today: string }) {
         onSelect={setSel}
         cell={(d) => {
           const t = days[d] ?? settings.weekTypes[weekday(d) - 1]!
-          return { tone: days[d] ? blockFill(DAY_TYPE_COLORS[t], brightness) : null, marks: days[d] ? <span>{DAY_TYPE_NAMES[t]}</span> : null }
+          return { tone: days[d] ? blockFill(DAY_TYPE_COLORS[t], theme, brightness) : null, marks: days[d] ? <span>{DAY_TYPE_NAMES[t]}</span> : null }
         }}
         data-testid="wizard-month"
       />
@@ -629,7 +630,7 @@ const CORNERS: Array<{ value: Corner; label: string }> = [
 
 function StepComputer() {
   const w = useWizard()
-  const brightness = useMachine((x) => x.prefs.brightness)
+  const theme = useTheme()
   const m = w.machine
   const set = (p: Partial<typeof m>) => patchWizard({ machine: { ...m, ...p } })
   return (
@@ -669,8 +670,8 @@ function StepComputer() {
             <Segmented value={m.stationaryClasses ? 'yes' : 'no'} options={[{ value: 'no', label: STATIONARY.no }, { value: 'yes', label: STATIONARY.yes }]} onChange={(v) => set({ stationaryClasses: v === 'yes' })} data-testid="wizard-stationary-join" />
           </Field>
         )}
-        <Field label="Jasność" hint="Przyciemnia tło, grafikę i akcenty; tekst zostaje tak samo czytelny. Działa od razu.">
-          <Segmented value={brightness} options={BRIGHTNESS_STEPS.map((b) => ({ value: b, label: `${Math.round(b * 100)} %` }))} onChange={(b) => void setMachinePrefs({ brightness: b })} aria-label="Jasność" />
+        <Field label="Jasność" hint={theme === 'dark' ? 'Przyciemnia tło, grafikę i akcenty; tekst zostaje tak samo czytelny. Działa od razu.' : BRIGHTNESS_HINT.light}>
+          <BrightnessChoice />
         </Field>
       </Section>
     </div>

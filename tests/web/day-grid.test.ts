@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { DataView } from '@shared/api'
 import type { HorizonBlock, HorizonDay } from '@shared/engine/week'
 import { DayGrid } from '@renderer/features/week/DayGrid'
-import { POOL_COLOR } from '@renderer/features/plan/energyDraw'
+import { poolColor } from '@renderer/features/plan/energyDraw'
 import { ASSUMED_FACTOR, EnergyStripLegend, hoverPlace, STRIP_OPACITY, STRIP_WIDTH } from '@renderer/features/week/EnergyStrip'
 import { THREE_DAYS_PPM, WEEK_PPM } from '@renderer/features/week/weekLayout'
 import { afterMoveWeek, copyDayBlock, moveWeekBlock } from '@renderer/features/week/weekMove'
@@ -444,7 +444,7 @@ describe('pasek energii przy lewej krawędzi kolumny (D500, D422)', () => {
     const r = rects(TODAY)
     expect(r.map((x) => x.getAttribute('data-state'))).toEqual(['ok', 'watch', 'low'])
     expect(new Set(r.map((x) => x.getAttribute('data-pool')))).toEqual(new Set(['senses']))
-    expect(r.map((x) => x.getAttribute('fill'))).toEqual(Array(3).fill(POOL_COLOR.senses))
+    expect(r.map((x) => x.getAttribute('fill'))).toEqual(Array(3).fill(poolColor('senses', 'light')))
     expect(r.map((x) => Number(x.getAttribute('opacity')))).toEqual([STRIP_OPACITY.ok, STRIP_OPACITY.watch, STRIP_OPACITY.low])
     // From the first sample to the last, touching.
     expect(r[0]!.getAttribute('data-from')).toBe('360')
@@ -456,7 +456,7 @@ describe('pasek energii przy lewej krawędzi kolumny (D500, D422)', () => {
     await mount(list)
     const r = rects(TODAY)
     expect(new Set(r.map((x) => x.getAttribute('data-pool')))).toEqual(new Set(['body']))
-    expect(r.every((x) => x.getAttribute('fill') === POOL_COLOR.body)).toBe(true)
+    expect(r.every((x) => x.getAttribute('fill') === poolColor('body', 'light'))).toBe(true)
   })
   it('nic pod blokami: bloki stoją na prawo od paska; dzień bez energii – od krawędzi', async () => {
     const list = days()

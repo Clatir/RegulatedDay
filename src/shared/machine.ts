@@ -3,6 +3,7 @@
  * never synced. Every value read is checked – a wrong one falls back to its default, never breaks the start.
  */
 import type { Rect } from './bounds'
+import { isThemePref, type ThemePref } from './theme'
 
 /** The places the bar can be put to on a monitor (D304): the corners and the middles of the top and bottom edges. */
 export type BarSpot = 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
@@ -23,8 +24,12 @@ export interface BarPlacement {
 export interface MachinePrefs {
   /** The interface's scale (90–150 %), in every window at once. */
   zoom: number
-  /** Brightness of the backgrounds, graphics and accents (50–100 %); the text keeps its contrast. */
+  /** The mode of the look 6a (D1034): „Systemowy” (the default) follows Windows; the phone always follows its system. */
+  theme: ThemePref
+  /** Brightness of the backgrounds, graphics and accents (50–100 %), in the dark mode only (D1034); the text keeps its contrast. */
   brightness: number
+  /** „Pasy energii przy osi” (D1032): the lanes of 1.24 beside the axis of „Dziś” – off by default (the bands B+ above the axis replace them). */
+  energyLanes: boolean
   /** The room's motion and the bar's optional pulse; off = the colour alone. */
   animations: boolean
   /** The desktop bar beats softly at 5 and 0 min (D225, off by default; without animations the colour alone). */
@@ -106,7 +111,9 @@ export const BRIGHTNESS_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1] as const
 
 export const DEFAULT_MACHINE_PREFS: MachinePrefs = {
   zoom: 1,
+  theme: 'system',
   brightness: 1,
+  energyLanes: false,
   animations: true,
   barPulse: false,
   desktopBar: true,
@@ -157,7 +164,9 @@ export function machinePrefsFrom(raw: unknown): MachinePrefs {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   return {
     zoom: num(r.zoom, 0.9, 1.5, DEFAULT_MACHINE_PREFS.zoom),
+    theme: isThemePref(r.theme) ? r.theme : DEFAULT_MACHINE_PREFS.theme,
     brightness: num(r.brightness, 0.5, 1, DEFAULT_MACHINE_PREFS.brightness),
+    energyLanes: bool(r.energyLanes, DEFAULT_MACHINE_PREFS.energyLanes),
     animations: bool(r.animations, DEFAULT_MACHINE_PREFS.animations),
     barPulse: bool(r.barPulse, DEFAULT_MACHINE_PREFS.barPulse),
     desktopBar: bool(r.desktopBar, DEFAULT_MACHINE_PREFS.desktopBar),

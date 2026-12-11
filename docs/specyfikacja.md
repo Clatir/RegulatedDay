@@ -1973,29 +1973,40 @@ Etap 2 zaczyna się po kilku tygodniach używania wersji 1.0, gdy są już dane 
 
 ## Wygląd i nazwy
 
-Wygląd to motyw „Pokój lo-fi” z mockupu, wyłącznie ciemny: nocny pokój z deszczem za oknem, lampką i roślinką, bez postaci i bez nagości. W nagłówku jest nazwa „Regulated Day”; napis „side b” z mockupu był tylko roboczy.
+Wygląd to 6a „Bliźniak z kategorią” (D1030, od 1.63.0; zastąpił motyw „Pokój lo-fi”), ten sam w oknach komputera, pasku pulpitu i na iPhonie (D1035): spokojne tło, karty z linią 1 px i promieniem 8 px, bez cieni i gradientów, jeden zielony akcent, ostrzeżenie w ochrze, menu boczne. Wzorzec tokenów i nazw CSS – FI (`src/shared/theme.ts`, `index.css`). W nagłówku jest nazwa „Regulated Day”. Grafika pokoju (deszcz za oknem, lampka, roślinka, bez postaci i bez nagości) zostaje, w kolorach 6a (D1033).
+
+- **Tryb (D1034):** jasny albo ciemny – Ustawienia → Ten komputer → „Tryb: Systemowy / Jasny / Ciemny”, domyślnie Systemowy (za ustawieniem Windows, także gdy zmieni się w trakcie), pamiętany na komputerze. iPhone zawsze idzie za trybem systemu. Wyboru innego motywu nie ma.
 
 - **Ton tekstów:** ciepły, wspierający, krótki, zawsze z konkretnymi liczbami i godzinami. Komunikaty proponują i informują; nie wydają poleceń i nie oceniają Ciebie.
 - **Nazwy sesji (D338):** blok z warstwy sesji (Ustawienia → Sesje) nazywa się „Sesja <nazwa>” („Sesja NY”, „Sesja Londyn”) w pasku, na osi, w rytuale, w powiadomieniach i w CSV; blok kategorii z szablonu i ręcznie dodany zostają „Sesja tradingowa”.
 - **W interfejsie tylko prawdziwe nazwy:** blok, plan, rytuał zamknięcia. Metafory lo-fi zostają wyłącznie w grafice pokoju i w nagrodach. W FI metafory bez prawdziwych nazw były osobną klasą niespójności.
 - **Ruch:** w oknie głównym delikatny, ciągły ruch pokoju (deszcz, lampka); w pasku i ikonie nie ma ruchu: ostrzeżenia zmieniają kolor o stopień (D225), a pulsowanie paska można włączyć w ustawieniach. Animacje można wyłączyć; zostaje wtedy sam kolor.
-- **Typografia (czcionki dołączone do aplikacji, bez sieci, a nazwy tokenów CSS takie jak w FI):** Outfit dla tekstu, DM Mono dla czasów i liczb.
-- **Dostępność:** kontrast tekstu co najmniej 4,5:1 przy każdej jasności, bo suwak jasności 50–100% przyciemnia tylko tło, grafikę i akcenty; minimalne okno 1024×700, a na mniejszym obszarze roboczym cały ten obszar z przewijaniem w pionie, skalowanie interfejsu 90–150%.
+- **Typografia (czcionka dołączona do aplikacji, bez sieci, a nazwy tokenów CSS takie jak w FI):** Inter 400 i 600 (pogrubienie „medium” to 600) dla tekstu, czasów i liczb; czasy i liczby z cyframi tabelarycznymi. Godziny, zakresy, liczby z jednostką nie łamią się między liniami (D1031).
+- **Dostępność:** kontrast tekstu co najmniej 4,5:1 w obu trybach, w ciemnym przy każdej jasności – suwak jasności 50–100% działa tylko w trybie ciemnym (w jasnym wyłączony z dopiskiem „tylko w trybie ciemnym”) i przyciemnia tylko tło, grafikę i akcenty, nigdy tekst; grafika niosąca znaczenie (pasek kategorii, pasek priorytetu) co najmniej 3:1. Minimalne okno 1024×700, a na mniejszym obszarze roboczym cały ten obszar z przewijaniem w pionie, skalowanie interfejsu 90–150%.
+- **Pule i kategorie (D1030):** kolor puli w HSL – odcienie głowa 210, emocje 340, bodźce 268, ciało 175, nasycenie 45%, jasność 42% w jasnym (ciało 32%, żeby tekst puli miał 4,5:1) i 68% w ciemnym. Kategoria bierze odcień z koloru wybranego przez Ciebie, nasycenie najwyżej 40%: kolor mocny (pasek kategorii, kropki) – jasność 38% / 70%, wypełnienie (tło kafla, wydarzenia, typ dnia) – jasność 93% w jasnym, 20% przy 0,6 nasycenia w ciemnym.
+- **Okna i pasek:** tło okna głównego to tło trybu, panelu ikony, okienka „Do Skrzynki” i paska pulpitu – karta trybu; zmiana trybu przemalowuje okna od razu (pasek pulpitu – jego strona; natywne tło paska ustawia się przy tworzeniu okna, D229). Ton paska (praca / życie / wolne / rezerwa) i stopnie ostrzeżeń 15 · 5 · 0 min (D225) zostają jako znaczenie: ton to cienka domieszka na karcie trybu i pasek z lewej. Ikona przy zegarze bez zmian (D1035).
 - **Format polski:** daty „21.10.2026”, czas 24-godzinny, tysiące oddzielone spacją, przecinek dziesiętny, polskie formy liczby mnogiej.
 - **Nawigacja:** menu boczne z nazwami ekranów; u góry okna nazwa „Regulated Day” i pasek (D287). Menu to jedna lista: „Ustawienia” zaraz pod „Historią”, „Próba” pod „Ustawieniami” (D306).
 - **Ikony:** ikona aplikacji to sylwetka lampki biurkowej w kolorze lampki na zaokrąglonym kwadracie w kolorze tła (D288); ikona przy zegarze to pełne kółko w kolorze paska, z kropką w prawym górnym rogu (ciemna obwódka) i kroplą w prawym dolnym (D289).
 
-| Rola | Kolor |
-| --- | --- |
-| Tło | #211B23 |
-| Powierzchnia kart | #2B232E |
-| Obramowania | #3B3140 |
-| Aktywny blok (tło) | #3A3042 |
-| Tekst | #EEE3D6 |
-| Tekst przygaszony | #B8AAB0 |
-| Akcent: lampka | #F2B66D |
-| Akcent: róż (przekroczenia) | #D49A97 |
-| Akcent: morski | #79AFAB |
+| Rola | Jasny | Ciemny |
+| --- | --- | --- |
+| Tło | #F7F5EF | #121614 |
+| Karta (panel) | #FFFFFF | #1A1F1C |
+| Wskazany element, wybrany wiersz | #F1EEE6 | #232A25 |
+| Menu boczne | #F1EEE6 | #161B18 |
+| Linia | #E4DFD3 | #2B322D |
+| Linia mocniejsza | #D3CCBD | #3A433C |
+| Tekst | #1E2A22 | #E4E8E3 |
+| Tekst przygaszony | #5C655E | #9DA79F |
+| Akcent (także linia „teraz”, bieżący blok) | #1F6B4A | #6CC497 |
+| Akcent miękki (tło bieżącego bloku, nagłówek dzisiejszej kolumny) | #E3EFE7 | #1E3428 |
+| Tekst na akcencie | #FFFFFF | #121614 |
+| Ostrzeżenie (ochra, rezerwa) | #8A6100 | #D6A85C |
+| Niebezpieczeństwo (przekroczenia) | #B4441E | #F08A6C |
+| Drugi kolor (morski: linki, informacje) | #3A6578 | #8DB4C4 |
+
+Dawne nazwy klas zostają jako odniesienia (T5651): „lampka” = akcent, „róż” = niebezpieczeństwo, „morski” = drugi kolor powyżej.
 
 **Nazwy w grze**
 
@@ -2473,7 +2484,9 @@ Stack jest taki sam jak w ICTTJ i FI, ale bazą kodu jest FI. Poprawki po wydani
 | Start z Windows, zasobnik | włączone | — | ten komputer |
 | Folder danych, miejsce kopii zapasowych | wybór w kreatorze | — | ten komputer |
 | Skala interfejsu | 100% | 90–150% | ten komputer |
-| Jasność tła, grafiki i akcentów okna głównego i widgetu; tekst zostaje czytelny | 100% | 50–100% | ten komputer |
+| Tryb wyglądu (D1034): Systemowy idzie za Windows; iPhone zawsze według systemu | Systemowy | Systemowy, Jasny, Ciemny | ten komputer |
+| Jasność tła, grafiki i akcentów okna głównego i widgetu, tylko w trybie ciemnym (D1034); tekst zostaje czytelny | 100% | 50–100% | ten komputer (telefon – swoja) |
+| Pasy energii przy osi „Dziś” (D1032; pasy nad osią są zawsze) | wyłączone | — | ten komputer (telefon – swoje) |
 | Animacje okna głównego | włączone | — | ten komputer |
 | Używam tego komputera na zajęciach stacjonarnych (D224) | według kreatora | — | ten komputer |
 

@@ -94,12 +94,13 @@ describe('komunikat pod odrzuconym polem (D347)', () => {
     expect(dayTime).toContain('<TimeField')
   })
 
-  it('kolor komunikatu (róż) na tle okna ma kontrast przy każdej jasności – para jest w contrastPairs', () => {
-    for (const step of BRIGHTNESS_STEPS) {
-      const pairs = contrastPairs(step).filter((p) => p.name.startsWith('róż na karta') || p.name.startsWith('róż na tło'))
-      expect(pairs.length).toBe(2)
-      for (const p of pairs) expect(contrast(p.text, p.bg)).toBeGreaterThanOrEqual(4.5)
-    }
+  it('kolor komunikatu (róż = niebezpieczeństwo, T5651) na tle okna ma kontrast w obu trybach – para jest w contrastPairs', () => {
+    for (const [theme, steps] of [['light', [1]], ['dark', BRIGHTNESS_STEPS]] as const)
+      for (const step of steps) {
+        const pairs = contrastPairs(theme, step).filter((p) => p.name === 'niebezpieczeństwo na karta' || p.name === 'niebezpieczeństwo na tło')
+        expect(pairs.length).toBe(2)
+        for (const p of pairs) expect(contrast(p.text, p.bg)).toBeGreaterThanOrEqual(4.5)
+      }
     expect(fields).toContain('text-rose')
   })
 })

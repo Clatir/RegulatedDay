@@ -13,12 +13,13 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { WEEKDAY_SHORT } from '@shared/format'
 import type { AllDayEvent } from '@shared/model/allDay'
-import { ALL_DAY_COLOR_HEX, blockEdgeDim, PALETTE } from '@shared/theme'
+import { ALL_DAY_COLOR_HEX, blockEdgeDim, categoryStrong, hexToRgb, THEME_TOKENS, type Theme } from '@shared/theme'
 import { addDays, weekday } from '@shared/time/zone'
 import { menuBind, menuPoint } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
 import { usePressGesture } from '../../lib/usePressGesture'
+import { useTheme } from '../../store/machine'
 import type { SelectionApi } from '../../lib/useSelection'
 import { monthLabel } from '../allday/allDayText'
 import type { MonthCellView } from './monthCellView'
@@ -26,9 +27,10 @@ import type { MonthCellView } from './monthCellView'
 export const MONTH_NAMES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
 /** The dot of the load in three shades of one colour (D418): the more of the budget, the fuller its fill; its edge is always whole. */
 const LOAD_FILL = { low: 0.3, mid: 0.65, high: 1 } as const
-const lamp = (alpha: number): string => {
-  const n = Number.parseInt(PALETTE.lamp.slice(1), 16)
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
+/** The load's colour – the accent of the mode – at `alpha`. */
+const loadFill = (theme: Theme, alpha: number): string => {
+  const { r, g, b } = hexToRgb(THEME_TOKENS[theme].accent)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
 export function monthOf(date: string): string {
@@ -109,6 +111,7 @@ export function MonthGrid({
   const dates = gridDates(month)
   // The phone (TEL5, T4255): a cell is a narrow column – the bars of its blocks are lines of colour without text, the marks one to a line.
   const compact = useCompact()
+  const theme = useTheme()
   // TEL6: a finger held on a day and let go – the menu of the right button (a phone has no right button); a tap and a scroll as they were.
   const press = usePressGesture(compact && selection != null && onContext != null)
   const [drag, setDrag] = useState<{ from: string; base: Set<string> } | null>(null)
@@ -212,7 +215,7 @@ export function MonthGrid({
                 <span
                   // Phone (compact): 4 px from the edge – the day's two-digit number clears the dots at 375 pt (P-31, T4463); PC as it was.
                   className={cx('absolute top-1.5 inline-block h-[8px] w-[8px] rounded-full ring-1 ring-lamp', compact ? 'right-1' : 'right-1.5')}
-                  style={{ background: lamp(LOAD_FILL[c.detail.load.level]) }}
+                  style={{ background: loadFill(theme, LOAD_FILL[c.detail.load.level]) }}
                   title={c.detail.load.title}
                   aria-label={c.detail.load.title}
                   data-testid={`month-load-${d}`}
@@ -243,7 +246,7 @@ export function MonthGrid({
                         key={b.key}
                         className={cx('block text-[9.5px] text-fg', compact ? 'h-[6px] w-[6px] shrink-0 rounded-full' : 'h-[12px] truncate rounded-[2px] border-l-2 px-1 leading-[12px]', marked && 'ring-2 ring-lamp ring-inset')}
                         // The phone's dot is the category's colour whole (the bar's 15 % tint was all but invisible at 6 px); in a day outside the month – its dim edge (A8-05).
-                        style={compact ? { background: inMonth ? b.edge : blockEdgeDim(b.edge), borderLeftColor: b.edge } : { background: b.fill, borderLeftColor: b.edge }}
+                        style={compact ? { background: inMonth ? b.edge : blockEdgeDim(b.edge, theme), borderLeftColor: b.edge } : { background: b.fill, borderLeftColor: b.edge }}
                         title={b.title}
                         data-testid={`month-bar-${d}`}
                         data-block-id={block?.id}
@@ -276,7 +279,7 @@ export function MonthGrid({
               ) : (
                 ev && (
                   <span className="flex w-full min-w-0 items-center gap-1 text-[10px] leading-tight text-fg" data-testid={`day-events-${d}`}>
-                    <span className="inline-block h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: ALL_DAY_COLOR_HEX[ev.first.color] }} aria-hidden="true" />
+                    <span className="inline-block h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: categoryStrong(ALL_DAY_COLOR_HEX[ev.first.color], theme) }} aria-hidden="true" />
                     <span className="min-w-0 truncate">{ev.first.title}</span>
                     {ev.more > 0 && <span className="shrink-0 text-muted">+{ev.more}</span>}
                   </span>

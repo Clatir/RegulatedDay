@@ -26,7 +26,7 @@ import type { ZjazdDay } from '@shared/import/zjazdy'
 import { eventsOn } from '@shared/model/allDay'
 import { dayFileFrom, type Template } from '@shared/model/plan'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn, type DayTypeId } from '@shared/model/settings'
-import { blockFill } from '@shared/theme'
+import { blockFill, categoryStrong } from '@shared/theme'
 import { addDays, weekday } from '@shared/time/zone'
 import type { MonthDay } from '@shared/engine/calendarViews'
 import { calendarSieve } from '@shared/model/calendars'
@@ -46,7 +46,7 @@ import { useSelection } from '../../lib/useSelection'
 import { showGroupLine } from '../../store/groupLine'
 import { movedDay, type WeekPushedDay } from '../../store/weekPush'
 import { useMonthView } from '../../store/horizon'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { openDay, setBlockDraft, setMemory, toast, undoToast, useUi } from '../../store/ui'
 import { useNewShortcut } from '../../lib/escape'
 import { usePeriodKeys } from '../../lib/periodKeys'
@@ -85,6 +85,7 @@ export function CalendarPage() {
   const { rd, seriesPlans, stamp, routines, requests, templates } = useData()
   const today = useData((s) => s.view?.today ?? '')
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   // The month is the session's (D2, UX8: `useUi.memory` – coming back from a day of „Dziś” finds it); null – the current one.
   const thisMonth = monthOf(today)
   const month = useUi((s) => s.memory.month) ?? thisMonth
@@ -156,7 +157,7 @@ export function CalendarPage() {
   }, [monthView, hiddenCalendars, rd])
   const namesOf = useCallback((d: string) => ({ rd, settings: settingsOn(rd.settings, d), routines, requests }), [rd, routines, requests])
   // The cells as they are drawn (once per change): the bars of the blocks in them are what the blocks' selection runs over (N18).
-  const cells = useMemo(() => new Map(dates.map((d) => [d, monthCellView(monthDays.get(d) ?? emptyMonthDay(d), shownEvents, namesOf(d), brightness)])), [dates, monthDays, shownEvents, namesOf, brightness])
+  const cells = useMemo(() => new Map(dates.map((d) => [d, monthCellView(monthDays.get(d) ?? emptyMonthDay(d), shownEvents, namesOf(d), theme, brightness)])), [dates, monthDays, shownEvents, namesOf, theme, brightness])
   const barDays = useMemo(() => dates.map((d) => ({ date: d, blocks: (cells.get(d)?.bars ?? []).flatMap((b) => (b.block ? [b.block] : [])) })), [dates, cells])
   // Ctrl+A takes the bars of the month's own days (as Ctrl+A of the days takes the days of the month, not the neighbours of its grid).
   const monthBarKeys = useMemo(() => weekOrder(barDays.filter((d) => d.date.startsWith(month))), [barDays, month])
@@ -443,7 +444,7 @@ export function CalendarPage() {
             <span className={cx('flex flex-wrap text-[11.5px] text-muted', dense ? 'gap-x-2.5 gap-y-0.5' : 'gap-2', compact ? 'w-full' : 'ml-auto')} data-testid="calendar-legend">
               {DAY_TYPES.map((t) => (
                 <span key={t} className="inline-flex items-center gap-1">
-                  <span className="inline-block h-3 w-3 rounded-sm" style={{ background: blockFill(DAY_TYPE_COLORS[t], brightness), border: `1px solid ${DAY_TYPE_COLORS[t]}` }} />
+                  <span className="inline-block h-3 w-3 rounded-sm" style={{ background: blockFill(DAY_TYPE_COLORS[t], theme, brightness), border: `1px solid ${categoryStrong(DAY_TYPE_COLORS[t], theme)}` }} />
                   {DAY_TYPE_NAMES[t]}
                 </span>
               ))}
@@ -462,7 +463,7 @@ export function CalendarPage() {
             cell={(d) => {
               const i = info(d)
               return {
-                tone: blockFill(DAY_TYPE_COLORS[i.type], brightness),
+                tone: blockFill(DAY_TYPE_COLORS[i.type], theme, brightness),
                 title: i.title,
                 events: eventsOn(shownEvents, d),
                 detail: cells.get(d),

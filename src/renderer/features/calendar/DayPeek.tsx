@@ -4,10 +4,11 @@
  * Nothing on a computer (a click there opens the day at once).
  */
 import { useDense } from '../../store/density'
+import { useTheme } from '../../store/machine'
 import type { MonthBlock } from '@shared/engine/calendarViews'
 import { logicalClock } from '@shared/format'
 import { rangeText, type AllDayEvent } from '@shared/model/allDay'
-import { ALL_DAY_COLOR_HEX } from '@shared/theme'
+import { ALL_DAY_COLOR_HEX, categoryStrong } from '@shared/theme'
 import { blockColor, blockName, type Names } from '../plan/blockView'
 import { agendaHeading } from '../week/weekViews'
 import { blockStateText } from '../week/weekText'
@@ -54,6 +55,7 @@ export function peekOf(o: { date: string; today: string; typeName: string; marks
 export function DayPeek({ peek, onOpen, onClose }: { peek: PeekView; onOpen: () => void; onClose: () => void }) {
   // D901 (T4966): the phone's „Gęsta” – smaller paddings, „Otwórz dzień” in the heading's row (it was a row of its own under the list), the hours of a row in one line (a block over midnight: „02:00 +1–03:00 +1” took two).
   const dense = useDense()
+  const theme = useTheme()
   const open = (
     <button type="button" className={dense ? 'btn shrink-0' : 'btn self-start'} onClick={onOpen} data-testid="day-peek-open">
       Otwórz dzień
@@ -81,7 +83,7 @@ export function DayPeek({ peek, onOpen, onClose }: { peek: PeekView; onOpen: () 
         // „Gęsta” (T4971): one grid for the list – the hours' column is as wide as the widest row's hours, so the names of all rows stand under one another.
         <ul className={dense ? 'grid grid-cols-[auto_minmax(0,1fr)] gap-y-1' : 'flex flex-col gap-1'}>
           {peek.rows.map((r) => (
-            <li key={r.key} className={dense ? 'col-span-2 grid grid-cols-subgrid items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]' : 'grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]'} style={{ borderLeftColor: r.color }} data-testid="day-peek-row">
+            <li key={r.key} className={dense ? 'col-span-2 grid grid-cols-subgrid items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]' : 'grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]'} style={{ borderLeftColor: categoryStrong(r.color, theme) }} data-testid="day-peek-row">
               <span className="num text-muted">{r.when}</span>
               <span className="min-w-0 break-words text-fg">
                 {r.name}

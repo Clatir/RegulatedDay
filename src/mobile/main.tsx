@@ -19,6 +19,7 @@ import { loadTextSize } from './textSize'
 import { slowStart, startFailed, startPhone, usePhone } from './phone'
 import { pageVersion, startWebUpdate, webBootFailed, webBootSlow } from './webUpdate'
 import { toast } from '@renderer/store/ui'
+import { startLook } from '@renderer/store/machine'
 
 const platform = createPlatform()
 // The system's bar over the keyboard stays (T5249) – before the first screen with a field.
@@ -35,6 +36,8 @@ const host = new PhoneHost({
 })
 setPhoneHost(host)
 window.rd = host.api
+// The phone's mode is its system's (D1034): on the page before the first screen, and again whenever the system's changes.
+startLook()
 
 /** The start's whole course – done when the start is or its failure is said (the tests wait for it, never for a fixed time). */
 export const booted: Promise<void> = (async () => {

@@ -6,14 +6,14 @@
 import { plDate, plDayMonth, WEEKDAY_SHORT } from '@shared/format'
 import { REGEN_CATEGORY } from '@shared/model/categories'
 import { settingsOn } from '@shared/model/settings'
-import { blockFill, SEASON_COLORS } from '@shared/theme'
+import { blockFill, categoryStrong, SEASON_COLORS } from '@shared/theme'
 import { weekday } from '@shared/time/zone'
 import { HelpMark } from '../../components/HelpMark'
 import { EmptyState, Section } from '../../components/ui'
 import { useData } from '../../store/data'
 import { openPick } from '../../store/ui'
 import { useGame } from '../../store/game'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { RoomArt } from './RoomArt'
 import { gameLine, nextText, SEASON_NAMES, stepHelp, stepText, wayName, weekLabel } from './gameText'
 
@@ -31,6 +31,7 @@ export function RoomPage() {
   const rd = useData((s) => s.rd)
   const today = useData((s) => s.view?.today ?? '')
   const b = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   if (!on) return <EmptyState why="Gra jest wyłączona – włączysz ją w Ustawieniach → Moduły." action={{ label: 'Otwórz Ustawienia', run: openModules }} data-testid="room-off" />
   if (!game) {
     // Not counted yet, or the count failed before any came: never „no game” for someone with months of it.
@@ -92,7 +93,7 @@ export function RoomPage() {
               <div
                 key={k.week}
                 className="flex min-w-[180px] items-center gap-2 rounded border-l-4 px-2.5 py-1.5 text-[12.5px] phone:w-full"
-                style={{ background: blockFill(SEASON_COLORS[k.season], b), borderLeftColor: SEASON_COLORS[k.season] }}
+                style={{ background: blockFill(SEASON_COLORS[k.season], theme, b), borderLeftColor: categoryStrong(SEASON_COLORS[k.season], theme) }}
                 data-testid={`cassette-${k.week}`}
               >
                 <div className="flex flex-1 flex-col">

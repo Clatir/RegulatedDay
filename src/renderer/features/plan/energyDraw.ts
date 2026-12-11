@@ -10,14 +10,16 @@ import type { EnergyTrack } from '@shared/engine/energyTrack'
 import { logicalClock } from '@shared/format'
 import { COST_MAX, COST_MIN, costNumber } from '@shared/model/blockCosts'
 import { POOL_LETTER, type Pool } from '@shared/model/categories'
+import { poolColor, THEME_TOKENS, type Theme } from '@shared/theme'
 
 export const POOLS: readonly Pool[] = ['head', 'emotions', 'senses', 'body']
-export const POOL_COLOR: Record<Pool, string> = { head: '#F2B66D', emotions: '#D49A97', senses: '#79AFAB', body: '#B49FCC' }
+/** The colour of a pool in a mode (D1030: hues 210 / 340 / 268 / 175) – `@shared/theme`. */
+export { poolColor }
 export const POOL_NAME: Record<Pool, string> = { head: 'głowa', emotions: 'emocje', senses: 'bodźce', body: 'ciało' }
 /** The letter over a pool's lane and in the legend (D500, D520: G · E · B · C) – shared with the texts (`@shared/model/categories`). */
 export { POOL_LETTER }
-/** The colour of the reserve's tick. */
-export const RESERVE_COLOR = '#D49A97'
+/** The colour of the reserve's tick: the warning's ochre of the mode – a value at the reserve or below is ochre (D1030, D1031, T5656). */
+export const reserveColor = (theme: Theme): string => THEME_TOKENS[theme].warn
 /** The scale every drawing of the energy names (D500). */
 export const ENERGY_SCALE = 'energia 0–100'
 /** The caption of a drawing counted from the assumed check-in (a day to come – D422; today before its own check-in – T2430). */
