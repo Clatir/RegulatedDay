@@ -13,7 +13,7 @@
  * mouse button's release and there are no tooltips – the buttons without words say what they do over the bar's first line (D982); its „↗” opens the
  * main window with one click (D564 P12), and so does a double click on a free spot of it (D560).
  */
-import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { WidgetAction } from '@shared/api'
 import { REQUEST_ESTIMATE_MAX_MIN, REQUEST_ESTIMATE_MIN } from '@shared/engine/requests'
 import { COST_MAX, COST_MIN, costNumber, resetLabel } from '@shared/model/blockCosts'
@@ -23,12 +23,13 @@ import { TITLE_MAX } from '@shared/model/requests'
 import { RANGES } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
 import { QUICK_BUTTON_TEXT, QUICK_NAME } from '@shared/quickName'
-import { barBackground, TONE_SETS } from '@shared/theme'
+import { barBackground, TONE_SETS, type Theme, type WarnStep } from '@shared/theme'
 import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barStepText, cutOffHint, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine, useTheme } from '../store/machine'
 import { CommitField } from '../components/fields'
 import { cx } from '../components/ui'
+import { Whole } from '../components/Whole'
 import { useStepPicks } from '../lib/stepPicks'
 import { termHolds } from '../lib/viewTerms'
 import { useEscapeLayer } from '../lib/escape'
@@ -52,6 +53,32 @@ const POOLS: Array<[Pool, string]> = [
 const EXTEND = [15, 30, 60]
 /** The engine's questions (their id: rule:day:block:threshold) count as seen where they are shown – not the bar's proposals. */
 const QUESTION_ID = SEEN_LINE
+
+/** The width of the bar's stripe of its tone (px) by the step of the warning (D225, D1035): the steps 5 and 0 min stand out by it too, with no motion. */
+const STRIPE_PX: Readonly<Record<WarnStep, number>> = { none: 3, warm: 3, five: 4, zero: 6 }
+
+/**
+ * The look of the bar's ground (6a, D1030, D1035): its tone laid thinly over the panel of the mode (`barBackground`), the stripe of the tone
+ * on the left (wider at the steps 5 and 0 min) and – in the panel and on the desktop bar, whose root has no border of its own (a border would
+ * grow the window) – the 1 px line of the mode as an inner ring. The line is the style sheet's variable: it follows the mode and the brightness
+ * with the page, so a change of the mode in flight repaints the bar without a change of its window (D229).
+ */
+export function barSkin(view: Pick<WidgetView, 'tone' | 'warn' | 'color' | 'toneSet'>, quiet: boolean, theme: Theme, brightness: number, ring: boolean): CSSProperties {
+  const stripe = `inset ${STRIPE_PX[view.warn]}px 0 0 ${view.color}`
+  return { background: barBackground(view.tone, view.warn, quiet, theme, brightness, TONE_SETS[view.toneSet].tones), boxShadow: ring ? `${stripe}, inset 0 0 0 1px var(--color-line)` : stripe }
+}
+
+/**
+ * The colour of the countdown (D225, D1035): the text colour; „warmer” at 15 min – the warning colour of the mode (ochre); at 5 min, at 0 min and past
+ * the end – the danger of the mode. Each pair is in `contrastPairs` (the text on every ground of the bar).
+ */
+export const countdownColor = (warn: WarnStep, overrun: boolean): string => (overrun || warn === 'five' || warn === 'zero' ? 'text-rose' : warn === 'warm' ? 'text-warn' : 'text-fg')
+
+/** How far the block is (0–1) between its start and its planned end – the line of progress under the first row; null – nothing to say (no start, no end). */
+export function blockProgress(startsAt: number | undefined, endsAt: number | null, now: number): number | null {
+  if (startsAt == null || endsAt == null || endsAt <= startsAt) return null
+  return Math.min(1, Math.max(0, (now - startsAt) / (endsAt - startsAt)))
+}
 
 function act(action: WidgetAction, arg?: string): void {
   void window.rd.widgetAction(action, arg)
@@ -106,11 +133,11 @@ function useHint(text: string | undefined): { onPointerEnter?: () => void; onPoi
  * <nazwa>”, D666, D673): each as long as its label (cut only to the line's width) – the row may go on in a second line, the names readable. `onAct` hears whether Shift was held (the click's own state of the key – also on
  * the desktop bar, which never has the focus: „Koszt ▸” steps by 10 with it, D585). `disabled`: it does nothing (the end of a cost's range).
  * `className` – the phone's folded line only (a finger's size, D827); `main` – its data attribute there (which action, for the tests).
- * `chosen` – an answer that looks chosen without being a toggle (D928 – „Jak poszło?”): the chosen look, kept under the cursor too (its hover – a border of
- * the lamp, never the others' fill, T5153), `data-chosen`, no `aria-pressed`. `hint` – a button without words says what it does over the bar's first line
+ * `primary` – the main action of the bar (6a: the accent's fill, the text on the accent – „Skończyłem”); `accent` – an answer (the accent's outline). `chosen` – an answer that looks chosen without being a toggle (D928 – „Jak poszło?”): the chosen look, kept under the cursor too (its hover – a border of
+ * the accent, never the others' fill, T5153), `data-chosen`, no `aria-pressed`. `hint` – a button without words says what it does over the bar's first line
  * while the pointer is over it (D982, `useHint`).
  */
-function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, label, repeat, fit, disabled, className, main, hint }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap' | 'rest'; disabled?: boolean; className?: string; main?: string; hint?: string }) {
+function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, primary, label, repeat, fit, disabled, className, main, hint }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; primary?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap' | 'rest'; disabled?: boolean; className?: string; main?: string; hint?: string }) {
   const last = useContext(ButtonClicks)
   const hinted = useHint(hint)
   /** This click again on the button clicked just before (a step clicked quickly once more). */
@@ -146,13 +173,15 @@ function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, lab
       aria-label={label}
       disabled={disabled}
       className={cx(
-        'inline-flex h-[24px] items-center rounded border px-2 text-[12px] leading-none whitespace-nowrap',
+        'inline-flex h-[24px] items-center rounded-lg border px-2 text-[12px] leading-none whitespace-nowrap',
         // Its basis 0 and least width break the row's lines; it grows to its whole label where the row has room. „wrap” (D673): its label's
         // width breaks them – a line of its own at most, cut only there.
         // „rest” (D993, the phone's line): beside a short fixed word it takes the room left first (the growth of 100 against the 1 of the word's button), never more than its label.
         fit === 'wrap' ? 'max-w-full min-w-[4.5rem] flex-[0_1_auto] overflow-hidden' : fit === 'rest' ? 'max-w-max min-w-[4.5rem] flex-[100_1_0%] overflow-hidden' : fit ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : 'shrink-0',
-        accent ? 'border-lamp/60 text-fg' : 'border-line-strong text-fg',
-        disabled ? 'bg-transparent opacity-40' : pressed ? 'bg-raised' : chosen ? 'bg-raised hover:border-lamp/60' : 'bg-transparent hover:bg-hover',
+        // 6a (D1030): the panel and the line of the mode; a main action (`primary`) the accent with the text on it; an answer (`accent`) the accent's outline;
+        // a pressed or chosen button the accent's soft ground. The text is the text colour of the mode (or the one on the accent) – never dimmed.
+        primary ? 'border-accent font-medium' : accent ? 'border-accent font-medium' : pressed ? 'border-accent' : chosen ? 'border-line hover:border-accent' : 'border-line',
+        disabled ? 'bg-panel text-fg opacity-40' : primary ? 'bg-accent text-on-accent hover:bg-accent/90' : pressed || chosen ? 'bg-accent-soft text-fg' : 'bg-panel text-fg hover:bg-hover',
         className
       )}
       {...hinted}
@@ -209,7 +238,7 @@ function endGrip(g: Grip, why: 'up' | 'cancel' | 'lost' | null): void {
 }
 
 /** „↗” and „×” of the desktop bar: 24 × 24 px (D982 – they were 20). */
-const CORNER_BUTTON = 'flex h-6 w-6 items-center justify-center rounded text-[14px] leading-none text-muted hover:bg-hover hover:text-fg'
+const CORNER_BUTTON = 'flex h-6 w-6 items-center justify-center rounded-md text-[14px] leading-none text-muted hover:bg-hover hover:text-fg'
 
 /**
  * The desktop bar's own strip of 24 px on the right (D559, D564 P12; the bar is wider by it – the content stays as before),
@@ -632,7 +661,7 @@ function QuickField({ mode, close, text, setText, takeFocus, input }: { mode: Ba
  */
 function QuickButton({ mode, open, toggle }: { mode: BarMode; open: boolean; toggle: () => void }) {
   return (
-    <BarButton mode={mode} testId="bar-quick" pressed={open} onAct={() => (mode === 'desktop' ? act('quickOpen') : toggle())}>
+    <BarButton mode={mode} testId="bar-quick" accent pressed={open} onAct={() => (mode === 'desktop' ? act('quickOpen') : toggle())}>
       {QUICK_BUTTON_TEXT}
     </BarButton>
   )
@@ -1029,8 +1058,8 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
   const behind = kind === 'block' && parallel ? view.background.filter((b) => b.group).length : 0
   return (
     <div
-      className="flex min-w-0 items-center gap-1.5 rounded-md border border-line pr-1"
-      style={view.hidden ? undefined : { background: barBackground(view.tone, view.warn, view.quiet, theme, brightness, TONE_SETS[view.toneSet].tones), boxShadow: `inset 4px 0 0 ${view.color}` }}
+      className="flex min-w-0 items-center gap-1.5 rounded-lg border border-line pr-1"
+      style={view.hidden ? undefined : barSkin(view, view.quiet, theme, brightness, false)}
       data-testid="bar-phone-line"
       data-tone={view.tone}
       data-warn={view.warn}
@@ -1041,8 +1070,8 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
           {words}
         </span>
         {timed && (
-          <span className={cx('num shrink-0 text-[14px]', left < 0 ? 'text-rose' : 'text-fg')} data-testid="bar-phone-time">
-            {left < 0 ? `+${Math.floor(-left / 60_000)} min` : countdown(left)}
+          <span className={cx('num shrink-0 text-[14px] font-medium', countdownColor(view.warn, left < 0))} data-testid="bar-phone-time">
+            {left < 0 ? <Whole>{`+${Math.floor(-left / 60_000)} min`}</Whole> : countdown(left)}
           </span>
         )}
         <span className="ml-auto shrink-0 text-[12px] text-muted" aria-hidden="true">
@@ -1067,7 +1096,7 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
         </>
       )}
       {main?.kind === 'act' && (
-        <BarButton mode="main" testId="bar-phone-main" main={main.id} accent={main.accent} label={main.aria} fit={main.whole ? false : startRest ? 'rest' : true} className={big} onAct={() => act(main.action, main.arg)}>
+        <BarButton mode="main" testId="bar-phone-main" main={main.id} accent={main.accent} primary={main.id === 'finished'} label={main.aria} fit={main.whole ? false : startRest ? 'rest' : true} className={big} onAct={() => act(main.action, main.arg)}>
           {main.label}
         </BarButton>
       )}
@@ -1080,7 +1109,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
   // D982: the hint (`useHint`) – one line over the first line of the content (the corner's strip and the handle stay free), cut to its width: the
   // bar's height never changes.
   const hintLine = hint && (
-    <span className={cx('pointer-events-none absolute top-1 left-3 z-20 truncate rounded border border-line bg-raised px-1.5 py-1 text-[11px] leading-none text-fg', mode === 'desktop' ? 'right-8' : 'right-2')} data-testid="bar-hint">
+    <span className={cx('pointer-events-none absolute top-1 left-3 z-20 truncate rounded-md border border-line bg-panel px-1.5 py-1 text-[11px] leading-none text-fg', mode === 'desktop' ? 'right-8' : 'right-2')} data-testid="bar-hint">
       {hint}
     </span>
   )
@@ -1412,7 +1441,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
 
   if (view.hidden)
     return (
-      <div className={cx('flex flex-wrap items-center gap-2 px-3 py-1.5', mode === 'main' ? 'rounded-md border border-line' : '')} data-testid={`bar-${mode}`} data-tone={view.tone} data-warn={view.warn} data-quiet="off" data-hidden="on">
+      <div className={cx('flex flex-wrap items-center gap-2 px-3 py-1.5', mode === 'main' ? 'rounded-lg border border-line' : '')} data-testid={`bar-${mode}`} data-tone={view.tone} data-warn={view.warn} data-quiet="off" data-hidden="on">
         <span className="text-[12.5px] text-fg" data-testid="bar-state">
           {view.stateLine}
         </span>
@@ -1450,8 +1479,8 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
     return (
       <div
         ref={root}
-        className={cx('flex flex-col', mode === 'main' ? 'rounded-md border border-line' : '')}
-        style={{ background: barBackground(view.tone, view.warn, false, theme, brightness, TONE_SETS[view.toneSet].tones), boxShadow: `inset 4px 0 0 ${view.color}` }}
+        className={cx('flex flex-col', mode === 'main' ? 'rounded-lg border border-line' : mode === 'panel' && 'rounded-lg')}
+        style={barSkin(view, false, theme, brightness, mode !== 'main')}
         data-testid={`bar-${mode}`}
         data-tone={view.tone}
         data-warn={view.warn}
@@ -1495,13 +1524,14 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
     )
 
   const left = view.block ? (view.block.endsAt ?? now) - now : 0
+  const progress = view.block ? blockProgress(view.block.startsAt, view.block.endsAt, now) : null
   // Today's all-day events (D405): only on the desktop bar, only when there is one – nothing else moves.
   const allDayLabel = mode === 'desktop' && view.allDay ? <AllDayLabel allDay={view.allDay} /> : null
   return (
     <div
       ref={root}
-      className={cx('group flex flex-col overflow-hidden', mode === 'main' ? 'rounded-md border border-line' : '', quiet && 'opacity-95', beat)}
-      style={{ background: barBackground(view.tone, view.warn, quiet, theme, brightness, TONE_SETS[view.toneSet].tones), boxShadow: `inset 4px 0 0 ${view.color}` }}
+      className={cx('group flex flex-col overflow-hidden', mode === 'main' ? 'rounded-lg border border-line' : mode === 'panel' && 'rounded-lg', quiet && 'opacity-95', beat)}
+      style={barSkin(view, quiet, theme, brightness, mode !== 'main')}
       data-testid={`bar-${mode}`}
       data-tone={view.tone}
       data-warn={view.warn}
@@ -1526,7 +1556,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
         {mode === 'desktop' && <DragHandle />}
         {mode === 'desktop' && <BarCorner />}
         {hintLine}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="relative flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="bar-head">
           {view.question && (
             // It narrows to the row (`min-w-0`): a long name of its „Dalej: <nazwa>” is cut, its other answers stay on the bar.
             <div className="flex max-w-full min-w-0 items-center gap-1.5" data-testid="bar-question">
@@ -1551,7 +1581,9 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
           ) : (
             <span className="flex min-w-[120px] flex-1 items-center gap-2">
               {allDayLabel}
-              <span className="min-w-0 flex-1 truncate text-fg" data-testid="bar-block">
+              {/* 6a: the dot of the state – the colour of the tone (the stripe's), the name beside it. */}
+              {view.block && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: view.color }} aria-hidden="true" data-testid="bar-dot" />}
+              <span className={cx('min-w-0 flex-1 truncate text-fg', view.block && 'text-[14px] font-medium')} data-testid="bar-block">
                 {view.block ? view.block.name : view.night ? clockOf(now) : view.paused ? pausedHead(view.paused, now) : 'Bez bloku'}
                 {view.block && !quiet && <span className="ml-1.5 text-[12px] text-muted">{view.block.className}</span>}
               </span>
@@ -1564,8 +1596,14 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
             </BarButton>
           )}
           {view.block && (
-            <span className={cx('num shrink-0 text-[14px]', left < 0 ? 'text-rose' : 'text-fg')} data-testid="bar-countdown">
-              {left < 0 ? `+${Math.floor(-left / 60_000)} min` : countdown(left)}
+            <span className={cx('num shrink-0 text-[14px] font-medium', countdownColor(view.warn, left < 0))} data-testid="bar-countdown">
+              {left < 0 ? <Whole>{`+${Math.floor(-left / 60_000)} min`}</Whole> : countdown(left)}
+            </span>
+          )}
+          {/* 6a: the line of progress of the block in the gap under the first row (its 2 px stand in the row gap – the bar's height never changes, D229). */}
+          {progress != null && (
+            <span className="pointer-events-none absolute inset-x-0 top-full mt-px h-[2px] overflow-hidden rounded-full bg-line" aria-hidden="true" data-testid="bar-progress" data-progress={Math.round(progress * 100)}>
+              <span className="block h-full rounded-full bg-accent" style={{ width: `${progress * 100}%` }} />
             </span>
           )}
           {view.drop && (
@@ -1624,7 +1662,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
           )}
           {/* D666: „Skończyłem: <nazwa>” of the block in front – the main process ends the one it showed (`shownFront`); the name is cut. */}
           {view.buttons.finished && (
-            <BarButton mode={mode} testId="bar-finished" fit={rowNext ? 'wrap' : true} onAct={() => act('finished')}>
+            <BarButton mode={mode} testId="bar-finished" primary fit={rowNext ? 'wrap' : true} onAct={() => act('finished')}>
               {finishedLabel(view.block?.name ?? null)}
             </BarButton>
           )}

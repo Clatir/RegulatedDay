@@ -154,7 +154,8 @@ describe('zwinięty pasek telefonu (D827)', () => {
   it('po planowanym końcu: „+N min” jak w pasku; koszt czeka – „<koszt> · Potwierdź” i „Anuluj”', async () => {
     vi.setSystemTime(new Date('2026-11-21T11:07:30Z'))
     await render(createElement(Bar, { view: work({ pending: PENDING }), mode: 'main', fold: { open: false, toggle: () => undefined } }))
-    expect(q('bar-phone-time')!.textContent).toBe('+7 min')
+    // 6a (D1031): number and unit in one piece – a no-break space.
+    expect(q('bar-phone-time')!.textContent).toBe('+7 min')
     expect(q('bar-phone-time')!.className).toContain('text-rose')
     expect(q('bar-phone-main')).toBeNull()
     expect(q('bar-phone-confirm')!.textContent).toBe('Koszt: −12 G · Potwierdź')
