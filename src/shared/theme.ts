@@ -487,9 +487,9 @@ export function contrastPairs(theme: Theme, brightness = 1): Array<{ name: strin
   // The pools' colours as text (the letter and the number of a cost, the cost configurator's tabs and cards, D726, D727) on the windows' backgrounds.
   for (const [bn, bg] of windowBgs) for (const [tn, text] of poolTexts) out.push({ name: `${tn} na ${bn}`, text, bg })
   for (const [bn, bg] of barBgs) for (const [tn, text] of plainTexts.slice(0, 2)) out.push({ name: `${tn} na ${bn}`, text, bg })
-  // The bar's accents (the overrun „+N min”, a note, „wypite”) on the bar of the engine's set (A7-17).
+  // The bar's accents (the overrun „+N min”, the countdown at 5 and 0 min – the danger, at 15 min – the warning, a note, „wypite”) on the bar of the engine's set (A7-17, D225).
   for (const [bn, bg] of barBgs.filter(([n]) => n.startsWith(`pasek ${ENGINE_TONE_SET} `)))
-    for (const [tn, text] of accentTexts.filter(([n]) => n === 'niebezpieczeństwo' || n === 'morski')) out.push({ name: `${tn} na ${bn}`, text, bg })
+    for (const [tn, text] of accentTexts.filter(([n]) => n === 'niebezpieczeństwo' || n === 'morski' || n === 'ostrzeżenie')) out.push({ name: `${tn} na ${bn}`, text, bg })
   // Blocks on the plan's axis and days of the calendar (their colours are of this palette): the text and the muted text
   // on every colour's fill, dimmed too (A8-05).
   for (const color of BLOCK_COLORS)

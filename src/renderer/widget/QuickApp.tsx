@@ -143,7 +143,7 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
   }
   const paste = usePasteList({ value: text, setValue: setText, input, save: (lines) => (busy || saving.current ? false : (void saveList(lines), true)) })
   return (
-    <div className={cx('flex flex-col justify-center gap-1 border border-line-strong bg-panel px-3 py-2', compact ? 'min-h-full' : 'h-full')} data-testid="quick">
+    <div className={cx('flex flex-col justify-center gap-1 border border-line bg-panel px-3 py-2', compact ? 'min-h-full' : 'h-full')} data-testid="quick">
       {!compact && (
         <label className="text-[12px] text-muted" htmlFor="quick-title">
           {QUICK_NAME}
