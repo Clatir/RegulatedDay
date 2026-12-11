@@ -34,7 +34,7 @@ export function WeekPushShown({ line }: { line: Line }) {
   const off = useUndoOff(line.undoId)
   if (!weekPushStanding(line.push, files)) return null
   return (
-    <div className="flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid="week-pushed">
+    <div className="flex items-center gap-2 self-start rounded-lg border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid="week-pushed">
       <span>{weekPushLineText(line.push)}</span>
       {/* D708: „Rozsuń” – the push apart of before on a click; the line stays for the move's „Cofnij”. */}
       {line.push.act ? (

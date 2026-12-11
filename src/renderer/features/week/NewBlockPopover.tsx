@@ -304,7 +304,7 @@ export function NewBlockPopover({
         {compact ? 'Zapisze się po „Dodaj” albo po dotknięciu poza okienkiem' : 'Zapisze się po Enter w nazwie albo po kliknięciu poza okienkiem · Esc – odrzuć'}
       </p>
       {warning && (
-        <p className="rounded border border-rose/40 bg-rose-soft px-2 py-1.5 text-[12px]" role="status" data-testid="week-new-past">
+        <p className="rounded-lg border border-rose/40 bg-rose-soft px-2 py-1.5 text-[12px]" role="status" data-testid="week-new-past">
           {warning}
         </p>
       )}

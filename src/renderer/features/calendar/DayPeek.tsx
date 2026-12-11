@@ -62,7 +62,7 @@ export function DayPeek({ peek, onOpen, onClose }: { peek: PeekView; onOpen: () 
     </button>
   )
   return (
-    <section className={dense ? 'flex flex-col gap-1.5 rounded border border-line bg-panel px-3 py-1.5' : 'flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2'} data-testid="day-peek" data-date={peek.date}>
+    <section className={dense ? 'flex flex-col gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5' : 'flex flex-col gap-2 rounded-lg border border-line bg-panel px-3 py-2'} data-testid="day-peek" data-date={peek.date}>
       <div className={dense ? 'flex items-center gap-2' : 'flex items-baseline gap-2'}>
         <span className="num min-w-0 flex-1 text-[13px] font-medium" data-testid="day-peek-heading">
           {peek.heading}
@@ -83,7 +83,7 @@ export function DayPeek({ peek, onOpen, onClose }: { peek: PeekView; onOpen: () 
         // „Gęsta” (T4971): one grid for the list – the hours' column is as wide as the widest row's hours, so the names of all rows stand under one another.
         <ul className={dense ? 'grid grid-cols-[auto_minmax(0,1fr)] gap-y-1' : 'flex flex-col gap-1'}>
           {peek.rows.map((r) => (
-            <li key={r.key} className={dense ? 'col-span-2 grid grid-cols-subgrid items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]' : 'grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]'} style={{ borderLeftColor: categoryStrong(r.color, theme) }} data-testid="day-peek-row">
+            <li key={r.key} className={dense ? 'col-span-2 grid grid-cols-subgrid items-baseline gap-2 border-l-4 pl-1.5 text-[12.5px]' : 'grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 border-l-4 pl-1.5 text-[12.5px]'} style={{ borderLeftColor: categoryStrong(r.color, theme) }} data-testid="day-peek-row">
               <span className="num text-muted">{r.when}</span>
               <span className="min-w-0 break-words text-fg">
                 {r.name}
