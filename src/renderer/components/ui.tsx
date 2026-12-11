@@ -2,8 +2,9 @@
 /**
  * The shared pieces of the interface conventions (spec „Konwencje interfejsu”): one look of a field's row, a switch, a
  * segmented choice, the counter „x z y”, the read-only mark and the empty state that says why nothing is there.
+ * The look 6a (D1030, T5750–T5753): a line of 1 px, a radius of 8 px, no shadows, Inter 400 / 600, one accent.
  */
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { useCompact } from './compact'
 import { ofLabel } from '@shared/format'
 import { FIELD_TERMS } from '../features/help/glossary'
@@ -23,17 +24,42 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ')
 }
 
+/** A card whose body is rows (the settings, T5752): inside it a `Field` is a row – the name and its description on the left, the control on the right. */
+const RowsContext = createContext(false)
+
 /**
  * The row of a field; the `data-testid` of the settings' fields is the id the search of the settings and Ctrl K scroll to (UX14).
  * Its description (UX15, E3) is the `hint` given or, without one, the table `FIELD_HINTS` by that id – marked `data-hint`, which
  * the test of the page looks for; a field with a concept of „Jak to działa” (`FIELD_TERMS`) has a „?” after its label.
+ * In a card of rows (`Section rows`) the control stands at the right edge (6a, the settings); `stack` – a wide control (a map, a table,
+ * a path, several switches) keeps the label above it and the whole row's width.
  */
-export function Field({ label, children, hint, labelWidth = 180, ...rest }: { label: ReactNode; children: ReactNode; hint?: ReactNode; labelWidth?: number; 'data-testid'?: string }) {
+export function Field({ label, children, hint, labelWidth = 180, stack, ...rest }: { label: ReactNode; children: ReactNode; hint?: ReactNode; labelWidth?: number; stack?: boolean; 'data-testid'?: string }) {
   const id = rest['data-testid']
   // The phone (TEL5, T4252): the label above the control – no column of a fixed width in a narrow screen.
   const compact = useCompact()
+  const inRows = useContext(RowsContext)
   const term = id ? FIELD_TERMS[id] : undefined
   const text = hint ?? (id ? FIELD_HINTS[id] : undefined)
+  if (inRows && !compact && !stack)
+    return (
+      <div className="flex items-center justify-between gap-4" data-testid={id}>
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] leading-snug text-fg">
+            {label}
+            {term && <HelpMark term={term} />}
+          </div>
+          {text && (
+            <div className="mt-0.5 text-[12px] leading-snug text-muted" data-hint="">
+              {text}
+            </div>
+          )}
+        </div>
+        <div className="min-w-0 max-w-[60%] shrink-0" data-row-control="">
+          {children}
+        </div>
+      </div>
+    )
   return (
     <div className={cx('grid gap-x-3 gap-y-0.5', compact ? 'grid-cols-1 gap-y-1' : 'items-center')} data-testid={id} style={compact ? undefined : { gridTemplateColumns: `${labelWidth}px minmax(0,1fr)` }}>
       <span className="text-[12.5px] leading-snug text-muted">
@@ -51,13 +77,16 @@ export function Field({ label, children, hint, labelWidth = 180, ...rest }: { la
 }
 
 /**
- * A switch. `once`: the second click of a double click does nothing (C8) – for a switch whose first click changes what it shows
- * from elsewhere (the main process), so the second would undo it; a key (detail 0) always acts.
+ * A switch (6a: 36 × 20 px, the accent when on, the thumb in on-accent). `once`: the second click of a double click does nothing (C8) – for a switch
+ * whose first click changes what it shows from elsewhere (the main process), so the second would undo it; a key (detail 0) always acts.
  * `aria-label`: the name of the switch when its visible label is only its state („tak / nie”, „włączony”).
+ * Off (`disabled`): the switch is dimmed, its label stays in the muted text – readable (T5750).
  */
 export function Toggle({ checked, onChange, label, disabled, once, ...rest }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; disabled?: boolean; once?: boolean; 'data-testid'?: string; 'aria-label'?: string }) {
+  // The phone keeps its switch of 32 × 18 px (D901, the screens of its block; the touch area is the 44 px label) – the colours of 6a are the same.
+  const compact = useCompact()
   return (
-    <label className={cx('inline-flex cursor-default items-center gap-2 phone:min-h-[44px]', disabled && 'opacity-50')}>
+    <label className={cx('inline-flex cursor-default items-center gap-2 phone:min-h-[44px]', disabled && 'text-muted')}>
       <button
         type="button"
         role="switch"
@@ -66,15 +95,25 @@ export function Toggle({ checked, onChange, label, disabled, once, ...rest }: { 
         disabled={disabled}
         data-testid={rest['data-testid']}
         onClick={(e) => (!once || e.detail <= 1) && onChange(!checked)}
-        className={cx('relative h-[18px] w-[32px] rounded-full border transition-colors duration-150', checked ? 'border-lamp bg-lamp-soft' : 'border-line-strong bg-bg')}
+        className={cx('relative shrink-0 rounded-full border transition-colors duration-150', compact ? 'h-[18px] w-[32px]' : 'h-[20px] w-[36px]', checked ? 'border-accent bg-accent' : 'border-line-strong bg-line', disabled && 'opacity-50')}
       >
-        <span className={cx('absolute top-[3px] h-[10px] w-[10px] rounded-full transition-all duration-150', checked ? 'left-[17px] bg-lamp' : 'left-[3px] bg-muted')} />
+        <span
+          className={cx(
+            'absolute rounded-full transition-all duration-150',
+            compact ? 'top-[3px] h-[10px] w-[10px]' : 'top-[2px] h-[14px] w-[14px]',
+            checked ? (compact ? 'left-[17px]' : 'left-[18px]') + ' bg-on-accent' : (compact ? 'left-[3px]' : 'left-[2px]') + ' bg-muted'
+          )}
+        />
       </button>
       <span>{label}</span>
     </label>
   )
 }
 
+/**
+ * A segmented choice: a frame of 1 px and 8 px, the chosen one on the soft accent in the text colour, 600. A choice that is off (`disabled`)
+ * lies on the hover ground in the muted text (the pair „tekst przygaszony na wskazany element”, 4.5 : 1) – readable, not hoverable, no opacity.
+ */
 export function Segmented<T extends string | number>({
   value,
   options,
@@ -88,7 +127,7 @@ export function Segmented<T extends string | number>({
   'data-testid'?: string
 }) {
   return (
-    <div role="radiogroup" aria-label={rest['aria-label']} data-testid={rest['data-testid']} className="inline-flex flex-wrap overflow-hidden rounded border border-line-strong">
+    <div role="radiogroup" aria-label={rest['aria-label']} data-testid={rest['data-testid']} className="inline-flex flex-wrap overflow-hidden rounded-lg border border-line-strong bg-panel">
       {options.map((o, i) => {
         const active = o.value === value
         return (
@@ -100,9 +139,9 @@ export function Segmented<T extends string | number>({
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
             className={cx(
-              'flex min-h-[26px] items-center justify-center px-2.5 py-1 leading-tight transition-colors duration-100 phone:min-h-[44px]',
+              'flex min-h-[28px] items-center justify-center px-3 py-1 leading-tight transition-colors duration-100 phone:min-h-[44px]',
               i > 0 && 'border-l border-line-strong',
-              active ? 'bg-lamp-soft text-lamp' : o.disabled ? 'text-muted opacity-50' : 'text-muted hover:bg-hover hover:text-fg'
+              active ? 'bg-accent-soft font-medium text-fg' : o.disabled ? 'cursor-not-allowed bg-hover text-muted' : 'text-muted hover:bg-hover hover:text-fg'
             )}
           >
             {o.label}
@@ -125,7 +164,7 @@ export function Counter({ x, y, ...rest }: { x: number; y: number; 'data-testid'
 /** „Tylko do odczytu”: marked clearly (spec „Tylko do odczytu”); such a view never says a save succeeded. */
 export function ReadOnlyMark({ why }: { why: string }) {
   return (
-    <span className="inline-flex h-[20px] items-center rounded border border-rose/60 px-1.5 text-[11px] uppercase tracking-wide text-rose" data-testid="read-only">
+    <span className="inline-flex h-[20px] items-center rounded-md border border-danger/60 px-1.5 text-[12px] text-danger" data-testid="read-only">
       tylko do odczytu · {why}
     </span>
   )
@@ -145,23 +184,38 @@ export function EmptyState({ why, action, ...rest }: { why: ReactNode; action?: 
   )
 }
 
-/** The mark of a section of the settings whose changes work at once, without a date (UX14, E2). */
+/** The mark of a section of the settings whose changes work at once, without a date (UX14, E2): the quiet note at the right of the card's title. */
 export function NowTag() {
   return (
-    <span className="rounded border border-line px-1.5 text-[11px] font-normal text-muted" title="Zmiana działa od razu, bez daty." data-testid="now-tag">
+    <span className="text-[12px] font-normal text-muted" title="Zmiana działa od razu, bez daty." data-testid="now-tag">
       od razu
     </span>
   )
 }
 
-export function Section({ title, tag, children, ...rest }: { title: ReactNode; tag?: ReactNode; children: ReactNode; 'data-testid'?: string }) {
+/**
+ * A card of 6a: a line of 1 px, a radius of 8 px, the title (14 px, 600) over a line, the tag at the right edge of the title. `rows` – a card of
+ * the settings: its body is rows separated by lines, a `Field` in it has the control at the right (`stack` – a wide one under its label).
+ */
+export function Section({ title, tag, rows, children, ...rest }: { title: ReactNode; tag?: ReactNode; rows?: boolean; children: ReactNode; 'data-testid'?: string }) {
+  // The phone's cards stay the stacked ones (its fields are label over control).
+  const compact = useCompact()
+  const asRows = rows && !compact
   return (
     <section className="scroll-mt-[4.5rem] rounded-lg border border-line bg-panel" data-section="" data-testid={rest['data-testid']}>
-      <h2 className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-[13px] font-medium text-fg">
+      <h2 className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-[14px] font-medium text-fg">
         {title}
-        {tag}
+        {tag && <span className="ml-auto">{tag}</span>}
       </h2>
-      <div className="flex flex-col gap-3 px-4 py-3">{children}</div>
+      {asRows ? (
+        <RowsContext.Provider value>
+          <div className="flex flex-col px-4" data-rowcard="">
+            {children}
+          </div>
+        </RowsContext.Provider>
+      ) : (
+        <div className="flex flex-col gap-3 px-4 py-3">{children}</div>
+      )}
     </section>
   )
 }

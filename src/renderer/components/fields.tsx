@@ -108,7 +108,7 @@ export function FieldShell({ error, errorId, className, placement = 'float', tes
           id={errorId}
           role="alert"
           data-testid={testId ? `${testId}-error` : undefined}
-          className={cx('text-[11px] leading-snug text-rose', placement === 'float' ? 'pointer-events-none absolute left-0 top-full z-10 mt-0.5 w-max max-w-[260px] rounded bg-panel px-1' : 'mt-0.5 block')}
+          className={cx('text-[11px] leading-snug text-rose', placement === 'float' ? 'pointer-events-none absolute left-0 top-full z-10 mt-0.5 w-max max-w-[260px] rounded-md bg-panel px-1' : 'mt-0.5 block')}
         >
           {error}
         </span>
@@ -251,7 +251,7 @@ export function CommitField<T>({ value, onCommit, parse, format, placeholder, cl
         }}
       />
       {reading && (
-        <span className="pointer-events-none absolute left-0 top-full z-10 mt-0.5 w-max max-w-[260px] rounded bg-panel px-1 text-[11px] leading-snug text-muted" data-testid={rest['data-testid'] ? `${rest['data-testid']}-reads` : undefined}>
+        <span className="pointer-events-none absolute left-0 top-full z-10 mt-0.5 w-max max-w-[260px] rounded-md bg-panel px-1 text-[11px] leading-snug text-muted" data-testid={rest['data-testid'] ? `${rest['data-testid']}-reads` : undefined}>
           {`= ${reading}`}
         </span>
       )}

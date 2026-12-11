@@ -170,7 +170,7 @@ describe('E2: od razu, od jutra i zaplanowane zmiany', () => {
 describe('E6: duplikaty i pola paska', () => {
   it('„Wersja” jest jedna (z rodzajem instalacji), bez „Wersja aplikacji”', async () => {
     await mount()
-    const labels = [...document.querySelectorAll('span.text-muted')].map((s) => s.textContent?.trim())
+    const labels = [...document.querySelectorAll('span.text-muted, div.leading-snug.text-fg')].map((s) => s.textContent?.trim())
     expect(labels.filter((l) => l === 'Wersja')).toHaveLength(1)
     expect(labels).not.toContain('Wersja aplikacji')
     expect(q('identity')!.textContent).toBe('1.33.0 · testowa (Regulated Day Test)')
@@ -179,7 +179,7 @@ describe('E6: duplikaty i pola paska', () => {
 
   it('„Folder danych” jest jeden (w „Dane i kopie”), folder programu nazwany inaczej', async () => {
     await mount()
-    const labels = [...document.querySelectorAll('span.text-muted')].map((s) => s.textContent?.trim())
+    const labels = [...document.querySelectorAll('span.text-muted, div.leading-snug.text-fg')].map((s) => s.textContent?.trim())
     expect(labels.filter((l) => l === 'Folder danych')).toHaveLength(1)
     expect(labels).not.toContain('Folder danych aplikacji')
     expect(q('settings-data')!.contains(q('data-folder'))).toBe(true)

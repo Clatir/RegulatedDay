@@ -185,7 +185,7 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
               </span>
               <span>Słowo · stan</span>
             </div>
-            <div className="mb-2 rounded border border-lamp bg-lamp-soft" data-testid="on-scale-target">
+            <div className="mb-2 rounded-lg border border-lamp bg-lamp-soft" data-testid="on-scale-target">
               <PoolRow {...rowProps(row, true)} />
             </div>
             <div className="max-h-[38vh] overflow-auto" ref={list} data-testid="on-scale-list">

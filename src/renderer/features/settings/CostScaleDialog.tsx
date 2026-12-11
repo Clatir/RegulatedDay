@@ -203,7 +203,7 @@ export function CostScaleDialog({ onClose }: { onClose: () => void }) {
         {/* D568 (T2440): costs after the change past ±5 while a computer of an older version is in the folder. */}
         <WideCostWarning costs={items.map((it) => it.after)} testId="cost-scale-old" />
         {items.length > 0 && (
-          <ul className="flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto rounded border border-line p-2 text-[12px]">
+          <ul className="flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto rounded-lg border border-line p-2 text-[12px]">
             {items.map((it) => (
               <PreviewItem key={it.key} it={it} />
             ))}

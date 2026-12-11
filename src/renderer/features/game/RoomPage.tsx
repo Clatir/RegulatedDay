@@ -74,7 +74,7 @@ export function RoomPage() {
         {steps.length ? (
           <div className="grid grid-cols-7 gap-1.5 text-[12px] phone:grid-cols-2">
             {steps.map((s) => (
-              <div key={s.date} className="flex flex-col rounded border border-line px-2 py-1" title={stepHelp(s.move)} data-testid={`room-day-${s.date}`}>
+              <div key={s.date} className="flex flex-col rounded-lg border border-line px-2 py-1" title={stepHelp(s.move)} data-testid={`room-day-${s.date}`}>
                 <span className="text-muted">
                   {WEEKDAY_SHORT[weekday(s.date) - 1]} {plDayMonth(s.date)}
                 </span>
@@ -92,7 +92,7 @@ export function RoomPage() {
             {[...game.cassettes].reverse().map((k) => (
               <div
                 key={k.week}
-                className="flex min-w-[180px] items-center gap-2 rounded border-l-4 px-2.5 py-1.5 text-[12.5px] phone:w-full"
+                className="flex min-w-[180px] items-center gap-2 rounded-md border-l-4 px-2.5 py-1.5 text-[12.5px] phone:w-full"
                 style={{ background: blockFill(SEASON_COLORS[k.season], theme, b), borderLeftColor: categoryStrong(SEASON_COLORS[k.season], theme) }}
                 data-testid={`cassette-${k.week}`}
               >

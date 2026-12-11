@@ -32,7 +32,7 @@ export function SessionFields({ block, blocks, kind, weekdays, onChange }: { blo
                 <button
                   key={d}
                   type="button"
-                  className={cx('h-[24px] min-w-[38px] rounded border px-1.5 text-[11px]', LOOK[c], !made && 'opacity-50')}
+                  className={cx('h-[24px] min-w-[38px] rounded-md border px-1.5 text-[11px]', LOOK[c], !made && 'opacity-50')}
                   title={made ? undefined : 'Ten szablon nie robi tego dnia'}
                   aria-label={`${d}: ${DAY_WORD[c]}`}
                   onClick={() => onChange(dayPatch(block, i))}

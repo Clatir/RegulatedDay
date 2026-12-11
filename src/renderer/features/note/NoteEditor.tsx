@@ -40,7 +40,7 @@ function Tool({ label, title, active, onClick, testId }: { label: ReactNode; tit
       // The mouse goes to the button without taking the focus from the text (the selection stays).
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={cx('h-[24px] min-w-[26px] rounded border px-1.5 text-[12px] leading-none', active ? 'border-lamp/60 bg-lamp-soft text-lamp' : 'border-line-strong bg-raised text-fg hover:bg-hover')}
+      className={cx('h-[24px] min-w-[26px] rounded-md border px-1.5 text-[12px] leading-none', active ? 'border-lamp/60 bg-lamp-soft text-lamp' : 'border-line-strong bg-raised text-fg hover:bg-hover')}
     >
       {label}
     </button>
@@ -270,7 +270,7 @@ export function NoteEditor({ value, onCommit, olderComputers, readOnly }: { valu
           )}
           <button
             type="button"
-            className="h-[24px] rounded border border-line-strong bg-raised px-2 text-[12px] leading-none text-fg hover:bg-hover"
+            className="h-[24px] rounded-lg border border-line-strong bg-raised px-2 text-[12px] leading-none text-fg hover:bg-hover"
             // Without taking the focus: the unsaved text and the cursor stay where they are.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setExpanded(!expanded)}
@@ -301,7 +301,7 @@ export function NoteEditor({ value, onCommit, olderComputers, readOnly }: { valu
             data-testid="note-link-input"
           />
         )}
-        <div className={cx(expanded ? 'flex min-h-0 flex-1 flex-col' : 'max-h-[320px] overflow-y-auto rounded')} onKeyDownCapture={onKeyDownCapture} onMouseDownCapture={onLinkDown} onClick={onLinkClick}>
+        <div className={cx(expanded ? 'flex min-h-0 flex-1 flex-col' : 'max-h-[320px] overflow-y-auto rounded-md')} onKeyDownCapture={onKeyDownCapture} onMouseDownCapture={onLinkDown} onClick={onLinkClick}>
           <EditorContent editor={editor} className={cx(expanded && 'flex min-h-0 flex-1 flex-col [&>div]:min-h-0 [&>div]:flex-1')} />
         </div>
         {length >= NOTE_COUNTER_FROM && (

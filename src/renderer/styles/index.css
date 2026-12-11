@@ -239,6 +239,9 @@
     display: inline-block;
     width: 100%;
   }
+  .input:hover {
+    border-color: color-mix(in srgb, var(--color-line-strong), var(--color-fg) 20%);
+  }
   .input:focus {
     border-color: var(--color-accent);
   }
@@ -247,6 +250,11 @@
   }
   .input::placeholder {
     color: var(--color-muted);
+  }
+  /* A field that cannot be edited: the text stays readable (muted on the hover ground is a pair of `contrastPairs`). */
+  .input:disabled {
+    color: var(--color-muted);
+    background: var(--color-hover);
   }
   /* A field's or a figure's name: in a sentence, in the muted text – no capitals, no spacing (6a). */
   .label {
@@ -266,28 +274,55 @@
     white-space: nowrap;
     transition:
       background-color 120ms ease-out,
-      border-color 120ms ease-out;
+      border-color 120ms ease-out,
+      color 120ms ease-out;
   }
   .btn:hover:not(:disabled) {
     background: var(--color-hover);
+    border-color: color-mix(in srgb, var(--color-line-strong), var(--color-fg) 20%);
+    color: var(--color-fg-strong);
   }
+  /* A disabled secondary button: dimmed (the main action's disabled state is below, T5654). */
   .btn:disabled {
     opacity: 0.45;
   }
-  /* A chosen button (the felt cost in the ritual, E6c.4): the lamp, like a chosen chip – the raised fill is already the button's. */
+  /* A chosen button (the felt cost in the ritual, E6c.4): the accent on its soft ground, like a chosen chip. */
   .btn[aria-pressed='true'] {
-    color: var(--color-lamp);
-    border-color: color-mix(in srgb, var(--color-lamp) 60%, transparent);
-    background: var(--color-lamp-soft);
+    color: var(--color-accent);
+    border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+    background: var(--color-accent-soft);
   }
   .btn[aria-pressed='true']:hover:not(:disabled) {
-    background: var(--color-lamp-soft);
+    background: var(--color-accent-soft);
   }
-  /* The main action: the accent on its soft ground (the accent is a text colour, never dimmed). */
-  .btn-accent {
-    border-color: color-mix(in srgb, var(--color-lamp) 55%, transparent);
-    color: var(--color-lamp);
-    background: var(--color-lamp-soft);
+  /* A button without a frame (a close „×”, a step of a list): the same size and hover, nothing drawn at rest. */
+  .btn-ghost:not(:hover),
+  .btn-ghost:disabled {
+    border-color: transparent;
+    background: transparent;
+  }
+  /*
+   * The main action of 6a (T5750, D1030): the full accent, its text on-accent (the pair „przycisk główny” of `contrastPairs`); a shade darker on
+   * hover in the light mode, lighter in the dark one. After the rules of a chosen button, so a pressed main action stays the main one.
+   */
+  .btn-accent,
+  .btn-accent[aria-pressed='true'] {
+    font-weight: 600;
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+  .btn-accent:hover:not(:disabled),
+  .btn-accent[aria-pressed='true']:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-accent), var(--color-fg) 14%);
+    background: color-mix(in srgb, var(--color-accent), var(--color-fg) 14%);
+    color: var(--color-on-accent);
+  }
+  /* Disabled, the main action stays readable (D1008, T5654): a greyer accent at the least opacity that keeps 4.5 : 1 (`DISABLED_ACTION_OPACITY`, `contrastPairs`). */
+  .btn-accent:disabled {
+    border-color: color-mix(in srgb, var(--color-accent) 70%, var(--color-muted));
+    background: color-mix(in srgb, var(--color-accent) 70%, var(--color-muted));
+    opacity: var(--disabled-action);
   }
   .chip {
     height: 24px;
@@ -298,17 +333,46 @@
     border-radius: 6px;
     color: var(--color-muted);
     white-space: nowrap;
+    transition:
+      color 120ms ease-out,
+      border-color 120ms ease-out,
+      background-color 120ms ease-out;
+  }
+  .chip:hover:not(:disabled) {
+    color: var(--color-fg-strong);
+    border-color: color-mix(in srgb, var(--color-line-strong), var(--color-fg) 20%);
   }
   .chip[aria-pressed='true'] {
-    color: var(--color-lamp);
-    border-color: color-mix(in srgb, var(--color-lamp) 60%, transparent);
-    background: var(--color-lamp-soft);
+    color: var(--color-accent);
+    border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+    background: var(--color-accent-soft);
+  }
+  /* The veil behind a dialog and a sheet (T5751): a tint of the text colour in the light mode, of the window's ground in the dark one – no black. */
+  .scrim {
+    background: color-mix(in srgb, var(--color-fg) 28%, transparent);
+  }
+  :root[data-theme='dark'] .scrim {
+    background: color-mix(in srgb, var(--color-bg) 70%, transparent);
+  }
+  /* A card of rows (`Section rows`, the settings – T5752): every child is a row of 10 px over and under, a line between the rows; a fieldset of rows inside it is one of them. */
+  [data-rowcard] > * {
+    padding-block: 10px;
+  }
+  [data-rowcard] > * + * {
+    border-top: 1px solid var(--color-line);
+  }
+  [data-rowcard] > fieldset[data-rowcard] {
+    padding-block: 0;
+  }
+  /* The state's word of a switch before the switch, so the switches of the rows stand on one edge. */
+  [data-row-control] > label:has(> button[role='switch']) {
+    flex-direction: row-reverse;
   }
   .kbd {
     white-space: nowrap;
     font-size: 11px;
     padding: 0 4px;
-    border: 1px solid var(--color-line-strong);
+    border: 1px solid var(--color-line);
     border-radius: 4px;
     color: var(--color-muted);
     line-height: 16px;

@@ -33,7 +33,8 @@ test('start: okno główne z menu bocznym, nazwą i paskiem; tożsamość testow
       expect(searchTop).toBeGreaterThan((await page.getByTestId(`nav-${PAGES.at(-1)}`).boundingBox())!.y)
       expect(await items.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))).toEqual(PAGES.map((p) => `nav-${p}`))
       const gaps = await items.evaluateAll((els) => els.slice(1).map((el, i) => el.getBoundingClientRect().top - els[i]!.getBoundingClientRect().bottom))
-      for (const gap of gaps) expect(Math.abs(gap)).toBeLessThan(1)
+      // 6a (T5753): the rows of the menu stand one under another, 2 px apart (the settings right under the history – no spacer between them).
+      for (const gap of gaps) expect(Math.abs(gap - 2)).toBeLessThan(1)
       // The shortcuts by the physical keys, the same as next to the names: Ctrl+9 – the history, Ctrl+, – the settings.
       await expect(page.getByTestId('nav-history')).toHaveAttribute('title', 'Historia (Ctrl+9)')
       await expect(page.getByTestId('nav-settings')).toHaveAttribute('title', 'Ustawienia (Ctrl+,)')

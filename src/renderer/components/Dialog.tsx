@@ -91,7 +91,7 @@ export function Dialog({
   return (
     // The overlay is the dialog's own (`DIALOG_BACKDROP`): a press on it is never a click „elsewhere” of the part below.
     <div
-      className={cx('fixed inset-0 z-50 flex justify-center overflow-y-auto bg-black/50 px-4 py-10', centered ? 'items-center' : 'items-start')}
+      className={cx('fixed inset-0 z-50 flex justify-center overflow-y-auto scrim px-4 py-10', centered ? 'items-center' : 'items-start')}
       onMouseDown={(e) => e.target === e.currentTarget && !keepOnBackdrop && onClose()}
       {...{ [DIALOG_BACKDROP]: '' }}
     >

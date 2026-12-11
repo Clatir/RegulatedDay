@@ -228,7 +228,7 @@ export function CategoriesSection() {
         </span>
       </div>
       {asking && stored.draft && (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-line-strong bg-bg px-3 py-2 text-[12.5px]" role="alert" data-testid="cost-wizard-ask">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line-strong bg-bg px-3 py-2 text-[12.5px]" role="alert" data-testid="cost-wizard-ask">
           <span>Szkic z {dayMonth(stored.draft.begun)} przepadnie.</span>
           <button
             type="button"

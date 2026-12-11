@@ -33,7 +33,7 @@ function LineView({ line }: { line: AllDayLine }) {
       await undoAllDayLine(line.seq, line)
     })
   return (
-    <div className="flex items-center gap-2 rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid={line.kind === 'removed' ? 'allday-removed' : 'allday-free-set'}>
+    <div className="flex items-center gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid={line.kind === 'removed' ? 'allday-removed' : 'allday-free-set'}>
       <span>{allDayLineText(line)}</span>
       <button type="button" className="btn" disabled={busy || off} onClick={() => void undo()} data-testid="allday-line-undo">
         Cofnij

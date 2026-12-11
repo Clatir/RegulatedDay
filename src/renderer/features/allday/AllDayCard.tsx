@@ -175,7 +175,7 @@ export function AllDayCard({
   return (
     <div
       ref={ref}
-      className="absolute z-30 flex flex-col gap-2 rounded border border-line-strong bg-raised p-3 text-[12.5px]"
+      className="absolute z-30 flex flex-col gap-2 rounded-lg border border-line-strong bg-raised p-3 text-[12.5px]"
       style={{ left: place.left, top: place.top, width: ALL_DAY_CARD_WIDTH }}
       data-testid="allday-card"
       data-event={event.id}

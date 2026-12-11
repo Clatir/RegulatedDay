@@ -67,7 +67,7 @@ export function SettingsSearch({ dataOpen }: { dataOpen: boolean }) {
             <li key={r.id}>
               <button
                 type="button"
-                className={cx('flex w-full flex-col items-start rounded px-2 py-1 text-left hover:bg-lamp-soft', at === active && 'bg-lamp-soft')}
+                className={cx('flex w-full flex-col items-start rounded-md px-2 py-1 text-left hover:bg-lamp-soft', at === active && 'bg-lamp-soft')}
                 onClick={() => choose(r)}
                 data-testid={`settings-search-hit-${r.id}`}
               >
@@ -122,14 +122,14 @@ export function SettingsToc({ items }: { items: readonly SettingsItem[] }) {
 
 function SettingsTocList({ items, onPick }: { items: readonly SettingsItem[]; onPick?: (id: string) => void }) {
   return (
-    <nav className="flex flex-wrap gap-x-3 gap-y-1.5 md:flex-col md:gap-1.5" aria-label="Spis ustawień">
+    <nav className="flex flex-wrap gap-x-3 gap-y-1.5 md:flex-col md:gap-0.5" aria-label="Spis ustawień">
       {items.map((i) =>
         i.type === 'group' ? (
-          <button key={`g-${i.group.id}`} type="button" className="text-left text-[12.5px] md:mt-2 md:first:mt-0 font-medium text-fg hover:text-lamp" onClick={() => (onPick ? onPick(`settings-group-${i.group.id}`) : scrollToSetting(`settings-group-${i.group.id}`))} data-testid={`toc-group-${i.group.id}`}>
+          <button key={`g-${i.group.id}`} type="button" className="text-left text-[11.5px] font-medium text-muted hover:text-fg md:mt-2 md:px-2.5 md:first:mt-0" onClick={() => (onPick ? onPick(`settings-group-${i.group.id}`) : scrollToSetting(`settings-group-${i.group.id}`))} data-testid={`toc-group-${i.group.id}`}>
             {i.group.title}
           </button>
         ) : (
-          <button key={i.section.id} type="button" className="text-left text-[12px] md:pl-3 text-muted hover:text-fg" onClick={() => (onPick ? onPick(i.section.id) : scrollToSetting(i.section.id))} data-testid={`toc-${i.section.id}`}>
+          <button key={i.section.id} type="button" className="rounded-lg text-left text-[12.5px] text-fg hover:bg-hover md:h-7 md:px-2.5 md:leading-7" onClick={() => (onPick ? onPick(i.section.id) : scrollToSetting(i.section.id))} data-testid={`toc-${i.section.id}`}>
             {i.section.title}
           </button>
         )

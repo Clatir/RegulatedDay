@@ -82,13 +82,20 @@ export function RoutinesPage() {
             type="button"
             onClick={() => setSelected(r.id)}
             data-del={`routine:${r.id}`}
-            className={cx('flex flex-col rounded border px-2.5 py-1.5 text-left', selected === r.id ? 'border-lamp bg-lamp-soft' : 'border-line hover:bg-hover', r.archived && 'border-dashed text-muted')}
+            className={cx('flex flex-col rounded-lg border px-2.5 py-1.5 text-left', selected === r.id ? 'border-lamp bg-lamp-soft' : 'border-line hover:bg-hover', r.archived && 'border-dashed text-muted')}
             data-testid="routine-item"
           >
             <span>{r.name}</span>
             <span className="text-[11.5px] text-muted">
-              {durationLabel(routineMinutes(r))}
-              {r.worse.length ? ` · na gorsze dni ${durationLabel(routineMinutes(r, 'worse'))}` : ''}
+              <span className="num">{durationLabel(routineMinutes(r))}</span>
+              {r.worse.length ? (
+                <>
+                  {' · na gorsze dni '}
+                  <span className="num">{durationLabel(routineMinutes(r, 'worse'))}</span>
+                </>
+              ) : (
+                ''
+              )}
               {r.archived ? ' · w archiwum' : ''}
             </span>
           </button>

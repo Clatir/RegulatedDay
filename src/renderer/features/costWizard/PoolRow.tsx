@@ -220,12 +220,12 @@ export function PoolRow({
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-[12.5px] text-muted">
         <span data-testid="cost-state">{text}</span>
         {hand && !plain && choice !== 'keep' && (
-          <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => answer('keep')} data-testid="cost-keep">
+          <button type="button" className="rounded-md border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => answer('keep')} data-testid="cost-keep">
             Zostaw
           </button>
         )}
         {(hand || choice === 'keep') && !plain && choice !== 'redo' && (
-          <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => answer('redo')} data-testid="cost-redo">
+          <button type="button" className="rounded-md border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => answer('redo')} data-testid="cost-redo">
             Ustal od nowa
           </button>
         )}

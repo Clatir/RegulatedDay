@@ -131,7 +131,7 @@ export function BodyFill({ s, rd }: { s: RulesSettings; rd: RdFile }) {
   return (
     <>
       {!rd.bodyFillHidden && rows.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-line bg-panel px-3 py-1.5 text-[12.5px] text-muted" data-testid="body-fill-line">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-1.5 text-[12.5px] text-muted" data-testid="body-fill-line">
           <span data-testid="body-fill-text">{bodyMissingText(rows)}</span>
           <span aria-hidden="true">·</span>
           <button type="button" className="btn py-0.5" onClick={() => setFilling(rows)} data-testid="body-fill-open">
