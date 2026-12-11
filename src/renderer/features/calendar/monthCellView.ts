@@ -9,9 +9,9 @@ import { barTitle } from '../allday/allDayText'
 import { durationLabel, logicalClock, plural } from '@shared/format'
 import type { AllDayEvent } from '@shared/model/allDay'
 import type { CalendarSieve } from '@shared/model/calendars'
-import { ALL_DAY_COLOR_HEX, blockFill, hexToRgb } from '@shared/theme'
+import { ALL_DAY_COLOR_HEX, blockFill, categoryStrong, hexToRgb, poolColor, type Theme } from '@shared/theme'
 import { blockColor, blockName, type Names } from '../plan/blockView'
-import { ASSUMED_CAPTION, ASSUMED_FACTOR, POOL_COLOR, POOL_NAME, STRIP_OPACITY, STRIP_STATE_NAME } from '../plan/energyDraw'
+import { ASSUMED_CAPTION, ASSUMED_FACTOR, POOL_NAME, STRIP_OPACITY, STRIP_STATE_NAME } from '../plan/energyDraw'
 import { blockStateText } from '../week/weekText'
 
 /** One miniature bar of a cell. */
@@ -65,12 +65,13 @@ export const loadTitle = (workMin: number, limitMin: number): string => `Praca $
 /** „Energia: najsłabsza bodźce 18 · na rezerwie albo niżej (rezerwa 20)”, assumed: + „ · przyjęte” – what the dot of the energy says when pointed at. */
 export const energyTitle = (e: DayEnergy): string => `Energia: najsłabsza ${POOL_NAME[e.pool]} ${e.value} · ${STRIP_STATE_NAME[e.state]} (rezerwa ${e.reserve})${e.assumed ? ` · ${ASSUMED_CAPTION}` : ''}`
 
-/** The dot of the energy of `e` (null – none): the shades of the strip of a column of „Tydzień”. */
-export function monthEnergy(e: DayEnergy | null): MonthEnergy | null {
+/** The dot of the energy of `e` (null – none): the shades of the strip of a column of „Tydzień”, in the pool's colour of the mode. */
+export function monthEnergy(e: DayEnergy | null, theme: Theme): MonthEnergy | null {
   if (!e) return null
-  const { r, g, b } = hexToRgb(POOL_COLOR[e.pool])
+  const color = poolColor(e.pool, theme)
+  const { r, g, b } = hexToRgb(color)
   const alpha = STRIP_OPACITY[e.state] * (e.assumed ? ASSUMED_FACTOR : 1)
-  return { pool: e.pool, state: e.state, assumed: e.assumed, fill: `rgba(${r}, ${g}, ${b}, ${alpha})`, edge: POOL_COLOR[e.pool], title: energyTitle(e) }
+  return { pool: e.pool, state: e.state, assumed: e.assumed, fill: `rgba(${r}, ${g}, ${b}, ${alpha})`, edge: color, title: energyTitle(e) }
 }
 
 const KINDS: ReadonlyArray<{ of: keyof MoreOf; forms: [string, string, string] }> = [
@@ -106,21 +107,21 @@ export function visibleMonthDay(day: MonthDay, sieve: CalendarSieve): { day: Mon
   return { day: { ...day, blocks }, hiddenCount: day.blocks.length - blocks.length }
 }
 
-/** The cell of `day` (null – not counted: `emptyMonthDay`), its words and colours; `names` as the window names blocks. */
-export function monthCellView(day: MonthDay, allDay: readonly AllDayEvent[], names: Names, brightness: number): MonthCellView {
+/** The cell of `day` (null – not counted: `emptyMonthDay`), its words and colours in a mode; `names` as the window names blocks. */
+export function monthCellView(day: MonthDay, allDay: readonly AllDayEvent[], names: Names, theme: Theme, brightness = 1): MonthCellView {
   const cell = monthCell(day, allDay)
   const bars = cell.items.map<MonthBar>((item) => {
     if (item.kind === 'allDay') {
       const color = ALL_DAY_COLOR_HEX[item.event.color]
-      return { key: `allday-${item.event.id}`, label: item.event.title, fill: blockFill(color, brightness), edge: color, title: barTitle(item.event) }
+      return { key: `allday-${item.event.id}`, label: item.event.title, fill: blockFill(color, theme, brightness), edge: categoryStrong(color, theme), title: barTitle(item.event) }
     }
     const b = item.block
     const color = blockColor(b.categoryId, names)
     // `note` names nothing – the month does not carry it (T1015).
     const name = blockName({ ...b.named, note: '' }, names)
-    return { key: `block-${b.id}`, label: name, fill: blockFill(color, brightness), edge: color, title: `${name} · ${logicalClock(b.startMin)}–${logicalClock(b.endMin)} · ${blockStateText(b.state, b.outsidePlan)}`, block: b }
+    return { key: `block-${b.id}`, label: name, fill: blockFill(color, theme, brightness), edge: categoryStrong(color, theme), title: `${name} · ${logicalClock(b.startMin)}–${logicalClock(b.endMin)} · ${blockStateText(b.state, b.outsidePlan)}`, block: b }
   })
   const load = cell.load && day.workMin != null && day.limitMin != null ? { level: cell.load, title: loadTitle(day.workMin, day.limitMin) } : null
   const more = moreWords(cell.moreOf)
-  return { bars, more: cell.more, moreText: more.text, moreTitle: more.title, load, energy: monthEnergy(day.energy) }
+  return { bars, more: cell.more, moreText: more.text, moreTitle: more.title, load, energy: monthEnergy(day.energy, theme) }
 }

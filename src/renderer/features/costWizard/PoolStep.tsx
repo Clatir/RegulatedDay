@@ -9,13 +9,14 @@ import { hintValue, poolCount, type WizardDraft, type WizardItem } from '@shared
 import { costNumber } from '@shared/model/blockCosts'
 import { POOLS, type Pool } from '@shared/model/categories'
 import { cx, Segmented } from '../../components/ui'
-import { POOL_COLOR } from '../plan/energyDraw'
+import { poolColor } from '../plan/energyDraw'
 import { axisPoints } from './axis'
 import { PoolRow } from './PoolRow'
 import { useWizardStored } from './costWizardSave'
 import { feltMark, useFeltCosts } from './onScaleSave'
 import { changeDraft, goToStep } from './wizardStore'
 import { FILTERS, groupRows, movedKey, nextLabel, POOL_FULL_NAME, rowView, stepOfPool, visibleItems, withChoice, withoutValue, withValue, type PoolFilter } from './wizardView'
+import { useTheme } from '../../store/machine'
 
 /** The header over the axes: the numbers of the words at their places. */
 export function AxisHeader({ scale }: { scale: WizardDraft['scale'] }) {
@@ -35,6 +36,7 @@ export function AxisHeader({ scale }: { scale: WizardDraft['scale'] }) {
 }
 
 export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraft; items: readonly WizardItem[] }) {
+  const theme = useTheme()
   const compact = useCompact()
   const { hint } = useWizardStored()
   // D734 p. 2: what the events actually cost by the check-ins – a mark on each row's axis.
@@ -72,7 +74,7 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
               key={p}
               type="button"
               className={cx('rounded-md border-b-2 px-3 py-[7px] text-[14px] hover:bg-hover', on ? 'bg-raised font-medium' : 'border-transparent')}
-              style={{ color: POOL_COLOR[p], borderBottomColor: on ? POOL_COLOR[p] : undefined }}
+              style={{ color: poolColor(p, theme), borderBottomColor: on ? poolColor(p, theme) : undefined }}
               aria-current={on ? 'step' : undefined}
               onClick={() => goToStep(stepOfPool(p))}
               data-testid={`cost-wizard-tab-${p}`}
@@ -94,7 +96,7 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
           <div className="grid grid-cols-[230px_minmax(300px,1fr)_56px_minmax(170px,240px)] items-end gap-x-4 px-2 pb-1.5 pt-1 text-[11px] text-muted">
             <span>Wydarzenie · typowy blok</span>
             <AxisHeader scale={draft.scale} />
-            <span className="text-right" style={{ color: POOL_COLOR[pool] }}>
+            <span className="text-right" style={{ color: poolColor(pool, theme) }}>
               {POOL_FULL_NAME[pool]}
             </span>
             <span>Słowo · stan</span>

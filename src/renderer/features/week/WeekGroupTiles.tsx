@@ -9,6 +9,8 @@ import type { HorizonBlock, HorizonDay } from '@shared/engine/week'
 import type { TimerResult } from '@shared/api'
 import { NO_GRID } from '../plan/gridDrag'
 import { blockColor, blockName, type Names } from '../plan/blockView'
+import { categoryStrong } from '@shared/theme'
+import { useTheme } from '../../store/machine'
 import { barOf, GROUP_ROW_PX, GROUP_STRIP_PX, groupHeadText, parallelSheetTitle, type PhoneGroup } from '../plan/phoneGroups'
 import { ParallelSheet, type ParallelRow } from '../plan/ParallelSheet'
 import { reloadData } from '../../store/data'
@@ -84,6 +86,7 @@ export function RowBar({ member, group }: { member: Pick<HorizonBlock, 'startMin
 /** D1020: the strip beside the front block's tile when the rows do not fit – the count of the others and their segments in the group's time; a tap opens the sheet. */
 export function GroupStrip({ group, date, others, names, lo, ppm, height, onOpen }: { group: PhoneGroup; date: string; others: readonly HorizonBlock[]; names: Names; lo: number; ppm: number; height: number; onOpen: () => void }) {
   const span = blockSpan(group, lo, ppm)
+  const theme = useTheme()
   // A finger's area: the strip is never lower than 44 px (it may reach under its group – the column ends where it ends).
   const h = Math.min(Math.max(span.height, GROUP_ROW_PX), Math.max(GROUP_ROW_PX, height - span.top))
   const text = `${others.length} ${others.length === 1 ? 'blok' : 'bloki'} równolegle – pokaż`
@@ -104,7 +107,7 @@ export function GroupStrip({ group, date, others, names, lo, ppm, height, onOpen
       <span className="absolute inset-x-[5px] top-[17px] bottom-[3px] block" aria-hidden="true">
         {others.map((b) => {
           const { leftPct, widthPct } = barOf(b, group)
-          return <span key={b.id} className="absolute inset-x-0 block rounded-[1px]" style={{ top: `${leftPct}%`, height: `${widthPct}%`, minHeight: 3, background: blockColor(b.categoryId, names) }} data-testid="week-strip-segment" data-of={b.id} />
+          return <span key={b.id} className="absolute inset-x-0 block rounded-[1px]" style={{ top: `${leftPct}%`, height: `${widthPct}%`, minHeight: 3, background: categoryStrong(blockColor(b.categoryId, names), theme) }} data-testid="week-strip-segment" data-of={b.id} />
         })}
       </span>
     </button>

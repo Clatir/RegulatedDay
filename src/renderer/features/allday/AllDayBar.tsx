@@ -16,7 +16,7 @@ import { copiedAllDay } from '@shared/engine/copy'
 import { allDayDraft, type AllDayEvent } from '@shared/model/allDay'
 import { newId } from '@shared/model/ids'
 import { addDays } from '@shared/time/zone'
-import { ALL_DAY_COLOR_HEX, blockFill } from '@shared/theme'
+import { ALL_DAY_COLOR_HEX, blockFill, categoryStrong } from '@shared/theme'
 import { weekStart } from '@shared/time/day'
 import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
@@ -28,7 +28,7 @@ import { showAllDayChange } from './allDayUndo'
 import { undoToast } from '../../store/ui'
 import { copiedText } from '../plan/blockCopy'
 import { dragStarted } from '../plan/gridCreate'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { calendarName, calendarOfEvent, filterAllDay } from '@shared/model/calendars'
 import { useCalendarFilter, useVisibleAllDay } from '../calendars/calendarFilter'
 import { columnAt, popoverPlace } from '../week/weekLayout'
@@ -74,6 +74,7 @@ export function AllDayBar({
   const events = useData((s) => s.allDay)
   const compact = useCompact()
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   const wrap = useRef<HTMLDivElement>(null)
   const asks = useRef(0)
   const [expanded, setExpanded] = useState(false)
@@ -337,7 +338,7 @@ export function AllDayBar({
                 openEdit(b.event, x, x)
               }}
               className="relative z-[2] flex min-w-0 items-center gap-1 overflow-hidden rounded-[3px] border-l-[3px] px-1 text-left text-[11px] leading-[16px]"
-              style={{ gridColumn: `${col(b.fromCol)} / ${col(b.toCol) + 1}`, gridRow: b.lane + 1, background: blockFill(hex, brightness), borderLeftColor: hex }}
+              style={{ gridColumn: `${col(b.fromCol)} / ${col(b.toCol) + 1}`, gridRow: b.lane + 1, background: blockFill(hex, theme, brightness), borderLeftColor: categoryStrong(hex, theme) }}
             >
               {b.cutLeft && (
                 <span className="shrink-0 text-muted" aria-hidden="true">

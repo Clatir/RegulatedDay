@@ -8,9 +8,10 @@ import { wordOf, type WizardDraft, type WizardItem } from '@shared/engine/costWi
 import { costNumber } from '@shared/model/blockCosts'
 import type { Pool } from '@shared/model/categories'
 import { cx } from '../../components/ui'
-import { POOL_COLOR } from '../plan/energyDraw'
+import { poolColor } from '../plan/energyDraw'
 import { nudged, posOf, valueAt } from './axis'
 import { hintMark, hintTitle, keyAction, leavesRow, lengthText, patternTicks, POOL_FULL_NAME, rowName, rowView, startOf, type FeltShown, type RowView } from './wizardView'
+import { useTheme } from '../../store/machine'
 
 const pct = (n: number): string => `${n * 100}%`
 
@@ -63,6 +64,7 @@ export function PoolRow({
   /** No answers „Zostaw” / „Ustal od nowa” (the window has no hand-set events to ask about); the dashed circle shows where the number was. */
   plain?: boolean
 }) {
+  const theme = useTheme()
   const view = given ?? rowView(items, draft, it, pool)
   const scale = draft.scale
   const axis = useRef<HTMLDivElement>(null)
@@ -71,7 +73,7 @@ export function PoolRow({
   const [drag, setDrag] = useState<number | null>(null)
   const kept = view.kind === 'kept'
   const shown = drag ?? view.value
-  const color = shown != null && shown < 0 ? POOL_COLOR.senses : POOL_COLOR[pool]
+  const color = shown != null && shown < 0 ? poolColor('senses', theme) : poolColor(pool, theme)
   const at = (e: PointerEvent<HTMLElement>): number => {
     const r = axis.current!.getBoundingClientRect()
     return valueAt((e.clientX - r.left) / r.width, scale, r.width)
@@ -129,7 +131,7 @@ export function PoolRow({
       onBlur={(e) => leavesRow(e.currentTarget.contains(e.relatedTarget as Node | null), e.relatedTarget != null, document.hasFocus()) && onLeave(it.key)}
     >
       <span className={cx('min-w-0 truncate py-1.5', (view.pattern || target) && 'font-medium', it.parentKey && 'pl-2')} title={it.name} data-target={target ? 'true' : undefined}>
-        {view.pattern && <span style={{ color: POOL_COLOR[pool] }}>◆ </span>}
+        {view.pattern && <span style={{ color: poolColor(pool, theme) }}>◆ </span>}
         {rowName(it, parentName, parentShown)} <span className="text-muted">· {lengthText(it)}</span>
         {felt && felt.value == null && (
           <span className="ml-1 cursor-help text-muted" title={felt.title} aria-label={felt.title} data-testid="felt-few">
@@ -171,7 +173,7 @@ export function PoolRow({
         )}
         {!kept &&
           patterns.map((p) => (
-            <div key={p.slot} className="absolute top-3 h-2 w-px" style={{ left: pct(posOf(p.value, scale)), background: p.value < 0 ? POOL_COLOR.senses : POOL_COLOR[pool] }} data-testid="axis-tick" />
+            <div key={p.slot} className="absolute top-3 h-2 w-px" style={{ left: pct(posOf(p.value, scale)), background: p.value < 0 ? poolColor('senses', theme) : poolColor(pool, theme) }} data-testid="axis-tick" />
           ))}
         {mark != null && (
           <button

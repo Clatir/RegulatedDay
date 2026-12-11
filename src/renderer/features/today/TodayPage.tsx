@@ -42,7 +42,7 @@ import { dayFilesNow, isSaved, saveAnswer, useData, type SaveAnswer, type SendSt
 import { dayUsable, useDay, type DayModel } from '../../store/day'
 import { useDense } from '../../store/density'
 import { dropSavedDraft, navigate, onLeaveBlockDraft, openDay, patchBlockDraft, setBlockDraft, takePick, toast, useUi } from '../../store/ui'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { attachTransfer } from '../attachments/attachDrop'
 import { dayPlace as placeOfDay, withAttachCounts } from '../attachments/attachView'
 import { BlockEditor } from '../plan/BlockEditor'
@@ -85,7 +85,7 @@ import { useAxisOpening, type PlacedDay } from './axisOpening'
 import { EnergyLegendHelp, EnergyLegendRow, useEnergyLegend, useLaneDims } from '../plan/EnergyLanes'
 import { hasEnergy } from '../plan/energyDraw'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
-import { blockFill } from '@shared/theme'
+import { blockFill, categoryStrong } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
 import { clickResize, movedText, moveBegunBlock, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
@@ -171,6 +171,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const { rd, routines, requests, series } = useData()
   const view = useData((s) => s.view)!
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   const now = useNow(30_000)
   const date = model.date
   const isToday = date === today
@@ -1003,7 +1004,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     <button
       type="button"
       className={cx('inline-flex h-[26px] items-center rounded border px-2 text-[12.5px]', !compact && 'ml-2')}
-      style={{ background: blockFill(typeColor, brightness), borderColor: typeColor }}
+      style={{ background: blockFill(typeColor, theme, brightness), borderColor: categoryStrong(typeColor, theme) }}
       onClick={() => setDialog('type')}
       data-testid="day-type"
     >
@@ -1314,7 +1315,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                       endMin: pending.endMin,
                       seq: pending.seq,
                       node: (
-                        <div className="flex items-center gap-2 rounded border border-line bg-panel px-2 py-1 text-[11.5px] text-fg shadow-lg" data-testid="resize-confirm">
+                        <div className="flex items-center gap-2 rounded border border-line bg-panel px-2 py-1 text-[11.5px] text-fg" data-testid="resize-confirm">
                           <span data-testid="resize-confirm-text">{pending.text}</span>
                           <button type="button" className="btn btn-accent" onClick={() => void confirmResize()} data-testid="resize-confirm-yes">
                             Potwierdź
@@ -1467,7 +1468,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
 function PanelOverlay({ on, children }: { on: boolean; children: ReactNode }) {
   if (!on) return <>{children}</>
   return (
-    <div className="absolute inset-y-0 right-0 z-40 flex shadow-[-10px_0_18px_rgba(0,0,0,0.4)]" data-testid="block-panel-overlay">
+    <div className="absolute inset-y-0 right-0 z-40 flex border-l border-line" data-testid="block-panel-overlay">
       {children}
     </div>
   )
@@ -1562,7 +1563,7 @@ function BlockSheet({ onClose, footer, onMore, children }: { onClose: () => void
         role="dialog"
         aria-modal="true"
         aria-label="Panel bloku"
-        className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none animate-slide-up transition-transform duration-150')}
+        className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] outline-none animate-slide-up transition-transform duration-150')}
         style={drag.style}
         {...{ [BARE_DIALOG]: '' }}
         data-phone-sheet=""

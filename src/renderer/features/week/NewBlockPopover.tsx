@@ -246,7 +246,7 @@ export function NewBlockPopover({
   return (
     <div
       ref={ref}
-      className={compact ? 'fixed inset-x-0 bottom-[var(--kb-inset,0px)] z-40 flex max-h-[min(85%,calc(100%-var(--kb-inset,0px)-44px))] flex-col gap-2 overflow-y-auto rounded-t-xl border border-b-0 border-line-strong bg-raised p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg' : 'absolute z-30 flex flex-col gap-2 rounded border border-line-strong bg-raised p-3 shadow-lg'}
+      className={compact ? 'fixed inset-x-0 bottom-[var(--kb-inset,0px)] z-40 flex max-h-[min(85%,calc(100%-var(--kb-inset,0px)-44px))] flex-col gap-2 overflow-y-auto rounded-t-xl border border-b-0 border-line-strong bg-raised p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'absolute z-30 flex flex-col gap-2 rounded border border-line-strong bg-raised p-3'}
       style={compact ? undefined : { left: place.left, top: place.top, width: NEW_BLOCK_WIDTH }}
       data-sheet={compact ? 'sheet' : undefined}
       // D1007 (UX-TEL-14): on the phone the small window is a named dialog for a screen reader (the focus circles in it, `useDialogFocus`).
@@ -310,7 +310,7 @@ export function NewBlockPopover({
       )}
       <div className="flex gap-2 pt-1">
         {compact && (
-          <button type="button" className="btn btn-accent disabled:opacity-75" disabled={locked} onClick={() => void add()} data-testid="week-new-add">
+          <button type="button" className="btn btn-accent disabled:opacity-(--disabled-action)" disabled={locked} onClick={() => void add()} data-testid="week-new-add">
             Dodaj
           </button>
         )}

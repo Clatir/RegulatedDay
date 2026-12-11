@@ -500,7 +500,7 @@ function NavShow() {
     <button
       ref={ref}
       type="button"
-      className="fixed right-3 bottom-[calc(env(safe-area-inset-bottom)_+_8px)] z-30 flex h-[40px] w-[40px] items-center justify-center rounded-full border border-line-strong bg-panel p-0 text-fg shadow-lg [touch-action:none]"
+      className="fixed right-3 bottom-[calc(env(safe-area-inset-bottom)_+_8px)] z-30 flex h-[40px] w-[40px] items-center justify-center rounded-full border border-line-strong bg-panel p-0 text-fg [touch-action:none]"
       aria-label={NAV_SHOW}
       aria-expanded={false}
       onClick={(e) => {
@@ -624,7 +624,7 @@ function QuickSheetBody({ text }: { text: string }) {
   return (
     <div className="fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-40 flex flex-col justify-end" data-testid="phone-quick-sheet">
       <div className="absolute inset-0 bg-black/50" onClick={closeQuick} data-testid="phone-quick-backdrop" />
-      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} {...{ [BARE_DIALOG]: '' }} className="relative animate-slide-up rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none">
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} {...{ [BARE_DIALOG]: '' }} className="relative animate-slide-up rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] outline-none">
         <div className="flex items-center justify-between pl-4">
           <h2 id={titleId} className="text-[14px] font-medium">{QUICK_NAME}</h2>
           <button className="flex h-[44px] w-[52px] items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onClick={closeQuick} data-testid="phone-quick-close">

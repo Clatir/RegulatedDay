@@ -4,15 +4,17 @@
  * look). All work at once. The fields only the bar has stand always on their places – with the bar off they are switched off
  * together (one `fieldset`), never hidden one by one. The data folder and the extra place for backups are in „Dane”.
  * The phone (TEL5, D812, T4267) has two of them: „Powiadomienia” (the kinds its plan of notices follows – no Windows, no sound)
- * and „Wygląd” (the brightness and the animations of its window); the rest of them only a computer sets.
+ * and „Wygląd” (the brightness, the animations and the energy lanes of its window – its mode is always the system's, D1034); the
+ * rest of them only a computer sets.
  */
 import { useEffect, useState } from 'react'
 import type { AutostartState } from '@shared/api'
 import { BRIGHTNESS_STEPS, ZOOM_STEPS } from '@shared/machine'
+import { THEME_PREF_LABEL, THEME_PREFS } from '@shared/theme'
 import { useCompact } from '../../components/compact'
 import { Field, NowTag, Section, Segmented, Toggle, cx } from '../../components/ui'
 import { STATIONARY } from '../../lib/sameWords'
-import { setMachinePrefs, useMachine } from '../../store/machine'
+import { setMachinePrefs, useMachine, useTheme } from '../../store/machine'
 import { useWidget } from '../../store/widget'
 import { BarPlaceMap } from './BarPlaceMap'
 import { BarSwitch } from './BarSwitch'
@@ -157,17 +159,47 @@ function ComputerFields() {
   )
 }
 
+/** The brightness's hint (D1034): it works only in the dark mode – in the light one the choice is switched off and says so. */
+export const BRIGHTNESS_HINT = { dark: 'Przyciemnia tło, grafikę i akcenty; tekst zostaje tak samo czytelny.', light: 'Działa tylko w trybie ciemnym.' } as const
+/** The note beside the switched-off steps in the light mode. */
+export const BRIGHTNESS_LIGHT_NOTE = 'tylko w trybie ciemnym'
+
+/** The steps of the brightness (50–100 %), switched off in the light mode (D1034) – the settings and the wizard's step. */
+export function BrightnessChoice({ 'data-testid': testId }: { 'data-testid'?: string }) {
+  const brightness = useMachine((s) => s.prefs.brightness)
+  const light = useTheme() === 'light'
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Segmented value={brightness} options={BRIGHTNESS_STEPS.map((b) => ({ value: b, label: `${Math.round(b * 100)} %`, disabled: light }))} onChange={(b) => void setMachinePrefs({ brightness: b })} aria-label="Jasność" data-testid={testId} />
+      {light && (
+        <span className="text-[12px] text-muted" data-testid={testId ? `${testId}-light` : undefined}>
+          {BRIGHTNESS_LIGHT_NOTE}
+        </span>
+      )}
+    </div>
+  )
+}
+
 export function MachineSection() {
   const prefs = useMachine((s) => s.prefs)
+  const theme = useTheme()
   const phone = useCompact()
   return (
     <Section title={phone ? 'Wygląd' : 'Ten komputer'} data-testid="settings-machine" tag={<NowTag />}>
       {!phone && <ComputerFields />}
-      <Field label="Jasność" data-testid="field-brightness" hint="Przyciemnia tło, grafikę i akcenty; tekst zostaje tak samo czytelny.">
-        <Segmented value={prefs.brightness} options={BRIGHTNESS_STEPS.map((b) => ({ value: b, label: `${Math.round(b * 100)} %` }))} onChange={(b) => void setMachinePrefs({ brightness: b })} aria-label="Jasność" data-testid="pref-brightness" />
+      {!phone && (
+        <Field label="Tryb" data-testid="field-theme" hint="Systemowy idzie za ustawieniem Windows.">
+          <Segmented value={prefs.theme} options={THEME_PREFS.map((t) => ({ value: t, label: THEME_PREF_LABEL[t] }))} onChange={(t) => void setMachinePrefs({ theme: t })} aria-label="Tryb" data-testid="pref-theme" />
+        </Field>
+      )}
+      <Field label="Jasność" data-testid="field-brightness" hint={BRIGHTNESS_HINT[theme]}>
+        <BrightnessChoice data-testid="pref-brightness" />
       </Field>
       <Field label="Animacje" data-testid="field-animations" hint="Bez animacji zostaje sam kolor ostrzeżeń.">
         <Toggle checked={prefs.animations} onChange={(v) => void setMachinePrefs({ animations: v })} label={prefs.animations ? 'włączone' : 'wyłączone'} data-testid="pref-animations" />
+      </Field>
+      <Field label="Pasy energii przy osi" data-testid="field-energy-lanes" hint="Cztery pasy pul obok osi „Dziś” (jak przed 1.63). Pasy nad osią pokazują stan pul i bez nich.">
+        <Toggle checked={prefs.energyLanes} onChange={(v) => void setMachinePrefs({ energyLanes: v })} label={prefs.energyLanes ? 'włączone' : 'wyłączone'} data-testid="pref-energy-lanes" />
       </Field>
       {!phone && (
         <Field label={STATIONARY.label} data-testid="field-stationary" hint={STATIONARY.hint}>

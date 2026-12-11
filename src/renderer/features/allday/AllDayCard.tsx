@@ -11,7 +11,7 @@ import type { RawRecord } from '@shared/api'
 import { ALL_DAY_COLORS, ALL_DAY_COLOR_NAMES, ALL_DAY_TITLE_MAX, allDayProblem, type AllDayEvent } from '@shared/model/allDay'
 import { DEFAULT_CALENDAR_ID, calendarOfEvent } from '@shared/model/calendars'
 import { olderComputers } from '@shared/model/note'
-import { ALL_DAY_COLOR_HEX, blockFill } from '@shared/theme'
+import { ALL_DAY_COLOR_HEX, blockFill, categoryStrong } from '@shared/theme'
 import { Choice, DateField } from '../../components/fields'
 import { Field, cx } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
@@ -21,6 +21,7 @@ import { removeTarget, useDeleteSelected } from '../../lib/deleteKey'
 import { holdGesture, useOutsidePointer } from '../../lib/outside'
 import { allDayGone, removeAllDay, saveAllDay } from '../../store/allDay'
 import { useData } from '../../store/data'
+import { useTheme } from '../../store/machine'
 import { NoteEditor } from '../note/NoteEditor'
 import { asksFreeAfter, freeAskText } from './allDayView'
 import { askFreeDays, freeAnswerSettled, setFreeDays, type FreeDaysResult } from './freeDays'
@@ -58,6 +59,7 @@ export function AllDayCard({
   /** „Tak” on the question „Wolne” answered (what it wrote, and today's day made, left to the dialog). */
   onFree: (result: FreeDaysResult) => void
 }) {
+  const theme = useTheme()
   const ref = useRef<HTMLDivElement>(null)
   // The fields live in a ref too: a field left by the click on „Zapisz” has told its value before the click is handled.
   const form = useRef(event)
@@ -173,7 +175,7 @@ export function AllDayCard({
   return (
     <div
       ref={ref}
-      className="absolute z-30 flex flex-col gap-2 rounded border border-line-strong bg-raised p-3 text-[12.5px] shadow-lg"
+      className="absolute z-30 flex flex-col gap-2 rounded border border-line-strong bg-raised p-3 text-[12.5px]"
       style={{ left: place.left, top: place.top, width: ALL_DAY_CARD_WIDTH }}
       data-testid="allday-card"
       data-event={event.id}
@@ -239,7 +241,7 @@ export function AllDayCard({
                 disabled={busy}
                 onClick={() => set({ color: c })}
                 className={cx('h-[20px] w-[20px] rounded-full border', shown.color === c ? 'ring-2 ring-lamp ring-offset-1 ring-offset-raised' : 'border-line-strong')}
-                style={{ background: blockFill(ALL_DAY_COLOR_HEX[c], brightness), borderColor: ALL_DAY_COLOR_HEX[c] }}
+                style={{ background: blockFill(ALL_DAY_COLOR_HEX[c], theme, brightness), borderColor: categoryStrong(ALL_DAY_COLOR_HEX[c], theme) }}
                 data-testid={`allday-color-${c}`}
               />
             ))}

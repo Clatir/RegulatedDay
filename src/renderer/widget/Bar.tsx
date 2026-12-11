@@ -26,7 +26,7 @@ import { QUICK_BUTTON_TEXT, QUICK_NAME } from '@shared/quickName'
 import { barBackground, TONE_SETS } from '@shared/theme'
 import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barStepText, cutOffHint, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
-import { useMachine } from '../store/machine'
+import { useMachine, useTheme } from '../store/machine'
 import { CommitField } from '../components/fields'
 import { cx } from '../components/ui'
 import { useStepPicks } from '../lib/stepPicks'
@@ -988,6 +988,7 @@ export function Bar(props: BarProps) {
 function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; receivedAt: number; open: () => void; parallel?: () => void }) {
   const now = useNow()
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   // The terms of the view (the cost waiting, the note) count from the moment this view reached the window (`Bar`), as in the full bar.
   const holds = (left: number) => termHolds(receivedAt, left, performance.now())
   const pending = view.pending && holds(view.pending.left) ? view.pending : null
@@ -1029,7 +1030,7 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
   return (
     <div
       className="flex min-w-0 items-center gap-1.5 rounded-md border border-line pr-1"
-      style={view.hidden ? undefined : { background: barBackground(view.tone, view.warn, view.quiet, brightness, TONE_SETS[view.toneSet].tones), boxShadow: `inset 4px 0 0 ${view.color}` }}
+      style={view.hidden ? undefined : { background: barBackground(view.tone, view.warn, view.quiet, theme, brightness, TONE_SETS[view.toneSet].tones), boxShadow: `inset 4px 0 0 ${view.color}` }}
       data-testid="bar-phone-line"
       data-tone={view.tone}
       data-warn={view.warn}
@@ -1084,6 +1085,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
     </span>
   )
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   const pulse = useMachine((s) => s.prefs.barPulse)
   const [unfold, setUnfold] = useState<Unfold>(null)
   const parallel = view.background.filter((b) => b.group)
@@ -1449,7 +1451,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
       <div
         ref={root}
         className={cx('flex flex-col', mode === 'main' ? 'rounded-md border border-line' : '')}
-        style={{ background: barBackground(view.tone, view.warn, false, brightness, TONE_SETS[view.toneSet].tones), boxShadow: `inset 4px 0 0 ${view.color}` }}
+        style={{ background: barBackground(view.tone, view.warn, false, theme, brightness, TONE_SETS[view.toneSet].tones), boxShadow: `inset 4px 0 0 ${view.color}` }}
         data-testid={`bar-${mode}`}
         data-tone={view.tone}
         data-warn={view.warn}
@@ -1499,7 +1501,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
     <div
       ref={root}
       className={cx('group flex flex-col overflow-hidden', mode === 'main' ? 'rounded-md border border-line' : '', quiet && 'opacity-95', beat)}
-      style={{ background: barBackground(view.tone, view.warn, quiet, brightness, TONE_SETS[view.toneSet].tones), boxShadow: `inset 4px 0 0 ${view.color}` }}
+      style={{ background: barBackground(view.tone, view.warn, quiet, theme, brightness, TONE_SETS[view.toneSet].tones), boxShadow: `inset 4px 0 0 ${view.color}` }}
       data-testid={`bar-${mode}`}
       data-tone={view.tone}
       data-warn={view.warn}

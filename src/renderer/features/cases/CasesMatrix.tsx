@@ -207,7 +207,7 @@ function MatrixRow({ side, children }: { side: string; children: React.ReactNode
 
 function DragGhost({ drag, title }: { drag: MatrixDragState; title: string }) {
   return (
-    <div className="pointer-events-none fixed z-50 max-w-[220px] truncate rounded border border-lamp bg-panel px-2 py-1 text-[12px] shadow-lg" style={{ left: drag.x + 12, top: drag.y + 8 }} data-testid="matrix-drag">
+    <div className="pointer-events-none fixed z-50 max-w-[220px] truncate rounded border border-lamp bg-panel px-2 py-1 text-[12px]" style={{ left: drag.x + 12, top: drag.y + 8 }} data-testid="matrix-drag">
       {title}
     </div>
   )

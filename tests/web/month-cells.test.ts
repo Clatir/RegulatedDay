@@ -14,6 +14,13 @@ import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { MonthGrid } from '@renderer/features/calendar/MonthGrid'
 import { emptyMonthDay, energyTitle, monthCellView, visibleMonthDay } from '@renderer/features/calendar/monthCellView'
 import type { CalendarSieve } from '@shared/model/calendars'
+import { hexToRgb, poolColor, THEME_TOKENS } from '@shared/theme'
+
+/** A colour at `alpha` as the DOM writes it back (`rgb(…)` when whole). */
+const rgba = (hex: string, alpha: number): string => {
+  const { r, g, b } = hexToRgb(hex)
+  return alpha === 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
 
 const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
 const named = { categoryId: 'inne', variantId: null, routine: null, requests: [], note: '', origin: 'user' as const, sourceId: null }
@@ -49,7 +56,7 @@ async function mount(days: Record<string, MonthDay>, events: AllDayEvent[], with
           tone: 'rgb(10, 20, 30)',
           marks: null,
           events: events.filter((e) => e.startDate === d),
-          detail: withDetail ? monthCellView(days[d] ?? emptyMonthDay(d), events, names, 1) : undefined
+          detail: withDetail ? monthCellView(days[d] ?? emptyMonthDay(d), events, names, 'light') : undefined
         })
       })
     )
@@ -124,7 +131,7 @@ describe('komórka miesiąca z paskami (D418, D422)', () => {
     const dots = ['10', '11', '12'].map((n) => q(`month-load-2026-11-${n}`)!)
     expect(dots.map((d) => d.getAttribute('data-level'))).toEqual(['low', 'mid', 'high'])
     // The shade is the fill's alone; the edge (the ring) and the dot as a whole stay fully visible – even the lowest level shows.
-    expect(dots.map((d) => d.style.background)).toEqual(['rgba(242, 182, 109, 0.3)', 'rgba(242, 182, 109, 0.65)', 'rgb(242, 182, 109)'])
+    expect(dots.map((d) => d.style.background)).toEqual([rgba(THEME_TOKENS.light.accent, 0.3), rgba(THEME_TOKENS.light.accent, 0.65), rgba(THEME_TOKENS.light.accent, 1)])
     expect(dots.map((d) => d.style.opacity)).toEqual(['', '', ''])
     expect(dots[0]!.className).toContain('ring-lamp')
     expect(dots[0]!.title).toBe('Praca 2 h z 6 h 40 min')
@@ -147,13 +154,14 @@ describe('komórka miesiąca z paskami (D418, D422)', () => {
     expect([10, 11, 12, 13, 14].map((n) => dot(n).getAttribute('data-pool'))).toEqual(['senses', 'head', 'body', 'head', 'emotions'])
     expect([10, 11, 12, 13, 14].map((n) => dot(n).getAttribute('data-assumed'))).toEqual([null, null, null, 'true', 'true'])
     // The fill: the pool's colour at the strip's opacity (× 0.5 when assumed); the edge – the pool's colour whole, the dot itself fully visible.
-    expect(dot(10).style.background).toBe('rgb(121, 175, 171)')
-    expect(dot(11).style.background).toBe('rgba(242, 182, 109, 0.65)')
-    expect(dot(12).style.background).toBe('rgba(180, 159, 204, 0.3)')
-    expect(dot(13).style.background).toBe('rgba(242, 182, 109, 0.15)')
-    expect(dot(14).style.background).toBe('rgba(212, 154, 151, 0.5)')
-    expect(dot(10).style.boxShadow).toContain('#79AFAB')
-    expect(dot(13).style.boxShadow).toContain('#F2B66D')
+    // The pools' colours of the mode drawn (the window's DOM has no system mode – the light one, D1034).
+    expect(dot(10).style.background).toBe(rgba(poolColor('senses', 'light'), 1))
+    expect(dot(11).style.background).toBe(rgba(poolColor('head', 'light'), 0.65))
+    expect(dot(12).style.background).toBe(rgba(poolColor('body', 'light'), 0.3))
+    expect(dot(13).style.background).toBe(rgba(poolColor('head', 'light'), 0.15))
+    expect(dot(14).style.background).toBe(rgba(poolColor('emotions', 'light'), 0.5))
+    expect(dot(10).style.boxShadow).toContain(poolColor('senses', 'light'))
+    expect(dot(13).style.boxShadow).toContain(poolColor('head', 'light'))
     expect(dot(13).style.opacity).toBe('')
     expect(dot(10).title).toBe('Energia: najsłabsza bodźce 18 · na rezerwie albo niżej (rezerwa 20)')
     expect(dot(13).getAttribute('aria-label')).toBe('Energia: najsłabsza głowa 64 · dobrze (rezerwa 20) · przyjęte')
@@ -181,11 +189,11 @@ describe('komórka miesiąca z paskami (D418, D422)', () => {
   it('widok komórki: energia z dnia, null – bez kropki; filtr kalendarzy jej nie rusza', () => {
     const energy = { pool: 'emotions', value: 40, state: 'watch', reserve: 20, assumed: true } as const
     const day = month(D, { energy, blocks: [block('a', 540, { fixed: true })] })
-    expect(monthCellView(day, [], names, 1).energy).toMatchObject({ pool: 'emotions', state: 'watch', assumed: true, title: 'Energia: najsłabsza emocje 40 · uwaga (rezerwa 20) · przyjęte' })
-    expect(monthCellView(month(D, { energy: null }), [], names, 1).energy).toBeNull()
+    expect(monthCellView(day, [], names, 'light').energy).toMatchObject({ pool: 'emotions', state: 'watch', assumed: true, title: 'Energia: najsłabsza emocje 40 · uwaga (rezerwa 20) · przyjęte' })
+    expect(monthCellView(month(D, { energy: null }), [], names, 'light').energy).toBeNull()
     const seen = visibleMonthDay(day, { none: false, hidesCategory: () => true } as unknown as CalendarSieve)
     expect(seen.hiddenCount).toBe(1)
-    expect(monthCellView(seen.day, [], names, 1).energy?.title).toBe('Energia: najsłabsza emocje 40 · uwaga (rezerwa 20) · przyjęte')
+    expect(monthCellView(seen.day, [], names, 'light').energy?.title).toBe('Energia: najsłabsza emocje 40 · uwaga (rezerwa 20) · przyjęte')
   })
 
   it('kolor dnia i zaznaczenie zostają', async () => {

@@ -18,11 +18,11 @@ import { groupBlockMinutes } from '@shared/engine/casesGroup'
 import { GAP_STEP_MIN } from '@shared/engine/gapFill'
 import type { SlotsFound } from '@shared/engine/gapSlots'
 import { logicalClock } from '@shared/format'
-import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
+import { blockEdgeDim, blockFill, blockFillDim, categoryStrong } from '@shared/theme'
 import { ContextMenu, menuBind, menuPoint, type MenuEntry } from '../../components/ContextMenu'
 import { cx } from '../../components/ui'
 import { usePpm } from '../../store/density'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { tileLanes } from '../plan/parallelDrag'
 import type { BlockSpan } from '../plan/Timeline'
 import { minuteUp, slotGone } from './gapSlots'
@@ -57,6 +57,7 @@ export function PlanAxis({
 }) {
   const { model, failed, date, today, records, planned, preview, ask, now, max, lengthMin, group } = state
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   // D898: the axis' scale of this window (the phone's „Gęsta” – 44 px an hour), as the one of „Dziś”.
   const ppm = usePpm()
   const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number }; items: MenuEntry[] } | null>(null)
@@ -144,8 +145,8 @@ export function PlanAxis({
       height: h,
       left: t.gone ? 0 : left,
       width: t.gone ? '100%' : width,
-      background: t.gone ? 'transparent' : dim ? blockFillDim(t.color, brightness) : blockFill(t.color, brightness),
-      borderColor: dim ? blockEdgeDim(t.color) : t.color,
+      background: t.gone ? 'transparent' : dim ? blockFillDim(t.color, theme, brightness) : blockFill(t.color, theme, brightness),
+      borderColor: dim ? blockEdgeDim(t.color, theme) : categoryStrong(t.color, theme),
       // Pushed apart: at its new place, dashed round (its old place dashed too – `plan-axis-was`).
       ...(t.was ? { outline: `1px dashed ${t.color}`, outlineOffset: -1 } : {})
     }
@@ -230,7 +231,7 @@ export function PlanAxis({
               <div key={`slot-${s.startMin}`} className="pointer-events-none absolute left-0 w-[3px] rounded-full bg-lamp" style={{ top: y(s.startMin), height: Math.max(3, tall(s)) }} aria-hidden="true" data-testid="plan-axis-slot" data-start={s.startMin} />
             ))}
             {preview.tiles.filter((t) => t.was).map((t) => (
-              <div key={`was-${t.id}`} className="pointer-events-none absolute right-0 left-0 rounded-[3px] border border-dashed" style={{ top: y(t.was!.startMin), height: Math.max(MIN_H, tall(t.was!) - 1), borderColor: blockEdgeDim(t.color) }} aria-hidden="true" data-testid="plan-axis-was" data-of={t.id} data-start={t.was!.startMin} data-end={t.was!.endMin} />
+              <div key={`was-${t.id}`} className="pointer-events-none absolute right-0 left-0 rounded-[3px] border border-dashed" style={{ top: y(t.was!.startMin), height: Math.max(MIN_H, tall(t.was!) - 1), borderColor: blockEdgeDim(t.color, theme) }} aria-hidden="true" data-testid="plan-axis-was" data-of={t.id} data-start={t.was!.startMin} data-end={t.was!.endMin} />
             ))}
             {preview.tiles.map(tile)}
             {preview.shadows.map((s, k) => {

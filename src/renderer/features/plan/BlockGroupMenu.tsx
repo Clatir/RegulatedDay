@@ -15,7 +15,7 @@ import { Dialog } from '../../components/Dialog'
 import { DateField } from '../../components/fields'
 import type { GroupView } from '../../store/groupLine'
 import { CostInput, WideCostWarning } from './CostInput'
-import { POOL_COLOR, POOL_NAME } from './energyDraw'
+import { poolColor, POOL_NAME } from './energyDraw'
 import { blockMenu, blockMenuTitle, parseBlockKey, type BlockMenuOn, type GroupWhere, type MenuBlock, type MenuCtx } from './groupMenu'
 import { runBlockGroup } from './groupRun'
 import { nextWeeks } from '../calendar/dayQuick'
@@ -27,6 +27,7 @@ import { saveGroupSources, sourcesFrom, sourcesWhy } from './groupSources'
 import { useBusy } from '../../lib/busy'
 import { parseEndAt } from '@shared/blockEnd'
 import { endBlockAt, finishBlock, happenedByPlan, liveEndAt, pauseBlock, startBlockNow } from '../today/blockNow'
+import { useTheme } from '../../store/machine'
 
 type Window = { kind: 'cost' | 'move' | 'weeks'; ids: string[] } | { kind: 'save'; open: SaveAsOpen }
 
@@ -216,6 +217,7 @@ export function commonCosts(blocks: readonly MenuBlock[]): Costs {
 
 /** „Koszt bloku” (of the whole block, D695) of the selected blocks: the four numbers (typed or stepped, −100 … 100 – D568), „Jak podkategoria” (their own cost given up), „Zastosuj”. */
 export function GroupCostDialog({ n, initial, onClose, onApply }: { n: number; initial: Costs; onClose: () => void; onApply: (costs: Costs | null) => void }) {
+  const theme = useTheme()
   const [costs, setCosts] = useState<Costs>(initial)
   const step = (pool: Pool, by: 1 | -1) => setCosts((c) => costStep(c, pool, by))
   // A field that stands refused (its reason under it – 101, 1,5; also one refused by the blur of the press on „Zastosuj”): „Zastosuj” applies
@@ -247,7 +249,7 @@ export function GroupCostDialog({ n, initial, onClose, onApply }: { n: number; i
       <div ref={box} className="num flex flex-col gap-1.5 text-[12px]">
         {POOLS.map((p) => (
           <div key={p} className="flex items-center gap-2">
-            <span className="w-[58px] shrink-0" style={{ color: POOL_COLOR[p] }}>
+            <span className="w-[58px] shrink-0" style={{ color: poolColor(p, theme) }}>
               {POOL_NAME[p]}
             </span>
             <button type="button" className="btn px-2 py-0" disabled={costs[p] <= COST_MIN} onClick={() => step(p, -1)} aria-label={`${POOL_NAME[p]}: mniej`} data-testid={`group-cost-${p}-minus`}>

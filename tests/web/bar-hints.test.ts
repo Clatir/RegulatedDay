@@ -11,7 +11,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RdApi } from '@shared/api'
 import { Bar, type BarMode } from '@renderer/widget/Bar'
-import { barBackground, contrast, PALETTE, TONE_SETS, TONES, type Tone, type WarnStep } from '@shared/theme'
+import { barBackground, contrast, THEME_TOKENS, TONE_SETS, TONES, type Tone, type WarnStep } from '@shared/theme'
 import { ALL_BUTTONS, noFolderView, type WidgetView } from '@shared/widget'
 
 beforeAll(() => {
@@ -147,11 +147,12 @@ describe('D982: podpowiedzi przycisków paska', () => {
     expect(grip.className).not.toMatch(/(^|\s)(group-hover:)?opacity-/)
   })
 
-  it('kontrast uchwytu (tekst przygaszony) ≥ 3 : 1 na każdym tle paska, przy każdej jasności', () => {
-    for (const brightness of [0.5, 0.75, 1])
-      for (const set of Object.values(TONE_SETS))
-        for (const tone of Object.keys(TONES) as Tone[])
-          for (const warn of ['none', 'warm', 'five', 'zero'] as WarnStep[])
-            for (const quiet of [false, true]) expect(contrast(PALETTE.muted, barBackground(tone, warn, quiet, brightness, set.tones)), `${tone}/${warn}/${quiet}/${brightness}`).toBeGreaterThanOrEqual(3)
+  it('kontrast uchwytu (tekst przygaszony) ≥ 3 : 1 na każdym tle paska, w obu trybach (w ciemnym przy każdej jasności)', () => {
+    for (const theme of ['light', 'dark'] as const)
+      for (const brightness of [0.5, 0.75, 1])
+        for (const set of Object.values(TONE_SETS))
+          for (const tone of Object.keys(TONES) as Tone[])
+            for (const warn of ['none', 'warm', 'five', 'zero'] as WarnStep[])
+              for (const quiet of [false, true]) expect(contrast(THEME_TOKENS[theme].muted, barBackground(tone, warn, quiet, theme, brightness, set.tones)), `${theme}/${tone}/${warn}/${quiet}/${brightness}`).toBeGreaterThanOrEqual(3)
   })
 })

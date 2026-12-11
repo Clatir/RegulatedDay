@@ -473,7 +473,7 @@ function MenuList({
         aria-label={label}
         data-context-menu=""
         data-testid={testId}
-        className="fixed z-50 flex min-w-[200px] flex-col overflow-y-auto rounded border border-line-strong bg-panel py-1 text-[12.5px] shadow-lg"
+        className="fixed z-50 flex min-w-[200px] flex-col overflow-y-auto rounded border border-line-strong bg-panel py-1 text-[12.5px]"
         style={{ left: place.left, top: place.top, maxHeight: window.innerHeight - 2 * MARGIN }}
         onKeyDown={onKeyDown}
         // Nothing that happens here is of the element the menu opened from (a drag, a selection, a new window on the grid, a double click).

@@ -8,10 +8,10 @@ import type { CategoryRules, Costs } from '@shared/model/categories'
 import { OTHER_GROUP } from '@shared/model/categoryTree'
 import { CATEGORY_COLORS } from '@shared/model/rd'
 import { RANGES } from '@shared/model/settings'
-import { blockFill } from '@shared/theme'
+import { blockFill, categoryStrong } from '@shared/theme'
 import { cx } from '../../components/ui'
 import { saveRd } from '../../store/data'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { SettingNumber, type WheelMode } from './SettingNumber'
 import { CommitField, durationParser } from '../../components/fields'
 import { durationLabel } from '@shared/format'
@@ -96,6 +96,7 @@ export async function createCategory(save: (patch: Record<string, unknown>) => P
 /** The colours a category may have – the first, none: the colour of its class. */
 export function ColorSwatches({ value, onPick }: { value: string | null; onPick: (color: string | null) => void }) {
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   return (
     <>
       {[null, ...CATEGORY_COLORS].map((col) => (
@@ -103,7 +104,7 @@ export function ColorSwatches({ value, onPick }: { value: string | null; onPick:
           key={col ?? 'class'}
           type="button"
           className={cx('h-5 w-5 rounded-sm border', value === col ? 'ring-1 ring-lamp' : '')}
-          style={{ background: col ? blockFill(col, brightness) : 'transparent', borderColor: col ?? 'var(--color-line-strong)' }}
+          style={{ background: col ? blockFill(col, theme, brightness) : 'transparent', borderColor: col ? categoryStrong(col, theme) : 'var(--color-line-strong)' }}
           onClick={() => onPick(col)}
           aria-label={col ? `kolor ${col}` : 'kolor klasy'}
           aria-pressed={value === col}

@@ -27,7 +27,7 @@ export function CopyToggle({ on, onChange }: { on: boolean; onChange: (on: boole
       <button
         type="button"
         aria-pressed={on}
-        className={cx('pointer-events-auto rounded-full border px-4 text-[15px] shadow-lg [touch-action:none]', on ? 'border-lamp bg-lamp text-bg' : 'border-line-strong bg-panel text-fg')}
+        className={cx('pointer-events-auto rounded-full border px-4 text-[15px] [touch-action:none]', on ? 'border-lamp bg-lamp text-bg' : 'border-line-strong bg-panel text-fg')}
         style={{ minHeight: 44 }}
         onPointerDown={(e) => {
           e.preventDefault()
@@ -93,7 +93,7 @@ export const PHONE_NAV_VAR = '--phone-nav-h'
 export function PickBar({ count, summary, onActions, onDone, testId = 'pick-bar' }: { count: number; summary: string | null; onActions: () => void; onDone: () => void; testId?: string }): ReactNode {
   return createPortal(
     <div
-      className="fixed inset-x-0 z-40 flex items-center gap-2 border-t border-line-strong bg-panel px-3 pt-2 shadow-2xl"
+      className="fixed inset-x-0 z-40 flex items-center gap-2 border-t border-line-strong bg-panel px-3 pt-2"
       // The menu takes the home bar's strip; without it (none in this window) the bar keeps clear of it itself.
       style={{ bottom: `var(${PHONE_NAV_VAR}, 0px)`, paddingBottom: `max(0.5rem, calc(env(safe-area-inset-bottom) - var(${PHONE_NAV_VAR}, 0px)))` }}
       role="toolbar"

@@ -11,7 +11,7 @@ import { BrowserWindow, globalShortcut, screen } from 'electron'
 import { CH, type QuickShortcut } from '@shared/api'
 import type { MachinePrefs } from '@shared/machine'
 import { QUICK_NAME, QUICK_SAVED_MS } from '@shared/quickName'
-import { PALETTE } from '@shared/theme'
+import { windowBackground, type Theme } from '@shared/theme'
 import { keepOnPage } from './navigation'
 
 /** The shortcut this computer's settings ask for: its keys, null – switched off. */
@@ -39,6 +39,8 @@ export interface QuickDeps {
   log: (msg: string) => void
   /** Electron's global shortcuts (a fake in the tests). */
   shortcuts?: Pick<typeof globalShortcut, 'register' | 'unregister'>
+  /** The mode now (D1034) – the window's ground before its page paints. */
+  theme?: () => Theme
 }
 
 export class QuickWindow {
@@ -75,7 +77,7 @@ export class QuickWindow {
       thickFrame: false,
       width: QUICK_SIZE.width,
       height: QUICK_SIZE.height,
-      backgroundColor: PALETTE.surface,
+      backgroundColor: windowBackground('quick', d.theme?.() ?? 'light'),
       title: `Regulated Day – ${QUICK_NAME}`,
       webPreferences: {
         preload,
@@ -156,6 +158,11 @@ export class QuickWindow {
    */
   retry(): QuickShortcut {
     return this.state === 'taken' ? this.setShortcut(this.key) : this.shortcut
+  }
+
+  /** The mode changed (D1034): the window's ground of it – what shows before and around its page. */
+  recolor(theme: Theme): void {
+    if (!this.win.isDestroyed()) this.win.setBackgroundColor(windowBackground('quick', theme))
   }
 
   /** The shortcut given back to Windows (the quit, a change of it). */

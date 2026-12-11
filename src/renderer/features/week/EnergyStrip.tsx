@@ -18,7 +18,7 @@ import {
   cutoffText,
   hoverText,
   nearestSample,
-  POOL_COLOR,
+  poolColor,
   POOL_LETTER,
   POOL_NAME,
   POOLS,
@@ -39,6 +39,7 @@ import { useDense } from '../../store/density'
 import { axisY } from './weekLayout'
 import { Term } from '../../components/Term'
 import { NO_GRID } from '../plan/gridDrag'
+import { useTheme } from '../../store/machine'
 
 
 /** D997 (r1): the caption „przyjęte” of a column's strip – only the word takes the pointer (its explanation); the strip keeps its moves. */
@@ -83,6 +84,7 @@ export function hoverPlace(strip: { left: number; right: number }, y: number, wi
 const placeOf = (strip: DOMRect, at: number, lo: number, ppm: number): Place => hoverPlace(strip, strip.top + axisY(at, lo, ppm), document.documentElement.clientWidth)
 
 export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; track: EnergyTrack | null; lo: number; ppm: number; height: number }) {
+  const theme = useTheme()
   // D641: cut where today's assumed part begins and ends.
   const runs = useMemo(() => supposedRuns(stripRuns(track), track?.supposed), [track])
   // No runs – nothing is drawn (the strip and the lanes read one span, T1286, T1290).
@@ -143,7 +145,7 @@ export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; tr
                   width={STRIP_WIDTH}
                   y={top}
                   height={h}
-                  fill={POOL_COLOR[r.pool]}
+                  fill={poolColor(r.pool, theme)}
                   opacity={r.supposed ? opacity * SUPPOSED_FACTOR : opacity}
                   data-pool={r.pool}
                   data-state={r.state}
@@ -153,7 +155,7 @@ export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; tr
                 />
                 {/* D641: the assumed part dashed – dashes as faint as the run under them (together never darker than a run of the log). */}
                 {r.supposed && (
-                  <line x1={STRIP_WIDTH / 2} x2={STRIP_WIDTH / 2} y1={top} y2={top + h} stroke={POOL_COLOR[r.pool]} strokeWidth={STRIP_WIDTH} strokeDasharray={SUPPOSED_DASH} opacity={opacity * SUPPOSED_FACTOR} data-testid="week-energy-supposed-dash" />
+                  <line x1={STRIP_WIDTH / 2} x2={STRIP_WIDTH / 2} y1={top} y2={top + h} stroke={poolColor(r.pool, theme)} strokeWidth={STRIP_WIDTH} strokeDasharray={SUPPOSED_DASH} opacity={opacity * SUPPOSED_FACTOR} data-testid="week-energy-supposed-dash" />
                 )}
               </g>
             )
@@ -212,25 +214,26 @@ export function EnergyStripLegend({ slots = null }: { slots?: LegendSlots | null
 }
 
 function LegendRows({ toggle = null }: { toggle?: ReactNode }) {
+  const theme = useTheme()
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted" data-testid="week-energy-legend">
       {toggle}
       <span>{ENERGY_SCALE} · pasek: najsłabsza pula</span>
       {POOLS.map((p) => (
         <span key={p} className="inline-flex items-center gap-1">
-          <span className="inline-block h-2.5 w-1.5 rounded-[1px]" style={{ background: POOL_COLOR[p] }} />
+          <span className="inline-block h-2.5 w-1.5 rounded-[1px]" style={{ background: poolColor(p, theme) }} />
           {POOL_LETTER[p]} {POOL_NAME[p]}
         </span>
       ))}
       {STATES.map((s) => (
         <span key={s} className="inline-flex items-center gap-1" data-testid={`week-energy-legend-${s}`}>
-          <span className="inline-block h-2.5 w-1.5 rounded-[1px]" style={{ background: POOL_COLOR.head, opacity: STRIP_OPACITY[s] }} />
+          <span className="inline-block h-2.5 w-1.5 rounded-[1px]" style={{ background: poolColor('head', theme), opacity: STRIP_OPACITY[s] }} />
           {s === 'watch' ? `${STRIP_STATE_NAME[s]} (mniej niż ${WATCH_ABOVE_RESERVE} nad rezerwą)` : STRIP_STATE_NAME[s]}
         </span>
       ))}
       {/* D641: today's part counted from blocks of the plan not begun. */}
       <span className="inline-flex items-center gap-1" data-testid="week-energy-legend-supposed">
-        <span className="inline-block h-2.5 w-0 border-l-[3px] border-dashed" style={{ borderColor: POOL_COLOR.head }} />
+        <span className="inline-block h-2.5 w-0 border-l-[3px] border-dashed" style={{ borderColor: poolColor('head', theme) }} />
         {SUPPOSED_LEGEND}
       </span>
     </div>

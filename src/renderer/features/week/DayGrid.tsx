@@ -22,7 +22,7 @@ import { attachmentsOfBlock, type BlockPlace } from '@shared/model/attachment'
 import { settingsOn, DAY_TYPE_NAMES, type DayTypeId } from '@shared/model/settings'
 import { stepsCounter } from '@shared/model/steps'
 import { SERIES_MARK } from '@shared/seriesText'
-import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
+import { blockEdgeDim, blockFill, blockFillDim, categoryStrong } from '@shared/theme'
 import { weekday } from '@shared/time/zone'
 import { ContextMenu, menuBind } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
@@ -36,7 +36,7 @@ import { contentTop, followAxis, scrollAxis, scrollParent } from '../../lib/axis
 import { useDeleteSelected } from '../../lib/deleteKey'
 import { useNewShortcut } from '../../lib/escape'
 import { useData, type SaveAnswer } from '../../store/data'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { openDay, openPick, setBlockDraft, toast } from '../../store/ui'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockColor, blockKind, blockName, type Names } from '../plan/blockView'
@@ -953,6 +953,7 @@ function lineText(l: ColumnLine): ReactNode {
 
 function ColumnHeading({ day, brightness, short = false, onContext }: { day: HorizonDay; brightness: number; short?: boolean; onContext: (at: { x: number; y: number }) => void }) {
   const today = day.when === 'today'
+  const theme = useTheme()
   // The weekday of the date, not the place of the column: „3 dni” does not start on a Monday.
   const index = weekday(day.date) - 1
   const type = day.dayType != null && day.dayType in DAY_TYPE_COLORS ? (day.dayType as DayTypeId) : null
@@ -984,7 +985,7 @@ function ColumnHeading({ day, brightness, short = false, onContext }: { day: Hor
           <span className={cx('num whitespace-nowrap font-medium', today && 'text-lamp')}>{dayHeading(day.date, index)}</span>
           {today && <span className="whitespace-nowrap text-lamp">dziś</span>}
           {type && (
-            <span className="rounded-sm border px-1 text-fg" style={{ background: blockFill(DAY_TYPE_COLORS[type], brightness), borderColor: DAY_TYPE_COLORS[type] }} data-testid={`week-type-${day.date}`}>
+            <span className="rounded-sm border px-1 text-fg" style={{ background: blockFill(DAY_TYPE_COLORS[type], theme, brightness), borderColor: categoryStrong(DAY_TYPE_COLORS[type], theme) }} data-testid={`week-type-${day.date}`}>
               {DAY_TYPE_NAMES[type]}
             </span>
           )}
@@ -1014,7 +1015,7 @@ function ColumnHeading({ day, brightness, short = false, onContext }: { day: Hor
         {today && <span className="ml-1 text-[11px] font-normal">dziś</span>}
       </span>
       {type && (
-        <span className="rounded-sm border px-1 text-fg" style={{ background: blockFill(DAY_TYPE_COLORS[type], brightness), borderColor: DAY_TYPE_COLORS[type] }} data-testid={`week-type-${day.date}`}>
+        <span className="rounded-sm border px-1 text-fg" style={{ background: blockFill(DAY_TYPE_COLORS[type], theme, brightness), borderColor: categoryStrong(DAY_TYPE_COLORS[type], theme) }} data-testid={`week-type-${day.date}`}>
           {DAY_TYPE_NAMES[type]}
         </span>
       )}
@@ -1286,6 +1287,8 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
   // N20: the hint of a block that is a cause (its ring is in the tile's style).
   const reserveHint = useReserveHint(() => reserve != null)
   const color = blockColor(b.categoryId, names)
+  const theme = useTheme()
+  const edge = categoryStrong(color, theme)
   // D644: a block assumed by its plan (today's column) is never dimmed – its dashed frame says it.
   const dim = !b.supposed && (b.state === 'missed' || b.state === 'parked' || b.state === 'cancelled')
   const name = blockName(b.named, names)
@@ -1406,19 +1409,19 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
       data-held={grab?.held ? 'true' : undefined}
       data-group-row={row ? 'true' : undefined}
       aria-description={b.supposed ? SUPPOSED_TILE_TEXT : undefined}
-      className={cx('group absolute overflow-hidden rounded-[3px] border-l-[3px] px-1 text-left text-[11px] leading-tight', grab && (b.movable || b.ahead) ? 'cursor-grab' : 'cursor-pointer', grab?.dragging && 'opacity-40', grab?.held && 'z-20 shadow-lg ring-2 ring-lamp', blockRinged(b.state) && 'ring-1 ring-lamp', (marked || swapTarget) && 'ring-2 ring-lamp', blockDashed(b.state) && 'border-dashed', b.state === 'cancelled' && 'line-through')}
+      className={cx('group absolute overflow-hidden rounded-[3px] border-l-[3px] px-1 text-left text-[11px] leading-tight', grab && (b.movable || b.ahead) ? 'cursor-grab' : 'cursor-pointer', grab?.dragging && 'opacity-40', grab?.held && 'z-20 ring-2 ring-lamp', blockRinged(b.state) && 'ring-1 ring-lamp', (marked || swapTarget) && 'ring-2 ring-lamp', blockDashed(b.state) && 'border-dashed', b.state === 'cancelled' && 'line-through')}
       // Dimmed by its fill and edge, never its text (as on the day's axis, A8-05).
       style={{
         top,
         height,
         left,
         width,
-        background: dim ? blockFillDim(color, brightness) : blockFill(color, brightness),
-        borderLeftColor: dim ? blockEdgeDim(color) : color,
+        background: dim ? blockFillDim(color, theme, brightness) : blockFill(color, theme, brightness),
+        borderLeftColor: dim ? blockEdgeDim(color, theme) : edge,
         // T3462: never over a block of a selection of two and more (`swaps` false – its drag is the group's, D531).
         ...(swaps && swapHalf ? { cursor: SWAP_CURSOR } : {}),
         // D644: assumed by its plan – a dashed frame in its own colour, as the dashed strip of the energy (its left edge stays as it is).
-        ...(b.supposed ? { borderTop: `1px dashed ${color}`, borderRight: `1px dashed ${color}`, borderBottom: `1px dashed ${color}` } : {}),
+        ...(b.supposed ? { borderTop: `1px dashed ${edge}`, borderRight: `1px dashed ${edge}`, borderBottom: `1px dashed ${edge}` } : {}),
         // TEL6: a finger scrolls the columns both ways until it grabs the block; no callout of a held finger (iOS).
         ...(compact ? { touchAction: grab?.held || grab?.dragging ? 'none' : 'pan-x pan-y', WebkitTouchCallout: 'none' } : {})
       }}

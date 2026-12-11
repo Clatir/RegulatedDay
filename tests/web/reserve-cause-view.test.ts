@@ -14,7 +14,7 @@ import type { EnergyTrack } from '@shared/engine/energyTrack'
 import type { HorizonBlock, HorizonDay } from '@shared/engine/week'
 import { rdFrom } from '@shared/model/rd'
 import { dayAxis } from '@renderer/features/plan/dayItems'
-import { POOL_COLOR } from '@renderer/features/plan/energyDraw'
+import { poolColor } from '@renderer/features/plan/energyDraw'
 import { hintAbove, hintLeft, reserveCauseText } from '@renderer/features/plan/ReserveCauseHint'
 import { Timeline } from '@renderer/features/plan/Timeline'
 import { DayGrid } from '@renderer/features/week/DayGrid'
@@ -104,7 +104,7 @@ describe('oś „Dziś” – dayAxis i Timeline', () => {
     expect(cause.drops[0]!.to).toBeLessThan(20)
     await mount(createElement(Timeline, { items: axis.items, markers: axis.markers, energy: axis.energy, selected: null, onSelect: () => undefined, from: axis.from, to: axis.to }))
     expect(q('block-b')!.getAttribute('data-reserve-cause')).toBe('head')
-    expect(ring(q('block-b')!)!.style.boxShadow).toBe(`inset 0 0 0 2px ${POOL_COLOR.head}`)
+    expect(ring(q('block-b')!)!.style.boxShadow).toBe(`inset 0 0 0 2px ${poolColor('head', 'light')}`)
     // The tile's own outline and shadow are never the ring's (the focus ring, the selection and a drag's shadow stay).
     expect(q('block-b')!.style.outline).toBe('')
     expect(q('block-b')!.style.boxShadow).toBe('')
@@ -159,7 +159,7 @@ describe('Timeline – podpowiedź i miejsce na akcję', () => {
     const tile = q('block-x')!
     // jsdom normalises the colour to rgb(): compare through an element of the same colour.
     const probe = document.createElement('i')
-    probe.style.boxShadow = `inset 0 0 0 2px ${POOL_COLOR.emotions}`
+    probe.style.boxShadow = `inset 0 0 0 2px ${poolColor('emotions', 'light')}`
     expect(ring(tile)!.style.boxShadow).toBe(probe.style.boxShadow)
     over(tile)
     expect(q('reserve-cause-x')!.getAttribute('data-pool')).toBe('emotions')

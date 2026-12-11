@@ -59,7 +59,7 @@ paths:
 - `energyTrack.ts` `cutoffSpans(state)` – odcinki `facts.disconnect` w minutach logicznych (trwający – do `state.now`); `dayItems` → `DayAxis.cutoffs` i
   `EnergyTrack.cutoffs` (`columnEnergy` – `withCutoffs`). Rysunek: `Timeline` (`cutoff-band`, podpis `cutoffText` „Odcięcie HH:MM–HH:MM”), `EnergyLanes`
   (`energy-cutoff`, wzór SVG), `EnergyStrip` (`week-energy-cutoff`); dymek – `hoverText(…, cutoff)` z `CUTOFF_HOVER`. Kolory – tokeny `--color-cutoff`,
-  `--color-cutoff-hatch`, `--color-cutoff-text` (`index.css`, półprzezroczyste – trzymają się przy każdej jasności tła).
+  `--color-cutoff-hatch`, `--color-cutoff-text` (`index.css`, półprzezroczyste, osobne wartości jasnego i ciemnego trybu – trzymają się przy każdej jasności tła).
 
 ## D691 – blok obwódki
 - W minucie k − 1 blok o największym koszcie w tej puli (> 0), z przodu albo w tle: kosztu całości – udział tej minuty (`spentWhole(…).of(id, m)` – ten sam
