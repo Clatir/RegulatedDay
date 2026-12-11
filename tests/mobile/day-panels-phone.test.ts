@@ -170,10 +170,11 @@ describe('ikona góry w wierszu daty (D898)', () => {
     expect(hide.getAttribute('aria-label')).toBe('Schowaj górę ekranu')
     expect(hide.getAttribute('aria-expanded')).toBe('true')
     expect(hide.getAttribute('aria-controls')).toBe(panelId('top'))
-    // 32×32, a light fill with a frame; its hit area 44 wide, the day's row tall (T4901).
+    // 32×32, bare like the other glyphs of the row (6a, D1030; the transparent frame keeps the box); its hit area 44 wide, the day's row tall (T4901).
     expect(hide.className).toContain('h-[32px] w-[32px]')
-    expect(hide.className).toContain('bg-panel')
-    expect(hide.className).toContain('border-line')
+    expect(hide.className).toContain('bg-transparent')
+    expect(hide.className).toContain('border-transparent')
+    expect(hide.className).not.toContain('bg-panel')
     expect(hide.querySelector('span[aria-hidden="true"]')!.className).toContain('-inset-x-[7px]')
     expect(byId('phone-top-dot')).toBeNull()
     tap(hide)
@@ -293,10 +294,17 @@ describe('dolne menu w „Dziś” (D883, D898)', () => {
     expect(week.querySelector('svg')!.getAttribute('width')).toBe('20')
     expect(week.className).toContain('text-[10px]')
     const plus = byId('phone-nav-quick')!
-    // Six equal places: the same classes of the row as the others, the sign an icon of 20 px, the caption „Dodaj”, the lamp's colour; no circle.
+    // Six equal places: the same classes of the row as the others, the sign an icon of 20 px, the caption „Dodaj”, muted like the others (6a, D1030: only the place shown is in the accent); no circle.
     expect(plus.className).toContain('flex-1')
     expect(plus.className).toContain('text-[10px]')
-    expect(plus.className).toContain('text-lamp')
+    expect(plus.className).toContain('text-muted')
+    expect(plus.className).not.toContain('text-accent')
+    // The place shown: the accent in 600 (aria-current – „Dziś” on the window's day).
+    const shown = byId('phone-nav-today')!
+    expect(shown.getAttribute('aria-current')).toBe('page')
+    expect(shown.className).toContain('text-accent')
+    expect(shown.className).toContain('font-semibold')
+    expect(week.className).toContain('text-muted')
     expect(plus.className).not.toContain('w-[56px]')
     expect(plus.querySelector('svg')!.getAttribute('width')).toBe('20')
     expect(plus.textContent).toBe('Dodaj')

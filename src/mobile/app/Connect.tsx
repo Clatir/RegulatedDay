@@ -14,11 +14,11 @@ function Frame({ step, title, children }: { step?: string; title: string; childr
   return (
     <div className="flex h-full flex-col overflow-auto bg-bg px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-8" data-testid="phone-connect">
       <div className="mb-6">
-        <div className="text-[18px] font-medium tracking-wide text-fg-strong">Regulated Day</div>
+        <div className="text-[18px] font-medium text-fg-strong">Regulated Day</div>
         <div className="text-[13px] text-muted">na telefonie · ten sam folder co na komputerze</div>
       </div>
-      <MemoryOnlyBanner className="mb-3 rounded-md border border-rose p-3 text-[13px] leading-snug text-rose" />
-      <div className="rounded-md border border-line bg-panel p-4">
+      <MemoryOnlyBanner className="mb-3 rounded-lg border border-danger p-3 text-[13px] leading-snug text-danger" />
+      <div className="rounded-lg border border-line bg-panel p-4">
         {step && <div className="mb-1 text-[12px] text-muted">{step}</div>}
         <h1 className="mb-3 text-[15px] font-medium text-fg-strong">{title}</h1>
         {children}
@@ -44,12 +44,12 @@ function Message() {
   return (
     <>
       {storage && (
-        <p className="mt-3 text-[13px] leading-snug text-rose" data-testid="phone-storage">
+        <p className="mt-3 text-[13px] leading-snug text-danger" data-testid="phone-storage">
           {storage}
         </p>
       )}
       {message && (
-        <p className="mt-3 text-[13px] leading-snug text-rose" data-testid="phone-message">
+        <p className="mt-3 text-[13px] leading-snug text-danger" data-testid="phone-message">
           {message}
         </p>
       )}
@@ -57,9 +57,10 @@ function Message() {
   )
 }
 
-const BUTTON = 'h-[44px] w-full rounded-md border text-[14px] disabled:opacity-50'
-const PRIMARY = `${BUTTON} border-lamp bg-lamp-soft text-fg-strong`
-const SECONDARY = `${BUTTON} border-line-strong text-fg`
+// 6a (D1030): the main action is the accent's full fill with the text on it (the disabled one – the one dimming of the main actions), the others a panel with a line.
+const BUTTON = 'h-[44px] w-full rounded-lg border text-[14px] disabled:opacity-50'
+const PRIMARY = 'h-[44px] w-full rounded-lg border border-accent bg-accent text-[14px] font-medium text-on-accent disabled:opacity-(--disabled-action)'
+const SECONDARY = `${BUTTON} border-line-strong bg-panel text-fg`
 
 export function Splash({ text }: { text: string }) {
   return (
@@ -117,11 +118,11 @@ export function StartFailedScreen() {
       </button>
       {again && (
         <>
-          <p className="mt-3 mb-2 text-[13px] leading-snug text-rose" data-testid="phone-start-warning">
+          <p className="mt-3 mb-2 text-[13px] leading-snug text-danger" data-testid="phone-start-warning">
             „Inny folder” i „Wyloguj” usuwają kopię folderu z telefonu – niewysłane zmiany mogą przepaść.
           </p>
           {choice('folder', 'Inny folder', 'phone-start-other', SECONDARY)}
-          {choice('signout', 'Wyloguj', 'phone-start-signout', `${BUTTON} mt-2 border-rose text-rose`)}
+          {choice('signout', 'Wyloguj', 'phone-start-signout', `${BUTTON} mt-2 border-danger text-danger`)}
         </>
       )}
       <Message />
@@ -142,7 +143,7 @@ export function SignInScreen() {
           {busy ? 'Logowanie…' : 'Zaloguj w Microsoft'}
         </button>
       ) : (
-        <p className="rounded-md border border-line-strong p-3 text-[13px] leading-snug text-fg" data-testid="phone-no-client">
+        <p className="rounded-lg border border-line-strong p-3 text-[13px] leading-snug text-fg" data-testid="phone-no-client">
           Ta wersja aplikacji nie ma jeszcze rejestracji w Azure, więc nie może się zalogować. Rejestrację robisz raz, na swoim koncie Microsoft – kroki w instrukcji „Regulated Day na iPhonie”; potem zbuduj aplikację z jej identyfikatorem klienta.
         </p>
       )}
@@ -158,7 +159,7 @@ function FolderCard({ f, index, chosen, onPick }: { f: FoundFolder; index: numbe
   const devices = f.devices.filter((d) => !d.forgotten)
   return (
     <button
-      className={`mb-2 block w-full rounded-md border p-3 text-left ${chosen ? 'border-lamp bg-lamp-soft' : 'border-line-strong'}`}
+      className={`mb-2 block w-full rounded-lg border p-3 text-left ${chosen ? 'border-accent bg-accent-soft' : 'border-line-strong bg-panel'}`}
       onClick={onPick}
       aria-pressed={chosen}
       data-testid={`phone-folder-${index}`}
@@ -224,7 +225,7 @@ export function FolderScreen() {
           {losing > 0 && runRefused ? (
             // The sign-in expired (T4194): the changes go up once signed in again – no offer to lose them.
             <>
-              <p className="mb-2 text-[13px] leading-snug text-rose" data-testid="phone-folder-pending">
+              <p className="mb-2 text-[13px] leading-snug text-danger" data-testid="phone-folder-pending">
                 Na telefonie {waitingChanges(losing)}, {changesWhich(losing)} nie udało się wysłać na OneDrive. Zaloguj się ponownie, żeby wysłać zmiany.
               </p>
               <button className={`${PRIMARY} mt-1`} disabled={busy} onClick={() => void signIn()} data-testid="phone-folder-signin">
@@ -233,7 +234,7 @@ export function FolderScreen() {
             </>
           ) : losing > 0 ? (
             <>
-              <p className="mb-2 text-[13px] leading-snug text-rose" data-testid="phone-folder-pending">
+              <p className="mb-2 text-[13px] leading-snug text-danger" data-testid="phone-folder-pending">
                 Na telefonie {waitingChanges(losing)}, {changesWhich(losing)} nie udało się wysłać na OneDrive.{' '}
                 {signedOut
                   ? `${offline ? 'Połącz się z internetem i zaloguj się ponownie' : 'Zaloguj się ponownie'}, żeby wysłać zmiany.`
@@ -245,7 +246,7 @@ export function FolderScreen() {
               </button>
               {/* Never while the sign-in is to be given again (T4194, T4824): signing in may still send them – its one button is below. */}
               {!signedOut && (
-                <button className={`${BUTTON} mt-2 border-rose text-rose`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen, { discard: true })} data-testid="phone-folder-discard">
+                <button className={`${BUTTON} mt-2 border-danger text-danger`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen, { discard: true })} data-testid="phone-folder-discard">
                   {busy ? 'Łączenie…' : `Połącz – ${changesLost(losing)}`}
                 </button>
               )}
@@ -280,7 +281,7 @@ export function FolderScreen() {
         <div className="mt-4 text-[12px] text-muted">
           Konto: <span className="text-fg">{account}</span> ·{' '}
           {/* D835: asked first, as in the phone's settings – its own test id here. */}
-          <SignOutButton testId="phone-folder-signout" label="wyloguj" className="text-accent underline" danger={`${BUTTON} mt-2 border-rose text-rose`} cancel={`${SECONDARY} mt-2`} />
+          <SignOutButton testId="phone-folder-signout" label="wyloguj" className="text-accent underline" danger={`${BUTTON} mt-2 border-danger text-danger`} cancel={`${SECONDARY} mt-2`} />
         </div>
       )}
     </Frame>
@@ -302,14 +303,14 @@ export function FirstSyncScreen() {
       {!failed && (
         <div data-testid="phone-first-sync">
           <div className="mb-1 h-[6px] w-full rounded-full bg-raised">
-            <div className="h-full rounded-full bg-lamp transition-[width] duration-150" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-full bg-accent transition-[width] duration-150" style={{ width: `${pct}%` }} />
           </div>
           <div className="text-[12px] text-muted">{p && p.total ? `${p.done} z ${p.total} ${filesOf(p.total)}` : 'Lista plików…'}</div>
         </div>
       )}
       {failed && (
         <>
-          <p className="mb-3 text-[13px] text-rose" data-testid="phone-message">
+          <p className="mb-3 text-[13px] text-danger" data-testid="phone-message">
             {sync.message}
           </p>
           <div className="flex gap-2">

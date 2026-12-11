@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { phoneHost } from '../hostRef'
 import { entryTime, logText, useSyncLog } from '../syncLog'
 
-const BUTTON = 'h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50'
+const BUTTON = 'h-[40px] rounded-lg border border-line-strong bg-panel px-3 text-[13px] text-fg disabled:opacity-50'
 
 export function SyncLogSection() {
   const entries = useSyncLog((s) => s.entries)
