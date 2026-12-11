@@ -1,6 +1,7 @@
 /** The colours of day types in the calendar (D295) – from the palette the contrast test checks; the holidays' marks. */
 import { marketDay } from '@shared/calendar/holidays'
 import type { DayTypeId } from '@shared/model/settings'
+import { blockFill, type Theme } from '@shared/theme'
 
 export const DAY_TYPE_COLORS: Record<DayTypeId, string> = {
   zwykly: '#F2B66D',
@@ -10,6 +11,12 @@ export const DAY_TYPE_COLORS: Record<DayTypeId, string> = {
   regeneracyjny: '#A3C49A',
   wolne: '#8FB3D9'
 }
+
+/**
+ * The tint of a day's cell in the month (D1030, the mock-ups): a day of the type „zwykły” stays on the panel (none), another type – a light fill of its colour in the mode
+ * (`blockFill`, the colour of the palette never goes on the screen as it is), dimmed with the brightness in the dark mode.
+ */
+export const dayTypeTone = (type: DayTypeId, theme: Theme, brightness = 1): string | null => (type === 'zwykly' ? null : blockFill(DAY_TYPE_COLORS[type], theme, brightness))
 
 /**
  * A day's holidays in the calendar (D295, spec „kalendarz świąt USA, Wielkiej Brytanii i Polski”): a holiday is a day

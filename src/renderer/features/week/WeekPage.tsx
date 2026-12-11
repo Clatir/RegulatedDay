@@ -31,6 +31,7 @@ import { pendingCard } from '../allday/allDayView'
 import { AllDayLines } from '../allday/AllDayLines'
 import { CalendarChips } from '../calendars/CalendarChips'
 import { useVisibleAllDayIn, useVisibleDays } from '../calendars/visibleViews'
+import { SEG_GROUP, segButton } from './segStyle'
 import { AgendaView } from './AgendaView'
 import { DayGrid } from './DayGrid'
 import { EnergyStripLegend, type LegendSlots } from './EnergyStrip'
@@ -120,9 +121,9 @@ export function WeekPage() {
   return (
     <div className={cx('flex flex-col', dense ? 'gap-2 px-3 pt-2.5 pb-3' : compact ? 'gap-3 p-3' : 'gap-3 p-4')} data-testid="week" data-mode={mode}>
       <div className="flex flex-wrap items-center gap-2">
-        <div className={cx('inline-flex gap-1', compact ? 'w-full [&>button]:flex-1' : 'mr-2')} role="group" aria-label="Widok" data-testid="week-modes">
+        <div className={cx(SEG_GROUP, compact ? 'w-full [&>button]:flex-1' : 'mr-2')} role="group" aria-label="Widok" data-testid="week-modes">
           {WEEK_MODES.map((m) => (
-            <button key={m.id} type="button" className="btn" aria-pressed={mode === m.id} onClick={() => choose(m.id)} data-testid={`week-mode-${m.id}`}>
+            <button key={m.id} type="button" className={cx('btn', segButton(mode === m.id))} aria-pressed={mode === m.id} onClick={() => choose(m.id)} data-testid={`week-mode-${m.id}`}>
               {m.label}
             </button>
           ))}

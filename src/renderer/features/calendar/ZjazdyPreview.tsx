@@ -48,7 +48,7 @@ function DayCard({ d }: { d: DraftDay }) {
   const kind = kindOf(d)
   const now = typeNowText(d)
   return (
-    <section className={cx('flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2', blocked && 'opacity-60')} data-testid={`zjazdy-day-${date}`} data-skip={d.day.skip ?? ''} data-load={String(d.load)}>
+    <section className={cx('flex flex-col gap-2 rounded-lg border border-line px-3 py-2', blocked ? 'bg-bg' : 'bg-panel')} data-testid={`zjazdy-day-${date}`} data-skip={d.day.skip ?? ''} data-load={String(d.load)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-[13px] font-medium">{plDateWithWeekday(date)}</span>
         {blocked ? (
@@ -75,7 +75,7 @@ function DayCard({ d }: { d: DraftDay }) {
       <ul className="flex flex-col gap-1">
         {d.classes.map((c) => (
           <li key={c.key} className="grid items-center gap-x-2 gap-y-1" style={{ gridTemplateColumns: 'auto minmax(0,1fr) auto auto' }} data-testid={`zjazdy-row-${date}`}>
-            <span className="inline-flex flex-wrap items-center gap-1 tabular-nums text-[12.5px]">
+            <span className="inline-flex flex-wrap items-center gap-1 num text-[12.5px]">
               <Step date={date} k={c.key} end="start" label="Początek" onStep={(delta) => onChange((all) => stepClass(all, date, c.key, 'start', delta))} />
               <span data-testid={`zjazdy-hours-${date}-${c.key}`}>{hoursText(c)}</span>
               <Step date={date} k={c.key} end="end" label="Koniec" onStep={(delta) => onChange((all) => stepClass(all, date, c.key, 'end', delta))} />
@@ -118,7 +118,7 @@ export function ZjazdyPreviewPanel({ busy, onSave, onCancel }: { busy: boolean; 
         <p className="text-[12px] text-muted">Popraw, co trzeba – nic nie zapisze się, dopóki nie klikniesz „Zapisz”. Każdy wiersz to blok stały „przedmiot · forma”; zapisują się tylko dni od jutra.</p>
       </div>
       {preview.warnings.length > 0 && (
-        <ul className="flex flex-col gap-0.5 rounded border border-rose/60 bg-panel px-3 py-2 text-[12px]" data-testid="zjazdy-warnings">
+        <ul className="flex flex-col gap-0.5 rounded-lg border border-rose/60 bg-panel px-3 py-2 text-[12px]" data-testid="zjazdy-warnings">
           {preview.warnings.map((w, i) => (
             <li key={i}>
               <span className="text-rose">Uwaga</span> {w.message}

@@ -60,7 +60,7 @@ export function GroupHead({ group, date, lo, ppm, onOpen }: { group: PhoneGroup;
       {...NO_GRID}
       data-dense=""
       title="Pokaż bloki równolegle"
-      className="absolute right-px left-px overflow-hidden rounded-[3px] border border-line-strong bg-black/20 px-1.5 pt-[3px] text-left"
+      className="absolute right-px left-px overflow-hidden rounded-[5px] border border-line bg-hover px-1.5 pt-[3px] text-left"
       style={{ top, height, touchAction: 'pan-x pan-y', WebkitTouchCallout: 'none' }}
       data-testid={`week-group-${date}-${group.front}`}
       data-group-fits="true"
@@ -77,7 +77,7 @@ export function GroupHead({ group, date, lo, ppm, onOpen }: { group: PhoneGroup;
 export function RowBar({ member, group }: { member: Pick<HorizonBlock, 'startMin' | 'endMin'>; group: PhoneGroup }) {
   const { leftPct, widthPct } = barOf(member, group)
   return (
-    <span className="pointer-events-none absolute right-1.5 bottom-[3px] left-1.5 block h-1 rounded-full bg-black/25" aria-hidden="true">
+    <span className="pointer-events-none absolute right-1.5 bottom-[3px] left-1.5 block h-1 rounded-full bg-line-strong" aria-hidden="true">
       <span className="absolute inset-y-0 rounded-full bg-fg/70" style={{ left: `${leftPct}%`, width: `${Math.max(widthPct, 4)}%` }} data-testid="week-row-bar" />
     </span>
   )
@@ -100,7 +100,7 @@ export function GroupStrip({ group, date, others, names, lo, ppm, height, onOpen
       aria-label={text}
       data-testid={`week-group-strip-${date}-${group.front}`}
       data-count={group.ids.length}
-      className="absolute z-10 overflow-hidden rounded-[3px] border border-line-strong bg-panel text-left"
+      className="absolute z-10 overflow-hidden rounded-[5px] border border-line bg-panel text-left"
       style={{ top: span.top, height: h, right: 1, width: GROUP_STRIP_PX, touchAction: 'pan-x pan-y', WebkitTouchCallout: 'none' }}
     >
       <span className="num block text-center text-[11px] leading-[16px] text-fg">+{others.length}</span>

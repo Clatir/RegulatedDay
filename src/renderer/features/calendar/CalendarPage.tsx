@@ -58,7 +58,7 @@ import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
 import { logicalMinuteOf } from '@shared/time/day'
 import { setWakeOnDays } from '../today/dayActions'
 import { useOnView } from '../../lib/onView'
-import { DAY_TYPE_COLORS, holidayMarks } from './dayTypes'
+import { DAY_TYPE_COLORS, dayTypeTone, holidayMarks } from './dayTypes'
 import { emptyMonthDay, monthCellView, visibleMonthDay } from './monthCellView'
 import { gridDates, MONTH_NAMES, MonthGrid, monthOf, shiftMonth } from './MonthGrid'
 import { DayPeek, peekOf } from './DayPeek'
@@ -463,7 +463,7 @@ export function CalendarPage() {
             cell={(d) => {
               const i = info(d)
               return {
-                tone: blockFill(DAY_TYPE_COLORS[i.type], theme, brightness),
+                tone: dayTypeTone(i.type, theme, brightness),
                 title: i.title,
                 events: eventsOn(shownEvents, d),
                 detail: cells.get(d),
@@ -500,7 +500,7 @@ export function CalendarPage() {
             </div>
           )}
           {(!compact || picking || selection.count > 0) && (
-          <div className="flex flex-wrap items-center gap-2 rounded border border-line bg-panel px-3 py-2" data-testid="calendar-actions">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2" data-testid="calendar-actions">
             <span className="text-[12px] text-muted" data-testid="calendar-selection">{compact ? `Zaznaczone dni: ${selection.count}` : `Zaznaczone dni: ${selection.count} (przeciągnij albo klikaj z Ctrl; zwykłe kliknięcie otwiera plan dnia)`}</span>
             {barGroup.sel.count > 0 && (
               <span className="text-[12px] text-fg" data-testid="calendar-block-selection">

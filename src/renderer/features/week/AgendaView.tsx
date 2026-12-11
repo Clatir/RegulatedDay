@@ -51,7 +51,7 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
   // A block that never ran (`missed`) took no time: it neither gets a note nor makes one for the others (T5622).
   const parallel = parallelNote(day.blocks.flatMap((b, i) => (b.state === 'missed' ? [] : [{ id: b.id, name: rows[i]!.name, startMin: b.startMin, endMin: b.startMin + b.durationMin }])))
   return (
-    <section className={cx('rounded border', dense ? 'px-2.5 py-1.5' : 'px-3 py-2', day.date === today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid={`agenda-day-${day.date}`} data-when={day.when}>
+    <section className={cx('rounded-lg border', dense ? 'px-2.5 py-1.5' : 'px-3 py-2', day.date === today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid={`agenda-day-${day.date}`} data-when={day.when}>
       <button type="button" className={cx('num text-left text-[13px] font-medium hover:underline', day.date === today && 'text-lamp')} onClick={() => openDay(day.date)} title="Otwórz plan dnia" data-testid={`agenda-heading-${day.date}`}>
         {agendaHeading(day.date, today)}
       </button>
@@ -108,7 +108,7 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
                   // The right button and the menu key: the menu of the selection (this block is put into it first).
                   {...menuBind((at) => group.context(day.date, b.id, at))}
                   className={cx(
-                    'grid w-full items-center gap-2 rounded border-l-[3px] px-1.5 py-0.5 text-left text-[12.5px] hover:bg-hover',
+                    'grid w-full items-center gap-2 rounded-md border-l-4 px-1.5 py-0.5 text-left text-[12.5px] hover:bg-hover',
                     compact ? (dense ? 'grid-cols-[64px_minmax(0,1fr)_auto] gap-y-0' : 'grid-cols-[48px_minmax(0,1fr)_auto]') : 'grid-cols-[48px_minmax(0,1fr)_auto_minmax(0,150px)]',
                     marked && 'ring-2 ring-lamp'
                   )}
