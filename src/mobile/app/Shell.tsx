@@ -197,7 +197,7 @@ let leftTold: readonly LeftRecord[] | null = null
 /** „×” of the banners at the top (D826, D828, D829): a touch target of 44 px. */
 function DismissButton({ onClick, testId }: { onClick: () => void; testId: string }) {
   return (
-    <button className="flex h-[44px] w-[44px] shrink-0 items-center justify-center text-[22px] leading-none text-fg" aria-label="Zamknij" onClick={onClick} data-testid={testId}>
+    <button className="flex h-[44px] w-[44px] shrink-0 items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onClick={onClick} data-testid={testId}>
       ×
     </button>
   )
@@ -212,7 +212,7 @@ export function VersionBanner() {
   const key = versionWarningKey(w, phoneHost().appVersion)
   if (key === dismissed) return null
   return (
-    <div className="flex shrink-0 items-start border-b border-line bg-lamp-soft pl-3 text-[12.5px] leading-snug text-fg" role="status" data-testid="phone-version-banner" data-kind={w.kind}>
+    <div className="flex shrink-0 items-start border-b border-warn/50 bg-panel pl-3 text-[12.5px] leading-snug text-warn" role="status" data-testid="phone-version-banner" data-kind={w.kind}>
       <span className="min-w-0 flex-1 py-2">{w.text}</span>
       <DismissButton onClick={() => dismissVersionWarning(key)} testId="phone-version-dismiss" />
     </div>
@@ -290,7 +290,7 @@ export function SyncMessageBanner() {
     <div className="flex shrink-0 items-start border-b border-line pl-3 text-[12.5px] text-rose" role="status" data-testid="phone-sync-message" data-state={sync.state}>
       <div className={cx('min-w-0 flex-1 py-2', auth && 'pr-3')}>
         <p className="break-words">{auth ? authText(sync.pending) : sync.message}</p>
-        <button className="mt-2 h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50" disabled={busy} onClick={() => void (auth ? signIn() : syncNow())} data-testid="phone-sync-message-action">
+        <button className="mt-2 h-[40px] rounded-lg border border-line-strong bg-panel px-3 text-[13px] text-fg disabled:opacity-50" disabled={busy} onClick={() => void (auth ? signIn() : syncNow())} data-testid="phone-sync-message-action">
           {auth ? (busy ? 'Logowanie…' : 'Zaloguj ponownie') : 'Spróbuj ponownie'}
         </button>
       </div>
@@ -339,10 +339,10 @@ const ICONS: Record<'today' | 'week' | 'add' | 'requests' | 'search' | 'more', R
   )
 }
 
-/** One of the six equal places of the menu (D951): `accent` – the colour of the lamp without being the place shown („+ Dodaj”). */
-function NavButton({ active, accent, onClick, label, icon, testId, name }: { active: boolean; accent?: boolean; onClick: () => void; label: string; icon: ReactNode; testId: string; name?: string }) {
+/** One of the six equal places of the menu (D951): the place shown is in the accent and in 600 (6a, D1030), the others muted – „+ Dodaj” included. */
+function NavButton({ active, onClick, label, icon, testId, name }: { active: boolean; onClick: () => void; label: string; icon: ReactNode; testId: string; name?: string }) {
   return (
-    <button type="button" className={cx('flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 self-stretch text-[10px] leading-none', active || accent ? 'text-lamp' : 'text-muted')} onClick={onClick} aria-label={name} data-testid={testId} aria-current={active ? 'page' : undefined}>
+    <button type="button" className={cx('flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 self-stretch text-[10px] leading-none', active ? 'font-semibold text-accent' : 'text-muted')} onClick={onClick} aria-label={name} data-testid={testId} aria-current={active ? 'page' : undefined}>
       {icon}
       <span className="whitespace-nowrap">{label}</span>
     </button>
@@ -367,7 +367,7 @@ function Chevron({ up }: { up: boolean }) {
 /**
  * The icon of the top of „Dziś” in the day's row (D898, T4900, T4901 – the window's `PhoneSlot`): ⌃ puts the top (the bar „Teraz” with the sync's
  * state) away, ⌄ brings it back – shown, not folded by a scroll (`showPhoneTop`); a top scrolled away (D830) is away for it too. Away, a dot says
- * the sync: pink – it failed or the sign-in expired, amber – changes wait, and its words are in the icon's name. 32×32, a light fill in a frame;
+ * the sync: pink – it failed or the sign-in expired, amber – changes wait, and its words are in the icon's name. 32×32, bare like the glyphs of the row (6a, D1030) – a transparent frame keeps the box of the hit area;
  * its hit area 44 wide and as tall as the row (39 px inside its border; the insets count from inside the button's 1 px frame: 30 + 2 × 7 by
  * 30 + 2 × 4.5) – nothing of it over the bar above or the day below (T4498). A drag of it toward its chevron does what its tap does. The same
  * button both ways: a key's toggle leaves the focus on it. The top away stays mounted (T4691, T4812).
@@ -387,7 +387,7 @@ export function PhoneTopToggle() {
   return (
     <button
       type="button"
-      className="relative flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-md border border-line bg-panel p-0 text-fg [touch-action:none]"
+      className="relative flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-lg border border-transparent bg-transparent p-0 text-fg [touch-action:none]"
       aria-label={label}
       aria-expanded={!away}
       aria-controls={panelId('top')}
@@ -557,10 +557,10 @@ export function BottomNav() {
         {onToday && !searching && <NavGrip onHide={hide} />}
       </div>
       <nav className="flex h-[48px] items-stretch" aria-label={NAV_LABEL} data-testid="phone-nav">
-        {/* D951: six equal places; „+” is one of them (an icon and „Dodaj” in the lamp's colour). With the search open the place of the search is the shown one (UX-TEL-8) and a touch of another closes it. */}
+        {/* D951: six equal places; „+” is one of them (an icon and „Dodaj”, muted as the others – only the place shown is in the accent, D1030). With the search open the place of the search is the shown one (UX-TEL-8) and a touch of another closes it. */}
         <NavButton active={!searching && onWindow && page === 'today'} onClick={() => leaveSearch(() => goPage('today'), onWindow && page === 'today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
         <NavButton active={!searching && onWindow && page === 'week'} onClick={() => leaveSearch(() => goPage('week'), onWindow && page === 'week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
-        <NavButton active={false} accent onClick={openQuickFromNav} label="Dodaj" name="Dodaj – „Do Skrzynki”" icon={ICONS.add} testId="phone-nav-quick" />
+        <NavButton active={false} onClick={openQuickFromNav} label="Dodaj" name="Dodaj – „Do Skrzynki”" icon={ICONS.add} testId="phone-nav-quick" />
         <NavButton active={!searching && onWindow && page === 'requests'} onClick={() => leaveSearch(() => goPage('requests'), onWindow && page === 'requests')} label={PAGE_LABEL.requests} icon={ICONS.requests} testId="phone-nav-requests" />
         <NavButton active={searching} onClick={showSearch} label={SEARCH_LABEL} icon={ICONS.search} testId="phone-nav-search" />
         <NavButton active={!searching && (!onWindow || !NAV_PAGES.includes(page))} onClick={() => leaveSearch(() => setPhoneTab('more'))} label="Więcej" icon={ICONS.more} testId="phone-nav-more" />
@@ -624,7 +624,7 @@ function QuickSheetBody({ text }: { text: string }) {
   return (
     <div className="fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-40 flex flex-col justify-end" data-testid="phone-quick-sheet">
       <div className="absolute inset-0 bg-black/50" onClick={closeQuick} data-testid="phone-quick-backdrop" />
-      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} {...{ [BARE_DIALOG]: '' }} className="relative animate-slide-up rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] outline-none">
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} {...{ [BARE_DIALOG]: '' }} className="relative animate-slide-up rounded-t-lg border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] outline-none">
         <div className="flex items-center justify-between pl-4">
           <h2 id={titleId} className="text-[14px] font-medium">{QUICK_NAME}</h2>
           <button className="flex h-[44px] w-[52px] items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onClick={closeQuick} data-testid="phone-quick-close">
