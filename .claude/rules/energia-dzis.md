@@ -15,6 +15,9 @@ paths:
   - "tests/unit/engine/energy-one.test.ts"
   - "tests/unit/engine/energy-two-models.test.ts"
   - "tests/unit/engine/reserve-cause.test.ts"
+  - "src/shared/engine/dayCourse.ts"
+  - "tests/unit/engine/day-course.test.ts"
+  - "tests/web/day-course-axis.test.ts"
 ---
 
 # Jedna energia dziś (D688–D691, 1.40.0)
@@ -66,3 +69,9 @@ paths:
   rozkład `oneWhole`, policzony dla jednego bloku), `hourly` – koszt na godzinę × udział (`hourlyAt`, tylko minuty od teraz). Remis: z przodu przed tłem, później
   zaczęty, mniejsze id. Nikt nie kosztuje – `id` null, bez obwódki (zastępuje T2562; tor bez `drops` – stara reguła `ownerAt`).
 - N3 (`descentPlaces`) bierze te same `drops`: blok obwódki i jego miejsce w prognozie (bieg przez minutę k − 1, inaczej pierwszy).
+
+## D1031 – przebieg dnia pasów B+ (T5690–T5697)
+- `dayCourse.ts` `dayCourse({ day: model, track: dayAxis(...).energy, now, today })` – czyta tor pasów przy osi (nie liczy energii od nowa): chwile puli
+  (`now`, `checkIn`, `noon`, `afterWork` = `forecastWorkEnd`, `dayEnd` = pora snu, `min`), `points` wykresu (`past` ≤ teraz, punkt „teraz” wspólny), `lowest`,
+  `workEnd`; `courseAt(course, minuta)` – kursor / koniec przytrzymanego bloku (przed check-inem i za osią – null). Wartości `curveAt` + `onScreen`, próg D689.
+- Zakres `min` / `lowest` – od teraz do końca osi (D690, jak `forecast.min`), nie do pory snu. Dzień miniony – wszystko „było”, przyszły – prognoza z przyjętego.
