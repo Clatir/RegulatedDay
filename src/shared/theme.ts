@@ -521,6 +521,15 @@ export function contrastPairs(theme: Theme, brightness = 1): Array<{ name: strin
   }
   // The main button of 6a (`.btn-accent`): the text on the accent – the accent is a text colour, never dimmed.
   out.push({ name: 'przycisk główny', text: t.onAccent, bg: t.accent })
+  // T5750: the same button hovered (the accent a shade towards the text colour) and disabled (the accent 30 % towards the muted text, the whole button at `DISABLED_ACTION_OPACITY`
+  // over the card or the window – `.btn-accent:hover` / `:disabled` of `styles/index.css`).
+  out.push({ name: 'przycisk główny po najechaniu', text: t.onAccent, bg: mix(t.accent, t.fg, 0.14) })
+  const dimmedAccent = mix(t.accent, t.muted, 0.3)
+  for (const [name, under] of [
+    ['karcie', at('panel')],
+    ['tle okna', at('bg')]
+  ] as const)
+    out.push({ name: `przycisk główny wyłączony na ${name}`, text: mix(under, t.onAccent, DISABLED_ACTION_OPACITY[theme]), bg: mix(under, dimmedAccent, DISABLED_ACTION_OPACITY[theme]) })
   // D1008 (UX-TEL-15): the phone's „Dodaj” of the sheets – enabled (the text colour / the accent on the accent's soft fill, over the card / the raised surface) and
   // disabled (the same, the whole button at `DISABLED_ACTION_OPACITY`: text and fill blended with what is under it); the active place of the bottom menu (the accent
   // on the card), and „Kopiuj” of a held block (the text on the card; the window's colour on the accent when on).

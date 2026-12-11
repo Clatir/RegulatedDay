@@ -500,7 +500,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   // D956, D979: the grey line of the phone's closed row – the estimate (a request that has none says nothing), the due date, the priority and where the sprawa stands (the words of the badges as in
   // the computer's row, the due date with a small first letter: „termin za 3 dni”, „po terminie”), cut with „…” when they do not fit.
   const metaParts: Array<{ key: string; node: ReactNode }> = []
-  if (isTask || r.estimateMin != null) metaParts.push({ key: 'estimate', node: <span data-testid="case-estimate-text">{durationLabel(x.estimateMin)}</span> })
+  if (isTask || r.estimateMin != null) metaParts.push({ key: 'estimate', node: <span className="num" data-testid="case-estimate-text">{durationLabel(x.estimateMin)}</span> })
   if (badge) {
     const tone = dueTone(badge)
     metaParts.push({ key: 'due', node: <span className={tone === 'over' ? 'text-rose' : undefined} data-testid="case-due" data-tone={tone}>{badge.text.charAt(0).toLowerCase() + badge.text.slice(1)}</span> })
@@ -510,7 +510,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   // The hint under the estimate (N6, T4974): on the phone inside the column, under the line that has the estimate field (its left edge is the field's; only in the opened sprawa, D956); on a computer under the row, past „▸”.
   const estimateHintLine = estimateHint && <DurationHintLine hint={estimateHint} onAccept={(estimateMin) => set({ estimateMin })} className={compact ? '' : 'pl-[30px]'} data-testid="case-estimate-hint" />
   return (
-    <div {...deleteMark('case', r.id)} {...group.rowProps(x)} className={cx('relative flex flex-col gap-1 rounded border px-3', compact ? 'py-1' : 'py-1.5', DEL_RING, marked || selected ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid="case-row" data-case={r.id} data-kind={r.kind} data-list={x.list}>
+    <div {...deleteMark('case', r.id)} {...group.rowProps(x)} className={cx('relative flex flex-col gap-1 rounded-lg border px-3', compact ? 'py-1' : 'py-1.5', DEL_RING, marked || selected ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid="case-row" data-case={r.id} data-kind={r.kind} data-list={x.list}>
       {!done && r.priority && <PriorityMark priority={r.priority} />}
       {compact ? (
         // D956, D979 (the phone): the box „zrobione”, then a column – the title (up to two lines), under it one grey line „10 min · termin za 3 dni” and „Zaplanuj” at its right; „…” stands right of both lines. No „▸” (a tap
@@ -806,7 +806,7 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
       <TimeField value={at} onCommit={pickStart} commitSame shellClassName="w-[76px]" aria-label="Początek" data-testid="case-plan-start" />
       <span className="text-muted">do</span>
       {at != null ? <EndField startMin={at} durationMin={long} onCommit={(l) => (beside ? setLength(l) : (setStart(at), setLength(l)))} shellClassName="w-[76px]" aria-label="Koniec" data-testid="case-plan-end" /> : null}
-      <span className="text-muted" data-testid="case-plan-length">
+      <span className="num text-muted" data-testid="case-plan-length">
         {durationLabel(long)}
       </span>
     </>
@@ -932,7 +932,7 @@ function Counters({ dense = false }: { dense?: boolean }) {
   const line = c ? countersLine(c, (id) => personName(rd, id)) : ''
   if (compact && ((!c && !failed) || (c && !failed && c.complete && c.today.count === 0 && c.week.count === 0 && Object.values(c.byPerson).every((x) => x.count === 0)))) return null
   return (
-    <div className={cx('flex flex-wrap rounded border border-line bg-panel px-3 text-[12.5px]', dense ? 'gap-x-3 gap-y-0.5 py-1.5' : 'gap-4 py-2')} data-testid="request-counters">
+    <div className={cx('flex flex-wrap rounded-lg border border-line bg-panel px-3 text-[12.5px]', dense ? 'gap-x-3 gap-y-0.5 py-1.5' : 'gap-4 py-2')} data-testid="request-counters">
       {!c ? (
         <span className="text-muted">{failed ? 'Nie da się teraz policzyć próśb z logów dni.' : 'Liczę prośby…'}</span>
       ) : (

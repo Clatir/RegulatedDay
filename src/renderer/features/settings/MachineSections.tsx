@@ -26,7 +26,7 @@ export function BarSection() {
   const barNote = useWidget((s) => s.view?.barNote ?? null)
   const off = !prefs.desktopBar
   return (
-    <Section title="Pasek pulpitu" data-testid="settings-bar" tag={<NowTag />}>
+    <Section title="Pasek pulpitu" data-testid="settings-bar" tag={<NowTag />} rows>
       <Field label="Pasek pulpitu" data-testid="field-bar" hint={barNote ?? (prefs.onTop !== 'off' ? 'Leży nad oknami (Zawsze na wierzchu), bez zabierania fokusu; chowa się nad pełnym ekranem i przy oknie głównym na pierwszym planie.' : 'Leży pod oknami innych aplikacji – widać go tam, gdzie nic go nie zasłania.')}>
         <BarSwitch />
       </Field>
@@ -35,7 +35,7 @@ export function BarSection() {
           Pasek pulpitu jest wyłączony – jego ustawienia (powrót z oknem głównym, miejsce, pulsowanie) są wyłączone, dopóki go nie włączysz.
         </p>
       )}
-      <fieldset disabled={off} className={cx('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', off && 'opacity-50')}>
+      <fieldset disabled={off} data-rowcard="" className={cx('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', off && 'opacity-(--disabled-action)')}>
         <Field
           label="Pasek wraca z oknem głównym"
           data-testid="field-bar-back"
@@ -47,7 +47,7 @@ export function BarSection() {
         >
           <Toggle checked={prefs.barBackWithMain} onChange={(v) => void setMachinePrefs({ barBackWithMain: v })} label={prefs.barBackWithMain ? 'włączone' : 'wyłączone'} data-testid="pref-bar-back-with-main" />
         </Field>
-        <Field label="Miejsce paska" data-testid="field-bar-place" hint="Monitory tak, jak ustawia je Windows. Pasek zostaje w wybranym miejscu na tym komputerze; schowany „×” pokazuje się w nowym miejscu.">
+        <Field label="Miejsce paska" stack data-testid="field-bar-place" hint="Monitory tak, jak ustawia je Windows. Pasek zostaje w wybranym miejscu na tym komputerze; schowany „×” pokazuje się w nowym miejscu.">
           <BarPlaceMap />
         </Field>
         <Field label="Pulsowanie paska" data-testid="field-bar-pulse" hint={prefs.animations ? 'Pasek pulpitu pulsuje trzy razy, gdy do końca zostaje 5 min i przy końcu (poza trybem sesji, zajęć i „mniej pytań”).' : 'Bez animacji pasek tylko zmienia kolor.'}>
@@ -71,7 +71,7 @@ export function BarSection() {
           data-testid="pref-on-top"
         />
       </Field>
-      <Field label="Tryb sesji i tryb zajęć" data-testid="field-modes" hint="W czasie sesji i zajęć pasek jest zwarty i przygaszony, a pytania czekają cicho. Wyłączony tryb na tym komputerze: pasek zachowuje się wtedy zwyczajnie.">
+      <Field label="Tryb sesji i tryb zajęć" stack data-testid="field-modes" hint="W czasie sesji i zajęć pasek jest zwarty i przygaszony, a pytania czekają cicho. Wyłączony tryb na tym komputerze: pasek zachowuje się wtedy zwyczajnie.">
         <div className="flex flex-wrap gap-3">
           <Toggle checked={prefs.sessionMode} onChange={(v) => void setMachinePrefs({ sessionMode: v })} label={prefs.sessionMode ? 'tryb sesji włączony' : 'tryb sesji wyłączony'} data-testid="pref-session-mode" />
           <Toggle checked={prefs.classMode} onChange={(v) => void setMachinePrefs({ classMode: v })} label={prefs.classMode ? 'tryb zajęć włączony' : 'tryb zajęć wyłączony'} data-testid="pref-class-mode" />
@@ -85,9 +85,10 @@ export function NoticesSection() {
   const prefs = useMachine((s) => s.prefs)
   const phone = useCompact()
   return (
-    <Section title={phone ? 'Powiadomienia' : 'Powiadomienia i dźwięk'} data-testid="settings-notices" tag={<NowTag />}>
+    <Section title={phone ? 'Powiadomienia' : 'Powiadomienia i dźwięk'} data-testid="settings-notices" tag={<NowTag />} rows>
       <Field
         label={phone ? 'Powiadomienia' : 'Powiadomienia Windows'}
+        stack
         data-testid="field-notices"
         hint={
           phone
@@ -185,7 +186,7 @@ export function MachineSection() {
   const theme = useTheme()
   const phone = useCompact()
   return (
-    <Section title={phone ? 'Wygląd' : 'Ten komputer'} data-testid="settings-machine" tag={<NowTag />}>
+    <Section title={phone ? 'Wygląd' : 'Ten komputer'} data-testid="settings-machine" tag={<NowTag />} rows>
       {!phone && <ComputerFields />}
       {!phone && (
         <Field label="Tryb" data-testid="field-theme" hint="Systemowy idzie za ustawieniem Windows.">

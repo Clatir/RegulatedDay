@@ -70,7 +70,7 @@ export function CategoryRow({
   const choices = own && !groups.some((g) => g.id === groupId) ? [...groups, own] : groups
   return (
     <div
-      className={cx('flex flex-col gap-2 rounded border border-line px-2.5 py-1.5 data-[selected=true]:border-lamp data-[selected=true]:bg-lamp-soft', meta?.archived && 'border-dashed')}
+      className={cx('flex flex-col gap-2 rounded-lg border border-line px-2.5 py-1.5 data-[selected=true]:border-lamp data-[selected=true]:bg-lamp-soft', meta?.archived && 'border-dashed')}
       {...rows?.(categoryKey(id))}
       data-testid="category-row"
       data-category={id}

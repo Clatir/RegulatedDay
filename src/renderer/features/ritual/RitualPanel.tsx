@@ -740,7 +740,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   }
 
   return (
-    <section ref={card} className="flex flex-col gap-2 rounded-md border border-line bg-panel p-3 outline-none" tabIndex={compact ? undefined : -1} onKeyDown={onKey} data-testid="ritual">
+    <section ref={card} className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3 outline-none" tabIndex={compact ? undefined : -1} onKeyDown={onKey} data-testid="ritual">
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="text-[14px] font-medium">Rytuał zamknięcia</h2>
         <span className="text-[12px] text-muted" data-testid="ritual-left">

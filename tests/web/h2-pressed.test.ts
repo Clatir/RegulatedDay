@@ -17,11 +17,11 @@ function rule(selector: string): string {
 }
 
 describe('wybrany przycisk (E6c.4)', () => {
-  it('.btn[aria-pressed] ma lampkę jak .chip[aria-pressed], a nie tło, które .btn już ma', () => {
+  it('.btn[aria-pressed] ma akcent jak .chip[aria-pressed], a nie tło, które .btn już ma', () => {
     const btn = rule(".btn[aria-pressed='true']")
     const chip = rule(".chip[aria-pressed='true']")
     expect(btn).not.toBe('')
-    for (const part of ['color: var(--color-lamp)', 'color-mix(in srgb, var(--color-lamp) 60%, transparent)', 'background: var(--color-lamp-soft)']) {
+    for (const part of ['color: var(--color-accent)', 'color-mix(in srgb, var(--color-accent) 60%, transparent)', 'background: var(--color-accent-soft)']) {
       expect(chip).toContain(part)
       expect(btn).toContain(part)
     }

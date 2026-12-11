@@ -135,7 +135,7 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
       }
     >
       {questions.map((q) => (
-        <div key={q.id} className="flex flex-col gap-1.5 rounded border border-line p-3 text-[12.5px]">
+        <div key={q.id} className="flex flex-col gap-1.5 rounded-lg border border-line p-3 text-[12.5px]">
           <span className="font-medium">{recordTitle(q.rel, requests)}</span>
           {q.kind === 'removed' && <span>Ten rekord usunięto na innym komputerze, a tutaj go zmieniłeś.</span>}
           {q.kind === 'changed' && <span>{phone ? 'Ten rekord usunąłeś, a w tym czasie go zmieniono.' : 'Ten rekord usunąłeś tutaj, a na innym komputerze go w tym czasie zmieniono.'}</span>}

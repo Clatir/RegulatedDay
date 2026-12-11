@@ -97,7 +97,7 @@ export function CalibrationReview({ todayType, initial, onClose }: { todayType: 
           {c.time.map((p) => {
             const key = proposalKey('time', p.category)
             return (
-              <div key={key} className="flex flex-col gap-1 rounded border border-line px-3 py-2 text-[12.5px]" data-testid={`calibration-${key}`}>
+              <div key={key} className="flex flex-col gap-1 rounded-lg border border-line px-3 py-2 text-[12.5px]" data-testid={`calibration-${key}`}>
                 <span className="font-medium">{timeTitle(p, rd)}</span>
                 {timeLines(p, templates).map((l) => (
                   <span key={l} className="text-muted">
@@ -111,7 +111,7 @@ export function CalibrationReview({ todayType, initial, onClose }: { todayType: 
           {c.costs.map((p) => {
             const key = proposalKey('cost', p.category, p.variant)
             return (
-              <div key={key} className="flex flex-col gap-1 rounded border border-line px-3 py-2 text-[12.5px]" data-testid={`calibration-${key}`}>
+              <div key={key} className="flex flex-col gap-1 rounded-lg border border-line px-3 py-2 text-[12.5px]" data-testid={`calibration-${key}`}>
                 <span className="font-medium">{costTitle(p, rd, settings)}</span>
                 <span>{costLine(p)}</span>
                 {feltLine(c.felt, p.category, p.variant != null) && <span className="text-muted">{feltLine(c.felt, p.category, p.variant != null)}</span>}

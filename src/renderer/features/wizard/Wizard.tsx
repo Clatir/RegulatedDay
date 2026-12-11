@@ -134,7 +134,7 @@ export function Wizard() {
               <StepView step={step} today={today} />
             </div>
             {w.error && (
-              <p className="rounded border border-rose/60 bg-rose-soft px-3 py-2 text-[12.5px]" data-testid="wizard-error">
+              <p className="rounded-lg border border-rose/60 bg-rose-soft px-3 py-2 text-[12.5px]" data-testid="wizard-error">
                 {w.error}
               </p>
             )}
@@ -241,7 +241,7 @@ function StepFolder() {
         </div>
       </Field>
       {p && (
-        <div className="flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2.5 text-[12.5px]" data-testid="wizard-probe">
+        <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel px-3 py-2.5 text-[12.5px]" data-testid="wizard-probe">
           {p.unreadable ? (
             <>
               <span>Nie mogę teraz odczytać tego folderu ({p.unreadable}). Gdy OneDrive jeszcze pobiera pliki, poczekaj chwilę.</span>
@@ -368,7 +368,7 @@ function StepSessions() {
                 <button
                   key={i}
                   type="button"
-                  className={cx('h-[24px] rounded border text-[11px]', c === 'yes' ? 'border-lamp/60 bg-lamp-soft text-lamp' : c === 'ask' ? 'border-sea/60 bg-sea-soft text-sea' : 'border-line text-muted')}
+                  className={cx('h-[24px] rounded-md border text-[11px]', c === 'yes' ? 'border-lamp/60 bg-lamp-soft text-lamp' : c === 'ask' ? 'border-sea/60 bg-sea-soft text-sea' : 'border-line text-muted')}
                   onClick={() => patchSettings({ dayTypes: { [t]: { sessions: s.dayTypes[t].sessions.map((x, j) => (j === i ? SESSION_CHOICES[(SESSION_CHOICES.findIndex((y) => y.value === x) + 1) % 3]!.value : x)) } } })}
                   data-testid={`wizard-layer-${t}-${i}`}
                 >
@@ -391,7 +391,7 @@ function StepLectures({ today }: { today: string }) {
     <div className="flex flex-col gap-3">
       <Lead>Wykłady i zajęcia, które powtarzają się co tydzień w semestrze. Możesz to zostawić na później – plan wykładów jest też w ustawieniach.</Lead>
       {lectures.map((l, i) => (
-        <div key={l.id} className="flex flex-col gap-2 rounded border border-line bg-panel p-3" data-testid="wizard-lecture">
+        <div key={l.id} className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3" data-testid="wizard-lecture">
           <div className="flex flex-wrap items-center gap-2">
             <TextField value={l.name} onCommit={(name) => set(i, { name })} placeholder="nazwa, np. Ekonometria" shellClassName="w-[220px]" aria-label="Nazwa wykładu" />
             <Choice
@@ -568,7 +568,7 @@ function StepCosts() {
   return (
     <div className="flex flex-col gap-4">
       <Lead>Koszt całego bloku dla każdej puli, od {costNumber(COST_MIN)} do {COST_MAX} (koszt 3 zjada 3 punkty energii, bez względu na długość bloku; ujemny oddaje). To wartości startowe – przegląd kalibracji je poprawi.</Lead>
-      <div className="flex flex-col gap-2 rounded border border-line bg-panel p-3">
+      <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3">
         <Field label="Zajęcia zdalne to kontakt z ludźmi?" labelWidth={300}>
           <Segmented value={remote.contact ? 'yes' : 'no'} options={[{ value: 'yes', label: 'tak' }, { value: 'no', label: 'nie' }]} onChange={(v) => patchSettings({ categories: { 'zajecia-zdalne': { contact: v === 'yes' } } })} data-testid="wizard-remote-contact" />
         </Field>

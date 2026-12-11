@@ -81,7 +81,7 @@ function AttachmentRow({ a, place }: { a: Attachment; place: BlockPlace }) {
   // D462: Del on the selected attachment (a click on its row) removes it, as „Usuń” does.
   useDeleteResolver('attachment', (id) => (id === a.id ? removeTarget(a.name, () => remove()) : null))
   return (
-    <li {...deleteMark('attachment', a.id)} className={cx('flex flex-col gap-1 rounded border border-line bg-raised px-2 py-1.5', DEL_RING)} data-testid="attachment" data-name={a.name} data-kind={a.kind} data-missing={missing ? 'true' : undefined}>
+    <li {...deleteMark('attachment', a.id)} className={cx('flex flex-col gap-1 rounded-lg border border-line bg-raised px-2 py-1.5', DEL_RING)} data-testid="attachment" data-name={a.name} data-kind={a.kind} data-missing={missing ? 'true' : undefined}>
       <div className="flex items-center gap-2">
         {renaming ? (
           <div ref={rename} className="min-w-0 flex-1" onBlur={() => setRenaming(false)}>
@@ -207,7 +207,7 @@ export function AttachmentsSection({
       }
     })
   return (
-    <section className={cx('flex flex-col gap-2 rounded', dropOver && 'ring-1 ring-lamp')} data-testid="attachments" data-drop={dropOver ? 'on' : undefined} aria-label="Załączniki">
+    <section className={cx('flex flex-col gap-2 rounded-lg', dropOver && 'ring-1 ring-lamp')} data-testid="attachments" data-drop={dropOver ? 'on' : undefined} aria-label="Załączniki">
       <div className="flex items-center gap-2">
         <h4 className="flex-1 text-[12.5px] font-medium">
           Załączniki{list.length ? <span className="num ml-1 text-muted">{list.length}</span> : null}

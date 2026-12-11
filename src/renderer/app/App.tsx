@@ -163,8 +163,8 @@ function PhoneHead({ view }: { view: WidgetView | null }) {
 export function WindowHead({ compact, view }: { compact: boolean; view: WidgetView | null }) {
   if (compact) return <PhoneHead view={view} />
   return (
-    <header className="flex shrink-0 items-center gap-3 border-b border-line bg-bg px-3 py-2">
-      <span className="shrink-0 text-[15px] font-medium tracking-wide text-fg" data-testid="app-name">
+    <header className="flex shrink-0 items-center gap-3 border-b border-line bg-panel px-3 py-2">
+      <span className="shrink-0 text-[13px] font-medium text-fg" data-testid="app-name">
         Regulated Day
       </span>
       <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" />}</div>

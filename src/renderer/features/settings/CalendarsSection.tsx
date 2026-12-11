@@ -94,7 +94,7 @@ export function CalendarsSection() {
         Kalendarz to grupa kategorii: kategorię przypisujesz do niego w jej wierszu poniżej, wydarzenie całodniowe – w jego karcie. Odznaczenie kalendarza nad widokiem ukrywa jego bloki i wydarzenia tylko w oknie – energia, granica dnia, pasek i powiadomienia liczą je dalej.
       </p>
       {calendars.map((c) => (
-        <div key={c.id} className="flex flex-wrap items-center gap-2 rounded border border-line px-2.5 py-1.5" data-testid="calendar-row" data-calendar={c.id}>
+        <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-line px-2.5 py-1.5" data-testid="calendar-row" data-calendar={c.id}>
           <span className="inline-block h-3 w-3 shrink-0 rounded-sm" style={{ background: blockFill(c.color, theme, brightness), border: `1px solid ${categoryStrong(c.color, theme)}` }} />
           <TextField value={c.name} onCommit={(n) => void saveCalendars((raw) => updateCalendarRaw(raw, c.id, { name: n }))} required max={CALENDAR_NAME_MAX} shellClassName="w-[200px]" aria-label="Nazwa kalendarza" />
           <span className="ml-3 text-[12px] text-muted">Kolor</span>

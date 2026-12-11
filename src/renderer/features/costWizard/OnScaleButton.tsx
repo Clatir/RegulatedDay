@@ -16,7 +16,7 @@ export function OnScaleButton({ open, className, testId = 'on-scale-open', after
     openOnScale(o)
   }
   return (
-    <button type="button" className={cx('rounded px-1 text-[12px] text-muted underline-offset-2 hover:text-fg hover:underline', className)} onClick={click} data-testid={testId}>
+    <button type="button" className={cx('rounded-md px-1 text-[12px] text-muted underline-offset-2 hover:text-fg hover:underline', className)} onClick={click} data-testid={testId}>
       {ON_SCALE_TEXT}
     </button>
   )

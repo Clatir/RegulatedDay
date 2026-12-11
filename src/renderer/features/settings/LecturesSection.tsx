@@ -52,7 +52,7 @@ function Lecture({ l, today }: { l: LectureSeries; today: string }) {
     if (saved) undoToast(`Usunięty wykład: ${l.name || 'bez nazwy'}`, () => saveRecord(rel, null, before), { redo: true })
   }
   return (
-    <div className="flex flex-col gap-2 rounded border border-line p-2.5" data-testid="lecture-row">
+    <div className="flex flex-col gap-2 rounded-lg border border-line p-2.5" data-testid="lecture-row">
       <div className="flex flex-wrap items-center gap-2">
         <TextField value={l.name} onCommit={(name) => set({ name })} placeholder="nazwa" shellClassName="w-[200px]" aria-label="Nazwa wykładu" />
         <Choice

@@ -261,6 +261,6 @@ describe('nagłówek okna (D827, D830)', () => {
     expect(q('bar-phone-close')).toBeNull()
     expect(q('phone-header-away')).toBeNull()
     expect(host!.firstElementChild!.tagName).toBe('HEADER')
-    expect(host!.firstElementChild!.className).toBe('flex shrink-0 items-center gap-3 border-b border-line bg-bg px-3 py-2')
+    expect(host!.firstElementChild!.className).toBe('flex shrink-0 items-center gap-3 border-b border-line bg-panel px-3 py-2')
   })
 })

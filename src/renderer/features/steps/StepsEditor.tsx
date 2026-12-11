@@ -186,7 +186,7 @@ export function StepsEditor({
               <li
                 key={s.id}
                 {...deleteMark('step', s.id)}
-                className={cx('flex items-center gap-1.5 rounded border border-transparent', compact && 'flex-wrap', DEL_RING, dragging && 'opacity-50', mark === 'before' && 'border-t-lamp', mark === 'after' && 'border-b-lamp')}
+                className={cx('flex items-center gap-1.5 rounded-lg border border-transparent', compact && 'flex-wrap', DEL_RING, dragging && 'opacity-50', mark === 'before' && 'border-t-lamp', mark === 'after' && 'border-b-lamp')}
                 data-testid="step"
                 data-step-id={s.id}
                 data-done={ticks && s.done ? 'true' : undefined}

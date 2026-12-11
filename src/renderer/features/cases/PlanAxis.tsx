@@ -198,7 +198,7 @@ export function PlanAxis({
   const text = dayText(preview, planned, ask ? targetNameOf(state.ready.ctx.plan, state.names, ask.target) : null, max)
   return (
     <div className={cx('flex min-w-0 flex-col gap-0.5', className)} data-testid="plan-axis" data-date={preview.date} data-from={preview.from} data-to={preview.to} data-group={group ? 'true' : undefined}>
-      <div ref={scroller} className="relative overflow-y-auto rounded-[3px] border border-line bg-bg" style={{ height: Math.min(content, WINDOW_MIN * ppm) }} aria-label={`Oś dnia ${logicalClock(preview.from)}–${logicalClock(preview.to)}`} data-testid="plan-axis-scroll">
+      <div ref={scroller} className="relative overflow-y-auto rounded-lg border border-line bg-bg" style={{ height: Math.min(content, WINDOW_MIN * ppm) }} aria-label={`Oś dnia ${logicalClock(preview.from)}–${logicalClock(preview.to)}`} data-testid="plan-axis-scroll">
         <div className="relative flex" style={{ height: content }}>
           <div className="num relative shrink-0 text-[10px] leading-[12px] text-muted" style={{ width: HOURS_W }} aria-hidden="true">
             {hours.map((h) => (
@@ -226,7 +226,7 @@ export function PlanAxis({
                 data-end={g.endMin}
               />
             ))}
-            {preview.nowMin != null && preview.nowMin > preview.from && <div className="pointer-events-none absolute top-0 right-0 left-0 bg-black/25" style={{ height: y(preview.nowMin) }} aria-hidden="true" />}
+            {preview.nowMin != null && preview.nowMin > preview.from && <div className="pointer-events-none absolute top-0 right-0 left-0 bg-cutoff" style={{ height: y(preview.nowMin) }} aria-hidden="true" />}
             {marked.map((s) => (
               <div key={`slot-${s.startMin}`} className="pointer-events-none absolute left-0 w-[3px] rounded-full bg-lamp" style={{ top: y(s.startMin), height: Math.max(3, tall(s)) }} aria-hidden="true" data-testid="plan-axis-slot" data-start={s.startMin} />
             ))}

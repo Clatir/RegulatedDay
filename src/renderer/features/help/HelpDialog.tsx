@@ -81,7 +81,7 @@ function ConceptsDialog() {
       <p className="text-[12px] text-muted">Pojęcia aplikacji własnymi słowami. Liczby to wartości startowe – zmienisz je w Ustawieniach, a aplikacja tylko ostrzega i podpowiada, niczego nie blokuje. Znajdziesz je też w {compact ? '„Szukaj”' : 'Ctrl+K'}.</p>
       <dl className="flex flex-col gap-3">
         {GLOSSARY.map((t) => (
-          <div key={t.id} ref={t.id === term ? (el) => void (marked.current = el) : undefined} className={cx('rounded px-2 py-1.5', t.id === term && 'bg-lamp-soft')} data-testid={`concept-${t.id}`} data-current={t.id === term ? 'true' : undefined}>
+          <div key={t.id} ref={t.id === term ? (el) => void (marked.current = el) : undefined} className={cx('rounded-lg px-2 py-1.5', t.id === term && 'bg-lamp-soft')} data-testid={`concept-${t.id}`} data-current={t.id === term ? 'true' : undefined}>
             <dt className="font-medium">{t.title}</dt>
             <dd className="mt-0.5 leading-relaxed text-muted">{t.text}</dd>
           </div>

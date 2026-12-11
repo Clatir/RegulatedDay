@@ -49,7 +49,7 @@ export function Term({ id, children, className }: { id: string; children: ReactN
         {children}
       </button>
       {open && (
-        <span role="note" data-side={side} className={cx('absolute top-full z-30 mt-1 w-[min(260px,80vw)] rounded border border-line-strong bg-panel p-2 text-[12px] leading-snug text-muted', side === 'left' ? 'left-0' : 'right-0')} data-testid={`term-note-${id}`}>
+        <span role="note" data-side={side} className={cx('absolute top-full z-30 mt-1 w-[min(260px,80vw)] rounded-lg border border-line-strong bg-panel p-2 text-[12px] leading-snug text-muted', side === 'left' ? 'left-0' : 'right-0')} data-testid={`term-note-${id}`}>
           {text}
         </span>
       )}

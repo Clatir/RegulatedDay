@@ -69,7 +69,7 @@ export function CasesMatrix({ items, today, onOpen }: { items: readonly CaseItem
     return (
       <li
         key={x.record.id}
-        className={cx('flex cursor-grab touch-none select-none flex-col gap-0.5 rounded border border-line bg-bg px-2 py-1.5 outline-none focus:ring-1 focus:ring-lamp', drag?.id === x.record.id && 'opacity-50')}
+        className={cx('flex cursor-grab touch-none select-none flex-col gap-0.5 rounded-md border border-line bg-bg px-2 py-1.5 outline-none focus:ring-1 focus:ring-lamp', drag?.id === x.record.id && 'opacity-50')}
         tabIndex={stop === x.record.id ? 0 : -1}
         aria-label={[title, CASE_LIST_NAMES[x.list], badge?.text, durationLabel(x.estimateMin)].filter(Boolean).join(', ')}
         aria-describedby={hintId}
@@ -123,7 +123,7 @@ export function CasesMatrix({ items, today, onOpen }: { items: readonly CaseItem
     return (
       <section
         key={f}
-        className={cx('relative flex min-w-0 flex-col gap-1.5 rounded border py-2 pr-2 pl-3.5', f === 'none' ? 'min-h-[64px]' : 'min-h-[132px]', drag?.target === f ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')}
+        className={cx('relative flex min-w-0 flex-col gap-1.5 rounded-lg border py-2 pr-2 pl-3.5', f === 'none' ? 'min-h-[64px]' : 'min-h-[132px]', drag?.target === f ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')}
         data-matrix-field={f}
         data-testid={`matrix-${f}`}
         data-over={drag?.target === f ? 'true' : undefined}
@@ -207,7 +207,7 @@ function MatrixRow({ side, children }: { side: string; children: React.ReactNode
 
 function DragGhost({ drag, title }: { drag: MatrixDragState; title: string }) {
   return (
-    <div className="pointer-events-none fixed z-50 max-w-[220px] truncate rounded border border-lamp bg-panel px-2 py-1 text-[12px]" style={{ left: drag.x + 12, top: drag.y + 8 }} data-testid="matrix-drag">
+    <div className="pointer-events-none fixed z-50 max-w-[220px] truncate rounded-lg border border-lamp bg-panel px-2 py-1 text-[12px]" style={{ left: drag.x + 12, top: drag.y + 8 }} data-testid="matrix-drag">
       {title}
     </div>
   )

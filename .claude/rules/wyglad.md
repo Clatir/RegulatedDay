@@ -3,6 +3,7 @@ paths:
   - "src/shared/theme.ts"
   - "src/renderer/styles/**"
   - "src/renderer/store/machine.ts"
+  - "src/renderer/components/ui.tsx"
   - "src/main/windows/windowTheme.ts"
   - "src/renderer/features/settings/MachineSections.tsx"
   - "tests/unit/theme*.test.ts"
@@ -28,6 +29,9 @@ Wzorzec: FI `src/shared/theme.ts`, `index.css` @ 9b7fb8c (nagłówki `// adapted
 - **Kontrast:** nowa para tekst/tło → `contrastPairs(theme, b)`; test – oba tryby, ciemny przy każdym `BRIGHTNESS_STEPS` (tekst 4,5 : 1, grafika 3 : 1).
   Wyłączona czynność główna: `disabled:opacity-(--disabled-action)` (0.91 / 0.78 – `DISABLED_ACTION_OPACITY`, T5654), nie `opacity-50`.
 - **Bez cieni i gradientów** (D1030): obramowanie `border-line` zamiast `shadow-*`; karty 8 px, przyciski 8 px, chipy 6 px.
+- **Elementy wspólne (A2a, T5750–T5755):** `.btn-accent` = pełny akcent + `on-accent` (wyłączony: `--disabled-action`, pary `przycisk główny …` w `contrastPairs`); wybrany `.btn` / `.chip` / pozycja `Segmented` – `accent-soft`;
+  zasłona okien i arkuszy – `.scrim` (nie `bg-black`); `Section rows` + `Field` (kontrolka z prawej, `stack` – pod nazwą; telefon bez wierszy); `Toggle` 36 × 20 (telefon 32 × 18).
+  Test `tests/unit/look-6a-wspolne.test.ts` przegląda źródła ekranów A2a (cienie, czerń, kolory z kodu, kapitaliki).
 - **Proces główny:** `windows/windowTheme.ts` – `setThemeSource(pref)` (`nativeTheme.themeSource`), `themeNow()`, `onThemeUpdated`; tło okna przy
   tworzeniu `windowBackground(kind, theme)`; `index.ts` `recolorWindows` – okno główne, panel ikony, „Do Skrzynki” (`recolor`). Pasek pulpitu tylko przy
   tworzeniu – jego okno zmienia wyłącznie `DesktopBar.apply` (D229, `check-code`), stronę maluje jego strona.
