@@ -51,6 +51,8 @@ import { createMainWindow, revealMainWindow } from './windows/mainWindow'
 import { DesktopBar, barBackWithMain, barCloseOf, barFromPanel, barWant, unclosesBar } from './windows/desktopBar'
 import { IconPanel, panelCloseOf } from './windows/iconPanel'
 import { QUICK_RETRY_MS, QuickWindow, shortcutOf, touchesShortcut } from './windows/quickWindow'
+import { onThemeUpdated, setThemeSource, themeNow } from './windows/windowTheme'
+import { windowBackground } from '@shared/theme'
 import { HelperClient, type HelperMessage } from './helper/client'
 import { helperProgram } from './helper/program'
 import { notify } from './notify'
@@ -178,6 +180,17 @@ const appWindows = (): Electron.WebContents[] =>
 
 function broadcast(channel: string, payload: unknown): void {
   for (const w of appWindows()) w.send(channel, payload)
+}
+
+/**
+ * The mode changed (the choice or the system's, D1034): the ground of the main window, the icon's panel and „Do Skrzynki”. The
+ * desktop bar keeps the ground it was made with – only `DesktopBar.apply` changes its window (D229); its page paints over it.
+ */
+function recolorWindows(): void {
+  const theme = themeNow()
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(windowBackground('main', theme))
+  panel?.recolor(theme)
+  quick?.recolor(theme)
 }
 
 function viewOf(sender: Electron.WebContents): ViewKind {
@@ -791,6 +804,8 @@ async function setPrefs(patch: unknown, by: 'settings' | 'app' = 'app'): Promise
   const saved = config.update({ prefs: next })
   saved.catch((e) => log('warn', 'zapis ustawień komputera nie udał się', e))
   if (next.zoom !== before.zoom) for (const w of appWindows()) w.setZoomFactor(next.zoom)
+  // D1034: „Tryb” changed – Chromium hears it (the pages' system mode), the windows' ground follows.
+  if (next.theme !== before.theme && setThemeSource(next.theme)) recolorWindows()
   // D402, T759: the shortcut of the quick capture changed, switched off or on, or typed again – registered again at once
   // (the same keys again: one Windows refused is tried once more).
   if (touchesShortcut(patch)) quick?.setShortcut(shortcutOf(next))
@@ -1234,6 +1249,7 @@ async function main(): Promise<void> {
       if (thisComputer && c.computerId !== thisComputer) void config.update({ computerId: thisComputer }).catch(() => undefined)
       if (c.updates.lastRunVersion !== app.getVersion()) void config.update({ updates: { ...c.updates, lastRunVersion: app.getVersion(), dataVersion: c.updates.dataVersion ?? c.updates.lastRunVersion } }).catch(() => undefined)
       for (const w of appWindows()) w.setZoomFactor(c.prefs.zoom)
+      if (setThemeSource(c.prefs.theme)) recolorWindows()
       broadcast(CH.onPrefs, c.prefs)
       quick?.setShortcut(shortcutOf(c.prefs))
       layoutBar()
@@ -1375,6 +1391,9 @@ async function main(): Promise<void> {
   tray.ensure()
 
   const startHidden = process.argv.includes(HIDDEN_ARG)
+  // D1034: this computer's „Tryb” before the first window – each is made with the ground of the mode, and follows it.
+  setThemeSource(prefs().theme)
+  onThemeUpdated(recolorWindows)
   mainWindow = createMainWindow({
     preload,
     title: APP_TITLE,
@@ -1384,7 +1403,8 @@ async function main(): Promise<void> {
     quitting: () => quitting,
     externalClose: quitFromOutside,
     log: (m) => log('info', m),
-    warn: (m) => log('warn', m)
+    warn: (m) => log('warn', m),
+    theme: themeNow()
   })
   mainWindow.once('ready-to-show', () => {
     if (startHidden) log('info', 'start w zasobniku (uruchomienie z Windows)')
@@ -1408,7 +1428,7 @@ async function main(): Promise<void> {
   mainWindow.on('query-session-end', () => onSystemEnd(false))
   mainWindow.on('session-end', () => onSystemEnd(true))
 
-  bar = new DesktopBar(preload, loadView)
+  bar = new DesktopBar(preload, loadView, themeNow())
   bar.onExternalClose = quitFromOutside
   bar.onSystemEnd(onSystemEnd)
   // The bar's view reloaded mid-drag (no crash, no end from the page): the drag is over, the bar lays out again.
@@ -1429,7 +1449,8 @@ async function main(): Promise<void> {
     helperRunning: () => !!helper?.running,
     hideFromCapture: () => prefs().hideFromCapture,
     stayOnTop: () => prefs().onTop === 'barPanel',
-    log: (m) => log('info', `panel: ${m}`)
+    log: (m) => log('info', `panel: ${m}`),
+    theme: themeNow
   })
   panel.onExternalClose = quitFromOutside
   panel.onSystemEnd(onSystemEnd)
@@ -1440,7 +1461,8 @@ async function main(): Promise<void> {
     zoom: () => prefs().zoom,
     hideFromCapture: () => prefs().hideFromCapture,
     changed: (s) => broadcast(CH.onQuickShortcut, s),
-    log: (m) => log('info', m)
+    log: (m) => log('info', m),
+    theme: themeNow
   })
   quick.onExternalClose = quitFromOutside
   quick.setShortcut(shortcutOf(prefs()))

@@ -16,7 +16,7 @@ import type { PhoneHost } from '../../src/mobile/host/host'
 import { setPhoneHost } from '../../src/mobile/hostRef'
 import { usePhone } from '../../src/mobile/phone'
 import { failedFilesText, filesNoun, syncDot, syncLine, syncShort } from '../../src/mobile/app/PhoneSettings'
-import { BarSync, BottomNav, NAV_AWAY_HEIGHT, PhoneTop, PhoneTopToggle, usePhoneTab } from '../../src/mobile/app/Shell'
+import { BarSync, BottomNav, NAV_AWAY_HEIGHT, PhoneTop, PhoneTopToggle, QuickSheet, usePhoneTab } from '../../src/mobile/app/Shell'
 
 const SYNC = { pending: 0, lastSync: '2026-12-03T09:15:00.000Z', progress: null, copies: [], failed: [], left: [], message: null }
 /** The warning's sign as text, never the emoji (iOS draws a bare ⚠ as a yellow picture). */
@@ -132,7 +132,8 @@ describe('krótki stan synchronizacji w wierszu paska „Teraz” (D898)', () =>
     expect(s().getAttribute('data-state')).toBe('idle')
     expect(s().getAttribute('data-pending')).toBe('0')
     setSync({ state: 'idle', pending: 2 })
-    expect(s().className).toContain('text-accent')
+    expect(s().className).toContain('text-warn')
+    expect(s().className).not.toContain('text-accent')
     expect(s().getAttribute('data-pending')).toBe('2')
     setSync({ state: 'error', message: LONG })
     expect(s().textContent).toBe(`${WARN} Błąd`)
@@ -170,10 +171,11 @@ describe('ikona góry w wierszu daty (D898)', () => {
     expect(hide.getAttribute('aria-label')).toBe('Schowaj górę ekranu')
     expect(hide.getAttribute('aria-expanded')).toBe('true')
     expect(hide.getAttribute('aria-controls')).toBe(panelId('top'))
-    // 32×32, a light fill with a frame; its hit area 44 wide, the day's row tall (T4901).
+    // 32×32, bare like the other glyphs of the row (6a, D1030; the transparent frame keeps the box); its hit area 44 wide, the day's row tall (T4901).
     expect(hide.className).toContain('h-[32px] w-[32px]')
-    expect(hide.className).toContain('bg-panel')
-    expect(hide.className).toContain('border-line')
+    expect(hide.className).toContain('bg-transparent')
+    expect(hide.className).toContain('border-transparent')
+    expect(hide.className).not.toContain('bg-panel')
     expect(hide.querySelector('span[aria-hidden="true"]')!.className).toContain('-inset-x-[7px]')
     expect(byId('phone-top-dot')).toBeNull()
     tap(hide)
@@ -187,7 +189,7 @@ describe('ikona góry w wierszu daty (D898)', () => {
     expect(byId('phone-top-dot')).toBeNull()
     setSync({ pending: 2 })
     expect(byId('phone-top-dot')!.getAttribute('data-dot')).toBe('waiting')
-    expect(byId('phone-top-dot')!.className).toContain('bg-lamp')
+    expect(byId('phone-top-dot')!.className).toContain('bg-warn')
     expect(show().getAttribute('aria-label')).toBe('Pokaż górę ekranu – zmiany czekają na wysłanie')
     setSync({ state: 'error', message: 'Błąd' })
     expect(byId('phone-top-dot')!.className).toContain('bg-rose')
@@ -293,10 +295,17 @@ describe('dolne menu w „Dziś” (D883, D898)', () => {
     expect(week.querySelector('svg')!.getAttribute('width')).toBe('20')
     expect(week.className).toContain('text-[10px]')
     const plus = byId('phone-nav-quick')!
-    // Six equal places: the same classes of the row as the others, the sign an icon of 20 px, the caption „Dodaj”, the lamp's colour; no circle.
+    // Six equal places: the same classes of the row as the others, the sign an icon of 20 px, the caption „Dodaj”, muted like the others (6a, D1030: only the place shown is in the accent); no circle.
     expect(plus.className).toContain('flex-1')
     expect(plus.className).toContain('text-[10px]')
-    expect(plus.className).toContain('text-lamp')
+    expect(plus.className).toContain('text-muted')
+    expect(plus.className).not.toContain('text-accent')
+    // The place shown: the accent in 600 (aria-current – „Dziś” on the window's day).
+    const shown = byId('phone-nav-today')!
+    expect(shown.getAttribute('aria-current')).toBe('page')
+    expect(shown.className).toContain('text-accent')
+    expect(shown.className).toContain('font-semibold')
+    expect(week.className).toContain('text-muted')
     expect(plus.className).not.toContain('w-[56px]')
     expect(plus.querySelector('svg')!.getAttribute('width')).toBe('20')
     expect(plus.textContent).toBe('Dodaj')
@@ -369,5 +378,19 @@ describe('dolne menu w „Dziś” (D883, D898)', () => {
     expect(byId('phone-nav')).toBeNull()
     act(() => usePhoneTab.setState({ tab: 'phone' }))
     expect(byId('phone-nav')).not.toBeNull()
+  })
+})
+
+describe('Zasłona arkusza „Dodaj” (P-scrim, T5751)', () => {
+  it('tło arkusza w klasie `.scrim` motywu, nie czarne `bg-black/50`', () => {
+    // The sheet's field talks to the host (`window.rd`): every call a no-op answering nothing, the subscriptions an unsubscribe.
+    ;(window as unknown as { rd: unknown }).rd = new Proxy({}, { get: (_t, k) => (String(k).startsWith('on') ? () => () => undefined : async () => null) })
+    act(() => usePhoneTab.setState({ quick: true }))
+    render(QuickSheet)
+    const back = byId('phone-quick-backdrop')!
+    expect(back.className).toContain('scrim')
+    expect(back.className).not.toContain('bg-black')
+    act(() => usePhoneTab.setState({ quick: false }))
+    delete (window as unknown as { rd?: unknown }).rd
   })
 })

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.63.0
+Nowy wygląd całej aplikacji – jasny i spokojny „Bliźniak z kategorią” (6a), z trybem jasnym i ciemnym – oraz cztery pasy energii nad osią „Dziś”, które mówią, ile zostało teraz, na koniec pracy i w najniższym punkcie dnia. Komputer, pasek pulpitu i telefon (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Komputer**
+- Wygląd 6a: czcionka Inter, tło w kolorze papieru, zielony akcent, karty z cienką linią. W Ustawieniach „Tryb”: Systemowy (za Windows), Jasny, Ciemny; „Jasność” działa w ciemnym.
+- „Dziś”: kafel bloku z paskiem kategorii i kosztem G·E·B·C w kolorach pul; bieżący blok na jasnej zieleni. Nad osią pas „Teraz · Do końca pracy · Najniższa prognoza”.
+- Pasy energii „Głowa · Emocje · Bodźce · Ciało” nad osią zostają u góry przy przewijaniu. Najechanie pokazuje dymek „przebieg dnia” z wykresem i tabelką chwil (check-in, teraz, najniższa, koniec pracy, koniec dnia).
+- Kursor nad osią pokazuje stan pul w tej godzinie, a nad blokiem – na jego koniec.
+- Dawne pasy przy osi „Dziś” to teraz opcja „Pasy energii przy osi” w Ustawieniach (domyślnie wyłączona).
+- „Tydzień”: dzisiejsza kolumna na jasnej zieleni z linią „teraz”; Kalendarz, Statystyki, Sprawy, Szablony, Rutyny, Historia, Pokój, Ustawienia i okienka w tym samym wyglądzie. Fokus z klawiatury widać wszędzie.
+- Pasek pulpitu, panel ikony i „Do Skrzynki” w 6a: kropka i pas tonu z lewej, linia postępu (bez pauz), „Skończyłem” pełną zielenią; przy 15 min czas w ochrze, przy 5 i 0 min w czerwieni. Wymiary i miejsce paska bez zmian.
+
+**Telefon**
+- Ten sam wygląd 6a (na razie w trybie ciemnym). Pasy energii 2×2 w chowanej górze „Dziś” – dotknięcie paska otwiera dymek przebiegu, drugie dotknięcie albo dotknięcie obok go zamyka; ⌃ chowa górę razem z pasami.
+- Przytrzymanie bloku pokazuje stan pul na jego koniec – w pasach albo, gdy pasy są poza ekranem, w wąskim wierszu nad osią.
+- Godziny, zakresy i liczby nigdy nie dzielą się między dwie linie.
+
 ## 1.62.0
 Bloki, które biegną równolegle, są na telefonie czytelne: zamiast wąskich pasków bez nazw jeden kafelek grupy z wierszami albo pasek z liczbą i arkusz z listą (telefon pobierze nowe ekrany sam – bez AltStore).
 

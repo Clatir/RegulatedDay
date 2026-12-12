@@ -1,7 +1,7 @@
 {
   "name": "regulated-day",
   "productName": "Regulated Day",
-  "version": "1.62.0",
+  "version": "1.63.0",
   "description": "Regulated Day – planowanie dnia z modelem energii i regeneracji",
   "private": true,
   "author": "Regulated Day",
@@ -43,8 +43,7 @@
     "@capacitor/keyboard": "8.0.6",
     "@capacitor/local-notifications": "8.3.1",
     "@capacitor/preferences": "8.0.1",
-    "@fontsource/dm-mono": "5.3.0",
-    "@fontsource/outfit": "5.3.0",
+    "@fontsource/inter": "5.3.1",
     "@playwright/test": "1.63.0",
     "@tailwindcss/vite": "4.3.3",
     "@tiptap/core": "3.32.0",

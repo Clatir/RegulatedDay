@@ -280,7 +280,7 @@ describe('kafelek bloku z nazwą', () => {
   it('miesiąc: pasek bloku z nazwą – sama nazwa', () => {
     const s = new Scenario({ date: day, plan: [{ ...dslBlock({ id: 'n', cat: 'analiza', at: '09:00', min: 45, fixed: true, origin: 'user' }), name: 'Analiza rynku' }] })
     const h = horizonDay(s.contextAt(s.at('08:00')), 'future')
-    const cell = monthCellView({ ...emptyMonthDay(day), read: 'full', dayType: 'zwykly', blocks: h.blocks.map(monthBlockOf) }, [], { ...names, settings: s.settings }, 100)
+    const cell = monthCellView({ ...emptyMonthDay(day), read: 'full', dayType: 'zwykly', blocks: h.blocks.map(monthBlockOf) }, [], { ...names, settings: s.settings }, 'light')
     expect(cell.bars.map((b) => b.label)).toEqual(['Analiza rynku'])
   })
 })

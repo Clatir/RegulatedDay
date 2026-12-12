@@ -261,6 +261,26 @@ describe('D658 – oś pod polami „Zaplanuj” jednej sprawy', () => {
     expect(Object.fromEntries(after.filter((b) => b.id === 'y' || b.id === 'z').map((b) => [b.id, b.startMin]))).toEqual(Object.fromEntries(moved.map(([id, , to]) => [id, to])))
   })
 
+  it('przesunięty blok w nowym miejscu ma przerywany obrys w kolorze mocnej krawędzi (categoryStrong), nie w surowym kolorze kategorii (T5875)', async () => {
+    stub([task('t1', 30)], week({ [day(1)]: tomorrowPush() }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await typeIn(q<HTMLInputElement>('case-plan-date', row)!, plDate(day(1)))
+    await until(() => axis(row).date === day(1) && axis(row).blocks.length === 3)
+    await typeIn(q<HTMLInputElement>('case-plan-start', row)!, '9:15')
+    await until(() => axis(row).blocks.some((b) => b.was != null))
+    const moved = all('plan-axis-block', row).filter((b) => b.hasAttribute('data-was-start'))
+    expect(moved.length).toBeGreaterThan(0)
+    for (const b of moved) {
+      const m = /^1px dashed (.+)$/.exec(b.style.outline)
+      expect(m, b.style.outline).not.toBeNull()
+      // jsdom keeps the shorthand as written: the colour goes through a border to be compared with the block's own edge.
+      const probe = document.createElement('i')
+      probe.style.borderColor = m![1]!
+      expect(probe.style.borderColor).toBe(b.style.borderColor)
+    }
+  })
+
   it('cień na bloku stałym – czerwonawy z „nachodzi na …”, nic nie zablokowane: „Postaw na osi” stawia go tam jak dotąd', async () => {
     const s = stub([task('t1', 30)], week({ [day(1)]: fileOf(day(1), [own('x', '06:00', 180), own('f', '10:00', 60, true)]) }))
     await render(createElement(CasesPage))

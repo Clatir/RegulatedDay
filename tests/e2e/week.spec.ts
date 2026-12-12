@@ -130,6 +130,38 @@ test('Tydzień (D356): siedem kolumn, strzałki tygodni, cel miesięczny z post�
   }
 })
 
+test('Tydzień (P13, P42): ramka kolumny leży w jej wnętrzu (overflow-hidden jej nie ucina), nagłówek dni stoi nad warstwami kolumny', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-week-'))
+  seed(dataDir)
+  const today = logicalToday()
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('nav-week').click()
+      await expect(page.getByTestId(`week-col-${today}`)).toBeVisible()
+      const report = await page.evaluate((d) => {
+        const col = document.querySelector<HTMLElement>(`[data-testid="week-col-${d}"]`)!
+        const edge = col.querySelector<HTMLElement>('[data-column-edge]')!
+        const c = col.getBoundingClientRect()
+        const e = edge.getBoundingClientRect()
+        // The padding box of the column: what its overflow keeps.
+        const inner = { left: c.left + col.clientLeft, right: c.left + col.clientLeft + col.clientWidth }
+        const z = (el: Element | null) => Number(el ? getComputedStyle(el).zIndex : NaN)
+        return { cutLeft: inner.left - e.left, cutRight: e.right - inner.right, head: z(document.querySelector('[data-testid="week-head"]')), edge: z(edge) }
+      }, today)
+      // Both sides of the frame lie in the padding box (a pixel outside it is cut away; clientWidth is rounded, hence 0.5).
+      expect(report.cutLeft).toBeLessThan(0.5)
+      expect(report.cutRight).toBeLessThan(0.5)
+      expect(report.head).toBeGreaterThan(report.edge)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('krok „Cele na <miesiąc>” (D360): liczby z poprzedniego miesiąca, „Zapisz” je zachowuje; krok nie wraca', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-goals-save-'))
   seed(dataDir, { previousGoals: { study: 30, regen: 10, trading: 5 } })

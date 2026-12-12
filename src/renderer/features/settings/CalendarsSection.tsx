@@ -11,11 +11,11 @@ import { editStands, inverseEdit } from '@shared/data/merge'
 import { countLabel } from '@shared/format'
 import { CALENDAR_NAME_MAX, DEFAULT_CALENDAR_ID, MAX_CALENDARS, addCalendarRaw, calendarsFrom, categoriesOfCalendarRaw, newCalendar, removeCalendarRaw, updateCalendarRaw, type Calendar } from '@shared/model/calendars'
 import { CATEGORY_COLORS } from '@shared/model/rd'
-import { blockFill } from '@shared/theme'
+import { blockFill, categoryStrong } from '@shared/theme'
 import { TextField } from '../../components/fields'
 import { NowTag, Section, cx } from '../../components/ui'
 import { rawRecord, saveAnswer, storedAnswer, trySaveWith, useData, type SendState } from '../../store/data'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { useBusy } from '../../lib/busy'
 import { UNDO_KEPT } from '../../lib/undoStack'
 import { toast, undoToast } from '../../store/ui'
@@ -52,6 +52,7 @@ function movedText(categories: number, events: number): string {
 export function CalendarsSection() {
   const calendars = useData((x) => x.rd.calendars)
   const brightness = useMachine((x) => x.prefs.brightness)
+  const theme = useTheme()
   const [name, setName] = useState('')
   const [busy, run] = useBusy()
   const full = calendars.length >= MAX_CALENDARS
@@ -93,8 +94,8 @@ export function CalendarsSection() {
         Kalendarz to grupa kategorii: kategorię przypisujesz do niego w jej wierszu poniżej, wydarzenie całodniowe – w jego karcie. Odznaczenie kalendarza nad widokiem ukrywa jego bloki i wydarzenia tylko w oknie – energia, granica dnia, pasek i powiadomienia liczą je dalej.
       </p>
       {calendars.map((c) => (
-        <div key={c.id} className="flex flex-wrap items-center gap-2 rounded border border-line px-2.5 py-1.5" data-testid="calendar-row" data-calendar={c.id}>
-          <span className="inline-block h-3 w-3 shrink-0 rounded-sm" style={{ background: blockFill(c.color, brightness), border: `1px solid ${c.color}` }} />
+        <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-line px-2.5 py-1.5" data-testid="calendar-row" data-calendar={c.id}>
+          <span className="inline-block h-3 w-3 shrink-0 rounded-sm" style={{ background: blockFill(c.color, theme, brightness), border: `1px solid ${categoryStrong(c.color, theme)}` }} />
           <TextField value={c.name} onCommit={(n) => void saveCalendars((raw) => updateCalendarRaw(raw, c.id, { name: n }))} required max={CALENDAR_NAME_MAX} shellClassName="w-[200px]" aria-label="Nazwa kalendarza" />
           <span className="ml-3 text-[12px] text-muted">Kolor</span>
           {CATEGORY_COLORS.map((col) => (
@@ -102,7 +103,7 @@ export function CalendarsSection() {
               key={col}
               type="button"
               className={cx('h-5 w-5 rounded-sm border', c.color === col ? 'ring-1 ring-lamp' : '')}
-              style={{ background: blockFill(col, brightness), borderColor: col }}
+              style={{ background: blockFill(col, theme, brightness), borderColor: categoryStrong(col, theme) }}
               onClick={() => void saveCalendars((raw) => updateCalendarRaw(raw, c.id, { color: col }))}
               aria-label={`kolor ${col}`}
               aria-pressed={c.color === col}

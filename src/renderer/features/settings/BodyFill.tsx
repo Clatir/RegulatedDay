@@ -23,10 +23,11 @@ import { UNDO_KEPT } from '../../lib/undoStack'
 import { saveAnswer } from '../../store/data'
 import { toast, undoToast } from '../../store/ui'
 import { WideCostWarning } from '../plan/CostInput'
-import { POOL_COLOR } from '../plan/energyDraw'
+import { poolColor } from '../plan/energyDraw'
 import { changeTreeGroup } from './categoryGroupEdits'
 import { saveTree, undoTree } from './categoryTreeEdits'
 import { PoolField } from './TreeCostDialog'
+import { useTheme } from '../../store/machine'
 
 /** „Cofnij” of the hiding: what it cannot do it says (the file is never overwritten); a question says nothing more – the banner asks. */
 async function undoHide(entry: EditEntry): Promise<typeof UNDO_KEPT | undefined> {
@@ -41,6 +42,7 @@ async function undoHide(entry: EditEntry): Promise<typeof UNDO_KEPT | undefined>
 
 /** The window: the elements as they were when it opened (a change from another computer meanwhile does not move its rows). */
 function BodyFillDialog({ rows, onClose, onApply }: { rows: readonly BodyGap[]; onClose: () => void; onApply: (values: Record<string, Partial<Costs>>) => void }) {
+  const theme = useTheme()
   const [values, setValues] = useState<Record<string, number>>({})
   // What the window holds now, also within one event (the field committed by „Zapisz” itself sets it before „Zapisz” reads it).
   const latest = useRef<Record<string, number>>({})
@@ -92,7 +94,7 @@ function BodyFillDialog({ rows, onClose, onApply }: { rows: readonly BodyGap[]; 
                 </span>
                 <span className="flex gap-2 text-muted" data-testid="body-fill-others">
                   {POOLS.filter((p) => p !== 'body').map((p) => (
-                    <span key={p} style={{ color: POOL_COLOR[p] }}>
+                    <span key={p} style={{ color: poolColor(p, theme) }}>
                       {POOL_LETTER[p]} {formatNumber(r.costs[p])}
                     </span>
                   ))}
@@ -129,7 +131,7 @@ export function BodyFill({ s, rd }: { s: RulesSettings; rd: RdFile }) {
   return (
     <>
       {!rd.bodyFillHidden && rows.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-line bg-panel px-3 py-1.5 text-[12.5px] text-muted" data-testid="body-fill-line">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-1.5 text-[12.5px] text-muted" data-testid="body-fill-line">
           <span data-testid="body-fill-text">{bodyMissingText(rows)}</span>
           <span aria-hidden="true">·</span>
           <button type="button" className="btn py-0.5" onClick={() => setFilling(rows)} data-testid="body-fill-open">

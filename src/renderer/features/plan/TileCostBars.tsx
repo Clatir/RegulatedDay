@@ -8,10 +8,11 @@ import { costNumber, type TileCost as TileCostInfo } from '@shared/model/blockCo
 import { POOLS as POOL_ORDER } from '@shared/model/categories'
 import { cx } from '../../components/ui'
 import { NoEnergyIcon } from './NoEnergyIcon'
-import { POOL_COLOR } from './energyDraw'
+import { poolColor } from './energyDraw'
 import { NO_GRID } from './gridDrag'
 import { NO_ENERGY_KEPT_TEXT } from './NoEnergyRow'
 import { CHANGED_MARK, costTitle, NO_ENERGY_TEXT, noEnergyMarked, ROOM_MARK_PX, ROOM_NO_ENERGY_PX } from './TileCost'
+import { useTheme } from '../../store/machine'
 
 /** The bars' room beside a tile's text: 4 × 4 px + 3 × 2 px and the corner's offset. */
 export const BARS_ROOM_PX = 28
@@ -26,6 +27,7 @@ const BAR_MAX_PX = 14
 export const barHeight = (v: number): number => Math.min(BAR_MAX_PX, Math.round(BAR_MIN_PX + Math.abs(v) * ((BAR_MAX_PX - BAR_MIN_PX) / 9)))
 
 export function TileCostBars({ cost, testId, className, changed }: { cost: TileCostInfo; testId: string; className?: string; changed?: string }) {
+  const theme = useTheme()
   const noEnergy = noEnergyMarked(cost)
   const words = [costTitle(cost, false), ...(changed ? [changed] : []), ...(noEnergy ? [cost.noEnergyKept ? NO_ENERGY_KEPT_TEXT : NO_ENERGY_TEXT] : [])].join(' · ')
   return (
@@ -42,7 +44,7 @@ export function TileCostBars({ cost, testId, className, changed }: { cost: TileC
       )}
       {POOL_ORDER.map((p) => {
         const v = cost.costs[p]
-        return <span key={p} className="w-1 rounded-[1px]" style={{ height: barHeight(v), ...(v < 0 ? { border: `1px solid ${POOL_COLOR[p]}` } : { background: POOL_COLOR[p] }) }} data-pool={p} data-value={costNumber(v)} />
+        return <span key={p} className="w-1 rounded-[1px]" style={{ height: barHeight(v), ...(v < 0 ? { border: `1px solid ${poolColor(p, theme)}` } : { background: poolColor(p, theme) }) }} data-pool={p} data-value={costNumber(v)} />
       })}
     </span>
   )

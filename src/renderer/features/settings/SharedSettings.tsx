@@ -83,7 +83,7 @@ export function FromBar() {
 export function ModulesSection() {
   const g = useData((x) => x.rd.general)
   return (
-    <Section title="Moduły" data-testid="settings-modules" tag={<NowTag />}>
+    <Section title="Moduły" data-testid="settings-modules" tag={<NowTag />} rows>
       <p className="text-[12px] text-muted">Plan, timer, granica, czas wolny i rytuał działają zawsze. Włączenie albo wyłączenie modułu działa od razu, a jego nagrody z dnia zmiany nie liczą się w żadną stronę.</p>
       {MODULES.map((m) => (
         <Field key={m} label={MODULE_NAMES[m]} data-testid={`field-module-${m}`} labelWidth={200}>
@@ -113,7 +113,7 @@ export function DayTypesSection() {
       {compact ? (
         <div className="flex flex-col gap-3" data-testid="daytype-cards">
           {DAY_TYPES.map((t, ti) => (
-            <div key={t} className="flex flex-col gap-1 rounded border border-line p-3" data-testid={`daytype-card-${t}`}>
+            <div key={t} className="flex flex-col gap-1 rounded-lg border border-line p-3" data-testid={`daytype-card-${t}`}>
               <h3 className="text-[13px] font-medium">{DAY_TYPE_NAMES[t]}</h3>
               {DAY_TYPE_FIELDS.map((f) => (
                 <div key={f.key} className="flex items-center gap-3">
@@ -162,11 +162,11 @@ export function DayTypesSection() {
       </div>
       )}
       {warnings.length > 0 && (
-        <p className="rounded border border-rose/40 bg-rose-soft px-3 py-2 text-[12.5px]" data-testid="settings-min-warning">
+        <p className="rounded-lg border border-rose/40 bg-rose-soft px-3 py-2 text-[12.5px]" data-testid="settings-min-warning">
           Minimum regeneracji nie zmieści się przed porą snu w typie: {warnings.map((t) => DAY_TYPE_NAMES[t].toLowerCase()).join(', ')} (przy obecnym planie). Możesz to zapisać – plan pokaże ostrzeżenie.
         </p>
       )}
-      <Field label="Tydzień" data-testid="field-week" hint="Typ, który dzień tygodnia ma, gdy w kalendarzu nie ustawisz innego.">
+      <Field label="Tydzień" stack data-testid="field-week" hint="Typ, który dzień tygodnia ma, gdy w kalendarzu nie ustawisz innego.">
         <div className={compact ? 'grid grid-cols-2 gap-x-2 gap-y-1.5' : 'grid grid-cols-4 gap-x-2 gap-y-1.5'}>
           {WEEKDAY_NAMES.map((n, i) => (
             <label key={n} className="flex flex-col gap-0.5 text-[11.5px] text-muted">
@@ -186,7 +186,7 @@ export function FieldsSection({ group }: { group: FieldGroup }) {
   const general = useData((x) => x.rd.general)
   const fields = NUMBER_FIELDS.filter((f) => f.group === group && shownField(f))
   return (
-    <Section title={FIELD_GROUP_NAMES[group]} tag={fieldGroupWhen(group) === 'now' ? <NowTag /> : undefined} data-testid={`settings-${group}`}>
+    <Section title={FIELD_GROUP_NAMES[group]} tag={fieldGroupWhen(group) === 'now' ? <NowTag /> : undefined} data-testid={`settings-${group}`} rows>
       {fields.map((f) => {
         const value = (f.scope === 'dated' ? f.path.reduce<unknown>((v, k) => (v as Record<string, unknown>)[k], s) : general[f.path[0] as keyof typeof general]) as number
         return (

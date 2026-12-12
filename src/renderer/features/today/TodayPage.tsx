@@ -42,7 +42,7 @@ import { dayFilesNow, isSaved, saveAnswer, useData, type SaveAnswer, type SendSt
 import { dayUsable, useDay, type DayModel } from '../../store/day'
 import { useDense } from '../../store/density'
 import { dropSavedDraft, navigate, onLeaveBlockDraft, openDay, patchBlockDraft, setBlockDraft, takePick, toast, useUi } from '../../store/ui'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { attachTransfer } from '../attachments/attachDrop'
 import { dayPlace as placeOfDay, withAttachCounts } from '../attachments/attachView'
 import { BlockEditor } from '../plan/BlockEditor'
@@ -84,8 +84,13 @@ import { aheadTrial, costTrial, resizeTrial } from '@shared/engine/trialEnergy'
 import { useAxisOpening, type PlacedDay } from './axisOpening'
 import { EnergyLegendHelp, EnergyLegendRow, useEnergyLegend, useLaneDims } from '../plan/EnergyLanes'
 import { hasEnergy } from '../plan/energyDraw'
+import { dayCourse } from '@shared/engine/dayCourse'
+import { setAxisCursor } from './axisCursor'
+import { AxisCursorLine, EnergyBands } from './EnergyBands'
+import { HeldPoolsRow } from './HeldPoolsRow'
+import { NowStrip, nowStripOf } from './NowStrip'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
-import { blockFill } from '@shared/theme'
+import { blockFill, categoryStrong } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
 import { clickResize, movedText, moveBegunBlock, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
@@ -171,6 +176,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const { rd, routines, requests, series } = useData()
   const view = useData((s) => s.view)!
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   const now = useNow(30_000)
   const date = model.date
   const isToday = date === today
@@ -178,6 +184,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // N3 by N20 (T2961, T2964): the day's key of the proposals once per count – the side panel and the hints of the axis share it.
   const dayKey = useReserveKey(model, date < today)
   const axis = useMemo(() => dayAxis(model, names, isToday ? now : null, today), [model, names, isToday, now, today])
+  // D1031 (T5690): the course of the day the bands B+ read – the very track of the axis (null: the energy off, a day gone by without a check-in).
+  const course = useMemo(() => dayCourse({ day: model, track: axis.energy, now: isToday ? now : null, today }), [model, axis, isToday, now, today])
+  // D1032: the lanes of 1.24 beside the axis only with „Pasy energii przy osi” on (off by default) – their legend goes with them.
+  const lanesOn = useMachine((s) => s.prefs.energyLanes)
+  const lanesShown = lanesOn && hasEnergy(axis.energy)
   // D655: the blocks „Potwierdź minione wg planu” offers – the button stands at the line „teraz” only with some (one rule with its list).
   const confirmable = useMemo(() => pastOffered(model, today), [model, today])
   // D666, D669, D670: the block running in front („Skończyłem: <nazwa>”) and today's blocks gone by not begun („Odbył się wg planu”) – the block's
@@ -541,6 +552,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }, [lateSeenId])
   // D563 (P6): the axis put at its hour (`axisOpening.ts`); the ritual's own scroll below ends its following of the content.
   const scrollRef = useRef<HTMLDivElement>(null)
+  // The bands B+ – the phone's row of a held block asks whether they are on the screen (D1036, T5726).
+  const bandsRef = useRef<HTMLDivElement>(null)
   const stopFollowing = useAxisOpening(scrollRef, useUi((u) => u.day), placed)
   // The ritual (D318): today after the end of work (a day without work: any time), a day before from the ritual's first
   // day while it is not frozen (the morning's „Popraw” opens it, D320).
@@ -980,6 +993,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // D883: the panels of the day put away – a computer's „Dzień” (a rail in its place), the phone's strip of the pools (a tab at the edge).
   const sideAway = useDayPanels((s) => !compact && s.hidden.includes('side'))
   const poolsAway = useDayPanels((s) => compact && s.hidden.includes('pools'))
+  // D1036 (T5727): the phone's bands B+ stand in the top of the day – put away with it (⌃/⌄, the focus mode), not stuck while it scrolls.
+  const topAway = useDayPanels((s) => compact && s.hidden.includes('top'))
   // The letters that open the legend are over the lanes: with the lanes away the legend is closed, not only unseen (it would stay open when they return).
   useEffect(() => {
     if (poolsAway) useEnergyLegend.setState({ open: false })
@@ -1003,7 +1018,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     <button
       type="button"
       className={cx('inline-flex h-[26px] items-center rounded border px-2 text-[12.5px]', !compact && 'ml-2')}
-      style={{ background: blockFill(typeColor, brightness), borderColor: typeColor }}
+      style={{ background: blockFill(typeColor, theme, brightness), borderColor: categoryStrong(typeColor, theme) }}
       onClick={() => setDialog('type')}
       data-testid="day-type"
     >
@@ -1024,7 +1039,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     </label>
   )
   const addBlock = (
-    <button type="button" className="btn h-[26px]" onClick={newHere} data-testid="day-add">
+    <button type="button" className="btn h-[26px] border-accent bg-accent font-medium text-on-accent" onClick={newHere} data-testid="day-add">
       + Blok
     </button>
   )
@@ -1137,6 +1152,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             )}
             {!model.data.complete && !model.data.unknown && <p className="text-[12px] text-rose">Nie wszystkie logi tego dnia dało się teraz odczytać – dzień może być niepełny.</p>}
             <CalendarChips hiddenCount={axisItems.hiddenCount + hiddenEvents} />
+            {/* D1030 (T5720): „Teraz · Do końca pracy · Najniższa prognoza” – today, a computer (the phone has its bar at the top). */}
+            {isToday && !compact && axis.markers.some((m) => m.now) && (
+              <NowStrip view={nowStripOf(model, axis.items, axis.markers.find((m) => m.now)!.at, course, (id) => { const b = plan.find((x) => x.id === id); return b ? blockName(b, names) : '' })} />
+            )}
+            {/* D1031 (T5710): the bands B+ – the four pools now, after work and at the end of the day, their course on a hover or a tap, the moment of the axis' pointer. */}
+            {course && !topAway && <EnergyBands course={course} items={axis.items} rootRef={bandsRef} />}
             {/* The phone (T4760): the budget's line on its own row, the whole width, the buttons under it at the right – beside them it was a narrow column. */}
             {/* D898 („Gęsta”), D978: the budget's short words (`PhoneSummary` – a tap says the whole sentences; one line, two beside „Potwierdź (N)”) and „Potwierdź (N)” in one row;
                 the „?” of the legend is the letters G E B C over the lanes (`EnergyLanes legend`) – the legend itself a row under this one. */}
@@ -1157,24 +1178,24 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                   </div>
                 )
               ) : (
-                (confirmable.length > 0 || hasEnergy(axis.energy)) && (
+                (confirmable.length > 0 || lanesShown) && (
                   // Shrinkable as the legend alone was (its open words wrap to the row – never wider than the page); the button keeps its words.
                   <div className="flex items-start gap-2">
                     {confirmable.length > 0 && <ConfirmPast model={model} names={names} offered={confirmable} />}
-                    {/* D563 P10: the legend of the energy folded under „?”. */}
-                    {hasEnergy(axis.energy) && <EnergyLegendHelp reserve={axis.energy.reserve} />}
+                    {/* D563 P10: the legend of the energy folded under „?”; D1032 – only with the lanes it explains. */}
+                    {lanesShown && <EnergyLegendHelp reserve={axis.energy!.reserve} />}
                   </div>
                 )
               )}
             </div>
-            {/* The letters that open it are over the lanes – with the pools away they are gone, so is the legend. */}
-            {compact && !poolsAway && hasEnergy(axis.energy) && <EnergyLegendRow reserve={axis.energy.reserve} />}
+            {/* The letters that open it are over the lanes – with the pools away (or the lanes off, D1032) they are gone, so is the legend. */}
+            {compact && !poolsAway && lanesShown && <EnergyLegendRow reserve={axis.energy!.reserve} />}
             <GroupLine view="today" />
             {/* D708: „Nachodzi na „X” · Przesuń resztę o N min”, „Bufor po „X” · Wstaw” – only on a click. */}
             <RigidLines model={model} seen={raw} isToday={isToday} ahead={pushes} nameOf={(b) => blockName(b, names)} />
             {group.line}
             {/* The all-day events of the day (D405), over the axis' column – the hours' column on the left stays empty. */}
-            <AllDayBar key={date} dates={[date]} page="today" today={today} axisPx={46} endPx={hasEnergy(axis.energy) ? (poolsAway ? POOLS_GUTTER : lanesWidth) : 0} />
+            <AllDayBar key={date} dates={[date]} page="today" today={today} axisPx={46} endPx={lanesShown ? (poolsAway ? POOLS_GUTTER : lanesWidth) : 0} />
             <Timeline
               items={axisItems.items}
               extent={items}
@@ -1314,7 +1335,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                       endMin: pending.endMin,
                       seq: pending.seq,
                       node: (
-                        <div className="flex items-center gap-2 rounded border border-line bg-panel px-2 py-1 text-[11.5px] text-fg shadow-lg" data-testid="resize-confirm">
+                        <div className="flex items-center gap-2 rounded border border-line bg-panel px-2 py-1 text-[11.5px] text-fg" data-testid="resize-confirm">
                           <span data-testid="resize-confirm-text">{pending.text}</span>
                           <button type="button" className="btn btn-accent" onClick={() => void confirmResize()} data-testid="resize-confirm-yes">
                             Potwierdź
@@ -1332,6 +1353,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               from={axis.from}
               to={axis.to}
               energyPanel={compact ? (lanes) => (poolsAway ? <PoolsGutter /> : <PoolsPanel>{lanes}</PoolsPanel>) : undefined}
+              // D1032: the lanes of 1.24 only with „Pasy energii przy osi” on.
+              lanes={lanesOn}
+              // D1030: the tile of the block running in front – on the accent's soft ground.
+              current={isToday ? blockNow.front : null}
+              // D1031 (T5715–T5718): the mouse over the axis, a finger held on a tile – the bands show that moment; the dashed line where it is.
+              cursor={course ? { onMove: setAxisCursor, line: (y) => <AxisCursorLine y={y} items={axis.items} /> } : undefined}
               // D973, D978, D1020: the phone's tiles – the name first, the groups of blocks at once, „teraz” in the hours' column.
               phone={compact}
               // D1020, D1025: what runs now – „trwa” in a group's row, „Na pierwszy plan” for a block running in the background of the group in front.
@@ -1342,6 +1369,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             {compact && side}
           </div>
         </div>
+        {/* D1036 (T5726): a block held on the phone while the bands are away – the pools at its end in a row over the axis, for the time of the hold. */}
+        {compact && course && <HeldPoolsRow course={course} items={axis.items} view={scrollRef} bands={bandsRef} />}
         <CompactPanel compact={compact} open={block != null} onClose={closePanel} footer={sheetFooter} onMore={block && !draft ? () => group.onContext(block.id, { x: 0, y: 0 }) : undefined}>
         {block ? (
           <PanelOverlay on={narrowWindow && !compact}>
@@ -1467,7 +1496,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
 function PanelOverlay({ on, children }: { on: boolean; children: ReactNode }) {
   if (!on) return <>{children}</>
   return (
-    <div className="absolute inset-y-0 right-0 z-40 flex shadow-[-10px_0_18px_rgba(0,0,0,0.4)]" data-testid="block-panel-overlay">
+    <div className="absolute inset-y-0 right-0 z-40 flex border-l border-line" data-testid="block-panel-overlay">
       {children}
     </div>
   )
@@ -1555,14 +1584,15 @@ function BlockSheet({ onClose, footer, onMore, children }: { onClose: () => void
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" data-testid="phone-block-sheet">
       {/* D981: the press commits the active field as a closing's (the blur of the press would be before the click) – a refusal in it is said. */}
-      <div className="absolute inset-0 bg-black/50" onPointerDown={() => closingCommit()} onClick={onClose} data-testid="phone-sheet-backdrop" />
+      {/* T5751: the veil of a sheet – `.scrim` (a tint of the text in the light mode, of the ground in the dark one), no black. */}
+      <div className="absolute inset-0 scrim" onPointerDown={() => closingCommit()} onClick={onClose} data-testid="phone-sheet-backdrop" />
       <div
         ref={box}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Panel bloku"
-        className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none animate-slide-up transition-transform duration-150')}
+        className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] outline-none animate-slide-up transition-transform duration-150')}
         style={drag.style}
         {...{ [BARE_DIALOG]: '' }}
         data-phone-sheet=""

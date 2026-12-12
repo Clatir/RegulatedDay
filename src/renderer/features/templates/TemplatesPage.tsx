@@ -175,7 +175,7 @@ export function TemplatesPage() {
                   type="button"
                   onClick={() => setSelected(t.id)}
                   data-del={`template:${t.id}`}
-                  className={cx('flex flex-col rounded border px-2.5 py-1.5 text-left', selected === t.id ? 'border-lamp bg-lamp-soft' : 'border-line hover:bg-hover', t.archived && 'border-dashed text-muted')}
+                  className={cx('flex flex-col rounded-lg border px-2.5 py-1.5 text-left', selected === t.id ? 'border-lamp bg-lamp-soft' : 'border-line hover:bg-hover', t.archived && 'border-dashed text-muted')}
                   data-testid="template-item"
                 >
                   <span>{t.name}</span>
@@ -207,7 +207,7 @@ export function TemplatesPage() {
                 type="button"
                 onClick={() => openSeries(s.id)}
                 data-del={`series:${s.id}`}
-                className={cx('flex flex-col rounded border px-2.5 py-1.5 text-left', selectedSeries === s.id ? 'border-lamp bg-lamp-soft' : 'border-line hover:bg-hover', ended && 'border-dashed text-muted')}
+                className={cx('flex flex-col rounded-lg border px-2.5 py-1.5 text-left', selectedSeries === s.id ? 'border-lamp bg-lamp-soft' : 'border-line hover:bg-hover', ended && 'border-dashed text-muted')}
                 data-testid="series-item"
               >
                 <span>
@@ -481,7 +481,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
             <TemplateDaysButton template={template} today={today} kind="revoke" />
           </div>
           {template.archived && (
-            <p className="rounded border border-line-strong bg-raised px-3 py-2 text-[12.5px]" data-testid="template-archived">
+            <p className="rounded-lg border border-line-strong bg-raised px-3 py-2 text-[12.5px]" data-testid="template-archived">
               Ten szablon jest w archiwum – nie tworzy żadnego dnia. Ustaw typ i dni tygodnia, potem kliknij „Przywróć z archiwum”.
             </p>
           )}
@@ -507,7 +507,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
             </div>
           </Field>
           {(clash.loses.length > 0 || clash.wins.length > 0) && (
-            <div className="flex flex-col gap-0.5 rounded border border-line-strong bg-raised px-3 py-2 text-[12.5px]" role="status" data-testid="template-clash">
+            <div className="flex flex-col gap-0.5 rounded-lg border border-line-strong bg-raised px-3 py-2 text-[12.5px]" role="status" data-testid="template-clash">
               {losesText(clash.loses).map((x) => (
                 <span key={x} data-testid="template-clash-loses">
                   Ten sam dzień ma też inny szablon – {x}.
@@ -542,10 +542,10 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
             </div>
           </Field>
           <p className="text-[12px] text-muted">
-            Dzień z tego szablonu: {plDate(sample)} · budżet {durationLabel(model.state.budget.limitMin)} · granica {model.state.boundary.proposal != null ? logicalClock(axis.markers.find((m) => m.label.startsWith('propozycja'))?.at ?? 0) : '—'}. Kliknij wolne miejsce na osi (albo przeciągnij po nim), żeby dodać blok.
+            Dzień z tego szablonu: {plDate(sample)} · budżet <span className="num">{durationLabel(model.state.budget.limitMin)}</span> · granica <span className="num">{model.state.boundary.proposal != null ? logicalClock(axis.markers.find((m) => m.label.startsWith('propozycja'))?.at ?? 0) : '—'}</span>. Kliknij wolne miejsce na osi (albo przeciągnij po nim), żeby dodać blok.
           </p>
           {pushedShown && (
-            <div className="flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid="template-pushed">
+            <div className="flex items-center gap-2 self-start rounded-lg border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid="template-pushed">
               <span>{pushed.text}</span>
               <button type="button" className="btn" disabled={pushedOff} onClick={() => void undoPushed()} data-testid="template-pushed-undo">
                 Cofnij

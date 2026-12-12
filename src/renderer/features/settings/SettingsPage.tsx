@@ -56,12 +56,12 @@ function UpdatesSection({ info, setInfo }: { info: AppInfo | null; setInfo: (i: 
     return window.rd.onUpdate(setUpdate)
   }, [])
   return (
-    <Section title="Aktualizacje" data-testid="settings-updates">
+    <Section title="Aktualizacje" data-testid="settings-updates" rows>
       <Field label="Instalacja w nocy" data-testid="field-night-install" hint="W ciszy nocnej, przy zablokowanym ekranie albo bez używania komputera od 30 min, na zasilaniu z sieci i poza blokami. Przed pierwszym otwarciem danych nowa wersja robi ich kopię.">
         <Toggle checked={info?.nightInstall ?? true} onChange={(v) => void window.rd.setNightInstall(v).then(setInfo)} label={(info?.nightInstall ?? true) ? 'włączona' : 'wyłączona'} data-testid="pref-night-install" />
       </Field>
       {update && (
-        <Field label="Stan" hint={update.note ?? undefined}>
+        <Field label="Stan" hint={update.note ?? undefined} stack>
           <div className="flex flex-wrap items-center gap-2">
             <span data-testid="update-phase">
               {phaseText(update)}
@@ -88,7 +88,7 @@ function UpdatesSection({ info, setInfo }: { info: AppInfo | null; setInfo: (i: 
 /** „Informacje”: one „Wersja” (the number with what the installation is, D344), the helper, the folder of the program, the logs. */
 function InfoSection({ info }: { info: AppInfo | null }) {
   return (
-    <Section title="Informacje" data-testid="settings-info">
+    <Section title="Informacje" data-testid="settings-info" rows>
       <Field label="Wersja" data-testid="field-version">
         <span className="num" data-testid="identity">
           {appVersionText(info)}
@@ -97,7 +97,7 @@ function InfoSection({ info }: { info: AppInfo | null }) {
       <Field label="Pomocnik" data-testid="field-helper">
         <span data-testid="helper-state">{info ? HELPER_LABEL[info.helper.state] : ''}</span>
       </Field>
-      <Field label="Folder programu" data-testid="field-app-folder" hint="Konfiguracja i logi tego komputera – nie Twoje dane (ich folder jest w „Dane”).">
+      <Field label="Folder programu" stack data-testid="field-app-folder" hint="Konfiguracja i logi tego komputera – nie Twoje dane (ich folder jest w „Dane”).">
         <span className="break-all text-[12px] text-muted" data-testid="user-data">
           {info?.userData ?? ''}
         </span>
@@ -213,7 +213,7 @@ export function SettingsPage() {
   const draw = (list: SettingsItem[]) =>
     list.map((i) =>
       i.type === 'group' ? (
-        <h2 key={`g-${i.group.id}`} className="scroll-mt-[4.5rem] px-1 pt-2 text-[15px] font-semibold text-fg" data-testid={`settings-group-${i.group.id}`}>
+        <h2 key={`g-${i.group.id}`} className="scroll-mt-[4.5rem] px-1 pt-2 text-[14px] font-medium text-fg" data-testid={`settings-group-${i.group.id}`}>
           {i.group.title}
         </h2>
       ) : (

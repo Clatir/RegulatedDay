@@ -25,7 +25,7 @@ import {
   onScreen,
   poolCurve,
   type PoolValues,
-  POOL_COLOR,
+  poolColor,
   POOL_LETTER,
   POOL_NAME,
   POOLS,
@@ -35,6 +35,7 @@ import {
   valuesAt,
   poolCurves
 } from '@renderer/features/plan/energyDraw'
+import { hslToHex, THEME_TOKENS } from '@shared/theme'
 import { Timeline } from '@renderer/features/plan/Timeline'
 import { dayAxis } from '@renderer/features/plan/dayItems'
 import type { DayModel } from '@renderer/store/day'
@@ -203,9 +204,9 @@ describe('podpowiedź po najechaniu (D500)', () => {
     expect(POOLS.map((p) => POOL_LETTER[p])).toEqual(['G', 'E', 'B', 'C'])
     expect(POOL_NAME.head).toBe('głowa')
     expect(POOL_NAME.body).toBe('ciało')
-    expect(POOL_COLOR.senses).toBe('#79AFAB')
+    expect(poolColor('senses', 'light')).toBe(hslToHex(268, 45, 42))
     // Four different colours: a lane and a strip tell the pools apart by them.
-    expect(new Set(POOLS.map((p) => POOL_COLOR[p])).size).toBe(4)
+    for (const theme of ['light', 'dark'] as const) expect(new Set(POOLS.map((p) => poolColor(p, theme))).size).toBe(4)
   })
 })
 
@@ -253,6 +254,8 @@ describe('cztery pasy przy osi „Dziś” (D500, D520)', () => {
     await lanes()
     expect(q('energy-letters')!.textContent).toBe('GEBC')
     expect(q('energy-letters')!.className).toContain('sticky')
+    // Without the legend (a computer) the strip stays above the lanes and lets the pointer through (T5930).
+    expect(q('energy-letters')!.className.split(/\s+/)).toEqual(expect.arrayContaining(['z-10', 'pointer-events-none']))
   })
   it('rezerwa to kreska w każdym pasie, w miejscu jej wartości', async () => {
     await lanes()
@@ -330,7 +333,7 @@ describe('cztery pasy przy osi „Dziś” (D500, D520)', () => {
   })
   it('linia „teraz” w pasach ma kolor znacznika „teraz” osi, nie stały (T1294)', async () => {
     await render(createElement(Timeline, { items: [], markers: [{ at: 390, label: 'teraz 06:30', tone: 'lamp', now: true }], energy: t, selected: null, onSelect: () => undefined, from: 360, to: 420 }))
-    expect(q('energy-now-line')!.getAttribute('stroke')).toBe('#F2B66D')
+    expect(q('energy-now-line')!.getAttribute('stroke')).toBe(THEME_TOKENS.light.accent)
   })
   it('oś bez energii (przed check-inem, moduł wyłączony) – bez pasów', async () => {
     await render(createElement(Timeline, { items: [], markers: [], energy: null, selected: null, onSelect: () => undefined, from: 360, to: 420 }))

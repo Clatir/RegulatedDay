@@ -92,9 +92,9 @@ test('dolne menu (D951): sześć równych pozycji, każda wyśrodkowana w swoim 
   expect(look.quick.icon).toEqual(look.week.icon)
   expect(look.quick.font).toBe(look.week.font)
   expect(look.quick.round).toBe(false)
-  // The accent's colour: that of the active place, not the muted one of the others.
-  expect(look.quick.color).toBe(look.today.color)
-  expect(look.quick.color).not.toBe(look.week.color)
+  // 6a (D1030): „Dodaj” is muted like the other places that are not shown – only the place shown (Dziś) is in the accent.
+  expect(look.quick.color).toBe(look.week.color)
+  expect(look.quick.color).not.toBe(look.today.color)
   // It still opens the quick entry.
   await quick.click()
   await expect(page.getByTestId('phone-quick-sheet')).toBeVisible()

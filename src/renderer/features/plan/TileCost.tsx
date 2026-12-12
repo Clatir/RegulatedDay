@@ -40,12 +40,13 @@ import { CostInput, useWideCostWarning } from './CostInput'
 import type { CostAsk } from './costSave'
 import { CostRestoreButton, CostSourceButton, POP_BUTTON, sourceWaitsText } from './CostSourceButton'
 import type { TileSource } from './costSourceSave'
-import { COST_SCALE_TEXT, POOL_COLOR, POOL_NAME } from './energyDraw'
+import { COST_SCALE_TEXT, poolColor, POOL_NAME } from './energyDraw'
 import { NO_GRID } from './gridDrag'
 import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest } from './trialEnergy'
 import { useNow } from '../../lib/clock'
 import { useData } from '../../store/data'
+import { useTheme } from '../../store/machine'
 
 /** What the window shows: four costs and whether they are the block's own; `mixed` – saved, but not one cost on all the version's days (D640). */
 interface Shown {
@@ -248,6 +249,7 @@ export function TileCost({
   /** D1011: false – the label is no stop of Tab (the axis of „Dziś” is one stop; a click works as ever). Only the tile that is the axis' stop keeps its label reachable by Tab – the block's panel has no field of its cost, so that is the keyboard's way to the window (T5543). */
   tabStop?: boolean
 }) {
+  const theme = useTheme()
   // The phone (TEL6): a tap on a tile's cost is the tap of the tile (its sheet has the cost) – the label on a tile only says; off a tile (a routine) it opens.
   const compact = useCompact()
   const editable = cost.edit && onChange != null && !(compact && at != null)
@@ -500,7 +502,7 @@ export function TileCost({
       {POOL_ORDER.map((p, k) => (
         <span key={p}>
           {k > 0 && <span className="text-muted">{sep}</span>}
-          <span style={{ color: POOL_COLOR[p] }}>{costNumber(c[p])}</span>
+          <span style={{ color: poolColor(p, theme) }}>{costNumber(c[p])}</span>
         </span>
       ))}
     </>
@@ -574,7 +576,7 @@ export function TileCost({
             aria-label="Koszt bloku"
             data-cost-of={id}
             data-testid="cost-pop"
-            className="num fixed z-50 flex flex-col gap-1.5 rounded border border-line-strong bg-panel p-2 text-[12px] shadow-lg"
+            className="num fixed z-50 flex flex-col gap-1.5 rounded border border-line-strong bg-panel p-2 text-[12px]"
             style={{ left: place.left, top: place.top, width: POP_W }}
             // The portal's events travel up the tile's tree: nothing that happens here is the tile's (a drag, a selection).
             onPointerDown={(e) => {
@@ -591,7 +593,7 @@ export function TileCost({
             </div>
             {POOL_ORDER.map((p) => (
               <div key={p} className="flex items-center gap-2">
-                <span className="w-[58px] shrink-0" style={{ color: POOL_COLOR[p] }}>
+                <span className="w-[58px] shrink-0" style={{ color: poolColor(p, theme) }}>
                   {POOL_NAME[p]}
                 </span>
                 <button type="button" className="btn px-2 py-0" disabled={shown.costs[p] <= COST_MIN} onClick={() => step(p, -1)} aria-label={`${POOL_NAME[p]}: mniej`} data-testid={`cost-pop-${p}-minus`}>

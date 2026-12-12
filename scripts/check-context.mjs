@@ -25,6 +25,7 @@ const limits = [
   { file: 'docs/decyzje-techniczne-T1997-T2999.md', lines: 1000, kb: 200 },
   { file: 'docs/decyzje-techniczne-T3000-T3999.md', lines: 1000, kb: 200 },
   { file: 'docs/decyzje-techniczne-T4000-T4899.md', lines: 1000, kb: 200 },
+  { file: 'docs/decyzje-techniczne-T4900-T5649.md', lines: 1000, kb: 200 },
 ]
 const rules = new URL('.claude/rules/', root)
 if (existsSync(rules)) {

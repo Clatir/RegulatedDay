@@ -113,6 +113,14 @@ export function barAllDay(events: readonly AllDayEvent[], today: string): BarAll
   return { color: ALL_DAY_COLOR_HEX[first.color], text: `${shortTitle(first.title)}${list.length > 1 ? ` +${list.length - 1}` : ''}`, full: list.map((e) => e.title).join(' · ') }
 }
 
+/**
+ * The edge of a window without a frame of its own (the icon's panel, „Do Skrzynki”, the desktop bar; P35): the line of the mode with `WINDOW_EDGE_FG_PCT` % of the
+ * text colour in it – ≥ 3 : 1 on white in the light mode (the line alone was 1.3 : 1, and these windows have no shadow of the system). A border or an inner ring
+ * of the same width: the window's size does not change.
+ */
+export const WINDOW_EDGE_FG_PCT = 45
+export const WINDOW_EDGE = `color-mix(in srgb, var(--color-fg) ${WINDOW_EDGE_FG_PCT}%, var(--color-line))`
+
 export interface WidgetView {
   /** A rule hides the widget („Odcinam się”, a class): no desktop bar, a grey icon without steps or a dot. */
   hidden: boolean
@@ -127,8 +135,9 @@ export interface WidgetView {
   drop: boolean
   /** The water's reminder on (D81 – `care.waterOn`): „Wypite” of „⋯” stands only then (D987); off – no drop and no „Wypite”. */
   waterOn: boolean
+  /** `lengthMs` – how long the block runs from its start to `endsAt` with no pause (the line of progress: `1 − left / lengthMs`, P37); absent – from `startsAt`. */
   /** `id`, `categoryId`, `startsAt` (ms) – the phone's sheet of the group (D1024) opens the block, colours its row and says its hours by them; absent (a view made elsewhere) – no opening, the class's colour. */
-  block: { id?: string; categoryId?: string; startsAt?: number; name: string; className: string; endsAt: number | null } | null
+  block: { id?: string; categoryId?: string; startsAt?: number; name: string; className: string; endsAt: number | null; lengthMs?: number } | null
   /** „Dalej?” has its fixed place at the start of the bar. */
   question: BarLine | null
   /** The other questions and silent icons at the end of the bar. */

@@ -10,11 +10,13 @@ import { MIN_STATS_DAYS } from '@shared/engine/stats'
 import { formatNumber } from '@shared/format'
 import { categoryName, personName } from '@shared/model/rd'
 import { settingsOn } from '@shared/model/settings'
+import { poolColor } from '@shared/theme'
 import { logicalDayOf } from '@shared/time/day'
 import { useCompact } from '../../components/compact'
 import { OldLogsLine } from '../../components/OldLogsLine'
 import { EmptyState, Section, Segmented } from '../../components/ui'
 import { useData } from '../../store/data'
+import { useTheme } from '../../store/machine'
 import { BarChart, BoundaryChart } from './Charts'
 import {
   accuracyBars,
@@ -64,7 +66,7 @@ export function Table({ head, children, testId }: { head: string[]; children: Re
   return (
     <table className="w-full max-w-[720px] text-[12.5px]" data-testid={testId}>
       <thead>
-        <tr className="text-left text-muted">
+        <tr className="text-left text-[12px] text-muted">
           {head.map((h, i) => (
             <th key={h} className={i ? 'py-1 pr-3 text-right font-normal' : 'py-1 pr-3 font-normal'}>
               {h}
@@ -82,7 +84,7 @@ export function Row({ cells }: { cells: ReactNode[] }) {
   const compact = useCompact()
   if (compact)
     return (
-      <div className="flex flex-col gap-0.5 rounded border border-line bg-panel px-3 py-2 text-[12.5px]" data-testid="stats-card">
+      <div className="flex flex-col gap-0.5 rounded-lg border border-line bg-panel px-3 py-2 text-[12.5px]" data-testid="stats-card">
         <span className="font-medium">{cells[0]}</span>
         {cells.slice(1).map((c, i) => (
           <span key={i} className="flex justify-between gap-3">
@@ -115,6 +117,7 @@ const Sub = ({ children }: { children: ReactNode }) => <h3 className="text-[12.5
 
 export function StatsPage() {
   const compact = useCompact()
+  const theme = useTheme()
   const rd = useData((s) => s.rd)
   const today = useData((s) => s.view?.today ?? '')
   const [period, setPeriod] = useState<StatsPeriod>('4w')
@@ -226,7 +229,7 @@ export function StatsPage() {
                   <Note testId="stats-requests-empty">W tym okresie nie ma próśb.</Note>
                 ) : (
                   <>
-                    <BarChart bars={people} axis={axisOf(people.map((b) => b.value))} format={minutesText} label="Czas próśb według osoby" testId="stats-requests-chart" />
+                    <BarChart bars={people} axis={axisOf(people.map((b) => b.value))} format={minutesText} label="Czas próśb według osoby" testId="stats-requests-chart" color={poolColor('emotions', theme)} />
                     <Table head={['Osoba', 'Prośby', 'Czas']} testId="stats-requests-table">
                       {result.requests.people.map((p) => (
                         <Row key={p.person} cells={[person(p.person), p.count, minutesText(p.minutes)]} />

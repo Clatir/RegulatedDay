@@ -122,7 +122,7 @@ export function RemovedList({ query }: { query: string }) {
               .map(({ x, name }) => {
                 const off = restoreOff(x)
                 return (
-                  <div key={`${x.kind}/${x.date ?? ''}/${x.id}`} className="flex items-start gap-2 rounded border border-line px-2.5 py-1.5" data-testid="removed-row">
+                  <div key={`${x.kind}/${x.date ?? ''}/${x.id}`} className="flex items-start gap-2 rounded-lg border border-line px-2.5 py-1.5" data-testid="removed-row">
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="break-words">{name}</span>
                       <span className="text-[11.5px] text-muted">{removedLine(x)}</span>

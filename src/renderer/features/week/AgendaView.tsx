@@ -9,9 +9,10 @@ import type { AgendaDay } from '@shared/engine/calendarViews'
 import { logicalClock } from '@shared/format'
 import { rangeText } from '@shared/model/allDay'
 import { settingsOn } from '@shared/model/settings'
-import { ALL_DAY_COLOR_HEX } from '@shared/theme'
+import { ALL_DAY_COLOR_HEX, categoryStrong } from '@shared/theme'
 import { useCompact } from '../../components/compact'
 import { useDense } from '../../store/density'
+import { useTheme } from '../../store/machine'
 import { menuBind } from '../../components/ContextMenu'
 import { cx } from '../../components/ui'
 import { useData } from '../../store/data'
@@ -36,9 +37,16 @@ export function AgendaView({ agenda, hiddenByDate, today, group }: { agenda: rea
 }
 
 /** `hidden` – what the unchecked calendars hid of the day (blocks and events): a day with nothing left says so, not „nic” (D419). */
+/** „02:00 +1” as its clock and the mark of the next day. */
+const clockOf = (min: number): { time: string; next: string } => {
+  const [time = '', next = ''] = logicalClock(min).split(' ')
+  return { time, next }
+}
+
 function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; hidden: number; today: string; names: Names; group: WeekGroup }) {
   // A day that cannot be read now has no blocks to show – its all-day events (not part of any day's count) still are (as in the month).
   const unknown = day.read === 'unknown'
+  const theme = useTheme()
   // The phone (D874, T4604): the name has the whole width of the row, the category under it – a column of 150 px took the name's room.
   const compact = useCompact()
   // D901 (T4964): the phone's „Gęsta” – the day's card and its rows closer; the time column wide enough for „02:00 +1” in one line (it wrapped into two and made the row taller).
@@ -49,7 +57,7 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
   // A block that never ran (`missed`) took no time: it neither gets a note nor makes one for the others (T5622).
   const parallel = parallelNote(day.blocks.flatMap((b, i) => (b.state === 'missed' ? [] : [{ id: b.id, name: rows[i]!.name, startMin: b.startMin, endMin: b.startMin + b.durationMin }])))
   return (
-    <section className={cx('rounded border', dense ? 'px-2.5 py-1.5' : 'px-3 py-2', day.date === today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid={`agenda-day-${day.date}`} data-when={day.when}>
+    <section className={cx('rounded-lg border', dense ? 'px-2.5 py-1.5' : 'px-3 py-2', day.date === today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid={`agenda-day-${day.date}`} data-when={day.when}>
       <button type="button" className={cx('num text-left text-[13px] font-medium hover:underline', day.date === today && 'text-lamp')} onClick={() => openDay(day.date)} title="Otwórz plan dnia" data-testid={`agenda-heading-${day.date}`}>
         {agendaHeading(day.date, today)}
       </button>
@@ -78,7 +86,7 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
         <ul className="mt-1 flex flex-col gap-0.5">
           {day.allDay.map((e) => (
             <li key={e.id} className="flex items-center gap-2 text-[12.5px]" data-testid={`agenda-allday-${e.id}`}>
-              <span className="inline-block h-[8px] w-[8px] shrink-0 rounded-full" style={{ background: ALL_DAY_COLOR_HEX[e.color] }} aria-hidden="true" />
+              <span className="inline-block h-[8px] w-[8px] shrink-0 rounded-full" style={{ background: categoryStrong(ALL_DAY_COLOR_HEX[e.color], theme) }} aria-hidden="true" />
               <span className="min-w-0 truncate text-fg">{e.title}</span>
               <span className="num shrink-0 text-muted">{rangeText(e)}</span>
             </li>
@@ -106,16 +114,20 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
                   // The right button and the menu key: the menu of the selection (this block is put into it first).
                   {...menuBind((at) => group.context(day.date, b.id, at))}
                   className={cx(
-                    'grid w-full items-center gap-2 rounded border-l-[3px] px-1.5 py-0.5 text-left text-[12.5px] hover:bg-hover',
+                    'grid w-full items-center gap-2 rounded-md border-l-4 px-1.5 py-0.5 text-left text-[12.5px] hover:bg-hover',
                     compact ? (dense ? 'grid-cols-[64px_minmax(0,1fr)_auto] gap-y-0' : 'grid-cols-[48px_minmax(0,1fr)_auto]') : 'grid-cols-[48px_minmax(0,1fr)_auto_minmax(0,150px)]',
                     marked && 'ring-2 ring-lamp'
                   )}
-                  style={{ borderLeftColor: blockColor(b.categoryId, names) }}
+                  style={{ borderLeftColor: categoryStrong(blockColor(b.categoryId, names), theme) }}
                   data-testid={`agenda-block-${day.date}-${b.id}`}
                   data-state={b.state}
                   data-marked={marked ? 'true' : undefined}
                 >
-                  <span className="num text-fg">{logicalClock(b.startMin)}</span>
+                  {/* The clock is a whole (`.num`), the day's „+1” after it may wrap (the 48 px column of the „Zwykła”, 1.49.0): `.num` on the whole cell would keep them in one line. */}
+                  <span className="tabular-nums text-fg">
+                    <span className="num">{clockOf(b.startMin).time}</span>
+                    {clockOf(b.startMin).next ? ` ${clockOf(b.startMin).next}` : ''}
+                  </span>
                   <span className={cx('min-w-0 text-fg', compact ? 'break-words' : 'truncate')} data-testid="agenda-name" title={together && !compact ? `${row.name} ${together}` : undefined}>
                     {row.name}
                     {b.state !== 'planned' && <span className="ml-1 text-muted">{`· ${blockStateText(b.state, b.outsidePlan)}`}</span>}

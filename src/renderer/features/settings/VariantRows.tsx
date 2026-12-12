@@ -30,7 +30,7 @@ function VariantRow({ categoryId, rules, v, rows }: { categoryId: string; rules:
   // Its own background (T2715): a selected subcategory's colour does not show through it.
   return (
     <div
-      className={cx('flex flex-wrap items-center gap-2 rounded border border-line bg-panel px-2 py-1 data-[selected=true]:border-lamp data-[selected=true]:bg-lamp-soft', v.archived && 'border-dashed')}
+      className={cx('flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-2 py-1 data-[selected=true]:border-lamp data-[selected=true]:bg-lamp-soft', v.archived && 'border-dashed')}
       {...rows?.(variantKey(categoryId, v.id))}
       data-testid="variant-row"
       data-variant={v.id}

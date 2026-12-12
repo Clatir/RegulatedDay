@@ -107,7 +107,7 @@ export function useTreeSelection(o: { tree: readonly TreeGroup[]; s: RulesSettin
   const n = sel.count
   const bar =
     n >= 2 ? (
-      <div className="flex flex-wrap items-center gap-2 rounded border border-line bg-panel px-3 py-1.5 text-[12.5px] text-muted" data-tree-bar="" data-testid="tree-selection">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-1.5 text-[12.5px] text-muted" data-tree-bar="" data-testid="tree-selection">
         <span>Zaznaczone: {n}</span>
         <button
           type="button"

@@ -11,12 +11,12 @@ import { groupOfCategory, setCategoryGroupRaw, type CategoryGroup } from '@share
 import type { RdFile } from '@shared/model/rd'
 import type { RulesSettings } from '@shared/model/settings'
 import { plannedAddition } from '@shared/model/settingsWithdraw'
-import { blockFill } from '@shared/theme'
+import { blockFill, categoryStrong } from '@shared/theme'
 import { Choice, TextField } from '../../components/fields'
 import { Toggle, cx } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { useData } from '../../store/data'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { CLASS_NAMES, blockColor } from '../plan/blockView'
 import { saveCalendars } from './calendarEdits'
 import { categoryKey as itemKey } from '@shared/engine/costWizard'
@@ -56,6 +56,7 @@ export function CategoryRow({
   rows?: TreeRowsOf
 }) {
   const brightness = useMachine((x) => x.prefs.brightness)
+  const theme = useTheme()
   const meta = rd.categories[id]
   const color = blockColor(id, { rd, settings })
   const today = useData((x) => x.view?.today ?? '')
@@ -69,13 +70,13 @@ export function CategoryRow({
   const choices = own && !groups.some((g) => g.id === groupId) ? [...groups, own] : groups
   return (
     <div
-      className={cx('flex flex-col gap-2 rounded border border-line px-2.5 py-1.5 data-[selected=true]:border-lamp data-[selected=true]:bg-lamp-soft', meta?.archived && 'border-dashed')}
+      className={cx('flex flex-col gap-2 rounded-lg border border-line px-2.5 py-1.5 data-[selected=true]:border-lamp data-[selected=true]:bg-lamp-soft', meta?.archived && 'border-dashed')}
       {...rows?.(categoryKey(id))}
       data-testid="category-row"
       data-category={id}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-block h-3 w-3 shrink-0 rounded-sm" style={{ background: blockFill(color, brightness), border: `1px solid ${color}` }} />
+        <span className="inline-block h-3 w-3 shrink-0 rounded-sm" style={{ background: blockFill(color, theme, brightness), border: `1px solid ${categoryStrong(color, theme)}` }} />
         <TextField value={meta?.name ?? ''} onCommit={(n) => void setMeta(id, { name: n })} required max={60} shellClassName="w-[200px]" aria-label="Nazwa podkategorii" />
         <Choice value={c.cls} options={(['work', 'life', 'free'] as const).map((v) => ({ value: v, label: CLASS_NAMES[v] }))} onChange={(cls) => save({ categories: { [id]: { cls } } })} className="w-[130px]" aria-label="Klasa" />
         <CostNumbers wheel="gesture" costs={c.costs} named label={(pool) => `${meta?.name}: ${pool}`} onCommit={(p, v) => void save({ categories: { [id]: { costs: { [p]: v } } } })} />

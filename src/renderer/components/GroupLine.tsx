@@ -23,7 +23,7 @@ export function GroupLine({ view, className }: { view: GroupView; className?: st
   return (
     // The text alone is the status (a window's message: a press on it is never „elsewhere”); „Cofnij” is not – a press on it leaves what is open
     // (a menu, a new block's panel) like a press on any other button.
-    <div className={cx('flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]', className)} data-testid={`group-line-${view}`}>
+    <div className={cx('flex items-center gap-2 self-start rounded-lg border border-line bg-raised px-3 py-1.5 text-[12.5px]', className)} data-testid={`group-line-${view}`}>
       <span role="status">{line.text}</span>
       {/* D708: „Rozsuń”, „Przesuń resztę o N min” – on a click only. */}
       {line.act ? (

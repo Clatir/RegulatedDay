@@ -75,55 +75,22 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     po zakończeniu bloku. Decyzje D907–D912 (4.12). Makiety: https://claude.ai/artifact/9Xj7Xf5QoDkpgzy4itgxf8.
     **Dalej:** (b) – sesja A nocą 4→5.12 (punkt 27); (a) – sesja B (punkt 28).
 
-27. **1.52.0 – lżejsze zamknięcie dnia (D907–D927, T5000–T5140) – sesja A, noc 4→5.12: WYDANE** 5.12 02:26 (PR #134, `main` 5898e7d1). Gałąź `claude/1.52-zamkniecie`
-    (część paska z `claude/1.52-pasek`, drzewo `w152p` usunięte). Wykonawcy `wykonawca-opus`:
-    silnik i kalibracja (`felt.ts`, `block.felt`/`day.felt`), karta rytuału (`FeltCard`, klawiatura, „Wszystkie zrobione”),
-    pasek i panel bloku (`feltAsk.ts`, `FeltMemory`, `blockFelt.tsx`). Przeglądy: pasek xhigh r1 (3 ważne) → r2 (nit) → r3 (nit);
-    karta high r1 (3 ważne) → r2 (1 ważna) → r3 (własny). Unit/web 9151 zielone. Decyzje przyjęte bez pytania D913–D927 –
-    **potwierdzone 5.12**; raport: https://claude.ai/artifact/ASRskzkL45ZjzEovzKL8cG, skrót `docs/noc-5-12/sesja-a.md`.
-    Odbiór 1.52.0-ZD.1–ZD.8. **Do Ciebie:** odbiór. Nocny E2E telefonu naprawiony (T5140).
-    **Uwagi na później:** blok „odbył się wg planu” z poprawionym startem (`block.fix` → `startHow` `given`) może zabrać
-    pytanie paska (D655); testy stanów zamknięcia w `felt-bar` – wczoraj/dziś tylko jednostkowo.
-    **1.53.0 – domyślne „jak zwykle” (prośba ok. 3:00; D928–D939, T5141–T5174): WYDANE** 5.12 06:22 (PR #140, `main` 139dbe18;
-    instalator `Pobrane\Regulated-Day-Setup-1.53.0.exe`); odbiór 1.53.0-DJ.1–DJ.6: wariant A wszędzie (rytuał,
-    panel bloku, pasek), domyślna liczy się, gdy stoi `ritual.close` ze znacznikiem `felt` (T5160, T5164), „Wszystkie domyślnie”, linia paska
-    znika po 10 min, kalibracja i Statystyki – domyślne w połowie, wiarygodność z kliknięć. Przeglądy xhigh: pasek r1–r2, rytuał r1–r4 (r4: 1 ważna –
-    poprawiona). D933–D939 i widoczne T5160/T5162/T5163 – **potwierdzone 5.12**. **1.53.1 WYDANE** 5.12 08:16 (PR #142) – panel bloku na dniu
-    zamkniętym bez znacznika (T5175); **1.53.2 WYDANE** 5.12 09:15 (PR #143) – „Zdejmij oceny” (D950, T5230); instalatory w `Pobrane`. Odbiór 1.53.1-DJ.7, 1.53.2-DJ.8.
-    Przegląd intuicyjności PC i telefonu – osobna, nowa sesja (prompt u użytkownika, Fable 5.2 · high).
-    **Uwagi na później:** znacznik zależy od modułu energii w chwili zamknięcia, nie w dniu (`moduleStates`);
-    10 min paska liczone zegarem komputera, który zapisał koniec; `tests/fs/attachments.test.ts:537` bywa niestabilny na Windows NTFS.
-
-28. **1.52.1 – błąd „tego bloku już nie ma” (punkt 26a; D942–D947, T5200–T5221) – sesja B, noc 4→5.12: WYDANE** 5.12 03:46 (PR #136, `main` b3dcec0d;
-    wydanie `v1.52.1` z instalatorem, manifestem i plikami telefonu). Przyczyna: okno pokazywało stan sprzed chwili, drugie kliknięcie w to samo
-    (wiersz rytuału, „Zamknij dzień”, „Potwierdź minione”) dostawało odmowę pokazywaną jako przypięty czerwony błąd. Poprawki: jedno kliknięcie naraz
-    (drugie po cichu pomijane, D946), odmowa „już nie ma” po cichu (D947), `closed` / `itemGone` jako szare dymki (D942, D945), `confirmPast` bez
-    błędu na blokach już potwierdzonych (D943), dwuklik nie zamyka dnia bez pytania i nie zapisuje domyślnej godziny (D944), ślad każdego czerwonego
-    dymka i każdej odmowy działania dnia w `main.log`. Trzy rundy `/code-review` xhigh (D551); `main` z 1.52.0 scalony przed PR (strażnik kliknięć
-    obok `useWrites`). Decyzje rozstrzygnięte 5.12 w nocy: D940 i D941 w wariancie cichym (→ D946, D947), D942–D945 potwierdzone.
-    Raport z makietami: https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5; skrót i **uwagi na później** – `docs/noc-5-12/sesja-b.md`.
-    **Do Ciebie:** odbiór 1.52.1-DK.1–DK.4 (`docs/odbior.md`); gdyby czerwony dymek „… już nie ma” wrócił gdzie indziej – godzina i wiersz
-    „okno: czerwony dymek – …” z `main.log`. Punkt 26a zamknięty.
-    **1.52.2 (ta sama sesja, D948, D949, T5222–T5228): WYDANE** 5.12 05:44 (PR #138, `main` 66c88f7; wydanie `v1.52.2`) – drugi audyt po wydaniu znalazł jeszcze cztery miejsca drugiego kliknięcia,
-    każde odtworzone testem: „Usuń” sprawy (czerwone „Tej sprawy już nie ma.”), karta wczorajszego bloku w planie porannym (czerwone „Nie
-    zakończono: ten blok już się skończył”; drugi klik mógł zakończyć blok z następnej karty), „Zastosuj” w „Wstałeś później?” (drugie cofnięcie
-    startów i parkowanie), dwuklik „Zaznacz odcinek” w rytuale (zapis całego odpoczynku jako „nie był odpoczynkiem”). Nowy hak `useHeldBusy`
-    (przyciski czekają na nowy odczyt dnia, ≤ 5 s), strażnik kliknięć w `lib/pressGuard.ts`. Dwie rundy `/code-review` high. Przy okazji dwa
-    testy zależne od pory / wyścigu poprawione (T5222 – telefon „Potwierdź (N)”, T5228 – E2E „Ctrl+V na jutro”, T5229 – telefon „jedno ponowienie”).
-    **Do Ciebie:** potwierdzić D948 i D949 (przyjęte bez pytania; makiety w raporcie), odbiór 1.52.2-DK.1–DK.3.
+27. **1.52.0–1.53.2 (lżejsze zamknięcie dnia, D907–D939, D950) i 28. 1.52.1–1.52.2 (błąd „tego bloku już nie ma”, D942–D949): WYDANE** 5.12; wpisy, odbiór i uwagi na później – `docs/archiwum/postep-1.52-1.53.md`.
 29. **Przegląd intuicyjności – komputer i telefon (5.12, T5231): RAPORT GOTOWY**, aplikacja bez zmian. Raport:
     `docs/przeglad-intuicyjnosci/raport.md` (figury w `img/`), dokument: https://claude.ai/artifact/BmKeicJKArdFPoStgGcLsv.
     Odpowiedzi (5.12) → D951–D961, paczki A–H w `docs/plan.md`. **Dalej:** A i B równolegle po „dalej”; **Do Ciebie:** zrzuty ręczne.
 30. **Paczki A i B przeglądu intuicyjności (D964–D973; 5.12) – WYDANE** 1.54.0 (PR #147) i 1.55.0 (PR #148); wpis, rundy przeglądu i uwagi na później – `docs/archiwum/postep-przeglad-A-B.md`; odbiór TEL-13.x, 1.55.0-OS.x, TEL-14.x.
-31. **Ciąg autonomiczny C → E → D → F → G → H (D974; od 5.12 20:55)** – prompt `docs/raport-autonomiczny/prompt.md`, raport dla Ciebie `docs/raport-autonomiczny.md` (stan, decyzje D975+ ze zrzutami, uwagi). Decyzje przyjęte bez pytania: D975–D1011 (F: D989–D996, G: D997–D1004, H: D1005–D1011). Rejestr D400–D499 przeniesiony do `docs/archiwum/decyzje-D400-D499.md`.
-    - **C – 1.56.0 – WYDANE** (PR #149, 6.12 0:28; T5320–T5326). Odbiór 1.56.0-CD.1–4, TEL-15.1–3.
-    - **E – 1.57.0 – WYDANE** (PR #150, 6.12 1:45; T5400–T5412). Odbiór TEL-16.1–16.5.
-    - **F – 1.59.0 – WYDANE** (PR #152, 6.12 5:24; T5440–T5448, testy T5329–T5330). Odbiór TEL-18.1–18.5.
-    - **D – 1.58.0 – WYDANE** (PR #151, 6.12 3:36; T5360–T5376, T5327 – test `cofnij-dymki`). Odbiór 1.58.0-PD.1–6, TEL-17.1. Zrzuty paska z `faketime` (`FAKETIME=-13h LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1`, `apt-get install faketime`; testy paska pomijają się po 21:20).
-    - **G – 1.60.0 – WYDANE** (PR #153, 6.12 6:19; T5480–T5487). Odbiór 1.60.0-SO.1–4, TEL-19.1–19.3.
-    - **H – 1.61.0 (T5520–T5532 telefon, T5540–T5544 PC) – gotowa, scalona jednym commitem do gałęzi sesji** (wersja, CHANGELOG, odbiór 1.61.0-DW.1–3, TEL-20.1–20.3, zrzuty). Dalej: pełne testy → PR → CI → scalenie → wydanie v1.61.0; potem usunąć drzewa `w161t`, `w161p` i gałęzie `claude/1.61-tel`, `claude/1.61-pc`, podsumowanie na górze raportu.
-
+31. **Ciąg autonomiczny C → E → D → F → G → H (D974–D1011; 5–6.12): WYDANE** 1.56.0–1.61.0; wpis – `docs/archiwum/postep-autonomiczny-C-H.md`.
 32. **1.62.0 – bloki równoległe na telefonie (D1020–D1029, T5600–T5649) – wydane 6.12** (PR #155, v1.62.0); wpis, przeglądy, uwagi na później – `docs/archiwum/postep-1.62.md`; odbiór TEL-21.1–21.5.
+33. **1.63.0 – rewamp graficzny 6a „Bliźniak z kategorią” + pasy energii B+ (D1030–D1035; od 11.12 wieczór, tryb autonomiczny ~20 h):** gałąź paczki
+    `claude/1.63-rewamp`; prompt i materiały – `RD-rewamp-6a/` (lokalnie, wykluczone z gita). Decyzje 5 pytań przyjęte bez pytania wg rekomendacji (D1032–D1035).
+    Etap F (równolegle): F1 rdzeń motywu jasny/ciemny (drzewo `r63f1`, T5651–T5679), F2 Inter + niełamliwe całości (`r63f2`, T5680–T5689),
+    F3 silnik „przebieg dnia” (`r63f3`, T5690–T5709). Potem strumienie A1 PC Dziś + B+ (T5710–T5749), A2 reszta okien PC (T5750–T5789),
+    B pasek pulpitu (T5790–T5809), C iPhone (T5810–T5849); przegląd funkcjonalny wieloagentowy + poprawki (T5850+); jeden PR, CI, v1.63.0, Setup.exe do Pobranych.
+    **Stan 12.12 rano:** F, A1, A2, B, C i D1036 scalone. Przegląd funkcjonalny (Workflow): 47 znalezisk, 44 potwierdzone; poprawki w 5 grupach
+    równolegle (G1 Dziś T5850–T5862, G2 wspólne T5870–T5876, G3 widoki T5890–T5899, G4p pasek T5910–T5914, G4t telefon T5920–T5923) scalone;
+    `/code-review` runda 1 – 3 uwagi poprawione (T5930). Wersja 1.63.0 i CHANGELOG. Dalej: pełne E2E, PR, CI, Setup.exe, wydanie.
+    Na później: P27 (folder danych 768–880 px, sprzed paczki), P31 (okna instalatora w starych kolorach), P34 (natywne tło paska przy zmianie trybu, D229).
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany
@@ -131,6 +98,11 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
   `docs/archiwum/odbior-odebrane.md` pod nagłówek swojego etapu (T536).
 
 ## Pytania na później
+- Po 1.63 (rewamp 6a): pule G·E·B·C na pasku pulpitu (drugi wiersz, T5795)? Jasny tryb na iPhonie (zmiana natywna: Info.plist
+  `UIUserInterfaceStyle`, tło Capacitora – nowe .ipa przez AltStore)? Panel dnia w Kalendarzu na PC, nazwy typów dni w komórkach
+  miesiąca, Statystyki 2×2, −/+ kosztu w panelu bloku (D1011), stopka „było” przy blokach przyjętych, pole „Tryb” w kreatorze,
+  kolory okien instalatora, „Dodaj” w dolnym menu telefonu wyszarzone (zmienia D951 – przyjęte wg makiety), krótsze „o HH:MM: N”
+  do samej wartości przy braku miejsca (T5854), krawędź okienek paska jaśniejsza także w ciemnym (T5911).
 - Po UX6 (D563 P5): pytanie „Zapisać zmianę serii?” pada przy wyborze innej pozycji i zamknięciu panelu, ale nie przy
   wyjściu z „Szablonów” (menu, Ctrl K) ani przy filtrze / przeniesieniu wiersza sprawy – rozszerzyć?
 - Po G1 (1.0.1): czy zamknięcie dnia ma kończyć też zapauzowaną analizę tygodniową i bloki „po końcu pracy jak projekt”

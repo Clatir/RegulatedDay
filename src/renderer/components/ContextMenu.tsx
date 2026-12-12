@@ -246,7 +246,7 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
     if (typeof reason === 'string') setError({ index, text: reason })
     else closeAll()
   }
-  const row = 'flex min-h-[44px] w-full items-center gap-2 rounded px-2 text-left text-[15px] outline-none'
+  const row = 'flex min-h-[44px] w-full items-center gap-2 rounded-md px-2 text-left text-[15px] outline-none'
   return (
     <div
       className={SHEET_BACKDROP}
@@ -316,7 +316,7 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
                 aria-disabled={e.disabled ? true : undefined}
                 aria-haspopup={e.submenu ? 'menu' : undefined}
                 data-testid={e.testId}
-                className={cx(row, e.disabled ? 'text-muted' : 'active:bg-raised', e.danger && !e.disabled && 'text-rose')}
+                className={cx(row, e.disabled ? 'text-muted' : 'active:bg-hover', e.danger && !e.disabled && 'text-rose')}
                 onClick={() => pick(e, i)}
               >
                 <span className="w-4 shrink-0 text-center" aria-hidden="true">
@@ -473,7 +473,7 @@ function MenuList({
         aria-label={label}
         data-context-menu=""
         data-testid={testId}
-        className="fixed z-50 flex min-w-[200px] flex-col overflow-y-auto rounded border border-line-strong bg-panel py-1 text-[12.5px] shadow-lg"
+        className="fixed z-50 flex min-w-[200px] flex-col overflow-y-auto rounded-lg border border-line-strong bg-panel py-1 text-[12.5px]"
         style={{ left: place.left, top: place.top, maxHeight: window.innerHeight - 2 * MARGIN }}
         onKeyDown={onKeyDown}
         // Nothing that happens here is of the element the menu opened from (a drag, a selection, a new window on the grid, a double click).
@@ -544,7 +544,7 @@ function MenuList({
                 title={e.disabled}
                 aria-description={e.disabled ?? e.note}
                 data-testid={e.testId}
-                className={cx('flex cursor-default flex-col px-2 py-1 outline-none', e.disabled ? 'text-muted' : 'focus:bg-raised', e.danger && !e.disabled && 'text-rose', open && 'bg-raised')}
+                className={cx('flex cursor-default flex-col px-2 py-1 outline-none', e.disabled ? 'text-muted' : 'focus:bg-hover', e.danger && !e.disabled && 'text-rose', open && 'bg-hover')}
                 onClick={() => pick(i)}
                 // A hover is a pointer that moves over the entry (T4830) – never `pointerover` / `pointerenter`: Chromium sends those to what comes under a
                 // still pointer when the menu moves (cut to the window, a submenu opened), and „Usuń” under it took the focus and closed the submenu Enter

@@ -82,7 +82,7 @@ function PhoneSummary({ model }: { model: DayModel }) {
         <span className="line-clamp-2">{daySummaryShort(model).join(' · ')}</span>
       </button>
       {open && (
-        <div role="note" className="absolute inset-x-0 top-full z-30 mt-1 flex flex-col gap-1.5 rounded border border-line-strong bg-panel p-2.5 text-[12px] text-muted shadow-lg" data-testid="day-summary-full">
+        <div role="note" className="absolute inset-x-0 top-full z-30 mt-1 flex flex-col gap-1.5 rounded border border-line-strong bg-panel p-2.5 text-[12px] text-muted" data-testid="day-summary-full">
           {parts.map((p) => (
             <p key={p.text}>
               <span className="text-fg">{p.text.charAt(0).toUpperCase() + p.text.slice(1)}</span> – {p.hint}

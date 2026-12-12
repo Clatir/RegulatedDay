@@ -63,7 +63,7 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
   `routineDone` co karta w „Dziś” (`RoutineCard`). Od 1.22 (T1108) karta i „Kroki ▸” to widoki listy bloku z dnia (`BarRoutine.version`,
   `done` – start rozwinięcia), zapis pisze też odhaczenia (`routineSaveEdits`) i wersję, a `all` bierze wersję dnia; jedna linia „Cofnij”
   po krokach (`stepsUndo`: `routineSaved:` / `stepsFinished:`). Przełącznik wersji w „Kroki ▸” – akcja `routineVersion` `<blok>|<wersja>`
-  od razu w dniu (D481, T1110, `pickRoutineVersion`). Pulsowanie (D225): `pulseClass` w `Bar`, klasy w `index.css`.
+  od razu w dniu (D481, T1110, `pickRoutineVersion`). Pulsowanie (D225): `pulseClass` w `Bar`, klasy w `index.css`; kolor obrysu to `--color-lamp` podmienione inline na `--color-rose` (`PULSE_VARS`, T5910).
 - `engine/modes.ts` (sesja, zajęcia, „mniej pytań”, noc, „Odcinam się”), `engine/care.ts` (woda, ciąg pracy, kontakt).
 - Linie mają id `rodzaj:…` – pytania silnika `reguła:dzień:blok:próg`; `line|akcja|wartość` w `widgetAction('line')`.
 - Prośby (D311, D312, T503): `WidgetView.requests` – 3 osoby (`folder.widgetModel().people`), trwająca prośba (także
@@ -136,6 +136,10 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
   `Nie zapisano: <powód>` (`COST_DAY_GONE_TEXT`, `BAR_COST_GONE_TEXT`, logi nieczytelne, folder zamknięty); błąd – tylko `say` („Potwierdź” zostaje). Bez „Cofnij”.
 - Wydarzenia całodniowe (D405, T740–T743): `WidgetView.allDay` (`barAllDay`, dziś = doba logiczna) – kropka i tytuł (≤ 20 znaków, „+N”) z lewej strony pierwszego wiersza
   paska pulpitu (`AllDayLabel`, tylko `desktop`), tylko odczyt, pełne tytuły po najechaniu w miejscu; miejsce zabiera tylko elastyczna nazwa bloku.
+- Wygląd 6a (D1030, D1035, T5790–T5795): `barSkin` (tło = ton na panelu trybu, pas tonu 3 / 4 / 6 px wg stopnia 15 · 5 · 0 min, w panelu i na pasku pulpitu linia 1 px jako
+  wewnętrzny pierścień – obramowanie powiększyłoby okno, D229; na pasku pulpitu i w panelu ikony i „Do Skrzynki” krawędź `WINDOW_EDGE` ≥ 3 : 1 do bieli, T5911), karta 8 px (pasek pulpitu bez zaokrągleń), `BarButton`: panel + linia, `primary` („Skończyłem”) – pełny akcent,
+  `accent` („+ Do Skrzynki”, odpowiedzi) – obrys akcentu, `pressed`/`chosen` – miękki akcent, `accent` wciśnięty – pełny akcent (T5912); odliczanie `countdownColor` (tekst → ostrzeżenie → niebezpieczeństwo), kropka `bar-dot`, linia postępu (`1 − pozostało / WidgetView.block.lengthMs`, czas biegu bez pauz, T5913)
+  `bar-progress` w przerwie pod pierwszym wierszem (absolutnie – wysokość bez zmiany). Pasek pulpitu maluje tło sam (`bg-panel` w `DesktopBarApp`), jego okna nie przemalowuje nikt – tryb zmienia się w locie ze stroną. Test: `tests/web/bar-6a.test.ts`.
 
 ## Pułapki
 - Pułapki paska, panelu i okien – `widget-pulapki.md`.

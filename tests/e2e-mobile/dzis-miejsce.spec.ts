@@ -37,10 +37,22 @@ const axisHours = (page: Page) =>
     return { axisTop: Math.round(axis.top), hours: Math.round(((Math.min(axis.bottom, nav.top) - axis.top) / (ppm * 60)) * 100) / 100, summary: row('day-summary-row'), morning: row('morning-plan'), allday: row('allday-today') }
   })
 
-test('„Dziś” pokazuje co najmniej 11 h osi (D958, D978; było 9,6 h: nad osią 332 px)', async ({ page }) => {
+/** Z widoczną górą (pasek „Teraz” i pasy B+ nad osią, D1031) – zmierzone przy D1036: 7,79 h (oś od 411 px; schowana – 11,98 h od 227 px); strażnik regresji: pomiar − 0,3 h. */
+const HOURS_TOP_SHOWN = 7.79
+
+test('„Dziś” ze schowaną górą pokazuje co najmniej 11 h osi (D958, D978, D1036; było 9,6 h: nad osią 332 px)', async ({ page }) => {
   await dzis(page)
+  // D1036: the bands B+ stand in the top of the day – with it shown they take the axis' room (an information and a guard, not the 11 h).
+  await expect(page.getByTestId('energy-bands')).toBeVisible()
+  const shown = await axisHours(page)
+  console.log('POMIAR dzis – góra widoczna', JSON.stringify(shown))
+  expect(shown.hours).toBeGreaterThanOrEqual(HOURS_TOP_SHOWN - 0.3)
+  await page.getByTestId('phone-top-hide').click()
+  await expect(page.getByTestId('phone-top-show')).toBeVisible()
+  await expect(page.getByTestId('energy-bands')).toHaveCount(0)
+  await settle(page)
   const m = await axisHours(page)
-  console.log('POMIAR dzis', JSON.stringify(m))
+  console.log('POMIAR dzis – góra schowana', JSON.stringify(m))
   expect(m.hours).toBeGreaterThanOrEqual(11)
   // Wiersz budżetu 30 px (dwie linie przy „Potwierdź (N)” – najwyżej 36), karta planu 36 px, bez pustego „całodn.”.
   expect(m.summary!).toBeLessThanOrEqual(36)
@@ -173,7 +185,8 @@ test('karta wydarzenia całodniowego zamknięta bez zapisu: wiersz znowu schowan
 })
 
 test('wiersz budżetu: krótkie słowa, pełne zdania po dotknięciu; „?” zastąpione literami G E B C, które otwierają legendę (D978)', async ({ page }) => {
-  await dzis(page)
+  // D1032: the letters stand over the lanes beside the axis – on in the settings.
+  await dzis(page, { lanes: true })
   const text = await page.getByTestId('day-summary').innerText()
   expect(text).toMatch(/^\d+(?: h(?: \d+)?)? z \d+ h(?: \d+)? · regen\. [\d h min]+ · proj\. [\d h min]+$/)
   expect((await box(page, 'day-summary')).h).toBeLessThanOrEqual(34)
@@ -197,7 +210,7 @@ test('wiersz budżetu: krótkie słowa, pełne zdania po dotknięciu; „?” za
 })
 
 test('otwarta legenda znika razem z literami, gdy panel pul schowany (D978)', async ({ page }) => {
-  await dzis(page)
+  await dzis(page, { lanes: true })
   await page.getByTestId('energy-legend-toggle').tap()
   await expect(page.getByTestId('energy-legend')).toBeVisible()
   await page.getByTestId('pools-hide').tap()

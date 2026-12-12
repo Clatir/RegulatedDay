@@ -17,6 +17,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { isEditable } from '../../lib/deleteKey'
 import { modalOpen, useEscapeLayer } from '../../lib/escape'
+import { STICKY_HEAD_MARGIN } from '../../lib/stickyHead'
 import { durationLabel, logicalClock } from '@shared/format'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
 import type { DragPreview } from '@shared/engine/groupDrag'
@@ -28,7 +29,7 @@ import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN } from '@shared/model/plan'
 import type { DueBadge } from '@shared/engine/caseDates'
 import type { Priority } from '@shared/model/requests'
 import { SERIES_MARK } from '@shared/seriesText'
-import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
+import { ALIAS_TOKENS, blockEdgeDim, categoryStrong, THEME_TOKENS, type Theme } from '@shared/theme'
 import { menuBind } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
 import { Term } from '../../components/Term'
@@ -40,7 +41,7 @@ import { attachable, hasFiles, textTarget } from '../attachments/attachDrop'
 import { attachBadge, attachBadgeTitle } from '../attachments/attachView'
 import type { SaveAnswer } from '../../store/data'
 import { PPM_NORMAL, useDense, usePpm } from '../../store/density'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { DueMark } from '../cases/DueMark'
 import { PriorityMark } from '../cases/PriorityMark'
 import { EnergyLanes } from './EnergyLanes'
@@ -63,6 +64,7 @@ import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest, type Trial } from './trialEnergy'
 import { onTileName, TileNameField, type TimelineRename } from './tileRename'
 import { COPY_SPAN_ID } from '../today/dayPush'
+import type { AxisPointer } from '../today/axisCursor'
 
 export interface TimelineItem {
   id: string
@@ -195,7 +197,17 @@ export interface TimelineMarker {
 /** The energy's curve beside the axis (the one sampling: `@shared/engine/energyTrack`). */
 export type { EnergyTrack }
 
-const TONE: Record<TimelineMarker['tone'], string> = { lamp: '#F2B66D', rose: '#D49A97', sea: '#79AFAB', muted: '#B8AAB0', fg: '#EEE3D6' }
+/** The colour of a line on the axis in a mode: the names of „Pokój lo-fi” – the lamp is the accent (the line „teraz”, D1030), the rose the danger. */
+const toneOf = (tone: TimelineMarker['tone'], theme: Theme): string => {
+  const t = THEME_TOKENS[theme]
+  return { lamp: t.accent, rose: t.danger, sea: ALIAS_TOKENS[theme].sea, muted: t.muted, fg: t.fg }[tone]
+}
+/**
+ * D1030 (T5710): a tile's ground and frame – the panel with a line of 1 px (the category's stripe of 4 px on the left is its `borderLeftColor`); the block running in
+ * front on the accent's soft ground ringed in the accent; a block gone by, parked or cancelled on the window's ground (its text never dimmed – A8-05).
+ */
+export const tileLook = (current: boolean, dimmed: boolean | undefined): string =>
+  current ? 'border-accent bg-accent-soft' : dimmed ? 'border-line bg-bg hover:bg-hover' : 'border-line bg-panel hover:bg-hover'
 /** Pixels per minute of the axis on a computer (the phone's „Gęsta” has its own – `usePpm`, D898). */
 export const PPM = PPM_NORMAL
 const MIN_H = 20
@@ -217,6 +229,10 @@ const FRONT_ROOM_PX = 72
 const STRIP_SEGMENT_LANES = 3
 /** The hour labels this close (px) to the „teraz” line are hidden on the phone – its label has two lines (about 26 px tall, centred on the line). */
 const NOW_LABEL_CLEAR_PX = 20
+/** D1030 (T5714): a computer's chip „14:20” of the line „teraz” in the column of hours – one line (about 15 px, centred on the line). */
+const NOW_CHIP_CLEAR_PX = 14
+/** D1031 (T5715): the cursor of the axis on the 5-min grid – a move within the same 5 minutes says nothing new. */
+const CURSOR_STEP_MIN = 5
 /** D952: the button „+ Blok 9:15” of the axis – a press on it is no press „elsewhere”. */
 const OFFER = '[data-axis-offer]'
 /** A dropped block waits this long at its new start for the day to bring it there (the edit refused: it goes back). */
@@ -448,6 +464,9 @@ export function Timeline({
   to,
   extent,
   energyPanel,
+  lanes: lanesDrawn = true,
+  current = null,
+  cursor,
   phone = false,
   runs,
   arrowKeys = false,
@@ -576,6 +595,17 @@ export function Timeline({
   to: number
   /** The phone's „Dziś” (D883): the lanes of the energy in its panel with a handle, or in its place what is left of it put away. */
   energyPanel?: (lanes: ReactNode) => ReactNode
+  /** D1032: the lanes of the energy beside the axis (1.24) – „Dziś” draws them only with „Pasy energii przy osi” on; left out – drawn whenever there is energy. */
+  lanes?: boolean
+  /** D1030 (T5710): the block running in front now – its tile on the accent's soft ground, ringed in the accent; null – none. */
+  current?: string | null
+  /**
+   * D1031 (T5715–T5717, „Dziś”): the pointer read for the bands B+ – a computer's mouse over the axis (`onMove` with the minute under it on the 5-min grid and the
+   * block under it; null – it left, a press, a drag or a new block's range) and a finger held still on a tile of the phone (that block, `held`, until the press
+   * ends or the block moves); `line` – what stands across the axis there (the screen resolves the moment: the block's end or the minute). Nothing of the axis'
+   * gestures changes: it only listens.
+   */
+  cursor?: { onMove: (at: AxisPointer | null) => void; line?: (y: (min: number) => number) => ReactNode }
   /**
    * D973, D978 (the phone's „Dziś” only): the tiles with the name first – no hour on a tile (the axis says it; the hours from 80 min), the name over the whole
    * width and in two lines from about 45 min, the cost of a tall tile as four small bars, a block of 15 min at least 16 px high; D1020: blocks that overlap are one
@@ -597,9 +627,15 @@ export function Timeline({
   'data-testid'?: string
 }) {
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   // TEL6: the phone's touch – a tap is a click, a finger held still grabs a block (then drags it, or let go opens its menu), a finger moved scrolls.
   const compact = useCompact()
   const press = usePressGesture(compact)
+  // D1031: the listener of the pointer for the bands B+ – the handlers of a press read the current one.
+  const cursorRef = useRef(cursor)
+  cursorRef.current = cursor
+  // The axis gone (another screen, another day) – no pointer is over it any more.
+  useEffect(() => () => cursorRef.current?.onMove(null), [])
   // D898: the scale of the axis (66 px an hour; the phone's „Gęsta” – 44) and the tighter tiles of „Gęsta” – the one scale of the tiles, the drags and the drops.
   const ppm = usePpm()
   const dense = useDense()
@@ -739,7 +775,45 @@ export function Timeline({
     },
     onRange: (r) => onCreate?.(r.startMin, r.endMin - r.startMin)
   })
-  const gridBind = onCreate ? grid.bind : {}
+  const gridBind: Partial<typeof grid.bind> = onCreate ? grid.bind : {}
+  /**
+   * D1031 (T5715): the mouse over the axis – the minute under it on the 5-min grid (within the axis) and the tile under it (`data-tile-id`); a press held, a block
+   * held or a new block's range – none (the bands go back to now while the axis is being changed). A finger says nothing here (the phone – a held tile, T5718).
+   */
+  const cursorOf = (axis: HTMLElement, clientY: number, target: EventTarget | null): AxisPointer | null => {
+    // T5859: what is under the pointer must be in the axis' own DOM – an event of a portal (the cost's window, `fixed` over the axis) bubbles here through
+    // React's tree; the bands over the axis (T5717) are not the axis either.
+    if (!(target instanceof Node) || !axis.contains(target)) return null
+    const minute = Math.round((lo + (clientY - axis.getBoundingClientRect().top) / ppm) / CURSOR_STEP_MIN) * CURSOR_STEP_MIN
+    const tile = target instanceof Element ? target.closest<HTMLElement>('[data-tile-id]') : null
+    return { minute: Math.min(hi, Math.max(lo, minute)), blockId: tile?.dataset.tileId ?? null }
+  }
+  // T5858: where the mouse last read the axis (the screen's coordinates) – a scroll under a resting mouse sends no move (Chromium), so it reads the axis there again.
+  const axisEl = useRef<HTMLDivElement>(null)
+  const lastPointer = useRef<{ x: number; y: number } | null>(null)
+  const pointerOver = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!cursor || e.pointerType === 'touch') return
+    lastPointer.current = null
+    if (e.buttons !== 0 || dragRef.current || grid.range) return cursor.onMove(null)
+    const at = cursorOf(e.currentTarget, e.clientY, e.target)
+    if (at) lastPointer.current = { x: e.clientX, y: e.clientY }
+    cursor.onMove(at)
+  }
+  const cursorOn = cursor != null
+  useEffect(() => {
+    if (!cursorOn) return
+    const reread = () => {
+      const p = lastPointer.current
+      const axis = axisEl.current
+      if (!p || !axis || dragRef.current) return
+      const at = cursorOf(axis, p.y, typeof document.elementFromPoint === 'function' ? document.elementFromPoint(p.x, p.y) : null)
+      if (!at) lastPointer.current = null
+      cursorRef.current?.onMove(at)
+    }
+    window.addEventListener('scroll', reread, true)
+    return () => window.removeEventListener('scroll', reread, true)
+    // `cursorOf` reads `lo`, `hi` and `ppm` of the render it was made in – a new axis gives a new listener.
+  }, [cursorOn, lo, hi, ppm])
   // D952, D953 b: the quarter „+ Blok” stands at (null – none); a press anywhere but on it, a scroll (also of the phone's page) or Esc hides it.
   const hoursEl = useRef<HTMLDivElement>(null)
   // T5287: it belongs to the axis it was shown on (`offer.scope` – the day) – never brought back by the offer given back (after „Zaznacz”) or another day.
@@ -929,6 +1003,8 @@ export function Timeline({
     lastAt.current = { x, y: py }
     const dy = py - d.y0 + (d.touch ? press.scrolled().y : 0)
     if (!d.moved && Math.abs(dy) < DRAG_FROM_PX) return
+    // T5718: a held block that moves is no longer where its end was – the bands go back to now.
+    if (d.touch && !d.moved) cursorRef.current?.onMove(null)
     const span: BlockSpan =
       d.edge === 'end'
         ? { startMin: d.from, endMin: draggedEnd(d.from, d.fromEnd, dy, d.limits, ppm) }
@@ -969,8 +1045,8 @@ export function Timeline({
       <div
         key={`copy-${i.id}`}
         data-of={i.id}
-        className="pointer-events-none absolute right-0 left-0 z-20 overflow-hidden rounded-[3px] border border-dashed px-1.5 text-left leading-tight shadow-lg"
-        style={{ top: y(at.startMin), height: Math.max(minH, (at.endMin - at.startMin) * ppm - 1), background: denied ? 'rgb(212 154 151 / 0.12)' : blockFill(i.color, brightness), borderColor: denied ? 'var(--color-rose)' : i.color }}
+        className={cx('pointer-events-none absolute right-0 left-0 z-20 overflow-hidden rounded-lg border border-dashed px-1.5 text-left leading-tight', !denied && 'bg-panel')}
+        style={{ top: y(at.startMin), height: Math.max(minH, (at.endMin - at.startMin) * ppm - 1), ...(denied ? { background: 'color-mix(in srgb, var(--color-rose) 12%, var(--color-panel))' } : {}), borderColor: denied ? 'var(--color-rose)' : categoryStrong(i.color, theme), borderLeftWidth: 4, borderLeftStyle: 'solid' }}
         data-testid="copy-ghost"
         data-start={at.startMin}
         data-end={at.endMin}
@@ -1056,6 +1132,8 @@ export function Timeline({
             el,
             axes: 'y',
             onHold: (at) => {
+              // D1031 (T5718): the bands B+ show the state at the end of the held block for as long as it is held – only told, the hold goes on below as ever.
+              cursorRef.current?.onMove({ minute: i.endMin, blockId: i.id, held: true })
               // Nothing to grab (a block that does not move, a zone of no edge): the hold stays a hold – its release is the menu.
               if (!grabs) return false
               try {
@@ -1087,6 +1165,8 @@ export function Timeline({
             },
             // The press cancelled (the browser took the touch, the tile gone from the page – its release never comes here): the grab with it.
             onEnd: (how) => {
+              // T5718: the hold is over however it ended (the menu, a drop, a scroll, a cancel) – the bands go back to now.
+              cursorRef.current?.onMove(null)
               const d = dragRef.current
               if (how === 'cancel' && d?.touch && d.pointer === pointer && !d.dropped) setDrag(null)
             }
@@ -1249,11 +1329,12 @@ export function Timeline({
         data-swap-target={swapWith === i.id ? 'true' : undefined}
         {...tileEvents(i, { top: false, end: false })}
         className={cx(
-          'group absolute flex flex-col justify-center overflow-hidden rounded-[3px] border-l-[3px] px-2 text-left leading-tight transition-colors',
-          ringed ? 'ring-1 ring-lamp' : 'hover:brightness-110',
+          'group absolute flex flex-col justify-center overflow-hidden rounded-lg border border-l-4 px-2 text-left leading-tight transition-colors',
+          tileLook(i.id === current, dimmed),
+          ringed && 'ring-1 ring-lamp',
           i.waits && 'border-dashed',
           draggable && 'cursor-grab',
-          held && 'z-20 shadow-lg ring-2 ring-lamp',
+          held && 'z-20 ring-2 ring-lamp',
           (onto === i.id || swapWith === i.id || dropOver === i.id) && 'ring-2 ring-lamp'
         )}
         style={{
@@ -1262,12 +1343,11 @@ export function Timeline({
           left: GROUP_ROW_INSET_PX,
           width: `calc(100% - ${2 * GROUP_ROW_INSET_PX}px)`,
           ...(front ? { paddingRight: FRONT_ROOM_PX } : {}),
-          background: dimmed ? blockFillDim(i.color, brightness) : blockFill(i.color, brightness),
-          borderLeftColor: dimmed ? blockEdgeDim(i.color) : i.color,
-          ...(i.supposed ? { borderTop: `1px dashed ${i.color}`, borderRight: `1px dashed ${i.color}`, borderBottom: `1px dashed ${i.color}` } : {}),
-          ...(pushedTo ? { outline: `1px dashed ${i.color}`, outlineOffset: -1 } : {}),
+          borderLeftColor: dimmed ? blockEdgeDim(i.color, theme) : categoryStrong(i.color, theme),
+          ...(i.supposed ? { borderTop: `1px dashed ${categoryStrong(i.color, theme)}`, borderRight: `1px dashed ${categoryStrong(i.color, theme)}`, borderBottom: `1px dashed ${categoryStrong(i.color, theme)}` } : {}),
+          ...(pushedTo ? { outline: `1px dashed ${categoryStrong(i.color, theme)}`, outlineOffset: -1 } : {}),
           // An end waiting for „Potwierdź · Anuluj” (D365) – the dashed bottom of its tile.
-          ...(waiting ? { borderBottom: `2px dashed ${i.color}` } : {}),
+          ...(waiting ? { borderBottom: `2px dashed ${categoryStrong(i.color, theme)}` } : {}),
           ...(compact ? { touchAction: drag?.touch && drag.id === i.id && !drag.dropped ? 'none' : 'pan-y', WebkitTouchCallout: 'none' } : {})
         }}
         title={i.supposed ? `${i.title} · ${SUPPOSED_TILE_TEXT}` : i.title}
@@ -1295,7 +1375,7 @@ export function Timeline({
           )}
           {/* D1020: the mini-axis – the group's time, the block's part of it in its colour. */}
           <span className="relative h-1 min-w-0 flex-1 rounded-full bg-fg/15" data-testid={`block-${i.id}-bar`}>
-            <span className="absolute inset-y-0 rounded-full" style={{ left: `${bar.leftPct}%`, width: `${bar.widthPct}%`, background: i.color }} data-bar-of={i.id} />
+            <span className="absolute inset-y-0 rounded-full" style={{ left: `${bar.leftPct}%`, width: `${bar.widthPct}%`, background: categoryStrong(i.color, theme) }} data-bar-of={i.id} />
           </span>
         </div>
         {bars && <TileCostBars cost={i.cost!} testId={`block-${i.id}-cost`} changed={changed} className="absolute right-1.5 bottom-[5px] z-20" />}
@@ -1457,17 +1537,21 @@ export function Timeline({
         // The click, the menu, the drag by the body and by the edges (D305, D365), the gesture of a finger (TEL6) – one set with a group's row (D1022).
         {...tileEvents(i, { top: topEdge, end: endEdge })}
         className={cx(
-          'group absolute overflow-hidden rounded-[3px] border-l-[3px] text-left leading-tight transition-colors',
+          'group absolute overflow-hidden rounded-lg border border-l-4 text-left leading-tight transition-colors',
+          // T5850: the focus of a tile (D1011 ↑ / ↓, Tab) scrolls it under a computer's sticky bands B+, not under them (`--sticky-head`; none elsewhere – 0).
+          STICKY_HEAD_MARGIN,
           // D898: „Gęsta” – the padding 3 px 8 px (a one-line tile 2 px: it is 20 px at least).
           // D973: the phone's tile – 1 px over and under up to 56 px (two lines of 14 px fit 32), a one-line one centred in its height.
           phone ? (tiny ? 'flex flex-col justify-center px-2 py-px' : h < PHONE_HOURS_PX ? 'px-2 py-px' : 'px-2 pt-[3px] pb-0.5') : dense ? (tiny ? 'px-2 py-0.5' : 'px-2 py-[3px]') : 'px-1.5',
-          ringed ? 'ring-1 ring-lamp' : 'hover:brightness-110',
+          // D1030: the panel with its line, the block running now on the accent's soft ground, one gone by on the window's ground.
+          tileLook(i.id === current, i.dim && !i.supposed),
+          ringed && 'ring-1 ring-lamp',
           i.waits && 'border-dashed',
           draggable && !dragged && 'cursor-grab',
           dropOver === i.id && 'ring-2 ring-lamp',
-          dragged && 'z-20 shadow-lg',
+          dragged && 'z-20',
           // TEL6: grabbed by a finger, not moved yet – lifted (a move drags it, the release opens its menu).
-          held && 'z-20 shadow-lg ring-2 ring-lamp',
+          held && 'z-20 ring-2 ring-lamp',
           dragged && (drag?.edge ? 'cursor-ns-resize' : 'cursor-grabbing'),
           copying && drag.id === i.id && 'cursor-copy',
           // D492: the tile the dragged one is dropped onto is lit; D720 – the one it swaps places with.
@@ -1482,20 +1566,20 @@ export function Timeline({
           // Its lane across the column (D476): side by side with the tiles it overlaps, 2 px apart. D1020: the front block's tile leaves the strip of its group its room.
           left: `calc(${(lane.lane / lane.lanes) * 100}% + ${lane.lane ? 1 : 0}px)`,
           width: besideStrip && lane.lanes === 1 ? `calc(100% - ${GROUP_STRIP_PX + GROUP_STRIP_GAP_PX}px)` : `calc(${100 / lane.lanes}% - ${lane.lanes > 1 ? 2 : 0}px)`,
-          background: i.dim && !i.supposed ? blockFillDim(i.color, brightness) : blockFill(i.color, brightness),
-          borderLeftColor: i.dim && !i.supposed ? blockEdgeDim(i.color) : i.color,
+          borderLeftColor: i.dim && !i.supposed ? blockEdgeDim(i.color, theme) : categoryStrong(i.color, theme),
           // D644: assumed by its plan – a dashed frame in its own colour, as the dashed line of the energy (its left edge stays as it is).
-          ...(i.supposed ? { borderTop: `1px dashed ${i.color}`, borderRight: `1px dashed ${i.color}`, borderBottom: `1px dashed ${i.color}` } : {}),
-          ...(waiting ? { borderBottom: `2px dashed ${i.color}` } : {}),
+          ...(i.supposed ? { borderTop: `1px dashed ${categoryStrong(i.color, theme)}`, borderRight: `1px dashed ${categoryStrong(i.color, theme)}`, borderBottom: `1px dashed ${categoryStrong(i.color, theme)}` } : {}),
+          ...(waiting ? { borderBottom: `2px dashed ${categoryStrong(i.color, theme)}` } : {}),
           // Pushed apart by the drag (D367): at its new place, dashed round – not written until the drop (its text never
           // dimmed, A8-05).
-          ...(pushedTo ? { outline: `1px dashed ${i.color}`, outlineOffset: -1 } : {}),
+          ...(pushedTo ? { outline: `1px dashed ${categoryStrong(i.color, theme)}`, outlineOffset: -1 } : {}),
           // TEL6: the browser pans the axis under a finger until the block is grabbed; then the finger is the block's alone. No callout of a held finger (iOS).
           ...(compact ? { touchAction: drag?.touch && drag.id === i.id && !drag.dropped ? 'none' : 'pan-y', WebkitTouchCallout: 'none' } : {})
         }}
         title={i.hiddenIn ? `${i.title} · z ukrytego kalendarza ${i.hiddenIn}` : i.supposed ? `${i.title} · ${SUPPOSED_TILE_TEXT}` : undefined}
         aria-description={i.supposed ? SUPPOSED_TILE_TEXT : undefined}
         data-supposed={i.supposed ? 'true' : undefined}
+        data-current={i.id === current ? 'true' : undefined}
         data-hidden-calendar={i.hiddenIn}
         data-waiting={waiting ? 'true' : undefined}
         data-pushed={pushedTo ? 'true' : undefined}
@@ -1629,21 +1713,36 @@ export function Timeline({
   }
 
   return (
-    <div ref={press.area} className={cx('flex select-none', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined}>
+    // T5852: `isolate` – the axis is one layer: what a tile lifts within it (the cost's label z-20, the edges z-30, a dragged tile) stays under the sticky bands B+ and their hint over it.
+    <div ref={press.area} className={cx('flex select-none isolate', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined}>
       {/* Hours. */}
       <div ref={hoursEl} className="relative w-[46px] shrink-0" style={{ height }} data-testid="timeline-hours" {...gridBind}>
         {hours.map((h) => (
-          // D978: the line „teraz” says its hour here, over the hour's number that stands within 13 px of it.
-          <div key={h} className="num absolute right-2 -translate-y-1/2 text-[11px] text-muted" style={{ top: y(h), ...(phone && nowMarker && Math.abs(y(h) - y(nowMarker.at)) < NOW_LABEL_CLEAR_PX ? { opacity: 0 } : {}) }}>
+          // D978: the line „teraz” says its hour here, over the hour's number that stands within 13 px of it; D1030 (T5714): a computer's „teraz” too, as a chip.
+          <div key={h} className="num absolute right-2 -translate-y-1/2 text-[11px] text-muted" style={{ top: y(h), ...(nowMarker && Math.abs(y(h) - y(nowMarker.at)) < (phone ? NOW_LABEL_CLEAR_PX : NOW_CHIP_CLEAR_PX) ? { opacity: 0 } : {}) }}>
             {logicalClock(h)}
           </div>
         ))}
       </div>
       {/* The axis: the main column with the lines across it. */}
       <div
+        ref={axisEl}
         className="relative min-w-0 flex-1 border-l border-line"
         style={{ height }}
         {...gridBind}
+        {...(cursor
+          ? {
+              onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+                gridBind.onPointerMove?.(e)
+                pointerOver(e)
+              },
+              onPointerLeave: (e: ReactPointerEvent<HTMLDivElement>) => {
+                if (e.pointerType === 'touch') return
+                lastPointer.current = null
+                cursor.onMove(null)
+              }
+            }
+          : {})}
         data-testid="timeline-axis"
         // The scale a drop from outside reads (`axisDrop.ts`): the minute at the top and at the bottom, pixels a minute.
         data-lo={lo}
@@ -1662,8 +1761,8 @@ export function Timeline({
           {groupCopies && [...groupCopies].map(([of, at]) => copyGhost(items.find((x) => x.id === of), at))}
           {draft && (
             <div
-              className="absolute right-0 left-0 z-10 cursor-default overflow-hidden rounded-[3px] border border-dashed px-1.5 text-left leading-tight"
-              style={{ top: y(draft.startMin), height: Math.max(minH, (draft.endMin - draft.startMin) * ppm - 1), background: blockFill(draft.color, brightness), borderColor: draft.color }}
+              className="absolute right-0 left-0 z-10 cursor-default overflow-hidden rounded-lg border border-dashed bg-panel px-1.5 text-left leading-tight"
+              style={{ top: y(draft.startMin), height: Math.max(minH, (draft.endMin - draft.startMin) * ppm - 1), borderColor: categoryStrong(draft.color, theme), borderLeftWidth: 4, borderLeftStyle: 'solid' }}
               onClick={(e) => e.stopPropagation()}
               {...NO_GRID}
               data-draft-tile="true"
@@ -1692,7 +1791,7 @@ export function Timeline({
         {offered && (
           <button
             type="button"
-            className={cx('num absolute left-1.5 z-30 -translate-y-1/2 rounded-sm border border-lamp bg-panel font-medium text-fg shadow-md', compact ? 'h-[32px] px-3 text-[14px]' : 'px-2 py-0.5 text-[12px]')}
+            className={cx('num absolute left-1.5 z-30 -translate-y-1/2 rounded-sm border border-lamp bg-panel font-medium text-fg', compact ? 'h-[32px] px-3 text-[14px]' : 'px-2 py-0.5 text-[12px]')}
             style={{ top: y(offerAt.min) }}
             onClick={(e) => {
               e.stopPropagation()
@@ -1777,24 +1876,33 @@ export function Timeline({
         ))}
         {markers.map((m) => (
           <div key={`${m.label}-${m.at}`} className="pointer-events-none absolute right-0 left-0 z-10" style={{ top: y(m.at) }} data-testid={`marker-${m.label.split(' ')[0]}`}>
-            <div className={cx('border-t', m.dashed && 'border-dashed')} style={{ borderColor: TONE[m.tone] }} />
+            <div className={cx(m.now ? 'border-t-2' : 'border-t', m.dashed && 'border-dashed')} style={{ borderColor: toneOf(m.tone, theme) }} />
             {m.also && <span className="absolute top-0 right-0 left-0 h-0" data-testid={`marker-${m.also}`} />}
             {phone && m.now ? (
               // D978: „teraz” over „10:30” in the column of hours, centred on the line – not on a tile, where it hid the block's name.
-              <span className="num absolute top-0 right-full mr-0.5 w-[40px] -translate-y-1/2 text-right text-[10px] leading-[11px]" style={{ color: TONE[m.tone] }} data-testid="marker-now-label">
+              <span className="num absolute top-0 right-full mr-0.5 w-[40px] -translate-y-1/2 text-right text-[10px] leading-[11px]" style={{ color: toneOf(m.tone, theme) }} data-testid="marker-now-label">
                 {m.label.split(' ').map((w, k) => (
                   <span key={k} className="block">
                     {w}
                   </span>
                 ))}
               </span>
+            ) : m.now ? (
+              // D1030 (T5714): a computer's „teraz” – the hour as a chip in the accent in the column of hours (the mock-up), the line's name for a reader.
+              // T5853: „teraz” for a reader as hidden words (an `aria-label` on a bare span is not read – ARIA 1.2).
+              <span className="num absolute top-0 right-full mr-1 -translate-y-1/2 rounded bg-accent px-1 text-[10.5px] leading-[15px] font-medium text-on-accent" title={m.label} data-testid="marker-now-chip">
+                {m.label.startsWith('teraz ') && <span className="sr-only">teraz </span>}
+                {m.label.replace(/^teraz /, '')}
+              </span>
             ) : (
-              <span className="num absolute right-1 -translate-y-full rounded-sm bg-bg/80 px-1 text-[10.5px]" style={{ color: TONE[m.tone] }}>
+              <span className="num absolute right-1 -translate-y-full rounded-sm bg-bg/80 px-1 text-[10.5px]" style={{ color: toneOf(m.tone, theme) }}>
                 <MarkerText label={m.label} />
               </span>
             )}
           </div>
         ))}
+        {/* D1031 (T5716): the moment the bands B+ show – a dashed line across the axis with its hour (the screen draws it, over the tiles, never taking the pointer). */}
+        {cursor?.line?.(y)}
       </div>
       {/* D1020: the sheet of a group's blocks – a tap of a line closes it and opens the block (T5607), a hold its menu, „Na pierwszy plan” (D1025). */}
       {sheetGroup && <ParallelSheet title={groupSheetTitle(sheetGroup, items.find((x) => x.id === sheetGroup.front)?.title ?? '')} rows={sheetRows(sheetGroup)} onClose={() => setSheetOf(null)} />}
@@ -1806,7 +1914,7 @@ export function Timeline({
         return at?.reserve && <ReserveCauseHint id={at.id} cause={at.reserve} anchor={reserveHint.open!.anchor} hint={reserveHint}>{reserveAction?.(at.id, at.reserve)}</ReserveCauseHint>
       })()}
       {/* D500: the energy beside the axis – four lanes G · E · B · C (`EnergyLanes`). */}
-      {hasEnergy(energy) && (energyPanel ?? ((n: ReactNode) => n))(<EnergyLanes track={energy} lo={lo} ppm={ppm} height={height} nowAt={nowMarker?.at ?? null} nowColor={TONE[nowMarker?.tone ?? 'fg']} legend={phone} />)}
+      {lanesDrawn && hasEnergy(energy) && (energyPanel ?? ((n: ReactNode) => n))(<EnergyLanes track={energy} lo={lo} ppm={ppm} height={height} nowAt={nowMarker?.at ?? null} nowColor={toneOf(nowMarker?.tone ?? 'fg', theme)} legend={phone} />)}
     </div>
   )
 }

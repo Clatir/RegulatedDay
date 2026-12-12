@@ -15,10 +15,11 @@ import { CommitField } from '../../components/fields'
 import { commitActiveField } from '../../lib/commit'
 import { Dialog } from '../../components/Dialog'
 import { COST_FIELD, WideCostWarning } from '../plan/CostInput'
-import { POOL_COLOR, POOL_NAME } from '../plan/energyDraw'
+import { poolColor, POOL_NAME } from '../plan/energyDraw'
 import { OnScaleButton } from '../costWizard/OnScaleButton'
 import { useWizardItems } from '../costWizard/useWizardItems'
 import { useWheelValue } from './SettingNumber'
+import { useTheme } from '../../store/machine'
 
 /** A pool's field (also the field C of „Uzupełnij ciało”, D623: `label`, `testId`): the number all have, or empty with „—” (they differ); the wheel – every turn at once (a form, T2551), from the first one's value when empty. */
 export function PoolField({ pool, value, start, onCommit, label, testId }: { pool: Pool; value: number | null; start: number; onCommit: (v: number) => void; label?: string; testId?: string }) {
@@ -41,6 +42,7 @@ export function PoolField({ pool, value, start, onCommit, label, testId }: { poo
 }
 
 export function TreeCostDialog({ title, costs, scaleKey, onClose, onApply }: { title: string; costs: readonly Costs[]; scaleKey?: string; onClose: () => void; onApply: (costs: Partial<Costs>) => void }) {
+  const theme = useTheme()
   // D735 p. 3: the one element selected – on the scale of the others (it must be on the list: not archived).
   const listed = useWizardItems().find((i) => i.key === scaleKey)
   const [common] = useState(() => commonPools(costs))
@@ -92,7 +94,7 @@ export function TreeCostDialog({ title, costs, scaleKey, onClose, onApply }: { t
           const v = values[p]
           return (
             <div key={p} className="flex items-center gap-2">
-              <span className="w-[58px] shrink-0" style={{ color: POOL_COLOR[p] }}>
+              <span className="w-[58px] shrink-0" style={{ color: poolColor(p, theme) }}>
                 {POOL_NAME[p]}
               </span>
               <button type="button" className="btn px-2 py-0" disabled={(v ?? first[p]) <= COST_MIN} onClick={() => step(p, -1)} aria-label={`${POOL_NAME[p]}: mniej`} data-testid={`tree-cost-${p}-minus`}>

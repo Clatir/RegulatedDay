@@ -163,30 +163,30 @@ describe('komórka miesiąca (D418, D422)', () => {
   it('do trzech pasków: najpierw wydarzenia całodniowe, potem stałe bloki, potem elastyczne; reszta jako „+N”', () => {
     const fixed = [1, 2, 3].map((i) => block(`f${i}`, 600 + i * 60, 660 + i * 60, { fixed: true }))
     const flexible = block('x', 900, 930)
-    const v = monthCellView(m([...fixed, flexible]), [event('e1', 'Konferencja', '2026-11-18')], names, 1)
+    const v = monthCellView(m([...fixed, flexible]), [event('e1', 'Konferencja', '2026-11-18')], names, 'light')
     expect(v.bars.map((b) => b.label)).toEqual(['Konferencja', 'Inne obowiązki', 'Inne obowiązki'])
     expect(v.bars[0]!.key).toBe('allday-e1')
     // One event + four blocks, two blocks have no bar: „+N” counts them all (D422).
     expect(v.more).toBe(2)
   })
   it('dzień bez pasków i bez „+N”', () => {
-    const v = monthCellView(m([]), [], names, 1)
+    const v = monthCellView(m([]), [], names, 'light')
     expect(v.bars).toEqual([])
     expect(v.more).toBe(0)
   })
   it('elastyczny blok ma pasek (D429), sesja to „+N”, nie pasek', () => {
-    const v = monthCellView(m([block('a', 600, 660), block('b', 700, 760, { session: true })]), [], names, 1)
+    const v = monthCellView(m([block('a', 600, 660), block('b', 700, 760, { session: true })]), [], names, 'light')
     expect(v.bars.map((b) => b.key)).toEqual(['block-a'])
     expect(v.more).toBe(1)
   })
   it('kropka obciążenia ma zdanie z pracą i budżetem; bez obciążenia – bez kropki', () => {
-    expect(monthCellView(m([]), [], names, 1).load).toEqual({ level: 'low', title: 'Praca 5 h 10 min z 6 h' })
+    expect(monthCellView(m([]), [], names, 'light').load).toEqual({ level: 'low', title: 'Praca 5 h 10 min z 6 h' })
     expect(loadTitle(0, 480)).toBe('Praca 0 min z 8 h')
-    expect(monthCellView(m([], { load: null, workMin: null, limitMin: null }), [], names, 1).load).toBeNull()
-    expect(monthCellView(m([], { load: 'high', workMin: 500, limitMin: 360 }), [], names, 1).load?.level).toBe('high')
+    expect(monthCellView(m([], { load: null, workMin: null, limitMin: null }), [], names, 'light').load).toBeNull()
+    expect(monthCellView(m([], { load: 'high', workMin: 500, limitMin: 360 }), [], names, 'light').load?.level).toBe('high')
   })
   it('dzień sąsiedniego miesiąca (niepoliczony) – tylko wydarzenia całodniowe', () => {
-    const v = monthCellView(emptyMonthDay('2026-12-01'), [event('e1', 'A', '2026-12-01'), event('e2', 'B', '2026-12-01'), event('e3', 'C', '2026-12-01'), event('e4', 'D', '2026-12-01')], names, 1)
+    const v = monthCellView(emptyMonthDay('2026-12-01'), [event('e1', 'A', '2026-12-01'), event('e2', 'B', '2026-12-01'), event('e3', 'C', '2026-12-01'), event('e4', 'D', '2026-12-01')], names, 'light')
     expect(v.bars.map((b) => b.label)).toEqual(['A', 'B', 'C'])
     expect(v.more).toBe(1)
     expect(v.load).toBeNull()

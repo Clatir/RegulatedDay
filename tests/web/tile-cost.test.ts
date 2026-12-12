@@ -15,6 +15,7 @@ import { confirmPastDrafts } from '@shared/engine/confirmPast'
 import { simEvents } from '@shared/engine/sim'
 import type { DataView } from '@shared/api'
 import type { TileCost } from '@shared/model/blockCosts'
+import { hexToRgb, poolColor } from '@shared/theme'
 import { rdFrom } from '@shared/model/rd'
 import { dayAxis } from '@renderer/features/plan/dayItems'
 import { Timeline, type TimelineItem } from '@renderer/features/plan/Timeline'
@@ -175,7 +176,8 @@ describe('napis kosztu na kafelku', () => {
     const label = q('block-a-cost')!
     expect(label.textContent).toBe('3 · 1 · 1 · 0')
     const colours = [...label.querySelectorAll<HTMLElement>('span[style*="color"]')].map((s) => s.style.color)
-    expect(colours).toEqual(['rgb(242, 182, 109)', 'rgb(212, 154, 151)', 'rgb(121, 175, 171)', 'rgb(180, 159, 204)'])
+    // The pools' colours of the mode drawn (no system mode in the tests' DOM – the light one, D1030).
+    expect(colours).toEqual((['head', 'emotions', 'senses', 'body'] as const).map((p) => { const { r, g, b } = hexToRgb(poolColor(p, 'light')); return `rgb(${r}, ${g}, ${b})` }))
   })
 
   it('regeneracja – prawdziwy minus (U+2212)', async () => {

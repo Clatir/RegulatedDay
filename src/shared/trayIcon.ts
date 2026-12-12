@@ -3,7 +3,7 @@
  * dark ring) when something stands without your click, a drop in the bottom right one when the water icon waits. Drawn
  * as RGBA pixels for every size of the .ico (16, 20, 24, 28, 32 px – scales 100–200 %), anti-aliased by 4×4 samples.
  */
-import { PALETTE, hexToRgb } from './theme'
+import { hexToRgb } from './theme'
 
 export const TRAY_SIZES = [16, 20, 24, 28, 32] as const
 
@@ -13,8 +13,9 @@ export interface TrayIconState {
   drop: boolean
 }
 
-const DOT_FILL = PALETTE.text
-const RING = PALETTE.bg
+/** The dot and its ring keep the colours they had before 6a – the icon stays as it is (D1035). */
+const DOT_FILL = '#EEE3D6'
+const RING = '#211B23'
 const DROP_FILL = '#9BD3F2'
 
 type Inside = (x: number, y: number) => boolean

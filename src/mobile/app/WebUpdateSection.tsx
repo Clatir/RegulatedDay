@@ -5,8 +5,8 @@
 import { Toggle } from '@renderer/components/ui'
 import { checkWebUpdate, failedText, setWebAuto, statusText, useWebUpdate, versionLine } from '../webUpdate'
 
-const SECTION = 'mb-3 rounded-md border border-line bg-panel p-4'
-const BUTTON = 'h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50'
+const SECTION = 'mb-3 rounded-lg border border-line bg-panel p-4'
+const BUTTON = 'h-[40px] rounded-lg border border-line-strong bg-panel px-3 text-[13px] text-fg disabled:opacity-50'
 
 export function WebUpdateSection() {
   const native = useWebUpdate((s) => s.native)

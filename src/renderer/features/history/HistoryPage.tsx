@@ -123,7 +123,7 @@ export function HistoryPage() {
                   key={recordKey(r)}
                   type="button"
                   onClick={() => setChosen(recordKey(r))}
-                  className={cx('flex flex-col rounded border px-2.5 py-1.5 text-left', selected?.id === r.id && selected.kind === r.kind ? 'border-lamp bg-lamp-soft' : 'border-line hover:bg-hover')}
+                  className={cx('flex flex-col rounded-lg border px-2.5 py-1.5 text-left', selected?.id === r.id && selected.kind === r.kind ? 'border-lamp bg-lamp-soft' : 'border-line hover:bg-hover')}
                   data-testid="history-record"
                 >
                   <span>{nameOf(r)}</span>
@@ -233,11 +233,11 @@ function Versions({ r }: { r: HistoryRecord }) {
     )
   return (
     <div className="flex max-w-[820px] flex-col gap-3" data-testid="history-versions">
-      {!r.exists && <p className="rounded border border-rose/40 bg-rose-soft px-3 py-2 text-[12.5px]">Ten rekord jest usunięty – przywrócenie wersji tworzy go od nowa.</p>}
+      {!r.exists && <p className="rounded-lg border border-rose/40 bg-rose-soft px-3 py-2 text-[12.5px]">Ten rekord jest usunięty – przywrócenie wersji tworzy go od nowa.</p>}
       {versions.map((v) => {
         const changes = now && v.record && typeof v.record === 'object' ? diffRecords(now, v.record).slice(0, 30) : []
         return (
-          <div key={v.file} className="flex flex-col gap-1.5 rounded border border-line bg-panel p-3 text-[12.5px]" data-testid="history-version">
+          <div key={v.file} className="flex flex-col gap-1.5 rounded-lg border border-line bg-panel p-3 text-[12.5px]" data-testid="history-version">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{plDateTime(v.savedAt)}</span>
               <span className="text-muted">

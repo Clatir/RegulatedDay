@@ -13,12 +13,13 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { WEEKDAY_SHORT } from '@shared/format'
 import type { AllDayEvent } from '@shared/model/allDay'
-import { ALL_DAY_COLOR_HEX, blockEdgeDim, PALETTE } from '@shared/theme'
+import { ALL_DAY_COLOR_HEX, blockEdgeDim, categoryStrong, hexToRgb, THEME_TOKENS, type Theme } from '@shared/theme'
 import { addDays, weekday } from '@shared/time/zone'
 import { menuBind, menuPoint } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
 import { usePressGesture } from '../../lib/usePressGesture'
+import { useTheme } from '../../store/machine'
 import type { SelectionApi } from '../../lib/useSelection'
 import { monthLabel } from '../allday/allDayText'
 import type { MonthCellView } from './monthCellView'
@@ -26,9 +27,10 @@ import type { MonthCellView } from './monthCellView'
 export const MONTH_NAMES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
 /** The dot of the load in three shades of one colour (D418): the more of the budget, the fuller its fill; its edge is always whole. */
 const LOAD_FILL = { low: 0.3, mid: 0.65, high: 1 } as const
-const lamp = (alpha: number): string => {
-  const n = Number.parseInt(PALETTE.lamp.slice(1), 16)
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
+/** The load's colour – the accent of the mode – at `alpha`. */
+const loadFill = (theme: Theme, alpha: number): string => {
+  const { r, g, b } = hexToRgb(THEME_TOKENS[theme].accent)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
 export function monthOf(date: string): string {
@@ -109,6 +111,7 @@ export function MonthGrid({
   const dates = gridDates(month)
   // The phone (TEL5, T4255): a cell is a narrow column – the bars of its blocks are lines of colour without text, the marks one to a line.
   const compact = useCompact()
+  const theme = useTheme()
   // TEL6: a finger held on a day and let go – the menu of the right button (a phone has no right button); a tap and a scroll as they were.
   const press = usePressGesture(compact && selection != null && onContext != null)
   const [drag, setDrag] = useState<{ from: string; base: Set<string> } | null>(null)
@@ -122,13 +125,14 @@ export function MonthGrid({
     return out
   }
   return (
-    <div ref={press.area} className="flex flex-col gap-1" data-testid={rest['data-testid'] ?? 'month-grid'} onMouseLeave={() => setDrag(null)} onMouseUp={() => setDrag(null)}>
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted">
+    <div ref={press.area} className="flex flex-col gap-1.5" data-testid={rest['data-testid'] ?? 'month-grid'} onMouseLeave={() => setDrag(null)} onMouseUp={() => setDrag(null)}>
+      {/* D1030: the weekdays over the grid, left-aligned with the day numbers; the grid is one frame of 1 px lines (the cells have the right and the bottom edge, the grid the top and the left). */}
+      <div className={cx('grid grid-cols-7 text-[12px] text-muted', compact ? 'px-1' : 'px-1.5')}>
         {WEEKDAY_SHORT.map((w) => (
           <span key={w}>{w}</span>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 border-t border-l border-line">
         {dates.map((d) => {
           const c = cell(d)
           const inMonth = d.startsWith(month)
@@ -197,22 +201,28 @@ export function MonthGrid({
                 setDrag(null)
               }}
               className={cx(
-                'relative flex flex-col items-start rounded border px-1.5 py-1 text-left',
+                // The phone's cell has 4 px at the sides (as its dots' 4 px, T4463): `px-1.5` beside `px-1` won – the utility of the larger step comes later in the sheet (P15).
+                'relative flex flex-col items-start border-r border-b border-line py-1 text-left',
+                compact ? 'px-1' : 'px-1.5',
                 c.detail ? (compact ? 'min-h-[56px]' : 'min-h-[84px]') : 'min-h-[58px]',
-                compact && 'min-w-0 px-1',
-                sel ? 'border-lamp ring-1 ring-lamp' : 'border-line',
-                // Outside the month: a dashed edge and a muted number – its text keeps its contrast (A8-05).
-                !inMonth && 'border-dashed text-muted',
-                d === today && 'outline outline-1 outline-fg/60'
+                compact && 'min-w-0',
+                // A day without a tint of its type is on the panel; one outside the month – on the window's ground, its number muted (its text keeps its contrast – A8-05).
+                c.tone == null && (inMonth ? 'bg-panel' : 'bg-bg'),
+                sel && 'ring-2 ring-inset ring-lamp',
+                !inMonth && 'text-muted',
+                // P17: the focus of the keyboard stands over the next cells (the grid has no gaps – they covered its right and bottom side) and inside the selection's ring (the accent twice on the same pixels showed nothing); today is marked by its pill only, not by a frame in the colour of the selection.
+                'focus-visible:z-10 focus-visible:-outline-offset-4'
               )}
-              style={{ background: c.tone ?? undefined }}
+              style={c.tone != null ? { background: c.tone } : undefined}
             >
-              <span className="num text-[12px]">{Number(d.slice(8, 10))}</span>
+              <span className={cx('num text-[13px] font-medium', d === today && cx('rounded-full bg-accent text-on-accent', compact ? 'px-0.5' : 'px-1.5'))} data-today-pill={d === today ? '' : undefined}>
+                {Number(d.slice(8, 10))}
+              </span>
               {c.detail?.load && (
                 <span
                   // Phone (compact): 4 px from the edge – the day's two-digit number clears the dots at 375 pt (P-31, T4463); PC as it was.
                   className={cx('absolute top-1.5 inline-block h-[8px] w-[8px] rounded-full ring-1 ring-lamp', compact ? 'right-1' : 'right-1.5')}
-                  style={{ background: lamp(LOAD_FILL[c.detail.load.level]) }}
+                  style={{ background: loadFill(theme, LOAD_FILL[c.detail.load.level]) }}
                   title={c.detail.load.title}
                   aria-label={c.detail.load.title}
                   data-testid={`month-load-${d}`}
@@ -241,9 +251,10 @@ export function MonthGrid({
                     return (
                       <span
                         key={b.key}
-                        className={cx('block text-[9.5px] text-fg', compact ? 'h-[6px] w-[6px] shrink-0 rounded-full' : 'h-[12px] truncate rounded-[2px] border-l-2 px-1 leading-[12px]', marked && 'ring-2 ring-lamp ring-inset')}
+                        className={cx(compact ? 'block h-[6px] w-[6px] shrink-0 rounded-full text-[9.5px] text-fg' : 'flex min-w-0 items-center gap-[5px] rounded-[3px] text-[11.5px] leading-[1.45] text-fg', marked && 'ring-2 ring-lamp ring-inset')}
                         // The phone's dot is the category's colour whole (the bar's 15 % tint was all but invisible at 6 px); in a day outside the month – its dim edge (A8-05).
-                        style={compact ? { background: inMonth ? b.edge : blockEdgeDim(b.edge), borderLeftColor: b.edge } : { background: b.fill, borderLeftColor: b.edge }}
+                        // The computer's bar (D1030): the dot of the strong colour and the name – no fill, no stripe.
+                        style={compact ? { background: inMonth ? b.edge : blockEdgeDim(b.edge, theme), borderLeftColor: b.edge } : undefined}
                         title={b.title}
                         data-testid={`month-bar-${d}`}
                         data-block-id={block?.id}
@@ -262,7 +273,12 @@ export function MonthGrid({
                           bars!.context(d, block.id, menuPoint(e.nativeEvent, e.currentTarget))
                         } : undefined}
                       >
-                        {compact ? null : b.label}
+                        {compact ? null : (
+                          <>
+                            <i className="inline-block h-[6px] w-[6px] shrink-0 rounded-full" style={{ background: inMonth ? b.edge : blockEdgeDim(b.edge, theme) }} data-dot="" aria-hidden="true" />
+                            <span className="min-w-0 truncate">{b.label}</span>
+                          </>
+                        )}
                       </span>
                     )
                   })}
@@ -276,7 +292,7 @@ export function MonthGrid({
               ) : (
                 ev && (
                   <span className="flex w-full min-w-0 items-center gap-1 text-[10px] leading-tight text-fg" data-testid={`day-events-${d}`}>
-                    <span className="inline-block h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: ALL_DAY_COLOR_HEX[ev.first.color] }} aria-hidden="true" />
+                    <span className="inline-block h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: categoryStrong(ALL_DAY_COLOR_HEX[ev.first.color], theme) }} aria-hidden="true" />
                     <span className="min-w-0 truncate">{ev.first.title}</span>
                     {ev.more > 0 && <span className="shrink-0 text-muted">+{ev.more}</span>}
                   </span>

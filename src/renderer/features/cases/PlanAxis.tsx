@@ -18,11 +18,11 @@ import { groupBlockMinutes } from '@shared/engine/casesGroup'
 import { GAP_STEP_MIN } from '@shared/engine/gapFill'
 import type { SlotsFound } from '@shared/engine/gapSlots'
 import { logicalClock } from '@shared/format'
-import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
+import { blockEdgeDim, blockFill, blockFillDim, categoryStrong } from '@shared/theme'
 import { ContextMenu, menuBind, menuPoint, type MenuEntry } from '../../components/ContextMenu'
 import { cx } from '../../components/ui'
 import { usePpm } from '../../store/density'
-import { useMachine } from '../../store/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { tileLanes } from '../plan/parallelDrag'
 import type { BlockSpan } from '../plan/Timeline'
 import { minuteUp, slotGone } from './gapSlots'
@@ -57,6 +57,7 @@ export function PlanAxis({
 }) {
   const { model, failed, date, today, records, planned, preview, ask, now, max, lengthMin, group } = state
   const brightness = useMachine((s) => s.prefs.brightness)
+  const theme = useTheme()
   // D898: the axis' scale of this window (the phone's „Gęsta” – 44 px an hour), as the one of „Dziś”.
   const ppm = usePpm()
   const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number }; items: MenuEntry[] } | null>(null)
@@ -144,10 +145,10 @@ export function PlanAxis({
       height: h,
       left: t.gone ? 0 : left,
       width: t.gone ? '100%' : width,
-      background: t.gone ? 'transparent' : dim ? blockFillDim(t.color, brightness) : blockFill(t.color, brightness),
-      borderColor: dim ? blockEdgeDim(t.color) : t.color,
+      background: t.gone ? 'transparent' : dim ? blockFillDim(t.color, theme, brightness) : blockFill(t.color, theme, brightness),
+      borderColor: dim ? blockEdgeDim(t.color, theme) : categoryStrong(t.color, theme),
       // Pushed apart: at its new place, dashed round (its old place dashed too – `plan-axis-was`).
-      ...(t.was ? { outline: `1px dashed ${t.color}`, outlineOffset: -1 } : {})
+      ...(t.was ? { outline: `1px dashed ${categoryStrong(t.color, theme)}`, outlineOffset: -1 } : {})
     }
     const title = t.gone ? `${t.title} – zejdzie z osi` : t.was ? `${t.title}: ${logicalClock(t.was.startMin)} → ${logicalClock(t.startMin)}` : `${t.title} ${logicalClock(t.startMin)}–${logicalClock(t.endMin)}`
     const data = {
@@ -197,7 +198,7 @@ export function PlanAxis({
   const text = dayText(preview, planned, ask ? targetNameOf(state.ready.ctx.plan, state.names, ask.target) : null, max)
   return (
     <div className={cx('flex min-w-0 flex-col gap-0.5', className)} data-testid="plan-axis" data-date={preview.date} data-from={preview.from} data-to={preview.to} data-group={group ? 'true' : undefined}>
-      <div ref={scroller} className="relative overflow-y-auto rounded-[3px] border border-line bg-bg" style={{ height: Math.min(content, WINDOW_MIN * ppm) }} aria-label={`Oś dnia ${logicalClock(preview.from)}–${logicalClock(preview.to)}`} data-testid="plan-axis-scroll">
+      <div ref={scroller} className="relative overflow-y-auto rounded-lg border border-line bg-bg" style={{ height: Math.min(content, WINDOW_MIN * ppm) }} aria-label={`Oś dnia ${logicalClock(preview.from)}–${logicalClock(preview.to)}`} data-testid="plan-axis-scroll">
         <div className="relative flex" style={{ height: content }}>
           <div className="num relative shrink-0 text-[10px] leading-[12px] text-muted" style={{ width: HOURS_W }} aria-hidden="true">
             {hours.map((h) => (
@@ -225,12 +226,12 @@ export function PlanAxis({
                 data-end={g.endMin}
               />
             ))}
-            {preview.nowMin != null && preview.nowMin > preview.from && <div className="pointer-events-none absolute top-0 right-0 left-0 bg-black/25" style={{ height: y(preview.nowMin) }} aria-hidden="true" />}
+            {preview.nowMin != null && preview.nowMin > preview.from && <div className="pointer-events-none absolute top-0 right-0 left-0 bg-cutoff" style={{ height: y(preview.nowMin) }} aria-hidden="true" />}
             {marked.map((s) => (
               <div key={`slot-${s.startMin}`} className="pointer-events-none absolute left-0 w-[3px] rounded-full bg-lamp" style={{ top: y(s.startMin), height: Math.max(3, tall(s)) }} aria-hidden="true" data-testid="plan-axis-slot" data-start={s.startMin} />
             ))}
             {preview.tiles.filter((t) => t.was).map((t) => (
-              <div key={`was-${t.id}`} className="pointer-events-none absolute right-0 left-0 rounded-[3px] border border-dashed" style={{ top: y(t.was!.startMin), height: Math.max(MIN_H, tall(t.was!) - 1), borderColor: blockEdgeDim(t.color) }} aria-hidden="true" data-testid="plan-axis-was" data-of={t.id} data-start={t.was!.startMin} data-end={t.was!.endMin} />
+              <div key={`was-${t.id}`} className="pointer-events-none absolute right-0 left-0 rounded-[3px] border border-dashed" style={{ top: y(t.was!.startMin), height: Math.max(MIN_H, tall(t.was!) - 1), borderColor: blockEdgeDim(t.color, theme) }} aria-hidden="true" data-testid="plan-axis-was" data-of={t.id} data-start={t.was!.startMin} data-end={t.was!.endMin} />
             ))}
             {preview.tiles.map(tile)}
             {preview.shadows.map((s, k) => {

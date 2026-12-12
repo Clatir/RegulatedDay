@@ -12,8 +12,9 @@ import { focusHandleOf, panelId, setPanelHidden } from '../../store/dayPanels'
 import { useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { PANELS_KEYS } from '../../app/DayPanels'
-import { POOL_COLOR, POOL_NAME, POOLS } from '../plan/energyDraw'
+import { poolColor, POOL_NAME, POOLS } from '../plan/energyDraw'
 import { dayWarningTexts } from './DayWarnings'
+import { useTheme } from '../../store/machine'
 
 export const SIDE_HIDE = 'Schowaj panel „Dzień”'
 export const SIDE_SHOW = 'Pokaż panel „Dzień”'
@@ -119,6 +120,7 @@ const TAB_H = 64
  * its end – never over a card or the budget's line above the axis; the axis' top below the middle – the tab at the axis' top.
  */
 export function PoolsAway() {
+  const theme = useTheme()
   return (
     <PanelHandle
       toward="left"
@@ -133,7 +135,7 @@ export function PoolsAway() {
       expanded={false}
     >
       {POOLS.map((p) => (
-        <span key={p} className="h-[5px] w-[5px] shrink-0 rounded-full" style={{ background: POOL_COLOR[p] }} title={POOL_NAME[p]} data-testid={`pools-dot-${p}`} />
+        <span key={p} className="h-[5px] w-[5px] shrink-0 rounded-full" style={{ background: poolColor(p, theme) }} title={POOL_NAME[p]} data-testid={`pools-dot-${p}`} />
       ))}
     </PanelHandle>
   )

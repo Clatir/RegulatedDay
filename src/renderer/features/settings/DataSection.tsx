@@ -245,7 +245,7 @@ function RecordsRestore({ backup, onDone }: { backup: BackupItem; onDone: () => 
     }
   }
   return (
-    <div className="flex flex-col gap-1 rounded border border-line px-3 py-2" data-testid="backup-contents">
+    <div className="flex flex-col gap-1 rounded-lg border border-line px-3 py-2" data-testid="backup-contents">
       {records.length ? (
         records.map((r) => (
           <label key={r.rel} className="flex items-center gap-2 text-[12.5px]">

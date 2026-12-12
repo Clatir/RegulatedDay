@@ -41,7 +41,8 @@ export function dayWarningTexts(model: Pick<DayModel, 'date' | 'ctx' | 'state' |
 export function DayWarnings({ warnings, swap, regen }: { warnings: readonly string[]; swap?: ReactNode; regen?: ReactNode }) {
   if (warnings.length === 0) return null
   return (
-    <ul className="flex flex-col gap-1 rounded border border-rose/40 bg-rose-soft px-2 py-1.5 text-[12.5px]" data-testid="day-warnings">
+    // D1030 (T5724): a warning in ochre (≠ the accent) – a frame of 1 px and its words in the warning's colour on the panel, as the mock-up's card of the reserve.
+    <ul className="flex flex-col gap-1 rounded-lg border border-warn px-2 py-1.5 text-[12.5px] text-warn" data-testid="day-warnings">
       {warnings.map((w) => (
         <li key={w}>{w}</li>
       ))}

@@ -17,11 +17,11 @@ function rule(selector: string): string {
 }
 
 describe('wybrany przycisk (E6c.4)', () => {
-  it('.btn[aria-pressed] ma lampkę jak .chip[aria-pressed], a nie tło, które .btn już ma', () => {
+  it('.btn[aria-pressed] ma akcent jak .chip[aria-pressed], a nie tło, które .btn już ma', () => {
     const btn = rule(".btn[aria-pressed='true']")
     const chip = rule(".chip[aria-pressed='true']")
     expect(btn).not.toBe('')
-    for (const part of ['color: var(--color-lamp)', 'rgb(242 182 109 / 0.6)', 'background: var(--color-lamp-soft)']) {
+    for (const part of ['color: var(--color-accent)', 'color-mix(in srgb, var(--color-accent) 60%, transparent)', 'background: var(--color-accent-soft)']) {
       expect(chip).toContain(part)
       expect(btn).toContain(part)
     }
@@ -33,11 +33,12 @@ describe('wybrany przycisk (E6c.4)', () => {
     expect(act).toContain('aria-pressed={pressed}')
   })
 
-  it('lampka na miękkim tle lampki ma kontrast przy każdej jasności', () => {
-    for (const step of BRIGHTNESS_STEPS) {
-      const pair = contrastPairs(step).find((p) => p.name === 'lampka na miękkim tle lampka')
-      expect(pair).toBeDefined()
-      expect(contrast(pair!.text, pair!.bg)).toBeGreaterThanOrEqual(4.5)
-    }
+  it('lampka (akcent) na miękkim tle lampki ma kontrast w obu trybach', () => {
+    for (const [theme, steps] of [['light', [1]], ['dark', BRIGHTNESS_STEPS]] as const)
+      for (const step of steps) {
+        const pair = contrastPairs(theme, step).find((p) => p.name === 'akcent na miękkim tle akcent')
+        expect(pair).toBeDefined()
+        expect(contrast(pair!.text, pair!.bg)).toBeGreaterThanOrEqual(4.5)
+      }
   })
 })

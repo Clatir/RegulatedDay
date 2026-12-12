@@ -10,7 +10,7 @@ import { BrowserWindow, screen } from 'electron'
 import type { Rect } from '@shared/bounds'
 import type { PanelOpening } from '@shared/api'
 import type { PanelTarget } from '@shared/protocol'
-import { PALETTE } from '@shared/theme'
+import { windowBackground, type Theme } from '@shared/theme'
 import { keepOnPage } from './navigation'
 
 export const PANEL_GRACE_MS = 500
@@ -43,6 +43,8 @@ export interface PanelDeps {
   /** „Zawsze na wierzchu” with the panel (D291): it stays on top until you close it (no closing by the foreground or 60 s). */
   stayOnTop?: () => boolean
   log: (msg: string) => void
+  /** The mode now (D1034) – the window's ground before its page paints. */
+  theme?: () => Theme
 }
 
 export class IconPanel {
@@ -73,7 +75,7 @@ export class IconPanel {
       minimizable: false,
       fullscreenable: false,
       thickFrame: false,
-      backgroundColor: PALETTE.surface,
+      backgroundColor: windowBackground('panel', d.theme?.() ?? 'light'),
       title: 'Regulated Day – panel',
       webPreferences: {
         preload,
@@ -101,6 +103,11 @@ export class IconPanel {
       if (!open) this.onExternalClose?.()
     })
     void load(this.win)
+  }
+
+  /** The mode changed (D1034): the window's ground of it – what shows before and around its page. */
+  recolor(theme: Theme): void {
+    if (!this.win.isDestroyed()) this.win.setBackgroundColor(windowBackground('panel', theme))
   }
 
   /** The end of the Windows session, in this window too; `ending`: it ends (else only asked). */

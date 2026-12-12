@@ -70,8 +70,8 @@ html[data-phone] select {
 /*
  * A select draws itself (T4372): WebKit of Apple (an iPhone) ignores the height of a native one (28 px under `min-height: 44px`), so the
  * target was too small to hit. Without the native look the height is CSS's on every engine; the look is the `.input`'s – same fill,
- * border and radius – and the arrow a chevron of the text's colour (`--color-fg`, #eee3d6: it holds on every brightness – the
- * brightness moves the fills, never the text) in the padding on the right. Text longer than the field is cut with „…”, not wrapped.
+ * border and radius – and the arrow a chevron of the text's colour (`--color-fg` of the mode – 6a: #1e2a22 light, #e4e8e3 under
+ * `:root[data-theme='dark']` below: it holds on every brightness – the brightness moves the fills, never the text) in the padding on the right. Text longer than the field is cut with „…”, not wrapped.
  */
 html[data-phone] select {
   -webkit-appearance: none;
@@ -80,9 +80,9 @@ html[data-phone] select {
   min-height: 44px;
   padding: 0 36px 0 12px;
   border: 1px solid var(--color-line-strong);
-  border-radius: 4px;
-  background-color: var(--color-bg);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23eee3d6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  border-radius: 8px;
+  background-color: var(--color-panel);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231e2a22' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 14px center;
   background-size: 12px 8px;
@@ -90,6 +90,9 @@ html[data-phone] select {
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
+}
+:root[data-theme='dark'][data-phone] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23e4e8e3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 html[data-phone] select:focus {
   border-color: var(--color-accent);
@@ -148,7 +151,7 @@ html[data-phone] input[type='checkbox']::before {
   inset: 11px;
   border: 2px solid var(--color-line-strong);
   border-radius: 5px;
-  background: var(--color-bg);
+  background: var(--color-panel);
 }
 html[data-phone] input[type='checkbox']:checked::before {
   border-color: var(--color-lamp);

@@ -111,7 +111,7 @@ paths:
   Blok na osi otwieraj `openBlock(kafelek)` (`app.ts`, klik w godzinę z lewej) – środek niskiego kafelka w wąskim oknie to napis kosztu (D501), który otwiera okienko kosztu, nie panel.
 - Telefon (TEL3): `components/compact.ts` `CompactContext` (true tylko w `mobile/app/Shell.tsx`) – `App` bez `SideMenu`, „Dziś” (`CompactPanel` w
   `TodayPage`) – panel bloku nad osią (`phone-block-panel`), panel boczny niepokazany; `window.rd` telefonu – `mobile/host/host.ts` (reguły `telefon.md`).
-- Kolory nowych tła tekstu dopisz do `contrastPairs` (`shared/theme.ts`) – test kontrastu przy każdej jasności.
+- Kolory nowych tła tekstu dopisz do `contrastPairs(theme, jasność)` (`shared/theme.ts`) – test kontrastu w obu trybach, w ciemnym przy każdej jasności; kolor liczony w kodzie – z `useTheme()` (reguły `wyglad.md`).
 - Podpis widoku (`hub.signature`) obejmuje pliki dni wczoraj–jutro; inne dni okno czyta ponownie co 30 s
   (`useDayData`, `useDayFiles`). Pole, którego wartość schemat odrzuca po cichu (pobudka dnia 04:00–12:00), dostaje
   zakres w polu (`TimeField range`) – inaczej zapis „znika”.

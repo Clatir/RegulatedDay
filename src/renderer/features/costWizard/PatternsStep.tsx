@@ -8,10 +8,11 @@ import { COST_WORDS, wordValue, type PoolPatterns, type WizardDraft, type Wizard
 import { costNumber } from '@shared/model/blockCosts'
 import { POOLS, type Pool } from '@shared/model/categories'
 import { Choice } from '../../components/fields'
-import { POOL_COLOR } from '../plan/energyDraw'
+import { poolColor } from '../plan/energyDraw'
 import { saveScale, useWizardStored } from './costWizardSave'
 import { changeDraft, goToStep } from './wizardStore'
 import { dayMonth, DEFAULT_WORD, nextLabel, PATTERN_SLOTS, POOL_FULL_NAME, regenLine, SLOT_NAMES, typedScale, withPattern, withScale, wordLabel, wordSteps, type PatternSlot } from './wizardView'
+import { useTheme } from '../../store/machine'
 
 const SCALE_ERROR = 'Sześć liczb całkowitych od 1 do 100, każda większa od poprzedniej.'
 
@@ -66,9 +67,10 @@ function ScaleCard({ draft, texts, setTexts, wrong }: { draft: WizardDraft; text
 }
 
 function PatternRow({ slot, pool, patterns, scale, groups }: { slot: PatternSlot; pool: Pool; patterns: PoolPatterns; scale: WizardScale; groups: ReturnType<typeof itemGroups> }) {
+  const theme = useTheme()
   const pick = patterns[slot]
   const regen = slot === 'regen'
-  const color = regen ? POOL_COLOR.senses : POOL_COLOR[pool]
+  const color = regen ? poolColor('senses', theme) : poolColor(pool, theme)
   const name = `${SLOT_NAMES[slot]} wzorzec – ${POOL_FULL_NAME[pool].toLowerCase()}`
   const onItem = (key: string) => changeDraft((d) => withPattern(d, pool, slot, key === '' ? null : { key, word: d.patterns[pool][slot]?.word ?? DEFAULT_WORD[slot] }))
   const onWord = (v: string) => pick && changeDraft((d) => withPattern(d, pool, slot, { key: pick.key, word: Number(v) as (typeof pick)['word'] }))
@@ -103,6 +105,7 @@ function PatternRow({ slot, pool, patterns, scale, groups }: { slot: PatternSlot
 }
 
 export function PatternsStep({ draft, items }: { draft: WizardDraft; items: readonly WizardItem[] }) {
+  const theme = useTheme()
   const { hint } = useWizardStored()
   const [texts, setTexts] = useState<string[]>(() => draft.scale.map(String))
   const { scale, wrong } = typedScale(texts)
@@ -125,10 +128,10 @@ export function PatternsStep({ draft, items }: { draft: WizardDraft; items: read
             <div
               key={pool}
               className="flex flex-col gap-2.5 self-start rounded-lg border border-t-[3px] border-line bg-panel px-4 py-3.5 text-[13px]"
-              style={{ borderTopColor: POOL_COLOR[pool] }}
+              style={{ borderTopColor: poolColor(pool, theme) }}
               data-testid={`cost-wizard-card-${pool}`}
             >
-              <div className="text-[15px] font-medium" style={{ color: POOL_COLOR[pool] }}>
+              <div className="text-[15px] font-medium" style={{ color: poolColor(pool, theme) }}>
                 {POOL_FULL_NAME[pool]}
               </div>
               {PATTERN_SLOTS.map((slot) => (

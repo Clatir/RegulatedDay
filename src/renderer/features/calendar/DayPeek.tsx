@@ -4,10 +4,11 @@
  * Nothing on a computer (a click there opens the day at once).
  */
 import { useDense } from '../../store/density'
+import { useTheme } from '../../store/machine'
 import type { MonthBlock } from '@shared/engine/calendarViews'
 import { logicalClock } from '@shared/format'
 import { rangeText, type AllDayEvent } from '@shared/model/allDay'
-import { ALL_DAY_COLOR_HEX } from '@shared/theme'
+import { ALL_DAY_COLOR_HEX, categoryStrong } from '@shared/theme'
 import { blockColor, blockName, type Names } from '../plan/blockView'
 import { agendaHeading } from '../week/weekViews'
 import { blockStateText } from '../week/weekText'
@@ -54,15 +55,16 @@ export function peekOf(o: { date: string; today: string; typeName: string; marks
 export function DayPeek({ peek, onOpen, onClose }: { peek: PeekView; onOpen: () => void; onClose: () => void }) {
   // D901 (T4966): the phone's „Gęsta” – smaller paddings, „Otwórz dzień” in the heading's row (it was a row of its own under the list), the hours of a row in one line (a block over midnight: „02:00 +1–03:00 +1” took two).
   const dense = useDense()
+  const theme = useTheme()
   const open = (
     <button type="button" className={dense ? 'btn shrink-0' : 'btn self-start'} onClick={onOpen} data-testid="day-peek-open">
       Otwórz dzień
     </button>
   )
   return (
-    <section className={dense ? 'flex flex-col gap-1.5 rounded border border-line bg-panel px-3 py-1.5' : 'flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2'} data-testid="day-peek" data-date={peek.date}>
+    <section className={dense ? 'flex flex-col gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5' : 'flex flex-col gap-2 rounded-lg border border-line bg-panel px-3 py-2'} data-testid="day-peek" data-date={peek.date}>
       <div className={dense ? 'flex items-center gap-2' : 'flex items-baseline gap-2'}>
-        <span className="num min-w-0 flex-1 text-[13px] font-medium" data-testid="day-peek-heading">
+        <span className="tabular-nums min-w-0 flex-1 text-[13px] font-medium" data-testid="day-peek-heading">
           {peek.heading}
         </span>
         {dense && open}
@@ -81,8 +83,9 @@ export function DayPeek({ peek, onOpen, onClose }: { peek: PeekView; onOpen: () 
         // „Gęsta” (T4971): one grid for the list – the hours' column is as wide as the widest row's hours, so the names of all rows stand under one another.
         <ul className={dense ? 'grid grid-cols-[auto_minmax(0,1fr)] gap-y-1' : 'flex flex-col gap-1'}>
           {peek.rows.map((r) => (
-            <li key={r.key} className={dense ? 'col-span-2 grid grid-cols-subgrid items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]' : 'grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]'} style={{ borderLeftColor: r.color }} data-testid="day-peek-row">
-              <span className="num text-muted">{r.when}</span>
+            <li key={r.key} className={dense ? 'col-span-2 grid grid-cols-subgrid items-baseline gap-2 border-l-4 pl-1.5 text-[12.5px]' : 'grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 border-l-4 pl-1.5 text-[12.5px]'} style={{ borderLeftColor: categoryStrong(r.color, theme) }} data-testid="day-peek-row">
+              {/* 1.49.0: the hours of a block over midnight wrap in the „Zwykła” (84 px) – between the clocks; `.num` is nowrap. */}
+              <span className="tabular-nums text-muted">{r.when}</span>
               <span className="min-w-0 break-words text-fg">
                 {r.name}
                 {r.state && <span className="ml-1 text-muted">{`· ${r.state}`}</span>}

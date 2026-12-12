@@ -18,6 +18,7 @@ import { NO_GRID } from './gridDrag'
 
 import { useDense } from '../../store/density'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
+import { useTheme } from '../../store/machine'
 import {
   ASSUMED_CAPTION,
   ASSUMED_FACTOR,
@@ -31,11 +32,11 @@ import {
   laneEdgePath,
   nearestSample,
   poolCurves,
-  POOL_COLOR,
+  poolColor,
   POOL_LETTER,
   POOL_NAME,
   POOLS,
-  RESERVE_COLOR,
+  reserveColor,
   spansAbove,
   SUPPOSED_DASH,
   SUPPOSED_FACTOR,
@@ -95,6 +96,7 @@ const LEGEND_NAME = 'Co znaczą pasy energii i liczby kosztu'
  * and out into the page's right padding, never up over the row above.
  */
 export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor, legend = false }: { track: EnergyTrack; lo: number; ppm: number; height: number; nowAt: number | null; nowColor: string; legend?: boolean }) {
+  const theme = useTheme()
   const clip = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   // The phone (D882, FX-23, T4611): the row of the letters hides the lanes' dashed reserve lines under it – at 85 % they cut through „G E B C” and „przyjęte”.
   const compact = useCompact()
@@ -131,7 +133,7 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor, legend = 
   const nowSupposed = nowAt != null && supposedAt(track, nowAt)
   const legendOpen = useEnergyLegend((s) => s.open)
   const letters = POOLS.map((p, i) => (
-    <span key={p} className="absolute top-0 text-center text-[9px] leading-3 font-medium" style={{ left: left(i), width: LW, color: POOL_COLOR[p] }} title={POOL_NAME[p]}>
+    <span key={p} className="absolute top-0 text-center text-[9px] leading-3 font-medium" style={{ left: left(i), width: LW, color: poolColor(p, theme) }} title={POOL_NAME[p]}>
       {POOL_LETTER[p]}
     </span>
   ))
@@ -168,12 +170,12 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor, legend = 
         {drawn.map(({ pool: p, x0, d }, i) => {
           return (
             <g key={p} data-testid={`energy-lane-${p}`}>
-              <rect x={x0} width={LW} y={0} height={height} fill={POOL_COLOR[p]} opacity={0.08} />
+              <rect x={x0} width={LW} y={0} height={height} fill={poolColor(p, theme)} opacity={0.08} />
               <g clipPath={supposed.length ? `url(#${clip}-facts)` : undefined}>
-                <path d={d} fill={POOL_COLOR[p]} opacity={BAR_BELOW_OPACITY * faint} data-testid={`energy-bar-${p}`} />
-                <path d={d} fill={POOL_COLOR[p]} opacity={BAR_OPACITY * faint} clipPath={`url(#${clip}-${p})`} data-testid={`energy-bar-full-${p}`} />
+                <path d={d} fill={poolColor(p, theme)} opacity={BAR_BELOW_OPACITY * faint} data-testid={`energy-bar-${p}`} />
+                <path d={d} fill={poolColor(p, theme)} opacity={BAR_OPACITY * faint} clipPath={`url(#${clip}-${p})`} data-testid={`energy-bar-full-${p}`} />
               </g>
-              <line x1={reserveX(i)} x2={reserveX(i)} y1={0} y2={height} stroke={RESERVE_COLOR} strokeDasharray="2 3" strokeWidth={1} data-testid={`energy-reserve-${p}`} />
+              <line x1={reserveX(i)} x2={reserveX(i)} y1={0} y2={height} stroke={reserveColor(theme)} strokeDasharray="2 3" strokeWidth={1} data-testid={`energy-reserve-${p}`} />
             </g>
           )
         })}
@@ -181,9 +183,9 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor, legend = 
           <g clipPath={`url(#${clip}-supposed)`} data-testid="energy-supposed">
             {drawn.map(({ pool: p, d, edge }) => (
               <g key={p}>
-                <path d={d} fill={POOL_COLOR[p]} opacity={BAR_BELOW_OPACITY * faint * SUPPOSED_FACTOR} />
-                <path d={d} fill={POOL_COLOR[p]} opacity={BAR_OPACITY * faint * SUPPOSED_FACTOR} clipPath={`url(#${clip}-${p})`} />
-                <path d={edge} fill="none" stroke={POOL_COLOR[p]} strokeWidth={1} strokeDasharray={SUPPOSED_DASH} opacity={faint} data-testid={`energy-supposed-edge-${p}`} />
+                <path d={d} fill={poolColor(p, theme)} opacity={BAR_BELOW_OPACITY * faint * SUPPOSED_FACTOR} />
+                <path d={d} fill={poolColor(p, theme)} opacity={BAR_OPACITY * faint * SUPPOSED_FACTOR} clipPath={`url(#${clip}-${p})`} />
+                <path d={edge} fill="none" stroke={poolColor(p, theme)} strokeWidth={1} strokeDasharray={SUPPOSED_DASH} opacity={faint} data-testid={`energy-supposed-edge-${p}`} />
               </g>
             ))}
           </g>
@@ -205,8 +207,8 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor, legend = 
         {nowAt != null && <line x1={0} x2={W} y1={y(nowAt)} y2={y(nowAt)} stroke={nowColor} strokeWidth={1} data-testid="energy-now-line" />}
         {sample && <line x1={0} x2={W} y1={y(sample.at)} y2={y(sample.at)} stroke={nowColor} strokeOpacity={0.5} strokeWidth={1} />}
       </svg>
-      {/* The letters over the lanes – they stay at the top while the axis scrolls; counted from the assumed check-in, „przyjęte” under them. */}
-      <div className={`sticky top-0 z-10 ${legend ? '' : 'pointer-events-none'} ${compact ? 'bg-bg' : 'bg-bg/85'} ${assumed ? 'h-[22px]' : 'h-3'}`} data-testid="energy-letters">
+      {/* The letters over the lanes – they stay at the top while the axis scrolls (under a computer's sticky bands B+ – `--sticky-head`, T5852); counted from the assumed check-in, „przyjęte” under them. */}
+      <div className={`sticky top-[var(--sticky-head,0px)] z-10 ${legend ? '' : 'pointer-events-none'} ${compact ? 'bg-bg' : 'bg-bg/85'} ${assumed ? 'h-[22px]' : 'h-3'}`} data-testid="energy-letters">
         {legend ? (
           <button
             type="button"
@@ -232,7 +234,7 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor, legend = 
             <span
               key={p}
               className={`num absolute rounded-[2px] bg-bg/90 text-center ${dense ? 'text-[8px]' : 'text-[9px]'}`}
-              style={{ ...nowChipBox(i, y(nowAt), dims), lineHeight: `${NOW_CHIP_HEIGHT}px`, color: POOL_COLOR[p] }}
+              style={{ ...nowChipBox(i, y(nowAt), dims), lineHeight: `${NOW_CHIP_HEIGHT}px`, color: poolColor(p, theme) }}
               aria-label={`${POOL_NAME[p]} ${now[p]}${nowSupposed ? ` – ${SUPPOSED_WORD}` : ''}`}
               data-testid={`energy-now-${p}`}
             >
@@ -267,6 +269,7 @@ export function AssumedCaption() {
 
 /** The legend of the lanes (D500): the scale, the four letters with their pools, the reserve, the lighter bar below it. */
 export function EnergyLegend({ reserve }: { reserve: number }) {
+  const theme = useTheme()
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted" data-testid="energy-legend">
       <span>{ENERGY_SCALE}</span>
@@ -275,22 +278,22 @@ export function EnergyLegend({ reserve }: { reserve: number }) {
       <Term id="pools">
         {POOLS.map((p) => (
           <span key={p} className="whitespace-nowrap [&:not(:last-child)]:mr-3">
-            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-[2px] align-middle" style={{ background: POOL_COLOR[p], opacity: BAR_OPACITY }} />
+            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-[2px] align-middle" style={{ background: poolColor(p, theme), opacity: BAR_OPACITY }} />
             {POOL_LETTER[p]} {POOL_NAME[p]}
           </span>
         ))}
       </Term>
       <span className="inline-flex items-center gap-1">
-        <span className="inline-block h-3 w-0 border-l border-dashed" style={{ borderColor: RESERVE_COLOR }} />
+        <span className="inline-block h-3 w-0 border-l border-dashed" style={{ borderColor: reserveColor(theme) }} />
         rezerwa {reserve}
       </span>
       <span className="inline-flex items-center gap-1">
-        <span className="inline-block h-2.5 w-2.5 rounded-[2px]" style={{ background: POOL_COLOR.head, opacity: BAR_BELOW_OPACITY }} />
+        <span className="inline-block h-2.5 w-2.5 rounded-[2px]" style={{ background: poolColor('head', theme), opacity: BAR_BELOW_OPACITY }} />
         jaśniej – na rezerwie albo niżej
       </span>
       {/* D641: today's part counted from blocks of the plan not begun. */}
       <span className="inline-flex items-center gap-1" data-testid="energy-legend-supposed">
-        <span className="inline-block h-3 w-0 border-l border-dashed" style={{ borderColor: POOL_COLOR.head }} />
+        <span className="inline-block h-3 w-0 border-l border-dashed" style={{ borderColor: poolColor('head', theme) }} />
         {SUPPOSED_LEGEND}
       </span>
       {/* D7: the unit and the range of the cost numbers on the tiles. */}

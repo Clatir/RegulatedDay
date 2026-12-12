@@ -62,7 +62,7 @@ export function CalibrationCard({ model }: { model: DayModel }) {
     await saveDay(model.date, model.data.dayFile, (r) => setAsked(r, 'calibration', 'later'))
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded border border-line bg-bg px-3 py-2" data-testid="calibration-card">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2" data-testid="calibration-card">
       <span className="flex-1">Okres kalibracji się skończył – przegląd czasów i kosztów jest gotowy.</span>
       <button type="button" className="btn btn-accent" onClick={() => setOpen(true)} data-testid="calibration-open">
         Otwórz przegląd

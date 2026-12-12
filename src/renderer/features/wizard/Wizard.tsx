@@ -18,8 +18,7 @@ import { placeLogical } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { Choice, ClockField, DateField, DurationField, EndField, TextField, TimeField } from '../../components/fields'
 import { blockFill } from '@shared/theme'
-import { setMachinePrefs, useMachine } from '../../store/machine'
-import { BRIGHTNESS_STEPS } from '@shared/machine'
+import { useMachine, useTheme } from '../../store/machine'
 import { Field, Section, Segmented, Toggle, cx } from '../../components/ui'
 import { BAR_UNDER_WINDOWS, MAXIMUM_INTRO, moduleToggleLabel, ONEDRIVE_PIN, STATIONARY } from '../../lib/sameWords'
 import { useFirstDay } from '../../store/firstDay'
@@ -30,6 +29,7 @@ import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { MonthGrid, MONTH_NAMES, monthOf, shiftMonth } from '../calendar/MonthGrid'
 import { dayAxis } from '../plan/dayItems'
 import { Timeline } from '../plan/Timeline'
+import { BRIGHTNESS_HINT, BrightnessChoice } from '../settings/MachineSections'
 import { SettingNumber } from '../settings/SettingNumber'
 import { changedCostCategories, draftChanges, draftTemplates, failedFinish, finishRecords, newLecture, patchSettings, patchWizard, takeProbe, useWizard, type Corner } from './wizardStore'
 
@@ -134,7 +134,7 @@ export function Wizard() {
               <StepView step={step} today={today} />
             </div>
             {w.error && (
-              <p className="rounded border border-rose/60 bg-rose-soft px-3 py-2 text-[12.5px]" data-testid="wizard-error">
+              <p className="rounded-lg border border-rose/60 bg-rose-soft px-3 py-2 text-[12.5px]" data-testid="wizard-error">
                 {w.error}
               </p>
             )}
@@ -241,7 +241,7 @@ function StepFolder() {
         </div>
       </Field>
       {p && (
-        <div className="flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2.5 text-[12.5px]" data-testid="wizard-probe">
+        <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel px-3 py-2.5 text-[12.5px]" data-testid="wizard-probe">
           {p.unreadable ? (
             <>
               <span>Nie mogę teraz odczytać tego folderu ({p.unreadable}). Gdy OneDrive jeszcze pobiera pliki, poczekaj chwilę.</span>
@@ -368,7 +368,7 @@ function StepSessions() {
                 <button
                   key={i}
                   type="button"
-                  className={cx('h-[24px] rounded border text-[11px]', c === 'yes' ? 'border-lamp/60 bg-lamp-soft text-lamp' : c === 'ask' ? 'border-sea/60 bg-sea-soft text-sea' : 'border-line text-muted')}
+                  className={cx('h-[24px] rounded-md border text-[11px]', c === 'yes' ? 'border-lamp/60 bg-lamp-soft text-lamp' : c === 'ask' ? 'border-sea/60 bg-sea-soft text-sea' : 'border-line text-muted')}
                   onClick={() => patchSettings({ dayTypes: { [t]: { sessions: s.dayTypes[t].sessions.map((x, j) => (j === i ? SESSION_CHOICES[(SESSION_CHOICES.findIndex((y) => y.value === x) + 1) % 3]!.value : x)) } } })}
                   data-testid={`wizard-layer-${t}-${i}`}
                 >
@@ -391,7 +391,7 @@ function StepLectures({ today }: { today: string }) {
     <div className="flex flex-col gap-3">
       <Lead>Wykłady i zajęcia, które powtarzają się co tydzień w semestrze. Możesz to zostawić na później – plan wykładów jest też w ustawieniach.</Lead>
       {lectures.map((l, i) => (
-        <div key={l.id} className="flex flex-col gap-2 rounded border border-line bg-panel p-3" data-testid="wizard-lecture">
+        <div key={l.id} className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3" data-testid="wizard-lecture">
           <div className="flex flex-wrap items-center gap-2">
             <TextField value={l.name} onCommit={(name) => set(i, { name })} placeholder="nazwa, np. Ekonometria" shellClassName="w-[220px]" aria-label="Nazwa wykładu" />
             <Choice
@@ -432,6 +432,7 @@ function StepCalendar({ today }: { today: string }) {
   const days = useWizard((x) => x.days)
   const settings = useWizard((x) => x.settings)
   const brightness = useMachine((x) => x.prefs.brightness)
+  const theme = useTheme()
   const [month, setMonth] = useState(monthOf(today))
   const [sel, setSel] = useState<Set<string>>(new Set())
   const mark = (t: DayTypeId | null) => {
@@ -465,7 +466,7 @@ function StepCalendar({ today }: { today: string }) {
         onSelect={setSel}
         cell={(d) => {
           const t = days[d] ?? settings.weekTypes[weekday(d) - 1]!
-          return { tone: days[d] ? blockFill(DAY_TYPE_COLORS[t], brightness) : null, marks: days[d] ? <span>{DAY_TYPE_NAMES[t]}</span> : null }
+          return { tone: days[d] ? blockFill(DAY_TYPE_COLORS[t], theme, brightness) : null, marks: days[d] ? <span>{DAY_TYPE_NAMES[t]}</span> : null }
         }}
         data-testid="wizard-month"
       />
@@ -567,7 +568,7 @@ function StepCosts() {
   return (
     <div className="flex flex-col gap-4">
       <Lead>Koszt całego bloku dla każdej puli, od {costNumber(COST_MIN)} do {COST_MAX} (koszt 3 zjada 3 punkty energii, bez względu na długość bloku; ujemny oddaje). To wartości startowe – przegląd kalibracji je poprawi.</Lead>
-      <div className="flex flex-col gap-2 rounded border border-line bg-panel p-3">
+      <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3">
         <Field label="Zajęcia zdalne to kontakt z ludźmi?" labelWidth={300}>
           <Segmented value={remote.contact ? 'yes' : 'no'} options={[{ value: 'yes', label: 'tak' }, { value: 'no', label: 'nie' }]} onChange={(v) => patchSettings({ categories: { 'zajecia-zdalne': { contact: v === 'yes' } } })} data-testid="wizard-remote-contact" />
         </Field>
@@ -629,7 +630,7 @@ const CORNERS: Array<{ value: Corner; label: string }> = [
 
 function StepComputer() {
   const w = useWizard()
-  const brightness = useMachine((x) => x.prefs.brightness)
+  const theme = useTheme()
   const m = w.machine
   const set = (p: Partial<typeof m>) => patchWizard({ machine: { ...m, ...p } })
   return (
@@ -669,8 +670,8 @@ function StepComputer() {
             <Segmented value={m.stationaryClasses ? 'yes' : 'no'} options={[{ value: 'no', label: STATIONARY.no }, { value: 'yes', label: STATIONARY.yes }]} onChange={(v) => set({ stationaryClasses: v === 'yes' })} data-testid="wizard-stationary-join" />
           </Field>
         )}
-        <Field label="Jasność" hint="Przyciemnia tło, grafikę i akcenty; tekst zostaje tak samo czytelny. Działa od razu.">
-          <Segmented value={brightness} options={BRIGHTNESS_STEPS.map((b) => ({ value: b, label: `${Math.round(b * 100)} %` }))} onChange={(b) => void setMachinePrefs({ brightness: b })} aria-label="Jasność" />
+        <Field label="Jasność" hint={theme === 'dark' ? 'Przyciemnia tło, grafikę i akcenty; tekst zostaje tak samo czytelny. Działa od razu.' : BRIGHTNESS_HINT.light}>
+          <BrightnessChoice />
         </Field>
       </Section>
     </div>

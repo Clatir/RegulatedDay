@@ -23,7 +23,12 @@ export interface OpenOpts {
   extraToday?: Record<string, unknown>[]
   /** Godzina „teraz” (0–23, może być ułamkowa, np. 10.5) w Europe/Warsaw na dzisiejszy dzień; pominięta – zegar prawdziwy. */
   hour?: number
+  /** D1032: pasy energii przy osi (1.24) – w aplikacji domyślnie wyłączone; true – włączone w ustawieniach telefonu (`rd.phone.prefs`). */
+  lanes?: boolean
 }
+
+/** D1032: the prefs of the phone with „Pasy energii przy osi” on – the specs of the lanes (the pools panel, the letters) set them before the start. */
+export const LANES_PREFS = ['rd.phone.prefs', JSON.stringify({ energyLanes: true })] as const
 
 const servers: PhoneServer[] = []
 export async function closePhones(): Promise<void> {
@@ -107,6 +112,7 @@ export async function openPhone(page: Page, opts: OpenOpts = {}): Promise<{ srv:
   }
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [DENSITY_KEY, density])
+  if (opts.lanes) await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [LANES_PREFS[0], LANES_PREFS[1]])
   page.on('pageerror', (e) => console.error('pageerror', e))
   await page.setViewportSize(viewport)
   // The insets of the notch and the home bar – Chromium only (CDP); WebKit (the iPhone's CI job) measures without them, which only leaves more room.

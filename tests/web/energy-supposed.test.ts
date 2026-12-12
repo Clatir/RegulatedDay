@@ -399,11 +399,11 @@ describe('D642, D644 po przeglądzie 2 – „Dziś”: miejsce z prognozy dla l
     const s = q(`week-block-${TODAY}-s`)!
     const m = q(`week-block-${TODAY}-m`)!
     expect(s.dataset.supposed).toBe('true')
-    expect(s.style.borderTop).toContain('dashed')
+    expect(s.style.borderTopStyle).toBe('dashed')
     expect(s.getAttribute('title')).toContain('zakładany')
     expect(s.style.background).not.toBe(m.style.background)
     expect(m.dataset.supposed).toBeUndefined()
-    expect(m.style.borderTop).toBe('')
+    expect(m.style.borderTopStyle).toBe('')
   })
 })
 

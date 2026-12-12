@@ -1,11 +1,17 @@
 /**
  * The room as a lo-fi illustration (D322): a window with rain, a desk with a lamp, the plant growing in four stages,
  * records, posters, string lights and a shelf with the week's cassettes – each item drawn once unlocked. The rain and
- * the lamp's light move only with „Animacje” on (the global rule of the window stops every animation otherwise).
+ * the lamp's light move only with „Animacje” on (the global rule of the window stops every animation otherwise). In the colours
+ * of 6a (D1033): the palette's colours as their category's strong colour toward the panel (`artFill`), the lamp in the accent.
  */
 import type { Cassette } from '@shared/engine/progress'
-import { artFill, BLOCK_COLORS, PALETTE, SEASON_COLORS } from '@shared/theme'
-import { useMachine } from '../../store/machine'
+import { artFill, BLOCK_COLORS, SEASON_COLORS, THEME_TOKENS } from '@shared/theme'
+import { useMachine, useTheme } from '../../store/machine'
+
+/** The rain (sea), the pot and the bloom (rose), the leaves (green) – colours of the blocks' palette. */
+const RAIN_COLOR = BLOCK_COLORS[2]
+const POT_COLOR = BLOCK_COLORS[3]
+const LEAF_COLOR = BLOCK_COLORS[6]
 
 const W = 640
 const H = 360
@@ -15,7 +21,9 @@ const RAIN = Array.from({ length: 18 }, (_, i) => ({ x: 48 + ((i * 37) % 150), y
 
 export function RoomArt({ unlocked, cassettes, label }: { unlocked: ReadonlySet<string>; cassettes: readonly Cassette[]; label: string }) {
   const b = useMachine((s) => s.prefs.brightness)
-  const c = (hex: string) => artFill(hex, b)
+  const theme = useTheme()
+  const c = (hex: string) => artFill(hex, theme, b)
+  const lamp = THEME_TOKENS[theme].accent
   const has = (id: string) => unlocked.has(id)
   const plant = ['roslina-4', 'roslina-3', 'roslina-2', 'roslina-1'].find(has)
   const records = ['plyta-1', 'plyta-2', 'plyta-3', 'plyta-4'].filter(has).length
@@ -25,8 +33,8 @@ export function RoomArt({ unlocked, cassettes, label }: { unlocked: ReadonlySet<
     <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full max-w-[720px] rounded-md border border-line" role="img" aria-label={label} data-testid="room-art">
       <defs>
         <radialGradient id="rd-lamp-light" cx="0.5" cy="0.4" r="0.6">
-          <stop offset="0" stopColor={PALETTE.lamp} stopOpacity="0.55" />
-          <stop offset="1" stopColor={PALETTE.lamp} stopOpacity="0" />
+          <stop offset="0" stopColor={lamp} stopOpacity="0.55" />
+          <stop offset="1" stopColor={lamp} stopOpacity="0" />
         </radialGradient>
         <clipPath id="rd-window">
           <rect x="40" y="36" width="170" height="140" rx="4" />
@@ -40,7 +48,7 @@ export function RoomArt({ unlocked, cassettes, label }: { unlocked: ReadonlySet<
       <rect x="40" y="36" width="170" height="140" rx="4" fill="var(--color-bg)" />
       <g clipPath="url(#rd-window)">
         {RAIN.map((r, i) => (
-          <line key={i} className="rd-rain" style={{ animationDelay: `${r.d}s` }} x1={r.x} y1={r.y} x2={r.x - 4} y2={r.y + 14} stroke={c(PALETTE.sea)} strokeWidth="1.5" strokeLinecap="round" />
+          <line key={i} className="rd-rain" style={{ animationDelay: `${r.d}s` }} x1={r.x} y1={r.y} x2={r.x - 4} y2={r.y + 14} stroke={c(RAIN_COLOR)} strokeWidth="1.5" strokeLinecap="round" />
         ))}
       </g>
       <rect x="40" y="36" width="170" height="140" rx="4" fill="none" stroke="var(--color-line-strong)" strokeWidth="5" />
@@ -98,8 +106,8 @@ export function RoomArt({ unlocked, cassettes, label }: { unlocked: ReadonlySet<
       {/* The plant on the desk: from a seedling to blooming. */}
       {plant && (
         <g data-testid={`room-${plant}`}>
-          <path d="M 352 226 L 384 226 L 380 204 L 356 204 Z" fill={c(PALETTE.rose)} />
-          <Plant stage={Number(plant.slice(-1))} leaf={c('#A3C49A')} bloom={c(PALETTE.rose)} />
+          <path d="M 352 226 L 384 226 L 380 204 L 356 204 Z" fill={c(POT_COLOR)} />
+          <Plant stage={Number(plant.slice(-1))} leaf={c(LEAF_COLOR)} bloom={c(POT_COLOR)} />
         </g>
       )}
     </svg>
