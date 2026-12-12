@@ -83,7 +83,8 @@ export function Field({ label, children, hint, labelWidth = 180, stack, ...rest 
  * Off (`disabled`): the switch is dimmed, its label stays in the muted text – readable (T5750).
  */
 export function Toggle({ checked, onChange, label, disabled, once, ...rest }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; disabled?: boolean; once?: boolean; 'data-testid'?: string; 'aria-label'?: string }) {
-  // The phone keeps its switch of 32 × 18 px (D901, the screens of its block; the touch area is the 44 px label) – the colours of 6a are the same.
+  // The phone keeps its switch of 32 × 18 px (D901, the screens of its block; the touch area is the 44 px label) – the colours of 6a are the same. Some of the
+  // phone's screens stand outside `CompactContext` (the settings of the phone), so the sizes follow `html[data-phone]` too (`phone:`, T5874).
   const compact = useCompact()
   return (
     <label className={cx('inline-flex cursor-default items-center gap-2 phone:min-h-[44px]', disabled && 'text-muted')}>
@@ -95,13 +96,13 @@ export function Toggle({ checked, onChange, label, disabled, once, ...rest }: { 
         disabled={disabled}
         data-testid={rest['data-testid']}
         onClick={(e) => (!once || e.detail <= 1) && onChange(!checked)}
-        className={cx('relative shrink-0 rounded-full border transition-colors duration-150', compact ? 'h-[18px] w-[32px]' : 'h-[20px] w-[36px]', checked ? 'border-accent bg-accent' : 'border-line-strong bg-line', disabled && 'opacity-50')}
+        className={cx('relative shrink-0 rounded-full border transition-colors duration-150', compact ? 'h-[18px] w-[32px]' : 'h-[20px] w-[36px] phone:h-[18px] phone:w-[32px]', checked ? 'border-accent bg-accent' : 'border-line-strong bg-line', disabled && 'opacity-50')}
       >
         <span
           className={cx(
             'absolute rounded-full transition-all duration-150',
-            compact ? 'top-[3px] h-[10px] w-[10px]' : 'top-[2px] h-[14px] w-[14px]',
-            checked ? (compact ? 'left-[17px]' : 'left-[18px]') + ' bg-on-accent' : (compact ? 'left-[3px]' : 'left-[2px]') + ' bg-muted'
+            compact ? 'top-[3px] h-[10px] w-[10px]' : 'top-[2px] h-[14px] w-[14px] phone:top-[3px] phone:h-[10px] phone:w-[10px]',
+            checked ? (compact ? 'left-[17px]' : 'left-[18px] phone:left-[17px]') + ' bg-on-accent' : (compact ? 'left-[3px]' : 'left-[2px] phone:left-[3px]') + ' bg-muted'
           )}
         />
       </button>
@@ -203,7 +204,7 @@ export function Section({ title, tag, rows, children, ...rest }: { title: ReactN
   const asRows = rows && !compact
   return (
     <section className="scroll-mt-[4.5rem] rounded-lg border border-line bg-panel" data-section="" data-testid={rest['data-testid']}>
-      <h2 className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-[14px] font-medium text-fg">
+      <h2 className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-[14px] font-medium text-fg phone:text-[13px]">
         {title}
         {tag && <span className="ml-auto">{tag}</span>}
       </h2>

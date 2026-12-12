@@ -20,7 +20,7 @@ function NavItem({ page, active, keys }: { page: Page; active: boolean; keys: st
       title={keys ? `${PAGE_LABEL[page]} (${keys})` : PAGE_LABEL[page]}
       data-testid={`nav-${page}`}
       aria-current={active ? 'page' : undefined}
-      className={cx(ITEM, active ? 'bg-accent-soft font-medium text-fg' : 'text-fg hover:bg-hover')}
+      className={cx(ITEM, active ? 'bg-accent-soft font-medium text-fg' : 'text-fg hover:bg-line')}
     >
       <span className="min-w-0 flex-1 truncate">{PAGE_LABEL[page]}</span>
       {keys && <span className="num text-[11px] text-muted">{keys}</span>}
@@ -31,7 +31,7 @@ function NavItem({ page, active, keys }: { page: Page; active: boolean; keys: st
 /** Not a screen (never „current”): opens the palette like Ctrl K – the same guards (a dialog or the wizard open: nothing). */
 function SearchItem() {
   return (
-    <button onClick={() => openSearch()} title={`${SEARCH_LABEL} (${SEARCH_KEYS})`} data-testid="nav-search" className={cx(ITEM, 'text-fg hover:bg-hover')}>
+    <button onClick={() => openSearch()} title={`${SEARCH_LABEL} (${SEARCH_KEYS})`} data-testid="nav-search" className={cx(ITEM, 'text-fg hover:bg-line')}>
       <span className="min-w-0 flex-1 truncate">{SEARCH_LABEL}</span>
       <span className="num text-[11px] text-muted">{SEARCH_KEYS}</span>
     </button>
@@ -41,7 +41,7 @@ function SearchItem() {
 /** The list of shortcuts (UX15, D565 P23): not a screen either – opens the window like F1 (the same guards). */
 function ShortcutsItem() {
   return (
-    <button onClick={() => toggleShortcuts()} title={`${SHORTCUTS_LABEL} (${SHORTCUTS_KEYS})`} data-testid="nav-shortcuts" className={cx(ITEM, 'text-fg hover:bg-hover')}>
+    <button onClick={() => toggleShortcuts()} title={`${SHORTCUTS_LABEL} (${SHORTCUTS_KEYS})`} data-testid="nav-shortcuts" className={cx(ITEM, 'text-fg hover:bg-line')}>
       <span className="min-w-0 flex-1 truncate">{SHORTCUTS_LABEL}</span>
       <span className="num text-[11px] text-muted">{SHORTCUTS_KEYS}</span>
     </button>

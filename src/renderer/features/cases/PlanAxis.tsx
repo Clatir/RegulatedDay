@@ -148,7 +148,7 @@ export function PlanAxis({
       background: t.gone ? 'transparent' : dim ? blockFillDim(t.color, theme, brightness) : blockFill(t.color, theme, brightness),
       borderColor: dim ? blockEdgeDim(t.color, theme) : categoryStrong(t.color, theme),
       // Pushed apart: at its new place, dashed round (its old place dashed too – `plan-axis-was`).
-      ...(t.was ? { outline: `1px dashed ${t.color}`, outlineOffset: -1 } : {})
+      ...(t.was ? { outline: `1px dashed ${categoryStrong(t.color, theme)}`, outlineOffset: -1 } : {})
     }
     const title = t.gone ? `${t.title} – zejdzie z osi` : t.was ? `${t.title}: ${logicalClock(t.was.startMin)} → ${logicalClock(t.startMin)}` : `${t.title} ${logicalClock(t.startMin)}–${logicalClock(t.endMin)}`
     const data = {

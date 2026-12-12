@@ -73,7 +73,7 @@ export function BarPlaceMap() {
                   type="button"
                   aria-label={`Monitor ${i + 1}: ${SPOT_NAME[s]}`}
                   aria-pressed={active}
-                  className={cx('absolute h-[14px] w-[14px] -translate-1/2 rounded-full border transition-colors', active ? 'border-lamp bg-lamp' : 'border-line-strong bg-panel hover:bg-line')}
+                  className={cx('absolute h-[14px] w-[14px] -translate-1/2 rounded-full border transition-colors', active ? 'border-lamp bg-lamp' : 'border-line-strong bg-panel enabled:hover:bg-line')}
                   style={{ left: pct(fx), top: pct(fy) }}
                   onClick={() => void window.rd.placeBar(d.id, s).then(setScreens)}
                   data-testid={`bar-place-${i + 1}-${s}`}

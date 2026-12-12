@@ -35,7 +35,7 @@ export function BarSection() {
           Pasek pulpitu jest wyłączony – jego ustawienia (powrót z oknem głównym, miejsce, pulsowanie) są wyłączone, dopóki go nie włączysz.
         </p>
       )}
-      <fieldset disabled={off} data-rowcard="" className={cx('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', off && 'opacity-(--disabled-action)')}>
+      <fieldset disabled={off} data-rowcard="" className={cx('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', off && 'opacity-60')}>
         <Field
           label="Pasek wraca z oknem głównym"
           data-testid="field-bar-back"
