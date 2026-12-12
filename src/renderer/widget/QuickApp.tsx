@@ -18,7 +18,7 @@ import { quickPreview } from '@shared/quickDates'
 import { QUICK_UNDO_ASKED, quickListSavedText, quickUndoText } from '@shared/quickList'
 import { QUICK_NAME, QUICK_SAVED_MARK, QUICK_SAVED_MS, QUICK_SAVED_SPARE_MS, QUICK_WORDS_HINT } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
-import { UNDO_LINE_MS } from '@shared/widget'
+import { UNDO_LINE_MS, WINDOW_EDGE } from '@shared/widget'
 import { useCompact } from '../components/compact'
 import { cx } from '../components/ui'
 import { setWindowEscape } from '../lib/escape'
@@ -143,7 +143,7 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
   }
   const paste = usePasteList({ value: text, setValue: setText, input, save: (lines) => (busy || saving.current ? false : (void saveList(lines), true)) })
   return (
-    <div className={cx('flex flex-col justify-center gap-1 border border-line bg-panel px-3 py-2', compact ? 'min-h-full' : 'h-full')} data-testid="quick">
+    <div className={cx('flex flex-col justify-center gap-1 border bg-panel px-3 py-2', compact ? 'min-h-full border-line' : 'h-full')} style={compact ? undefined : { borderColor: WINDOW_EDGE }} data-testid="quick">
       {!compact && (
         <label className="text-[12px] text-muted" htmlFor="quick-title">
           {QUICK_NAME}

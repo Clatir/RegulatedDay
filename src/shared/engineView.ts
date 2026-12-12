@@ -21,7 +21,7 @@ import { hardEndCurrent, type HardEndNow } from './engine/hardEnd'
 import { suggestRegen } from './engine/reserve'
 import { POOLS, REGEN_CATEGORY, type Pool } from './model/categories'
 import { NO_PERSON_WORD } from './model/rd'
-import { isRunningRequest, lastRunEnd, OPEN, pausedPlaceOf, workSince, type AutoAction, type BlockFact, type RequestFact } from './engine/facts'
+import { isRunningRequest, lastRunEnd, OPEN, ranMinutes, pausedPlaceOf, workSince, type AutoAction, type BlockFact, type RequestFact } from './engine/facts'
 import { atOf, type Grid } from './engine/grid'
 import { ritualDue } from './engine/ritual'
 import { reminderWords, remindersDue } from './engine/reminders'
@@ -29,7 +29,7 @@ import { ROUTINE_LINE_MIN, routinesDue } from './engine/routineCheck'
 import { TASK_ANSWERS, TASK_LINE_MIN, taskLineText, taskQuestions } from './engine/cases'
 import { logicalDayOf } from './time/day'
 import { frontableBehind, modesOf, pausableFront, type ModePrefs, type Modes } from './engine/modes'
-import { awayEndUndo, awayStartUndoable, deskChainPair, endsAtOf, fixedStartPair, heldByRequests, laterWork, plannedEndOf, regenPlanUndoable, runningOfGroup, setsWorkEnd, timerNow, workEndOpen, type TimerNow } from './engine/timer'
+import { awayEndUndo, awayStartUndoable, deskChainPair, endsAtOf, fixedStartPair, heldByRequests, laterWork, plannedEndOf, regenPlanUndoable, runningOfGroup, setsWorkEnd, timerNow, workEndOpen, type TimerBlock, type TimerNow } from './engine/timer'
 import { workedUntilOf } from './engine/explain'
 import { namedById, type NamedBlock } from './blockName'
 import { namingOf } from './engine/context'
@@ -446,6 +446,18 @@ function dayLines(i: EngineInput, t: TimerNow, modes: Modes, nameOf: (id: string
   return out
 }
 
+/**
+ * How long the block in front runs from its start to its `endsAt`, with no pause (P37): the countdown counts the time the block runs, so the line of progress
+ * is `1 − left / length`. `endsAt` carries the pauses (`plannedEndOf`: a block that is not fixed by its window ends later by as much as it stood), the start
+ * does not – the pause is taken out here.
+ */
+function runLengthMs(state: DayState, tb: TimerBlock, endsAt: number, byId: Map<string, BlockInfo>): number {
+  const fixed = tb.info.fixed && plannedSpan(tb.info, byId) != null
+  const until = tb.fact.endedAt ?? state.now
+  const pausedMin = fixed ? 0 : Math.max(0, until - tb.startedAt - ranMinutes(tb.fact, until))
+  return endsAt - atOf(state.grid, tb.startedAt) - pausedMin * MIN
+}
+
 export function engineView(i: EngineInput): WidgetView {
   const { state, now } = i
   const t = i.timer ?? timerNow(state)
@@ -617,7 +629,7 @@ export function engineView(i: EngineInput): WidgetView {
   const fgSteps = fgPlan ? shownSteps(fgPlan, i.routines, i.dayFile) : undefined
   const open1 = fgSteps?.length ? firstOpen(fgSteps) : null
   const steps: BarSteps | null = front && fgSteps?.length ? { block: front.fg.info.id, step: open1 ? { id: open1.step.id, title: open1.step.title, n: open1.n } : null, total: fgSteps.length } : null
-  const block = front ? { id: front.fg.info.id, categoryId: front.fg.info.categoryId, startsAt: at(front.fg.startedAt), name: nameOf(front.fg.info.id), className: `${CLASS_NAME[front.fg.info.rules.cls] ?? ''}${reserve ? ' · rezerwa energii' : ''}`, endsAt: front.endsAt } : null
+  const block = front ? { id: front.fg.info.id, categoryId: front.fg.info.categoryId, startsAt: at(front.fg.startedAt), name: nameOf(front.fg.info.id), className: `${CLASS_NAME[front.fg.info.rules.cls] ?? ''}${reserve ? ' · rezerwa energii' : ''}`, endsAt: front.endsAt, lengthMs: runLengthMs(state, front.fg, front.endsAt, byId) } : null
   // „Koszt ▸” (D585): the block in front – with nothing in front the paused one „Wznów” resumes –, never one behind nor of a day gone by;
   // its cost now as its tile counts it (`barCostOf` – `begunCosts`, koszt.md: never `b.costs ?? costsOf(…)`).
   const costOf = barCostOf(i.ctx, state, t, now)

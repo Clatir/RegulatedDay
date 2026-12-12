@@ -11,7 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { RdApi } from '@shared/api'
 import { BRIGHTNESS_STEPS, DEFAULT_MACHINE_PREFS, type MachinePrefs } from '@shared/machine'
 import { barBackground, contrast, ENGINE_TONE_SET, THEME_TOKENS, themeVars, TONE_SETS, TONES, toneColor, type Theme, type Tone, type WarnStep } from '@shared/theme'
-import { ALL_BUTTONS, noFolderView, type WidgetView } from '@shared/widget'
+import { ALL_BUTTONS, noFolderView, WINDOW_EDGE, type WidgetView } from '@shared/widget'
 import { Bar, blockProgress, countdownColor, type BarMode } from '@renderer/widget/Bar'
 import { loadMachinePrefs } from '@renderer/store/machine'
 
@@ -98,7 +98,7 @@ describe('pasek 6a: ground, line, corners', () => {
     await bar(work(), 'desktop')
     expect(q('bar-desktop')!.className).not.toMatch(/\brounded/)
     expect(q('bar-desktop')!.className).not.toMatch(/\bborder\b/)
-    expect(q('bar-desktop')!.style.boxShadow).toContain('inset 0 0 0 1px var(--color-line)')
+    expect(q('bar-desktop')!.style.boxShadow).toContain(`inset 0 0 0 1px ${WINDOW_EDGE}`)
   })
 
   it('tło paska = ton na panelu trybu (jasny i ciemny, ciemny przy każdej jasności)', async () => {
