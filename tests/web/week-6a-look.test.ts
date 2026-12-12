@@ -102,14 +102,14 @@ describe('kafel bloku w kolumnach – 6a (D1030)', () => {
     expect(tile.className).not.toContain('border-l-[3px]')
     expect(tile.style.background).toBe('var(--color-panel)')
     expect(tile.style.borderLeftColor).toBe(rgb(categoryStrong(INNE, theme)))
-    expect(tile.getAttribute('style')).toContain('border-color: var(--color-line)')
+    for (const side of ['top', 'right', 'bottom']) expect(tile.getAttribute('style')).toMatch(new RegExp(`border-${side}(-color)?: (1px solid )?var\\(--color-line\\)`))
   })
 
   it('bieżący blok: akcent miękki i obwódka akcentu (bez pierścienia); niezaczęty minionego dnia / zdjęty – wskazany z przygaszonym paskiem', async () => {
     await mount('light')
     const running = q(`week-block-${TODAY}-r`)
     expect(running.style.background).toBe('var(--color-accent-soft)')
-    expect(running.getAttribute('style')).toContain('border-color: var(--color-accent)')
+    expect(running.getAttribute('style')).toMatch(/border-top(-color)?: (1px solid )?var\(--color-accent\)/)
     expect(running.className).not.toContain('ring-lamp')
     const missed = q(`week-block-${TODAY}-x`)
     expect(missed.style.background).toBe('var(--color-hover)')

@@ -1,7 +1,7 @@
 /** The colours of day types in the calendar (D295) – from the palette the contrast test checks; the holidays' marks. */
 import { marketDay } from '@shared/calendar/holidays'
 import type { DayTypeId } from '@shared/model/settings'
-import { blockFill, type Theme } from '@shared/theme'
+import { blockFill, categoryStrong, type Theme } from '@shared/theme'
 
 export const DAY_TYPE_COLORS: Record<DayTypeId, string> = {
   zwykly: '#F2B66D',
@@ -17,6 +17,15 @@ export const DAY_TYPE_COLORS: Record<DayTypeId, string> = {
  * (`blockFill`, the colour of the palette never goes on the screen as it is), dimmed with the brightness in the dark mode.
  */
 export const dayTypeTone = (type: DayTypeId, theme: Theme, brightness = 1): string | null => (type === 'zwykly' ? null : blockFill(DAY_TYPE_COLORS[type], theme, brightness))
+
+/**
+ * The swatch of a day type (the legend of the calendar, the badge of a column's heading – P43): the same ground the day's cell has – the type „zwykły” (a cell on the panel)
+ * on the panel with the line, another type on its light fill with the edge of its strong colour.
+ */
+export const dayTypeSwatch = (type: DayTypeId, theme: Theme, brightness = 1): { background: string; borderColor: string } => {
+  const tone = dayTypeTone(type, theme, brightness)
+  return tone == null ? { background: 'var(--color-panel)', borderColor: 'var(--color-line)' } : { background: tone, borderColor: categoryStrong(DAY_TYPE_COLORS[type], theme) }
+}
 
 /**
  * A day's holidays in the calendar (D295, spec „kalendarz świąt USA, Wielkiej Brytanii i Polski”): a holiday is a day

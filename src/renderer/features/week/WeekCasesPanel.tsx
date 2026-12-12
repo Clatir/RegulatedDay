@@ -39,7 +39,7 @@ export function WeekCasesPanel({ today }: { today: string }) {
       {band && target && (
         // The place the sprawa would take, drawn over the column (the pointer is the page's – the columns are not touched by the drag).
         <div
-          className={cx('num pointer-events-none fixed z-40 overflow-hidden rounded-[3px] border border-dashed px-1 text-[11px] leading-[14px] text-fg', denied ? 'border-rose bg-rose/10' : 'border-lamp bg-lamp/20')}
+          className={cx('tabular-nums pointer-events-none fixed z-40 overflow-hidden rounded-[3px] border border-dashed px-1 text-[11px] leading-[14px] text-fg', denied ? 'border-rose bg-rose/10' : 'border-lamp bg-lamp/20')}
           style={{ left: band.left, width: band.width, top: band.top, height: band.height }}
           data-testid="week-case-drop"
           data-date={target.date}

@@ -201,18 +201,21 @@ export function MonthGrid({
                 setDrag(null)
               }}
               className={cx(
-                'relative flex flex-col items-start border-r border-b border-line px-1.5 py-1 text-left',
+                // The phone's cell has 4 px at the sides (as its dots' 4 px, T4463): `px-1.5` beside `px-1` won – the utility of the larger step comes later in the sheet (P15).
+                'relative flex flex-col items-start border-r border-b border-line py-1 text-left',
+                compact ? 'px-1' : 'px-1.5',
                 c.detail ? (compact ? 'min-h-[56px]' : 'min-h-[84px]') : 'min-h-[58px]',
-                compact && 'min-w-0 px-1',
+                compact && 'min-w-0',
                 // A day without a tint of its type is on the panel; one outside the month – on the window's ground, its number muted (its text keeps its contrast – A8-05).
                 c.tone == null && (inMonth ? 'bg-panel' : 'bg-bg'),
                 sel && 'ring-2 ring-inset ring-lamp',
                 !inMonth && 'text-muted',
-                d === today && 'outline-2 -outline-offset-2 outline-lamp'
+                // P17: the focus of the keyboard stands over the next cells (the grid has no gaps – they covered its right and bottom side) and inside the selection's ring (the accent twice on the same pixels showed nothing); today is marked by its pill only, not by a frame in the colour of the selection.
+                'focus-visible:z-10 focus-visible:-outline-offset-4'
               )}
               style={c.tone != null ? { background: c.tone } : undefined}
             >
-              <span className={cx('num text-[13px] font-medium', d === today && 'rounded-full bg-accent px-1.5 text-on-accent')} data-today-pill={d === today ? '' : undefined}>
+              <span className={cx('num text-[13px] font-medium', d === today && cx('rounded-full bg-accent text-on-accent', compact ? 'px-0.5' : 'px-1.5'))} data-today-pill={d === today ? '' : undefined}>
                 {Number(d.slice(8, 10))}
               </span>
               {c.detail?.load && (
