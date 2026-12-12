@@ -87,6 +87,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Etap F (równolegle): F1 rdzeń motywu jasny/ciemny (drzewo `r63f1`, T5651–T5679), F2 Inter + niełamliwe całości (`r63f2`, T5680–T5689),
     F3 silnik „przebieg dnia” (`r63f3`, T5690–T5709). Potem strumienie A1 PC Dziś + B+ (T5710–T5749), A2 reszta okien PC (T5750–T5789),
     B pasek pulpitu (T5790–T5809), C iPhone (T5810–T5849); przegląd funkcjonalny wieloagentowy + poprawki (T5850+); jeden PR, CI, v1.63.0, Setup.exe do Pobranych.
+    **Stan 12.12 rano:** F, A1, A2, B, C i D1036 scalone. Przegląd funkcjonalny (Workflow): 47 znalezisk, 44 potwierdzone; poprawki w 5 grupach
+    równolegle (G1 Dziś T5850–T5862, G2 wspólne T5870–T5876, G3 widoki T5890–T5899, G4p pasek T5910–T5914, G4t telefon T5920–T5923) scalone;
+    `/code-review` runda 1 – 3 uwagi poprawione (T5930). Wersja 1.63.0 i CHANGELOG. Dalej: pełne E2E, PR, CI, Setup.exe, wydanie.
+    Na później: P27 (folder danych 768–880 px, sprzed paczki), P31 (okna instalatora w starych kolorach), P34 (natywne tło paska przy zmianie trybu, D229).
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany
@@ -94,6 +98,11 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
   `docs/archiwum/odbior-odebrane.md` pod nagłówek swojego etapu (T536).
 
 ## Pytania na później
+- Po 1.63 (rewamp 6a): pule G·E·B·C na pasku pulpitu (drugi wiersz, T5795)? Jasny tryb na iPhonie (zmiana natywna: Info.plist
+  `UIUserInterfaceStyle`, tło Capacitora – nowe .ipa przez AltStore)? Panel dnia w Kalendarzu na PC, nazwy typów dni w komórkach
+  miesiąca, Statystyki 2×2, −/+ kosztu w panelu bloku (D1011), stopka „było” przy blokach przyjętych, pole „Tryb” w kreatorze,
+  kolory okien instalatora, „Dodaj” w dolnym menu telefonu wyszarzone (zmienia D951 – przyjęte wg makiety), krótsze „o HH:MM: N”
+  do samej wartości przy braku miejsca (T5854), krawędź okienek paska jaśniejsza także w ciemnym (T5911).
 - Po UX6 (D563 P5): pytanie „Zapisać zmianę serii?” pada przy wyborze innej pozycji i zamknięciu panelu, ale nie przy
   wyjściu z „Szablonów” (menu, Ctrl K) ani przy filtrze / przeniesieniu wiersza sprawy – rozszerzyć?
 - Po G1 (1.0.1): czy zamknięcie dnia ma kończyć też zapauzowaną analizę tygodniową i bloki „po końcu pracy jak projekt”
