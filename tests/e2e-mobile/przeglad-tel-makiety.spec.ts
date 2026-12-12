@@ -14,7 +14,8 @@ const settle = (page: Page) => page.evaluate(() => new Promise((r) => requestAni
 const KB = 336
 
 async function dzis(page: Page): Promise<void> {
-  await openPhone(page, { hour: 10.5 })
+  // D1032: the review of the mock-ups measured the pools panel beside the axis – the lanes on in the settings.
+  await openPhone(page, { hour: 10.5, lanes: true })
   await foldMorning(page)
   await settle(page)
 }

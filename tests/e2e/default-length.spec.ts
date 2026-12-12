@@ -72,7 +72,9 @@ test('zakres przeciągnięty (D662, przegląd 3): po pierwszym zapisie (nazwa + 
       await hours.scrollIntoViewIfNeeded()
       const box = (await hours.boundingBox())!
       const x = box.x + box.width / 2
-      const top = Math.max(box.y, 0) + 10
+      // Under the bands B+, which stick at the top of the day (T5717).
+      const bands = await page.getByTestId('energy-bands').boundingBox({ timeout: 1000 }).catch(() => null)
+      const top = Math.max(box.y, bands ? bands.y + bands.height : 0, 0) + 10
       const y = top + (Math.min(box.y + box.height, page.viewportSize()!.height) - 90 - top) / 2
       await page.mouse.move(x, y)
       await page.mouse.down()

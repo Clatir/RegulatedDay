@@ -156,6 +156,8 @@ test('„Odcinam się” (D710): szary kreskowany pas na osi „Dziś” z podpi
       const band = page.getByTestId('cutoff-band')
       await expect(band).toHaveCount(1, { timeout: 30_000 })
       await expect(band.getByTestId('cutoff-caption')).toHaveText(/^Odcięcie \d\d:\d\d( \+1)?–\d\d:\d\d( \+1)?$/)
+      // D1032: the lanes beside the axis – on in the settings.
+      await page.evaluate(() => window.rd.setPrefs({ energyLanes: true }))
       await expect(page.getByTestId('energy-track').getByTestId('energy-cutoff')).toHaveCount(1)
     })
     expect(errors).toEqual([])

@@ -4,6 +4,7 @@
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
 import { expect, test, type Page } from '@playwright/test'
 import { LOGICAL_DAY_START_MIN, logicalDayOf, logicalMinuteOf } from '../../src/shared/time/day'
+import { LANES_PREFS } from './przegladPhone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'
@@ -23,6 +24,8 @@ async function open(page: Page, kept?: 'normal' | 'dense', blocks: typeof BLOCKS
   srv = await startPhoneServer()
   seedDrive(srv.drive, FOLDER, blocks, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
+  // D1032: the lanes beside the axis are off by default – this file measures them (the pools panel, the letters).
+  await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [LANES_PREFS[0], LANES_PREFS[1]])
   if (kept) await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [KEY, kept])
   page.on('pageerror', (e) => console.error('pageerror', e))
   await page.goto(`${srv.url}/index.html`)

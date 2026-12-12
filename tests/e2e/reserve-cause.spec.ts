@@ -37,6 +37,8 @@ test('obwódka przy przyczynie (N20): blok, w którym głowa schodzi do rezerwy,
       await expect(heavyTile).toBeVisible({ timeout: 30_000 })
       await expect(heavyTile).toHaveAttribute('data-reserve-cause', 'head')
       await expect(page.getByTestId('block-light')).not.toHaveAttribute('data-reserve-cause', /.+/)
+      // T5717: the bands B+ stick at the top of the day – the tile in the middle first (a hover that has to scroll it out from under them scrolls again and closes the hint).
+      await heavyTile.evaluate((el) => el.scrollIntoView({ block: 'center' }))
       await heavyTile.hover()
       await expect(page.getByTestId('reserve-cause-heavy').getByTestId('reserve-cause-text')).toHaveText(/^Tu głowa schodzi do rezerwy \(\d+ → \d+\)$/)
       await page.getByTestId('block-light').hover()
@@ -71,6 +73,8 @@ test('obwódka przy przyczynie (N20, T2571; D701, D708): blok pod stałym blokie
       await expect(heavyTile).toBeVisible({ timeout: 30_000 })
       await expect(heavyTile).toHaveAttribute('data-reserve-cause', 'head')
       await expect(page.getByTestId('block-stala')).not.toHaveAttribute('data-reserve-cause', /.+/)
+      // T5717: the bands B+ stick at the top of the day – the tile in the middle first (a hover that has to scroll it out from under them scrolls again and closes the hint).
+      await heavyTile.evaluate((el) => el.scrollIntoView({ block: 'center' }))
       await heavyTile.hover()
       await expect(page.getByTestId('reserve-cause-heavy').getByTestId('reserve-cause-text')).toHaveText(/^Tu głowa schodzi do rezerwy \(\d+ → \d+\)$/)
     })

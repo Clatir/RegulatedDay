@@ -173,7 +173,8 @@ test('karta wydarzenia całodniowego zamknięta bez zapisu: wiersz znowu schowan
 })
 
 test('wiersz budżetu: krótkie słowa, pełne zdania po dotknięciu; „?” zastąpione literami G E B C, które otwierają legendę (D978)', async ({ page }) => {
-  await dzis(page)
+  // D1032: the letters stand over the lanes beside the axis – on in the settings.
+  await dzis(page, { lanes: true })
   const text = await page.getByTestId('day-summary').innerText()
   expect(text).toMatch(/^\d+(?: h(?: \d+)?)? z \d+ h(?: \d+)? · regen\. [\d h min]+ · proj\. [\d h min]+$/)
   expect((await box(page, 'day-summary')).h).toBeLessThanOrEqual(34)
@@ -197,7 +198,7 @@ test('wiersz budżetu: krótkie słowa, pełne zdania po dotknięciu; „?” za
 })
 
 test('otwarta legenda znika razem z literami, gdy panel pul schowany (D978)', async ({ page }) => {
-  await dzis(page)
+  await dzis(page, { lanes: true })
   await page.getByTestId('energy-legend-toggle').tap()
   await expect(page.getByTestId('energy-legend')).toBeVisible()
   await page.getByTestId('pools-hide').tap()
