@@ -24,7 +24,7 @@ import { RANGES } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
 import { QUICK_BUTTON_TEXT, QUICK_NAME } from '@shared/quickName'
 import { barBackground, TONE_SETS, type Theme, type WarnStep } from '@shared/theme'
-import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barStepText, cutOffHint, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from '@shared/widget'
+import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barStepText, cutOffHint, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine, useTheme } from '../store/machine'
 import { CommitField } from '../components/fields'
@@ -63,9 +63,9 @@ const STRIPE_PX: Readonly<Record<WarnStep, number>> = { none: 3, warm: 3, five: 
  * grow the window) – the 1 px line of the mode as an inner ring. The line is the style sheet's variable: it follows the mode and the brightness
  * with the page, so a change of the mode in flight repaints the bar without a change of its window (D229).
  */
-export function barSkin(view: Pick<WidgetView, 'tone' | 'warn' | 'color' | 'toneSet'>, quiet: boolean, theme: Theme, brightness: number, ring: boolean): CSSProperties {
+export function barSkin(view: Pick<WidgetView, 'tone' | 'warn' | 'color' | 'toneSet'>, quiet: boolean, theme: Theme, brightness: number, ring: boolean, edge = 'var(--color-line)'): CSSProperties {
   const stripe = `inset ${STRIPE_PX[view.warn]}px 0 0 ${view.color}`
-  return { background: barBackground(view.tone, view.warn, quiet, theme, brightness, TONE_SETS[view.toneSet].tones), boxShadow: ring ? `${stripe}, inset 0 0 0 1px var(--color-line)` : stripe }
+  return { background: barBackground(view.tone, view.warn, quiet, theme, brightness, TONE_SETS[view.toneSet].tones), boxShadow: ring ? `${stripe}, inset 0 0 0 1px ${edge}` : stripe }
 }
 
 /**
@@ -74,9 +74,13 @@ export function barSkin(view: Pick<WidgetView, 'tone' | 'warn' | 'color' | 'tone
  */
 export const countdownColor = (warn: WarnStep, overrun: boolean): string => (overrun || warn === 'five' || warn === 'zero' ? 'text-rose' : warn === 'warm' ? 'text-warn' : 'text-fg')
 
-/** How far the block is (0–1) between its start and its planned end – the line of progress under the first row; null – nothing to say (no start, no end). */
-export function blockProgress(startsAt: number | undefined, endsAt: number | null, now: number): number | null {
+/**
+ * How far the block is (0–1) – the line of progress under the first row; null – nothing to say (no start, no end). With the block's `lengthMs` (the time it runs
+ * with no pause, P37) it is `1 − left / length` – as the countdown beside it counts; without – between its start and its planned end.
+ */
+export function blockProgress(startsAt: number | undefined, endsAt: number | null, now: number, lengthMs?: number): number | null {
   if (startsAt == null || endsAt == null || endsAt <= startsAt) return null
+  if (lengthMs != null && lengthMs > 0) return Math.min(1, Math.max(0, 1 - (endsAt - now) / lengthMs))
   return Math.min(1, Math.max(0, (now - startsAt) / (endsAt - startsAt)))
 }
 
@@ -181,7 +185,7 @@ function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, pri
         // 6a (D1030): the panel and the line of the mode; a main action (`primary`) the accent with the text on it; an answer (`accent`) the accent's outline;
         // a pressed or chosen button the accent's soft ground. The text is the text colour of the mode (or the one on the accent) – never dimmed.
         primary ? 'border-accent font-medium' : accent ? 'border-accent font-medium' : pressed ? 'border-accent' : chosen ? 'border-line hover:border-accent' : 'border-line',
-        disabled ? 'bg-panel text-fg opacity-40' : primary ? 'bg-accent text-on-accent hover:bg-accent/90' : pressed || chosen ? 'bg-accent-soft text-fg' : 'bg-panel text-fg hover:bg-hover',
+        disabled ? 'bg-panel text-fg opacity-40' : primary || (accent && pressed) ? 'bg-accent text-on-accent hover:bg-accent/90' : pressed || chosen ? 'bg-accent-soft text-fg' : 'bg-panel text-fg hover:bg-hover',
         className
       )}
       {...hinted}
@@ -911,6 +915,12 @@ export function pulseClass(warn: WidgetView['warn'], on: boolean, mode: BarMode,
 const PULSE_MS = 3_600
 
 /**
+ * The colour of the pulse's outline (P33, D225, D1030): the keyframes of `index.css` take `--color-lamp`, which is the accent now (green: „now / fine”) – the
+ * bar says it is the danger of the mode while it beats, as the countdown beside it does at 5 and at 0 min (`countdownColor`). Only the bar's own, only for the beats.
+ */
+const PULSE_VARS = { '--color-lamp': 'var(--color-rose)' } as CSSProperties
+
+/**
  * The pulse's class while its step beats – once for each step of each block: a bar drawn anew in the same step (a day not
  * counted for a while, „Odcinam się” and „Wracam”) does not beat it again.
  */
@@ -1524,14 +1534,15 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
     )
 
   const left = view.block ? (view.block.endsAt ?? now) - now : 0
-  const progress = view.block ? blockProgress(view.block.startsAt, view.block.endsAt, now) : null
+  const skin = barSkin(view, quiet, theme, brightness, mode !== 'main', mode === 'desktop' ? WINDOW_EDGE : undefined)
+  const progress = view.block ? blockProgress(view.block.startsAt, view.block.endsAt, now, view.block.lengthMs) : null
   // Today's all-day events (D405): only on the desktop bar, only when there is one – nothing else moves.
   const allDayLabel = mode === 'desktop' && view.allDay ? <AllDayLabel allDay={view.allDay} /> : null
   return (
     <div
       ref={root}
       className={cx('group flex flex-col overflow-hidden', mode === 'main' ? 'rounded-lg border border-line' : mode === 'panel' && 'rounded-lg', quiet && 'opacity-95', beat)}
-      style={barSkin(view, quiet, theme, brightness, mode !== 'main')}
+      style={beat ? { ...skin, ...PULSE_VARS } : skin}
       data-testid={`bar-${mode}`}
       data-tone={view.tone}
       data-warn={view.warn}
