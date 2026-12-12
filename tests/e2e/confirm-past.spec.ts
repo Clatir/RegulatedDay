@@ -46,6 +46,8 @@ test('„Potwierdź minione wg planu” (D655): odznaczony blok zostaje zakłada
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
+      // D1032: the legend's „?” goes with the lanes beside the axis – on in the settings.
+      await page.evaluate(() => window.rd.setPrefs({ energyLanes: true }))
       await expect(page.getByTestId('confirm-past')).toHaveText('Potwierdź minione wg planu (2)', { timeout: 30_000 })
       // D664: in the line over the axis, left of the legend's „?” and in its row – never on the axis.
       const place = await page.evaluate(() => {

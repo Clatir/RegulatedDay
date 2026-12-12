@@ -2,6 +2,7 @@
 // the screen's edge; the row of the energy lanes' letters („G E B C”, „przyjęte”) opaque, so the lanes' dashed reserve lines do not cut through it.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
 import { expect, test, type Page } from '@playwright/test'
+import { LANES_PREFS } from './przegladPhone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'
@@ -15,6 +16,8 @@ async function open(page: Page): Promise<void> {
   await page.addInitScript((cfg) => {
     ;(window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg
   }, { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
+  // D1032: the lanes beside the axis are off by default – the letters of the lanes are drawn here.
+  await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [LANES_PREFS[0], LANES_PREFS[1]])
   await page.goto(`${srv.url}/index.html`)
   await page.getByTestId('phone-signin').click()
   await page.getByTestId('phone-folder-connect').click()

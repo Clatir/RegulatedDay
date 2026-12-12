@@ -84,6 +84,10 @@ import { aheadTrial, costTrial, resizeTrial } from '@shared/engine/trialEnergy'
 import { useAxisOpening, type PlacedDay } from './axisOpening'
 import { EnergyLegendHelp, EnergyLegendRow, useEnergyLegend, useLaneDims } from '../plan/EnergyLanes'
 import { hasEnergy } from '../plan/energyDraw'
+import { dayCourse } from '@shared/engine/dayCourse'
+import { setAxisCursor } from './axisCursor'
+import { AxisCursorLine, EnergyBands } from './EnergyBands'
+import { NowStrip, nowStripOf } from './NowStrip'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill, categoryStrong } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
@@ -179,6 +183,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // N3 by N20 (T2961, T2964): the day's key of the proposals once per count – the side panel and the hints of the axis share it.
   const dayKey = useReserveKey(model, date < today)
   const axis = useMemo(() => dayAxis(model, names, isToday ? now : null, today), [model, names, isToday, now, today])
+  // D1031 (T5690): the course of the day the bands B+ read – the very track of the axis (null: the energy off, a day gone by without a check-in).
+  const course = useMemo(() => dayCourse({ day: model, track: axis.energy, now: isToday ? now : null, today }), [model, axis, isToday, now, today])
+  // D1032: the lanes of 1.24 beside the axis only with „Pasy energii przy osi” on (off by default) – their legend goes with them.
+  const lanesOn = useMachine((s) => s.prefs.energyLanes)
+  const lanesShown = lanesOn && hasEnergy(axis.energy)
   // D655: the blocks „Potwierdź minione wg planu” offers – the button stands at the line „teraz” only with some (one rule with its list).
   const confirmable = useMemo(() => pastOffered(model, today), [model, today])
   // D666, D669, D670: the block running in front („Skończyłem: <nazwa>”) and today's blocks gone by not begun („Odbył się wg planu”) – the block's
@@ -1025,7 +1034,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     </label>
   )
   const addBlock = (
-    <button type="button" className="btn h-[26px]" onClick={newHere} data-testid="day-add">
+    <button type="button" className="btn h-[26px] border-accent bg-accent font-medium text-on-accent" onClick={newHere} data-testid="day-add">
       + Blok
     </button>
   )
@@ -1138,6 +1147,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             )}
             {!model.data.complete && !model.data.unknown && <p className="text-[12px] text-rose">Nie wszystkie logi tego dnia dało się teraz odczytać – dzień może być niepełny.</p>}
             <CalendarChips hiddenCount={axisItems.hiddenCount + hiddenEvents} />
+            {/* D1030 (T5720): „Teraz · Do końca pracy · Najniższa prognoza” – today, a computer (the phone has its bar at the top). */}
+            {isToday && !compact && axis.markers.some((m) => m.now) && (
+              <NowStrip view={nowStripOf(model, axis.items, axis.markers.find((m) => m.now)!.at, course, (id) => { const b = plan.find((x) => x.id === id); return b ? blockName(b, names) : '' })} />
+            )}
+            {/* D1031 (T5710): the bands B+ – the four pools now, after work and at the end of the day, their course on a hover or a tap, the moment of the axis' pointer. */}
+            {course && <EnergyBands course={course} items={axis.items} />}
             {/* The phone (T4760): the budget's line on its own row, the whole width, the buttons under it at the right – beside them it was a narrow column. */}
             {/* D898 („Gęsta”), D978: the budget's short words (`PhoneSummary` – a tap says the whole sentences; one line, two beside „Potwierdź (N)”) and „Potwierdź (N)” in one row;
                 the „?” of the legend is the letters G E B C over the lanes (`EnergyLanes legend`) – the legend itself a row under this one. */}
@@ -1158,24 +1173,24 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                   </div>
                 )
               ) : (
-                (confirmable.length > 0 || hasEnergy(axis.energy)) && (
+                (confirmable.length > 0 || lanesShown) && (
                   // Shrinkable as the legend alone was (its open words wrap to the row – never wider than the page); the button keeps its words.
                   <div className="flex items-start gap-2">
                     {confirmable.length > 0 && <ConfirmPast model={model} names={names} offered={confirmable} />}
-                    {/* D563 P10: the legend of the energy folded under „?”. */}
-                    {hasEnergy(axis.energy) && <EnergyLegendHelp reserve={axis.energy.reserve} />}
+                    {/* D563 P10: the legend of the energy folded under „?”; D1032 – only with the lanes it explains. */}
+                    {lanesShown && <EnergyLegendHelp reserve={axis.energy!.reserve} />}
                   </div>
                 )
               )}
             </div>
-            {/* The letters that open it are over the lanes – with the pools away they are gone, so is the legend. */}
-            {compact && !poolsAway && hasEnergy(axis.energy) && <EnergyLegendRow reserve={axis.energy.reserve} />}
+            {/* The letters that open it are over the lanes – with the pools away (or the lanes off, D1032) they are gone, so is the legend. */}
+            {compact && !poolsAway && lanesShown && <EnergyLegendRow reserve={axis.energy!.reserve} />}
             <GroupLine view="today" />
             {/* D708: „Nachodzi na „X” · Przesuń resztę o N min”, „Bufor po „X” · Wstaw” – only on a click. */}
             <RigidLines model={model} seen={raw} isToday={isToday} ahead={pushes} nameOf={(b) => blockName(b, names)} />
             {group.line}
             {/* The all-day events of the day (D405), over the axis' column – the hours' column on the left stays empty. */}
-            <AllDayBar key={date} dates={[date]} page="today" today={today} axisPx={46} endPx={hasEnergy(axis.energy) ? (poolsAway ? POOLS_GUTTER : lanesWidth) : 0} />
+            <AllDayBar key={date} dates={[date]} page="today" today={today} axisPx={46} endPx={lanesShown ? (poolsAway ? POOLS_GUTTER : lanesWidth) : 0} />
             <Timeline
               items={axisItems.items}
               extent={items}
@@ -1333,6 +1348,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               from={axis.from}
               to={axis.to}
               energyPanel={compact ? (lanes) => (poolsAway ? <PoolsGutter /> : <PoolsPanel>{lanes}</PoolsPanel>) : undefined}
+              // D1032: the lanes of 1.24 only with „Pasy energii przy osi” on.
+              lanes={lanesOn}
+              // D1030: the tile of the block running in front – on the accent's soft ground.
+              current={isToday ? blockNow.front : null}
+              // D1031 (T5715–T5718): the mouse over the axis, a finger held on a tile – the bands show that moment; the dashed line where it is.
+              cursor={course ? { onMove: setAxisCursor, line: (y) => <AxisCursorLine y={y} items={axis.items} /> } : undefined}
               // D973, D978, D1020: the phone's tiles – the name first, the groups of blocks at once, „teraz” in the hours' column.
               phone={compact}
               // D1020, D1025: what runs now – „trwa” in a group's row, „Na pierwszy plan” for a block running in the background of the group in front.
