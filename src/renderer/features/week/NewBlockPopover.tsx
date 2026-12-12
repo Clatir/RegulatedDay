@@ -310,7 +310,7 @@ export function NewBlockPopover({
       )}
       <div className="flex gap-2 pt-1">
         {compact && (
-          <button type="button" className="btn btn-accent disabled:opacity-(--disabled-action)" disabled={locked} onClick={() => void add()} data-testid="week-new-add">
+          <button type="button" className="btn btn-accent" disabled={locked} onClick={() => void add()} data-testid="week-new-add">
             Dodaj
           </button>
         )}

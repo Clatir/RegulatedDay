@@ -254,6 +254,8 @@ describe('cztery pasy przy osi „Dziś” (D500, D520)', () => {
     await lanes()
     expect(q('energy-letters')!.textContent).toBe('GEBC')
     expect(q('energy-letters')!.className).toContain('sticky')
+    // Without the legend (a computer) the strip stays above the lanes and lets the pointer through (T5930).
+    expect(q('energy-letters')!.className.split(/\s+/)).toEqual(expect.arrayContaining(['z-10', 'pointer-events-none']))
   })
   it('rezerwa to kreska w każdym pasie, w miejscu jej wartości', async () => {
     await lanes()

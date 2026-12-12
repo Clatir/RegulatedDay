@@ -176,7 +176,9 @@ describe('kontrast (Wygląd i nazwy: co najmniej 4,5:1 w obu trybach, w ciemnym 
     expect(worst('dark', 0.5)).toBeLessThan(4)
     expect(block(':root {').get('--disabled-action')).toBe(String(DISABLED_ACTION_OPACITY.light))
     expect(block(":root[data-theme='dark'] {").get('--disabled-action')).toBe(String(DISABLED_ACTION_OPACITY.dark))
-    for (const f of ['src/renderer/features/plan/BlockEditor.tsx', 'src/renderer/widget/QuickApp.tsx', 'src/renderer/features/week/NewBlockPopover.tsx']) expect(readFileSync(f, 'utf8'), f).toContain('disabled:opacity-(--disabled-action)')
+    for (const f of ['src/renderer/features/plan/BlockEditor.tsx', 'src/renderer/widget/QuickApp.tsx']) expect(readFileSync(f, 'utf8'), f).toContain('disabled:opacity-(--disabled-action)')
+    // `.btn-accent:disabled` draws its own full-opacity look (T5872): fading it again would drop it below 4.5 : 1 (T5930).
+    expect(readFileSync('src/renderer/features/week/NewBlockPopover.tsx', 'utf8')).not.toMatch(/btn-accent[^"]*disabled:opacity/)
   })
 
   it('okładki kaset (D322) to kolory bloków – napis na nich ma sprawdzony kontrast', () => {

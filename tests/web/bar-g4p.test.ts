@@ -116,6 +116,12 @@ describe('P35: krawędź okien bez ramki', () => {
     expect(q('bar-panel')!.style.boxShadow).toContain('inset 0 0 0 1px var(--color-line)')
   })
 
+  it('pasek pulpitu bez dnia (brak folderu): ta sama krawędź okna (T5930)', async () => {
+    await bar(noFolderView(), 'desktop')
+    expect(q('bar-desktop')!.dataset.day).toBe('none')
+    expect(q('bar-desktop')!.style.boxShadow).toContain(`inset 0 0 0 1px ${WINDOW_EDGE}`)
+  })
+
   it('okienko „Do Skrzynki” i panel ikony: obramowanie w krawędzi okna', async () => {
     await mount(createElement(QuickApp, {}))
     expect(q('quick')!.style.borderColor).toContain('color-mix')

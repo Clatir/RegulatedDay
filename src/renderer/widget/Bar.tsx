@@ -1490,7 +1490,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
       <div
         ref={root}
         className={cx('flex flex-col', mode === 'main' ? 'rounded-lg border border-line' : mode === 'panel' && 'rounded-lg')}
-        style={barSkin(view, false, theme, brightness, mode !== 'main')}
+        style={barSkin(view, false, theme, brightness, mode !== 'main', mode === 'desktop' ? WINDOW_EDGE : undefined)}
         data-testid={`bar-${mode}`}
         data-tone={view.tone}
         data-warn={view.warn}
