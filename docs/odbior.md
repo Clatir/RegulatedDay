@@ -107,6 +107,14 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.61.0-DW.1 „Tydzień”: godziny całe albo wcale, „regeneracja … (minimum …)”, „granica: —” (1.61.0)
    - [ ] 1.61.0-DW.2 „Dziś” w wąskim oknie: panel bloku nad osią (1.61.0)
    - [ ] 1.61.0-DW.3 Klawiatura na osi „Dziś”: Tab, ↑ / ↓, Enter (1.61.0)
+   - [ ] 1.63.0-WY.1 Nowy wygląd 6a: jasny i ciemny, „Tryb” w Ustawieniach, jasność tylko w ciemnym (1.63.0)
+   - [ ] 1.63.0-WY.2 „Dziś”: kafel z paskiem kategorii, pas „Teraz”, pasy B+ z dymkiem przebiegu (1.63.0)
+   - [ ] 1.63.0-WY.3 „Dziś”: kursor na osi pokazuje stan pul w tej godzinie (1.63.0)
+   - [ ] 1.63.0-WY.4 Pasy energii przy osi – opcja w Ustawieniach, domyślnie wyłączona (1.63.0)
+   - [ ] 1.63.0-WY.5 Tydzień, Kalendarz, Statystyki, Ustawienia i inne ekrany w 6a; linia „teraz” w Tygodniu (1.63.0)
+   - [ ] 1.63.0-WY.6 Pasek pulpitu, panel ikony i „Do Skrzynki” w 6a; ostrzeżenia 15 · 5 · 0 min (1.63.0)
+   - [ ] TEL-22.1 Telefon: wygląd 6a, pasy B+ w chowanej górze, dymek po dotknięciu (1.63.0)
+   - [ ] TEL-22.2 Telefon: przytrzymanie bloku pokazuje stan pul na jego koniec (1.63.0)
    - [ ] 1.53.2-DJ.8 Rytuał: „Zdejmij oceny” na dniu bez domyślnej (1.53.2)
    - [ ] 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie” (1.53.1)
    - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
@@ -661,7 +669,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0), TEL-19.1 … TEL-19.3 (1.60.0), TEL-20.1 … TEL-20.3 (1.61.0), TEL-21.1 … TEL-21.5 (1.62.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0), TEL-19.1 … TEL-19.3 (1.60.0), TEL-20.1 … TEL-20.3 (1.61.0), TEL-21.1 … TEL-21.5 (1.62.0), TEL-22.1 … TEL-22.2 (1.63.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -1535,6 +1543,24 @@ Ekrany 1.62.0 telefon pobiera sam (bez AltStore). Makiety: https://claude.ai/art
 - **Jak sprawdzić:** „Tydzień” → „Agenda” z dniem, w którym bloki na siebie nachodzą (telefon i komputer).
 - **Oczekiwany efekt:** wiersz bloku nachodzącego na inny ma dopisek „równolegle z „X”” (przy kilku „+N”), tylko gdy bloki naprawdę się pokrywają; blok pominięty (nie odbył się) nie daje dopisku. Na telefonie dopisek w osobnej linii, na komputerze za nazwą (całość w podpowiedzi).
 - **Nie przechodzi, gdy:** dopisek przy blokach, które tylko stykają się końcami; nazwa zlepiona z dopiskiem.
+
+### TEL-22 – wygląd 6a na telefonie i pasy B+ (D1030, D1031, D1036)
+
+Ekrany 1.63.0 telefon pobiera sam (bez AltStore). Jasny tryb na iPhonie wymaga zmiany natywnej (pytanie na później) – do tego czasu telefon jest w 6a ciemnym.
+
+#### TEL-22.1 Telefon: wygląd 6a, pasy B+ w chowanej górze, dymek po dotknięciu (1.63.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/zawijanie.spec.ts` (390 px: żadna godzina, zakres ani „Bodźce 36” nie łamie się, bez przewijania w bok), `dzis-miejsce.spec.ts`, `tests/web/energy-bands.test.ts` – Ty: palcem.
+- **Jak sprawdzić:** „Dziś” z energią: dotknij paska „Bodźce”, drugi raz, potem obok; schowaj górę ⌃ i rozwiń ⌄; przejdź przez Tydzień, Sprawy, Więcej, Ustawienia.
+- **Oczekiwany efekt:** pasy 2×2 nad osią, dymek „Bodźce – przebieg dnia” po dotknięciu, zamyka drugie dotknięcie albo dotknięcie obok; ⌃ chowa górę razem z pasami (wtedy ≥ 11 h osi); dolne menu – aktywna pozycja na zielono; godziny i liczby nigdy nie dzielą się między linie.
+- **Nie przechodzi, gdy:** dymek nie znika; pasy zostają przy schowanej górze; „20:15” albo „40 min” rozbite na dwie linie; strona przewija się w bok.
+
+#### TEL-22.2 Telefon: przytrzymanie bloku pokazuje stan pul na jego koniec (1.63.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/energy-bands.test.ts` (wiersz przy przytrzymaniu, menu i chwyt bez zmian) – Ty: palcem.
+- **Jak sprawdzić:** przytrzymaj blok przy widocznych pasach; potem przewiń niżej (pasy poza ekranem) i przytrzymaj blok; puść bez ruchu; przytrzymaj i przeciągnij.
+- **Oczekiwany efekt:** przy widocznych pasach – znaczniki i podpisy „o 17:30: 15” w pasach; przy pasach poza ekranem – wąski wiersz „koniec 17:30: Głowa … · Emocje … · Bodźce … · Ciało …” nad osią; menu po puszczeniu bez ruchu i przeciąganie działają jak dotąd.
+- **Nie przechodzi, gdy:** przytrzymanie nie otwiera menu albo nie chwyta bloku; wiersz zasłania przeciągany blok; wiersz zostaje po puszczeniu.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony
@@ -4959,6 +4985,52 @@ Z plików strumieni; nie blokują odbioru.
 **Jak sprawdzić:** gdy następnym razem zobaczysz czerwony dymek „Błąd …” (gdziekolwiek w oknie), zapamiętaj godzinę; Ustawienia → „Otwórz logi” → `main.log`.
 **Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; fragmenty w cudzysłowach zastąpione „…”, a od ścieżki pliku do końca tekstu stoi `<ścieżka>`; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
 **Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
+
+### 1.63.0 – wygląd 6a „Bliźniak z kategorią” i pasy energii B+ (D1030–D1036)
+
+Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQZ5cnVAdRHLNkXw6yjAf i 1a https://claude.ai/artifact/UNef821MQ1fehMV5vnKXa4.
+
+#### 1.63.0-WY.1 Nowy wygląd 6a: jasny i ciemny, „Tryb” w Ustawieniach, jasność tylko w ciemnym
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/theme.test.ts` (kontrast każdej pary w obu trybach), `tests/unit/theme-prefs.test.ts`, `tests/web/theme-look.test.ts` – Ty: rzut oka na Windows.
+- **Jak sprawdzić:** po aktualizacji otwórz okno; Ustawienia → Ten komputer → „Tryb”: Jasny, Ciemny, Systemowy (i przełącz tryb Windows w ustawieniach systemu); w ciemnym przesuń „Jasność”.
+- **Oczekiwany efekt:** czcionka Inter, jasne tło w kolorze papieru, zielony akcent, karty z cienką linią, bez cieni; zmiana trybu od razu w oknie, pasku pulpitu i panelu ikony; „Systemowy” idzie za Windows; „Jasność” działa tylko w ciemnym (w jasnym wyłączona z dopiskiem). Po ponownym uruchomieniu tryb zostaje.
+- **Nie przechodzi, gdy:** gdzieś zostaje fiolet „Pokoju lo-fi”; tekst nieczytelny w którymś trybie; okno miga ciemnym tłem przy starcie w jasnym; tryb wraca do poprzedniego po restarcie.
+
+#### 1.63.0-WY.2 „Dziś”: kafel z paskiem kategorii, pas „Teraz”, pasy B+ z dymkiem przebiegu
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/energy-bands.test.ts`, `tests/web/now-strip.test.ts`, `tests/unit/engine/day-course.test.ts` – Ty: porównaj liczby z „Dzień w liczbach”.
+- **Jak sprawdzić:** „Dziś” z energią w trakcie dnia pracy; najedź na pasek „Bodźce” (i każdej puli), potem Esc; Tab na pas i Enter.
+- **Oczekiwany efekt:** kafel: biała karta z paskiem kategorii z lewej, koszt G·E·B·C w rogu w kolorach pul, bieżący blok na jasnej zieleni; nad osią pas „Teraz · Do końca pracy · Najniższa prognoza” (najniższa w ochrze, gdy dochodzi do rezerwy); cztery pasy „Głowa 51” ze znacznikiem „po pracy” i „22:00”; dymek „Bodźce – przebieg dnia” z wykresem i tabelką chwil (check-in, 12:00, teraz, najniższa, koniec pracy, koniec dnia). Pasy zostają u góry przy przewijaniu dnia.
+- **Nie przechodzi, gdy:** liczby pasów inne niż w „Dzień w liczbach”; dymek nie znika po zjechaniu myszą lub Esc; pasy zasłaniają blok, którego nie da się kliknąć; kafle bez paska kategorii.
+
+#### 1.63.0-WY.3 „Dziś”: kursor na osi pokazuje stan pul w tej godzinie
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/axis-cursor.test.ts` – Ty: myszą.
+- **Jak sprawdzić:** przesuwaj mysz nad osią – nad pustym miejscem i nad blokiem; potem przeciągnij blok i zaznacz kilka.
+- **Oczekiwany efekt:** na osi przerywana linia z godziną; w każdym pasie ciemny znacznik i podpis „o 17:30: 15”; nad pasami „Kursor na osi: <blok> · koniec o 17:30 · prognoza|było”; nad blokiem – stan na jego koniec. Przeciąganie, zaznaczanie i klik działają jak dotąd.
+- **Nie przechodzi, gdy:** kursor przeszkadza w przeciąganiu; podpisy zostają po zjechaniu z osi; godzina linii inna niż podpis.
+
+#### 1.63.0-WY.4 Pasy energii przy osi – opcja w Ustawieniach, domyślnie wyłączona
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/theme-look.test.ts`, `tests/web/energy-bands.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** „Dziś” bez zmian ustawień; potem Ustawienia → „Pasy energii przy osi” włącz i wróć.
+- **Oczekiwany efekt:** domyślnie pasy przy osi (1.24) i ich legenda „?” nie stoją w „Dziś”; po włączeniu wracają jak dotąd. Pasek energii w „Tygodniu” bez zmian.
+- **Nie przechodzi, gdy:** przełącznik nic nie zmienia; po restarcie wraca do wyłączonego mimo włączenia.
+
+#### 1.63.0-WY.5 Tydzień, Kalendarz, Statystyki, Ustawienia i inne ekrany w 6a; linia „teraz” w Tygodniu
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/week-6a-look.test.ts`, `calendar-6a-look.test.ts`, `stats-6a-look.test.ts`, `ui-6a-shared.test.ts`, E2E ekranów – Ty: rzut oka w obu trybach.
+- **Jak sprawdzić:** przejdź przez Tydzień (i „3 dni”, Agendę), Kalendarz, Statystyki, Sprawy, Szablony, Rutyny, Historię, Pokój, Ustawienia, rytuał zamknięcia, F1, Ctrl K – w jasnym i ciemnym.
+- **Oczekiwany efekt:** spójne karty, menu boczne z zaznaczoną stroną, przycisk główny pełną zielenią; w Tygodniu dzisiejsza kolumna na jasnej zieleni z linią „teraz”; w Kalendarzu dziś w pastylce, kropki bloków; fokus z klawiatury widoczny wszędzie.
+- **Nie przechodzi, gdy:** tekst ucięty albo wychodzi poza okienko; przycisk wyłączony wygląda jak aktywny; fokus niewidoczny; resztki ciemnych prostokątów w jasnym trybie.
+
+#### 1.63.0-WY.6 Pasek pulpitu, panel ikony i „Do Skrzynki” w 6a; ostrzeżenia 15 · 5 · 0 min
+- [ ] Odebrane
+- **Tylko Ty:** pasek na Twoim pulpicie. Automatycznie: `tests/web/bar-6a.test.ts`, `bar-hints.test.ts` (kontrast na każdym tle paska).
+- **Jak sprawdzić:** blok z odliczaniem do 15, 5 i 0 min; przełącz tryb w czasie bloku; kliknij ikonę przy zegarze; Win+Alt+N.
+- **Oczekiwany efekt:** pasek – karta z kropką i pasem tonu z lewej, nazwa, czas, linia postępu, „Skończyłem” pełną zielenią; przy 15 min czas w ochrze, przy 5 i 0 – w czerwieni, pas tonu szerszy; pulsowanie tylko z ustawienia; pasek nie zmienia rozmiaru ani miejsca; po zmianie trybu bez pozostałości starego koloru.
+- **Nie przechodzi, gdy:** pasek wychodzi nad inne okna; zmienia wysokość; stopnie ostrzeżeń nierozróżnialne; widać ciemny pasek okna za jasną treścią.
 
 ### 1.61.0 – dostępność i wąskie okno (przegląd intuicyjności, paczka H; D1009–D1011)
 
