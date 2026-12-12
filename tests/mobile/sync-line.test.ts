@@ -149,9 +149,10 @@ describe('linia: kolor ostrzeżenia o plikach tylko po przebiegu (przegląd TELN
     setSync({ state: 'syncing', failed: [F('a')] })
     render(SyncLine)
     expect(byId('phone-sync')!.className).toContain('text-muted')
-    expect(byId('phone-sync')!.className).not.toContain('text-accent')
+    expect(byId('phone-sync')!.className).not.toContain('text-warn')
     setSync({ state: 'idle', failed: [F('a')] })
-    expect(byId('phone-sync')!.className).toContain('text-accent')
+    expect(byId('phone-sync')!.className).toContain('text-warn')
+    expect(byId('phone-sync')!.className).not.toContain('text-accent')
   })
 })
 

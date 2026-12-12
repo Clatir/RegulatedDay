@@ -302,7 +302,7 @@ export function FirstSyncScreen() {
       </p>
       {!failed && (
         <div data-testid="phone-first-sync">
-          <div className="mb-1 h-[6px] w-full rounded-full bg-raised">
+          <div className="mb-1 h-[6px] w-full rounded-full bg-line">
             <div className="h-full rounded-full bg-accent transition-[width] duration-150" style={{ width: `${pct}%` }} />
           </div>
           <div className="text-[12px] text-muted">{p && p.total ? `${p.done} z ${p.total} ${filesOf(p.total)}` : 'Lista plików…'}</div>

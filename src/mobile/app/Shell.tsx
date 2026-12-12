@@ -402,7 +402,7 @@ export function PhoneTopToggle() {
     >
       <span className="absolute -inset-x-[7px] -inset-y-[4.5px]" aria-hidden="true" />
       <Chevron up={!away} />
-      {dot && <span className={cx('absolute top-[3px] right-[3px] h-[6px] w-[6px] rounded-full', dot === 'error' ? 'bg-rose' : 'bg-lamp')} data-testid="phone-top-dot" data-dot={dot} />}
+      {dot && <span className={cx('absolute top-[3px] right-[3px] h-[6px] w-[6px] rounded-full', dot === 'error' ? 'bg-rose' : 'bg-warn')} data-testid="phone-top-dot" data-dot={dot} />}
     </button>
   )
 }
@@ -608,7 +608,7 @@ function MoreScreen() {
 }
 
 /** The quick entry (D813): the computers' „Do Skrzynki” field as a sheet from the bottom (one name, D961); a saved title closes it, „×” and the backdrop too – the text typed stays (D847). */
-function QuickSheet() {
+export function QuickSheet() {
   const open = usePhoneTab((s) => s.quick)
   const text = usePhoneTab((s) => s.quickText)
   useEscapeLayer(open, closeQuick)
@@ -623,7 +623,7 @@ function QuickSheetBody({ text }: { text: string }) {
   const titleId = useId()
   return (
     <div className="fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-40 flex flex-col justify-end" data-testid="phone-quick-sheet">
-      <div className="absolute inset-0 bg-black/50" onClick={closeQuick} data-testid="phone-quick-backdrop" />
+      <div className="absolute inset-0 scrim" onClick={closeQuick} data-testid="phone-quick-backdrop" />
       <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} {...{ [BARE_DIALOG]: '' }} className="relative animate-slide-up rounded-t-lg border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] outline-none">
         <div className="flex items-center justify-between pl-4">
           <h2 id={titleId} className="text-[14px] font-medium">{QUICK_NAME}</h2>

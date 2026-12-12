@@ -10,7 +10,7 @@ import type { PhoneHost } from '../../src/mobile/host/host'
 import type { FoundFolder } from '../../src/mobile/sync/folders'
 import { setPhoneHost } from '../../src/mobile/hostRef'
 import { signIn, signOut, usePhone } from '../../src/mobile/phone'
-import { FolderScreen } from '../../src/mobile/app/Connect'
+import { FirstSyncScreen, FolderScreen } from '../../src/mobile/app/Connect'
 import { PhoneSettings } from '../../src/mobile/app/PhoneSettings'
 
 const pending = vi.hoisted(() => ({ n: 3 }))
@@ -158,6 +158,19 @@ describe('P-5: wylogowanie z ekranu folderu jak w ustawieniach telefonu', () => 
     expect(signOut).toHaveBeenCalledWith({ lose: 1 })
   })
 
+  it('P11: uzbrojony przycisk utraty zmian ma kolor niebezpieczeństwa – nie neutralne `text-fg` i `border-line-strong` (Tailwind: późniejsza klasa wygrywa)', () => {
+    pending.n = 2
+    usePhone.setState({ account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, busy: false, sync: { ...SYNC, state: 'idle', pending: 2, message: null } })
+    render(PhoneSettings)
+    act(() => byId('phone-signout')!.click())
+    const cls = byId('phone-signout-confirm')!.className
+    expect(cls).toContain('border-danger')
+    expect(cls).toContain('text-danger')
+    expect(cls).not.toContain('text-fg')
+    expect(cls).not.toContain('border-line-strong')
+    expect(byId('phone-signout-cancel')!.className).toContain('text-fg')
+  })
+
   it('wylogowanie pada (pęk kluczy, pamięć telefonu): przyczyna na ekranie – nie tylko w konsoli (przegląd scalenia, T4794)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     folderScreen('offline')
@@ -167,5 +180,16 @@ describe('P-5: wylogowanie z ekranu folderu jak w ustawieniach telefonu', () => 
     expect(byId('phone-message')?.textContent).toBe('Nie udało się wylogować: Pęk kluczy iOS odmówił usunięcia logowania.')
     // The question stays – touchable again.
     expect(byId('phone-folder-signout-confirm')!.disabled).toBe(false)
+  })
+})
+
+describe('P40: ekran pierwszej kopii – tor paska postępu', () => {
+  it('tor w kolorze linii (raised = panel w 6a, tor byłby niewidoczny), wypełnienie w akcencie', () => {
+    usePhone.setState({ account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, busy: false, sync: { ...SYNC, state: 'syncing', pending: 0, message: null, progress: { done: 3, total: 120 } } })
+    render(FirstSyncScreen)
+    const track = byId('phone-first-sync')!.firstElementChild as HTMLElement
+    expect(track.className).toContain('bg-line')
+    expect(track.className).not.toContain('bg-raised')
+    expect((track.firstElementChild as HTMLElement).className).toContain('bg-accent')
   })
 })
