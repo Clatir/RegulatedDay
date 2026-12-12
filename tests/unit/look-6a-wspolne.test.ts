@@ -24,17 +24,20 @@ describe('przycisk główny (T5750)', () => {
     expect(r).not.toContain('lamp')
   })
 
-  it('wyłączony: czytelny (z --disabled-action, nie opacity: 0.45)', () => {
-    const r = rule('.btn-accent:disabled')
-    expect(r).toContain('opacity: var(--disabled-action)')
-    expect(r).toContain('var(--color-muted)')
+  it('wyłączony: nie wygląda na aktywny – tło najechania, tekst przygaszony, mocna linia, bez krycia akcentu (T5872)', () => {
+    const r = rule(".btn-accent:disabled,\n  .btn-accent[aria-pressed='true']:disabled")
+    expect(r).toContain('background: var(--color-hover)')
+    expect(r).toContain('color: var(--color-muted)')
+    expect(r).toContain('border-color: var(--color-line-strong)')
+    expect(r).toContain('opacity: 1')
+    expect(r).not.toContain('var(--color-accent)')
   })
 
   it('kontrast: zwykły, po najechaniu i wyłączony ≥ 4,5 : 1 w obu trybach (ciemny przy każdej jasności)', () => {
     for (const [theme, steps] of [['light', [1]], ['dark', BRIGHTNESS_STEPS]] as const)
       for (const step of steps) {
         const pairs = contrastPairs(theme, step)
-        for (const name of ['przycisk główny', 'przycisk główny po najechaniu', 'przycisk główny wyłączony na karcie', 'przycisk główny wyłączony na tle okna']) {
+        for (const name of ['przycisk główny', 'przycisk główny po najechaniu', 'przycisk główny wyłączony']) {
           const p = pairs.find((x) => x.name === name)
           expect(p, `${name} (${theme}, ${step})`).toBeDefined()
           expect(contrast(p!.text, p!.bg), `${name} (${theme}, ${step})`).toBeGreaterThanOrEqual(4.5)

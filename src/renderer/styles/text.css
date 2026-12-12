@@ -1,9 +1,16 @@
-/* Wholes that never break between lines (D1031): `<Whole>` (data-whole) and the numbers of the interface (.num). */
-.num,
-[data-whole] {
-  white-space: nowrap;
-}
+/*
+ * Wholes that never break between lines (D1031): `<Whole>` (data-whole) and the numbers of the interface (.num).
+ * `white-space` is inherited, so it stands only on a whole itself: a `.num` that holds other elements (a window or a box whose children are sentences –
+ * the cost windows, the drop band's frame) is a container, not a number – it keeps the numerals and lets its text wrap (T5870).
+ * In a layer: a utility (`whitespace-normal`) on one element beats it.
+ */
+@layer components {
+  [data-whole],
+  .num:not(:has(*)) {
+    white-space: nowrap;
+  }
 
-.num {
-  font-variant-numeric: tabular-nums;
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
 }

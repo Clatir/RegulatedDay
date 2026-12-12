@@ -67,6 +67,13 @@ describe('Toggle (6a)', () => {
     expect(classes(sw2)).not.toContain('bg-accent')
   })
 
+  it('poza kontekstem telefonu (ustawienia telefonu) rozmiar 32 × 18 daje klasa `phone:` – html[data-phone] (T5874)', () => {
+    const h = draw(createElement(Toggle, { checked: true, onChange: () => undefined, label: 'x' }))
+    const sw = h.querySelector('[role=switch]')!
+    expect(classes(sw)).toEqual(expect.arrayContaining(['h-[20px]', 'w-[36px]', 'phone:h-[18px]', 'phone:w-[32px]']))
+    expect(classes(sw.firstElementChild)).toEqual(expect.arrayContaining(['phone:top-[3px]', 'phone:h-[10px]', 'phone:w-[10px]', 'phone:left-[17px]']))
+  })
+
   it('wyłączony przełącznik: napis przygaszony tekstem, nie przezroczystością całości', () => {
     const h = draw(createElement(Toggle, { checked: false, disabled: true, onChange: () => undefined, label: 'x' }))
     expect(classes(h.querySelector('label'))).toContain('text-muted')
@@ -105,6 +112,11 @@ describe('Section rows i Field (ustawienia)', () => {
     expect(h.querySelector('[data-rowcard]')).toBeNull()
     expect(h.querySelector('[data-row-control]')).toBeNull()
     expect(classes(h.querySelector('[data-testid="field-x"]'))).toContain('grid-cols-1')
+  })
+
+  it('nagłówek karty: 14 px na komputerze, 13 px na telefonie (gęsty nagłówek ≤ 32 px, D901, T5874)', () => {
+    const h = draw(createElement(Section, { title: 'T', children: createElement('p', null, 'x') }))
+    expect(classes(h.querySelector('h2'))).toEqual(expect.arrayContaining(['text-[14px]', 'phone:text-[13px]']))
   })
 
   it('Section bez `rows` nie zmienia układu treści', () => {
