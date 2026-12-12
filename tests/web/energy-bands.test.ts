@@ -20,7 +20,7 @@ import { dayAxis } from '@renderer/features/plan/dayItems'
 import { axisMomentOf, setAxisCursor, useAxisCursor } from '@renderer/features/today/axisCursor'
 import { AxisCursorLine, BAND_NAME, bandHead, COURSE_FOOT, cursorWords, EnergyBands, tipRows } from '@renderer/features/today/EnergyBands'
 import { HELD_ROW_PX, HeldPoolsRow, heldRowPlace } from '@renderer/features/today/HeldPoolsRow'
-import { installEscape } from '@renderer/lib/escape'
+import { installEscape, onEscapeLayer } from '@renderer/lib/escape'
 import type { DayModel } from '@renderer/store/day'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
@@ -83,6 +83,11 @@ const key = (k: string) => act(() => void window.dispatchEvent(new KeyboardEvent
 /** React's `onMouseLeave` listens to `mouseout` with the target left for one outside it. */
 const leave = (el: Element) => mouse(el, 'mouseout', { relatedTarget: document.body })
 const enter = (el: Element) => mouse(el, 'mouseover', { relatedTarget: document.body })
+/** The mouse brought over `el` – its entry and a move (T5851: the move opens the hint). */
+const hover = (el: Element) => {
+  enter(el)
+  mouse(el, 'mousemove')
+}
 const outside = () => {
   const e = new MouseEvent('pointerdown', { bubbles: true, cancelable: true })
   act(() => void document.body.dispatchEvent(e))
@@ -96,7 +101,9 @@ describe('pasy B+ – liczby z przebiegu dnia', () => {
       const pc = course.pools[p]
       expect(text(`band-${p}-head`)).toBe(`${BAND_NAME[p]} ${pc.now!.value}`)
       expect(q(`band-${p}-bar`)!.dataset.value).toBe(String(pc.now!.value))
-      expect(q(`band-${p}`)!.getAttribute('aria-label')).toBe(`${BAND_NAME[p]} ${pc.now!.value} – przebieg dnia`)
+      // T5853: the name a reader hears – the button's own words (no `aria-label` over them), „– przebieg dnia” as hidden words at the end.
+      expect(q(`band-${p}`)!.getAttribute('aria-label')).toBeNull()
+      expect(q(`band-${p}`)!.querySelector('.sr-only:last-child')!.textContent).toBe(' – przebieg dnia')
       if (pc.dayEnd) {
         expect(q(`band-${p}-end`)!.textContent).toContain(String(pc.dayEnd.value))
         expect(q(`band-${p}-end-mark`)!.style.left).toBe(`${pc.dayEnd.value}%`)
@@ -152,7 +159,7 @@ describe('okienko „przebieg dnia”', () => {
     const head = q('band-head')!
     expect(q('band-tip')).toBeNull()
     expect(head.getAttribute('aria-expanded')).toBe('false')
-    enter(head)
+    hover(head)
     const tip = q('band-tip')!
     expect(tip.dataset.pool).toBe('head')
     expect(tip.getAttribute('role')).toBe('tooltip')
@@ -193,6 +200,131 @@ describe('okienko „przebieg dnia”', () => {
     click(body)
     key('Escape')
     expect(q('band-tip')).toBeNull()
+  })
+})
+
+describe('okienko i pasy – poprawki po przeglądzie 6a (T5850–T5857)', () => {
+  it('komputer: samo wejście wskaźnika (treść przesunięta pod nieruchomą mysz – fokus, przewinięcie) nie otwiera okienka; ruch myszy – tak (T5851)', () => {
+    bands(page().course)
+    const head = q('band-head')!
+    enter(head)
+    expect(q('band-tip')).toBeNull()
+    // Esc nie ma czego zamknąć w pasach – idzie dalej (panel bloku pod nim, UX-PC-17).
+    let below = 0
+    const off = onEscapeLayer(() => below++)
+    key('Escape')
+    expect(below).toBe(1)
+    off()
+    mouse(head, 'mousemove')
+    expect(q('band-tip')!.dataset.pool).toBe('head')
+  })
+
+  it('otwarte okienko opisuje przycisk paska (aria-describedby), zamknięte – nie (T5853)', () => {
+    bands(page().course)
+    const head = q('band-head')!
+    expect(head.getAttribute('aria-describedby')).toBeNull()
+    hover(head)
+    expect(head.getAttribute('aria-describedby')).toBe(q('band-tip')!.id)
+  })
+
+  it('telefon: dotknięcie samego okienka („dotknij, by zamknąć”) zamyka je (T5855); komputer – klik w okienko go nie zamyka', () => {
+    bands(page().course, true)
+    click(q('band-head')!)
+    click(q('band-tip-title')!)
+    expect(q('band-tip')).toBeNull()
+    act(() => root!.unmount())
+    host!.remove()
+    bands(page().course)
+    hover(q('band-head')!)
+    click(q('band-tip-title')!)
+    expect(q('band-tip')).not.toBeNull()
+  })
+
+  it('wiersz „teraz” w tabelce – kolor tekstu i 600, bez przygaszenia; pozostałe przygaszone (T5857)', () => {
+    const { course } = page()
+    bands(course)
+    hover(q('band-senses')!)
+    const rows = tipRows(course, 'senses')
+    for (const r of rows) {
+      const cls = q(`band-tip-words-${r.at}`)!.className.split(' ')
+      if (r.now) {
+        expect(cls).toContain('text-fg')
+        expect(cls).not.toContain('text-muted')
+      } else expect(cls).toEqual(['text-muted'])
+    }
+  })
+
+  it('tło wykresu w okienku – token dymku (`fill-panel`, przyciemniany jasnością), nie surowy kolor (T5856)', () => {
+    bands(page().course)
+    hover(q('band-head')!)
+    const ground = q('band-tip-chart')!.querySelector('rect')!
+    expect(ground.getAttribute('fill')).toBeNull()
+    expect(ground.getAttribute('class')).toBe('fill-panel')
+  })
+
+  it('„o 17:30: N” niemieszczące się obok nazwy (130 %, wąski telefon) – sama wartość, godzina dla czytnika; mieszczące się – całe (T5854)', () => {
+    const { course } = page()
+    const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
+    const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    let tight = true
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset.testid === 'band-head-row' && tight ? 170 : 100
+      }
+    })
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 150 })
+    try {
+      bands(course, true)
+      act(() => setAxisCursor({ minute: lm('17:30'), blockId: 'sesja', held: true }))
+      const v = courseAt(course, lm('17:30'))!
+      const at = q('band-head-at')!
+      expect(at.dataset.short).toBe('true')
+      expect(at.querySelector('.sr-only')!.textContent).toBe('o 17:30: ')
+      expect(at.querySelector('b')!.textContent).toBe(String(v.head.value))
+      // Inne pasy się mieszczą – całe.
+      expect(q('band-emotions-at')!.dataset.short).toBeUndefined()
+      expect(q('band-emotions-at')!.querySelector('.sr-only')).toBeNull()
+      // Nowa chwila – mierzone od nowa całymi słowami.
+      tight = false
+      act(() => setAxisCursor({ minute: lm('11:00'), blockId: null }))
+      expect(q('band-head-at')!.dataset.short).toBeUndefined()
+      expect(text('band-head-at')).toBe(`o 11:00: ${courseAt(course, lm('11:00'))!.head.value}`)
+    } finally {
+      for (const [name, was] of [['scrollWidth', sw], ['clientWidth', cw]] as const) {
+        if (was) Object.defineProperty(HTMLElement.prototype, name, was)
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
+      }
+    }
+  })
+
+  it('komputer: przyklejone pasy podają przewijanemu dniu swoją wysokość (`--sticky-head`); telefon – nie; zdjęte – znika (T5850)', () => {
+    const oh = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset.testid === 'energy-bands' ? 138 : 0
+      }
+    })
+    try {
+      const day = (compact: boolean) => {
+        host = document.createElement('div')
+        host.style.overflowY = 'auto'
+        document.body.append(host)
+        root = createRoot(host)
+        act(() => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement('div', null, createElement(EnergyBands, { course: page().course, items: ITEMS })))))
+        return host
+      }
+      const box = day(false)
+      expect(box.style.getPropertyValue('--sticky-head')).toBe('138px')
+      act(() => root!.unmount())
+      expect(box.style.getPropertyValue('--sticky-head')).toBe('')
+      box.remove()
+      expect(day(true).style.getPropertyValue('--sticky-head')).toBe('')
+    } finally {
+      if (oh) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', oh)
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight
+    }
   })
 })
 

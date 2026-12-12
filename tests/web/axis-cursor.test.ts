@@ -109,6 +109,88 @@ describe('kursor myszy nad osią (T5715)', () => {
   })
 })
 
+describe('kursor osi – poprawki po przeglądzie 6a (T5853, T5858, T5859)', () => {
+  const costed: TimelineItem = { ...item, cost: { costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true } }
+  const timeline = (cursor: (at: AxisPointer | null) => void, o: { items?: TimelineItem[]; markers?: Parameters<typeof Timeline>[0]['markers'] } = {}) =>
+    createElement(Timeline, {
+      items: o.items ?? [item],
+      markers: o.markers ?? [],
+      selected: null,
+      onSelect: () => undefined,
+      onMove: () => undefined,
+      onResize: () => false,
+      onCosts: async () => true,
+      energy: null,
+      cursor: { onMove: cursor },
+      from: 360,
+      to: 1320
+    } as Parameters<typeof Timeline>[0])
+  /** jsdom has no `elementFromPoint` – the element the test says is under the pointer. */
+  let under: Element | null = null
+  beforeEach(() => {
+    under = null
+    Object.defineProperty(document, 'elementFromPoint', { value: () => under, configurable: true, writable: true })
+  })
+  afterEach(() => Reflect.deleteProperty(document, 'elementFromPoint'))
+  const scrolled = (top: number) => {
+    const axisEl = q('timeline-axis')!
+    axisEl.getBoundingClientRect = () => ({ top, bottom: top + 2000, left: 0, right: 400, width: 400, height: 2000, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+    // A scroll does not bubble – the axis listens to it in the capture of the window (any scrolled box).
+    act(() => void host!.dispatchEvent(new Event('scroll')))
+  }
+
+  it('przewinięcie kółkiem pod nieruchomą myszą – kursor czyta oś w tym samym miejscu ekranu od nowa (blok, który tam wjechał); pod pasami albo poza osią – null (T5858)', () => {
+    const cursor = vi.fn()
+    mount(timeline(cursor))
+    const y = (480 - 360) * ppm()
+    pointer(q('timeline-axis')!, 'pointermove', y)
+    expect(cursor).toHaveBeenLastCalledWith({ minute: 480, blockId: null })
+    // Oś przewinięta o 2,5 h: pod myszą 10:30 – kafelek „a” (10:00–11:00).
+    under = q('block-a')
+    scrolled(-150 * ppm())
+    expect(cursor).toHaveBeenLastCalledWith({ minute: 630, blockId: 'a' })
+    // Pod mysz wjechały przyklejone pasy (element spoza osi) – pasy wracają do „teraz”; kolejne przewinięcie nic już nie czyta.
+    under = document.body
+    scrolled(-200 * ppm())
+    expect(cursor).toHaveBeenLastCalledWith(null)
+    cursor.mockClear()
+    under = q('block-a')
+    scrolled(-150 * ppm())
+    expect(cursor).not.toHaveBeenCalled()
+  })
+
+  it('po wyjściu myszy z osi przewinięcie nic nie czyta (T5858)', () => {
+    const cursor = vi.fn()
+    mount(timeline(cursor))
+    pointer(q('timeline-axis')!, 'pointermove', 100)
+    pointer(q('timeline-axis')!, 'pointerout', 100, { to: document.body })
+    cursor.mockClear()
+    under = q('block-a')
+    scrolled(-100)
+    expect(cursor).not.toHaveBeenCalled()
+  })
+
+  it('ruch myszy w okienku kosztu kafelka (portal nad osią) nie steruje kursorem – null, nie przypadkowa godzina (T5859)', () => {
+    const cursor = vi.fn()
+    mount(timeline(cursor, { items: [costed] }))
+    act(() => void q('block-a-cost')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
+    const pop = q('cost-pop')!
+    expect(q('timeline-axis')!.contains(pop)).toBe(false)
+    cursor.mockClear()
+    pointer(pop, 'pointermove', 400)
+    expect(cursor).toHaveBeenCalledTimes(1)
+    expect(cursor).toHaveBeenLastCalledWith(null)
+  })
+
+  it('chip „teraz” komputera: czytnik słyszy „teraz 11:40” (ukryte słowo w treści, nie aria-label na zwykłym span) (T5853)', () => {
+    mount(timeline(vi.fn(), { markers: [{ at: 700, label: 'teraz 11:40', tone: 'lamp', now: true }] }))
+    const chip = q('marker-now-chip')!
+    expect(chip.getAttribute('aria-label')).toBeNull()
+    expect(chip.querySelector('.sr-only')!.textContent).toBe('teraz ')
+    expect(chip.textContent).toBe('teraz 11:40')
+  })
+})
+
 describe('telefon: przytrzymanie kafelka (T5718) – menu i chwyt jak dotąd', () => {
   it('przytrzymanie bez ruchu: pasy dostają koniec bloku, puszczenie – menu (`onContext`) i powrót do teraz', () => {
     const cursor = vi.fn()

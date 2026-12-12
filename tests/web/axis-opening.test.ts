@@ -179,6 +179,34 @@ describe('oś „Dziś” po otwarciu (D563, P6)', () => {
   })
 
   // D898: the hour before the wake is counted in the hours of this window's axis – 66 px an hour, the phone's „Gęsta” 44.
+  it('przyklejone pasy B+ nad osią (`--sticky-head` pudła): „teraz” na 1/3 części pod nimi, godzina przed pobudką tuż pod nimi (T5850)', async () => {
+    const open = async (marker: 'teraz' | 'pobudka') => {
+      const Box = () => {
+        const ref = useRef<HTMLDivElement>(null)
+        useAxisOpening(ref, null, { current: undefined })
+        return createElement(
+          'div',
+          { ref, style: { '--sticky-head': '138px' } },
+          createElement('div', null, createElement('div', { 'data-testid': 'timeline-axis', 'data-top': 200 }), createElement('div', { 'data-testid': `marker-${marker}`, 'data-top': marker === 'teraz' ? 1500 : 1000 }))
+        )
+      }
+      host = document.createElement('div')
+      document.body.append(host)
+      root = createRoot(host)
+      writes = []
+      top = 0
+      await act(async () => root!.render(createElement(Box)))
+      act(() => root!.unmount())
+      host.remove()
+      root = host = null
+    }
+    await open('teraz')
+    // 1500 − 138 − (600 − 138) / 3 – „teraz” 154 px pod pasami.
+    expect(writes).toEqual([1500 - 138 - 154])
+    await open('pobudka')
+    expect(writes).toEqual([1000 - 66 - 138])
+  })
+
   it('pobudka bez „teraz”: godzina przed nią w skali okna – 66 px na komputerze i w „Zwykłej”, 44 px na telefonie „Gęsta”', async () => {
     const wake = (density: 'dense' | 'normal', compact: boolean) => {
       useDensity.setState({ density })

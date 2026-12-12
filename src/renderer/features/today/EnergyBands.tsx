@@ -7,7 +7,7 @@
  * (`axisCursor.ts`: a computer's mouse, a finger held on a block of the phone) gives each band a dark marker of the state at that moment and „o 17:30:
  * 15”, and the line „Kursor na osi: …” / „Przytrzymany blok: …”. Everything is read from `dayCourse` (the one curve of the lanes – T5690); only a view.
  */
-import { useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { courseAt, type CourseMoment, type CourseValue, type DayCourse } from '@shared/engine/dayCourse'
 import { logicalClock } from '@shared/format'
 import type { Pool } from '@shared/model/categories'
@@ -18,6 +18,7 @@ import { cx } from '../../components/ui'
 import { Whole } from '../../components/Whole'
 import { useEscapeLayer } from '../../lib/escape'
 import { useOutsidePointer } from '../../lib/outside'
+import { useStickyHead } from '../../lib/stickyHead'
 import { useTheme } from '../../store/machine'
 import { POOLS } from '../plan/energyDraw'
 import type { TimelineItem } from '../plan/Timeline'
@@ -120,6 +121,17 @@ export function EnergyBands({
   const tipId = useId()
   useEscapeLayer(open != null, () => setOpen(null))
   useOutsidePointer(open != null, box, () => setOpen(null))
+  // T5850: a computer's bands are sticky – the scrolled day knows their height (`--sticky-head`), so the focus, the opening and a drop count the view under them.
+  const own = useRef<HTMLDivElement | null>(null)
+  useStickyHead(own, !compact)
+  const setRoot = useCallback(
+    (el: HTMLDivElement | null) => {
+      own.current = el
+      if (typeof rootRef === 'function') rootRef(el)
+      else if (rootRef) rootRef.current = el
+    },
+    [rootRef]
+  )
   const words = moment ? cursorWords(moment, values) : null
   const line = words && (
     <>
@@ -142,7 +154,7 @@ export function EnergyBands({
   return (
     // T5717: a computer keeps the bands at the top of the scrolled day – the mouse anywhere on the axis below still sees its moment in them; the phone lets them scroll away (its room is the axis' –
     // D1036: they go with the top of the day, T5727; a block held while they are away – `HeldPoolsRow`).
-    <div ref={rootRef} className={cx('relative', !compact && 'sticky top-0 z-20 bg-bg pb-1.5')} data-testid="energy-bands" data-when={course.when} data-assumed={course.assumed ? 'true' : undefined}>
+    <div ref={setRoot} className={cx('relative', !compact && 'sticky top-0 z-20 bg-bg pb-1.5')} data-testid="energy-bands" data-when={course.when} data-assumed={course.assumed ? 'true' : undefined}>
       {/* The line of the pointer: a computer keeps its row (the axis under the mouse never moves – T5717), the phone lays it over the row above while held. */}
       {compact ? (
         line && (
@@ -181,9 +193,11 @@ export function EnergyBands({
           ))}
         </div>
         {open && (
+          // T5855: the phone's hint says „dotknij, by zamknąć” – a tap on it closes it too (it lies over the axis, the nearest place to tap; D1031 – a tap beside the band).
           <div
             className={cx('absolute top-full z-40 pt-1.5', compact ? 'inset-x-0' : open === 'head' || open === 'senses' ? 'left-0' : 'right-0')}
             style={compact ? undefined : { width: TIP_W, maxWidth: '100%' }}
+            onClick={compact ? () => setOpen(null) : undefined}
           >
             <CourseTip id={tipId} course={course} pool={open} theme={theme} compact={compact} />
           </div>
@@ -243,25 +257,37 @@ function Band({
   const after = pc.afterWork
   const end = pc.dayEnd
   const pct = (v: number) => `${Math.min(100, Math.max(0, v))}%`
+  // T5854: „o 17:30: 15” that does not fit beside „Głowa 100” (a text of 130 % on a narrow phone) – only the value; the line over the bands says the hour.
+  // Measured with the whole words each new moment (a wrap would move the axis under a held finger).
+  const row = useRef<HTMLSpanElement>(null)
+  const [shortAt, setShortAt] = useState<number | null>(null)
+  const short = cursorAt != null && shortAt === cursorAt
+  useLayoutEffect(() => {
+    const el = row.current
+    if (cursorAt != null && !short && el && el.scrollWidth > el.clientWidth) setShortAt(cursorAt)
+  }, [cursorAt, cursor?.value, short])
   return (
+    // T5853: the name a reader hears is the button's words (no `aria-label` over them – „po pracy 35”, „22:00 41”, „o 17:30: 15” too); the open hint describes it.
     <button
       type="button"
       className={cx('-mx-1.5 block min-w-0 rounded-lg px-1.5 py-1 text-left', open ? 'bg-accent-soft outline-2 outline-accent' : 'hover:bg-hover')}
       aria-expanded={open}
       aria-controls={open ? tipId : undefined}
-      aria-label={`${BAND_NAME[pool]} ${head?.value ?? '—'} – przebieg dnia`}
+      aria-describedby={open ? tipId : undefined}
       data-side={side}
-      onMouseEnter={onHover}
+      // T5851: a move of the mouse opens the hint, not its entry – content scrolled under a resting mouse (a focus, a scroll) opens nothing (its Esc would close it first).
+      onMouseMove={onHover}
       onClick={(e) => onPress(e.detail === 0)}
       data-testid={`band-${pool}`}
     >
-      <span className="flex items-baseline justify-between gap-2 text-[12px]">
+      <span ref={row} className="flex items-baseline justify-between gap-2 text-[12px]" data-testid={`band-${pool}-row`}>
         <Whole className="font-medium text-fg" data-testid={`band-${pool}-head`}>
           {BAND_NAME[pool]} <span className={cx(head?.low && 'text-warn')}>{head ? head.value : '—'}</span>
         </Whole>
         {cursor && cursorAt != null && (
-          <Whole className={cx(cursor.low ? 'text-warn' : 'text-muted')} data-testid={`band-${pool}-at`}>
-            o {logicalClock(cursorAt)}: <b className={cx('font-medium', valueClass(cursor.low))}>{cursor.value}</b>
+          <Whole className={cx(cursor.low ? 'text-warn' : 'text-muted')} data-testid={`band-${pool}-at`} data-short={short ? 'true' : undefined}>
+            {short ? <span className="sr-only">o {logicalClock(cursorAt)}: </span> : <>o {logicalClock(cursorAt)}: </>}
+            <b className={cx('font-medium', valueClass(cursor.low))}>{cursor.value}</b>
           </Whole>
         )}
       </span>
@@ -285,6 +311,7 @@ function Band({
           </Whole>
         )}
       </span>
+      <span className="sr-only"> – przebieg dnia</span>
     </button>
   )
 }
@@ -321,7 +348,8 @@ function TipLine({ row }: { row: TipRow }): ReactNode {
       <b className={cx('num text-right font-medium', valueClass(row.low))} data-testid={`band-tip-value-${row.at}`}>
         {row.value}
       </b>
-      <span className={cx('text-muted', row.now && 'font-medium text-fg')} data-testid={`band-tip-words-${row.at}`}>
+      {/* T5857: one colour class – with both, Tailwind's order made `text-muted` win and „teraz” was not marked. */}
+      <span className={row.now ? 'font-medium text-fg' : 'text-muted'} data-testid={`band-tip-words-${row.at}`}>
         {row.words.map((w, k) => (
           <span key={w}>
             {k > 0 && ' · '}
@@ -352,7 +380,8 @@ function CourseChart({ course, pool, theme, height: H }: { course: DayCourse; po
   const pts = (list: typeof pc.points) => list.map((p) => `${x(p.at)},${y(p.value)}`).join(' ')
   return (
     <svg className="block w-full rounded-[3px]" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: H }} aria-hidden="true" data-testid="band-tip-chart">
-      <rect width={W} height={H} fill={t.panel} />
+      {/* T5856: the hint's own ground (`--color-panel`, dimmed by the brightness in the dark mode) – never the raw token, a lighter box at 50 %. */}
+      <rect width={W} height={H} className="fill-panel" data-testid="band-tip-ground" />
       <line x1={0} x2={W} y1={y(pc.reserve)} y2={y(pc.reserve)} stroke={t.warn} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" data-testid="band-tip-reserve" />
       {past.length > 1 && <polygon points={`${x(past[0]!.at)},${H} ${pts(past)} ${x(last!.at)},${H}`} fill={col} opacity={0.16} />}
       {past.length > 1 && <polyline points={pts(past)} fill="none" stroke={col} strokeWidth={2} vectorEffect="non-scaling-stroke" data-testid="band-tip-past" />}

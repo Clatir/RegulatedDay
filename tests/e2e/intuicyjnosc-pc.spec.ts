@@ -195,6 +195,8 @@ test('UX-PC-17 (D1011): oś „Dziś” to jeden przystanek Tab; ↑ / ↓ przec
       await page.keyboard.press('Control+ArrowDown')
       expect(await focused()).toBe('a2')
       // Enter otwiera panel bloku z fokusem (zamknięty Esc, potem znowu Enter).
+      // T5851: fokus przewijał dzień pod nieruchomą myszą i pasy B+ wjeżdżały pod nią – samo wejście otwierało okienko, a jego Esc zamykał je zamiast panelu.
+      expect(await page.getByTestId('band-tip').count()).toBe(0)
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('block-editor')).toHaveCount(0)
       await page.getByTestId('block-a4').focus()

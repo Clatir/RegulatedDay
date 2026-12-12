@@ -1584,7 +1584,8 @@ function BlockSheet({ onClose, footer, onMore, children }: { onClose: () => void
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" data-testid="phone-block-sheet">
       {/* D981: the press commits the active field as a closing's (the blur of the press would be before the click) – a refusal in it is said. */}
-      <div className="absolute inset-0 bg-black/50" onPointerDown={() => closingCommit()} onClick={onClose} data-testid="phone-sheet-backdrop" />
+      {/* T5751: the veil of a sheet – `.scrim` (a tint of the text in the light mode, of the ground in the dark one), no black. */}
+      <div className="absolute inset-0 scrim" onPointerDown={() => closingCommit()} onClick={onClose} data-testid="phone-sheet-backdrop" />
       <div
         ref={box}
         tabIndex={-1}
