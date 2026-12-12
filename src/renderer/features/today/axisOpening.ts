@@ -7,6 +7,7 @@
  */
 import { useCallback, useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 import { contentTop, followAxis, scrollAxis } from '../../lib/axisScroll'
+import { stickyHeadPx } from '../../lib/stickyHead'
 import { usePpm } from '../../store/density'
 
 /**
@@ -44,7 +45,8 @@ export function useAxisOpening(box: RefObject<HTMLElement | null>, chosen: strin
         return line ? contentTop(line, el) : null
       }
       const card = el.querySelector<HTMLElement>('[data-prompt-card]')
-      scrollAxis(el, { axisTop: contentTop(axis, el), nowY: at('teraz'), wakeY: at('pobudka'), hourPx: 60 * ppm.current, maxTop: card ? contentTop(card, el) : null })
+      // T5850: the sticky bands B+ of a computer cover the top of the view – „teraz” a third of the way down the part under them, the hour before the wake right under them.
+      scrollAxis(el, { axisTop: contentTop(axis, el), nowY: at('teraz'), wakeY: at('pobudka'), hourPx: 60 * ppm.current, maxTop: card ? contentTop(card, el) : null, reserved: stickyHeadPx(el) })
     }
     apply()
     const stop = followAxis(el, content, apply)

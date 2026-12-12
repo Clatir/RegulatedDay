@@ -17,6 +17,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { isEditable } from '../../lib/deleteKey'
 import { modalOpen, useEscapeLayer } from '../../lib/escape'
+import { STICKY_HEAD_MARGIN } from '../../lib/stickyHead'
 import { durationLabel, logicalClock } from '@shared/format'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
 import type { DragPreview } from '@shared/engine/groupDrag'
@@ -779,13 +780,40 @@ export function Timeline({
    * D1031 (T5715): the mouse over the axis – the minute under it on the 5-min grid (within the axis) and the tile under it (`data-tile-id`); a press held, a block
    * held or a new block's range – none (the bands go back to now while the axis is being changed). A finger says nothing here (the phone – a held tile, T5718).
    */
+  const cursorOf = (axis: HTMLElement, clientY: number, target: EventTarget | null): AxisPointer | null => {
+    // T5859: what is under the pointer must be in the axis' own DOM – an event of a portal (the cost's window, `fixed` over the axis) bubbles here through
+    // React's tree; the bands over the axis (T5717) are not the axis either.
+    if (!(target instanceof Node) || !axis.contains(target)) return null
+    const minute = Math.round((lo + (clientY - axis.getBoundingClientRect().top) / ppm) / CURSOR_STEP_MIN) * CURSOR_STEP_MIN
+    const tile = target instanceof Element ? target.closest<HTMLElement>('[data-tile-id]') : null
+    return { minute: Math.min(hi, Math.max(lo, minute)), blockId: tile?.dataset.tileId ?? null }
+  }
+  // T5858: where the mouse last read the axis (the screen's coordinates) – a scroll under a resting mouse sends no move (Chromium), so it reads the axis there again.
+  const axisEl = useRef<HTMLDivElement>(null)
+  const lastPointer = useRef<{ x: number; y: number } | null>(null)
   const pointerOver = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!cursor || e.pointerType === 'touch') return
+    lastPointer.current = null
     if (e.buttons !== 0 || dragRef.current || grid.range) return cursor.onMove(null)
-    const minute = Math.round((lo + (e.clientY - e.currentTarget.getBoundingClientRect().top) / ppm) / CURSOR_STEP_MIN) * CURSOR_STEP_MIN
-    const tile = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-tile-id]') : null
-    cursor.onMove({ minute: Math.min(hi, Math.max(lo, minute)), blockId: tile?.dataset.tileId ?? null })
+    const at = cursorOf(e.currentTarget, e.clientY, e.target)
+    if (at) lastPointer.current = { x: e.clientX, y: e.clientY }
+    cursor.onMove(at)
   }
+  const cursorOn = cursor != null
+  useEffect(() => {
+    if (!cursorOn) return
+    const reread = () => {
+      const p = lastPointer.current
+      const axis = axisEl.current
+      if (!p || !axis || dragRef.current) return
+      const at = cursorOf(axis, p.y, typeof document.elementFromPoint === 'function' ? document.elementFromPoint(p.x, p.y) : null)
+      if (!at) lastPointer.current = null
+      cursorRef.current?.onMove(at)
+    }
+    window.addEventListener('scroll', reread, true)
+    return () => window.removeEventListener('scroll', reread, true)
+    // `cursorOf` reads `lo`, `hi` and `ppm` of the render it was made in – a new axis gives a new listener.
+  }, [cursorOn, lo, hi, ppm])
   // D952, D953 b: the quarter „+ Blok” stands at (null – none); a press anywhere but on it, a scroll (also of the phone's page) or Esc hides it.
   const hoursEl = useRef<HTMLDivElement>(null)
   // T5287: it belongs to the axis it was shown on (`offer.scope` – the day) – never brought back by the offer given back (after „Zaznacz”) or another day.
@@ -1510,6 +1538,8 @@ export function Timeline({
         {...tileEvents(i, { top: topEdge, end: endEdge })}
         className={cx(
           'group absolute overflow-hidden rounded-lg border border-l-4 text-left leading-tight transition-colors',
+          // T5850: the focus of a tile (D1011 ↑ / ↓, Tab) scrolls it under a computer's sticky bands B+, not under them (`--sticky-head`; none elsewhere – 0).
+          STICKY_HEAD_MARGIN,
           // D898: „Gęsta” – the padding 3 px 8 px (a one-line tile 2 px: it is 20 px at least).
           // D973: the phone's tile – 1 px over and under up to 56 px (two lines of 14 px fit 32), a one-line one centred in its height.
           phone ? (tiny ? 'flex flex-col justify-center px-2 py-px' : h < PHONE_HOURS_PX ? 'px-2 py-px' : 'px-2 pt-[3px] pb-0.5') : dense ? (tiny ? 'px-2 py-0.5' : 'px-2 py-[3px]') : 'px-1.5',
@@ -1683,7 +1713,8 @@ export function Timeline({
   }
 
   return (
-    <div ref={press.area} className={cx('flex select-none', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined}>
+    // T5852: `isolate` – the axis is one layer: what a tile lifts within it (the cost's label z-20, the edges z-30, a dragged tile) stays under the sticky bands B+ and their hint over it.
+    <div ref={press.area} className={cx('flex select-none isolate', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined}>
       {/* Hours. */}
       <div ref={hoursEl} className="relative w-[46px] shrink-0" style={{ height }} data-testid="timeline-hours" {...gridBind}>
         {hours.map((h) => (
@@ -1695,6 +1726,7 @@ export function Timeline({
       </div>
       {/* The axis: the main column with the lines across it. */}
       <div
+        ref={axisEl}
         className="relative min-w-0 flex-1 border-l border-line"
         style={{ height }}
         {...gridBind}
@@ -1705,7 +1737,9 @@ export function Timeline({
                 pointerOver(e)
               },
               onPointerLeave: (e: ReactPointerEvent<HTMLDivElement>) => {
-                if (e.pointerType !== 'touch') cursor.onMove(null)
+                if (e.pointerType === 'touch') return
+                lastPointer.current = null
+                cursor.onMove(null)
               }
             }
           : {})}
@@ -1855,7 +1889,9 @@ export function Timeline({
               </span>
             ) : m.now ? (
               // D1030 (T5714): a computer's „teraz” – the hour as a chip in the accent in the column of hours (the mock-up), the line's name for a reader.
-              <span className="num absolute top-0 right-full mr-1 -translate-y-1/2 rounded bg-accent px-1 text-[10.5px] leading-[15px] font-medium text-on-accent" title={m.label} aria-label={m.label} data-testid="marker-now-chip">
+              // T5853: „teraz” for a reader as hidden words (an `aria-label` on a bare span is not read – ARIA 1.2).
+              <span className="num absolute top-0 right-full mr-1 -translate-y-1/2 rounded bg-accent px-1 text-[10.5px] leading-[15px] font-medium text-on-accent" title={m.label} data-testid="marker-now-chip">
+                {m.label.startsWith('teraz ') && <span className="sr-only">teraz </span>}
                 {m.label.replace(/^teraz /, '')}
               </span>
             ) : (

@@ -24,6 +24,8 @@ paths:
   - "tests/web/energy-bands.test.ts"
   - "tests/web/now-strip.test.ts"
   - "tests/web/axis-cursor.test.ts"
+  - "src/renderer/lib/stickyHead.ts"
+  - "tests/web/axis-drop.test.ts"
 ---
 
 # Jedna energia dziś (D688–D691, 1.40.0)
@@ -85,11 +87,15 @@ paths:
 ## D1030–D1032, D1036 – pasy B+, pas „Teraz”, kursor osi (T5710–T5729)
 - `TodayPage`: `course = dayCourse({ day: model, track: axis.energy, now: isToday ? now : null, today })` (null – bez pasów B+); `EnergyBands` nad osią (komputer i telefon; komputer – `sticky top-0` w `day-scroll`, T5717; telefon – nieprzyklejone, w „górze” dnia: schowana góra `useDayPanels` `top` – bez pasów, D1036, T5727),
   `NowStrip` (`nowStripOf` – `timerNow` fg, `course.workEnd`, `course.lowest`) tylko dziś na komputerze. Liczby wyłącznie z `course` (`bandHead`, `tipRows`, `courseAt`) – nic nie liczy energii od nowa.
-- Ochra = `low` (D689, dokładna wartość) – klasa `text-warn`, nigdy porównanie liczby z ekranu. Okienko: `useEscapeLayer` + `useOutsidePointer`; komputer – `mouseenter` otwiera,
-  `mouseleave` całej siatki zamyka, klik klawiatury (`detail` 0) przełącza; telefon – dotknięcie przełącza.
+- Ochra = `low` (D689, dokładna wartość) – klasa `text-warn`, nigdy porównanie liczby z ekranu. Okienko: `useEscapeLayer` + `useOutsidePointer`; komputer – `mousemove` paska otwiera (nie `mouseenter`: dzień przewinięty pod nieruchomą mysz nic nie otwiera, T5851),
+  `mouseleave` całej siatki zamyka, klik klawiatury (`detail` 0) przełącza; telefon – dotknięcie przełącza, dotknięcie okienka zamyka (T5855). Przycisk paska bez `aria-label` (nazwa = treść + `sr-only` „– przebieg dnia”), otwarte okienko – `aria-describedby` (T5853);
+  „o 17:30: N” bez miejsca obok nazwy – sama wartość (`data-short`, pomiar wiersza `band-<pula>-row` raz na chwilę, T5854); tło wykresu `fill-panel` (T5856).
 - Kursor (`axisCursor.ts`, zustand poza `DayView`): `Timeline cursor.onMove` – mysz nad osią (siatka 5 min, `[data-tile-id]` pod wskaźnikiem; przycisk wciśnięty, `dragRef`, `grid.range` – null;
   palec – nic), telefon – `onHold` kafelka mówi `{ minute: endMin, blockId, held: true }`, `onEnd` i pierwszy ruch przeciągania – null (sama obserwacja, `usePressGesture` bez zmian).
-  `axisMomentOf`: blok – jego `endMin` z osi, pusty – minuta. Linia `AxisCursorLine` (`Timeline cursor.line`, `pointer-events-none`).
+  `axisMomentOf`: blok – jego `endMin` z osi, pusty – minuta. Linia `AxisCursorLine` (`Timeline cursor.line`, `pointer-events-none`). Cel zdarzenia musi leżeć w DOM osi (`cursorOf` – portal okienka kosztu daje null, T5859);
+  `scroll` (przechwycenie okna) czyta oś od nowa w ostatnim miejscu myszy (`lastPointer`, `elementFromPoint` w osi; pasy albo nic – null, T5858).
+- Przyklejone pasy komputera (T5850, T5852, T5860): `useStickyHead` (`lib/stickyHead.ts`) – `--sticky-head` na przewijanym pudle; kafel osi – `STICKY_HEAD_MARGIN` (scroll-margin: fokus D1011 pod pasami),
+  `useAxisOpening` – `reserved` = `stickyHeadPx`, `axisPoint().shown` – sprawa nad pasami nic nie planuje, litery pasów przy osi pod pasami. Korzeń `Timeline` – `isolate` (nic z osi nie wychodzi nad pasy).
 - D1036 (T5726): `HeldPoolsRow` (telefon, obok `day-scroll` w `relative`) – przytrzymanie przy pasach nie całych w `day-scroll` (albo bez pasów: `bandsRef` null) → wiersz `held-pools-row`
   „koniec 17:30: Głowa 35 · …” (`courseAt`, `low` – ochra, `Whole`; `scrollWidth` > `clientWidth` – litery G E B C), `pointer-events-none`; miejsce `heldRowPlace` raz na przytrzymanie: u góry, na dole, gdy kafelek (`[data-tile-id]`) sięga pod górny wiersz.
 - D1032: `useMachine(s => s.prefs.energyLanes)` → `Timeline lanes`; bez pasów nie ma `EnergyLegendHelp`, liter `EnergyLegendRow`, `PoolsPanel`/`PoolsGutter`, a `AllDayBar endPx` = 0.

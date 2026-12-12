@@ -207,8 +207,8 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor, legend = 
         {nowAt != null && <line x1={0} x2={W} y1={y(nowAt)} y2={y(nowAt)} stroke={nowColor} strokeWidth={1} data-testid="energy-now-line" />}
         {sample && <line x1={0} x2={W} y1={y(sample.at)} y2={y(sample.at)} stroke={nowColor} strokeOpacity={0.5} strokeWidth={1} />}
       </svg>
-      {/* The letters over the lanes – they stay at the top while the axis scrolls; counted from the assumed check-in, „przyjęte” under them. */}
-      <div className={`sticky top-0 z-10 ${legend ? '' : 'pointer-events-none'} ${compact ? 'bg-bg' : 'bg-bg/85'} ${assumed ? 'h-[22px]' : 'h-3'}`} data-testid="energy-letters">
+      {/* The letters over the lanes – they stay at the top while the axis scrolls (under a computer's sticky bands B+ – `--sticky-head`, T5852); counted from the assumed check-in, „przyjęte” under them. */}
+      <div className={`sticky top-[var(--sticky-head,0px)] z-10${legend ? '' : 'pointer-events-none'} ${compact ? 'bg-bg' : 'bg-bg/85'} ${assumed ? 'h-[22px]' : 'h-3'}`} data-testid="energy-letters">
         {legend ? (
           <button
             type="button"

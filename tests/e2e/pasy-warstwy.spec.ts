@@ -1,0 +1,134 @@
+/**
+ * Przyklejone pasy B+ nad osią „Dziś” komputera (T5717) po przeglądzie 6a:
+ * - T5852: oś jest jedną warstwą pod pasami – etykieta kosztu (z-20) i uchwyt krawędzi (z-30) kafla schowanego pod pasami nie wychodzą nad nie
+ *   (nie widać ich i nie łapią wskaźnika – klik w pas nie zaczyna zmiany długości niewidocznego bloku);
+ * - T5850: fokus klawiatury (D1011, ↑ / ↓) na kaflu pod pasami przewija dzień tak, że kafel stoi pod nimi (`scroll-margin-top` kafla = wysokość pasów).
+ * Bloki zasiane od teraz (niezaczęte, ruchome – mają krawędzie).
+ */
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { defaultTemplates, firstComputerRecords } from '../../src/shared/model/defaults'
+import { DEFAULT_GENERAL, rdFrom } from '../../src/shared/model/rd'
+import { DEFAULT_SESSIONS, DEFAULT_SETTINGS } from '../../src/shared/model/settings'
+import { paths } from '../../src/shared/data/paths'
+import { logicalMinuteOf } from '../../src/shared/time/day'
+import { launch, logicalToday, withMainLog } from './app'
+
+const write = (dir: string, rel: string, value: unknown) => {
+  mkdirSync(dirname(join(dir, rel)), { recursive: true })
+  writeFileSync(join(dir, rel), JSON.stringify(value, null, 2))
+}
+
+/** Dziś: dwa bloki po 60 min od najbliższych pełnych 5 min za 20 min (przerwa 15 min); null – do końca doby logicznej nie ma na nie miejsca. */
+function seed(dir: string): boolean {
+  const today = logicalToday()
+  const from = Math.ceil((logicalMinuteOf(today, Date.now()) + 20) / 5) * 5
+  if (from + 135 > 27 * 60 + 50) return false
+  const zwykly = { ...DEFAULT_SETTINGS.dayTypes.zwykly, bedtimeMin: 27 * 60 + 59 }
+  const settings = { ...DEFAULT_SETTINGS, dayTypes: { ...DEFAULT_SETTINGS.dayTypes, zwykly } }
+  const records = firstComputerRecords({ settings, general: DEFAULT_GENERAL, categories: rdFrom(undefined).categories, people: [], templates: defaultTemplates(), lectures: [], days: {} }, Date.now(), 'seed')
+  for (const r of records) write(dir, r.rel, r.value)
+  const b = (id: string, start: number, cat: string, name: string) => ({ id, categoryId: cat, startMin: start, durationMin: 60, fixed: false, name })
+  write(dir, paths.day(today), {
+    schema: 1,
+    date: today,
+    dayType: 'zwykly',
+    wakeMin: 4 * 60,
+    sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])),
+    blocks: [b('b1', from, 'analiza', 'Raport tygodniowy'), b('b2', from + 75, 'nauka', 'Kurs angielskiego')]
+  })
+  return true
+}
+
+async function start(): Promise<{ app: Awaited<ReturnType<typeof launch>>['app']; page: Page; userData: string } | null> {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-pasy-'))
+  if (!seed(dataDir)) return null
+  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir, RD_WORK_AREA: '1280x800' } })
+  return { app, page, userData }
+}
+
+/** The day scrolled by `dy` px (the page's own scroll – no wheel, no mouse over it). */
+const scrollBy = (page: Page, dy: number) => page.getByTestId('day-scroll').evaluate((el, d) => void (el.scrollTop += d), dy)
+const box = async (page: Page, id: string) => (await page.getByTestId(id).boundingBox())!
+/** What the screen has at (x, y): inside the bands B+ or not, and the test id nearest to it. */
+const hit = (page: Page, x: number, y: number) =>
+  page.evaluate(([px, py]) => {
+    const el = document.elementFromPoint(px!, py!)
+    return { bands: el?.closest('[data-testid="energy-bands"]') != null, id: el?.closest<HTMLElement>('[data-testid]')?.dataset.testid ?? null }
+  }, [x, y])
+
+/** Puts the point `y` of the screen (an element's middle) `under` px over the bottom of the stuck bands; returns the bands' box. */
+async function underBands(page: Page, y: () => Promise<number>, under: number) {
+  // First the tile at the top of the day – the bands are stuck there for sure; then the rest of the way.
+  const view = await box(page, 'day-scroll')
+  await scrollBy(page, (await y()) - view.y)
+  const bands = await box(page, 'energy-bands')
+  expect(Math.abs(bands.y - view.y)).toBeLessThan(2)
+  await scrollBy(page, (await y()) - (bands.y + bands.height - under))
+  return bands
+}
+
+test('T5852: etykieta kosztu i uchwyt krawędzi kafla schowanego pod pasami B+ nie wychodzą nad pasy', async () => {
+  const s = await start()
+  test.skip(s == null, 'Do końca doby logicznej nie ma miejsca na zasiane bloki.')
+  const { app, page, userData } = s!
+  try {
+    await withMainLog(userData, async () => {
+      await expect(page.getByTestId('energy-bands')).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByTestId('block-b1-edge-top')).toBeAttached({ timeout: 30_000 })
+      // Uchwyt górnej krawędzi 30 px nad dolną krawędzią przyklejonych pasów.
+      const edge = async () => {
+        const e = await box(page, 'block-b1-edge-top')
+        return e.y + e.height / 2
+      }
+      await underBands(page, edge, 30)
+      const e = await box(page, 'block-b1-edge-top')
+      expect(await hit(page, e.x + e.width / 2, e.y + e.height / 2)).toMatchObject({ bands: true })
+      // Etykieta kosztu w rogu kafla 20 px nad dolną krawędzią pasów.
+      const cost = page.getByTestId('block-b1-cost')
+      await expect(cost).toBeVisible()
+      const costY = async () => {
+        const c = (await cost.boundingBox())!
+        return c.y + c.height / 2
+      }
+      await underBands(page, costY, 20)
+      const c = (await cost.boundingBox())!
+      expect(await hit(page, c.x + c.width / 2, c.y + c.height / 2)).toMatchObject({ bands: true })
+    })
+  } finally {
+    await app.close()
+  }
+})
+
+test('T5850: ↑ na kaflu niesie fokus na kafel schowany pod pasami B+ – dzień przewija się tak, że kafel stoi pod pasami', async () => {
+  const s = await start()
+  test.skip(s == null, 'Do końca doby logicznej nie ma miejsca na zasiane bloki.')
+  const { app, page, userData } = s!
+  try {
+    await withMainLog(userData, async () => {
+      await expect(page.getByTestId('energy-bands')).toBeVisible({ timeout: 30_000 })
+      const b1 = page.getByTestId('block-b1')
+      const b2 = page.getByTestId('block-b2')
+      await expect(b2).toBeVisible({ timeout: 30_000 })
+      await b2.focus()
+      // b1 cały pod pasami (jego dół 10 px nad ich dolną krawędzią), b2 widoczny pod nimi.
+      const bottom = async () => {
+        const r = (await b1.boundingBox())!
+        return r.y + r.height
+      }
+      const bands = await underBands(page, bottom, 10)
+      expect(await hit(page, (await box(page, 'block-b1')).x + 20, (await box(page, 'block-b1')).y + 20)).toMatchObject({ bands: true })
+      await page.keyboard.press('ArrowUp')
+      await expect(b1).toBeFocused()
+      await expect(b1).toHaveAttribute('data-selected', 'true')
+      // Kafel z fokusem stoi pod pasami – cały widoczny, nic go nie zasłania.
+      await expect.poll(async () => (await b1.boundingBox())!.y).toBeGreaterThanOrEqual(bands.y + bands.height - 1)
+      const r = (await b1.boundingBox())!
+      expect(await hit(page, r.x + 20, r.y + r.height / 2)).toMatchObject({ bands: false, id: expect.stringMatching(/^block-b1/) })
+    })
+  } finally {
+    await app.close()
+  }
+})
