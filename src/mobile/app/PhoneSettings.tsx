@@ -19,6 +19,8 @@ import { WebUpdateSection } from './WebUpdateSection'
 
 const SECTION = 'mb-3 rounded-lg border border-line bg-panel p-4'
 const BUTTON = 'h-[40px] rounded-lg border border-line-strong bg-panel px-3 text-[13px] text-fg disabled:opacity-50'
+/** The armed button of a loss (P11): its own colours – `BUTTON`'s `text-fg` and `border-line-strong` would win over `danger` (Tailwind sorts utilities of a property alphabetically). */
+const DANGER = 'h-[40px] rounded-lg border border-danger bg-panel px-3 text-[13px] text-danger disabled:opacity-50'
 const PRIMARY = 'h-[40px] rounded-lg border border-accent bg-accent px-3 text-[13px] font-medium text-on-accent disabled:opacity-(--disabled-action)'
 
 /** `expired` – the sign-in refused outside the scheduler's runs (`PhoneState.expired`, D841): said as the scheduler's „auth” (T4796). */
@@ -104,9 +106,9 @@ export function syncShort(s: SyncShown): string {
  * The colour of the sync's state – the line and the bar's short state alike: pink – an error or the sign-in; the warning's – offline, changes
  * waiting or files refused after a run (T4640, never while syncing); quiet otherwise.
  */
-export function syncTone(s: SyncShown): 'text-rose' | 'text-accent' | 'text-muted' {
+export function syncTone(s: SyncShown): 'text-rose' | 'text-warn' | 'text-muted' {
   const failed = s.state === 'idle' && (s.failed?.length ?? 0) > 0
-  return s.state === 'error' || signInShown(s) ? 'text-rose' : s.state === 'offline' || s.pending || failed ? 'text-accent' : 'text-muted'
+  return s.state === 'error' || signInShown(s) ? 'text-rose' : s.state === 'offline' || s.pending || failed ? 'text-warn' : 'text-muted'
 }
 
 /**
@@ -152,7 +154,7 @@ export function PhoneSettings() {
             Inny folder
           </button>
           {/* D835, D876: asked first, with „Anuluj” – the same button as the folder screen's „wyloguj”. */}
-          <SignOutButton testId="phone-signout" className={BUTTON} danger={`${BUTTON} border-danger text-danger`} cancel={BUTTON} />
+          <SignOutButton testId="phone-signout" className={BUTTON} danger={DANGER} cancel={BUTTON} />
         </div>
       </section>
       <section className={SECTION}>

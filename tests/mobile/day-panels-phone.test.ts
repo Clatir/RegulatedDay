@@ -16,7 +16,7 @@ import type { PhoneHost } from '../../src/mobile/host/host'
 import { setPhoneHost } from '../../src/mobile/hostRef'
 import { usePhone } from '../../src/mobile/phone'
 import { failedFilesText, filesNoun, syncDot, syncLine, syncShort } from '../../src/mobile/app/PhoneSettings'
-import { BarSync, BottomNav, NAV_AWAY_HEIGHT, PhoneTop, PhoneTopToggle, usePhoneTab } from '../../src/mobile/app/Shell'
+import { BarSync, BottomNav, NAV_AWAY_HEIGHT, PhoneTop, PhoneTopToggle, QuickSheet, usePhoneTab } from '../../src/mobile/app/Shell'
 
 const SYNC = { pending: 0, lastSync: '2026-12-03T09:15:00.000Z', progress: null, copies: [], failed: [], left: [], message: null }
 /** The warning's sign as text, never the emoji (iOS draws a bare ⚠ as a yellow picture). */
@@ -132,7 +132,8 @@ describe('krótki stan synchronizacji w wierszu paska „Teraz” (D898)', () =>
     expect(s().getAttribute('data-state')).toBe('idle')
     expect(s().getAttribute('data-pending')).toBe('0')
     setSync({ state: 'idle', pending: 2 })
-    expect(s().className).toContain('text-accent')
+    expect(s().className).toContain('text-warn')
+    expect(s().className).not.toContain('text-accent')
     expect(s().getAttribute('data-pending')).toBe('2')
     setSync({ state: 'error', message: LONG })
     expect(s().textContent).toBe(`${WARN} Błąd`)
@@ -188,7 +189,7 @@ describe('ikona góry w wierszu daty (D898)', () => {
     expect(byId('phone-top-dot')).toBeNull()
     setSync({ pending: 2 })
     expect(byId('phone-top-dot')!.getAttribute('data-dot')).toBe('waiting')
-    expect(byId('phone-top-dot')!.className).toContain('bg-lamp')
+    expect(byId('phone-top-dot')!.className).toContain('bg-warn')
     expect(show().getAttribute('aria-label')).toBe('Pokaż górę ekranu – zmiany czekają na wysłanie')
     setSync({ state: 'error', message: 'Błąd' })
     expect(byId('phone-top-dot')!.className).toContain('bg-rose')
@@ -377,5 +378,19 @@ describe('dolne menu w „Dziś” (D883, D898)', () => {
     expect(byId('phone-nav')).toBeNull()
     act(() => usePhoneTab.setState({ tab: 'phone' }))
     expect(byId('phone-nav')).not.toBeNull()
+  })
+})
+
+describe('Zasłona arkusza „Dodaj” (P-scrim, T5751)', () => {
+  it('tło arkusza w klasie `.scrim` motywu, nie czarne `bg-black/50`', () => {
+    // The sheet's field talks to the host (`window.rd`): every call a no-op answering nothing, the subscriptions an unsubscribe.
+    ;(window as unknown as { rd: unknown }).rd = new Proxy({}, { get: (_t, k) => (String(k).startsWith('on') ? () => () => undefined : async () => null) })
+    act(() => usePhoneTab.setState({ quick: true }))
+    render(QuickSheet)
+    const back = byId('phone-quick-backdrop')!
+    expect(back.className).toContain('scrim')
+    expect(back.className).not.toContain('bg-black')
+    act(() => usePhoneTab.setState({ quick: false }))
+    delete (window as unknown as { rd?: unknown }).rd
   })
 })
