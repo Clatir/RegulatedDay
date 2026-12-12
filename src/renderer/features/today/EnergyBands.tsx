@@ -7,7 +7,7 @@
  * (`axisCursor.ts`: a computer's mouse, a finger held on a block of the phone) gives each band a dark marker of the state at that moment and „o 17:30:
  * 15”, and the line „Kursor na osi: …” / „Przytrzymany blok: …”. Everything is read from `dayCourse` (the one curve of the lanes – T5690); only a view.
  */
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { courseAt, type CourseMoment, type CourseValue, type DayCourse } from '@shared/engine/dayCourse'
 import { logicalClock } from '@shared/format'
 import type { Pool } from '@shared/model/categories'
@@ -100,7 +100,16 @@ export function cursorWords(moment: AxisMoment, values: Record<Pool, CourseValue
 /** A value's colour as text: ochre at the reserve or below (D1031), else the text's. */
 const valueClass = (low: boolean) => (low ? 'text-warn' : 'text-fg')
 
-export function EnergyBands({ course, items }: { course: DayCourse; items: readonly Pick<TimelineItem, 'id' | 'endMin' | 'title'>[] }) {
+export function EnergyBands({
+  course,
+  items,
+  rootRef
+}: {
+  course: DayCourse
+  items: readonly Pick<TimelineItem, 'id' | 'endMin' | 'title'>[]
+  /** The bands' box – the phone's row of a held block (`HeldPoolsRow`) asks whether it is on the screen. */
+  rootRef?: Ref<HTMLDivElement>
+}) {
   const compact = useCompact()
   const theme = useTheme()
   const at = useAxisCursor((s) => s.at)
@@ -131,8 +140,9 @@ export function EnergyBands({ course, items }: { course: DayCourse; items: reado
     </>
   )
   return (
-    // T5717: a computer keeps the bands at the top of the scrolled day – the mouse anywhere on the axis below still sees its moment in them; the phone lets them scroll away (its room is the axis').
-    <div className={cx('relative', !compact && 'sticky top-0 z-20 bg-bg pb-1.5')} data-testid="energy-bands" data-when={course.when} data-assumed={course.assumed ? 'true' : undefined}>
+    // T5717: a computer keeps the bands at the top of the scrolled day – the mouse anywhere on the axis below still sees its moment in them; the phone lets them scroll away (its room is the axis' –
+    // D1036: they go with the top of the day, T5727; a block held while they are away – `HeldPoolsRow`).
+    <div ref={rootRef} className={cx('relative', !compact && 'sticky top-0 z-20 bg-bg pb-1.5')} data-testid="energy-bands" data-when={course.when} data-assumed={course.assumed ? 'true' : undefined}>
       {/* The line of the pointer: a computer keeps its row (the axis under the mouse never moves – T5717), the phone lays it over the row above while held. */}
       {compact ? (
         line && (

@@ -78,18 +78,20 @@ paths:
 
 ## D1031 – przebieg dnia pasów B+ (T5690–T5697)
 - `dayCourse.ts` `dayCourse({ day: model, track: dayAxis(...).energy, now, today })` – czyta tor pasów przy osi (nie liczy energii od nowa): chwile puli
-  (`now`, `checkIn`, `noon`, `afterWork` = `forecastWorkEnd`, `dayEnd` = pora snu, `min`), `points` wykresu (`past` ≤ teraz, punkt „teraz” wspólny), `lowest`,
+  (`now`, `checkIn`, `noon`, `afterWork` = `forecastWorkEnd`, `dayEnd` = pora snu – za końcem krzywej przycięta do niego, T5725, `min`), `points` wykresu (`past` ≤ teraz, punkt „teraz” wspólny), `lowest`,
   `workEnd`; `courseAt(course, minuta)` – kursor / koniec przytrzymanego bloku (przed check-inem i za osią – null). Wartości `curveAt` + `onScreen`, próg D689.
 - Zakres `min` / `lowest` – od teraz do końca osi (D690, jak `forecast.min`), nie do pory snu. Dzień miniony – wszystko „było”, przyszły – prognoza z przyjętego.
 
-## D1030–D1032 – pasy B+, pas „Teraz”, kursor osi (T5710–T5729)
-- `TodayPage`: `course = dayCourse({ day: model, track: axis.energy, now: isToday ? now : null, today })` (null – bez pasów B+); `EnergyBands` nad osią (komputer i telefon; komputer – `sticky top-0` w `day-scroll`, T5717),
+## D1030–D1032, D1036 – pasy B+, pas „Teraz”, kursor osi (T5710–T5729)
+- `TodayPage`: `course = dayCourse({ day: model, track: axis.energy, now: isToday ? now : null, today })` (null – bez pasów B+); `EnergyBands` nad osią (komputer i telefon; komputer – `sticky top-0` w `day-scroll`, T5717; telefon – nieprzyklejone, w „górze” dnia: schowana góra `useDayPanels` `top` – bez pasów, D1036, T5727),
   `NowStrip` (`nowStripOf` – `timerNow` fg, `course.workEnd`, `course.lowest`) tylko dziś na komputerze. Liczby wyłącznie z `course` (`bandHead`, `tipRows`, `courseAt`) – nic nie liczy energii od nowa.
 - Ochra = `low` (D689, dokładna wartość) – klasa `text-warn`, nigdy porównanie liczby z ekranu. Okienko: `useEscapeLayer` + `useOutsidePointer`; komputer – `mouseenter` otwiera,
   `mouseleave` całej siatki zamyka, klik klawiatury (`detail` 0) przełącza; telefon – dotknięcie przełącza.
 - Kursor (`axisCursor.ts`, zustand poza `DayView`): `Timeline cursor.onMove` – mysz nad osią (siatka 5 min, `[data-tile-id]` pod wskaźnikiem; przycisk wciśnięty, `dragRef`, `grid.range` – null;
   palec – nic), telefon – `onHold` kafelka mówi `{ minute: endMin, blockId, held: true }`, `onEnd` i pierwszy ruch przeciągania – null (sama obserwacja, `usePressGesture` bez zmian).
   `axisMomentOf`: blok – jego `endMin` z osi, pusty – minuta. Linia `AxisCursorLine` (`Timeline cursor.line`, `pointer-events-none`).
+- D1036 (T5726): `HeldPoolsRow` (telefon, obok `day-scroll` w `relative`) – przytrzymanie przy pasach nie całych w `day-scroll` (albo bez pasów: `bandsRef` null) → wiersz `held-pools-row`
+  „koniec 17:30: Głowa 35 · …” (`courseAt`, `low` – ochra, `Whole`; `scrollWidth` > `clientWidth` – litery G E B C), `pointer-events-none`; miejsce `heldRowPlace` raz na przytrzymanie: u góry, na dole, gdy kafelek (`[data-tile-id]`) sięga pod górny wiersz.
 - D1032: `useMachine(s => s.prefs.energyLanes)` → `Timeline lanes`; bez pasów nie ma `EnergyLegendHelp`, liter `EnergyLegendRow`, `PoolsPanel`/`PoolsGutter`, a `AllDayBar endPx` = 0.
 - Kafel (D1030, `Timeline tileLook`): `border` 1 px + `border-l-4` w `categoryStrong`, tło `bg-panel`; `current` (`blockNow.front`) – `bg-accent-soft border-accent`, `data-current`; miniony / zaparkowany – `bg-bg`.
   Zakładany kafelek (`data-supposed`) odróżnia przerywana obwódka w kolorze kategorii, nie tło. Linia „teraz” – ton `lamp` (akcent), 2 px, na komputerze chip godziny `marker-now-chip` w kolumnie godzin.

@@ -118,6 +118,26 @@ describe('zgodność z pasami 1.24 i silnikiem', () => {
     expect(v.course!.pools.head.dayEnd!.at).toBe(lmOf(v.state.bedtime.forecast))
   })
 
+  it('T5725: pora snu za końcem krzywej (koniec siatki, 03:59) – koniec dnia przycięty do końca krzywej, nie null', () => {
+    const v = at(today1420(), '14:20')
+    const g = v.state.grid
+    const lmOf = (idx: number) => logicalMinuteOf(DATE, atOf(g, idx))
+    const late = { ...v.model, state: { ...v.state, bedtime: { ...v.state.bedtime, forecast: g.length - 1 } } }
+    const curves = poolCurves(v.track)
+    const curveEnd = Math.min(...POOLS.map((p) => curves[p].t.at(-1)!))
+    // The curve of the lanes ends before the grid does – the bedtime at the grid's end lies past it.
+    expect(lmOf(g.length - 1)).toBeGreaterThan(curveEnd)
+    const c = dayCourse({ day: late, track: v.track, now: v.ctx.now, today: DATE })!
+    for (const p of POOLS) {
+      const end = c.pools[p].dayEnd
+      expect(end).not.toBeNull()
+      expect(end!.at).toBe(Math.floor(curveEnd))
+      expect(end!.exact).toBe(curveAt(curves[p], Math.floor(curveEnd)))
+      expect(c.pools[p].points.at(-1)!.at).toBe(c.to)
+    }
+    expect(c.to).toBeLessThanOrEqual(curveEnd)
+  })
+
   it('najniższa prognoza jak „najniższa energia” silnika dziś (`forecast.min`, od teraz do końca osi – D690)', () => {
     const v = at(today1420(), '14:20')
     const min = energyNow(v.ctx, v.state, v.energy).forecast!.min

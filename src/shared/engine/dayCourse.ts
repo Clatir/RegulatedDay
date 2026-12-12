@@ -55,7 +55,7 @@ export interface PoolCourse {
   noon: CourseMoment | null
   /** The end of work (`forecastWorkEnd`) – the full marker, „po pracy N”; null: a day without work, the end gone by, a day gone by (T5692). */
   afterWork: CourseMoment | null
-  /** The end of the day – the bedtime (`bedtime.forecast`, the axis' „pora snu”), the empty marker (T5691). */
+  /** The end of the day – the bedtime (`bedtime.forecast`, the axis' „pora snu”), the empty marker (T5691); a bedtime past the curve – the curve's end (T5725). */
   dayEnd: CourseMoment | null
   /** The lowest from now (another day – from the chart's start) to the end of the curve (D690, T5693); its first minute. */
   min: CourseMoment | null
@@ -130,7 +130,8 @@ export function dayCourse(input: DayCourseInput): DayCourse | null {
   const assumed = track.assumed === true
   const checkInAt = !assumed && energy.known && energy.checkinAt != null ? lmOf(energy.checkinAt) : null
   const from = within(checkInAt ?? lmOf(state.wake))
-  const dayEndAt = lmOf(state.bedtime.forecast)
+  // T5725: a bedtime past the curve's end (the grid's last minute – the curve of the lanes stops a little before it) is read at that end – the empty marker stays.
+  const dayEndAt = Math.min(lmOf(state.bedtime.forecast), Math.floor(span[1]))
   const workIdx = state.noWorkDay ? null : state.forecastWorkEnd
   const workAhead = workIdx != null && (when === 'future' || (nowIdx != null && workIdx > nowIdx))
   const workAt = workAhead ? lmOf(workIdx!) : null

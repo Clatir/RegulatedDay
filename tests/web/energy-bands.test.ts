@@ -3,7 +3,7 @@
  * Pasy energii B+ nad osią „Dziś” (D1031, T5710–T5719): liczby z `dayCourse` (ta sama krzywa co pasy przy osi), ochra na rezerwie albo niżej, okienko
  * „<pula> – przebieg dnia” (najechanie i klik na komputerze, Enter/Spacja, Esc, wyjście myszy; telefon: dotknięcie, drugie dotknięcie, dotknięcie obok),
  * kursor osi (`axisCursor.ts`: minuta albo koniec bloku pod wskaźnikiem, przytrzymany blok telefonu) – znacznik i „o 17:30: 15” w każdym pasie, linia
- * „Kursor na osi: …”, przerywana linia na osi.
+ * „Kursor na osi: …”, przerywana linia na osi; telefon (D1036, T5726): przytrzymany blok przy pasach poza ekranem – wiersz stanu pul nad osią.
  */
 import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -19,6 +19,7 @@ import { CompactContext } from '@renderer/components/compact'
 import { dayAxis } from '@renderer/features/plan/dayItems'
 import { axisMomentOf, setAxisCursor, useAxisCursor } from '@renderer/features/today/axisCursor'
 import { AxisCursorLine, BAND_NAME, bandHead, COURSE_FOOT, cursorWords, EnergyBands, tipRows } from '@renderer/features/today/EnergyBands'
+import { HELD_ROW_PX, HeldPoolsRow, heldRowPlace } from '@renderer/features/today/HeldPoolsRow'
 import { installEscape } from '@renderer/lib/escape'
 import type { DayModel } from '@renderer/store/day'
 import { block, lm, Scenario } from '../unit/engine/dsl'
@@ -263,5 +264,120 @@ describe('kursor osi (T5715–T5718)', () => {
     expect(line.style.top).toBe(`${lm('17:30') - 360}px`)
     expect(line.className).toContain('pointer-events-none')
     expect(line.textContent).toBe('17:30')
+  })
+})
+
+/** A rect of the given top and bottom (jsdom lays nothing out). */
+const placeAt = (el: HTMLElement, top: number, bottom: number) => {
+  el.getBoundingClientRect = () => ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+  return el
+}
+
+describe('telefon: przytrzymany blok przy pasach poza ekranem – wiersz stanu pul nad osią (D1036, T5726)', () => {
+  const VIEW = { top: 100, bottom: 700 }
+  /** The scrolled day (100–700) with the held tile, and the bands where `bandsAt` puts them (null – not drawn: the top put away). */
+  function row(course: DayCourse, bandsAt: [number, number] | null, tileAt: [number, number] = [400, 480]) {
+    const view = placeAt(document.createElement('div'), VIEW.top, VIEW.bottom)
+    const tile = placeAt(document.createElement('div'), ...tileAt)
+    tile.dataset.tileId = 'sesja'
+    view.append(tile)
+    document.body.append(view)
+    const bandsEl = bandsAt ? placeAt(document.createElement('div'), ...bandsAt) : null
+    mount(createElement(HeldPoolsRow, { course, items: ITEMS, view: { current: view }, bands: { current: bandsEl } }), true)
+  }
+  const hold = () => act(() => setAxisCursor({ minute: lm('17:30'), blockId: 'sesja', held: true }))
+
+  it('`heldRowPlace`: pasy całe na ekranie – nic; poza nim albo nienarysowane – u góry osi; przytrzymany kafelek pod górnym wierszem – na dole', () => {
+    expect(heldRowPlace(VIEW, { top: 120, bottom: 220 }, { top: 400, bottom: 480 })).toBeNull()
+    expect(heldRowPlace(VIEW, { top: 20, bottom: 120 }, { top: 400, bottom: 480 })).toBe('top')
+    expect(heldRowPlace(VIEW, { top: -300, bottom: -200 }, { top: 400, bottom: 480 })).toBe('top')
+    expect(heldRowPlace(VIEW, null, { top: 400, bottom: 480 })).toBe('top')
+    expect(heldRowPlace(VIEW, null, { top: 110, bottom: 200 })).toBe('bottom')
+    expect(heldRowPlace(VIEW, null, { top: 100 + HELD_ROW_PX - 1, bottom: 200 })).toBe('bottom')
+    expect(heldRowPlace(VIEW, null, { top: 100 + HELD_ROW_PX, bottom: 200 })).toBe('top')
+    // A tile over the whole screen – the row at the top, as it is anyway.
+    expect(heldRowPlace(VIEW, null, { top: 50, bottom: 750 })).toBe('top')
+  })
+
+  it('góra schowana (pasów nie ma): „koniec 17:30: Głowa 35 · Emocje 81 · Bodźce 15 · Ciało 83” – wartości na koniec bloku, ochra na rezerwie, bez dotyku', () => {
+    const { course } = page()
+    row(course, null)
+    expect(q('held-pools-row')).toBeNull()
+    hold()
+    const r = q('held-pools-row')!
+    const v = courseAt(course, lm('17:30'))!
+    expect(text('held-pools-row')).toBe(`koniec 17:30: Głowa ${v.head.value} · Emocje ${v.emotions.value} · Bodźce ${v.senses.value} · Ciało ${v.body.value}`)
+    // This day's „Bodźce” end the session at the reserve or below (ochre), „Głowa” above it.
+    expect(v.senses.low).toBe(true)
+    expect(v.head.low).toBe(false)
+    for (const p of POOLS) {
+      const el = r.querySelector<HTMLElement>(`[data-pool="${p}"]`)!
+      expect(el.className).toContain(v[p].low ? 'text-warn' : 'text-fg')
+    }
+    expect(r.className).toContain('pointer-events-none')
+    expect(r.dataset.place).toBe('top')
+    // Each „Głowa 35” and the clock with its word stay whole (`whole()` – no-break spaces).
+    expect(r.textContent).toContain('Głowa ')
+    act(() => setAxisCursor(null))
+    expect(q('held-pools-row')).toBeNull()
+  })
+
+  it('pasy całe na ekranie – bez wiersza (ich znaczniki to mówią); przewinięte w górę – wiersz', () => {
+    const { course } = page()
+    row(course, [120, 220])
+    hold()
+    expect(q('held-pools-row')).toBeNull()
+    act(() => root!.unmount())
+    document.body.innerHTML = ''
+    useAxisCursor.setState({ at: null })
+    row(course, [-200, -100])
+    hold()
+    expect(q('held-pools-row')).not.toBeNull()
+  })
+
+  it('pasy w połowie za górną krawędzią – wiersz (cztery liczby nie są całe widoczne)', () => {
+    const { course } = page()
+    row(course, [60, 160])
+    hold()
+    expect(q('held-pools-row')!.dataset.place).toBe('top')
+  })
+
+  it('kursor myszy (nie przytrzymanie) – bez wiersza', () => {
+    const { course } = page()
+    row(course, null)
+    act(() => setAxisCursor({ minute: lm('17:30'), blockId: 'sesja' }))
+    expect(q('held-pools-row')).toBeNull()
+  })
+
+  it('przytrzymany kafelek pod górnym wierszem – wiersz na dole osi (nie zasłania bloku)', () => {
+    const { course } = page()
+    row(course, null, [110, 300])
+    hold()
+    expect(q('held-pools-row')!.dataset.place).toBe('bottom')
+  })
+
+  it('brak miejsca na nazwy – litery G E B C', () => {
+    const { course } = page()
+    // jsdom has them on `Element.prototype` (0) – own ones on `HTMLElement.prototype` for this test, removed after it.
+    const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
+    const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return (this.textContent ?? '').includes('Głowa') ? 420 : 300
+      }
+    })
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 358 })
+    try {
+      row(course, null)
+      hold()
+      const v = courseAt(course, lm('17:30'))!
+      expect(text('held-pools-row')).toBe(`koniec 17:30: G ${v.head.value} · E ${v.emotions.value} · B ${v.senses.value} · C ${v.body.value}`)
+    } finally {
+      for (const [name, was] of [['scrollWidth', sw], ['clientWidth', cw]] as const) {
+        if (was) Object.defineProperty(HTMLElement.prototype, name, was)
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
+      }
+    }
   })
 })

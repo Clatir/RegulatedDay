@@ -88,6 +88,7 @@ paths:
 - Bloki naraz (D1020, zastępuje paski D977): kafelek grupy z wierszami albo kafelek bloku z przodu i pasek 36 px → arkusz – reguły w `rownolegle.md` („Telefon”).
 - D958: pusty wiersz „całodn.” znika (`AllDayBar away`), „+ Wydarzenie całodniowe” w „⋯” dnia (`askAllDay`, `store/allDayAsk.ts`). D978: linia budżetu `daySummaryShort` (`PhoneSummary` – pełne zdania po dotknięciu),
   litery „G E B C” (`energy-legend-toggle`, `EnergyLegendRow`) zamiast „?”, karta planu zwinięta ok. 36 px, „teraz HH:MM” w kolumnie godzin (`marker-now-label`).
+- D1036: pasy B+ stoją w „górze” dnia (chowają się z nią); oś ≥ 11 h (D978) mierzona przy schowanej górze, z widoczną – strażnik regresji (`HOURS_TOP_SHOWN` − 0,3 h).
 - Testy: `tests/e2e-mobile/dzis-miejsce.spec.ts` (pomiar: oś ≥ 11 h, nazwy bez wielokropka, grupy, „całodn.”), `tests/web/phone-axis-strips.test.ts`.
 
 ## Wąskie okno i klawiatura osi (D1010, D1011)

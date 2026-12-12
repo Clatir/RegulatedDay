@@ -87,6 +87,7 @@ import { hasEnergy } from '../plan/energyDraw'
 import { dayCourse } from '@shared/engine/dayCourse'
 import { setAxisCursor } from './axisCursor'
 import { AxisCursorLine, EnergyBands } from './EnergyBands'
+import { HeldPoolsRow } from './HeldPoolsRow'
 import { NowStrip, nowStripOf } from './NowStrip'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill, categoryStrong } from '@shared/theme'
@@ -551,6 +552,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }, [lateSeenId])
   // D563 (P6): the axis put at its hour (`axisOpening.ts`); the ritual's own scroll below ends its following of the content.
   const scrollRef = useRef<HTMLDivElement>(null)
+  // The bands B+ – the phone's row of a held block asks whether they are on the screen (D1036, T5726).
+  const bandsRef = useRef<HTMLDivElement>(null)
   const stopFollowing = useAxisOpening(scrollRef, useUi((u) => u.day), placed)
   // The ritual (D318): today after the end of work (a day without work: any time), a day before from the ritual's first
   // day while it is not frozen (the morning's „Popraw” opens it, D320).
@@ -990,6 +993,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // D883: the panels of the day put away – a computer's „Dzień” (a rail in its place), the phone's strip of the pools (a tab at the edge).
   const sideAway = useDayPanels((s) => !compact && s.hidden.includes('side'))
   const poolsAway = useDayPanels((s) => compact && s.hidden.includes('pools'))
+  // D1036 (T5727): the phone's bands B+ stand in the top of the day – put away with it (⌃/⌄, the focus mode), not stuck while it scrolls.
+  const topAway = useDayPanels((s) => compact && s.hidden.includes('top'))
   // The letters that open the legend are over the lanes: with the lanes away the legend is closed, not only unseen (it would stay open when they return).
   useEffect(() => {
     if (poolsAway) useEnergyLegend.setState({ open: false })
@@ -1152,7 +1157,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               <NowStrip view={nowStripOf(model, axis.items, axis.markers.find((m) => m.now)!.at, course, (id) => { const b = plan.find((x) => x.id === id); return b ? blockName(b, names) : '' })} />
             )}
             {/* D1031 (T5710): the bands B+ – the four pools now, after work and at the end of the day, their course on a hover or a tap, the moment of the axis' pointer. */}
-            {course && <EnergyBands course={course} items={axis.items} />}
+            {course && !topAway && <EnergyBands course={course} items={axis.items} rootRef={bandsRef} />}
             {/* The phone (T4760): the budget's line on its own row, the whole width, the buttons under it at the right – beside them it was a narrow column. */}
             {/* D898 („Gęsta”), D978: the budget's short words (`PhoneSummary` – a tap says the whole sentences; one line, two beside „Potwierdź (N)”) and „Potwierdź (N)” in one row;
                 the „?” of the legend is the letters G E B C over the lanes (`EnergyLanes legend`) – the legend itself a row under this one. */}
@@ -1364,6 +1369,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             {compact && side}
           </div>
         </div>
+        {/* D1036 (T5726): a block held on the phone while the bands are away – the pools at its end in a row over the axis, for the time of the hold. */}
+        {compact && course && <HeldPoolsRow course={course} items={axis.items} view={scrollRef} bands={bandsRef} />}
         <CompactPanel compact={compact} open={block != null} onClose={closePanel} footer={sheetFooter} onMore={block && !draft ? () => group.onContext(block.id, { x: 0, y: 0 }) : undefined}>
         {block ? (
           <PanelOverlay on={narrowWindow && !compact}>

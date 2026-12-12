@@ -37,10 +37,22 @@ const axisHours = (page: Page) =>
     return { axisTop: Math.round(axis.top), hours: Math.round(((Math.min(axis.bottom, nav.top) - axis.top) / (ppm * 60)) * 100) / 100, summary: row('day-summary-row'), morning: row('morning-plan'), allday: row('allday-today') }
   })
 
-test('„Dziś” pokazuje co najmniej 11 h osi (D958, D978; było 9,6 h: nad osią 332 px)', async ({ page }) => {
+/** Z widoczną górą (pasek „Teraz” i pasy B+ nad osią, D1031) – zmierzone przy D1036: 7,79 h (oś od 411 px; schowana – 11,98 h od 227 px); strażnik regresji: pomiar − 0,3 h. */
+const HOURS_TOP_SHOWN = 7.79
+
+test('„Dziś” ze schowaną górą pokazuje co najmniej 11 h osi (D958, D978, D1036; było 9,6 h: nad osią 332 px)', async ({ page }) => {
   await dzis(page)
+  // D1036: the bands B+ stand in the top of the day – with it shown they take the axis' room (an information and a guard, not the 11 h).
+  await expect(page.getByTestId('energy-bands')).toBeVisible()
+  const shown = await axisHours(page)
+  console.log('POMIAR dzis – góra widoczna', JSON.stringify(shown))
+  expect(shown.hours).toBeGreaterThanOrEqual(HOURS_TOP_SHOWN - 0.3)
+  await page.getByTestId('phone-top-hide').click()
+  await expect(page.getByTestId('phone-top-show')).toBeVisible()
+  await expect(page.getByTestId('energy-bands')).toHaveCount(0)
+  await settle(page)
   const m = await axisHours(page)
-  console.log('POMIAR dzis', JSON.stringify(m))
+  console.log('POMIAR dzis – góra schowana', JSON.stringify(m))
   expect(m.hours).toBeGreaterThanOrEqual(11)
   // Wiersz budżetu 30 px (dwie linie przy „Potwierdź (N)” – najwyżej 36), karta planu 36 px, bez pustego „całodn.”.
   expect(m.summary!).toBeLessThanOrEqual(36)

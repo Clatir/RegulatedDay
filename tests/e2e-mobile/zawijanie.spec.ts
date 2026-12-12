@@ -1,6 +1,6 @@
 // Rewamp 6a, wymóg użytkownika (D1031): na iPhonie (390 px) godzina, zakres, liczba z jednostką i „pula + stan” nigdy nie łamią się między
 // liniami (żaden element-całość `[data-whole]` / `.num` nie ma więcej niż jednego prostokąta) i żaden ekran nie przewija się w poziomie.
-// Widoki: Dziś (plan poranny zwinięty, z blokiem „teraz” i pasami, jeśli dane je dają), Tydzień (3 dni i tydzień), Sprawy, Ustawienia, „Telefon i synchronizacja”.
+// Widoki: Dziś (plan poranny zwinięty, z blokiem „teraz” i pasami, jeśli dane je dają; osobno z energią włączoną – pasy B+ i dymek przebiegu), Tydzień (3 dni i tydzień), Sprawy, Ustawienia, „Telefon i synchronizacja”.
 import { expect, test, type Page } from '@playwright/test'
 import { brokenWholes, hasHorizontalScroll } from '../helpers/wholes'
 import { closePhones, foldMorning, go, openPhone } from './przegladPhone'
@@ -34,6 +34,24 @@ for (const density of ['dense', 'normal'] as const) {
     await keepsWholes(page, 'Dziś – góra schowana')
     await page.getByTestId('phone-top-show').click()
     await expect(page.getByTestId('phone-top-hide')).toBeVisible()
+  })
+}
+
+// D1031, D1032: energia włączona – pasy B+ nad osią (2×2), pasy przy osi z literami „G E B C”, dymek przebiegu puli otwarty dotknięciem.
+for (const density of ['dense', 'normal'] as const) {
+  test(`Dziś z energią (${density}): pasy B+ i dymek przebiegu bez łamania całości, bez przewijania w bok`, async ({ page }) => {
+    await openPhone(page, { hour: 10.5, density, lanes: true })
+    await foldMorning(page)
+    await expect(page.getByTestId('energy-bands')).toBeVisible()
+    await expect(page.getByTestId('band-senses-head')).toBeVisible()
+    await keepsWholes(page, 'Dziś z energią – pasy B+', 8)
+    await page.getByTestId('band-senses').tap()
+    await expect(page.getByTestId('band-tip')).toBeVisible()
+    await expect(page.getByTestId('band-tip-rows')).toBeVisible()
+    await keepsWholes(page, 'Dziś z energią – dymek „Bodźce”', 8)
+    // A second tap closes it (the phone); the day stays as it was.
+    await page.getByTestId('band-senses').tap()
+    await expect(page.getByTestId('band-tip')).toHaveCount(0)
   })
 }
 
