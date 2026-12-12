@@ -37,6 +37,12 @@ export function AgendaView({ agenda, hiddenByDate, today, group }: { agenda: rea
 }
 
 /** `hidden` – what the unchecked calendars hid of the day (blocks and events): a day with nothing left says so, not „nic” (D419). */
+/** „02:00 +1” as its clock and the mark of the next day. */
+const clockOf = (min: number): { time: string; next: string } => {
+  const [time = '', next = ''] = logicalClock(min).split(' ')
+  return { time, next }
+}
+
 function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; hidden: number; today: string; names: Names; group: WeekGroup }) {
   // A day that cannot be read now has no blocks to show – its all-day events (not part of any day's count) still are (as in the month).
   const unknown = day.read === 'unknown'
@@ -117,7 +123,11 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
                   data-state={b.state}
                   data-marked={marked ? 'true' : undefined}
                 >
-                  <span className="num text-fg">{logicalClock(b.startMin)}</span>
+                  {/* The clock is a whole (`.num`), the day's „+1” after it may wrap (the 48 px column of the „Zwykła”, 1.49.0): `.num` on the whole cell would keep them in one line. */}
+                  <span className="tabular-nums text-fg">
+                    <span className="num">{clockOf(b.startMin).time}</span>
+                    {clockOf(b.startMin).next ? ` ${clockOf(b.startMin).next}` : ''}
+                  </span>
                   <span className={cx('min-w-0 text-fg', compact ? 'break-words' : 'truncate')} data-testid="agenda-name" title={together && !compact ? `${row.name} ${together}` : undefined}>
                     {row.name}
                     {b.state !== 'planned' && <span className="ml-1 text-muted">{`· ${blockStateText(b.state, b.outsidePlan)}`}</span>}

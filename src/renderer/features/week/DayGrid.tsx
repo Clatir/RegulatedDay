@@ -23,7 +23,7 @@ import { attachmentsOfBlock, type BlockPlace } from '@shared/model/attachment'
 import { settingsOn, DAY_TYPE_NAMES, type DayTypeId } from '@shared/model/settings'
 import { stepsCounter } from '@shared/model/steps'
 import { SERIES_MARK } from '@shared/seriesText'
-import { blockFill, categoryStrong } from '@shared/theme'
+import { categoryStrong } from '@shared/theme'
 import { weekday } from '@shared/time/zone'
 import { ContextMenu, menuBind } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
@@ -41,7 +41,7 @@ import { useNow } from '../../lib/clock'
 import { useMachine, useTheme } from '../../store/machine'
 import { tileLook } from './tileLook'
 import { openDay, openPick, setBlockDraft, toast } from '../../store/ui'
-import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
+import { DAY_TYPE_COLORS, dayTypeSwatch } from '../calendar/dayTypes'
 import { blockColor, blockKind, blockName, type Names } from '../plan/blockView'
 import { DEFAULT_NEW_BLOCK_MIN, dragStarted, snapMinute, type GridRange } from '../plan/gridCreate'
 import { NO_GRID, RangeBand, useGridCreate } from '../plan/gridDrag'
@@ -841,7 +841,8 @@ export function DayGrid({
       )}
       {/* The headings stay in view while the axis scrolls. */}
       {/* The strip of all-day events (D405) stays with them, in the same columns. */}
-      <div className="sticky top-0 z-10 border-b border-line bg-bg pb-1" ref={headRef} data-testid="week-head">
+      {/* P42: over everything the columns draw (the frame z-30, the line „teraz” z-25, the cost of a tile…) – it stays on top while the axis scrolls under it. */}
+      <div className="sticky top-0 z-40 border-b border-line bg-bg pb-1" ref={headRef} data-testid="week-head">
         <div className="grid gap-x-1" style={cols}>
           <span className="phone:sticky phone:left-0 phone:z-[5] phone:bg-bg" />
           {days.map((d) => (
@@ -853,7 +854,7 @@ export function DayGrid({
         </div>
       </div>
       <div className="relative grid gap-x-1" style={cols} ref={bodyRef} data-testid="week-body">
-        <div className="relative phone:sticky phone:left-0 phone:z-[5] phone:bg-bg" style={{ height }} aria-hidden="true">
+        <div className="relative phone:sticky phone:left-0 phone:z-[35] phone:bg-bg" style={{ height }} aria-hidden="true">
           {marks.map((h) => (
             <span key={h} className="num absolute right-1.5 -translate-y-1/2 text-[11px] text-muted" style={{ top: Math.max(axisY(h, lo, ppm), 7) }} data-testid={`week-hour-${h}`}>
               {logicalClock(h)}
@@ -991,7 +992,7 @@ function ColumnHeading({ day, brightness, short = false, onContext }: { day: Hor
           <span className={cx('num whitespace-nowrap font-medium', today && TODAY_PILL)} data-today-pill={today ? '' : undefined}>{dayHeading(day.date, index)}</span>
           {today && <span className="whitespace-nowrap text-lamp">dziś</span>}
           {type && (
-            <span className="rounded-md border px-1 text-fg" style={{ background: blockFill(DAY_TYPE_COLORS[type], theme, brightness), borderColor: categoryStrong(DAY_TYPE_COLORS[type], theme) }} data-testid={`week-type-${day.date}`}>
+            <span className="rounded-md border px-1 text-fg" style={dayTypeSwatch(type, theme, brightness)} data-testid={`week-type-${day.date}`}>
               {DAY_TYPE_NAMES[type]}
             </span>
           )}
@@ -1016,14 +1017,15 @@ function ColumnHeading({ day, brightness, short = false, onContext }: { day: Hor
       aria-current={today ? 'date' : undefined}
       className={cx('flex min-w-0 flex-col items-stretch rounded-lg border px-1.5 text-left text-[11.5px] [overflow-wrap:anywhere]', dense ? 'gap-0.5 py-1 leading-tight' : 'gap-1 py-1.5 leading-snug', HEADING_CLASS)}
     >
-      <span className="num text-[12.5px] font-medium">
+      {/* The box only sets the figures (`tabular-nums`): `.num` is nowrap and a box that holds „dziś” would not wrap it (1.49.0: the heading of the „Zwykła” is taller). */}
+      <span className="tabular-nums text-[12.5px] font-medium">
         <span className={cx(today && TODAY_PILL)} data-today-pill={today ? '' : undefined}>
           {dayHeading(day.date, index)}
         </span>
         {today && <span className="ml-1 text-[11px] font-normal text-lamp">dziś</span>}
       </span>
       {type && (
-        <span className="rounded-md border px-1 text-fg" style={{ background: blockFill(DAY_TYPE_COLORS[type], theme, brightness), borderColor: categoryStrong(DAY_TYPE_COLORS[type], theme) }} data-testid={`week-type-${day.date}`}>
+        <span className="rounded-md border px-1 text-fg" style={dayTypeSwatch(type, theme, brightness)} data-testid={`week-type-${day.date}`}>
           {DAY_TYPE_NAMES[type]}
         </span>
       )}
@@ -1182,8 +1184,8 @@ function DayColumn({
       data-ppm={ppm}
       aria-label={columnLabel(weekday(day.date) - 1, day.blocks.length)}
     >
-      {/* D1030: the column's frame – a layer over it (no border of its own on top and bottom: the hours of the tiles stay where the grid puts them); today's in the accent. */}
-      <span aria-hidden="true" className={cx('pointer-events-none absolute inset-y-0 -inset-x-px z-30 rounded-[5px] border', day.when === 'today' ? 'border-accent' : 'border-line')} data-column-edge="" />
+      {/* D1030: the column's frame – a layer over it (no border of its own on top and bottom: the hours of the tiles stay where the grid puts them); today's in the accent. P13: inside the column – its `overflow-hidden` cuts what is outside its padding box (with `-inset-x-px` the sides were cut off). */}
+      <span aria-hidden="true" className={cx('pointer-events-none absolute inset-0 z-30 rounded-[4px] border', day.when === 'today' ? 'border-accent' : 'border-line')} data-column-edge="" />
       {day.when === 'today' && <NowLine date={day.date} lo={lo} hi={hi} ppm={ppm} />}
       {marks.map((h) => (
         <div key={h} className="pointer-events-none absolute right-0 left-0 border-t border-line/60" style={{ top: axisY(h, lo, ppm) }} />
@@ -1261,10 +1263,10 @@ function renameOf(r: TimelineRename, date: string, id: string): BlockRename {
 }
 
 /** The place a block being dragged would take (D417): its hours; over a day gone by – refused, said in words. */
-function DropBand({ range, lo, ppm, denied, why, note, testId = 'week-drop', of }: { range: GridRange; lo: number; ppm: number; denied: boolean; why?: string | undefined; note?: string; testId?: string; of?: string }) {
+export function DropBand({ range, lo, ppm, denied, why, note, testId = 'week-drop', of }: { range: GridRange; lo: number; ppm: number; denied: boolean; why?: string | undefined; note?: string; testId?: string; of?: string }) {
   return (
     <div
-      className={cx('num pointer-events-none absolute right-0 left-0 z-20 overflow-hidden rounded-[3px] border border-dashed px-1 text-[11px] leading-[14px] text-fg', denied ? 'border-rose bg-rose/10' : 'border-lamp bg-lamp/20')}
+      className={cx('tabular-nums pointer-events-none absolute right-0 left-0 z-20 overflow-hidden rounded-[3px] border border-dashed px-1 text-[11px] leading-[14px] text-fg', denied ? 'border-rose bg-rose/10' : 'border-lamp bg-lamp/20')}
       style={{ top: (range.startMin - lo) * ppm, height: Math.max(14, (range.endMin - range.startMin) * ppm) }}
       data-testid={testId}
       data-of={of}
@@ -1273,7 +1275,10 @@ function DropBand({ range, lo, ppm, denied, why, note, testId = 'week-drop', of 
       data-denied={denied ? 'true' : undefined}
       data-note={note}
     >
-      {logicalClock(range.startMin)}–{logicalClock(range.endMin)}
+      {/* P08: only the hours stay in one line – the reason and the note wrap in the column (the box is no `.num`, its nowrap would be inherited by all the text). */}
+      <span className="whitespace-nowrap">
+        {logicalClock(range.startMin)}–{logicalClock(range.endMin)}
+      </span>
       {denied ? ` · ${why ?? DENIED_TEXT}` : ''}
       {/* D492: a drop onto a block – „Równolegle z …”, or the note of a full group; D720 – „⇄ Zamień z „…””. */}
       {note ? ` · ${note}` : ''}
@@ -1437,7 +1442,8 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
       data-held={grab?.held ? 'true' : undefined}
       data-group-row={row ? 'true' : undefined}
       aria-description={b.supposed ? SUPPOSED_TILE_TEXT : undefined}
-      className={cx('group absolute overflow-hidden rounded-[5px] border border-l-4 px-1 text-left text-[11px] leading-tight', grab && (b.movable || b.ahead) ? 'cursor-grab' : 'cursor-pointer', grab?.dragging && 'opacity-40', grab?.held && 'z-20 ring-2 ring-lamp', (marked || swapTarget) && 'ring-2 ring-lamp', blockDashed(b.state) && 'border-dashed', b.state === 'cancelled' && 'line-through')}
+      className={cx('group absolute overflow-hidden rounded-[5px] border border-l-4 px-1 text-left text-[11px] leading-tight', grab && (b.movable || b.ahead) ? 'cursor-grab' : 'cursor-pointer', grab?.dragging && 'opacity-40', // P44: held – a dashed outline of the accent (no ring, no shadow: the ring is the selection's); selected – the ring.
+      grab?.held && 'z-20 outline-2 outline-offset-1 outline-dashed outline-lamp', (marked || swapTarget) && 'ring-2 ring-lamp', blockDashed(b.state) && 'border-dashed', b.state === 'cancelled' && 'line-through')}
       // Dimmed by its fill and edge, never its text (as on the day's axis, A8-05).
       style={{
         top,
@@ -1445,12 +1451,17 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
         left,
         width,
         background: look.background,
-        borderColor: look.border,
+        // P16: the colour of top, right and bottom is always set as a longhand (a shorthand `borderColor` with the dashed `borderTop` of an assumed block lost the colour when the frame went – React clears the shorthand, not the colour).
+        borderTopColor: look.border,
+        borderRightColor: look.border,
+        borderBottomColor: look.border,
         borderLeftColor: look.stripe,
         // T3462: never over a block of a selection of two and more (`swaps` false – its drag is the group's, D531).
         ...(swaps && swapHalf ? { cursor: SWAP_CURSOR } : {}),
         // D644: assumed by its plan – a dashed frame in its own colour, as the dashed strip of the energy (its left edge stays as it is).
-        ...(b.supposed ? { borderTop: `1px dashed ${edge}`, borderRight: `1px dashed ${edge}`, borderBottom: `1px dashed ${edge}` } : {}),
+        ...(b.supposed
+          ? { borderTopColor: edge, borderRightColor: edge, borderBottomColor: edge, borderTopStyle: 'dashed', borderRightStyle: 'dashed', borderBottomStyle: 'dashed', borderTopWidth: 1, borderRightWidth: 1, borderBottomWidth: 1 }
+          : {}),
         // TEL6: a finger scrolls the columns both ways until it grabs the block; no callout of a held finger (iOS).
         ...(compact ? { touchAction: grab?.held || grab?.dragging ? 'none' : 'pan-x pan-y', WebkitTouchCallout: 'none' } : {})
       }}

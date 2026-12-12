@@ -26,7 +26,6 @@ import type { ZjazdDay } from '@shared/import/zjazdy'
 import { eventsOn } from '@shared/model/allDay'
 import { dayFileFrom, type Template } from '@shared/model/plan'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn, type DayTypeId } from '@shared/model/settings'
-import { blockFill, categoryStrong } from '@shared/theme'
 import { addDays, weekday } from '@shared/time/zone'
 import type { MonthDay } from '@shared/engine/calendarViews'
 import { calendarSieve } from '@shared/model/calendars'
@@ -58,7 +57,7 @@ import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
 import { logicalMinuteOf } from '@shared/time/day'
 import { setWakeOnDays } from '../today/dayActions'
 import { useOnView } from '../../lib/onView'
-import { DAY_TYPE_COLORS, dayTypeTone, holidayMarks } from './dayTypes'
+import { dayTypeSwatch, dayTypeTone, holidayMarks } from './dayTypes'
 import { emptyMonthDay, monthCellView, visibleMonthDay } from './monthCellView'
 import { gridDates, MONTH_NAMES, MonthGrid, monthOf, shiftMonth } from './MonthGrid'
 import { DayPeek, peekOf } from './DayPeek'
@@ -444,7 +443,7 @@ export function CalendarPage() {
             <span className={cx('flex flex-wrap text-[11.5px] text-muted', dense ? 'gap-x-2.5 gap-y-0.5' : 'gap-2', compact ? 'w-full' : 'ml-auto')} data-testid="calendar-legend">
               {DAY_TYPES.map((t) => (
                 <span key={t} className="inline-flex items-center gap-1">
-                  <span className="inline-block h-3 w-3 rounded-sm" style={{ background: blockFill(DAY_TYPE_COLORS[t], theme, brightness), border: `1px solid ${categoryStrong(DAY_TYPE_COLORS[t], theme)}` }} />
+                  <span className="inline-block h-3 w-3 rounded-sm border" style={dayTypeSwatch(t, theme, brightness)} data-testid={`calendar-legend-${t}`} />
                   {DAY_TYPE_NAMES[t]}
                 </span>
               ))}

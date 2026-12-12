@@ -73,7 +73,7 @@ for (const width of [1280, 860]) {
         // Godzina zawsze w podpowiedzi kafelka.
         await expect(page.getByTestId(`week-block-${today}-p2`)).toHaveAttribute('title', /06:00–07:30/)
         // Nagłówek dnia: regeneracja z minimum w nawiasie, granica z kreską zamiast „brak danych”.
-        await expect(page.getByTestId(`week-regen-${today}`)).toHaveText(/^regeneracja \d+ min( ✓)? \(minimum \d+\)$/)
+        await expect(page.getByTestId(`week-regen-${today}`)).toHaveText(/^regeneracja\s\d+\smin(\s✓)?\s\(minimum\s\d+\)$/)
       })
     } finally {
       await app.close()
