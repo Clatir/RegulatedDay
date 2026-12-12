@@ -89,7 +89,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     B pasek pulpitu (T5790–T5809), C iPhone (T5810–T5849); przegląd funkcjonalny wieloagentowy + poprawki (T5850+); jeden PR, CI, v1.63.0, Setup.exe do Pobranych.
     **Stan 12.12 rano:** F, A1, A2, B, C i D1036 scalone. Przegląd funkcjonalny (Workflow): 47 znalezisk, 44 potwierdzone; poprawki w 5 grupach
     równolegle (G1 Dziś T5850–T5862, G2 wspólne T5870–T5876, G3 widoki T5890–T5899, G4p pasek T5910–T5914, G4t telefon T5920–T5923) scalone;
-    `/code-review` runda 1 – 3 uwagi poprawione (T5930). Wersja 1.63.0 i CHANGELOG. Dalej: pełne E2E, PR, CI, Setup.exe, wydanie.
+    `/code-review` runda 1 – 3 uwagi poprawione (T5930), runda 2 czysto. Lokalne E2E zielone (PC 214, telefon 210). **PR #158 scalony 12.12, v1.63.0 wydane (Latest).**
+    Dalej: odbiór 1.63.0-WY.1–6 i TEL-22.1–2, odpowiedzi na „Pytania na później”. Niestabilny w CI (Node 26): `tests/fs/horizon.test.ts` „każdy dzień liczony raz”. Następne numery: D1037, T5931.
     Na później: P27 (folder danych 768–880 px, sprzed paczki), P31 (okna instalatora w starych kolorach), P34 (natywne tło paska przy zmianie trybu, D229).
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
