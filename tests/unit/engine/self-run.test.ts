@@ -867,3 +867,26 @@ describe('„jednym ciągiem” z „Kończy się sam”, bramka i zapowiedź (T
     expect(running(s, '08:02').bg).toEqual(['F'])
   })
 })
+
+describe('ponowna ocena końca „Kończy się sam” bez komputera (T6063)', () => {
+  it('log innego komputera pokazuje wcześniejszy powrót: koniec „Kończy się sam” ustępuje końcowi przy powrocie, jak koniec „jednym ciągiem”', () => {
+    const s = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoEnd: true })])
+    s.gap('11:50', '14:00')
+    sweep(s, '11:55', '12:33')
+    expect(fact(s, '12:34', 'm')).toMatchObject({ end: '12:30', rule: SELF_END_RULE })
+    // The other computer's log comes later: you used it at 12:20.
+    s.observe('12:20', '12:21', 'pcb').using('12:20', '12:21', 'pcb')
+    const out = sweep(s, '12:34', '12:36')
+    expect(out).toEqual(['12:34 undo  revalidate', '12:34 block.end m firstUse'])
+    expect(fact(s, '12:37', 'm')).toMatchObject({ end: '12:20', rule: 'firstUse' })
+  })
+
+  it('bez wcześniejszego powrotu koniec „Kończy się sam” zostaje (późniejszy powrót niczego nie przesuwa)', () => {
+    const s = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoEnd: true })])
+    s.gap('11:50', '14:00')
+    sweep(s, '11:55', '12:33')
+    s.observe('12:40', '12:41', 'pcb').using('12:40', '12:41', 'pcb')
+    expect(sweep(s, '12:34', '12:45')).toEqual([])
+    expect(fact(s, '12:46', 'm')).toMatchObject({ end: '12:30', rule: SELF_END_RULE })
+  })
+})
