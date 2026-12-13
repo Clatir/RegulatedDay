@@ -186,6 +186,18 @@ export interface StartPlanned {
   decompress?: true
   /** D655: „Nie licz do energii” in force when „odbył się” began it – its runs by the plan stay out of the energy also once out of the plan. */
   noEnergy?: true
+  /**
+   * D1043 (T6001): the block's own „Zaczyna się sam” / „Kończy się sam” at its start (none – its subcategory's) – one taken out of the plan after it
+   * still ends as it did. An older version ignores them (such a block ends as its subcategory says).
+   */
+  autoStart?: boolean
+  autoEnd?: boolean
+  /**
+   * T6006 (review r1 #9): „Kończy się sam” in force at the start (`BlockInfo.autoEnd`), and „Kończy się sam: nie” set then (`selfEndOff`) – an end by
+   * the plan switched on later is never before the pass that sees it (the time past the planned end stays). None – a start of an older version.
+   */
+  selfEnd?: boolean
+  selfEndOff?: true
 }
 
 /**

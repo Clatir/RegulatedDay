@@ -37,6 +37,7 @@ import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer, type GroupView } from '../../store/groupLine'
 import { runOffText } from '@shared/engine/moveAhead'
 import { checkinSkipId } from '@shared/engine/reminders'
+import { selfStartLineId, SELF_START_SKIP } from '@shared/engine/selfRun'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { GONE_DAYS, proposalMemory, type ProposalDay } from './proposalMemory'
 
@@ -580,6 +581,34 @@ export async function skipCheckinDay(date: string): Promise<boolean> {
   if (r.code === 'answered') return true
   toast(CHECKIN_SKIP_UNSAVED_TEXT, 'error')
   return false
+}
+
+/** D1055: the toast of „Nie zaczynaj” given on a tile (with „Cofnij”). */
+export const selfStartSkippedToast = (name: string): string => `${name} – nie zacznie się sam`
+/** D1055: why „Nie zaczynaj” (or its „Cofnij”) of a tile did nothing – the log could not be written. */
+export const SELF_START_UNSAVED_TEXT = 'Nie udało się zapisać „Nie zaczynaj” – spróbuj jeszcze raz.'
+
+/**
+ * D1055 (T6016): „Nie zaczynaj” of a block's start by itself today given on its tile – the same mark of the day as the bar's line (`question.answer`
+ * `skip` of `autoStart:<dzień>:<blok>`), with „Cofnij” in the toast; `skipped` – taken off already: the click takes it back (`unmark`). True – in the log.
+ */
+export async function skipSelfStart(date: string, blockId: string, name: string, skipped: boolean): Promise<boolean> {
+  const question = selfStartLineId(date, blockId)
+  const undo = async () => {
+    const r = await timerClick({ a: 'unmark', question, day: date })
+    if (!r.ok) toast(SELF_START_UNSAVED_TEXT, 'error')
+    return r.ok
+  }
+  if (skipped) return undo()
+  const r = await timerClick({ a: 'mark', question, answer: SELF_START_SKIP, day: date })
+  if (!r.ok) {
+    // Given already (the bar, the other computer): it is so – nothing to say.
+    if (r.code === 'answered') return true
+    toast(SELF_START_UNSAVED_TEXT, 'error')
+    return false
+  }
+  undoToast(selfStartSkippedToast(name), () => void undo())
+  return true
 }
 
 /** „Cofnij” of „Pomiń”: the window asks the check-in again, and the log's mark is taken back (`unmark`). */

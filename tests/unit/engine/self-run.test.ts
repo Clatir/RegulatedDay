@@ -11,7 +11,9 @@ import { SELF_END_RULE, SELF_START_RULE, selfStartLineId, SELF_START_SKIP } from
 import { autoOf, categoryAutoDefaults } from '@shared/engine/blocks'
 import { selfStartNotices } from '@shared/engine/auto'
 import { autoText, engineView } from '@shared/engineView'
-import { planBlockFrom } from '@shared/model/plan'
+import { planBlock, planBlockFrom } from '@shared/model/plan'
+import { sessionBlock, templateDayBlocks } from '@shared/engine/createDay'
+import { occurrenceBlock } from '@shared/engine/series'
 import { seriesBlockOf } from '@shared/model/series'
 import { DEFAULT_SETTINGS, settingsFrom } from '@shared/model/settings'
 import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
@@ -232,6 +234,9 @@ describe('D1043 – domyślnie jak dotąd (złote scenariusze: bez pól i z pola
     // A later change without the field keeps it; null makes it „domyślnie” again.
     expect(settingsFrom({ categories: { inne: { costs: { head: 1 } } } }, on).categories.inne!.autoStart).toBe(true)
     expect('autoStart' in settingsFrom({ categories: { inne: { autoStart: null } } }, on).categories.inne!).toBe(false)
+    // The settings in force as a day's snapshot holds them (written whole, read again – `whole`): both fields go with them.
+    const both = settingsFrom({ categories: { inne: { autoStart: false, autoEnd: true } } })
+    expect(settingsFrom(JSON.parse(JSON.stringify(both)), DEFAULT_SETTINGS, { whole: true }).categories.inne).toMatchObject({ autoStart: false, autoEnd: true })
   })
 })
 
@@ -437,5 +442,232 @@ describe('D1046 – zapowiedź startu samoczynnego i „Nie zaczynaj”', () => 
     click(s, '09:56', { a: 'mark', question: selfStartLineId(DATE, 'b'), answer: SELF_START_SKIP })
     sweep(s, '09:57', '10:20')
     expect(fact(s, '10:21', 'b')).toBeNull()
+  })
+})
+
+describe('D1043 – pola idą z każdą kopią bloku (T6000, T6001)', () => {
+  it('blok wersji szablonu → blok dnia; wpis sesji szablonu → blok sesji; wystąpienie serii → blok dnia', () => {
+    const version = { from: '2026-10-01', blocks: [planBlock({ id: 'x', categoryId: 'inne', startMin: lm('10:00'), durationMin: 30, autoStart: true, autoEnd: false }), planBlock({ id: 'y', categoryId: 'inne', startMin: lm('11:00'), durationMin: 30 })], budgetMin: null, maxMin: null }
+    const [x, y] = templateDayBlocks('t', version, DATE, () => null)
+    expect([x!.autoStart, x!.autoEnd]).toEqual([true, false])
+    expect('autoStart' in y! || 'autoEnd' in y!).toBe(false)
+    const def = new Scenario({ date: DATE, plan: [] }).settings.sessions.find((s) => s.id === 'ny')!
+    const session = sessionBlock({ ...def, block: { categoryId: 'sesja', autoStart: false, autoEnd: false } } as never, DATE, [])!
+    expect([session.autoStart, session.autoEnd]).toEqual([false, false])
+    const occurrence = occurrenceBlock({ root: 'r' }, seriesBlockOf({ ...planBlock({ id: 'z', categoryId: 'inne', durationMin: 30, autoEnd: true }), startMin: lm('12:00') }), DATE)
+    expect(occurrence.autoEnd).toBe(true)
+  })
+
+  it('zaczęty blok zdjęty potem z planu kończy się dalej sam według własnego „Kończy się sam” (start zapisał pole)', () => {
+    const s = day([block({ id: 'a', cat: 'inne', at: '10:00', min: 30, autoEnd: true })])
+    click(s, '10:00', { a: 'start', block: 'a' })
+    expect(s.state('10:01').facts.blocks.get('a')!.planned).toMatchObject({ autoEnd: true })
+    ;(s.opts as { plan: PlanBlock[] }).plan = []
+    sweep(s, '10:01', '10:31')
+    expect(fact(s, '10:32', 'a')).toMatchObject({ end: '10:30', rule: SELF_END_RULE })
+  })
+})
+
+/** One pass of the leader at instant `t` (ms; gate = now), with `hold` – the blocks whose „Przedłuż” waits for its second click. */
+function leaderAt(s: Scenario, t: number, hold?: ReadonlySet<string>): AutoEvent[] {
+  const ctx = s.contextAt(t)
+  const state = s.stateAt(t)
+  const out = autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: t, ...(hold ? { hold } : {}) })
+  s.write(out, t)
+  return out
+}
+
+describe('D1053 – elastyczny blok w tle bez „Kończy się sam” pyta „Dalej?” po planowanym końcu', () => {
+  const plan = () => [block({ id: 'a', cat: 'inne', at: '09:00', min: 180 }), block({ id: 'b', cat: 'inne', at: '09:30', min: 30, bg: true })]
+
+  it('zaplanowany w tle: „<nazwa> – Dalej? · Skończyłem · Przedłuż”, bez odpowiedzi koniec po dwóch pytaniach', () => {
+    const s = day(plan())
+    click(s, '09:00', { a: 'start', block: 'a' })
+    click(s, '09:30', { a: 'start', block: 'b' })
+    sweep(s, '09:31', '10:00')
+    expect(running(s, '10:01')).toEqual({ fg: 'a', bg: ['b'] })
+    const q = questions(s, '10:01').find((x) => x.block === 'b')
+    expect(q).toMatchObject({ kind: 'next', behind: true, answers: [{ id: 'finish', label: 'Skończyłem' }, { id: 'extend', label: 'Przedłuż' }] })
+    s.seen(q!.id, '10:01')
+    sweep(s, '10:01', '11:10', 2)
+    expect(fact(s, '11:11', 'b')).toMatchObject({ end: '10:01', rule: 'twoQuestions', bg: true })
+    expect(running(s, '11:11')).toEqual({ fg: 'a', bg: [] })
+  })
+
+  it('wysłany do tła kliknięciem: tak samo', () => {
+    const s = day([block({ id: 'a', cat: 'inne', at: '09:00', min: 180 }), block({ id: 'b', cat: 'inne', at: '09:30', min: 30 })])
+    click(s, '09:30', { a: 'start', block: 'b' })
+    // Sent behind (`block.fg` – „Do tła”), another block begun in front.
+    s.fg('b', true, '09:31')
+    click(s, '09:32', { a: 'start', block: 'a' })
+    expect(running(s, '09:33')).toEqual({ fg: 'a', bg: ['b'] })
+    sweep(s, '09:33', '10:01')
+    expect(running(s, '10:02').bg).toContain('b')
+    expect(questions(s, '10:02').find((x) => x.block === 'b')).toMatchObject({ kind: 'next', behind: true })
+  })
+
+  it('starszy log (start zapisany przez wersję < 30): jak dotąd – bez pytań, biegnie dalej', () => {
+    const s = day(plan(), { v: 29 })
+    click(s, '09:00', { a: 'start', block: 'a' })
+    click(s, '09:30', { a: 'start', block: 'b' })
+    sweep(s, '09:31', '10:30', 2)
+    expect(questions(s, '10:31').some((x) => x.block === 'b')).toBe(false)
+    expect(fact(s, '10:31', 'b')?.end).toBeNull()
+  })
+})
+
+describe('przegląd r1 – reguły końca i startu (T6002–T6012)', () => {
+  it('#1 „Cofnij” końca autoEnd, pauza przez blok stały, wznowiony po planowanym końcu: pyta „Dalej?” i kończy się (nie biegnie do północy)', () => {
+    const s = day([block({ id: 'b', cat: 'inne', at: '10:00', min: 30, autoEnd: true }), block({ id: 'w', cat: 'zajecia-zdalne', at: '11:00', min: 60, fixed: true })])
+    click(s, '10:00', { a: 'start', block: 'b' })
+    sweep(s, '10:01', '10:31')
+    click(s, '10:32', { a: 'undo', target: autoEnd(s, '10:32', 'b')!.id })
+    sweep(s, '10:33', '12:12', 3)
+    expect(fact(s, '12:13', 'w')?.end).not.toBeNull()
+    expect(click(s, '12:30', { a: 'start', block: 'b' }).ok).toBe(true)
+    sweep(s, '12:31', '12:33')
+    const q = questions(s, '12:33').find((x) => x.block === 'b')
+    expect(q?.kind).toBe('next')
+    s.seen(q!.id, '12:33')
+    sweep(s, '12:33', '13:40', 2)
+    expect(fact(s, '13:41', 'b')).toMatchObject({ rule: 'twoQuestions' })
+  })
+
+  it('#2 regeneracja przy komputerze zaczęta sama w tle (D1045): kończy się sama o planowanym końcu', () => {
+    const s = day([block({ id: 'a', cat: 'inne', at: '14:00', min: 120 }), block({ id: 'r', cat: 'regeneracja', variant: 'gra', at: '14:30', min: 30, autoStart: true })])
+    click(s, '14:00', { a: 'start', block: 'a' })
+    sweep(s, '14:29', '15:01')
+    expect(fact(s, '15:02', 'r')).toMatchObject({ start: '14:30', end: '15:00', rule: SELF_END_RULE, bg: true })
+  })
+
+  it('#3 blok bez komputera w tle („Kolacja” obok „Obiadu”) po „Cofnij” końca: kończy się przy powrocie', () => {
+    const s = day([block({ id: 'o', cat: 'posilek', at: '12:00', min: 60 }), block({ id: 'k', cat: 'posilek', at: '12:30', min: 30, autoStart: true })])
+    click(s, '12:00', { a: 'start', block: 'o' })
+    sweep(s, '12:29', '13:00')
+    expect(fact(s, '13:01', 'k')).toMatchObject({ start: '12:30', end: '13:00', rule: SELF_END_RULE, bg: true })
+    click(s, '13:02', { a: 'undo', target: autoEnd(s, '13:02', 'k')!.id })
+    expect(running(s, '13:03').bg).toContain('k')
+    s.gap('13:03', '13:30')
+    sweep(s, '13:03', '13:40')
+    expect(fact(s, '13:41', 'k')).toMatchObject({ end: '13:30', rule: 'firstUse' })
+  })
+
+  it('#4 koniec progiem bezczynności bloku w tle nie cofa się do wcześniejszej nieobecności (przed planowanym końcem)', () => {
+    const s = day([block({ id: 'a', cat: 'inne', at: '09:00', min: 240 }), block({ id: 'w', cat: 'analiza', at: '09:30', min: 60, bg: true })])
+    click(s, '09:00', { a: 'start', block: 'a' })
+    click(s, '09:30', { a: 'start', block: 'w' })
+    // An absence through the question's threshold (30 min) back before its planned end (10:30), then none from 10:35.
+    s.gap('09:35', '10:10')
+    s.gap('10:35', null)
+    sweep(s, '09:31', '12:00', 2)
+    const f = fact(s, '12:01', 'w')
+    expect(f?.rule).toBe('idle')
+    expect(f!.end).toBe('10:35')
+  })
+
+  it('#6 koniec według planu z przodu w chwili zera odliczania (sekundy kliknięcia) – „jednym ciągiem” go nie przegrywa', () => {
+    const s = day([block({ id: 'b', cat: 'inne', at: '10:00', min: 30, autoEnd: true }), block({ id: 'n', cat: 'inne', at: '10:30', min: 30 })], { settings: { deskChain: true } })
+    const t0 = s.at('10:00') + 20_000
+    const r0 = timerAction(s.contextAt(t0), s.stateAt(t0), { a: 'start', block: 'b' }, t0)
+    if (r0.ok) s.write(r0.events, t0)
+    const early = leaderAt(s, s.at('10:30') + 5_000)
+    expect(early.some((e) => e.k === 'block.end')).toBe(false)
+    const out = leaderAt(s, s.at('10:30') + 20_000)
+    expect(out.map((e) => `${e.k} ${String(e.block)} ${e.autoRule}`)).toEqual(['block.end b deskChain', 'block.start n deskChain'])
+  })
+
+  it('#7 „Przedłuż” czeka na drugie kliknięcie (hold): bez końca według planu', () => {
+    const s = day([block({ id: 'b', cat: 'inne', at: '10:00', min: 30, autoEnd: true })])
+    click(s, '10:00', { a: 'start', block: 'b' })
+    sweep(s, '10:01', '10:29')
+    expect(leaderAt(s, s.at('10:31'), new Set(['b'])).some((e) => e.k === 'block.end')).toBe(false)
+    expect(leaderAt(s, s.at('10:32')).some((e) => e.k === 'block.end' && e.block === 'b')).toBe(true)
+  })
+
+  it('#8 praca po zatwierdzonej granicy: „Zaczyna się sam” czeka na „Zacznij” (koszt do potwierdzenia)', () => {
+    const s = day([block({ id: 'w', cat: 'inne', at: '11:00', min: 30, autoStart: true })])
+    s.approve('10:00', '08:00')
+    sweep(s, '10:58', '11:05')
+    expect(fact(s, '11:06', 'w')).toBeNull()
+  })
+
+  it('#9 „Kończy się sam” włączony po planowanym końcu biegnącego bloku: koniec nie wcześniej niż wtedy', () => {
+    const s = day([block({ id: 'b', cat: 'inne', at: '10:00', min: 30 })])
+    click(s, '10:00', { a: 'start', block: 'b' })
+    sweep(s, '10:01', '10:39')
+    expect(fact(s, '10:40', 'b')?.end).toBeNull()
+    ;(s.opts as { plan: PlanBlock[] }).plan = [block({ id: 'b', cat: 'inne', at: '10:00', min: 30, autoEnd: true })]
+    sweep(s, '10:40', '10:45')
+    expect(fact(s, '10:46', 'b')).toMatchObject({ end: '10:40', rule: SELF_END_RULE })
+  })
+
+  it('#10 start samoczynny w czasie zakończonej prośby: od jej końca', () => {
+    const s = day([block({ id: 'b', cat: 'inne', at: '10:00', min: 30, autoStart: true })])
+    s.request('rq', '09:55', '10:10')
+    sweep(s, '10:11', '10:13')
+    expect(fact(s, '10:14', 'b')?.start).toBe('10:10')
+  })
+})
+
+describe('D1054 – zapowiedź i „Nie zaczynaj” każdego startu samoczynnego (T6013–T6015)', () => {
+  const beside = (b: PlanBlock, root: string, min = 0): PlanBlock => ({ ...b, alongside: root, ...(min > 0 ? { besideOf: root, besideMin: min } : {}) })
+  const skip = (s: Scenario, time: string, id: string) => click(s, time, { a: 'mark', question: selfStartLineId(DATE, id), answer: SELF_START_SKIP })
+
+  it('#5 bez komputera: „Nie zaczynaj” – nie zaczyna się też przy nieobecności (awayStart)', () => {
+    const s = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoStart: true })])
+    skip(s, '11:57', 'm')
+    s.gap('12:01', '12:25')
+    sweep(s, '11:58', '12:25')
+    expect(fact(s, '12:26', 'm')).toBeNull()
+  })
+
+  it('#5 obok biegnącej grupy (besideStart): „Nie zaczynaj” – czeka na „Zacznij”; zapowiedź 5 min przed jego godziną', () => {
+    const s = day([block({ id: 'a', cat: 'analiza', at: '08:00', min: 60 }), beside(block({ id: 'c', cat: 'inne', at: '08:00', min: 30 }), 'a', 15)])
+    click(s, '08:00', { a: 'start', block: 'a' })
+    expect(selfStartNotices(s.state('08:09'), s.at('08:09'), s.events)).toEqual([])
+    expect(selfStartNotices(s.state('08:10'), s.at('08:10'), s.events)).toEqual([{ block: 'c', at: s.at('08:15'), skipped: false }])
+    skip(s, '08:11', 'c')
+    expect(selfStartNotices(s.state('08:12'), s.at('08:12'), s.events)).toEqual([{ block: 'c', at: s.at('08:15'), skipped: true }])
+    sweep(s, '08:12', '08:20')
+    expect(fact(s, '08:21', 'c')).toBeNull()
+  })
+
+  it('start grupy (groupStart): zapowiedź reszty grupy bloku, który zacznie się sam; „Nie zaczynaj” jednego – grupa bez niego', () => {
+    const s = day([block({ id: 'a', cat: 'analiza', at: '08:00', min: 60, autoStart: true }), beside(block({ id: 'c', cat: 'inne', at: '08:00', min: 30 }), 'a'), beside(block({ id: 'd', cat: 'inne', at: '08:00', min: 30 }), 'a')])
+    expect(selfStartNotices(s.state('07:56'), s.at('07:56'), s.events).map((n) => n.block)).toEqual(['a', 'c', 'd'])
+    skip(s, '07:57', 'd')
+    expect(selfStartNotices(s.state('07:58'), s.at('07:58'), s.events).find((n) => n.block === 'd')).toEqual({ block: 'd', at: s.at('08:00'), skipped: true })
+    sweep(s, '07:58', '08:02')
+    expect(running(s, '08:03')).toEqual({ fg: 'a', bg: ['c'] })
+    // Its own „Zacznij” later still begins it.
+    expect(click(s, '08:05', { a: 'start', block: 'd' }).ok).toBe(true)
+  })
+
+  it('pasek: linia zapowiedzi bloku grupy i bloku obok grupy (ten sam identyfikator i „Nie zaczynaj”)', () => {
+    const s = day([block({ id: 'a', cat: 'analiza', at: '08:00', min: 60, autoStart: true }), beside(block({ id: 'c', cat: 'inne', at: '08:00', min: 30 }), 'a')])
+    const t = s.at('07:56')
+    const ctx = s.contextAt(t)
+    const state = s.stateAt(t)
+    const v = engineView({ ctx, state, energy: null, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'X', care: { waterOn: false, waterEveryMin: 45, breakAfterMin: 90, solitudeAfterMin: 30 }, modePrefs: { sessionMode: true, classMode: true }, pending: null })
+    expect(v.lines.find((l) => l.id === selfStartLineId(DATE, 'c'))).toMatchObject({ text: 'X – zacznie się sam o 08:00', actions: [{ id: SELF_START_SKIP, label: 'Nie zaczynaj' }] })
+  })
+})
+
+describe('przegląd r1 #11 – start „Zaczyna się sam” bez komputera to start sam (T6012)', () => {
+  it('dojazd zaczęty sam kończy się przy wcześniejszym powrocie (jak awayStart)', () => {
+    const s = day([block({ id: 'k', cat: 'dojazd', variant: 'dojazd', at: '08:00', min: 30, autoStart: true })])
+    s.gap('07:55', '08:20')
+    sweep(s, '07:58', '08:32')
+    expect(fact(s, '08:33', 'k')).toMatchObject({ start: '08:00', end: '08:20', rule: 'firstUse' })
+  })
+
+  it('praca bez komputera zaczęta sama nie zatwierdza granicy (T1149); zatwierdza ją pierwsza praca przy komputerze', () => {
+    const s = day([block({ id: 'k', cat: 'dojazd', variant: 'dojazd', at: '08:00', min: 30, autoStart: true }), block({ id: 'w', cat: 'inne', at: '09:00', min: 60 })])
+    s.gap('07:55', '08:40')
+    sweep(s, '07:58', '08:58', 2)
+    click(s, '09:00', { a: 'start', block: 'w' })
+    sweep(s, '09:00', '09:04')
+    const st = s.state('09:05')
+    expect(hhmm(st, st.boundary.approvedAt)).toBe('09:00')
   })
 })

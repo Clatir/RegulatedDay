@@ -375,6 +375,14 @@ export function awayStartOf(state: Pick<DayState, 'facts'>, block: string): Auto
   return state.facts.autos.find((a) => a.k === 'block.start' && a.rule === 'awayStart' && a.block === block)
 }
 
+/**
+ * T6012 (review r1 #11): the block began by itself – away from the computer (`awayStart`, D475) or by „Zaczyna się sam” (`autoStart`, D1041): a commute
+ * so begun ends at the return (`awayEnd`), a regeneration and home requests have the limit (T1139, T1152).
+ */
+export function startedByItself(state: Pick<DayState, 'facts'>, block: string): boolean {
+  return state.facts.autos.some((a) => a.k === 'block.start' && a.block === block && (a.rule === 'awayStart' || a.rule === SELF_START_RULE))
+}
+
 /** The starts of the rest of a parallel group written with block start `a` (rule `groupStart`, the same instant and group, T1204). */
 export function groupStartsWith(state: DayState, a: AutoAction): AutoAction[] {
   const group = a.block ? state.facts.blocks.get(a.block)?.group : null
@@ -773,6 +781,9 @@ export function groupStarts(ctx: DayContext, state: DayState, lead: string, at: 
     const f = state.facts.blocks.get(id)
     // A session waits for its own „Zacznij” (D192); a fixed block never begins before its window (spec „Timer”, T1208).
     if (!mayJoin(state, info, f, at, byId, base)) continue
+    // D1054 (T6014): „Nie zaczynaj” of the day – it waits for its own „Zacznij” (the click on another block of the group too); „Zaczyna się sam: nie” –
+    // never with a start of the group by itself (D1043).
+    if (f?.startedAt == null && (info.selfSkipped || (by === 'auto' && info.selfStartOff))) continue
     // Work past the approved boundary nobody confirmed (T1205): with the click's second click (its cost is the group's,
     // `groupCost`); begun by itself – it waits for its own „Zacznij”.
     const cost = startCost(state, info, at)
@@ -872,7 +883,7 @@ export interface BesideDue {
  * head from then on). Also an hour to come (the leader's next deadline); only a block that may join then (`mayJoin`). T5302: `events` given (the day's
  * log) – none whose own start you took back („Cofnij”, `userUndone`): its instant moves with the group's run (a pause), its id with it.
  */
-export function besideDue(state: DayState, t: TimerNow, events?: DayContext['events']): BesideDue[] {
+export function besideDue(state: DayState, t: TimerNow, events?: DayContext['events'], withSkipped = false): BesideDue[] {
   // T5310 (review r4): „Odcinam się” or a request open – nothing begins beside the group by itself (as `fixedStartLists`, `awayStarts`, `deskChainOf`);
   // the hour in one over – from its end.
   if (state.facts.disconnect.some((d) => d.to === OPEN) || state.facts.requests.some((r) => r.to === OPEN)) return []
@@ -908,8 +919,9 @@ export function besideDue(state: DayState, t: TimerNow, events?: DayContext['eve
     for (const id of ids) {
       const info = byId.get(id)
       const f = state.facts.blocks.get(id)
-      // D1043 (T5994): „Zaczyna się sam: nie” set on it – it waits for its „Zacznij”.
-      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id) || info.selfStartOff) continue
+      // D1043 (T5994): „Zaczyna się sam: nie” set on it – it waits for its „Zacznij”; D1054 (T6014): so does one „Nie zaczynaj” took off today
+      // (`withSkipped` – those too, for the notice of its hour, `selfStartNotices`).
+      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id) || info.selfStartOff || (info.selfSkipped && !withSkipped)) continue
       const at = atOf(state.grid, pastBreaks(Math.max(base + info.besideMin!, since)))
       if (mayJoin(state, info, f, at, byId, base)) out.push({ info, at, group, ids })
     }
@@ -1072,7 +1084,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       if (cost && !act.confirm) return no('koszt do potwierdzenia', cost)
       const events = startEvents(ctx, state, t, info, at, cost != null)
       const start = events.at(-1)!
-      start.planned = { categoryId: act.categoryId, variantId, durationMin: act.durationMin, fixed: false, costs: null, bgCostPct: null }
+      start.planned = { categoryId: act.categoryId, variantId, durationMin: act.durationMin, fixed: false, costs: null, bgCostPct: null, selfEnd: info.autoEnd }
       if (cost) start.confirmUntil = at + act.durationMin * 60_000
       return yes(events)
     }

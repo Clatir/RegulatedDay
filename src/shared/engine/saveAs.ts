@@ -12,7 +12,7 @@
  * in the plan and those anchored to it („bez godziny”, `TemplateSave.left`) – a routine takes them as steps after the others, in the plan's order.
  */
 import type { DaySnapshot } from '../model/events'
-import { BLOCK_NAME_MAX, isSessionEntry, planBlock, sessionIdOf, templateCostsOn, templateDurationOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
+import { BLOCK_NAME_MAX, isSessionEntry, planBlock, selfRunFrom, sessionIdOf, templateCostsOn, templateDurationOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
 import { MAX_STEPS, STEP_RANGE, type RoutineStep } from '../model/routines'
 import type { DayTypeId } from '../model/settings'
 import { freshSteps } from '../model/steps'
@@ -94,7 +94,7 @@ export interface WakeFrame {
 }
 
 /** What a block of a template is besides its place: the fields a version's block and the snapshot's copy of it share. */
-const shapeOf = (b: PlanBlock) => ({ categoryId: b.categoryId, variantId: b.variantId, durationMin: b.durationMin, fixed: b.fixed, background: b.background, costs: b.costs, bgCostPct: b.bgCostPct, noEnergy: b.noEnergy ?? null, note: b.note, name: b.name, routine: b.routine, anchored: b.anchor != null })
+const shapeOf = (b: PlanBlock) => ({ categoryId: b.categoryId, variantId: b.variantId, durationMin: b.durationMin, fixed: b.fixed, background: b.background, costs: b.costs, bgCostPct: b.bgCostPct, noEnergy: b.noEnergy ?? null, autoStart: b.autoStart ?? null, autoEnd: b.autoEnd ?? null, note: b.note, name: b.name, routine: b.routine, anchored: b.anchor != null })
 
 /**
  * The frame of the day `date`: `dayPlan`'s own difference of wakes and, for the template's blocks of the snapshot the day did not change, their hour
@@ -237,7 +237,9 @@ export function templateBlocksOf(
         routine: b.routine,
         steps: freshSteps(b.steps),
         // D648: its own „Nie licz do energii” goes with it (none – as its routine and subcategory).
-        ...(typeof b.noEnergy === 'boolean' ? { noEnergy: b.noEnergy } : {})
+        ...(typeof b.noEnergy === 'boolean' ? { noEnergy: b.noEnergy } : {}),
+        // D1043 (T6000): its own „Zaczyna się sam” / „Kończy się sam” too (none – as its subcategory).
+        ...selfRunFrom(b)
       })
     )
   }

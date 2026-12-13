@@ -24,6 +24,7 @@ import { EXPLAIN_END_RULES, explainMinutes, explainsOf, type Explain } from './e
 import { OPEN, compareOrder, foldFacts, isPassive, isRunning, orderOf, ranMinutes, sameClick, viewAt, workSince, type DayFacts, type EventOrder, type Segment } from './facts'
 import { fixedEndOf, forecast, type Forecast, type Placed } from './forecast'
 import { atOf, gridOf, idxCeilOf, idxOf, idxOfLogical, type Grid } from './grid'
+import { SELF_START_RULE } from './selfRun'
 
 /** How far past the day's end a block that runs through 04:00 may still be followed (it belongs to the day it began). */
 const SPILL_MIN = 12 * 60
@@ -832,7 +833,8 @@ export function computeDay(ctx: DayContext): DayState {
     if (firstWorkStart == null) return null
     // Begun by the app: a block away from the computer (`awayStart`) and the rest of a group it began (`groupStart`, T1260; a block beside it at its
     // hour – `besideStart`, D970) – the latter wherever it is, the app began it while you were away.
-    const begunByItself = new Set(facts.autos.filter((a) => a.k === 'block.start' && a.rule === 'awayStart' && a.block).map((a) => a.block!))
+    // T6012 (review r1 #11): one begun by „Zaczyna się sam” (`autoStart`, D1041) away from the computer too.
+    const begunByItself = new Set(facts.autos.filter((a) => a.k === 'block.start' && (a.rule === 'awayStart' || a.rule === SELF_START_RULE) && a.block).map((a) => a.block!))
     const groupBegun = new Set(facts.autos.filter((a) => a.k === 'block.start' && (a.rule === 'groupStart' || a.rule === 'besideStart') && a.block).map((a) => a.block!))
     const atComputer = new Uint8Array(now)
     const away = new Uint8Array(now)
