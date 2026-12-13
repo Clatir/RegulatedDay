@@ -20,6 +20,7 @@ import { seriesBlockOf } from '@shared/model/series'
 import { DEFAULT_SETTINGS, settingsFrom } from '@shared/model/settings'
 import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { questionId } from '@shared/model/ids'
+import { ritualActivity, ritualRows } from '@shared/engine/ritual'
 import type { PlanBlock } from '@shared/model/plan'
 import { block, hhmm, lm, Scenario, type ScenarioOptions } from './dsl'
 
@@ -732,6 +733,29 @@ describe('przegląd r2 – reguły końca i zapowiedzi (T6019)', () => {
     expect(fact(s, '13:16', 'm')).toMatchObject({ end: '13:10', rule: 'firstUse' })
   })
 
+  it('#3 (T6069) „Kończy się sam” bloku stałego włączony przed planowanym końcem: koniec o planowanym końcu, nie po 10 min bez reakcji', () => {
+    const s = day([block({ id: 'F', cat: 'inne', at: '10:00', min: 30, fixed: true, autoStart: false, autoEnd: false })])
+    click(s, '10:00', { a: 'start', block: 'F' })
+    sweep(s, '10:01', '10:09')
+    expect(running(s, '10:09').fg).toBe('F')
+    ;(s.opts as { plan: PlanBlock[] }).plan = [block({ id: 'F', cat: 'inne', at: '10:00', min: 30, fixed: true, autoStart: false, autoEnd: true })]
+    sweep(s, '10:10', '10:45')
+    expect(fact(s, '10:46', 'F')).toMatchObject({ end: '10:30', rule: 'fixedNoReaction' })
+  })
+
+  it('#3 (T6069) „Kończy się sam” włączony przed planowanym końcem, komputer uśpiony przez koniec: koniec o planowanym końcu, nie przy wybudzeniu', () => {
+    // At the computer, no work (no absence ends it, D256).
+    const s = day([block({ id: 'b', cat: 'sprawy', variant: 'przy-komputerze', at: '10:00', min: 30 })])
+    click(s, '10:00', { a: 'start', block: 'b' })
+    sweep(s, '10:01', '10:09')
+    ;(s.opts as { plan: PlanBlock[] }).plan = [block({ id: 'b', cat: 'sprawy', variant: 'przy-komputerze', at: '10:00', min: 30, autoEnd: true })]
+    sweep(s, '10:10', '10:20')
+    s.write([{ dom: 'meta', k: 'observe.to', at: s.at('10:20'), why: 'suspend' }], s.at('10:20'), 'pca')
+    s.write([{ dom: 'meta', k: 'observe.from', at: s.at('14:00'), why: 'wake' }], s.at('14:00'), 'pca')
+    sweep(s, '14:00', '14:03')
+    expect(fact(s, '14:04', 'b')).toMatchObject({ end: '10:30', rule: SELF_END_RULE })
+  })
+
   it('#4 posiłek „jednym ciągiem” z „Kończy się sam”: w minucie planowanego końca wygrywa koniec według planu (sekundy kliknięcia)', () => {
     const s = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoEnd: true })], { settings: { awayChain: true } })
     const t0 = s.at('12:00') + 20_000
@@ -841,31 +865,8 @@ describe('ponowna ocena końca „Kończy się sam” bez komputera (T6063)', ()
   })
 })
 
-describe('przegląd r4 – „Kończy się sam” włączony po starcie, ponowna ocena i ciąg (T6064–T6068)', () => {
-  it('T6064 „Kończy się sam” bloku stałego włączony przed planowanym końcem: koniec przy przebiegu, który go zapisuje – nigdy wstecz', () => {
-    const s = day([block({ id: 'F', cat: 'inne', at: '10:00', min: 30, fixed: true, autoStart: false, autoEnd: false })])
-    click(s, '10:00', { a: 'start', block: 'F' })
-    sweep(s, '10:01', '10:09')
-    ;(s.opts as { plan: PlanBlock[] }).plan = [block({ id: 'F', cat: 'inne', at: '10:00', min: 30, fixed: true, autoStart: false, autoEnd: true })]
-    // In front: due 10 min after its planned end without a reaction – the pass at 10:40 writes it then.
-    expect(sweep(s, '10:10', '10:45')).toEqual(['10:40 block.end F fixedNoReaction'])
-    expect(fact(s, '10:46', 'F')).toMatchObject({ end: '10:40', rule: 'fixedNoReaction' })
-  })
-
-  it('T6064 włączony przed planowanym końcem, komputer uśpiony przez koniec: koniec przy pierwszym przebiegu po wybudzeniu, nie wstecz', () => {
-    // At the computer, no work (no absence ends it, D256).
-    const s = day([block({ id: 'b', cat: 'sprawy', variant: 'przy-komputerze', at: '10:00', min: 30 })])
-    click(s, '10:00', { a: 'start', block: 'b' })
-    sweep(s, '10:01', '10:09')
-    ;(s.opts as { plan: PlanBlock[] }).plan = [block({ id: 'b', cat: 'sprawy', variant: 'przy-komputerze', at: '10:00', min: 30, autoEnd: true })]
-    sweep(s, '10:10', '10:20')
-    s.write([{ dom: 'meta', k: 'observe.to', at: s.at('10:20'), why: 'suspend' }], s.at('10:20'), 'pca')
-    s.write([{ dom: 'meta', k: 'observe.from', at: s.at('14:00'), why: 'wake' }], s.at('14:00'), 'pca')
-    expect(sweep(s, '14:00', '14:03')).toEqual([`14:00 block.end b ${SELF_END_RULE}`])
-    expect(fact(s, '14:04', 'b')).toMatchObject({ end: '14:00', rule: SELF_END_RULE })
-  })
-
-  it('T6064 bramka: koniec włączony po starcie nigdy za bramką (przebieg o 10:50 z bramką 10:40 – koniec 10:40)', () => {
+describe('przegląd r4 – „Kończy się sam” włączony po starcie, ponowna ocena i ciąg (T6064–T6069)', () => {
+  it('T6064, T6069 bramka: koniec włączony po starcie nigdy za bramką (przebieg o 10:50 z bramką 10:40 – koniec 10:40)', () => {
     const b = block({ id: 'b', cat: 'sprawy', variant: 'przy-komputerze', at: '10:00', min: 30 })
     const s = day([b])
     click(s, '10:00', { a: 'start', block: 'b' })
@@ -942,5 +943,101 @@ describe('przegląd r4 – „Kończy się sam” włączony po starcie, ponowna
     s.gap('12:01', '14:00')
     const log = sweep(s, '12:01', '12:45').filter((l) => l.includes(' d ') || l.includes(' w '))
     expect(log).toEqual([`12:30 block.end d ${SELF_END_RULE}`, '12:40 block.start w awayStart'])
+  })
+})
+
+describe('przegląd końcowy – koniec włączony po starcie, wyczerpane id, pytanie po powrocie (T6070, T6071, T6073)', () => {
+  const beside = (b: PlanBlock, root: string, min = 0): PlanBlock => ({ ...b, alongside: root, ...(min > 0 ? { besideOf: root, besideMin: min } : {}) })
+  /** One pass of the leader at `time` with its gate at `gateAt`. */
+  const leaderGate = (s: Scenario, time: string, gateAt: string) => {
+    const t = s.at(time)
+    const ctx = s.contextAt(t)
+    const state = s.stateAt(t)
+    const out = autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: s.at(gateAt) })
+    s.write(out, t)
+    return out
+  }
+  const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const ritual = (s: Scenario, time: string) => {
+    const t = s.at(time)
+    const ctx = s.contextAt(t)
+    const st = s.stateAt(t)
+    return ritualRows(st, ritualActivity(ctx, st), ctx.gone)
+  }
+  const returnOf = (s: Scenario, time: string, id: string) => questions(s, time).filter((q) => q.kind === 'return' && q.block === id).map((q) => q.answers.map((a) => a.label))
+  const awayRow = (s: Scenario, time: string, id: string) => ritual(s, time).filter((r) => r.kind === 'away' && (r as { block: string }).block === id).length
+
+  it('T6070 blok obok grupy o godzinie między planowanym końcem a końcem włączonym po starcie: zaczyna się – grupa wtedy biegła', () => {
+    const a = block({ id: 'a', cat: 'analiza', at: '10:00', min: 30 })
+    const c = beside(block({ id: 'c', cat: 'inne', at: '10:00', min: 30, autoStart: true }), 'a', 35)
+    const s = day([a, c])
+    click(s, '10:00', { a: 'start', block: 'a' })
+    sweep(s, '10:01', '10:29')
+    // Another computer's log not seen yet: the gate stands at 10:29; „Kończy się sam” switched on at 10:40.
+    for (let m = lm('10:30'); m < lm('10:40'); m++) leaderGate(s, clock(m), '10:29')
+    ;(s.opts as { plan: PlanBlock[] }).plan = [{ ...a, autoEnd: true }, c]
+    for (let m = lm('10:40'); m < lm('10:45'); m++) leaderGate(s, clock(m), '10:29')
+    const out = leaderGate(s, '10:45', '10:45')
+    // The end at this pass (switched on late – T6069); the block beside begins at its hour 10:35, when the group still ran.
+    expect(out.filter((e) => e.block === 'a' || e.block === 'c').map((e) => [e.k, e.block, e.at, e.autoRule])).toEqual([
+      ['block.end', 'a', s.at('10:45'), SELF_END_RULE],
+      ['block.start', 'c', s.at('10:35'), 'besideStart'],
+    ])
+  })
+
+  it('T6071 wszystkie id końca „Kończy się sam” cofnięte: blok kończą zwykłe reguły bez komputera (nie biegnie do północy)', () => {
+    const s = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoEnd: true })])
+    s.gap('11:50', '14:00')
+    sweep(s, '11:55', '12:33')
+    // Five times: another computer's log shows an earlier return (T6063), you take back the end at it (T6065) – each id of the end by the plan once
+    // (after 12:10: the stretch that began it by itself stays without input, T1140).
+    for (const [i, use] of ['12:12', '12:15', '12:18', '12:21', '12:24'].entries()) {
+      const t = lm('12:40') + i * 5
+      s.observe(use, clock(lm(use) + 1), 'pcb').using(use, clock(lm(use) + 1), 'pcb')
+      sweep(s, clock(t), clock(t + 1))
+      const end = s.state(clock(t + 2)).facts.autos.find((a) => a.block === 'm' && a.rule === 'firstUse' && !s.state(clock(t + 2)).facts.undone.has(a.id))!
+      expect(hhmm(s.state(clock(t + 2)), end.at)).toBe(use)
+      expect(click(s, clock(t + 2), { a: 'undo', target: end.id }).ok).toBe(true)
+      sweep(s, clock(t + 2), clock(t + 4))
+    }
+    expect(fact(s, '13:05', 'm')?.end).toBeNull()
+    // The return at 14:00, after its limit (start + 30 + 30 min, D259): the limit ends it.
+    sweep(s, '13:05', '14:05', 5)
+    expect(fact(s, '14:06', 'm')).toMatchObject({ end: '13:00', rule: 'limit' })
+  })
+
+  it('T6073 (D1057) koniec „Kończy się sam” bloku poza komputerem przy wyłączonym „jednym ciągiem”: bez pytania po powrocie i bez wiersza rytuału – w tle też', () => {
+    const s = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoEnd: true })])
+    s.gap('11:50', '14:00')
+    sweep(s, '11:55', '12:33')
+    expect(fact(s, '12:34', 'm')).toMatchObject({ end: '12:30', rule: SELF_END_RULE })
+    expect(returnOf(s, '14:01', 'm')).toEqual([])
+    expect(awayRow(s, '14:01', 'm')).toBe(0)
+    // Behind (as T6060): the meal begun by itself beside the block in front ends behind.
+    const b = day([block({ id: 'a', cat: 'inne', at: '12:00', min: 60, autoEnd: true }), block({ id: 'k', cat: 'posilek', at: '12:30', min: 30, autoStart: true, autoEnd: true })])
+    click(b, '12:00', { a: 'start', block: 'a' })
+    b.gap('13:00', '14:00')
+    sweep(b, '12:01', '13:05')
+    expect(fact(b, '13:06', 'k')).toMatchObject({ end: '13:00', rule: SELF_END_RULE, bg: true })
+    expect(returnOf(b, '14:01', 'k')).toEqual([])
+    expect(awayRow(b, '14:01', 'k')).toBe(0)
+    // „Jednym ciągiem” on (D1056, T6044): neither.
+    const c = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoEnd: true })], { settings: { awayChain: true } })
+    c.gap('11:50', '14:00')
+    sweep(c, '11:55', '12:33')
+    expect(returnOf(c, '14:01', 'm')).toEqual([])
+    expect(awayRow(c, '14:01', 'm')).toBe(0)
+  })
+
+  it('T6073 dojazd z „Kończy się sam”: pytanie po powrocie i wiersz rytuału, jak jego koniec według planu (awayPlan, D553) – z „jednym ciągiem” i bez', () => {
+    for (const awayChain of [false, true]) {
+      const d = day([block({ id: 'd', cat: 'dojazd', variant: 'dojazd', at: '12:00', min: 30, autoEnd: true })], { settings: { awayChain } })
+      click(d, '12:00', { a: 'start', block: 'd' })
+      d.gap('12:01', '14:00')
+      sweep(d, '12:01', '12:33')
+      expect(fact(d, '12:34', 'd')).toMatchObject({ end: '12:30', rule: SELF_END_RULE })
+      expect(returnOf(d, '14:01', 'd')).toEqual([['Tak zostaje', 'Skończył się o …']])
+      expect(awayRow(d, '14:01', 'd')).toBe(1)
+    }
   })
 })
