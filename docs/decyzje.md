@@ -465,3 +465,5 @@ którą zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-
 | D1054 | D1046: zapowiedź „Zacznie się sam o … · Nie zaczynaj” obejmuje każdy samoczynny start – bloki stałe, „Zaczyna się sam”, start grupy i bloku obok grupy. Wybór użytkownika 13.12 |
 | D1055 | „Nie zaczynaj” zapowiedzi – na pasku pulpitu (i panelu ikony) oraz w dopisku na kafelku bloku (klik = „Nie zaczynaj”, z „Cofnij”), także na telefonie. Wybór użytkownika 13.12 |
 | D1056 | Tryb „jednym ciągiem”: samoczynny koniec („Kończy się sam”) bloku poza komputerem, który otwiera ciąg, działa jak koniec ciągu – następny blok zaczyna się od razu, bez pytania po powrocie i bez wiersza w rytuale (jak D555, T1965). Przyjęte bez pytania wg rekomendacji (użytkownik nieobecny), 13.12 – do potwierdzenia |
+| D1057 | Blok poza komputerem z „Kończy się sam” przy wyłączonym „jednym ciągiem”, zakończony sam o planowanym końcu – bez pytania po powrocie i bez wiersza w rytuale (jak w ciągu, D1056). Wybór użytkownika 13.12 |
+| D1058 | „Zaczyna się sam” / „Kończy się sam” także w zmianie grupowej („Zmień N bloków”) – już w 1.64.0. Wybór użytkownika 13.12 |
