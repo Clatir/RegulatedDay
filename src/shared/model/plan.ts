@@ -420,6 +420,12 @@ export interface DayFile {
    */
   restMoved?: Record<string, string>
   /**
+   * D1051 (T5951): the blocks of this day's list „Zaparkowane” the move at 04:00 took to another day (id → where it went: the day, its id there – the same,
+   * or `restBlockId` of a begun one –, what waited of it, its counter after the move, parked by „Koniec pracy”) – the ritual done after 04:00 still has
+   * their rows. Present only then; unknown to older versions (kept in the file).
+   */
+  carried?: Record<string, CarriedEntry>
+  /**
    * Questions asked once for this day and their answers (e.g. „lateWake” → „yes”, „holiday” → „no”): a question
    * answered on any computer is never asked again.
    */
@@ -840,8 +846,29 @@ export function dayFileFrom(v: unknown, date: string): DayFile {
     stepsDone,
     routineSteps: routineStepsEntries(r.routineSteps),
     ...(worse ? { worseDay: worse } : {}),
-    ...restMovedOf(r)
+    ...restMovedOf(r),
+    ...carriedOf(r)
   }
+}
+
+/** Where the move at 04:00 took a parked block (`DayFile.carried`, D1051). */
+export interface CarriedEntry {
+  to: string
+  block: string
+  restMin: number
+  moves: number
+  workEnd: boolean
+}
+
+function carriedOf(r: Record<string, unknown>): { carried?: Record<string, CarriedEntry> } {
+  if (!isPlain(r.carried)) return {}
+  const out: Record<string, CarriedEntry> = {}
+  for (const [k, x] of Object.entries(r.carried)) {
+    if (!isPlain(x) || !isIsoDate(x.to) || typeof x.block !== 'string' || !x.block) continue
+    const num = (v: unknown, min: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.round(v)) : min)
+    out[k] = { to: x.to, block: x.block, restMin: num(x.restMin, MIN_BLOCK_MIN), moves: num(x.moves, 0), workEnd: x.workEnd === true }
+  }
+  return Object.keys(out).length ? { carried: out } : {}
 }
 
 /** D1040 (T5943): the begun parked blocks whose rest a day's file sends to another day – only when there is one. */

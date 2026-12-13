@@ -32,7 +32,7 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
 - Kliknięcie: akcja `finished` – `arg` = id bloku (panel, menu kafelka), bez `arg` – `shownFront` (jak D621) → timer `finish` z `block` (`timer.md`); bez
   policzonego dnia `finished`/`park` z `arg` – notka `NO_DAY_CLICK_TEXT`, bez folderu – `NO_FOLDER_CLICK_TEXT[folderStatus]` (T3198, T3241: `current()` daje notkę też widokom zastępczym, `Bar` bez dnia ją rysuje). Linia
   `clickUndo:finished:<n>` – `finishedLineText` (jeden format „Skończono: <nazwa>”: kliknięcia, kroki D474, toast `finishedText`, `autoText` `regenPlan`);
-  `endingName` bierze `block`. Zwolniony czas – zwykła linia luki (`logGapTriggers`). Akcja `park` (D682, panel) – `parkedLineText` „Zaparkowano: <nazwa>”.
+  `endingName` bierze `block`. Zwolniony czas – zwykła linia luki (`logGapTriggers`). Akcja `park` (D682, panel; D1040 – też przycisk paska `bar-park`, bez `arg` – `shownFront`) – `parkedLineText` „Zaparkowano: <nazwa>”.
 - D668, D681: cicha linia `overrun:<blok>` (`engineView`, po pytaniach, `now ≥ endsAt + OVERRUN_LINE_MIN`, `overrunText`) bez akcji – kończy ją
   „Skończyłem” wiersza; nie przy `question`, nie w nocy ani „Odcinam się”.
 - D667, D699 (R1): `WidgetEngine.regenPlanView` – linia `regenPlan:<id końca>` „Skończono: <nazwa> · Cofnij” pierwsza, `autoLineUntil` (wspólne z `deskChainView`:
@@ -50,7 +50,7 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   `engineView`). Słowa `PAUSE_LABEL` / `RESUME_LABEL` w `groupMenu.ts`. Panel: `block-pause` (`pauseBlock` → `widgetAction('pause', id)`), „Wznów” – przycisk
   `block-timer-start` (`startBlockNow`, wspólny z „Start”). Menu: `block-menu-pause` / `block-menu-resume` (`BlockGroupMenu` – `on.pause`, `on.resume`).
 - Silnik: akcja `pause` z `shown` (`main/widget.ts` – `arg`): inny blok z przodu – odmowa jak „Dalej” (`movedOn`).
-- Rytuał: zaczęty i zaparkowany (`block.end` `rule: 'park'`, nie `finished`) – wiersz `parkedBegun` (`ritual.ts`, ✓ „Zostaw”, `RitualPanel`, `rowAt` – `from`);
+- Rytuał: zaczęty i zaparkowany przez wersję < 30 (`block.end` `rule: 'park'`, nie `finished`, `endV` < `PARK_LIST_FROM`) – wiersz `parkedBegun` (`ritual.ts`, ✓ „Zostaw”, `RitualPanel`, `rowAt` – `from`; od 30 – wiersz `parked`, `zaparkowane.md`);
   bez wiersza blok planu zdjęty z planu po starcie: zaczęty z planu (`planned.requests` – `startPlanned`; `startNew` go nie pisze) i już nie
   `inPlan`, albo w `DayContext.gone` (`cancelled`, `movedTo`; trzeci argument `ritualRows`); zaczęty spoza planu („Pracuję”, „Przerwa”) – z wierszem;
   nie w `CHECK`. Wynik `act` z okna: wyjątek po udanym zapisie timera nie zmienia `ok`, a pasek nie mówi wtedy „Nie zapisano”.

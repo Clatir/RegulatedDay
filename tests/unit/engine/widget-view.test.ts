@@ -284,7 +284,18 @@ describe('widok paska z silnika', () => {
     click(s, '21:30', { a: 'start', block: 'p' })
     const v = view(s, '22:10')
     expect(v.night).toBe(true)
-    expect(v.buttons).toMatchObject({ next: true, extend: true, pause: false, cutOff: false })
+    expect(v.buttons).toMatchObject({ next: true, extend: true, pause: false, park: false, cutOff: false })
+  })
+
+  it('D1040: „Zaparkuj” obok „Pauzy” dla bloku z przodu – nie dla stałego, nie bez bloku, nie w ciszy nocnej', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'w', cat: 'zajecia-zdalne', at: '10:00', min: 60, fixed: true, bg: false })] }).observe('07:00', null)
+    expect(view(s, '07:30').buttons.park).toBe(false)
+    click(s, '08:00', { a: 'start', block: 'a' })
+    expect(view(s, '08:10').buttons).toMatchObject({ pause: true, park: true })
+    click(s, '08:20', { a: 'park', block: 'a' })
+    expect(view(s, '08:21').buttons.park).toBe(false)
+    click(s, '10:00', { a: 'start', block: 'w' })
+    expect(view(s, '10:10').buttons).toMatchObject({ pause: false, park: false })
   })
 
   it('propozycja przerwy po 90 min ciągłej pracy, raz; „Kontynuuję” ją chowa', () => {

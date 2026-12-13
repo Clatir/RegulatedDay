@@ -225,6 +225,17 @@ describe('„Zadanie zrobione?” i rytuał (D384, D383, D402)', () => {
     expect(q('10:31', task({ day: '2026-10-27' }))).toEqual([expect.objectContaining({ id: `task:${DAY}:tb` })])
   })
 
+  it('D1040: zaczęty blok zadania zaparkowany czeka na liście – bez pytania „Zadanie zrobione?”; skończony po „Zacznij” – pytanie jest', () => {
+    const s = day()
+    click(s, '10:00', { a: 'start', block: 'tb' })
+    click(s, '10:10', { a: 'park', block: 'tb' })
+    const q = (time: string) => taskQuestions(s.contextAt(s.at(time)), s.stateAt(s.at(time)), [task()])
+    expect(q('10:15')).toEqual([])
+    click(s, '10:20', { a: 'start', block: 'tb' })
+    click(s, '10:40', { a: 'next' })
+    expect(q('10:41')).toEqual([expect.objectContaining({ id: `task:${DAY}:tb` })])
+  })
+
   it('pasek: cicha linia „Zadanie zrobione? · Tak · Wraca na listę” przez 3 h po końcu bloku, nazwa bloku = tytuł zadania', () => {
     const s = day()
     click(s, '10:00', { a: 'start', block: 'tb' })

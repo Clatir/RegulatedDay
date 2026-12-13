@@ -10,7 +10,7 @@
  * `PARK_LIST_FROM` (`parkedBegun`). Taken off the list: not begun – the parks undone (`undo` with `UNPARK_REASON`, every version folds it), begun – a
  * restart; „Cofnij” – those events undone again. Pure: the main process and the window write what it returns.
  */
-import { dayRaw, putBlock, setRestMoved, setStepsDone, stepsDoneIn, type Raw } from '../data/dayEdits'
+import { dayRaw, putBlock, setCarried, setRestMoved, setStepsDone, stepsDoneIn, type Raw } from '../data/dayEdits'
 import { isKnown, type AnyEvent } from '../model/events'
 import { derivedId } from '../model/ids'
 import { DRAG_STEP_MIN, MIN_BLOCK_MIN, planBlock, type PlanBlock } from '../model/plan'
@@ -106,7 +106,8 @@ export function parkedItems(ctx: Pick<DayContext, 'plan' | 'gone' | 'restMoved'>
       restMin: restMinOf(info, f),
       ranMin: how === 'begun' ? ranMinutes(f, f.endedAt ?? Number.POSITIVE_INFINITY) : 0,
       moves,
-      workEnd: how === 'unstarted' && f.goneRule === WORK_END_RULE,
+      // D1047, D1048: parked by „Koniec pracy” (a begun one – its paused end by it or by the close of the day).
+      workEnd: how === 'unstarted' ? f.goneRule === WORK_END_RULE : f.endRule === WORK_END_RULE,
       carried: how === 'unstarted' && f.goneRule === CARRY_RULE,
       askCancel: moves >= ASK_CANCEL_MOVES,
       at: (how === 'begun' ? f.parkedBegun : f.parkedAt) ?? 0
@@ -180,14 +181,15 @@ export function carryParked(ctx: DayContext, state: DayState, fromRaw: Raw | nul
   for (const it of items) {
     if (it.how === 'begun') {
       const r = moveRest(source, target, it, ctx.plan, fromDate, toDate)
-      source = r.source
+      // D1051 (T5951): where it went – the ritual after 04:00 keeps its row.
+      source = setCarried(r.source, it.id, { to: toDate, block: r.block.id, restMin: it.restMin, moves: it.moves + 1, workEnd: it.workEnd })
       target = r.target
       parks.push({ id: carryParkId(toDate, fromDate, r.block.id), block: r.block.id })
       continue
     }
     if (!it.block) continue
     const two = moveBetweenDays(source, target, it.block, ctx.plan, fromDate, toDate, true, { stay: onlySelected(stay, ctx.plan, new Set([it.id])) })
-    source = two.source
+    source = setCarried(two.source, it.id, { to: toDate, block: it.id, restMin: it.restMin, moves: it.moves + 1, workEnd: it.workEnd })
     target = two.target
     parks.push({ id: carryParkId(toDate, fromDate, it.id), block: it.id })
   }
@@ -197,6 +199,19 @@ export function carryParked(ctx: DayContext, state: DayState, fromRaw: Raw | nul
 /** The park events of a move at 04:00 (`carryParked`) as the leader writes them on the new day – those not in its log yet (`have`). */
 export function carryParkDrafts(plan: Pick<CarryPlan, 'parks'>, toDate: string, have: ReadonlySet<string>): Array<{ id: string; day: string; k: 'block.park'; block: string; at: number; rule: string }> {
   return plan.parks.filter((p) => !have.has(p.id)).map((p) => ({ id: p.id, day: toDate, k: 'block.park' as const, block: p.block, at: carryAt(toDate), rule: CARRY_RULE }))
+}
+
+/** D1051: what refuses „Nie będzie” of a carried row – its block is no longer waiting on its new day (begun, cancelled, moved on, removed). */
+export const CARRIED_GONE = 'ten blok już nie czeka w swoim nowym dniu'
+
+/**
+ * D1051 (T5951): „Nie będzie” of a ritual row the move at 04:00 took already – the cancel of the block on its new day (`ctx`, `state` – that day's; `block` –
+ * its id there, `DayFile.carried`), as the row's „Nie będzie” before 04:00 would have cancelled it; `CARRIED_GONE` when it waits there no more.
+ */
+export function carriedDropEvents(ctx: Pick<DayContext, 'gone'>, state: Pick<DayState, 'blocks' | 'facts'>, block: string, at: number): Array<{ k: 'block.cancel'; block: string; at: number; rule: string }> | string {
+  const f = state.facts.blocks.get(block)
+  if (!state.blocks.some((b) => b.id === block) || (ctx.gone ?? []).includes(block) || f?.startedAt != null || f?.cancelledAt != null) return CARRIED_GONE
+  return [{ k: 'block.cancel', block, at, rule: 'ritual' }]
 }
 
 /** D1046: the question of a block moved from day to day the third time (the list's row and the ritual's). */

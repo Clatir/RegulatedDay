@@ -106,7 +106,9 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
     // Review xhigh r4: the blocks the file takes off the day (`ritualRows` – a begun block taken off has no row of the rest not done).
     ...(gone.size ? { gone: [...gone] } : {}),
     // D1040 (T5943): the begun parked blocks whose rest went to another day – off the list „Zaparkowane” and the ritual.
-    ...(src.dayFile?.restMoved ? { restMoved: Object.keys(src.dayFile.restMoved) } : {})
+    ...(src.dayFile?.restMoved ? { restMoved: Object.keys(src.dayFile.restMoved) } : {}),
+    // D1051 (T5951): where the move at 04:00 took the day's parked blocks – the ritual after 04:00 keeps their rows.
+    ...(src.dayFile?.carried ? { carried: src.dayFile.carried } : {})
   }
 }
 

@@ -514,8 +514,9 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         b.finished = finishedEnd(e)
         b.endId = e.id
         b.endOrder = orderOf(e)
-        // D1040 (T5940): „Zaparkuj” of a begun block by these rules – on the list „Zaparkowane”; an older version's – an end for good (D714).
-        b.parkedBegun = e.rule === 'park' && e.v >= PARK_LIST_FROM ? b.endedAt : null
+        // D1040 (T5940): „Zaparkuj” of a begun block by these rules – on the list „Zaparkowane”; an older version's – an end for good (D714). D1048 (T5950): the
+        // end of a paused work block by „Koniec pracy” or the close of the day (`rule: 'workEnd'`, not done) – parked the same way.
+        b.parkedBegun = (e.rule === 'park' || (e.rule === 'workEnd' && e.done === false)) && e.v >= PARK_LIST_FROM ? b.endedAt : null
         b.endV = e.v
         break
       }

@@ -1461,7 +1461,8 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
 
 /**
  * „Koniec pracy” parks the rest of the day's flexible work blocks and the blocks anchored to the one it ends – but not
- * blocks of „po końcu pracy jak projekt” (D195), and nothing while a fixed work block is left in the plan (D216). A paused work block ends there, not done, as „Zaparkuj” ends it.
+ * blocks of „po końcu pracy jak projekt” (D195), and nothing while a fixed work block is left in the plan (D216). A paused work block ends there, not done,
+ * as „Zaparkuj” ends it – D1048: by these rules it goes to the list „Zaparkowane” with its rest (`parkedBegun` of `rule: 'workEnd'`).
  */
 export function workEndParking(state: DayState, ending: string | null, at: number, cancelling: string | null = null): TimerDraft[] {
   if (fixedWorkLeft(state, cancelling)) return []
@@ -1516,7 +1517,8 @@ const pausedWorkEnd = (b: BlockInfo, at: number): TimerDraft => ({ k: 'block.end
 
 /**
  * The close of the day (the ritual, „Jak zapisano”, G1) ends the paused work blocks as „Tak” on „Koniec pracy?” does
- * (`pausedWork`, not done, rule `workEnd` with „Cofnij”) – never while a request holds work (it writes nothing then).
+ * (`pausedWork`, not done, rule `workEnd` with „Cofnij”) – never while a request holds work (it writes nothing then). D1048: such an end parks the block
+ * (the list „Zaparkowane”, carried at 04:00).
  */
 export function closePausedEnds(state: DayState, at: number): TimerDraft[] {
   return state.blocks.filter((b) => pausedWork(state, b)).map((b) => pausedWorkEnd(b, at))

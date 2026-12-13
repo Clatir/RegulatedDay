@@ -46,6 +46,9 @@ paths:
   `block.mark`, `request.person`. `main/data/folder.ts`: `ritual`, `ritualAnswer`, `closeDay`, `undoClose`, `unclosedDays`.
 
 ## Zasady
+- D1040 (T5946): wiersz `parked` każdego bloku z listy „Zaparkowane” (`parkedItems`; `ritualRows(state, activity, gone, restMoved, plan)`) – `tomorrow`
+  (✓, znacznik) / `drop` (`block.cancel`) / „Inny dzień” w oknie; zastąpił `parkedAnchored` (jego odpowiedzi i `parkedBegun` liczą się); `parkedBegun`
+  tylko dla końców przez „Zaparkuj” wersji < 30. Rytuał po 04:00 (D1051): wiersz z `carried` (odpowiedziany, zmiana pod `carriedChangeId`). Reguły `zaparkowane.md`.
 - Czas do wyjaśnienia tylko po bloku pracy albo projektu zakończonym `twoQuestions`, `idle`, `absence` (bez
   odpowiedzi „Zakończyć” = `keep`); „po projekcie” = projekt albo blok liczony jak projekt, poza pasywnym (D266).
 - Chwile końca liczą się od powrotu (koniec przerwy w wejściu; po `twoQuestions` od końca bloku), nie od pierwszego

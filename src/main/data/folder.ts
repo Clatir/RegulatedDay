@@ -20,7 +20,7 @@ import { classify, historyKey, isPhoneCopy, paths, ID_COLLECTIONS } from '@share
 import { readLogText } from '@shared/data/logText'
 import { dayBlocks, dayRaw, isRaw as isPlainRecord } from '@shared/data/dayEdits'
 import { recordEdit } from '@shared/data/merge'
-import { CARRY_BACK_DAYS, carryParkDrafts, carryParked } from '@shared/engine/parked'
+import { CARRY_BACK_DAYS, carriedDropEvents, carryParkDrafts, carryParked } from '@shared/engine/parked'
 import { REMOVED_KINDS, REMOVED_MS, removalMarks, removedWith, restoredDay, type DayRemoval } from '@shared/data/removed'
 import { activityOf, type Activity } from '@shared/engine/activity'
 import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextCheckAt, nextDeadline, questionsOf, regenDeadline, regenEndOf, regenZerosOf, REGEN_PLAN_RULE, REGEN_PRESENT_MIN, REGEN_WRITE_MS, runFromOf, shutdownActions, type AutoEvent, type Question } from '@shared/engine/auto'
@@ -566,6 +566,8 @@ export class DataFolder {
   private peopleCounts: { day: string; at: number; before: Map<string, number> } | null = null
   /** The rituals of the last days, each counted again only on a change of what it is made of (the morning asks often). */
   private readonly ritualMemo = new Map<string, { key: string; view: RitualView }>()
+  /** D1040 (T5953): the days before whose lists „Zaparkowane” `carryTasks` found nothing to move – by what their count depends on (not counted again). */
+  private readonly carryMemo = new Map<string, string>()
   /** The statistics of each frozen day, counted again only when what it is made of changed (D358). */
   private readonly statsMemo = new Map<string, { key: string; stats: DayStats }>()
   /** The counts of statistics in progress, by period (the same period asked again shares it). */
@@ -1760,20 +1762,25 @@ export class DataFolder {
    * edit not laid yet leaves the block on its day, where the next check moves it. The number of blocks moved.
    */
   private async carryTasks(day: string, read: DayRead, now: number): Promise<number> {
-    const inp = await this.inputs()
     const have = new Set(read.events.map((e) => e.id))
     let moved = 0
+    for (const d of this.carryMemo.keys()) if (d < addDays(day, -CARRY_BACK_DAYS)) this.carryMemo.delete(d)
     for (let i = CARRY_BACK_DAYS; i >= 1; i--) {
       const from = addDays(day, -i)
       const fromRead = await this.log.readDay(from)
       if (!fromRead.complete || !daySnapshotOf(fromRead.events)) continue
+      // T5953: counted again only when the day's log, its records or your queued edits changed (a close after 04:00 parks its paused blocks – D1048).
+      const key = JSON.stringify([day, fromRead.lastByComputer, fromRead.events.length, fromRead.copies, this.contextSig(from), this.queue.pending.length])
+      if (this.carryMemo.get(from) === key) continue
       const fromRaw = (await this.recordView(paths.day(from))) ?? null
-      const ctx = dayContextOf(inp, { date: from, events: fromRead.events, dayFile: fromRaw ? dayFileFrom(fromRaw, from) : null, nextFile: await this.dayFile(addDays(from, 1), true) }, this.o.holidays, now)
+      const ctx = dayContextOf(await this.inputs(), { date: from, events: fromRead.events, dayFile: fromRaw ? dayFileFrom(fromRaw, from) : null, nextFile: await this.dayFile(addDays(from, 1), true) }, this.o.holidays, now)
       const state = computeDay(ctx)
-      if (state.facts.frozen) continue
-      const toRaw = (await this.recordView(paths.day(day))) ?? null
-      const plan = carryParked(ctx, state, fromRaw, toRaw, day)
-      if (!plan) continue
+      const toRaw = state.facts.frozen ? null : ((await this.recordView(paths.day(day))) ?? null)
+      const plan = state.facts.frozen ? null : carryParked(ctx, state, fromRaw, toRaw, day)
+      if (!plan) {
+        this.carryMemo.set(from, key)
+        continue
+      }
       for (const d of carryParkDrafts(plan, day, have)) {
         this.append({ ...d, dom: 'timer' })
         have.add(d.id)
@@ -3416,9 +3423,18 @@ export class DataFolder {
   }
 
   /** Your answer to a row of a day's ritual: judged on the day as it is now and written to its log, one at a time. */
-  ritualAnswer(day: string, rowId: string, choice: string, value: RitualValue = null, item: string | null = null): Promise<DayActionResult> {
+  async ritualAnswer(day: string, rowId: string, choice: string, value: RitualValue = null, item: string | null = null): Promise<DayActionResult> {
+    // D1051 (T5951): „Nie będzie” of a row the move at 04:00 took already – first the cancel of its block on its new day (refused there – the answer is too), then
+    // the change of the row here.
+    const parkedPrefix = `ritual:${day}:parked:`
+    const carried = choice === 'drop' && rowId.startsWith(parkedPrefix) ? (await this.dayFile(day, true))?.carried?.[rowId.slice(parkedPrefix.length)] : undefined
+    if (carried) {
+      // Refused – said in the window as it is (not `gone`: the row stays, its block began or moved on its new day).
+      const r = await this.dayAction(carried.to, (state, now, ctx) => carriedDropEvents(ctx, state, carried.block, now))
+      if (!r.ok) return r
+    }
     return this.dayAction(day, (state, now, ctx) => {
-      const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone, ctx.restMoved, ctx.plan)
+      const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone, ctx.restMoved, ctx.plan, ctx.carried)
       const row = rows.find((r) => r.id === rowId)
       // T5200: the row answered already (a second click, another device) – `gone`, nothing said in the window (D947); the rows there are now for the log.
       if (!row) return { why: 'tego wiersza już nie ma', code: 'gone', detail: `wiersze teraz: ${rows.map((r) => r.id).join(', ') || 'brak'}` }

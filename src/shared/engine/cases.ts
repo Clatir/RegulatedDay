@@ -809,7 +809,8 @@ export function taskQuestions(ctx: Pick<DayContext, 'plan'>, state: Pick<DayStat
     // By its block (the record keeps the day it was put in; a block moved to another day keeps its id there).
     if (r.kind !== 'task' || isDone(r) || !r.block || !inPlan.has(r.block)) continue
     const f = state.facts.blocks.get(r.block)
-    if (!f || f.startedAt == null || f.endedAt == null || f.cancelledAt != null) continue
+    // D1040: a begun block parked waits on the list „Zaparkowane” – not ended for good, nothing to ask yet.
+    if (!f || f.startedAt == null || f.endedAt == null || f.cancelledAt != null || f.parkedBegun != null) continue
     out.push({ id: taskQuestionId(date, r.block), task: r.id, block: r.block, title: r.title || 'zadanie', endedAt: atOf(state.grid, f.endedAt) })
   }
   return out.sort((a, b) => a.endedAt - b.endedAt)

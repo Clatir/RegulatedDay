@@ -69,7 +69,9 @@ Pasek i panel zasobnika: `BarButtons.park: boolean` (reguła „Pauzy” – `pa
 
 ## 5. Rytuał (`src/shared/engine/ritual.ts`)
 ```ts
-{ kind: 'parked'; block: string; how: ParkedHow; restMin: number; moves: number; askCancel: boolean; workEnd: boolean; answered: boolean }
+{ kind: 'parked'; block: string; how: ParkedHow; restMin: number; moves: number; askCancel: boolean; workEnd: boolean; answered: boolean;
+  at: number;                                            // T5954: chwila zaparkowania (indeks siatki, jak `from` innych wierszy)
+  carried?: boolean; carriedTo?: string; carriedBlock?: string }   // D1051
 ```
 Id wiersza `ritual:<dzień>:parked:<blok>`. Odpowiedzi `ritualAnswer` / `window.rd.ritualAnswer(day, rowId, choice)`:
 - `'tomorrow'` – „Jutro” (✓, Enter; zapisuje tylko znacznik – przeniesie 04:00),
@@ -78,6 +80,17 @@ Id wiersza `ritual:<dzień>:parked:<blok>`. Odpowiedzi `ritualAnswer` / `window.
 Tekst wiersza: `` `${nazwa} zaparkowany · ${parkedDetail(r)}` `` + `` ` · ${ASK_CANCEL_TEXT}` `` gdy `askCancel`.
 Znika: wiersz `parkedAnchored` („Zostaw · Usuń”); jego odpowiedzi z dni zamkniętych liczą się jako odpowiedź nowego wiersza.
 `parkedBegun` („Zostaw”) zostaje tylko dla końców przez „Zaparkuj” z logów sprzed v30.
+
+**D1051 – rytuał po 04:00** (`carried: true`): blok już przeszedł do dnia `carriedTo` (tam ma id `carriedBlock` – zaczęty: blok reszty). Wiersz
+`answered: true`, tekst odpowiedzi „Jutro – przeszedł na dziś” (gdy `carriedTo` to nie dziś: „Jutro – przeszedł na <dzień>”). Zmiana:
+- „Nie będzie” – `ritualAnswer(day, rowId, 'drop')`: główny proces odwołuje `carriedBlock` w dniu `carriedTo`, potem wiersz znika. Odmowa
+  (blok tam zaczęty / odwołany / przeniesiony dalej) – `{ ok: false, why: CARRIED_GONE }` bez `code` – pokaż `why`, wiersz zostaje.
+- „Inny dzień” – `MoveDialog` bloku `carriedBlock` z dnia `carriedTo` (niezaczęty zaparkowany – zwykłe `moveBetweenDays`), po udanym
+  przeniesieniu `ritualAnswer(day, rowId, 'other')` – wiersz znika.
+- `'tomorrow'` na takim wierszu nic nie zapisuje (`[]`).
+
+**D1048:** zaczęty i zapauzowany blok pracy zaparkowany przez „Koniec pracy” / zamknięcie dnia jest na liście jak zaczęty zaparkowany
+(`how: 'begun'`, `workEnd: true` – dopisek „przez Koniec pracy”).
 
 ## 6. Pliki ekranów, które S1 już zmienił (do przejęcia przez wykonawcę UI)
 `ParkedList.tsx` (nowy), `TodayPage.tsx` (lista w `SidePanel`, przeciąganie z listy na oś, `foldSummary` z `parkedItems`), `RitualPanel.tsx` (wiersz `parked`),

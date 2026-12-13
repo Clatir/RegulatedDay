@@ -142,6 +142,14 @@ export function setRestMoved(raw: Raw, id: string, date: string | null): Raw {
   return { ...raw, restMoved: m }
 }
 
+/** D1051 (T5951): where the move at 04:00 took a parked block of this day (`DayFile.carried`); null – the entry taken off. */
+export function setCarried(raw: Raw, id: string, entry: { to: string; block: string; restMin: number; moves: number; workEnd: boolean } | null): Raw {
+  const m = isPlain(raw.carried) ? { ...raw.carried } : {}
+  if (entry) m[id] = { ...entry }
+  else delete m[id]
+  return { ...raw, carried: m }
+}
+
 /** A session of the layer kept („yes”) or not („no”) on this day, or the layer's own choice again (null). */
 export function setSessionAnswer(raw: Raw, sessionId: string, answer: 'yes' | 'no' | null): Raw {
   const m = isPlain(raw.sessions) ? { ...raw.sessions } : {}
