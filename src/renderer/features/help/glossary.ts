@@ -114,6 +114,13 @@ export const GLOSSARY: readonly Term[] = [
     keys: 'passa niedotrzymany tydzień gra'
   },
   {
+    id: 'parked',
+    title: 'Zaparkowane',
+    // D1040, D1046, D1047: the list beside the axis of „Dziś” (in „Tygodniu” „Zaparkowane: N” under the day's heading, on the phone in the fold „Dzień”).
+    text: 'Lista przy osi „Dziś” (w „Tygodniu” – „Zaparkowane: N” pod nagłówkiem dnia, na telefonie – w zwiniętym „Dzień”). „Zaparkuj” zdejmuje z osi blok niezaczęty albo zaczęty (zaczęty czeka z resztą swoich minut) – nic nie kończy ani nie odwołuje. Z listy: „Zacznij” (zaczęty biegnie dalej jako ten sam blok), przeciągnięcie na oś, „Przenieś na…” albo „Odwołaj”. O 04:00 to, co zostało, przechodzi na listę następnego dnia z licznikiem przeniesień; po trzecim razie aplikacja pyta „Odwołać?”. „Koniec pracy” też parkuje pozostałe bloki pracy – z dopiskiem „przez Koniec pracy”. Rytuał pyta o każdy zaparkowany blok: „Jutro”, „Inny dzień” albo „Nie będzie”.',
+    keys: 'zaparkuj parking lista reszta zacznij odwołaj przenieś jutro rytuał'
+  },
+  {
     id: 'noData',
     title: 'Dzień „bez danych”',
     text: 'Dzień, w którym przy zamrożeniu nie było potwierdzonego końca pracy (np. po „Nie pamiętam”). Nie przerywa passy i jej nie wydłuża; liczy się najwyżej 2 razy w tygodniu, kolejny działa jak niedotrzymany i może go zastąpić dzień ochronny.',

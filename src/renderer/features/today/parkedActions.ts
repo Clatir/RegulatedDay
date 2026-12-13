@@ -13,6 +13,7 @@ import type { PlanBlock } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
 import { dayFilesNow, editOf, isSaved, reloadData, trySaveWith, withOwner } from '../../store/data'
 import type { DayModel } from '../../store/day'
+import { UNDO_DONE, UNDO_KEPT } from '../../lib/undoStack'
 import { toast, undoToast } from '../../store/ui'
 import { patchDayBlock } from './dayActions'
 
@@ -47,23 +48,32 @@ async function parkedTimer(date: string, act: TimerIn, line: string): Promise<bo
   }
   await reloadData()
   const ids = r.wrote?.ids ?? []
-  if (ids.length) undoToast(line, () => undoParked(date, ids))
+  if (ids.length) undoToast(line, () => undoAnswer(date, ids))
   return true
 }
 
-/** „Cofnij” of an action of the list (T5945): its events undone, as the bar's „Cofnij” of a click is judged (`parkedUndoEvents`); refused – said. */
-export async function undoParked(date: string, ids: readonly string[]): Promise<boolean> {
+/**
+ * „Cofnij” of an action of the list (T5945): its events undone, as the bar's „Cofnij” of a click is judged (`parkedUndoEvents`); refused – said. The answer
+ * is the stack's (cofanie.md): `UNDO_DONE` – taken back by the main process's writes, `UNDO_KEPT` – the call failed, the change stays for another try,
+ * nothing – refused (said).
+ */
+async function undoAnswer(date: string, ids: readonly string[]): Promise<typeof UNDO_DONE | typeof UNDO_KEPT | undefined> {
   let r: TimerResult
   try {
     r = await window.rd.timer({ a: 'undoParked', ids: [...ids], day: date })
   } catch (e) {
     console.warn('okno: cofnięcie akcji zaparkowanych', e)
     toast(PARKED_FAILED_TEXT, 'error', 8000)
-    return false
+    return UNDO_KEPT
   }
   if (!r.ok) toast(r.why ?? PARKED_FAILED_TEXT, 'info', 8000)
   await reloadData()
-  return r.ok
+  return r.ok ? UNDO_DONE : undefined
+}
+
+/** True – the actions of `ids` taken back. */
+export async function undoParked(date: string, ids: readonly string[]): Promise<boolean> {
+  return (await undoAnswer(date, ids)) === UNDO_DONE
 }
 
 /** „Zacznij” of a block of the list (D1040): a begun one goes on as the same block (its runs, its cost – one block), one not begun begins. */

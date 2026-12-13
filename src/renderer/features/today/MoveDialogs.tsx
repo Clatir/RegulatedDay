@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { blockName, type Names } from '@shared/blockName'
 import { parkedItems } from '@shared/engine/parked'
-import { durationLabel, plDate } from '@shared/format'
+import { durationLabel, logicalClock, plDate, plDateWithWeekday } from '@shared/format'
 import { shortDay } from '@shared/quickDates'
 import type { PlanBlock } from '@shared/model/plan'
 import { addDays } from '@shared/time/zone'
@@ -37,11 +37,18 @@ export function moveShortcuts(viewed: string, today: string): Array<{ date: stri
   })
 }
 
+/** D1049: a block of the list „Zaparkowane” not begun goes to the target day's axis – not to its list – at its hour, one move more. */
+export function parkedMoveText(block: PlanBlock, to: string): string {
+  const at = block.startMin != null ? ` o ${logicalClock(block.startMin)}` : ' na swoim miejscu w planie'
+  return `Blok stanie na osi dnia ${plDateWithWeekday(to)}${at} i dostanie licznik przeniesień +1 (przeniesiony ${block.moves + 1}×).`
+}
+
 export function MoveDialog({ model, block, names, today, onClose }: { model: DayModel; block: PlanBlock; names: Names; today: string; onClose: () => void }) {
   const [to, setTo] = useState(addDays(model.date, 1))
   const [busy, run] = useBusy()
   // D1040 (T5943): a begun block of the list „Zaparkowane” – its rest goes there as a block of that day; what ran stays on this one.
-  const rest = parkedItems(model.ctx, model.state).find((x) => x.id === block.id && x.how === 'begun') ?? null
+  const listed = parkedItems(model.ctx, model.state).find((x) => x.id === block.id) ?? null
+  const rest = listed?.how === 'begun' ? listed : null
   // The window stays open when the move was not saved (the toast says why).
   const move = () =>
     run(async () => {
@@ -75,8 +82,10 @@ export function MoveDialog({ model, block, names, today, onClose }: { model: Day
     >
       <p className="text-[12.5px] text-muted">
         {rest
-          ? `Reszta bloku (${durationLabel(rest.restMin)}) trafi na ten dzień jako blok z licznikiem przeniesień +1 (przeniesiony ${rest.moves + 1}×); to, co już przebiegło, zostaje w tym dniu.`
-          : `Blok zachowa swoją godzinę i dostanie licznik przeniesień +1 (przeniesiony ${block.moves + 1}×).`}
+          ? `Reszta bloku (${durationLabel(rest.restMin)}) trafi na wybrany dzień jako blok z licznikiem przeniesień +1 (przeniesiony ${rest.moves + 1}×); to, co już przebiegło, zostaje w tym dniu.`
+          : listed
+            ? parkedMoveText(block, to)
+            : `Blok zachowa swoją godzinę i dostanie licznik przeniesień +1 (przeniesiony ${block.moves + 1}×).`}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <DateField today={today} value={to} onCommit={setTo} shellClassName="w-[130px]" aria-label="Dzień" data-testid="move-date" />

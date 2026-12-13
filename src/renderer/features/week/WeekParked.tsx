@@ -76,9 +76,8 @@ export function WeekParkedRow({ days, cols, today, namesOf }: { days: readonly H
               list.map((p) => (
                 <span
                   key={p.id}
-                  role="button"
-                  tabIndex={0}
                   className={cx('cursor-grab truncate rounded bg-panel px-1', d.when === 'past' && 'cursor-default')}
+                  // The keyboard's way: the list of „Dziś” (the day's „Zacznij”, „Przenieś na…”, „Odwołaj”) – the names here are the mouse's drag only.
                   title={`${parkedDetail(p)}${p.askCancel ? ` · ${ASK_CANCEL_TEXT}` : ''} – przeciągnij na kolumnę dnia, żeby wrócił na oś`}
                   onPointerDown={(e) => grab(keyOf(d.date, p.id), e)}
                   onClick={() => {
