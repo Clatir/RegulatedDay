@@ -11,7 +11,7 @@
  * running block.
  */
 import { placeOf, selfRunOf } from '../model/categories'
-import { planEndTakenBack, SELF_START_RULE } from './selfRun'
+import { planEndOff, SELF_START_RULE } from './selfRun'
 import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN } from '../model/plan'
 import { ROUTINE_VERSIONS, type RoutineVersion } from '../model/routines'
 import { isBoundaryWork, ownHourBlock, plannedSpan, setsWorkEndBlock, startPlanned, zjazdRemoteClass, type BlockInfo } from './blocks'
@@ -698,11 +698,12 @@ function endInstant(state: DayState, events: DayContext['events'], t: TimerBlock
 
 /**
  * D1043, D1044 (T5995): a fixed block (a session) that runs on past its planned end by your word – its end by the plan taken back by your „Cofnij”, or
- * „Kończy się sam: nie” set: it asks „Dalej?”, ends when you say (not at its planned end) and may be extended later than 30 min after it.
+ * „Kończy się sam: nie” set: it asks „Dalej?”, ends when you say (not at its planned end) and may be extended later than 30 min after it. T6019 (review
+ * r2 #2): the one rule of the leader (`planEndOff` – a stretch begun past it too).
  */
-export function runsPastPlan(state: DayState, events: DayContext['events'] | undefined, t: Pick<TimerBlock, 'info' | 'fact'>): boolean {
+export function runsPastPlan(state: DayState, events: DayContext['events'] | undefined, t: Pick<TimerBlock, 'info' | 'fact' | 'plannedEnd'>): boolean {
   if (!isFixedLike(t.info)) return false
-  return !t.info.autoEnd || planEndTakenBack(events, state.facts.undone, t.info.id, atOf(state.grid, t.fact.runs.at(-1)?.from ?? t.fact.startedAt ?? 0)) != null
+  return !t.info.autoEnd || planEndOff(events, state.facts.undone, state.grid, t) != null
 }
 
 /** The end rule of a block taken out of the plan after it began (D336). */
@@ -813,6 +814,8 @@ export function groupCost(ctx: DayContext, state: DayState, lead: string, at: nu
     const info = byId.get(id)
     const f = state.facts.blocks.get(id)
     if (id === lead || !info || !mayJoin(state, info, f, at, byId, base)) continue
+    // T6019 (review r2 #6): „Nie zaczynaj” of the day – the click begins it not (`groupStarts`), so its cost is not asked.
+    if (f?.startedAt == null && info.selfSkipped) continue
     const cost = startCost(state, info, at)
     if (cost) return cost
   }

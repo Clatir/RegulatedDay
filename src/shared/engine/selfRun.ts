@@ -5,6 +5,8 @@
  */
 import type { AnyEvent } from '../model/events'
 import { isKnown } from '../model/events'
+import type { BlockFact } from './facts'
+import { atOf, type Grid } from './grid'
 
 /** A flexible block set to start by itself at its hour (D1041, D1045) – in front, or beside the block in front, behind it (a fixed one and a session set so – `fixedStart`). */
 export const SELF_START_RULE = 'autoStart'
@@ -73,6 +75,46 @@ export function planEndsTakenBack(events: readonly AnyEvent[], undone: ReadonlyS
     }
   takenCache.set(events, { undone, byBlock })
   return byBlock
+}
+
+/**
+ * T6019 (review r2 #1): where the block's present stretch began (a minute of the grid) – its last run, and the runs before it a switch front / behind
+ * (`block.fg`) cut off it (no gap between them, the other place): a block sent behind or brought to the front runs on; a pause and its resume, a
+ * restart – a new stretch.
+ */
+export function stretchFrom(f: Pick<BlockFact, 'runs' | 'startedAt'>): number {
+  const runs = f.runs
+  let i = runs.length - 1
+  if (i < 0) return f.startedAt ?? 0
+  while (i > 0 && runs[i]!.from === runs[i - 1]!.to && runs[i]!.bg !== runs[i - 1]!.bg) i--
+  return runs[i]!.from
+}
+
+/**
+ * T6002 (review r1 #1): the block's planned end lies before its present stretch (`stretchFrom`) – one resumed past it (your „Cofnij” of its end, then
+ * a pause by a fixed start): no end by the plan in it (it would be before the stretch), it asks „Dalej?” as one whose end you took back. A start of the
+ * rules `SELF_RULES_FROM` on – an older one keeps what it had. T6019: a switch front / behind is no new stretch (a fixed block sent behind within its
+ * 10 min without a reaction still ends at its planned end).
+ */
+export function pastPlanRun(tb: { readonly fact: Pick<BlockFact, 'startV' | 'runs' | 'startedAt'>; readonly plannedEnd: number }): boolean {
+  return (tb.fact.startV ?? 0) >= SELF_RULES_FROM && tb.plannedEnd < stretchFrom(tb.fact)
+}
+
+/**
+ * T6019 (review r2 #2): the one rule of a block running past its end by the plan – the instant (ms) from which it runs on: your „Cofnij” of that end in
+ * its present stretch (`planEndTakenBack`), or – begun past it (`pastPlanRun`) – the stretch's start; null – its end by the plan stands. Every rule
+ * that ends it or asks reads it (its end by the plan, its end behind, „Dalej?”, the idle threshold, the return, „Skończyłem”, „Przedłuż”).
+ */
+export function planEndOff(
+  events: readonly AnyEvent[] | undefined,
+  undone: ReadonlySet<string>,
+  grid: Grid,
+  tb: { readonly info: { readonly id: string }; readonly fact: Pick<BlockFact, 'startV' | 'runs' | 'startedAt'>; readonly plannedEnd: number }
+): number | null {
+  const from = atOf(grid, stretchFrom(tb.fact))
+  const back = planEndTakenBack(events, undone, tb.info.id, from)
+  if (back != null) return back
+  return pastPlanRun(tb) ? from : null
 }
 
 /**
