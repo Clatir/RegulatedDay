@@ -408,38 +408,10 @@ export function endsByPlan(state: DayState, tb: Pick<RunningBlock, 'info' | 'fac
 
 /**
  * T6006 (review r1 #9): its end by the plan switched on after its start („Kończy się sam”, or „nie” taken off a rule of its kind – `planned.selfEnd`,
- * `planned.selfEndOff` of the start): the end is never before the pass that writes it (`gate`) – a block past its planned end then loses none of its
- * time. `kind` – which of them the rule follows.
+ * `planned.selfEndOff` of the start): the end is never before the pass that writes it (`late` in `autoActions`, T6064) – a block past its planned
+ * end then loses none of its time. `kind` – which of them the rule follows.
  */
 const switchedOnLate = (f: BlockFact, kind: 'autoEnd' | 'off'): boolean => (kind === 'autoEnd' ? f.planned?.selfEnd === false : f.planned?.selfEndOff === true)
-
-/**
- * T6019 (review r2 #3): how long a pass of the leader with an end switched on late (`switchedOnLate`) already due had to be possible before this one to
- * say it was switched on after it was due – some computer observed this long since then (the leader passes every minute; one just woken writes nothing
- * for its first 3 min). The instant of the switch is not in the data.
- */
-export const SWITCHED_PASSES_MIN = 5
-
-/**
- * T6043 (review r3 A): since when (ms) the leader could write an end due at `dueAt` (ms): the gate past it – the first segment of minutes after it
- * written (the leader writes the minutes every pass up to the gate; `l` – when). Null – none yet: this pass is the first that may. A log without any
- * segment of minutes (none written by a leader yet) – from `dueAt` itself.
- */
-function writableFrom(state: DayState, dueAt: number): number | null {
-  if (!state.facts.segments.length) return dueAt
-  const dueIdx = idxOf(state.grid, dueAt)
-  let first: number | null = null
-  for (const s of state.facts.segments) if (s.to > dueIdx && (first == null || s.l < first)) first = s.l
-  return first
-}
-
-/** T6019: the minutes of [`from`, `to`) (ms) some computer was observed in (the app open and awake). */
-function observedMin(activity: Activity, from: number, to: number): number {
-  const lo = Math.max(from, activity.from)
-  let ms = Math.max(0, to - lo)
-  for (const x of activity.unobserved) ms -= Math.max(0, Math.min(x.to, to) - Math.max(x.from, lo))
-  return ms / MIN
-}
 
 /** D1053 (T6004): the „rule” of a block behind with no end by the plan – it asks „Dalej?” (`behindEnd`); no event is written by it. */
 const BEHIND_ASK_RULE = 'next'
@@ -687,11 +659,11 @@ export function freeSince(state: DayState, until = Number.POSITIVE_INFINITY, cha
   for (const r of state.facts.requests) if (r.to !== OPEN && at(r.to) <= until) free = Math.max(free, at(r.to))
   for (const d of state.facts.disconnect) if (d.to !== OPEN && at(d.to) <= until) free = Math.max(free, at(d.to))
   // T6060 (review r3 C): an end by „Kończy się sam” – of a block away from the computer whose run in front it ended, with „jednym ciągiem” on at its
-  // start (`chainAt`), as the chain's own ends.
+  // start (`chainAt`), as the chain's own ends. T6068 (review r4 #4): not of a commute – its own end by the plan never opens a chain either (D553, T1963).
   const away = (id: string) => {
     const b = state.blocks.find((x) => x.id === id)
     const f = state.facts.blocks.get(id)
-    return b != null && placeOf(b) === 'away' && f != null && f.startedAt != null && f.runs.at(-1)?.bg !== true && chainAt(f.startedAt)
+    return b != null && placeOf(b) === 'away' && b.rules.kind !== 'commute' && f != null && f.startedAt != null && f.runs.at(-1)?.bg !== true && chainAt(f.startedAt)
   }
   const chain = state.facts.autos.some(
     (a) => a.k === 'block.end' && (a.rule === AWAY_CHAIN_RULE || a.rule === SELF_END_RULE) && a.block != null && at(a.at) === free && state.facts.blocks.get(a.block)?.endId === a.id && (a.rule === AWAY_CHAIN_RULE || away(a.block))
@@ -1255,28 +1227,25 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     return due(when) && take([auto(date, 'twoQuestions', { k: 'block.end', block: tb.info.id, at: end, done: null, rule: 'twoQuestions' })])
   }
   /**
-   * T6006 (review r1 #9): an end by the plan switched on after the block's start (`switchedOnLate`) – not before this pass (its id stays the plan's).
-   * T6019 (review r2 #3): only when a pass with it due (`dueAt` – in front a fixed block's 10 min without a reaction after its planned end) was possible
-   * before (`SWITCHED_PASSES_MIN` observed since): switched on after that; else – switched on before it was due, or the computers asleep since – at its
-   * planned end, as one on all along. T6043 (review r3 A): counted only from when the end could be written (`writableFrom` – the gate past it), up to
-   * the gate; the end never past the gate.
+   * T6006 (review r1 #9), T6064 (review r4 – replaces T6019 #3 and T6043 here): an end by the plan switched on after the block's start
+   * (`switchedOnLate`) – at the later of its planned end and this pass (the one that writes it), never past the gate; its id stays the plan's. The
+   * instant of the switch is not in the data, so nothing guesses it: the end is never backdated – no time is lost, at worst a few minutes more counted.
    */
-  const late = (e: AutoEvent, on: boolean, dueAt: number = e.at): AutoEvent => {
-    if (!on) return e
-    const upTo = Math.min(gate, inp.now)
-    const from = writableFrom(state, dueAt)
-    return from != null && observedMin(activity, Math.max(dueAt, from), upTo) >= SWITCHED_PASSES_MIN ? { ...e, at: Math.max(e.at, upTo) } : e
-  }
+  const late = (e: AutoEvent, on: boolean): AutoEvent => (on ? { ...e, at: Math.max(e.at, Math.min(gate, inp.now)) } : e)
   /**
    * D1041 (T5993): the end by the plan of a flexible block set to end by itself – at its planned end (never before its run began), done. T6007 (review r1
    * #6): at its countdown's 0:00 (`endsAtOf` – the seconds of its click), as the chain at the computer and a regeneration's zero; T6008 (#7): none while
-   * its „Przedłuż” waits for the second click here (`hold`). `kind` – what switches it on (`switchedOnLate`).
+   * its „Przedłuż” waits for the second click here (`hold`). `kind` – what switches it on (`switchedOnLate`). T6065 (review r4 #1): under the first of its
+   * ids not taken back (`autoEndIds`, as `freshEnd`) – one a leader's check took back (T6063: a return in an earlier minute) holds again once that
+   * return's end is taken back by your „Cofnij” (or by a check); your „Cofnij” of the end by the plan itself turns it off (`planEndOff`).
    */
   const selfEndOf = (tb: RunningBlock, kind: 'autoEnd' | 'off' = 'autoEnd'): AutoEvent | null => {
     if (inp.hold?.has(tb.info.id)) return null
     // T6019: never before its present stretch (a switch front / behind is none – `stretchFrom`).
     if (tb.plannedEnd < stretchFrom(tb.fact)) return null
-    return late(auto(date, SELF_END_RULE, { k: 'block.end', block: tb.info.id, at: endsAtOf(state, tb, byId), done: true, rule: SELF_END_RULE, fin: true }), switchedOnLate(tb.fact, kind))
+    const e = auto(date, SELF_END_RULE, { k: 'block.end', block: tb.info.id, at: endsAtOf(state, tb, byId), done: true, rule: SELF_END_RULE, fin: true })
+    const id = autoEndIds(date, SELF_END_RULE, tb.info.id, e.at).find((x) => !state.facts.undone.has(x))
+    return late(id && id !== e.id ? { ...e, id } : e, switchedOnLate(tb.fact, kind))
   }
 
   // Running blocks.
@@ -1304,7 +1273,7 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
       const when = !inFg || session ? endAt : endAt + FIXED_REACTION_MIN * MIN
       const rule = inFg && !session ? 'fixedNoReaction' : 'plan'
       // A fixed block to its planned end is done explicitly (D484 – `fin`, T1121).
-      if (byPlan && due(when) && nowIdx >= tb.plannedEnd && take([late(auto(date, rule, { k: 'block.end', block: b.id, at: endAt, done: null, rule, fin: true }), switchedOnLate(f, 'autoEnd'), when)])) continue
+      if (byPlan && due(when) && nowIdx >= tb.plannedEnd && take([late(auto(date, rule, { k: 'block.end', block: b.id, at: endAt, done: null, rule, fin: true }), switchedOnLate(f, 'autoEnd'))])) continue
       // A session ends at the last input outside the app once no computer had presence for 30 min (D193, D210).
       if (session) {
         const end = sessionLastInputEnd(activity, runFrom, inp.now)
@@ -1432,9 +1401,10 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     // D1041, D1044 (T5993): only while its end by the plan holds – a flexible block set to end by itself too.
     if (!endsByPlan(state, tb, ctx.events)) return false
     const rule = !tb.info.fixed && !session ? SELF_END_RULE : tb === t.fg && !session ? 'fixedNoReaction' : 'plan'
-    // T6007: a flexible block's at its countdown's 0:00 (`selfEndOf`).
+    // T6007: a flexible block's at its countdown's 0:00 (`selfEndOf`); T6065 – under any of its ids not taken back.
     const endAt = rule === SELF_END_RULE ? endsAtOf(state, tb, byId) : at(tb.plannedEnd)
-    return endAt <= when && !state.facts.undone.has(derivedId(date, 'auto', rule, 'block.end', tb.info.id, endAt))
+    const ids = rule === SELF_END_RULE ? autoEndIds(date, rule, tb.info.id, endAt) : [derivedId(date, 'auto', rule, 'block.end', tb.info.id, endAt)]
+    return endAt <= when && ids.some((id) => !state.facts.undone.has(id))
   }
   // D970 (T5299): a block beside a running group with a start of its own (D963) begins at its hour behind, as a block of the group – each on its own
   // row with „Cofnij” (taken back – never again by itself, T5302); work past the approved boundary nobody confirmed waits for its own „Zacznij” (T1205).
@@ -1481,9 +1451,10 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     if (a.rule === SELF_END_RULE) {
       // T6063: an end by „Kończy się sam” of a block away from the computer, in front (it won the minute of its planned end, T6019) that a later log
       // shows earlier – a return in an earlier minute: the new end in the same pass, as an end by the chain (T1966). Never a later one; else it stands.
+      // T6067 (review r4 #3): only a return (`firstUse`) – a limit or the bedtime count no pauses (an earlier minute than a planned end with them).
       if (placeOf(info) !== 'away' || open.runs.at(-1)?.bg) continue
       const r = awayEnd(c, info, open)
-      if (r && idxOf(state.grid, r.at) < a.at && due(r.at)) take([revalidate('later log'), freshEnd(state, date, a.block, r)])
+      if (r && r.rule === 'firstUse' && idxOf(state.grid, r.at) < a.at && due(r.at)) take([revalidate('later log'), freshEnd(state, date, a.block, r)])
       continue
     }
     let still: number | null = null
