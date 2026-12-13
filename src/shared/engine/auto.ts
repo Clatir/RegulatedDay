@@ -684,21 +684,21 @@ export function freeSince(state: DayState, until = Number.POSITIVE_INFINITY, cha
  * it ended, with „jednym ciągiem” on at its start (`chainAt`). T6068 (review r4 #4): not a commute – its own end by the plan never opens a chain either
  * (D553, T1963).
  */
-export function selfEndOpensChain(state: DayState, id: string, chainAt: (idx: number) => boolean): boolean {
+function selfEndOpensChain(state: DayState, id: string, chainAt: (idx: number) => boolean): boolean {
   const b = state.blocks.find((x) => x.id === id)
   const f = state.facts.blocks.get(id)
   return b != null && placeOf(b) === 'away' && b.rules.kind !== 'commute' && f != null && f.startedAt != null && f.runs.at(-1)?.bg !== true && chainAt(f.startedAt)
 }
 
 /**
- * T6072 (final review #3, D1042): an end by „Kończy się sam” of a block away from the computer that opens no chain (`selfEndOpensChain` – a commute, a
- * run behind, „jednym ciągiem” off at its start) – as an end by the plan `awayPlan`: the question after the return and the ritual's row. One that opens
- * a chain has neither (T6044, as the chain's own end, D555).
+ * T6073 (D1057 – supersedes T6072): an end by „Kończy się sam” of a block away from the computer has no question after the return nor a ritual row – in a
+ * chain (D1056, T6044), with „jednym ciągiem” off, behind; only a commute's does, as its own end by the plan `awayPlan` (D553, T1963: the same block, the
+ * same rules).
  */
-export function selfEndAsksReturn(state: DayState, a: Pick<AutoAction, 'k' | 'rule' | 'block'>, chainAt: (idx: number) => boolean): boolean {
+export function selfEndAsksReturn(state: DayState, a: Pick<AutoAction, 'k' | 'rule' | 'block'>): boolean {
   if (a.k !== 'block.end' || a.rule !== SELF_END_RULE || !a.block) return false
   const b = state.blocks.find((x) => x.id === a.block)
-  return b != null && placeOf(b) === 'away' && !selfEndOpensChain(state, a.block, chainAt)
+  return b != null && placeOf(b) === 'away' && b.rules.kind === 'commute'
 }
 
 /**
@@ -1640,9 +1640,9 @@ export function questionsOf(inp: Omit<AutoInput, 'gate'> & { setsWorkEnd?: (id: 
     if (a.k !== 'block.end' || !a.block) continue
     const f = state.facts.blocks.get(a.block)
     if (!f || f.endId !== a.id) continue
-    // T6072: an end by „Kończy się sam” away from the computer that opens no chain – as `awayPlan`.
+    // T6073: a commute's end by „Kończy się sam” – as its `awayPlan`.
     const kind =
-      a.rule === 'firstUse' || a.rule === 'limit' || a.rule === 'bedtime' || a.rule === AWAY_PLAN_RULE || selfEndAsksReturn(state, a, (idx) => chainOn(inp.ctx, state, idx))
+      a.rule === 'firstUse' || a.rule === 'limit' || a.rule === 'bedtime' || a.rule === AWAY_PLAN_RULE || selfEndAsksReturn(state, a)
         ? 'return'
         : a.rule === 'absence'
           ? 'absence'

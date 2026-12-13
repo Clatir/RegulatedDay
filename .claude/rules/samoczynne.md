@@ -10,7 +10,7 @@ paths:
 ---
 # „Zaczyna się sam” / „Kończy się sam” (D1041–D1046, D1052–D1055, 1.64.0)
 
-Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6072.
+Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6073.
 
 ## Pola i wartości
 - `CategoryRules.autoStart?` / `autoEnd?` (brak – „domyślnie”), `PlanBlock.autoStart?` / `autoEnd?` (null / brak – z podkategorii), także
@@ -53,8 +53,8 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sa
   planowanego końca (`idxOf`), „Cofnij” końca `awayChain` wyłącza `endsByPlan` (`chainEndTakenBack`); koniec `autoEnd` bloku poza
   komputerem (przebieg z przodu, ciąg włączony przy starcie, nie dojazd – `selfEndOpensChain`, `freeSince(…, chainAt)`) to koniec ciągu (T6041, T6060, T6068), jego „Cofnij”
   idzie przez `awayEndUndo` (`awayAutoEnd` w `timer.ts` – tylko przebieg z przodu, T6061, T6066); pytania po powrocie i wiersza rytuału nie ma
-  (T6044); koniec `autoEnd` poza komputerem bez ciągu (`selfEndAsksReturn`) ma pytanie `return` i wiersz `away` jak `awayPlan` – `questionsOf`
-  i `ritualRows(…, ctx)` (T6072); ponowna ocena końców (`autoActions`, lista z `AWAY_CHAIN_RULE`) zastępuje go wcześniejszym powrotem (`firstUse`, nie
+  (T6044; przy ciągu wyłączonym i w tle też – D1057); tylko dojazd (`selfEndAsksReturn`) ma pytanie `return` i wiersz `away` jak jego
+  `awayPlan` – `questionsOf`, `ritualRows` (T6073, zastępuje T6072); ponowna ocena końców (`autoActions`, lista z `AWAY_CHAIN_RULE`) zastępuje go wcześniejszym powrotem (`firstUse`, nie
   limitem ani porą snu) z późniejszego logu (T6063, T6067). `selfEndOf` pisze pod pierwszym niecofniętym id (`autoEndIds`, jak `freshEnd`) – po
   „Cofnij” końca przy powrocie koniec według planu wraca; `endsBy` zna te id (T6065); wszystkie cofnięte – `null`, zwykłe reguły (T6071).
 - „Nie” ustawione wyłącza reguły rodzaju: `awayStart`, `besideStart` (start), `groupPlan`, `fixedBeside`, `regenPlan`, `awayPlan`,

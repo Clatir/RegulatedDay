@@ -18,7 +18,7 @@ import { questionId } from '../model/ids'
 import { dayStart } from '../time/day'
 import { addDays } from '../time/zone'
 import { activityOf, merge, useWithin, type Activity } from './activity'
-import { answerEvents, chainOn, selfEndAsksReturn, type Question } from './auto'
+import { answerEvents, selfEndAsksReturn, type Question } from './auto'
 import { isBoundaryWork, plannedSpan, startPlanned } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
@@ -140,11 +140,8 @@ function workEndRow(state: DayState, isWork: (id: string) => boolean = setsWorkE
  * The rows of a day's ritual, in the order the ritual shows them. `activity` – the use of the computers from the day's log
  * (`ritualActivity`): a skipped session that happened takes its times from it; null – not known, the plan's times.
  */
-/**
- * `gone` – the ids the day's file cancels or moves away (`DayContext.gone`): a begun block among them is off the plan after its start. `ctx` – the
- * day's settings at a minute (`chainOn`, T6072); none – „jednym ciągiem” taken as off.
- */
-export function ritualRows(state: DayState, activity: Activity | null, gone: readonly string[] = [], ctx?: Pick<DayContext, 'snapshot'>): RitualRow[] {
+/** `gone` – the ids the day's file cancels or moves away (`DayContext.gone`): a begun block among them is off the plan after its start. */
+export function ritualRows(state: DayState, activity: Activity | null, gone: readonly string[] = []): RitualRow[] {
   const g = state.grid
   const date = g.date
   const f = state.facts
@@ -204,8 +201,8 @@ export function ritualRows(state: DayState, activity: Activity | null, gone: rea
       const id = ritualRowId(date, 'absence', `${a.block}:${a.at}`)
       out.push({ id, kind: 'absence', block: a.block, mode: 'counted', away: a.at, back: resume?.at ?? null, question, explain: null, answered: touched(id) || touched(question), afterClose: after(a.at) })
     }
-    // Away from the computer, ended without your answer by its limit or at the bedtime (D251, D258, D261); T6072 – by „Kończy się sam” without a chain.
-    if (a.k === 'block.end' && (AWAY_RULES.includes(a.rule) || selfEndAsksReturn(state, a, (idx) => (ctx ? chainOn(ctx, state, idx) : false))) && b.endId === a.id && b.startedAt != null) {
+    // Away from the computer, ended without your answer by its limit or at the bedtime (D251, D258, D261); T6073 – a commute by „Kończy się sam” (as `awayPlan`).
+    if (a.k === 'block.end' && (AWAY_RULES.includes(a.rule) || selfEndAsksReturn(state, a)) && b.endId === a.id && b.startedAt != null) {
       const question = questionId(date, 'return', a.block, a.at)
       const id = ritualRowId(date, 'away', a.block)
       out.push({ id, kind: 'away', block: a.block, rule: a.rule, start: b.startedAt, end: a.at, plannedEnd: plannedEndOf(state, info, b), question, answered: touched(id) || touched(question), afterClose: after(a.at) })
@@ -598,7 +595,7 @@ export interface RitualView {
 /** The ritual of a day (several full counts of the day – the main process gives it to its helper process, T190). */
 export function ritualView(ctx: DayContext, at: number): RitualView {
   const state = computeDay(ctx)
-  const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone, ctx)
+  const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone)
   const base = effectBase(ctx, state)
   const effects: Record<string, RitualEffect> = {}
   for (const r of rows) {

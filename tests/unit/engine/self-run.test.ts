@@ -946,7 +946,7 @@ describe('przegląd r4 – „Kończy się sam” włączony po starcie, ponowna
   })
 })
 
-describe('przegląd końcowy – koniec włączony po starcie, wyczerpane id, pytanie po powrocie (T6070–T6072)', () => {
+describe('przegląd końcowy – koniec włączony po starcie, wyczerpane id, pytanie po powrocie (T6070, T6071, T6073)', () => {
   const beside = (b: PlanBlock, root: string, min = 0): PlanBlock => ({ ...b, alongside: root, ...(min > 0 ? { besideOf: root, besideMin: min } : {}) })
   /** One pass of the leader at `time` with its gate at `gateAt`. */
   const leaderGate = (s: Scenario, time: string, gateAt: string) => {
@@ -962,7 +962,7 @@ describe('przegląd końcowy – koniec włączony po starcie, wyczerpane id, py
     const t = s.at(time)
     const ctx = s.contextAt(t)
     const st = s.stateAt(t)
-    return ritualRows(st, ritualActivity(ctx, st), ctx.gone, ctx)
+    return ritualRows(st, ritualActivity(ctx, st), ctx.gone)
   }
   const returnOf = (s: Scenario, time: string, id: string) => questions(s, time).filter((q) => q.kind === 'return' && q.block === id).map((q) => q.answers.map((a) => a.label))
   const awayRow = (s: Scenario, time: string, id: string) => ritual(s, time).filter((r) => r.kind === 'away' && (r as { block: string }).block === id).length
@@ -1006,39 +1006,38 @@ describe('przegląd końcowy – koniec włączony po starcie, wyczerpane id, py
     expect(fact(s, '14:06', 'm')).toMatchObject({ end: '13:00', rule: 'limit' })
   })
 
-  it('T6072 koniec „Kończy się sam” bez komputera, który nie otwiera ciągu (ciąg wyłączony): pytanie po powrocie i wiersz rytuału, jak awayPlan', () => {
+  it('T6073 (D1057) koniec „Kończy się sam” bloku poza komputerem przy wyłączonym „jednym ciągiem”: bez pytania po powrocie i bez wiersza rytuału – w tle też', () => {
     const s = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoEnd: true })])
     s.gap('11:50', '14:00')
     sweep(s, '11:55', '12:33')
     expect(fact(s, '12:34', 'm')).toMatchObject({ end: '12:30', rule: SELF_END_RULE })
-    expect(returnOf(s, '14:01', 'm')).toEqual([['Tak zostaje', 'Skończył się o …']])
-    expect(awayRow(s, '14:01', 'm')).toBe(1)
-  })
-
-  it('T6072 dojazd z „Kończy się sam” przy „jednym ciągiem” i blok w tle: pytanie po powrocie i wiersz rytuału; koniec ciągu – bez nich', () => {
-    const d = day([block({ id: 'd', cat: 'dojazd', variant: 'dojazd', at: '12:00', min: 30, autoEnd: true })], { settings: { awayChain: true } })
-    click(d, '12:00', { a: 'start', block: 'd' })
-    d.gap('12:01', '14:00')
-    sweep(d, '12:01', '12:33')
-    expect(returnOf(d, '14:01', 'd')).toEqual([['Tak zostaje', 'Skończył się o …']])
-    expect(awayRow(d, '14:01', 'd')).toBe(1)
+    expect(returnOf(s, '14:01', 'm')).toEqual([])
+    expect(awayRow(s, '14:01', 'm')).toBe(0)
     // Behind (as T6060): the meal begun by itself beside the block in front ends behind.
-    const b = day(
-      [block({ id: 'a', cat: 'inne', at: '12:00', min: 60, autoEnd: true }), block({ id: 'k', cat: 'posilek', at: '12:30', min: 30, autoStart: true, autoEnd: true })],
-      { settings: { awayChain: true } }
-    )
+    const b = day([block({ id: 'a', cat: 'inne', at: '12:00', min: 60, autoEnd: true }), block({ id: 'k', cat: 'posilek', at: '12:30', min: 30, autoStart: true, autoEnd: true })])
     click(b, '12:00', { a: 'start', block: 'a' })
     b.gap('13:00', '14:00')
     sweep(b, '12:01', '13:05')
     expect(fact(b, '13:06', 'k')).toMatchObject({ end: '13:00', rule: SELF_END_RULE, bg: true })
-    expect(returnOf(b, '14:01', 'k')).toEqual([['Tak zostaje', 'Skończył się o …']])
-    expect(awayRow(b, '14:01', 'k')).toBe(1)
-    // The chain's end (T6041, T6044): neither.
+    expect(returnOf(b, '14:01', 'k')).toEqual([])
+    expect(awayRow(b, '14:01', 'k')).toBe(0)
+    // „Jednym ciągiem” on (D1056, T6044): neither.
     const c = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoEnd: true })], { settings: { awayChain: true } })
     c.gap('11:50', '14:00')
     sweep(c, '11:55', '12:33')
-    expect(fact(c, '12:34', 'm')).toMatchObject({ end: '12:30', rule: SELF_END_RULE })
     expect(returnOf(c, '14:01', 'm')).toEqual([])
     expect(awayRow(c, '14:01', 'm')).toBe(0)
+  })
+
+  it('T6073 dojazd z „Kończy się sam”: pytanie po powrocie i wiersz rytuału, jak jego koniec według planu (awayPlan, D553) – z „jednym ciągiem” i bez', () => {
+    for (const awayChain of [false, true]) {
+      const d = day([block({ id: 'd', cat: 'dojazd', variant: 'dojazd', at: '12:00', min: 30, autoEnd: true })], { settings: { awayChain } })
+      click(d, '12:00', { a: 'start', block: 'd' })
+      d.gap('12:01', '14:00')
+      sweep(d, '12:01', '12:33')
+      expect(fact(d, '12:34', 'd')).toMatchObject({ end: '12:30', rule: SELF_END_RULE })
+      expect(returnOf(d, '14:01', 'd')).toEqual([['Tak zostaje', 'Skończył się o …']])
+      expect(awayRow(d, '14:01', 'd')).toBe(1)
+    }
   })
 })
