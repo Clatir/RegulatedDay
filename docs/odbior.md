@@ -127,7 +127,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.64.0-ZP.7 Pasek pulpitu: przycisk „Zaparkuj”; zadanie „Zadanie zrobione?” idzie za resztą bloku (1.64.0)
    - [ ] 1.64.0-ZP.8 Telefon: zaparkowane w zwiniętym „Dzień” (1.64.0)
    - [ ] 1.64.0-SS.1 „Zaczyna się sam” / „Kończy się sam”: Ustawienia → Kategorie, „domyślnie · tak · nie” (1.64.0)
-   - [ ] 1.64.0-SS.2 To samo na bloku: panel dnia, Szablony, serie, okienko w „Tygodniu”, okna podkategorii (1.64.0)
+   - [ ] 1.64.0-SS.2 To samo na bloku: panel dnia, Szablony, serie, okna podkategorii, zmiana grupowa; okienko „Tygodnia” bez pól (1.64.0)
    - [ ] 1.64.0-SS.3 Blok stały bez „Zaczyna się sam” czeka na „Zacznij” jak sesja (1.64.0)
    - [ ] 1.64.0-SS.4 „Cofnij” samoczynnego końca: „Dalej?”; elastyczny w tle bez końca pyta „Dalej?” (1.64.0)
    - [ ] 1.64.0-SS.5 Elastyczny „Zaczyna się sam” obok biegnącego bloku: w tle (1.64.0)
@@ -5141,11 +5141,11 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Oczekiwany efekt:** każde pole ma wybór „domyślnie · tak · nie”; „domyślnie” oznacza stan dziś (stały w tle – oba, sesja – tylko koniec, elastyczny – żadne); „Zaczyna się sam: tak” włącza „Kończy się sam”.
 - **Nie przechodzi, gdy:** „Zaczyna się sam” tak, a „Kończy się sam” zostaje nie; wybór nie zapisuje się po restarcie.
 
-#### 1.64.0-SS.2 To samo na bloku: panel dnia, Szablony, serie, okienko w „Tygodniu”, okna podkategorii
+#### 1.64.0-SS.2 To samo na bloku: panel dnia, Szablony, serie, okna podkategorii, zmiana grupowa; okienko „Tygodnia” bez pól
 - [ ] Odebrane
-- **Automatycznie:** `tests/web/auto-fields.test.ts`, `auto-fields-windows.test.ts` – Ty: rzut oka po jednym miejscu.
-- **Jak sprawdzić:** otwórz ustawienie na bloku w panelu „Dziś”, w Szablonach, w serii, w okienku nowego bloku w „Tygodniu” oraz w oknach podkategorii (✎ i „+ Nowa…”).
-- **Oczekiwany efekt:** wszędzie te same dwa pola, na bloku z wyborem „jak podkategoria · tak · nie”; „jak podkategoria” bierze wartość z Ustawień; blok z własnym ustawieniem nadpisuje kategorię.
+- **Automatycznie:** `tests/web/auto-fields.test.ts`, `auto-fields-windows.test.ts`, `tests/unit/engine/group-edit-auto.test.ts`, `tests/web/group-menu-auto.test.ts` – Ty: rzut oka po jednym miejscu.
+- **Jak sprawdzić:** otwórz ustawienie na bloku w panelu „Dziś”, w Szablonach, w serii, w oknach podkategorii (✎ i „+ Nowa…”) i w zmianie grupowej (zaznacz kilka bloków → „Zmień N bloków”); w „Tygodniu” otwórz okienko nowego bloku i „Więcej”.
+- **Oczekiwany efekt:** wszędzie te same dwa pola, na bloku z wyborem „jak podkategoria · tak · nie”; „jak podkategoria” bierze wartość z Ustawień; blok z własnym ustawieniem nadpisuje kategorię; okienko nowego bloku w „Tygodniu” nie ma tych pól (są pod „Więcej”, D1059); w zmianie grupowej „Kończy się sam → Nie” pomija bloki, które zaczynają się same, z powodem.
 - **Nie przechodzi, gdy:** w którymś z tych miejsc brakuje pól albo mają inne słowa; własne ustawienie bloku jest ignorowane.
 
 #### 1.64.0-SS.3 Blok stały bez „Zaczyna się sam” czeka na „Zacznij” jak sesja

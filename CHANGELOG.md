@@ -12,11 +12,12 @@
 - Pasek pulpitu ma przycisk „Zaparkuj”. Zadanie przy zaparkowanym bloku („Zadanie zrobione?”) idzie za resztą bloku.
 
 **Zaczyna się sam, kończy się sam**
-- Każda podkategoria (Ustawienia → Kategorie: „domyślnie · tak · nie”) i każdy blok („jak podkategoria · tak · nie”) ma „Zaczyna się sam” i „Kończy się sam”. Blok, który zaczyna się sam, kończy się też sam. Ustawisz to w panelu bloku, w Szablonach, w seriach, w okienku nowego bloku w „Tygodniu” i w oknach podkategorii (✎ i „+ Nowa…”).
+- Każda podkategoria (Ustawienia → Kategorie: „domyślnie · tak · nie”) i każdy blok („jak podkategoria · tak · nie”) ma „Zaczyna się sam” i „Kończy się sam”. Blok, który zaczyna się sam, kończy się też sam. Ustawisz to w panelu bloku (w „Tygodniu” – pod „Więcej”), w Szablonach, w seriach, w oknach podkategorii (✎ i „+ Nowa…”) i w zmianie grupowej („Zmień N bloków” – blok, który zaczyna się sam, zostaje z „Kończy się sam”).
 - Blok stały z wyłączonym „Zaczyna się sam” czeka na „Zacznij” jak sesja (z „Odwołaj” i powiadomieniem 5 min przed).
 - Blok elastyczny, który ma zacząć się sam, gdy z przodu coś biegnie, zaczyna się obok, w tle. Elastyczny w tle bez „Kończy się sam” po planowanym końcu pyta „Dalej?” – tak samo po „Cofnij” samoczynnego końca.
 - Na 5 minut przed każdym samoczynnym startem (także grupy) pasek pulpitu i kafel bloku mówią „<nazwa> – zacznie się sam o 10:00 · Nie zaczynaj”. „Nie zaczynaj” (z „Cofnij”) jest na pasku, w dopisku kafla (klik) i na telefonie.
 - „Jednym ciągiem”: samoczynny koniec bloku poza komputerem, który otwiera ciąg, zaczyna następny blok od razu.
+- Samoczynny koniec bloku poza komputerem nie pyta po powrocie i nie ma wiersza w rytuale (poza dojazdem, który pyta jak dotąd). „Kończy się sam” włączone już po planowanym końcu kończy blok w chwili, gdy aplikacja to zauważy – czas po planowanym końcu zostaje.
 - Późne wstanie cofa samoczynne starty, które wypadły w czasie snu. „Zapisz jako szablon” zachowuje własne ustawienia „sam” i „Regenerację po bloku”.
 
 **Poprawki**
