@@ -100,6 +100,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Uwagi na później: niestabilny E2E `smoke.spec.ts` „konwencje: długość „1h30”…” (Linux CI 13.12: szacunek pierwszej z trzech nowych spraw
     wrócił do „15 min” po Enter; lokalnie 5/5) – prawdopodobnie wyścig zapisu szacunku z zapisami tworzenia spraw; słabe miejsca kontrastu niewybrane w D1039
     (wykres Statystyk, wyłączone przełączniki i przyciski, ramki pól 6a).
+35. **1.64.0 – „Zaparkuj” jak parking + samoczynny start / koniec bloku (D1040–D1047; od 13.12):** gałąź paczki `claude/1.64` (plan w `docs/plan.md`),
+    zasada spójności D1042 w `CLAUDE.md`. Strumienie równolegle, wykonawcy `wykonawca-opus` bez commitów: **S1** drzewo `C:\CC-Projekty\RD-164-s1`
+    (`claude/1.64-s1`, T5940–T5989), **S2** drzewo `C:\CC-Projekty\RD-164-s2` (`claude/1.64-s2`, T5990–T6039); `RULES_VERSION` 30 wspólny.
+    Koordynator (T5934–T5939): przegląd każdego strumienia, commit w drzewie, `/code-review` xhigh, scalenie do `claude/1.64`, CHANGELOG, odbiór, jeden PR,
+    Setup.exe do Pobranych. **Stan:** wykonawcy S1 i S2 pracują. Po wznowieniu bez rozmowy: `git -C <drzewo> status` – niezacommitowane zmiany to praca
+    wykonawcy; dokończyć brakujące punkty z „Gotowe, gdy” w planie. Następne numery: D1048, T6040.
+
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany
