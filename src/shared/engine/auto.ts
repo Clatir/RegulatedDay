@@ -1472,12 +1472,20 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
   // Automatic ends that a later log shows wrong (input within the threshold, an earlier first use): undone, and the rule
   // judges the block again (spec „log, który przyjdzie później i pokaże wejście w tym progu, go unieważnia”).
   for (const a of state.facts.autos) {
-    if (a.k !== 'block.end' || !a.block || !['idle', 'firstUse', 'limit', 'absence', 'lastInput', AWAY_PLAN_RULE, AWAY_CHAIN_RULE].includes(a.rule)) continue
+    if (a.k !== 'block.end' || !a.block || !['idle', 'firstUse', 'limit', 'absence', 'lastInput', AWAY_PLAN_RULE, AWAY_CHAIN_RULE, SELF_END_RULE].includes(a.rule)) continue
     const f = state.facts.blocks.get(a.block)
     const info = byId.get(a.block)
     if (!f || !info || f.endId !== a.id) continue
     const open = unended(f)
     const revalidate = (reason: string): AutoEvent => ({ id: derivedId(date, 'auto', 'revalidate', a.id), k: 'undo', at: inp.now, target: a.id, reason, autoRule: 'revalidate' })
+    if (a.rule === SELF_END_RULE) {
+      // T6063: an end by „Kończy się sam” of a block away from the computer, in front (it won the minute of its planned end, T6019) that a later log
+      // shows earlier – a return in an earlier minute: the new end in the same pass, as an end by the chain (T1966). Never a later one; else it stands.
+      if (placeOf(info) !== 'away' || open.runs.at(-1)?.bg) continue
+      const r = awayEnd(c, info, open)
+      if (r && idxOf(state.grid, r.at) < a.at && due(r.at)) take([revalidate('later log'), freshEnd(state, date, a.block, r)])
+      continue
+    }
     let still: number | null = null
     if (a.rule === 'idle') {
       // An absence longer than its question's threshold that began before the planned end wins over the idle threshold

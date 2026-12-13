@@ -10,7 +10,7 @@ paths:
 ---
 # „Zaczyna się sam” / „Kończy się sam” (D1041–D1046, D1052–D1055, 1.64.0)
 
-Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6062.
+Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6063.
 
 ## Pola i wartości
 - `CategoryRules.autoStart?` / `autoEnd?` (brak – „domyślnie”), `PlanBlock.autoStart?` / `autoEnd?` (null / brak – z podkategorii), także
@@ -51,7 +51,8 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sa
   (`observedMin`); nigdy za bramkę. Bez stempla chwili w bloku (T6042 – cofnięty T6040). „Jednym ciągiem” poza komputerem: `autoEnd` wygrywa minutę
   planowanego końca (`idxOf`), „Cofnij” końca `awayChain` wyłącza `endsByPlan` (`chainEndTakenBack`); koniec `autoEnd` bloku poza
   komputerem (przebieg z przodu, ciąg włączony przy starcie – `freeSince(…, chainAt)`) to koniec ciągu (T6041, T6060), jego „Cofnij” idzie przez
-  `awayEndUndo` (`awayAutoEnd` w `timer.ts`, T6061); pytania po powrocie i wiersza rytuału nie ma (reguła spoza list, T6044).
+  `awayEndUndo` (`awayAutoEnd` w `timer.ts`, T6061); pytania po powrocie i wiersza rytuału nie ma (reguła spoza list, T6044); ponowna ocena końców (`autoActions`, lista z `AWAY_CHAIN_RULE`)
+  zastępuje go wcześniejszym powrotem z późniejszego logu (T6063).
 - „Nie” ustawione wyłącza reguły rodzaju: `awayStart`, `besideStart` (start), `groupPlan`, `fixedBeside`, `regenPlan`, `awayPlan`,
   `awayChain` (koniec). Domyślnie wszystkie działają jak w 1.63 (złote testy w `self-run.test.ts`).
 - „Nie zaczynaj” (D1046, D1054): `question.answer` `autoStart:<dzień>:<blok>` = `skip` (`mark` / `unmark` timera; okno – `TIMER_ACTIONS`
