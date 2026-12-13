@@ -30,6 +30,9 @@ export type GroupAction =
   | { kind: 'cost'; costs: Costs | null }
   /** A routine (null – none) with its length (null – the length stays). */
   | { kind: 'routine'; routine: string | null; minutes: number | null }
+  /** D1058: „Zaczyna się sam” / „Kończy się sam” of every block (null – „Jak podkategoria”: the subcategory's again). */
+  | { kind: 'autoStart'; value: boolean | null }
+  | { kind: 'autoEnd'; value: boolean | null }
   /** Every block by this many minutes: negative – earlier. */
   | { kind: 'shift'; minutes: number }
   /** „Przesuń resztę dnia o…” (N17, D584): the flexible blocks from the earliest selected one on, by this many minutes (negative – earlier). */
@@ -59,6 +62,9 @@ export interface MenuBlock {
   categoryId: string
   variantId: string | null
   routine: string | null
+  /** D1058: its own „Zaczyna się sam” / „Kończy się sam” (null – the subcategory's); left out – not known (the columns of „Tydzień”: no ✓). */
+  autoStart?: boolean | null
+  autoEnd?: boolean | null
   /** The cost (of the whole block) it has now (null – not known). */
   costs: Costs | null
   /** Where the block is in its day: still to come (`open`), begun (running, ran – D305, D336: not moved, cancelled nor parked), past without a start, or taken off the plan (parked, cancelled). */
@@ -114,6 +120,11 @@ export interface MenuNow {
   /** D869: today's blocks not begun „Start” starts (those the block's panel offers „Start” for – `canStart`, never begun). */
   startable?: ReadonlySet<string>
 }
+
+/** D1058: the words of the two entries – the block's panel's (`AutoFields`); „Tak” of the first turns the second on too (D1041). */
+export const AUTO_START_LABEL = 'Zaczyna się sam'
+export const AUTO_END_LABEL = 'Kończy się sam'
+export const AUTO_START_YES_NOTE = 'Włącza też „Kończy się sam”'
 
 /** D869: the entry of the menu that starts a block not begun – the word of the block's panel. */
 export const START_LABEL = 'Start'
@@ -288,6 +299,8 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
   const fieldWhy = verdictWhy(v?.fields)
   const costWhy = ctx.costsKnown === false ? COSTS_UNKNOWN : verdictWhy(v?.cost)
   const routineWhy = verdictWhy(v?.routine)
+  const autoStartWhy = verdictWhy(v?.autoStart)
+  const autoEndWhy = verdictWhy(v?.autoEnd)
   // The rest of the day (N17): any selected block says where it starts – only a day gone by, or no block of the rest after them (D736), leaves nothing.
   const restWhy = v
     ? v.rest && v.rest.take === 0
@@ -356,12 +369,30 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
           ...ctx.routines.map((r): MenuEntry => ({ label: r.name, ...checked(routineBlocks.map((b) => b.routine === r.id)), onPick: () => on.action({ kind: 'routine', routine: r.id, minutes: r.minutes > 0 ? r.minutes : null }), testId: `block-menu-routine-${r.id}` }))
         ]
       }
+  // D1058: „Zaczyna się sam” / „Kończy się sam” – „Jak podkategoria”, „Tak”, „Nie” (✓ only where the blocks' own values are known).
+  const autoEntry = (key: 'autoStart' | 'autoEnd', label: string, why: string | undefined): MenuEntry => {
+    const testId = key === 'autoStart' ? 'block-menu-auto-start' : 'block-menu-auto-end'
+    if (why) return { label, disabled: why, testId }
+    const known = blocks.every((b) => b[key] !== undefined)
+    const mark = (want: boolean | null) => (known ? checked(blocks.map((b) => (b[key] ?? null) === want)) : {})
+    return {
+      label,
+      testId,
+      submenu: [
+        { label: 'Jak podkategoria', ...mark(null), onPick: () => on.action({ kind: key, value: null }), testId: `${testId}-inherit` },
+        { label: 'Tak', ...mark(true), ...(key === 'autoStart' ? { note: AUTO_START_YES_NOTE } : {}), onPick: () => on.action({ kind: key, value: true }), testId: `${testId}-yes` },
+        { label: 'Nie', ...mark(false), onPick: () => on.action({ kind: key, value: false }), testId: `${testId}-no` }
+      ]
+    }
+  }
   const entries: MenuEntry[] = [
     categoryEntry,
     variantEntry,
     costWhy ? { label: 'Koszt…', disabled: costWhy, testId: 'block-menu-cost' } : { label: 'Koszt…', onPick: on.cost, testId: 'block-menu-cost' },
     ...(sources ? [sources.why ? { label: SOURCES_LABEL, disabled: sources.why, testId: 'block-menu-cost-sources' } : { label: SOURCES_LABEL, onPick: sources.run, testId: 'block-menu-cost-sources' }] : []),
     routineEntry,
+    autoEntry('autoStart', AUTO_START_LABEL, autoStartWhy),
+    autoEntry('autoEnd', AUTO_END_LABEL, autoEndWhy),
     { kind: 'separator' },
     moveWhy
       ? { label: 'Przesuń o…', disabled: moveWhy, testId: 'block-menu-shift' }
