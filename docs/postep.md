@@ -5,22 +5,20 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 `docs/archiwum/postep-E0.md` … `postep-E6.md` (Grep po wersji, zadaniu albo decyzji). Po scaleniu PR jego wpis idzie do
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
-## Stan bieżący
-- **K (przegląd kalibracji):** rytuał od 29.10 (`ritualFrom`), 9.11 w `grades/` 17 linii z dwóch komputerów – 14 dni
-  kwalifikujących się najwcześniej ok. 12.11, najpóźniej 26.11 (28 dni). Aplikacja sama proponuje przegląd rano
-  (E7d.2) – wtedy „dalej” na K, po nim E9.
-- **Pomocnik na tym komputerze działa od 9.11:** pliki przywrócone z kwarantanny Malwarebytes, aktualizacja 1.0.4 →
-  1.1.0 wgrała je od nowa i zostały (`main.log` 18:48 „pomocnik działa”), pasek pulpitu się pokazuje. Od 6.11 do 9.11
-  działało bez pomocnika (ENOENT). Teraz do odbioru E4b.12, E8m.1 i inne punkty pomocnika; po każdej aktualizacji
-  sprawdzić, czy `rd-helper.exe` i `rd-guard.exe` są w `resources\helper`.
-- **E4b.12 nie przechodzi (27.10):** uchwyt ⠿ widać po najechaniu, ale po chwyceniu pasek nawet nie drgnie („Zawsze na
-  wierzchu”, pasek na drugim monitorze VG27B nad głównym – współrzędne ujemne). Test prawdziwą myszą (SendInput) w CI
-  na Windows przechodzi w obu wariantach. Od 0.11.0 ślad w `main.log` („pasek: chwycony za uchwyt …”, „pasek: puszczony
-  (up|cancel|lost) po N ruchach …”) – po Twojej próbie czytam `%APPDATA%\Regulated Day\logs\main.log`.
-- Z plików 27.10 (dowody do odbioru, nie odhaczone): `backups\aktualizacje` – 5 ZIP-ów 0.1.1→0.7.0 … 0.10.0→0.10.1,
-  każdy otwiera się (7–10 plików) – E3.12; `backups\daily\2026-10-27.zip` (9 plików) – E6b.2 do sprawdzenia po
-  następnym dniu z aplikacją po 12:00; `main.log` – „kreator zakończony” 27.10 (E3.1), aktualizacje 0.7.0→0.10.1 czyste
-  (E6b.1–E7b.1; 0.2.0–0.6.0 przeskoczone, więc E5.1 i E6a.1 tylko „dane całe”).
+## Teraz
+- **Stan 13.12.2026:** `main` = v1.64.0 (PR #162, #163), nic w toku. Następne numery: D1061, T6082.
+- **W toku:** cztery usprawnienia pracy dla wszystkich repozytoriów (D1060, T6081): bramka Stop (typecheck + lint + testy
+  powiązane), deny (force-push, foldery danych), SessionStart, `docs/gotowe.json`, wykonawcy globalni + `.claude/wykonawca.md`;
+  gałąź `claude/usprawnienia-pracy`. Potem 1.65.0 według `docs/plan.md`.
+- **Czeka na Ciebie:** odbiór 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
+  potwierdzenie D1056 i T6074–T6076 (przyjęte bez pytania); odpowiedzi w „Pytania na później”.
+- **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
+  po ok. 18:10 UTC; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
+  stare drzewa w `.claude/worktrees/` (1.18–1.48) do usunięcia.
+- **Przegląd kalibracji (K):** aplikacja sama proponuje go rano (E7d.2) – wtedy „dalej” na K, po nim E9. Starsze punkty stanu
+  z października–listopada (pomocnik i Malwarebytes, E4b.12, dowody z 27.10) – `docs/archiwum/postep-stan-pazdziernik-listopad.md`.
+
+## Stan bieżący (rejestry i zasady)
 - Rejestry decyzji (D308, T535, T840, T857, T935): `docs/decyzje.md` – D; `docs/decyzje-techniczne.md` – T3000 i nowsze, `docs/decyzje-techniczne-T1997-T2999.md` – T1997–T2999 (T3412), `docs/decyzje-techniczne-T1100-T1999.md` – T1100–T1996 (T1997), `docs/decyzje-techniczne-T1000-T1099.md` – T1000–T1099 (T1967), `docs/decyzje-techniczne-T700-T999.md` – T700–T999 (T1210),
   `docs/decyzje-techniczne-T1-T399.md` – T1–T399, `docs/decyzje-techniczne-T400-T499.md` – T400–T499, `docs/decyzje-techniczne-T500-T599.md` – T500–T599,
   `docs/decyzje-techniczne-T600-T699.md` – T600–T699; zastąpione w całości w `docs/archiwum/decyzje-zastapione.md`. D188
@@ -110,7 +108,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     E2E pasów B+ (`pasy-warstwy.spec.ts`) pomija się w CI po ok. 18:10 UTC (oś za krótka) – do przemyślenia stała godzina w teście; ryzyko D706
     (przeciąganie zaparkowanego) niesprawdzone; `.claude/rules/timer.md` opisuje usunięte `decompressStarts` (T3375) – poprawić; stare drzewa
     w `.claude/worktrees/` (1.18–1.48) do przejrzenia i usunięcia. **Po 1.64.0:** cztery usprawnienia pracy dla wszystkich repozytoriów (bramki Stop-hook +
-    deny, wspólne agenty/skille + repo `~/.claude`, stan w JSON + SessionStart). Następne numery: D1060, T6081.
+    deny, wspólne agenty/skille + repo `~/.claude`, stan w JSON + SessionStart). Następne numery: D1061, T6082.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
