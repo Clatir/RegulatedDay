@@ -319,6 +319,21 @@ describe('D1051: rytuał po 04:00 – wiersz bloku, który już przeszedł', () 
     const w = n.at('09:45')
     expect(carriedDropEvents(n.contextAt(w), n.stateAt(w), 'b', w)).toEqual([{ k: 'block.cancel', block: 'b', at: w, rule: 'ritual' }])
   })
+
+  it('T6054: po tamtym odwołaniu blok znowu na liście (zaczęty jeszcze raz i zaparkowany) – ponowienie odwołuje go znowu, nie odpowiada „nic”', () => {
+    const n = new Scenario({ date: NEXT, plan: [block({ id: 'b', cat: 'inne', at: '12:00', min: 60 })] }).using('07:00', '23:59')
+    click(n, '04:30', { a: 'park', block: 'b' })
+    n.start('b', '09:00')
+    click(n, '09:20', { a: 'park', block: 'b' })
+    const t = n.at('09:30')
+    n.write([{ ...(carriedDropEvents(n.contextAt(t), n.stateAt(t), 'b', t) as Array<Record<string, unknown>>)[0]!, id: 'cancel1' }], t)
+    // Another computer, its log not seen yet, began it again from the list and parked it (a pause of sync): its events after the cancel – back on the list.
+    n.write([{ k: 'block.restart', block: 'b', at: n.at('10:00') }], n.at('10:00'), 'pcb')
+    n.write([{ k: 'block.end', block: 'b', at: n.at('10:10'), done: false, rule: 'park' }], n.at('10:10'), 'pcb')
+    const u = n.at('10:15')
+    expect(carriedWaits(n.contextAt(u), n.stateAt(u), 'b')).toBe(true)
+    expect(carriedDropEvents(n.contextAt(u), n.stateAt(u), 'b', u)).toEqual([{ k: 'block.cancel', block: 'b', at: u, rule: 'ritual' }])
+  })
 })
 
 describe('D1040, D1046: przejście o 04:00 na jutrzejszą listę', () => {
@@ -367,6 +382,14 @@ describe('D1040, D1046: przejście o 04:00 na jutrzejszą listę', () => {
     const again = restBlockOf({ id: on.id, info: s.stateAt(t).blocks.find((b) => b.id === 'a')!, block: on, restMin: 20, moves: on.moves }, [on], DAY3)
     expect(again).toMatchObject({ restOf: 'a', movedFrom: DAY3 })
     expect(isRestOf(again, 'a', DATE)).toBe(true)
+  })
+
+  it('T6055: reszta starszej reszty bez `restOf` (`restOf` nazywa tę resztę) – dalej reszta bloku po wyliczonym id', () => {
+    const r1 = restBlockId(DATE, 'a')
+    const r2 = { id: restBlockId(NEXT, r1), movedFrom: NEXT, restOf: r1 }
+    expect(isRestOf(r2, 'a', DATE)).toBe(true)
+    expect(isRestOf(r2, r1, null)).toBe(true)
+    expect(isRestOf(r2, 'b', DATE)).toBe(false)
   })
 
   it('trzecie przeniesienie – „Odwołać?” na liście i w rytuale (D1046)', () => {
