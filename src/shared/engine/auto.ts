@@ -664,7 +664,8 @@ const liveFirstUse = (c: Ctx, block: string, from: number): number | null => liv
 /**
  * Since when the foreground is free at `until` (ms; every stop up to then): the last run in front that stopped, request or
  * „Odcinam się”; `chain` – a block's end by the chain freed it (T1963: only then the next block goes on at once, and only
- * while you have not come back since – `awayKnownAt`).
+ * while you have not come back since – `awayKnownAt`). T6041: an end by „Kończy się sam” of a block away from the computer is such an end too (it
+ * wins the minute of the planned end over the chain's, T6019) – the next one goes on at once as after the chain's.
  */
 export function freeSince(state: DayState, until = Number.POSITIVE_INFINITY): { at: number; chain: boolean } {
   const at = (idx: number) => atOf(state.grid, idx)
@@ -672,7 +673,13 @@ export function freeSince(state: DayState, until = Number.POSITIVE_INFINITY): { 
   for (const [, f] of state.facts.blocks) for (const r of f.runs) if (!r.bg && r.to !== OPEN && at(r.to) <= until) free = Math.max(free, at(r.to))
   for (const r of state.facts.requests) if (r.to !== OPEN && at(r.to) <= until) free = Math.max(free, at(r.to))
   for (const d of state.facts.disconnect) if (d.to !== OPEN && at(d.to) <= until) free = Math.max(free, at(d.to))
-  const chain = state.facts.autos.some((a) => a.k === 'block.end' && a.rule === AWAY_CHAIN_RULE && a.block != null && at(a.at) === free && state.facts.blocks.get(a.block)?.endId === a.id)
+  const away = (id: string) => {
+    const b = state.blocks.find((x) => x.id === id)
+    return b != null && placeOf(b) === 'away'
+  }
+  const chain = state.facts.autos.some(
+    (a) => a.k === 'block.end' && (a.rule === AWAY_CHAIN_RULE || a.rule === SELF_END_RULE) && a.block != null && at(a.at) === free && state.facts.blocks.get(a.block)?.endId === a.id && (a.rule === AWAY_CHAIN_RULE || away(a.block))
+  )
   return { at: free, chain }
 }
 
@@ -1176,6 +1183,7 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
   const due = (ms: number) => ms <= gate && ms <= inp.now
   const c = ctxOf(inp, t)
   const written = new Set(ctx.events.map((e) => e.id))
+  const planById = new Map(ctx.plan.map((p) => [p.id, p]))
   /**
    * A rule's events: undone by „Cofnij” – the rule was overruled, the next rules judge the block (false); written
    * already or new – this rule decides the block now (true), the new ones are written.
@@ -1231,13 +1239,20 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     return due(when) && take([auto(date, 'twoQuestions', { k: 'block.end', block: tb.info.id, at: end, done: null, rule: 'twoQuestions' })])
   }
   /**
-   * T6006 (review r1 #9): an end by the plan switched on after the block's start (`switchedOnLate`) – not before this pass (its id stays the plan's).
-   * T6019 (review r2 #3): only when a pass with it due (`dueAt` – in front a fixed block's 10 min without a reaction after its planned end) was possible
-   * before (`SWITCHED_PASSES_MIN` observed since): switched on after that; else – switched on before it was due, or the computers asleep since – at its
-   * planned end, as one on all along.
+   * T6006 (review r1 #9): an end by the plan switched on after the block's start (`switchedOnLate`) – its time past the planned end stays (its id stays
+   * the plan's). T6040: the instant of the switch stamped on the block (`autoEndSetAt`, one after its start) – never before it; one before the planned
+   * end – at the planned end. T6019 (review r2 #3), without the stamp (a subcategory's default changed, a series, an older version's edit): not before
+   * this pass only when a pass with it due (`dueAt` – in front a fixed block's 10 min without a reaction after its planned end) was possible before
+   * (`SWITCHED_PASSES_MIN` observed since); else – switched on before it was due, or the computers asleep since – at its planned end.
    */
-  const late = (e: AutoEvent, on: boolean, dueAt: number = e.at): AutoEvent =>
-    on && observedMin(activity, dueAt, inp.now) >= SWITCHED_PASSES_MIN ? { ...e, at: Math.max(e.at, Math.min(gate, inp.now)) } : e
+  const late = (e: AutoEvent, on: boolean, dueAt: number = e.at): AutoEvent => {
+    if (!on) return e
+    const block = typeof e.block === 'string' ? e.block : ''
+    const setAt = planById.get(block)?.autoEndSetAt
+    const startedAt = state.facts.blocks.get(block)?.startedAt
+    if (setAt != null && startedAt != null && setAt >= at(startedAt)) return setAt > e.at ? { ...e, at: Math.min(setAt, inp.now) } : e
+    return observedMin(activity, dueAt, inp.now) >= SWITCHED_PASSES_MIN ? { ...e, at: Math.max(e.at, Math.min(gate, inp.now)) } : e
+  }
   /**
    * D1041 (T5993): the end by the plan of a flexible block set to end by itself – at its planned end (never before its run began), done. T6007 (review r1
    * #6): at its countdown's 0:00 (`endsAtOf` – the seconds of its click), as the chain at the computer and a regeneration's zero; T6008 (#7): none while

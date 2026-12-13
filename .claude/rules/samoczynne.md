@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/shared/engine/selfRun.ts"
+  - "src/shared/data/selfRunStamp.ts"
   - "src/shared/engine/auto.ts"
   - "src/shared/engine/blocks.ts"
   - "src/shared/model/categories.ts"
@@ -10,7 +11,7 @@ paths:
 ---
 # „Zaczyna się sam” / „Kończy się sam” (D1041–D1046, D1052–D1055, 1.64.0)
 
-Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019.
+Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6041.
 
 ## Pola i wartości
 - `CategoryRules.autoStart?` / `autoEnd?` (brak – „domyślnie”), `PlanBlock.autoStart?` / `autoEnd?` (null / brak – z podkategorii), także
@@ -46,9 +47,11 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sa
   `runsPastPlan` (Przedłuż po 30 min) znają ten stan. „Przedłuż” (`reason: 'extend'`) to nie „Cofnij”.
 - Jedna reguła „biegnie po końcu według planu” (T6019): `planEndOff` (`selfRun.ts`; w `auto.ts` `planEndBack`) – „Cofnij” w bieżącym
   odcinku albo odcinek zaczęty po planowanym końcu (`pastPlanRun`); odcinek – `stretchFrom` (przebiegi po `block.fg` bez przerwy to ten
-  sam odcinek). Nikt nie czyta `runs.at(-1).from` do tej reguły. Koniec włączony po starcie (`late`) – opóźniony tylko, gdy od jego
-  terminu ≥ `SWITCHED_PASSES_MIN` (5) min obserwacji (`observedMin`). „Jednym ciągiem” poza komputerem: `autoEnd` wygrywa minutę
-  planowanego końca (`idxOf`), „Cofnij” końca `awayChain` wyłącza `endsByPlan` (`chainEndTakenBack`).
+  sam odcinek). Nikt nie czyta `runs.at(-1).from` do tej reguły. Koniec włączony po starcie (`late`): chwila zmiany w bloku
+  (`PlanBlock.autoEndSetAt`, stempel `stampSelfRun` w `recordEdit` – każda edycja pliku dnia, T6040; po starcie bloku) – nie przed nią; bez
+  niej opóźniony tylko, gdy od jego terminu ≥ `SWITCHED_PASSES_MIN` (5) min obserwacji (`observedMin`). Kopie bloku nie biorą stempla. „Jednym ciągiem” poza komputerem: `autoEnd` wygrywa minutę
+  planowanego końca (`idxOf`), „Cofnij” końca `awayChain` wyłącza `endsByPlan` (`chainEndTakenBack`); koniec `autoEnd` bloku poza
+  komputerem to dla `freeSince` koniec ciągu (następny od razu, T6041).
 - „Nie” ustawione wyłącza reguły rodzaju: `awayStart`, `besideStart` (start), `groupPlan`, `fixedBeside`, `regenPlan`, `awayPlan`,
   `awayChain` (koniec). Domyślnie wszystkie działają jak w 1.63 (złote testy w `self-run.test.ts`).
 - „Nie zaczynaj” (D1046, D1054): `question.answer` `autoStart:<dzień>:<blok>` = `skip` (`mark` / `unmark` timera; okno – `TIMER_ACTIONS`
