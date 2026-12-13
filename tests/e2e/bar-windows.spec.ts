@@ -648,8 +648,8 @@ test('wiersz paska pulpitu przy 100 % i 125 %: jedna nazwa – jedna linia; „D
         const shot = await page.screenshot()
         await test.info().attach(`pasek-pulpitu-${scale * 100}.png`, { body: shot, contentType: 'image/png' })
         if (process.env.RD_E2E_SHOTS) writeFileSync(join(process.env.RD_E2E_SHOTS, `ux12-pasek-${scale * 100}.png`), shot)
-        // D960: „Koniec pracy” is no longer in the row – „Kończę pracę na dziś” waits in „⋯”.
-        expect(row.map((b) => b.id)).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-finished', 'bar-quick', 'bar-group-more'])
+        // D960: „Koniec pracy” is no longer in the row – „Kończę pracę na dziś” waits in „⋯”; D1040 (T5947): „Zaparkuj” after „Pauza”.
+        expect(row.map((b) => b.id)).toEqual(['bar-next', 'bar-pause', 'bar-park', 'bar-extend', 'bar-finished', 'bar-quick', 'bar-group-more'])
         // D673: at most two lines, both names whole (not cut), the bar's window as high as its content (the second line not cut off).
         expect(new Set(row.map((b) => b.top)).size, `wiersz w więcej niż dwóch liniach: ${JSON.stringify(row)}`).toBeLessThanOrEqual(2)
         for (const id of ['bar-next', 'bar-finished']) {
