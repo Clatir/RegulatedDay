@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.63.1
+Dzień bez pracy nie zaczyna się od rytuału zamknięcia, a dni poza szablonem w Szablonach są czytelne (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Komputer i telefon**
+- Dzień bez bloków pracy: karta „Rytuał zamknięcia” i „Rytuał” w pasku pojawiają się wieczorem – pół godziny przed porą snu (jak przypomnienie o rytuale), a gdy dzień ma inne bloki, już po końcu ostatniego z nich. Wcześniej były od samego rana.
+- W takim dniu wiersz rytuału mówi „Dzień bez pracy · odpoczynek”, bez godziny pobudki.
+- Szablony: dni tygodnia, w których szablon nie działa, nie są już przygaszone – są przekreślone w pełnym kontraście.
+
 ## 1.63.0
 Nowy wygląd całej aplikacji – jasny i spokojny „Bliźniak z kategorią” (6a), z trybem jasnym i ciemnym – oraz cztery pasy energii nad osią „Dziś”, które mówią, ile zostało teraz, na koniec pracy i w najniższym punkcie dnia. Komputer, pasek pulpitu i telefon (telefon pobierze nowe ekrany sam – bez AltStore).
 

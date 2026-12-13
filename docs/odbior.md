@@ -115,6 +115,9 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.63.0-WY.6 Pasek pulpitu, panel ikony i „Do Skrzynki” w 6a; ostrzeżenia 15 · 5 · 0 min (1.63.0)
    - [ ] TEL-22.1 Telefon: wygląd 6a, pasy B+ w chowanej górze, dymek po dotknięciu (1.63.0)
    - [ ] TEL-22.2 Telefon: przytrzymanie bloku pokazuje stan pul na jego koniec (1.63.0)
+   - [ ] 1.63.1-RD.1 Dzień bez pracy: rytuał wieczorem, nie od rana (1.63.1)
+   - [ ] 1.63.1-RD.2 Dzień bez pracy: wiersz „Dzień bez pracy · odpoczynek” bez godziny (1.63.1)
+   - [ ] 1.63.1-RD.3 Szablony: dni poza szablonem czytelne, przekreślone (1.63.1)
    - [ ] 1.53.2-DJ.8 Rytuał: „Zdejmij oceny” na dniu bez domyślnej (1.53.2)
    - [ ] 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie” (1.53.1)
    - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
@@ -5031,6 +5034,29 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** blok z odliczaniem do 15, 5 i 0 min; przełącz tryb w czasie bloku; kliknij ikonę przy zegarze; Win+Alt+N.
 - **Oczekiwany efekt:** pasek – karta z kropką i pasem tonu z lewej, nazwa, czas, linia postępu, „Skończyłem” pełną zielenią; przy 15 min czas w ochrze, przy 5 i 0 – w czerwieni, pas tonu szerszy; pulsowanie tylko z ustawienia; pasek nie zmienia rozmiaru ani miejsca; po zmianie trybu bez pozostałości starego koloru.
 - **Nie przechodzi, gdy:** pasek wychodzi nad inne okna; zmienia wysokość; stopnie ostrzeżeń nierozróżnialne; widać ciemny pasek okna za jasną treścią.
+
+### 1.63.1 – rytuał dnia bez pracy i kontrast dni szablonu (D1037–D1039)
+
+#### 1.63.1-RD.1 Dzień bez pracy: rytuał wieczorem, nie od rana
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/ritual.test.ts` („kiedy rytuał”, D1037 i przegląd xhigh), E2E `cases.spec.ts`, `ritual-twice.spec.ts` – Ty: jeden dzień bez bloków pracy (np. weekend).
+- **Jak sprawdzić:** dzień bez bloków pracy; rano i w ciągu dnia zajrzyj do „Dziś” i paska pulpitu; jeśli dzień ma inne bloki (posiłek, projekt) – po końcu ostatniego; wieczorem pół godziny przed porą snu (albo tyle, ile w „Rytuał przed porą snu”).
+- **Oczekiwany efekt:** rano i w trakcie dnia karty „Rytuał zamknięcia” i pozycji „Rytuał” w pasku nie ma; pojawiają się po planowanym końcu ostatniego bloku dnia, gdy nic nie biegnie (ani blok, ani prośba), a najpóźniej o godzinie przypomnienia przed porą snu. „Nie było” albo „Zaparkuj” w rytuale nie zabiera karty. Kliknięte „Kończę pracę na dziś” w dniu pracy bez zaczętej pracy pokazuje rytuał od razu.
+- **Nie przechodzi, gdy:** rytuał jest od rana; karta znika po odpowiedzi w rytuale; karta pojawia się w trakcie bloku albo prośby i znika po jej końcu.
+
+#### 1.63.1-RD.2 Dzień bez pracy: wiersz „Dzień bez pracy · odpoczynek” bez godziny
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/ritual-panel.test.ts` (D1038) – Ty: rzut oka wieczorem.
+- **Jak sprawdzić:** wieczorem w dniu bez pracy otwórz kartę „Rytuał zamknięcia”.
+- **Oczekiwany efekt:** wiersz „Dzień bez pracy · odpoczynek” na końcu listy, bez godziny z lewej; ✓ i „Zaznacz odcinek” działają jak dotąd. W dniu pracy wiersz bez zmian: „Po końcu pracy · odpoczynek” z godziną końca pracy.
+- **Nie przechodzi, gdy:** w dniu bez pracy stoi „6:00 · Po końcu pracy”; „Zaznacz odcinek” nie zapisuje.
+
+#### 1.63.1-RD.3 Szablony: dni poza szablonem czytelne, przekreślone
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/session-fields.test.ts` (D1039) – Ty: oba tryby.
+- **Jak sprawdzić:** Szablony → szablon dla wybranych dni tygodnia → blok sesji → dni „Pn Wt …”; w trybie jasnym i ciemnym.
+- **Oczekiwany efekt:** dzień, którego szablon nie robi, nie jest przygaszony – szary tekst w pełnym kontraście, przekreślony, z przerywaną ramką; dymek „Ten szablon nie robi tego dnia”; dalej klikalny.
+- **Nie przechodzi, gdy:** dzień poza szablonem trudno przeczytać; nie odróżnia się od dnia z odpowiedzią „nie”.
 
 ### 1.61.0 – dostępność i wąskie okno (przegląd intuicyjności, paczka H; D1009–D1011)
 
