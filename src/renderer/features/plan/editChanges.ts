@@ -25,6 +25,9 @@ export function categoryChange(was: CategoryForm, now: CategoryForm): CategoryCh
   if (now.cls !== was.cls) patch.cls = now.cls
   if (now.place !== was.place) patch.place = now.place
   for (const [k] of FLAGS) if ((now.flags[k] === true) !== (was.flags[k] === true)) patch[k] = now.flags[k] === true
+  // D1041–D1043: null gives the value up („domyślnie”).
+  if ((now.autoStart ?? null) !== (was.autoStart ?? null)) patch.autoStart = now.autoStart ?? null
+  if ((now.autoEnd ?? null) !== (was.autoEnd ?? null)) patch.autoEnd = now.autoEnd ?? null
   const costs: Partial<Costs> = {}
   for (const [p] of POOLS) if (now.costs[p] !== was.costs[p]) costs[p] = now.costs[p]
   const costsChanged = Object.keys(costs).length > 0

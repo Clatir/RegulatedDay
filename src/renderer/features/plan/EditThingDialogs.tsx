@@ -31,6 +31,7 @@ import { RoutineCostField, routineCostShown, saveRoutineRecord } from '../routin
 import { categoryChange, routineChange, variantChange } from './editChanges'
 import { begunToday, countScope, overriddenFrom, scopeDates, scopeDetail, scopeText, type Counted, type EditTarget, type EditWhat, type ScopeCount } from './editScope'
 import { CategoryFields, RoutineFields, SaveButtons, VariantFields, useForm } from './NewThingDialogs'
+import type { AutoRules } from './autoFallback'
 import type { CategoryForm, RoutineForm, VariantForm } from './thingForms'
 
 type Files = Record<string, Record<string, unknown> | null>
@@ -166,7 +167,9 @@ export function EditCategoryDialog({ categoryId, onClose }: { categoryId: string
     calendar: calendarOfCategory(rd, categoryId),
     costs: rules?.costs ?? NEW_CATEGORY_COSTS,
     flags: Object.fromEntries(FLAGS.map(([k]) => [k, rules?.[k] === true])),
-    defaultMin: rules?.defaultMin ?? null
+    defaultMin: rules?.defaultMin ?? null,
+    autoStart: (rules as AutoRules | undefined)?.autoStart ?? null,
+    autoEnd: (rules as AutoRules | undefined)?.autoEnd ?? null
   }))
   const [form, set, ref] = useForm<CategoryForm>(initial)
   const [busy, run] = useBusy()
@@ -191,7 +194,7 @@ export function EditCategoryDialog({ categoryId, onClose }: { categoryId: string
     })
   return (
     <Dialog title={`Podkategoria ${initial.name}`} onClose={onClose} wide centered data-testid="edit-category-window" actions={<SaveButtons busy={busy} ok={form.name.trim() !== ''} onSave={() => void save()} onClose={onClose} />}>
-      <CategoryFields form={form} set={set} groups={groups} onEnter={() => void save()} itemKey={categoryKey(categoryId)} />
+      <CategoryFields form={form} set={set} groups={groups} onEnter={() => void save()} itemKey={categoryKey(categoryId)} kind={rules?.kind} />
       <ScopeNote count={count} what={change.what} note={undated ? 'Nazwa, kolor, kategoria i kalendarz zmieniają się od razu, także w dniach minionych.' : undefined} />
     </Dialog>
   )
