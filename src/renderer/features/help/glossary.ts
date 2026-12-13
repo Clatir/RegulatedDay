@@ -114,6 +114,12 @@ export const GLOSSARY: readonly Term[] = [
     keys: 'passa niedotrzymany tydzień gra'
   },
   {
+    id: 'selfRun',
+    title: 'Zaczyna się sam · Kończy się sam',
+    text: 'Każdy blok ma dwa ustawienia. „Zaczyna się sam” – blok zaczyna się o swojej godzinie bez „Zacznij”. „Kończy się sam” – blok kończy się o planowanym końcu bez „Skończyłem”. Blok, który zaczyna się sam, kończy się też sam. Wartość daje podkategoria (Ustawienia → Kategorie; bez ustawienia: blok stały – oba, sesja – tylko koniec, elastyczny – żadne), a panel bloku (dzień, Szablony, serie, telefon) może ją zmienić dla jednego bloku; „jak podkategoria” wraca do wartości podkategorii.',
+    keys: 'samoczynny start koniec automatycznie sam zaczyna kończy blok podkategoria'
+  },
+  {
     id: 'noData',
     title: 'Dzień „bez danych”',
     text: 'Dzień, w którym przy zamrożeniu nie było potwierdzonego końca pracy (np. po „Nie pamiętam”). Nie przerywa passy i jej nie wydłuża; liczy się najwyżej 2 razy w tygodniu, kolejny działa jak niedotrzymany i może go zastąpić dzień ochronny.',
