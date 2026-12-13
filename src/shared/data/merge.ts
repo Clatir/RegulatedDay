@@ -11,7 +11,6 @@
  */
 import type { EditEntry } from '../api'
 import { classify, type FileKind } from './paths'
-import { stampSelfRun } from './selfRunStamp'
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 export type Path = Array<string>
@@ -242,10 +241,9 @@ export function setAt(root: unknown, path: Path, value: unknown, listKey?: strin
 
 /**
  * The edit that turns `before` into `after` (the window's writes and the bar's variants): the fields that differ, each
- * with its value before (its base); a new record – every field; none after – the record removed. T6040: a day's block whose own „Zaczyna się
- * sam” / „Kończy się sam” it changes gets the instant `now` (`stampSelfRun`).
+ * with its value before (its base); a new record – every field; none after – the record removed.
  */
-export function recordEdit(rel: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null, now: number = Date.now()): EditEntry | null {
+export function recordEdit(rel: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null): EditEntry | null {
   // A removal carries the record as you saw it: changed elsewhere since, it is a question, never removed quietly (A3-09).
   if (!after) return before ? { rel, remove: true, edits: [], base: before } : null
   const kind = classify(rel)?.kind ?? 'settings'
@@ -253,8 +251,7 @@ export function recordEdit(rel: string, before: Record<string, unknown> | null, 
   const entries = ENTRY_MAPS[kind]
   const general = (path: Path) => !entries?.has(path[0] ?? '')
   if (!before) return { rel, create: true, edits: [...Object.entries(after).filter(([k]) => general([k])).flatMap(([k, v]) => itemEdits(kind, [k], undefined, v) ?? leafEdits(maps, [k], undefined, v)), ...entryEdits(entries, {}, after)] }
-  const next = kind === 'day' ? stampSelfRun(before, after, now) : after
-  const edits = [...diffRecords(before, next).filter((c) => general(c.path)).flatMap((c) => itemEdits(kind, c.path, c.before, c.after) ?? leafEdits(maps, c.path, c.before, c.after)), ...entryEdits(entries, before, next)]
+  const edits = [...diffRecords(before, after).filter((c) => general(c.path)).flatMap((c) => itemEdits(kind, c.path, c.before, c.after) ?? leafEdits(maps, c.path, c.before, c.after)), ...entryEdits(entries, before, after)]
   return edits.length ? { rel, edits } : null
 }
 
