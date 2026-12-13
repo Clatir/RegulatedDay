@@ -100,16 +100,17 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Uwagi na później: niestabilny E2E `smoke.spec.ts` „konwencje: długość „1h30”…” (Linux CI 13.12: szacunek pierwszej z trzech nowych spraw
     wrócił do „15 min” po Enter; lokalnie 5/5) – prawdopodobnie wyścig zapisu szacunku z zapisami tworzenia spraw; słabe miejsca kontrastu niewybrane w D1039
     (wykres Statystyk, wyłączone przełączniki i przyciski, ramki pól 6a).
-35. **1.64.0 – „Zaparkuj” jak parking + samoczynny start / koniec bloku (D1040–D1047; od 13.12):** gałąź paczki `claude/1.64` (plan w `docs/plan.md`),
-    zasada spójności D1042 w `CLAUDE.md`. Strumienie równolegle, wykonawcy `wykonawca-opus` bez commitów: **S1** drzewo `C:\CC-Projekty\RD-164-s1`
-    (`claude/1.64-s1`, T5940–T5989), **S2** drzewo `C:\CC-Projekty\RD-164-s2` (`claude/1.64-s2`, T5990–T6039); `RULES_VERSION` 30 wspólny.
-    Koordynator (T5934–T5939): przegląd każdego strumienia, commit w drzewie, `/code-review` xhigh, scalenie do `claude/1.64`, CHANGELOG, odbiór, jeden PR,
-    Setup.exe do Pobranych. **Stan 13.12 ~18:00:** S1 (+ ekrany S1u) i S2 (+ ekrany S2u) scalone do `claude/1.64`, wersja 1.64.0, CHANGELOG,
-    odbiór ZP.1–8 / SS.1–10; PR #162 (szkic) – CI padło na 3 E2E (poprawione testy, c60c880e). Decyzje D1048–D1059. W toku: **S2** drzewo RD-164-s2
-    – D1057 (bez pytania po powrocie, T6073; fd02db26 jeszcze nie scalony – konflikt ritual.ts/folder.ts zniknie po cofnięciu T6072); **S2u** drzewo
-    RD-164-s2u (zresetowane do claude/1.64) – zmiana grupowa „sam” (D1058, `groupEdit.ts`, T6028–T6039) i pola okienka Tygodnia pod „Więcej” (D1059).
-    Potem: scalenie obu, wąski `/code-review` xhigh na nich, push → CI PR #162, Setup.exe lokalnie, scalenie, wydanie, postęp, usunięcie drzew
-    RD-164-s1/s1u/s2/s2u. Po wznowieniu bez rozmowy: `git -C <drzewo> status` – niezacommitowane zmiany to praca wykonawcy. Następne numery: D1060, T6085.
+35. **1.64.0 – „Zaparkuj” jak parking + „Zaczyna się sam / Kończy się sam” – WYDANE 13.12 (v1.64.0, PR #162):** D1040–D1059, T5934–T6080.
+    Strumienie S1/S1u (parking) i S2/S2u (samoczynność), drzewa RD-164-* usunięte. `/code-review` xhigh: S1 – 4 rundy, S2 – 7 rund (ponad limit 3,
+    bo liczenie czasu; koniec włączony po terminie – zdarzenie `selfend.seen`, T6074–T6076), S2u zmiana grupowa – 1 runda. Lokalny Setup.exe zbudowany.
+    **Przyjęte bez pytania (wg rekomendacji, do potwierdzenia):** D1056 (ciąg poza komputerem: koniec, który otwiera ciąg – bez pytania i wiersza);
+    T6074–T6076 (koniec włączony po terminie liczy się od pierwszego przebiegu, który widział go wyłączonego ≥ 5 min po terminie; włączony 1–5 min
+    po terminie kończy o planowanym końcu; dzień prowadzony przez starszą wersję – też o planowanym końcu).
+    **Odbiór:** `docs/odbior.md` 1.64.0-ZP.1–8 i SS.1–10. **Uwagi na później:** okienko nowego bloku w „Tygodniu” – sprawdzić wysokość po D1059;
+    E2E pasów B+ (`pasy-warstwy.spec.ts`) pomija się w CI po ok. 18:10 UTC (oś za krótka) – do przemyślenia stała godzina w teście; ryzyko D706
+    (przeciąganie zaparkowanego) niesprawdzone; `.claude/rules/timer.md` opisuje usunięte `decompressStarts` (T3375) – poprawić; stare drzewa
+    w `.claude/worktrees/` (1.18–1.48) do przejrzenia i usunięcia. **Po 1.64.0:** cztery usprawnienia pracy dla wszystkich repozytoriów (bramki Stop-hook +
+    deny, wspólne agenty/skille + repo `~/.claude`, stan w JSON + SessionStart). Następne numery: D1060, T6081.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
