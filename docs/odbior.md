@@ -118,6 +118,24 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.63.1-RD.1 Dzień bez pracy: rytuał wieczorem, nie od rana (1.63.1)
    - [ ] 1.63.1-RD.2 Dzień bez pracy: wiersz „Dzień bez pracy · odpoczynek” bez godziny (1.63.1)
    - [ ] 1.63.1-RD.3 Szablony: dni poza szablonem czytelne, przekreślone (1.63.1)
+   - [ ] 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie (1.64.0)
+   - [ ] 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem (1.64.0)
+   - [ ] 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu (1.64.0)
+   - [ ] 1.64.0-ZP.4 „Koniec pracy” parkuje zapauzowany zaczęty blok „przez Koniec pracy” (1.64.0)
+   - [ ] 1.64.0-ZP.5 Rytuał: „<nazwa> zaparkowany · reszta …”, Jutro / Inny dzień / Nie będzie, „Jutro – przeszedł na dziś” (1.64.0)
+   - [ ] 1.64.0-ZP.6 „Tydzień”: „Zaparkowane: N” i przeciągnięcie na dzień (1.64.0)
+   - [ ] 1.64.0-ZP.7 Pasek pulpitu: przycisk „Zaparkuj”; zadanie „Zadanie zrobione?” idzie za resztą bloku (1.64.0)
+   - [ ] 1.64.0-ZP.8 Telefon: zaparkowane w zwiniętym „Dzień” (1.64.0)
+   - [ ] 1.64.0-SS.1 „Zaczyna się sam” / „Kończy się sam”: Ustawienia → Kategorie, „domyślnie · tak · nie” (1.64.0)
+   - [ ] 1.64.0-SS.2 To samo na bloku: panel dnia, Szablony, serie, okienko w „Tygodniu”, okna podkategorii (1.64.0)
+   - [ ] 1.64.0-SS.3 Blok stały bez „Zaczyna się sam” czeka na „Zacznij” jak sesja (1.64.0)
+   - [ ] 1.64.0-SS.4 „Cofnij” samoczynnego końca: „Dalej?”; elastyczny w tle bez końca pyta „Dalej?” (1.64.0)
+   - [ ] 1.64.0-SS.5 Elastyczny „Zaczyna się sam” obok biegnącego bloku: w tle (1.64.0)
+   - [ ] 1.64.0-SS.6 Zapowiedź „zacznie się sam o … · Nie zaczynaj” na pasku i kaflu, z „Cofnij” (1.64.0)
+   - [ ] 1.64.0-SS.7 „Jednym ciągiem”: samoczynny koniec bloku poza komputerem otwiera ciąg – do potwierdzenia (D1056) (1.64.0)
+   - [ ] 1.64.0-SS.8 Późne wstanie cofa starty ze snu; „Zapisz jako szablon” zachowuje „sam” i „Regenerację po bloku” (1.64.0)
+   - [ ] 1.64.0-SS.9 „Cofnij” po „Pomiń” w check-inie działa (1.64.0)
+   - [ ] 1.64.0-SS.10 Telefon: „Nie zaczynaj” i ustawienia „sam” w oknach bloków (1.64.0)
    - [ ] 1.53.2-DJ.8 Rytuał: „Zdejmij oceny” na dniu bez domyślnej (1.53.2)
    - [ ] 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie” (1.53.1)
    - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
@@ -5057,6 +5075,134 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** Szablony → szablon dla wybranych dni tygodnia → blok sesji → dni „Pn Wt …”; w trybie jasnym i ciemnym.
 - **Oczekiwany efekt:** dzień, którego szablon nie robi, nie jest przygaszony – szary tekst w pełnym kontraście, przekreślony, z przerywaną ramką; dymek „Ten szablon nie robi tego dnia”; dalej klikalny.
 - **Nie przechodzi, gdy:** dzień poza szablonem trudno przeczytać; nie odróżnia się od dnia z odpowiedzią „nie”.
+
+### 1.64.0 – „Zaparkuj” jak parking i samoczynny start / koniec bloku (D1040–D1056)
+
+#### 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/parked.test.ts`, `tests/web/parked-list.test.ts`, `parked-actions.test.ts`, `parked-move.test.ts`, `parked-texts.test.ts`, E2E `tests/e2e/parked.spec.ts` – Ty: rzut oka na prawdziwym oknie.
+- **Jak sprawdzić:** w „Dziś” dodaj niezaczęty blok na później, kliknij go i wybierz „Zaparkuj”; potem na liście „Zaparkowane” przy osi użyj po kolei: „Zacznij”, „Przenieś na…” (jutro), „Odwołaj”; zaparkuj jeszcze raz i przeciągnij blok z listy na oś.
+- **Oczekiwany efekt:** blok znika z osi i staje na liście „Zaparkowane”; „Zacznij” zaczyna go od razu; „Przenieś na…” stawia go na osi dnia docelowego o jego godzinie (nie na liście); „Odwołaj” usuwa go z listy; przeciągnięcie na oś stawia go w miejscu upuszczenia. Jedno słowo „Zaparkuj” działa tak samo w panelu bloku, menu bloku i skrótach.
+- **Nie przechodzi, gdy:** blok zostaje na osi po „Zaparkuj”; „Przenieś na…” kładzie go na listę zamiast na oś; po przeciągnięciu blok znika; lista zasłania oś.
+
+#### 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/parked.test.ts`, `tests/fs/parked-carry.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij blok 60 min, po kilku minutach „Zaparkuj”; spójrz na listę; po chwili „Zacznij” przy nim.
+- **Oczekiwany efekt:** na liście blok z resztą minut („reszta …”); „Zacznij” wznawia ten sam blok (nie nowy), z tą resztą; czas już przepracowany zostaje policzony.
+- **Nie przechodzi, gdy:** po „Zacznij” powstaje drugi, pełny blok; reszta liczy się od początku; zaparkowany blok liczy się jako zrobiony w całości.
+
+#### 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/parked.test.ts`, `tests/fs/parked-carry.test.ts`, `tests/web/parked-texts.test.ts` – Ty: tylko obserwacja po nocy.
+- **Jak sprawdzić:** zostaw wieczorem blok na liście i rano zajrzyj do „Dziś”; przenieś ręcznie ten sam blok („Przenieś na…”) trzy razy (liczy się też przejście o 04:00).
+- **Oczekiwany efekt:** po 04:00 to, co zostało, jest na liście dnia bieżącego; po trzecim przeniesieniu lista i rytuał pytają „Odwołać?” (bez twardego blokowania – można zostawić).
+- **Nie przechodzi, gdy:** blok znika po północy; pytanie „Odwołać?” pojawia się wcześniej niż po trzecim przeniesieniu albo wcale; przejście o 04:00 się nie liczy.
+
+#### 1.64.0-ZP.4 „Koniec pracy” parkuje zapauzowany zaczęty blok „przez Koniec pracy”
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/parked.test.ts`, E2E `tests/e2e/parked.spec.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij blok pracy, zapauzuj go; kliknij „Kończę pracę na dziś” (albo zamknij dzień w rytuale).
+- **Oczekiwany efekt:** zapauzowany zaczęty blok trafia na „Zaparkowane” z resztą minut i dopiskiem „przez Koniec pracy”, nie jako niezrobiony; pozostałe niezaczęte bloki pracy też są na liście.
+- **Nie przechodzi, gdy:** blok kończy się jako niezrobiony; brak dopisku; reszta minut znika.
+
+#### 1.64.0-ZP.5 Rytuał: „<nazwa> zaparkowany · reszta …”, Jutro / Inny dzień / Nie będzie, „Jutro – przeszedł na dziś”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/ritual-parked.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** przy zaparkowanym bloku otwórz „Rytuał zamknięcia”; odpowiedz „Jutro”, drugiemu „Inny dzień”, trzeciemu „Nie będzie”; po 04:00 otwórz rytuał dnia poprzedniego (albo dnia, w którym blok już przeszedł na dziś).
+- **Oczekiwany efekt:** wiersz „<nazwa> zaparkowany · reszta …” z trzema odpowiedziami; „Jutro” zostawia blok na liście jutra, „Inny dzień” pyta o dzień, „Nie będzie” odwołuje; po 04:00 wiersz bloku, który przeszedł na dziś, ma odpowiedź „Jutro – przeszedł na dziś”, którą można zmienić na „Inny dzień” albo „Nie będzie”.
+- **Nie przechodzi, gdy:** brak wiersza dla zaparkowanego; odpowiedź „Jutro” gubi blok; po 04:00 wiersz znika albo nie da się go zmienić.
+
+#### 1.64.0-ZP.6 „Tydzień”: „Zaparkowane: N” i przeciągnięcie na dzień
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/week-parked.test.ts` – Ty: myszą.
+- **Jak sprawdzić:** „Tydzień” z kilkoma zaparkowanymi blokami; rozwiń „Zaparkowane: N” w kolumnie dnia; przeciągnij blok na inny dzień.
+- **Oczekiwany efekt:** liczba i rozwinięcie zgadzają się z listą w „Dziś”; blok przeciągnięty na dzień staje na osi tego dnia.
+- **Nie przechodzi, gdy:** licznik rozjeżdża się z listą; upuszczenie nic nie robi albo blok ginie.
+
+#### 1.64.0-ZP.7 Pasek pulpitu: przycisk „Zaparkuj”; zadanie „Zadanie zrobione?” idzie za resztą bloku
+- [ ] Odebrane
+- **Tylko Ty:** pasek na Twoim pulpicie. Automatycznie: `tests/web/parked-actions.test.ts` (te same akcje), testy paska.
+- **Jak sprawdzić:** podczas bloku kliknij „Zaparkuj” w pasku pulpitu; blok z zadaniem zaparkuj i wznów.
+- **Oczekiwany efekt:** blok z paska ląduje na liście jak w ZP.2; pasek nie zmienia rozmiaru ani miejsca; pytanie „Zadanie zrobione?” nie pojawia się przy zaparkowaniu, a zadanie trzyma się reszty bloku (pytanie dopiero po jego końcu).
+- **Nie przechodzi, gdy:** pasek wychodzi nad inne okna; po „Zaparkuj” zadanie jest uznane za zrobione albo zgubione.
+
+#### 1.64.0-ZP.8 Telefon: zaparkowane w zwiniętym „Dzień”
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/parked.spec.ts` – Ty: iPhone (nowe ekrany przyjdą same, bez AltStore).
+- **Jak sprawdzić:** na telefonie w „Dziś” rozwiń zwinięty „Dzień”; zaparkuj blok (przytrzymanie/menu); użyj „Zacznij” i „Przenieś na…”.
+- **Oczekiwany efekt:** zaparkowane są na liście w „Dzień”; akcje działają jak na komputerze, a po synchronizacji komputer pokazuje to samo.
+- **Nie przechodzi, gdy:** lista nie pokazuje zaparkowanych; zmiana z telefonu nie dochodzi do komputera.
+
+#### 1.64.0-SS.1 „Zaczyna się sam” / „Kończy się sam”: Ustawienia → Kategorie, „domyślnie · tak · nie”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/auto-fields.test.ts`, `auto-fields-windows.test.ts`, `tests/unit/engine/self-run.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** Ustawienia → Kategorie, otwórz podkategorię; zmień „Zaczyna się sam” i „Kończy się sam” po kolei na „tak”, „nie”, „domyślnie”.
+- **Oczekiwany efekt:** każde pole ma wybór „domyślnie · tak · nie”; „domyślnie” oznacza stan dziś (stały w tle – oba, sesja – tylko koniec, elastyczny – żadne); „Zaczyna się sam: tak” włącza „Kończy się sam”.
+- **Nie przechodzi, gdy:** „Zaczyna się sam” tak, a „Kończy się sam” zostaje nie; wybór nie zapisuje się po restarcie.
+
+#### 1.64.0-SS.2 To samo na bloku: panel dnia, Szablony, serie, okienko w „Tygodniu”, okna podkategorii
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/auto-fields.test.ts`, `auto-fields-windows.test.ts` – Ty: rzut oka po jednym miejscu.
+- **Jak sprawdzić:** otwórz ustawienie na bloku w panelu „Dziś”, w Szablonach, w serii, w okienku nowego bloku w „Tygodniu” oraz w oknach podkategorii (✎ i „+ Nowa…”).
+- **Oczekiwany efekt:** wszędzie te same dwa pola, na bloku z wyborem „jak podkategoria · tak · nie”; „jak podkategoria” bierze wartość z Ustawień; blok z własnym ustawieniem nadpisuje kategorię.
+- **Nie przechodzi, gdy:** w którymś z tych miejsc brakuje pól albo mają inne słowa; własne ustawienie bloku jest ignorowane.
+
+#### 1.64.0-SS.3 Blok stały bez „Zaczyna się sam” czeka na „Zacznij” jak sesja
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/self-run.test.ts`, E2E `tests/e2e/self-run.spec.ts` – Ty: obserwacja o pełnej godzinie.
+- **Jak sprawdzić:** blok stały z „Zaczyna się sam: nie” w najbliższej godzinie; poczekaj do jego godziny (powiadomienie przychodzi 5 min wcześniej).
+- **Oczekiwany efekt:** w pasku linia „Zacznij · Odwołaj”, powiadomienie 5 min przed; blok nie zaczyna się sam; niezaczęty w swoim oknie liczy się jak odwołany.
+- **Nie przechodzi, gdy:** blok zaczyna się sam mimo „nie”; brak powiadomienia; niezaczęty liczy się jako zrobiony.
+
+#### 1.64.0-SS.4 „Cofnij” samoczynnego końca: „Dalej?”; elastyczny w tle bez końca pyta „Dalej?”
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/self-run.test.ts`, `tests/fs/self-run-bar.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** niech blok skończy się sam; kliknij „Cofnij”; osobno: elastyczny blok w tle bez „Kończy się sam” po planowanym końcu.
+- **Oczekiwany efekt:** po „Cofnij” blok biegnie dalej i pyta „Dalej?” jak elastyczny; bez odpowiedzi kończy się sam po dwóch pytaniach (nigdy nie biegnie do północy); elastyczny w tle bez końca pyta linią paska „<nazwa> – Dalej? · Skończyłem · Przedłuż”.
+- **Nie przechodzi, gdy:** po „Cofnij” blok kończy się znowu od razu; blok biegnie bez pytania do północy; brak „Dalej?” w tle.
+
+#### 1.64.0-SS.5 Elastyczny „Zaczyna się sam” obok biegnącego bloku: w tle
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/self-run.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** elastyczny blok z „Zaczyna się sam: tak” o godzinie, w której z przodu biegnie inny blok.
+- **Oczekiwany efekt:** blok zaczyna się obok, w tle (jak stały); przód biegnie dalej, bez przerwania.
+- **Nie przechodzi, gdy:** blok z przodu zostaje zakończony albo zapauzowany; nowy blok nie zaczyna się wcale.
+
+#### 1.64.0-SS.6 Zapowiedź „zacznie się sam o … · Nie zaczynaj” na pasku i kaflu, z „Cofnij”
+- [ ] Odebrane
+- **Tylko Ty:** pasek na pulpicie. Automatycznie: `tests/web/self-run-tile.test.ts`, `self-run-tile-click.test.ts`, `tests/fs/self-run-bar.test.ts`, E2E `tests/e2e/self-run.spec.ts`.
+- **Jak sprawdzić:** blok z „Zaczyna się sam: tak” za 6 min; po 1 min spójrz na pasek pulpitu i kafel; kliknij „Nie zaczynaj”, potem „Cofnij”; powtórz klikając dopisek na kaflu; sprawdź też start grupy bloków.
+- **Oczekiwany efekt:** 5 min przed startem pasek (i panel ikony) mówi „<nazwa> – zacznie się sam o 10:00 · Nie zaczynaj”, a kafel ma ten sam dopisek (klik = „Nie zaczynaj”); po „Nie zaczynaj” blok nie startuje dziś, „Cofnij” przywraca start; zapowiedź jest przy każdym samoczynnym starcie (stały, „Zaczyna się sam”, grupa, blok obok grupy).
+- **Nie przechodzi, gdy:** brak zapowiedzi przy starcie grupy; „Nie zaczynaj” nie powstrzymuje startu; „Cofnij” nic nie robi; pasek zmienia rozmiar.
+
+#### 1.64.0-SS.7 „Jednym ciągiem”: samoczynny koniec bloku poza komputerem otwiera ciąg – do potwierdzenia (D1056)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/self-run.test.ts` (D1056) – Ty: potwierdź decyzję.
+- **Jak sprawdzić:** w Ustawieniach włącz „jednym ciągiem”; blok poza komputerem, który otwiera ciąg, z „Kończy się sam”; poczekaj do jego końca.
+- **Oczekiwany efekt:** następny blok ciągu zaczyna się od razu, bez pytania po powrocie i bez wiersza w rytuale (jak przy ręcznym końcu ciągu).
+- **Nie przechodzi, gdy:** po samoczynnym końcu nadal pada pytanie po powrocie; następny blok czeka. **Do potwierdzenia:** D1056 przyjęto wg rekomendacji pod Twoją nieobecność – zatwierdź albo zgłoś inaczej.
+
+#### 1.64.0-SS.8 Późne wstanie cofa starty ze snu; „Zapisz jako szablon” zachowuje „sam” i „Regenerację po bloku”
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/self-run.test.ts`, `tests/fs/self-run-bar.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** zaplanuj samoczynny start w porze snu i wstań później; blok z własnym „Zaczyna się sam / Kończy się sam” i „Regeneracją po bloku” → „Zapisz jako szablon”, potem użyj szablonu.
+- **Oczekiwany efekt:** późne wstanie cofa samoczynne starty, które wypadły w czasie snu (bloki nie liczą się jako zrobione); szablon zachowuje własne ustawienia „sam” i „Regenerację po bloku”.
+- **Nie przechodzi, gdy:** starty ze snu zostają jako zrobione; szablon wraca do „jak podkategoria” albo zeruje regenerację.
+
+#### 1.64.0-SS.9 „Cofnij” po „Pomiń” w check-inie działa
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/data-api.test.ts` (akcja `unmark` okna) – Ty: rzut oka.
+- **Jak sprawdzić:** w check-inie kliknij „Pomiń”, potem „Cofnij”.
+- **Oczekiwany efekt:** check-in wraca i można go wypełnić (poprzednio „Cofnij” nic nie robiło).
+- **Nie przechodzi, gdy:** „Cofnij” nie przywraca pytania check-inu.
+
+#### 1.64.0-SS.10 Telefon: „Nie zaczynaj” i ustawienia „sam” w oknach bloków
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/self-run-tile-click.test.ts` (dopisek na kaflu, także telefon), `tests/web/auto-fields.test.ts` (pola w panelu bloku na telefonie) – Ty: iPhone (nowe ekrany przyjdą same, bez AltStore).
+- **Jak sprawdzić:** na telefonie blok z samoczynnym startem – zapowiedź i „Nie zaczynaj” z „Cofnij”; otwórz blok i sprawdź pola „Zaczyna się sam” / „Kończy się sam”.
+- **Oczekiwany efekt:** to samo co na komputerze (SS.2 i SS.6); zmiana z telefonu dochodzi do komputera.
+- **Nie przechodzi, gdy:** brak „Nie zaczynaj” na telefonie; pola ustawień nie zapisują się.
 
 ### 1.61.0 – dostępność i wąskie okno (przegląd intuicyjności, paczka H; D1009–D1011)
 

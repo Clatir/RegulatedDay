@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.64.0
+„Zaparkuj” działa jak parking – zaparkowany blok czeka na liście przy osi „Dziś”, a „Zaczyna się sam” i „Kończy się sam” ustawisz dla podkategorii i dla każdego bloku (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Zaparkowane**
+- Lista „Zaparkowane” stoi przy osi „Dziś”. Zaparkować można blok niezaczęty i zaczęty – zaczętemu zostaje reszta minut. Z listy: „Zacznij” (zaczęty biegnie dalej jako ten sam blok), „Przenieś na…” (blok staje na osi dnia docelowego o swojej godzinie), „Odwołaj” albo przeciągnięcie na oś.
+- O 04:00 to, co zostało na liście, przechodzi na jutro. Po trzecim przeniesieniu (liczy się każde – o 04:00 i ręczne) lista i rytuał pytają „Odwołać?”.
+- „Kończę pracę na dziś” i zamknięcie dnia parkują zaczęty, zapauzowany blok pracy – na liście z resztą minut i dopiskiem „przez Koniec pracy” – zamiast kończyć go jako niezrobiony.
+- Rytuał: wiersz „<nazwa> zaparkowany · reszta …” z odpowiedziami „Jutro”, „Inny dzień”, „Nie będzie”. Po 04:00 wiersz bloku, który już przeszedł na dziś, zostaje z odpowiedzią „Jutro – przeszedł na dziś” (można ją zmienić).
+- „Tydzień”: w kolumnie dnia „Zaparkowane: N” z rozwinięciem; zaparkowany blok przeciągniesz na dowolny dzień.
+- Pasek pulpitu ma przycisk „Zaparkuj”. Zadanie przy zaparkowanym bloku („Zadanie zrobione?”) idzie za resztą bloku.
+
+**Zaczyna się sam, kończy się sam**
+- Każda podkategoria (Ustawienia → Kategorie: „domyślnie · tak · nie”) i każdy blok („jak podkategoria · tak · nie”) ma „Zaczyna się sam” i „Kończy się sam”. Blok, który zaczyna się sam, kończy się też sam. Ustawisz to w panelu bloku, w Szablonach, w seriach, w okienku nowego bloku w „Tygodniu” i w oknach podkategorii (✎ i „+ Nowa…”).
+- Blok stały z wyłączonym „Zaczyna się sam” czeka na „Zacznij” jak sesja (z „Odwołaj” i powiadomieniem 5 min przed).
+- Blok elastyczny, który ma zacząć się sam, gdy z przodu coś biegnie, zaczyna się obok, w tle. Elastyczny w tle bez „Kończy się sam” po planowanym końcu pyta „Dalej?” – tak samo po „Cofnij” samoczynnego końca.
+- Na 5 minut przed każdym samoczynnym startem (także grupy) pasek pulpitu i kafel bloku mówią „<nazwa> – zacznie się sam o 10:00 · Nie zaczynaj”. „Nie zaczynaj” (z „Cofnij”) jest na pasku, w dopisku kafla (klik) i na telefonie.
+- „Jednym ciągiem”: samoczynny koniec bloku poza komputerem, który otwiera ciąg, zaczyna następny blok od razu.
+- Późne wstanie cofa samoczynne starty, które wypadły w czasie snu. „Zapisz jako szablon” zachowuje własne ustawienia „sam” i „Regenerację po bloku”.
+
+**Poprawki**
+- „Cofnij” po „Pomiń” w check-inie znów działa.
+
+**Komputer i telefon**
+- Te same zasady „Zaparkuj” i „sam” na telefonie: zwinięty „Dzień” z listą „Zaparkowane”, „Nie zaczynaj” przy zapowiedzi, ustawienia w oknach bloków.
+
 ## 1.63.1
 Dzień bez pracy nie zaczyna się od rytuału zamknięcia, a dni poza szablonem w Szablonach są czytelne (telefon pobierze nowe ekrany sam – bez AltStore).
 
