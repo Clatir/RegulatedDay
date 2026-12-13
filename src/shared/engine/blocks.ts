@@ -347,7 +347,7 @@ export function plannedSpan(b: BlockInfo, byId: Map<string, BlockInfo>, depth = 
  * and whether each is the block's own (`startOwn`, `endOwn`: `autoStart` / `autoEnd` true or false; null / absent – from its subcategory, else by the
  * block: `categoryAutoDefaults`). The one rule of the engine (`selfRunOf`); „Nie zaczynaj” of a day (D1046) is not in it – the day's, not the block's.
  */
-export function autoOf(block: Pick<PlanBlock, 'fixed' | 'autoStart' | 'autoEnd'>, rules: CategoryRules | undefined): { start: boolean; end: boolean; startOwn: boolean; endOwn: boolean } {
+export function autoOf(block: Pick<PlanBlock, 'fixed' | 'autoStart' | 'autoEnd'>, rules: Pick<CategoryRules, 'kind' | 'autoStart' | 'autoEnd'> | undefined): { start: boolean; end: boolean; startOwn: boolean; endOwn: boolean } {
   const r = selfRunOf(block, rules)
   return { start: r.start, end: r.end, startOwn: typeof block.autoStart === 'boolean', endOwn: typeof block.autoEnd === 'boolean' }
 }
