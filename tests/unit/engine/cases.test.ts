@@ -260,6 +260,23 @@ describe('„Zadanie zrobione?” i rytuał (D384, D383, D402)', () => {
     expect(taskQuestions(s.contextAt(s.at('11:21')), s.stateAt(s.at('11:21')), [task({ id: 't2', day: '2026-10-27' })])).toEqual([])
   })
 
+  it('T5957: zwykły przeniesiony blok tego zadania (własne id, `movedFrom`) to nie reszta – bez pytania za blok rekordu, którego w dniu nie ma', () => {
+    const s = new Scenario({ date: DAY, plan: [planBlock({ ...block({ id: 'nb', cat: 'inne', at: '11:00', min: 20, origin: 'user' }), task: 't1', movedFrom: '2026-10-27', moves: 1 })] }).observe('09:00', null)
+    click(s, '11:00', { a: 'start', block: 'nb' })
+    click(s, '11:20', { a: 'next' })
+    // The record names 'tb' (answered or planned again elsewhere) – 'nb' is not its rest.
+    expect(taskQuestions(s.contextAt(s.at('11:21')), s.stateAt(s.at('11:21')), [task({ day: '2026-10-27' })])).toEqual([])
+  })
+
+  it('T5957: reszta reszty (przeniesiona dalej z dnia, na który poszła) – pytanie po jej końcu', () => {
+    const r1 = restBlockId('2026-10-26', 'tb')
+    const rest = restBlockId('2026-10-27', r1)
+    const s = new Scenario({ date: DAY, plan: [planBlock({ ...block({ id: rest, cat: 'inne', at: '11:00', min: 20, origin: 'user' }), task: 't1', movedFrom: '2026-10-27', moves: 2 })] }).observe('09:00', null)
+    click(s, '11:00', { a: 'start', block: rest })
+    click(s, '11:20', { a: 'next' })
+    expect(taskQuestions(s.contextAt(s.at('11:21')), s.stateAt(s.at('11:21')), [task({ day: '2026-10-26' })])).toEqual([expect.objectContaining({ id: `task:${DAY}:tb` })])
+  })
+
   it('pasek: cicha linia „Zadanie zrobione? · Tak · Wraca na listę” przez 3 h po końcu bloku, nazwa bloku = tytuł zadania', () => {
     const s = day()
     click(s, '10:00', { a: 'start', block: 'tb' })

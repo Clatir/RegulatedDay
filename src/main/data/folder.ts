@@ -53,7 +53,7 @@ import { calibrationPeriod, costProposals, feltCosts, feltCountsOf, feltDays, in
 
 import { inProcess, type Worker } from '../worker/host'
 import { casesFrom, casesRitual, dayFactsOf, taskQuestions, type CasesRitual } from '@shared/engine/cases'
-import { CLOSE_WINDOW_H, closeEvents, closeRefusal, closeUndoEvents, ritualActivity, ritualAnswer, ritualRows, unclosedDays, type DayLog, type RitualValue, type RitualView } from '@shared/engine/ritual'
+import { CLOSE_WINDOW_H, closeEvents, closeRefusal, closeUndoEvents, ritualActivity, ritualAnswer, ritualRows, unclosedDays, type DayLog, type RitualRow, type RitualValue, type RitualView } from '@shared/engine/ritual'
 import { atOf, gridOf, idxOf } from '@shared/engine/grid'
 import { derivedId } from '@shared/model/ids'
 import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type Signal } from '@shared/model/events'
@@ -3424,30 +3424,42 @@ export class DataFolder {
 
   /** Your answer to a row of a day's ritual: judged on the day as it is now and written to its log, one at a time. */
   async ritualAnswer(day: string, rowId: string, choice: string, value: RitualValue = null, item: string | null = null): Promise<DayActionResult> {
-    const answer = (state: DayState, now: number, ctx: DayContext): TimerDraft[] | string | DayRefusal => {
+    const rowOf = (state: DayState, ctx: DayContext): RitualRow | DayRefusal => {
       const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone, ctx.restMoved, ctx.plan, ctx.carried)
-      const row = rows.find((r) => r.id === rowId)
       // T5200: the row answered already (a second click, another device) – `gone`, nothing said in the window (D947); the rows there are now for the log.
-      if (!row) return { why: 'tego wiersza już nie ma', code: 'gone', detail: `wiersze teraz: ${rows.map((r) => r.id).join(', ') || 'brak'}` }
+      return rows.find((r) => r.id === rowId) ?? { why: 'tego wiersza już nie ma', code: 'gone', detail: `wiersze teraz: ${rows.map((r) => r.id).join(', ') || 'brak'}` }
+    }
+    const answer = (state: DayState, now: number, ctx: DayContext): TimerDraft[] | string | DayRefusal => {
+      const row = rowOf(state, ctx)
+      if (!('kind' in row)) return row
       // The same for a block of the summary row („Bez odpowiedzi na »Dalej?«”) answered or corrected meanwhile – not the refusal of the choice;
       // `itemGone`: the row stays on the list, the window says it of the item (D945).
       if (row.kind === 'silent' && item != null && !row.items.some((x) => x.block === item))
         return { why: 'tej pozycji wiersza już nie ma', code: 'itemGone', detail: `pozycje teraz: ${row.items.map((x) => x.block).join(', ') || 'brak'}` }
       return ritualAnswer(state, row, choice, now, value, item, ctx.plan) ?? refusalOf(choice)
     }
-    // D1051 (T5951, T5955): „Nie będzie” of a row the move at 04:00 took already – the row here judged first (nothing written: gone, refused – nothing
-    // cancelled), then the cancel of its block on its new day (refused there – the answer is too, said as it is: the row stays), then the change of the row.
-    // A change not written after the cancel (logs not readable now) – the next try finds the block cancelled by it (`carriedDropEvents` – nothing more).
-    const parkedPrefix = `ritual:${day}:parked:`
-    const carried = choice === 'drop' && rowId.startsWith(parkedPrefix) ? (await this.dayFile(day, true))?.carried?.[rowId.slice(parkedPrefix.length)] : undefined
-    if (carried) {
+    // D1051 (T5951, T5955, T5959): „Nie będzie” of a row the move at 04:00 took already (the row as judged here says it – `carried`; an ordinary parked row of
+    // a block with an entry in the file, e.g. one moved back here, is not) – the row judged first (nothing written: gone, refused – nothing cancelled), then
+    // the cancel of its block on its new day (refused there – the answer is too, said as it is: the row stays), then the change of the row. A change not
+    // written after the cancel (logs not readable now) – the next try finds the block cancelled by it (`carriedDropEvents` – nothing more).
+    if (choice === 'drop' && rowId.startsWith(`ritual:${day}:parked:`)) {
+      const found: { carried: { to: string; block: string } | null } = { carried: null }
       const judged = await this.dayAction(day, (state, now, ctx) => {
-        const r = answer(state, now, ctx)
-        return Array.isArray(r) ? [] : r
+        const row = rowOf(state, ctx)
+        if (!('kind' in row)) return row
+        if (row.kind === 'parked' && row.carried && row.carriedTo && row.carriedBlock) {
+          found.carried = { to: row.carriedTo, block: row.carriedBlock }
+          const r = answer(state, now, ctx)
+          return Array.isArray(r) ? [] : r
+        }
+        return []
       })
       if (!judged.ok) return judged
-      const r = await this.dayAction(carried.to, (state, now, ctx) => carriedDropEvents(ctx, state, carried.block, now))
-      if (!r.ok) return r
+      const carried = found.carried
+      if (carried) {
+        const r = await this.dayAction(carried.to, (state, now, ctx) => carriedDropEvents(ctx, state, carried.block, now))
+        if (!r.ok) return r
+      }
     }
     return this.dayAction(day, answer)
   }

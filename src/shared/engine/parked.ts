@@ -20,6 +20,7 @@ import type { BlockInfo } from './blocks'
 import type { DayContext, DayState } from './day'
 import { endShiftOf, ranMinutes, type BlockFact } from './facts'
 import { NOT_BESIDE } from './parallel'
+import { restBlockId } from './restBlock'
 import { moveBetweenDays, onlySelected, plannedStartMin, stayRuleOf } from './planEdit'
 
 /** D1046: a block on the list that has moved from day to day this many times (its counter of moves) – the list and the ritual ask „Odwołać?”. */
@@ -121,8 +122,7 @@ export function liveParkIds(events: readonly AnyEvent[], undone: ReadonlySet<str
   return events.filter((e) => isKnown(e) && e.k === 'block.park' && (e as { block?: unknown }).block === block && !undone.has(e.id)).map((e) => e.id)
 }
 
-/** The id of the block the rest of a begun parked block becomes on another day (T5943) – the same on every computer. */
-export const restBlockId = (fromDate: string, id: string): string => derivedId('parked.rest', fromDate, id)
+export { restBlockId }
 
 /** The id of the park the move at 04:00 writes on the next day (T5944) – two leaders write the same event. */
 export const carryParkId = (toDate: string, fromDate: string, block: string): string => derivedId(toDate, 'block.park', CARRY_RULE, fromDate, block)
@@ -207,14 +207,21 @@ export const CARRIED_GONE = 'ten blok już nie czeka w swoim nowym dniu'
 /**
  * D1051 (T5951): „Nie będzie” of a ritual row the move at 04:00 took already – the cancel of the block on its new day (`ctx`, `state` – that day's; `block` –
  * its id there, `DayFile.carried`), as the row's „Nie będzie” before 04:00 would have cancelled it; `CARRIED_GONE` when it waits there no more. T5955: one
- * cancelled there by a ritual's „Nie będzie” already (this answer's first try, whose change of the row was not written) – nothing more to write.
+ * cancelled there by a ritual's „Nie będzie” already (this answer's first try, whose change of the row was not written) – nothing more to write. Waits = on
+ * that day's list „Zaparkowane” (`carriedWaits` – the rule of the window's „Inny dzień” too, T5959).
  */
-export function carriedDropEvents(ctx: Pick<DayContext, 'gone'>, state: Pick<DayState, 'blocks' | 'facts'>, block: string, at: number): Array<{ k: 'block.cancel'; block: string; at: number; rule: string }> | string {
+export function carriedDropEvents(ctx: Pick<DayContext, 'plan' | 'gone' | 'restMoved'>, state: Pick<DayState, 'blocks' | 'facts'>, block: string, at: number): Array<{ k: 'block.cancel'; block: string; at: number; rule: string }> | string {
   const f = state.facts.blocks.get(block)
   if (f?.startedAt == null && f?.cancelledAt != null && f.goneRule === RITUAL_CANCEL_RULE) return []
-  if (!state.blocks.some((b) => b.id === block) || (ctx.gone ?? []).includes(block) || f?.startedAt != null || f?.cancelledAt != null) return CARRIED_GONE
+  if (!carriedWaits(ctx, state, block)) return CARRIED_GONE
   return [{ k: 'block.cancel', block, at, rule: RITUAL_CANCEL_RULE }]
 }
+
+/**
+ * D1051 (T5959): the block a carried ritual row names still waits on its new day – on that day's list „Zaparkowane” (`parkedItems`: parked there, begun or
+ * not, not moved on nor cancelled). One rule for „Nie będzie” (`carriedDropEvents`) and „Inny dzień” (the window's `moveCarried`).
+ */
+export const carriedWaits = (ctx: Pick<DayContext, 'plan' | 'gone' | 'restMoved'>, state: Pick<DayState, 'blocks' | 'facts'>, block: string): boolean => parkedItems(ctx, state).some((x) => x.id === block)
 
 /** The rule of a cancel by a ritual's „Nie będzie” (`ritualAnswer`, `carriedDropEvents`). */
 export const RITUAL_CANCEL_RULE = 'ritual'

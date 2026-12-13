@@ -8,6 +8,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { DataView, EditEntry, RawRecord, RdApi, SeriesResult } from '@shared/api'
 import { planBlock } from '@shared/model/plan'
+import { dayRaw, putBlock, setRestMoved } from '@shared/data/dayEdits'
+import { paths } from '@shared/data/paths'
+import { restBlockId } from '@shared/engine/restBlock'
+import { addDays } from '@shared/time/zone'
 import { newTask, requestFrom } from '@shared/model/requests'
 import { addStepOp, type Step } from '@shared/model/steps'
 import { logicalDayOf } from '@shared/time/day'
@@ -87,3 +91,21 @@ describe('zadanie z blokiem, którego dnia nie da się odczytać (przegląd, T79
     expect(sent).toEqual([])
   })
 })
+
+describe('T5958: zadanie, którego zaczęty blok ma resztę na innym dniu (D1040)', () => {
+  it('odhaczenie i zmiana listy w „Sprawach” idą do bloku reszty w jego dniu (nie szukają bloku rekordu)', async () => {
+    const NEXT = addDays(TODAY, 1)
+    const steps = four().map(({ done: _d, ...s }) => s)
+    const task = { ...newTask('t1', Date.now(), TODAY, { title: 'Wdrożenie' })!, day: TODAY, block: 'tb', state: 'planned', steps }
+    const tb = planBlock({ id: 'tb', categoryId: 'inne', startMin: 600, durationMin: 60, origin: 'user', task: 't1', steps: four() })
+    const rest = { ...tb, id: restBlockId(TODAY, 'tb'), durationMin: 30, movedFrom: TODAY, moves: 1 }
+    const days = { [TODAY]: setRestMoved(putBlock(dayRaw(null, TODAY), tb), 'tb', NEXT), [NEXT]: putBlock(dayRaw(null, NEXT), rest) }
+    const { sent } = stub({ requests: [task], days })
+    expect(await store.tickTaskStep('t1', 's1', true)).toMatchObject({ saved: true })
+    const day = sent.flat().find((e) => e.rel === paths.day(NEXT))
+    expect(day).toBeDefined()
+    // The tick of the rest's own block on its day (`stepsDone.<rest>.s1`).
+    expect(day!.edits).toEqual([{ path: ['stepsDone', rest.id, 's1'], value: true }])
+  })
+})
+

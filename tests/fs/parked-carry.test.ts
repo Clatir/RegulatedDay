@@ -10,7 +10,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
 import { readLogText } from '@shared/data/logText'
 import { paths } from '@shared/data/paths'
+import { recordEdit } from '@shared/data/merge'
 import { CARRIED_GONE, CARRY_RULE, parkedHow, restBlockId } from '@shared/engine/parked'
+import { moveBetweenDays } from '@shared/engine/planEdit'
+import { dayFileFrom } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
 import { DataFolder } from '../../src/main/data/folder'
 import { nodeFs } from '../../src/main/data/fsio'
@@ -174,6 +177,31 @@ describe('D1040: zaparkowane przechodzą o 04:00 na listę nowego dnia', () => {
       expect((await folder.ritualAnswer(DAY, `ritual:${DAY}:parked:a`, 'other')).ok).toBe(true)
       expect(await folder.ritualAnswer(DAY, `ritual:${DAY}:parked:a`, 'drop')).toMatchObject({ ok: false, code: 'gone' })
       expect((await folder.dayState(NEXT)).facts.blocks.get(rest)!.cancelledAt).toBeNull()
+    } finally {
+      await folder.close('quit')
+    }
+  })
+
+  it('T5959: blok przeniesiony o 04:00 wraca na swój dzień („Inny dzień”) – wpis `carried` znika, wiersz zwykły, „Nie będzie” odwołuje go tam', async () => {
+    const { folder, advance, at } = await make()
+    try {
+      await advance(5)
+      expect((await folder.timerClick({ a: 'park', block: 'b', day: DAY })).ok).toBe(true)
+      at(NEXT, 4 * 60 + 30)
+      await advance(5)
+      expect(Object.keys(file(DAY).carried ?? {})).toEqual(['b'])
+      // The window's „Przenieś na…” of b from its new day back to the day it came from.
+      const nextRaw = file(NEXT) as unknown as Record<string, unknown>
+      const dayRawNow = file(DAY) as unknown as Record<string, unknown>
+      const plan = dayFileFrom(nextRaw, NEXT).blocks
+      const two = moveBetweenDays(nextRaw, dayRawNow, plan.find((x) => x.id === 'b')!, plan, NEXT, DAY)
+      await folder.edit([recordEdit(paths.day(DAY), dayRawNow, two.target)!, recordEdit(paths.day(NEXT), nextRaw, two.source)!])
+      expect(file(DAY).carried?.b).toBeUndefined()
+      const row = (await folder.ritual(DAY)).rows.find((r) => r.kind === 'parked' && r.block === 'b')
+      expect(row).toMatchObject({ kind: 'parked', block: 'b' })
+      expect(row && row.kind === 'parked' ? row.carried : 'brak').toBeUndefined()
+      expect((await folder.ritualAnswer(DAY, `ritual:${DAY}:parked:b`, 'drop')).ok).toBe(true)
+      expect((await folder.dayState(DAY)).facts.blocks.get('b')!.cancelledAt).not.toBeNull()
     } finally {
       await folder.close('quit')
     }

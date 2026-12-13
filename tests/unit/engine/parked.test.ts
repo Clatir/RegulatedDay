@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { parkedUndoEvents, clickUndoEvents } from '@shared/engine/clickUndo'
 import { ranMinutes } from '@shared/engine/facts'
-import { carriedDropEvents, CARRIED_GONE, carryParked, carryParkDrafts, CARRY_RULE, parkedHow, parkedItems, restBlockId, UNPARK_REASON } from '@shared/engine/parked'
+import { carriedDropEvents, carriedWaits, CARRIED_GONE, carryParked, carryParkDrafts, CARRY_RULE, parkedHow, parkedItems, restBlockId, UNPARK_REASON } from '@shared/engine/parked'
 import { carriedChangeId, ritualAnswer, ritualRows } from '@shared/engine/ritual'
 import { closePausedEnds, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { dayFileFrom } from '@shared/model/plan'
@@ -268,10 +268,25 @@ describe('D1051: rytuał po 04:00 – wiersz bloku, który już przeszedł', () 
     const t = n.at('09:00')
     const ctx = n.contextAt(t)
     expect(carriedDropEvents(ctx, n.stateAt(t), 'b', t)).toEqual([{ k: 'block.cancel', block: 'b', at: t, rule: 'ritual' }])
-    expect(carriedDropEvents({ gone: ['b'] }, n.stateAt(t), 'b', t)).toBe(CARRIED_GONE)
+    expect(carriedDropEvents({ ...ctx, gone: ['b'] }, n.stateAt(t), 'b', t)).toBe(CARRIED_GONE)
     expect(carriedDropEvents(ctx, n.stateAt(t), 'x', t)).toBe(CARRIED_GONE)
     n.start('b', '09:10')
     expect(carriedDropEvents(n.contextAt(n.at('09:20')), n.state('09:20'), 'b', n.at('09:20'))).toBe(CARRIED_GONE)
+  })
+
+  it('T5959: czeka = jest na liście „Zaparkowane” nowego dnia – zdjęty z listy na oś: odmowa; zaczęty i znowu zaparkowany: odwołanie', () => {
+    const n = new Scenario({ date: NEXT, plan: [block({ id: 'b', cat: 'inne', at: '12:00', min: 60 }), block({ id: 'c', cat: 'inne', at: '13:00', min: 60 })] }).using('07:00', '23:59')
+    click(n, '04:30', { a: 'park', block: 'b' })
+    click(n, '04:30', { a: 'park', block: 'c' })
+    // b back on the axis from the list (the window's drag – `unpark`), c begun there and parked again.
+    click(n, '08:00', { a: 'unpark', block: 'b' })
+    n.start('c', '09:00')
+    click(n, '09:20', { a: 'park', block: 'c' })
+    const t = n.at('09:30')
+    expect(carriedWaits(n.contextAt(t), n.stateAt(t), 'b')).toBe(false)
+    expect(carriedDropEvents(n.contextAt(t), n.stateAt(t), 'b', t)).toBe(CARRIED_GONE)
+    expect(carriedWaits(n.contextAt(t), n.stateAt(t), 'c')).toBe(true)
+    expect(carriedDropEvents(n.contextAt(t), n.stateAt(t), 'c', t)).toEqual([{ k: 'block.cancel', block: 'c', at: t, rule: 'ritual' }])
   })
 
   it('T5955: blok już odwołany „Nie będzie” rytuału (pierwsza próba tej odpowiedzi) – nic więcej do zapisania; odwołany inaczej – odmowa', () => {

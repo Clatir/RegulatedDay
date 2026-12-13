@@ -14,6 +14,7 @@ import { modelOf } from '@renderer/features/week/weekCaseDrop'
 import { moveDayBlock } from '@renderer/features/today/dayActions'
 import { installEscape } from '@renderer/lib/escape'
 import { useUi } from '@renderer/store/ui'
+import { DAY_UNREADABLE } from '@renderer/store/cases'
 import { PARKED_DATE, parkedModel, parkedNames } from './parkedModel'
 
 // D1051: „Inny dzień” of a carried row opens the window on the day the block was carried to (`modelOf`); its move is mocked (the write is the move's own test).
@@ -180,12 +181,17 @@ describe('wiersz zaparkowanego bloku w rytuale (D1040)', () => {
     expect(rd.ritualAnswer).not.toHaveBeenCalled()
   })
 
-  it('D1051 „Inny dzień”: dzień przeniesienia nieczytelny (modelOf null) – to samo, bez okna', async () => {
-    vi.mocked(modelOf).mockResolvedValueOnce(null)
+  it('T5959 „Inny dzień”: dzień przeniesienia nieczytelny – jeden czerwony dymek `DAY_UNREADABLE` (z `modelOf`), bez „już nie czeka”, bez okna', async () => {
+    // The real `modelOf` (its own toast), on a day whose file cannot be read now (missing from the answer of `dayFiles`).
+    const real = await vi.importActual<typeof import('@renderer/features/week/weekCaseDrop')>('@renderer/features/week/weekCaseDrop')
+    vi.mocked(modelOf).mockImplementationOnce((d) => real.modelOf(d))
     view = { ...view, rows: [CARRIED()] }
     const rd = await mount()
+    ;(rd as unknown as { dayFiles: unknown }).dayFiles = vi.fn(async () => ({}))
     await click(q('ritual-parked-other-b')!)
-    expect(useUi.getState().toasts.at(-1)).toMatchObject({ text: CARRIED_GONE, kind: 'info' })
+    const toasts = useUi.getState().toasts
+    expect(toasts.at(-1)).toMatchObject({ text: DAY_UNREADABLE, kind: 'error' })
+    expect(toasts.some((t) => t.text === CARRIED_GONE)).toBe(false)
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     expect(rd.ritualAnswer).not.toHaveBeenCalled()
   })

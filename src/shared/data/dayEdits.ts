@@ -150,6 +150,17 @@ export function setCarried(raw: Raw, id: string, entry: { to: string; block: str
   return { ...raw, carried: m }
 }
 
+/**
+ * D1051 (T5959): the entries of `DayFile.carried` of blocks back in this day (`ids` – moved here: the block carried away, or the block its rest became) taken
+ * off – its ritual row is an ordinary one again. The same object when there is none.
+ */
+export function clearCarried(raw: Raw, ids: readonly string[]): Raw {
+  if (!isPlain(raw.carried)) return raw
+  const back = new Set(ids)
+  const m = Object.fromEntries(Object.entries(raw.carried).filter(([k, v]) => !back.has(k) && !(isPlain(v) && typeof v.block === 'string' && back.has(v.block))))
+  return Object.keys(m).length === Object.keys(raw.carried).length ? raw : { ...raw, carried: m }
+}
+
 /** A session of the layer kept („yes”) or not („no”) on this day, or the layer's own choice again (null). */
 export function setSessionAnswer(raw: Raw, sessionId: string, answer: 'yes' | 'no' | null): Raw {
   const m = isPlain(raw.sessions) ? { ...raw.sessions } : {}

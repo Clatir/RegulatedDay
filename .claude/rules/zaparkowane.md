@@ -45,11 +45,15 @@ paths:
   `carried: true`, `answered: true`; zmiana `drop` / `other` pod `carriedChangeId` (wiersz znika), `drop` – najpierw `carriedDropEvents` w dniu `to`
   (`folder.ritualAnswer`; odmowa `CARRIED_GONE`). T5955: kolejność zapisu – wiersz w dniu źródła oceniony bez zapisu (zmieniony / brak – `gone`, nic nie
   odwołane), potem odwołanie w `carriedTo`, potem zmiana wiersza; `carriedDropEvents` idempotentne (niezaczęty odwołany z `RITUAL_CANCEL_RULE` – `[]`), więc
-  ponowienie po niezapisanej zmianie kończy odpowiedź. Wiersz `parked` ma `at` (chwila zaparkowania, indeks siatki, T5954); pola D1051: `carried`, `carriedTo`, `carriedBlock`.
+  ponowienie po niezapisanej zmianie kończy odpowiedź. T5959: „czeka” = `carriedWaits` (blok na liście dnia `carriedTo`) – dla „Nie będzie” i `moveCarried`
+  (nieczytelny dzień – tylko dymek `modelOf`); ścieżka przeniesionego tylko dla wiersza `carried`; `moveBetweenDays` – `clearCarried` (blok wraca na dzień
+  źródła – wpis znika). Wiersz `parked` ma `at` (chwila zaparkowania, indeks siatki, T5954); pola D1051: `carried`, `carriedTo`, `carriedBlock`.
 - „Zadanie zrobione?” (`cases.taskQuestions`) pomija `parkedBegun`; „Zaplanowane” bez zmian (niezaczęty zaparkowany – zdjęty, zaczęty – zostaje).
   T5956: reszta zaczętego na innym dniu – rekord sprawy bez zmian; `scheduledOf` idzie za `DayFile.restMoved` do `restBlockId(dzień, blok)`, `taskQuestions`
-  bierze blok reszty po `PlanBlock.task` (z `movedFrom`) i pyta po jego końcu, id linii i `block` – blok rekordu (`answerTask`). Reszta zaparkowana o 04:00 –
-  jak niezaczęty zaparkowany (T5948, sprawa wraca na listę).
+  bierze blok reszty i pyta po jego końcu, id linii i `block` – blok rekordu (`answerTask`). Reszta zaparkowana o 04:00 – jak niezaczęty zaparkowany (T5948,
+  sprawa wraca na listę). T5957: reszta po id – `restBlock.ts` (`restBlockId`, `isRestOf`: jeden krok albo reszta reszty z dnia rekordu; zwykły przeniesiony
+  blok – nie). T5958: za blokiem reszty idą kroki zadania (`taskDay` – `block`, `followedBlock`, `taskOfBlock`) i `gapSlots.ownBlocksOf`. T6050: „Sprawy”
+  czytają też dni `movedTo` / `restMoved` (`caseDaysToFollow`, `store/cases.followedCaseDays`).
 - `week.horizonDay` – `HorizonDay.parked?: HorizonParked[]` (D1047).
 
 ## Okno i pasek

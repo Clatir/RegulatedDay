@@ -17,7 +17,7 @@ import { atOf, gridOf } from '@shared/engine/grid'
 import { countLabel, durationLabel, logicalClock } from '@shared/format'
 import { MAX_FELT_IDS, type FeltCost } from '@shared/model/events'
 import { categoryName, NO_PERSON_WORD } from '@shared/model/rd'
-import { ASK_CANCEL_TEXT, CARRIED_GONE, parkedDetail, parkedItems } from '@shared/engine/parked'
+import { ASK_CANCEL_TEXT, CARRIED_GONE, carriedWaits, parkedDetail, parkedItems } from '@shared/engine/parked'
 import type { PlanBlock } from '@shared/model/plan'
 import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
@@ -226,9 +226,11 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     const to = r.carriedTo
     const id = r.carriedBlock
     if (!to || !id) return
+    // T5959: a day that cannot be read now – `modelOf` said it (`DAY_UNREADABLE`); „już nie czeka” only of a day read without the block on its list.
     const there = await modelOf(to)
-    const block = there?.ctx.plan.find((b) => b.id === id)
-    if (!there || !block || !parkedItems(there.ctx, there.state).some((x) => x.id === id)) return void toast(CARRIED_GONE, 'info')
+    if (!there) return
+    const block = there.ctx.plan.find((b) => b.id === id)
+    if (!block || !carriedWaits(there.ctx, there.state, id)) return void toast(CARRIED_GONE, 'info')
     setMoving({ model: there, block, moved: () => void answer(r, 'other') })
   }
   // T5206: the question comes up under the pointer – the second click of a double click on „Zamknij dzień” never answers it.

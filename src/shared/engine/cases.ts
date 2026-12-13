@@ -44,7 +44,7 @@ import { atOf, gridOf } from './grid'
 import { anchoredOut, runsOf, type BlockRuns } from './anchorCascade'
 import { newUserBlock, requestsBlock } from './planEdit'
 import { besideLength, besideOpen, besidePlace, besideSame, groupOf, type BesideSpec } from './parallel'
-import { restBlockId } from './parked'
+import { isRestOf, restBlockId } from './restBlock'
 
 /** Done: the versions before „Sprawy” say it with `state` – their „Zrobiona” and „Do kolejki” keep working (T750). */
 export const isDone = (r: Pick<RequestRecord, 'state'>): boolean => r.state === 'done' || r.state === 'dropped'
@@ -661,6 +661,14 @@ export function caseDayToRead(r: Pick<RequestRecord, 'day' | 'block'>, files: Re
   return s && !s.known ? s.day : null
 }
 
+/**
+ * T6050: the days „Sprawy” still has to read to know where the open sprawy are planned now – the targets of their blocks' moves (`movedTo`) and of the rests
+ * of their begun blocks (`restMoved`, D1040) not in `files` yet (`caseDayToRead` of each sprawa of `scheduledDays`); none – everything needed is there.
+ */
+export function caseDaysToFollow(records: readonly RequestRecord[], files: Readonly<Record<string, Raw | null>>): string[] {
+  return [...new Set(records.flatMap((r) => (r.day && r.block && !isDone(r) ? [caseDayToRead(r, files)].filter((d): d is string => d != null && !(d in files)) : [])))].sort()
+}
+
 // ------------------------------------------------------------------ the morning
 
 /**
@@ -813,14 +821,13 @@ export interface TaskQuestion {
 export function taskQuestions(ctx: Pick<DayContext, 'plan'>, state: Pick<DayState, 'grid' | 'facts'>, records: readonly RequestRecord[]): TaskQuestion[] {
   const date = state.grid.date
   const inPlan = new Set(ctx.plan.map((b) => b.id))
-  // D1040 (T5956): the rest of a begun block moved to this day from another (`restBlockOf` – a block of its own, `movedFrom`, the same `task`): the record
-  // still names the begun block – asked by the rest's block.
-  const restOf = new Map(ctx.plan.flatMap((b) => (b.task && b.movedFrom ? [[b.task, b.id] as const] : [])))
   const out: TaskQuestion[] = []
   for (const r of records) {
     // By its block (the record keeps the day it was put in; a block moved to another day keeps its id there).
     if (r.kind !== 'task' || isDone(r) || !r.block) continue
-    const block = inPlan.has(r.block) ? r.block : restOf.get(r.id)
+    // D1040 (T5956, T5957): the rest of the begun block moved to this day from another (`restBlockOf` – its own id, `isRestOf`; a block of this task merely moved
+    // or planned again is no rest): the record still names the begun block – asked by the rest's block.
+    const block = inPlan.has(r.block) ? r.block : ctx.plan.find((b) => b.task === r.id && isRestOf(b, r.block, r.day))?.id
     if (!block) continue
     const f = state.facts.blocks.get(block)
     // D1040: a begun block parked waits on the list „Zaparkowane” – not ended for good, nothing to ask yet.

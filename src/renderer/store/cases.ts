@@ -13,7 +13,7 @@ import { nextTaskRaw } from '@shared/engine/caseRepeat'
 import { copiedCase } from '@shared/engine/copy'
 import { sameContentAs } from '@shared/data/merge'
 import { classify, paths } from '@shared/data/paths'
-import { caseDayToRead, caseItems, casePlan, listedRaw, morningPlan, patchedRaw, scheduledDays, taskAnswerRaw, todayMinutes, type CaseItem, type CasePatch, type GoneOf } from '@shared/engine/cases'
+import { caseDaysToFollow, caseDayToRead, caseItems, casePlan, listedRaw, morningPlan, patchedRaw, scheduledDays, taskAnswerRaw, todayMinutes, type CaseItem, type CasePatch, type GoneOf } from '@shared/engine/cases'
 import type { BesideSpec } from '@shared/engine/parallel'
 import { dayWord, parseQuickWords } from '@shared/quickDates'
 import { quickCategories } from '@shared/quickCategories'
@@ -80,14 +80,39 @@ const CASE_DAYS_REREAD_MS = 30_000
  * page, the panel by „Dziś”, the morning plan and the ritual share it – T760).
  */
 let caseDaysRead: { key: string; read: Promise<CaseDays> } | null = null
-function readCaseDays(key: string, dates: readonly string[]): Promise<CaseDays> {
+function readCaseDays(key: string, dates: readonly string[], records: readonly RequestRecord[]): Promise<CaseDays> {
   if (caseDaysRead?.key === key) return caseDaysRead.read
-  const read = window.rd.caseDays([...dates])
+  const read = followedCaseDays((d) => window.rd.caseDays(d), records, dates)
   caseDaysRead = { key, read }
   read.catch(() => {
     if (caseDaysRead?.read === read) caseDaysRead = null
   })
   return read
+}
+
+/** How many times the days of „zaplanowane” follow a move to another day (each turn – one read of the days found). */
+const CASE_DAYS_HOPS = 8
+
+/**
+ * The days of „zaplanowane” (`dates` – `scheduledDays`) and then, turn by turn, the days their blocks went to (`movedTo`) or the rests of their begun blocks
+ * (`restMoved`, D1040) – `caseDaysToFollow`, T6050 – so a sprawa followed to another day has its hour there and its block parked there is seen. A day that
+ * cannot be read stays out (the sprawa – as far as it is known).
+ */
+export async function followedCaseDays(read: (dates: string[]) => Promise<CaseDays>, records: readonly RequestRecord[], dates: readonly string[]): Promise<CaseDays> {
+  const out = await read([...dates])
+  const asked = new Set(dates)
+  for (let hop = 0; hop < CASE_DAYS_HOPS; hop++) {
+    const more = caseDaysToFollow(records, out.files).filter((d) => !asked.has(d))
+    if (!more.length) break
+    for (const d of more) asked.add(d)
+    const next = await read(more)
+    Object.assign(out.files, next.files)
+    Object.assign(out.gone, next.gone)
+    Object.assign(out.begun, next.begun)
+    if (next.started) out.started = { ...out.started, ...next.started }
+    if (next.broken?.length) out.broken = [...(out.broken ?? []), ...next.broken]
+  }
+  return out
 }
 
 /** The days' files and the blocks gone in their logs as `scheduledOf` reads them; unknown where not read. */
@@ -118,7 +143,7 @@ export function useCases(): CasesView {
       setDays({ dates: '', read: { files: {}, gone: {}, begun: {} } })
       return
     }
-    readCaseDays(key, dates).then(
+    readCaseDays(key, dates, requests).then(
       (read) => alive && setDays({ dates: dates.join(','), read }),
       () => undefined
     )
