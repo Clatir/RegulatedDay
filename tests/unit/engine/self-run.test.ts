@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { activityOf } from '@shared/engine/activity'
-import { autoActions, nextDeadline, questionsOf, type AutoEvent } from '@shared/engine/auto'
+import { autoActions, nextDeadline, questionsOf, selfEndSeenMarks, type AutoEvent } from '@shared/engine/auto'
 import { SELF_END_RULE, SELF_START_RULE, selfStartLineId, SELF_START_SKIP } from '@shared/engine/selfRun'
 import { autoOf, categoryAutoDefaults } from '@shared/engine/blocks'
 import { selfStartNotices } from '@shared/engine/auto'
@@ -34,13 +34,17 @@ function click(s: Scenario, time: string, act: TimerAction) {
   return r
 }
 
-/** One pass of the leader at `time` (gate = now): what it wrote. */
+/**
+ * One pass of the leader at `time` (gate = now): what it wrote – with its record of ends by the plan still off past their instant (`selfend.seen`,
+ * T6074; written as the data folder's pass writes it, not in the returned list).
+ */
 function leader(s: Scenario, time: string): AutoEvent[] {
   const t = s.at(time)
   const ctx = s.contextAt(t)
   const state = s.stateAt(t)
-  const out = autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: t })
-  s.write(out, t)
+  const inp = { ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: t }
+  const out = autoActions(inp)
+  s.write([...selfEndSeenMarks(inp), ...out], t)
   return out
 }
 
@@ -475,8 +479,9 @@ describe('D1043 – pola idą z każdą kopią bloku (T6000, T6001)', () => {
 function leaderAt(s: Scenario, t: number, hold?: ReadonlySet<string>): AutoEvent[] {
   const ctx = s.contextAt(t)
   const state = s.stateAt(t)
-  const out = autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: t, ...(hold ? { hold } : {}) })
-  s.write(out, t)
+  const inp = { ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: t, ...(hold ? { hold } : {}) }
+  const out = autoActions(inp)
+  s.write([...selfEndSeenMarks(inp), ...out], t)
   return out
 }
 
@@ -866,11 +871,12 @@ describe('ponowna ocena końca „Kończy się sam” bez komputera (T6063)', ()
 })
 
 describe('przegląd r4 – „Kończy się sam” włączony po starcie, ponowna ocena i ciąg (T6064–T6069)', () => {
-  it('T6064, T6069 bramka: koniec włączony po starcie nigdy za bramką (przebieg o 10:50 z bramką 10:40 – koniec 10:40)', () => {
+  it('T6064, T6074 bramka: koniec włączony po terminie nigdy za bramką (przebieg o 10:50 z bramką 10:40 – koniec 10:40)', () => {
     const b = block({ id: 'b', cat: 'sprawy', variant: 'przy-komputerze', at: '10:00', min: 30 })
     const s = day([b])
     click(s, '10:00', { a: 'start', block: 'b' })
-    sweep(s, '10:01', '10:09')
+    // The passes 10:30–10:34 saw it past its planned end with „Kończy się sam” off; switched on at 10:35.
+    sweep(s, '10:01', '10:34')
     ;(s.opts as { plan: PlanBlock[] }).plan = [{ ...b, autoEnd: true }]
     const t = s.at('10:50')
     const ctx = s.contextAt(t)
@@ -953,8 +959,9 @@ describe('przegląd końcowy – koniec włączony po starcie, wyczerpane id, py
     const t = s.at(time)
     const ctx = s.contextAt(t)
     const state = s.stateAt(t)
-    const out = autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: s.at(gateAt) })
-    s.write(out, t)
+    const inp = { ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: s.at(gateAt) }
+    const out = autoActions(inp)
+    s.write([...selfEndSeenMarks(inp), ...out], t)
     return out
   }
   const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
@@ -972,13 +979,12 @@ describe('przegląd końcowy – koniec włączony po starcie, wyczerpane id, py
     const c = beside(block({ id: 'c', cat: 'inne', at: '10:00', min: 30, autoStart: true }), 'a', 35)
     const s = day([a, c])
     click(s, '10:00', { a: 'start', block: 'a' })
-    sweep(s, '10:01', '10:29')
-    // Another computer's log not seen yet: the gate stands at 10:29; „Kończy się sam” switched on at 10:40.
-    for (let m = lm('10:30'); m < lm('10:40'); m++) leaderGate(s, clock(m), '10:29')
+    // The pass at 10:30 saw it past its planned end with „Kończy się sam” off (T6074); no leader's pass 10:31–10:44 (the leading handed over);
+    // „Kończy się sam” switched on at 10:40.
+    sweep(s, '10:01', '10:30')
     ;(s.opts as { plan: PlanBlock[] }).plan = [{ ...a, autoEnd: true }, c]
-    for (let m = lm('10:40'); m < lm('10:45'); m++) leaderGate(s, clock(m), '10:29')
     const out = leaderGate(s, '10:45', '10:45')
-    // The end at this pass (switched on late – T6069); the block beside begins at its hour 10:35, when the group still ran.
+    // The end at this pass (switched on late – T6074); the block beside begins at its hour 10:35, when the group still ran.
     expect(out.filter((e) => e.block === 'a' || e.block === 'c').map((e) => [e.k, e.block, e.at, e.autoRule])).toEqual([
       ['block.end', 'a', s.at('10:45'), SELF_END_RULE],
       ['block.start', 'c', s.at('10:35'), 'besideStart'],
@@ -1039,5 +1045,75 @@ describe('przegląd końcowy – koniec włączony po starcie, wyczerpane id, py
       expect(returnOf(d, '14:01', 'd')).toEqual([['Tak zostaje', 'Skończył się o …']])
       expect(awayRow(d, '14:01', 'd')).toBe(1)
     }
+  })
+})
+
+describe('„Kończy się sam” włączony po starcie – tylko z przebiegu, który widział go wyłączonego po terminie (T6074)', () => {
+  /** One pass of the leader at `time` with its gate at `gateAt`. */
+  const leaderGate = (s: Scenario, time: string, gateAt: string) => {
+    const t = s.at(time)
+    const ctx = s.contextAt(t)
+    const state = s.stateAt(t)
+    const inp = { ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: s.at(gateAt) }
+    const out = [...selfEndSeenMarks(inp), ...autoActions(inp)]
+    s.write(out, t)
+    return out
+  }
+  const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const atDesk = (autoEnd = false) => block({ id: 'b', cat: 'sprawy', variant: 'przy-komputerze', at: '10:00', min: 30, ...(autoEnd ? { autoEnd } : {}) })
+
+  it('włączony przed terminem, uśpienie przez koniec, pierwszy przebieg po ustaleniu (Settle) o 14:06: koniec o planowanym końcu, nie 14:06', () => {
+    const s = day([atDesk()])
+    click(s, '10:00', { a: 'start', block: 'b' })
+    sweep(s, '10:01', '10:08')
+    ;(s.opts as { plan: PlanBlock[] }).plan = [atDesk(true)]
+    sweep(s, '10:09', '10:19')
+    s.write([{ dom: 'meta', k: 'observe.to', at: s.at('10:20'), why: 'suspend' }], s.at('10:20'), 'pca')
+    s.write([{ dom: 'meta', k: 'observe.from', at: s.at('14:00'), why: 'resume' }], s.at('14:00'), 'pca')
+    // Writes held until settled (≥ 3 min after OneDrive, 60 s of quiet): the leader's first pass at 14:06.
+    sweep(s, '14:06', '14:08')
+    expect(fact(s, '14:09', 'b')).toMatchObject({ end: '10:30', rule: SELF_END_RULE })
+  })
+
+  it('włączony przed terminem, bramka stoi na obecności drugiego komputera 10:25–10:35: koniec o planowanym końcu, nie 10:35', () => {
+    const s = day([atDesk()])
+    click(s, '10:00', { a: 'start', block: 'b' })
+    sweep(s, '10:01', '10:08')
+    ;(s.opts as { plan: PlanBlock[] }).plan = [atDesk(true)]
+    sweep(s, '10:09', '10:24')
+    for (let m = lm('10:25'); m < lm('10:35'); m++) leaderGate(s, clock(m), '10:25')
+    leaderGate(s, '10:35', '10:35')
+    expect(fact(s, '10:36', 'b')).toMatchObject({ end: '10:30', rule: SELF_END_RULE })
+  })
+
+  it('włączony na telefonie o 13:15 dla posiłku 12:00–12:30, komputery uśpione (prowadzi telefon): koniec 13:15 – czas po planowanym końcu zostaje', () => {
+    const meal = (autoEnd = false) => block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, ...(autoEnd ? { autoEnd } : {}) })
+    const s = day([meal()])
+    click(s, '12:00', { a: 'start', block: 'm' })
+    s.write([{ dom: 'meta', k: 'observe.to', at: s.at('12:05'), why: 'suspend' }], s.at('12:05'), 'pca')
+    // The phone leads (it is never in the activity): its passes saw the meal past its planned end with „Kończy się sam” off.
+    sweep(s, '12:06', '13:14')
+    expect(fact(s, '13:15', 'm')?.end).toBeNull()
+    ;(s.opts as { plan: PlanBlock[] }).plan = [meal(true)]
+    sweep(s, '13:15', '13:17')
+    expect(fact(s, '13:18', 'm')).toMatchObject({ end: '13:15', rule: SELF_END_RULE })
+  })
+
+  it('blok grupy w tle z „Kończy się sam: nie” zdjętym (groupPlan): przed terminem przy stojącej bramce – o planowanym końcu; po terminie – przy przebiegu', () => {
+    const plan = (off: boolean) => [block({ id: 'a', cat: 'analiza', at: '08:00', min: 60 }), { ...block({ id: 'c', cat: 'inne', at: '08:00', min: 30, ...(off ? { autoEnd: false } : {}) }), alongside: 'a' }]
+    const before = day(plan(true))
+    click(before, '08:00', { a: 'start', block: 'a' })
+    sweep(before, '08:01', '08:19')
+    ;(before.opts as { plan: PlanBlock[] }).plan = plan(false)
+    sweep(before, '08:20', '08:24')
+    for (let m = lm('08:25'); m < lm('08:35'); m++) leaderGate(before, clock(m), '08:25')
+    leaderGate(before, '08:35', '08:35')
+    expect(fact(before, '08:36', 'c')).toMatchObject({ end: '08:30', rule: 'groupPlan' })
+    const after = day(plan(true))
+    click(after, '08:00', { a: 'start', block: 'a' })
+    sweep(after, '08:01', '08:39')
+    ;(after.opts as { plan: PlanBlock[] }).plan = plan(false)
+    sweep(after, '08:40', '08:42')
+    expect(fact(after, '08:43', 'c')).toMatchObject({ end: '08:40', rule: 'groupPlan' })
   })
 })

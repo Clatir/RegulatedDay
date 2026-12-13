@@ -10,7 +10,7 @@ paths:
 ---
 # „Zaczyna się sam” / „Kończy się sam” (D1041–D1046, D1052–D1055, 1.64.0)
 
-Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6073.
+Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6075.
 
 ## Pola i wartości
 - `CategoryRules.autoStart?` / `autoEnd?` (brak – „domyślnie”), `PlanBlock.autoStart?` / `autoEnd?` (null / brak – z podkategorii), także
@@ -47,9 +47,10 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sa
 - Jedna reguła „biegnie po końcu według planu” (T6019): `planEndOff` (`selfRun.ts`; w `auto.ts` `planEndBack`) – „Cofnij” w bieżącym
   odcinku albo odcinek zaczęty po planowanym końcu (`pastPlanRun`); odcinek – `stretchFrom` (przebiegi po `block.fg` bez przerwy to ten
   sam odcinek). Nikt nie czyta `runs.at(-1).from` do tej reguły. Koniec włączony po starcie (`lateAt` / `late`, `switchedOnLate`) – w chwili
-  `max(planowany koniec, min(bramka, teraz))` tylko, gdy od terminu (stały z przodu +10 min) `observedMin` ≥ `SWITCHED_PASSES_MIN` (5) – inaczej o
-  planowanym końcu (T6069 – zastępuje T6064; bez `writableFrom`: `Segment.l` to zegar logiczny, odcinków minut nie ma dla bloków życiowych; znane
-  ograniczenie – bramka skacząca po spóźnionym logu). `endsBy` (T5309) liczy tę samą chwilę (T6070). Bez stempla chwili w bloku (T6042 – cofnięty T6040). „Jednym ciągiem” poza komputerem: `autoEnd` wygrywa minutę
+  `max(planowany koniec, min(bramka, teraz))` tylko na dowód: zdarzenie `selfend.seen` (`selfEndSeenMarks`, pisze je ustalony prowadzący – komputer
+  albo telefon – w `autoTasks` obok `autoActions`; id pochodne: blok, `kind`, `due` – `planEndDueAt`) z `at ≥ due` w bieżącym odcinku
+  (`seenOffPast`); bez niego – o planowanym końcu (T6074 – zastępuje T6069 i jej `observedMin`; uśpienie, Settle i stojąca bramka nic nie liczą).
+  `endsBy` (T5309) liczy tę samą chwilę (T6070). Zdarzenie jest w `PASSIVE` (`facts.ts`) i `BOOKKEEPING` (`eventLog.ts`); `facts.selfEndSeen`. Bez stempla chwili w bloku (T6042 – cofnięty T6040). „Jednym ciągiem” poza komputerem: `autoEnd` wygrywa minutę
   planowanego końca (`idxOf`), „Cofnij” końca `awayChain` wyłącza `endsByPlan` (`chainEndTakenBack`); koniec `autoEnd` bloku poza
   komputerem (przebieg z przodu, ciąg włączony przy starcie, nie dojazd – `selfEndOpensChain`, `freeSince(…, chainAt)`) to koniec ciągu (T6041, T6060, T6068), jego „Cofnij”
   idzie przez `awayEndUndo` (`awayAutoEnd` w `timer.ts` – tylko przebieg z przodu, T6061, T6066); pytania po powrocie i wiersza rytuału nie ma
