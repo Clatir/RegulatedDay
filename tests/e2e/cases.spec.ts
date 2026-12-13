@@ -393,9 +393,12 @@ test('Ustawienia: skrót szybkiego zapisu – nieprawidłowy odrzucony z powodem
 })
 
 test('rytuał wieczorny: niezrobione zadanie z „Dziś” wymienione („wrócą o 04:00”), „Zrobione” w rytuale przenosi je na listę Zrobione', async () => {
+  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
+  test.skip(nowMin < 4 * 60 + 70, 'blok przed „teraz” nie mieści się jeszcze w dobie logicznej (od 04:00)')
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-cases-ritual-'))
-  // A day without work: the ritual is due at any hour (D318); its first day is today (D320).
-  const { today } = seedAwake(dataDir, [])
+  // A day without work whose only block (life, not work) is over before now: its ritual is due (D1037); its first day is today (D320).
+  const start = Math.floor((nowMin - 65) / 5) * 5
+  const { today } = seedAwake(dataDir, [{ id: 'z1', categoryId: 'sprawy', variantId: 'przy-komputerze', startMin: start, durationMin: 30, fixed: false, origin: 'user', name: 'Zakupy' }])
   const rdFile = join(dataDir, 'rd.json')
   writeFileSync(rdFile, JSON.stringify({ ...JSON.parse(readFileSync(rdFile, 'utf8')), ritualFrom: today }, null, 2))
   putRecord(dataDir, newTask('t1', Date.now(), today, { title: 'Oddać książki', list: 'today' })!)

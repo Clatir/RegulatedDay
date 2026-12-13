@@ -27,7 +27,7 @@ const DAY = '2026-11-13'
 const at = (h: number, m = 0) => placeLogical(DAY, h * 60 + m)
 const ROWS: RitualRow[] = [
   { id: 'w', kind: 'workEnd', end: 780, confirmed: false, explain: null, afterClose: false } as unknown as RitualRow,
-  { id: 's', kind: 'rest', from: 800, to: 900, marked: [], answered: false, afterClose: false } as unknown as RitualRow
+  { id: 's', kind: 'rest', from: 800, to: 900, marked: [], answered: false, noWork: false, afterClose: false } as unknown as RitualRow
 ]
 const block = (id: string, from: number, to: number): FeltItem => ({ id, kind: 'block', category: 'analiza', person: null, from, to, minutes: Math.round((to - from) / 60_000), own: null, legacy: null })
 const ITEMS = [block('a', at(8), at(9)), block('b', at(10), at(11)), block('c', at(12), at(13))]

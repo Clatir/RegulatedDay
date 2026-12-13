@@ -604,7 +604,7 @@ describe('odczuwany koszt (D907 zamiast wierszy kategorii D319)', () => {
 })
 
 describe('kiedy rytuał (D318, T505)', () => {
-  it('dziś po końcu pracy, gdy nic z pracy nie biegnie; dzień bez pracy – zawsze; wcześniej od pierwszego dnia; nigdy przed nim', () => {
+  it('dziś po końcu pracy, gdy nic z pracy nie biegnie; wcześniej od pierwszego dnia; nigdy przed nim', () => {
     const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'b', cat: 'inne', at: '18:00', min: 60 })] }).using('07:00', '23:59')
     expect(ritualDue(s.state('08:30'), DATE, DATE)).toBe(false)
     s.ran('a', '08:00', '09:00')
@@ -617,8 +617,39 @@ describe('kiedy rytuał (D318, T505)', () => {
     expect(ritualDue(s.state('09:05'), DATE, '2026-10-29')).toBe(false)
     // A day before: from the first day, while not frozen.
     expect(ritualDue(s.state('09:05'), '2026-10-29', DATE)).toBe(true)
+  })
+
+  // D1037: a day with no work has its ritual in the evening – from the ritual's reminder (bedtime less „Rytuał przed porą
+  // snu”), or once the plan's last block has ended and none runs; with the reminder off, the default lead of 30 min.
+  const minus = (s: Scenario, now: string, min: number) => hhmm(s.state(now), s.state(now).bedtime.effective - min)!
+  it('dzień bez pracy: rytuał od przypomnienia przed porą snu, nie od pobudki (D1037)', () => {
     const free = new Scenario({ date: DATE, plan: [] }).using('07:00', '23:59')
-    expect(ritualDue(free.state('10:00'), DATE, DATE)).toBe(true)
+    expect(free.state('10:00').noWorkDay).toBe(true)
+    expect(ritualDue(free.state('10:00'), DATE, DATE)).toBe(false)
+    expect(ritualDue(free.state(minus(free, '10:00', 31)), DATE, DATE)).toBe(false)
+    expect(ritualDue(free.state(minus(free, '10:00', 30)), DATE, DATE)).toBe(true)
+    // D1038: the rest row knows the day has no work (the card says „Dzień bez pracy”, no time).
+    expect(rowsAt(free, '21:00').find((r) => r.kind === 'rest')).toMatchObject({ noWork: true })
+    const later = new Scenario({ date: DATE, plan: [], settings: { reminders: { ritualBeforeBedMin: 60 } } }).using('07:00', '23:59')
+    expect(ritualDue(later.state(minus(later, '10:00', 61)), DATE, DATE)).toBe(false)
+    expect(ritualDue(later.state(minus(later, '10:00', 60)), DATE, DATE)).toBe(true)
+    const off = new Scenario({ date: DATE, plan: [], settings: { reminders: { ritualBeforeBedMin: 0 } } }).using('07:00', '23:59')
+    expect(ritualDue(off.state(minus(off, '10:00', 31)), DATE, DATE)).toBe(false)
+    expect(ritualDue(off.state(minus(off, '10:00', 30)), DATE, DATE)).toBe(true)
+  })
+
+  it('dzień bez pracy z innymi blokami: rytuał po końcu ostatniego, gdy nic nie biegnie (D1037)', () => {
+    const plan = () => [block({ id: 'm', cat: 'posilek', at: '12:00', min: 30 }), block({ id: 'p', cat: 'projekty', at: '14:00', min: 60 })]
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    expect(s.state('12:40').noWorkDay).toBe(true)
+    expect(ritualDue(s.state('12:40'), DATE, DATE)).toBe(false)
+    expect(ritualDue(s.state('14:59'), DATE, DATE)).toBe(false)
+    expect(ritualDue(s.state('15:00'), DATE, DATE)).toBe(true)
+    // The project runs over its planned end: not while it runs, until the reminder.
+    const over = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    over.start('p', '14:00')
+    expect(ritualDue(over.state('15:10'), DATE, DATE)).toBe(false)
+    expect(ritualDue(over.state(minus(over, '15:10', 30)), DATE, DATE)).toBe(true)
   })
 
   // Flexible work 08:00–09:00 and 14:00–15:30, never begun: the forecast keeps them ahead, the plan's end does not move.

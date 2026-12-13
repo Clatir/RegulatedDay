@@ -147,6 +147,12 @@ export function useRitual(date: string): [RitualView | null, () => Promise<void>
   return [got?.view ?? null, reload, failed, got?.read ?? 0, begun, waiters]
 }
 
+/** The rest row's words; a day with no work has no end of work to stand after – „Dzień bez pracy”, and no time (D1038). */
+export function restText(r: Extract<RitualRow, { kind: 'rest' }>, t: (m: number) => string): string {
+  const marked = r.marked.length ? ` · nie był odpoczynkiem: ${r.marked.map((m) => `${t(m.from)}–${t(m.to)}`).join(', ')}` : ''
+  return `${r.noWork ? 'Dzień bez pracy' : 'Po końcu pracy'} · odpoczynek${marked}`
+}
+
 /** The minute of the day a row belongs to (the list goes by the time of day, D318); rows without one go last. */
 export function rowAt(r: RitualRow): number {
   switch (r.kind) {
@@ -162,9 +168,10 @@ export function rowAt(r: RitualRow): number {
       return r.start
     case 'shutdown':
       return r.at
+    case 'rest':
+      return r.noWork ? Number.MAX_SAFE_INTEGER : r.from
     case 'skipped':
     case 'person':
-    case 'rest':
     case 'parkedBegun':
       return r.from
     default:
@@ -619,7 +626,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         }
       case 'rest':
         return {
-          text: `Po końcu pracy · odpoczynek${r.marked.length ? ` · nie był odpoczynkiem: ${r.marked.map((m) => `${t(m.from)}–${t(m.to)}`).join(', ')}` : ''}`,
+          text: restText(r, t),
           acts: (
             <>
               {!r.answered && (

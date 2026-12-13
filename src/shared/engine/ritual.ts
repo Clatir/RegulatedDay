@@ -13,6 +13,7 @@
  */
 import { CLOSE_HOWS, isKnown, type AnyEvent, type CloseHow, type FeltCost } from '../model/events'
 import type { PlanBlock } from '../model/plan'
+import { DEFAULT_SETTINGS } from '../model/settings'
 import { questionId } from '../model/ids'
 import { dayStart } from '../time/day'
 import { addDays } from '../time/zone'
@@ -77,7 +78,8 @@ export type RitualRow = RowBase &
     /** D714 (D682): a block begun and parked („Zaparkuj” – its end, not done): the rest not done, from its start to its end (indices of the grid) – „Zostaw”. */
     | { kind: 'parkedBegun'; block: string; from: number; to: number; answered: boolean }
     | { kind: 'person'; request: string; from: number; to: number }
-    | { kind: 'rest'; from: number; to: number; marked: Array<{ from: number; to: number }>; answered: boolean }
+    /** `noWork` – a day with no work (D1038): its end of work is the wake (T55), so the card says „Dzień bez pracy” and no time. */
+    | { kind: 'rest'; from: number; to: number; marked: Array<{ from: number; to: number }>; answered: boolean; noWork: boolean }
   )
 
 export type RitualKind = RitualRow['kind']
@@ -263,7 +265,7 @@ export function ritualRows(state: DayState, activity: Activity | null, gone: rea
   // „Po końcu pracy · odpoczynek ✓ · zaznacz odcinek” (spec: no numbers, no new question).
   if (state.firstEnd != null && state.firstEnd < state.now) {
     const id = ritualRowId(date, 'rest', 'day')
-    out.push({ id, kind: 'rest', from: state.firstEnd, to: Math.min(state.now, state.bedtime.effective), marked: f.notRest, answered: touched(id) || f.notRest.length > 0, afterClose: false })
+    out.push({ id, kind: 'rest', from: state.firstEnd, to: Math.min(state.now, state.bedtime.effective), marked: f.notRest, answered: touched(id) || f.notRest.length > 0, noWork: state.noWorkDay, afterClose: false })
   }
   return out
 }
@@ -523,10 +525,33 @@ export function closeEffect(ctx: DayContext, state: DayState, at: number, base: 
 export function ritualDue(state: DayState, today: string, ritualFrom: string | null): boolean {
   const date = state.grid.date
   if (!ritualFrom || date < ritualFrom || state.facts.frozen || date > today) return false
-  if (date < today || state.noWorkDay) return true
+  if (date < today) return true
+  if (state.noWorkDay) return noWorkRitualDue(state)
   const t = timerNow(state)
   if ([t.fg, ...t.bg].some((x) => x?.info.isWork)) return false
   return state.workEnd != null || state.ends.length > 0 || unbegunWorkOver(state)
+}
+
+/**
+ * A day with no work (D1037, in place of „a day with no work – always”): its end of work is the wake (T55), yet the ritual waits
+ * for the evening – from the ritual's reminder (bedtime less „Rytuał przed porą snu”; that setting at 0 only turns the reminder
+ * off, so the card keeps the default lead), or earlier once the plan's last block has ended by its own planned times and no
+ * block runs. With no blocks at all – only the reminder's time.
+ */
+function noWorkRitualDue(state: DayState): boolean {
+  const lead = state.settings.reminders.ritualBeforeBedMin || DEFAULT_SETTINGS.reminders.ritualBeforeBedMin
+  if (state.now >= state.bedtime.effective - lead) return true
+  const t = timerNow(state)
+  if ([t.fg, ...t.bg].some((x) => x?.running)) return false
+  const byId = new Map(state.blocks.map((b) => [b.id, b]))
+  let last: number | null = null
+  for (const b of state.blocks) {
+    const f = state.facts.blocks.get(b.id)
+    if (!b.inPlan || f?.parkedAt != null || f?.cancelledAt != null) continue
+    const span = plannedSpan(b, byId)
+    if (span) last = Math.max(last ?? span.end, span.end)
+  }
+  return last != null && state.now >= last
 }
 
 /**

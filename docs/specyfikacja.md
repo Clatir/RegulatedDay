@@ -1101,7 +1101,9 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   obecności (Model dnia), o który nie odpowiesz, zamraża się jako „wolne”, poza dniem zjazdu stacjonarnego. Dni sprzed
   pierwszej wersji z rytuałem (0.x przed E6) zamykają się same jako „Jak zapisano”, także dni bez obecności; rytuał
   działa od dnia instalacji wersji z jego ekranem, z jedną datą dla wszystkich komputerów (D320). Wieczorem rytuał to
-  karta „Rytuał zamknięcia” na ekranie „Dziś” po końcu pracy, a w pasku cicha pozycja „Rytuał” (bez kropki, także w
+  karta „Rytuał zamknięcia” na ekranie „Dziś” po końcu pracy (w dniu bez pracy – od przypomnienia o rytuale przed porą snu albo po
+  planowanym końcu ostatniego bloku dnia, gdy nic nie biegnie; wiersz odpoczynku mówi wtedy „Dzień bez pracy · odpoczynek”, bez godziny – D1037,
+  D1038), a w pasku cicha pozycja „Rytuał” (bez kropki, także w
   „Odcinam się”, nie w ciszy nocnej) otwiera okno na tej karcie; wiersze stoją jedną listą po godzinach dnia, pod nią
   odczuwany koszt, niezrobione, szkic jutra i „Zamknij dzień” (D318). Odczuwany koszt (z modułem energii, gdy dzień ma
   bloki albo prośby, które trwały) to jedno nieobowiązkowe pytanie „Jak minął dzień? lżej · jak zwykle · ciężej” wobec kosztów
