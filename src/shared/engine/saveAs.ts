@@ -94,7 +94,7 @@ export interface WakeFrame {
 }
 
 /** What a block of a template is besides its place: the fields a version's block and the snapshot's copy of it share. */
-const shapeOf = (b: PlanBlock) => ({ categoryId: b.categoryId, variantId: b.variantId, durationMin: b.durationMin, fixed: b.fixed, background: b.background, costs: b.costs, bgCostPct: b.bgCostPct, noEnergy: b.noEnergy ?? null, autoStart: b.autoStart ?? null, autoEnd: b.autoEnd ?? null, note: b.note, name: b.name, routine: b.routine, anchored: b.anchor != null })
+const shapeOf = (b: PlanBlock) => ({ categoryId: b.categoryId, variantId: b.variantId, durationMin: b.durationMin, fixed: b.fixed, background: b.background, costs: b.costs, bgCostPct: b.bgCostPct, noEnergy: b.noEnergy ?? null, autoStart: b.autoStart ?? null, autoEnd: b.autoEnd ?? null, regenAfter: b.regenAfter ?? null, note: b.note, name: b.name, routine: b.routine, anchored: b.anchor != null })
 
 /**
  * The frame of the day `date`: `dayPlan`'s own difference of wakes and, for the template's blocks of the snapshot the day did not change, their hour
@@ -239,7 +239,9 @@ export function templateBlocksOf(
         // D648: its own „Nie licz do energii” goes with it (none – as its routine and subcategory).
         ...(typeof b.noEnergy === 'boolean' ? { noEnergy: b.noEnergy } : {}),
         // D1043 (T6000): its own „Zaczyna się sam” / „Kończy się sam” too (none – as its subcategory).
-        ...selfRunFrom(b)
+        ...selfRunFrom(b),
+        // D711 (T6018): its own „Regeneracja po bloku” too (none – as its routine, variant and subcategory).
+        ...(b.regenAfter ? { regenAfter: b.regenAfter } : {})
       })
     )
   }

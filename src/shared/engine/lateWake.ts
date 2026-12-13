@@ -14,6 +14,7 @@
  * (`wakeShiftedStart`): a later wake set for the day moves the morning itself and asks nothing.
  */
 import { PLAN_MAX, PLAN_MIN, type DayFile, type PlanBlock } from '../model/plan'
+import { placeOf } from '../model/categories'
 import { logicalMinuteOf } from '../time/day'
 import { dayWakeMin, firstFixedStart, morningBound, wakeShiftedStart } from './createDay'
 import { isBoundaryWork } from './blocks'
@@ -145,7 +146,8 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
     let undo: string | undefined
     if (state.facts.blocks.get(b.id)?.startedAt != null) {
       // Begun by itself and touched by nothing but the app since (`awayStartUndoable`); begun by you – it stays.
-      const a = awayStartOf(state, b.id)
+      // T6017: one begun by „Zaczyna się sam” away from the computer too (at the computer it begins only after your first use – no sleep).
+      const a = awayStartOf(state, b.id, placeOf(rules, b.variantId) === 'away')
       if (!a || !awayStartUndoable(state, a)) continue
       undo = a.id
     } else if (rules.cls !== 'life' && !(info.get(b.id) && restMovable(info.get(b.id)!, state.facts))) continue

@@ -14,6 +14,8 @@ import { autoText, engineView } from '@shared/engineView'
 import { planBlock, planBlockFrom } from '@shared/model/plan'
 import { sessionBlock, templateDayBlocks } from '@shared/engine/createDay'
 import { occurrenceBlock } from '@shared/engine/series'
+import { detectLateWake } from '@shared/engine/lateWake'
+import { computeDay } from '@shared/engine/day'
 import { seriesBlockOf } from '@shared/model/series'
 import { DEFAULT_SETTINGS, settingsFrom } from '@shared/model/settings'
 import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
@@ -669,5 +671,20 @@ describe('przegląd r1 #11 – start „Zaczyna się sam” bez komputera to sta
     sweep(s, '09:00', '09:04')
     const st = s.state('09:05')
     expect(hhmm(st, st.boundary.approvedAt)).toBe('09:00')
+  })
+})
+
+describe('„Wstałeś później?” – start „Zaczyna się sam” bez komputera we śnie (T6017)', () => {
+  it('posiłek zaczęty sam o 07:30, gdy spałeś: „Tak” przesuwa go z „Cofnij” startu (jak awayStart, T1150)', () => {
+    const plan = [block({ id: 'ru', cat: 'rutyny', at: '06:00', min: 45 }), block({ id: 'po', cat: 'posilek', at: '07:30', min: 30, autoStart: true })]
+    const s = new Scenario({ date: DATE, plan }).observe('05:00', null).gap('05:00', '09:20')
+    sweep(s, '05:58', '08:10', 2)
+    const start = (id: string) => s.state('09:22').facts.autos.find((a) => a.k === 'block.start' && a.block === id && !s.state('09:22').facts.undone.has(a.id))
+    expect(start('po')?.rule).toBe(SELF_START_RULE)
+    expect(click(s, '09:25', { a: 'undo', target: start('ru')!.id }).ok).toBe(true)
+    const moved = plan.map((b) => (b.id === 'ru' ? { ...b, startMin: lm('09:30') } : b))
+    const ctx = s.contextAt(s.at('09:30'), { plan: moved })
+    const lw = detectLateWake(ctx, computeDay(ctx), null)!
+    expect(lw.shifts.find((x) => x.block.id === 'po')).toMatchObject({ undo: start('po')!.id })
   })
 })
