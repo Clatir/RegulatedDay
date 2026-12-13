@@ -36,7 +36,7 @@ paths:
   `barNote` (pomocnik, nieudane położenie) i linia „schowany” nigdy razem – notka tylko bez „×”.
 - Dwuklik paska pulpitu (D560, T1976): `barDouble.ts` – dwa puszczenia (nie `dblclick`: wciśnięcie często nie dochodzi, T1500) ≤ 500 ms i ≤ 4 px na `freeSpot` → `showMain`. Powrót paska: `barBackWithMain` przy `minimize`/`hide` okna głównego, pref `barBackWithMain` (domyślnie true).
 - Wiersz przycisków (UX12, D564 P17–P20, D960): `bar-buttons` – „Dalej: <nazwa>” (`buttons.nextName`, `nextLabel`; też odpowiedź „Dalej?”), Pauza,
-  Przedłuż, „Skończyłem: <nazwa>”, „+ Do Skrzynki”, „⋯” – bez „Koniec pracy” (`rowWorkEnd` tylko w nocy, bez „⋯”); Odcinam się, „Prośba ▸”, „Sygnały ▸” – `bar-more-actions` w „⋯” (noc: „Prośba ▸” i „Koniec pracy” w wierszu); przy
+  Zaparkuj (D1040: `buttons.park` – reguła „Pauzy”, `bar-park` → `act('park')`, reguły `zaparkowane.md`), Przedłuż, „Skończyłem: <nazwa>”, „+ Do Skrzynki”, „⋯” – bez „Koniec pracy” (`rowWorkEnd` tylko w nocy, bez „⋯”); Odcinam się, „Prośba ▸”, „Sygnały ▸” – `bar-more-actions` w „⋯” (noc: „Prośba ▸” i „Koniec pracy” w wierszu); przy
   „Dalej?” wiersz bez jego odpowiedzi (C5); `BarButton fit` – nazwa się tnie (jeden wiersz przy 100 %; z dwiema nazwami `fit="wrap"` – może być druga linia, D673); koszt z „Anuluj” (`cancelPending`);
   linia `clickUndo:<rodzaj>:<n>` „<akcja> · Cofnij” – pierwsza, `CLICK_UNDO_MS` 10 s; znika po udanym albo `clickGone` (`undoClick` – `timer.md`).
 - „⋯” (D960, D984, T5362, T5365): `bar-more-actions` – kolumna „Odcinam się” + szara linia `bar-cut-off-hint` (`cutOffHint(nazwa)` – część o pauzie

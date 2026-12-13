@@ -15,10 +15,11 @@ describe('lista skrótów F1 – mysz i brakujące klawisze (UX-PC-3, D998)', ()
     expect(row('Ctrl+V')).toContain('wkleja')
   })
 
-  it('część „Mysz” ma pięć gestów z listy raportu', () => {
+  it('część „Mysz” ma sześć gestów (pięć z listy raportu i „Zaparkowane”, D1042)', () => {
     const mouse = SHORTCUTS.filter(([k]) => k.startsWith('Mysz') || k === 'Ctrl+klik')
     expect(mouse.map(([k]) => k)).toEqual([
       'Mysz – przeciągnięcie po pustej osi',
+      'Mysz – przeciągnięcie bloku z „Zaparkowanych”',
       'Mysz – prawy przycisk na bloku',
       'Ctrl+klik',
       'Mysz – dwuklik w nazwę bloku',

@@ -24,6 +24,9 @@ export type CategoryForm = {
   flags: Record<string, boolean>
   /** D662: the default length of its new blocks; null – none. */
   defaultMin: number | null
+  /** D1041–D1043: its „Zaczyna się sam” / „Kończy się sam” – true / false; null or left out – „domyślnie”. */
+  autoStart?: boolean | null
+  autoEnd?: boolean | null
 }
 
 /** The steps as they are saved: a step without a name falls out. */

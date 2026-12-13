@@ -134,6 +134,33 @@ export function setMovedTo(raw: Raw, id: string, date: string | null): Raw {
   return { ...raw, movedTo: m }
 }
 
+/** D1040 (T5943): the rest of a begun parked block sent to another day (`date`), or back (null). */
+export function setRestMoved(raw: Raw, id: string, date: string | null): Raw {
+  const m = isPlain(raw.restMoved) ? { ...raw.restMoved } : {}
+  if (date) m[id] = date
+  else delete m[id]
+  return { ...raw, restMoved: m }
+}
+
+/** D1051 (T5951): where the move at 04:00 took a parked block of this day (`DayFile.carried`); null – the entry taken off. */
+export function setCarried(raw: Raw, id: string, entry: { to: string; block: string; restMin: number; moves: number; workEnd: boolean } | null): Raw {
+  const m = isPlain(raw.carried) ? { ...raw.carried } : {}
+  if (entry) m[id] = { ...entry }
+  else delete m[id]
+  return { ...raw, carried: m }
+}
+
+/**
+ * D1051 (T5959): the entries of `DayFile.carried` of blocks back in this day (`ids` – moved here: the block carried away, or the block its rest became) taken
+ * off – its ritual row is an ordinary one again. The same object when there is none.
+ */
+export function clearCarried(raw: Raw, ids: readonly string[]): Raw {
+  if (!isPlain(raw.carried)) return raw
+  const back = new Set(ids)
+  const m = Object.fromEntries(Object.entries(raw.carried).filter(([k, v]) => !back.has(k) && !(isPlain(v) && typeof v.block === 'string' && back.has(v.block))))
+  return Object.keys(m).length === Object.keys(raw.carried).length ? raw : { ...raw, carried: m }
+}
+
 /** A session of the layer kept („yes”) or not („no”) on this day, or the layer's own choice again (null). */
 export function setSessionAnswer(raw: Raw, sessionId: string, answer: 'yes' | 'no' | null): Raw {
   const m = isPlain(raw.sessions) ? { ...raw.sessions } : {}

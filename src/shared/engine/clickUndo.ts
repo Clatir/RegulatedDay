@@ -35,14 +35,14 @@ const blockOf = (e: AnyEvent): string | null => {
  * blocks (a block, a request, „Odcinam się”), another „Koniec pracy” came or a block it touched changed (paused, ended, parked …): the click's blocks would stand
  * beside it. A signal or an assessment depends on nothing – only the energy's anchor goes. An event of it undone on its own is skipped.
  */
-export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number): TimerDraft[] | string {
+export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number, kindOk: (e: AnyEvent) => boolean = (e) => CLICK_KINDS.has(e.k)): TimerDraft[] | string {
   if (state.facts.frozen) return CLICK_UNDO_TEXT.frozen
   const byId = new Map<string, AnyEvent>()
   for (const e of events) if (isKnown(e)) byId.set(e.id, e)
   const found = [...new Set(ids)].map((id) => byId.get(id))
   if (!found.length || found.some((e) => !e)) return CLICK_UNDO_TEXT.gone
   const list = found as AnyEvent[]
-  if (!list.every((e) => CLICK_KINDS.has(e.k))) return CLICK_UNDO_TEXT.foreign
+  if (!list.every(kindOk)) return CLICK_UNDO_TEXT.foreign
   const undone = state.facts.undone
   const live = list.filter((e) => !undone.has(e.id))
   if (!live.length) return CLICK_UNDO_TEXT.undone
@@ -58,3 +58,18 @@ export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], id
 
 /** An event of energy that counts: a signal or an assessment taken back by „Cofnij” of the bar is none (the check-in stays as written). */
 export const liveEnergyEvent = (e: { id: string; k: string }, undone: ReadonlySet<string>): boolean => !((e.k === 'energy.signal' || e.k === 'energy.relative') && undone.has(e.id))
+
+/**
+ * What the actions of the list „Zaparkowane” write (D1040, T5945): „Zacznij” (a block not begun – its parks undone and its start, with what the start does
+ * to the block in front; a begun one – its restart), the drag back onto the axis (the parks undone; a begun one – a restart and its pause), „Odwołaj”.
+ */
+const PARKED_KINDS = new Set(['block.start', 'block.resume', 'block.restart', 'block.pause', 'block.fg', 'block.end', 'block.cancel'])
+
+/**
+ * „Cofnij” of an action of the list „Zaparkowane” (D1040, T5945): an `undo` of each event it wrote (`ids` – what the write answered) – the same rules as the
+ * bar's „Cofnij” of a click (`clickUndoEvents`: not on a frozen day, not once something began or the block changed since); its undos of the parks only
+ * when they were written to take a block off the list (`UNPARK_REASON`) – undone, the block is parked again.
+ */
+export function parkedUndoEvents(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number): TimerDraft[] | string {
+  return clickUndoEvents(state, events, ids, at, (e) => PARKED_KINDS.has(e.k) || (e.k === 'undo' && (e as { reason?: unknown }).reason === 'unpark'))
+}

@@ -18,7 +18,8 @@ import { copiedDay, moveBetweenDays } from '@shared/engine/planEdit'
 import { changedFrom, newSeries, sameOccurrence, seriesBlockId, todayOccurrenceEdit } from '@shared/engine/series'
 import { blockStepsEdits, dayBlockNow, STEP_GONE, taskStepsEdits, taskTickEdits, templateStepsChanged, tickEdits } from '@shared/engine/steps'
 import { timerNow } from '@shared/engine/timer'
-import { blockJson, putBlock, setStepDone, stepsDoneIn } from '@shared/data/dayEdits'
+import { blockJson, dayRaw, putBlock, setStepDone, stepsDoneIn } from '@shared/data/dayEdits'
+import { restBlockId } from '@shared/engine/restBlock'
 import { diffRecords, merge3, recordEdit } from '@shared/data/merge'
 import { engineView } from '@shared/engineView'
 import { DEFAULT_CATEGORIES } from '@shared/model/categories'
@@ -337,6 +338,38 @@ describe('kroki zadania (D440, T792)', () => {
     const tick = ok(taskTickEdits({ record: t.record, stepId: 's3', done: true, date: DAY, day: t.day, today: DAY }))
     expect(stepsDoneIn(tick.day, block.id).sort()).toEqual(['s1', 's3'])
     expect(requestFrom(tick.record)!.steps.find((x) => x.id === 's3')!.done).toBe(true)
+  })
+
+  describe('T5958: kroki zadania w reszcie zaczętego bloku przeniesionej na inny dzień (D1040)', () => {
+    const NEXT = '2026-11-19'
+    function rest() {
+      const p = casePlan({ record: task(), date: DAY, startMin: lm('10:00'), files: { [DAY]: null }, rules, at, begun: () => false }) as CasePlan
+      const r = { ...p.block, id: restBlockId(DAY, p.block.id), movedFrom: DAY, moves: 1 }
+      return { p, r, next: putBlock(dayRaw(null, NEXT), r) }
+    }
+
+    it('T6053: reszta przenoszona dalej niezaczęta (inny `movedFrom`, `restOf`) – odhaczenie dalej odhacza zadanie', () => {
+      const { p, r } = rest()
+      const on = { ...r, movedFrom: '2026-11-20', restOf: p.block.id }
+      const raw = putBlock(dayRaw(null, '2026-11-21'), on)
+      const out = ok(tickEdits({ date: '2026-11-21', day: raw, block: dayBlockNow(raw, '2026-11-21', on), stepId: 's2', done: true, task: { ...p.record, day: '2026-11-15' } }))
+      expect(requestFrom(out.task)!.steps.find((x) => x.id === 's2')!.done).toBe(true)
+    })
+
+    it('odhaczenie w bloku reszty odhacza je w zadaniu (rekord dalej wskazuje zaczęty blok)', () => {
+      const { p, r, next } = rest()
+      const out = ok(tickEdits({ date: NEXT, day: next, block: dayBlockNow(next, NEXT, r), stepId: 's2', done: true, task: p.record }))
+      expect(requestFrom(out.task)!.steps.find((x) => x.id === 's2')!.done).toBe(true)
+    })
+
+    it('odhaczenie i zmiana listy w „Sprawach” idą do bloku reszty, który wskazuje `scheduledOf`', () => {
+      const { p, r, next } = rest()
+      const tick = ok(taskTickEdits({ record: p.record, stepId: 's3', done: true, date: NEXT, day: next, today: DAY, block: r.id }))
+      expect(stepsDoneIn(tick.day, r.id)).toContain('s3')
+      expect(tick.block?.id).toBe(r.id)
+      const t = ok(taskStepsEdits({ record: p.record, op: addStepOp('Nowy krok'), date: NEXT, day: next, today: DAY, block: r.id }))
+      expect(dayFileFrom(t.day!, NEXT).blocks.find((b) => b.id === r.id)!.steps.map((x) => x.title)).toContain('Nowy krok')
+    })
   })
 })
 

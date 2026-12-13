@@ -141,6 +141,7 @@ export function NewBlockPopover({
     const v = held.current
     const b = newUserBlock(v.categoryId, v.start, v.length, namesOf(date).settings.categories[v.categoryId], { name: n || null })
     // D713: „Regeneracja po bloku” chosen here – the block's own (none chosen – its subcategory's, nothing written).
+    // D1059: no „Zaczyna się sam” / „Kończy się sam” here – they live in the block's panel („Więcej”); without a choice the block takes its subcategory's.
     return v.regenAfter ? { ...b, regenAfter: v.regenAfter } : b
   }
   /**

@@ -85,6 +85,11 @@ export interface TimelineItem {
    */
   kind?: string
   marks: string[]
+  /**
+   * D1046, D1055 (T6016): a start by itself within 5 min – the note after the hours („zacznie się sam o 10:00”; after „Nie zaczynaj” – „nie zacznie się
+   * sam o 10:00”); with `Timeline.onSelfStart` a click on it gives „Nie zaczynaj” (taken off – takes it back). Absent – none.
+   */
+  selfStart?: { text: string; skipped: boolean }
   color: string
   /** The block's category – the calendar it belongs to (D419: the views of the window hide the unchecked calendars' blocks). */
   categoryId: string
@@ -424,6 +429,48 @@ export function MarkerText({ label }: { label: string }) {
 /** D997: the word of a boundary's label („granica”, „propozycja granicy”) – it gets its explanation in place; null for other labels. */
 const boundaryWord = (label: string): string | null => /^(propozycja granicy|granica)(?= )/.exec(label)?.[1] ?? null
 
+/**
+ * D1055 (T6016): the tile's note of a start by itself – a click (Enter, space) on it gives „Nie zaczynaj” (taken off – its „Cofnij”); the press is the
+ * note's (it neither opens nor drags the block, as the label of the cost). Without `onAct` – words only.
+ */
+function SelfStartNote({ id, note, onAct }: { id: string; note: { text: string; skipped: boolean }; onAct?: (id: string, skipped: boolean) => void }) {
+  if (!onAct)
+    return (
+      <span data-testid={`block-${id}-self-start`} data-skipped={note.skipped ? 'true' : undefined}>
+        {note.text}
+      </span>
+    )
+  const act = (e: { stopPropagation: () => void; preventDefault?: () => void }) => {
+    e.stopPropagation()
+    onAct(id, note.skipped)
+  }
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      {...NO_GRID}
+      data-testid={`block-${id}-self-start`}
+      data-skipped={note.skipped ? 'true' : undefined}
+      title={note.skipped ? SELF_START_UNSKIP_TITLE : SELF_START_SKIP_TITLE}
+      className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-fg"
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onClick={act}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault()
+        act(e)
+      }}
+    >
+      {note.text}
+    </span>
+  )
+}
+
+/** D1055: what a click on the tile's note does (its hint). */
+export const SELF_START_SKIP_TITLE = 'Nie zaczynaj'
+export const SELF_START_UNSKIP_TITLE = 'Cofnij „Nie zaczynaj”'
+
 export function Timeline({
   items,
   markers,
@@ -452,6 +499,7 @@ export function Timeline({
   onAttachDrop,
   onCosts,
   onNoEnergy,
+  onSelfStart,
   costSource,
   costScale,
   costChanged,
@@ -571,6 +619,8 @@ export function Timeline({
   onCosts?: (id: string, costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>
   /** D648: „Nie licz do energii” of a tile's block not begun, in the window of its cost (left out – no row). */
   onNoEnergy?: (id: string, on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>
+  /** D1055 (T6016): a click on a tile's note of its start by itself (`TimelineItem.selfStart`) – „Nie zaczynaj”, or its „Cofnij” once taken off; left out – the note is only told. */
+  onSelfStart?: (id: string, skipped: boolean) => void
   /** D640, D649: the source of a tile's block's cost – „Zapisz na stałe w <źródło>” in its window (undefined – none: no button). */
   costSource?: (id: string) => TileSource | undefined
   /** D735 p. 3: what „Pokaż na skali” in the window of a tile's cost opens for (undefined – none: no button). */
@@ -1639,6 +1689,12 @@ export function Timeline({
             {logicalClock(start)}–{logicalClock(end)}
             {i.kind ? ` · ${i.kind}` : ''}
             {i.marks.length ? ` · ${i.marks.join(' · ')}` : ''}
+            {i.selfStart && (
+              <>
+                {' · '}
+                <SelfStartNote id={i.id} note={i.selfStart} onAct={onSelfStart} />
+              </>
+            )}
           </div>
         )}
         {bars && <TileCostBars cost={i.cost!} testId={`block-${i.id}-cost`} changed={changed} className="absolute right-1.5 bottom-[5px] z-20" />}

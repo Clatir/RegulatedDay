@@ -74,7 +74,7 @@ describe('D960: „Koniec pracy” w „⋯” jako „Kończę pracę na dziś�
   it('wiersz bloku pracy bez „Koniec pracy” – „Skończyłem: <nazwa>” zostaje; w „⋯” „Kończę pracę na dziś” wysyła endWork (okno, panel, pasek pulpitu)', async () => {
     for (const mode of ['main', 'panel', 'desktop'] as const) {
       await bar(work(), mode)
-      expect(rowIds(), mode).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-finished', 'bar-quick', 'bar-group-more'])
+      expect(rowIds(), mode).toEqual(['bar-next', 'bar-pause', 'bar-park', 'bar-extend', 'bar-finished', 'bar-quick', 'bar-group-more'])
       expect(q('bar-buttons')!.textContent, mode).not.toContain('Koniec pracy')
       expect(q('bar-finished')!.textContent).toBe('Skończyłem: Pisanie')
     }
@@ -88,7 +88,7 @@ describe('D960: „Koniec pracy” w „⋯” jako „Kończę pracę na dziś�
   })
 
   it('nic z przodu, praca skończona, koniec niezapisany (workEnd bez bloku): też tylko w „⋯”', async () => {
-    await bar(work({ block: null, buttons: { ...ALL_BUTTONS, next: false, pause: false, extend: false, finished: false, start: 'Start: Nauka' } }))
+    await bar(work({ block: null, buttons: { ...ALL_BUTTONS, next: false, pause: false, park: false, extend: false, finished: false, start: 'Start: Nauka' } }))
     expect(rowIds()).toEqual(['bar-start', 'bar-quick', 'bar-group-more'])
     click(q('bar-group-more')!)
     expect(q('bar-end-work')!.textContent).toBe('Kończę pracę na dziś')
@@ -97,7 +97,7 @@ describe('D960: „Koniec pracy” w „⋯” jako „Kończę pracę na dziś�
   it('„Dalej?” z „Koniec pracy” – odpowiedź pytania; „⋯” jej nie powtarza (C5)', async () => {
     const question: BarLine = { id: 'next:2026-11-21:a:0', text: 'Dalej?', dot: true, actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }, { id: 'workEnd', label: 'Koniec pracy' }] }
     await bar(work({ question }))
-    expect(rowIds()).toEqual(['bar-pause', 'bar-finished', 'bar-quick', 'bar-group-more'])
+    expect(rowIds()).toEqual(['bar-pause', 'bar-park', 'bar-finished', 'bar-quick', 'bar-group-more'])
     click(q('bar-group-more')!)
     expect(q('bar-end-work')).toBeNull()
   })
@@ -109,7 +109,7 @@ describe('D960: „Koniec pracy” w „⋯” jako „Kończę pracę na dziś�
   })
 
   it('cisza nocna (bez „⋯”): „Koniec pracy” zostaje w wierszu jak dotąd (D346)', async () => {
-    await bar(work({ night: true, buttons: { ...ALL_BUTTONS, pause: false, cutOff: false, nextName: null, finished: false } }))
+    await bar(work({ night: true, buttons: { ...ALL_BUTTONS, pause: false, park: false, cutOff: false, nextName: null, finished: false } }))
     expect(rowIds()).toEqual(['bar-next', 'bar-extend', 'bar-end-work', 'bar-group-request', 'bar-quick'])
     expect(q('bar-end-work')!.textContent).toBe('Koniec pracy')
   })
@@ -190,7 +190,7 @@ describe('D984: menu „⋯” paska', () => {
   })
 
   it('„Prośba ▸” w ciszy nocnej (z wiersza, bez „⋯”) nie ma „‹ Wstecz”', async () => {
-    await bar(work({ night: true, buttons: { ...ALL_BUTTONS, pause: false, cutOff: false, nextName: null, finished: false } }))
+    await bar(work({ night: true, buttons: { ...ALL_BUTTONS, pause: false, park: false, cutOff: false, nextName: null, finished: false } }))
     click(q('bar-group-request')!)
     expect(q('bar-request-group')).not.toBeNull()
     expect(q('bar-more-back')).toBeNull()

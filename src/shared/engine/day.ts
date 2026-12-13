@@ -11,7 +11,7 @@
  * unless the log now holds a timer event its state of knowledge did not include, or a newer rules version counts them.
  */
 import { compareEvents, eventAt, isKnown, type AnyEvent, type DaySnapshot, type MinuteClass } from '../model/events'
-import type { PlanBlock } from '../model/plan'
+import type { CarriedEntry, PlanBlock } from '../model/plan'
 import { NO_ROUTINE_COSTS, type RoutineCosts } from '../model/routines'
 import { placeOf, type RegenAfter } from '../model/categories'
 import { HOURLY_SETTINGS, settingsOn, wholeOfHourly, type DayTypeParams, type RulesSettings, type SettingsChange } from '../model/settings'
@@ -24,6 +24,7 @@ import { EXPLAIN_END_RULES, explainMinutes, explainsOf, type Explain } from './e
 import { OPEN, compareOrder, foldFacts, isPassive, isRunning, orderOf, ranMinutes, sameClick, viewAt, workSince, type DayFacts, type EventOrder, type Segment } from './facts'
 import { fixedEndOf, forecast, type Forecast, type Placed } from './forecast'
 import { atOf, gridOf, idxCeilOf, idxOf, idxOfLogical, type Grid } from './grid'
+import { SELF_START_RULE } from './selfRun'
 
 /** How far past the day's end a block that runs through 04:00 may still be followed (it belongs to the day it began). */
 const SPILL_MIN = 12 * 60
@@ -93,6 +94,13 @@ export interface DayContext {
    * a block taken off the plan after its start (no row „reszta niezrobiona” – `ritualRows`) from one begun outside the plan („Pracuję”, „Przerwa”).
    */
   gone?: readonly string[]
+  /**
+   * D1040 (T5943): the begun parked blocks whose rest the day's file sends to another day (`DayFile.restMoved` – `dayContextOf`); left out – none.
+   * They are off the list „Zaparkowane” and the ritual (`engine/parked.ts`).
+   */
+  restMoved?: readonly string[]
+  /** D1051 (T5951): the parked blocks the move at 04:00 took from this day (`DayFile.carried` – `dayContextOf`) – their ritual rows stay; left out – none. */
+  carried?: Readonly<Record<string, CarriedEntry>>
   /** Today's wake time and tomorrow's (for the bedtime), logical minutes. */
   wakeMin: number
   nextWakeMin: number
@@ -832,7 +840,8 @@ export function computeDay(ctx: DayContext): DayState {
     if (firstWorkStart == null) return null
     // Begun by the app: a block away from the computer (`awayStart`) and the rest of a group it began (`groupStart`, T1260; a block beside it at its
     // hour – `besideStart`, D970) – the latter wherever it is, the app began it while you were away.
-    const begunByItself = new Set(facts.autos.filter((a) => a.k === 'block.start' && a.rule === 'awayStart' && a.block).map((a) => a.block!))
+    // T6012 (review r1 #11): one begun by „Zaczyna się sam” (`autoStart`, D1041) away from the computer too.
+    const begunByItself = new Set(facts.autos.filter((a) => a.k === 'block.start' && (a.rule === 'awayStart' || a.rule === SELF_START_RULE) && a.block).map((a) => a.block!))
     const groupBegun = new Set(facts.autos.filter((a) => a.k === 'block.start' && (a.rule === 'groupStart' || a.rule === 'besideStart') && a.block).map((a) => a.block!))
     const atComputer = new Uint8Array(now)
     const away = new Uint8Array(now)

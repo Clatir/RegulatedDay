@@ -30,6 +30,10 @@ export function engineAction(a: GroupAction): EngineAction {
       return { k: 'cost', costs: a.costs }
     case 'routine':
       return { k: 'routine', routine: a.routine, minutes: a.minutes ?? 0 }
+    case 'autoStart':
+      return { k: 'autoStart', value: a.value }
+    case 'autoEnd':
+      return { k: 'autoEnd', value: a.value }
     case 'shift':
       return { k: 'shift', minutes: a.minutes }
     case 'shiftRest':

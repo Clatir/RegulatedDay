@@ -22,6 +22,7 @@ import { saveCalendars } from './calendarEdits'
 import { categoryKey as itemKey } from '@shared/engine/costWizard'
 import { OnScaleButton } from '../costWizard/OnScaleButton'
 import { ColorSwatches, CostNumbers, DEFAULT_LENGTH_NOTE, DefaultLengthField, FLAGS, PLACE_OPTIONS, setMeta } from './categoryFields'
+import { CategoryAutoFields } from '../plan/AutoFields'
 import { REGEN_AFTER_NAME, RegenAfterChoice } from '../plan/RegenAfterField'
 import { saveSettingsFrom } from './settingsStore'
 import { saveTree } from './categoryTreeEdits'
@@ -101,6 +102,8 @@ export function CategoryRow({
             <RegenAfterChoice value={c.regenAfter ?? 'auto'} onChange={(regenAfter) => void (today && saveSettingsFrom({ categories: { [id]: { regenAfter } } }, { from: today, at: Date.now() }))} testId="category-regen-after" />
           </span>
         )}
+        {/* D1041–D1043: „Zaczyna się sam” / „Kończy się sam” of its blocks without a value of their own (a block's panel may change it) – from today, as the default length. */}
+        <CategoryAutoFields rules={c} onChange={(patch) => void (today && saveSettingsFrom({ categories: { [id]: patch } }, { from: today, at: Date.now() }))} />
         <span className="flex-1" />
         <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={onToggle} data-testid="category-more">
           {open ? 'mniej' : 'więcej'}

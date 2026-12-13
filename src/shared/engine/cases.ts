@@ -44,6 +44,7 @@ import { atOf, gridOf } from './grid'
 import { anchoredOut, runsOf, type BlockRuns } from './anchorCascade'
 import { newUserBlock, requestsBlock } from './planEdit'
 import { besideLength, besideOpen, besidePlace, besideSame, groupOf, type BesideSpec } from './parallel'
+import { isRestOf, restBlockId } from './restBlock'
 
 /** Done: the versions before „Sprawy” say it with `state` – their „Zrobiona” and „Do kolejki” keep working (T750). */
 export const isDone = (r: Pick<RequestRecord, 'state'>): boolean => r.state === 'done' || r.state === 'dropped'
@@ -194,24 +195,31 @@ export type GoneOf = (date: string) => ReadonlySet<string> | undefined
 /**
  * „Zaplanowane” (D384, D402, T752, T760): the block the sprawa was put into, while it is in its day – a block moved to
  * another day is followed there; one taken out of the file, cancelled in it, or parked or cancelled in the day's log
- * before it began (`goneOf`) is gone (the sprawa is back on its list). `fileOf(date)`: the day's file (null – none),
- * undefined – not read now (then as the record says).
+ * before it began (`goneOf`) is gone (the sprawa is back on its list). D1040 (T5956): a begun block whose rest went to another day (`DayFile.restMoved`) is
+ * followed to the rest's own block there (`restBlockId`). `fileOf(date)`: the day's file (null – none), undefined – not read now (then as the record says).
  */
 export function scheduledOf(r: Pick<RequestRecord, 'day' | 'block'>, fileOf: (date: string) => DayFile | null | undefined, goneOf?: GoneOf): Scheduled | null {
   if (!r.day || !r.block) return null
   let date = r.day
+  let block = r.block
   for (let hop = 0; hop <= MOVES_FOLLOWED; hop++) {
     const f = fileOf(date)
-    if (f === undefined) return { day: date, block: r.block, startMin: null, known: false }
+    if (f === undefined) return { day: date, block, startMin: null, known: false }
     if (!f) return null
-    const to = f.movedTo[r.block]
+    const to = f.movedTo[block]
     if (to && to !== date) {
       date = to
       continue
     }
-    if (f.cancelled.includes(r.block) || goneOf?.(date)?.has(r.block)) return null
-    const b = f.blocks.find((x) => x.id === r.block)
-    return b ? { day: date, block: r.block, startMin: b.startMin, known: true } : null
+    const rest = f.restMoved?.[block]
+    if (rest && rest !== date) {
+      block = restBlockId(date, block)
+      date = rest
+      continue
+    }
+    if (f.cancelled.includes(block) || goneOf?.(date)?.has(block)) return null
+    const b = f.blocks.find((x) => x.id === block)
+    return b ? { day: date, block, startMin: b.startMin, known: true } : null
   }
   return null
 }
@@ -653,6 +661,14 @@ export function caseDayToRead(r: Pick<RequestRecord, 'day' | 'block'>, files: Re
   return s && !s.known ? s.day : null
 }
 
+/**
+ * T6050: the days „Sprawy” still has to read to know where the open sprawy are planned now – the targets of their blocks' moves (`movedTo`) and of the rests
+ * of their begun blocks (`restMoved`, D1040) not in `files` yet (`caseDayToRead` of each sprawa of `scheduledDays`); none – everything needed is there.
+ */
+export function caseDaysToFollow(records: readonly RequestRecord[], files: Readonly<Record<string, Raw | null>>): string[] {
+  return [...new Set(records.flatMap((r) => (r.day && r.block && !isDone(r) ? [caseDayToRead(r, files)].filter((d): d is string => d != null && !(d in files)) : [])))].sort()
+}
+
 // ------------------------------------------------------------------ the morning
 
 /**
@@ -790,6 +806,7 @@ export interface TaskQuestion {
   /** The bar's line (`task:<dzień>:<blok>`) – the same on every computer. */
   id: string
   task: string
+  /** The block the record names (D1040, T5956: the begun block when its rest's block ran on this day). */
   block: string
   title: string
   /** When its block ended (ms – the minute of its end). */
@@ -807,9 +824,15 @@ export function taskQuestions(ctx: Pick<DayContext, 'plan'>, state: Pick<DayStat
   const out: TaskQuestion[] = []
   for (const r of records) {
     // By its block (the record keeps the day it was put in; a block moved to another day keeps its id there).
-    if (r.kind !== 'task' || isDone(r) || !r.block || !inPlan.has(r.block)) continue
-    const f = state.facts.blocks.get(r.block)
-    if (!f || f.startedAt == null || f.endedAt == null || f.cancelledAt != null) continue
+    if (r.kind !== 'task' || isDone(r) || !r.block) continue
+    // D1040 (T5956, T5957): the rest of the begun block moved to this day from another (`restBlockOf` – its own id, `isRestOf`; a block of this task merely moved
+    // or planned again is no rest): the record still names the begun block – asked by the rest's block.
+    const block = inPlan.has(r.block) ? r.block : ctx.plan.find((b) => b.task === r.id && isRestOf(b, r.block, r.day))?.id
+    if (!block) continue
+    const f = state.facts.blocks.get(block)
+    // D1040: a begun block parked waits on the list „Zaparkowane” – not ended for good, nothing to ask yet.
+    if (!f || f.startedAt == null || f.endedAt == null || f.cancelledAt != null || f.parkedBegun != null) continue
+    // The line and the question name the record's block (the bar's answer finds the task by it – `answerTask`), when the rest's block ran.
     out.push({ id: taskQuestionId(date, r.block), task: r.id, block: r.block, title: r.title || 'zadanie', endedAt: atOf(state.grid, f.endedAt) })
   }
   return out.sort((a, b) => a.endedAt - b.endedAt)

@@ -16,6 +16,7 @@ import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { HARD_END_TEXT } from '@shared/engineView'
 import { checkinSkipId } from '@shared/engine/reminders'
+import { parkedHow, restMinOf } from '@shared/engine/parked'
 import { NO_FOLDER_LINE, noFolderView, type BarCostClick, type BarCostResult, type WidgetView } from '@shared/widget'
 import { DataFolder } from '../../src/main/data/folder'
 import { nodeFs, type DataFs } from '../../src/main/data/fsio'
@@ -3391,6 +3392,29 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:park:\d+$/), text: 'Zaparkowano: Pisanie', actions: [{ id: 'undo', label: 'Cofnij' }] })
     clock.now += 1_000
     await w.act('line', `${undoLine(w)!.id}|undo`, 'bar')
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('a')
+  })
+
+  it('D1040: „Zaparkuj” własnym przyciskiem paska (bez id) – blok pokazany z przodu na liście „Zaparkowane” z resztą; „Zacznij” z okna – ten sam blok biegnie dalej', async () => {
+    twoBlocks()
+    const { w, folder, at, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    expect(w.current().buttons.park).toBe(true)
+    at(10 * 60 + 20)
+    await w.refresh()
+    await w.act('park', undefined, 'bar')
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    expect(undoLine(w)).toMatchObject({ text: 'Zaparkowano: Pisanie' })
+    const st = await folder.dayState(DAY)
+    expect(parkedHow(st.facts.blocks.get('a'))).toBe('begun')
+    expect(restMinOf(st.blocks.find((b) => b.id === 'a')!, st.facts.blocks.get('a'))).toBe(40)
+    clock.now += 60_000
+    const r = await folder.timerClick({ a: 'start', block: 'a', day: DAY })
+    expect(r.ok).toBe(true)
+    expect(r.wrote?.begun).toEqual(['a'])
+    const f = (await folder.dayState(DAY)).facts.blocks.get('a')!
+    expect(f.runs.length).toBe(2)
     expect((await folder.timer(DAY)).fg?.info.id).toBe('a')
   })
 

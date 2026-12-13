@@ -70,7 +70,7 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
   it('Dalej: <nazwa>, Pauza, Przedłuż, „+ Do Skrzynki”, „⋯” – rzadsze akcje w „⋯” (D960: „Koniec pracy” też tam)', async () => {
     for (const mode of ['main', 'panel', 'desktop'] as const) {
       await bar(work(), mode)
-      expect(rowIds(), mode).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-quick', 'bar-group-more'])
+      expect(rowIds(), mode).toEqual(['bar-next', 'bar-pause', 'bar-park', 'bar-extend', 'bar-quick', 'bar-group-more'])
       expect(q('bar-next')!.textContent).toBe('Dalej: Nauka')
       act(() => root?.unmount())
       host?.remove()
@@ -105,7 +105,7 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
 
   it('D666: „Skończyłem: <nazwa>” bloku z przodu – po „Przedłuż” (D960: „Koniec pracy” w „⋯”), nazwa tnie się jak w „Dalej: <nazwa>”; klik wysyła „finished”', async () => {
     await bar(work({ block: { name: 'Bardzo długa nazwa bloku, który biegnie teraz z przodu', className: 'praca', endsAt: Date.UTC(2026, 10, 21, 11, 0) }, buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true } }))
-    expect(rowIds()).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-finished', 'bar-quick', 'bar-group-more'])
+    expect(rowIds()).toEqual(['bar-next', 'bar-pause', 'bar-park', 'bar-extend', 'bar-finished', 'bar-quick', 'bar-group-more'])
     const finished = q('bar-finished')!
     expect(finished.textContent).toBe('Skończyłem: Bardzo długa nazwa bloku, który biegnie teraz z przodu')
     expect(finished.querySelector('span')!.className).toContain('truncate')
@@ -122,9 +122,23 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     host?.remove()
     // Under „Dalej?” (its „Dalej” not in the row) the name takes the room the row has left, as „Dalej: <nazwa>” alone does.
     await bar(work({ buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true }, question: { id: 'next:2026-11-21:a:0', text: 'Dalej?', dot: true, actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }] } }))
-    expect(rowIds()).toEqual(['bar-pause', 'bar-finished', 'bar-quick', 'bar-group-more'])
+    expect(rowIds()).toEqual(['bar-pause', 'bar-park', 'bar-finished', 'bar-quick', 'bar-group-more'])
     expect(q('bar-finished')!.className).toContain('flex-[1_1_0%]')
     expect(q('bar-finished')!.className).toContain('min-w-[4.5rem]')
+  })
+
+  it('D1040: „Zaparkuj” obok „Pauzy” – klik wysyła „park” bez id (main parkuje blok pokazany z przodu); bez `buttons.park` go nie ma', async () => {
+    for (const mode of ['main', 'panel', 'desktop'] as const) {
+      await bar(work(), mode)
+      const park = q('bar-park')!
+      expect(park.textContent, mode).toBe('Zaparkuj')
+      click(park)
+      expect(acts().at(-1), mode).toBe('park')
+      act(() => root?.unmount())
+      host?.remove()
+    }
+    await bar(work({ buttons: { ...ALL_BUTTONS, park: false } }))
+    expect(q('bar-park')).toBeNull()
   })
 
   it('D680: blok w tle w „⋯” – „Skończyłem: <nazwa>” (dawniej „Zakończ teraz”), klik wysyła „bgEnd” z jego id', async () => {
@@ -145,7 +159,7 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
   })
 
   it('w ciszy nocnej (bez „⋯”) „Prośba ▸” stoi w wierszu (D346)', async () => {
-    await bar(work({ night: true, buttons: { ...ALL_BUTTONS, pause: false, cutOff: false, nextName: null } }))
+    await bar(work({ night: true, buttons: { ...ALL_BUTTONS, pause: false, park: false, cutOff: false, nextName: null } }))
     expect(rowIds()).toEqual(['bar-next', 'bar-extend', 'bar-end-work', 'bar-group-request', 'bar-quick'])
   })
 
@@ -167,14 +181,14 @@ describe('„Dalej?” bez dubli w wierszu (C5)', () => {
 
   it('odpowiedzi pytania nie stoją drugi raz w wierszu; „Kończę pracę na dziś” w „⋯” zostaje, gdy pytanie nie ma „Koniec pracy” (D960)', async () => {
     await bar(work({ question: question(true) }))
-    expect(rowIds()).toEqual(['bar-pause', 'bar-quick', 'bar-group-more'])
+    expect(rowIds()).toEqual(['bar-pause', 'bar-park', 'bar-quick', 'bar-group-more'])
     expect(q('bar-q-next')!.textContent).toBe('Dalej: Nauka')
     click(q('bar-group-more')!)
     expect(q('bar-end-work')).toBeNull()
     act(() => root?.unmount())
     host?.remove()
     await bar(work({ question: question(false) }))
-    expect(rowIds()).toEqual(['bar-pause', 'bar-quick', 'bar-group-more'])
+    expect(rowIds()).toEqual(['bar-pause', 'bar-park', 'bar-quick', 'bar-group-more'])
     click(q('bar-group-more')!)
     expect(q('bar-end-work')!.textContent).toBe('Kończę pracę na dziś')
   })
@@ -202,7 +216,7 @@ describe('„Dalej?” bez dubli w wierszu (C5)', () => {
 
 describe('koszt z „Potwierdź · Anuluj” (C6)', () => {
   it('w miejscu przycisku „Start” i w wierszu pod przyciskami – „Anuluj” wysyła cancelPending', async () => {
-    await bar(work({ block: null, buttons: { ...ALL_BUTTONS, next: false, pause: false, extend: false, start: 'Start: Nauka' }, pending: { button: 'start', text: 'Start: przedłużenie · −31 min puli', left: 9_000 } }))
+    await bar(work({ block: null, buttons: { ...ALL_BUTTONS, next: false, pause: false, park: false, extend: false, start: 'Start: Nauka' }, pending: { button: 'start', text: 'Start: przedłużenie · −31 min puli', left: 9_000 } }))
     expect(q('bar-start-confirm')).not.toBeNull()
     click(q('bar-start-cancel')!)
     act(() => root?.unmount())

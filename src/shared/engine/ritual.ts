@@ -11,14 +11,14 @@
  * the evening with the plan's forecast to the bedtime (spec „skutek ✓ dla dnia liczy ta sama funkcja oceny co
  * zamrożenie”). Pure: the main process writes what it returns.
  */
-import { CLOSE_HOWS, isKnown, type AnyEvent, type CloseHow, type FeltCost } from '../model/events'
-import type { PlanBlock } from '../model/plan'
+import { CLOSE_HOWS, isKnown, PARK_LIST_FROM, type AnyEvent, type CloseHow, type FeltCost } from '../model/events'
+import type { CarriedEntry, PlanBlock } from '../model/plan'
 import { DEFAULT_SETTINGS } from '../model/settings'
 import { questionId } from '../model/ids'
 import { dayStart } from '../time/day'
 import { addDays } from '../time/zone'
 import { activityOf, merge, useWithin, type Activity } from './activity'
-import { answerEvents, type Question } from './auto'
+import { answerEvents, selfEndAsksReturn, type Question } from './auto'
 import { isBoundaryWork, plannedSpan, startPlanned } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
@@ -27,6 +27,7 @@ import { happenedDrafts, happenedEnd } from './happened'
 import { foldFacts, isRunning, isRunningRequest, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
 import { dayOutcome, outcomeChanges, type DayOutcome, type OutcomeChange } from './outcome'
+import { ASK_CANCEL_MOVES, parkedHow, parkedItems, type ParkedHow } from './parked'
 import { simEvents } from './sim'
 import { closePausedEnds, fixedWorkLeft, heldByRequests, lastWorkStop, plannedEndOf, requestHoldsWork, setsWorkEnd, timerNow, workEndReaches, type TimerDraft } from './timer'
 
@@ -74,8 +75,33 @@ export type RitualRow = RowBase &
         /** A session: the use of the computers within its window (ms) – its times when it happened, null: the plan's. */
         used: { from: number; to: number } | null
       }
-    | { kind: 'parkedAnchored'; block: string; anchor: string; answered: boolean }
-    /** D714 (D682): a block begun and parked („Zaparkuj” – its end, not done): the rest not done, from its start to its end (indices of the grid) – „Zostaw”. */
+    /**
+     * D1040 (T5946): a block on the list „Zaparkowane” – begun or not, with an anchor or without, parked by „Koniec pracy” too: „<nazwa> zaparkowany · reszta
+     * 25 min” – „Jutro” (the ✓, what 04:00 does anyway), „Inny dzień” (the window's „Przenieś na…”), „Nie będzie” (cancelled). `askCancel` – moved from day
+     * to day the third time (D1046: „Odwołać?”). It takes the place of the rows `parkedAnchored` („Zostaw · Usuń”) and `parkedBegun` („Zostaw”) – their
+     * answers of the days before still answer it. `at` – when it was parked (an index of the grid; the row's place among the others, T5954). `carried` (D1051,
+     * T5951) – the ritual done after 04:00: the move took it already (`carriedTo` – the day, `carriedBlock` – its id there, a begun one's rest a block of its
+     * own): answered „Jutro – przeszedł na dziś”, still changed – „Nie będzie” cancels `carriedBlock` on `carriedTo` (`folder.ritualAnswer`,
+     * `carriedDropEvents`), „Inny dzień” – the window's „Przenieś na…” of `carriedBlock` from `carriedTo`, then the answer `other`; changed – no row.
+     */
+    | {
+        kind: 'parked'
+        block: string
+        how: ParkedHow
+        restMin: number
+        moves: number
+        askCancel: boolean
+        workEnd: boolean
+        answered: boolean
+        at: number
+        carried?: boolean
+        carriedTo?: string
+        carriedBlock?: string
+      }
+    /**
+     * D714 (D682): a block begun and parked by an older version („Zaparkuj” – its end, not done, `PARK_LIST_FROM`): the rest not done, from its start to its
+     * end (indices of the grid) – „Zostaw”. Only such ends of the logs of before 1.64 (D1040 – a newer one is on the list, `parked`).
+     */
     | { kind: 'parkedBegun'; block: string; from: number; to: number; answered: boolean }
     | { kind: 'person'; request: string; from: number; to: number }
     /** `noWork` – a day with no work (D1038): its end of work is the wake (T55), so the card says „Dzień bez pracy” and no time. */
@@ -89,7 +115,14 @@ export type RitualValue = number | string | { from: number; to: number } | null
 /** The ✓ of each row kind that has one (what clicking it does – spec). */
 const CHECK: Partial<Record<RitualKind, string>> = { workEnd: 'ok', silent: 'ok', absence: 'ok', away: 'ok', shutdown: 'ok', fixedMinutes: 'ok', rest: 'ok' }
 
-export const ritualRowId = (date: string, kind: RitualKind, key: string): string => `ritual:${date}:${kind}:${key}`
+/**
+ * D1051 (T5951): the question a carried row's change answers („Nie będzie” – `drop`, „Inny dzień” – `other`) – its own id, as the row's answer of before
+ * 04:00 („Jutro”) stays the first answer of its id.
+ */
+export const carriedChangeId = (date: string, block: string): string => `ritual:${date}:parkedCarried:${block}`
+
+/** `parkedAnchored` – the kind of a row of before D1040 („Zostaw · Usuń”): its answers of the days before still answer the row `parked`. */
+export const ritualRowId = (date: string, kind: RitualKind | 'parkedAnchored', key: string): string => `ritual:${date}:${kind}:${key}`
 
 const SILENT_RULES = ['twoQuestions', 'idle']
 const AWAY_RULES = ['limit', 'bedtime', 'awayPlan']
@@ -140,8 +173,19 @@ function workEndRow(state: DayState, isWork: (id: string) => boolean = setsWorkE
  * The rows of a day's ritual, in the order the ritual shows them. `activity` – the use of the computers from the day's log
  * (`ritualActivity`): a skipped session that happened takes its times from it; null – not known, the plan's times.
  */
-/** `gone` – the ids the day's file cancels or moves away (`DayContext.gone`): a begun block among them is off the plan after its start. */
-export function ritualRows(state: DayState, activity: Activity | null, gone: readonly string[] = []): RitualRow[] {
+/**
+ * `gone` – the ids the day's file cancels or moves away (`DayContext.gone`): a begun block among them is off the plan after its start; `restMoved` – the begun
+ * parked blocks whose rest went to another day (`DayContext.restMoved`, D1040). `plan` – the day's plan (the counter of moves of a parked block). `carried` –
+ * where the move at 04:00 took the day's parked blocks (`DayContext.carried`, D1051).
+ */
+export function ritualRows(
+  state: DayState,
+  activity: Activity | null,
+  gone: readonly string[] = [],
+  restMoved: readonly string[] = [],
+  plan: readonly PlanBlock[] = [],
+  carried: Readonly<Record<string, CarriedEntry>> = {}
+): RitualRow[] {
   const g = state.grid
   const date = g.date
   const f = state.facts
@@ -201,8 +245,8 @@ export function ritualRows(state: DayState, activity: Activity | null, gone: rea
       const id = ritualRowId(date, 'absence', `${a.block}:${a.at}`)
       out.push({ id, kind: 'absence', block: a.block, mode: 'counted', away: a.at, back: resume?.at ?? null, question, explain: null, answered: touched(id) || touched(question), afterClose: after(a.at) })
     }
-    // Away from the computer, ended without your answer by its limit or at the bedtime (D251, D258, D261).
-    if (a.k === 'block.end' && AWAY_RULES.includes(a.rule) && b.endId === a.id && b.startedAt != null) {
+    // Away from the computer, ended without your answer by its limit or at the bedtime (D251, D258, D261); T6073 – a commute by „Kończy się sam” (as `awayPlan`).
+    if (a.k === 'block.end' && (AWAY_RULES.includes(a.rule) || selfEndAsksReturn(state, a)) && b.endId === a.id && b.startedAt != null) {
       const question = questionId(date, 'return', a.block, a.at)
       const id = ritualRowId(date, 'away', a.block)
       out.push({ id, kind: 'away', block: a.block, rule: a.rule, start: b.startedAt, end: a.at, plannedEnd: plannedEndOf(state, info, b), question, answered: touched(id) || touched(question), afterClose: after(a.at) })
@@ -241,23 +285,37 @@ export function ritualRows(state: DayState, activity: Activity | null, gone: rea
       const used = info.rules.kind === 'session' ? useOf(span.start, span.end) : null
       out.push({ id: ritualRowId(date, 'skipped', info.id), kind: 'skipped', block: info.id, fixed: info.fixed, from: span.start, to: span.end, used, afterClose: after(span.end) })
     }
-    if (b?.parkedAt != null && b.cancelledAt == null && info.anchor) {
-      const anchor = f.blocks.get(info.anchor)
-      const anchorSpan = byId.get(info.anchor) ? plannedSpan(byId.get(info.anchor)!, byId) : null
-      const id = ritualRowId(date, 'parkedAnchored', info.id)
-      if (anchor?.endedAt != null || (anchorSpan && anchorSpan.end <= state.now)) out.push({ id, kind: 'parkedAnchored', block: info.id, anchor: info.anchor, answered: touched(id), afterClose: false })
-    }
-    // D714 (D682 „reszta niezrobiona idzie do rytuału”, T3390): a block begun and parked – its end written by „Zaparkuj” (`rule: 'park'`), not done –
+    // D714 (D682 „reszta niezrobiona idzie do rytuału”, T3390): a block begun and parked by an older version (D1040: `PARK_LIST_FROM`) – its end written by „Zaparkuj” (`rule: 'park'`), not done –
     // a row of its own, as a parked block anchored (`parkedAnchored`): „Zostaw” answers it; the run stays as it was. A block of the plan taken off it
     // after its start (removed – out of the file, cancelled for the day, moved away – `gone`; one removed while it ran ends by `removeBegun`, not
     // „Zaparkuj”) has none – nothing of it is left to do (reviews r3, r4, high); one begun outside the plan („Pracuję”, „Przerwa”, a regeneration of the
     // reserve – `startNew`) has it. Begun from the plan = its start wrote the plan's entry (`startPlanned` names it – `requests`; `startNew` – none).
     const fromPlan = b?.planned?.requests !== undefined
-    if (b?.startedAt != null && b.endedAt != null && b.endRule === 'park' && !b.finished && (info.inPlan || !fromPlan) && !gone.includes(info.id)) {
+    if (b?.startedAt != null && b.endedAt != null && b.endRule === 'park' && !b.finished && b.parkedBegun == null && (b.endV ?? 0) < PARK_LIST_FROM && (info.inPlan || !fromPlan) && !gone.includes(info.id)) {
       const id = ritualRowId(date, 'parkedBegun', info.id)
       out.push({ id, kind: 'parkedBegun', block: info.id, from: b.startedAt, to: b.endedAt, answered: touched(id), afterClose: after(b.endedAt) })
     }
   }
+
+  // D1040 (T5946): every block on the list „Zaparkowane” – „Jutro · Inny dzień · Nie będzie”; the answers of the rows it took the place of answer it.
+  const listed = parkedItems({ plan, gone, restMoved }, state)
+  for (const it of listed) {
+    const id = ritualRowId(date, 'parked', it.id)
+    const answered = touched(id) || touched(ritualRowId(date, 'parkedAnchored', it.id)) || touched(ritualRowId(date, 'parkedBegun', it.id))
+    out.push({ id, kind: 'parked', block: it.id, how: it.how, restMin: it.restMin, moves: it.moves, askCancel: it.askCancel, workEnd: it.workEnd, answered, at: it.at, afterClose: after(it.at) })
+  }
+  // D1051 (T5951): the ones the move at 04:00 took already – answered „Jutro”, until changed (`carriedChangeId`); in the order they were parked.
+  const carriedRows: Array<{ at: number; row: RitualRow }> = []
+  for (const [blockId, c] of Object.entries(carried)) {
+    if (listed.some((x) => x.id === blockId) || touched(carriedChangeId(date, blockId))) continue
+    const bf = f.blocks.get(blockId)
+    const how = parkedHow(bf) ?? (c.block === blockId ? 'unstarted' : 'begun')
+    const at = (how === 'begun' ? bf?.parkedBegun : bf?.parkedAt) ?? 0
+    const id = ritualRowId(date, 'parked', blockId)
+    const row: RitualRow = { id, kind: 'parked', block: blockId, how, restMin: c.restMin, moves: c.moves, askCancel: c.moves >= ASK_CANCEL_MOVES, workEnd: c.workEnd, answered: true, at, afterClose: after(at), carried: true, carriedTo: c.to, carriedBlock: c.block }
+    carriedRows.push({ at, row })
+  }
+  out.push(...carriedRows.sort((x, y) => x.at - y.at || (x.row.id < y.row.id ? -1 : 1)).map((x) => x.row))
 
   // Requests with „osoba: ?”.
   for (const r of f.requests) if (r.person == null) out.push({ id: ritualRowId(date, 'person', r.id), kind: 'person', request: r.id, from: r.from, to: r.to, afterClose: after(r.from) })
@@ -371,12 +429,15 @@ export function ritualAnswer(state: DayState, row: RitualRow, choice: string, at
       return null
     }
     case 'parkedBegun':
-      // D714: „Zostaw” – the rest stays not done (the block ended by „Zaparkuj”); nothing else to write.
+      // D714: „Zostaw” – the rest stays not done (the block ended by „Zaparkuj” of an older version); nothing else to write.
       return choice === 'ok' ? [mark] : null
-    case 'parkedAnchored':
-      // „Usuń” – it goes off the list (cancelled); „zostaw” – it stays parked, without a day (spec).
+    case 'parked':
+      // D1040: „Jutro” – the row answered, the move at 04:00 takes it to tomorrow's list; „Nie będzie” – off the list (a begun one: its rest not done).
+      // „Inny dzień” is the window's „Przenieś na…” (files, not the log) – no answer here.
+      // D1051: a carried row – the change only (the cancel of the block on its new day is that day's, `carriedDropEvents`); „Jutro” is done.
+      if (row.carried) return choice === 'drop' || choice === 'other' ? [answerDraft(at, carriedChangeId(g.date, row.block), choice)] : choice === 'tomorrow' ? [] : null
+      if (choice === 'tomorrow') return [mark]
       if (choice === 'drop') return [{ k: 'block.cancel', block: row.block, at, rule: 'ritual' }]
-      if (choice === 'ok') return [mark]
       return null
     case 'person':
       return choice === 'person' && typeof value === 'string' && value.trim() ? [{ k: 'request.person', request: row.request, at, person: value.trim() }] : null
@@ -595,7 +656,7 @@ export interface RitualView {
 /** The ritual of a day (several full counts of the day – the main process gives it to its helper process, T190). */
 export function ritualView(ctx: DayContext, at: number): RitualView {
   const state = computeDay(ctx)
-  const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone)
+  const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone, ctx.restMoved, ctx.plan, ctx.carried)
   const base = effectBase(ctx, state)
   const effects: Record<string, RitualEffect> = {}
   for (const r of rows) {

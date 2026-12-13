@@ -398,19 +398,29 @@ describe('wiersze rytuału – przypadki z przeglądu', () => {
     expect(ritualAnswer(st, r, 'endedAt', t, s.at('08:50'), 'a')).not.toBeNull()
   })
 
-  it('zaparkowany blok zakotwiczony do bloku, który minął: „usuń” go odwołuje, „zostaw” zamyka wiersz', () => {
+  it('D1040: zaparkowany blok zakotwiczony do bloku, który minął, ma wiersz „zaparkowany” – „Nie będzie” go odwołuje, „Jutro” zamyka wiersz', () => {
     const plan = [block({ id: 'ny', cat: 'inne', at: '14:00', min: 60 }), block({ id: 'j', cat: 'journaling', after: 'ny', min: 30 }), block({ id: 'k', cat: 'inne', after: 'ny', min: 30 })]
     const s = new Scenario({ date: DATE, plan }).using('07:00', '23:59')
     s.ran('ny', '14:00', '15:00')
     s.write([{ k: 'block.park', block: 'j', at: s.at('15:00'), rule: 'workEnd' }, { k: 'block.park', block: 'k', at: s.at('15:00'), rule: 'workEnd' }], s.at('15:00'))
-    const rows = rowsAt(s, '20:00').filter((r) => r.kind === 'parkedAnchored')
+    const rows = rowsAt(s, '20:00').filter((r) => r.kind === 'parked')
     expect(rows.map((r) => (r as { block: string }).block)).toEqual(['j', 'k'])
+    expect(rows[0]).toMatchObject({ how: 'unstarted', restMin: 30, workEnd: true })
     const t = s.at('20:00')
     const st = s.stateAt(t)
     s.write(ritualAnswer(st, rows[0]!, 'drop', t)!, t)
-    s.write(ritualAnswer(st, rows[1]!, 'ok', t)!, t)
-    const after = rowsAt(s, '20:05').filter((r) => r.kind === 'parkedAnchored')
+    s.write(ritualAnswer(st, rows[1]!, 'tomorrow', t)!, t)
+    const after = rowsAt(s, '20:05').filter((r) => r.kind === 'parked')
     expect(after.map((r) => [(r as { block: string }).block, (r as { answered: boolean }).answered])).toEqual([['k', true]])
+  })
+
+  it('D1040: odpowiedź starego wiersza „zaparkowany zakotwiczony” (dzień zamknięty przed 1.64) odpowiada nowemu wierszowi', () => {
+    const plan = [block({ id: 'ny', cat: 'inne', at: '14:00', min: 60 }), block({ id: 'k', cat: 'inne', after: 'ny', min: 30 })]
+    const s = new Scenario({ date: DATE, plan }).using('07:00', '23:59')
+    s.ran('ny', '14:00', '15:00')
+    s.write([{ k: 'block.park', block: 'k', at: s.at('15:00'), rule: 'workEnd' }], s.at('15:00'))
+    s.mark('19:00', `ritual:${DATE}:parkedAnchored:k`, 'ok')
+    expect(rowsAt(s, '20:00').find((r) => r.kind === 'parked')).toMatchObject({ block: 'k', answered: true })
   })
 })
 

@@ -17,6 +17,7 @@ import { assumedEnergy, cutoffSpans, energyTrack } from '@shared/engine/energyTr
 import { atOf, logicalSpan } from '@shared/engine/grid'
 import { reserveCauses } from '@shared/engine/reserveCause'
 import { pausedPlaceOf } from '@shared/engine/facts'
+import { selfStartNotices } from '@shared/engine/auto'
 import { runningEdges } from '@shared/engine/resize'
 import { plannedEndOf } from '@shared/engine/timer'
 import { durationLabel, logicalClock } from '@shared/format'
@@ -27,6 +28,7 @@ import { shownSteps } from '@shared/model/routineSteps'
 import { stepsCounter } from '@shared/model/steps'
 import { logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { parkedHow } from '@shared/engine/parked'
 import type { DayModel } from '../../store/day'
 import { blockColor, blockKind, blockMarks, blockName, type Names } from './blockView'
 import type { EnergyTrack, TimelineItem, TimelineMarker } from './Timeline'
@@ -89,6 +91,8 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   // its blocks planned in the background count in the day's energy (D652) and none of it is before now.
   const live = today != null && model.date === today && now != null && model.energy.enabled
   const supposed = live ? supposedOf(state) : null
+  // D1046 (T5999): today, a start by itself within 5 min – the tile's note, as the bar's quiet line (and the same once „Nie zaczynaj” took it off).
+  const notices = new Map(today != null && model.date === today && now != null ? selfStartNotices(state, now, ctx.events).map((n) => [n.block, n]) : [])
   for (const p of ctx.plan) {
     const info = byId.get(p.id)
     if (!info) continue
@@ -132,10 +136,16 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       ...(moved ? { forecastAt: logicalSpan(g, from, Math.max(to, from + 1)) } : {}),
       // D644: drawn with the dashed frame „zakładany”, never dimmed (its `dim` stays for what reads it).
       ...(assumedAt ? { supposed: true as const } : {}),
-      title: gone ? `${blockName(p, names)} (${gone})` : blockName(p, names),
+      // D1040 (D1042): a begun block parked waits on the list „Zaparkowane” – its tile (where it ran) says so too; the energy still counts what ran (`gone` is no part of it).
+      title: gone ? `${blockName(p, names)} (${gone})` : parkedHow(f) === 'begun' ? `${blockName(p, names)} (zaparkowany)` : blockName(p, names),
       // D430: its category beside its hours when its own name is in the category's place.
       ...(kind ? { kind } : {}),
-      marks: [...blockMarks(p, { afterWork: info.afterWorkMark, fromYesterday: p.movedFrom === yesterday }), ...(f?.startedAt != null && f.endedAt == null && !swapped ? ['biegnie'] : [])],
+      marks: [
+        ...blockMarks(p, { afterWork: info.afterWorkMark, fromYesterday: p.movedFrom === yesterday }),
+        ...(f?.startedAt != null && f.endedAt == null && !swapped ? ['biegnie'] : [])
+      ],
+      // D1046, D1055 (T6016): a start by itself within 5 min – the tile's note (a click on it: „Nie zaczynaj”, `Timeline.onSelfStart`).
+      ...(notices.has(p.id) ? { selfStart: { text: selfStartMark(notices.get(p.id)!.skipped, logicalClock(logicalMinuteOf(model.date, notices.get(p.id)!.at))), skipped: notices.get(p.id)!.skipped } } : {}),
       color: blockColor(p.categoryId, names),
       categoryId: p.categoryId,
       background: info.bg,
@@ -234,6 +244,9 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   }
   return { items, markers, energy, cutoffs, from: Math.min(lm(state.wake) - 30, 6 * 60), to: Math.max(lm(state.bedtime.forecast) + 30, 22 * 60) }
 }
+
+/** D1046: the tile's note of a start by itself within 5 min – „zacznie się sam o 10:00”, after „Nie zaczynaj” „nie zacznie się sam”. */
+export const selfStartMark = (skipped: boolean, clock: string): string => (skipped ? `nie zacznie się sam o ${clock}` : `zacznie się sam o ${clock}`)
 
 /** The due-date badge of the task of a block (D409), for a day that is not gone by. */
 function taskBadge(r: RequestRecord | undefined, today: string | null, date: string): { badge?: TimelineItem['badge'] } {

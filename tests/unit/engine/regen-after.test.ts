@@ -287,8 +287,8 @@ describe('D714: „Pauza” – jedna reguła; zaczęty i zaparkowany blok w ryt
     expect(no.ok).toBe(false)
   })
 
-  it('T3390: zaczęty i zaparkowany („Zaparkuj” – koniec niezrobiony) – wiersz rytuału „reszta niezrobiona”, „Zostaw” go zamyka', () => {
-    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null).start('w', '10:00')
+  it('T3390 (log sprzed 1.64, D1040): zaczęty i zaparkowany („Zaparkuj” – koniec niezrobiony) – wiersz rytuału „reszta niezrobiona”, „Zostaw” go zamyka', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })], v: 29 }).observe('08:00', null).start('w', '10:00')
     s.raw({ k: 'block.end', block: 'w', at: s.at('10:40'), done: false, rule: 'park' }, '10:40')
     const st = s.state('22:00')
     const row = ritualRows(st, null).find((r) => r.kind === 'parkedBegun')
@@ -296,17 +296,19 @@ describe('D714: „Pauza” – jedna reguła; zaczęty i zaparkowany blok w ryt
     const out = ritualAnswer(st, row!, 'ok', s.at('22:00'))
     expect(out?.length).toBe(1)
     // A block ended done – no such row.
-    const done = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null).start('w', '10:00').end('w', '10:40')
+    const done = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })], v: 29 }).observe('08:00', null).start('w', '10:00').end('w', '10:40')
     expect(ritualRows(done.state('22:00'), null).some((r) => r.kind === 'parkedBegun')).toBe(false)
   })
 
-  it('przegląd xhigh r3: zaczęty i zaparkowany, potem zdjęty z planu (odwołany na dzień albo przeniesiony – `gone`) – bez wiersza „reszta niezrobiona”', () => {
+  it('przegląd xhigh r3 (D1040 – wiersz „zaparkowany”): zaczęty i zaparkowany, potem zdjęty z planu (odwołany na dzień albo przeniesiony – `gone`) – bez wiersza', () => {
     const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null).start('w', '10:00')
     s.raw({ k: 'block.end', block: 'w', at: s.at('10:40'), done: false, rule: 'park' }, '10:40')
-    expect(ritualRows(s.state('22:00'), null).some((r) => r.kind === 'parkedBegun')).toBe(true)
+    expect(ritualRows(s.state('22:00'), null).some((r) => r.kind === 'parked')).toBe(true)
     // Cancelled for the day or moved away after its start (the day file's `cancelled` / `movedTo` – `DayContext.gone`): the day's plan has it no more.
     const off = s.state('22:00', { plan: [], gone: ['w'] })
-    expect(ritualRows(off, null, ['w']).some((r) => r.kind === 'parkedBegun')).toBe(false)
+    expect(ritualRows(off, null, ['w']).some((r) => r.kind === 'parked')).toBe(false)
+    // Its rest sent to another day (`restMoved`) – no row either.
+    expect(ritualRows(s.state('22:00'), null, [], ['w']).some((r) => r.kind === 'parked')).toBe(false)
   })
 
   it('kontrola high: Twój blok zaczęty z planu, zaparkowany, potem „Usuń” (wyjęty z pliku – bez śladu w `cancelled`/`movedTo`) – bez wiersza', () => {
@@ -319,8 +321,8 @@ describe('D714: „Pauza” – jedna reguła; zaczęty i zaparkowany blok w ryt
     }
     click('10:00', { a: 'start', block: 'w', confirm: true })
     click('10:40', { a: 'park', block: 'w' })
-    expect(ritualRows(s.state('22:00'), null).some((r) => r.kind === 'parkedBegun')).toBe(true)
-    expect(ritualRows(s.state('22:00', { plan: [] }), null).some((r) => r.kind === 'parkedBegun')).toBe(false)
+    expect(ritualRows(s.state('22:00'), null).some((r) => r.kind === 'parked')).toBe(true)
+    expect(ritualRows(s.state('22:00', { plan: [] }), null).some((r) => r.kind === 'parked')).toBe(false)
   })
 
   it('przegląd xhigh r4: blok zaczęty spoza planu („Pracuję”), potem „Przerwa”, potem „Zaparkuj” – wiersz „reszta niezrobiona” jest', () => {
@@ -336,6 +338,6 @@ describe('D714: „Pauza” – jedna reguła; zaczęty i zaparkowany blok w ryt
     click('10:25', { a: 'park', block: 'praca' })
     const st = s.state('22:00')
     expect(st.blocks.find((b) => b.id === 'praca')?.inPlan).toBe(false)
-    expect(ritualRows(st, null).find((r) => r.kind === 'parkedBegun')).toMatchObject({ kind: 'parkedBegun', block: 'praca' })
+    expect(ritualRows(st, null).find((r) => r.kind === 'parked')).toMatchObject({ kind: 'parked', block: 'praca', how: 'begun', restMin: 40 })
   })
 })

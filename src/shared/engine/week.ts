@@ -31,6 +31,7 @@ import { foldFacts, isPassive, lastRunEnd, OPEN, pausedPlaceOf, ranMinutes, type
 import { countedEvents, isFreeDay } from './freeze'
 import { atOf, gridOf } from './grid'
 import { plannedEndOf } from './timer'
+import { parkedItems, type ParkedHow } from './parked'
 import { dayEnd, logicalMinuteOf } from '../time/day'
 import { addDays } from '../time/zone'
 
@@ -168,6 +169,20 @@ export interface HorizonDay {
   energy: EnergyTrack | null
   /** Work against the budget (D418 – the load of a day of the month); null – not read, or a day gone by nobody used. */
   budget: HorizonBudget | null
+  /** D1040, D1047: the day's list „Zaparkowane” („Zaparkowane: N” of its column, unfolded – each dragged onto a day's axis); absent – none. */
+  parked?: HorizonParked[]
+}
+
+/** A block of a day's list „Zaparkowane” as the columns show it (D1047). */
+export interface HorizonParked {
+  id: string
+  named: NamedBlock
+  categoryId: string
+  how: ParkedHow
+  restMin: number
+  moves: number
+  workEnd: boolean
+  askCancel: boolean
 }
 
 /** A frozen day: the events its freeze counted and its stored grade. */
@@ -439,6 +454,10 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
   // by with its module of that day (T950): its grade's; not frozen – on (its check-in was given with the module on, and
   // its own switches in its log decide the rest).
   const energy = curve ? columnEnergy(axis.ctx, axis.state, when, past ? gradeEnergy(frozen) : moduleOn, assumePlan) : null
+  const naming = namingOf(axis.ctx, axis.state.facts)
+  const parked = parkedItems(axis.ctx, axis.state).map(
+    (it): HorizonParked => ({ id: it.id, named: it.block ? namedOfPlan(it.block) : (namedById(it.id, naming) ?? namedOf(it.info)), categoryId: it.info.categoryId, how: it.how, restMin: it.restMin, moves: it.moves, workEnd: it.workEnd, askCancel: it.askCancel })
+  )
   return {
     date: ctx.date,
     when,
@@ -457,7 +476,8 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
     sessions: sessionsOf(counted, state, when),
     energy,
     // A day gone by nobody used has no measure of its work (as its regeneration – T904).
-    budget: past && !presence && state.dayType !== 'zjazd-stacjonarny' ? null : { workMin: state.budgetUsedMin + state.budget.forecastMin, limitMin: state.budget.limitMin }
+    budget: past && !presence && state.dayType !== 'zjazd-stacjonarny' ? null : { workMin: state.budgetUsedMin + state.budget.forecastMin, limitMin: state.budget.limitMin },
+    ...(parked.length ? { parked } : {})
   }
 }
 

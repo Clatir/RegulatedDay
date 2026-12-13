@@ -46,7 +46,7 @@ export interface DayRead {
 }
 
 /** The app's own bookkeeping in the log: no change of yours (A3-07). */
-const BOOKKEEPING = new Set(['observe.from', 'observe.alive', 'observe.to', 'gap.open', 'gap.close', 'presence.first', 'minutes', 'hardend.pass', 'day.create', 'notice.shown', 'question.seen', 'energy.reserve', 'day.freeze'])
+const BOOKKEEPING = new Set(['observe.from', 'observe.alive', 'observe.to', 'gap.open', 'gap.close', 'presence.first', 'minutes', 'hardend.pass', 'selfend.seen', 'day.create', 'notice.shown', 'question.seen', 'energy.reserve', 'day.freeze'])
 
 /** A change you made (a click, an answer, an action of a window), never an automatic action of the app. */
 const isYourChange = (e: AnyEvent): boolean => !BOOKKEEPING.has(e.k) && !(e as { autoRule?: unknown }).autoRule

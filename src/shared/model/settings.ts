@@ -340,6 +340,12 @@ const CLASSES = new Set(['work', 'life', 'free'])
 const KINDS = new Set(['session', 'lecture', 'remoteClass', 'commute', 'meal', 'routine', 'request', 'regen', 'project', 'other'])
 const PLACES = new Set(['computer', 'passive', 'away'])
 
+/** A category's „Zaczyna się sam” / „Kończy się sam” (D1043): a boolean – it; null – none („auto”); else the one before. */
+function selfFieldFrom<K extends 'autoStart' | 'autoEnd'>(k: K, v: unknown, before: boolean | undefined): { [P in K]?: boolean } {
+  const value = typeof v === 'boolean' ? v : v === null ? undefined : before
+  return (value === undefined ? {} : { [k]: value }) as { [P in K]?: boolean }
+}
+
 /**
  * A category of the settings. `bodies` – the category whose body a cost written before the body (≤ 1.26) takes, when the caller knows the
  * settings in force then (a day's snapshot of an older version – your dated settings of its day, T1532); none – the rules of T1521.
@@ -386,6 +392,9 @@ function categoryFrom(id: string, v: unknown, fallback: CategoryRules | undefine
     ...(v.defaultMin === null ? {} : inRange(v.defaultMin, RANGES.defaultMin) ? { defaultMin: v.defaultMin } : f.defaultMin != null ? { defaultMin: f.defaultMin } : {}),
     // D711: „auto” (or null) – none again; left out or unknown – the one before (a version without the field keeps it in the change).
     ...(v.regenAfter === 'always' || v.regenAfter === 'never' ? { regenAfter: v.regenAfter } : v.regenAfter === 'auto' || v.regenAfter === null ? {} : f.regenAfter ? { regenAfter: f.regenAfter } : {}),
+    // D1043 (T5990): „Zaczyna się sam” / „Kończy się sam” – null: „auto” again; left out or not a boolean – the one before (as `regenAfter`).
+    ...selfFieldFrom('autoStart', v.autoStart, f.autoStart),
+    ...selfFieldFrom('autoEnd', v.autoEnd, f.autoEnd),
     variants: Array.isArray(v.variants)
       ? v.variants.filter(isPlain).flatMap((x) => {
           if (typeof x.id !== 'string' || typeof x.name !== 'string') return []

@@ -82,7 +82,39 @@ export interface CategoryRules {
   defaultMin?: number
   /** D711: „Regeneracja po bloku” of its blocks that have none of their own (nor their routine); absent – „auto” (by the thresholds of the settings). */
   regenAfter?: 'always' | 'never'
+  /**
+   * D1041, D1043 (T5990): „Zaczyna się sam” of its blocks without one of their own – true / false; absent – „auto”: by the block, as before 1.64
+   * (`selfRunOf`: a fixed block yes, a session and a flexible block no). A version without the field keeps it in the change.
+   */
+  autoStart?: boolean
+  /** D1041, D1043: „Kończy się sam” of its blocks without one of their own; absent – „auto” (a fixed block and a session yes, a flexible block no). */
+  autoEnd?: boolean
   variants: Variant[]
+}
+
+/**
+ * D1041, D1043 (T5991): whether a block starts and ends by itself – its own value (`PlanBlock.autoStart` / `autoEnd`), else its subcategory's, else
+ * „auto” as before 1.64: a fixed block starts by itself at its hour (a session waits for „Zacznij”, D192), a fixed block and a session end by their
+ * plan, a flexible block does neither. A block that starts by itself ends by itself too (D1041 – „Zaczyna się sam” turns „Kończy się sam” on).
+ * `startOff` / `endOff` – the value is „nie” and set (the block's or its subcategory's), not „auto”: the rules of a block's own kind that start or end it
+ * by itself without the plan's word (a group behind, a regeneration at the computer, a block away from the computer) step back only then.
+ */
+export function selfRunOf(
+  b: { fixed: boolean; autoStart?: boolean | null; autoEnd?: boolean | null },
+  rules: Pick<CategoryRules, 'kind' | 'autoStart' | 'autoEnd'> | undefined
+): { start: boolean; end: boolean; startOff: boolean; endOff: boolean } {
+  const session = rules?.kind === 'session'
+  const ownStart = typeof b.autoStart === 'boolean' ? b.autoStart : rules?.autoStart
+  const ownEnd = typeof b.autoEnd === 'boolean' ? b.autoEnd : rules?.autoEnd
+  const start = ownStart ?? (b.fixed && !session)
+  const end = start || (ownEnd ?? (b.fixed || session))
+  return { start, end, startOff: ownStart === false, endOff: !end && ownEnd === false }
+}
+
+/** Where a block's „Zaczyna się sam” / „Kończy się sam” comes from (D1043): its own, its subcategory's, or „auto” (by the block). */
+export function selfRunSource(b: { autoStart?: boolean | null; autoEnd?: boolean | null }, rules: Pick<CategoryRules, 'autoStart' | 'autoEnd'> | undefined): { start: 'own' | 'category' | 'auto'; end: 'own' | 'category' | 'auto' } {
+  const of = (own: boolean | null | undefined, cat: boolean | undefined) => (typeof own === 'boolean' ? 'own' : typeof cat === 'boolean' ? 'category' : 'auto')
+  return { start: of(b.autoStart, rules?.autoStart), end: of(b.autoEnd, rules?.autoEnd) }
 }
 
 /**

@@ -30,9 +30,11 @@ Kompas jest indeksem: bez mapy kodu, kroniki wydań i dziennika commitów.
 - Żaden pasek ani okno nie wychodzi nad inne aplikacje (D229), chyba że włączysz „Zawsze na wierzchu” (D291, E4b).
   Brak asystenta AI.
 - Kanał beta poza 1.0; „tożsamość testowa” tylko do CI (D283).
+- **Spójność (D1042):** każde usprawnienie obejmuje całą aplikację – każde miejsce z tym samym pojęciem (okno, pasek pulpitu, panel
+  ikony, telefon, rytuał, menu, skróty, szablony, specyfikacja, CHANGELOG). To samo słowo = to samo działanie wszędzie; plan etapu wymienia te miejsca.
 
 ## Dokumenty
-- `docs/specyfikacja.md` – aktualne reguły (v29), ~420 KB. **Nie czytaj w całości:** Grep po nagłówku `##` albo
+- `docs/specyfikacja.md` – aktualne reguły (v30), ~420 KB. **Nie czytaj w całości:** Grep po nagłówku `##` albo
   identyfikatorze, potem `Read` z `offset`/`limit`. Rozdziały: Model dnia, Model energii, Bloki, Zakres 1.0, Timer,
   Grywalizacja, Wygląd, Dane i ustawienia, Konwencje interfejsu, Jakość i protokół, Plan budowy.
 - `docs/decyzje.md` – decyzje D (użytkownik), `docs/decyzje-techniczne.md` – T5650 i nowsze, starsze T –

@@ -10,7 +10,8 @@
  * kliknięciem pokazuje koszt …, a drugim w ciągu 10 s je wykonuje”) – except „Dalej”, whose first click already ends the
  * running block.
  */
-import { placeOf } from '../model/categories'
+import { placeOf, selfRunOf } from '../model/categories'
+import { planEndOff, SELF_END_RULE, SELF_START_RULE } from './selfRun'
 import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN } from '../model/plan'
 import { ROUTINE_VERSIONS, type RoutineVersion } from '../model/routines'
 import { isBoundaryWork, ownHourBlock, plannedSpan, setsWorkEndBlock, startPlanned, zjazdRemoteClass, type BlockInfo } from './blocks'
@@ -22,7 +23,8 @@ import { activityOf, firstUseAfter, type Activity } from './activity'
 import { atOf, idxOf } from './grid'
 import { derivedId } from '../model/ids'
 import { groupOf } from './parallel'
-import { clickUndoEvents } from './clickUndo'
+import { clickUndoEvents, parkedUndoEvents } from './clickUndo'
+import { liveParkIds, parkedHow, UNPARK_REASON } from './parked'
 import { compareEvents, isKnown } from '../model/events'
 
 /** „Przedłuż” of a fixed block works up to this long after its planned end (spec „Timer”, D227). */
@@ -102,6 +104,14 @@ export type TimerAction =
   | { a: 'rerun'; block: string }
   | { a: 'cancel'; block: string }
   | { a: 'park'; block: string }
+  /**
+   * D1040 (T5941): a parked block taken off the list „Zaparkowane” back onto the axis (dragged there – its new hour the window writes in the day's file):
+   * one not begun – its parks undone (`UNPARK_REASON`); a begun one waits paused at `place` (ms; none – its own place) – a restart and its pause.
+   * „Zacznij” from the list is `start` (it takes the block off the list itself).
+   */
+  | { a: 'unpark'; block: string; place?: number }
+  /** „Cofnij” of an action of the list „Zaparkowane” (D1040, T5945): an `undo` of each event it wrote (`ids` – what the write answered). */
+  | { a: 'undoParked'; ids: string[] }
   | { a: 'confirm'; block: string }
   /** „Cofnij” of an automatic action (spec: it writes an event „korekta”; the boundary's own approval opens it again). */
   | { a: 'undo'; target: string }
@@ -159,7 +169,7 @@ export interface ActionCost {
  * „Bez odpowiedzi na »Dalej?«” settled meanwhile, D945), `closed` – the day is closed already; never an error in the window: a row of the
  * ritual or a day of the morning's list gone – nothing said (D947), the others as „already so” (D942, D943, D945).
  */
-export type ResultCode = 'alreadyOver' | 'notBegun' | 'notRunning' | 'routineSaved' | 'noRoutine' | 'answered' | 'clickGone' | 'moved' | 'running' | 'gone' | 'itemGone' | 'closed'
+export type ResultCode = 'alreadyOver' | 'notBegun' | 'notRunning' | 'routineSaved' | 'noRoutine' | 'answered' | 'clickGone' | 'moved' | 'running' | 'gone' | 'itemGone' | 'closed' | 'parked' | 'notParked'
 
 export type ActionResult =
   | { ok: true; events: TimerDraft[]; confirm: ActionCost | null }
@@ -369,9 +379,20 @@ export function fixedStartPair(state: DayState, a: AutoAction): { ids: string[];
  * Afterwards the row is information (a click ended, paused or extended the block – taking the start back would leave those
  * events without a start). Every other action: true.
  */
-/** The start of a block the app began by itself (D475, rule `awayStart`), or undefined: begun by you, or not begun. */
-export function awayStartOf(state: Pick<DayState, 'facts'>, block: string): AutoAction | undefined {
-  return state.facts.autos.find((a) => a.k === 'block.start' && a.rule === 'awayStart' && a.block === block)
+/**
+ * The start of a block the app began by itself (D475, rule `awayStart`), or undefined: begun by you, or not begun. `selfToo` – a start by „Zaczyna się
+ * sam” (`autoStart`, D1041) counts too (T6017: a block away from the computer so begun while you slept – „Wstałeś później?” takes it back as well).
+ */
+export function awayStartOf(state: Pick<DayState, 'facts'>, block: string, selfToo = false): AutoAction | undefined {
+  return state.facts.autos.find((a) => a.k === 'block.start' && (a.rule === 'awayStart' || (selfToo && a.rule === SELF_START_RULE)) && a.block === block)
+}
+
+/**
+ * T6012 (review r1 #11): the block began by itself – away from the computer (`awayStart`, D475) or by „Zaczyna się sam” (`autoStart`, D1041): a commute
+ * so begun ends at the return (`awayEnd`), a regeneration and home requests have the limit (T1139, T1152).
+ */
+export function startedByItself(state: Pick<DayState, 'facts'>, block: string): boolean {
+  return state.facts.autos.some((a) => a.k === 'block.start' && a.block === block && (a.rule === 'awayStart' || a.rule === SELF_START_RULE))
 }
 
 /** The starts of the rest of a parallel group written with block start `a` (rule `groupStart`, the same instant and group, T1204). */
@@ -409,6 +430,18 @@ export { BESIDE_START_RULE }
 
 /** The automatic ends of a block away from the computer that a return, a limit, the bedtime or the plan gave (T1970). */
 export const AWAY_AUTO_ENDS: ReadonlySet<string> = new Set(['firstUse', 'limit', 'bedtime', 'awayPlan', 'awayChain'])
+
+/**
+ * T6061 (review r3 B): an automatic end of a block away from the computer – `AWAY_AUTO_ENDS`, or its end by „Kończy się sam” (it opens a chain as the
+ * chain's own end does, T6041): its „Cofnij” takes back the blocks the chain began after it (`awayEndUndo`). T6066 (review r4 #2): the latter only of
+ * a run in front – one behind opens no chain (`freeSince`, T6060), so nothing begun after it goes back with it.
+ */
+function awayAutoEnd(state: DayState, a: AutoAction): boolean {
+  if (a.k !== 'block.end') return false
+  if (AWAY_AUTO_ENDS.has(a.rule)) return true
+  const info = a.rule === SELF_END_RULE && a.block ? state.blocks.find((b) => b.id === a.block) : undefined
+  return info != null && placeOf(info.rules, info.variantId) === 'away' && state.facts.blocks.get(info.id)?.runs.at(-1)?.bg !== true
+}
 
 /** The id of an automatic end of a block (`auto()` in `auto.ts` derives it the same way). */
 export const autoEndId = (date: string, rule: string, block: string, at: number): string => derivedId(date, 'auto', rule, 'block.end', block, at)
@@ -476,7 +509,7 @@ export function liveReturn(state: DayState, activity: Activity, events: DayConte
 export function awayEndUndo(ctx: Pick<DayContext, 'events'>, state: DayState, activity: Activity, a: AutoAction, chain: (idx: number) => boolean): AutoAction[] | null {
   const f = a.block ? state.facts.blocks.get(a.block) : undefined
   const info = a.block ? state.blocks.find((b) => b.id === a.block) : undefined
-  if (a.k !== 'block.end' || !AWAY_AUTO_ENDS.has(a.rule) || !f || !info || f.startedAt == null || f.endId !== a.id || placeOf(info.rules, info.variantId) !== 'away' || !chain(f.startedAt)) return []
+  if (!awayAutoEnd(state, a) || !f || !info || f.startedAt == null || f.endId !== a.id || placeOf(info.rules, info.variantId) !== 'away' || !chain(f.startedAt)) return []
   // The return the block's usual end counts – not this end's, nor one you took back (`liveReturn`, the same `from` as `awayEnd`).
   const back = liveReturn(state, activity, ctx.events, a.block!, awayReturnFrom(state, info, f), a.id)
   // In minutes: a block clicked in the minute of the return ran after it (T1969).
@@ -507,11 +540,12 @@ export function awayEndUndo(ctx: Pick<DayContext, 'events'>, state: DayState, ac
 export function undoNeedsActivity(state: DayState, act: TimerAction): boolean {
   if (act.a !== 'undo') return false
   const a = state.facts.autos.find((x) => x.id === act.target)
-  return !!a && a.k === 'block.end' && AWAY_AUTO_ENDS.has(a.rule)
+  return !!a && awayAutoEnd(state, a)
 }
 
 export function awayStartUndoable(state: DayState, a: AutoAction): boolean {
-  if (a.rule !== 'awayStart' || a.k !== 'block.start' || !a.block) return true
+  // T6017: a start by „Zaczyna się sam” too – only while untouched (as its own „Cofnij”, T5997).
+  if ((a.rule !== 'awayStart' && a.rule !== SELF_START_RULE) || a.k !== 'block.start' || !a.block) return true
   return untouched(state, a.block)
 }
 
@@ -677,9 +711,20 @@ function leftOf(state: DayState, info: BlockInfo, at: number): number {
 }
 
 /** The instant a block ends at when clicked now: a fixed block past its planned end without „Przedłuż” – its planned end. */
-function endInstant(state: DayState, t: TimerBlock, at: number): number {
-  if (isFixedLike(t.info) && t.info.fixed && idxOf(state.grid, at) > t.plannedEnd) return atOf(state.grid, t.plannedEnd)
+function endInstant(state: DayState, events: DayContext['events'], t: TimerBlock, at: number): number {
+  // D1044 (T5995): one running on past its end by the plan (your „Cofnij” of it, or „Kończy się sam: nie”) ends when you say.
+  if (isFixedLike(t.info) && t.info.fixed && idxOf(state.grid, at) > t.plannedEnd && !runsPastPlan(state, events, t)) return atOf(state.grid, t.plannedEnd)
   return at
+}
+
+/**
+ * D1043, D1044 (T5995): a fixed block (a session) that runs on past its planned end by your word – its end by the plan taken back by your „Cofnij”, or
+ * „Kończy się sam: nie” set: it asks „Dalej?”, ends when you say (not at its planned end) and may be extended later than 30 min after it. T6019 (review
+ * r2 #2): the one rule of the leader (`planEndOff` – a stretch begun past it too).
+ */
+export function runsPastPlan(state: DayState, events: DayContext['events'] | undefined, t: Pick<TimerBlock, 'info' | 'fact' | 'plannedEnd'>): boolean {
+  if (!isFixedLike(t.info)) return false
+  return !t.info.autoEnd || planEndOff(events, state.facts.undone, state.grid, t) != null
 }
 
 /** The end rule of a block taken out of the plan after it began (D336). */
@@ -725,6 +770,10 @@ export const DESK_CHAIN_GONE = 'tego już nie cofniesz – następny blok zmieni
 export const REGEN_PLAN_GONE = 'tego już nie cofniesz – po tym końcu zaczęło się coś innego'
 /** „Zaparkuj” of a running fixed block or session (D682 – a flexible one stops at once): „Skończyłem” ends it. */
 export const PARK_FIXED = 'blok stały się nie parkuje – „Skończyłem” go kończy'
+/** D1040: „Zaparkuj” of a block on the list „Zaparkowane” already (another device, a second click). */
+export const PARKED_ALREADY = 'ten blok już czeka w „Zaparkowanych”'
+/** D1040: a block taken off the list „Zaparkowane” that is no longer on it (taken back elsewhere, begun, cancelled). */
+export const NOT_PARKED = 'tego bloku nie ma już w „Zaparkowanych”'
 /** The refusal of a click on a block that is over (with the code `alreadyOver`: „Usuń” then only takes it out of the plan). */
 export const ALREADY_OVER = 'ten blok już się skończył'
 /** … and one whose start was taken back meanwhile (`notBegun`: it leaves the plan as one that never began). */
@@ -762,6 +811,9 @@ export function groupStarts(ctx: DayContext, state: DayState, lead: string, at: 
     const f = state.facts.blocks.get(id)
     // A session waits for its own „Zacznij” (D192); a fixed block never begins before its window (spec „Timer”, T1208).
     if (!mayJoin(state, info, f, at, byId, base)) continue
+    // D1054 (T6014): „Nie zaczynaj” of the day – it waits for its own „Zacznij” (the click on another block of the group too); „Zaczyna się sam: nie” –
+    // never with a start of the group by itself (D1043).
+    if (f?.startedAt == null && (info.selfSkipped || (by === 'auto' && info.selfStartOff))) continue
     // Work past the approved boundary nobody confirmed (T1205): with the click's second click (its cost is the group's,
     // `groupCost`); begun by itself – it waits for its own „Zacznij”.
     const cost = startCost(state, info, at)
@@ -787,6 +839,8 @@ export function groupCost(ctx: DayContext, state: DayState, lead: string, at: nu
     const info = byId.get(id)
     const f = state.facts.blocks.get(id)
     if (id === lead || !info || !mayJoin(state, info, f, at, byId, base)) continue
+    // T6019 (review r2 #6): „Nie zaczynaj” of the day – the click begins it not (`groupStarts`), so its cost is not asked.
+    if (f?.startedAt == null && info.selfSkipped) continue
     const cost = startCost(state, info, at)
     if (cost) return cost
   }
@@ -861,7 +915,7 @@ export interface BesideDue {
  * head from then on). Also an hour to come (the leader's next deadline); only a block that may join then (`mayJoin`). T5302: `events` given (the day's
  * log) – none whose own start you took back („Cofnij”, `userUndone`): its instant moves with the group's run (a pause), its id with it.
  */
-export function besideDue(state: DayState, t: TimerNow, events?: DayContext['events']): BesideDue[] {
+export function besideDue(state: DayState, t: TimerNow, events?: DayContext['events'], withSkipped = false): BesideDue[] {
   // T5310 (review r4): „Odcinam się” or a request open – nothing begins beside the group by itself (as `fixedStartLists`, `awayStarts`, `deskChainOf`);
   // the hour in one over – from its end.
   if (state.facts.disconnect.some((d) => d.to === OPEN) || state.facts.requests.some((r) => r.to === OPEN)) return []
@@ -897,7 +951,9 @@ export function besideDue(state: DayState, t: TimerNow, events?: DayContext['eve
     for (const id of ids) {
       const info = byId.get(id)
       const f = state.facts.blocks.get(id)
-      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id)) continue
+      // D1043 (T5994): „Zaczyna się sam: nie” set on it – it waits for its „Zacznij”; D1054 (T6014): so does one „Nie zaczynaj” took off today
+      // (`withSkipped` – those too, for the notice of its hour, `selfStartNotices`).
+      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id) || info.selfStartOff || (info.selfSkipped && !withSkipped)) continue
       const at = atOf(state.grid, pastBreaks(Math.max(base + info.besideMin!, since)))
       if (mayJoin(state, info, f, at, byId, base)) out.push({ info, at, group, ids })
     }
@@ -978,7 +1034,11 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   const left = leftOf(state, info, idxOf(state.grid, at))
   const confirmUntil = confirmed ? at + left * 60_000 : null
   // A block of a group paused behind resumes in front – the clicked one is in front (T1201).
-  if (f?.startedAt != null) {
+  // D1040 (T5941): a begun block parked („Zaparkowane”) goes on as the same block – a restart of it.
+  if (f?.startedAt != null && f.endedAt != null) {
+    out.push({ k: 'block.restart', block: info.id, at, confirmUntil })
+    if ((f.runs.at(-1)?.bg ?? false) && !toBg) out.push({ k: 'block.fg', block: info.id, at, bg: false })
+  } else if (f?.startedAt != null) {
     out.push({ k: 'block.resume', block: info.id, at, confirmUntil })
     if ((f.runs.at(-1)?.bg ?? false) && !toBg) out.push({ k: 'block.fg', block: info.id, at, bg: false })
   }
@@ -1010,12 +1070,16 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const info = byId.get(act.block)
       if (!info) return no('nie ma takiego bloku w planie dnia')
       const f = state.facts.blocks.get(info.id)
-      if (f?.endedAt != null) return no(ALREADY_OVER)
+      // D1040 (T5941): a block on the list „Zaparkowane” – „Zacznij” takes it off the list (not begun – its start; begun – it goes on, `block.restart`).
+      const parked = parkedHow(f)
+      if (f?.endedAt != null && parked !== 'begun') return no(ALREADY_OVER)
       if (f && isRunning(f)) return no('ten blok już biegnie')
       // The blocks of its group begun with it may cost too (T1205): one second click for all.
       // Joining the group in front begins none of its others (T1253): only its own cost.
       const cost = startCost(state, info, at) ?? (t.fg && inGroupOf(ctx.plan, t.fg, info.id) ? null : groupCost(ctx, state, info.id, at))
       if (cost && !act.confirm) return no('koszt do potwierdzenia', cost)
+      // Not begun: its start alone – a parked block begun is off the list (`parkedHow`), the parking stays in the views before it (as a start of a
+      // parked block was before D1040: the day had no such work planned meanwhile).
       return yes(startEvents(ctx, state, t, info, at, cost != null))
     }
     case 'startNew': {
@@ -1037,6 +1101,9 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         anchor: null,
         durationMin: act.durationMin,
         waits: false,
+        // Begun now by hand: no start by itself; its end by itself as its category says (`selfRunOf` – a session ends by its plan, D1043).
+        autoStart: false,
+        autoEnd: selfRunOf({ fixed: false }, rules).end,
         // A remote class begun now on a day of „zjazd” is a block of the „zjazd” (D359), as the day counts it once begun.
         lectureOrCommute: rules.kind === 'commute' || rules.kind === 'lecture' || zjazdRemoteClass(rules, state.dayType),
         recorded: false,
@@ -1057,7 +1124,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       if (cost && !act.confirm) return no('koszt do potwierdzenia', cost)
       const events = startEvents(ctx, state, t, info, at, cost != null)
       const start = events.at(-1)!
-      start.planned = { categoryId: act.categoryId, variantId, durationMin: act.durationMin, fixed: false, costs: null, bgCostPct: null }
+      start.planned = { categoryId: act.categoryId, variantId, durationMin: act.durationMin, fixed: false, costs: null, bgCostPct: null, selfEnd: info.autoEnd }
       if (cost) start.confirmUntil = at + act.durationMin * 60_000
       return yes(events)
     }
@@ -1092,7 +1159,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const events: TimerDraft[] = []
       const fg = t.fg
       // „Dalej” (D484, T1121): done explicitly – unless as not done.
-      if (fg) events.push({ k: 'block.end', block: fg.info.id, at: endInstant(state, fg, at), done: isFixedLike(fg.info) ? null : (act.done ?? true), rule: null, fin: act.done !== false })
+      if (fg) events.push({ k: 'block.end', block: fg.info.id, at: endInstant(state, ctx.events, fg, at), done: isFixedLike(fg.info) ? null : (act.done ?? true), rule: null, fin: act.done !== false })
       // Other blocks of its parallel group still run: the foreground falls to the one begun last, nothing else begins (D499,
       // T1196).
       if (fg?.fact.group != null && runningOfGroup(t, fg.fact.group).some((x) => x !== fg && !x.info.bg)) return yes(events)
@@ -1126,7 +1193,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         }
         return no('nie ma biegnącego bloku do przedłużenia')
       }
-      if (target.info.fixed && m > target.plannedEnd + FIXED_EXTEND_WINDOW_MIN) return no('po 30 min od planowanego końca blok stały się nie przedłuża')
+      if (target.info.fixed && m > target.plannedEnd + FIXED_EXTEND_WINDOW_MIN && !runsPastPlan(state, ctx.events, target)) return no('po 30 min od planowanego końca blok stały się nie przedłuża')
       const from = Math.max(target.plannedEnd, m)
       const cost = workCost(state, target.info, from, from + act.minutes - Math.max(0, m - target.plannedEnd), true)
       if (cost && !act.confirm) return no('koszt do potwierdzenia', cost)
@@ -1156,7 +1223,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const fg = t.fg
       let end: number
       if (fg?.info.isWork) {
-        end = endInstant(state, fg, at)
+        end = endInstant(state, ctx.events, fg, at)
         events.push({ k: 'block.end', block: fg.info.id, at: end, done: isFixedLike(fg.info) ? null : true, rule: null, fin: true })
       } else {
         // Clicked when no work runs: it only confirms the earlier end – where the work stopped (`lastWorkStop`: a paused
@@ -1183,7 +1250,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         if (f?.startedAt != null) return no(SHOWN_PAUSED, null, 'moved')
         return no('nie ma biegnącego bloku do zakończenia')
       }
-      return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, target, at), done: isFixedLike(target.info) ? null : true, rule: target.info.rules.kind === 'session' ? 'finished' : 'endNow', fin: true }])
+      return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, ctx.events, target, at), done: isFixedLike(target.info) ? null : true, rule: target.info.rules.kind === 'session' ? 'finished' : 'endNow', fin: true }])
     }
     case 'finishAt': {
       // „Zakończ o…” (D700): the running block it names – in front or behind – ended at the hour chosen (never after now; a fixed block past its
@@ -1198,7 +1265,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       if (typeof act.to !== 'number' || !Number.isFinite(act.to)) return no('nieznana godzina końca')
       const to = Math.min(act.to, at)
       if (idxOf(state.grid, to) < target.startedAt) return no(END_AT_BEFORE_START)
-      return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, target, to), done: isFixedLike(target.info) ? null : true, rule: END_AT_RULE, fin: true }])
+      return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, ctx.events, target, to), done: isFixedLike(target.info) ? null : true, rule: END_AT_RULE, fin: true }])
     }
     case 'undoFinishAt': {
       // Its „Cofnij”: the end taken back – the block runs on from where it was – while nothing has begun since (as „Cofnij” of a removal).
@@ -1228,6 +1295,8 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const info = byId.get(act.block)
       const f = state.facts.blocks.get(act.block)
       if (!info) return no('nie ma takiego bloku w planie dnia')
+      // D1040 (T5942): a begun block on the list „Zaparkowane” – „Odwołaj” takes it off the list, its rest not done.
+      if (parkedHow(f) === 'begun') return yes([{ k: 'block.cancel', block: info.id, at, rule: 'user' }])
       if (f?.startedAt != null) return no('ten blok już się zaczął')
       // After „Koniec pracy” that was only a break: cancelling the last fixed block of work left confirms the end, and
       // only then the flexible work is parked (D216).
@@ -1239,11 +1308,29 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const info = byId.get(act.block)
       const f = state.facts.blocks.get(act.block)
       if (!info) return no('nie ma takiego bloku w planie dnia')
+      if (parkedHow(f) != null) return no(PARKED_ALREADY, null, 'parked')
       if (f?.endedAt != null) return no(ALREADY_OVER)
-      // A paused block parked – and, D682, a running one, in front or behind (it stops now): what ran of it stays, the rest is not done (its
-      // continuation goes to the ritual); beginning nothing. A fixed block or a session is never parked running – „Skończyłem” ends it.
+      // A paused block parked – and, D682, a running one, in front or behind (it stops now): what ran of it stays (D1040: the block goes to the list
+      // „Zaparkowane” with the rest of its length – its end by „Zaparkuj”, `PARK_LIST_FROM`; „Zacznij” goes on with it), beginning nothing. A fixed
+      // block or a session is never parked running – „Skończyłem” ends it.
       if (f?.startedAt != null) return isRunning(f) && isFixedLike(info) ? no(PARK_FIXED) : yes([{ k: 'block.end', block: info.id, at, done: false, rule: 'park' }])
       return yes([{ k: 'block.park', block: info.id, at, rule: 'user' }])
+    }
+    case 'unpark': {
+      // D1040 (T5941): back onto the axis from the list – not begun: as never parked (its hour – the day's file); begun: paused at the place dropped.
+      const f = state.facts.blocks.get(act.block)
+      const how = parkedHow(f)
+      if (!how || !byId.has(act.block)) return no(NOT_PARKED, null, 'notParked')
+      if (how === 'unstarted') return yes(liveParkIds(ctx.events, state.facts.undone, act.block).map((target) => ({ k: 'undo', at, target, reason: UNPARK_REASON })))
+      const place = typeof act.place === 'number' && Number.isFinite(act.place) ? act.place : null
+      return yes([
+        { k: 'block.restart', block: act.block, at, confirmUntil: null },
+        { k: 'block.pause', block: act.block, at, ...(place != null ? { place: Math.max(at, place) } : {}) }
+      ])
+    }
+    case 'undoParked': {
+      const r = parkedUndoEvents(state, ctx.events, Array.isArray(act.ids) ? act.ids.filter((x): x is string => typeof x === 'string') : [], at)
+      return typeof r === 'string' ? no(r, null, 'clickGone') : yes(r)
     }
     case 'confirm': {
       const tb = [t.fg, ...t.bg].find((x) => x?.info.id === act.block)
@@ -1268,7 +1355,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       }
       // An automatic end of a block away from the computer goes back with the blocks the app began after it before your return
       // (D555, T1970) – the block reopened never runs beside them.
-      if (a.k === 'block.end' && AWAY_AUTO_ENDS.has(a.rule)) {
+      if (awayAutoEnd(state, a)) {
         // The caller's activity (this computer's own observation too); without it – from the day's log alone.
         const chained = awayEndUndo(ctx, state, activity ?? activityOf(ctx.events, state.grid.start, at), a, (idx) => settingsAtMinute(ctx.snapshot, state.facts, idx).settings.awayChain)
         if (chained == null) return no('tego już nie cofniesz – po tym końcu kolejny blok zmienił się albo biegło coś innego')
@@ -1298,6 +1385,13 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         if (!untouched(state, a.block)) return no('tego już nie cofniesz – blok zmienił się po starcie')
         const end = state.facts.blocks.get(a.block)?.endId
         pair = state.facts.autos.filter((x) => x.id === end)
+      }
+      // D1041 (T5997): a flexible block begun by itself – while only the app ran it: its automatic end and the rest of its group begun with it go back too
+      // (it never began; its start by itself does not come back that day – the id holds its planned start).
+      if (a.rule === SELF_START_RULE && a.k === 'block.start' && a.block) {
+        if (!untouched(state, a.block)) return no('tego już nie cofniesz – blok zmienił się po starcie')
+        const end = state.facts.blocks.get(a.block)?.endId
+        pair = [...state.facts.autos.filter((x) => x.id === end), ...groupStartsWith(state, a)]
       }
       return yes([a, ...pair, ...(r ? resumedWith(state.facts, r) : [])].map((x) => ({ k: 'undo', at, target: x.id, reason: 'user' })))
     }
@@ -1372,7 +1466,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       // Ended as „Dalej” and „Skończyłem” end it (a fixed block past its window ends in its window); not done, and no
       // continuation for the ritual: the run so far stays in the day outside the plan.
       const running = [t.fg, ...t.bg, ...t.paused].find((x) => x?.info.id === act.block)
-      return yes([{ k: 'block.end', block: act.block, at: running ? endInstant(state, running, at) : at, done: false, rule: REMOVED_RULE }])
+      return yes([{ k: 'block.end', block: act.block, at: running ? endInstant(state, ctx.events, running, at) : at, done: false, rule: REMOVED_RULE }])
     }
     case 'undoRemove': {
       const f = state.facts.blocks.get(act.block)
@@ -1390,7 +1484,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       if (f.endedAt != null) return no(ALREADY_OVER, null, 'alreadyOver')
       const open = [t.fg, ...t.bg, ...t.paused].find((x) => x?.info.id === act.block)
       if (!open) return no('ten blok nie biegnie', null, 'notRunning')
-      return yes([{ k: 'block.end', block: act.block, at: endInstant(state, open, at), done: isFixedLike(open.info) ? null : true, rule: STEPS_RULE, fin: true }])
+      return yes([{ k: 'block.end', block: act.block, at: endInstant(state, ctx.events, open, at), done: isFixedLike(open.info) ? null : true, rule: STEPS_RULE, fin: true }])
     }
     case 'undoStepsFinish': {
       // Its „Cofnij” (T1105): the end taken back – the block runs on – while nothing has begun since (as „Cofnij” of a removal).
@@ -1420,7 +1514,8 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
 
 /**
  * „Koniec pracy” parks the rest of the day's flexible work blocks and the blocks anchored to the one it ends – but not
- * blocks of „po końcu pracy jak projekt” (D195), and nothing while a fixed work block is left in the plan (D216). A paused work block ends there, not done, as „Zaparkuj” ends it.
+ * blocks of „po końcu pracy jak projekt” (D195), and nothing while a fixed work block is left in the plan (D216). A paused work block ends there, not done,
+ * as „Zaparkuj” ends it – D1048: by these rules it goes to the list „Zaparkowane” with its rest (`parkedBegun` of `rule: 'workEnd'`).
  */
 export function workEndParking(state: DayState, ending: string | null, at: number, cancelling: string | null = null): TimerDraft[] {
   if (fixedWorkLeft(state, cancelling)) return []
@@ -1475,7 +1570,8 @@ const pausedWorkEnd = (b: BlockInfo, at: number): TimerDraft => ({ k: 'block.end
 
 /**
  * The close of the day (the ritual, „Jak zapisano”, G1) ends the paused work blocks as „Tak” on „Koniec pracy?” does
- * (`pausedWork`, not done, rule `workEnd` with „Cofnij”) – never while a request holds work (it writes nothing then).
+ * (`pausedWork`, not done, rule `workEnd` with „Cofnij”) – never while a request holds work (it writes nothing then). D1048: such an end parks the block
+ * (the list „Zaparkowane”, carried at 04:00).
  */
 export function closePausedEnds(state: DayState, at: number): TimerDraft[] {
   return state.blocks.filter((b) => pausedWork(state, b)).map((b) => pausedWorkEnd(b, at))

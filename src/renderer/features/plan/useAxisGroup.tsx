@@ -99,7 +99,7 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
         const b = plan.find((x) => x.id === id)
         const t = tiles.get(id)
         if (!b || !t) return []
-        return [{ id, categoryId: b.categoryId, variantId: b.variantId ?? null, routine: b.routine ?? null, costs: t.cost?.costs ?? null, state: stateOf?.(id, t) ?? 'open', movable: t.movable === true }]
+        return [{ id, categoryId: b.categoryId, variantId: b.variantId ?? null, routine: b.routine ?? null, autoStart: b.autoStart ?? null, autoEnd: b.autoEnd ?? null, costs: t.cost?.costs ?? null, state: stateOf?.(id, t) ?? 'open', movable: t.movable === true }]
       }),
     [plan, tiles, stateOf]
   )

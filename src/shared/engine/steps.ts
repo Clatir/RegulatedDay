@@ -20,6 +20,7 @@ import { requestFrom, type RequestRecord } from '../model/requests'
 import { routineList, routineStepsOf, type RoutineSteps } from '../model/routineSteps'
 import type { Routine, RoutineVersion } from '../model/routines'
 import { applyStepOp, doneSetFrom, refusalFor, withDone, withStepsJson, type Step, type StepOp } from '../model/steps'
+import { isRestOf } from './restBlock'
 
 /** Why a tick does nothing: the step is not in the block any more (removed on another computer). */
 export const STEP_GONE = 'Tego kroku już nie ma.'
@@ -43,9 +44,12 @@ export function routineStepsNow(raw: Raw | null, date: string, b: PlanBlock, rou
   return routineStepsOf(b, routines, parsed?.routineSteps, new Set(raw ? stepsDoneIn(raw, b.id) : []))
 }
 
-/** The task goes with this block (T792): a task of `block.task`, planned in this very block (`r.block`). */
-export function taskOfBlock(block: Pick<PlanBlock, 'id' | 'task'>, r: Pick<RequestRecord, 'id' | 'kind' | 'block'> | null): boolean {
-  return !!r && r.kind === 'task' && block.task === r.id && r.block === block.id
+/**
+ * The task goes with this block (T792): a task of `block.task`, planned in this very block (`r.block`) – or in the begun block whose rest this block is
+ * (D1040, T5958: `isRestOf` – the record still names the begun one).
+ */
+export function taskOfBlock(block: Pick<PlanBlock, 'id' | 'task' | 'movedFrom' | 'restOf'>, r: Pick<RequestRecord, 'id' | 'kind' | 'block' | 'day'> | null): boolean {
+  return !!r && r.kind === 'task' && block.task === r.id && (r.block === block.id || isRestOf(block, r.block, r.day))
 }
 
 // ------------------------------------------------------------------ the record of a task
@@ -219,22 +223,24 @@ export interface TaskStepsEdit {
 }
 
 /**
- * The task's block the task's own change follows (T792): the block `r.block` in the file of `date` (the day it stands on
- * now – `scheduledOf` follows a move), a block of this task, on a day today or later. Null – none to follow.
+ * The task's block the task's own change follows (T792): the block `block` (`scheduledOf`'s – the rest's own block when the rest of the begun one went
+ * to another day, D1040, T5958; absent – `r.block`) in the file of `date` (the day it stands on now – `scheduledOf` follows a move), a block of this task,
+ * on a day today or later. Null – none to follow.
  */
-function followedBlock(r: RequestRecord, date: string | null, day: Raw | null, today: string): PlanBlock | null {
-  if (!date || !day || !r.block || date < today) return null
-  const b = dayFileFrom(day, date).blocks.find((x) => x.id === r.block)
+function followedBlock(r: RequestRecord, date: string | null, day: Raw | null, today: string, block: string | null = null): PlanBlock | null {
+  const id = block ?? r.block
+  if (!date || !day || !id || date < today) return null
+  const b = dayFileFrom(day, date).blocks.find((x) => x.id === id)
   return b && b.task === r.id ? b : null
 }
 
 /** A tick of a task's step (the page „Sprawy”): its record, and its block's day when the block goes with it. */
-export function taskTickEdits(i: { record: Raw; stepId: string; done: boolean; date: string | null; day: Raw | null; today: string }): TaskStepsEdit | { error: string } {
+export function taskTickEdits(i: { record: Raw; stepId: string; done: boolean; date: string | null; day: Raw | null; today: string; block?: string | null }): TaskStepsEdit | { error: string } {
   const r = requestFrom(i.record)
   if (!r) return { error: 'Tej sprawy już nie ma.' }
   if (!r.steps.some((s) => s.id === i.stepId)) return { error: STEP_GONE }
   const record = taskStepDoneRaw(i.record, i.stepId, i.done)
-  const b = followedBlock(r, i.date, i.day, i.today)
+  const b = followedBlock(r, i.date, i.day, i.today, i.block)
   const day = b && b.steps.some((s) => s.id === i.stepId) ? setStepDone(dayRaw(i.day, i.date!), b.id, i.stepId, i.done) : null
   if (!b || !day) return { record, day }
   const was = new Set(stepsDoneIn(i.day, b.id))
@@ -247,13 +253,13 @@ export function taskTickEdits(i: { record: Raw; stepId: string; done: boolean; d
  * A change of a task's list (the page „Sprawy”): its record, and the same op on its block's list when the block goes with
  * it – refused there (the block's list full), nothing changes (T792).
  */
-export function taskStepsEdits(i: { record: Raw; op: StepOp; date: string | null; day: Raw | null; today: string }): TaskStepsEdit | { error: string } {
+export function taskStepsEdits(i: { record: Raw; op: StepOp; date: string | null; day: Raw | null; today: string; block?: string | null }): TaskStepsEdit | { error: string } {
   const r = requestFrom(i.record)
   if (!r) return { error: 'Tej sprawy już nie ma.' }
   if (r.kind !== 'task') return { error: 'Kroki ma tylko zadanie.' }
   const t = taskStepsRaw(i.record, i.op)
   if ('error' in t) return t
-  const b = followedBlock(r, i.date, i.day, i.today)
+  const b = followedBlock(r, i.date, i.day, i.today, i.block)
   const d = b ? dayStepsRaw(i.day, i.date!, b, i.op) : null
   if (d && 'error' in d) return d
   return { record: t.raw, day: d ? d.raw : null }

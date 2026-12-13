@@ -46,6 +46,15 @@ describe('dataApi – wspólne wywołania danych okna (PC i telefon)', () => {
     expect(click).toMatchObject({ a: 'start', block: 'b1', minutes: undefined, confirm: false, variantId: null })
     expect(click).not.toHaveProperty('extra')
     expect(timerIn({ a: 'routineDone', steps: ['s1', 7, 's2'] } as never).steps).toEqual(['s1', 's2'])
+    // D1055 (T6016): the „Cofnij” of a mark of the day from a window – „Nie zaczynaj” of a tile, „Pomiń” of the check-in.
+    expect(timerIn({ a: 'unmark', question: 'autoStart:2026-12-13:b', day: '2026-12-13' } as never)).toMatchObject({ a: 'unmark', question: 'autoStart:2026-12-13:b', day: '2026-12-13' })
+  })
+
+  it('D1040: lista „Zaparkowane” – upuszczenie z miejscem i „Cofnij” z id zdarzeń; id tylko dla `undoParked`', () => {
+    expect(timerIn({ a: 'unpark', block: 'b1', place: 1_000, ids: ['x'] } as never)).toMatchObject({ a: 'unpark', block: 'b1', place: 1_000, ids: undefined })
+    expect(timerIn({ a: 'unpark', block: 'b1', place: Number.NaN } as never).place).toBeUndefined()
+    expect(timerIn({ a: 'undoParked', ids: ['e1', 4, 'e2', 'x'.repeat(129)] } as never).ids).toEqual(['e1', 'e2'])
+    expect(timerIn({ a: 'start', ids: ['e1'] } as never).ids).toBeUndefined()
   })
 
   it('odpowiedzi i grupy: wartości spoza zakresu odrzucone przed folderem', async () => {

@@ -10,7 +10,7 @@
  */
 import { poolCostsFrom } from '../model/blockCosts'
 import { ROUTINE_CATEGORY, startingBody, type Costs } from '../model/categories'
-import { compareEvents, eventAt, GROUP_HEAD_FROM, isKnown, ROUTINE_COSTS_FROM, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type MinuteClass, type StartPlanned } from '../model/events'
+import { compareEvents, eventAt, GROUP_HEAD_FROM, isKnown, PARK_LIST_FROM, ROUTINE_COSTS_FROM, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type MinuteClass, type StartPlanned } from '../model/events'
 import { HOURLY_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from '../model/settings'
 import { blockNameFrom, requestIdsFrom, type PlanBlock } from '../model/plan'
 import type { RoutineVersion } from '../model/routines'
@@ -120,6 +120,14 @@ export interface BlockFact {
    */
   endChanges: Array<{ at: number; minutes: number; order: EventOrder; id: string }>
   parkedAt: number | null
+  /**
+   * D1040 (T5940): a begun block parked – ended by „Zaparkuj” (`block.end` rule `park`) of the rules `PARK_LIST_FROM` or later: the index of that end;
+   * it waits on the list „Zaparkowane” with the rest of its length (`engine/parked.ts`). „Zacznij” from the list (`block.restart`) and „Odwołaj”
+   * (`block.cancel`) take it off; an end of an older version – none (the end it was, D714).
+   */
+  parkedBegun: number | null
+  /** The rules of the version that wrote its end (`block.end` `v`); none – not ended (D1040: an end by „Zaparkuj” of an older version stays an end). */
+  endV?: number
   /** Why it was parked or cancelled (the rule: 'exchange', 'type', 'lateWake', 'workEnd' …). */
   goneRule: string | null
   /**
@@ -239,6 +247,8 @@ export interface DayFacts {
   segments: Segment[]
   /** `quiet`: nothing was missing of the minimum at the pass, as the leader wrote it (null: older log – counted again). */
   hardEndPass: { at: number; quiet: boolean | null } | null
+  /** T6074: the leader's passes that saw a block running past `due` with its end by the plan off (`selfend.seen`; ms). */
+  selfEndSeen: Array<{ block: string; kind: 'autoEnd' | 'off'; due: number; at: number }>
   /** The last event number seen of each computer (the state of knowledge of a segment). */
   know: Record<string, number>
   /** Clicks that did not fit (stale views) and conflicts, for the bar. */
@@ -323,6 +333,7 @@ const newBlock = (id: string): BlockFact => ({
   extends: [],
   endChanges: [],
   parkedAt: null,
+  parkedBegun: null,
   goneRule: null,
   gone: null,
   cancelledAt: null,
@@ -337,7 +348,7 @@ const newBlock = (id: string): BlockFact => ({
 })
 
 /** Events that never change the timer's facts (they do not make segments stale either); energy never does either. */
-const PASSIVE = new Set(['minutes', 'hardend.pass', 'presence.first', 'gap.open', 'gap.close', 'observe.from', 'observe.alive', 'observe.to', 'module.set', 'question.seen', 'fewer.start', 'fewer.end', 'water.drink', 'notice.shown', 'block.exchange', 'cost.felt', 'block.felt', 'day.felt', 'routine.done', 'plan.freed', 'block.cost', 'routine.cost', 'tree.change'])
+const PASSIVE = new Set(['minutes', 'hardend.pass', 'selfend.seen', 'presence.first', 'gap.open', 'gap.close', 'observe.from', 'observe.alive', 'observe.to', 'module.set', 'question.seen', 'fewer.start', 'fewer.end', 'water.drink', 'notice.shown', 'block.exchange', 'cost.felt', 'block.felt', 'day.felt', 'routine.done', 'plan.freed', 'block.cost', 'routine.cost', 'tree.change'])
 
 export const isPassive = (e: AnyEvent): boolean => PASSIVE.has(e.k) || e.dom === 'energy'
 
@@ -389,6 +400,7 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
     snapshots: [],
     segments: [],
     hardEndPass: null,
+    selfEndSeen: [],
     know: {},
     problems: [],
     autos: [],
@@ -505,6 +517,10 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         b.finished = finishedEnd(e)
         b.endId = e.id
         b.endOrder = orderOf(e)
+        // D1040 (T5940): „Zaparkuj” of a begun block by these rules – on the list „Zaparkowane”; an older version's – an end for good (D714). D1048 (T5950): the
+        // end of a paused work block by „Koniec pracy” or the close of the day (`rule: 'workEnd'`, not done) – parked the same way.
+        b.parkedBegun = (e.rule === 'park' || (e.rule === 'workEnd' && e.done === false)) && e.v >= PARK_LIST_FROM ? b.endedAt : null
+        b.endV = e.v
         break
       }
       case 'block.restart': {
@@ -516,8 +532,13 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         }
         const at = Math.max(idx(e.at), b.endedAt)
         b.runs.push({ from: at, to: OPEN, bg: b.runs.at(-1)?.bg ?? false, begun: orderOf(e) })
+        // T5941: minutes after the boundary confirmed with it (a parked block taken from the list, as a resume).
+        const until: unknown = (e as { confirmUntil?: unknown }).confirmUntil
+        if (typeof until === 'number' && Number.isFinite(until)) b.confirms.push({ at, from: at, to: idx(until), order: orderOf(e) })
         // D655: begun again by you – no longer „by its plan” only.
         b.startHow = 'given'
+        b.parkedBegun = null
+        delete b.endV
         b.endedAt = null
         b.done = null
         b.finished = false
@@ -565,6 +586,8 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
           b.goneRule = e.rule ?? null
           b.gone ??= { at: idx(e.at), rule: e.rule ?? null, id: e.id, order: orderOf(e) }
         }
+        // D1040 (T5942): „Odwołaj” / „Nie będzie” of a begun block parked – off the list, its rest not done (the run stays as it was).
+        else if (b.parkedBegun != null && b.endedAt != null) b.parkedBegun = null
         break
       }
       case 'block.addConfirm': {
@@ -630,6 +653,9 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         break
       case 'hardend.pass':
         if (!f.hardEndPass) f.hardEndPass = { at: idx(e.at), quiet: typeof e.quiet === 'boolean' ? e.quiet : null }
+        break
+      case 'selfend.seen':
+        f.selfEndSeen.push({ block: e.block, kind: e.kind, due: e.due, at: e.at })
         break
       case 'question.seen':
         if (!f.seen.has(e.question)) f.seen.set(e.question, { at: e.at, c: e.c, how: e.how })
@@ -762,11 +788,13 @@ export function blockAt(b: BlockFact, m: number): BlockFact {
     ...b,
     runs,
     endedAt: ended ? b.endedAt : null,
+    parkedBegun: ended ? b.parkedBegun : null,
     done: ended ? b.done : null,
     finished: ended && b.finished,
     endRule: ended ? b.endRule : null,
     endId: ended ? b.endId : null,
     endOrder: ended ? b.endOrder : null,
+    endV: ended ? b.endV : undefined,
     // T5313 (review r4): a head begun alone is its group's only from the start that made it so (`groupSince`).
     group: b.groupSince != null && b.groupSince >= m ? null : b.group,
     confirms: b.confirms.filter((c) => c.at < m),
@@ -790,7 +818,8 @@ export function viewAt(f: DayFacts, m: number): DayFacts {
     exceptions: f.exceptions.filter((x) => x.at < m),
     workEnds: f.workEnds.filter((w) => w.at < m),
     snapshots: f.snapshots.filter((s) => s.at < m),
-    hardEndPass: f.hardEndPass && f.hardEndPass.at < m ? f.hardEndPass : null
+    hardEndPass: f.hardEndPass && f.hardEndPass.at < m ? f.hardEndPass : null,
+    selfEndSeen: f.selfEndSeen.filter((x) => idxOf(f.grid, x.at) < m)
   }
 }
 

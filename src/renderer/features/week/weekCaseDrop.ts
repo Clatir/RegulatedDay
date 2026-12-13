@@ -68,7 +68,7 @@ export function useWeekCaseDrag(onDrop: (id: string, target: WeekDrop, copy: boo
 }
 
 /** The day of a column as the engine has it now (its file and its logs read), for the write of a drop; null – it cannot be counted now (said). */
-async function modelOf(date: string): Promise<DayModel | null> {
+export async function modelOf(date: string): Promise<DayModel | null> {
   let model: DayModel | null = null
   try {
     // A date missing from the answer – the day's file cannot be read now (`dayFiles`): nothing is written.

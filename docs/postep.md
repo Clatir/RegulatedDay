@@ -100,6 +100,17 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Uwagi na później: niestabilny E2E `smoke.spec.ts` „konwencje: długość „1h30”…” (Linux CI 13.12: szacunek pierwszej z trzech nowych spraw
     wrócił do „15 min” po Enter; lokalnie 5/5) – prawdopodobnie wyścig zapisu szacunku z zapisami tworzenia spraw; słabe miejsca kontrastu niewybrane w D1039
     (wykres Statystyk, wyłączone przełączniki i przyciski, ramki pól 6a).
+35. **1.64.0 – „Zaparkuj” jak parking + samoczynny start / koniec bloku (D1040–D1047; od 13.12):** gałąź paczki `claude/1.64` (plan w `docs/plan.md`),
+    zasada spójności D1042 w `CLAUDE.md`. Strumienie równolegle, wykonawcy `wykonawca-opus` bez commitów: **S1** drzewo `C:\CC-Projekty\RD-164-s1`
+    (`claude/1.64-s1`, T5940–T5989), **S2** drzewo `C:\CC-Projekty\RD-164-s2` (`claude/1.64-s2`, T5990–T6039); `RULES_VERSION` 30 wspólny.
+    Koordynator (T5934–T5939): przegląd każdego strumienia, commit w drzewie, `/code-review` xhigh, scalenie do `claude/1.64`, CHANGELOG, odbiór, jeden PR,
+    Setup.exe do Pobranych. **Stan 13.12 ~18:00:** S1 (+ ekrany S1u) i S2 (+ ekrany S2u) scalone do `claude/1.64`, wersja 1.64.0, CHANGELOG,
+    odbiór ZP.1–8 / SS.1–10; PR #162 (szkic) – CI padło na 3 E2E (poprawione testy, c60c880e). Decyzje D1048–D1059. W toku: **S2** drzewo RD-164-s2
+    – D1057 (bez pytania po powrocie, T6073; fd02db26 jeszcze nie scalony – konflikt ritual.ts/folder.ts zniknie po cofnięciu T6072); **S2u** drzewo
+    RD-164-s2u (zresetowane do claude/1.64) – zmiana grupowa „sam” (D1058, `groupEdit.ts`, T6028–T6039) i pola okienka Tygodnia pod „Więcej” (D1059).
+    Potem: scalenie obu, wąski `/code-review` xhigh na nich, push → CI PR #162, Setup.exe lokalnie, scalenie, wydanie, postęp, usunięcie drzew
+    RD-164-s1/s1u/s2/s2u. Po wznowieniu bez rozmowy: `git -C <drzewo> status` – niezacommitowane zmiany to praca wykonawcy. Następne numery: D1060, T6085.
+
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany

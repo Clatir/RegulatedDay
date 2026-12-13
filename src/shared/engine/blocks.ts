@@ -5,8 +5,8 @@
  * whether it has the mark „po pracy” (D209). Built from the plan and, for blocks started outside the plan, from their
  * start events.
  */
-import { REGEN_CATEGORY, type CategoryRules, type Costs } from '../model/categories'
-import { PLAN_MAX, type PlanBlock } from '../model/plan'
+import { REGEN_CATEGORY, selfRunOf, type CategoryRules, type Costs } from '../model/categories'
+import { PLAN_MAX, selfRunFrom, type PlanBlock } from '../model/plan'
 import { routineCostApplies, routineCostOf, type RoutineCosts } from '../model/routines'
 import type { RulesSettings } from '../model/settings'
 import type { BlockFact, DayFacts, Run } from './facts'
@@ -14,6 +14,7 @@ import { atOf, idxOfLogical, type Grid } from './grid'
 import { logicalMinuteOf } from '../time/day'
 import { besideOffset, groupRootOf, placedAfter } from './parallel'
 import { derivedId } from '../model/ids'
+import { selfStartSkipped } from './selfRun'
 
 /** T3380: whether `id` is the regeneration put in after a block of `plan` (`regenAfterId` of one of its ids). */
 export const isRegenAfterIn = (date: string, id: string, plan: ReadonlyArray<{ id: string }>): boolean => plan.some((x) => x.id !== id && regenAfterId(date, x.id) === id)
@@ -58,8 +59,29 @@ export interface BlockInfo {
    */
   besideMin?: number
   durationMin: number
-  /** A fixed block of a category of the kind „sesja”: starts only after „Zacznij”, up to its planned end (D192, D467). */
+  /**
+   * A fixed block that does not start by itself (`autoStart` false – by default a block of a category of the kind „sesja”, D192, D467; D1043 –
+   * one set so, or „Nie zaczynaj” today, D1046): starts only after „Zacznij”, up to its planned end.
+   */
   waits: boolean
+  /**
+   * D1041, D1043 (T5991, `selfRunOf`): it starts by itself at its hour – a fixed block (`fixedStart`), a flexible one (`autoStart`, D1045); false after
+   * „Nie zaczynaj” of the day (D1046). By default as before 1.64: a fixed block yes, a session and a flexible block no.
+   */
+  autoStart: boolean
+  /** D1041, D1043: it ends by itself at its planned end (`plan`, `fixedNoReaction`, `autoEnd`); by default a fixed block and a session yes. */
+  autoEnd: boolean
+  /** „Zaczyna się sam: nie” set (its own or its subcategory's, not „auto”): no start by itself of its kind either (`awayStart`, `besideStart`). */
+  selfStartOff?: true
+  /** „Kończy się sam: nie” set: no end by the plan of its kind either (`groupPlan`, `fixedBeside`, `regenPlan`, `awayPlan`, `awayChain`). */
+  selfEndOff?: true
+  /**
+   * D1046, D1054 (T6013): „Nie zaczynaj” of the day given – no start by itself today by any rule (its own `autoStart` false, `fixedStart` – it waits,
+   * `groupStart`, `besideStart`, `awayStart`).
+   */
+  selfSkipped?: true
+  /** D1043 (T6013): it starts by itself by its own setting („Zaczyna się sam” in force – a fixed block by default), „Nie zaczynaj” or not. */
+  selfStarts?: true
   /** From the plan of lectures or a „zjazd” (commute, class, a class imported from the PDF): work, but never an extension (spec). */
   lectureOrCommute: boolean
   /** A lecture recorded on a computer (it runs on in „Odcinam się”). */
@@ -150,6 +172,11 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
     const rules = rulesOf(p.categoryId)
     const start = p.anchor ? null : p.startMin != null ? idxOfLogical(grid, p.startMin) : null
     const bg = p.background ?? rules.startsInBackground
+    // D1041, D1043, D1046 (T5991): by itself – its own, its subcategory's, else as before 1.64; „Nie zaczynaj” of the day turns the start off.
+    const self = selfRunOf(p, rules)
+    // D1054 (T6013): of any block of the plan – the start of its group, beside its group, away from the computer too.
+    const skipped = inPlan && selfStartSkipped(facts.answers, grid.date, p.id)
+    const autoStart = self.start && !skipped
     return {
       id: p.id,
       categoryId: p.categoryId,
@@ -162,8 +189,15 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
       anchor: p.anchor,
       alongside: null,
       durationMin: p.durationMin,
-      // A mark an older version wrote („druga zmiana”, „analiza tygodniowa”) is never read: the category decides (D467).
-      waits: rules.kind === 'session' && p.fixed,
+      // A mark an older version wrote („druga zmiana”, „analiza tygodniowa”) is never read: the category decides (D467) – and „Zaczyna się sam”
+      // (D1043: a fixed block that does not start by itself waits for „Zacznij” as a session does; by default only a session).
+      waits: p.fixed && !autoStart,
+      autoStart,
+      autoEnd: self.end,
+      ...(self.startOff ? { selfStartOff: true as const } : {}),
+      ...(skipped ? { selfSkipped: true as const } : {}),
+      ...(self.start ? { selfStarts: true as const } : {}),
+      ...(self.endOff ? { selfEndOff: true as const } : {}),
       // A class imported from the PDF of „zjazdy” (D357) is a block of a „zjazd” too, a remote one as well.
       lectureOrCommute: p.origin === 'lecture' || p.origin === 'zjazd' || rules.kind === 'commute' || rules.kind === 'lecture',
       recorded: p.recorder != null,
@@ -222,7 +256,9 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
           byVariant: false,
           alongside: null,
           // D655: taken out of the plan after „odbył się” began it with „Nie licz do energii” – its runs by the plan stay out of the energy.
-          ...(f.planned.noEnergy === true ? { noEnergy: true } : {})
+          ...(f.planned.noEnergy === true ? { noEnergy: true } : {}),
+          // D1043 (T6001): its own „Zaczyna się sam” / „Kończy się sam” of its start.
+          ...selfRunFrom(f.planned)
         },
         false
       )
@@ -307,6 +343,26 @@ export function plannedSpan(b: BlockInfo, byId: Map<string, BlockInfo>, depth = 
 }
 
 /**
+ * D1041–D1043 (T5991, T6000): a block's „Zaczyna się sam” / „Kończy się sam” as its panel shows them – the values in force (`start` turns `end` on, D1041)
+ * and whether each is the block's own (`startOwn`, `endOwn`: `autoStart` / `autoEnd` true or false; null / absent – from its subcategory, else by the
+ * block: `categoryAutoDefaults`). The one rule of the engine (`selfRunOf`); „Nie zaczynaj” of a day (D1046) is not in it – the day's, not the block's.
+ */
+export function autoOf(block: Pick<PlanBlock, 'fixed' | 'autoStart' | 'autoEnd'>, rules: Pick<CategoryRules, 'kind' | 'autoStart' | 'autoEnd'> | undefined): { start: boolean; end: boolean; startOwn: boolean; endOwn: boolean } {
+  const r = selfRunOf(block, rules)
+  return { start: r.start, end: r.end, startOwn: typeof block.autoStart === 'boolean', endOwn: typeof block.autoEnd === 'boolean' }
+}
+
+/**
+ * D1043 (T5991): what a subcategory gives its blocks without values of their own – its `autoStart` / `autoEnd` when set, else „domyślnie” by the block as
+ * before 1.64: a block of a session start no, end yes; another fixed block (`fixed` – the screen's choice; left out – a flexible block) both yes; a
+ * flexible one both no. „Zaczyna się sam” turns „Kończy się sam” on.
+ */
+export function categoryAutoDefaults(rules: Pick<CategoryRules, 'kind' | 'autoStart' | 'autoEnd'> | undefined, fixed = false): { start: boolean; end: boolean } {
+  const r = selfRunOf({ fixed: fixed || rules?.kind === 'session' }, rules)
+  return { start: r.start, end: r.end }
+}
+
+/**
  * What a block's start writes of its plan (spec „Zdarzenie startu bloku zapisuje planowaną długość, kategorię, koszty i
  * miejsce z tej chwili”): the plan's entry (`plan`) wins over the block's info; with it, also what names it (D431, T1024).
  */
@@ -316,6 +372,8 @@ export function startPlanned(info: BlockInfo, plan: readonly PlanBlock[] = []): 
     // D431, T1024: what names it at the start – its own name, task, routine, requests (a block taken out of the plan after it
     // keeps them); known only with the plan given.
     ...(p ? { name: p.name, task: p.task, routine: p.routine, requests: p.requests } : {}),
+    // D1043 (T6001): its own „Zaczyna się sam” / „Kończy się sam” – taken out of the plan after it, it still ends as it did.
+    ...(p ? selfRunFrom(p) : {}),
     categoryId: info.categoryId,
     variantId: info.variantId,
     durationMin: p?.durationMin ?? info.durationMin,
@@ -326,7 +384,10 @@ export function startPlanned(info: BlockInfo, plan: readonly PlanBlock[] = []): 
     ...(info.routineCosts !== undefined ? { routineCosts: info.routineCosts } : {}),
     bgCostPct: info.bgCostPct,
     // T2452: a buffer of decompression stays one once out of the plan (no minimum of regeneration nor reward).
-    ...(info.decompress ? { decompress: true } : {})
+    ...(info.decompress ? { decompress: true } : {}),
+    // T6006: its end by the plan in force at the start – one switched on later never ends it before that (`auto.ts`, `switchedOnLate`).
+    selfEnd: info.autoEnd,
+    ...(info.selfEndOff ? { selfEndOff: true } : {})
   }
 }
 

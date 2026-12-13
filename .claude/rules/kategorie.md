@@ -5,6 +5,9 @@ paths:
   - "src/renderer/features/settings/CategoriesSection.tsx"
   - "src/renderer/features/settings/categoryFields.tsx"
   - "src/renderer/features/settings/CategoryRow.tsx"
+  - "src/renderer/features/plan/AutoFields.tsx"
+  - "tests/web/auto-fields.test.ts"
+  - "tests/web/auto-fields-windows.test.ts"
   - "src/renderer/features/settings/VariantRows.tsx"
   - "src/renderer/features/settings/GroupRemoveDialog.tsx"
   - "src/renderer/features/settings/BodyFill.tsx"
@@ -98,3 +101,7 @@ drzewa; „kategoria” drzewa to grupa (`CategoryGroup`, `categoryGroups`).
 - Długość domyślna (D662, T3096): `CategoryRules.defaultMin`, `Variant.defaultMin` (ustawienia z datą, zapis zawsze od dziś – pole wiersza `DefaultLengthField`, ✎,
   „+ Nowa…”); `entryOf` / `changeVariant` / `addVariant` niosą je w liście. Znane ograniczenie: starsza wersja (≤ 1.38.1) buduje całą listę wariantów ze znanych pól –
   jej zmiana listy gubi `defaultMin` wariantów tej podkategorii (drugi komputer na starszej wersji); bez obejścia w pliku.
+- „Zaczyna się sam” / „Kończy się sam” (D1041–D1043, T6020–T6024; ekrany strumienia S2u): `CategoryRules.autoStart` / `autoEnd` (brak = „domyślnie”, według rodzaju bloku – `categoryAutoDefaults`),
+  `PlanBlock.autoStart` / `autoEnd` (null = jak podkategoria). Jeden komponent `plan/AutoFields.tsx`: `AutoFields` w `BlockEditor` (dzień, Szablony, serie, telefon) i `CategoryAutoFields` w
+  `CategoryRow` (zapis od dziś jak `defaultMin`). Start „tak” blokuje koniec na „tak”. Te same pola: okienko nowego bloku w „Tygodniu” (`NewBlockPopover`), okna „+ Nowa podkategoria” i ✎ (`CategoryFields`, `CategoryForm.autoStart` / `autoEnd`,
+  `categoryChange`). Testy: `tests/web/auto-fields.test.ts`, `auto-fields-windows.test.ts`.

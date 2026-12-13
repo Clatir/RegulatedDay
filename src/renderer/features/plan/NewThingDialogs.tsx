@@ -14,7 +14,7 @@ import { paths } from '@shared/data/paths'
 import { categoryKey, DEFAULT_TYPICAL_MIN } from '@shared/engine/costWizard'
 import { newId } from '@shared/model/ids'
 import { calendarOfCategory, DEFAULT_CALENDAR_ID, setCategoryCalendarRaw } from '@shared/model/calendars'
-import type { Costs } from '@shared/model/categories'
+import type { CategoryKind, Costs } from '@shared/model/categories'
 import { addVariant, OTHER_GROUP, VARIANT_NAME_MAX } from '@shared/model/categoryTree'
 import { ROUTINE_SCHEMA, routineFrom, type Routine, type RoutineVersion } from '@shared/model/routines'
 import { Choice, TextField } from '../../components/fields'
@@ -29,6 +29,7 @@ import { ColorSwatches, CostNumbers, createCategory, DefaultLengthField, FLAGS, 
 import { saveSettingsFrom } from '../settings/settingsStore'
 import { saveVariants } from '../settings/categoryTreeEdits'
 import { RoutineSteps } from '../routines/RoutineSteps'
+import { CategoryAutoFields } from './AutoFields'
 import { CLASS_NAMES } from './blockView'
 import { WideCostWarning } from './CostInput'
 import { cleanSteps, type CategoryForm, type RoutineForm, type VariantForm } from './thingForms'
@@ -206,7 +207,7 @@ export function CostFields({ costs, onChange, scale }: { costs: Costs; onChange:
  * The fields of a subcategory (as its row in „Kategorie”): name, its category, class, costs, place, colour, calendar, the properties.
  * Shared by „Nowa podkategoria” and „Podkategoria <nazwa>” (D514); `groups` – the categories to choose from.
  */
-export function CategoryFields({ form, set, groups, onEnter, itemKey = null }: { form: CategoryForm; set: SetForm<CategoryForm>; groups: ReadonlyArray<{ id: string; name: string }>; onEnter: () => void; itemKey?: string | null }) {
+export function CategoryFields({ form, set, groups, onEnter, itemKey = null, kind = 'other' }: { form: CategoryForm; set: SetForm<CategoryForm>; groups: ReadonlyArray<{ id: string; name: string }>; onEnter: () => void; itemKey?: string | null; kind?: CategoryKind }) {
   const rd = useData((s) => s.rd)
   return (
     <>
@@ -239,6 +240,8 @@ export function CategoryFields({ form, set, groups, onEnter, itemKey = null }: {
           <Choice value={form.calendar} options={rd.calendars.map((c) => ({ value: c.id, label: c.name }))} onChange={(calendar) => set({ calendar })} className="w-[200px]" aria-label="Kalendarz podkategorii" />
         </Field>
       )}
+      {/* D1041–D1043: the same two switches as the row of „Kategorie” – the default of its blocks without a value of their own. */}
+      <CategoryAutoFields rules={{ kind, ...(form.autoStart != null ? { autoStart: form.autoStart } : {}), ...(form.autoEnd != null ? { autoEnd: form.autoEnd } : {}) }} onChange={(patch) => set(patch)} />
       <div className="grid grid-cols-2 gap-1.5">
         {FLAGS.map(([k, label]) => (
           <Toggle key={k} checked={form.flags[k] === true} onChange={(v) => set((now) => ({ flags: { ...now.flags, [k]: v } }))} label={label} />
@@ -267,7 +270,7 @@ export function NewCategoryDialog({ defaultGroup, onCreated, has, onClose }: { d
       const name = d.name.trim()
       if (!name || !today) return
       const id = newId(10)
-      const rules = { cls: d.cls, kind: 'other', place: d.place, costs: d.costs, ...(d.defaultMin != null ? { defaultMin: d.defaultMin } : {}), ...Object.fromEntries(FLAGS.map(([k]) => [k, d.flags[k] === true])) }
+      const rules = { cls: d.cls, kind: 'other', place: d.place, costs: d.costs, ...(d.defaultMin != null ? { defaultMin: d.defaultMin } : {}), ...(d.autoStart != null ? { autoStart: d.autoStart } : {}), ...(d.autoEnd != null ? { autoEnd: d.autoEnd } : {}), ...Object.fromEntries(FLAGS.map(([k]) => [k, d.flags[k] === true])) }
       // As „Kategorie” makes one (its rules first, then its name and category), from today on.
       if (!(await createCategory((patch) => saveSettingsFrom(patch, { from: today, at: Date.now() }), id, rules, { name, color: d.color, group: d.group }))) return
       if (d.calendar !== DEFAULT_CALENDAR_ID && calendarOfCategory(useData.getState().rd, id) !== d.calendar) await saveCalendars((raw) => setCategoryCalendarRaw(raw, id, d.calendar))

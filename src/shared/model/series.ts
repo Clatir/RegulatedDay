@@ -57,10 +57,13 @@ export interface SeriesBlock {
   noEnergy?: boolean | null
   /** D711, T3378: its occurrences' own „Regeneracja po bloku”; absent – as their routine, variant and subcategory. */
   regenAfter?: RegenAfter
+  /** D1043 (T5990): its occurrences' own „Zaczyna się sam” / „Kończy się sam”; absent / null – as their subcategory. */
+  autoStart?: boolean | null
+  autoEnd?: boolean | null
 }
 
 /** The fields of `SeriesBlock`: what a change of the series writes and what tells an occurrence changed on its own day. */
-export const SERIES_BLOCK_FIELDS = ['categoryId', 'variantId', 'startMin', 'durationMin', 'fixed', 'background', 'costs', 'bgCostPct', 'note', 'name', 'routine', 'steps', 'noEnergy', 'regenAfter'] as const satisfies ReadonlyArray<keyof SeriesBlock>
+export const SERIES_BLOCK_FIELDS = ['categoryId', 'variantId', 'startMin', 'durationMin', 'fixed', 'background', 'costs', 'bgCostPct', 'note', 'name', 'routine', 'steps', 'noEnergy', 'regenAfter', 'autoStart', 'autoEnd'] as const satisfies ReadonlyArray<keyof SeriesBlock>
 
 export interface SeriesVersion {
   /** The version applies from this date (the first one: the series' start). */
@@ -156,7 +159,9 @@ export function seriesBlockOf(b: Pick<PlanBlock, keyof SeriesBlock> & { startMin
     routine: b.routine,
     steps: freshSteps(b.steps),
     ...(typeof b.noEnergy === 'boolean' ? { noEnergy: b.noEnergy } : {}),
-    ...(b.regenAfter ? { regenAfter: b.regenAfter } : {})
+    ...(b.regenAfter ? { regenAfter: b.regenAfter } : {}),
+    ...(typeof b.autoStart === 'boolean' ? { autoStart: b.autoStart } : {}),
+    ...(typeof b.autoEnd === 'boolean' ? { autoEnd: b.autoEnd } : {})
   }
 }
 

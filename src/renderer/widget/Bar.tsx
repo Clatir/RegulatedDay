@@ -1649,6 +1649,12 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
               Pauza
             </BarButton>
           )}
+          {/* D1040: „Zaparkuj” of the block in front – to the list „Zaparkowane” with its rest; the line „Zaparkowano: <nazwa> · Cofnij” as from the panel. */}
+          {view.buttons.park && (
+            <BarButton mode={mode} testId="bar-park" onAct={() => act('park')}>
+              Zaparkuj
+            </BarButton>
+          )}
           {rowExtend &&
             (pending?.button === 'extend' ? (
               // Before the second click the length goes by 15 min, each step with its own cost (T289).

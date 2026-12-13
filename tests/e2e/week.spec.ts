@@ -674,9 +674,10 @@ test('Tydzień (D371, przegląd): przeciągnięcie tylko w poziomie to godzina w
       await page.keyboard.press('Escape')
       await expect(small).toBeHidden()
 
-      // A press on a block that ends on an empty place is no click on the grid (nothing is created).
-      const blockBox = (await page.locator(`[data-testid^="week-block-${tue}-"]`).first().boundingBox())!
+      // A press on a block that ends on an empty place is no click on the grid (nothing is created). The block is measured after
+      // `hourY` – it scrolls the page (the small window above scrolled the page), a box from before is stale.
       const free = await hourY(page, h)
+      const blockBox = (await page.locator(`[data-testid^="week-block-${tue}-"]`).first().boundingBox())!
       await page.mouse.move(blockBox.x + blockBox.width / 2, blockBox.y + blockBox.height / 2)
       await page.mouse.down()
       await page.mouse.move(blockBox.x + blockBox.width / 2, free, { steps: 6 })

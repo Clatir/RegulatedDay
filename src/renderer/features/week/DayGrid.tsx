@@ -82,6 +82,7 @@ import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { blockKey, parseBlockKey } from '../plan/groupMenu'
 import { WeekDays, WeekTrial, type WeekTrialDrop } from './WeekTrial'
 import { GroupBadge, GroupHead, GroupStrip, openBlockOf, RowBar, RowFront, WeekGroupSheet } from './WeekGroupTiles'
+import { WeekParkedRow } from './WeekParked'
 import { behindKeyOf, behindSetOf, columnGroups, groupDraw, GROUP_SIDE_PX, ROW_FRONT_ROOM, rowStates, rowTop, runsBehind, STRIP_ROOM_PX } from './weekGroups'
 import { useWidget } from '../../store/widget'
 import { GROUP_ROW_PX } from '../plan/phoneGroups'
@@ -849,6 +850,8 @@ export function DayGrid({
             <ColumnHeading key={d.date} day={d} brightness={brightness} short={compact && mode === '3days'} onContext={(at) => setDayMenu({ date: d.date, at })} />
           ))}
         </div>
+        {/* D1047: „Zaparkowane: N” of each day – unfolded, a name dragged onto a column goes to that day's axis (the computer). */}
+        {!compact && <WeekParkedRow days={days} cols={cols} today={today} namesOf={namesOf} />}
         <div className="mt-1">
           <AllDayBar dates={dates} page="week" today={today} axisPx={AXIS_PX} gapClass="gap-x-1" openId={openCard} onOpened={onCardOpened} />
         </div>
