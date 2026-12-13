@@ -15,6 +15,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
   po ok. 18:10 UTC; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
   stare drzewa w `.claude/worktrees/` (1.18–1.48) do usunięcia.
+  E2E `self-run.spec.ts:73` pada w CI tuż przed północą UTC (13.12 23:19: oczekiwane „00:23 +1”, jest „00:23”) – test lub
+  znacznik „+1” na pasku po północy dnia logicznego; FI: `tests/mobile/phone.test.ts` „logowanie … Retry-After 300 s” raz padł (13.12 22:57 UTC), po ponowieniu zielony.
 - **Przegląd kalibracji (K):** aplikacja sama proponuje go rano (E7d.2) – wtedy „dalej” na K, po nim E9. Starsze punkty stanu
   z października–listopada (pomocnik i Malwarebytes, E4b.12, dowody z 27.10) – `docs/archiwum/postep-stan-pazdziernik-listopad.md`.
 
