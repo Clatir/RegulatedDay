@@ -81,39 +81,27 @@ describe('okienko nowego bloku w „Tygodniu”', () => {
   const popover = (settings: RulesSettings, onMore: (b: PlanBlock) => void) =>
     createElement(NewBlockPopover, { dates: ['2026-11-18'], startMin: 9 * 60, durationMin: 60, today: TODAY, namesOf: () => namesOf(settings), place: { left: 0, top: 0 }, dragged: false, onClose: () => undefined, onDates: () => undefined, onMore })
 
-  it('te same dwa pola co panel bloku; bez wyboru – „jak podkategoria” z wartością podkategorii, blok nic nie zapisuje', async () => {
+  it('D1059: okienko nie ma pól „Zaczyna się sam” / „Kończy się sam”; „Więcej” daje blok bez własnych wartości (te z podkategorii)', async () => {
     const onMore = vi.fn()
     await mount(popover(DEFAULT_SETTINGS, onMore))
-    expect(checked('block-auto-start')).toEqual(['jak podkategoria'])
-    expect(checked('block-auto-end')).toEqual(['jak podkategoria'])
-    expect(q('block-auto-start-field')!.textContent).toContain('Jak podkategoria: nie.')
+    expect(q('block-auto-start')).toBeNull()
+    expect(q('block-auto-end')).toBeNull()
+    expect(q('week-new-regen-after')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('Zaczyna się sam')
     await clickId('week-new-more')
     const block = onMore.mock.calls[0]![0] as PlanBlock
     expect('autoStart' in block).toBe(false)
     expect('autoEnd' in block).toBe(false)
   })
 
-  it('„tak” w starcie: blok ma własny start, koniec zablokowany na „tak”; „jak podkategoria” zdejmuje własną wartość', async () => {
+  it('blok z „Więcej” otwiera się w panelu, który ma oba pola (z wartością podkategorii)', async () => {
     const onMore = vi.fn()
     await mount(popover(DEFAULT_SETTINGS, onMore))
-    await click(radio('block-auto-start', 'tak'))
-    expect(checked('block-auto-end')).toEqual(['tak'])
-    expect(radio('block-auto-end', 'nie').disabled).toBe(true)
     await clickId('week-new-more')
-    expect(onMore.mock.calls[0]![0]).toMatchObject({ autoStart: true })
-    await click(radio('block-auto-start', 'jak podkategoria'))
-    await click(radio('block-auto-end', 'tak'))
-    await clickId('week-new-more')
-    const block = onMore.mock.calls[1]![0] as PlanBlock
-    expect('autoStart' in block).toBe(false)
-    expect(block).toMatchObject({ autoEnd: true })
-  })
-
-  it('podkategoria z ustawionym końcem – podpowiedź ją pokazuje', async () => {
-    // The subcategory the window starts with is not named here: every one of them has the end set.
-    const all: RulesSettings = { ...DEFAULT_SETTINGS, categories: Object.fromEntries(Object.entries(DEFAULT_SETTINGS.categories).map(([id, c]) => [id, { ...c!, autoEnd: true }])) }
-    await mount(popover(all, vi.fn()))
-    expect(q('block-auto-end-field')!.textContent).toContain('Jak podkategoria: tak.')
+    const block = onMore.mock.calls[0]![0] as PlanBlock
+    await mount(createElement(BlockEditor, { block, plan: [], names: namesOf(DEFAULT_SETTINGS), computers: [], onChange: () => undefined, onClose: () => undefined }))
+    expect(checked('block-auto-start')).toEqual(['jak podkategoria'])
+    expect(checked('block-auto-end')).toEqual(['jak podkategoria'])
   })
 })
 

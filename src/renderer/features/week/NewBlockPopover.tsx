@@ -10,7 +10,6 @@
  * leave it. The days gone by among them are warned of, nothing is refused (D72).
  */
 import type { RegenAfter } from '@shared/model/categories'
-import { AutoFields } from '../plan/AutoFields'
 import { REGEN_AFTER_NAME, RegenAfterChoice, regenAfterOfBlock } from '../plan/RegenAfterField'
 import { useEffect, useRef, useState } from 'react'
 import { namedOf } from '@shared/blockName'
@@ -106,7 +105,7 @@ export function NewBlockPopover({
   const [vals, setVals] = useState(() => {
     const first = newBlockStart(names)
     // D662 (T3099): no range dragged – the default length of the subcategory it starts with.
-    return { name: '', categoryId: first.categoryId, start: startMin, length: ranged ? durationMin : first.length, regenAfter: null as RegenAfter | null, autoStart: null as boolean | null, autoEnd: null as boolean | null }
+    return { name: '', categoryId: first.categoryId, start: startMin, length: ranged ? durationMin : first.length, regenAfter: null as RegenAfter | null }
   })
   const held = useRef(vals)
   // A field committed: a block to be kept even when the window was only clicked open.
@@ -116,7 +115,7 @@ export function NewBlockPopover({
     held.current = { ...held.current, ...patch }
     setVals(held.current)
   }
-  const { name, categoryId, start, length, regenAfter, autoStart, autoEnd } = vals
+  const { name, categoryId, start, length, regenAfter } = vals
   // D662 (T3098): another subcategory – its default length while the length is the one the subcategory before gave (never a range dragged).
   const lengthOf = (next: string): { length?: number } => {
     if (ranged) return {}
@@ -142,8 +141,8 @@ export function NewBlockPopover({
     const v = held.current
     const b = newUserBlock(v.categoryId, v.start, v.length, namesOf(date).settings.categories[v.categoryId], { name: n || null })
     // D713: „Regeneracja po bloku” chosen here – the block's own (none chosen – its subcategory's, nothing written).
-    // D1041–D1043: „Zaczyna się sam” / „Kończy się sam” chosen here – the block's own (none chosen – its subcategory's, nothing written).
-    return { ...b, ...(v.regenAfter ? { regenAfter: v.regenAfter } : {}), ...(typeof v.autoStart === 'boolean' ? { autoStart: v.autoStart } : {}), ...(typeof v.autoEnd === 'boolean' ? { autoEnd: v.autoEnd } : {}) } as PlanBlock
+    // D1059: no „Zaczyna się sam” / „Kończy się sam” here – they live in the block's panel („Więcej”); without a choice the block takes its subcategory's.
+    return v.regenAfter ? { ...b, regenAfter: v.regenAfter } : b
   }
   /**
    * Saves the entries, all the days in one go; the days where nothing was written stay in the window (their toast said which),
@@ -295,8 +294,6 @@ export function NewBlockPopover({
       <Field label="Długość" labelWidth={70}>
         <DurationField value={length} onCommit={(length) => change({ length })} aria-label="Długość" errorPlacement="below" sayWhenGone data-testid="week-new-duration" />
       </Field>
-      {/* D1041–D1043: „Zaczyna się sam” / „Kończy się sam” – the subcategory's until chosen (the same two fields as the block's panel). */}
-      <AutoFields block={{ fixed: false, autoStart, autoEnd }} rules={names.settings.categories[categoryId]} onChange={(patch) => change(patch)} labelWidth={70} />
       {/* D713: „Regeneracja po bloku” – the subcategory's until chosen (not for a regeneration). */}
       {names.settings.categories[categoryId]?.kind !== 'regen' && (
         <Field label={REGEN_AFTER_NAME} labelWidth={70} hint={regenAfter ? undefined : regenAfterOfBlock({ regenAfter: undefined, routine: null, variantId: null }, names.settings.categories[categoryId], names.routines).hint}>

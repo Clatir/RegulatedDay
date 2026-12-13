@@ -36,6 +36,9 @@ export type GroupAction =
   | { k: 'variant'; variantId: string | null }
   | { k: 'cost'; costs: Costs | null }
   | { k: 'routine'; routine: string | null; minutes: number }
+  /** D1041–D1043, D1058: „Zaczyna się sam” / „Kończy się sam” of the blocks – true / false their own, null – the subcategory's again („Jak podkategoria”). */
+  | { k: 'autoStart'; value: boolean | null }
+  | { k: 'autoEnd'; value: boolean | null }
   | { k: 'shift'; minutes: number }
   /** „Przesuń resztę dnia o…” (N17, D584, D736): the rest of the day from the earliest selected block – `restOf`, `shiftRest.ts`. */
   | { k: 'shiftRest'; minutes: number }
@@ -45,8 +48,8 @@ export type GroupAction =
   | { k: 'remove' }
 
 /** The actions that set fields of the blocks (the panel's and the tile's). */
-export type FieldAction = Extract<GroupAction, { k: 'category' | 'variant' | 'cost' | 'routine' }>
-export const isFieldAction = (a: GroupAction): a is FieldAction => a.k === 'category' || a.k === 'variant' || a.k === 'cost' || a.k === 'routine'
+export type FieldAction = Extract<GroupAction, { k: 'category' | 'variant' | 'cost' | 'routine' | 'autoStart' | 'autoEnd' }>
+export const isFieldAction = (a: GroupAction): a is FieldAction => a.k === 'category' || a.k === 'variant' || a.k === 'cost' || a.k === 'routine' || a.k === 'autoStart' || a.k === 'autoEnd'
 
 /**
  * Why a block is left out (D529) – the short words of the line („pominięto 2: zaczęty, sesja”): begun (`zaczęty`; the cost of one
@@ -221,6 +224,8 @@ function fieldWhy(l: Lookup, b: PlanBlock, a: FieldAction, today: string): SkipW
     const info = l.infos.get(b.id)
     return date === today && info && windowPassed(info, l.infos, day.state.now) ? 'miniony' : null
   }
+  // D1058: a block's end may be set while it runs (as its panel does) – only one ended or taken off is left out; its start – as the other fields, a begun one.
+  if (a.k === 'autoEnd') return f?.endedAt != null ? 'skończony' : f?.parkedAt != null || f?.cancelledAt != null ? 'zdjęty' : null
   if (f?.startedAt != null) return 'zaczęty'
   const rules = day.state.settings.categories[b.categoryId]
   if (a.k === 'routine' && rules?.kind !== 'routine') return 'nie rutyna'
@@ -237,6 +242,10 @@ function fieldSame(l: Lookup, b: PlanBlock, a: FieldAction): boolean {
       return b.variantId === a.variantId
     case 'routine':
       return b.routine === a.routine
+    case 'autoStart':
+      return (b.autoStart ?? null) === a.value
+    case 'autoEnd':
+      return (b.autoEnd ?? null) === a.value
     case 'cost': {
       const info = l.infos.get(b.id)
       const own = l.day.state.facts.blocks.get(b.id)?.startedAt != null && info ? begunOwn(l, info) : b.costs
@@ -256,6 +265,10 @@ export function fieldPatch(a: FieldAction): Partial<PlanBlock> {
       return { costs: a.costs }
     case 'routine':
       return { routine: a.routine, ...(a.routine && a.minutes > 0 ? { durationMin: a.minutes } : {}) }
+    case 'autoStart':
+      return { autoStart: a.value }
+    case 'autoEnd':
+      return { autoEnd: a.value }
   }
 }
 
@@ -555,7 +568,7 @@ function parkedRunningWhy(state: DayState, id: string): SkipWhy | null {
  * The rules of the menu's entries (D528): the fields of the panel, the tile's cost, the routine, a new place (a shift, a move), the day's actions,
  * the rest of the day („Przesuń resztę dnia o…”, N17).
  */
-export type MenuRule = 'fields' | 'cost' | 'routine' | 'place' | 'day' | 'park' | 'rest'
+export type MenuRule = 'fields' | 'cost' | 'routine' | 'autoStart' | 'autoEnd' | 'place' | 'day' | 'park' | 'rest'
 
 /** How many of the selected blocks a rule takes, and the reason of each one it leaves out. */
 export interface RuleVerdict {
@@ -590,6 +603,8 @@ export function ruleVerdicts(day: GroupDay, ids: readonly string[], today: strin
     fields: verdict((b) => fieldWhy(l, b, { k: 'category', categoryId: b.categoryId, variantId: b.variantId }, today)),
     cost: verdict((b) => fieldWhy(l, b, { k: 'cost', costs: null }, today)),
     routine: verdict((b) => fieldWhy(l, b, { k: 'routine', routine: null, minutes: 0 }, today)),
+    autoStart: verdict((b) => fieldWhy(l, b, { k: 'autoStart', value: null }, today)),
+    autoEnd: verdict((b) => fieldWhy(l, b, { k: 'autoEnd', value: null }, today)),
     place: verdict((b) => {
       const w = placeWhys.get(b.id) ?? null
       return w === 'zakotwiczony' && followsMoving(l.plan, b.id, moving) ? null : w
@@ -785,11 +800,12 @@ export interface BegunCost {
 }
 
 /**
- * A field action on the day's file. A begun block (only the cost takes one, `judgeGroup`) is no edit of the file: its cost is an event of
+ * A field action on the day's file. A begun block (only the cost of one – the other fields change the plan, D1058, `judgeGroup`) is no edit of the file: its cost is an event of
  * the day's log from now on (`begun`, with its own cost before – what „Cofnij” writes back while it still has this one).
  */
 export function fieldDay(day: GroupDay, raw: Raw | null, take: readonly string[], a: FieldAction): DayChanged & { begun: BegunCost[] } {
-  const begun = take.filter((id) => day.state.facts.blocks.get(id)?.startedAt != null)
+  // Only the cost of a begun block is an event of the log; its other fields (its „Kończy się sam”, D1058) are the plan's, written as for any block.
+  const begun = a.k === 'cost' ? take.filter((id) => day.state.facts.blocks.get(id)?.startedAt != null) : []
   const patches = fieldPatches(
     take.filter((id) => !begun.includes(id)),
     a
@@ -957,7 +973,7 @@ export interface FieldsUndo {
 /** The fields a group's action may change (with a push and a group of parallel blocks left: the start, the anchor, `alongside`). */
 // `costsFrom`, `durationFrom` – a template's block's steps of cost and of length from dates (D640, D649): a group's change drops them, its „Cofnij”
 // brings them back with the value.
-const UNDO_KEYS = ['categoryId', 'variantId', 'costs', 'costsFrom', 'routine', 'durationMin', 'durationFrom', 'startMin', 'anchor', 'alongside', 'besideOf', 'besideMin'] as const satisfies ReadonlyArray<keyof PlanBlock>
+const UNDO_KEYS = ['categoryId', 'variantId', 'costs', 'costsFrom', 'routine', 'durationMin', 'durationFrom', 'startMin', 'anchor', 'alongside', 'besideOf', 'besideMin', 'autoStart', 'autoEnd'] as const satisfies ReadonlyArray<keyof PlanBlock>
 
 /** What changed between a block before and after (null – nothing of `UNDO_KEYS`). */
 export function changedFields(was: PlanBlock, now: PlanBlock): FieldsUndo | null {
