@@ -9,7 +9,7 @@
 import { derivedId } from '../model/ids'
 import { SESSION_CATEGORY } from '../model/categories'
 import type { DaySnapshot } from '../model/events'
-import { besideMinOf, PLAN_MAX, PLAN_MIN, isSessionEntry, planBlock, sessionBlockFieldsFrom, sessionIdOf, templateCostsOn, templateDurationOn, type DayFile, type LectureSeries, type PlanBlock, type SessionBlockFields, type Template, type TemplateVersion } from '../model/plan'
+import { besideMinOf, PLAN_MAX, PLAN_MIN, isSessionEntry, planBlock, selfRunFrom, sessionBlockFieldsFrom, sessionIdOf, templateCostsOn, templateDurationOn, type DayFile, type LectureSeries, type PlanBlock, type SessionBlockFields, type Template, type TemplateVersion } from '../model/plan'
 import type { SeriesPlan } from '../model/series'
 import { stepsFrom, withDone } from '../model/steps'
 import { DEFAULT_SETTINGS, settingsOn, type DayTypeId, type RulesSettings, type SessionDef, type SettingsChange } from '../model/settings'
@@ -115,7 +115,7 @@ export function sessionBlock(def: SessionDef, date: string, holidays: DaySnapsho
   if (end <= win.start) return null
   const src = blockOfSession(def)
   return planBlock({
-    ...(src ? { variantId: src.variantId, background: src.background, costs: src.costs, bgCostPct: src.bgCostPct, note: src.note, name: src.name, routine: src.routine, steps: src.steps } : {}),
+    ...(src ? { variantId: src.variantId, background: src.background, costs: src.costs, bgCostPct: src.bgCostPct, note: src.note, name: src.name, routine: src.routine, steps: src.steps, ...selfRunFrom(src as unknown as Record<string, unknown>) } : {}),
     id: sessionBlockId(date, def.id),
     categoryId: src?.categoryId ?? SESSION_CATEGORY,
     startMin: Math.round(logicalMinuteOf(date, win.start)),

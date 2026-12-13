@@ -10,7 +10,8 @@
  * kliknięciem pokazuje koszt …, a drugim w ciągu 10 s je wykonuje”) – except „Dalej”, whose first click already ends the
  * running block.
  */
-import { placeOf } from '../model/categories'
+import { placeOf, selfRunOf } from '../model/categories'
+import { planEndTakenBack, SELF_START_RULE } from './selfRun'
 import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN } from '../model/plan'
 import { ROUTINE_VERSIONS, type RoutineVersion } from '../model/routines'
 import { isBoundaryWork, ownHourBlock, plannedSpan, setsWorkEndBlock, startPlanned, zjazdRemoteClass, type BlockInfo } from './blocks'
@@ -677,9 +678,19 @@ function leftOf(state: DayState, info: BlockInfo, at: number): number {
 }
 
 /** The instant a block ends at when clicked now: a fixed block past its planned end without „Przedłuż” – its planned end. */
-function endInstant(state: DayState, t: TimerBlock, at: number): number {
-  if (isFixedLike(t.info) && t.info.fixed && idxOf(state.grid, at) > t.plannedEnd) return atOf(state.grid, t.plannedEnd)
+function endInstant(state: DayState, events: DayContext['events'], t: TimerBlock, at: number): number {
+  // D1044 (T5995): one running on past its end by the plan (your „Cofnij” of it, or „Kończy się sam: nie”) ends when you say.
+  if (isFixedLike(t.info) && t.info.fixed && idxOf(state.grid, at) > t.plannedEnd && !runsPastPlan(state, events, t)) return atOf(state.grid, t.plannedEnd)
   return at
+}
+
+/**
+ * D1043, D1044 (T5995): a fixed block (a session) that runs on past its planned end by your word – its end by the plan taken back by your „Cofnij”, or
+ * „Kończy się sam: nie” set: it asks „Dalej?”, ends when you say (not at its planned end) and may be extended later than 30 min after it.
+ */
+export function runsPastPlan(state: DayState, events: DayContext['events'] | undefined, t: Pick<TimerBlock, 'info' | 'fact'>): boolean {
+  if (!isFixedLike(t.info)) return false
+  return !t.info.autoEnd || planEndTakenBack(events, state.facts.undone, t.info.id, atOf(state.grid, t.fact.runs.at(-1)?.from ?? t.fact.startedAt ?? 0)) != null
 }
 
 /** The end rule of a block taken out of the plan after it began (D336). */
@@ -897,7 +908,8 @@ export function besideDue(state: DayState, t: TimerNow, events?: DayContext['eve
     for (const id of ids) {
       const info = byId.get(id)
       const f = state.facts.blocks.get(id)
-      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id)) continue
+      // D1043 (T5994): „Zaczyna się sam: nie” set on it – it waits for its „Zacznij”.
+      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id) || info.selfStartOff) continue
       const at = atOf(state.grid, pastBreaks(Math.max(base + info.besideMin!, since)))
       if (mayJoin(state, info, f, at, byId, base)) out.push({ info, at, group, ids })
     }
@@ -1037,6 +1049,9 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         anchor: null,
         durationMin: act.durationMin,
         waits: false,
+        // Begun now by hand: no start by itself; its end by itself as its category says (`selfRunOf` – a session ends by its plan, D1043).
+        autoStart: false,
+        autoEnd: selfRunOf({ fixed: false }, rules).end,
         // A remote class begun now on a day of „zjazd” is a block of the „zjazd” (D359), as the day counts it once begun.
         lectureOrCommute: rules.kind === 'commute' || rules.kind === 'lecture' || zjazdRemoteClass(rules, state.dayType),
         recorded: false,
@@ -1092,7 +1107,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const events: TimerDraft[] = []
       const fg = t.fg
       // „Dalej” (D484, T1121): done explicitly – unless as not done.
-      if (fg) events.push({ k: 'block.end', block: fg.info.id, at: endInstant(state, fg, at), done: isFixedLike(fg.info) ? null : (act.done ?? true), rule: null, fin: act.done !== false })
+      if (fg) events.push({ k: 'block.end', block: fg.info.id, at: endInstant(state, ctx.events, fg, at), done: isFixedLike(fg.info) ? null : (act.done ?? true), rule: null, fin: act.done !== false })
       // Other blocks of its parallel group still run: the foreground falls to the one begun last, nothing else begins (D499,
       // T1196).
       if (fg?.fact.group != null && runningOfGroup(t, fg.fact.group).some((x) => x !== fg && !x.info.bg)) return yes(events)
@@ -1126,7 +1141,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         }
         return no('nie ma biegnącego bloku do przedłużenia')
       }
-      if (target.info.fixed && m > target.plannedEnd + FIXED_EXTEND_WINDOW_MIN) return no('po 30 min od planowanego końca blok stały się nie przedłuża')
+      if (target.info.fixed && m > target.plannedEnd + FIXED_EXTEND_WINDOW_MIN && !runsPastPlan(state, ctx.events, target)) return no('po 30 min od planowanego końca blok stały się nie przedłuża')
       const from = Math.max(target.plannedEnd, m)
       const cost = workCost(state, target.info, from, from + act.minutes - Math.max(0, m - target.plannedEnd), true)
       if (cost && !act.confirm) return no('koszt do potwierdzenia', cost)
@@ -1156,7 +1171,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const fg = t.fg
       let end: number
       if (fg?.info.isWork) {
-        end = endInstant(state, fg, at)
+        end = endInstant(state, ctx.events, fg, at)
         events.push({ k: 'block.end', block: fg.info.id, at: end, done: isFixedLike(fg.info) ? null : true, rule: null, fin: true })
       } else {
         // Clicked when no work runs: it only confirms the earlier end – where the work stopped (`lastWorkStop`: a paused
@@ -1183,7 +1198,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         if (f?.startedAt != null) return no(SHOWN_PAUSED, null, 'moved')
         return no('nie ma biegnącego bloku do zakończenia')
       }
-      return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, target, at), done: isFixedLike(target.info) ? null : true, rule: target.info.rules.kind === 'session' ? 'finished' : 'endNow', fin: true }])
+      return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, ctx.events, target, at), done: isFixedLike(target.info) ? null : true, rule: target.info.rules.kind === 'session' ? 'finished' : 'endNow', fin: true }])
     }
     case 'finishAt': {
       // „Zakończ o…” (D700): the running block it names – in front or behind – ended at the hour chosen (never after now; a fixed block past its
@@ -1198,7 +1213,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       if (typeof act.to !== 'number' || !Number.isFinite(act.to)) return no('nieznana godzina końca')
       const to = Math.min(act.to, at)
       if (idxOf(state.grid, to) < target.startedAt) return no(END_AT_BEFORE_START)
-      return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, target, to), done: isFixedLike(target.info) ? null : true, rule: END_AT_RULE, fin: true }])
+      return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, ctx.events, target, to), done: isFixedLike(target.info) ? null : true, rule: END_AT_RULE, fin: true }])
     }
     case 'undoFinishAt': {
       // Its „Cofnij”: the end taken back – the block runs on from where it was – while nothing has begun since (as „Cofnij” of a removal).
@@ -1299,6 +1314,13 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         const end = state.facts.blocks.get(a.block)?.endId
         pair = state.facts.autos.filter((x) => x.id === end)
       }
+      // D1041 (T5997): a flexible block begun by itself – while only the app ran it: its automatic end and the rest of its group begun with it go back too
+      // (it never began; its start by itself does not come back that day – the id holds its planned start).
+      if (a.rule === SELF_START_RULE && a.k === 'block.start' && a.block) {
+        if (!untouched(state, a.block)) return no('tego już nie cofniesz – blok zmienił się po starcie')
+        const end = state.facts.blocks.get(a.block)?.endId
+        pair = [...state.facts.autos.filter((x) => x.id === end), ...groupStartsWith(state, a)]
+      }
       return yes([a, ...pair, ...(r ? resumedWith(state.facts, r) : [])].map((x) => ({ k: 'undo', at, target: x.id, reason: 'user' })))
     }
     case 'undoApproval': {
@@ -1372,7 +1394,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       // Ended as „Dalej” and „Skończyłem” end it (a fixed block past its window ends in its window); not done, and no
       // continuation for the ritual: the run so far stays in the day outside the plan.
       const running = [t.fg, ...t.bg, ...t.paused].find((x) => x?.info.id === act.block)
-      return yes([{ k: 'block.end', block: act.block, at: running ? endInstant(state, running, at) : at, done: false, rule: REMOVED_RULE }])
+      return yes([{ k: 'block.end', block: act.block, at: running ? endInstant(state, ctx.events, running, at) : at, done: false, rule: REMOVED_RULE }])
     }
     case 'undoRemove': {
       const f = state.facts.blocks.get(act.block)
@@ -1390,7 +1412,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       if (f.endedAt != null) return no(ALREADY_OVER, null, 'alreadyOver')
       const open = [t.fg, ...t.bg, ...t.paused].find((x) => x?.info.id === act.block)
       if (!open) return no('ten blok nie biegnie', null, 'notRunning')
-      return yes([{ k: 'block.end', block: act.block, at: endInstant(state, open, at), done: isFixedLike(open.info) ? null : true, rule: STEPS_RULE, fin: true }])
+      return yes([{ k: 'block.end', block: act.block, at: endInstant(state, ctx.events, open, at), done: isFixedLike(open.info) ? null : true, rule: STEPS_RULE, fin: true }])
     }
     case 'undoStepsFinish': {
       // Its „Cofnij” (T1105): the end taken back – the block runs on – while nothing has begun since (as „Cofnij” of a removal).

@@ -75,9 +75,23 @@ export interface SessionBlockFields {
   name: string | null
   routine: string | null
   steps: Step[]
+  /** D1043 (T5990): the entry's own „Zaczyna się sam” / „Kończy się sam” – its day's session has them (absent – the subcategory's). */
+  autoStart?: boolean
+  autoEnd?: boolean
 }
 
-export const sessionBlockFields = (b: PlanBlock): SessionBlockFields => ({ categoryId: b.categoryId, variantId: b.variantId, background: b.background, costs: b.costs, bgCostPct: b.bgCostPct, note: b.note, name: b.name, routine: b.routine, steps: b.steps })
+export const sessionBlockFields = (b: PlanBlock): SessionBlockFields => ({
+  categoryId: b.categoryId,
+  variantId: b.variantId,
+  background: b.background,
+  costs: b.costs,
+  bgCostPct: b.bgCostPct,
+  note: b.note,
+  name: b.name,
+  routine: b.routine,
+  steps: b.steps,
+  ...selfRunFrom(b as unknown as Record<string, unknown>)
+})
 
 /** The fields of a session's block as read from a snapshot (a whole block an earlier build wrote reads the same), null – none. */
 export function sessionBlockFieldsFrom(v: unknown): SessionBlockFields | null {
@@ -92,7 +106,8 @@ export function sessionBlockFieldsFrom(v: unknown): SessionBlockFields | null {
     note: str(v.note).slice(0, NOTE_MAX),
     name: blockNameFrom(v.name),
     routine: typeof v.routine === 'string' && v.routine ? v.routine : null,
-    steps: stepsFrom(v.steps)
+    steps: stepsFrom(v.steps),
+    ...selfRunFrom(v)
   }
 }
 
@@ -127,6 +142,13 @@ export interface PlanBlock {
    * (`regenAfterOf`). A version without the field keeps it in the file.
    */
   regenAfter?: RegenAfter
+  /**
+   * D1041, D1043 (T5990): its own „Zaczyna się sam” / „Kończy się sam” – true / false; absent / null – its subcategory's, else „auto” (`selfRunOf`:
+   * a fixed block starts and ends by itself, a session only ends, a flexible block neither – as before 1.64). A version without the fields keeps
+   * them in the file and starts and ends the block as before.
+   */
+  autoStart?: boolean | null
+  autoEnd?: boolean | null
   note: string
   /**
    * Its own name instead of its variant's or category's (a class imported from the PDF of „zjazdy”: „<przedmiot> ·
@@ -506,6 +528,7 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     ...besideFrom(v),
     ...(typeof v.noEnergy === 'boolean' ? { noEnergy: v.noEnergy } : {}),
     ...(regenAfterFrom(v.regenAfter) ? { regenAfter: regenAfterFrom(v.regenAfter)! } : {}),
+    ...selfRunFrom(v),
     // Only a template's session has the field (D511): no block else gets a new field in its file.
     ...withSession(blockSessionFrom(v.session)),
     ...(isDayType(v.byType) ? { byType: v.byType } : {}),
@@ -513,6 +536,11 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     ...(origin === 'template' ? withCostsFrom(costsFromOf(v.costsFrom, v.categoryId, variantId)) : {}),
     ...(origin === 'template' ? withDurationFrom(durationFromOf(v.durationFrom)) : {})
   }
+}
+
+/** A block's own „Zaczyna się sam” / „Kończy się sam” as a file holds them (D1043): a boolean – it, anything else – none (its subcategory's). */
+export function selfRunFrom(v: Record<string, unknown>): { autoStart?: boolean; autoEnd?: boolean } {
+  return { ...(typeof v.autoStart === 'boolean' ? { autoStart: v.autoStart } : {}), ...(typeof v.autoEnd === 'boolean' ? { autoEnd: v.autoEnd } : {}) }
 }
 
 /** The longest offset of a block beside another (D963): within the logical day. */

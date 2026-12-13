@@ -112,8 +112,12 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * day (D706, `undo` with the reason `unrun`) is a plain undo every version folds.
  * 29 – a block beside a running parallel group with a start of its own (D963, D970) begins by itself at its hour, behind (`block.start`, rule
  * `besideStart`) – an older version never begins it (and has no offset: it would begin it with the group): it gives way to this one as the leader.
+ * 30 – „Zaczyna się sam” / „Kończy się sam” (D1041, D1043–D1046, T5990–T5999): a flexible block set so starts by itself at its hour (`autoStart`; beside the
+ * block in front, behind) and ends by itself at its planned end (`autoEnd`), a fixed block set not to start waits for „Zacznij”, one set not to end asks
+ * „Dalej?”; your „Cofnij” of an end by the plan (`undo` of 30 or later, `SELF_RULES_FROM`) makes the block ask „Dalej?” and end after two asks – an older
+ * version knows none of it (it would run such a block on to midnight): it gives way to this one as the leader.
  */
-export const RULES_VERSION = 29
+export const RULES_VERSION = 30
 
 /**
  * D695, D696: the rules of the whole cost of a block. A day counts its energy by them from the minute of its first event written by them (by the

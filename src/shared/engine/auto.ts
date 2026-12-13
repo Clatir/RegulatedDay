@@ -19,6 +19,7 @@ import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { blockAt, endShiftOf, foldFacts, isRunning, OPEN, ranMinutes, resumedWith, runShift, sameClick, type AutoAction, type BlockFact, type DayFacts } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
 import { requestAction, requestAutoEnds, requestEndOf, requestLimit, requestQuestionId } from './requests'
+import { planEndTakenBack, SELF_END_RULE, SELF_START_NOTICE_MIN, SELF_START_RULE } from './selfRun'
 import { awayEndUndo, endTakenByYou, autoEndIds, userUndone, liveReturn, awayStartOf, awayStartUndoable, BESIDE_START_RULE, besideDue, DESK_CHAIN_RULE, deskChainPair, endsAtOf, fixedWorkLeft, groupMate, groupRootIn, groupStarts, groupStartsWith, inGroupOf, lastWorkOf, plannedEndOf, REGEN_PLAN_RULE, regenAtDesk, regenPlanUndoable, requestHoldsWork, setsWorkEnd, startCost, timerAction, timerNow, UNRUN_REASON, workEndParking, type TimerDraft, type TimerNow } from './timer'
 
 const MIN = 60_000
@@ -91,6 +92,8 @@ export interface Question {
   silent: boolean
   /** An absence's stretch (ms): from leaving to the return (null: not back yet) – what „posiłek”, „regeneracja” and „byłem na prośbie” name. */
   span?: { from: number; to: number | null }
+  /** D1044 (T5996): „Dalej?” of a block running behind (`behindQuestions`) – „Skończyłem” ends that block, „Przedłuż” moves its end. */
+  behind?: true
 }
 
 /** Where a block happens: its variant's place, else its category's. */
@@ -219,7 +222,8 @@ function regenLog(state: DayState, tb: RunningBlock, events: DayContext['events'
  * (`regenEndOf`, D699, D705). `events` – the day's (none given: only the open run's start counts).
  */
 function regenZero(state: DayState, tb: RunningBlock, events: DayContext['events'] = [], byId?: Map<string, BlockInfo>): number | null {
-  if (!regenAtDesk(tb.info)) return null
+  // D1043 (T5994): „Kończy się sam: nie” set on it – no end by itself; „Dalej?” as before 1.39.0.
+  if (!regenAtDesk(tb.info) || tb.info.selfEndOff) return null
   const zero = endsAtOf(state, tb, byId)
   const log = regenLog(state, tb, events)
   return !log.takenBack && zero > log.reacted ? zero : null
@@ -339,27 +343,95 @@ function regenEndEarly(ctx: DayContext, state: DayState, info: BlockInfo, a: Aut
  * (left out – the state's minute). `who` – the computer whose bar asks (its presence at the zero, `regenPresent`): none of a regeneration whose end it writes itself
  * (`regenEndOf` – up to `REGEN_WRITE_MS` after the zero, D699); another computer asks as before 1.39.0 until that end reaches it.
  */
-export function nextQuestions(state: DayState, t: TimerNow, events?: DayContext['events'], now?: number, who?: { present: (zero: number) => boolean }): { block: BlockInfo; plannedEnd: number; q1: { id: string; at: number; seen: number | null }; q2: { id: string; at: number; seen: number | null } | null; passive: boolean } | null {
+export function nextQuestions(state: DayState, t: TimerNow, events?: DayContext['events'], now?: number, who?: { present: (zero: number) => boolean }): NextAsks | null {
   const fg = t.fg
-  if (!fg || isFixedLike(fg.info) || placeOf(fg.info) === 'away') return null
+  // D1043, D1044 (T5995): a block that ends by its plan now asks nothing – a fixed block, a session, a block set to end by itself – unless you took
+  // that end back by „Cofnij” (then it asks as a flexible block); a regeneration at the computer has its own end (`regenPending`, below).
+  if (!fg || endsByPlan(state, fg, events) || placeOf(fg.info) === 'away') return null
   if (state.now < fg.plannedEnd) return null
   if (who && regenAtDesk(fg.info)) {
     const ms = now ?? atOf(state.grid, state.now)
     const p = regenPending(state, fg, events)
     if (p != null && ms - p.zero <= REGEN_WRITE_MS && who.present(p.zero)) return null
   }
+  return asksOf(state, fg, false, events)
+}
+
+/** The two asks of „Dalej?” of a running block, with when each was asked and seen (ms); `behind` – a block running behind (D1044). */
+export interface NextAsks {
+  block: BlockInfo
+  plannedEnd: number
+  q1: { id: string; at: number; seen: number | null }
+  q2: { id: string; at: number; seen: number | null } | null
+  passive: boolean
+  behind?: true
+}
+
+/** The asks of „Dalej?” of block `tb` once its planned end has come (the ids – `next:<dzień>:<blok>:<próg>`, the same in front and behind). */
+function asksOf(state: DayState, tb: RunningBlock, behind: boolean, events: DayContext['events'] | undefined): NextAsks | null {
+  if (state.now < tb.plannedEnd) return null
   const date = state.grid.date
-  const endAt = atOf(state.grid, fg.plannedEnd)
-  const id1 = questionId(date, 'next', fg.info.id, fg.plannedEnd)
+  // D1044 (T5995): asked from your „Cofnij” of its end by the plan – it had ended until then.
+  const endAt = Math.max(atOf(state.grid, tb.plannedEnd), planEndBack(state, tb, events) ?? 0)
+  const id1 = questionId(date, 'next', tb.info.id, tb.plannedEnd)
   const seen1 = state.facts.seen.get(id1)?.at ?? null
-  const passive = placeOf(fg.info) === 'passive'
+  const passive = placeOf(tb.info) === 'passive'
+  const mark = behind ? { behind: true as const } : {}
   // A passive block counts its questions from their asking (D239); an active one from their seeing (D231).
   const from1 = passive ? endAt : seen1
-  if (from1 == null) return { block: fg.info, plannedEnd: fg.plannedEnd, q1: { id: id1, at: endAt, seen: null }, q2: null, passive }
+  if (from1 == null) return { block: tb.info, plannedEnd: tb.plannedEnd, q1: { id: id1, at: endAt, seen: null }, q2: null, passive, ...mark }
   const at2 = from1 + QUESTION_GAP_MIN * MIN
-  const id2 = questionId(date, 'next2', fg.info.id, fg.plannedEnd)
+  const id2 = questionId(date, 'next2', tb.info.id, tb.plannedEnd)
   const seen2 = state.facts.seen.get(id2)?.at ?? null
-  return { block: fg.info, plannedEnd: fg.plannedEnd, q1: { id: id1, at: endAt, seen: seen1 }, q2: at2 <= atOf(state.grid, state.now) + 30_000 ? { id: id2, at: at2, seen: seen2 } : null, passive }
+  return { block: tb.info, plannedEnd: tb.plannedEnd, q1: { id: id1, at: endAt, seen: seen1 }, q2: at2 <= atOf(state.grid, state.now) + 30_000 ? { id: id2, at: at2, seen: seen2 } : null, passive, ...mark }
+}
+
+/**
+ * D1044 (T5995): the instant (ms) you took back by „Cofnij” an end by the plan of the block's present run (`planEndTakenBack`), or null. `events` –
+ * the day's (none given – none taken back: as before).
+ */
+export function planEndBack(state: DayState, tb: Pick<RunningBlock, 'info' | 'fact'>, events: DayContext['events'] | undefined): number | null {
+  return planEndTakenBack(events, state.facts.undone, tb.info.id, atOf(state.grid, tb.fact.runs.at(-1)?.from ?? tb.fact.startedAt ?? 0))
+}
+
+/**
+ * D1043, D1044 (T5991, T5995): the block ends by itself at its planned end now – „Kończy się sam” (`BlockInfo.autoEnd`: a fixed block and a session by
+ * default, a block set so) and no end by the plan of this run taken back by you. A regeneration at the computer has its own (`regenPending`).
+ */
+export function endsByPlan(state: DayState, tb: Pick<RunningBlock, 'info' | 'fact'>, events: DayContext['events'] | undefined): boolean {
+  return tb.info.autoEnd && !regenAtDesk(tb.info) && planEndBack(state, tb, events) == null
+}
+
+/**
+ * The end by the plan of a block running behind (T5995): the rule its kind ends it by there – a fixed block and a session `plan`, a block of a
+ * parallel group `groupPlan` (D499), a flexible block a fixed start sent behind `fixedBeside` (D701), a block set to end by itself `autoEnd` – and
+ * whether it holds now: not when you took it back (D1044) nor when „Kończy się sam: nie” is set (D1043; a fixed block and a session – whenever it is
+ * off). Null – none (a flexible block behind with no end of its own, as before 1.64).
+ */
+export function behindEnd(state: DayState, tb: RunningBlock, events: DayContext['events'] | undefined): { rule: string; on: boolean } | null {
+  const b = tb.info
+  const back = planEndBack(state, tb, events) != null
+  if (b.fixed || b.rules.kind === 'session') return { rule: 'plan', on: b.autoEnd && !back }
+  if (tb.fact.group != null && !b.bg) return { rule: GROUP_PLAN_RULE, on: !b.selfEndOff && !back }
+  if (!b.bg && besideFixed(state, b.id, events ?? [])) return { rule: FIXED_BESIDE_RULE, on: !b.selfEndOff && !back }
+  if (b.autoEnd && !regenAtDesk(b)) return { rule: SELF_END_RULE, on: !back }
+  return null
+}
+
+/**
+ * D1044 (T5996): „Dalej?” of the blocks running behind whose end by the plan does not hold (`behindEnd` – taken back by you, or switched off): the same
+ * asks as in front, in the order the bar shows them. A block away from the computer asks nothing (the return ends it).
+ */
+export function behindQuestions(state: DayState, t: TimerNow, events: DayContext['events'] | undefined): NextAsks[] {
+  const out: NextAsks[] = []
+  for (const tb of t.bg) {
+    if (!tb.running || placeOf(tb.info) === 'away') continue
+    const end = behindEnd(state, tb, events)
+    if (!end || end.on) continue
+    const q = asksOf(state, tb, true, events)
+    if (q) out.push(q)
+  }
+  return out
 }
 
 /** The last planned work block: „Dalej?” then has „Dalej” and „Koniec pracy” (spec „Timer”). */
@@ -395,8 +467,11 @@ interface Ctx {
  */
 function idleEnd(c: Ctx, info: BlockInfo, f: BlockFact): { at: number; due: number } | null {
   const { state, activity } = c.inp
-  if (isFixedLike(info) || placeOf(info) !== 'computer' || f.startedAt == null) return null
-  const plannedEnd = atOf(state.grid, plannedEndOf(state, info, f))
+  if (placeOf(info) !== 'computer' || f.startedAt == null) return null
+  // D1044 (T5995): a fixed block (a session) only once it asks „Dalej?” (its end by the plan taken back or off) – from your „Cofnij”.
+  const back = planEndBack(state, { info, fact: f }, c.inp.ctx.events)
+  if (isFixedLike(info) && back == null && info.autoEnd) return null
+  const plannedEnd = Math.max(atOf(state.grid, plannedEndOf(state, info, f)), back ?? 0)
   const threshold = state.settings.idleThresholdMin * MIN
   const start = atOf(state.grid, f.runs.at(-1)?.from ?? f.startedAt)
   for (const x of activity.idle) {
@@ -416,6 +491,17 @@ function awayEnd(c: Ctx, info: BlockInfo, f: BlockFact): { at: number; rule: str
   const start = atOf(state.grid, f.startedAt)
   const length = (f.planned?.durationMin ?? info.durationMin) + endShiftOf(f)
   const begunByItself = awayStartOf(state, info.id) != null
+  // D1043, D1044 (T5995): a fixed block (a session) away from the computer whose end by the plan does not hold – taken back by your „Cofnij”, or
+  // „Kończy się sam” off: it ends as a flexible one there – at the return after it (from your „Cofnij”, else its planned end), at the latest the bedtime.
+  if (info.fixed || info.rules.kind === 'session') {
+    const back = planEndBack(state, { info, fact: f }, c.inp.ctx.events)
+    if (back == null && info.autoEnd) return null
+    const plannedEnd = atOf(state.grid, plannedEndOf(state, info, f))
+    const use = liveFirstUse(c, info.id, Math.max(back ?? plannedEnd, start))
+    if (use != null) return { at: use, rule: 'firstUse' }
+    const bedtime = atOf(state.grid, state.bedtime.effective)
+    return c.inp.now >= bedtime ? { at: Math.max(plannedEnd, bedtime), rule: 'bedtime' } : null
+  }
   // A commute and stationary classes end by their plan or „Tak” (D224); regeneration waiting before a fixed block too. A
   // commute the app began by itself (D486, T1142) ends at the return to a computer, at the latest at its planned end.
   if (info.rules.kind === 'commute') {
@@ -426,7 +512,8 @@ function awayEnd(c: Ctx, info: BlockInfo, f: BlockFact): { at: number; rule: str
     const back = liveFirstUse(c, info.id, runFromOf(state.grid, f))
     // Its end by the plan taken back by „Cofnij” (a traffic jam): it ends at the return, or at the bedtime (T1151).
     const byPlan = awayEndEvent(c.date, info.id, { at: plannedEnd, rule: AWAY_PLAN_RULE })
-    if (state.facts.undone.has(byPlan.id)) {
+    // „Kończy się sam: nie” set (D1043, T5994) – as its end by the plan taken back.
+    if (state.facts.undone.has(byPlan.id) || info.selfEndOff) {
       if (back != null) return { at: back, rule: 'firstUse' }
       const bedtime = atOf(state.grid, state.bedtime.effective)
       return c.inp.now >= bedtime ? { at: Math.max(plannedEnd, bedtime), rule: 'bedtime' } : null
@@ -441,7 +528,8 @@ function awayEnd(c: Ctx, info: BlockInfo, f: BlockFact): { at: number; rule: str
   // A block of a parallel group that took the front later (`groupFront`): the return is counted from then (T1257). A first use
   // taken back by „Cofnij” (you were not back) – the next return (T1969).
   const use = liveFirstUse(c, info.id, f.group != null ? runFromOf(state.grid, f) : start)
-  if (chainOn(c.inp.ctx, state, f.startedAt) && !chainTakenBack(c, info.id, start)) {
+  // „Kończy się sam: nie” set (D1043, T5994): no end by the chain's plan – the usual rules below.
+  if (chainOn(c.inp.ctx, state, f.startedAt) && !chainTakenBack(c, info.id, start) && !info.selfEndOff) {
     const byPlanEnd = atOf(state.grid, plannedEndOf(state, info, f))
     const bedtime = atOf(state.grid, state.bedtime.effective)
     // A block begun after the bedtime (by a click) keeps its planned end – never one before its start; a regeneration keeps
@@ -611,7 +699,8 @@ function ctxOf(inp: AutoInput, t: TimerNow): Ctx {
  * the background, nor one anchored to another (D194).
  */
 const awayOwnHour = (b: BlockInfo): boolean =>
-  !b.fixed && !b.waits && b.inPlan && !b.bg && b.anchor == null && b.start != null && (b.rules.kind !== 'commute' || b.variantId === 'dojazd') && placeOf(b) === 'away'
+  // D1043 (T5994): one that starts by itself at its hour has that start (`selfStartLists`), one set „Zaczyna się sam: nie” – none.
+  !b.fixed && !b.waits && !b.autoStart && !b.selfStartOff && b.inPlan && !b.bg && b.anchor == null && b.start != null && (b.rules.kind !== 'commute' || b.variantId === 'dojazd') && placeOf(b) === 'away'
 
 /**
  * D475 (T1133, T1134): such a block (`awayOwnHour`), not begun, parked nor cancelled, begins by itself once you are away
@@ -909,6 +998,94 @@ function fixedStartLists(inp: AutoInput, t: TimerNow, shutdowns: Map<string, Shu
 }
 
 /**
+ * D1041, D1045 (T5992): where a flexible block that starts by itself begins (a grid index) – its own hour; a block beside another at the group's
+ * planned start and its offset (D963); an anchored one (D194) at its place in the forecast once its anchor has ended (after the anchor's buffer, D583);
+ * null – not known (its anchor not ended, no place).
+ */
+export function selfStartIdx(state: DayState, b: BlockInfo, byId: Map<string, BlockInfo>): number | null {
+  if (b.start == null && b.alongside == null && b.anchor != null) {
+    if (state.facts.blocks.get(b.anchor)?.endedAt == null) return null
+    return state.forecast.find((p) => p.block.id === b.id && !p.running)?.due ?? null
+  }
+  return plannedSpan(b, byId)?.start ?? null
+}
+
+/** A block's start by itself told ahead (D1046): its instant (ms) and whether „Nie zaczynaj” took it off today. */
+export interface SelfStartNotice {
+  block: string
+  at: number
+  skipped: boolean
+}
+
+/**
+ * D1046 (T5999): the blocks that start by themselves within `SELF_START_NOTICE_MIN` from now (`nowMs`) – a fixed one at its hour (`fixedStart`; not one
+ * that waits for „Zacznij”), a flexible one set so (`autoStart`) –, not begun, parked nor cancelled, and the ones of them „Nie zaczynaj” took off today
+ * (`skipped`), up to their hour. The bar's quiet line and the tile's note.
+ */
+export function selfStartNotices(state: DayState, nowMs: number): SelfStartNotice[] {
+  const byId = new Map(state.blocks.map((b) => [b.id, b]))
+  const out: SelfStartNotice[] = []
+  for (const b of state.blocks) {
+    if (!b.inPlan || !(b.autoStart || b.selfSkipped)) continue
+    const f = state.facts.blocks.get(b.id)
+    if (f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)) continue
+    const start = b.fixed ? (plannedSpan(b, byId)?.start ?? null) : selfStartIdx(state, b, byId)
+    if (start == null) continue
+    const at = atOf(state.grid, start)
+    if (nowMs < at - SELF_START_NOTICE_MIN * MIN || nowMs >= at) continue
+    out.push({ block: b.id, at, skipped: !!b.selfSkipped })
+  }
+  return out.sort((x, y) => x.at - y.at || (x.block < y.block ? -1 : 1))
+}
+
+/**
+ * D1041, D1045 (T5992): the starts of flexible blocks set to start by themselves (`BlockInfo.autoStart`) due now – the earliest first. At its hour, for its
+ * planned length; nothing in front – in front; a block running in front – beside it, behind: the block in front runs on, nothing pauses or goes behind
+ * (D1045). As a fixed start: not in „Odcinam się” (after „Wracam” from that instant), nor while a request runs; one at the computer not before the
+ * day's first use; a block in front the close ended before, or one away from the computer the first use ends by then, is not in front. A block of a
+ * parallel group begins its group (D499, as „Zacznij”); one beside a running group is the rule `besideStart`'s (D970). Its id holds its planned start –
+ * one taken back by „Cofnij” never starts by itself again at it.
+ */
+function selfStartLists(inp: AutoInput, t: TimerNow, shutdowns: Map<string, ShutdownEnd>): AutoEvent[][] {
+  const { state, activity } = inp
+  if (state.facts.disconnect.some((d) => d.to === OPEN) || state.facts.requests.some((r) => r.to === OPEN)) return []
+  const date = state.grid.date
+  const byId = new Map(state.blocks.map((b) => [b.id, b]))
+  const at = (idx: number) => atOf(state.grid, idx)
+  const fg = t.fg
+  const running = [...(fg ? [fg] : []), ...t.bg]
+  const firstUse = dayFirstUse(state, activity)
+  const fgAway = fg && placeOf(fg.info) === 'away' && !shutdowns.has(fg.info.id) ? awayEnd(ctxOf(inp, t), fg.info, fg.fact) : null
+  const fgAwayEnd = fgAway && !state.facts.undone.has(awayEndEvent(date, fg!.info.id, fgAway).id) ? fgAway : null
+  const out: Array<{ at: number; list: AutoEvent[] }> = []
+  for (const b of state.blocks) {
+    if (b.fixed || !b.autoStart || !b.inPlan) continue
+    const f = state.facts.blocks.get(b.id)
+    if (f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)) continue
+    // Beside a group that runs: `besideStart` begins it at its offset (D970) – or the group's start did.
+    if (b.alongside != null && running.some((x) => x.info.id === b.alongside || x.info.alongside === b.alongside)) continue
+    const start = selfStartIdx(state, b, byId)
+    if (start == null || state.now < start || state.now >= start + b.durationMin) continue
+    let from = at(start)
+    for (const d of [...state.facts.disconnect].sort((x, y) => x.from - y.from)) if (d.to !== OPEN && at(d.from) <= from && at(d.to) > from) from = at(d.to)
+    if (placeOf(b) !== 'away') {
+      if (firstUse == null) continue
+      from = Math.max(from, firstUse)
+    }
+    if (from > inp.gate || from > inp.now) continue
+    const closedFg = fg ? shutdowns.get(fg.info.id) : undefined
+    const closedBefore = closedFg && !state.facts.undone.has(closedFg.end.id) && closedFg.end.at <= from ? closedFg : null
+    if (closedBefore && !closedBefore.due) continue
+    const front = closedBefore || (fgAwayEnd != null && fgAwayEnd.at <= from) ? null : fg
+    const root = groupRootIn(inp.ctx.plan, b.id)
+    const id = derivedId(date, 'auto', SELF_START_RULE, 'block.start', b.id, at(start))
+    const lead: AutoEvent = { id, autoRule: SELF_START_RULE, k: 'block.start', block: b.id, at: from, bg: b.bg || front != null, planned: startPlanned(b, inp.ctx.plan), confirmUntil: null, how: 'auto', ...(root != null ? { group: root } : {}) }
+    out.push({ at: from, list: [lead, ...groupAutoStarts(inp, b.id, from).map((e) => ({ ...e, ...(front != null && e.k === 'block.start' ? { bg: true } : {}) }))] })
+  }
+  return out.sort((x, y) => x.at - y.at).map((x) => x.list)
+}
+
+/**
  * The leader's same pass starts a fixed block that pauses a running block the app's close interrupted (the start due
  * before the close, not written yet): its pause comes before that end – the bar lays nothing over the day then and waits
  * for the settling, as in 1.0.1 (D345).
@@ -966,9 +1143,31 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
   for (const list of fixedLists) for (const e of list) if (e.k === 'block.start' && e.bg === false && !list.some((x) => state.facts.undone.has(x.id))) fixedFgAt = Math.min(fixedFgAt, e.at)
   const awayList = awayStarts(inp, t, fixedFgAt)
   if (!(awayList.length && take(awayList))) for (const list of fixedLists) take(list)
+  // D1041, D1045 (T5992): a flexible block set to start by itself – after the fixed starts and the one away from the computer of this pass (a start in front
+  // written in it: the next pass judges it with that block in front – beside it); one a pass, the earliest (the next pass follows at once, `nextCheckAt`).
+  if (!out.some((e) => e.k === 'block.start')) for (const list of selfStartLists(inp, t, shutdowns)) if (take(list)) break
   const fg = t.fg
   // A block at the computer in front at its planned end, „jednym ciągiem” (D570, T2495).
   const desk = deskChainOf(inp, t)
+  /**
+   * Two asks without an answer: an hour after the first was seen (D238; the second ask 30 min after it, the end 30 min after that), at the last answer,
+   * not before the planned end and – an active block – not before the first ask was seen; a passive block counts from the asking and ends at its planned
+   * end. D1044 (T5995): never before your „Cofnij” of its end by the plan (the block ran on to it).
+   */
+  const takeTwoQuestions = (q: NextAsks, tb: RunningBlock): boolean => {
+    if (!q.q2) return false
+    const endAt = at(tb.plannedEnd)
+    const when = q.q2.at + QUESTION_GAP_MIN * MIN
+    const back = planEndBack(state, tb, ctx.events) ?? endAt
+    const end = Math.max(q.passive ? endAt : Math.max(lastAnswerAt(state, tb.fact), endAt, q.q1.seen ?? endAt), back)
+    return due(when) && take([auto(date, 'twoQuestions', { k: 'block.end', block: tb.info.id, at: end, done: null, rule: 'twoQuestions' })])
+  }
+  /** D1041 (T5993): the end by the plan of a flexible block set to end by itself – at its planned end (never before its run began), done. */
+  const selfEndOf = (tb: RunningBlock): AutoEvent | null => {
+    const runFrom = tb.fact.runs.at(-1)?.from ?? tb.fact.startedAt ?? 0
+    if (tb.plannedEnd < runFrom) return null
+    return auto(date, SELF_END_RULE, { k: 'block.end', block: tb.info.id, at: at(tb.plannedEnd), done: true, rule: SELF_END_RULE, fin: true })
+  }
 
   // Running blocks.
   for (const tb of [...(fg ? [fg] : []), ...t.bg]) {
@@ -985,6 +1184,8 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
       if (!closed.due) continue
       if (take([closed.end])) continue
     }
+    // D1043, D1044 (T5995): the end by the plan holds – „Kończy się sam” on and not taken back by your „Cofnij”; else the block asks „Dalej?” (below).
+    const byPlan = endsByPlan(state, tb, ctx.events)
     if (b.fixed || b.rules.kind === 'session') {
       // A fixed block in the background and a session (also in the foreground) end at their planned end;
       // a fixed block in the foreground 10 min after it without a reaction – at its planned end.
@@ -993,27 +1194,48 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
       const when = !inFg || session ? endAt : endAt + FIXED_REACTION_MIN * MIN
       const rule = inFg && !session ? 'fixedNoReaction' : 'plan'
       // A fixed block to its planned end is done explicitly (D484 – `fin`, T1121).
-      if (due(when) && nowIdx >= tb.plannedEnd && take([auto(date, rule, { k: 'block.end', block: b.id, at: endAt, done: null, rule, fin: true })])) continue
+      if (byPlan && due(when) && nowIdx >= tb.plannedEnd && take([auto(date, rule, { k: 'block.end', block: b.id, at: endAt, done: null, rule, fin: true })])) continue
       // A session ends at the last input outside the app once no computer had presence for 30 min (D193, D210).
       if (session) {
         const end = sessionLastInputEnd(activity, runFrom, inp.now)
         if (end && due(end.due)) take([auto(date, 'lastInput', { k: 'block.end', block: b.id, at: end.at, done: null, rule: 'lastInput' })])
       }
-      continue
+      if (byPlan) continue
+    }
+    // D1044 (T5996): a block behind whose end by the plan does not hold (taken back, or „Kończy się sam: nie”) asks „Dalej?” – two asks without an
+    // answer end it (as in front, below); a block away from the computer – at the return (`awayEnd`).
+    if (tb !== fg && placeOf(b) !== 'away') {
+      const end = behindEnd(state, tb, ctx.events)
+      if (end && !end.on) {
+        const q = asksOf(state, tb, true, ctx.events)
+        if (q && !takeTwoQuestions(q, tb) && q.q1.seen == null) {
+          // Nobody saw it: at the computer – the idle threshold, as in front (D231).
+          const idle = idleEnd(c, b, f)
+          if (idle != null && due(idle.due)) take([auto(date, 'idle', { k: 'block.end', block: b.id, at: idle.at, done: null, rule: 'idle' })])
+        }
+        continue
+      }
     }
     // A block of a parallel group behind ends by itself at its planned end, done; the one in front goes on (D499, T1198).
-    if (tb !== fg && f.group != null && !b.bg) {
+    if (tb !== fg && f.group != null && !b.bg && !b.fixed && b.rules.kind !== 'session') {
       if (due(endAt) && nowIdx >= tb.plannedEnd) take([auto(date, GROUP_PLAN_RULE, { k: 'block.end', block: b.id, at: endAt, done: true, rule: GROUP_PLAN_RULE, fin: true })])
       continue
     }
     // D701: a flexible block a fixed start sent behind runs beside it to its own planned end – there it ends by itself, done (its end at the very
     // start behind too: the end is never before it went behind). One already past its planned end then is paused instead (T3346); one sent
     // behind so by an older version runs on with no end by itself (D708: nothing ends by itself – you end it).
-    if (tb !== fg && !b.bg && besideFixed(state, b.id, ctx.events)) {
+    if (tb !== fg && !b.bg && !b.fixed && b.rules.kind !== 'session' && besideFixed(state, b.id, ctx.events)) {
       if (tb.plannedEnd >= f.runs.at(-1)!.from && due(endAt) && nowIdx >= tb.plannedEnd) take([auto(date, FIXED_BESIDE_RULE, { k: 'block.end', block: b.id, at: endAt, done: true, rule: FIXED_BESIDE_RULE, fin: true })])
       continue
     }
-    if (tb !== fg) continue
+    // D1041 (T5993): a flexible block set to end by itself ends at its planned end, done („według planu”) – behind here; in front below, after the chain
+    // at the computer (it ends the block done too and begins the next one). A regeneration at the computer has its own (`regenPlan`); away from the computer
+    // the first use (or its limit) before the planned end ends it there (`awayEnd`).
+    const selfEndAt = byPlan && !b.fixed && b.rules.kind !== 'session' && !regenAtDesk(b) ? selfEndOf(tb) : null
+    if (tb !== fg) {
+      if (selfEndAt != null && due(selfEndAt.at) && nowIdx >= tb.plannedEnd) take([selfEndAt])
+      continue
+    }
     // „Jednym ciągiem” at the computer: the end and the next start – not after a start in front or a pause of this block in the same
     // pass (T2864), and only once the absences counted out before its instant are written (T2866: the same result however late the
     // leader is – they first, the chain the next pass, `nextCheckAt`); before the absences' own judging (an absence written earlier in
@@ -1035,7 +1257,7 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     }
     // Away from the computer: the first use after at least 2 min without input, a limit, the bedtime.
     const away = awayEnd(c, b, f)
-    if (away) {
+    if (away && !(selfEndAt != null && selfEndAt.at <= away.at)) {
       if (!due(away.at)) continue
       if (take([freshEnd(state, date, b.id, away)])) continue
     }
@@ -1062,16 +1284,14 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
       }
     }
     if (decided) continue
+    // D1041 (T5993): in front at its planned end – done, „według planu” (an absence through its planned end ends it when you left, D256 – above).
+    if (selfEndAt != null) {
+      if (due(selfEndAt.at) && nowIdx >= tb.plannedEnd) take([selfEndAt])
+      continue
+    }
     const q = nextQuestions(state, t, ctx.events, inp.now)
     if (q && q.block.id === b.id) {
-      // Two asks without an answer: an hour after the first was seen (D238; the second ask 30 min after it, the end 30
-      // min after that), at the last answer, not before the planned end and – an active block – not before the first ask
-      // was seen; a passive block counts from the asking and ends at its planned end.
-      if (q.q2) {
-        const when = q.q2.at + QUESTION_GAP_MIN * MIN
-        const end = q.passive ? endAt : Math.max(lastAnswerAt(state, f), endAt, q.q1.seen ?? endAt)
-        if (due(when) && take([auto(date, 'twoQuestions', { k: 'block.end', block: b.id, at: end, done: null, rule: 'twoQuestions' })])) continue
-      }
+      if (takeTwoQuestions(q, tb)) continue
       // Nobody saw it: a block at the computer ends by the idle threshold, at the last input (D231).
       if (q.q1.seen == null) {
         const end = idleEnd(c, b, f)
@@ -1086,9 +1306,10 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     const closed = shutdowns.get(tb.info.id)
     if (closed && !state.facts.undone.has(closed.end.id) && closed.end.at <= when) return true
     const session = tb.info.rules.kind === 'session'
-    if (!tb.info.fixed && !session) return false
+    // D1041, D1044 (T5993): only while its end by the plan holds – a flexible block set to end by itself too.
+    if (!endsByPlan(state, tb, ctx.events)) return false
     const endAt = at(tb.plannedEnd)
-    const rule = tb === t.fg && !session ? 'fixedNoReaction' : 'plan'
+    const rule = !tb.info.fixed && !session ? SELF_END_RULE : tb === t.fg && !session ? 'fixedNoReaction' : 'plan'
     return endAt <= when && !state.facts.undone.has(derivedId(date, 'auto', rule, 'block.end', tb.info.id, endAt))
   }
   // D970 (T5299): a block beside a running group with a start of its own (D963) begins at its hour behind, as a block of the group – each on its own
@@ -1236,6 +1457,12 @@ export function questionsOf(inp: Omit<AutoInput, 'gate'> & { setsWorkEnd?: (id: 
     if (late) answers.push({ id: 'endedAt', label: `Skończył się o ${clock(at(q.plannedEnd))}` })
     const second = q.q2 != null
     out.push({ id: second ? q.q2!.id : q.q1.id, kind: second ? 'next2' : 'next', block: q.block.id, askedAt: second ? q.q2!.at : q.q1.at, seenAt: second ? q.q2!.seen : q.q1.seen, text: 'Dalej?', answers, dot: true, silent: second })
+  }
+  // D1044 (T5996): „Dalej?” of a block behind whose end by the plan you took back (or that is set not to end by itself) – it ends after two asks.
+  for (const b of behindQuestions(state, t, inp.ctx.events)) {
+    const second = b.q2 != null
+    const answers: Answer[] = [{ id: 'finish', label: 'Skończyłem' }, { id: 'extend', label: 'Przedłuż' }]
+    out.push({ id: second ? b.q2!.id : b.q1.id, kind: second ? 'next2' : 'next', block: b.block.id, askedAt: second ? b.q2!.at : b.q1.at, seenAt: second ? b.q2!.seen : b.q1.seen, text: 'Dalej?', answers, dot: true, silent: second, behind: true })
   }
 
   // „Koniec pracy?” – once, after the last work block, when the end is not confirmed and no fixed work block is left.
@@ -1461,6 +1688,20 @@ export function nextDeadline(state: DayState, nowMs?: number, events?: DayContex
   if (t.fg) out.push(endsAtOf(state, t.fg, byId))
   // D970 (T5299): a block beside a running group begins at its hour.
   for (const d of besideDue(state, t, events)) out.push(d.at)
+  // D1041 (T5992): a flexible block set to start by itself, at its hour.
+  for (const b of state.blocks) {
+    if (b.fixed || !b.autoStart || !b.inPlan) continue
+    const f = state.facts.blocks.get(b.id)
+    if (f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)) continue
+    const start = selfStartIdx(state, b, byId)
+    if (start != null) out.push(atOf(state.grid, start))
+  }
+  // D1044 (T5996): the asks of the blocks behind.
+  for (const b of behindQuestions(state, t, events)) {
+    const from1 = b.passive ? b.q1.at : b.q1.seen
+    if (from1 != null) out.push(from1 + QUESTION_GAP_MIN * MIN)
+    if (b.q2) out.push(b.q2.at + QUESTION_GAP_MIN * MIN)
+  }
   const regenAt = t.fg ? regenPending(state, t.fg, events, byId) : null
   if (regenAt != null) out.push(regenAt.zero + REGEN_WRITE_MS)
   const q = nextQuestions(state, t, events, now)

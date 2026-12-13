@@ -8,7 +8,8 @@
  * for what stands without your click; the drop is the water. „Odcinam się” hides the widget (a grey icon, the panel only
  * with its line); the quiet modes make the bar compact; the night's quiet leaves only the time, the running block and „Prośba ▸”.
  */
-import { questionsOf, type Question, chainOn } from './engine/auto'
+import { questionsOf, selfStartNotices, type Question, chainOn } from './engine/auto'
+import { SELF_START_SKIP, selfStartLineId } from './engine/selfRun'
 import { liveEnergyEvent } from './engine/clickUndo'
 import type { Activity } from './engine/activity'
 import { plannedSpan, type BlockInfo } from './engine/blocks'
@@ -52,6 +53,9 @@ const MIN = 60_000
 export const OVERRUN_LINE_MIN = 15
 /** The words of that line (D668): „<nazwa> trwa dłużej niż plan” – no button of its own, the row's „Skończyłem: <nazwa>” ends it (D681). */
 export const overrunText = (name: string): string => `${name} trwa dłużej niż plan`
+/** D1046: the bar's line of a start by itself within 5 min, and the same once „Nie zaczynaj” took it off. */
+export const selfStartText = (name: string, clock: string): string => `${name} – zacznie się sam o ${clock}`
+export const selfStartSkippedText = (name: string, clock: string): string => `${name} – nie zacznie się sam o ${clock}`
 
 export interface EngineInput {
   ctx: DayContext
@@ -209,6 +213,12 @@ export function autoText(a: AutoAction, blockName: string, clock: string): strin
       return `${name} na pierwszym planie od ${clock} (po końcu bloku z grupy)`
     case 'groupPlan':
       return `${name} skończony o ${clock} (według planu, w tle grupy)`
+    // D1041, D1045: a flexible block set to start by itself, at its hour – in front, or beside the block in front (behind); its group's with it.
+    case 'autoStart':
+      return `${name} zaczęty o ${clock} (sam, według planu)`
+    // D1041: a flexible block set to end by itself, at its planned end.
+    case 'autoEnd':
+      return `${name} skończony o ${clock} (sam, według planu)`
     // A regeneration at the computer at its planned end (D667): the words of the bar's „Skończono: <nazwa> · Cofnij” (D666).
     case 'regenPlan':
       return finishedLineText(name)
@@ -277,10 +287,13 @@ function warnOf(state: DayState, endsAt: number | null, now: number, byId: Map<s
   return left <= 0 ? 'zero' : left <= 5 ? 'five' : left <= 15 ? 'warm' : 'none'
 }
 
-/** Lines of the questions with a default answer and „Koniec pracy?” (the „Dalej?” has its own place). */
+/** Lines of the questions with a default answer and „Koniec pracy?” (the „Dalej?” of the block in front has its own place). */
 function questionLine(q: Question, blockName: string, clock: (ms: number) => string): BarLine {
   const text =
-    q.kind === 'workEnd'
+    // D1044 (T5996): „Dalej?” of a block behind names it – its „Skończyłem” ends that block, not the one in front.
+    q.kind === 'next' || q.kind === 'next2'
+      ? `${blockName} – ${q.kind === 'next2' ? 'Dalej? (drugi raz)' : 'Dalej?'}`
+      : q.kind === 'workEnd'
       ? 'Koniec pracy?'
       : q.kind === 'request'
         ? 'Prośba – po powrocie:'
@@ -478,7 +491,7 @@ export function engineView(i: EngineInput): WidgetView {
   // the minutes (from hh:mm:30 of the minute before), the bar shows it only from then on.
   const front = fg ? { fg, endsAt: endsAtOf(state, fg, byId) } : null
   const endsAt = front?.endsAt ?? null
-  const early = (q: Question) => (q.kind === 'next' || q.kind === 'next2') && endsAt != null && now < endsAt
+  const early = (q: Question) => (q.kind === 'next' || q.kind === 'next2') && !q.behind && endsAt != null && now < endsAt
   // „Dalej?” of a regeneration whose end this computer writes itself (R1, D699) – none while it may (`nextQuestions`, `self`).
   const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork, ...(i.writerPresent ? { present: i.writerPresent } : {}) }).filter((q) => !early(q))
   // D688: the colour of the reserve – today from now on as the lanes count it (`energyNow`).
@@ -492,7 +505,7 @@ export function engineView(i: EngineInput): WidgetView {
   const groupGoesOn = fg?.fact.group != null && runningOfGroup(t, fg.fact.group).some((x) => x !== fg && !x.info.bg)
   const nextName = fg && t.next && !groupGoesOn ? nameOf(t.next.id) : null
   // „Dalej?” in its fixed place at the start; its „Dalej” names what it begins, as the bar's button does.
-  const next = questions.find((q) => q.kind === 'next' || q.kind === 'next2')
+  const next = questions.find((q) => (q.kind === 'next' || q.kind === 'next2') && !q.behind)
   const question: BarLine | null = next
     ? { id: next.id, text: next.kind === 'next2' ? 'Dalej? (drugi raz)' : 'Dalej?', actions: next.answers.map((a) => ({ id: a.id, label: a.id === 'next' ? nextLabel(nextName) : a.label })), dot: true, at: fg ? at(fg.plannedEnd) : null }
     : null
@@ -528,6 +541,13 @@ export function engineView(i: EngineInput): WidgetView {
         lines.push({ id: `paused:${p.info.id}`, text: nameOf(p.info.id), actions: [{ id: 'start', label: 'Wznów' }, { id: 'park', label: 'Zaparkuj' }], dot: place == null || state.now >= place })
       }
     for (const q of questions) if (q !== next) lines.push(questionLine(q, q.block && q.kind !== 'request' ? nameOf(q.block) : '', clockOf))
+    // D1046 (T5999): a start by itself within 5 min – a quiet line (no dot, no sound – D229) with „Nie zaczynaj”; taken off – „Cofnij” up to its hour.
+    for (const n of selfStartNotices(state, now))
+      lines.push(
+        n.skipped
+          ? { id: selfStartLineId(state.grid.date, n.block), text: selfStartSkippedText(nameOf(n.block), clockOf(n.at)), actions: [{ id: 'unskip', label: 'Cofnij' }], dot: false, at: n.at }
+          : { id: selfStartLineId(state.grid.date, n.block), text: selfStartText(nameOf(n.block), clockOf(n.at)), actions: [{ id: SELF_START_SKIP, label: 'Nie zaczynaj' }], dot: false, at: n.at }
+      )
     // D668: the block in front 15 min past its planned end – a quiet line (no dot, no sound) without a button of its own: the row's
     // „Skończyłem: <nazwa>” ends it (D681); never beside an open „Dalej?” (it asks of that block already – no double).
     if (front && !question && now >= front.endsAt + OVERRUN_LINE_MIN * MIN) lines.push({ id: `overrun:${front.fg.info.id}`, text: overrunText(nameOf(front.fg.info.id)), actions: [], dot: false })
