@@ -90,7 +90,7 @@ export const sessionBlockFields = (b: PlanBlock): SessionBlockFields => ({
   name: b.name,
   routine: b.routine,
   steps: b.steps,
-  ...selfRunFrom(b as unknown as Record<string, unknown>)
+  ...selfRunFrom(b)
 })
 
 /** The fields of a session's block as read from a snapshot (a whole block an earlier build wrote reads the same), null – none. */
@@ -539,7 +539,7 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
 }
 
 /** A block's own „Zaczyna się sam” / „Kończy się sam” as a file holds them (D1043): a boolean – it, anything else – none (its subcategory's). */
-export function selfRunFrom(v: Record<string, unknown>): { autoStart?: boolean; autoEnd?: boolean } {
+export function selfRunFrom(v: { readonly autoStart?: unknown; readonly autoEnd?: unknown }): { autoStart?: boolean; autoEnd?: boolean } {
   return { ...(typeof v.autoStart === 'boolean' ? { autoStart: v.autoStart } : {}), ...(typeof v.autoEnd === 'boolean' ? { autoEnd: v.autoEnd } : {}) }
 }
 

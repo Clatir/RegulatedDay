@@ -92,7 +92,7 @@ import { NowStrip, nowStripOf } from './NowStrip'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill, categoryStrong } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
-import { clickResize, movedText, moveBegunBlock, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
+import { clickResize, movedText, moveBegunBlock, newBlocksToast, skipSelfStart, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
 import { copyDayBlock } from '../week/weekMove'
 import { addChange, daySwap, daySwapTrial, dragChange, moveOverlap, moveSpread, panelChange, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, type DayChange, type DaySwap } from './dayPush'
@@ -1210,6 +1210,15 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               reserveAction={(id, cause) => <RegenHereHint model={model} names={names} past={date < today} dayKey={dayKey} id={id} cause={cause} />}
               onCosts={(id, costs, ask) => saveTileCosts({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, costs, { ask })}
               onNoEnergy={(id, on, ask) => saveTileNoEnergy({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, on, { ask })}
+              // D1055 (T6016): the tile's note of a start by itself – „Nie zaczynaj” as the bar's line, with „Cofnij” (today only: the note is today's).
+              onSelfStart={
+                isToday
+                  ? (id, skipped) => {
+                      const b = plan.find((x) => x.id === id)
+                      void skipSelfStart(date, id, b ? blockName(b, names) : 'Blok', skipped)
+                    }
+                  : undefined
+              }
               // D640, D649: the source of a block's cost – „Zapisz na stałe w <źródło>” in its window (the nearest by D512; a template – the version of this day, from it on).
               costSource={(id) => tileSource(plan.find((x) => x.id === id), date, today, { templates, routines, rd })}
               // D735 p. 3: „Pokaż na skali” – the block of this day (a block of a series too: its own cost of this day).

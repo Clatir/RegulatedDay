@@ -91,7 +91,7 @@ export interface DataApiDeps {
 }
 
 /** The actions of the timer a window may click (`undoClick` is the main process's own – never from a window). */
-export const TIMER_ACTIONS: ReadonlySet<string> = new Set(['start', 'startNew', 'pause', 'next', 'extend', 'workEnd', 'finish', 'cancel', 'park', 'confirm', 'undo', 'undoApproval', 'cutOff', 'back', 'fewer', 'better', 'drink', 'restart', 'mark', 'requestNow', 'requestEnd', 'requestAfter', 'routineDone', 'routineUndo', 'removeBegun', 'undoRemove', 'resize', 'front', 'stepsFinish', 'undoStepsFinish', 'finishAt', 'undoFinishAt', 'unrun', 'rerun'])
+export const TIMER_ACTIONS: ReadonlySet<string> = new Set(['start', 'startNew', 'pause', 'next', 'extend', 'workEnd', 'finish', 'cancel', 'park', 'confirm', 'undo', 'undoApproval', 'cutOff', 'back', 'fewer', 'better', 'drink', 'restart', 'mark', 'unmark', 'requestNow', 'requestEnd', 'requestAfter', 'routineDone', 'routineUndo', 'removeBegun', 'undoRemove', 'resize', 'front', 'stepsFinish', 'undoStepsFinish', 'finishAt', 'undoFinishAt', 'unrun', 'rerun'])
 
 /** A value of a ritual's answer from a window: an instant, a person (≤ 64 characters), a stretch [from, to) – else none. */
 export function ritualValue(v: unknown): RitualValue {

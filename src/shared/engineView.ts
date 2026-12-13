@@ -542,7 +542,7 @@ export function engineView(i: EngineInput): WidgetView {
       }
     for (const q of questions) if (q !== next) lines.push(questionLine(q, q.block && q.kind !== 'request' ? nameOf(q.block) : '', clockOf))
     // D1046 (T5999): a start by itself within 5 min – a quiet line (no dot, no sound – D229) with „Nie zaczynaj”; taken off – „Cofnij” up to its hour.
-    for (const n of selfStartNotices(state, now))
+    for (const n of selfStartNotices(state, now, events))
       lines.push(
         n.skipped
           ? { id: selfStartLineId(state.grid.date, n.block), text: selfStartSkippedText(nameOf(n.block), clockOf(n.at)), actions: [{ id: 'unskip', label: 'Cofnij' }], dot: false, at: n.at }

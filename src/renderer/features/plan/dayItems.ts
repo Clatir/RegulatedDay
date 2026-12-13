@@ -91,7 +91,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   const live = today != null && model.date === today && now != null && model.energy.enabled
   const supposed = live ? supposedOf(state) : null
   // D1046 (T5999): today, a start by itself within 5 min – the tile's note, as the bar's quiet line (and the same once „Nie zaczynaj” took it off).
-  const notices = new Map(today != null && model.date === today && now != null ? selfStartNotices(state, now).map((n) => [n.block, n]) : [])
+  const notices = new Map(today != null && model.date === today && now != null ? selfStartNotices(state, now, ctx.events).map((n) => [n.block, n]) : [])
   for (const p of ctx.plan) {
     const info = byId.get(p.id)
     if (!info) continue
@@ -140,9 +140,10 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       ...(kind ? { kind } : {}),
       marks: [
         ...blockMarks(p, { afterWork: info.afterWorkMark, fromYesterday: p.movedFrom === yesterday }),
-        ...(f?.startedAt != null && f.endedAt == null && !swapped ? ['biegnie'] : []),
-        ...(notices.has(p.id) ? [selfStartMark(notices.get(p.id)!.skipped, logicalClock(logicalMinuteOf(model.date, notices.get(p.id)!.at)))] : [])
+        ...(f?.startedAt != null && f.endedAt == null && !swapped ? ['biegnie'] : [])
       ],
+      // D1046, D1055 (T6016): a start by itself within 5 min – the tile's note (a click on it: „Nie zaczynaj”, `Timeline.onSelfStart`).
+      ...(notices.has(p.id) ? { selfStart: { text: selfStartMark(notices.get(p.id)!.skipped, logicalClock(logicalMinuteOf(model.date, notices.get(p.id)!.at))), skipped: notices.get(p.id)!.skipped } } : {}),
       color: blockColor(p.categoryId, names),
       categoryId: p.categoryId,
       background: info.bg,

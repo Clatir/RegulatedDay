@@ -6,7 +6,7 @@
  * start events.
  */
 import { REGEN_CATEGORY, selfRunOf, type CategoryRules, type Costs } from '../model/categories'
-import { PLAN_MAX, type PlanBlock } from '../model/plan'
+import { PLAN_MAX, selfRunFrom, type PlanBlock } from '../model/plan'
 import { routineCostApplies, routineCostOf, type RoutineCosts } from '../model/routines'
 import type { RulesSettings } from '../model/settings'
 import type { BlockFact, DayFacts, Run } from './facts'
@@ -75,8 +75,13 @@ export interface BlockInfo {
   selfStartOff?: true
   /** „Kończy się sam: nie” set: no end by the plan of its kind either (`groupPlan`, `fixedBeside`, `regenPlan`, `awayPlan`, `awayChain`). */
   selfEndOff?: true
-  /** D1046: it would start by itself, but „Nie zaczynaj” of the day took that start off (`autoStart` false). */
+  /**
+   * D1046, D1054 (T6013): „Nie zaczynaj” of the day given – no start by itself today by any rule (its own `autoStart` false, `fixedStart` – it waits,
+   * `groupStart`, `besideStart`, `awayStart`).
+   */
   selfSkipped?: true
+  /** D1043 (T6013): it starts by itself by its own setting („Zaczyna się sam” in force – a fixed block by default), „Nie zaczynaj” or not. */
+  selfStarts?: true
   /** From the plan of lectures or a „zjazd” (commute, class, a class imported from the PDF): work, but never an extension (spec). */
   lectureOrCommute: boolean
   /** A lecture recorded on a computer (it runs on in „Odcinam się”). */
@@ -169,7 +174,8 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
     const bg = p.background ?? rules.startsInBackground
     // D1041, D1043, D1046 (T5991): by itself – its own, its subcategory's, else as before 1.64; „Nie zaczynaj” of the day turns the start off.
     const self = selfRunOf(p, rules)
-    const skipped = self.start && inPlan && selfStartSkipped(facts.answers, grid.date, p.id)
+    // D1054 (T6013): of any block of the plan – the start of its group, beside its group, away from the computer too.
+    const skipped = inPlan && selfStartSkipped(facts.answers, grid.date, p.id)
     const autoStart = self.start && !skipped
     return {
       id: p.id,
@@ -190,6 +196,7 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
       autoEnd: self.end,
       ...(self.startOff ? { selfStartOff: true as const } : {}),
       ...(skipped ? { selfSkipped: true as const } : {}),
+      ...(self.start ? { selfStarts: true as const } : {}),
       ...(self.endOff ? { selfEndOff: true as const } : {}),
       // A class imported from the PDF of „zjazdy” (D357) is a block of a „zjazd” too, a remote one as well.
       lectureOrCommute: p.origin === 'lecture' || p.origin === 'zjazd' || rules.kind === 'commute' || rules.kind === 'lecture',
@@ -249,7 +256,9 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
           byVariant: false,
           alongside: null,
           // D655: taken out of the plan after „odbył się” began it with „Nie licz do energii” – its runs by the plan stay out of the energy.
-          ...(f.planned.noEnergy === true ? { noEnergy: true } : {})
+          ...(f.planned.noEnergy === true ? { noEnergy: true } : {}),
+          // D1043 (T6001): its own „Zaczyna się sam” / „Kończy się sam” of its start.
+          ...selfRunFrom(f.planned)
         },
         false
       )
@@ -363,6 +372,8 @@ export function startPlanned(info: BlockInfo, plan: readonly PlanBlock[] = []): 
     // D431, T1024: what names it at the start – its own name, task, routine, requests (a block taken out of the plan after it
     // keeps them); known only with the plan given.
     ...(p ? { name: p.name, task: p.task, routine: p.routine, requests: p.requests } : {}),
+    // D1043 (T6001): its own „Zaczyna się sam” / „Kończy się sam” – taken out of the plan after it, it still ends as it did.
+    ...(p ? selfRunFrom(p) : {}),
     categoryId: info.categoryId,
     variantId: info.variantId,
     durationMin: p?.durationMin ?? info.durationMin,
@@ -373,7 +384,10 @@ export function startPlanned(info: BlockInfo, plan: readonly PlanBlock[] = []): 
     ...(info.routineCosts !== undefined ? { routineCosts: info.routineCosts } : {}),
     bgCostPct: info.bgCostPct,
     // T2452: a buffer of decompression stays one once out of the plan (no minimum of regeneration nor reward).
-    ...(info.decompress ? { decompress: true } : {})
+    ...(info.decompress ? { decompress: true } : {}),
+    // T6006: its end by the plan in force at the start – one switched on later never ends it before that (`auto.ts`, `switchedOnLate`).
+    selfEnd: info.autoEnd,
+    ...(info.selfEndOff ? { selfEndOff: true } : {})
   }
 }
 

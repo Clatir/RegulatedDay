@@ -115,7 +115,7 @@ export function sessionBlock(def: SessionDef, date: string, holidays: DaySnapsho
   if (end <= win.start) return null
   const src = blockOfSession(def)
   return planBlock({
-    ...(src ? { variantId: src.variantId, background: src.background, costs: src.costs, bgCostPct: src.bgCostPct, note: src.note, name: src.name, routine: src.routine, steps: src.steps, ...selfRunFrom(src as unknown as Record<string, unknown>) } : {}),
+    ...(src ? { variantId: src.variantId, background: src.background, costs: src.costs, bgCostPct: src.bgCostPct, note: src.note, name: src.name, routine: src.routine, steps: src.steps, ...selfRunFrom(src) } : {}),
     id: sessionBlockId(date, def.id),
     categoryId: src?.categoryId ?? SESSION_CATEGORY,
     startMin: Math.round(logicalMinuteOf(date, win.start)),
