@@ -10,7 +10,7 @@ paths:
 ---
 # „Zaczyna się sam” / „Kończy się sam” (D1041–D1046, D1052–D1055, 1.64.0)
 
-Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6016.
+Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6018.
 
 ## Pola i wartości
 - `CategoryRules.autoStart?` / `autoEnd?` (brak – „domyślnie”), `PlanBlock.autoStart?` / `autoEnd?` (null / brak – z podkategorii), także
@@ -30,7 +30,8 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sa
 - Start elastycznego: `selfStartLists` (`auto.ts`, reguła `autoStart`, id z planowanym startem – cofnięty nie wraca), po startach
   stałych i bez komputera, jeden na przebieg; z przodu biegnie coś – `bg: true`, nic nie pauzuje (D1045). Godzina – `selfStartIdx`.
   Nie po granicy bez potwierdzenia (`startCost`), w zakończonej prośbie / „Odcinam się” – od ich końca. Start `autoStart` bez komputera
-  to start sam (`startedByItself`, `day.ts` `begunByItself`) – jak `awayStart`.
+  to start sam (`startedByItself`, `day.ts` `begunByItself`) – jak `awayStart`; „Wstałeś później?” cofa go jak `awayStart`
+  (`awayStartOf(state, id, selfToo)` w `lateWake.ts`, `awayStartUndoable` – tylko nietknięty, T6017).
 - Koniec elastycznego: reguła `autoEnd` (`done: true`, `fin`) w chwili `endsAtOf` (0:00 odliczania z sekundami – też `endsBy`, `nextDeadline`),
   z przodu po `deskChain` i nieobecności, w tle zaraz; nie przy `hold`. Włączony po starcie (`planned.selfEnd === false`, `selfEndOff` –
   `switchedOnLate`) – nie wcześniej niż przebieg, który go pisze (`late`, id zostaje z planowanego końca).

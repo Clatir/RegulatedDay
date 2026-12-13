@@ -370,9 +370,12 @@ export function fixedStartPair(state: DayState, a: AutoAction): { ids: string[];
  * Afterwards the row is information (a click ended, paused or extended the block – taking the start back would leave those
  * events without a start). Every other action: true.
  */
-/** The start of a block the app began by itself (D475, rule `awayStart`), or undefined: begun by you, or not begun. */
-export function awayStartOf(state: Pick<DayState, 'facts'>, block: string): AutoAction | undefined {
-  return state.facts.autos.find((a) => a.k === 'block.start' && a.rule === 'awayStart' && a.block === block)
+/**
+ * The start of a block the app began by itself (D475, rule `awayStart`), or undefined: begun by you, or not begun. `selfToo` – a start by „Zaczyna się
+ * sam” (`autoStart`, D1041) counts too (T6017: a block away from the computer so begun while you slept – „Wstałeś później?” takes it back as well).
+ */
+export function awayStartOf(state: Pick<DayState, 'facts'>, block: string, selfToo = false): AutoAction | undefined {
+  return state.facts.autos.find((a) => a.k === 'block.start' && (a.rule === 'awayStart' || (selfToo && a.rule === SELF_START_RULE)) && a.block === block)
 }
 
 /**
@@ -520,7 +523,8 @@ export function undoNeedsActivity(state: DayState, act: TimerAction): boolean {
 }
 
 export function awayStartUndoable(state: DayState, a: AutoAction): boolean {
-  if (a.rule !== 'awayStart' || a.k !== 'block.start' || !a.block) return true
+  // T6017: a start by „Zaczyna się sam” too – only while untouched (as its own „Cofnij”, T5997).
+  if ((a.rule !== 'awayStart' && a.rule !== SELF_START_RULE) || a.k !== 'block.start' || !a.block) return true
   return untouched(state, a.block)
 }
 

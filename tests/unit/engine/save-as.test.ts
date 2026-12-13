@@ -113,6 +113,16 @@ describe('bloki szablonu z bloków dnia', () => {
     expect('autoStart' in blocks[2]! || 'autoEnd' in blocks[2]!).toBe(false)
   })
 
+  it('D711: własna „Regeneracja po bloku” bloku idzie do szablonu; bez własnej – bez pola (T6018)', () => {
+    const always = blk('a', h(9), { regenAfter: 'always' })
+    const never = blk('b', h(10), { regenAfter: 'never' })
+    const none = blk('c', h(11))
+    let k = 0
+    const { blocks } = templateBlocksOf([always, never, none], [always, never, none], { date: DATE, templateId: TPL, version: null, mode: 'replace', newId: () => `new${++k}` })
+    expect(blocks.map((b) => b.regenAfter)).toEqual(['always', 'never', undefined])
+    expect('regenAfter' in blocks[2]!).toBe(false)
+  })
+
   it('blok tego szablonu zostaje sobą (id w szablonie = źródło), inne dostają nowe id; blok zadania – nazwa z tytułu sprawy', () => {
     const plan = [ofTpl('x', h(9)), blk('own', h(10), { task: 't1' }), ofTpl('y', h(11)), blk('other', h(12), { origin: 'template', sourceId: 'x' })]
     const { blocks } = templateBlocksOf(plan, plan, { date: DATE, templateId: TPL, version: template([blk('x', h(8)), blk('y', h(11))]).versions[0]!, mode: 'replace', newId: seq, taskTitle: (t) => (t === 't1' ? 'Raport kwartalny' : null) })
@@ -313,6 +323,20 @@ describe('godziny szablonu, nie dnia: pobudka dnia inna niż szablonu (D617, jak
     } as unknown as DaySnapshot
     const wake = wakeFrameOf(snapshot, null, DATE, [made])
     expect(wake.asMade.get(templateBlockId(DATE, TPL, 'x'))).toBe(h(9, 30))
+  })
+
+  it('D711: blok wersji ze zmienioną po utworzeniu dnia „Regeneracją po bloku” nie jest już blokiem migawki – godzina z migawki (T6018)', () => {
+    const made = template([blk('x', h(9), { regenAfter: 'never' }), blk('f', h(13), { fixed: true })])
+    const snapshot = {
+      wakeMin: h(6),
+      templateWakeMin: h(6),
+      templateId: TPL,
+      templateFrom: made.versions[0]!.from,
+      holidays: [],
+      blocks: [ofTpl('x', h(9, 30)), ofTpl('f', h(13), { fixed: true }), blk('s', h(9), { origin: 'series', sourceId: 'root', durationMin: 30 })],
+      settings: { sessions: [] }
+    } as unknown as DaySnapshot
+    expect(wakeFrameOf(snapshot, null, DATE, [made]).asMade.get(templateBlockId(DATE, TPL, 'x'))).toBe(h(9, 30))
   })
 
   it('wersja `templateFrom` zmieniona po utworzeniu dnia (09:00 → 10:00), dzień pokazuje 09:00 – godzina z migawki', () => {
