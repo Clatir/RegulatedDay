@@ -14,7 +14,7 @@ Kompas jest indeksem: bez mapy kodu, kroniki wydań i dziennika commitów.
   naraz jedna sesja; po scaleniu sprawdź, że zadanie Windows w CI opublikowało wydanie. Wydanie po paczce 2–3 zadań
   (D413): zadanie – testy lokalne i `/code-review`, scalenie do gałęzi paczki bez CI; paczka – jeden PR z pełnym CI.
 - Plan napraw (D349, D351): główna sesja na Opus 5.5 · high zleca test i poprawkę każdego zadania wykonawcy
-  z `.claude/agents/` według kolumny „Wykonawca” w `docs/plan.md`, a sama sprawdza, robi `/code-review`, PR i scalanie.
+  z agentów globalnych `~/.claude/agents/` (projektowe szczegóły: `.claude/wykonawca.md`) według kolumny „Wykonawca” w `docs/plan.md`, a sama sprawdza, robi `/code-review`, PR i scalanie.
 - **Tokeny (D351):** `/code-review` według ryzyka (xhigh – silnik dnia, folder danych, pasek i okna, instalator;
   high – reszta kodu; medium – dokumenty), najwyżej trzy rundy (D551; druga i trzecia tylko na poprawkach), medium tylko z testem,
   reszta → „Uwagi na później”. Szczegóły: skill `etap`.
@@ -23,6 +23,12 @@ Kompas jest indeksem: bez mapy kodu, kroniki wydań i dziennika commitów.
   Bezpiecznie = wszystko jest w commitach wypchniętych na GitHuba, `docs/postep.md` mówi, co dalej (także PR do scalenia
   i CI w toku), i nic nie zależy tylko od pamięci rozmowy. Inaczej powiedz, czego brakuje i kiedy będzie można.
   Po każdym scalonym PR zaproponuj `/clear` (D351).
+
+## Wspólne bramki (D1060)
+- Bramka Stop (`~/.claude/hooks/stop-gate.mjs`): zmieniony kod musi przejść `npm run typecheck`, `npm run lint` i testy powiązane
+  po nazwie; pominięcie raz: plik `<git-dir>/claude-stop-gate.skip`. Deny: force-push, zapisy do folderów danych OneDrive.
+- SessionStart pokazuje sekcję „Teraz” z `docs/postep.md`; „gotowe, gdy” etapu – `docs/gotowe.json` (skill `etap`).
+- Wykonawcy: globalni `wykonawca-{haiku,sonnet,opus}` + `.claude/wykonawca.md` (projektowe zasady).
 
 ## Zasady produktu (najważniejsze)
 - Aplikacja nigdy nie kontroluje użytkownika: ostrzega, odradza, sugeruje, nic twardo nie blokuje (D72).

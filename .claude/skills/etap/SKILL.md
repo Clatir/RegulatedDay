@@ -12,7 +12,7 @@ Wszystkie wiadomości do użytkownika po polsku. Pytania zawsze klikalne (AskUse
 2. **Pytania** – tylko o zachowanie widoczne dla użytkownika (sprawy techniczne rozstrzygnij sam jako T-decyzję).
 3. **Co przygotować** – sprzęt, programy, uprawnienia, czas na ręczne sprawdzenia.
 4. **Model i thinking** – główna sesja Opus 5.5 · high (D351); test i poprawkę pisze wykonawca z kolumny „Wykonawca”
-   w `docs/plan.md` (`.claude/agents/`, D349); szacunek z planu, a po etapie czas faktyczny w postępie.
+   w `docs/plan.md` (agenty globalne `~/.claude/agents/` + `.claude/wykonawca.md`, D349); szacunek z planu, a po etapie czas faktyczny w postępie.
    W ciągu (D317) „Przed etapem” tylko na jego początku – pytania o wygląd całego ciągu z góry.
 
 ## Po etapie
@@ -65,3 +65,8 @@ Wszystkie wiadomości do użytkownika po polsku. Pytania zawsze klikalne (AskUse
 - `docs/postep.md` ≤ 20 KB (sprawdza `check-context`): stan, kolejka, wpis bieżącego zadania; po scaleniu PR wpis do
   `docs/archiwum/postep-ciag-<X>.md`, w postępie jedna linia w tabeli ciągu.
 - Pełne testy przed commitem raz; w trakcie tylko powiązany plik. `npm test` lokalnie wypisuje kropki (T538).
+
+## Lista „gotowe, gdy” – `docs/gotowe.json` (D1060)
+- Na starcie etapu / paczki sesja główna wpisuje „gotowe, gdy” jako `items` (`id`, `opis`, `test`, `passes: false`), każdy z testem, który to sprawdza (brak testu → `"test": null`).
+- Zmienia się tylko `passes` na `true` – po wyniku testu z tej sesji (sesja główna albo wykonawca); wpisów się nie usuwa, testów i opisów nie zmienia.
+- Po wydaniu lista idzie do `docs/archiwum/gotowe-<wersja>.json`, w `docs/gotowe.json` zostaje `"items": []`. Bramka Stop pilnuje tych reguł.
