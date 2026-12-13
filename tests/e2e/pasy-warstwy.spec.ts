@@ -14,6 +14,7 @@ import { DEFAULT_GENERAL, rdFrom } from '../../src/shared/model/rd'
 import { DEFAULT_SESSIONS, DEFAULT_SETTINGS } from '../../src/shared/model/settings'
 import { paths } from '../../src/shared/data/paths'
 import { logicalMinuteOf } from '../../src/shared/time/day'
+import { addDays } from '../../src/shared/time/zone'
 import { launch, logicalToday, withMainLog } from './app'
 
 const write = (dir: string, rel: string, value: unknown) => {
@@ -21,11 +22,28 @@ const write = (dir: string, rel: string, value: unknown) => {
   writeFileSync(join(dir, rel), JSON.stringify(value, null, 2))
 }
 
-/** Dziś: dwa bloki po 60 min od najbliższych pełnych 5 min za 20 min (przerwa 15 min); null – do końca doby logicznej nie ma na nie miejsca. */
+/**
+ * The room the day needs under the start of b1 (minutes of the axis, 1.1 px a minute): the deepest places asked for – the label of the cost 20 px over the
+ * bottom of the bands, b1's bottom 10 px over it (b1's top about 65 px under the top of the view, the view 631 px high at 1280×800) – leave about 570 px
+ * of the day under it; 540 min (594 px) with some to spare.
+ */
+const ROOM_UNDER_B1_MIN = 540
+/** The end of the axis with the bedtime 03:59 (the bedtime + 30 min). */
+const AXIS_END_MIN = 27 * 60 + 59 + 30
+const SKIP_LATE = 'Za późno: pod zasianymi blokami nie ma już dnia, który da się przewinąć pod pasy.'
+
+/**
+ * Dziś: dwa bloki po 60 min od najbliższych pełnych 5 min za 20 min (przerwa 15 min); false – do końca doby logicznej nie ma na nie miejsca albo pod nimi
+ * nie ma już dnia, który da się przewinąć pod pasy (późny wieczór – test się pomija).
+ */
 function seed(dir: string): boolean {
   const today = logicalToday()
   const from = Math.ceil((logicalMinuteOf(today, Date.now()) + 20) / 5) * 5
-  if (from + 135 > 27 * 60 + 50) return false
+  if (from + ROOM_UNDER_B1_MIN > AXIS_END_MIN) return false
+  // The bedtime 03:59 lengthens the axis to 04:29 – the room to scroll b1 under the bands at any hour of the day. The bedtime is also never later than
+  // tomorrow's wake less the sleep (8 h): tomorrow's own wake 12:00 (else its type's – 06:00 on a working day, the axis ended at 22:30 and from the
+  // afternoon on b1 could not get under the bands).
+  write(dir, paths.day(addDays(today, 1)), { schema: 1, date: addDays(today, 1), wakeMin: 12 * 60 })
   const zwykly = { ...DEFAULT_SETTINGS.dayTypes.zwykly, bedtimeMin: 27 * 60 + 59 }
   const settings = { ...DEFAULT_SETTINGS, dayTypes: { ...DEFAULT_SETTINGS.dayTypes, zwykly } }
   const records = firstComputerRecords({ settings, general: DEFAULT_GENERAL, categories: rdFrom(undefined).categories, people: [], templates: defaultTemplates(), lectures: [], days: {} }, Date.now(), 'seed')
@@ -72,7 +90,7 @@ async function underBands(page: Page, y: () => Promise<number>, under: number) {
 
 test('T5852: etykieta kosztu i uchwyt krawędzi kafla schowanego pod pasami B+ nie wychodzą nad pasy', async () => {
   const s = await start()
-  test.skip(s == null, 'Do końca doby logicznej nie ma miejsca na zasiane bloki.')
+  test.skip(s == null, SKIP_LATE)
   const { app, page, userData } = s!
   try {
     await withMainLog(userData, async () => {
@@ -104,7 +122,7 @@ test('T5852: etykieta kosztu i uchwyt krawędzi kafla schowanego pod pasami B+ n
 
 test('T5850: ↑ na kaflu niesie fokus na kafel schowany pod pasami B+ – dzień przewija się tak, że kafel stoi pod pasami', async () => {
   const s = await start()
-  test.skip(s == null, 'Do końca doby logicznej nie ma miejsca na zasiane bloki.')
+  test.skip(s == null, SKIP_LATE)
   const { app, page, userData } = s!
   try {
     await withMainLog(userData, async () => {
