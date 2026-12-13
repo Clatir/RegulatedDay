@@ -618,11 +618,14 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
           text: `${name(r.block)} zaparkowany w trakcie (${t(r.from)}–${t(r.to)}) – reszta niezrobiona`,
           acts: <>{!r.answered && <Act onClick={() => void answer(r, 'ok')}>Zostaw</Act>}</>
         }
-      case 'parked':
+      case 'parked': {
+        // D1051: a block 04:00 has carried to today already (the row of a day closed after 04:00) stays answered „Jutro – przeszedł na dziś”; „Inny dzień” and
+        // „Nie będzie” still change it. The engine's flag `carried` (the row's own field).
+        const carried = (r as { carried?: boolean }).carried === true
         // D1040: every block of the list „Zaparkowane” – „Jutro” (the ✓ and Enter: the move at 04:00 takes it), „Inny dzień” (the window's „Przenieś na…”),
         // „Nie będzie” (off the list); moved the third time – „Odwołać?” (D1046).
         return {
-          text: `${name(r.block)} zaparkowany · ${parkedDetail(r)}${r.askCancel ? ` · ${ASK_CANCEL_TEXT}` : ''}`,
+          text: `${name(r.block)} zaparkowany · ${parkedDetail(r)}${r.askCancel ? ` · ${ASK_CANCEL_TEXT}` : ''}${carried ? ` · ${CARRIED_TEXT}` : ''}`,
           acts: (
             <>
               {!r.answered && (
@@ -639,6 +642,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
             </>
           )
         }
+      }
       case 'person':
         return {
           text: `Prośba ${t(r.from)}–${r.to === Number.POSITIVE_INFINITY || r.to == null ? '…' : t(r.to)} · ${NO_PERSON_WORD}`,
@@ -859,6 +863,9 @@ function toggled(s: Set<string>, id: string): Set<string> {
   else n.add(id)
   return n
 }
+
+/** D1051: the answer of a parked block 04:00 carried to today already. */
+export const CARRIED_TEXT = 'Jutro – przeszedł na dziś'
 
 /** What the „✓” of a row says (F5): the row stays as it is written – nothing changes in it. */
 const OK_LABEL = 'Zgadza się'

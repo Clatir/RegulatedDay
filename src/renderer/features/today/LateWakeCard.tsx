@@ -68,7 +68,7 @@ export function LateWakeCard({ model, lw, names }: { model: DayModel; lw: LateWa
               </li>
             ))}
             {lw.parks.map((b) => (
-              <li key={b.id}>{blockName(b, names)}: zaparkowany</li>
+              <li key={b.id}>{blockName(b, names)}: zaparkowany – czeka w „Zaparkowanych”</li>
             ))}
             {lw.passed.map((b) => (
               <li key={b.id} className="text-muted">

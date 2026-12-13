@@ -28,35 +28,45 @@ export function ParkedList({ model, names, today, onSelect, onMove, grab, starte
   if (!items.length) return null
   const isToday = model.date === today
   return (
-    <div className="flex flex-col gap-1.5" data-testid="parked-list">
+    <div className="flex flex-col gap-2" data-testid="parked-list" role="list" aria-label="Zaparkowane">
       <h4 className="text-[12px] text-muted">Zaparkowane</h4>
       {items.map((it) => {
         const name = parkedName(it, model.ctx.plan, model.date, names)
         return (
-          <div key={it.id} className="flex flex-col gap-0.5" data-testid={`parked-${it.id}`} data-how={it.how}>
-            <div className="flex items-center gap-2">
-              {/* The name: a click selects the block, a press past 4 px drags it onto the axis (a `button` would not start the gesture – `ownControl`). */}
-              <span
-                role="button"
-                tabIndex={0}
-                className={cx('min-w-0 flex-1 truncate text-left hover:text-lamp', grab && 'cursor-grab')}
-                onClick={() => {
-                  // The click that follows a drag answers once – never a selection.
-                  const was = started?.current === true
-                  if (started) started.current = false
-                  if (!was && it.block) onSelect(it.id)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || !it.block) return
-                  e.preventDefault()
-                  onSelect(it.id)
-                }}
-                onPointerDown={grab ? (e) => grab(it.id, e) : undefined}
-                title={grab ? 'Przeciągnij na oś, żeby wrócił na tę godzinę' : undefined}
-                data-testid={`parked-name-${it.id}`}
-              >
-                {name}
-              </span>
+          <div key={it.id} role="listitem" className="flex flex-col gap-0.5" data-testid={`parked-${it.id}`} data-how={it.how} data-ask-cancel={it.askCancel ? 'true' : undefined}>
+            {/* The name: a click selects the block, a press past 4 px drags it onto the axis (a `button` would not start the gesture – `ownControl`). */}
+            <span
+              role="button"
+              tabIndex={0}
+              className={cx('min-w-0 truncate text-left hover:text-lamp', grab && 'cursor-grab')}
+              onClick={() => {
+                // The click that follows a drag answers once – never a selection.
+                const was = started?.current === true
+                if (started) started.current = false
+                if (!was && it.block) onSelect(it.id)
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || !it.block) return
+                e.preventDefault()
+                onSelect(it.id)
+              }}
+              onPointerDown={grab ? (e) => grab(it.id, e) : undefined}
+              title={grab ? 'Przeciągnij na oś, żeby wrócił na tę godzinę' : undefined}
+              data-testid={`parked-name-${it.id}`}
+            >
+              {name}
+            </span>
+            <div className="text-[11.5px] text-muted" data-testid={`parked-detail-${it.id}`}>
+              {parkedDetail(it)}
+              {it.askCancel && (
+                <span className="text-warn" data-testid={`parked-ask-${it.id}`}>
+                  {' · '}
+                  {ASK_CANCEL_TEXT}
+                </span>
+              )}
+            </div>
+            {/* The actions on their own line: the panel is narrow and the phone's fold narrower – three buttons never squeeze the name. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {isToday && (
                 <button type="button" className="text-[12px] text-muted hover:text-fg" disabled={busy} onClick={() => void run(() => startParked(model.date, it.id, name))} data-testid={`parked-start-${it.id}`}>
                   Zacznij
@@ -65,13 +75,9 @@ export function ParkedList({ model, names, today, onSelect, onMove, grab, starte
               <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={() => onMove(parkedMoveBlock(it, model.ctx.plan, model.date))} data-testid={`parked-move-${it.id}`}>
                 Przenieś na…
               </button>
-              <button type="button" className="text-[12px] text-muted hover:text-fg" disabled={busy} onClick={() => void run(() => cancelParked(model.date, it.id, name))} data-testid={`parked-cancel-${it.id}`}>
+              <button type="button" className={cx('text-[12px] hover:text-fg', it.askCancel ? 'text-warn' : 'text-muted')} disabled={busy} onClick={() => void run(() => cancelParked(model.date, it.id, name))} data-testid={`parked-cancel-${it.id}`}>
                 Odwołaj
               </button>
-            </div>
-            <div className="text-[11.5px] text-muted" data-testid={`parked-detail-${it.id}`}>
-              {parkedDetail(it)}
-              {it.askCancel && <span className="ml-1 text-warn"> · {ASK_CANCEL_TEXT}</span>}
             </div>
           </div>
         )

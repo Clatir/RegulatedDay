@@ -134,3 +134,4 @@ paths:
   ani kliknięcia serii, której poprzednie naciśnięcie było nie później niż pokazanie; zegar `guardClock`, miejsce `guardPointer` (testy – własne,
   `later()`, `pressAt`, `secondClickAt`).
   T5207: `ReadWaiters.wait` czeka najwyżej `HOLD_MAX_MS` (5 s) – odczyt, który nie odpowiada, nie trzyma wiersza na stałe (D72).
+- Wiersz `parked` (D1040, D1046, D1051; `RitualPanel`): „<nazwa> zaparkowany · reszta 40 min” – „Jutro” (`ok`: Enter, odpowiedź `tomorrow`), „Inny dzień” (nie odpowiedź – `MoveDialog` bloku z listy), „Nie będzie” (`drop`); „· Odwołać?” przy `askCancel`, „· Jutro – przeszedł na dziś” (`CARRIED_TEXT`) przy fladze `carried` wiersza; test `ritual-parked.test.ts`.

@@ -74,7 +74,7 @@ export function ExchangeDialog({ model, names, block, proposal, onClose }: { mod
       </p>
       {proposal.candidates.length > 0 && (
         <div className="flex flex-col gap-1.5" data-testid="exchange-candidates">
-          <span className="text-[12px] text-muted">Mogą ustąpić miejsca (zaparkowane, licznik przeniesień +1):</span>
+          <span className="text-[12px] text-muted">Mogą ustąpić miejsca (trafią do „Zaparkowanych”, licznik przeniesień +1):</span>
           {proposal.candidates.map((c) => (
             <label key={c.block.id} className="flex items-center gap-2 text-[12.5px]">
               <input

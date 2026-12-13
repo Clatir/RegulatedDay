@@ -4,7 +4,7 @@
  * block now, done, beginning nothing; in the menu also a block running behind, D675), a block gone by not begun has „Odbył się wg planu” (D670 – the
  * write of „Potwierdź minione wg planu”, `pastHappened`: also a block behind, also one whose hours passed with the app off, also one whose place another
  * block took as planned – D674, with the energy module or without; one „Cofnij” in the toast). A running block (not a fixed one nor a session) has
- * „Zaparkuj” (D682 – the bar's action `park` with its id: it stops now, not done, „Zaparkowano: … · Cofnij” in the bar). A running block (in front or
+ * „Zaparkuj” (D682, D1040 – the bar's action `park` with its id: it stops now, not done, its rest waits in „Zaparkowane”, „Zaparkowano: … · Cofnij” in the bar). A running block (in front or
  * behind) has „Zakończ o…” (D700, D706 – never on the bar): a field of an hour from its start to now; the block ends there, done, nothing moves (the gap
  * stays), the line of „Dziś” says „Zakończono o HH:MM · Cofnij”.
  */
@@ -24,7 +24,7 @@ import { reloadData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { showGroupLine, UndoNotDone, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
-import { HAPPENED_LABEL, PAUSE_LABEL } from '../plan/groupMenu'
+import { HAPPENED_LABEL, PARK_NOTE, PAUSE_LABEL } from '../plan/groupMenu'
 import { confirmPast } from './ConfirmPast'
 import { frontableBehind, nightAt, pausableFront, resumablePaused } from '@shared/engine/modes'
 import { costText } from '@shared/costText'
@@ -280,7 +280,7 @@ export function BlockNowActions({ now, id, name, date, noFinish = false }: { now
         </button>
       )}
       {now.parkable.has(id) && (
-        <button type="button" className="btn" onClick={() => void parkBlock(id)} data-testid="block-park">
+        <button type="button" className="btn" title={PARK_NOTE} onClick={() => void parkBlock(id)} data-testid="block-park">
           Zaparkuj
         </button>
       )}

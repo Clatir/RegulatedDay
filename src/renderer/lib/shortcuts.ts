@@ -27,6 +27,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl+przeciągnięcie', 'kopiuje zamiast przenosić: blok w „Tygodniu”, wydarzenie, sprawę przeciąganą na oś'],
   ['Shift+×', '× paska pulpitu z Shiftem kończy aplikację (sam × tylko chowa pasek)'],
   ['Mysz – przeciągnięcie po pustej osi', 'nowy blok na przeciągniętym zakresie kolumny godzin (w „Dziś”, „Tygodniu” i „3 dniach”)'],
+  ['Mysz – przeciągnięcie bloku z „Zaparkowanych”', 'z listy przy osi „Dziś” na oś – blok wraca na godzinę upuszczenia; w „Tygodniu” z „Zaparkowane: N” na kolumnę dnia (D1040, D1047)'],
   ['Mysz – prawy przycisk na bloku', 'menu bloku, z „Zmień …” dla zaznaczonych elementów'],
   ['Ctrl+klik', 'dokłada albo zdejmuje element zaznaczenia bez otwierania (w „Dziś”, „Szablonach”, „Tygodniu”, „3 dniach”, Sprawach i Kalendarzu)'],
   ['Mysz – dwuklik w nazwę bloku', 'zmienia nazwę na miejscu (tak samo jak F2)'],

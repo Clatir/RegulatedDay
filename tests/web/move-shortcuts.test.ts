@@ -51,7 +51,7 @@ describe('okno „Przenieś na…” (A6)', () => {
 
   it('oglądany jutrzejszy dzień: „Jutro” wyłączone z powodem, „Pojutrze” zaznacza dzień od dziś', async () => {
     const block = planBlock({ id: 'b1', categoryId: 'analiza', startMin: 9 * 60, durationMin: 60, origin: 'user' })
-    const model = { date: '2026-11-22', data: { dayFile: null }, ctx: { plan: [block] } } as unknown as DayModel
+    const model = { date: '2026-11-22', data: { dayFile: null }, ctx: { plan: [block] }, state: { blocks: [], facts: { blocks: new Map() } } } as unknown as DayModel
     const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
     host = document.createElement('div')
     document.body.append(host)
