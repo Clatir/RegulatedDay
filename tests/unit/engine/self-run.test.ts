@@ -875,8 +875,8 @@ describe('przegląd r4 – „Kończy się sam” włączony po starcie, ponowna
     const b = block({ id: 'b', cat: 'sprawy', variant: 'przy-komputerze', at: '10:00', min: 30 })
     const s = day([b])
     click(s, '10:00', { a: 'start', block: 'b' })
-    // The passes 10:30–10:34 saw it past its planned end with „Kończy się sam” off; switched on at 10:35.
-    sweep(s, '10:01', '10:34')
+    // The pass at 10:35 saw it past its planned end (and the sync's latency, T6076) with „Kończy się sam” off; switched on at 10:37.
+    sweep(s, '10:01', '10:36')
     ;(s.opts as { plan: PlanBlock[] }).plan = [{ ...b, autoEnd: true }]
     const t = s.at('10:50')
     const ctx = s.contextAt(t)
@@ -976,18 +976,18 @@ describe('przegląd końcowy – koniec włączony po starcie, wyczerpane id, py
 
   it('T6070 blok obok grupy o godzinie między planowanym końcem a końcem włączonym po starcie: zaczyna się – grupa wtedy biegła', () => {
     const a = block({ id: 'a', cat: 'analiza', at: '10:00', min: 30 })
-    const c = beside(block({ id: 'c', cat: 'inne', at: '10:00', min: 30, autoStart: true }), 'a', 35)
+    const c = beside(block({ id: 'c', cat: 'inne', at: '10:00', min: 30, autoStart: true }), 'a', 40)
     const s = day([a, c])
     click(s, '10:00', { a: 'start', block: 'a' })
-    // The pass at 10:30 saw it past its planned end with „Kończy się sam” off (T6074); no leader's pass 10:31–10:44 (the leading handed over);
-    // „Kończy się sam” switched on at 10:40.
-    sweep(s, '10:01', '10:30')
+    // The pass at 10:35 saw it past its planned end (and the sync's latency, T6076) with „Kończy się sam” off (T6074); no leader's pass 10:37–10:44
+    // (the leading handed over); „Kończy się sam” switched on at 10:42.
+    sweep(s, '10:01', '10:36')
     ;(s.opts as { plan: PlanBlock[] }).plan = [{ ...a, autoEnd: true }, c]
     const out = leaderGate(s, '10:45', '10:45')
-    // The end at this pass (switched on late – T6074); the block beside begins at its hour 10:35, when the group still ran.
+    // The end at this pass (switched on late – T6074); the block beside begins at its hour 10:40, when the group still ran.
     expect(out.filter((e) => e.block === 'a' || e.block === 'c').map((e) => [e.k, e.block, e.at, e.autoRule])).toEqual([
       ['block.end', 'a', s.at('10:45'), SELF_END_RULE],
-      ['block.start', 'c', s.at('10:35'), 'besideStart'],
+      ['block.start', 'c', s.at('10:40'), 'besideStart'],
     ])
   })
 
@@ -1115,5 +1115,38 @@ describe('„Kończy się sam” włączony po starcie – tylko z przebiegu, kt
     ;(after.opts as { plan: PlanBlock[] }).plan = plan(false)
     sweep(after, '08:40', '08:42')
     expect(fact(after, '08:43', 'c')).toMatchObject({ end: '08:40', rule: 'groupPlan' })
+  })
+})
+
+describe('„Kończy się sam” włączony na innym urządzeniu – zapas na synchronizację planu (T6076)', () => {
+  const atDesk = (autoEnd = false) => block({ id: 'b', cat: 'sprawy', variant: 'przy-komputerze', at: '12:00', min: 30, ...(autoEnd ? { autoEnd } : {}) })
+
+  it('włączony na telefonie o 12:28, plik dnia dociera do prowadzącego o 12:33: koniec o planowanym końcu 12:30, nie 12:33', () => {
+    const s = day([atDesk()])
+    click(s, '12:00', { a: 'start', block: 'b' })
+    // The leader's copy of the day's file still says „nie” up to 12:32.
+    sweep(s, '12:01', '12:32')
+    ;(s.opts as { plan: PlanBlock[] }).plan = [atDesk(true)]
+    sweep(s, '12:33', '12:35')
+    expect(fact(s, '12:36', 'b')).toMatchObject({ end: '12:30', rule: SELF_END_RULE })
+  })
+
+  it('domyślne „Kończy się sam” podkategorii zmienione w Ustawieniach na innym urządzeniu przed 12:30, dociera o 12:33: koniec 12:30', () => {
+    const s = day([atDesk()])
+    click(s, '12:00', { a: 'start', block: 'b' })
+    sweep(s, '12:01', '12:32')
+    const held = s as unknown as { snapshot: typeof s.snapshot }
+    held.snapshot = { ...s.snapshot, settings: settingsFrom({ categories: { sprawy: { autoEnd: true } } }, s.snapshot.settings) }
+    sweep(s, '12:33', '12:35')
+    expect(fact(s, '12:36', 'b')).toMatchObject({ end: '12:30', rule: SELF_END_RULE })
+  })
+
+  it('włączony 10 min po planowanym końcu (po zapasie): koniec przy przebiegu, który go widzi – czas po planowanym końcu zostaje', () => {
+    const s = day([atDesk()])
+    click(s, '12:00', { a: 'start', block: 'b' })
+    sweep(s, '12:01', '12:39')
+    ;(s.opts as { plan: PlanBlock[] }).plan = [atDesk(true)]
+    sweep(s, '12:40', '12:42')
+    expect(fact(s, '12:43', 'b')).toMatchObject({ end: '12:40', rule: SELF_END_RULE })
   })
 })

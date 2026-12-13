@@ -10,7 +10,7 @@ paths:
 ---
 # „Zaczyna się sam” / „Kończy się sam” (D1041–D1046, D1052–D1055, 1.64.0)
 
-Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6075.
+Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6076.
 
 ## Pola i wartości
 - `CategoryRules.autoStart?` / `autoEnd?` (brak – „domyślnie”), `PlanBlock.autoStart?` / `autoEnd?` (null / brak – z podkategorii), także
@@ -48,7 +48,8 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sa
   odcinku albo odcinek zaczęty po planowanym końcu (`pastPlanRun`); odcinek – `stretchFrom` (przebiegi po `block.fg` bez przerwy to ten
   sam odcinek). Nikt nie czyta `runs.at(-1).from` do tej reguły. Koniec włączony po starcie (`lateAt` / `late`, `switchedOnLate`) – w chwili
   `max(planowany koniec, min(bramka, teraz))` tylko na dowód: zdarzenie `selfend.seen` (`selfEndSeenMarks`, pisze je ustalony prowadzący – komputer
-  albo telefon – w `autoTasks` obok `autoActions`; id pochodne: blok, `kind`, `due` – `planEndDueAt`) z `at ≥ due` w bieżącym odcinku
+  albo telefon – w `autoTasks` obok `autoActions`; id pochodne: blok, `kind`, `due` – `planEndDueAt`; dopiero od `due` + `SELF_END_SEEN_GRACE_MIN`
+  (5 min – opóźnienie synchronizacji planu i ustawień, T6076)) z `at ≥ due` w bieżącym odcinku
   (`seenOffPast`); bez niego – o planowanym końcu (T6074 – zastępuje T6069 i jej `observedMin`; uśpienie, Settle i stojąca bramka nic nie liczą).
   `endsBy` (T5309) liczy tę samą chwilę (T6070). Zdarzenie jest w `PASSIVE` (`facts.ts`) i `BOOKKEEPING` (`eventLog.ts`); `facts.selfEndSeen`. Bez stempla chwili w bloku (T6042 – cofnięty T6040). „Jednym ciągiem” poza komputerem: `autoEnd` wygrywa minutę
   planowanego końca (`idxOf`), „Cofnij” końca `awayChain` wyłącza `endsByPlan` (`chainEndTakenBack`); koniec `autoEnd` bloku poza
