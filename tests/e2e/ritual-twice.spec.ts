@@ -1,8 +1,8 @@
 /**
  * „Tego wiersza już nie ma” (D946, D947): a double click on „Nie było” of a block not done in the evening ritual answers once – the row goes
  * and no toast comes up (before: the second click met the row the first one had taken, and its refusal stayed red in the corner). The
- * day without work makes the ritual due at any hour (D318); its first day is today (D320). Not run in the first 70 minutes of the logical
- * day (the block stands before now, after its start at 04:00).
+ * day without work has its ritual once the plan's last block has ended (D1037); its first day is today (D320). Not run in the first 70
+ * minutes of the logical day (the block stands before now, after its start at 04:00).
  */
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,7 +17,7 @@ test('rytuał: dwuklik „Nie było” – jedna odpowiedź, wiersz znika, bez c
   test.skip(nowMin < 4 * 60 + 70, 'blok przed „teraz” nie mieści się jeszcze w dobie logicznej (od 04:00)')
   const start = Math.floor((nowMin - 65) / 5) * 5
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-ritual-twice-'))
-  // A block of „Sprawy domowe” at the computer (life, not work): the day stays without work – the ritual is due whatever the hour.
+  // A block of „Sprawy domowe” at the computer (life, not work), over before now: the day stays without work and its ritual is due (D1037).
   const { today } = seedAwake(dataDir, [{ id: 'z1', categoryId: 'sprawy', variantId: 'przy-komputerze', startMin: start, durationMin: 30, fixed: false, origin: 'user', name: 'Zakupy' }])
   const rdFile = join(dataDir, 'rd.json')
   writeFileSync(rdFile, JSON.stringify({ ...JSON.parse(readFileSync(rdFile, 'utf8')), ritualFrom: today }, null, 2))
