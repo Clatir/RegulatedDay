@@ -56,7 +56,7 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 
 ## Formaty
 - Log: `log/RRRR/RRRR-MM-DD/<komputer>.jsonl`, linia = zdarzenie z `id c n t l v day dom k` + pola rodzaju.
-  Działania automatyczne mają `id` wyliczone (`derivedId(dzień, reguła…)`): `day.create`, `hardend.pass`.
+  Działania automatyczne mają `id` wyliczone (`derivedId(dzień, reguła…)`): `day.create`, `hardend.pass`, `selfend.seen` (T6074).
 - Obecność: `.presence/<komputer>.json` (`presenceFrom`), m.in. `lastPresence`, `state`, `seenLeader`, `settled`,
   `lastEvents` (ostatnie zdarzenie dnia), `writtenAt`, `device` (`'pc'` / `'phone'`; telefon – id `iphone-<6 hex>`). Telefon: czas
   pierwszego planu w `phonePresence`, `lastPresence` w pliku pusty (`presenceFile`, T4021) – PC sprzed obsługi telefonu nie odda mu

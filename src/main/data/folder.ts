@@ -23,7 +23,7 @@ import { recordEdit } from '@shared/data/merge'
 import { CARRY_BACK_DAYS, carriedDropEvents, carryParkDrafts, carryParked } from '@shared/engine/parked'
 import { REMOVED_KINDS, REMOVED_MS, removalMarks, removedWith, restoredDay, type DayRemoval } from '@shared/data/removed'
 import { activityOf, type Activity } from '@shared/engine/activity'
-import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextCheckAt, nextDeadline, questionsOf, regenDeadline, regenEndOf, regenZerosOf, REGEN_PLAN_RULE, REGEN_PRESENT_MIN, REGEN_WRITE_MS, runFromOf, shutdownActions, type AutoEvent, type Question } from '@shared/engine/auto'
+import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextCheckAt, nextDeadline, questionsOf, regenDeadline, regenEndOf, regenZerosOf, REGEN_PLAN_RULE, REGEN_PRESENT_MIN, REGEN_WRITE_MS, runFromOf, selfEndSeenMarks, shutdownActions, type AutoEvent, type Question } from '@shared/engine/auto'
 import { simEvents } from '@shared/engine/sim'
 import { groupLogDrafts, groupLogUndo, type GroupSkip } from '@shared/engine/groupEdit'
 import { confirmPastDrafts } from '@shared/engine/confirmPast'
@@ -2673,6 +2673,8 @@ export class DataFolder {
     // A step of „Zastosuj szablon” went on meanwhile (`planWrite`): the next pass, with both its plan and its facts.
     if (stale()) return { written: 0, nextAt: nextDeadline(state, now, ctx.events) }
     let written = 0
+    // T6074: what this pass saw of ends by the plan still off past their instant (evidence for one switched on later); bookkeeping, not counted.
+    for (const m of selfEndSeenMarks({ ctx, state, activity, now, gate: Math.min(gate, now) })) this.append({ ...m, day, dom: 'timer' })
     // A „Przedłuż” waiting on this computer's bar (`hold`, from the pass's start): no chain at the computer ends its block meanwhile (T2861).
     // `present` – the leader writes a regeneration's end itself when you are at it (R1, `regenEndOf`).
     for (const e of autoActions({ ctx, state, activity, now, gate: Math.min(gate, now), hold, present: (z) => this.regenPresent(z) })) {

@@ -247,6 +247,8 @@ export interface DayFacts {
   segments: Segment[]
   /** `quiet`: nothing was missing of the minimum at the pass, as the leader wrote it (null: older log – counted again). */
   hardEndPass: { at: number; quiet: boolean | null } | null
+  /** T6074: the leader's passes that saw a block running past `due` with its end by the plan off (`selfend.seen`; ms). */
+  selfEndSeen: Array<{ block: string; kind: 'autoEnd' | 'off'; due: number; at: number }>
   /** The last event number seen of each computer (the state of knowledge of a segment). */
   know: Record<string, number>
   /** Clicks that did not fit (stale views) and conflicts, for the bar. */
@@ -346,7 +348,7 @@ const newBlock = (id: string): BlockFact => ({
 })
 
 /** Events that never change the timer's facts (they do not make segments stale either); energy never does either. */
-const PASSIVE = new Set(['minutes', 'hardend.pass', 'presence.first', 'gap.open', 'gap.close', 'observe.from', 'observe.alive', 'observe.to', 'module.set', 'question.seen', 'fewer.start', 'fewer.end', 'water.drink', 'notice.shown', 'block.exchange', 'cost.felt', 'block.felt', 'day.felt', 'routine.done', 'plan.freed', 'block.cost', 'routine.cost', 'tree.change'])
+const PASSIVE = new Set(['minutes', 'hardend.pass', 'selfend.seen', 'presence.first', 'gap.open', 'gap.close', 'observe.from', 'observe.alive', 'observe.to', 'module.set', 'question.seen', 'fewer.start', 'fewer.end', 'water.drink', 'notice.shown', 'block.exchange', 'cost.felt', 'block.felt', 'day.felt', 'routine.done', 'plan.freed', 'block.cost', 'routine.cost', 'tree.change'])
 
 export const isPassive = (e: AnyEvent): boolean => PASSIVE.has(e.k) || e.dom === 'energy'
 
@@ -398,6 +400,7 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
     snapshots: [],
     segments: [],
     hardEndPass: null,
+    selfEndSeen: [],
     know: {},
     problems: [],
     autos: [],
@@ -651,6 +654,9 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
       case 'hardend.pass':
         if (!f.hardEndPass) f.hardEndPass = { at: idx(e.at), quiet: typeof e.quiet === 'boolean' ? e.quiet : null }
         break
+      case 'selfend.seen':
+        f.selfEndSeen.push({ block: e.block, kind: e.kind, due: e.due, at: e.at })
+        break
       case 'question.seen':
         if (!f.seen.has(e.question)) f.seen.set(e.question, { at: e.at, c: e.c, how: e.how })
         break
@@ -812,7 +818,8 @@ export function viewAt(f: DayFacts, m: number): DayFacts {
     exceptions: f.exceptions.filter((x) => x.at < m),
     workEnds: f.workEnds.filter((w) => w.at < m),
     snapshots: f.snapshots.filter((s) => s.at < m),
-    hardEndPass: f.hardEndPass && f.hardEndPass.at < m ? f.hardEndPass : null
+    hardEndPass: f.hardEndPass && f.hardEndPass.at < m ? f.hardEndPass : null,
+    selfEndSeen: f.selfEndSeen.filter((x) => idxOf(f.grid, x.at) < m)
   }
 }
 

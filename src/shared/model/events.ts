@@ -375,6 +375,12 @@ export type TimerEvent =
   | (EventBase & { k: 'bedtime.recalc'; at: number; base: number })
   | (EventBase & { k: 'minutes'; from: number; to: number; cls: MinuteClass; upfront: boolean; know: Record<string, number> })
   | (EventBase & { k: 'hardend.pass'; at: number; basis: string; /** The missing part of the minimum was 0 at the pass: no message (absent in older logs – counted again then). */ quiet?: boolean })
+  /**
+   * T6074: a settled leader's pass (a computer or the phone) saw `block` running past `due` (ms – when its end by the plan would be written) with that
+   * end off, as at its start (`kind` – „Kończy się sam”, or „nie” of a rule of its kind); `at` – how far the pass saw (`min(gate, now)`). One per block,
+   * kind and `due` (a derived id); what makes an end switched on later „late” (`selfEndSeenMarks`).
+   */
+  | (EventBase & { k: 'selfend.seen'; block: string; at: number; kind: 'autoEnd' | 'off'; due: number })
   /** „Cofnij” (spec „korekta”): the event `target` (an automatic action) is folded as if never written. */
   | (EventBase & { k: 'undo'; at: number; target: string; reason?: string })
   /**
@@ -560,6 +566,7 @@ const NEEDS: Record<string, Record<string, (v: unknown) => boolean>> = {
   'bedtime.recalc': { at: isNum, base: isNum },
   minutes: { from: isNum, to: isNum, cls: (v) => v === 'in' || v === 'after' || v === 'max' || v === 'empty', know: isPlain },
   'hardend.pass': { at: isNum, quiet: (v) => v == null || typeof v === 'boolean' },
+  'selfend.seen': { block: isStr, at: isNum, kind: (v) => v === 'autoEnd' || v === 'off', due: isNum },
   undo: { at: isNum, target: isStr },
   'question.seen': { at: isNum, question: isStr, how: (v) => v === 'panel' || v === 'main' || v === 'notification' || v === 'bar' },
   'question.answer': { at: isNum, question: isStr, answer: isStr, value: (v) => v == null || isNum(v) },
