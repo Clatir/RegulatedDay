@@ -24,7 +24,7 @@ import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
 import { clickedDayFelt, dayDefaultWritten, DEFAULT_FELT, feltItems, noDayDefault, type FeltItem } from './felt'
 import { happenedDrafts, happenedEnd } from './happened'
-import { foldFacts, isRunning, type BlockFact } from './facts'
+import { foldFacts, isRunning, isRunningRequest, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
 import { dayOutcome, outcomeChanges, type DayOutcome, type OutcomeChange } from './outcome'
 import { simEvents } from './sim'
@@ -535,21 +535,26 @@ export function ritualDue(state: DayState, today: string, ritualFrom: string | n
 /**
  * A day with no work (D1037, in place of „a day with no work – always”): its end of work is the wake (T55), yet the ritual waits
  * for the evening – from the ritual's reminder (bedtime less „Rytuał przed porą snu”; that setting at 0 only turns the reminder
- * off, so the card keeps the default lead), or earlier once the plan's last block has ended by its own planned times and no
- * block runs. With no blocks at all – only the reminder's time.
+ * off, so the card keeps the default lead), or earlier once the plan's last block has ended by its own planned times and nothing
+ * runs – no block and no request (a request pauses the block it interrupts). With no blocks at all – only the reminder's time.
+ * A block parked or cancelled before its planned end is not the plan's; one answered after it (the ritual's „Nie było”,
+ * „Zaparkuj”) still is – the answer must not take the card away (review xhigh). An end of work you gave („Kończę pracę na
+ * dziś” parks the unbegun work, so the day turns into one with no work) shows it at once, as before (review xhigh).
  */
 function noWorkRitualDue(state: DayState): boolean {
   const lead = state.settings.reminders.ritualBeforeBedMin || DEFAULT_SETTINGS.reminders.ritualBeforeBedMin
-  if (state.now >= state.bedtime.effective - lead) return true
+  if (state.now >= state.bedtime.effective - lead || state.facts.workEnds.length > 0) return true
   const t = timerNow(state)
-  if ([t.fg, ...t.bg].some((x) => x?.running)) return false
+  if ([t.fg, ...t.bg].some((x) => x?.running) || state.facts.requests.some(isRunningRequest)) return false
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
   let last: number | null = null
   for (const b of state.blocks) {
-    const f = state.facts.blocks.get(b.id)
-    if (!b.inPlan || f?.parkedAt != null || f?.cancelledAt != null) continue
+    if (!b.inPlan) continue
     const span = plannedSpan(b, byId)
-    if (span) last = Math.max(last ?? span.end, span.end)
+    if (!span) continue
+    const f = state.facts.blocks.get(b.id)
+    if ([f?.parkedAt, f?.cancelledAt].some((at) => at != null && at < span.end)) continue
+    last = Math.max(last ?? span.end, span.end)
   }
   return last != null && state.now >= last
 }

@@ -652,6 +652,34 @@ describe('kiedy rytuał (D318, T505)', () => {
     expect(ritualDue(over.state(minus(over, '15:10', 30)), DATE, DATE)).toBe(true)
   })
 
+  it('przegląd xhigh: „Nie było” po końcu bloku nie zabiera karty; odwołany przed końcem się nie liczy (D1037)', () => {
+    const plan = () => [block({ id: 'm', cat: 'posilek', at: '12:00', min: 30 }), block({ id: 'p', cat: 'projekty', at: '14:00', min: 60 })]
+    const after = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    after.raw({ k: 'block.cancel', at: after.at('15:30'), block: 'p' }, '15:30')
+    after.raw({ k: 'block.park', at: after.at('15:31'), block: 'm', rule: 'park' }, '15:31')
+    expect(ritualDue(after.state('15:35'), DATE, DATE)).toBe(true)
+    const before = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    before.raw({ k: 'block.cancel', at: before.at('13:00'), block: 'p' }, '13:00')
+    expect(ritualDue(before.state('13:05'), DATE, DATE)).toBe(true)
+    expect(ritualDue(before.state('12:20'), DATE, DATE)).toBe(false)
+  })
+
+  it('przegląd xhigh: prośba, która przerwała blok po jego planowanym końcu, trzyma rytuał jak biegnący blok (D1037)', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'p', cat: 'projekty', at: '14:00', min: 60 })] }).using('07:00', '23:59')
+    s.start('p', '14:00')
+    s.raw({ k: 'block.pause', at: s.at('15:20'), block: 'p' }, '15:20')
+    s.request('r', '15:20', null)
+    expect(ritualDue(s.state('15:25'), DATE, DATE)).toBe(false)
+  })
+
+  it('przegląd xhigh: „Kończę pracę na dziś” bez zaczętej pracy – rytuał od razu, jak przed D1037', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '09:00', min: 180 })] }).using('07:00', '23:59')
+    s.workEnd('10:00')
+    s.raw({ k: 'block.park', at: s.at('10:00'), block: 'a', rule: 'workEnd' }, '10:00')
+    expect(s.state('10:05').noWorkDay).toBe(true)
+    expect(ritualDue(s.state('10:05'), DATE, DATE)).toBe(true)
+  })
+
   // Flexible work 08:00–09:00 and 14:00–15:30, never begun: the forecast keeps them ahead, the plan's end does not move.
   const unbegun = () => new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'b', cat: 'inne', at: '14:00', min: 90 })] }).using('07:00', '23:59')
 
