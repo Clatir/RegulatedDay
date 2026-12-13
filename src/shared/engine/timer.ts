@@ -22,7 +22,8 @@ import { activityOf, firstUseAfter, type Activity } from './activity'
 import { atOf, idxOf } from './grid'
 import { derivedId } from '../model/ids'
 import { groupOf } from './parallel'
-import { clickUndoEvents } from './clickUndo'
+import { clickUndoEvents, parkedUndoEvents } from './clickUndo'
+import { liveParkIds, parkedHow, UNPARK_REASON } from './parked'
 import { compareEvents, isKnown } from '../model/events'
 
 /** „Przedłuż” of a fixed block works up to this long after its planned end (spec „Timer”, D227). */
@@ -102,6 +103,14 @@ export type TimerAction =
   | { a: 'rerun'; block: string }
   | { a: 'cancel'; block: string }
   | { a: 'park'; block: string }
+  /**
+   * D1040 (T5941): a parked block taken off the list „Zaparkowane” back onto the axis (dragged there – its new hour the window writes in the day's file):
+   * one not begun – its parks undone (`UNPARK_REASON`); a begun one waits paused at `place` (ms; none – its own place) – a restart and its pause.
+   * „Zacznij” from the list is `start` (it takes the block off the list itself).
+   */
+  | { a: 'unpark'; block: string; place?: number }
+  /** „Cofnij” of an action of the list „Zaparkowane” (D1040, T5945): an `undo` of each event it wrote (`ids` – what the write answered). */
+  | { a: 'undoParked'; ids: string[] }
   | { a: 'confirm'; block: string }
   /** „Cofnij” of an automatic action (spec: it writes an event „korekta”; the boundary's own approval opens it again). */
   | { a: 'undo'; target: string }
@@ -159,7 +168,7 @@ export interface ActionCost {
  * „Bez odpowiedzi na »Dalej?«” settled meanwhile, D945), `closed` – the day is closed already; never an error in the window: a row of the
  * ritual or a day of the morning's list gone – nothing said (D947), the others as „already so” (D942, D943, D945).
  */
-export type ResultCode = 'alreadyOver' | 'notBegun' | 'notRunning' | 'routineSaved' | 'noRoutine' | 'answered' | 'clickGone' | 'moved' | 'running' | 'gone' | 'itemGone' | 'closed'
+export type ResultCode = 'alreadyOver' | 'notBegun' | 'notRunning' | 'routineSaved' | 'noRoutine' | 'answered' | 'clickGone' | 'moved' | 'running' | 'gone' | 'itemGone' | 'closed' | 'parked' | 'notParked'
 
 export type ActionResult =
   | { ok: true; events: TimerDraft[]; confirm: ActionCost | null }
@@ -725,6 +734,10 @@ export const DESK_CHAIN_GONE = 'tego już nie cofniesz – następny blok zmieni
 export const REGEN_PLAN_GONE = 'tego już nie cofniesz – po tym końcu zaczęło się coś innego'
 /** „Zaparkuj” of a running fixed block or session (D682 – a flexible one stops at once): „Skończyłem” ends it. */
 export const PARK_FIXED = 'blok stały się nie parkuje – „Skończyłem” go kończy'
+/** D1040: „Zaparkuj” of a block on the list „Zaparkowane” already (another device, a second click). */
+export const PARKED_ALREADY = 'ten blok już czeka w „Zaparkowanych”'
+/** D1040: a block taken off the list „Zaparkowane” that is no longer on it (taken back elsewhere, begun, cancelled). */
+export const NOT_PARKED = 'tego bloku nie ma już w „Zaparkowanych”'
 /** The refusal of a click on a block that is over (with the code `alreadyOver`: „Usuń” then only takes it out of the plan). */
 export const ALREADY_OVER = 'ten blok już się skończył'
 /** … and one whose start was taken back meanwhile (`notBegun`: it leaves the plan as one that never began). */
@@ -978,7 +991,11 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   const left = leftOf(state, info, idxOf(state.grid, at))
   const confirmUntil = confirmed ? at + left * 60_000 : null
   // A block of a group paused behind resumes in front – the clicked one is in front (T1201).
-  if (f?.startedAt != null) {
+  // D1040 (T5941): a begun block parked („Zaparkowane”) goes on as the same block – a restart of it.
+  if (f?.startedAt != null && f.endedAt != null) {
+    out.push({ k: 'block.restart', block: info.id, at, confirmUntil })
+    if ((f.runs.at(-1)?.bg ?? false) && !toBg) out.push({ k: 'block.fg', block: info.id, at, bg: false })
+  } else if (f?.startedAt != null) {
     out.push({ k: 'block.resume', block: info.id, at, confirmUntil })
     if ((f.runs.at(-1)?.bg ?? false) && !toBg) out.push({ k: 'block.fg', block: info.id, at, bg: false })
   }
@@ -1010,12 +1027,16 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const info = byId.get(act.block)
       if (!info) return no('nie ma takiego bloku w planie dnia')
       const f = state.facts.blocks.get(info.id)
-      if (f?.endedAt != null) return no(ALREADY_OVER)
+      // D1040 (T5941): a block on the list „Zaparkowane” – „Zacznij” takes it off the list (not begun – its start; begun – it goes on, `block.restart`).
+      const parked = parkedHow(f)
+      if (f?.endedAt != null && parked !== 'begun') return no(ALREADY_OVER)
       if (f && isRunning(f)) return no('ten blok już biegnie')
       // The blocks of its group begun with it may cost too (T1205): one second click for all.
       // Joining the group in front begins none of its others (T1253): only its own cost.
       const cost = startCost(state, info, at) ?? (t.fg && inGroupOf(ctx.plan, t.fg, info.id) ? null : groupCost(ctx, state, info.id, at))
       if (cost && !act.confirm) return no('koszt do potwierdzenia', cost)
+      // Not begun: its start alone – a parked block begun is off the list (`parkedHow`), the parking stays in the views before it (as a start of a
+      // parked block was before D1040: the day had no such work planned meanwhile).
       return yes(startEvents(ctx, state, t, info, at, cost != null))
     }
     case 'startNew': {
@@ -1228,6 +1249,8 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const info = byId.get(act.block)
       const f = state.facts.blocks.get(act.block)
       if (!info) return no('nie ma takiego bloku w planie dnia')
+      // D1040 (T5942): a begun block on the list „Zaparkowane” – „Odwołaj” takes it off the list, its rest not done.
+      if (parkedHow(f) === 'begun') return yes([{ k: 'block.cancel', block: info.id, at, rule: 'user' }])
       if (f?.startedAt != null) return no('ten blok już się zaczął')
       // After „Koniec pracy” that was only a break: cancelling the last fixed block of work left confirms the end, and
       // only then the flexible work is parked (D216).
@@ -1239,11 +1262,29 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const info = byId.get(act.block)
       const f = state.facts.blocks.get(act.block)
       if (!info) return no('nie ma takiego bloku w planie dnia')
+      if (parkedHow(f) != null) return no(PARKED_ALREADY, null, 'parked')
       if (f?.endedAt != null) return no(ALREADY_OVER)
-      // A paused block parked – and, D682, a running one, in front or behind (it stops now): what ran of it stays, the rest is not done (its
-      // continuation goes to the ritual); beginning nothing. A fixed block or a session is never parked running – „Skończyłem” ends it.
+      // A paused block parked – and, D682, a running one, in front or behind (it stops now): what ran of it stays (D1040: the block goes to the list
+      // „Zaparkowane” with the rest of its length – its end by „Zaparkuj”, `PARK_LIST_FROM`; „Zacznij” goes on with it), beginning nothing. A fixed
+      // block or a session is never parked running – „Skończyłem” ends it.
       if (f?.startedAt != null) return isRunning(f) && isFixedLike(info) ? no(PARK_FIXED) : yes([{ k: 'block.end', block: info.id, at, done: false, rule: 'park' }])
       return yes([{ k: 'block.park', block: info.id, at, rule: 'user' }])
+    }
+    case 'unpark': {
+      // D1040 (T5941): back onto the axis from the list – not begun: as never parked (its hour – the day's file); begun: paused at the place dropped.
+      const f = state.facts.blocks.get(act.block)
+      const how = parkedHow(f)
+      if (!how || !byId.has(act.block)) return no(NOT_PARKED, null, 'notParked')
+      if (how === 'unstarted') return yes(liveParkIds(ctx.events, state.facts.undone, act.block).map((target) => ({ k: 'undo', at, target, reason: UNPARK_REASON })))
+      const place = typeof act.place === 'number' && Number.isFinite(act.place) ? act.place : null
+      return yes([
+        { k: 'block.restart', block: act.block, at, confirmUntil: null },
+        { k: 'block.pause', block: act.block, at, ...(place != null ? { place: Math.max(at, place) } : {}) }
+      ])
+    }
+    case 'undoParked': {
+      const r = parkedUndoEvents(state, ctx.events, Array.isArray(act.ids) ? act.ids.filter((x): x is string => typeof x === 'string') : [], at)
+      return typeof r === 'string' ? no(r, null, 'clickGone') : yes(r)
     }
     case 'confirm': {
       const tb = [t.fg, ...t.bg].find((x) => x?.info.id === act.block)

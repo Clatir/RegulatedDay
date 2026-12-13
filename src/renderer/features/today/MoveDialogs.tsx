@@ -4,7 +4,8 @@
  */
 import { useState } from 'react'
 import { blockName, type Names } from '@shared/blockName'
-import { plDate } from '@shared/format'
+import { parkedItems } from '@shared/engine/parked'
+import { durationLabel, plDate } from '@shared/format'
 import { shortDay } from '@shared/quickDates'
 import type { PlanBlock } from '@shared/model/plan'
 import { addDays } from '@shared/time/zone'
@@ -18,6 +19,7 @@ import { monthOf } from '../calendar/MonthGrid'
 import { APPLY_DAYS_MAX } from '../templates/applyDays'
 import { tellMoved } from '../week/weekActions'
 import { copyDayTo, moveDayBlock } from './dayActions'
+import { moveParkedRest } from './parkedActions'
 
 /** The shortcuts of „Przenieś na…” (A6): counted from today (the logical day of the clock), never from the day shown; each says its weekday and date. */
 const SHORTCUTS = [
@@ -38,10 +40,16 @@ export function moveShortcuts(viewed: string, today: string): Array<{ date: stri
 export function MoveDialog({ model, block, names, today, onClose }: { model: DayModel; block: PlanBlock; names: Names; today: string; onClose: () => void }) {
   const [to, setTo] = useState(addDays(model.date, 1))
   const [busy, run] = useBusy()
+  // D1040 (T5943): a begun block of the list „Zaparkowane” – its rest goes there as a block of that day; what ran stays on this one.
+  const rest = parkedItems(model.ctx, model.state).find((x) => x.id === block.id && x.how === 'begun') ?? null
   // The window stays open when the move was not saved (the toast says why).
   const move = () =>
     run(async () => {
       if (to === model.date) return onClose()
+      if (rest) {
+        if (await moveParkedRest(model, rest, to, blockName(block, names))) onClose()
+        return
+      }
       // The blocks anchored to it go with it, one that stays is said – the day counted in the turn of the write (D424, D426,
       // T964); the day as the window sees it stands in only for a day that cannot be counted then.
       const r = await moveDayBlock(model.date, model.data.dayFile, model.ctx.plan, block, to, null, true, { name: blockName(block, names), names, seen: model })
@@ -65,7 +73,11 @@ export function MoveDialog({ model, block, names, today, onClose }: { model: Day
         </>
       }
     >
-      <p className="text-[12.5px] text-muted">Blok zachowa swoją godzinę i dostanie licznik przeniesień +1 (przeniesiony {block.moves + 1}×).</p>
+      <p className="text-[12.5px] text-muted">
+        {rest
+          ? `Reszta bloku (${durationLabel(rest.restMin)}) trafi na ten dzień jako blok z licznikiem przeniesień +1 (przeniesiony ${rest.moves + 1}×); to, co już przebiegło, zostaje w tym dniu.`
+          : `Blok zachowa swoją godzinę i dostanie licznik przeniesień +1 (przeniesiony ${block.moves + 1}×).`}
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <DateField today={today} value={to} onCommit={setTo} shellClassName="w-[130px]" aria-label="Dzień" data-testid="move-date" />
         {moveShortcuts(model.date, today).map((s, i) => (

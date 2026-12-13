@@ -1329,10 +1329,13 @@ export class WidgetEngine {
         click = block ? { a: 'finish', block } : { a: 'finish' }
         break
       }
-      case 'park':
-        // „Zaparkuj” of a running block from the block's panel (D682): it stops now, not done – „Zaparkowano: <nazwa> · Cofnij”.
-        if (arg) click = { a: 'park', block: arg }
+      case 'park': {
+        // „Zaparkuj” of a running block from the block's panel (D682): it stops now, not done – „Zaparkowano: <nazwa> · Cofnij”. D1040: the bar's own button
+        // (no `arg`) – the block it showed in front; the block goes to the list „Zaparkowane” with the rest of its length.
+        const block = arg ?? this.shownFront() ?? undefined
+        if (block) click = { a: 'park', block }
         break
+      }
       case 'cutOff':
         click = { a: 'cutOff' }
         break

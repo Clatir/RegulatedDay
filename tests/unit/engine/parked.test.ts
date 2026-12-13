@@ -1,0 +1,235 @@
+/**
+ * „Zaparkuj” jak parking (D1040, D1046, D1047; T5940–T5949): one „Zaparkuj” for a block begun or not – the list „Zaparkowane”, „Zacznij” goes on with the
+ * same block, the drag back onto the axis, „Odwołaj”, „Cofnij” of each, the move at 04:00 with the counter of moves, „Koniec pracy” with its note, and the
+ * ends by „Zaparkuj” of the logs of before (an end for good, D714).
+ */
+import { describe, expect, it } from 'vitest'
+import { parkedUndoEvents, clickUndoEvents } from '@shared/engine/clickUndo'
+import { ranMinutes } from '@shared/engine/facts'
+import { carryParked, carryParkDrafts, CARRY_RULE, parkedHow, parkedItems, restBlockId, UNPARK_REASON } from '@shared/engine/parked'
+import { ritualAnswer, ritualRows } from '@shared/engine/ritual'
+import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
+import { dayFileFrom } from '@shared/model/plan'
+import { block, hhmm, Scenario } from './dsl'
+
+const DATE = '2026-11-18'
+const NEXT = '2026-11-19'
+
+const plan = () => [block({ id: 'a', cat: 'inne', at: '10:00', min: 60 }), block({ id: 'b', cat: 'inne', at: '12:00', min: 60 })]
+
+/** A click at `time`: its events written (asserting it went). */
+function click(s: Scenario, time: string, act: TimerAction): string[] {
+  const t = s.at(time)
+  const r = timerAction(s.contextAt(t), s.stateAt(t), act, t)
+  if (!r.ok) throw new Error(r.why)
+  const before = s.events.length
+  s.write(r.events, t)
+  return s.events.slice(before).map((e) => e.id)
+}
+
+const shown = (s: Scenario, time: string, id: string) => {
+  const st = s.state(time)
+  const p = st.forecast.find((x) => x.block.id === id)
+  return p ? `${hhmm(st, p.from)}–${hhmm(st, p.to)}` : null
+}
+
+describe('D1040: zaczęty blok zaparkowany czeka na liście z resztą minut', () => {
+  it('„Zaparkuj” biegnącego: koniec z regułą park, na liście z resztą 40 min, bez prognozy i bez biegu', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    s.start('a', '10:00')
+    click(s, '10:20', { a: 'park', block: 'a' })
+    const st = s.state('10:30')
+    expect(parkedHow(st.facts.blocks.get('a'))).toBe('begun')
+    expect(parkedItems(s.contextAt(s.at('10:30')), st)).toMatchObject([{ id: 'a', how: 'begun', restMin: 40, ranMin: 20 }])
+    expect(timerNow(st).fg).toBeNull()
+    expect(shown(s, '10:30', 'a')).toBeNull()
+  })
+
+  it('„Zacznij” z listy: ten sam blok biegnie dalej – jeden blok, przebiegi zsumowane, prognoza z resztą', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    s.start('a', '10:00')
+    click(s, '10:20', { a: 'park', block: 'a' })
+    const ids = click(s, '11:00', { a: 'start', block: 'a' })
+    expect(s.events.filter((e) => ids.includes(e.id)).map((e) => e.k)).toEqual(['block.restart'])
+    const st = s.state('11:10')
+    const f = st.facts.blocks.get('a')!
+    expect(parkedHow(f)).toBeNull()
+    expect(timerNow(st).fg?.info.id).toBe('a')
+    expect(f.runs.length).toBe(2)
+    expect(ranMinutes(f, st.now)).toBe(30)
+    // One block: one fact, its planned end the rest after the restart (20 + 40 = 60 min of it).
+    expect([...st.facts.blocks.keys()].filter((id) => id === 'a').length).toBe(1)
+    expect(shown(s, '11:10', 'a')).toBe('11:10–11:40')
+  })
+
+  it('przeciągnięcie zaczętego z listy na oś: czeka zapauzowany w miejscu upuszczenia z resztą', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    s.start('a', '10:00')
+    click(s, '10:20', { a: 'park', block: 'a' })
+    click(s, '10:40', { a: 'unpark', block: 'a', place: s.at('14:00') })
+    const st = s.state('10:45')
+    expect(parkedHow(st.facts.blocks.get('a'))).toBeNull()
+    expect(timerNow(st).paused.map((x) => x.info.id)).toEqual(['a'])
+    expect(shown(s, '10:45', 'a')).toBe('14:00–14:40')
+  })
+
+  it('„Cofnij” zaparkowania: blok biegnie dalej, jakby go nie zaparkowano', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    s.start('a', '10:00')
+    const ids = click(s, '10:20', { a: 'park', block: 'a' })
+    const t = s.at('10:21')
+    const u = clickUndoEvents(s.stateAt(t), s.events, ids, t)
+    if (typeof u === 'string') throw new Error(u)
+    s.write(u, t)
+    const st = s.state('10:30')
+    expect(parkedHow(st.facts.blocks.get('a'))).toBeNull()
+    expect(timerNow(st).fg?.info.id).toBe('a')
+  })
+
+  it('„Cofnij” „Zacznij” z listy: blok wraca na listę', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    s.start('a', '10:00')
+    click(s, '10:20', { a: 'park', block: 'a' })
+    const ids = click(s, '11:00', { a: 'start', block: 'a' })
+    const t = s.at('11:01')
+    const u = parkedUndoEvents(s.stateAt(t), s.events, ids, t)
+    if (typeof u === 'string') throw new Error(u)
+    s.write(u, t)
+    expect(parkedHow(s.state('11:05').facts.blocks.get('a'))).toBe('begun')
+  })
+
+  it('„Odwołaj” z listy: zaczęty schodzi z listy, przebieg zostaje', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    s.start('a', '10:00')
+    click(s, '10:20', { a: 'park', block: 'a' })
+    click(s, '10:30', { a: 'cancel', block: 'a' })
+    const st = s.state('10:35')
+    expect(parkedHow(st.facts.blocks.get('a'))).toBeNull()
+    expect(ranMinutes(st.facts.blocks.get('a')!, st.now)).toBe(20)
+    expect(parkedItems(s.contextAt(s.at('10:35')), st)).toEqual([])
+  })
+
+  it('„Zaparkuj” bloku już zaparkowanego – odmowa, nic nie zapisane', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    click(s, '09:00', { a: 'park', block: 'b' })
+    const t = s.at('09:05')
+    expect(timerAction(s.contextAt(t), s.stateAt(t), { a: 'park', block: 'b' }, t)).toMatchObject({ ok: false, code: 'parked' })
+  })
+})
+
+describe('D1040: niezaczęty blok z listy', () => {
+  it('zaparkowany nie ma prognozy; przeciągnięty z powrotem – ma (zaparkowanie cofnięte)', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    click(s, '09:00', { a: 'park', block: 'b' })
+    expect(shown(s, '09:05', 'b')).toBeNull()
+    expect(parkedItems(s.contextAt(s.at('09:05')), s.state('09:05'))).toMatchObject([{ id: 'b', how: 'unstarted', restMin: 60 }])
+    const ids = click(s, '09:10', { a: 'unpark', block: 'b' })
+    expect(s.events.filter((e) => ids.includes(e.id))).toMatchObject([{ k: 'undo', reason: UNPARK_REASON }])
+    expect(shown(s, '09:15', 'b')).toBe('12:00–13:00')
+    // „Cofnij” of the drag: parked again.
+    const t = s.at('09:16')
+    const u = parkedUndoEvents(s.stateAt(t), s.events, ids, t)
+    if (typeof u === 'string') throw new Error(u)
+    s.write(u, t)
+    expect(parkedHow(s.state('09:20').facts.blocks.get('b'))).toBe('unstarted')
+    expect(shown(s, '09:20', 'b')).toBeNull()
+  })
+
+  it('„Zacznij” z listy: sam start – blok biegnie, poza listą (zaparkowanie zostaje w widokach przed startem)', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    click(s, '09:00', { a: 'park', block: 'b' })
+    const ids = click(s, '09:30', { a: 'start', block: 'b' })
+    expect(s.events.filter((e) => ids.includes(e.id)).map((e) => e.k)).toEqual(['block.start'])
+    const st = s.state('09:40')
+    expect(st.facts.blocks.get('b')).toMatchObject({ parkedAt: expect.any(Number), startedAt: expect.any(Number) })
+    expect(parkedHow(st.facts.blocks.get('b'))).toBeNull()
+    expect(timerNow(st).fg?.info.id).toBe('b')
+    expect(parkedItems(s.contextAt(s.at('09:40')), st)).toEqual([])
+    // „Cofnij”: the start taken back – on the list again.
+    const t = s.at('09:41')
+    const u = parkedUndoEvents(s.stateAt(t), s.events, ids, t)
+    if (typeof u === 'string') throw new Error(u)
+    s.write(u, t)
+    expect(parkedHow(s.state('09:45').facts.blocks.get('b'))).toBe('unstarted')
+  })
+
+  it('„Koniec pracy” parkuje pozostałe bloki pracy – na liście z dopiskiem „przez Koniec pracy” (D1047)', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    s.ran('a', '10:00', '11:00')
+    click(s, '11:00', { a: 'workEnd' })
+    expect(parkedItems(s.contextAt(s.at('11:05')), s.state('11:05'))).toMatchObject([{ id: 'b', workEnd: true }])
+  })
+})
+
+describe('D714 zostaje dla starych logów: koniec przez „Zaparkuj” starszej wersji to koniec', () => {
+  it('blok zaparkowany w trakcie przez wersję 29 – nie na liście, wiersz rytuału „Zostaw”', () => {
+    const s = new Scenario({ date: DATE, plan: plan(), v: 29 }).using('07:00', '23:59')
+    s.start('a', '10:00')
+    s.raw({ k: 'block.end', block: 'a', at: s.at('10:20'), done: false, rule: 'park' }, '10:20')
+    const st = s.state('20:00')
+    expect(parkedHow(st.facts.blocks.get('a'))).toBeNull()
+    expect(parkedItems(s.contextAt(s.at('20:00')), st)).toEqual([])
+    const rows = ritualRows(st, null)
+    expect(rows.find((r) => r.kind === 'parkedBegun')).toMatchObject({ block: 'a' })
+    expect(rows.some((r) => r.kind === 'parked')).toBe(false)
+    // „Zacznij” of such an end: over, as before.
+    expect(timerAction(s.contextAt(s.at('20:00')), st, { a: 'start', block: 'a' }, s.at('20:00'))).toMatchObject({ ok: false })
+  })
+})
+
+describe('D1040: rytuał – wiersz każdego zaparkowanego', () => {
+  it('zaczęty zaparkowany: „zaparkowany · reszta 40 min”, „Nie będzie” go odwołuje, „Jutro” zamyka wiersz', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    s.start('a', '10:00')
+    click(s, '10:20', { a: 'park', block: 'a' })
+    click(s, '11:00', { a: 'park', block: 'b' })
+    const t = s.at('21:00')
+    const st = s.stateAt(t)
+    const all = ritualRows(st, null, [], [], plan())
+    const rows = all.filter((r) => r.kind === 'parked')
+    expect(rows).toMatchObject([{ block: 'a', how: 'begun', restMin: 40 }, { block: 'b', how: 'unstarted', restMin: 60 }])
+    expect(all.some((r) => r.kind === 'parkedBegun')).toBe(false)
+    s.write(ritualAnswer(st, rows[0]!, 'drop', t)!, t)
+    s.write(ritualAnswer(st, rows[1]!, 'tomorrow', t)!, t)
+    const after = ritualRows(s.state('21:05'), null, [], [], plan()).filter((r) => r.kind === 'parked')
+    expect(after.map((r) => [r.block, r.answered])).toEqual([['b', true]])
+    expect(ritualAnswer(st, rows[1]!, 'other', t)).toBeNull()
+  })
+})
+
+describe('D1040, D1046: przejście o 04:00 na jutrzejszą listę', () => {
+  it('niezaczęty – przeniesiony z tym samym id, licznik +1, parkowany jutro; zaczęty – reszta jako blok jutra', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    s.start('a', '10:00')
+    click(s, '10:20', { a: 'park', block: 'a' })
+    click(s, '11:00', { a: 'park', block: 'b' })
+    const t = s.at('23:00')
+    const r = carryParked(s.contextAt(t), s.stateAt(t), null, null, NEXT)!
+    expect(r.moved).toEqual(['a', 'b'])
+    const source = dayFileFrom(r.source, DATE)
+    const target = dayFileFrom(r.target, NEXT)
+    expect(source.movedTo).toEqual({ b: NEXT })
+    expect(source.restMoved).toEqual({ a: NEXT })
+    const rest = target.blocks.find((x) => x.id === restBlockId(DATE, 'a'))
+    expect(rest).toMatchObject({ durationMin: 40, movedFrom: DATE, moves: 1, categoryId: 'inne' })
+    expect(target.blocks.find((x) => x.id === 'b')).toMatchObject({ movedFrom: DATE, moves: 1 })
+    const drafts = carryParkDrafts(r, NEXT, new Set())
+    expect(drafts.map((d) => [d.block, d.rule])).toEqual([
+      [restBlockId(DATE, 'a'), CARRY_RULE],
+      ['b', CARRY_RULE]
+    ])
+    // Written once: the events there already are not written again.
+    expect(carryParkDrafts(r, NEXT, new Set(drafts.map((d) => d.id)))).toEqual([])
+    // The day after the move: nothing more on its list (moved, the rest gone with it).
+    const moved = s.contextAt(t, { gone: ['b'], restMoved: ['a'] })
+    expect(parkedItems(moved, s.stateAt(t))).toEqual([])
+  })
+
+  it('trzecie przeniesienie – „Odwołać?” na liście i w rytuale (D1046)', () => {
+    const p = [{ ...block({ id: 'c', cat: 'inne', at: '10:00', min: 30 }), moves: 3 }]
+    const s = new Scenario({ date: NEXT, plan: p }).using('07:00', '23:59')
+    s.raw({ k: 'block.park', block: 'c', at: s.at('04:00'), rule: CARRY_RULE }, '04:00')
+    expect(parkedItems(s.contextAt(s.at('09:00')), s.state('09:00'))).toMatchObject([{ id: 'c', carried: true, askCancel: true, moves: 3 }])
+    expect(ritualRows(s.state('21:00'), null, [], [], p).find((r) => r.kind === 'parked')).toMatchObject({ askCancel: true })
+  })
+})

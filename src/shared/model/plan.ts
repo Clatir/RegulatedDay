@@ -414,6 +414,12 @@ export interface DayFile {
   /** Blocks moved to another day (id → date); their ids stay. */
   movedTo: Record<string, string>
   /**
+   * D1040 (T5943): begun blocks parked whose rest went to another day (id → that date) – „Przenieś na…”, „Inny dzień” of the ritual, the move at 04:00;
+   * the block stays on this day with its runs, the rest is a block of that day (`engine/parked.ts` `restBlockId`). Present only then; unknown to older
+   * versions (kept in the file).
+   */
+  restMoved?: Record<string, string>
+  /**
    * Questions asked once for this day and their answers (e.g. „lateWake” → „yes”, „holiday” → „no”): a question
    * answered on any computer is never asked again.
    */
@@ -833,8 +839,17 @@ export function dayFileFrom(v: unknown, date: string): DayFile {
     asked,
     stepsDone,
     routineSteps: routineStepsEntries(r.routineSteps),
-    ...(worse ? { worseDay: worse } : {})
+    ...(worse ? { worseDay: worse } : {}),
+    ...restMovedOf(r)
   }
+}
+
+/** D1040 (T5943): the begun parked blocks whose rest a day's file sends to another day – only when there is one. */
+function restMovedOf(r: Record<string, unknown>): { restMoved?: Record<string, string> } {
+  if (!isPlain(r.restMoved)) return {}
+  const out: Record<string, string> = {}
+  for (const [k, x] of Object.entries(r.restMoved)) if (isIsoDate(x)) out[k] = x
+  return Object.keys(out).length ? { restMoved: out } : {}
 }
 
 /**

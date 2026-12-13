@@ -19,6 +19,8 @@ import { inverseEdit, sameContentAs, setAt, type MergeConflict } from '@shared/d
 import { classify, historyKey, isPhoneCopy, paths, ID_COLLECTIONS } from '@shared/data/paths'
 import { readLogText } from '@shared/data/logText'
 import { dayBlocks, dayRaw, isRaw as isPlainRecord } from '@shared/data/dayEdits'
+import { recordEdit } from '@shared/data/merge'
+import { CARRY_BACK_DAYS, carryParkDrafts, carryParked } from '@shared/engine/parked'
 import { REMOVED_KINDS, REMOVED_MS, removalMarks, removedWith, restoredDay, type DayRemoval } from '@shared/data/removed'
 import { activityOf, type Activity } from '@shared/engine/activity'
 import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextCheckAt, nextDeadline, questionsOf, regenDeadline, regenEndOf, regenZerosOf, REGEN_PLAN_RULE, REGEN_PRESENT_MIN, REGEN_WRITE_MS, runFromOf, shutdownActions, type AutoEvent, type Question } from '@shared/engine/auto'
@@ -1585,6 +1587,15 @@ export class DataFolder {
           created = day
           read = await this.log.readDay(day)
         }
+        // D1040, D1046: the lists „Zaparkowane” of the days before go to today's list once the day is made. Apart, so a move that cannot be written now
+        // stops nothing else.
+        if (daySnapshotOf(read.events) && !stale()) {
+          const carried = await this.carryTasks(day, read, now).catch((e) => {
+            problems.push(`zaparkowane: ${String(e)}`)
+            return 0
+          })
+          if (carried) read = await this.log.readDay(day)
+        }
         // The segments of minutes: only minutes every computer with a fresh presence has caught up with – from the day's
         // start, as minutes already written are skipped and a stale segment's minutes are written again (T416).
         const ctx = await this.dayContext(day, read, now)
@@ -1739,6 +1750,42 @@ export class DataFolder {
     const templates = (await this.cachedDir(ID_COLLECTIONS.template, (v) => v, false, true)) as Array<Record<string, unknown>>
     const entries = moved ? sessionFixEdits({ rd, templates }) : sessionMoveEdits({ rd, templates, today: logicalDayOf(now) })
     if (entries?.length) await this.edit(entries)
+  }
+
+  /**
+   * D1040, D1046 (T5944): the blocks still on the list „Zaparkowane” of the days before go to today's list – moved as „Przenieś na…” moves them (their
+   * counter of moves +1; a begun one – its rest as a block of today, `moveRest`) and parked there by `block.park` rule `carry` of a derived id (two
+   * leaders write one event; one there already is not written again). The days up to `CARRY_BACK_DAYS` back (a computer off for a night or two – straight
+   * to today), not a frozen one; the views of the files with the queue (`recordView`), so the next check sees its move done. The events first: a file
+   * edit not laid yet leaves the block on its day, where the next check moves it. The number of blocks moved.
+   */
+  private async carryTasks(day: string, read: DayRead, now: number): Promise<number> {
+    const inp = await this.inputs()
+    const have = new Set(read.events.map((e) => e.id))
+    let moved = 0
+    for (let i = CARRY_BACK_DAYS; i >= 1; i--) {
+      const from = addDays(day, -i)
+      const fromRead = await this.log.readDay(from)
+      if (!fromRead.complete || !daySnapshotOf(fromRead.events)) continue
+      const fromRaw = (await this.recordView(paths.day(from))) ?? null
+      const ctx = dayContextOf(inp, { date: from, events: fromRead.events, dayFile: fromRaw ? dayFileFrom(fromRaw, from) : null, nextFile: await this.dayFile(addDays(from, 1), true) }, this.o.holidays, now)
+      const state = computeDay(ctx)
+      if (state.facts.frozen) continue
+      const toRaw = (await this.recordView(paths.day(day))) ?? null
+      const plan = carryParked(ctx, state, fromRaw, toRaw, day)
+      if (!plan) continue
+      for (const d of carryParkDrafts(plan, day, have)) {
+        this.append({ ...d, dom: 'timer' })
+        have.add(d.id)
+      }
+      const target = recordEdit(paths.day(day), toRaw, plan.target)
+      const source = recordEdit(paths.day(from), fromRaw, plan.source)
+      // The block on the new day first: the source's edit (it goes away there) is laid only once the target's is.
+      const entries: EditIn[] = target ? [target, ...(source ? [{ ...source, after: [0] }] : [])] : source ? [source] : []
+      if (entries.length) await this.edit(entries)
+      moved += plan.moved.length
+    }
+    return moved
   }
 
   /**
@@ -2961,7 +3008,9 @@ export class DataFolder {
       // What it wrote, by id: the bar's „Cofnij” of its click takes back exactly that (D564 P18); the blocks it began (in order, behind too) name its line.
       if (r.ok && r.events.length && !probe) {
         const written = await this.writeOn(day, laid, r.events, chosen.before)
-        const begun = written.flatMap((e) => (isKnown(e) && (e.k === 'block.start' || e.k === 'block.resume') ? [e.block] : []))
+        // D1040: a block taken off the list „Zaparkowane” by „Zacznij” goes on (`block.restart`) – begun; one dragged back onto the axis waits paused.
+        const paused = new Set(written.flatMap((e) => (isKnown(e) && e.k === 'block.pause' ? [e.block] : [])))
+        const begun = written.flatMap((e) => (isKnown(e) && (e.k === 'block.start' || e.k === 'block.resume' || (e.k === 'block.restart' && !paused.has(e.block))) ? [e.block] : []))
         return { ...r, wrote: { day, ids: written.map((e) => e.id), ...(begun.length ? { begun } : {}) } }
       }
       return r
@@ -3369,7 +3418,7 @@ export class DataFolder {
   /** Your answer to a row of a day's ritual: judged on the day as it is now and written to its log, one at a time. */
   ritualAnswer(day: string, rowId: string, choice: string, value: RitualValue = null, item: string | null = null): Promise<DayActionResult> {
     return this.dayAction(day, (state, now, ctx) => {
-      const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone)
+      const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone, ctx.restMoved, ctx.plan)
       const row = rows.find((r) => r.id === rowId)
       // T5200: the row answered already (a second click, another device) – `gone`, nothing said in the window (D947); the rows there are now for the log.
       if (!row) return { why: 'tego wiersza już nie ma', code: 'gone', detail: `wiersze teraz: ${rows.map((r) => r.id).join(', ') || 'brak'}` }

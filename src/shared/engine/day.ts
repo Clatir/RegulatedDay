@@ -93,6 +93,11 @@ export interface DayContext {
    * a block taken off the plan after its start (no row „reszta niezrobiona” – `ritualRows`) from one begun outside the plan („Pracuję”, „Przerwa”).
    */
   gone?: readonly string[]
+  /**
+   * D1040 (T5943): the begun parked blocks whose rest the day's file sends to another day (`DayFile.restMoved` – `dayContextOf`); left out – none.
+   * They are off the list „Zaparkowane” and the ritual (`engine/parked.ts`).
+   */
+  restMoved?: readonly string[]
   /** Today's wake time and tomorrow's (for the bedtime), logical minutes. */
   wakeMin: number
   nextWakeMin: number

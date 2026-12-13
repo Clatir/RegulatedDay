@@ -17,7 +17,9 @@ import { atOf, gridOf } from '@shared/engine/grid'
 import { countLabel, durationLabel, logicalClock } from '@shared/format'
 import { MAX_FELT_IDS, type FeltCost } from '@shared/model/events'
 import { categoryName, NO_PERSON_WORD } from '@shared/model/rd'
-import { logicalMinuteOf } from '@shared/time/day'
+import { ASK_CANCEL_TEXT, parkedDetail, parkedItems } from '@shared/engine/parked'
+import type { PlanBlock } from '@shared/model/plan'
+import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import type { EventIn } from '@shared/api'
 import { useCompact } from '../../components/compact'
@@ -36,6 +38,8 @@ import { FeltCard } from './FeltCard'
 import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep, takesOff } from './ritualCard'
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
+import { MoveDialog } from '../today/MoveDialogs'
+import { parkedMoveBlock } from '../today/ParkedList'
 
 const BOUNDARY: Record<string, string> = { kept: 'dotrzymana', broken: 'niedotrzymana', noData: 'bez danych' }
 /** The rows ↑ ↓ go over (D912): the rows to choose and the rows of the unfolded list of blocks, in the order of the card. */
@@ -205,6 +209,13 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const stretchFrom = useTypedTime()
   const stretchTo = useTypedTime()
   const [confirm, setConfirm] = useState(false)
+  // D1040: „Inny dzień” of a parked block – the window of „Przenieś na…” (the block the day's list has now).
+  const [moving, setMoving] = useState<PlanBlock | null>(null)
+  const moveParked = (id: string) => {
+    const it = parkedItems(model.ctx, model.state).find((x) => x.id === id)
+    if (it) setMoving(parkedMoveBlock(it, model.ctx.plan, model.date))
+    else toast('Tego bloku nie ma już w „Zaparkowanych”.')
+  }
   // T5206: the question comes up under the pointer – the second click of a double click on „Zamknij dzień” never answers it.
   const question = useSettled()
   // The same for „Zapisz” of a time: it comes up in place of „Pracowałem do …” (Enter in the field writes at once).
@@ -607,13 +618,24 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
           text: `${name(r.block)} zaparkowany w trakcie (${t(r.from)}–${t(r.to)}) – reszta niezrobiona`,
           acts: <>{!r.answered && <Act onClick={() => void answer(r, 'ok')}>Zostaw</Act>}</>
         }
-      case 'parkedAnchored':
+      case 'parked':
+        // D1040: every block of the list „Zaparkowane” – „Jutro” (the ✓ and Enter: the move at 04:00 takes it), „Inny dzień” (the window's „Przenieś na…”),
+        // „Nie będzie” (off the list); moved the third time – „Odwołać?” (D1046).
         return {
-          text: `${name(r.block)} zaparkowany – miał być po: ${name(r.anchor)}`,
+          text: `${name(r.block)} zaparkowany · ${parkedDetail(r)}${r.askCancel ? ` · ${ASK_CANCEL_TEXT}` : ''}`,
           acts: (
             <>
-              {!r.answered && <Act onClick={() => void answer(r, 'ok')}>Zostaw</Act>}
-              <Act onClick={() => void answer(r, 'drop')}>Usuń</Act>
+              {!r.answered && (
+                <Act onClick={() => void answer(r, 'tomorrow')} testId={`ritual-parked-tomorrow-${r.block}`} ok>
+                  Jutro
+                </Act>
+              )}
+              <Act onClick={() => moveParked(r.block)} testId={`ritual-parked-other-${r.block}`}>
+                Inny dzień
+              </Act>
+              <Act onClick={() => void answer(r, 'drop')} testId={`ritual-parked-drop-${r.block}`}>
+                Nie będzie
+              </Act>
             </>
           )
         }
@@ -826,6 +848,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
           )}
         </div>
       )}
+      {moving && <MoveDialog model={model} block={moving} names={names} today={logicalDayOf(Date.now())} onClose={() => setMoving(null)} />}
     </section>
   )
 }

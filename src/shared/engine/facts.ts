@@ -10,7 +10,7 @@
  */
 import { poolCostsFrom } from '../model/blockCosts'
 import { ROUTINE_CATEGORY, startingBody, type Costs } from '../model/categories'
-import { compareEvents, eventAt, GROUP_HEAD_FROM, isKnown, ROUTINE_COSTS_FROM, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type MinuteClass, type StartPlanned } from '../model/events'
+import { compareEvents, eventAt, GROUP_HEAD_FROM, isKnown, PARK_LIST_FROM, ROUTINE_COSTS_FROM, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type MinuteClass, type StartPlanned } from '../model/events'
 import { HOURLY_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from '../model/settings'
 import { blockNameFrom, requestIdsFrom, type PlanBlock } from '../model/plan'
 import type { RoutineVersion } from '../model/routines'
@@ -120,6 +120,14 @@ export interface BlockFact {
    */
   endChanges: Array<{ at: number; minutes: number; order: EventOrder; id: string }>
   parkedAt: number | null
+  /**
+   * D1040 (T5940): a begun block parked – ended by „Zaparkuj” (`block.end` rule `park`) of the rules `PARK_LIST_FROM` or later: the index of that end;
+   * it waits on the list „Zaparkowane” with the rest of its length (`engine/parked.ts`). „Zacznij” from the list (`block.restart`) and „Odwołaj”
+   * (`block.cancel`) take it off; an end of an older version – none (the end it was, D714).
+   */
+  parkedBegun: number | null
+  /** The rules of the version that wrote its end (`block.end` `v`); none – not ended (D1040: an end by „Zaparkuj” of an older version stays an end). */
+  endV?: number
   /** Why it was parked or cancelled (the rule: 'exchange', 'type', 'lateWake', 'workEnd' …). */
   goneRule: string | null
   /**
@@ -323,6 +331,7 @@ const newBlock = (id: string): BlockFact => ({
   extends: [],
   endChanges: [],
   parkedAt: null,
+  parkedBegun: null,
   goneRule: null,
   gone: null,
   cancelledAt: null,
@@ -505,6 +514,9 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         b.finished = finishedEnd(e)
         b.endId = e.id
         b.endOrder = orderOf(e)
+        // D1040 (T5940): „Zaparkuj” of a begun block by these rules – on the list „Zaparkowane”; an older version's – an end for good (D714).
+        b.parkedBegun = e.rule === 'park' && e.v >= PARK_LIST_FROM ? b.endedAt : null
+        b.endV = e.v
         break
       }
       case 'block.restart': {
@@ -516,8 +528,13 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         }
         const at = Math.max(idx(e.at), b.endedAt)
         b.runs.push({ from: at, to: OPEN, bg: b.runs.at(-1)?.bg ?? false, begun: orderOf(e) })
+        // T5941: minutes after the boundary confirmed with it (a parked block taken from the list, as a resume).
+        const until: unknown = (e as { confirmUntil?: unknown }).confirmUntil
+        if (typeof until === 'number' && Number.isFinite(until)) b.confirms.push({ at, from: at, to: idx(until), order: orderOf(e) })
         // D655: begun again by you – no longer „by its plan” only.
         b.startHow = 'given'
+        b.parkedBegun = null
+        delete b.endV
         b.endedAt = null
         b.done = null
         b.finished = false
@@ -565,6 +582,8 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
           b.goneRule = e.rule ?? null
           b.gone ??= { at: idx(e.at), rule: e.rule ?? null, id: e.id, order: orderOf(e) }
         }
+        // D1040 (T5942): „Odwołaj” / „Nie będzie” of a begun block parked – off the list, its rest not done (the run stays as it was).
+        else if (b.parkedBegun != null && b.endedAt != null) b.parkedBegun = null
         break
       }
       case 'block.addConfirm': {
@@ -762,11 +781,13 @@ export function blockAt(b: BlockFact, m: number): BlockFact {
     ...b,
     runs,
     endedAt: ended ? b.endedAt : null,
+    parkedBegun: ended ? b.parkedBegun : null,
     done: ended ? b.done : null,
     finished: ended && b.finished,
     endRule: ended ? b.endRule : null,
     endId: ended ? b.endId : null,
     endOrder: ended ? b.endOrder : null,
+    endV: ended ? b.endV : undefined,
     // T5313 (review r4): a head begun alone is its group's only from the start that made it so (`groupSince`).
     group: b.groupSince != null && b.groupSince >= m ? null : b.group,
     confirms: b.confirms.filter((c) => c.at < m),

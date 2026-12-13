@@ -48,6 +48,13 @@ describe('dataApi – wspólne wywołania danych okna (PC i telefon)', () => {
     expect(timerIn({ a: 'routineDone', steps: ['s1', 7, 's2'] } as never).steps).toEqual(['s1', 's2'])
   })
 
+  it('D1040: lista „Zaparkowane” – upuszczenie z miejscem i „Cofnij” z id zdarzeń; id tylko dla `undoParked`', () => {
+    expect(timerIn({ a: 'unpark', block: 'b1', place: 1_000, ids: ['x'] } as never)).toMatchObject({ a: 'unpark', block: 'b1', place: 1_000, ids: undefined })
+    expect(timerIn({ a: 'unpark', block: 'b1', place: Number.NaN } as never).place).toBeUndefined()
+    expect(timerIn({ a: 'undoParked', ids: ['e1', 4, 'e2', 'x'.repeat(129)] } as never).ids).toEqual(['e1', 'e2'])
+    expect(timerIn({ a: 'start', ids: ['e1'] } as never).ids).toBeUndefined()
+  })
+
   it('odpowiedzi i grupy: wartości spoza zakresu odrzucone przed folderem', async () => {
     const { hub, calls } = fakeHub()
     const api = dataApi({ hub: () => hub, log: () => undefined })

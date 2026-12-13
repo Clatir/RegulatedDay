@@ -104,7 +104,9 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
     // „Gorszy dzień” (D587): the proposal of the boundary earlier in each period of its mark (a period taken back too, T2543).
     ...(src.dayFile?.worseDay ? { worseDays: worsePeriodsOf(src.dayFile.worseDay) } : {}),
     // Review xhigh r4: the blocks the file takes off the day (`ritualRows` – a begun block taken off has no row of the rest not done).
-    ...(gone.size ? { gone: [...gone] } : {})
+    ...(gone.size ? { gone: [...gone] } : {}),
+    // D1040 (T5943): the begun parked blocks whose rest went to another day – off the list „Zaparkowane” and the ritual.
+    ...(src.dayFile?.restMoved ? { restMoved: Object.keys(src.dayFile.restMoved) } : {})
   }
 }
 

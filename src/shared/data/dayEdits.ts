@@ -134,6 +134,14 @@ export function setMovedTo(raw: Raw, id: string, date: string | null): Raw {
   return { ...raw, movedTo: m }
 }
 
+/** D1040 (T5943): the rest of a begun parked block sent to another day (`date`), or back (null). */
+export function setRestMoved(raw: Raw, id: string, date: string | null): Raw {
+  const m = isPlain(raw.restMoved) ? { ...raw.restMoved } : {}
+  if (date) m[id] = date
+  else delete m[id]
+  return { ...raw, restMoved: m }
+}
+
 /** A session of the layer kept („yes”) or not („no”) on this day, or the layer's own choice again (null). */
 export function setSessionAnswer(raw: Raw, sessionId: string, answer: 'yes' | 'no' | null): Raw {
   const m = isPlain(raw.sessions) ? { ...raw.sessions } : {}
