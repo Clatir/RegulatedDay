@@ -268,6 +268,15 @@ describe('„Zadanie zrobione?” i rytuał (D384, D383, D402)', () => {
     expect(taskQuestions(s.contextAt(s.at('11:21')), s.stateAt(s.at('11:21')), [task({ day: '2026-10-27' })])).toEqual([])
   })
 
+  it('T6053: reszta przenoszona dalej niezaczęta (inny `movedFrom`, blok zaczęty na innym dniu niż dzień rekordu) – pytanie po jej końcu, po `restOf`', () => {
+    // tb planned on 10-25 (the record's day), moved unstarted to 10-26 and begun there; its rest carried to 10-27, then on to this day.
+    const rest = restBlockId('2026-10-26', 'tb')
+    const s = new Scenario({ date: DAY, plan: [planBlock({ ...block({ id: rest, cat: 'inne', at: '11:00', min: 20, origin: 'user' }), task: 't1', movedFrom: '2026-10-27', moves: 3, restOf: 'tb' })] }).observe('09:00', null)
+    click(s, '11:00', { a: 'start', block: rest })
+    click(s, '11:20', { a: 'next' })
+    expect(taskQuestions(s.contextAt(s.at('11:21')), s.stateAt(s.at('11:21')), [task({ day: '2026-10-25' })])).toEqual([expect.objectContaining({ id: `task:${DAY}:tb` })])
+  })
+
   it('T5957: reszta reszty (przeniesiona dalej z dnia, na który poszła) – pytanie po jej końcu', () => {
     const r1 = restBlockId('2026-10-26', 'tb')
     const rest = restBlockId('2026-10-27', r1)

@@ -625,7 +625,9 @@ export async function planMorning(
     const requests = raws(chosen.requests)
     const tasks = raws(chosen.tasks)
     const dates = [...new Set([date, ...[...requests, ...tasks].flatMap((x) => (typeof x.day === 'string' ? [x.day] : []))])]
-    const read = await window.rd.caseDays(dates)
+    // T6051: the days their blocks went to too (`movedTo`, `restMoved`) – the same days the step's offer was read on (`useCases`, T761).
+    const records = [...requests, ...tasks].flatMap((x) => requestFrom(x) ?? [])
+    const read = await followedCaseDays((d) => window.rd.caseDays(d), records, dates)
     const day = date in read.files ? (read.files[date] ?? null) : seen
     const { goneOf } = readersOf(read)
     // T3140: what began by the days' logs (and when, T3146) – a begun block „po:” an old block taken out stays.

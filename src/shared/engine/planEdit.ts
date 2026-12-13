@@ -336,7 +336,7 @@ export function moveBetweenDays(fromRaw: Raw | null, toRaw: Raw | null, b: PlanB
  */
 function asCopy(b: PlanBlock, id: string): PlanBlock {
   // A copy is a new block: one own cost and length on all its days (a template's block's steps from dates, D640, D649, stay the original's).
-  const { byType: _t, session, costsFrom: _steps, durationFrom: _lengths, ...rest } = b
+  const { byType: _t, session, costsFrom: _steps, durationFrom: _lengths, restOf: _rest, ...rest } = b
   const own = session ? (({ id: _id, ...field }) => ({ session: field }))(session) : {}
   return { ...rest, ...own, id, origin: 'user', sourceId: null, moves: 0, movedFrom: null, steps: freshSteps(b.steps), byVariant: false }
 }

@@ -10,10 +10,13 @@ import type { PlanBlock } from '../model/plan'
 export const restBlockId = (fromDate: string, id: string): string => derivedId('parked.rest', fromDate, id)
 
 /**
- * `b` is the rest of the block `block` (T5957): its id derived from the day it came from (`movedFrom`) and `block` – the rest moved once; or of the rest
- * of `block` from `day` (the day the record planned it on – the rest moved on again from where it went). A block merely moved keeps its own id: never a rest.
+ * `b` is the rest of the block `block` (T5957, T6053): its `restOf` names it (`restBlockOf` – any number of moves and rests after); a rest without the field
+ * (written by a test or an older build) – its id derived from `block` and the day it came from (`movedFrom`), or from `day` (the day the record planned it on –
+ * the rest moved on unstarted), or the rest of that rest. A block merely moved keeps its own id and has no `restOf`: never a rest.
  */
-export function isRestOf(b: Pick<PlanBlock, 'id' | 'movedFrom'>, block: string | null, day: string | null = null): boolean {
-  if (!b.movedFrom || !block) return false
-  return b.id === restBlockId(b.movedFrom, block) || (day != null && b.id === restBlockId(b.movedFrom, restBlockId(day, block)))
+export function isRestOf(b: Pick<PlanBlock, 'id' | 'movedFrom' | 'restOf'>, block: string | null, day: string | null = null): boolean {
+  if (!block) return false
+  if (b.restOf) return b.restOf === block
+  const ids = [b.movedFrom && restBlockId(b.movedFrom, block), day && restBlockId(day, block), b.movedFrom && day && restBlockId(b.movedFrom, restBlockId(day, block))]
+  return ids.includes(b.id)
 }

@@ -6,7 +6,9 @@
 import { describe, expect, it } from 'vitest'
 import { parkedUndoEvents, clickUndoEvents } from '@shared/engine/clickUndo'
 import { ranMinutes } from '@shared/engine/facts'
-import { carriedDropEvents, carriedWaits, CARRIED_GONE, carryParked, carryParkDrafts, CARRY_RULE, parkedHow, parkedItems, restBlockId, UNPARK_REASON } from '@shared/engine/parked'
+import { carriedDropEvents, carriedWaits, CARRIED_GONE, carryParked, carryParkDrafts, CARRY_RULE, parkedHow, parkedItems, restBlockId, restBlockOf, UNPARK_REASON } from '@shared/engine/parked'
+import { moveBetweenDays } from '@shared/engine/planEdit'
+import { isRestOf } from '@shared/engine/restBlock'
 import { carriedChangeId, ritualAnswer, ritualRows } from '@shared/engine/ritual'
 import { closePausedEnds, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { dayFileFrom } from '@shared/model/plan'
@@ -297,6 +299,26 @@ describe('D1051: rytuał po 04:00 – wiersz bloku, który już przeszedł', () 
     expect(carriedDropEvents(n.contextAt(u), n.stateAt(u), 'b', u)).toEqual([])
     expect(carriedDropEvents(n.contextAt(u), n.stateAt(u), 'c', u)).toBe(CARRIED_GONE)
   })
+
+  it('T6052: zaczęty i znowu zaparkowany w nowym dniu, odwołany „Nie będzie” (pierwsza próba) – ponowienie bez odmowy; to odwołanie cofnięte – znowu odwołanie', () => {
+    const n = new Scenario({ date: NEXT, plan: [block({ id: 'b', cat: 'inne', at: '12:00', min: 60 })] }).using('07:00', '23:59')
+    click(n, '04:30', { a: 'park', block: 'b' })
+    n.start('b', '09:00')
+    click(n, '09:20', { a: 'park', block: 'b' })
+    const t = n.at('09:30')
+    const first = carriedDropEvents(n.contextAt(t), n.stateAt(t), 'b', t)
+    expect(first).toEqual([{ k: 'block.cancel', block: 'b', at: t, rule: 'ritual' }])
+    n.write([{ ...(first as Array<Record<string, unknown>>)[0]!, id: 'cancel1' }], t)
+    const u = n.at('09:35')
+    // The begun block cancelled leaves no `cancelledAt` (only its place on the list goes) – the retry still writes nothing more.
+    expect(n.stateAt(u).facts.blocks.get('b')!.cancelledAt).toBeNull()
+    expect(carriedDropEvents(n.contextAt(u), n.stateAt(u), 'b', u)).toEqual([])
+    // That cancel undone („Cofnij”): the block waits on the list again – the answer cancels it again.
+    const v = n.at('09:40')
+    n.write([{ k: 'undo', at: v, target: 'cancel1', reason: 'user' }], v)
+    const w = n.at('09:45')
+    expect(carriedDropEvents(n.contextAt(w), n.stateAt(w), 'b', w)).toEqual([{ k: 'block.cancel', block: 'b', at: w, rule: 'ritual' }])
+  })
 })
 
 describe('D1040, D1046: przejście o 04:00 na jutrzejszą listę', () => {
@@ -313,7 +335,7 @@ describe('D1040, D1046: przejście o 04:00 na jutrzejszą listę', () => {
     expect(source.movedTo).toEqual({ b: NEXT })
     expect(source.restMoved).toEqual({ a: NEXT })
     const rest = target.blocks.find((x) => x.id === restBlockId(DATE, 'a'))
-    expect(rest).toMatchObject({ durationMin: 40, movedFrom: DATE, moves: 1, categoryId: 'inne' })
+    expect(rest).toMatchObject({ durationMin: 40, movedFrom: DATE, moves: 1, categoryId: 'inne', restOf: 'a' })
     expect(target.blocks.find((x) => x.id === 'b')).toMatchObject({ movedFrom: DATE, moves: 1 })
     const drafts = carryParkDrafts(r, NEXT, new Set())
     expect(drafts.map((d) => [d.block, d.rule])).toEqual([
@@ -325,6 +347,26 @@ describe('D1040, D1046: przejście o 04:00 na jutrzejszą listę', () => {
     // The day after the move: nothing more on its list (moved, the rest gone with it).
     const moved = s.contextAt(t, { gone: ['b'], restMoved: ['a'] })
     expect(parkedItems(moved, s.stateAt(t))).toEqual([])
+  })
+
+  it('T6053: reszta przenoszona dalej niezaczęta (04:00 znowu, „Przenieś na…”) i reszta reszty – dalej reszta bloku „a” (`restOf`)', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    s.start('a', '10:00')
+    click(s, '10:20', { a: 'park', block: 'a' })
+    const t = s.at('23:00')
+    const r = carryParked(s.contextAt(t), s.stateAt(t), null, null, NEXT)!
+    const rest = dayFileFrom(r.target, NEXT).blocks.find((x) => x.id === restBlockId(DATE, 'a'))!
+    // On: NEXT → the day after, unstarted (its id stays, `movedFrom` the day it just left).
+    const DAY3 = '2026-11-20'
+    const on = dayFileFrom(moveBetweenDays(r.target, null, rest, [rest], NEXT, DAY3).target, DAY3).blocks.find((x) => x.id === rest.id)!
+    expect(on).toMatchObject({ movedFrom: NEXT, restOf: 'a' })
+    expect(isRestOf(on, 'a', null)).toBe(true)
+    // A merely moved block of its own id – never.
+    expect(isRestOf({ ...on, id: 'inny', restOf: undefined }, 'a', DATE)).toBe(false)
+    // The rest of that rest (begun on DAY3, parked, moved on): still the rest of „a”.
+    const again = restBlockOf({ id: on.id, info: s.stateAt(t).blocks.find((b) => b.id === 'a')!, block: on, restMin: 20, moves: on.moves }, [on], DAY3)
+    expect(again).toMatchObject({ restOf: 'a', movedFrom: DAY3 })
+    expect(isRestOf(again, 'a', DATE)).toBe(true)
   })
 
   it('trzecie przeniesienie – „Odwołać?” na liście i w rytuale (D1046)', () => {

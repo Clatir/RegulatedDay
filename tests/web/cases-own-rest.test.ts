@@ -23,6 +23,11 @@ describe('ownBlocksOf – blok reszty zaczętego bloku sprawy (T5958)', () => {
     expect([...ownBlocksOf(model([own(rest)]), [record()], DAY)]).toEqual([rest])
   })
 
+  it('T6053: reszta przenoszona dalej (`movedFrom` – dzień, który właśnie opuściła; zaczęty blok na innym dniu niż dzień rekordu) – po `restOf`', () => {
+    const rest = { ...own(restBlockId('2026-11-17', 'tb')), movedFrom: '2026-11-18', restOf: 'tb' }
+    expect([...ownBlocksOf(model([rest]), [{ ...record(), day: '2026-11-16' }], DAY)]).toEqual([rest.id])
+  })
+
   it('zwykły przeniesiony blok tego zadania z własnym id – nie', () => {
     expect([...ownBlocksOf(model([own('inny')]), [record()], DAY)]).toEqual([])
   })

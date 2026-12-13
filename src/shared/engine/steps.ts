@@ -48,7 +48,7 @@ export function routineStepsNow(raw: Raw | null, date: string, b: PlanBlock, rou
  * The task goes with this block (T792): a task of `block.task`, planned in this very block (`r.block`) – or in the begun block whose rest this block is
  * (D1040, T5958: `isRestOf` – the record still names the begun one).
  */
-export function taskOfBlock(block: Pick<PlanBlock, 'id' | 'task' | 'movedFrom'>, r: Pick<RequestRecord, 'id' | 'kind' | 'block' | 'day'> | null): boolean {
+export function taskOfBlock(block: Pick<PlanBlock, 'id' | 'task' | 'movedFrom' | 'restOf'>, r: Pick<RequestRecord, 'id' | 'kind' | 'block' | 'day'> | null): boolean {
   return !!r && r.kind === 'task' && block.task === r.id && (r.block === block.id || isRestOf(block, r.block, r.day))
 }
 

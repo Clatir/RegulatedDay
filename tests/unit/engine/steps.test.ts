@@ -348,6 +348,14 @@ describe('kroki zadania (D440, T792)', () => {
       return { p, r, next: putBlock(dayRaw(null, NEXT), r) }
     }
 
+    it('T6053: reszta przenoszona dalej niezaczęta (inny `movedFrom`, `restOf`) – odhaczenie dalej odhacza zadanie', () => {
+      const { p, r } = rest()
+      const on = { ...r, movedFrom: '2026-11-20', restOf: p.block.id }
+      const raw = putBlock(dayRaw(null, '2026-11-21'), on)
+      const out = ok(tickEdits({ date: '2026-11-21', day: raw, block: dayBlockNow(raw, '2026-11-21', on), stepId: 's2', done: true, task: { ...p.record, day: '2026-11-15' } }))
+      expect(requestFrom(out.task)!.steps.find((x) => x.id === 's2')!.done).toBe(true)
+    })
+
     it('odhaczenie w bloku reszty odhacza je w zadaniu (rekord dalej wskazuje zaczęty blok)', () => {
       const { p, r, next } = rest()
       const out = ok(tickEdits({ date: NEXT, day: next, block: dayBlockNow(next, NEXT, r), stepId: 's2', done: true, task: p.record }))

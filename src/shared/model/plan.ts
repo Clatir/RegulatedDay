@@ -162,6 +162,11 @@ export interface PlanBlock {
   steps: Step[]
   /** The day this block was moved from (the morning plan shows „z wczoraj”). */
   movedFrom: string | null
+  /**
+   * D1040 (T6053): the rest of a begun parked block as a block of another day (`restBlockOf`) – the id of the begun block it is the rest of (the first one of
+   * a chain: a rest's rest keeps it), whatever days it moves through after (`isRestOf`). Present only then; a copy has none (`asCopy`).
+   */
+  restOf?: string
   /** A variant of a change of the plan shortened it or moved it (the game: „niezmieniony przez warianty”). */
   byVariant: boolean
   /**
@@ -512,6 +517,7 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     routine: typeof v.routine === 'string' && v.routine ? v.routine : null,
     steps: stepsFrom(v.steps),
     movedFrom: isIsoDate(v.movedFrom) ? v.movedFrom : null,
+    ...(typeof v.restOf === 'string' && v.restOf ? { restOf: v.restOf } : {}),
     byVariant: v.byVariant === true,
     alongside: typeof v.alongside === 'string' && v.alongside && v.alongside !== v.id ? v.alongside : null,
     // D963 (T5280): only a pair that counts is read (its block beside the one it names, at a minute of the day after it) – else none.
