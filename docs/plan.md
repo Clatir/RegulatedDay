@@ -13,6 +13,19 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
+## 1.64.0 – „Zaparkuj” jak parking (D1040) i samoczynny start / koniec bloku (D1041, D1043–D1047)
+
+Dwa strumienie równolegle, każdy we własnym drzewie od `claude/1.64` (ręcznie, T1986; własne `npm ci`, bez junction); koordynator
+(ta sesja, Opus 5.5 · high) sprawdza, `/code-review` xhigh (silnik dnia), scala do `claude/1.64`, jeden PR z pełnym CI, wydanie 1.64.0.
+`RULES_VERSION` 30 – jeden numer dla paczki (podnosi S1, S2 używa tego samego). Spójność (D1042): każdy strumień wymienia i zmienia
+wszystkie miejsca pojęcia – okno, pasek pulpitu, panel ikony, telefon, menu bloku i grupowe, rytuał, „Tydzień”, Szablony, serie,
+skróty, specyfikacja, CHANGELOG. T: koordynator T5934–T5939, S1 T5940–T5989, S2 T5990–T6039.
+
+| Zadanie | Decyzje | Co | Wykonawca | Przegląd | Szacunek | Gotowe, gdy |
+|---|---|---|---|---|---|---|
+| S1 Zaparkuj | D1040, D1046 (długo zaparkowany), D1047 | Jedno „Zaparkuj” dla niezaczętego i zaczętego (zaczęty: reszta minut, nie koniec – stare logi z `block.end rule park` zostają końcem); lista „Zaparkowane” przy osi: przeciągnięcie na oś, „Zacznij” (zaczęty biegnie dalej jako ten sam blok), „Przenieś na…”, „Odwołaj”; o 04:00 przejście na jutrzejszą listę (licznik przeniesień; trzeci raz – „Odwołać?”); rytuał – wiersz każdego zaparkowanego „Jutro · Inny dzień · Nie będzie” zamiast „Zostaw”; „Zaparkuj” biegnącego bloku na pasku pulpitu i w panelu ikony; telefon; „Tydzień” – „Zaparkowane: N” z przeciąganiem na dzień; „Koniec pracy” – dopisek „przez Koniec pracy” | `wykonawca-opus` (silnik) + `wykonawca-sonnet` (ekrany) | xhigh | 6–9 h | unit silnika (zaparkuj → zacznij ten sam blok, minuty i koszt jednym blokiem; przejście o 04:00 z licznikiem; prognoza bez zaparkowanego; stare logi), rytuał, web listy i Tygodnia, E2E PC i telefonu: zaparkuj biegnący → lista → „Zacznij” biegnie dalej |
+| S2 Sam się zaczyna / kończy | D1041, D1043–D1046 | Pola kategorii i bloku „Zaczyna się sam” / „Kończy się sam” (blok: dziedziczy z kategorii albo własne; start włącza koniec); domyślne jak dziś; reguły `auto.ts` dla elastycznego (start o godzinie – przy zajętym przodzie w tle, D1045; koniec o planowanym końcu) i dla stałego bez samoczynnego końca (pytania „Dalej?”); „Cofnij” samoczynnego końca → pytania „Dalej?” (D1044, poprawia błąd z 13.12); zapowiedź 5 min przed startem „Zacznie się sam o … · Nie zaczynaj” na pasku i kaflu (D1046); Ustawienia → Kategorie, panel bloku (dzień, Szablony, serie), telefon | `wykonawca-opus` (silnik) + `wykonawca-sonnet` (ekrany) | xhigh | 6–9 h | unit silnika (każda kombinacja pól × stały/elastyczny/sesja/grupa; „Cofnij” końca → „Dalej?”, nigdy do północy; „Nie zaczynaj”), web ustawień i panelu, E2E PC: blok elastyczny z „Zaczyna się sam” zaczyna się i kończy sam, zapowiedź na pasku |
+
 ## Po 1.62.0 – bloki równoległe na telefonie (D1029)
 
 | Zadanie | Decyzje | Co | Wykonawca | Przegląd | Szacunek | Gotowe, gdy |
