@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { caseBlock, oldBlockTakeable, ownTakenBlock } from '@shared/engine/cases'
 import { GAP_STEP_MIN, type GapCase } from '@shared/engine/gapFill'
+import { isRestOf } from '@shared/engine/restBlock'
 import { findGapSlots, slotDates, SLOT_DAYS, withoutBlocks, type GapSlot, type SlotDay, type SlotsFound } from '@shared/engine/gapSlots'
 import { logicalClock, plDateWithWeekday } from '@shared/format'
 import { energyChangeText } from '@shared/groupText'
@@ -42,12 +43,13 @@ export const slotCasesOf = (day: SlotDay, records: readonly RequestRecord[], len
 /**
  * The blocks of `records` on `model`'s day that planning them again takes out – the write's own rule (`casePlan`, T3079): their own
  * (`ownTakenBlock`), on a day `today` or later and not begun (`oldBlockTakeable` – a day gone by keeps its old blocks: history). The one
- * rule of the window for „Postaw na osi”, „Zaplanuj…”, the places of D659, the axis of D658 and the proposed hours.
+ * rule of the window for „Postaw na osi”, „Zaplanuj…”, the places of D659, the axis of D658 and the proposed hours. The block as `scheduledOf` finds it
+ * (D1040, T5958): the rest's own block when the rest of the record's begun block went to this day (`isRestOf`).
  */
 export function ownBlocksOf(model: Pick<DayModel, 'date' | 'ctx' | 'state'>, records: readonly RequestRecord[], today: string): Set<string> {
   const out = new Set<string>()
   for (const r of records) {
-    const b = r.block ? model.ctx.plan.find((x) => x.id === r.block) : undefined
+    const b = r.block ? model.ctx.plan.find((x) => x.id === r.block || isRestOf(x, r.block, r.day)) : undefined
     if (b && ownTakenBlock(b, r) && oldBlockTakeable(model.date, today, model.state.facts.blocks.get(b.id)?.startedAt != null)) out.add(b.id)
   }
   return out

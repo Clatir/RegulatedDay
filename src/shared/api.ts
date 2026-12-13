@@ -661,8 +661,13 @@ export interface TimerIn {
   /** A routine ticked off (`routineDone`, D328): its version and the steps done. */
   version?: 'normal' | 'worse'
   steps?: string[]
-  /** „Cofnij” of a click of the bar (`undoClick`, D564 P18): the ids of the events that click wrote – the main process's own, never a window's. */
+  /**
+   * „Cofnij” of a click of the bar (`undoClick`, D564 P18): the ids of the events that click wrote – the main process's own, never a window's; „Cofnij” of an action of
+   * the list „Zaparkowane” (`undoParked`, D1040): the ids its write answered (only the list's own kinds are undone).
+   */
   ids?: string[]
+  /** D1040: `unpark` – the instant a block of the list „Zaparkowane” was dropped at on the axis (a begun one waits paused there). */
+  place?: number
 }
 
 /** What a click did: nothing (why), or a cost waiting for the second click within 10 s. */

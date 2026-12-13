@@ -174,8 +174,8 @@ export const PARALLEL_LABEL = 'Dodaj blok równolegle'
 export const PARALLEL_OFF_TEXT = 'Obok tego bloku nic już nie stanie – minął albo jest zdjęty z planu'
 /** D967: the grey line under „Odwołaj” – what happens with the block, in one sentence. */
 export const CANCEL_NOTE = 'Blok zniknie z planu dnia – nie odbędzie się'
-/** D967: the grey line under „Zaparkuj” – the block waits in „Zaparkowane” of the day's panel. */
-export const PARK_NOTE = 'Blok czeka w „Zaparkowanych” – przeniesiesz go na inny dzień'
+/** D967, D1040: the grey line under „Zaparkuj” – the block waits in the list „Zaparkowane” of the day (begun or not, with what is left of it): taken from there today, else it goes on to tomorrow at 04:00. */
+export const PARK_NOTE = 'Blok czeka w „Zaparkowanych” – weźmiesz go stamtąd dziś albo przejdzie na jutro'
 
 /**
  * D966: the main action of a block's panel on the phone (its sheet's footer) – the menu's, by the same conditions and words: „Skończyłem: <nazwa>”

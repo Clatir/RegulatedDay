@@ -91,7 +91,7 @@ export interface DataApiDeps {
 }
 
 /** The actions of the timer a window may click (`undoClick` is the main process's own – never from a window). */
-export const TIMER_ACTIONS: ReadonlySet<string> = new Set(['start', 'startNew', 'pause', 'next', 'extend', 'workEnd', 'finish', 'cancel', 'park', 'confirm', 'undo', 'undoApproval', 'cutOff', 'back', 'fewer', 'better', 'drink', 'restart', 'mark', 'unmark', 'requestNow', 'requestEnd', 'requestAfter', 'routineDone', 'routineUndo', 'removeBegun', 'undoRemove', 'resize', 'front', 'stepsFinish', 'undoStepsFinish', 'finishAt', 'undoFinishAt', 'unrun', 'rerun'])
+export const TIMER_ACTIONS: ReadonlySet<string> = new Set(['start', 'startNew', 'pause', 'next', 'extend', 'workEnd', 'finish', 'cancel', 'park', 'confirm', 'undo', 'undoApproval', 'cutOff', 'back', 'fewer', 'better', 'drink', 'restart', 'mark', 'unmark', 'requestNow', 'requestEnd', 'requestAfter', 'routineDone', 'routineUndo', 'removeBegun', 'undoRemove', 'resize', 'front', 'stepsFinish', 'undoStepsFinish', 'finishAt', 'undoFinishAt', 'unrun', 'rerun', 'unpark', 'undoParked'])
 
 /** A value of a ritual's answer from a window: an instant, a person (≤ 64 characters), a stretch [from, to) – else none. */
 export function ritualValue(v: unknown): RitualValue {
@@ -130,7 +130,11 @@ export function timerIn(c: TimerIn): TimerIn {
     to: num(c.to),
     // A routine ticked off in „Dziś” (D328): its version and at most 40 step ids.
     version: ROUTINE_VERSIONS.find((v) => v === c.version),
-    steps: Array.isArray(c.steps) ? c.steps.map(str).filter((s): s is string => !!s).slice(0, MAX_STEPS) : undefined
+    steps: Array.isArray(c.steps) ? c.steps.map(str).filter((s): s is string => !!s).slice(0, MAX_STEPS) : undefined,
+    // D1040 (T5941, T5945): the drop of a block of the list „Zaparkowane” on the axis (its place – an instant) and the „Cofnij” of an action of the list – the ids
+    // that action's write answered (the engine undoes only events of the list's own kinds, `parkedUndoEvents`).
+    place: num(c.place),
+    ids: c.a === 'undoParked' ? strings(c.ids).filter((s) => s.length <= 128).slice(0, MAX_STEPS) : undefined
   }
 }
 

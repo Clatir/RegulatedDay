@@ -698,6 +698,8 @@ export function engineView(i: EngineInput): WidgetView {
       next: !!fg,
       nextName,
       pause: pausableFront(fg, modes.night),
+      // D1040: „Zaparkuj” beside „Pauza” – one rule (a block in front, not fixed nor a session, not the night's quiet).
+      park: pausableFront(fg, modes.night),
       extend: !!fg,
       workEnd: (!!fg && fg.info.isWork) || (!fg && workEndOpen(state, t, isWork)),
       // D666: „Skończyłem: <nazwa>” for every block in front (it took the session's „Skończyłem”; a block behind – its own in „⋯”, D680).

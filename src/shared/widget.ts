@@ -51,6 +51,8 @@ export interface BarButtons {
   /** The block „Dalej” begins now (D564 P20: „Dalej: <nazwa>”), null – it begins nothing (the last of the plan, its group goes on). */
   nextName: string | null
   pause: boolean
+  /** D1040: „Zaparkuj” of the block in front – the rule of „Pauza” (`pausableFront`); it goes to the list „Zaparkowane” with the rest of its length. */
+  park: boolean
   extend: boolean
   workEnd: boolean
   /** „Skończyłem: <nazwa>” (D666): a block runs in front (`WidgetView.block` names it) – it ends that block now, done, beginning nothing. */
@@ -359,7 +361,7 @@ export interface BarVariants {
 export const NO_REQUESTS: BarRequests = { people: [], running: null, interrupted: null }
 export const NO_VARIANTS: BarVariants = { marker: false, open: null }
 
-export const ALL_BUTTONS: BarButtons = { next: true, nextName: null, pause: true, extend: true, workEnd: true, finished: false, cutOff: true, start: null }
+export const ALL_BUTTONS: BarButtons = { next: true, nextName: null, pause: true, park: true, extend: true, workEnd: true, finished: false, cutOff: true, start: null }
 
 /** „Dalej” with the block it begins (D564 P20) – the bar's button and the answer of „Dalej?”. */
 export const nextLabel = (name: string | null): string => (name ? `Dalej: ${name}` : 'Dalej')
@@ -514,7 +516,7 @@ export function noFolderView(status: 'none' | 'opening' | 'failed' = 'none'): Wi
     tooltip: status === 'none' ? 'Brak folderu danych – otwórz okno główne' : text,
     barNote: null,
     barClosed: false,
-    buttons: { ...ALL_BUTTONS, next: false, nextName: null, pause: false, extend: false, workEnd: false, finished: false, cutOff: false, start: null },
+    buttons: { ...ALL_BUTTONS, next: false, nextName: null, pause: false, park: false, extend: false, workEnd: false, finished: false, cutOff: false, start: null },
     background: [],
     autos: { groups: [], items: [] },
     fewer: false,

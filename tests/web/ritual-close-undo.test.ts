@@ -21,7 +21,9 @@ import { useUi } from '@renderer/store/ui'
 const DAY = '2026-11-13'
 const base = { id: 'x', afterClose: false }
 const rows: RitualRow[] = [
-  { ...base, id: 'r1', kind: 'parkedAnchored', block: 'b', anchor: 'a', answered: false } as unknown as RitualRow,
+  // D1040: a block on the list „Zaparkowane” („Jutro · Inny dzień · Nie będzie”) and the end by „Zaparkuj” of an older version („Zostaw”).
+  { ...base, id: 'r1', kind: 'parked', block: 'b', how: 'unstarted', restMin: 60, moves: 0, askCancel: false, workEnd: false, answered: false } as unknown as RitualRow,
+  { ...base, id: 'r3', kind: 'parkedBegun', block: 'a', from: 600, to: 620, answered: false } as unknown as RitualRow,
   { ...base, id: 'r2', kind: 'silent', items: [{ block: 'b', plannedEnd: 600, end: 650, seenAt: null, seenOn: null, explain: false }], extraMin: 50, explainMin: 0, answered: true } as unknown as RitualRow
 ]
 const view = (closed: RitualView['closed'], r: RitualRow[]): RitualView => ({ rows: r, effects: {}, asWritten: { changes: [], forecast: false }, closed, feel: { day: null, items: [] } })
@@ -119,10 +121,10 @@ describe('„Cofnij” po „Zamknij dzień” z rytuału (D563 P1, rozszerza D4
 })
 
 describe('przyciski rytuału z wielką literą (F3)', () => {
-  it('„Zostaw”, „Usuń”, „Rozwiń”, „Otwórz jutro”, „Anuluj”', async () => {
+  it('„Zostaw”, „Jutro”, „Inny dzień”, „Nie będzie”, „Rozwiń”, „Otwórz jutro”', async () => {
     await mount({ ok: true, why: null, confirm: null }, rows)
     const labels = [...host!.querySelectorAll('button')].map((b) => b.textContent)
-    for (const l of ['Zostaw', 'Usuń', 'Rozwiń', 'Otwórz jutro']) expect(labels).toContain(l)
+    for (const l of ['Zostaw', 'Jutro', 'Inny dzień', 'Nie będzie', 'Rozwiń', 'Otwórz jutro']) expect(labels).toContain(l)
     await click('ritual-silent-unfold')
     expect([...host!.querySelectorAll('button')].map((b) => b.textContent)).toContain('Zwiń')
     const lower = [...host!.querySelectorAll('button')].map((b) => b.textContent ?? '').filter((l) => /^[a-ząćęłńóśźż]/.test(l))

@@ -189,6 +189,11 @@ export interface PlanBlock {
   steps: Step[]
   /** The day this block was moved from (the morning plan shows „z wczoraj”). */
   movedFrom: string | null
+  /**
+   * D1040 (T6053): the rest of a begun parked block as a block of another day (`restBlockOf`) – the id of the begun block it is the rest of (the first one of
+   * a chain: a rest's rest keeps it), whatever days it moves through after (`isRestOf`). Present only then; a copy has none (`asCopy`).
+   */
+  restOf?: string
   /** A variant of a change of the plan shortened it or moved it (the game: „niezmieniony przez warianty”). */
   byVariant: boolean
   /**
@@ -441,6 +446,18 @@ export interface DayFile {
   /** Blocks moved to another day (id → date); their ids stay. */
   movedTo: Record<string, string>
   /**
+   * D1040 (T5943): begun blocks parked whose rest went to another day (id → that date) – „Przenieś na…”, „Inny dzień” of the ritual, the move at 04:00;
+   * the block stays on this day with its runs, the rest is a block of that day (`engine/parked.ts` `restBlockId`). Present only then; unknown to older
+   * versions (kept in the file).
+   */
+  restMoved?: Record<string, string>
+  /**
+   * D1051 (T5951): the blocks of this day's list „Zaparkowane” the move at 04:00 took to another day (id → where it went: the day, its id there – the same,
+   * or `restBlockId` of a begun one –, what waited of it, its counter after the move, parked by „Koniec pracy”) – the ritual done after 04:00 still has
+   * their rows. Present only then; unknown to older versions (kept in the file).
+   */
+  carried?: Record<string, CarriedEntry>
+  /**
    * Questions asked once for this day and their answers (e.g. „lateWake” → „yes”, „holiday” → „no”): a question
    * answered on any computer is never asked again.
    */
@@ -527,6 +544,7 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     routine: typeof v.routine === 'string' && v.routine ? v.routine : null,
     steps: stepsFrom(v.steps),
     movedFrom: isIsoDate(v.movedFrom) ? v.movedFrom : null,
+    ...(typeof v.restOf === 'string' && v.restOf ? { restOf: v.restOf } : {}),
     byVariant: v.byVariant === true,
     alongside: typeof v.alongside === 'string' && v.alongside && v.alongside !== v.id ? v.alongside : null,
     // D963 (T5280): only a pair that counts is read (its block beside the one it names, at a minute of the day after it) – else none.
@@ -868,8 +886,38 @@ export function dayFileFrom(v: unknown, date: string): DayFile {
     asked,
     stepsDone,
     routineSteps: routineStepsEntries(r.routineSteps),
-    ...(worse ? { worseDay: worse } : {})
+    ...(worse ? { worseDay: worse } : {}),
+    ...restMovedOf(r),
+    ...carriedOf(r)
   }
+}
+
+/** Where the move at 04:00 took a parked block (`DayFile.carried`, D1051). */
+export interface CarriedEntry {
+  to: string
+  block: string
+  restMin: number
+  moves: number
+  workEnd: boolean
+}
+
+function carriedOf(r: Record<string, unknown>): { carried?: Record<string, CarriedEntry> } {
+  if (!isPlain(r.carried)) return {}
+  const out: Record<string, CarriedEntry> = {}
+  for (const [k, x] of Object.entries(r.carried)) {
+    if (!isPlain(x) || !isIsoDate(x.to) || typeof x.block !== 'string' || !x.block) continue
+    const num = (v: unknown, min: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.round(v)) : min)
+    out[k] = { to: x.to, block: x.block, restMin: num(x.restMin, MIN_BLOCK_MIN), moves: num(x.moves, 0), workEnd: x.workEnd === true }
+  }
+  return Object.keys(out).length ? { carried: out } : {}
+}
+
+/** D1040 (T5943): the begun parked blocks whose rest a day's file sends to another day – only when there is one. */
+function restMovedOf(r: Record<string, unknown>): { restMoved?: Record<string, string> } {
+  if (!isPlain(r.restMoved)) return {}
+  const out: Record<string, string> = {}
+  for (const [k, x] of Object.entries(r.restMoved)) if (isIsoDate(x)) out[k] = x
+  return Object.keys(out).length ? { restMoved: out } : {}
 }
 
 /**

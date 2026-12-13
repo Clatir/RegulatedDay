@@ -116,8 +116,17 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * block in front, behind) and ends by itself at its planned end (`autoEnd`), a fixed block set not to start waits for „Zacznij”, one set not to end asks
  * „Dalej?”; your „Cofnij” of an end by the plan (`undo` of 30 or later, `SELF_RULES_FROM`) makes the block ask „Dalej?” and end after two asks – an older
  * version knows none of it (it would run such a block on to midnight): it gives way to this one as the leader.
+ *   The same release – „Zaparkuj” as a parking lot (D1040, T5940): the end of a begun block by „Zaparkuj” (`block.end` with the rule `park`)
+ *   puts the block on the list „Zaparkowane” (`BlockFact.parkedBegun`) – „Zacznij” goes on with the same block (`block.restart`), at 04:00 its rest
+ *   goes to the next day's list (`engine/parked.ts`); an older version reads it as the end it was (D714).
  */
 export const RULES_VERSION = 30
+
+/**
+ * D1040 (T5940): the rules since which an end of a begun block by „Zaparkuj” (`block.end` rule `park`) parks it – on the list „Zaparkowane”, its rest
+ * waiting – instead of ending it for good (D714 „bez wznowienia”). An end of an older version stays the end it was (its ritual row „Zostaw”).
+ */
+export const PARK_LIST_FROM = 30
 
 /**
  * D695, D696: the rules of the whole cost of a block. A day counts its energy by them from the minute of its first event written by them (by the
@@ -383,8 +392,12 @@ export type TimerEvent =
    * lasts; an older version skips it.
    */
   | (EventBase & { k: 'plan.freed'; at: number; block: string; how: 'remove' | 'shorten'; place: number; minutes: number; end?: number | null })
-  /** „Zacznij jeszcze raz” (D207): another stretch of a session that ended before its planned end. */
-  | (EventBase & { k: 'block.restart'; block: string; at: number })
+  /**
+   * „Zacznij jeszcze raz” (D207): another stretch of a session that ended before its planned end; D1040 (T5941) – a begun block parked („Zaparkuj”,
+   * `PARK_LIST_FROM`) taken from the list „Zaparkowane”: it goes on as the same block (its runs, minutes and cost one block). `confirmUntil` (T5941) –
+   * minutes after the boundary confirmed in advance up to this instant, as a resume's; an older version skips the field.
+   */
+  | (EventBase & { k: 'block.restart'; block: string; at: number; confirmUntil?: number | null })
   /** „Mniej pytań” (spec „Cisza”): a state of the day on every computer, until „Jest lepiej” (or 04:00). */
   | (EventBase & { k: 'fewer.start'; at: number })
   | (EventBase & { k: 'fewer.end'; at: number })

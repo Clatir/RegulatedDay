@@ -7,7 +7,7 @@
 import { isRegenAfterIn, plannedSpan, type BlockInfo } from './blocks'
 import { defaultMinOf, REQUEST_CATEGORY, type CategoryRules } from '../model/categories'
 import { newId } from '../model/ids'
-import { blockJson, dayBlocks, dayRaw, isRaw, moveRoutineSteps, putBlock, putRawBlock, setMovedTo, setRoutineSteps, setStepsDone, stepsDoneIn, takeBlock, type Raw } from '../data/dayEdits'
+import { blockJson, clearCarried, dayBlocks, dayRaw, isRaw, moveRoutineSteps, putBlock, putRawBlock, setMovedTo, setRoutineSteps, setStepsDone, stepsDoneIn, takeBlock, type Raw } from '../data/dayEdits'
 import type { DaySnapshot } from '../model/events'
 import { besideAt, besideMinOf, dayFileFrom, layerKept, MAX_BLOCK_MIN, PLAN_MAX, PLAN_MIN, planBlock, sessionIdOf, type DayFile, type PlanBlock, type Template } from '../model/plan'
 import { freshSteps } from '../model/steps'
@@ -317,7 +317,8 @@ export function moveBetweenDays(fromRaw: Raw | null, toRaw: Raw | null, b: PlanB
   const followers = group.followers.map((f) => file.blocks.find((x) => x.id === f.id) ?? f)
   return {
     source: moveSource(fromRaw, file, b, plan, toDate, group),
-    target: moveTarget(fromRaw, toRaw, b, plan, fromDate, toDate, byYou, opts.startMin, followers, opts.byVariant, opts.alongside ?? null),
+    // D1051 (T5959): a block carried away from the target at 04:00 coming back – its entry there goes (its ritual row an ordinary one again).
+    target: clearCarried(moveTarget(fromRaw, toRaw, b, plan, fromDate, toDate, byYou, opts.startMin, followers, opts.byVariant, opts.alongside ?? null), [b.id, ...followers.map((f) => f.id)]),
     followers,
     stayers: group.stayers
   }
@@ -335,7 +336,7 @@ export function moveBetweenDays(fromRaw: Raw | null, toRaw: Raw | null, b: PlanB
  */
 function asCopy(b: PlanBlock, id: string): PlanBlock {
   // A copy is a new block: one own cost and length on all its days (a template's block's steps from dates, D640, D649, stay the original's).
-  const { byType: _t, session, costsFrom: _steps, durationFrom: _lengths, ...rest } = b
+  const { byType: _t, session, costsFrom: _steps, durationFrom: _lengths, restOf: _rest, ...rest } = b
   const own = session ? (({ id: _id, ...field }) => ({ session: field }))(session) : {}
   return { ...rest, ...own, id, origin: 'user', sourceId: null, moves: 0, movedFrom: null, steps: freshSteps(b.steps), byVariant: false }
 }

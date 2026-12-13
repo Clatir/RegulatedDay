@@ -87,6 +87,8 @@ paths:
   szybkiego zapisu to dzień zapisu (zegar okna przy `changeCase`, zegar procesu głównego przy `quickAdd`), nie dzień sprzed 30 s.
 - „Zaplanowane” = blok rekordu jest w pliku dnia i nie jest zaparkowany ani odwołany przed startem w logu dnia; usunięcie /
   odwołanie / „Cofnij” bloku nie piszą rekordu (T752, T760). Plan poranny planuje według tej samej reguły (T761).
+- Reszta zaczętego bloku przeniesiona na inny dzień (D1040, T5956): `scheduledOf` / `taskQuestions` idą do bloku reszty (`restMoved`, `PlanBlock.task`) –
+  reguły `zaparkowane.md`.
 - Ponowne zaplanowanie: stary niezaczęty blok sprawy wychodzi z dnia (także po `movedTo`) i nie wraca przez rozsuwane –
   rozsuwanie w oknie liczone bez niego (`planningOf`, `ownTakenBlock`); przy zapisie przesunięty start tylko dla bloku z planu
   dnia po zmianie i ze zmienionym startem (`pushedInto`, `planOf`), `planCase` → `moved` (T764, T770). Dzień starego bloku

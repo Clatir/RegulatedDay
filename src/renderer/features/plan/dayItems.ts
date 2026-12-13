@@ -28,6 +28,7 @@ import { shownSteps } from '@shared/model/routineSteps'
 import { stepsCounter } from '@shared/model/steps'
 import { logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { parkedHow } from '@shared/engine/parked'
 import type { DayModel } from '../../store/day'
 import { blockColor, blockKind, blockMarks, blockName, type Names } from './blockView'
 import type { EnergyTrack, TimelineItem, TimelineMarker } from './Timeline'
@@ -135,7 +136,8 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       ...(moved ? { forecastAt: logicalSpan(g, from, Math.max(to, from + 1)) } : {}),
       // D644: drawn with the dashed frame „zakładany”, never dimmed (its `dim` stays for what reads it).
       ...(assumedAt ? { supposed: true as const } : {}),
-      title: gone ? `${blockName(p, names)} (${gone})` : blockName(p, names),
+      // D1040 (D1042): a begun block parked waits on the list „Zaparkowane” – its tile (where it ran) says so too; the energy still counts what ran (`gone` is no part of it).
+      title: gone ? `${blockName(p, names)} (${gone})` : parkedHow(f) === 'begun' ? `${blockName(p, names)} (zaparkowany)` : blockName(p, names),
       // D430: its category beside its hours when its own name is in the category's place.
       ...(kind ? { kind } : {}),
       marks: [

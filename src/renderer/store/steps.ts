@@ -113,7 +113,7 @@ export function pickRoutineVersion(date: string, block: PlanBlock, version: Rout
  * nothing is written – the task and its block never part in silence (T792); `broken` – one from today on is broken: nothing
  * written either, said as a broken file (restore it from the history – waiting would not help).
  */
-async function taskDay(id: string, today: string): Promise<{ date: string; raw: RawRecord | null } | null | 'unreadable' | 'broken'> {
+async function taskDay(id: string, today: string): Promise<{ date: string; raw: RawRecord | null; block: string } | null | 'unreadable' | 'broken'> {
   const r = requestFrom(rawRecord(taskRel(id)))
   if (!r?.day || !r.block) return null
   const files: Record<string, RawRecord | null> = {}
@@ -129,11 +129,12 @@ async function taskDay(id: string, today: string): Promise<{ date: string; raw: 
   }
   // Every day of the way read: the block's day is known (or the block is gone).
   const s = scheduledOf(r, (d) => (d in files ? (files[d] ? dayFileFrom(files[d], d) : null) : undefined))
-  return s ? { date: s.day, raw: files[s.day] ?? null } : null
+  // T5958: the block as `scheduledOf` found it – the rest's own block when the rest of the begun one went to another day (D1040).
+  return s ? { date: s.day, raw: files[s.day] ?? null, block: s.block } : null
 }
 
 /** A task's change of steps: its record, and its block's day when the block goes with it (today or later – T769). */
-function taskChange(id: string, make: (record: RawRecord, date: string | null, day: RawRecord | null, today: string) => ReturnType<typeof taskStepsEdits>): Promise<StepsResult> {
+function taskChange(id: string, make: (record: RawRecord, date: string | null, day: RawRecord | null, today: string, block: string | null) => ReturnType<typeof taskStepsEdits>): Promise<StepsResult> {
   return change(async (put) => {
     const rel = taskRel(id)
     const record = rawRecord(rel)
@@ -142,7 +143,7 @@ function taskChange(id: string, make: (record: RawRecord, date: string | null, d
     const where = await taskDay(id, today)
     if (where === 'unreadable') return DAY_UNREADABLE
     if (where === 'broken') return BROKEN_FILE_TEXT
-    const out = make(record, where?.date ?? null, where?.raw ?? null, today)
+    const out = make(record, where?.date ?? null, where?.raw ?? null, today, where?.block ?? null)
     if ('error' in out) return out.error
     put(rel, record, out.record)
     if (where && out.day) put(paths.day(where.date), where.raw, out.day)
@@ -152,14 +153,14 @@ function taskChange(id: string, make: (record: RawRecord, date: string | null, d
 
 /** A task's list changed (the page „Sprawy”, D440): its block planned today or later gets the same change (T792). */
 export function changeTaskSteps(id: string, op: StepOp): Promise<StepsResult> {
-  return taskChange(id, (record, date, day, today) => taskStepsEdits({ record, op, date, day, today }))
+  return taskChange(id, (record, date, day, today, block) => taskStepsEdits({ record, op, date, day, today, block }))
 }
 
 /** A task's step ticked off or not (the page „Sprawy”): its block planned today or later too (T792). */
 export async function tickTaskStep(id: string, stepId: string, done: boolean): Promise<StepsResult & { whole: { date: string; block: string; routine: string | null; steps: Step[] } | null }> {
   let whole: { date: string; block: string; routine: string | null; steps: Step[] } | null = null
-  const r = await taskChange(id, (record, date, day, today) => {
-    const out = taskTickEdits({ record, stepId, done, date, day, today })
+  const r = await taskChange(id, (record, date, day, today, block) => {
+    const out = taskTickEdits({ record, stepId, done, date, day, today, block })
     whole = !('error' in out) && out.block?.finished && date ? { date, block: out.block.id, routine: out.block.routine, steps: out.block.steps } : null
     return out
   })

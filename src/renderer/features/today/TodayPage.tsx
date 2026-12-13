@@ -24,7 +24,7 @@ import { dayPlan } from '@shared/engine/createDay'
 import { besideOpen, NOT_BESIDE, parallelFullText } from '@shared/engine/parallel'
 import type { StepOp } from '@shared/model/steps'
 import { DAY_TYPE_NAMES, RANGES } from '@shared/model/settings'
-import { logicalMinuteOf } from '@shared/time/day'
+import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { TimeField } from '../../components/fields'
 import { useNarrowWindow } from '../../components/narrow'
@@ -114,6 +114,10 @@ import { axisEndOf, besideDraft, groupBase, hourTarget } from './besideDraft'
 import { besideSpecOf } from '../cases/besidePlan'
 import { planOnAxis } from '../cases/planOnAxis'
 import { useCaseDrag } from '../cases/useCaseDrag'
+import type { GrabEvent } from '../cases/usePointerDrag'
+import { parkedItems } from '@shared/engine/parked'
+import { ParkedList, parkedName } from './ParkedList'
+import { dropParked } from './parkedActions'
 import { draftTile, freshPlace, lengthByChoiceOf } from './blockDraft'
 import { useBusy, useHeldBusy } from '../../lib/busy'
 import { escapeDraft, firstSave, useFirstSaveRunning } from './draftSave'
@@ -384,7 +388,17 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const { drag: caseDrag, grab: grabCase, started: caseDragStarted } = useCaseDrag(planCaseAt)
   const draggedCase = caseDrag?.target != null ? requests.find((x) => x.id === caseDrag.id) : undefined
   const draggedGroup = caseDrag ? carriedBy(panelSelected.current, caseDrag.id) : null
-  const ghost: BlockSpan | null = draggedCase && caseDrag?.target != null ? { startMin: caseDrag.target, endMin: caseDrag.target + (draggedGroup ? groupBlockMinutes(draggedGroup.map((x) => x.record)) : estimateOf(draggedCase)) } : null
+  const caseGhost: BlockSpan | null = draggedCase && caseDrag?.target != null ? { startMin: caseDrag.target, endMin: caseDrag.target + (draggedGroup ? groupBlockMinutes(draggedGroup.map((x) => x.record)) : estimateOf(draggedCase)) } : null
+  // D1040: a block of the list „Zaparkowane” dragged onto the axis (the computer, today and the days to come) – back at the minute of the drop; the ghost as
+  // long as what waits of it.
+  const parkedNow = parkedItems(model.ctx, model.state)
+  const dropParkedAt = (id: string, minute: number) => {
+    const it = parkedNow.find((x) => x.id === id)
+    if (it) void dropParked(model, it, minute, parkedName(it, model.ctx.plan, date, names))
+  }
+  const { drag: parkedDrag, grab: grabParked, started: parkedDragStarted } = useCaseDrag(dropParkedAt)
+  const draggedParked = parkedDrag?.target != null ? parkedNow.find((x) => x.id === parkedDrag.id) : undefined
+  const ghost: BlockSpan | null = caseGhost ?? (draggedParked && parkedDrag?.target != null ? { startMin: parkedDrag.target, endMin: parkedDrag.target + draggedParked.restMin } : null)
 
   const raw = model.data.dayFile
   // What the search (Ctrl K) left here: the command „Nowy blok” (as Ctrl+N), or a block of this day – selected as a click on
@@ -1009,6 +1023,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       onSelect={setSelected}
       onMove={(b) => setDialog({ move: b })}
       compact={compact}
+      today={today}
+      {...(!compact && date >= today ? { grabParked, parkedStarted: parkedDragStarted } : {})}
       cases={casesOn ? <CasesPanel drag={caseDrag} grab={grabCase} draggable={!compact} started={caseDragStarted} onPlan={planCaseNext} onSelected={(s) => void (panelSelected.current = s)} hint={compact ? COMPACT_CASES_HINT : undefined} /> : undefined}
     />
   )
@@ -1711,34 +1727,21 @@ export const COMPACT_CASES_HINT = 'Dotknij „Zaplanuj” – sprawa trafi w naj
 export const AXIS_HINT = 'Przeciągnij po osi, żeby dodać blok w tych godzinach, albo użyj „+ Blok” (Ctrl+N – w najbliższym wolnym miejscu).'
 
 /** Beside the plan when no block is selected: the warnings, the parked blocks, what the engine says of the day. */
-export function SidePanel({ model, names, routines, past, onSelect, onMove, cases, compact = false }: { model: DayModel; names: Names; routines: boolean; past: boolean; onSelect: (id: string) => void; onMove: (b: PlanBlock) => void; cases?: ReactNode; compact?: boolean }) {
+export function SidePanel({ model, names, routines, past, onSelect, onMove, cases, compact = false, today, grabParked, parkedStarted }: { model: DayModel; names: Names; routines: boolean; past: boolean; onSelect: (id: string) => void; onMove: (b: PlanBlock) => void; cases?: ReactNode; compact?: boolean; /** The logical day of the clock (the list's „Zacznij” – today only; none – the clock's now). */ today?: string; /** D1040: the drag of a parked block onto the axis (the computer). */ grabParked?: (id: string, e: GrabEvent) => void; parkedStarted?: { current: boolean } }) {
   const s = model.state
   // The phone's fold „Dzień” (TEL4, D813): closed until you open it.
   const [open, setOpen] = useState(false)
   // The day's key once for both proposals by the warning (T2636).
   const dayKey = useReserveKey(model, past)
-  const parked = model.ctx.plan.filter((b) => s.facts.blocks.get(b.id)?.parkedAt != null)
+  // D1040: the list „Zaparkowane” – begun blocks parked too, not those begun after their park nor those the file took off the day.
+  const parked = parkedItems(model.ctx, s)
   const warnings = dayWarningTexts(model, past)
   const body = (
     <>
       {cases}
       <DayNumbers model={model} />
       <DayWarnings warnings={warnings} swap={<CheapestSwapLine model={model} names={names} past={past} dayKey={dayKey} />} regen={<RegenHereLine model={model} names={names} past={past} dayKey={dayKey} />} />
-      {parked.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <h4 className="text-[12px] text-muted">Zaparkowane</h4>
-          {parked.map((b) => (
-            <div key={b.id} className="flex items-center gap-2">
-              <button type="button" className="min-w-0 flex-1 truncate text-left hover:text-lamp" onClick={() => onSelect(b.id)}>
-                {blockName(b, names)}
-              </button>
-              <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={() => onMove(b)}>
-                Przenieś na…
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      <ParkedList model={model} names={names} today={today ?? logicalDayOf(Date.now())} onSelect={onSelect} onMove={onMove} {...(grabParked ? { grab: grabParked } : {})} {...(parkedStarted ? { started: parkedStarted } : {})} />
       <p className={cx('text-[11.5px] text-muted')}>{compact ? COMPACT_AXIS_HINT : AXIS_HINT}</p>
     </>
   )

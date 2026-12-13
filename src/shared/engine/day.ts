@@ -11,7 +11,7 @@
  * unless the log now holds a timer event its state of knowledge did not include, or a newer rules version counts them.
  */
 import { compareEvents, eventAt, isKnown, type AnyEvent, type DaySnapshot, type MinuteClass } from '../model/events'
-import type { PlanBlock } from '../model/plan'
+import type { CarriedEntry, PlanBlock } from '../model/plan'
 import { NO_ROUTINE_COSTS, type RoutineCosts } from '../model/routines'
 import { placeOf, type RegenAfter } from '../model/categories'
 import { HOURLY_SETTINGS, settingsOn, wholeOfHourly, type DayTypeParams, type RulesSettings, type SettingsChange } from '../model/settings'
@@ -94,6 +94,13 @@ export interface DayContext {
    * a block taken off the plan after its start (no row „reszta niezrobiona” – `ritualRows`) from one begun outside the plan („Pracuję”, „Przerwa”).
    */
   gone?: readonly string[]
+  /**
+   * D1040 (T5943): the begun parked blocks whose rest the day's file sends to another day (`DayFile.restMoved` – `dayContextOf`); left out – none.
+   * They are off the list „Zaparkowane” and the ritual (`engine/parked.ts`).
+   */
+  restMoved?: readonly string[]
+  /** D1051 (T5951): the parked blocks the move at 04:00 took from this day (`DayFile.carried` – `dayContextOf`) – their ritual rows stay; left out – none. */
+  carried?: Readonly<Record<string, CarriedEntry>>
   /** Today's wake time and tomorrow's (for the bedtime), logical minutes. */
   wakeMin: number
   nextWakeMin: number
