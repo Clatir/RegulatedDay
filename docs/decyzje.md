@@ -460,3 +460,7 @@ którą zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-
 | D1049 | „Przenieś na…” zaparkowanego niezaczętego bloku stawia go na osi dnia docelowego o jego godzinie (jak dotąd „Przenieś na…”), nie na liście. Wybór użytkownika 13.12 |
 | D1050 | Próg „Odwołać?” (D1046) liczy każde przeniesienie – przejścia o 04:00 i ręczne „Przenieś na…” (istniejący licznik przeniesień). Wybór użytkownika 13.12 |
 | D1051 | Rytuał dnia zrobiony po 04:00: wiersz zaparkowanego bloku, który już przeszedł na dziś, zostaje z odpowiedzią „Jutro – przeszedł na dziś”; można ją zmienić na „Inny dzień” albo „Nie będzie”. Wybór użytkownika 13.12 |
+| D1052 | D1043: blok stały z wyłączonym „Zaczyna się sam” działa jak sesja czekająca na „Zacznij” – linia „Zacznij · Odwołaj”, powiadomienie 5 min przed, niezaczęty w swoim oknie liczy się jak odwołany. Wybór użytkownika 13.12 |
+| D1053 | Elastyczny blok w tle bez „Kończy się sam” po planowanym końcu pyta „Dalej?” linią paska „<nazwa> – Dalej? · Skończyłem · Przedłuż” (jak po „Cofnij”, D1044); bez odpowiedzi kończy się po dwóch pytaniach. Wybór użytkownika 13.12 |
+| D1054 | D1046: zapowiedź „Zacznie się sam o … · Nie zaczynaj” obejmuje każdy samoczynny start – bloki stałe, „Zaczyna się sam”, start grupy i bloku obok grupy. Wybór użytkownika 13.12 |
+| D1055 | „Nie zaczynaj” zapowiedzi – na pasku pulpitu (i panelu ikony) oraz w dopisku na kafelku bloku (klik = „Nie zaczynaj”, z „Cofnij”), także na telefonie. Wybór użytkownika 13.12 |
