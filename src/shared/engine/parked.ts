@@ -206,13 +206,18 @@ export const CARRIED_GONE = 'ten blok już nie czeka w swoim nowym dniu'
 
 /**
  * D1051 (T5951): „Nie będzie” of a ritual row the move at 04:00 took already – the cancel of the block on its new day (`ctx`, `state` – that day's; `block` –
- * its id there, `DayFile.carried`), as the row's „Nie będzie” before 04:00 would have cancelled it; `CARRIED_GONE` when it waits there no more.
+ * its id there, `DayFile.carried`), as the row's „Nie będzie” before 04:00 would have cancelled it; `CARRIED_GONE` when it waits there no more. T5955: one
+ * cancelled there by a ritual's „Nie będzie” already (this answer's first try, whose change of the row was not written) – nothing more to write.
  */
 export function carriedDropEvents(ctx: Pick<DayContext, 'gone'>, state: Pick<DayState, 'blocks' | 'facts'>, block: string, at: number): Array<{ k: 'block.cancel'; block: string; at: number; rule: string }> | string {
   const f = state.facts.blocks.get(block)
+  if (f?.startedAt == null && f?.cancelledAt != null && f.goneRule === RITUAL_CANCEL_RULE) return []
   if (!state.blocks.some((b) => b.id === block) || (ctx.gone ?? []).includes(block) || f?.startedAt != null || f?.cancelledAt != null) return CARRIED_GONE
-  return [{ k: 'block.cancel', block, at, rule: 'ritual' }]
+  return [{ k: 'block.cancel', block, at, rule: RITUAL_CANCEL_RULE }]
 }
+
+/** The rule of a cancel by a ritual's „Nie będzie” (`ritualAnswer`, `carriedDropEvents`). */
+export const RITUAL_CANCEL_RULE = 'ritual'
 
 /** D1046: the question of a block moved from day to day the third time (the list's row and the ritual's). */
 export const ASK_CANCEL_TEXT = 'Odwołać?'

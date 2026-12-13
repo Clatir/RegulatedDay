@@ -17,7 +17,7 @@ import { atOf, gridOf } from '@shared/engine/grid'
 import { countLabel, durationLabel, logicalClock } from '@shared/format'
 import { MAX_FELT_IDS, type FeltCost } from '@shared/model/events'
 import { categoryName, NO_PERSON_WORD } from '@shared/model/rd'
-import { ASK_CANCEL_TEXT, parkedDetail, parkedItems } from '@shared/engine/parked'
+import { ASK_CANCEL_TEXT, CARRIED_GONE, parkedDetail, parkedItems } from '@shared/engine/parked'
 import type { PlanBlock } from '@shared/model/plan'
 import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
@@ -39,6 +39,7 @@ import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pic
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
 import { MoveDialog } from '../today/MoveDialogs'
+import { modelOf } from '../week/weekCaseDrop'
 import { parkedMoveBlock } from '../today/ParkedList'
 
 const BOUNDARY: Record<string, string> = { kept: 'dotrzymana', broken: 'niedotrzymana', noData: 'bez danych' }
@@ -178,6 +179,9 @@ export function rowAt(r: RitualRow): number {
     case 'person':
     case 'parkedBegun':
       return r.from
+    case 'parked':
+      // T5954: where the block was parked (an index of the grid, as `from`).
+      return r.at
     default:
       return Number.MAX_SAFE_INTEGER
   }
@@ -210,11 +214,22 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const stretchTo = useTypedTime()
   const [confirm, setConfirm] = useState(false)
   // D1040: „Inny dzień” of a parked block – the window of „Przenieś na…” (the block the day's list has now).
-  const [moving, setMoving] = useState<PlanBlock | null>(null)
+  // `model` – the day the block waits on (this day's, or the one 04:00 carried it to – D1051); `moved` – what follows a saved move (the row's answer `other`).
+  const [moving, setMoving] = useState<{ model: DayModel; block: PlanBlock; moved?: () => void } | null>(null)
   const moveParked = (id: string) => {
     const it = parkedItems(model.ctx, model.state).find((x) => x.id === id)
-    if (it) setMoving(parkedMoveBlock(it, model.ctx.plan, model.date))
+    if (it) setMoving({ model, block: parkedMoveBlock(it, model.ctx.plan, model.date) })
     else toast('Tego bloku nie ma już w „Zaparkowanych”.')
+  }
+  // D1051: „Inny dzień” of a block 04:00 carried to its new day already – the window of „Przenieś na…” on THAT day, the answer `other` once it is saved.
+  const moveCarried = async (r: Extract<RitualRow, { kind: 'parked' }>) => {
+    const to = r.carriedTo
+    const id = r.carriedBlock
+    if (!to || !id) return
+    const there = await modelOf(to)
+    const block = there?.ctx.plan.find((b) => b.id === id)
+    if (!there || !block || !parkedItems(there.ctx, there.state).some((x) => x.id === id)) return void toast(CARRIED_GONE, 'info')
+    setMoving({ model: there, block, moved: () => void answer(r, 'other') })
   }
   // T5206: the question comes up under the pointer – the second click of a double click on „Zamknij dzień” never answers it.
   const question = useSettled()
@@ -287,7 +302,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
       const r = await window.rd.ritualAnswer(date, row.id, choice, value, item)
       written = r.ok
       // D947: the row answered already – nothing said, the ritual read again; D945: an item gone – grey; others red.
-      if (!r.ok) sayRefused(r)
+      // D1051: the block of a carried row waits on its new day no more – grey, the row stays (nothing was changed).
+      if (!r.ok) r.why === CARRIED_GONE ? toast(CARRIED_GONE, 'info') : sayRefused(r)
     } catch (e) {
       toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
@@ -619,9 +635,9 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
           acts: <>{!r.answered && <Act onClick={() => void answer(r, 'ok')}>Zostaw</Act>}</>
         }
       case 'parked': {
-        // D1051: a block 04:00 has carried to today already (the row of a day closed after 04:00) stays answered „Jutro – przeszedł na dziś”; „Inny dzień” and
-        // „Nie będzie” still change it. The engine's flag `carried` (the row's own field).
-        const carried = (r as { carried?: boolean }).carried === true
+        // D1051: a block 04:00 has carried to its new day already (the row of a day closed after 04:00) stays answered „Jutro – przeszedł na dziś”; „Inny dzień” (the
+        // window of `carriedBlock` on `carriedTo`) and „Nie będzie” (the engine cancels it there) still change it.
+        const carried = r.carried === true
         // D1040: every block of the list „Zaparkowane” – „Jutro” (the ✓ and Enter: the move at 04:00 takes it), „Inny dzień” (the window's „Przenieś na…”),
         // „Nie będzie” (off the list); moved the third time – „Odwołać?” (D1046).
         return {
@@ -633,7 +649,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
                   Jutro
                 </Act>
               )}
-              <Act onClick={() => moveParked(r.block)} testId={`ritual-parked-other-${r.block}`}>
+              <Act onClick={() => (carried ? void moveCarried(r) : moveParked(r.block))} testId={`ritual-parked-other-${r.block}`}>
                 Inny dzień
               </Act>
               <Act onClick={() => void answer(r, 'drop')} testId={`ritual-parked-drop-${r.block}`}>
@@ -852,7 +868,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
           )}
         </div>
       )}
-      {moving && <MoveDialog model={model} block={moving} names={names} today={logicalDayOf(Date.now())} onClose={() => setMoving(null)} />}
+      {moving && <MoveDialog model={moving.model} block={moving.block} names={names} today={logicalDayOf(Date.now())} onClose={() => setMoving(null)} {...(moving.moved ? { onMoved: moving.moved } : {})} />}
     </section>
   )
 }

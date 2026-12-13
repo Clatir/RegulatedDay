@@ -7,13 +7,23 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CARRIED_GONE } from '@shared/engine/parked'
 import type { RitualRow, RitualView } from '@shared/engine/ritual'
 import { RitualPanel } from '@renderer/features/ritual/RitualPanel'
+import { modelOf } from '@renderer/features/week/weekCaseDrop'
+import { moveDayBlock } from '@renderer/features/today/dayActions'
 import { installEscape } from '@renderer/lib/escape'
 import { useUi } from '@renderer/store/ui'
 import { PARKED_DATE, parkedModel, parkedNames } from './parkedModel'
 
-const ROW = (o: Partial<Extract<RitualRow, { kind: 'parked' }>> = {}): RitualRow => ({ id: `ritual:${PARKED_DATE}:parked:b`, kind: 'parked', block: 'b', how: 'unstarted', restMin: 60, moves: 0, askCancel: false, workEnd: false, answered: false, afterClose: false, ...o }) as RitualRow
+// D1051: „Inny dzień” of a carried row opens the window on the day the block was carried to (`modelOf`); its move is mocked (the write is the move's own test).
+vi.mock('@renderer/features/week/weekCaseDrop', async (orig) => ({ ...(await orig<typeof import('@renderer/features/week/weekCaseDrop')>()), modelOf: vi.fn(async () => parkedModel()) }))
+vi.mock('@renderer/features/today/dayActions', async (orig) => ({ ...(await orig<typeof import('@renderer/features/today/dayActions')>()), moveDayBlock: vi.fn(async () => ({ out: [{ saved: true }], push: null })) }))
+vi.mock('@renderer/store/data', async (orig) => ({ ...(await orig<typeof import('@renderer/store/data')>()), isSaved: () => true }))
+
+const ROW = (o: Partial<Extract<RitualRow, { kind: 'parked' }>> = {}): RitualRow => ({ id: `ritual:${PARKED_DATE}:parked:b`, kind: 'parked', block: 'b', how: 'unstarted', restMin: 60, moves: 0, askCancel: false, workEnd: false, answered: false, at: 630, afterClose: false, ...o }) as RitualRow
+
+const CARRIED = (o: Partial<Extract<RitualRow, { kind: 'parked' }>> = {}): RitualRow => ROW({ answered: true, carried: true, carriedTo: '2026-11-19', carriedBlock: 'b', ...o })
 
 let root: Root | null = null
 let host: HTMLElement | null = null
@@ -123,12 +133,70 @@ describe('wiersz zaparkowanego bloku w rytuale (D1040)', () => {
     expect(q('ritual-left')!.textContent).toBe('wszystko wybrane')
   })
 
-  it('D1051: blok, który 04:00 już przeniosło na dziś – wiersz z odpowiedzią „Jutro – przeszedł na dziś”, „Inny dzień” i „Nie będzie” dalej są', async () => {
-    view = { ...view, rows: [ROW({ answered: true, ...({ carried: true } as object) })] }
+  it('D1051: blok, który 04:00 już przeniosło – wiersz z odpowiedzią „Jutro – przeszedł na dziś”, „Inny dzień” i „Nie będzie” dalej są, „Jutro” już nie', async () => {
+    view = { ...view, rows: [CARRIED()] }
     await mount()
     const row = q('ritual-row-parked')!
     expect(row.textContent).toContain('Spacer zaparkowany · reszta 1 h · Jutro – przeszedł na dziś')
     expect(labels(row)).toEqual(['Inny dzień', 'Nie będzie'])
+    expect(q('ritual-left')!.textContent).toBe('wszystko wybrane')
+  })
+
+  it('D1051 „Nie będzie” na wierszu przeniesionym: odpowiedź drop (silnik anuluje blok na nowym dniu); odmowa CARRIED_GONE – szary dymek, wiersz zostaje', async () => {
+    view = { ...view, rows: [CARRIED()] }
+    const rd = await mount()
+    await click(q('ritual-parked-drop-b')!)
+    expect(rd.ritualAnswer).toHaveBeenCalledWith(PARKED_DATE, `ritual:${PARKED_DATE}:parked:b`, 'drop', null, null)
+    rd.ritualAnswer.mockResolvedValueOnce({ ok: false, why: CARRIED_GONE, confirm: null } as never)
+    await click(q('ritual-parked-drop-b')!)
+    expect(useUi.getState().toasts.at(-1)).toMatchObject({ text: CARRIED_GONE, kind: 'info' })
+    expect(q('ritual-parked-drop-b')).not.toBeNull()
+  })
+
+  it('D1051 „Inny dzień” na wierszu przeniesionym: okno „Przenieś na…” bloku na nowym dniu, po zapisie odpowiedź other; zamknięcie okna niczego nie odpowiada', async () => {
+    view = { ...view, rows: [CARRIED()] }
+    const rd = await mount()
+    await click(q('ritual-parked-other-b')!)
+    expect(modelOf).toHaveBeenCalledWith('2026-11-19')
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('Blok stanie na osi dnia')
+    await click(dialog.querySelector('button:not([data-testid])') as HTMLElement)
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(rd.ritualAnswer).not.toHaveBeenCalled()
+    await click(q('ritual-parked-other-b')!)
+    await click(q('move-apply')!)
+    expect(moveDayBlock).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(moveDayBlock).mock.calls[0]![3]).toMatchObject({ id: 'b' })
+    expect(rd.ritualAnswer).toHaveBeenCalledWith(PARKED_DATE, `ritual:${PARKED_DATE}:parked:b`, 'other', null, null)
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('D1051 „Inny dzień”: blok już nie czeka na nowym dniu – szary dymek, bez okna i bez odpowiedzi', async () => {
+    view = { ...view, rows: [CARRIED({ carriedBlock: 'zniknął' })] }
+    const rd = await mount()
+    await click(q('ritual-parked-other-b')!)
+    expect(useUi.getState().toasts.at(-1)).toMatchObject({ text: CARRIED_GONE, kind: 'info' })
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(rd.ritualAnswer).not.toHaveBeenCalled()
+  })
+
+  it('D1051 „Inny dzień”: dzień przeniesienia nieczytelny (modelOf null) – to samo, bez okna', async () => {
+    vi.mocked(modelOf).mockResolvedValueOnce(null)
+    view = { ...view, rows: [CARRIED()] }
+    const rd = await mount()
+    await click(q('ritual-parked-other-b')!)
+    expect(useUi.getState().toasts.at(-1)).toMatchObject({ text: CARRIED_GONE, kind: 'info' })
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(rd.ritualAnswer).not.toHaveBeenCalled()
+  })
+
+  it('wiersze stoją według godziny zaparkowania (at), nie na końcu listy', async () => {
+    view = { ...view, rows: [ROW({ at: 660 }), { id: 'w', kind: 'workEnd', end: 780, confirmed: false, explain: null, afterClose: false } as unknown as RitualRow] }
+    await mount()
+    const kinds = [...document.body.querySelectorAll('[data-ritual-row]')].map((x) => (x as HTMLElement).dataset.testid)
+    expect(kinds).toEqual(['ritual-row-parked', 'ritual-row-workEnd'])
+    // The time column: the hour it was parked at (not empty as a row with no place).
+    expect(q('ritual-row-parked')!.querySelector('.num')!.textContent).toMatch(/^\d{1,2}:\d{2}$/)
   })
 
   it('telefon: ten sam wiersz z tymi samymi wyborami', async () => {

@@ -43,7 +43,7 @@ export function parkedMoveText(block: PlanBlock, to: string): string {
   return `Blok stanie na osi dnia ${plDateWithWeekday(to)}${at} i dostanie licznik przeniesień +1 (przeniesiony ${block.moves + 1}×).`
 }
 
-export function MoveDialog({ model, block, names, today, onClose }: { model: DayModel; block: PlanBlock; names: Names; today: string; onClose: () => void }) {
+export function MoveDialog({ model, block, names, today, onClose, onMoved }: { model: DayModel; block: PlanBlock; names: Names; today: string; onClose: () => void; /** D1051: the move saved (the ritual's row answers `other`); not called when the dialog is only closed. */ onMoved?: () => void }) {
   const [to, setTo] = useState(addDays(model.date, 1))
   const [busy, run] = useBusy()
   // D1040 (T5943): a begun block of the list „Zaparkowane” – its rest goes there as a block of that day; what ran stays on this one.
@@ -54,7 +54,7 @@ export function MoveDialog({ model, block, names, today, onClose }: { model: Day
     run(async () => {
       if (to === model.date) return onClose()
       if (rest) {
-        if (await moveParkedRest(model, rest, to, blockName(block, names))) onClose()
+        if (await moveParkedRest(model, rest, to, blockName(block, names))) (onMoved?.(), onClose())
         return
       }
       // The blocks anchored to it go with it, one that stays is said – the day counted in the turn of the write (D424, D426,
@@ -62,6 +62,7 @@ export function MoveDialog({ model, block, names, today, onClose }: { model: Day
       const r = await moveDayBlock(model.date, model.data.dayFile, model.ctx.plan, block, to, null, true, { name: blockName(block, names), names, seen: model })
       if (!isSaved(r.out)) return
       if (r.push) tellMoved(r.push)
+      onMoved?.()
       onClose()
     })
   return (

@@ -148,4 +148,34 @@ describe('D1040: zaparkowane przechodzą o 04:00 na listę nowego dnia', () => {
       await folder.close('quit')
     }
   })
+
+  it('T5955: „Nie będzie” przeniesionego – odwołanie już zapisane, a zmiana wiersza nie (logi nieczytelne) – kolejna próba kończy odpowiedź; wiersz już zmieniony – nic nie odwołuje', async () => {
+    const { folder, advance, at } = await make()
+    try {
+      await advance(5)
+      expect((await folder.timerClick({ a: 'park', block: 'b', day: DAY })).ok).toBe(true)
+      at(DAY, 10 * 60)
+      expect((await folder.timerClick({ a: 'start', block: 'a', day: DAY, confirm: true })).ok).toBe(true)
+      at(DAY, 10 * 60 + 20)
+      expect((await folder.timerClick({ a: 'park', block: 'a', day: DAY })).ok).toBe(true)
+      at(NEXT, 4 * 60 + 30)
+      await advance(5)
+      const rest = restBlockId(DAY, 'a')
+
+      // The first try's cancel on the new day is in its log, the change of the row is not (as when the source day's logs could not be read).
+      folder.append({ day: NEXT, dom: 'timer', k: 'block.cancel', block: 'b', at: placeLogical(NEXT, 4 * 60 + 31), rule: 'ritual' })
+      await folder.log.flush()
+      expect((await folder.ritual(DAY)).rows.some((r) => r.kind === 'parked' && r.block === 'b')).toBe(true)
+      expect((await folder.ritualAnswer(DAY, `ritual:${DAY}:parked:b`, 'drop')).ok).toBe(true)
+      expect((await folder.ritual(DAY)).rows.some((r) => r.kind === 'parked' && r.block === 'b')).toBe(false)
+      expect(logOf(NEXT).filter((e) => e.k === 'block.cancel' && e.block === 'b').length).toBe(1)
+
+      // The row changed already („Inny dzień” on another computer): „Nie będzie” is refused here and cancels nothing on the new day.
+      expect((await folder.ritualAnswer(DAY, `ritual:${DAY}:parked:a`, 'other')).ok).toBe(true)
+      expect(await folder.ritualAnswer(DAY, `ritual:${DAY}:parked:a`, 'drop')).toMatchObject({ ok: false, code: 'gone' })
+      expect((await folder.dayState(NEXT)).facts.blocks.get(rest)!.cancelledAt).toBeNull()
+    } finally {
+      await folder.close('quit')
+    }
+  })
 })

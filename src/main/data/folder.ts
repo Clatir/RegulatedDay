@@ -3424,16 +3424,7 @@ export class DataFolder {
 
   /** Your answer to a row of a day's ritual: judged on the day as it is now and written to its log, one at a time. */
   async ritualAnswer(day: string, rowId: string, choice: string, value: RitualValue = null, item: string | null = null): Promise<DayActionResult> {
-    // D1051 (T5951): „Nie będzie” of a row the move at 04:00 took already – first the cancel of its block on its new day (refused there – the answer is too), then
-    // the change of the row here.
-    const parkedPrefix = `ritual:${day}:parked:`
-    const carried = choice === 'drop' && rowId.startsWith(parkedPrefix) ? (await this.dayFile(day, true))?.carried?.[rowId.slice(parkedPrefix.length)] : undefined
-    if (carried) {
-      // Refused – said in the window as it is (not `gone`: the row stays, its block began or moved on its new day).
-      const r = await this.dayAction(carried.to, (state, now, ctx) => carriedDropEvents(ctx, state, carried.block, now))
-      if (!r.ok) return r
-    }
-    return this.dayAction(day, (state, now, ctx) => {
+    const answer = (state: DayState, now: number, ctx: DayContext): TimerDraft[] | string | DayRefusal => {
       const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone, ctx.restMoved, ctx.plan, ctx.carried)
       const row = rows.find((r) => r.id === rowId)
       // T5200: the row answered already (a second click, another device) – `gone`, nothing said in the window (D947); the rows there are now for the log.
@@ -3443,7 +3434,22 @@ export class DataFolder {
       if (row.kind === 'silent' && item != null && !row.items.some((x) => x.block === item))
         return { why: 'tej pozycji wiersza już nie ma', code: 'itemGone', detail: `pozycje teraz: ${row.items.map((x) => x.block).join(', ') || 'brak'}` }
       return ritualAnswer(state, row, choice, now, value, item, ctx.plan) ?? refusalOf(choice)
-    })
+    }
+    // D1051 (T5951, T5955): „Nie będzie” of a row the move at 04:00 took already – the row here judged first (nothing written: gone, refused – nothing
+    // cancelled), then the cancel of its block on its new day (refused there – the answer is too, said as it is: the row stays), then the change of the row.
+    // A change not written after the cancel (logs not readable now) – the next try finds the block cancelled by it (`carriedDropEvents` – nothing more).
+    const parkedPrefix = `ritual:${day}:parked:`
+    const carried = choice === 'drop' && rowId.startsWith(parkedPrefix) ? (await this.dayFile(day, true))?.carried?.[rowId.slice(parkedPrefix.length)] : undefined
+    if (carried) {
+      const judged = await this.dayAction(day, (state, now, ctx) => {
+        const r = answer(state, now, ctx)
+        return Array.isArray(r) ? [] : r
+      })
+      if (!judged.ok) return judged
+      const r = await this.dayAction(carried.to, (state, now, ctx) => carriedDropEvents(ctx, state, carried.block, now))
+      if (!r.ok) return r
+    }
+    return this.dayAction(day, answer)
   }
 
   /**

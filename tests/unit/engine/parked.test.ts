@@ -273,6 +273,15 @@ describe('D1051: rytuał po 04:00 – wiersz bloku, który już przeszedł', () 
     n.start('b', '09:10')
     expect(carriedDropEvents(n.contextAt(n.at('09:20')), n.state('09:20'), 'b', n.at('09:20'))).toBe(CARRIED_GONE)
   })
+
+  it('T5955: blok już odwołany „Nie będzie” rytuału (pierwsza próba tej odpowiedzi) – nic więcej do zapisania; odwołany inaczej – odmowa', () => {
+    const n = new Scenario({ date: NEXT, plan: [block({ id: 'b', cat: 'inne', at: '12:00', min: 60 }), block({ id: 'c', cat: 'inne', at: '13:00', min: 60 })] }).using('07:00', '23:59')
+    const t = n.at('09:00')
+    n.write([{ k: 'block.cancel', block: 'b', at: t, rule: 'ritual' }, { k: 'block.cancel', block: 'c', at: t, rule: 'user' }], t)
+    const u = n.at('09:05')
+    expect(carriedDropEvents(n.contextAt(u), n.stateAt(u), 'b', u)).toEqual([])
+    expect(carriedDropEvents(n.contextAt(u), n.stateAt(u), 'c', u)).toBe(CARRIED_GONE)
+  })
 })
 
 describe('D1040, D1046: przejście o 04:00 na jutrzejszą listę', () => {

@@ -28,6 +28,7 @@ import { DEFAULT_CATEGORIES } from '@shared/model/categories'
 import { dayFileFrom, planBlock } from '@shared/model/plan'
 import { newRequest, newTask, requestFrom, type RequestRecord } from '@shared/model/requests'
 import { timerAction, type TimerAction } from '@shared/engine/timer'
+import { restBlockId } from '@shared/engine/parked'
 import { activityOf } from '@shared/engine/activity'
 import { engineView } from '@shared/engineView'
 import { blockName } from '@shared/blockName'
@@ -153,6 +154,16 @@ describe('zaplanowane (D384, D402)', () => {
     expect(scheduledOf(r, () => undefined)).toEqual({ day: TODAY, block: 'b1', startMin: null, known: false })
   })
 
+  it('D1040: zaczęty blok, którego reszta poszła na inny dzień – zaplanowane w nowym dniu, w bloku reszty', () => {
+    const r = { day: TODAY, block: 'b1' }
+    const rest = restBlockId(TODAY, 'b1')
+    const files = (d: string) =>
+      d === TODAY ? file([b1], { restMoved: { b1: TOMORROW } }) : dayFileFrom({ schema: 1, date: TOMORROW, blocks: [{ ...b1, id: rest, startMin: 540, movedFrom: TODAY, task: 't1' }] }, TOMORROW)
+    expect(scheduledOf(r, files)).toEqual({ day: TOMORROW, block: rest, startMin: 540, known: true })
+    // The new day not read now – as far as it is known.
+    expect(scheduledOf(r, (d) => (d === TODAY ? files(d) : undefined))).toEqual({ day: TOMORROW, block: rest, startMin: null, known: false })
+  })
+
   it('przeciągnięcie zadania na 10:00 – blok elastyczny 30 min „Inne” z kosztem kategorii, zadanie zaplanowane', () => {
     const task = newTask('t1', at(TODAY), TODAY, { title: 'Zadzwonić' })!
     const p = planOk({ record: task, date: TODAY, startMin: 600, files: { [TODAY]: null }, rules, at: at(TODAY, 9), begun: () => false })!
@@ -234,6 +245,19 @@ describe('„Zadanie zrobione?” i rytuał (D384, D383, D402)', () => {
     click(s, '10:20', { a: 'start', block: 'tb' })
     click(s, '10:40', { a: 'next' })
     expect(q('10:41')).toEqual([expect.objectContaining({ id: `task:${DAY}:tb` })])
+  })
+
+  it('D1040: reszta zaczętego bloku zadania przeniesiona na ten dzień – pytanie po końcu bloku reszty, z blokiem rekordu (odpowiedź paska go znajduje)', () => {
+    const rest = restBlockId('2026-10-27', 'tb')
+    const s = new Scenario({ date: DAY, plan: [planBlock({ ...block({ id: rest, cat: 'inne', at: '11:00', min: 20, origin: 'user' }), task: 't1', movedFrom: '2026-10-27', moves: 1 })] }).observe('09:00', null)
+    const r = task({ day: '2026-10-27' })
+    const q = (time: string) => taskQuestions(s.contextAt(s.at(time)), s.stateAt(s.at(time)), [r])
+    click(s, '11:00', { a: 'start', block: rest })
+    expect(q('11:10')).toEqual([])
+    click(s, '11:20', { a: 'next' })
+    expect(q('11:21')).toEqual([expect.objectContaining({ id: `task:${DAY}:tb`, task: 't1', block: 'tb', endedAt: s.at('11:20') })])
+    // Another task's rest – not this one's question.
+    expect(taskQuestions(s.contextAt(s.at('11:21')), s.stateAt(s.at('11:21')), [task({ id: 't2', day: '2026-10-27' })])).toEqual([])
   })
 
   it('pasek: cicha linia „Zadanie zrobione? · Tak · Wraca na listę” przez 3 h po końcu bloku, nazwa bloku = tytuł zadania', () => {
