@@ -10,7 +10,7 @@
  */
 import { blockNow, dayBlocks, dayRaw, isRaw, patchedBlock, putRawBlock, setCancelled, takeBlock, type Raw } from '../data/dayEdits'
 import { deepEqual } from '../data/merge'
-import type { Costs } from '../model/categories'
+import { selfRunOf, type Costs } from '../model/categories'
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
 import { dayFileFrom, PLAN_MAX, PLAN_MIN, type PlanBlock } from '../model/plan'
 import { HOURLY_SETTINGS, settingsOn } from '../model/settings'
@@ -75,6 +75,8 @@ export type SkipWhy =
   | 'odmowa'
   /** A running fixed block or session: never parked (D682 – „Skończyłem” ends it). */
   | 'stały'
+  /** D1041: a block that starts by itself ends by itself – its „Kończy się sam” cannot be turned off (`autoEnd` other than „tak”). */
+  | 'zaczyna się sam'
   | 'nie rutyna'
   | 'inna podkategoria'
   | 'nie ma'
@@ -225,7 +227,12 @@ function fieldWhy(l: Lookup, b: PlanBlock, a: FieldAction, today: string): SkipW
     return date === today && info && windowPassed(info, l.infos, day.state.now) ? 'miniony' : null
   }
   // D1058: a block's end may be set while it runs (as its panel does) – only one ended or taken off is left out; its start – as the other fields, a begun one.
-  if (a.k === 'autoEnd') return f?.endedAt != null ? 'skończony' : f?.parkedAt != null || f?.cancelledAt != null ? 'zdjęty' : null
+  if (a.k === 'autoEnd') {
+    if (f?.endedAt != null) return 'skończony'
+    if (f?.parkedAt != null || f?.cancelledAt != null) return 'zdjęty'
+    // D1041: the panel greys the switch of a block that starts by itself (the start turns the end on) – a „Nie” (or „Jak podkategoria”) would change nothing.
+    return a.value !== true && selfRunOf(b, day.state.settings.categories[b.categoryId]).start ? 'zaczyna się sam' : null
+  }
   if (f?.startedAt != null) return 'zaczęty'
   const rules = day.state.settings.categories[b.categoryId]
   if (a.k === 'routine' && rules?.kind !== 'routine') return 'nie rutyna'
@@ -604,7 +611,8 @@ export function ruleVerdicts(day: GroupDay, ids: readonly string[], today: strin
     cost: verdict((b) => fieldWhy(l, b, { k: 'cost', costs: null }, today)),
     routine: verdict((b) => fieldWhy(l, b, { k: 'routine', routine: null, minutes: 0 }, today)),
     autoStart: verdict((b) => fieldWhy(l, b, { k: 'autoStart', value: null }, today)),
-    autoEnd: verdict((b) => fieldWhy(l, b, { k: 'autoEnd', value: null }, today)),
+    // „Nie” is the one that is refused for a block that starts by itself (`fieldWhy`): the entry is off only when none of the blocks can take it.
+    autoEnd: verdict((b) => fieldWhy(l, b, { k: 'autoEnd', value: false }, today)),
     place: verdict((b) => {
       const w = placeWhys.get(b.id) ?? null
       return w === 'zakotwiczony' && followsMoving(l.plan, b.id, moving) ? null : w

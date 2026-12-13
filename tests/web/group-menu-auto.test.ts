@@ -80,3 +80,13 @@ describe('droga do silnika', () => {
     expect(engineAction({ kind: 'autoEnd', value: null })).toEqual({ k: 'autoEnd', value: null })
   })
 })
+
+describe('D1041 w menu: wszystkie wybrane bloki zaczynają się same', () => {
+  it('„Kończy się sam” wyłączony z powodem spójnym z panelem; „Zaczyna się sam” czynny', () => {
+    const judge: MenuCtx['judge'] = () => ({ autoStart: { take: 2, skipped: [] }, autoEnd: { take: 0, skipped: ['zaczyna się sam', 'zaczyna się sam'] } })
+    const m = blockMenu([b('a'), b('c')], { ...CTX, judge }, ON)
+    expect(item(m, 'block-menu-auto-end').disabled).toBe('Wybrane bloki zaczynają się same, więc kończą się też same')
+    expect(item(m, 'block-menu-auto-end').submenu).toBeUndefined()
+    expect(item(m, 'block-menu-auto-start').disabled).toBeUndefined()
+  })
+})

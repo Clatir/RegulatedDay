@@ -237,6 +237,7 @@ const WHY_TEXT: Readonly<Record<string, string>> = {
   zdjęty: ALL_OFF,
   'nie dziś': NOT_TODAY,
   skończony: 'Wszystkie wybrane bloki już się skończyły',
+  'zaczyna się sam': 'Wybrane bloki zaczynają się same, więc kończą się też same',
   'nie rutyna': ROUTINE_ONLY,
   stały: 'Blok stały się nie parkuje – „Skończyłem” go kończy',
   'nie ma': 'Tych bloków nie ma już w planie dnia'

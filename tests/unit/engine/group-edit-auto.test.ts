@@ -108,3 +108,35 @@ describe('D1058: reguły pozycji menu (`ruleVerdicts`)', () => {
     expect(v.autoEnd).toMatchObject({ take: 2 })
   })
 })
+
+describe('D1041: blok, który zaczyna się sam, kończy się sam – „Kończy się sam” ≠ „tak” jest pomijane', () => {
+  const fixedBlock = (id: string, at: string, o: Partial<PlanBlock> = {}) => flex(id, at, 30, { fixed: true, ...o })
+  const plan = [fixedBlock('fx', '10:00'), flex('own', '11:00', 30, { autoStart: true }), fixedBlock('nostart', '12:00', { autoStart: false }), flex('plain', '13:00', 30)]
+  const day = () => dayOf(scenario(plan), '08:00')
+
+  it('„Nie” i „Jak podkategoria” pomijają bloki, które zaczynają się same (stały, własny start „tak”); „Tak”, blok z własnym startem „nie” i elastyczny – biorą', () => {
+    const no = judgeGroup(day(), ['fx', 'own', 'nostart', 'plain'], { k: 'autoEnd', value: false }, DATE)
+    expect(skipsOf(no)).toEqual({ fx: 'zaczyna się sam', own: 'zaczyna się sam' })
+    expect(no.take).toEqual(['nostart', 'plain'])
+    const inherit = judgeGroup(day(), ['fx', 'own', 'nostart', 'plain'], { k: 'autoEnd', value: null }, DATE)
+    expect(skipsOf(inherit)).toEqual({ fx: 'zaczyna się sam', own: 'zaczyna się sam' })
+    const yes = judgeGroup(day(), ['fx', 'own', 'nostart', 'plain'], { k: 'autoEnd', value: true }, DATE)
+    expect(yes.skipped).toEqual([])
+    expect(yes.take).toEqual(['fx', 'own', 'nostart', 'plain'])
+  })
+
+  it('wartość startu z podkategorii liczy się tak samo (sesja – nie zaczyna się sama, więc koniec można wyłączyć)', () => {
+    const sesja = [fixedBlock('s', '10:00', { categoryId: 'sesja' })]
+    const j = judgeGroup(dayOf(scenario(sesja), '08:00'), ['s'], { k: 'autoEnd', value: false }, DATE)
+    expect(j.skipped).toEqual([])
+    expect(j.take).toEqual(['s'])
+  })
+
+  it('pozycja menu „Kończy się sam”: bierze, gdy któryś blok może zostać wyłączony; nie bierze, gdy wszystkie zaczynają się same', () => {
+    const v = ruleVerdicts(day(), ['fx', 'own', 'nostart', 'plain'], DATE)
+    expect(v.autoEnd).toMatchObject({ take: 2 })
+    expect([...v.autoEnd!.skipped].sort()).toEqual(['zaczyna się sam', 'zaczyna się sam'])
+    const all = ruleVerdicts(day(), ['fx', 'own'], DATE)
+    expect(all.autoEnd).toEqual({ take: 0, skipped: ['zaczyna się sam', 'zaczyna się sam'] })
+  })
+})
