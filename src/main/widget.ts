@@ -1540,6 +1540,22 @@ export class WidgetEngine {
           // A break pauses the running work (it waits as the next in the plan), never ends it.
           if (act === 'break' || act === 'solitude') return this.startFromLine(line, day, { a: 'startNew', block: line.replace(/[^a-z0-9]/gi, '').slice(0, 40), categoryId: 'regeneracja', variantId: act === 'solitude' ? 'cisza' : this.breakWay(), durationMin: 15 }, act, false)
           await this.d.timer({ a: 'mark', question: line, answer: act, day })
+        } else if (kind === 'autoStart') {
+          // D1046 (T5999): „Nie zaczynaj” – the day's answer in the log (the start by itself off for the day); its „Cofnij” takes the answer back.
+          if (act === 'skip') await this.d.timer({ a: 'mark', question: line, answer: act, day })
+          else if (act === 'unskip') await this.d.timer({ a: 'unmark', question: line, day })
+          return this.refresh()
+        } else if ((kind === 'next' || kind === 'next2') && v.question?.id !== line && (act === 'finish' || act === 'extend')) {
+          // D1044 (T5996): „Dalej?” of a block behind names it – „Skończyłem” ends it (its „Skończono: … · Cofnij”), „Przedłuż” moves its end.
+          const block = this.askedOf(kind, line)
+          if (!block) return
+          if (act === 'finish') {
+            click = { a: 'finish', block }
+            action = 'bgEnd'
+          } else {
+            click = { a: 'extend', block, minutes: num(value) ?? 15 }
+            label = `Przedłuż +${click.minutes}`
+          }
         } else if (act === 'extend') click = { a: 'extend', minutes: num(value) ?? 15, shown: this.askedOf(kind, line) }
         else if (act === 'next') {
           click = { a: 'next', shown: this.askedOf(kind, line) }
