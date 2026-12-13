@@ -10,7 +10,7 @@ paths:
 ---
 # „Zaczyna się sam” / „Kończy się sam” (D1041–D1046, D1052–D1055, 1.64.0)
 
-Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6063.
+Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6068.
 
 ## Pola i wartości
 - `CategoryRules.autoStart?` / `autoEnd?` (brak – „domyślnie”), `PlanBlock.autoStart?` / `autoEnd?` (null / brak – z podkategorii), także
@@ -46,13 +46,15 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sa
   `runsPastPlan` (Przedłuż po 30 min) znają ten stan. „Przedłuż” (`reason: 'extend'`) to nie „Cofnij”.
 - Jedna reguła „biegnie po końcu według planu” (T6019): `planEndOff` (`selfRun.ts`; w `auto.ts` `planEndBack`) – „Cofnij” w bieżącym
   odcinku albo odcinek zaczęty po planowanym końcu (`pastPlanRun`); odcinek – `stretchFrom` (przebiegi po `block.fg` bez przerwy to ten
-  sam odcinek). Nikt nie czyta `runs.at(-1).from` do tej reguły. Koniec włączony po starcie (`late`) – opóźniony tylko, gdy od chwili, w której
-  mógł być zapisany (`writableFrom` – pierwszy odcinek minut prowadzącego za terminem), do bramki ≥ `SWITCHED_PASSES_MIN` (5) min obserwacji
-  (`observedMin`); nigdy za bramkę. Bez stempla chwili w bloku (T6042 – cofnięty T6040). „Jednym ciągiem” poza komputerem: `autoEnd` wygrywa minutę
+  sam odcinek). Nikt nie czyta `runs.at(-1).from` do tej reguły. Koniec włączony po starcie (`late`, `switchedOnLate`) – w chwili
+  `max(planowany koniec, min(bramka, teraz))`, bez zgadywania chwili włączenia i bez obserwacji (T6064 – zastępuje T6019 #3 i T6043; `Segment.l`
+  to zegar logiczny, a odcinków minut nie ma dla bloków życiowych). Bez stempla chwili w bloku (T6042 – cofnięty T6040). „Jednym ciągiem” poza komputerem: `autoEnd` wygrywa minutę
   planowanego końca (`idxOf`), „Cofnij” końca `awayChain` wyłącza `endsByPlan` (`chainEndTakenBack`); koniec `autoEnd` bloku poza
-  komputerem (przebieg z przodu, ciąg włączony przy starcie – `freeSince(…, chainAt)`) to koniec ciągu (T6041, T6060), jego „Cofnij” idzie przez
-  `awayEndUndo` (`awayAutoEnd` w `timer.ts`, T6061); pytania po powrocie i wiersza rytuału nie ma (reguła spoza list, T6044); ponowna ocena końców (`autoActions`, lista z `AWAY_CHAIN_RULE`)
-  zastępuje go wcześniejszym powrotem z późniejszego logu (T6063).
+  komputerem (przebieg z przodu, ciąg włączony przy starcie, nie dojazd – `freeSince(…, chainAt)`) to koniec ciągu (T6041, T6060, T6068), jego „Cofnij”
+  idzie przez `awayEndUndo` (`awayAutoEnd` w `timer.ts` – tylko przebieg z przodu, T6061, T6066); pytania po powrocie i wiersza rytuału nie ma
+  (reguła spoza list, T6044); ponowna ocena końców (`autoActions`, lista z `AWAY_CHAIN_RULE`) zastępuje go wcześniejszym powrotem (`firstUse`, nie
+  limitem ani porą snu) z późniejszego logu (T6063, T6067). `selfEndOf` pisze pod pierwszym niecofniętym id (`autoEndIds`, jak `freshEnd`) – po
+  „Cofnij” końca przy powrocie koniec według planu wraca; `endsBy` zna te id (T6065).
 - „Nie” ustawione wyłącza reguły rodzaju: `awayStart`, `besideStart` (start), `groupPlan`, `fixedBeside`, `regenPlan`, `awayPlan`,
   `awayChain` (koniec). Domyślnie wszystkie działają jak w 1.63 (złote testy w `self-run.test.ts`).
 - „Nie zaczynaj” (D1046, D1054): `question.answer` `autoStart:<dzień>:<blok>` = `skip` (`mark` / `unmark` timera; okno – `TIMER_ACTIONS`

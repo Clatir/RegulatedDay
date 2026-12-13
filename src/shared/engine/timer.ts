@@ -433,13 +433,14 @@ export const AWAY_AUTO_ENDS: ReadonlySet<string> = new Set(['firstUse', 'limit',
 
 /**
  * T6061 (review r3 B): an automatic end of a block away from the computer – `AWAY_AUTO_ENDS`, or its end by „Kończy się sam” (it opens a chain as the
- * chain's own end does, T6041): its „Cofnij” takes back the blocks the chain began after it (`awayEndUndo`).
+ * chain's own end does, T6041): its „Cofnij” takes back the blocks the chain began after it (`awayEndUndo`). T6066 (review r4 #2): the latter only of
+ * a run in front – one behind opens no chain (`freeSince`, T6060), so nothing begun after it goes back with it.
  */
 function awayAutoEnd(state: DayState, a: AutoAction): boolean {
   if (a.k !== 'block.end') return false
   if (AWAY_AUTO_ENDS.has(a.rule)) return true
   const info = a.rule === SELF_END_RULE && a.block ? state.blocks.find((b) => b.id === a.block) : undefined
-  return info != null && placeOf(info.rules, info.variantId) === 'away'
+  return info != null && placeOf(info.rules, info.variantId) === 'away' && state.facts.blocks.get(info.id)?.runs.at(-1)?.bg !== true
 }
 
 /** The id of an automatic end of a block (`auto()` in `auto.ts` derives it the same way). */
