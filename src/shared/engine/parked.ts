@@ -208,15 +208,15 @@ export const CARRIED_GONE = 'ten blok już nie czeka w swoim nowym dniu'
 /**
  * D1051 (T5951): „Nie będzie” of a ritual row the move at 04:00 took already – the cancel of the block on its new day (`ctx`, `state` – that day's; `block` –
  * its id there, `DayFile.carried`), as the row's „Nie będzie” before 04:00 would have cancelled it; `CARRIED_GONE` when it waits there no more. T5955: one
- * cancelled there by a ritual's „Nie będzie” already (this answer's first try, whose change of the row was not written) – nothing more to write: a cancel of it
- * with `RITUAL_CANCEL_RULE` in force in that day's log (T6052 – by the event, as the cancel of a begun block parked again leaves no `cancelledAt`). Waits = on
+ * cancelled there by a ritual's „Nie będzie” already (this answer's first try, whose change of the row was not written) and not waiting again (T6054) –
+ * nothing more to write: a cancel of it with `RITUAL_CANCEL_RULE` in force in that day's log (T6052 – by the event, as the cancel of a begun block parked again leaves no `cancelledAt`). Waits = on
  * that day's list „Zaparkowane” (`carriedWaits` – the rule of the window's „Inny dzień” too, T5959).
  */
 export function carriedDropEvents(ctx: Pick<DayContext, 'plan' | 'gone' | 'restMoved' | 'events'>, state: Pick<DayState, 'blocks' | 'facts'>, block: string, at: number): Array<{ k: 'block.cancel'; block: string; at: number; rule: string }> | string {
+  // T6054: waiting on the list first – a block back on it after that cancel (begun again and parked) is cancelled again, never answered while it waits.
+  if (carriedWaits(ctx, state, block)) return [{ k: 'block.cancel', block, at, rule: RITUAL_CANCEL_RULE }]
   const cancelled = ctx.events.some((e) => isKnown(e) && e.k === 'block.cancel' && e.block === block && e.rule === RITUAL_CANCEL_RULE && !state.facts.undone.has(e.id))
-  if (cancelled) return []
-  if (!carriedWaits(ctx, state, block)) return CARRIED_GONE
-  return [{ k: 'block.cancel', block, at, rule: RITUAL_CANCEL_RULE }]
+  return cancelled ? [] : CARRIED_GONE
 }
 
 /**

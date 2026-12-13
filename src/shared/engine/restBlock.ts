@@ -16,7 +16,8 @@ export const restBlockId = (fromDate: string, id: string): string => derivedId('
  */
 export function isRestOf(b: Pick<PlanBlock, 'id' | 'movedFrom' | 'restOf'>, block: string | null, day: string | null = null): boolean {
   if (!block) return false
-  if (b.restOf) return b.restOf === block
+  // T6055: `restOf` may name an older rest written without the field (the first of the chain it knew) – the derived ids then.
+  if (b.restOf === block) return true
   const ids = [b.movedFrom && restBlockId(b.movedFrom, block), day && restBlockId(day, block), b.movedFrom && day && restBlockId(b.movedFrom, restBlockId(day, block))]
   return ids.includes(b.id)
 }

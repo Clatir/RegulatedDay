@@ -45,14 +45,14 @@ paths:
   `carried: true`, `answered: true`; zmiana `drop` / `other` pod `carriedChangeId` (wiersz znika), `drop` – najpierw `carriedDropEvents` w dniu `to`
   (`folder.ritualAnswer`; odmowa `CARRIED_GONE`). T5955: kolejność zapisu – wiersz w dniu źródła oceniony bez zapisu (zmieniony / brak – `gone`, nic nie
   odwołane), potem odwołanie w `carriedTo`, potem zmiana wiersza; `carriedDropEvents` idempotentne (blok już odwołany z `RITUAL_CANCEL_RULE` – `[]`), więc
-  ponowienie po niezapisanej zmianie kończy odpowiedź (T6052: po nie cofniętym `block.cancel` z `RITUAL_CANCEL_RULE` w logu dnia – też dla zaczętego). T5959: „czeka” = `carriedWaits` (blok na liście dnia `carriedTo`) – dla „Nie będzie” i `moveCarried`
+  ponowienie po niezapisanej zmianie kończy odpowiedź (T6052, T6054: blok czekający na liście – zawsze odwołanie; nie czeka, a w logu dnia jest nie cofnięte `block.cancel` z `RITUAL_CANCEL_RULE` – `[]`). T5959: „czeka” = `carriedWaits` (blok na liście dnia `carriedTo`) – dla „Nie będzie” i `moveCarried`
   (nieczytelny dzień – tylko dymek `modelOf`); ścieżka przeniesionego tylko dla wiersza `carried`; `moveBetweenDays` – `clearCarried` (blok wraca na dzień
   źródła – wpis znika). Wiersz `parked` ma `at` (chwila zaparkowania, indeks siatki, T5954); pola D1051: `carried`, `carriedTo`, `carriedBlock`.
 - „Zadanie zrobione?” (`cases.taskQuestions`) pomija `parkedBegun`; „Zaplanowane” bez zmian (niezaczęty zaparkowany – zdjęty, zaczęty – zostaje).
   T5956: reszta zaczętego na innym dniu – rekord sprawy bez zmian; `scheduledOf` idzie za `DayFile.restMoved` do `restBlockId(dzień, blok)`, `taskQuestions`
   bierze blok reszty i pyta po jego końcu, id linii i `block` – blok rekordu (`answerTask`). Reszta zaparkowana o 04:00 – jak niezaczęty zaparkowany (T5948,
   sprawa wraca na listę). T5957, T6053: reszta – `restBlock.ts` (`restBlockId`, `isRestOf`): `PlanBlock.restOf` (id pierwszego zaczętego bloku łańcucha,
-  `restBlockOf`, bez kopii w `asCopy`) – dowolnie wiele przeniesień; bez pola – id z `movedFrom` / dnia rekordu; zwykły przeniesiony blok – nie. T5958: za blokiem reszty idą kroki zadania (`taskDay` – `block`, `followedBlock`, `taskOfBlock`) i `gapSlots.ownBlocksOf`. T6050: „Sprawy”
+  `restBlockOf`, bez kopii w `asCopy`) – dowolnie wiele przeniesień; inne `restOf` albo bez pola – id z `movedFrom` / dnia rekordu (T6055); zwykły przeniesiony – nie. T5958: za blokiem reszty idą kroki zadania (`taskDay` – `block`, `followedBlock`, `taskOfBlock`) i `gapSlots.ownBlocksOf`. T6050: „Sprawy”
   czytają też dni `movedTo` / `restMoved` (`caseDaysToFollow`, `store/cases.followedCaseDays`) – także zapis planu porannego (`planMorning`, T6051).
 - `week.horizonDay` – `HorizonDay.parked?: HorizonParked[]` (D1047).
 
