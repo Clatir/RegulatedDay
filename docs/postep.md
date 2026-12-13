@@ -95,7 +95,11 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 34. **1.63.1 – rytuał dnia bez pracy + kontrast (D1037–D1039, T5931–T5933; 13.12):** gałąź `claude/rytual-dzien-bez-pracy`. Rytuał w dniu bez pracy
     wieczorem albo po ostatnim bloku (D1037), wiersz „Dzień bez pracy · odpoczynek” (D1038); audyt kontrastu (wykonawca, statyczny): aktywny tekst wszędzie ≥ 4,5 : 1,
     słabe: chipy dni Szablonów, wykres Statystyk, wyłączone przełączniki i przyciski – użytkownik wybrał tylko chipy (D1039, wykonawca Sonnet). `/code-review` xhigh
-    runda 1 – 3 uwagi poprawione (T5933), runda 2 czysto. Dalej: PR, CI, v1.63.1, Setup.exe do Pobranych; odbiór 1.63.1-RD.1–3. Następne numery: D1040, T5934.
+    runda 1 – 3 uwagi poprawione (T5933), runda 2 czysto. **PR #160 scalony 13.12** (CI za drugim razem – niestabilny E2E niżej), wydanie v1.63.1;
+    Setup.exe 1.63.1 w Pobranych (kod jak w PR). Dalej: odbiór 1.63.1-RD.1–3. Następne numery: D1040, T5934.
+    Uwagi na później: niestabilny E2E `smoke.spec.ts` „konwencje: długość „1h30”…” (Linux CI 13.12: szacunek pierwszej z trzech nowych spraw
+    wrócił do „15 min” po Enter; lokalnie 5/5) – prawdopodobnie wyścig zapisu szacunku z zapisami tworzenia spraw; słabe miejsca kontrastu niewybrane w D1039
+    (wykres Statystyk, wyłączone przełączniki i przyciski, ramki pól 6a).
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany
