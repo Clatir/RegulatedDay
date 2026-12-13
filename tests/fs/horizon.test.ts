@@ -174,7 +174,12 @@ describe('tydzień w folderze danych – błędy jednego dnia i pamięć', () =>
   })
 
   it('tydzień i cele naraz: każdy dzień liczony raz (wspólne zadanie w toku)', async () => {
-    const { folder, runs } = await studied({ slowMs: 30 })
+    // A count without the curve (the goals) never serves the week (T914, D642): had the goals reached today before the week, today would be
+    // counted twice by design – which ask gets there first is up to the order the files are read in. So the goals' first count (the 1st of
+    // November, a day only they ask) waits until the week has begun today's count; their other days then join the week's counts or take them remembered (T6080).
+    let weekToday = () => undefined as void
+    const todayBegun = new Promise<void>((done) => (weekToday = done))
+    const { folder, runs } = await studied({ slowMs: 30, hold: (date) => (date === WED ? (weekToday(), null) : date === '2026-11-01' ? todayBegun : null) })
     await Promise.all([folder.weekView(WED), folder.weekView(WED), folder.goalsView('2026-11')])
     const horizon = runs.filter((r) => r.startsWith('horizon'))
     expect(horizon).toHaveLength(new Set(horizon).size)
