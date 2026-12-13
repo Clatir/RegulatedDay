@@ -1,7 +1,8 @@
 /**
  * „Według czasu” and the answers of the weekdays of a block of a template of a category of sessions (D511, D515) – a slot of
  * its panel (`BlockEditor.session`); other blocks have none. A weekday is a button: ✓ tak · ? pytaj rano · ✗ nie, a click
- * gives the next one; a weekday the template does not make is dimmed (its answer means nothing there). Every change saves at
+ * gives the next one; a weekday the template does not make is drawn as „nie dotyczy” (D1039: dashed line, muted text on the window's background, struck through –
+ * full contrast, not half opacity; its answer means nothing there, but it stays clickable and its mark stays in the text). Every change saves at
  * once, as the other fields of the panel.
  */
 import { WEEKDAY_SHORT } from '@shared/format'
@@ -12,6 +13,8 @@ import { Field, cx } from '../../components/ui'
 import { DAY_MARK, DAY_WORD, NO_ZONE, dayPatch, zoneOptions, zonePatch } from './sessionChoices'
 
 const LOOK = { yes: 'border-lamp/60 bg-lamp-soft text-lamp', ask: 'border-sea/60 bg-sea-soft text-sea', no: 'border-line text-muted' } as const
+// A weekday the template does not make (D1039): muted text on `bg-bg` (the pair „tekst przygaszony na tło” of `contrastPairs`), a dashed line and a strike-through – not by colour alone.
+export const NOT_MADE = 'border-dashed border-line bg-bg text-muted line-through'
 
 export function SessionFields({ block, blocks, kind, weekdays, onChange }: { block: PlanBlock; blocks: readonly PlanBlock[]; kind: CategoryKind | undefined; weekdays: readonly number[]; onChange: (patch: Partial<PlanBlock>) => void }) {
   // A session by the one rule (T1416, T1456) – also a block whose category changed its kind since – or a block of a category of sessions.
@@ -32,7 +35,7 @@ export function SessionFields({ block, blocks, kind, weekdays, onChange }: { blo
                 <button
                   key={d}
                   type="button"
-                  className={cx('h-[24px] min-w-[38px] rounded-md border px-1.5 text-[11px]', LOOK[c], !made && 'opacity-50')}
+                  className={cx('h-[24px] min-w-[38px] rounded-md border px-1.5 text-[11px]', made ? LOOK[c] : NOT_MADE)}
                   title={made ? undefined : 'Ten szablon nie robi tego dnia'}
                   aria-label={`${d}: ${DAY_WORD[c]}`}
                   onClick={() => onChange(dayPatch(block, i))}
