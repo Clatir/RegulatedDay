@@ -794,3 +794,37 @@ describe('przegląd r2 – reguły końca i zapowiedzi (T6019)', () => {
     expect(running(s, '11:01')).toEqual({ fg: 'a', bg: [] })
   })
 })
+
+describe('chwila włączenia „Kończy się sam” i „jednym ciągiem” (T6040–T6041)', () => {
+  const switched = (s: Scenario, b: PlanBlock, setAt: string) => {
+    ;(s.opts as { plan: PlanBlock[] }).plan = [{ ...b, autoEnd: true, autoEndSetAt: s.at(setAt) }]
+  }
+
+  it('T6040 włączony 3 min po planowanym końcu (chwila w bloku): koniec w chwili włączenia, nie o planowanym końcu', () => {
+    const b = block({ id: 'b', cat: 'inne', at: '10:00', min: 30 })
+    const s = day([b])
+    click(s, '10:00', { a: 'start', block: 'b' })
+    sweep(s, '10:01', '10:32')
+    switched(s, b, '10:33')
+    sweep(s, '10:33', '10:36')
+    expect(fact(s, '10:37', 'b')).toMatchObject({ end: '10:33', rule: SELF_END_RULE })
+  })
+
+  it('T6040 włączony przed planowanym końcem (chwila w bloku), przebieg prowadzącego dopiero o 10:50: koniec o planowanym końcu', () => {
+    const b = block({ id: 'b', cat: 'inne', at: '10:00', min: 30 })
+    const s = day([b])
+    click(s, '10:00', { a: 'start', block: 'b' })
+    sweep(s, '10:01', '10:09')
+    switched(s, b, '10:10')
+    sweep(s, '10:50', '10:51')
+    expect(fact(s, '10:52', 'b')).toMatchObject({ end: '10:30', rule: SELF_END_RULE })
+  })
+
+  it('T6041 „jednym ciągiem”: koniec „Kończy się sam” bloku poza komputerem zaczyna następny od razu, jak koniec „jednym ciągiem”', () => {
+    const s = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoEnd: true }), block({ id: 'w', cat: 'regeneracja', at: '12:30', min: 60 })], { settings: { awayChain: true } })
+    s.gap('11:50', '14:00')
+    const log = sweep(s, '11:55', '12:45')
+    expect(log.filter((l) => !l.includes('boundary'))).toEqual(['12:10 block.start m awayStart', `12:30 block.end m ${SELF_END_RULE}`, '12:32 block.start w awayStart'])
+    expect(fact(s, '12:46', 'w')?.start).toBe('12:30')
+  })
+})
