@@ -437,13 +437,20 @@ function seenOffPast(state: DayState, tb: Pick<RunningBlock, 'info' | 'fact'>, k
   return state.facts.selfEndSeen.some((x) => x.block === tb.info.id && x.kind === kind && x.at >= dueAt && x.at >= from)
 }
 
+/**
+ * T6076: how long after an end by the plan was due the leader's view of it still off counts (`selfEndSeenMarks`) – the latency of the plan's sync: a
+ * switch on another device (the phone, a window of another computer – the block's own setting, or its subcategory's default in Settings) reaches the
+ * leader's copy of the day's file and settings only minutes later. The cost: one switched on later than due, but within this, ends at its planned end.
+ */
+export const SELF_END_SEEN_GRACE_MIN = 5
+
 /** T6074: the leader's record that it saw a block running past the instant of its end by the plan with that end off (`selfend.seen`). */
 export type SelfEndSeen = { id: string; k: 'selfend.seen'; block: string; at: number; kind: EndSwitch; due: number }
 
 /**
  * T6074 (supersedes T6069): positive evidence for an end by the plan switched on late, written by the settled leader's pass (a computer or the phone –
- * `autoTasks` in the data folder, beside `autoActions`): each running block whose end by the plan is due by this pass (`planEndDueAt` – up to
- * `min(gate, now)`) and still off as at its start (`offAsAtStart`) – once per block, setting and instant (a derived id: two leaders, the phone and a
+ * `autoTasks` in the data folder, beside `autoActions`): each running block whose end by the plan was due `SELF_END_SEEN_GRACE_MIN` before this pass
+ * saw (`planEndDueAt`; `min(gate, now)`, T6076) and still off as at its start (`offAsAtStart`) – once per block, setting and instant (a derived id: two leaders, the phone and a
  * computer, write the same event; the log's union keeps it). Switched on later, that end is written at the first pass that sees it on (`late` in
  * `autoActions`); with none such – at its planned end, as one on all along: a sleep, the settling after a wake, a gate that stood record nothing.
  */
@@ -459,7 +466,8 @@ export function selfEndSeenMarks(inp: AutoInput): SelfEndSeen[] {
     if (inFg && tb.fact.group != null && (tb.fact.runs.at(-1)?.bg ?? false)) continue
     if (tb.plannedEnd < stretchFrom(tb.fact)) continue
     const dueAt = planEndDueAt(state, tb, inFg, byId)
-    if (dueAt > upTo) continue
+    // T6076: only past the sync's latency – a view still off within it may be a copy the switch has not reached yet.
+    if (dueAt + SELF_END_SEEN_GRACE_MIN * MIN > upTo) continue
     for (const kind of ['autoEnd', 'off'] as const) {
       if (!offAsAtStart(tb.info, tb.fact, kind) || seenOffPast(state, tb, kind, dueAt)) continue
       out.push({ id: derivedId(state.grid.date, 'selfend.seen', kind, tb.info.id, dueAt), k: 'selfend.seen', block: tb.info.id, at: upTo, kind, due: dueAt })
