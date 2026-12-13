@@ -3369,7 +3369,7 @@ export class DataFolder {
   /** Your answer to a row of a day's ritual: judged on the day as it is now and written to its log, one at a time. */
   ritualAnswer(day: string, rowId: string, choice: string, value: RitualValue = null, item: string | null = null): Promise<DayActionResult> {
     return this.dayAction(day, (state, now, ctx) => {
-      const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone)
+      const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone, ctx)
       const row = rows.find((r) => r.id === rowId)
       // T5200: the row answered already (a second click, another device) – `gone`, nothing said in the window (D947); the rows there are now for the log.
       if (!row) return { why: 'tego wiersza już nie ma', code: 'gone', detail: `wiersze teraz: ${rows.map((r) => r.id).join(', ') || 'brak'}` }
