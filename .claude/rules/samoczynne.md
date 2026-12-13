@@ -10,7 +10,7 @@ paths:
 ---
 # „Zaczyna się sam” / „Kończy się sam” (D1041–D1046, D1052–D1055, 1.64.0)
 
-Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6018.
+Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019.
 
 ## Pola i wartości
 - `CategoryRules.autoStart?` / `autoEnd?` (brak – „domyślnie”), `PlanBlock.autoStart?` / `autoEnd?` (null / brak – z podkategorii), także
@@ -44,6 +44,11 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sa
   Taki blok pyta: z przodu `nextQuestions`, w tle `behindQuestions` (`Question.behind`, odpowiedzi `finish` / `extend` – pasek
   wysyła `finish` / `extend` z `block`); koniec `twoQuestions` nie przed chwilą „Cofnij”; `idleEnd`, `awayEnd`, `endInstant`,
   `runsPastPlan` (Przedłuż po 30 min) znają ten stan. „Przedłuż” (`reason: 'extend'`) to nie „Cofnij”.
+- Jedna reguła „biegnie po końcu według planu” (T6019): `planEndOff` (`selfRun.ts`; w `auto.ts` `planEndBack`) – „Cofnij” w bieżącym
+  odcinku albo odcinek zaczęty po planowanym końcu (`pastPlanRun`); odcinek – `stretchFrom` (przebiegi po `block.fg` bez przerwy to ten
+  sam odcinek). Nikt nie czyta `runs.at(-1).from` do tej reguły. Koniec włączony po starcie (`late`) – opóźniony tylko, gdy od jego
+  terminu ≥ `SWITCHED_PASSES_MIN` (5) min obserwacji (`observedMin`). „Jednym ciągiem” poza komputerem: `autoEnd` wygrywa minutę
+  planowanego końca (`idxOf`), „Cofnij” końca `awayChain` wyłącza `endsByPlan` (`chainEndTakenBack`).
 - „Nie” ustawione wyłącza reguły rodzaju: `awayStart`, `besideStart` (start), `groupPlan`, `fixedBeside`, `regenPlan`, `awayPlan`,
   `awayChain` (koniec). Domyślnie wszystkie działają jak w 1.63 (złote testy w `self-run.test.ts`).
 - „Nie zaczynaj” (D1046, D1054): `question.answer` `autoStart:<dzień>:<blok>` = `skip` (`mark` / `unmark` timera; okno – `TIMER_ACTIONS`
