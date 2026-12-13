@@ -795,36 +795,75 @@ describe('przegląd r2 – reguły końca i zapowiedzi (T6019)', () => {
   })
 })
 
-describe('chwila włączenia „Kończy się sam” i „jednym ciągiem” (T6040–T6041)', () => {
-  const switched = (s: Scenario, b: PlanBlock, setAt: string) => {
-    ;(s.opts as { plan: PlanBlock[] }).plan = [{ ...b, autoEnd: true, autoEndSetAt: s.at(setAt) }]
-  }
-
-  it('T6040 włączony 3 min po planowanym końcu (chwila w bloku): koniec w chwili włączenia, nie o planowanym końcu', () => {
-    const b = block({ id: 'b', cat: 'inne', at: '10:00', min: 30 })
-    const s = day([b])
-    click(s, '10:00', { a: 'start', block: 'b' })
-    sweep(s, '10:01', '10:32')
-    switched(s, b, '10:33')
-    sweep(s, '10:33', '10:36')
-    expect(fact(s, '10:37', 'b')).toMatchObject({ end: '10:33', rule: SELF_END_RULE })
-  })
-
-  it('T6040 włączony przed planowanym końcem (chwila w bloku), przebieg prowadzącego dopiero o 10:50: koniec o planowanym końcu', () => {
-    const b = block({ id: 'b', cat: 'inne', at: '10:00', min: 30 })
-    const s = day([b])
-    click(s, '10:00', { a: 'start', block: 'b' })
-    sweep(s, '10:01', '10:09')
-    switched(s, b, '10:10')
-    sweep(s, '10:50', '10:51')
-    expect(fact(s, '10:52', 'b')).toMatchObject({ end: '10:30', rule: SELF_END_RULE })
-  })
-
-  it('T6041 „jednym ciągiem”: koniec „Kończy się sam” bloku poza komputerem zaczyna następny od razu, jak koniec „jednym ciągiem”', () => {
+describe('„jednym ciągiem” z „Kończy się sam”, bramka i zapowiedź (T6041, T6043, T6060–T6062)', () => {
+  const beside = (b: PlanBlock, root: string, min = 0): PlanBlock => ({ ...b, alongside: root, ...(min > 0 ? { besideOf: root, besideMin: min } : {}) })
+  const chainDay = () => {
     const s = day([block({ id: 'm', cat: 'posilek', at: '12:00', min: 30, autoEnd: true }), block({ id: 'w', cat: 'regeneracja', at: '12:30', min: 60 })], { settings: { awayChain: true } })
     s.gap('11:50', '14:00')
+    return s
+  }
+  /** One pass of the leader at `time` with its gate at `gateAt`. */
+  const leaderGate = (s: Scenario, time: string, gateAt: string) => {
+    const t = s.at(time)
+    const ctx = s.contextAt(t)
+    const state = s.stateAt(t)
+    const out = autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: s.at(gateAt) })
+    s.write(out, t)
+    return out
+  }
+  /** The leader's segment of minutes [`from`, `to`) written at `to` (it writes them every pass up to its gate). */
+  const minutes = (s: Scenario, from: string, to: string) => s.write([{ k: 'minutes', from: s.at(from), to: s.at(to), cls: 'in', upfront: false, know: {} }], s.at(to))
+
+  it('T6041 „jednym ciągiem”: koniec „Kończy się sam” bloku poza komputerem zaczyna następny od razu, jak koniec „jednym ciągiem”', () => {
+    const s = chainDay()
     const log = sweep(s, '11:55', '12:45')
     expect(log.filter((l) => !l.includes('boundary'))).toEqual(['12:10 block.start m awayStart', `12:30 block.end m ${SELF_END_RULE}`, '12:32 block.start w awayStart'])
     expect(fact(s, '12:46', 'w')?.start).toBe('12:30')
+    // D555, T1965 (decision 13.12): as after the chain's own end – no question after the return.
+    expect(questions(s, '14:01').filter((q) => q.kind === 'return' && q.block === 'm')).toEqual([])
+  })
+
+  it('T6061 „Cofnij” końca „Kończy się sam”, który otworzył ciąg: blok zaczęty po nim wraca z nim (T1970)', () => {
+    const s = chainDay()
+    sweep(s, '11:55', '12:45')
+    const end = autoEnd(s, '12:46', 'm')!
+    const next = s.state('12:46').facts.autos.find((a) => a.k === 'block.start' && a.block === 'w')!
+    const r = click(s, '12:46', { a: 'undo', target: end.id })
+    expect(r.ok && r.events.map((e) => (e as { target?: string }).target)).toEqual(expect.arrayContaining([end.id, next.id]))
+  })
+
+  it('T6060 koniec „Kończy się sam” bloku poza komputerem w tle nie jest końcem ciągu: następny czeka swoje 10 min', () => {
+    const s = day(
+      [block({ id: 'a', cat: 'inne', at: '12:00', min: 60, autoEnd: true }), block({ id: 'k', cat: 'posilek', at: '12:30', min: 30, autoStart: true, autoEnd: true }), block({ id: 'w', cat: 'regeneracja', at: '13:00', min: 60 })],
+      { settings: { awayChain: true } }
+    )
+    click(s, '12:00', { a: 'start', block: 'a' })
+    s.gap('13:00', '14:00')
+    const log = sweep(s, '12:01', '13:15').filter((l) => l.includes(' w '))
+    expect(log).toEqual(['13:10 block.start w awayStart'])
+  })
+
+  it('T6043 „Kończy się sam” włączony przed planowanym końcem, bramka stała przed nim do 10:50: koniec o planowanym końcu', () => {
+    const b = block({ id: 'b', cat: 'sprawy', variant: 'przy-komputerze', at: '10:00', min: 30 })
+    const s = day([b])
+    click(s, '10:00', { a: 'start', block: 'b' })
+    minutes(s, '10:00', '10:09')
+    ;(s.opts as { plan: PlanBlock[] }).plan = [{ ...b, autoEnd: true }]
+    // Another computer's log not seen yet: the gate stays at 10:25 (the leader writes its minutes up to it, nothing due after it).
+    minutes(s, '10:09', '10:25')
+    for (let m = lm('10:26'); m < lm('10:50'); m++) leaderGate(s, `10:${String(m % 60).padStart(2, '0')}`, '10:25')
+    expect(fact(s, '10:49', 'b')?.end).toBeNull()
+    minutes(s, '10:25', '10:50')
+    leaderGate(s, '10:50', '10:50')
+    expect(fact(s, '10:51', 'b')).toMatchObject({ end: '10:30', rule: SELF_END_RULE })
+  })
+
+  it('T6062 grupa zaczęta przed oknem jej bloku stałego: zapowiedź bloku stałego zostaje (zaczyna się o swojej godzinie, T1209)', () => {
+    const s = day([block({ id: 'a', cat: 'analiza', at: '08:00', min: 120 }), beside(block({ id: 'F', cat: 'inne', at: '08:00', min: 30, fixed: true }), 'a')])
+    click(s, '07:40', { a: 'start', block: 'a' })
+    expect(running(s, '07:41').bg).toEqual([])
+    expect(selfStartNotices(s.state('07:56'), s.at('07:56'), s.events)).toEqual([{ block: 'F', at: s.at('08:00'), skipped: false }])
+    sweep(s, '07:57', '08:01')
+    expect(running(s, '08:02').bg).toEqual(['F'])
   })
 })

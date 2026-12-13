@@ -11,7 +11,7 @@
  * running block.
  */
 import { placeOf, selfRunOf } from '../model/categories'
-import { planEndOff, SELF_START_RULE } from './selfRun'
+import { planEndOff, SELF_END_RULE, SELF_START_RULE } from './selfRun'
 import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN } from '../model/plan'
 import { ROUTINE_VERSIONS, type RoutineVersion } from '../model/routines'
 import { isBoundaryWork, ownHourBlock, plannedSpan, setsWorkEndBlock, startPlanned, zjazdRemoteClass, type BlockInfo } from './blocks'
@@ -431,6 +431,17 @@ export { BESIDE_START_RULE }
 /** The automatic ends of a block away from the computer that a return, a limit, the bedtime or the plan gave (T1970). */
 export const AWAY_AUTO_ENDS: ReadonlySet<string> = new Set(['firstUse', 'limit', 'bedtime', 'awayPlan', 'awayChain'])
 
+/**
+ * T6061 (review r3 B): an automatic end of a block away from the computer – `AWAY_AUTO_ENDS`, or its end by „Kończy się sam” (it opens a chain as the
+ * chain's own end does, T6041): its „Cofnij” takes back the blocks the chain began after it (`awayEndUndo`).
+ */
+function awayAutoEnd(state: DayState, a: AutoAction): boolean {
+  if (a.k !== 'block.end') return false
+  if (AWAY_AUTO_ENDS.has(a.rule)) return true
+  const info = a.rule === SELF_END_RULE && a.block ? state.blocks.find((b) => b.id === a.block) : undefined
+  return info != null && placeOf(info.rules, info.variantId) === 'away'
+}
+
 /** The id of an automatic end of a block (`auto()` in `auto.ts` derives it the same way). */
 export const autoEndId = (date: string, rule: string, block: string, at: number): string => derivedId(date, 'auto', rule, 'block.end', block, at)
 
@@ -497,7 +508,7 @@ export function liveReturn(state: DayState, activity: Activity, events: DayConte
 export function awayEndUndo(ctx: Pick<DayContext, 'events'>, state: DayState, activity: Activity, a: AutoAction, chain: (idx: number) => boolean): AutoAction[] | null {
   const f = a.block ? state.facts.blocks.get(a.block) : undefined
   const info = a.block ? state.blocks.find((b) => b.id === a.block) : undefined
-  if (a.k !== 'block.end' || !AWAY_AUTO_ENDS.has(a.rule) || !f || !info || f.startedAt == null || f.endId !== a.id || placeOf(info.rules, info.variantId) !== 'away' || !chain(f.startedAt)) return []
+  if (!awayAutoEnd(state, a) || !f || !info || f.startedAt == null || f.endId !== a.id || placeOf(info.rules, info.variantId) !== 'away' || !chain(f.startedAt)) return []
   // The return the block's usual end counts – not this end's, nor one you took back (`liveReturn`, the same `from` as `awayEnd`).
   const back = liveReturn(state, activity, ctx.events, a.block!, awayReturnFrom(state, info, f), a.id)
   // In minutes: a block clicked in the minute of the return ran after it (T1969).
@@ -528,7 +539,7 @@ export function awayEndUndo(ctx: Pick<DayContext, 'events'>, state: DayState, ac
 export function undoNeedsActivity(state: DayState, act: TimerAction): boolean {
   if (act.a !== 'undo') return false
   const a = state.facts.autos.find((x) => x.id === act.target)
-  return !!a && a.k === 'block.end' && AWAY_AUTO_ENDS.has(a.rule)
+  return !!a && awayAutoEnd(state, a)
 }
 
 export function awayStartUndoable(state: DayState, a: AutoAction): boolean {
@@ -1343,7 +1354,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       }
       // An automatic end of a block away from the computer goes back with the blocks the app began after it before your return
       // (D555, T1970) – the block reopened never runs beside them.
-      if (a.k === 'block.end' && AWAY_AUTO_ENDS.has(a.rule)) {
+      if (awayAutoEnd(state, a)) {
         // The caller's activity (this computer's own observation too); without it – from the day's log alone.
         const chained = awayEndUndo(ctx, state, activity ?? activityOf(ctx.events, state.grid.start, at), a, (idx) => settingsAtMinute(ctx.snapshot, state.facts, idx).settings.awayChain)
         if (chained == null) return no('tego już nie cofniesz – po tym końcu kolejny blok zmienił się albo biegło coś innego')

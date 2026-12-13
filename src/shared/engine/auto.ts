@@ -420,6 +420,19 @@ const switchedOnLate = (f: BlockFact, kind: 'autoEnd' | 'off'): boolean => (kind
  */
 export const SWITCHED_PASSES_MIN = 5
 
+/**
+ * T6043 (review r3 A): since when (ms) the leader could write an end due at `dueAt` (ms): the gate past it – the first segment of minutes after it
+ * written (the leader writes the minutes every pass up to the gate; `l` – when). Null – none yet: this pass is the first that may. A log without any
+ * segment of minutes (none written by a leader yet) – from `dueAt` itself.
+ */
+function writableFrom(state: DayState, dueAt: number): number | null {
+  if (!state.facts.segments.length) return dueAt
+  const dueIdx = idxOf(state.grid, dueAt)
+  let first: number | null = null
+  for (const s of state.facts.segments) if (s.to > dueIdx && (first == null || s.l < first)) first = s.l
+  return first
+}
+
 /** T6019: the minutes of [`from`, `to`) (ms) some computer was observed in (the app open and awake). */
 function observedMin(activity: Activity, from: number, to: number): number {
   const lo = Math.max(from, activity.from)
@@ -667,15 +680,18 @@ const liveFirstUse = (c: Ctx, block: string, from: number): number | null => liv
  * while you have not come back since – `awayKnownAt`). T6041: an end by „Kończy się sam” of a block away from the computer is such an end too (it
  * wins the minute of the planned end over the chain's, T6019) – the next one goes on at once as after the chain's.
  */
-export function freeSince(state: DayState, until = Number.POSITIVE_INFINITY): { at: number; chain: boolean } {
+export function freeSince(state: DayState, until = Number.POSITIVE_INFINITY, chainAt: (idx: number) => boolean = () => false): { at: number; chain: boolean } {
   const at = (idx: number) => atOf(state.grid, idx)
   let free = state.grid.start
   for (const [, f] of state.facts.blocks) for (const r of f.runs) if (!r.bg && r.to !== OPEN && at(r.to) <= until) free = Math.max(free, at(r.to))
   for (const r of state.facts.requests) if (r.to !== OPEN && at(r.to) <= until) free = Math.max(free, at(r.to))
   for (const d of state.facts.disconnect) if (d.to !== OPEN && at(d.to) <= until) free = Math.max(free, at(d.to))
+  // T6060 (review r3 C): an end by „Kończy się sam” – of a block away from the computer whose run in front it ended, with „jednym ciągiem” on at its
+  // start (`chainAt`), as the chain's own ends.
   const away = (id: string) => {
     const b = state.blocks.find((x) => x.id === id)
-    return b != null && placeOf(b) === 'away'
+    const f = state.facts.blocks.get(id)
+    return b != null && placeOf(b) === 'away' && f != null && f.startedAt != null && f.runs.at(-1)?.bg !== true && chainAt(f.startedAt)
   }
   const chain = state.facts.autos.some(
     (a) => a.k === 'block.end' && (a.rule === AWAY_CHAIN_RULE || a.rule === SELF_END_RULE) && a.block != null && at(a.at) === free && state.facts.blocks.get(a.block)?.endId === a.id && (a.rule === AWAY_CHAIN_RULE || away(a.block))
@@ -771,7 +787,7 @@ function awayStarts(inp: AutoInput, t: TimerNow, fixedFgAt: number): AutoEvent[]
   const date = state.grid.date
   const at = (idx: number) => atOf(state.grid, idx)
   // Since when the foreground is free (ms): the last run of the foreground that stopped, request or „Odcinam się”.
-  const freed = freeSince(state)
+  const freed = freeSince(state, Number.POSITIVE_INFINITY, (idx) => chainOn(inp.ctx, state, idx))
   const free = freed.at
   const bedtime = at(state.bedtime.effective)
   const candidates = state.blocks.filter(awayOwnHour).sort((a, b) => a.start! - b.start! || (a.id < b.id ? -1 : 1))
@@ -1094,7 +1110,8 @@ export function selfStartNotices(state: DayState, nowMs: number, events?: DayCon
   const running = [...(t.fg ? [t.fg] : []), ...t.bg]
   const groupRuns = (root: string) => running.some((x) => x.info.id === root || x.info.alongside === root)
   for (const b of state.blocks) {
-    if (!b.selfStarts || !open(b) || (b.alongside != null && groupRuns(b.alongside))) continue
+    // T6062 (review r3 E): a fixed one still starts at its hour (`fixedStartLists`, T1209) – its notice stays.
+    if (!b.selfStarts || !open(b) || (!b.fixed && b.alongside != null && groupRuns(b.alongside))) continue
     const start = b.fixed ? (plannedSpan(b, byId)?.start ?? null) : selfStartIdx(state, b, byId)
     if (start == null) continue
     add(b, atOf(state.grid, start))
@@ -1183,7 +1200,6 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
   const due = (ms: number) => ms <= gate && ms <= inp.now
   const c = ctxOf(inp, t)
   const written = new Set(ctx.events.map((e) => e.id))
-  const planById = new Map(ctx.plan.map((p) => [p.id, p]))
   /**
    * A rule's events: undone by „Cofnij” – the rule was overruled, the next rules judge the block (false); written
    * already or new – this rule decides the block now (true), the new ones are written.
@@ -1239,19 +1255,17 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     return due(when) && take([auto(date, 'twoQuestions', { k: 'block.end', block: tb.info.id, at: end, done: null, rule: 'twoQuestions' })])
   }
   /**
-   * T6006 (review r1 #9): an end by the plan switched on after the block's start (`switchedOnLate`) – its time past the planned end stays (its id stays
-   * the plan's). T6040: the instant of the switch stamped on the block (`autoEndSetAt`, one after its start) – never before it; one before the planned
-   * end – at the planned end. T6019 (review r2 #3), without the stamp (a subcategory's default changed, a series, an older version's edit): not before
-   * this pass only when a pass with it due (`dueAt` – in front a fixed block's 10 min without a reaction after its planned end) was possible before
-   * (`SWITCHED_PASSES_MIN` observed since); else – switched on before it was due, or the computers asleep since – at its planned end.
+   * T6006 (review r1 #9): an end by the plan switched on after the block's start (`switchedOnLate`) – not before this pass (its id stays the plan's).
+   * T6019 (review r2 #3): only when a pass with it due (`dueAt` – in front a fixed block's 10 min without a reaction after its planned end) was possible
+   * before (`SWITCHED_PASSES_MIN` observed since): switched on after that; else – switched on before it was due, or the computers asleep since – at its
+   * planned end, as one on all along. T6043 (review r3 A): counted only from when the end could be written (`writableFrom` – the gate past it), up to
+   * the gate; the end never past the gate.
    */
   const late = (e: AutoEvent, on: boolean, dueAt: number = e.at): AutoEvent => {
     if (!on) return e
-    const block = typeof e.block === 'string' ? e.block : ''
-    const setAt = planById.get(block)?.autoEndSetAt
-    const startedAt = state.facts.blocks.get(block)?.startedAt
-    if (setAt != null && startedAt != null && setAt >= at(startedAt)) return setAt > e.at ? { ...e, at: Math.min(setAt, inp.now) } : e
-    return observedMin(activity, dueAt, inp.now) >= SWITCHED_PASSES_MIN ? { ...e, at: Math.max(e.at, Math.min(gate, inp.now)) } : e
+    const upTo = Math.min(gate, inp.now)
+    const from = writableFrom(state, dueAt)
+    return from != null && observedMin(activity, Math.max(dueAt, from), upTo) >= SWITCHED_PASSES_MIN ? { ...e, at: Math.max(e.at, upTo) } : e
   }
   /**
    * D1041 (T5993): the end by the plan of a flexible block set to end by itself – at its planned end (never before its run began), done. T6007 (review r1
@@ -1509,7 +1523,7 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     if (activity.idle.some((x) => x.from <= from + MIN && x.to >= inp.now)) continue
     // „Jednym ciągiem” (T1963): a start after a block's end by the chain – the stretch you left in holds it.
     const sb = byId.get(a.block)
-    const chainEnd = sb && sb.rules.kind !== 'commute' && chainOn(inp.ctx, state, a.at) ? chainEndOf(freeSince(state, from), activity, from) : null
+    const chainEnd = sb && sb.rules.kind !== 'commute' && chainOn(inp.ctx, state, a.at) ? chainEndOf(freeSince(state, from, (idx) => chainOn(inp.ctx, state, idx)), activity, from) : null
     if (chainEnd != null && chainKnownAt(activity, chainEnd, from) != null) continue
     const f = state.facts.blocks.get(a.block)
     const end = f?.endId ? state.facts.autos.find((x) => x.id === f.endId) : undefined

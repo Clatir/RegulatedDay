@@ -149,11 +149,6 @@ export interface PlanBlock {
    */
   autoStart?: boolean | null
   autoEnd?: boolean | null
-  /**
-   * T6040: the instant (ms) its own `autoStart` / `autoEnd` last changed in the day's file (`stampSelfRun`) – an end by the plan switched on after
-   * the block began is never before it. Only a day's block; no copy of the block takes it.
-   */
-  autoEndSetAt?: number
   note: string
   /**
    * Its own name instead of its variant's or category's (a class imported from the PDF of „zjazdy”: „<przedmiot> ·
@@ -552,8 +547,6 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     ...(typeof v.noEnergy === 'boolean' ? { noEnergy: v.noEnergy } : {}),
     ...(regenAfterFrom(v.regenAfter) ? { regenAfter: regenAfterFrom(v.regenAfter)! } : {}),
     ...selfRunFrom(v),
-    // T6040: only a day's block (a template's never has it).
-    ...(origin !== 'template' && typeof v.autoEndSetAt === 'number' && Number.isFinite(v.autoEndSetAt) && v.autoEndSetAt > 0 ? { autoEndSetAt: v.autoEndSetAt } : {}),
     // Only a template's session has the field (D511): no block else gets a new field in its file.
     ...withSession(blockSessionFrom(v.session)),
     ...(isDayType(v.byType) ? { byType: v.byType } : {}),
