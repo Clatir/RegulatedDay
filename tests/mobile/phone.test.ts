@@ -177,6 +177,40 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     await asked
   })
 
+  it('pyta OneDrive co 10 s na pierwszym planie (D1061, T6083)', async () => {
+    await connect()
+    front(true)
+    await settled()
+    // Every delta, the first page's and the saved link's (`?token=`).
+    const asks = () => drive.log.filter((l) => /\/delta/.test(l)).length
+    // Each 10 s of the interval asks once (half a minute before: nothing new after the first 10 s).
+    for (let i = 0; i < 3; i++) {
+      const before = asks()
+      await vi.advanceTimersByTimeAsync(10_000)
+      await vi.waitFor(() => expect(asks()).toBeGreaterThan(before))
+      await settled()
+    }
+  })
+
+  it('powrót na pierwszy plan: „Sprawdzam zmiany…” od razu, do końca pierwszego przebiegu; następny z interwału – trzymany jak dotąd (D1061)', async () => {
+    await connect()
+    front(false)
+    await settled()
+    const release = holdRequests(/\/delta/)
+    front(true)
+    await vi.waitFor(() => expect(held).toBe(1))
+    expect(state().sync).toMatchObject({ state: 'syncing', checking: true })
+    release()
+    await settled()
+    expect(state().sync.checking).toBeUndefined()
+    const release2 = holdRequests(/\/delta/)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.waitFor(() => expect(held).toBe(1))
+    expect(state().sync.state).toBe('idle')
+    release2()
+    await settled()
+  })
+
   it('szybko tło i z powrotem: koniec wysyłania „przed tłem” nie zatrzymuje synchronizacji pierwszego planu', async () => {
     await connect()
     const before = deltas()

@@ -16,7 +16,7 @@ import { MemorySyncPersistence, type SyncPersistence } from './sync/state'
 import { AuthError, GraphClient, GraphError, idOf } from './sync/graph'
 import { NetworkError } from './sync/http'
 import { RootGoneError, SyncEngine, UnkeptPushError, syncedPath } from './sync/engine'
-import { SyncScheduler, type SyncState, type SyncStatus } from './sync/scheduler'
+import { FRONT_ASK_EVERY_MS, SyncScheduler, type SyncState, type SyncStatus } from './sync/scheduler'
 import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString } from './sync/auth'
 import { clientIdReady } from './sync/config'
 import { findDataFolders, type FoundFolder } from './sync/folders'
@@ -535,7 +535,12 @@ async function foreground(front: boolean): Promise<void> {
     // Back in front: the phone's storage gone before is tried again at its first write (D834).
     c.db?.retry()
     c.host.toForeground()
-    c.scheduler?.start()
+    // D1061: the screen shows the mirror of before the background – „Sprawdzam zmiany…” at once, until the first run after the return ended.
+    const first = c.scheduler?.start()
+    if (first) {
+      const n = show.back()
+      void first.catch(() => undefined).finally(() => show.backDone(n))
+    }
     void c.host.check()
     searchAgain()
     // A first copy broken off goes on (D855).
@@ -613,6 +618,7 @@ async function startSync(folder: PhoneFolder): Promise<void> {
   // OneDrive's answers when the run began (T4803).
   let answersAtStart = c.answers
   const scheduler = new SyncScheduler(engine, {
+    intervalMs: FRONT_ASK_EVERY_MS,
     // Each run tries the phone's storage gone again (a new connection – once, `PhoneDb`), then reads the sync's state.
     beforeRun: () => {
       c.db?.retry()
@@ -661,7 +667,7 @@ async function startSync(folder: PhoneFolder): Promise<void> {
       // Replaced meanwhile (another folder, signed out): this one never starts.
       if (c.scheduler !== scheduler) return
       show.feed({ ...scheduler.status, pending: engine.pending() })
-      if (c.host.foreground) scheduler.start()
+      if (c.host.foreground) void scheduler.start()
     },
     (e: unknown) => {
       if (c.scheduler !== scheduler) return
@@ -670,7 +676,7 @@ async function startSync(folder: PhoneFolder): Promise<void> {
       if (storageLost(e)) c.storage = 'lost'
       // Said, never „zsynchronizowano”; the first run reads it again (`beforeRun`) – its failure retried after a pause.
       show.note({ ...usePhone.getState().sync, state: 'error', progress: null, message: e instanceof Error ? e.message : String(e) })
-      if (c.host.foreground) scheduler.start()
+      if (c.host.foreground) void scheduler.start()
     }
   )
 }
