@@ -6,15 +6,20 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **Stan 13.12.2026:** `main` = v1.64.0 (PR #162, #163), nic w toku. Następne numery: D1061, T6082.
-- **W toku:** cztery usprawnienia pracy dla wszystkich repozytoriów (D1060, T6081): bramka Stop (typecheck + lint + testy
-  powiązane), deny (force-push, foldery danych), SessionStart, `docs/gotowe.json`, wykonawcy globalni + `.claude/wykonawca.md`;
-  gałąź `claude/usprawnienia-pracy`. Potem 1.65.0 według `docs/plan.md`.
+- **Stan 14.12.2026:** `main` = v1.64.0 (PR #162, #163) + poprawki testów zależnych od pory (T6082, PR #166), nic w toku.
+  Następne numery: D1061, T6083.
+- **Zrobione 13.12:** cztery usprawnienia pracy (D1060, T6081; PR #164, także FI #94, TJ #58): bramka Stop (typecheck + lint
+  + testy powiązane), deny (force-push, foldery danych), SessionStart, `docs/gotowe.json`, wykonawcy globalni
+  + `.claude/wykonawca.md`; konfiguracja `~/.claude` w prywatnym repo `Clatir/claude-config`. **Dalej:** 1.65.0 według `docs/plan.md`.
 - **Czeka na Ciebie:** odbiór 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   potwierdzenie D1056 i T6074–T6076 (przyjęte bez pytania); odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
   po ok. 18:10 UTC; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
   stare drzewa w `.claude/worktrees/` (1.18–1.48) do usunięcia.
+  FI: `tests/mobile/phone.test.ts` „logowanie … Retry-After 300 s” raz padł (13.12 22:57 UTC), po ponowieniu zielony.
+- **Pytanie na później (D1042, spójność):** po północy dnia logicznego pasek pisze „Kolacja – zacznie się sam o 00:38”
+  (godzina zegarowa, jak każda linia paska), a kafelek „Dziś” – „zacznie się sam o 00:38 +1”. Ujednolicić (pasek też z „+1”)?
+  Testy pilnują stanu obecnego (T6082).
 - **Przegląd kalibracji (K):** aplikacja sama proponuje go rano (E7d.2) – wtedy „dalej” na K, po nim E9. Starsze punkty stanu
   z października–listopada (pomocnik i Malwarebytes, E4b.12, dowody z 27.10) – `docs/archiwum/postep-stan-pazdziernik-listopad.md`.
 
@@ -107,8 +112,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **Odbiór:** `docs/odbior.md` 1.64.0-ZP.1–8 i SS.1–10. **Uwagi na później:** okienko nowego bloku w „Tygodniu” – sprawdzić wysokość po D1059;
     E2E pasów B+ (`pasy-warstwy.spec.ts`) pomija się w CI po ok. 18:10 UTC (oś za krótka) – do przemyślenia stała godzina w teście; ryzyko D706
     (przeciąganie zaparkowanego) niesprawdzone; `.claude/rules/timer.md` opisuje usunięte `decompressStarts` (T3375) – poprawić; stare drzewa
-    w `.claude/worktrees/` (1.18–1.48) do przejrzenia i usunięcia. **Po 1.64.0:** cztery usprawnienia pracy dla wszystkich repozytoriów (bramki Stop-hook +
-    deny, wspólne agenty/skille + repo `~/.claude`, stan w JSON + SessionStart). Następne numery: D1061, T6082.
+    w `.claude/worktrees/` (1.18–1.48) do przejrzenia i usunięcia. Cztery usprawnienia pracy – zrobione 13.12 (D1060, PR #164); testy zależne od pory – T6082 (PR #166). Następne numery: D1061, T6083.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
