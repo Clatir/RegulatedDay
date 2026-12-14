@@ -6,19 +6,14 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **Stan 14.12.2026:** `main` = v1.64.0 (PR #162, #163) + poprawki testów zależnych od pory (T6082, PR #166), nic w toku.
+- **Stan 14.12.2026:** `main` = v1.65.0 (PR #167, #168 + PR wydania), nic w toku.
   Następne numery: D1063, T6084.
-- **14.12 – szybsza synchronizacja telefonu (D1061, T6083, gałąź `claude/project-thread-uw52fi`):** telefon pyta OneDrive co 10 s,
-  po powrocie do aplikacji „Sprawdzam zmiany…” do końca pierwszego przebiegu. Do CHANGELOG przy wydaniu 1.65.0 („Komputer i telefon”).
-  Do odbioru na iPhonie: zmiana na komputerze → telefon na ekranie widzi ją do ~10 s po wysłaniu przez OneDrive; powrót do aplikacji – napis od razu.
-- **14.12 – nazwy podmenu reszty dnia (D1062, gałąź `claude/project-thread-8hqg53`, PR #168):** „Przesuń resztę dnia o… → Później o 60 min”
-  przesuwał jeden blok, bo wskaźnik w drodze do podmenu muskał „Przesuń o…” i podmenu zamieniało się na identyczne. Teraz „Resztę później o…” /
-  „Resztę wcześniej o…” (opóźnienie 300 ms odrzucone). Do CHANGELOG przy wydaniu 1.65.0 („Poprawki”). Do odbioru: prawy przycisk na bloku →
-  „Przesuń resztę dnia o…” – podmenu „Resztę później o…”, a „Przesuń o…” – „Później o…”; „Resztę później o… → 60 min” rusza całą resztę dnia.
+- **14.12 – wydanie 1.65.0 (PR #167 D1061, #168 D1062; gałąź `claude/project-thread-8hqg53`):** telefon pyta OneDrive co 10 s i po powrocie
+  mówi „Sprawdzam zmiany…”; podmenu reszty dnia „Resztę później o…” / „Resztę wcześniej o…”. Do odbioru: 1.65.0-RD.1, 1.65.0-TEL.1 w `docs/odbior.md`.
 - **Zrobione 13.12:** cztery usprawnienia pracy (D1060, T6081; PR #164, także FI #94, TJ #58): bramka Stop (typecheck + lint
   + testy powiązane), deny (force-push, foldery danych), SessionStart, `docs/gotowe.json`, wykonawcy globalni
   + `.claude/wykonawca.md`; konfiguracja `~/.claude` w prywatnym repo `Clatir/claude-config`. **Dalej:** 1.65.0 według `docs/plan.md`.
-- **Czeka na Ciebie:** odbiór 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
+- **Czeka na Ciebie:** odbiór 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   potwierdzenie D1056 i T6074–T6076 (przyjęte bez pytania); odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
   po ok. 18:10 UTC; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
