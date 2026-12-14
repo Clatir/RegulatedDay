@@ -2,6 +2,8 @@
 // arkusze jako okna dla czytnika ekranu (rola, nazwa, fokus), kontrast „Dodaj” i dolnego menu. Chromium z emulacją iPhone 13.
 // Po `npm run build:mobile:e2e`: npx playwright test -c playwright.mobile.config.ts telefon-dostepnosc --reporter=dot --trace off
 import { expect, test, type Page } from '@playwright/test'
+import { WEEKDAY_NAMES, plDate } from '../../src/shared/format'
+import { weekday } from '../../src/shared/time/zone'
 import { audit } from '../e2e/przegladShot'
 import { closePhones, foldMorning, go, openPhone } from './przegladPhone'
 
@@ -104,17 +106,35 @@ for (const label of ['115 %', '130 %']) {
   })
 }
 
+/**
+ * D1005 at 100 %: the date row is full whenever the full heading fits the row; only a full heading the row cannot hold (a long weekday – „poniedziałek”
+ * – with the iPhone's font in WebKit) gives way to the first shorter form, never cut. Measured with the full heading in a copy of the shown text.
+ */
+async function expectFullDateWhenItFits(page: Page, today: string): Promise<void> {
+  const full = `Dziś, ${WEEKDAY_NAMES[weekday(today) - 1]} ${plDate(today)}`
+  const { text, cut, fullFits } = await page.getByTestId('day-title-text').evaluate((s, full) => {
+    const copy = s.cloneNode() as HTMLElement
+    copy.textContent = full
+    s.after(copy)
+    const fits = copy.scrollWidth <= copy.clientWidth + 1
+    copy.remove()
+    return { text: s.textContent ?? '', cut: s.scrollWidth > s.clientWidth + 1, fullFits: fits }
+  }, full)
+  expect(cut, `the date row „${text}” is cut`).toBe(false)
+  if (fullFits) expect(text).toBe(full)
+  else expect(text).toMatch(/^Dziś, \S+ \d{1,2}\.\d\d/u)
+}
+
 test('D1005: przy 100 % wiersz daty zostaje pełny, kafelki bez znaczników dopasowania', async ({ page }) => {
-  await openPhone(page, { hour: 10.5 })
+  const { today } = await openPhone(page, { hour: 10.5 })
   await foldMorning(page)
-  const text = await page.getByTestId('day-title-text').textContent()
-  expect(text).toMatch(/^Dziś, \p{L}+ \d\d\.\d\d\.\d{4}$/u)
+  await expectFullDateWhenItFits(page, today)
   expect(await page.locator('[data-tile-id][data-fit-hours], [data-tile-id][data-fit-bars]').count()).toBe(0)
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-text-scaled'))).toBe(false)
 })
 
 test('D1005: wrót do 100 % zdejmuje znaczniki i przywraca pełną datę', async ({ page }) => {
-  await openPhone(page, { hour: 10.5 })
+  const { today } = await openPhone(page, { hour: 10.5 })
   await foldMorning(page)
   await setTextSize(page, '130 %')
   await go(page, 'today')
@@ -123,7 +143,8 @@ test('D1005: wrót do 100 % zdejmuje znaczniki i przywraca pełną datę', async
   await setTextSize(page, '100 %')
   await go(page, 'today')
   await expect.poll(() => page.locator('[data-tile-id][data-fit-hours], [data-tile-id][data-fit-bars]').count()).toBe(0)
-  await expect.poll(() => page.getByTestId('day-title-text').textContent()).toMatch(/^Dziś, \p{L}+ \d\d\.\d\d\.\d{4}$/u)
+  await expect.poll(() => page.getByTestId('day-title-text').textContent()).not.toBe('')
+  await expect(async () => expectFullDateWhenItFits(page, today)).toPass({ timeout: 5_000 })
 })
 
 // ───────────────────────── D1006: kreska dolnego menu ─────────────────────────
