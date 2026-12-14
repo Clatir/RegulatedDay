@@ -285,6 +285,8 @@ test('Dziś (D405): pod belkami jest zawsze wolny rząd – przy jednym istniej�
       await expect(page.getByTestId('allday-bar-k1')).toBeVisible({ timeout: 15_000 })
       // One bar and one free row under it.
       await expect(strip).toHaveAttribute('data-rows', '2')
+      // In the morning „Plan poranny” stands above the strip and pushes it under the fold: the click goes by coordinates, so the strip comes into view first.
+      await strip.scrollIntoViewIfNeeded()
       const box = (await strip.boundingBox())!
       const bar = (await page.getByTestId('allday-bar-k1').boundingBox())!
       expect(box.y + box.height - (bar.y + bar.height)).toBeGreaterThan(14)

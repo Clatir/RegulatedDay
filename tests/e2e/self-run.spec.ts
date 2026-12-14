@@ -9,7 +9,7 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { logicalClock } from '../../src/shared/format'
+import { clock, logicalClock } from '../../src/shared/format'
 import { DEFAULT_SETTINGS } from '../../src/shared/model/settings'
 import { logicalMinuteOf } from '../../src/shared/time/day'
 import { launch, logicalToday, withMainLog } from './app'
@@ -68,9 +68,10 @@ test('„Zaczyna się sam” / „Kończy się sam”: zapowiedź, start sam (ob
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
-      // „Kolacja” in 4 min: the bar's quiet line with „Nie zaczynaj”, and the tile's note.
+      // „Kolacja” in 4 min: the bar's quiet line with „Nie zaczynaj”, and the tile's note. The bar tells the wall clock (no „+1” after midnight,
+      // as every bar line), the tile the logical day's hour („00:38 +1”).
       const line = page.getByTestId('bar-main').getByTestId(`bar-line-autoStart:${today}:z`)
-      await expect(line).toContainText(`Kolacja – zacznie się sam o ${logicalClock(now + 4)}`, { timeout: 30_000 })
+      await expect(line).toContainText(`Kolacja – zacznie się sam o ${clock((now + 4) % 1440)}`, { timeout: 30_000 })
       await expect(line).toContainText('Nie zaczynaj')
       await expect(page.getByTestId('block-z')).toContainText(`zacznie się sam o ${logicalClock(now + 4)}`)
 
