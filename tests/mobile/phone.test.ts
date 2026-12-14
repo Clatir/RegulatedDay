@@ -12,6 +12,7 @@ import type { ServiceOptions } from '../../src/main/data/service'
 import type { HttpRequest } from '../../src/mobile/sync/http'
 import { REDIRECT_URI } from '../../src/mobile/sync/auth'
 import { FakeDrive } from './fakeGraph'
+import { FRONT_ASK_EVERY_MS } from '../../src/mobile/sync/scheduler'
 import { FakeIdb } from './fakeIdb'
 
 const A = 'Dokumenty/Regulated Day'
@@ -179,17 +180,21 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
 
   it('pyta OneDrive co 10 s na pierwszym planie (D1061, T6083)', async () => {
     await connect()
+    front(false)
+    await settled()
+    // The interval of the front set at the return (counting the runs is a race with a run of a change: the tick in a run is skipped).
+    const every = vi.spyOn(globalThis, 'setInterval')
     front(true)
     await settled()
-    // Every delta, the first page's and the saved link's (`?token=`).
+    expect(every.mock.calls.map((c) => c[1])).toContain(FRONT_ASK_EVERY_MS)
+    expect(FRONT_ASK_EVERY_MS).toBe(10_000)
+    // And it asks: a tick with no run under way reaches OneDrive.
     const asks = () => drive.log.filter((l) => /\/delta/.test(l)).length
-    // Each 10 s of the interval asks once (half a minute before: nothing new after the first 10 s).
-    for (let i = 0; i < 3; i++) {
-      const before = asks()
-      await vi.advanceTimersByTimeAsync(10_000)
-      await vi.waitFor(() => expect(asks()).toBeGreaterThan(before))
-      await settled()
-    }
+    const before = asks()
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(FRONT_ASK_EVERY_MS)
+      expect(asks()).toBeGreaterThan(before)
+    }, { timeout: 10_000 })
   })
 
   it('powrót na pierwszy plan: „Sprawdzam zmiany…” od razu, do końca pierwszego przebiegu; następny z interwału – trzymany jak dotąd (D1061)', async () => {
