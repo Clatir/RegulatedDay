@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.65.0
+Telefon szybciej widzi zmiany z komputera, a podmenu „Przesuń resztę dnia o…” nie myli się już z „Przesuń o…” (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Poprawki**
+- „Przesuń resztę dnia o…” ma w podmenu „Resztę później o…” i „Resztę wcześniej o…”. Wcześniej oba podmenu – to i „Przesuń o…” tuż nad nim – miały te same „Później o…” / „Wcześniej o…”: gdy kursor w drodze do podmenu musnął „Przesuń o…”, podmenu zamieniało się bez śladu i przesuwał się jeden blok zamiast reszty dnia.
+
+**Komputer i telefon**
+- Telefon na ekranie sprawdza OneDrive co 10 s (było co 30 s), więc zmianę z komputera widzi szybciej.
+- Po powrocie do aplikacji na telefonie linia od razu mówi „Sprawdzam zmiany…”, dopóki pierwsze sprawdzenie się nie skończy.
+
 ## 1.64.0
 „Zaparkuj” działa jak parking – zaparkowany blok czeka na liście przy osi „Dziś”, a „Zaczyna się sam” i „Kończy się sam” ustawisz dla podkategorii i dla każdego bloku (telefon pobierze nowe ekrany sam – bez AltStore).
 

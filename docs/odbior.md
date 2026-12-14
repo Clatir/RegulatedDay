@@ -118,6 +118,8 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.63.1-RD.1 Dzień bez pracy: rytuał wieczorem, nie od rana (1.63.1)
    - [ ] 1.63.1-RD.2 Dzień bez pracy: wiersz „Dzień bez pracy · odpoczynek” bez godziny (1.63.1)
    - [ ] 1.63.1-RD.3 Szablony: dni poza szablonem czytelne, przekreślone (1.63.1)
+   - [ ] 1.65.0-RD.1 „Przesuń resztę dnia o…”: podmenu „Resztę później o…” / „Resztę wcześniej o…”, rusza cała reszta dnia (1.65.0)
+   - [ ] 1.65.0-TEL.1 Telefon: zmiana z komputera widoczna do ~10 s; po powrocie „Sprawdzam zmiany…” (1.65.0)
    - [ ] 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie (1.64.0)
    - [ ] 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem (1.64.0)
    - [ ] 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu (1.64.0)
@@ -5075,6 +5077,22 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** Szablony → szablon dla wybranych dni tygodnia → blok sesji → dni „Pn Wt …”; w trybie jasnym i ciemnym.
 - **Oczekiwany efekt:** dzień, którego szablon nie robi, nie jest przygaszony – szary tekst w pełnym kontraście, przekreślony, z przerywaną ramką; dymek „Ten szablon nie robi tego dnia”; dalej klikalny.
 - **Nie przechodzi, gdy:** dzień poza szablonem trudno przeczytać; nie odróżnia się od dnia z odpowiedzią „nie”.
+
+### 1.65.0 – nazwy podmenu reszty dnia i szybsza synchronizacja telefonu (D1061, D1062)
+
+#### 1.65.0-RD.1 „Przesuń resztę dnia o…”: podmenu „Resztę później o…” / „Resztę wcześniej o…”, rusza cała reszta dnia
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/group-menu.test.ts` (nazwy obu podmenu), `tests/unit/engine/shift-rest.test.ts`, E2E `tests/e2e/group-select.spec.ts` (reszta dnia z menu) – Ty: rzut oka na prawdziwym oknie.
+- **Jak sprawdzić:** w „Dziś” prawy przycisk na bloku, po którym stoją inne bloki → „Przesuń o…” i spójrz na podmenu; potem „Przesuń resztę dnia o…” → „Resztę później o…” → „60 min”. To samo w „Tygodniu”.
+- **Oczekiwany efekt:** „Przesuń o…” ma „Później o…” / „Wcześniej o…”, „Przesuń resztę dnia o…” – „Resztę później o…” / „Resztę wcześniej o…”; po „Resztę później o… → 60 min” ten blok i wszystkie po nim stoją 60 min później (przerwy zostają), linia „Przesunięto N bloków · Cofnij”.
+- **Nie przechodzi, gdy:** oba podmenu wyglądają tak samo; po „Resztę później o…” przesuwa się tylko jeden blok.
+
+#### 1.65.0-TEL.1 Telefon: zmiana z komputera widoczna do ~10 s; po powrocie „Sprawdzam zmiany…”
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/phone.test.ts`, `tests/mobile/scheduler.test.ts`, `tests/mobile/sync-show.test.ts` – Ty: iPhone i OneDrive (nowe ekrany przyjdą same, bez AltStore).
+- **Jak sprawdzić:** z otwartą aplikacją na telefonie przesuń blok na komputerze i poczekaj, aż OneDrive na komputerze go wyśle; potem przełącz się na telefonie do innej aplikacji i wróć.
+- **Oczekiwany efekt:** telefon pokazuje zmianę najpóźniej ok. 10 s po wysłaniu przez OneDrive; po powrocie linia synchronizacji od razu mówi „Sprawdzam zmiany…” i gaśnie po pierwszym sprawdzeniu.
+- **Nie przechodzi, gdy:** zmiana dochodzi dopiero po ok. 30 s lub później; po powrocie brak napisu albo napis nie gaśnie.
 
 ### 1.64.0 – „Zaparkuj” jak parking i samoczynny start / koniec bloku (D1040–D1056)
 
