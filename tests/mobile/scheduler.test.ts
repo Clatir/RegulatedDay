@@ -48,6 +48,22 @@ afterEach(() => {
 })
 
 describe('harmonogram synchronizacji telefonu', () => {
+  it('tik interwału w trakcie trwającego przebiegu jest pominięty – bez przebiegów jeden za drugim (T6083)', async () => {
+    let open!: () => void
+    engine.gate = new Promise<void>((r) => (open = r))
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(engine.runs).toBe(1)
+    // A run of 75 s: the ticks at 30 and 60 s fall into it.
+    await vi.advanceTimersByTimeAsync(75_000)
+    engine.gate = null
+    open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(engine.runs).toBe(1)
+    // The next tick (90 s) runs as usual.
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(engine.runs).toBe(2)
+  })
   it('przy starcie od razu, potem co 30 s; w tle nic', async () => {
     sched.start()
     await vi.advanceTimersByTimeAsync(0)

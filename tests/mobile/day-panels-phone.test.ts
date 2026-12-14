@@ -100,6 +100,10 @@ describe('kropka uchwytu schowanej góry (D883 p. 4)', () => {
 describe('krótki stan synchronizacji w wierszu paska „Teraz” (D898)', () => {
   it('„✓ 9:15” po przebiegu; czekające, bez sieci, w toku, błąd, logowanie, odrzucone pliki – po kilka znaków', () => {
     expect(syncShort({ ...SYNC, state: 'idle' })).toBe(`✓ ${AT}`)
+    // D1061: the first run after the return to the front.
+    expect(syncShort({ ...SYNC, state: 'syncing', checking: true })).toBe('↻ Sprawdzam…')
+    expect(syncShort({ ...SYNC, state: 'syncing' })).toBe('↻ …')
+    expect(syncLine({ ...SYNC, state: 'syncing', checking: true })).toBe('Sprawdzam zmiany…')
     expect(syncShort({ ...SYNC, state: 'idle', lastSync: null })).toBe('✓')
     expect(syncShort({ ...SYNC, state: 'idle', pending: 2 })).toBe('↑ 2')
     expect(syncShort({ ...SYNC, state: 'offline' })).toBe('Bez sieci')

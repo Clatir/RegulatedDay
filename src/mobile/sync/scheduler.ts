@@ -1,6 +1,6 @@
 // adapted from FI src/mobile/sync/scheduler.ts @ adfd8dd
 /**
- * When the phone syncs (T4000): a change made here goes up after a moment, OneDrive is asked every half minute while the
+ * When the phone syncs (T4000): a change made here goes up after a moment, OneDrive is asked every `intervalMs` (the phone: `FRONT_ASK_EVERY_MS`, 10 s – D1061) while the
  * app is in front, at its return to the front and on demand; one run at a time (pull, then push – also when the pull failed
  * otherwise than for the connection, the sign-in or OneDrive's limit of requests: the changes made here never wait for a file
  * OneDrive will not give, D834, P-12; going to the background – push first, P-13). Without a connection
@@ -12,6 +12,12 @@ import { AuthError, GraphError, UPLOAD_TIMEOUT, graphErrorText, isThrottled } fr
 import { NetworkError } from './http'
 import { SignInError } from './auth'
 import { RootGoneError, UnkeptPushError, type FailedFile, type LeftRecord, type PullResult, type PushResult, type RunSink, type SyncEngine } from './engine'
+
+/**
+ * How often the phone asks OneDrive while the app is in front (D1061, T6083): one delta request – nothing more when nothing changed. A computer's
+ * change shows up here within these seconds of reaching OneDrive (it was half a minute – long enough to change the same day on both).
+ */
+export const FRONT_ASK_EVERY_MS = 10_000
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'auth' | 'error'
 
@@ -30,6 +36,8 @@ export interface SyncStatus {
   failed: FailedFile[]
   /** Records gone from the data folder on a computer whose change here stayed a copy – the latest run's (D885, `leftText`). */
   left: LeftRecord[]
+  /** Only what the screens show (`SyncShow`, D1061): the run is the first after the app came back to the front – „Sprawdzam zmiany…”. */
+  checking?: true
 }
 
 export interface SchedulerOptions {
@@ -114,14 +122,15 @@ export class SyncScheduler {
     this.o.onStatus?.(this.status)
   }
 
-  /** Asking OneDrive regularly (the app in front). */
-  start(): void {
+  /** Asking OneDrive regularly (the app in front). Done once the first run (in progress: the one after it) ended. */
+  start(): Promise<void> {
     this.stopped = false
     if (!this.interval)
       this.interval = setInterval(() => {
-        if (Date.now() >= this.nextAllowedAt) void this.syncNow(false)
+        // A run still under way (a slow connection, many files): this tick is skipped – not queued, or the runs would go back to back (T6083).
+        if (!this.running && Date.now() >= this.nextAllowedAt) void this.syncNow(false)
       }, this.intervalMs)
-    void this.syncNow()
+    return this.syncNow()
   }
 
   /**

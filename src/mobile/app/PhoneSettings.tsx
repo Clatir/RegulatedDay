@@ -24,7 +24,7 @@ const DANGER = 'h-[40px] rounded-lg border border-danger bg-panel px-3 text-[13p
 const PRIMARY = 'h-[40px] rounded-lg border border-accent bg-accent px-3 text-[13px] font-medium text-on-accent disabled:opacity-(--disabled-action)'
 
 /** `expired` – the sign-in refused outside the scheduler's runs (`PhoneState.expired`, D841): said as the scheduler's „auth” (T4796). */
-type SyncShown = { state: string; pending: number; message: string | null; lastSync: string | null; failed?: ReadonlyArray<{ rel: string; message: string }>; expired?: boolean }
+type SyncShown = { state: string; pending: number; message: string | null; lastSync: string | null; failed?: ReadonlyArray<{ rel: string; message: string }>; expired?: boolean; checking?: boolean }
 
 /**
  * The sign-in to be given again (D867): refused by a run, or outside the runs and no run under way since (T4796) – never „Zsynchronizowano o …”
@@ -57,9 +57,13 @@ export function authText(pending: number): string {
 /** The changes that wait on the phone – one form for any number (T4489, T4658; as `authText`): never „1 zmian do wysłania”. */
 export const waitingText = (pending: number): string => `Zmiany czekające na telefonie: ${pending}.`
 
+/** D1061: the line in the first run after the app came back to the front (the bar „Teraz” too). */
+export const CHECKING_TEXT = 'Sprawdzam zmiany…'
+
 /** The sync's state in full – the settings' text: a message of the run (a refused file – the cause, T4081) before the quiet states. */
 export function syncText(s: SyncShown): string {
-  if (s.state === 'syncing') return 'Synchronizacja…'
+  // D1061: the first run after the app came back to the front – what is on the screen may lack a computer's change of a moment ago.
+  if (s.state === 'syncing') return s.checking ? CHECKING_TEXT : 'Synchronizacja…'
   // D873 (T4601): the number with the noun's and the verb's right form – „1 zmiana czeka”, „2 zmiany czekają”, „5 zmian czeka”.
   if (signInShown(s)) return authText(s.pending)
   if (s.state === 'offline') return s.pending ? `Bez sieci – ${changesWait(s.pending)} na telefonie.` : 'Bez sieci.'
@@ -92,7 +96,7 @@ const WARN = '⚠\uFE0E'
  * The line's words (`syncLine`) are its name for a reader of the screen; the full text of a problem is the banner under the top (`SyncMessageBanner`).
  */
 export function syncShort(s: SyncShown): string {
-  if (s.state === 'syncing') return '↻ …'
+  if (s.state === 'syncing') return s.checking ? '↻ Sprawdzam…' : '↻ …'
   if (signInShown(s)) return `${WARN} Zaloguj`
   if (s.state === 'error') return `${WARN} Błąd`
   if (s.state === 'offline') return s.pending ? `Bez sieci · ↑ ${s.pending}` : 'Bez sieci'

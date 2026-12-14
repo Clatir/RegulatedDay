@@ -32,6 +32,8 @@ Reszta telefonu – reguły `telefon.md`.
   przy zgubionej odpowiedzi, inaczej log łączony liniami (T4086); przeniesienia dwufazowe, cel z niewysłaną zmianą – kopia lub
   łączenie (T4083, T4084); `retryDownloads` z `rel` i `replaced` (T4085; zastąpiony, który wrócił – w delcie, przeniesiony albo nie
   na `rel` – zostaje, T4091); 412 z tym samym cTag – bez kopii (T4077); `fetchDir` → `{ files, failed }` (T4088).
+- D1061 (T6083): telefon pyta co `FRONT_ASK_EVERY_MS` (10 s, `intervalMs`); `start()` zwraca obietnicę pierwszego przebiegu – `phone.ts`
+  `foreground` → `show.back()` … `backDone()` („Sprawdzam zmiany…” od razu, pole `checking` tylko w stanie pokazywanym).
 - Harmonogram (`scheduler.ts`): `syncNow(force = true)` – start, powrót, „teraz”, `resume` od razu także po nieudanym; interwał,
   zmiana i ponowienie (`false`) czekają na `nextAllowedAt` (T4089, T4092); `stop()` czeka na trwający przebieg; obietnica `syncNow`
   kończy się z przebiegiem zamówionym (w trakcie innego – z następnym), po `stop()` zamówiony w trakcie już nie rusza (T4093).
