@@ -232,6 +232,9 @@ describe('„Przesuń resztę dnia o…” (N17, D584)', () => {
   it('później / wcześniej o 5, 15, 30, 60 min i pole na własną liczbę – działanie `shiftRest`; szablon – bez tej pozycji', () => {
     const m = blockMenu([b('a')], CTX, ON)
     expect(item(m, 'block-menu-rest').label).toBe('Przesuń resztę dnia o…')
+    // D1062: the steps of the rest differ from those of „Przesuń o…” right above – a swapped submenu shows.
+    expect([item(m, 'block-menu-rest-later').label, item(m, 'block-menu-rest-earlier').label]).toEqual(['Resztę później o…', 'Resztę wcześniej o…'])
+    expect([item(m, 'block-menu-later').label, item(m, 'block-menu-earlier').label]).toEqual(['Później o…', 'Wcześniej o…'])
     item(m, 'block-menu-rest-later-30').onPick!()
     item(m, 'block-menu-rest-earlier-15').onPick!()
     const own = find(m, 'block-menu-rest-later-own') as Extract<MenuEntry, { kind: 'field' }>

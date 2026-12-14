@@ -73,9 +73,6 @@ paths:
 - Pułapka: klawisze podmenu wracają przez drzewo Reacta do menu nadrzędnego – lista odpowiada tylko na klawisz, którego `closest('[data-context-menu]')`
   to ona sama. Najechanie pozycji = `onPointerMove` (w testach `pointermove`), nigdy `pointerover`/`pointerenter`: Chromium wysyła je pozycji, która
   znalazła się pod stojącym wskaźnikiem (menu przycięte do okna, otwarte podmenu) – „Usuń” brał fokus i zamykał podmenu (T4830).
-- Przy otwartym podmenu najechanie innej pozycji przełącza (fokus i podmenu) dopiero po `SUBMENU_SWITCH_MS` (300 ms) bez ruchu na niej – każdy ruch
-  liczy od nowa; wjazd w otwarte podmenu, powrót na jego pozycję, wyjście wskaźnika z menu, Esc / ← odwołują przełączenie (T6084: droga do podmenu
-  „Przesuń resztę dnia o…” muskała „Przesuń o…” z tym samym „Później o…”). Testy najechania z podmenu – na sztucznym zegarze.
 
 ## Linia zmian grupowych (`store/groupLine.ts`, `components/GroupLine.tsx`, T1541)
 - W oknie, **nie w pasku pulpitu** (`widget.ts` i pasek nietknięte): osobna linia na widok (`today`, `template`, `week`, `cases`, `calendar`, `settings` – „Kategorie”: zaznaczanie drzewa D608 i „Przelicz koszty ×N”, reguły `kategorie.md`),

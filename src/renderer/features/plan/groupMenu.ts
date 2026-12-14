@@ -399,12 +399,13 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
       ? { label: 'Przesuń o…', disabled: moveWhy, testId: 'block-menu-shift' }
       : { label: 'Przesuń o…', testId: 'block-menu-shift', submenu: [shiftBy('shift', 1, 'Później o…', 'block-menu-later'), shiftBy('shift', -1, 'Wcześniej o…', 'block-menu-earlier')] }
   ]
+  // D1062: the steps of the rest say „Resztę” – the same „Później o…” as „Przesuń o…” right above swapped unseen on the pointer's way (14.12).
   // D584: the rest of a day is for „Dziś”, „Tydzień” and „3 dni” – not a template nor „Agenda” and the month (no axis of the day; they count no costs – `costsKnown`).
   if (!ctx.template && ctx.costsKnown !== false) {
     entries.push(
       restWhy
         ? { label: 'Przesuń resztę dnia o…', disabled: restWhy, testId: 'block-menu-rest' }
-        : { label: 'Przesuń resztę dnia o…', testId: 'block-menu-rest', submenu: [shiftBy('shiftRest', 1, 'Później o…', 'block-menu-rest-later'), shiftBy('shiftRest', -1, 'Wcześniej o…', 'block-menu-rest-earlier')] },
+        : { label: 'Przesuń resztę dnia o…', testId: 'block-menu-rest', submenu: [shiftBy('shiftRest', 1, 'Resztę później o…', 'block-menu-rest-later'), shiftBy('shiftRest', -1, 'Resztę wcześniej o…', 'block-menu-rest-earlier')] },
       moveWhy ? { label: 'Przenieś na dzień…', disabled: moveWhy, testId: 'block-menu-moveto' } : { label: 'Przenieś na dzień…', onPick: on.moveTo, testId: 'block-menu-moveto' },
       // D967: a grey line under each – what happens with the block (a disabled one shows its reason there instead).
       dayWhy ? { label: 'Odwołaj', disabled: dayWhy, note: CANCEL_NOTE, testId: 'block-menu-cancel' } : { label: 'Odwołaj', note: CANCEL_NOTE, onPick: () => on.action({ kind: 'cancel' }), testId: 'block-menu-cancel' },

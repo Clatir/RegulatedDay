@@ -7,13 +7,11 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
 - **Stan 14.12.2026:** `main` = v1.64.0 (PR #162, #163) + poprawki testów zależnych od pory (T6082, PR #166), nic w toku.
-  Następne numery: D1062, T6085.
-- **14.12 – menu: podmenu nie przeskakuje w drodze wskaźnika (T6084, gałąź `claude/project-thread-8hqg53`):** „Przesuń resztę dnia o… → Później o 60 min”
-  przesuwał jeden blok, bo wskaźnik w drodze do podmenu muskał „Przesuń o…” i podmenu zamieniało się na identyczne. Teraz przełączenie po 300 ms spoczynku.
-  Do CHANGELOG przy wydaniu 1.65.0 („Poprawki”). Do odbioru: prawy przycisk na bloku → „Przesuń resztę dnia o…” → w prawo (także lekko w górę) → „Później o… → 60 min” – rusza cała reszta dnia.
-- **14.12 – szybsza synchronizacja telefonu (D1061, T6083, gałąź `claude/project-thread-uw52fi`):** telefon pyta OneDrive co 10 s,
-  po powrocie do aplikacji „Sprawdzam zmiany…” do końca pierwszego przebiegu. Do CHANGELOG przy wydaniu 1.65.0 („Komputer i telefon”).
-  Do odbioru na iPhonie: zmiana na komputerze → telefon na ekranie widzi ją do ~10 s po wysłaniu przez OneDrive; powrót do aplikacji – napis od razu.
+  Następne numery: D1063, T6084.
+- **14.12 – nazwy podmenu reszty dnia (D1062, gałąź `claude/project-thread-8hqg53`, PR #168):** „Przesuń resztę dnia o… → Później o 60 min”
+  przesuwał jeden blok, bo wskaźnik w drodze do podmenu muskał „Przesuń o…” i podmenu zamieniało się na identyczne. Teraz „Resztę później o…” /
+  „Resztę wcześniej o…” (opóźnienie 300 ms odrzucone). Do CHANGELOG przy wydaniu 1.65.0 („Poprawki”). Do odbioru: prawy przycisk na bloku →
+  „Przesuń resztę dnia o…” – podmenu „Resztę później o…”, a „Przesuń o…” – „Później o…”; „Resztę później o… → 60 min” rusza całą resztę dnia.
 - **Zrobione 13.12:** cztery usprawnienia pracy (D1060, T6081; PR #164, także FI #94, TJ #58): bramka Stop (typecheck + lint
   + testy powiązane), deny (force-push, foldery danych), SessionStart, `docs/gotowe.json`, wykonawcy globalni
   + `.claude/wykonawca.md`; konfiguracja `~/.claude` w prywatnym repo `Clatir/claude-config`. **Dalej:** 1.65.0 według `docs/plan.md`.
