@@ -7,7 +7,7 @@
 import { act, createElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ContextMenu, isMenuKey, menuBind, menuPlace, menuPoint, moveIndex, submenuPlace, type MenuEntry } from '@renderer/components/ContextMenu'
+import { ContextMenu, isMenuKey, menuBind, menuPlace, menuPoint, moveIndex, SUBMENU_SWITCH_MS, submenuPlace, type MenuEntry } from '@renderer/components/ContextMenu'
 import { installEscape, modalOpen } from '@renderer/lib/escape'
 
 beforeAll(() => {
@@ -323,9 +323,71 @@ describe('podmenu', () => {
     hover(q('sub')!)
     expect(q('sub-menu')).not.toBeNull()
     expect(focused()).toBe(q('sub'))
-    hover([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.includes('Zwykła'))!)
-    expect(q('sub-menu')).toBeNull()
-    expect(focused().textContent).toContain('Zwykła')
+    // T6084: with a submenu open another entry takes its place once the pointer rests there.
+    vi.useFakeTimers()
+    try {
+      hover([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.includes('Zwykła'))!)
+      expect(q('sub-menu')).not.toBeNull()
+      act(() => void vi.advanceTimersByTime(SUBMENU_SWITCH_MS))
+      expect(q('sub-menu')).toBeNull()
+      expect(focused().textContent).toContain('Zwykła')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('T6084: wskaźnik w drodze do podmenu przez sąsiednią pozycję z podmenu („Przesuń o…” nad „Przesuń resztę dnia o…”) – zostaje podmenu, do którego jedzie', () => {
+    const pick = vi.fn()
+    const steps = (kind: string): MenuEntry[] => [{ label: 'Później o 60 min', onPick: () => pick(kind), testId: `${kind}-60` }]
+    const items: MenuEntry[] = [
+      { label: 'Przesuń o…', testId: 'shift', submenu: steps('shift') },
+      { label: 'Przesuń resztę dnia o…', testId: 'rest', submenu: steps('rest') }
+    ]
+    const hover = (el: Element) => act(() => void el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })))
+    vi.useFakeTimers()
+    try {
+      openMenu(items)
+      hover(q('rest')!)
+      expect(q('rest-menu')).not.toBeNull()
+      // On the way right the pointer grazes „Przesuń o…” – then it is in the submenu of the rest.
+      hover(q('shift')!)
+      expect(q('rest-menu')).not.toBeNull()
+      expect(q('shift-menu')).toBeNull()
+      hover(q('rest-60')!)
+      act(() => void vi.advanceTimersByTime(SUBMENU_SWITCH_MS * 2))
+      expect(q('rest-menu')).not.toBeNull()
+      expect(q('shift-menu')).toBeNull()
+      act(() => q('rest-60')!.click())
+      expect(pick).toHaveBeenCalledExactlyOnceWith('rest')
+      // Moving along „Przesuń o…” (each move starts the wait again) switches nothing; out of the menu – nothing; Esc – nothing.
+      openMenu(items)
+      hover(q('rest')!)
+      for (let k = 0; k < 4; k++) {
+        hover(q('shift')!)
+        act(() => void vi.advanceTimersByTime(SUBMENU_SWITCH_MS - 50))
+      }
+      expect(q('rest-menu')).not.toBeNull()
+      act(() => void menu()!.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: q('elsewhere') })))
+      act(() => void vi.advanceTimersByTime(SUBMENU_SWITCH_MS))
+      expect(q('rest-menu')).not.toBeNull()
+      expect(q('shift-menu')).toBeNull()
+      hover(q('shift')!)
+      key(document.body, 'Escape')
+      expect(q('rest-menu')).toBeNull()
+      act(() => void vi.advanceTimersByTime(SUBMENU_SWITCH_MS))
+      expect(q('shift-menu')).toBeNull()
+      expect(focused()).toBe(q('rest'))
+      key(document.body, 'Escape')
+      // A pointer that rests on „Przesuń o…” opens its submenu.
+      openMenu(items)
+      hover(q('rest')!)
+      hover(q('shift')!)
+      act(() => void vi.advanceTimersByTime(SUBMENU_SWITCH_MS))
+      expect(q('shift-menu')).not.toBeNull()
+      expect(q('rest-menu')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('menu przesunięte pod stojącym wskaźnikiem (T4830): pozycja pod nim nie bierze fokusu, otwarte podmenu zostaje, zamknięte się nie otwiera', () => {

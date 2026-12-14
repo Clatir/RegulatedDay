@@ -340,6 +340,9 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
   )
 }
 
+/** T6084: how long the pointer rests on another entry before an open submenu gives way to it (the way into the submenu may cross it). */
+export const SUBMENU_SWITCH_MS = 300
+
 type Anchor = { at: { x: number; y: number } } | { rect: { left: number; right: number; top: number } }
 
 interface Open {
@@ -394,13 +397,39 @@ function MenuList({
     nodes.current[active]?.focus({ preventScroll: true })
   }, [active])
 
+  // T6084: a pointer that crosses another entry on its way into the open submenu („Przesuń o…” right above „Przesuń resztę dnia o…”, the
+  // same „Później o…” in both) switches it only once it rests there – a submenu open on another entry waits SUBMENU_SWITCH_MS of no move (the
+  // focus too: Enter meanwhile is the open entry's); into the submenu, back to its entry, out of the menu, Esc / ← – no switch.
+  const pending = useRef<{ index: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const cancelPending = () => {
+    if (!pending.current) return
+    clearTimeout(pending.current.timer)
+    pending.current = null
+  }
+  useEffect(() => cancelPending, [])
+
   const openSub = (index: number, focus: boolean) => {
+    cancelPending()
     const e = entries[index]
     const el = nodes.current[index]
     if (!e || e.kind === 'separator' || e.kind === 'field' || !e.submenu || e.disabled || !el) return
     const r = el.getBoundingClientRect()
     setActive(index)
     setSub({ index, rect: { left: r.left, right: r.right, top: r.top }, focusFirst: focus })
+  }
+  /** The pointer over the entry `index`: the focus there, its submenu open – another one closed (T4830). */
+  const hoverTo = (index: number) => {
+    const e = entries[index]
+    if (!e || e.kind === 'separator' || e.kind === 'field') return
+    if (e.disabled) {
+      if (sub) setSub(null)
+      return
+    }
+    // The focus of a field being typed in stays where it is.
+    if (active !== index && !(document.activeElement instanceof HTMLInputElement && root.current?.contains(document.activeElement))) setActive(index)
+    if (e.submenu) {
+      if (sub?.index !== index) openSub(index, false)
+    } else if (sub) setSub(null)
   }
   const pick = (index: number) => {
     const e = entries[index]
@@ -430,6 +459,7 @@ function MenuList({
     const inField = ev.target instanceof HTMLInputElement
     const to = (i: number) => {
       ev.preventDefault()
+      cancelPending()
       if (i >= 0) {
         setSub(null)
         setActive(i)
@@ -476,6 +506,12 @@ function MenuList({
         className="fixed z-50 flex min-w-[200px] flex-col overflow-y-auto rounded-lg border border-line-strong bg-panel py-1 text-[12.5px]"
         style={{ left: place.left, top: place.top, maxHeight: window.innerHeight - 2 * MARGIN }}
         onKeyDown={onKeyDown}
+        // T6084: the pointer reached the open submenu – the entry it crossed on the way does not take its place.
+        onPointerMove={(ev) => {
+          if (ev.target instanceof Element && ev.target.closest(MENU) !== root.current) cancelPending()
+        }}
+        // …and the pointer that left the menu (its submenus are inside it) switches nothing.
+        onPointerLeave={cancelPending}
         // Nothing that happens here is of the element the menu opened from (a drag, a selection, a new window on the grid, a double click).
         onKeyUp={swallow}
         onPointerDown={swallow}
@@ -550,15 +586,19 @@ function MenuList({
                 // still pointer when the menu moves (cut to the window, a submenu opened), and „Usuń” under it took the focus and closed the submenu Enter
                 // had just opened – a second Enter removed (D869, T4653).
                 onPointerMove={() => {
-                  if (e.disabled) {
-                    if (sub) setSub(null)
+                  // T6084: a submenu open on another entry – the pointer may be on its way into it; the switch waits for the pointer to rest here.
+                  // Each move starts the wait again: a pointer passing along the entry never switches, only one that stops.
+                  if (sub && sub.index !== i) {
+                    cancelPending()
+                    const timer = setTimeout(() => {
+                      pending.current = null
+                      hoverTo(i)
+                    }, SUBMENU_SWITCH_MS)
+                    pending.current = { index: i, timer }
                     return
                   }
-                  // The focus of a field being typed in stays where it is.
-                  if (active !== i && !(document.activeElement instanceof HTMLInputElement && root.current?.contains(document.activeElement))) setActive(i)
-                  if (e.submenu) {
-                    if (sub?.index !== i) openSub(i, false)
-                  } else if (sub) setSub(null)
+                  cancelPending()
+                  hoverTo(i)
                 }}
               >
                 <span className="flex items-center gap-2">
@@ -583,6 +623,7 @@ function MenuList({
                   closeAll={closeAll}
                   focusFirst={sub.focusFirst}
                   onBack={() => {
+                    cancelPending()
                     setSub(null)
                     nodes.current[i]?.focus({ preventScroll: true })
                   }}
