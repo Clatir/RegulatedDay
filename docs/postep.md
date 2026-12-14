@@ -8,6 +8,9 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Teraz
 - **Stan 14.12.2026:** `main` = v1.64.0 (PR #162, #163) + poprawki testów zależnych od pory (T6082, PR #166), nic w toku.
   Następne numery: D1063, T6084.
+- **14.12 – szybsza synchronizacja telefonu (D1061, T6083, gałąź `claude/project-thread-uw52fi`):** telefon pyta OneDrive co 10 s,
+  po powrocie do aplikacji „Sprawdzam zmiany…” do końca pierwszego przebiegu. Do CHANGELOG przy wydaniu 1.65.0 („Komputer i telefon”).
+  Do odbioru na iPhonie: zmiana na komputerze → telefon na ekranie widzi ją do ~10 s po wysłaniu przez OneDrive; powrót do aplikacji – napis od razu.
 - **14.12 – nazwy podmenu reszty dnia (D1062, gałąź `claude/project-thread-8hqg53`, PR #168):** „Przesuń resztę dnia o… → Później o 60 min”
   przesuwał jeden blok, bo wskaźnik w drodze do podmenu muskał „Przesuń o…” i podmenu zamieniało się na identyczne. Teraz „Resztę później o…” /
   „Resztę wcześniej o…” (opóźnienie 300 ms odrzucone). Do CHANGELOG przy wydaniu 1.65.0 („Poprawki”). Do odbioru: prawy przycisk na bloku →
