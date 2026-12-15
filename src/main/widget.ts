@@ -51,8 +51,8 @@ import { batteryLine, NO_SYNC, syncLines } from '@shared/sync/syncLines'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { QUICK_NAME } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
-import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, FELT_CHANGE_LABEL, FEWER_LINE_TEXT, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, feltSaidText, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
-import { ownFelts } from '@shared/engine/felt'
+import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, dayClosedText, feltChosenAria, FELT_TEXT, FELT_CHANGE_LABEL, FEWER_LINE_TEXT, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, feltSaidText, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarFeltClick, type BarAction, type BarFeltResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
+import { clickedDayFelt, DEFAULT_FELT, feltItems, ownFelts } from '@shared/engine/felt'
 import { FeltMemory } from './feltMemory'
 import type { DayContext, DayState } from '@shared/engine/day'
 import { FELT_COSTS, type FeltCost } from '@shared/model/events'
@@ -131,6 +131,13 @@ export interface WidgetDeps {
    * folder's own `barFelt`.
    */
   felt?: (click: BarFeltClick) => Promise<BarFeltResult>
+  /**
+   * D1067: the bar's „Jak minął dzień?” – the day's answer (`day.felt`) written and the day closed by the ritual's way (`hub.closeDay`, the windows hear
+   * it); `written` – the close's events for its „Cofnij” (`hub.closeWithFelt`). Undefined – no such line on this bar.
+   */
+  closeDayFelt?: (day: string, feel: FeltCost) => Promise<{ ok: boolean; why: string | null; written: string[]; code?: string }>
+  /** „Cofnij” of the line after it (D1067): the close taken back (`hub.undoClose`). */
+  undoCloseDay?: (day: string, ids: string[]) => Promise<{ ok: boolean; why: string | null }>
 }
 
 /** The bar's line after an answer of „Jak poszło?” or its „×” (D911): for `CLICK_UNDO_MS` (mono), „Zmień” / „Oceń jednak” – its day and block. */
@@ -385,6 +392,10 @@ export class WidgetEngine {
    */
   private readonly felt = new FeltMemory()
   private feltLine: FeltLine | null = null
+  /** D1067: the line after the bar's „Jak minął dzień?” – „Dzień zamknięty · lżej · Cofnij” until `until` (mono). */
+  private dayClosed: { day: string; text: string; written: string[]; until: number } | null = null
+  /** D1067: a close of the bar going – a second click of its answers starts nothing. */
+  private closingDay = false
 
   constructor(private readonly d: WidgetDeps) {}
 
@@ -541,6 +552,7 @@ export class WidgetEngine {
       this.deskChainView(m, now, mono)
       this.regenPlanView(m, now, mono)
       this.feltView(mono)
+      this.dayFeltView(m, mono)
       this.syncView(folder, now)
       this.linesLast()
       if (this.failing) this.d.log('info', 'widget: dzień znów policzony')
@@ -771,8 +783,9 @@ export class WidgetEngine {
     const hard = (l: { id: string }) => l.id.startsWith('hardEnd:')
     // The reminders (UX13) after all: they never push a line of the day – nor a change's „Cofnij” – into „⋯”.
     const remind = (l: { id: string }) => l.id.startsWith('remind:')
-    // „Jak poszło?” and its lines after an answer (D911, T5063): after every other line of the day (a gap, the computers' lines), before the hard end.
-    const felt = (l: { id: string }) => /^felt(Said|Skip)?:/.test(l.id)
+    // „Jak poszło?” and its lines after an answer (D911, T5063), „Jak minął dzień?” and its line after (D1067): after every other line of the day (a gap,
+    // the computers' lines), before the hard end.
+    const felt = (l: { id: string }) => /^(felt(Said|Skip)?|dayFelt|dayClosed):/.test(l.id)
     const rest = (l: { id: string }) => !hard(l) && !moved(l) && !remind(l) && !felt(l)
     v.lines = [...v.lines.filter(rest), ...v.lines.filter(felt), ...v.lines.filter(hard), ...v.lines.filter(moved), ...v.lines.filter(remind)]
   }
@@ -796,6 +809,70 @@ export class WidgetEngine {
       const action = f.kind === 'feltSaid' ? { id: 'change', label: FELT_CHANGE_LABEL } : { id: 'rate', label: FELT_RATE_LABEL }
       v.lines = [...v.lines, { id: `${f.kind}:${f.day}:${f.block}`, text: f.text, actions: [action], dot: false }]
     }
+  }
+
+  /**
+   * D1067: „Jak minął dzień? · lżej · jak zwykle · ciężej” while „Rytuał” stands (`v.ritual`: after the end of work, today not closed, not the night) with the
+   * energy module on and blocks of the day to rate – the ritual card's question (D907, `feelShown`); never while hidden. After an answer – „Dzień zamknięty ·
+   * <ocena> · Cofnij” for `CLICK_UNDO_MS` on the same day.
+   */
+  private dayFeltView(m: NonNullable<WidgetEngine['model']>, mono: number): void {
+    const v = this.view!
+    const day = m.state.grid.date
+    const c = this.dayClosed
+    if (c && (c.until <= mono || c.day !== day)) this.dayClosed = null
+    if (v.hidden || v.night) return
+    if (this.dayClosed) {
+      v.lines = [...v.lines, { id: `dayClosed:${this.dayClosed.day}`, text: this.dayClosed.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }]
+      return
+    }
+    if (!v.ritual || !this.d.closeDayFelt || !m.energy.enabled || feltItems(m.ctx, m.state).length === 0) return
+    // The answer that counts looks chosen, as on the card (D928, D1042): yours, else the default „jak zwykle” – no word beside it on the bar.
+    const own = clickedDayFelt(m.ctx.events)
+    const pick = own ?? DEFAULT_FELT
+    const actions = FELT_COSTS.map((k): BarAction => (k === pick ? { id: k, label: FELT_TEXT[k], chosen: own ? 'own' : 'default', aria: feltChosenAria(k, !own) } : { id: k, label: FELT_TEXT[k] }))
+    v.lines = [...v.lines, { id: `dayFelt:${day}`, text: DAY_FELT_TEXT, actions, dot: false }]
+  }
+
+  /** D1067: an answer of the bar's „Jak minął dzień?” – written, the day closed; refused – said, the line stays. One at a time, only while its line stands. */
+  private async closeWithFelt(day: string, act: string): Promise<void> {
+    if (!(FELT_COSTS as readonly string[]).includes(act) || !this.d.closeDayFelt || this.closingDay) return
+    // Only while the bar shows this question (a click of a line gone – the day closed meanwhile, in the window too – writes nothing).
+    if (!this.view?.lines.some((l) => l.id === `dayFelt:${day}`)) return
+    const feel = act as FeltCost
+    this.closingDay = true
+    try {
+      let r: { ok: boolean; why: string | null; written: string[]; code?: string }
+      try {
+        r = await this.d.closeDayFelt(day, feel)
+      } catch (e) {
+        r = { ok: false, why: e instanceof Error ? e.message : String(e), written: [] }
+      }
+      // Closed elsewhere just before (the window, the phone): the answer is written – it changed the closed day's answer, nothing failed.
+      if (!r.ok && r.code === 'closed') {
+        this.say(DAY_FELT_CLOSED_TEXT, true)
+        return this.refreshed()
+      }
+      if (!r.ok) {
+        this.say(`Dzień się nie zamknął: ${r.why ?? 'spróbuj w oknie'}`)
+        return this.refresh()
+      }
+      this.dayClosed = { day, text: dayClosedText(feel), written: r.written, until: this.mono + CLICK_UNDO_MS }
+      setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+      await this.refreshed()
+    } finally {
+      this.closingDay = false
+    }
+  }
+
+  /** D1067: „Cofnij” of „Dzień zamknięty · …” – only while that line stands; the close's own events taken back. */
+  private async undoDayClosed(day: string): Promise<void> {
+    const c = this.dayClosed
+    if (!c || c.day !== day || c.until <= this.mono || !this.d.undoCloseDay) return
+    this.dayClosed = null
+    const r = await this.d.undoCloseDay(day, c.written)
+    if (!r.ok && r.why) this.say(r.why)
+    await this.refreshed()
   }
 
   /** The line after an answer or „×” of „Jak poszło?” (D911) – one at a time: the newer takes the place of the older. */
@@ -1498,6 +1575,9 @@ export class WidgetEngine {
         if (kind === 'felt') return this.answerFelt(line, act)
         if (kind === 'feltSaid') return act === 'change' ? this.feltChange(id) : undefined
         if (kind === 'feltSkip') return act === 'rate' ? this.feltUnskip(id) : undefined
+        // „Jak minął dzień?” of the bar (D1067): the answer closes the day; „Cofnij” of the line after it.
+        if (kind === 'dayFelt') return this.closeWithFelt(id, act)
+        if (kind === 'dayClosed') return act === 'undo' ? this.undoDayClosed(id) : undefined
         // A reminder (UX13, D565 P21): „Otwórz” / „Rytuał” – the main window on „Dziś” (the morning plan) or the ritual, by your
         // click (D229); „nie dziś” – the day's answer in the log, the line gone for the day.
         if (kind === 'remind') {

@@ -958,7 +958,7 @@ export const beatsNow = (beaten: string | null, id: string | null): boolean => i
  */
 export function barLines(lines: readonly BarLine[], quiet: boolean): { shown: BarLine[]; extra: BarLine[] } {
   const fit = quiet ? 1 : 2
-  const folds = (l: BarLine) => quiet && (l.id.startsWith('routine:') || l.id.startsWith('task:') || /^felt(Said|Skip)?:/.test(l.id))
+  const folds = (l: BarLine) => quiet && (l.id.startsWith('routine:') || l.id.startsWith('task:') || /^(felt(Said|Skip)?|dayFelt|dayClosed):/.test(l.id))
   const moved = lines.filter((l) => l.id.startsWith('moved:') || l.id.startsWith('quick:'))
   const later = new Set([...lines.filter(folds), ...moved.slice(1)])
   const front = lines.filter((l) => !later.has(l))

@@ -89,6 +89,8 @@ async function mount(compact = false) {
   root = createRoot(host)
   await act(async () => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(RitualPanel, { model, names }))))
   await flush()
+  // D1063: the card starts folded – these tests are of the rows and the blocks' list, so they unfold it first.
+  await act(async () => void document.querySelector<HTMLElement>('[data-testid="ritual-unfold"]')?.click())
   return rd
 }
 const el = (testId: string, inside: ParentNode = document) => inside.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
@@ -108,21 +110,48 @@ const lastFelt = () => logged.at(-1)![0] as unknown as Record<string, unknown>
 describe('„Jak minął dzień?” zamiast wierszy kategorii (D907, D909)', () => {
   it('jedno pytanie z trzema przełącznikami i podpisem; żadnego wiersza kategorii', async () => {
     await mount()
-    expect(el('ritual-feel')!.textContent).toContain('Jak minął dzień?')
-    expect(el('ritual-feel')!.textContent).toContain('wobec kosztów w ustawieniach · nieobowiązkowo')
-    expect(['lighter', 'usual', 'heavier'].map((k) => el(`ritual-feel-day-${k}`)!.textContent)).toEqual(['lżej1', 'jak zwykle2', 'ciężej3'])
+    expect(el('ritual-day')!.textContent).toContain('Jak minął dzień?')
+    // D1063: the answer closes the day – said beside the question.
+    expect(el('ritual-day-hint')!.textContent).toBe('odpowiedź zamyka dzień')
+    expect(['lighter', 'usual', 'heavier'].map((k) => el(`ritual-feel-day-${k}`)!.textContent)).toEqual(['Lżej1', 'Jak zwykle2', 'Ciężej3'])
     // D928: nobody answered – „jak zwykle” looks chosen, „domyślnie” beside it.
     expect(['lighter', 'usual', 'heavier'].map((k) => pressed(`ritual-feel-day-${k}`))).toEqual(['false', 'true', 'false'])
     expect(document.querySelector('[data-testid^="ritual-felt"]')).toBeNull()
     expect(el('ritual-feel-note')!.textContent).toBe('1 z 4 bloków oceniony z biegu · reszta domyślnie')
   })
 
-  it('klik zapisuje day.felt; klik w wybraną – zdejmuje (feel null); notka mówi, dokąd trafi odpowiedź', async () => {
+  it('D1063: na dniu otwartym klik zapisuje day.felt i zamyka dzień (jedno kliknięcie)', async () => {
     const rd = await mount()
+    await click(el('ritual-feel-day-heavier')!)
+    expect(rd.logEvents).toHaveBeenCalledTimes(1)
+    expect(lastFelt()).toMatchObject({ k: 'day.felt', day: DAY, feel: 'heavier' })
+    expect(typeof lastFelt().at).toBe('number')
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
+    expect(rd.closeDay).toHaveBeenCalledWith(DAY, 'ritual')
+    // The default clicked is an answer of its own too – and closes as well (never „taken off” on an open day).
+    act(() => root?.unmount())
+    view = { ...view, feel: { day: 'usual', items: ITEMS } }
+    logged = []
+    const again = await mount()
+    await click(el('ritual-feel-day-usual')!)
+    expect(lastFelt()).toMatchObject({ k: 'day.felt', feel: 'usual' })
+    expect(again.closeDay).toHaveBeenCalledTimes(1)
+  })
+
+  it('D1063: zapis odpowiedzi się nie udał – dzień zostaje otwarty', async () => {
+    const rd = await mount()
+    rd.logEvents.mockImplementationOnce(async () => Promise.reject(new Error('dysk')))
+    await click(el('ritual-feel-day-lighter')!)
+    expect(rd.closeDay).not.toHaveBeenCalled()
+  })
+
+  it('dzień zamknięty: klik zmienia odpowiedź bez zamykania; klik w wybraną – zdejmuje (feel null); notka mówi, dokąd trafi odpowiedź', async () => {
+    view = { ...view, closed: { at: 21 * 60, how: 'ritual' } }
+    const rd = await mount()
+    expect(el('ritual-day-hint')!.textContent).toBe('dzień zamknięty – odpowiedź można zmienić')
     await click(el('ritual-feel-day-usual')!)
     expect(rd.logEvents).toHaveBeenCalledTimes(1)
     expect(lastFelt()).toMatchObject({ k: 'day.felt', day: DAY, feel: 'usual' })
-    expect(typeof lastFelt().at).toBe('number')
     expect(pressed('ritual-feel-day-usual')).toBe('true')
     expect(el('ritual-feel-note')!.textContent).toBe('„jak zwykle” trafi do bloków bez własnej oceny · 1 z 4 oceniony')
     await click(el('ritual-feel-day-heavier')!)
@@ -133,6 +162,7 @@ describe('„Jak minął dzień?” zamiast wierszy kategorii (D907, D909)', () 
     // Taken off: the default again (D933).
     expect(pressed('ritual-feel-day-usual')).toBe('true')
     expect(el('ritual-feel-day-default')).not.toBeNull()
+    expect(rd.closeDay).not.toHaveBeenCalled()
   })
 
   it('bez modułu energii albo bez bloków do oceny – pytania nie ma', async () => {
@@ -263,7 +293,7 @@ describe('„Rozwiń bloki ▸” – własna ocena bloku (D907, D910)', () => {
 describe('telefon (D907, D910 w CompactContext)', () => {
   it('ta sama karta bez klawiszy: przyciski bez cyfr, bez podpowiedzi klawiszy; pole przy wierszu i „Wszystkie” działają', async () => {
     await mount(true)
-    expect(['lighter', 'usual', 'heavier'].map((k) => el(`ritual-feel-day-${k}`)!.textContent)).toEqual(['lżej', 'jak zwykle', 'ciężej'])
+    expect(['lighter', 'usual', 'heavier'].map((k) => el(`ritual-feel-day-${k}`)!.textContent)).toEqual(['Lżej', 'Jak zwykle', 'Ciężej'])
     expect(el('ritual')!.querySelector('.kbd')).toBeNull()
     expect(el('ritual')!.textContent).not.toMatch(/Ctrl|Enter|Spacja|Shift/)
     await click(el('ritual-feel-unfold')!)
@@ -334,8 +364,8 @@ describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
     expect(el('ritual-feel-day-default')).not.toBeNull()
   })
 
-  it('zdjęcie odpowiedzi na dniu niezamkniętym albo zamkniętym rano – sam null', async () => {
-    view = { ...view, feel: { day: 'heavier', items: ITEMS } }
+  it('zdjęcie odpowiedzi na dniu zamkniętym rytuałem albo rano – sam null', async () => {
+    view = { ...view, closed: { at: 21 * 60, how: 'ritual' }, feel: { day: 'heavier', items: ITEMS } }
     await mount()
     await click(el('ritual-feel-day-heavier')!)
     expect(logged).toEqual([[{ k: 'day.felt', day: DAY, at: expect.any(Number), feel: null }]])

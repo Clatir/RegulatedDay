@@ -61,6 +61,8 @@ async function mount(compact = false) {
   const { CompactContext } = await import('@renderer/components/compact')
   await act(async () => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(RitualPanel, { model: parkedModel(), names: parkedNames }))))
   await flush()
+  // D1063: the card starts folded – these tests are of the rows and the blocks' list, so they unfold it first.
+  await act(async () => void document.querySelector<HTMLElement>('[data-testid="ritual-unfold"]')?.click())
   return rd
 }
 const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
@@ -196,11 +198,14 @@ describe('wiersz zaparkowanego bloku w rytuale (D1040)', () => {
     expect(rd.ritualAnswer).not.toHaveBeenCalled()
   })
 
-  it('wiersze stoją według godziny zaparkowania (at), nie na końcu listy', async () => {
-    view = { ...view, rows: [ROW({ at: 660 }), { id: 'w', kind: 'workEnd', end: 780, confirmed: false, explain: null, afterClose: false } as unknown as RitualRow] }
+  it('D1065: wiersze w grupie „Zaparkowane i niezrobione” według godziny zaparkowania (at); koniec pracy – w „Czas i nieobecności”', async () => {
+    view = { ...view, rows: [ROW({ at: 660 }), ROW({ id: 'p2', block: 'a', at: 600 }), { id: 'w', kind: 'workEnd', end: 780, confirmed: false, explain: null, afterClose: false } as unknown as RitualRow] }
     await mount()
-    const kinds = [...document.body.querySelectorAll('[data-ritual-row]')].map((x) => (x as HTMLElement).dataset.testid)
-    expect(kinds).toEqual(['ritual-row-parked', 'ritual-row-workEnd'])
+    const rowsOf = (g: string) => [...q(`ritual-group-${g}`)!.querySelectorAll('[data-ritual-row]')].map((x) => (x as HTMLElement).dataset.row)
+    expect(rowsOf('parked')).toEqual(['p2', `ritual:${PARKED_DATE}:parked:b`])
+    expect(rowsOf('time')).toEqual(['w'])
+    expect(q('ritual-group-parked')!.textContent).toContain('Zaparkowane i niezrobione · 2')
+    expect(q('ritual-group-all-parked')!.textContent).toBe('Wszystkie jutro (2)')
     // The time column: the hour it was parked at (not empty as a row with no place).
     expect(q('ritual-row-parked')!.querySelector('.num')!.textContent).toMatch(/^\d{1,2}:\d{2}$/)
   })

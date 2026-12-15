@@ -150,6 +150,8 @@ test('Rytuał: „Zamknij dzień · N do potwierdzenia” przyklejone u dołu na
   await expect(page.getByTestId('phone-sync')).toHaveAttribute('data-pending', '0')
   await go(page, 'today')
   await expect(page.getByTestId('ritual')).toHaveCount(1)
+  // D1063: the card unfolded – long, so its bar of the close sticks over the menu.
+  await page.getByTestId('ritual-unfold').click()
   const scrollTo = (js: string) => page.evaluate((code) => new Function('s', 'r', code)(document.querySelector('[data-testid="day-scroll"]'), document.querySelector('[data-testid="ritual"]')), js)
   // Początek karty przy górze widoku: koniec karty jest daleko niżej, pasek zamknięcia stoi przy belce.
   await scrollTo('s.scrollTop += r.getBoundingClientRect().top - s.getBoundingClientRect().top - 8')
@@ -162,7 +164,8 @@ test('Rytuał: „Zamknij dzień · N do potwierdzenia” przyklejone u dołu na
   expect(card.bottom).toBeGreaterThan(nav + 20)
   expect(close.bottom).toBeLessThanOrEqual(nav + 1)
   expect(close.bottom).toBeGreaterThanOrEqual(nav - 20)
-  expect(text).toMatch(/^Zamknij dzień · \d+ do potwierdzenia$/)
+  // D1066: no count of the rows – they go as written, the card says so.
+  expect(text).toBe('Zamknij dzień')
   // Dotknięcie trafia w przycisk, nie w to, co pod nim.
   const hit = await page.evaluate(([x, y]) => (document.elementFromPoint(x!, y!) as HTMLElement | null)?.closest('[data-testid]')?.getAttribute('data-testid'), [close.x + close.w / 2, close.y + close.h / 2] as const)
   expect(hit).toBe('ritual-close')

@@ -68,4 +68,11 @@ describe('„Jak poszło?” w pasku (D911)', () => {
     expect(barLines([skip], true)).toEqual({ shown: [], extra: [skip] })
     expect(barLines([q, ask], false)).toEqual({ shown: [q, ask], extra: [] })
   })
+
+  it('D1067: „Jak minął dzień?” i „Dzień zamknięty · … · Cofnij” w trybach cichych też pod „⋯”', () => {
+    const day = { id: 'dayFelt:2026-10-21', text: 'Jak minął dzień?', actions: [{ id: 'lighter', label: 'lżej' }], dot: false }
+    const closed = { id: 'dayClosed:2026-10-21', text: 'Dzień zamknięty · lżej', actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }
+    expect(barLines([day, closed], true)).toEqual({ shown: [], extra: [day, closed] })
+    expect(barLines([day], false)).toEqual({ shown: [day], extra: [] })
+  })
 })

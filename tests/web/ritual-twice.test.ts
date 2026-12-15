@@ -99,6 +99,8 @@ async function render(node: ReturnType<typeof createElement>) {
   root = createRoot(host)
   await act(async () => root!.render(node))
   await flush()
+  // D1063: the card starts folded – these tests are of the rows and the blocks' list, so they unfold it first.
+  await act(async () => void document.querySelector<HTMLElement>('[data-testid="ritual-unfold"]')?.click())
 }
 
 /** The ritual over a window whose main process answers as the folder does: the first answer takes the row, a second finds it gone. */
@@ -234,52 +236,22 @@ describe('rytuał: drugie kliknięcie w to samo (D946, D947, D942)', () => {
     expect(toasts()).toEqual([{ kind: 'info', text: DAY_CLOSED }])
   })
 
-  it('potwierdzenie z wierszami bez wyboru: „Zamknij dzień” (ritual-close-confirm) dwa razy – jedno zamknięcie, przycisk jak zawsze (D946)', async () => {
+  it('D1066: dwuklik „Zamknij dzień” przy wierszach bez wyboru – jedno zamknięcie od razu, bez pytania; przycisk jak zawsze (D946)', async () => {
     const rd = await panel()
     const closing = deferred<CloseResult>()
     rd.closeDay.mockImplementationOnce(() => closing.promise)
-    await act(async () => void el('ritual-close')!.click())
-    later()
-    const confirm = el('ritual-close-confirm')!
+    const close = el('ritual-close')!
     await act(async () => {
-      confirm.click()
-      confirm.click()
+      close.click()
+      close.click()
     })
     expect(rd.closeDay).toHaveBeenCalledTimes(1)
+    expect(el('ritual-close-confirm')).toBeNull()
     expect((el('ritual-close') as HTMLButtonElement).disabled).toBe(false)
     await act(async () => void el('ritual-close')!.click())
     expect(rd.closeDay).toHaveBeenCalledTimes(1)
     await act(async () => closing.resolve({ ok: true, why: null, confirm: null, written: ['pca-1'] }))
     await flush()
-  })
-
-  it('dwuklik „Zamknij dzień” przy wierszach bez wyboru: drugi klik nie odpowiada na pytanie, które dopiero stanęło pod kursorem (T5206)', async () => {
-    const rd = await panel()
-    // The first click shows the question in the button's place; the second click of the double click lands on its „Zamknij dzień”.
-    await act(async () => void el('ritual-close')!.click())
-    await act(async () => void el('ritual-close-confirm')!.click())
-    expect(rd.closeDay).not.toHaveBeenCalled()
-    expect(el('ritual-close-left')!.textContent).toContain('1 wiersz bez wyboru')
-    // Read and clicked after a while – the day closes.
-    later()
-    await act(async () => void el('ritual-close-confirm')!.click())
-    await flush()
-    expect(rd.closeDay).toHaveBeenCalledTimes(1)
-  })
-
-  it('pytanie „N wierszy bez wyboru”: klik serii, której poprzednie naciśnięcie było przed pytaniem – nic także po 400 ms; klik serii zaczętej po pytaniu – zamyka dzień', async () => {
-    const rd = await panel()
-    // The question comes up at 0 on the click of „Zamknij dzień”.
-    await pressAt('ritual-close', 300, 400)
-    // A slow double click: its second click at 450 – the press before it (0) was no later than the question.
-    later(450)
-    await secondClickAt('ritual-close-confirm', 300, 400)
-    expect(rd.closeDay).not.toHaveBeenCalled()
-    // The third click of the series at 900: the press before it (450) came after the question – it is read, the day closes.
-    later(450)
-    await secondClickAt('ritual-close-confirm', 300, 400, 3)
-    await flush()
-    expect(rd.closeDay).toHaveBeenCalledTimes(1)
   })
 
   it('odczyt rytuału, który nie odpowiada: wiersz znowu czynny po 5 s (T5207, D72)', async () => {

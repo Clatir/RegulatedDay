@@ -466,7 +466,9 @@ test('pc-okno 4: rytuał zamknięcia dnia i poranna lista niezamkniętych dni', 
       await page.evaluate(() => window.rd.widgetAction('endWork'))
       await expect(page.getByTestId('ritual')).toBeVisible({ timeout: 15_000 })
       await page.getByTestId('ritual').scrollIntoViewIfNeeded()
-      await shot(page, 'rytual-karta', 'Po „Koniec pracy” (akcja z paska): karta „Rytuał zamknięcia” w „Dziś” z wierszami do potwierdzenia, „Jak minął dzień?” i „Zamknij dzień”.')
+      await shot(page, 'rytual-karta', 'Po „Koniec pracy” (akcja z paska): zwinięta karta „Rytuał zamknięcia” w „Dziś” – skutek, „Jak minął dzień?”, „Pokaż wszystkie wydarzenia ▸” i „Zamknij dzień” (D1063).')
+      await page.getByTestId('ritual-unfold').click()
+      await shot(page, 'rytual-wszystkie-wydarzenia', 'Rytuał po „Pokaż wszystkie wydarzenia”: wiersze w grupach, „Oceny bloków”.')
       const unfold = page.getByTestId('ritual-feel-unfold')
       if (await unfold.isVisible().catch(() => false)) {
         await unfold.click()
@@ -475,14 +477,8 @@ test('pc-okno 4: rytuał zamknięcia dnia i poranna lista niezamkniętych dni', 
       const all = page.getByTestId('ritual-feel-all')
       if (await all.isVisible().catch(() => false)) await shot(page, 'rytual-wszystkie', 'Rytuał: przyciski zbiorcze oceny bloków („Wszystkie domyślnie” / „Wszystkie zrobione”).', { tekst: await all.innerText() })
       await page.getByTestId('ritual-close').click()
-      await shot(page, 'rytual-zamknij-dzien', 'Po „Zamknij dzień”: pytanie o wiersze bez wyboru albo dzień zamknięty.')
-      const confirm = page.getByTestId('ritual-close-confirm')
-      if (await confirm.isVisible().catch(() => false)) {
-        await expect(async () => {
-          if (await confirm.isVisible()) await confirm.click()
-          await expect(page.getByTestId('ritual-left')).toContainText('dzień zamknięty o', { timeout: 500 })
-        }).toPass({ timeout: 10_000 })
-      }
+      // D1066: closed at once.
+      await expect(page.getByTestId('ritual-left')).toContainText('dzień zamknięty o', { timeout: 10_000 })
       await shot(page, 'rytual-zamkniety', 'Dzień zamknięty: karta rytuału po zamknięciu, dymek „Cofnij”.')
     })
   } finally {

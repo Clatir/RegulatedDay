@@ -14,7 +14,7 @@ import { feltItemName, type FeltItem } from '@shared/engine/felt'
 import type { OutcomeChange } from '@shared/engine/outcome'
 import type { RitualEffect, RitualRow, RitualValue, RitualView } from '@shared/engine/ritual'
 import { atOf, gridOf } from '@shared/engine/grid'
-import { countLabel, durationLabel, logicalClock } from '@shared/format'
+import { countLabel, durationLabel, logicalClock, plural } from '@shared/format'
 import { MAX_FELT_IDS, type FeltCost } from '@shared/model/events'
 import { categoryName, NO_PERSON_WORD } from '@shared/model/rd'
 import { ASK_CANCEL_TEXT, CARRIED_GONE, carriedWaits, parkedDetail, parkedItems } from '@shared/engine/parked'
@@ -32,12 +32,14 @@ import { openDay, toast, undoToast } from '../../store/ui'
 import { nameById, type Names } from '../plan/blockView'
 import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
-import { type ReadWaiters, sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
+import { guardClock, HOLD_MAX_MS, type ReadWaiters, sayRefused, SETTLE_MS, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
 import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep, takesOff } from './ritualCard'
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
+import { bulkChoice, bulkLabel, changesOutcome, GROUP_ORDER, GROUP_TITLE, groupOf, restLine, untouched, type RitualGroup } from './ritualGroups'
+import { DayClose } from './DayClose'
 import { MoveDialog } from '../today/MoveDialogs'
 import { modelOf } from '../week/weekCaseDrop'
 import { parkedMoveBlock } from '../today/ParkedList'
@@ -92,20 +94,8 @@ export function effectText(e: RitualEffect | undefined): string | null {
 /** „dzień zamknięty o …” – the close's instant is a minute of the day (its index), never milliseconds. */
 export const closedText = (date: string, idx: number): string => `dzień zamknięty o ${logicalClock(logicalMinuteOf(date, atOf(gridOf(date), idx)))}`
 
-/** A row still waiting for your choice (closing the day takes it as written). */
-export function untouched(r: RitualRow): boolean {
-  switch (r.kind) {
-    case 'workEnd':
-      return !r.confirmed
-    case 'boundary':
-      return r.approved == null
-    case 'skipped':
-    case 'person':
-      return true
-    default:
-      return !r.answered
-  }
-}
+/** A row still waiting for your choice – `ritualGroups.ts` (the card's groups need it too). */
+export { untouched }
 
 /** The day's ritual as the main process counts it, again after every change of the data and every minute. */
 /**
@@ -212,7 +202,15 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const [stretch, setStretch] = useState<string | null>(null)
   const stretchFrom = useTypedTime()
   const stretchTo = useTypedTime()
-  const [confirm, setConfirm] = useState(false)
+  // D1063: the card folded (the rows that change the outcome, „Jak minął dzień?”) or unfolded – every row in its group (D1065). Each day starts folded.
+  const [all, setAll] = useState(false)
+  useEffect(() => setAll(false), [date])
+  // D1063: a day's answer closed the day at this instant (`guardClock`) – the rest of its double click is not a second answer (`rateAndClose`).
+  const closedByAnswer = useRef(Number.NEGATIVE_INFINITY)
+  // The day's answer going (written, then the close): a second answer meanwhile does nothing.
+  const answering = useRef(false)
+  // T6085: a row shown as changing the outcome stays in its place while the card is open (answered, it would jump to its group).
+  const important = useRef<{ date: string; ids: Set<string> }>({ date, ids: new Set() })
   // D1040: „Inny dzień” of a parked block – the window of „Przenieś na…” (the block the day's list has now).
   // `model` – the day the block waits on (this day's, or the one 04:00 carried it to – D1051); `moved` – what follows a saved move (the row's answer `other`).
   const [moving, setMoving] = useState<{ model: DayModel; block: PlanBlock; moved?: () => void } | null>(null)
@@ -233,8 +231,6 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     if (!block || !carriedWaits(there.ctx, there.state, id)) return void toast(CARRIED_GONE, 'info')
     setMoving({ model: there, block, moved: () => void answer(r, 'other') })
   }
-  // T5206: the question comes up under the pointer – the second click of a double click on „Zamknij dzień” never answers it.
-  const question = useSettled()
   // The same for „Zapisz” of a time: it comes up in place of „Pracowałem do …” (Enter in the field writes at once).
   const opened = useSettled()
   // T5226: and for „Zapisz” of a stretch – the row wraps by the card's width, so it can stand where „Zaznacz odcinek” was; a double click would write the
@@ -247,14 +243,15 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   // D912 (T5123): the keys go on without a click when the element with the focus goes away – the button of the close with its question
   // (the focus to the button now in its place), the ✓ of a row and its fields with the answer (`keep`: the row, the row in its place, the card).
   const keep = useRef<KeepFocus | null>(null)
-  const asked = useRef(confirm)
+  // D1063 (T5123): „Pokaż wszystkie wydarzenia ▸” / „Zwiń ▴” go away with their click – the keys go on: the focus to the other one, else the card.
+  const folded = useRef(all)
   useEffect(() => {
-    if (asked.current === confirm) return
-    asked.current = confirm
+    if (folded.current === all) return
+    folded.current = all
     const c = card.current
     if (compact || !c || !focusLost()) return
-    ;(c.querySelector<HTMLElement>(`[data-ritual-close="${confirm ? 'confirm' : 'ask'}"]`) ?? c).focus()
-  }, [confirm, compact])
+    ;(c.querySelector<HTMLElement>(`[data-testid="${all ? 'ritual-fold' : 'ritual-unfold'}"]`) ?? c).focus()
+  }, [all, compact])
   useEffect(() => {
     const k = keep.current
     const c = card.current
@@ -318,7 +315,6 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     // One close at a time (T5117): a second Ctrl+Enter or click while it goes – nothing.
     if (acts.live('close')) return
     const mark = keepFocus(null)
-    setConfirm(false)
     const token = acts.start(['close'], true)
     let written = false
     try {
@@ -438,16 +434,61 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   })
   // D907: the question with the energy module on and blocks of the day to rate (the felt cost is the energy's).
   const feelShown = rd.general.modules.energy && view.feel.items.length > 0
-  /** „Zamknij dzień” (its button and Ctrl+Enter): with rows not chosen it asks first, then closes; a close going – nothing (T5117). */
+  /** „Zamknij dzień” (its button and Ctrl+Enter): at once – the card says beforehand that the rows not chosen go as written (D1066, replaces the question of T5117); a close going – nothing. */
   const closeAsked = () => {
     if (acts.live('close')) return
-    if (confirm || !left) void close()
-    else {
-      // T5206: a click on the question only after it can be read (its button – `question.ready()`; Ctrl+Enter goes by `close` at once).
-      question.shown()
-      setConfirm(true)
+    void close()
+  }
+  /**
+   * D1063: „Jak minął dzień?” on a day not closed – the answer written, then the day closed (one click, with „Cofnij” of the close). On a closed day
+   * the answer only changes (`rateDay`, a click on the chosen takes it off as ever). The answer not written – the day stays open.
+   */
+  const rateAndClose = async (feel: FeltCost, click?: { detail: number }) => {
+    if (view.closed) {
+      // The rest of a double click (or a second tap) after its first click closed the day: never a second answer that takes the first off (review
+      // xhigh) – a click within `SETTLE_MS` of the close read back, or a click of a series begun before it, does nothing; keys go as ever (T5115).
+      const since = guardClock.now() - closedByAnswer.current
+      if (click && (since < SETTLE_MS || (click.detail > 1 && since < HOLD_MAX_MS))) return
+      return rateDay(pickedFeel(dayFeel, feel))
+    }
+    if (answering.current || acts.live('close') || guard.busy.has(CLOSE_KEY)) return
+    answering.current = true
+    try {
+      const token = await writeFelt(['day'], feel, [{ k: 'day.felt', day: date, at: Date.now(), feel }])
+      if (token != null) {
+        await close()
+        closedByAnswer.current = guardClock.now()
+      }
+    } finally {
+      answering.current = false
     }
   }
+  /** D1065: a group's button – each row's ✓ („Jutro” for a parked block) one after another, the ritual read once at the end. */
+  const answerAll = (key: string, rows: readonly RitualRow[]) =>
+    guard.run(`group:${key}`, async () => {
+      const mark = keepFocus(null)
+      setEditing(null)
+      setStretch(null)
+      let refused = 0
+      for (const r of rows) {
+        const choice = bulkChoice(r)
+        // A row whose own answer is going (its ✓, its guard) is not sent again (T5116, D946).
+        if (!choice || guard.busy.has(r.id) || acts.live(`ok:${r.id}`)) continue
+        try {
+          const res = await window.rd.ritualAnswer(date, r.id, choice, null, null)
+          if (res.ok) continue
+          // As a row's own answer (D947, D945, D942, D1051): gone – nothing said; item gone, day closed, carried away – grey; the rest counted, red once.
+          if (res.why === CARRIED_GONE) toast(CARRIED_GONE, 'info')
+          else if (res.code === 'gone' || res.code === 'itemGone' || res.code === 'closed') sayRefused(res)
+          else refused++
+        } catch {
+          refused++
+        }
+      }
+      if (refused) toast(`Nie zapisano: ${countLabel(refused, 'wiersz', 'wiersze', 'wierszy')} ${plural(refused, 'zostanie', 'zostaną', 'zostanie')} jak zapisano.`, 'error')
+      if (mark) mark.after = begun()
+      await reload()
+    })
 
   /** „Zapisz” of a time: the instant typed, never the field's start after a refused text (A6-14, A8-09). */
   const saveTime = (row: RitualRow, choice: string, item: string | null) => {
@@ -706,10 +747,16 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     }
   }
 
-  // One list by the time of day; the blocks not done (flexible ones skipped) below it, as D318 lays it out.
-  const list = view.rows.filter((r) => !(r.kind === 'skipped' && !r.fixed)).sort((a, b) => rowAt(a) - rowAt(b))
-  const notDone = view.rows.filter((r) => r.kind === 'skipped' && !r.fixed)
+  // D1063–D1065: the rows that change the outcome first (kept there while the card is open, T6085), the rest in their groups, each by the time of day.
+  if (important.current.date !== date) important.current = { date, ids: new Set() }
+  const seen = important.current.ids
+  for (const r of view.rows) if (changesOutcome(r, view.effects[r.id])) seen.add(r.id)
+  const present = new Set(view.rows.map((r) => r.id))
+  for (const id of [...seen]) if (!present.has(id)) seen.delete(id)
+  const groupRows = (g: RitualGroup) => view.rows.filter((r) => (seen.has(r.id) ? g === 'important' : g === groupOf(r))).sort((a, b) => rowAt(a) - rowAt(b))
   const left = view.rows.filter(untouched).length
+  // The rows the folded card does not show and the close takes as written (D1063).
+  const hidden = view.rows.filter((r) => untouched(r) && !seen.has(r.id)).length
   const tomorrow = addDays(date, 1)
   // D912: the key of the close at its button (the computer only).
   const closeKey = !compact && <span className="kbd">Ctrl+Enter</span>
@@ -753,7 +800,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
       case 'rate':
         if (!feelShown) return
         e.preventDefault()
-        rateDay(pickedFeel(dayFeel, k.feel))
+        void rateAndClose(k.feel)
         return
       case 'held':
         // A key of the card held down: one press did its part, its repeats nothing (T5114).
@@ -790,86 +837,117 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     )
   }
 
+  const group = (g: RitualGroup) => {
+    const rows = groupRows(g)
+    if (!rows.length) return null
+    const bulk = rows.filter((r) => bulkChoice(r) != null)
+    const hot = g === 'important'
+    return (
+      <div key={g} className={cx('flex flex-col gap-1.5 rounded-md border px-2.5 py-2', hot ? 'border-rose/40 bg-rose-soft' : 'border-line')} data-testid={`ritual-group-${g}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[12px] font-medium text-muted">
+            {GROUP_TITLE[g]} · {rows.length}
+          </span>
+          {bulk.length >= 2 && (
+            <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={() => void answerAll(g, bulk)} data-testid={`ritual-group-all-${g}`}>
+              {bulkLabel(bulk)}
+            </button>
+          )}
+        </div>
+        <ul className="flex flex-col gap-1.5">{rows.map(row)}</ul>
+      </div>
+    )
+  }
+  const dayClose = feelShown && (
+    <DayClose day={dayFeel} noDefault={view.feel.noDefault === true} closing={!view.closed} compact={compact} onPick={(k, click) => void rateAndClose(k, click)} />
+  )
+
   return (
-    <section ref={card} className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3 outline-none" tabIndex={compact ? undefined : -1} onKeyDown={onKey} data-testid="ritual">
+    <section ref={card} className="flex flex-col gap-2.5 rounded-lg border border-line bg-panel p-3 outline-none" tabIndex={compact ? undefined : -1} onKeyDown={onKey} data-testid="ritual" data-unfolded={all ? 'on' : 'off'}>
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="text-[14px] font-medium">Rytuał zamknięcia</h2>
         <span className="text-[12px] text-muted" data-testid="ritual-left">
           {view.closed ? closedText(date, view.closed.at) : left ? `${countLabel(left, 'wiersz', 'wiersze', 'wierszy')} do wyboru` : 'wszystko wybrane'}
         </span>
+        <span className="flex-1" />
+        {all && (
+          <button type="button" className="text-[12.5px] text-lamp hover:underline" aria-expanded onClick={() => setAll(false)} data-testid="ritual-fold">
+            Zwiń ▴
+          </button>
+        )}
       </div>
       {!compact && !view.closed && (
         // D912: the keys of the card, under its title (the computer only).
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-muted" data-testid="ritual-keys">
-          <span className="kbd">↑</span>
-          <span className="kbd">↓</span> wiersz · <span className="kbd">Enter</span> zgadza się
-          {feelShown && (
+          {(all || groupRows('important').length > 0) && (
             <>
-              {' · '}
-              <span className="kbd">1</span>
-              <span className="kbd">2</span>
-              <span className="kbd">3</span> ocena
+              <span className="kbd">↑</span>
+              <span className="kbd">↓</span> wiersz · <span className="kbd">Enter</span> zgadza się ·{' '}
             </>
           )}
-          {' · '}
+          {feelShown && (
+            <>
+              <span className="kbd">1</span>
+              <span className="kbd">2</span>
+              <span className="kbd">3</span> ocena i zamknięcie ·{' '}
+            </>
+          )}
           <span className="kbd">Ctrl+Enter</span> zamknij
         </div>
       )}
       {failed && <p className="text-[12px] text-rose" data-testid="ritual-stale">Nie da się teraz odświeżyć rytuału – widać stan sprzed chwili.</p>}
-      {list.length ? <ul className="flex flex-col gap-1.5">{list.map(row)}</ul> : <p className="text-[12.5px] text-muted">Nic z dnia nie czeka na wybór.</p>}
-      <CasesRitualPart date={date} />
-      {feelShown && (
-        <FeltCard
-          date={date}
-          day={dayFeel}
-          noDefault={view.feel.noDefault === true}
-          items={feelItems}
-          name={(x) => feltItemName(x, naming, names)}
-          category={(id) => categoryName(rd, id)}
-          clock={tm}
-          onDay={rateDay}
-          onItems={rateItems}
-          onAllDefault={() => void allDefault()}
-          compact={compact}
-        />
+      {!view.closed && (
+        // D1063: what the close changes for the day, before any click (the morning's „Jak zapisano” says it the same way).
+        <p className="text-[12.5px] text-muted" data-testid="ritual-summary">
+          Po zamknięciu: {effectWords(view.asWritten) ?? 'bez zmian'}
+        </p>
       )}
-      {notDone.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <span className="text-[12px] text-muted">Niezrobione:</span>
-          <ul className="flex flex-col gap-1.5">{notDone.map(row)}</ul>
-        </div>
+      {all ? (
+        <>
+          {view.rows.length ? GROUP_ORDER.map(group) : <p className="text-[12.5px] text-muted">Nic z dnia nie czeka na wybór.</p>}
+          <CasesRitualPart date={date} />
+          {feelShown && (
+            <FeltCard
+              date={date}
+              day={dayFeel}
+              noDefault={view.feel.noDefault === true}
+              items={feelItems}
+              name={(x) => feltItemName(x, naming, names)}
+              category={(id) => categoryName(rd, id)}
+              clock={tm}
+              onItems={rateItems}
+              onAllDefault={() => void allDefault()}
+              compact={compact}
+            />
+          )}
+          {dayClose}
+        </>
+      ) : (
+        <>
+          {group('important')}
+          {dayClose}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-[12.5px] text-muted">
+            <span data-testid="ritual-rest">{view.closed ? '' : restLine(hidden)}</span>
+            <button type="button" className="text-[12.5px] font-medium text-lamp hover:underline" aria-expanded={false} onClick={() => setAll(true)} data-testid="ritual-unfold">
+              Pokaż wszystkie wydarzenia ▸
+            </button>
+          </div>
+        </>
       )}
-      <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-        <span className="text-muted">Szkic jutra:</span>
+      <div className={cx('flex flex-wrap items-center gap-2 border-t border-line pt-2', compact && !view.closed && 'sticky bottom-0 z-10 -mx-3 -mb-3 rounded-b-md bg-panel px-3 pb-3')} data-testid="ritual-close-bar">
+        <span className="text-[12.5px] text-muted">Szkic jutra:</span>
         <Act onClick={() => openDay(tomorrow)} testId="ritual-tomorrow">
           Otwórz jutro
         </Act>
+        <span className="flex-1" />
+        {!view.closed && (
+          // D1063: with „Jak minął dzień?” its answer closes the day – this button closes it without one (the default counts, D928), so it is not the accent then.
+          <button type="button" className={cx('btn', !feelShown && 'btn-accent')} onClick={closeAsked} data-ritual-close="ask" data-testid="ritual-close">
+            Zamknij dzień
+            {closeKey}
+          </button>
+        )}
       </div>
-      {!view.closed && (
-        // D992 (phone): the bar of the close sticks to the bottom of the screen over the menu while the card is long (the rest of it scrolls under it); at the card's end it stays where it is.
-        <div className={cx('flex flex-wrap items-center justify-end gap-2 border-t border-line pt-2', compact && 'sticky bottom-0 z-10 -mx-3 -mb-3 rounded-b-md bg-panel px-3 pb-3')} data-testid="ritual-close-bar">
-          {confirm ? (
-            <>
-              <span className="text-[12.5px]" data-testid="ritual-close-left">
-                {countLabel(left, 'wiersz', 'wiersze', 'wierszy')} bez wyboru · zostaną jak zapisano
-              </span>
-              <button type="button" className="btn" onClick={() => setConfirm(false)} data-testid="ritual-close-back">
-                Wróć
-              </button>
-              <button type="button" className="btn btn-accent" onClick={() => question.ready() && void close()} data-ritual-close="confirm" data-testid="ritual-close-confirm">
-                Zamknij dzień
-                {closeKey}
-              </button>
-            </>
-          ) : (
-            <button type="button" className={cx('btn btn-accent', compact && 'flex-1')} onClick={closeAsked} data-ritual-close="ask" data-testid="ritual-close">
-              Zamknij dzień
-              {compact && left > 0 && ` · ${left} do potwierdzenia`}
-              {closeKey}
-            </button>
-          )}
-        </div>
-      )}
       {moving && <MoveDialog model={moving.model} block={moving.block} names={names} today={logicalDayOf(Date.now())} onClose={() => setMoving(null)} {...(moving.moved ? { onMoved: moving.moved } : {})} />}
     </section>
   )

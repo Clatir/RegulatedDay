@@ -42,6 +42,8 @@ test('rytuał: dwuklik „Nie było” – jedna odpowiedź, wiersz znika, bez c
   try {
     await withMainLog(userData, async () => {
       const cancel = page.getByTestId('ritual-skipped-cancel-z1')
+      // D1063: the card starts folded – its rows under „Pokaż wszystkie wydarzenia ▸”.
+      await page.getByTestId('ritual-unfold').click({ timeout: 30_000 })
       await expect(cancel).toBeVisible({ timeout: 30_000 })
       await cancel.dblclick()
       await expect(cancel).toHaveCount(0, { timeout: 15_000 })

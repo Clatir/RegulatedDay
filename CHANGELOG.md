@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.66.0
+Rozliczenie dnia w dwóch kliknięciach: rytuał zamknięcia mieści się na jednym ekranie, a odpowiedź na „Jak minął dzień?” od razu zamyka dzień (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Rytuał zamknięcia**
+- Karta jest krótka: co zmieni zamknięcie, pytanie „Jak minął dzień?” z trzema dużymi przyciskami (na komputerze także klawisze 1, 2, 3) i linia „N pozostałych wydarzeń zostanie jak zapisano”.
+- Odpowiedź zapisuje ocenę i zamyka dzień – z „Cofnij” w dymku. Na dniu już zamkniętym odpowiedź tylko się zmienia.
+- Na wierzchu zostają tylko wiersze, które zmieniają wynik dnia (granicę, regenerację, projekty albo pulę) – grupa „Wpływa na wynik dnia”.
+- „Pokaż wszystkie wydarzenia ▸” rozwija resztę w grupach: „Czas i nieobecności”, „Zaparkowane i niezrobione”, „Prośby” i „Oceny bloków”. Grupa ma przycisk „Zgadza się na wszystkie (N)”, a zaparkowane – „Wszystkie jutro (N)”.
+- „Zamknij dzień” zamyka od razu, bez pytania „N wierszy bez wyboru · Wróć”.
+
+**Pasek pulpitu**
+- Po końcu pracy pasek, panel ikony i pasek telefonu pytają „Jak minął dzień? · lżej · jak zwykle · ciężej”. Odpowiedź zamyka dzień bez otwierania okna, a przez 10 s widać „Dzień zamknięty · … · Cofnij”.
+
+**Komputer i telefon**
+- Na telefonie te same zmiany; przyciski odpowiedzi stoją jeden pod drugim, a „Zamknij dzień” nie liczy już wierszy do potwierdzenia.
+
 ## 1.65.0
 Telefon szybciej widzi zmiany z komputera, a podmenu „Przesuń resztę dnia o…” nie myli się już z „Przesuń o…” (telefon pobierze nowe ekrany sam – bez AltStore).
 

@@ -406,6 +406,8 @@ test('rytuał wieczorny: niezrobione zadanie z „Dziś” wymienione („wróc�
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('ritual')).toBeVisible({ timeout: 30_000 })
+      // D1063: Sprawy are in the unfolded card.
+      await page.getByTestId('ritual-unfold').click()
       const part = page.getByTestId('ritual-cases')
       await expect(part.getByTestId('ritual-cases-back')).toContainText('Niezrobione z „Dziś” wrócą o 04:00 do „W tym tygodniu”')
       await expect(part.getByTestId('ritual-case-back')).toContainText('Oddać książki')

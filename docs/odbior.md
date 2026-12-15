@@ -120,6 +120,11 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.63.1-RD.3 Szablony: dni poza szablonem czytelne, przekreślone (1.63.1)
    - [ ] 1.65.0-RD.1 „Przesuń resztę dnia o…”: podmenu „Resztę później o…” / „Resztę wcześniej o…”, rusza cała reszta dnia (1.65.0)
    - [ ] 1.65.0-TEL.1 Telefon: zmiana z komputera widoczna do ~10 s; po powrocie „Sprawdzam zmiany…” (1.65.0)
+   - [ ] 1.66.0-RD.1 Rytuał na jednym ekranie: skutek, „Jak minął dzień?”, „N pozostałych wydarzeń…”, „Pokaż wszystkie wydarzenia ▸” (1.66.0)
+   - [ ] 1.66.0-RD.2 Odpowiedź (klik albo 1 / 2 / 3) zamyka dzień z „Cofnij”; „Zamknij dzień” bez pytania „Wróć” (1.66.0)
+   - [ ] 1.66.0-RD.3 Po rozwinięciu: grupy, „Zgadza się na wszystkie (N)”, „Wszystkie jutro (N)” (1.66.0)
+   - [ ] 1.66.0-RD.4 Pasek pulpitu i panel ikony: „Jak minął dzień?” zamyka dzień, „Dzień zamknięty · … · Cofnij” – Tylko Ty (1.66.0)
+   - [ ] 1.66.0-TEL.1 Telefon: rytuał z odpowiedziami jedna pod drugą; „Jak minął dzień?” w pasku (1.66.0)
    - [ ] 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie (1.64.0)
    - [ ] 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem (1.64.0)
    - [ ] 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu (1.64.0)
@@ -5093,6 +5098,43 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** z otwartą aplikacją na telefonie przesuń blok na komputerze i poczekaj, aż OneDrive na komputerze go wyśle; potem przełącz się na telefonie do innej aplikacji i wróć.
 - **Oczekiwany efekt:** telefon pokazuje zmianę najpóźniej ok. 10 s po wysłaniu przez OneDrive; po powrocie linia synchronizacji od razu mówi „Sprawdzam zmiany…” i gaśnie po pierwszym sprawdzeniu.
 - **Nie przechodzi, gdy:** zmiana dochodzi dopiero po ok. 30 s lub później; po powrocie brak napisu albo napis nie gaśnie.
+
+### 1.66.0 – lżejsze rozliczanie dnia (D1063–D1067)
+
+#### 1.66.0-RD.1 Rytuał na jednym ekranie: skutek, „Jak minął dzień?”, „N pozostałych wydarzeń…”, „Pokaż wszystkie wydarzenia ▸”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/ritual-folded.test.ts` – Ty: rzut oka na prawdziwy dzień.
+- **Jak sprawdzić:** wieczorem po „Koniec pracy” otwórz „Rytuał” (pasek albo karta w „Dziś”).
+- **Oczekiwany efekt:** karta jest krótka: „Po zamknięciu: …”, ewentualnie różowa grupa „Wpływa na wynik dnia” (tylko wiersze, które zmieniają granicę, regenerację, projekty albo pulę), „Jak minął dzień?” z trzema dużymi przyciskami i cyframi 1 2 3, linia „N pozostałych wydarzeń zostanie jak zapisano · Pokaż wszystkie wydarzenia ▸”, na dole „Otwórz jutro” i „Zamknij dzień”.
+- **Nie przechodzi, gdy:** karta od razu pokazuje wszystkie wiersze; liczba „pozostałych” nie zgadza się z tym, co widać po rozwinięciu; brak „Jak minął dzień?” przy włączonym module energii.
+
+#### 1.66.0-RD.2 Odpowiedź (klik albo 1 / 2 / 3) zamyka dzień z „Cofnij”; „Zamknij dzień” bez pytania „Wróć”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/ritual-feel.test.ts`, `tests/web/ritual-keys.test.ts`, `tests/web/ritual-close-undo.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w karcie rytuału kliknij „Ciężej” (albo naciśnij 3 z fokusem w karcie); potem „Cofnij” w dymku. Drugi raz – „Zamknij dzień” przy wierszach bez wyboru.
+- **Oczekiwany efekt:** jedno kliknięcie zapisuje odpowiedź i zamyka dzień (dymek „Zamknięto … · Cofnij”, karta mówi „dzień zamknięty o …”, dopisek „dzień zamknięty – odpowiedź można zmienić”); „Cofnij” otwiera dzień z powrotem. „Zamknij dzień” zamyka od razu, bez „Wróć”.
+- **Nie przechodzi, gdy:** po odpowiedzi trzeba jeszcze klikać „Zamknij dzień”; pojawia się pytanie „N wierszy bez wyboru”; na zamkniętym dniu odpowiedź zamyka coś jeszcze raz albo daje błąd.
+
+#### 1.66.0-RD.3 Po rozwinięciu: grupy, „Zgadza się na wszystkie (N)”, „Wszystkie jutro (N)”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/ritual-folded.test.ts`, `tests/web/ritual-parked.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** „Pokaż wszystkie wydarzenia ▸” w dniu z kilkoma wierszami (np. „Dalej?” bez odpowiedzi, zaparkowane bloki).
+- **Oczekiwany efekt:** wiersze w grupach „Wpływa na wynik dnia”, „Czas i nieobecności”, „Zaparkowane i niezrobione”, „Prośby”, w każdej po godzinach; przy grupie z dwoma i więcej wierszami z ✓ – „Zgadza się na wszystkie (N)” (zaparkowane: „Wszystkie jutro (N)”), który odpowiada na wszystkie naraz; „Zwiń ▴” wraca do krótkiej karty.
+- **Nie przechodzi, gdy:** przycisk grupy odpowiada tylko na część wierszy bez komunikatu; wiersz trafia do złej grupy; strzałki i Enter nie chodzą po wierszach rozwiniętej karty.
+
+#### 1.66.0-RD.4 Pasek pulpitu i panel ikony: „Jak minął dzień?” zamyka dzień, „Dzień zamknięty · … · Cofnij”
+- [ ] Odebrane
+- **Tylko Ty:** pasek pulpitu i panel ikony (logika – `tests/fs/bar-day-felt.test.ts`).
+- **Jak sprawdzić:** po „Koniec pracy”, z modułem energii, spójrz na pasek pulpitu i panel ikony; kliknij „lżej”, potem „Cofnij”.
+- **Oczekiwany efekt:** obok „Rytuał” linia „Jak minął dzień? · lżej · jak zwykle · ciężej”; klik zamyka dzień bez otwierania okna i przez 10 s pokazuje „Dzień zamknięty · lżej · Cofnij”; „Cofnij” otwiera dzień i pytanie wraca. Pasek nie wychodzi nad inne okna (D229).
+- **Nie przechodzi, gdy:** linia stoi w trakcie pracy albo w ciszy nocnej; klik otwiera okno zamiast zamknąć dzień; „Cofnij” nic nie robi.
+
+#### 1.66.0-TEL.1 Telefon: rytuał z odpowiedziami jedna pod drugą; „Jak minął dzień?” w pasku
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/ritual-folded.test.ts` (telefon), `tests/web/ritual-keys.test.ts` – Ty: iPhone (nowe ekrany przyjdą same, bez AltStore).
+- **Jak sprawdzić:** na telefonie po końcu pracy otwórz kartę rytuału w „Dziś” i spójrz na pasek u góry.
+- **Oczekiwany efekt:** krótka karta jak na komputerze, trzy duże przyciski jeden pod drugim, bez cyfr; „Zamknij dzień” bez „· N do potwierdzenia”; w pasku linia „Jak minął dzień?”, której odpowiedź zamyka dzień.
+- **Nie przechodzi, gdy:** przyciski są małe albo w jednym rzędzie i się nie mieszczą; odpowiedź z paska nie zamyka dnia.
 
 ### 1.64.0 – „Zaparkuj” jak parking i samoczynny start / koniec bloku (D1040–D1056)
 

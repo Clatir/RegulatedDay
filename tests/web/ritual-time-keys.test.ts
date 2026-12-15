@@ -53,6 +53,8 @@ const mount = async (node: ReturnType<typeof createElement>) => {
   root = createRoot(host)
   await act(async () => root!.render(node))
   await flush()
+  // D1063: the card starts folded – these tests are of the rows and the blocks' list, so they unfold it first.
+  await act(async () => void document.querySelector<HTMLElement>('[data-testid="ritual-unfold"]')?.click())
 }
 const input = (sel: string) => host!.querySelector<HTMLInputElement>(sel)!
 const type = (el: HTMLInputElement, v: string) =>

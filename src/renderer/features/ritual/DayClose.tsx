@@ -1,0 +1,52 @@
+/**
+ * „Jak minął dzień?” of the ritual's card (D907, D928; 1.66.0 – D1063, D1067): three large buttons „Lżej · Jak zwykle · Ciężej” (keys 1 / 2 / 3 on the
+ * computer, said beside them). On a day not closed the answer closes the day – one click with „Cofnij” of the close (`closing`, the card's
+ * `rateAndClose`); on a closed day it only changes the answer, and a click on the chosen takes it off (`pickedFeel`, as ever). While nobody answered the
+ * default looks chosen with „domyślnie” beside it (D928; none on a day closed without its marker, T5166). The phone (`compact`): one under another,
+ * full width, without keys.
+ */
+import { useId } from 'react'
+import { DEFAULT_FELT } from '@shared/engine/felt'
+import { FELT_COSTS, type FeltCost } from '@shared/model/events'
+import { cx } from '../../components/ui'
+import { FeltDefault } from './FeltDefault'
+import { FELT_DIGIT, FELT_WORD } from './ritualCard'
+
+/** The hint beside the question: what an answer does (D1063). */
+export const DAY_CLOSE_HINT = 'odpowiedź zamyka dzień'
+export const DAY_CHANGE_HINT = 'dzień zamknięty – odpowiedź można zmienić'
+
+/** „Lżej”, „Jak zwykle”, „Ciężej” – the words of `FELT_WORD` with a capital, as the buttons say them. */
+export const dayWord = (k: FeltCost): string => FELT_WORD[k].charAt(0).toUpperCase() + FELT_WORD[k].slice(1)
+
+export function DayClose({ day, noDefault, closing, compact, onPick }: { day: FeltCost | null; noDefault: boolean; closing: boolean; compact: boolean; onPick: (k: FeltCost, click: { detail: number }) => void }) {
+  const tag = useId()
+  const shown = day ?? (noDefault ? null : DEFAULT_FELT)
+  return (
+    <div className="flex flex-col gap-2" data-testid="ritual-day">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="text-[15px] font-medium">Jak minął dzień?</span>
+        <span className="text-[12px] text-muted" data-testid="ritual-day-hint">
+          {closing ? DAY_CLOSE_HINT : DAY_CHANGE_HINT}
+        </span>
+        {shown != null && day == null && <FeltDefault id={tag} testId="ritual-feel-day-default" />}
+      </div>
+      <div className={cx('flex gap-2', compact && 'flex-col')}>
+        {FELT_COSTS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            className={cx('btn flex-1 justify-center text-[14px] font-medium', compact ? 'h-[52px] w-full' : 'h-[48px]')}
+            aria-pressed={shown === k}
+            aria-describedby={day == null && shown === k ? tag : undefined}
+            onClick={(e) => onPick(k, { detail: e.detail })}
+            data-testid={`ritual-feel-day-${k}`}
+          >
+            {dayWord(k)}
+            {!compact && <span className="kbd ml-1.5">{FELT_DIGIT[k]}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
