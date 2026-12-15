@@ -1023,7 +1023,7 @@ test('domykanie luk (D368): usunięty blok zostawia lukę – w pasku okna „Lu
   }
 })
 
-test('rytuał zamknięcia (D318): po „Koniec pracy” karta w „Dziś” i „Rytuał” w pasku; „Zamknij dzień” mówi o wierszach bez wyboru', async () => {
+test('rytuał zamknięcia (D318): po „Koniec pracy” karta w „Dziś” i „Rytuał” w pasku; „Zamknij dzień” zamyka od razu (D1063, D1066)', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-ritual-'))
   // Without today's sessions: on a weekday before the last one ends „Koniec pracy” is only a break (a fixed work block
   // still to come) – no ritual yet, whatever hour the test runs at.
@@ -1043,21 +1043,19 @@ test('rytuał zamknięcia (D318): po „Koniec pracy” karta w „Dziś” i �
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
       await page.evaluate(() => window.rd.widgetAction('endWork'))
-      // The card after the end of work, its rows by the time of day; the bar's quiet „Rytuał” (not in the night).
+      // The card after the end of work – folded (D1063): what the close changes, the rest „jak zapisano”; unfolded – the rows in their groups.
+      // The bar's quiet „Rytuał” (not in the night).
       await expect(page.getByTestId('ritual')).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByTestId('ritual-summary')).toContainText('Po zamknięciu:')
+      await expect(page.getByTestId('ritual-rest')).toBeVisible()
+      await page.getByTestId('ritual-unfold').click()
       await expect(page.getByTestId('ritual-row-workEnd')).toContainText('Koniec pracy o')
       const night = await page.evaluate(async () => (await window.rd.widget()).night)
       await expect(page.getByTestId('bar-ritual')).toHaveCount(night ? 0 : 1)
       await shot(page, 'e6-01-ritual')
+      // D1066: „Zamknij dzień” closes at once – no question about the rows not chosen.
       await page.getByTestId('ritual-close').click()
-      const left = await page.getByTestId('ritual-close-left').count()
-      // T5206: the question takes no click for a moment after it shows (the second click of a double click) – click until the day closes.
-      const confirm = page.getByTestId('ritual-close-confirm')
-      if (left)
-        await expect(async () => {
-          if (await confirm.isVisible()) await confirm.click()
-          await expect(page.getByTestId('ritual-left')).toContainText('dzień zamknięty o', { timeout: 500 })
-        }).toPass({ timeout: 10_000 })
+      await expect(page.getByTestId('ritual-close-left')).toHaveCount(0)
       await expect(page.getByTestId('ritual-left')).toContainText('dzień zamknięty o')
       await expect(page.getByTestId('bar-ritual')).toHaveCount(0)
       const log = readFileSync(join(dataDir, 'log', logicalToday().slice(0, 4), logicalToday(), `${(await page.evaluate(() => window.rd.dataView())).computer}.jsonl`), 'utf8')
@@ -1093,37 +1091,35 @@ test('rytuał (D907, D910, D912): „Jak minął dzień?” klawiszem 2, ocena p
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
       await page.evaluate(() => window.rd.widgetAction('endWork'))
-      await expect(page.getByTestId('ritual-feel')).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByTestId('ritual-day')).toBeVisible({ timeout: 10_000 })
       await expect(page.getByTestId('ritual-keys')).toContainText('Ctrl+Enter')
       const logText = async () => readFileSync(join(dataDir, 'log', today.slice(0, 4), today, `${(await page.evaluate(() => window.rd.dataView())).computer}.jsonl`), 'utf8')
       // D928: nobody answered – „jak zwykle” looks chosen with „domyślnie” beside it.
       await expect(page.getByTestId('ritual-feel-day-usual')).toHaveAttribute('aria-pressed', 'true')
       await expect(page.getByTestId('ritual-feel-day-default')).toHaveText('domyślnie')
-      // The focus in the card (a row): 2 answers „Jak minął dzień?” – „jak zwykle”, an answer of its own (the „domyślnie” goes).
-      await page.getByTestId('ritual-row-workEnd').focus()
-      await page.keyboard.press('2')
-      await expect(page.getByTestId('ritual-feel-day-usual')).toHaveAttribute('aria-pressed', 'true')
-      await expect(page.getByTestId('ritual-feel-day-default')).toHaveCount(0)
-      expect(await logText()).toMatch(/"k":"day\.felt"[^\n]*"feel":"usual"/)
-      // 2 again takes it off – the default again (D933); the close writes it then (D929).
-      await page.keyboard.press('2')
-      await expect(page.getByTestId('ritual-feel-day-default')).toHaveText('domyślnie')
-      // The request rated on its own from the unfolded list.
+      // D1063: every row and the blocks' list under „Pokaż wszystkie wydarzenia ▸”; the request rated on its own from the unfolded list.
+      await page.getByTestId('ritual-unfold').click()
       await page.getByTestId('ritual-feel-unfold').click()
       const item = page.locator('[data-testid="ritual-feel-item"][data-item="e2e-rq"]')
       await expect(item).toContainText('Prośba: Mama')
       await item.getByTestId('ritual-feel-item-heavier').click()
       await expect(item.getByTestId('ritual-feel-item-heavier')).toHaveAttribute('aria-pressed', 'true')
       expect(await logText()).toMatch(/"k":"block\.felt"[^\n]*"ids":\["e2e-rq"\][^\n]*"feel":"heavier"/)
-      // Enter on the row with the focus – its „Zgadza się”; Ctrl+Enter – „Zamknij dzień” (asks first about rows not chosen).
+      // Enter on the row with the focus – its „Zgadza się”; then 2 (the focus in the card, a row) – „jak zwykle” as an answer of its own, and the day
+      // closes (D1063).
       await page.getByTestId('ritual-row-workEnd').focus()
       await page.keyboard.press('Enter')
       await expect(page.getByTestId('ritual-row-workEnd')).toContainText('potwierdzony')
-      await page.keyboard.press('Control+Enter')
-      if (await page.getByTestId('ritual-close-left').isVisible()) await page.keyboard.press('Control+Enter')
+      await page.getByTestId('ritual-row-workEnd').focus()
+      await page.keyboard.press('2')
       await expect(page.getByTestId('ritual-left')).toContainText('dzień zamknięty o')
       expect(await logText()).toContain('"k":"ritual.close"')
-      expect(await logText()).toMatch(/"k":"day\.felt"[^\n]*"feel":"usual"[^\n]*"byDefault":true/)
+      expect(await logText()).toMatch(/"k":"day\.felt"[^\n]*"feel":"usual"/)
+      expect(await logText()).not.toMatch(/"k":"day\.felt"[^\n]*"byDefault":true/)
+      // On the closed day 2 again takes the answer off – the default again (D933).
+      await page.getByTestId('ritual-row-workEnd').focus()
+      await page.keyboard.press('2')
+      await expect(page.getByTestId('ritual-feel-day-default')).toHaveText('domyślnie')
     })
     expect(errors).toEqual([])
   } finally {

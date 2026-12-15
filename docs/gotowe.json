@@ -1,4 +1,10 @@
 {
-  "etap": "",
-  "items": []
+  "etap": "1.66.0 – lżejsze rozliczanie dnia (D1063–D1067)",
+  "items": [
+    { "id": "D1063", "opis": "Karta rytuału zwinięta: skutek, „Jak minął dzień?” (odpowiedź zamyka dzień), liczba reszty, „Pokaż wszystkie wydarzenia ▸”", "test": "tests/web/ritual-folded.test.ts", "passes": true },
+    { "id": "D1064", "opis": "Na zwiniętej karcie tylko wiersze wpływające na wynik dnia; zostają po odpowiedzi", "test": "tests/web/ritual-folded.test.ts", "passes": true },
+    { "id": "D1065", "opis": "Rozwinięte grupy z „Zgadza się na wszystkie (N)” / „Wszystkie jutro (N)”", "test": "tests/web/ritual-folded.test.ts", "passes": true },
+    { "id": "D1066", "opis": "„Zamknij dzień” i Ctrl+Enter bez pytania „Wróć”", "test": "tests/web/ritual-keys.test.ts", "passes": true },
+    { "id": "D1067", "opis": "Pasek: „Jak minął dzień?” zamyka dzień, „Dzień zamknięty · … · Cofnij”", "test": "tests/fs/bar-day-felt.test.ts", "passes": true }
+  ]
 }

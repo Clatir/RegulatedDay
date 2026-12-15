@@ -383,6 +383,16 @@ export const parkedLineText = (name: string): string => `Zaparkowano: ${name}`
 
 /** Ocena z biegu (D911): the words of a felt cost – the bar's buttons, its line after an answer and the row „Jak poszło?” of the block's panel. */
 export const FELT_TEXT: Readonly<Record<FeltCost, string>> = { lighter: 'lżej', usual: 'jak zwykle', heavier: 'ciężej' }
+/**
+ * D1067: the bar's „Jak minął dzień?” after the end of work (while „Rytuał” stands – `WidgetView.ritual` – with the energy module on and blocks of the
+ * day to rate, as the ritual's card asks it): line `dayFelt:<dzień>`, its answers `FELT_TEXT`; the answer closes the day as the card's does („Cofnij”
+ * on the line after it, `dayClosed:<dzień>`, for `CLICK_UNDO_MS`).
+ */
+export const DAY_FELT_TEXT = 'Jak minął dzień?'
+/** The bar's answer when the day was closed elsewhere just before (D1067): the answer changed, no close of its own. */
+export const DAY_FELT_CLOSED_TEXT = 'Dzień był już zamknięty – odpowiedź zmieniona.'
+/** The line after the bar's „Jak minął dzień?” (D1067): „Dzień zamknięty · ciężej · Cofnij”. */
+export const dayClosedText = (feel: FeltCost): string => `Dzień zamknięty · ${FELT_TEXT[feel]}`
 /** The bar's question after a block ended (D911): „Jak poszło: <nazwa>?” – its buttons `FELT_TEXT` and „×” (`FELT_SKIP_LABEL`). */
 export const feltAskText = (name: string): string => `Jak poszło: ${name}?`
 /** The name of the question's „×” (D911): it rates nothing – the ritual asks of the block. */

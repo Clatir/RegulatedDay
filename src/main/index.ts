@@ -219,6 +219,9 @@ const widget = new WidgetEngine({
   edit: (entries) => (hub ? hub.edit(entries) : Promise.reject(new Error('folder danych nie jest otwarty'))),
   cost: (c) => (hub ? hub.barCost(c) : Promise.resolve({ ok: false as const, why: 'folder danych nie jest otwarty' })),
   felt: (c) => (hub ? hub.barFelt(c) : Promise.resolve({ ok: false as const, why: 'folder danych nie jest otwarty' })),
+  // D1067: the bar's „Jak minął dzień?” – the answer as the ritual's card writes it (`day.felt`), then its close (`ritual`).
+  closeDayFelt: (day, feel) => (hub ? hub.closeWithFelt(day, feel) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', written: [] })),
+  undoCloseDay: (day, ids) => (hub ? hub.undoClose(day, ids) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty' })),
   answer: (id, a, value) => (hub ? hub.answer(id, a, value) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null })),
   check: () => void hub?.service?.tick(),
   seen: (ids, how) => hub?.seen(ids, how) ?? Promise.resolve(0),

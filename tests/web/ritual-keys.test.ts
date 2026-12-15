@@ -85,6 +85,10 @@ async function mount(compact = false) {
   root = createRoot(host)
   await act(async () => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(RitualPanel, { model, names }))))
   await flush()
+  // D1063: the card starts folded – these tests are of the rows and the blocks' list, so they unfold it first.
+  await act(async () => void document.querySelector<HTMLElement>('[data-testid="ritual-unfold"]')?.click())
+  // The unfolding gives its focus to „Zwiń ▴” (T5123) – a test of the keys starts with the focus nowhere, as before.
+  ;(document.activeElement as HTMLElement | null)?.blur()
   return rd
 }
 const el = (testId: string, inside: ParentNode = document) => inside.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
@@ -113,7 +117,7 @@ const lastFelt = () => logged.at(-1)?.[0] as unknown as Record<string, unknown> 
 describe('klawiatura w rytuale (D912)', () => {
   it('podpowiedź pod tytułem i Ctrl+Enter przy „Zamknij dzień”; skróty w liście F1', async () => {
     await mount()
-    expect(el('ritual-keys')!.textContent).toBe('↑↓ wiersz · Enter zgadza się · 123 ocena · Ctrl+Enter zamknij')
+    expect(el('ritual-keys')!.textContent).toBe('↑↓ wiersz · Enter zgadza się · 123 ocena i zamknięcie · Ctrl+Enter zamknij')
     expect([...el('ritual-keys')!.querySelectorAll('.kbd')].map((k) => k.textContent)).toEqual(['↑', '↓', 'Enter', '1', '2', '3', 'Ctrl+Enter'])
     expect(el('ritual-close')!.querySelector('.kbd')!.textContent).toBe('Ctrl+Enter')
     const keys = SHORTCUTS.map(([k]) => k)
@@ -156,7 +160,17 @@ describe('klawiatura w rytuale (D912)', () => {
     expect(rd.ritualAnswer).not.toHaveBeenCalled()
   })
 
-  it('1 / 2 / 3: na wierszu dnia – „Jak minął dzień?” (ta sama cyfra zdejmuje); na wierszu listy – ten blok; z zaznaczeniem – zaznaczone', async () => {
+  it('D1063: 1 / 2 / 3 na dniu otwartym – odpowiedź i zamknięcie dnia', async () => {
+    const rd = await mount()
+    el('ritual-row-workEnd')!.focus()
+    await press('2', 'Digit2')
+    expect(lastFelt()).toMatchObject({ k: 'day.felt', feel: 'usual' })
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
+    expect(rd.closeDay).toHaveBeenCalledWith(DAY, 'ritual')
+  })
+
+  it('1 / 2 / 3 (dzień zamknięty): na wierszu dnia – „Jak minął dzień?” (ta sama cyfra zdejmuje); na wierszu listy – ten blok; z zaznaczeniem – zaznaczone', async () => {
+    view = { ...view, closed: { at: 900, how: 'ritual' } }
     await mount()
     el('ritual-row-workEnd')!.focus()
     await press('2', 'Digit2')
@@ -182,39 +196,31 @@ describe('klawiatura w rytuale (D912)', () => {
     expect(lastFelt()).toMatchObject({ k: 'day.felt', feel: 'heavier' })
   })
 
-  it('Ctrl+Enter – „Zamknij dzień” jak przycisk: najpierw pytanie o wiersze bez wyboru, drugi raz zamyka', async () => {
+  it('D1066: Ctrl+Enter – „Zamknij dzień” jak przycisk: zamyka od razu, także przy wierszach bez wyboru', async () => {
     const rd = await mount()
     el('ritual-row-rest')!.focus()
     const ev = await press('Enter', 'Enter', { ctrlKey: true })
     expect(ev.defaultPrevented).toBe(true)
-    expect(el('ritual-close-left')!.textContent).toContain('2 wiersze bez wyboru')
-    expect(rd.closeDay).not.toHaveBeenCalled()
-    expect(el('ritual-close-confirm')!.querySelector('.kbd')!.textContent).toBe('Ctrl+Enter')
-    el('ritual-close-back')!.focus()
-    await press('Enter', 'Enter', { ctrlKey: true })
+    expect(el('ritual-close-left')).toBeNull()
     expect(rd.closeDay).toHaveBeenCalledWith(DAY, 'ritual')
     expect(useUi.getState().toasts.at(-1)).toMatchObject({ action: { label: 'Cofnij' } })
   })
 
-  it('przytrzymany Ctrl+Enter nie zamyka bez potwierdzenia; w toku zamknięcia kolejne Ctrl+Enter i klik nic nie wysyłają', async () => {
+  it('przytrzymany Ctrl+Enter zamyka raz; w toku zamknięcia kolejne Ctrl+Enter, klik i cyfra nic nie wysyłają', async () => {
     const rd = await mount()
-    el('ritual-row-rest')!.focus()
-    await press('Enter', 'Enter', { ctrlKey: true })
-    expect(el('ritual-close-left')).not.toBeNull()
-    // The same press held: its repeats are swallowed – the question stays, nothing closes.
-    for (let i = 0; i < 3; i++) expect((await press('Enter', 'Enter', { ctrlKey: true, repeat: true })).defaultPrevented).toBe(true)
-    expect(rd.closeDay).not.toHaveBeenCalled()
-    expect(el('ritual-close-left')).not.toBeNull()
-    // The close going (its answer not here yet): neither the keys nor the button start a second one, nor ask again.
     const d = deferred<CloseResult>()
     rd.closeDay.mockImplementation(() => d.promise)
+    el('ritual-row-rest')!.focus()
     await press('Enter', 'Enter', { ctrlKey: true })
-    expect(rd.closeDay).toHaveBeenCalledTimes(1)
+    // The same press held: its repeats are swallowed.
+    for (let i = 0; i < 3; i++) expect((await press('Enter', 'Enter', { ctrlKey: true, repeat: true })).defaultPrevented).toBe(true)
     await press('Enter', 'Enter', { ctrlKey: true })
     await press('Enter', 'Enter', { ctrlKey: true })
-    if (el('ritual-close-confirm')) await click(el('ritual-close-confirm')!)
     if (el('ritual-close')) await click(el('ritual-close')!)
+    el('ritual-row-rest')!.focus()
+    await press('1', 'Digit1')
     expect(rd.closeDay).toHaveBeenCalledTimes(1)
+    expect(logged).toEqual([])
     view = { ...view, closed: { at: 900, how: 'ritual' } }
     d.resolve({ ok: true, why: null, confirm: null, written: ['pca-1'] })
     await flush()
@@ -222,7 +228,8 @@ describe('klawiatura w rytuale (D912)', () => {
     expect(el('ritual-left')!.textContent).toContain('dzień zamknięty o')
   })
 
-  it('przytrzymana cyfra pisze raz; druga cyfra przed odczytem rytuału czyta ocenę w toku (zdejmuje ją), nie stary widok', async () => {
+  it('przytrzymana cyfra pisze raz; druga cyfra przed odczytem rytuału czyta ocenę w toku (zdejmuje ją), nie stary widok (dzień zamknięty)', async () => {
+    view = { ...view, closed: { at: 900, how: 'ritual' } }
     const rd = await mount()
     const d = deferred<void>()
     rd.logEvents.mockImplementation(async (events: EventIn[]) => {
@@ -288,20 +295,11 @@ describe('klawiatura w rytuale (D912)', () => {
     expect(logged).toEqual([])
   })
 
-  it('mysz: „Zamknij dzień” z pytaniem – fokus na potwierdzeniu, drugi Ctrl+Enter bez klikania zamyka; „Wróć” – fokus na „Zamknij dzień”', async () => {
+  it('mysz: „Zamknij dzień” zamyka jednym kliknięciem (bez pytania i „Wróć”, D1066)', async () => {
     const rd = await mount()
-    // The button had the focus (a click in Chromium gives it) and goes away with the question.
     el('ritual-close')!.focus()
     await click(el('ritual-close')!)
-    expect(el('ritual-close-left')).not.toBeNull()
-    expect(focused()).toBe(el('ritual-close-confirm'))
-    await click(el('ritual-close-back')!)
-    expect(focused()).toBe(el('ritual-close'))
-    // A click without the focus (jsdom, a touch pad): the same.
-    focused().blur()
-    await click(el('ritual-close')!)
-    expect(focused()).toBe(el('ritual-close-confirm'))
-    await press('Enter', 'Enter', { ctrlKey: true })
+    expect(el('ritual-close-back')).toBeNull()
     expect(rd.closeDay).toHaveBeenCalledTimes(1)
   })
 
@@ -391,7 +389,7 @@ describe('telefon: bez klawiszy (D912 tylko PC)', () => {
     const rd = await mount(true)
     expect(el('ritual-keys')).toBeNull()
     expect(el('ritual-close')!.querySelector('.kbd')).toBeNull()
-    expect(el('ritual-close')!.textContent).toBe('Zamknij dzień · 2 do potwierdzenia')
+    expect(el('ritual-close')!.textContent).toBe('Zamknij dzień')
     expect(el('ritual-row-workEnd')!.hasAttribute('tabindex')).toBe(false)
     el('ritual-close')!.focus()
     for (const [k, c, init] of [['2', 'Digit2', {}], ['ArrowDown', 'ArrowDown', {}], ['Enter', 'Enter', { ctrlKey: true }]] as const) {
@@ -403,12 +401,12 @@ describe('telefon: bez klawiszy (D912 tylko PC)', () => {
 })
 
 describe('telefon: „Zamknij dzień” przyklejone u dołu (D992)', () => {
-  it('pasek zamknięcia stoi przyklejony nad belką, a przycisk mówi, ile wierszy czeka; komputer – zwykły pasek i sam „Zamknij dzień”', async () => {
+  it('pasek zamknięcia stoi przyklejony nad belką (D1066: bez liczby wierszy – zostają jak zapisano, mówi to karta); komputer – zwykły pasek i sam „Zamknij dzień”', async () => {
     await mount(true)
     const bar = el('ritual-close-bar')!
     expect(bar.className).toContain('sticky')
     expect(bar.className).toContain('bottom-0')
-    expect(el('ritual-close')!.textContent).toBe('Zamknij dzień · 2 do potwierdzenia')
+    expect(el('ritual-close')!.textContent).toBe('Zamknij dzień')
     act(() => root?.unmount())
     host?.remove()
     await mount(false)

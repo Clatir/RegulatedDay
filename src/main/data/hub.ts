@@ -23,7 +23,7 @@ import { LIST_MAX, quickUndoPartialText } from '@shared/quickList'
 import { NOT_PLACED, notPlacedBefore, quickNowMin } from '@shared/quickSaid'
 import { logicalClock } from '@shared/format'
 import { settingsOn } from '@shared/model/settings'
-import type { CloseHow } from '@shared/model/events'
+import type { CloseHow, FeltCost } from '@shared/model/events'
 import { deepEqual, diffRecords, editStands, inverseEdit, recordEdit } from '@shared/data/merge'
 import { isRaw } from '@shared/data/dayEdits'
 import { hasZjazdImport, sameDayFile, ZJAZD_SKIP_TEXT, zjazdDayRaw, zjazdSkipOf } from '@shared/import/zjazdDay'
@@ -1502,6 +1502,16 @@ export class DataHub {
     if (r.ok) void this.service?.tick()
     this.refused('closeDay', day, `sposób=${logValue(how)}`, r)
     return r.ok ? { ok: true, why: null, confirm: null, written: r.written } : { ok: false, why: r.why, confirm: null, written: [], ...codeOf(r) }
+  }
+
+  /**
+   * D1067: the bar's „Jak minął dzień?” – the answer written as the ritual card writes it (`day.felt`), then the day closed by the ritual's way. The answer
+   * stays when the close is refused (as the card's: it is the day's answer either way).
+   */
+  async closeWithFelt(day: string, feel: FeltCost): Promise<CloseResult> {
+    // The folder's clock, as the close's own `at` (a test clock, a logical clock ahead of the wall).
+    await this.events([{ k: 'day.felt', day, at: this.need().clock.now(), feel }])
+    return this.closeDay(day, 'ritual')
   }
 
   /** „Cofnij” of a close (D468): its events undone – the day is among the days not closed again. */

@@ -377,7 +377,9 @@ test('Rytuał zamknięcia i niezamknięte dni', async ({ page }) => {
   await at('checkin-save', 300)
   await S(page, '93-dzis-check-in-przyciski', 'Dziś (check-in)', 'Koniec check-inu: „Zapisz” i „Pomiń”', await num())
   await at('ritual', 8)
-  await S(page, '94-dzis-rytual', 'Dziś (rytuał zamknięcia)', 'Przewinięte do początku rytuału zamknięcia: bloki bez wyboru („Stało się” / „Anuluj”)', await num())
+  await S(page, '94-dzis-rytual', 'Dziś (rytuał zamknięcia)', 'Przewinięte do początku rytuału zamknięcia: zwinięta karta – skutek, „Jak minął dzień?”, „Pokaż wszystkie wydarzenia ▸” (D1063)', await num())
+  await page.getByTestId('ritual-unfold').click()
+  await settle(page)
   const feel = page.getByTestId('ritual-feel').first()
   if (await feel.count()) {
     await at('ritual-feel', 8)

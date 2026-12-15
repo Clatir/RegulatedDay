@@ -12,7 +12,6 @@ import type { CloseResult, TimerResult } from '@shared/api'
 import type { RitualRow, RitualView } from '@shared/engine/ritual'
 import { rdFrom } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
-import { guardClock, SETTLE_MS } from '@renderer/features/ritual/answerGuard'
 import { RitualPanel } from '@renderer/features/ritual/RitualPanel'
 import { closedToastText } from '@renderer/features/ritual/UnclosedDays'
 import type { DayModel } from '@renderer/store/day'
@@ -61,6 +60,8 @@ async function mount(undo: TimerResult, r: RitualRow[] = []) {
   root = createRoot(host)
   await act(async () => root!.render(createElement(RitualPanel, { model, names, onClosed })))
   await flush()
+  // D1063: the card starts folded – these tests are of the rows and the blocks' list, so they unfold it first.
+  await act(async () => void document.querySelector<HTMLElement>('[data-testid="ritual-unfold"]')?.click())
   return { rd, onClosed }
 }
 const el = (testId: string) => host!.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
@@ -104,18 +105,12 @@ describe('„Cofnij” po „Zamknij dzień” z rytuału (D563 P1, rozszerza D4
     expect(useUi.getState().toasts.at(-1)).toMatchObject({ text: why, kind: 'error' })
   })
 
-  it('zamknięcie po „Wróć” / potwierdzeniu wierszy bez wyboru też ma dymek z „Cofnij”', async () => {
-    await mount({ ok: true, why: null, confirm: null }, [rows[0]!])
+  it('D1066: „Zamknij dzień” przy wierszach bez wyboru zamyka od razu (bez pytania „Wróć”) i daje dymek z „Cofnij”', async () => {
+    const { rd } = await mount({ ok: true, why: null, confirm: null }, [rows[0]!])
     await click('ritual-close')
-    expect(el('ritual-close-left')).not.toBeNull()
-    // The question read a while (T5206 – a click right after it showed is the second click of a double click, not an answer).
-    const realClock = guardClock.now
-    guardClock.now = () => realClock() + SETTLE_MS
-    try {
-      await click('ritual-close-confirm')
-    } finally {
-      guardClock.now = realClock
-    }
+    expect(el('ritual-close-left')).toBeNull()
+    expect(el('ritual-close-confirm')).toBeNull()
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
     expect(useUi.getState().toasts.at(-1)).toMatchObject({ action: { label: 'Cofnij' } })
   })
 })

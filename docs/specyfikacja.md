@@ -1114,8 +1114,9 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   na koniec prośby, potwierdza koniec pracy tam, gdzie praca stanęła, także przy zapauzowanym bloku, i parkuje
   zapauzowane bloki pracy tak jak „Koniec pracy” (lista „Zaparkowane”, D1048; z „Cofnij”); „Koniec pracy” i „Koniec pracy?” wracają
   potem tylko po nowej pracy. Wiersz, którego w rytuale nie ruszysz, przyjmuje się przy zamknięciu rytuału jak „Jak
-  zapisano” (bez nuty za trafność i próbki kalibracji przy odliczeniu), a rytuał mówi to przed zamknięciem („2 wiersze
-  bez wyboru · zostaną jak zapisano · Wróć”). Późniejsze zdarzenia tego dnia są przyjmowane tak, jak zapisano, i rano
+  zapisano” (bez nuty za trafność i próbki kalibracji przy odliczeniu), a karta mówi to z góry („2 pozostałe wydarzenia
+  zostaną jak zapisano”); „Zamknij dzień” zamyka od razu, bez pytania „Wróć” (D1066, zastępuje „2 wiersze bez wyboru · zostaną jak
+  zapisano · Wróć”). Późniejsze zdarzenia tego dnia są przyjmowane tak, jak zapisano, i rano
   widać je w jednym wierszu informacji; bloki bez odpowiedzi na „Dalej?” z czasem do wyjaśnienia (wiersz zbiorczy,
   D246), bloki „poza komputerem” zakończone o porze snu albo limitem (D251, D258, D261) i bloki zakończone w chwili
   odejścia albo z odliczoną nieobecnością (D256, D260, D275) mają w nim te same odpowiedzi co w rytuale.
@@ -1133,10 +1134,25 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   karta „Rytuał zamknięcia” na ekranie „Dziś” po końcu pracy (w dniu bez pracy – od przypomnienia o rytuale przed porą snu albo po
   planowanym końcu ostatniego bloku dnia, gdy nic nie biegnie; wiersz odpoczynku mówi wtedy „Dzień bez pracy · odpoczynek”, bez godziny – D1037,
   D1038), a w pasku cicha pozycja „Rytuał” (bez kropki, także w
-  „Odcinam się”, nie w ciszy nocnej) otwiera okno na tej karcie; wiersze stoją jedną listą po godzinach dnia, pod nią
-  odczuwany koszt, niezrobione, szkic jutra i „Zamknij dzień” (D318). Odczuwany koszt (z modułem energii, gdy dzień ma
-  bloki albo prośby, które trwały) to jedno nieobowiązkowe pytanie „Jak minął dzień? lżej · jak zwykle · ciężej” wobec kosztów
-  w ustawieniach (D907, zastępuje wiersz na każdą kategorię z D319); klik w wybraną odpowiedź ją zdejmuje. Dopóki nikt nie odpowiedział,
+  „Odcinam się”, nie w ciszy nocnej) otwiera okno na tej karcie. **Karta na jednym ekranie (1.66.0, D1063–D1066, zastępuje
+  układ z D318):** zwinięta pokazuje „Po zamknięciu: <skutek „Jak zapisano”>”, wiersze, które wpływają na wynik dnia (bez wyboru,
+  a ich ✓ – to, co zamknięcie przyjmie – zmienia nagrodę albo pulę; grupa „Wpływa na wynik dnia”, D1064; wiersz pokazany tam zostaje
+  na miejscu po odpowiedzi), pytanie „Jak minął dzień?” z trzema dużymi przyciskami „Lżej · Jak zwykle · Ciężej” (na komputerze
+  klawisze 1 / 2 / 3; na telefonie jeden pod drugim), linię „N pozostałych wydarzeń zostanie jak zapisano · Pokaż wszystkie
+  wydarzenia ▸” oraz „Szkic jutra: Otwórz jutro” i „Zamknij dzień”. Na dniu niezamkniętym odpowiedź na „Jak minął dzień?” zapisuje się
+  i zamyka dzień (dopisek „odpowiedź zamyka dzień”; dymek „Zamknięto … · Cofnij”); „Zamknij dzień” zamyka bez odpowiedzi (liczy się
+  domyślna, D929) i jest wyróżniony tylko wtedy, gdy pytania nie ma. Na dniu zamkniętym odpowiedź tylko się zmienia (dopisek „dzień
+  zamknięty – odpowiedź można zmienić”). Rozwinięta („Zwiń ▴” wraca) – wiersze w grupach, w każdej po godzinach dnia: „Wpływa na
+  wynik dnia”, „Czas i nieobecności” (koniec pracy, granica, „Dalej?”, nieobecności, poza komputerem, wyłączenie, bloki stałe,
+  odpoczynek), „Zaparkowane i niezrobione” (zaparkowane, niezaczęte stałe i elastyczne), „Prośby”; od dwóch wierszy z ✓ grupa ma
+  „Zgadza się na wszystkie (N)” (✓ każdego wiersza po kolei; dla samych zaparkowanych – „Wszystkie jutro (N)”; odmowa – czerwony
+  dymek „Nie zapisano: N wierszy zostanie jak zapisano.”, D1065); pod nimi Sprawy, „Oceny bloków · N” z „Rozwiń bloki ▸” i
+  „Jak minął dzień?”. Każdy dzień zaczyna się zwinięty. Odczuwany koszt (z modułem energii, gdy dzień ma
+  bloki albo prośby, które trwały) to jedno pytanie „Jak minął dzień? lżej · jak zwykle · ciężej” wobec kosztów
+  w ustawieniach (D907, zastępuje wiersz na każdą kategorię z D319); na dniu zamkniętym klik w wybraną odpowiedź ją zdejmuje.
+  Pasek pulpitu (też panel ikony i pasek telefonu) w czasie, gdy stoi „Rytuał”, ma linię „Jak minął dzień? · lżej · jak zwykle ·
+  ciężej” (z modułem energii i blokami do oceny, nie w ukryciu ani w ciszy nocnej): odpowiedź zapisuje się i zamyka dzień jak w
+  karcie, potem przez 10 s „Dzień zamknięty · ciężej · Cofnij” (D1067). Dopóki nikt nie odpowiedział,
   wybrana wygląda odpowiedź domyślna „jak zwykle” z małym dopiskiem „domyślnie” (D928; czytnik ekranu słyszy go jako opis przycisku);
   klik w nią zapisuje ją jako Twoją odpowiedź (dopisek znika), klik w Twoją wybraną ją zdejmuje i wraca domyślna (D933). Dzień
   zamknięty rytuałem („Zamknij dzień”) z włączonym modułem energii i blokami do oceny liczy za pytanie bez Twojej odpowiedzi (nieruszone albo zdjęte – także po

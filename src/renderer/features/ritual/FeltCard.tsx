@@ -11,11 +11,12 @@
  * 1.53.0 (D928, D931, D933, D937; T5143): while nobody answered, the answer that counts looks chosen (`aria-pressed`) with „domyślnie” beside it
  * (`FeltDefault`, the button's description) – the day „jak zwykle”, a row its category's answer of before 1.52, else the day's answer, else „jak
  * zwykle” (`feltShownDefault` – the block's panel's rule too, T5175). A click on it gives it as an answer of its own; a click on one's own chosen takes it off – the default again.
+ * 1.66.0 (D1063): „Jak minął dzień?” itself moved to `DayClose` (its answer closes the day); this card is the day's blocks under the card's unfolding.
  * „Wszystkie domyślnie” (D937) takes every row's own rating off (`onAllDefault`; off while none has one); „Zdejmij oceny” on a day closed without the
  * default's marker when no default is left chosen after it – no answer of the day, no rating of before 1.52 behind the rows (`takesOff`, D950).
  */
 import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { DEFAULT_FELT, feltShownDefault, type FeltItem } from '@shared/engine/felt'
+import { feltShownDefault, type FeltItem } from '@shared/engine/felt'
 import { FELT_COSTS, type FeltCost } from '@shared/model/events'
 import { cx } from '../../components/ui'
 import { isEditable } from '../../lib/deleteKey'
@@ -41,8 +42,6 @@ export interface FeltCardProps {
   category: (id: string) => string
   /** The clock of an instant of the day („08:30”). */
   clock: (at: number) => string
-  /** The answer of the day written (`day.felt`; null – taken off). */
-  onDay: (feel: FeltCost | null) => void
   /** One rating of the items `ids` written (`block.felt`, src ritual; null – taken off). */
   onItems: (ids: readonly string[], feel: FeltCost | null) => void
   /** „Wszystkie domyślnie” (D931, D937; D950: „Zdejmij oceny” – `takesOff`): every row's own rating taken off. */
@@ -50,7 +49,7 @@ export interface FeltCardProps {
   compact: boolean
 }
 
-export function FeltCard({ date, day, noDefault = false, items, name, category, clock, onDay, onItems, onAllDefault, compact }: FeltCardProps) {
+export function FeltCard({ date, day, noDefault = false, items, name, category, clock, onItems, onAllDefault, compact }: FeltCardProps) {
   const [open, setOpen] = useState(false)
   // The ids of the „domyślnie” notes (the chosen button's description, D928).
   const tag = useId()
@@ -89,33 +88,10 @@ export function FeltCard({ date, day, noDefault = false, items, name, category, 
 
   const kbd = (key: string) => !compact && <span className="kbd">{key}</span>
   const selectedCount = sel.count
-  // D928: the answer shown – yours, else the default (none on a day closed without it, T5166).
-  const dayShown = day ?? (noDefault ? null : DEFAULT_FELT)
-  const dayTag = `${tag}-day`
   const anyOwn = items.some((x) => x.own?.feel != null)
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-2" data-testid="ritual-feel" onKeyDown={onKey}>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="text-[13.5px] font-medium">Jak minął dzień?</span>
-        <span className="text-[12px] text-muted">wobec kosztów w ustawieniach · nieobowiązkowo</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {FELT_COSTS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            className="btn h-[30px] px-3 text-[13px]"
-            aria-pressed={dayShown === k}
-            aria-describedby={day == null && dayShown === k ? dayTag : undefined}
-            onClick={() => onDay(pickedFeel(day, k))}
-            data-testid={`ritual-feel-day-${k}`}
-          >
-            {FELT_WORD[k]}
-            {kbd(FELT_DIGIT[k])}
-          </button>
-        ))}
-        {dayShown != null && day == null && <FeltDefault id={dayTag} testId="ritual-feel-day-default" />}
-      </div>
+      <span className="text-[12px] font-medium text-muted">Oceny bloków · {items.length}</span>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
         <span data-testid="ritual-feel-note">{feltNote(day, items, noDefault)}</span>
         <button type="button" className="text-[12px] text-lamp hover:underline" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="ritual-feel-unfold">
