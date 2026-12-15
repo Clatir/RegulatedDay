@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.66.1
+„Przesuń resztę dnia o…” przesuwa każdy blok dokładnie o wybrany czas – także te, których godzina już minęła.
+
+**Poprawki**
+- Dziś blok niezaczęty, którego godzina minęła, a oś rysuje go na miejscu z planu (przerywana ramka), przesuwa się z tego miejsca. Wcześniej liczył się od „teraz”: szedł o inną liczbę minut niż reszta, wchodził na następny blok, a kilka takich bloków lądowało w jednej minucie – razem z blokami sprzed zaznaczonego.
+- Reszta dnia z bloku, który trwa, bierze też takie bloki narysowane pod nim.
+- Linia „Nachodzi na … · Przesuń resztę o N min” liczy minuty od miejsca, w którym blok stoi na osi – jedno kliknięcie znów usuwa nakładanie.
+
 ## 1.66.0
 Rozliczenie dnia w dwóch kliknięciach: rytuał zamknięcia mieści się na jednym ekranie, a odpowiedź na „Jak minął dzień?” od razu zamyka dzień (telefon pobierze nowe ekrany sam – bez AltStore).
 

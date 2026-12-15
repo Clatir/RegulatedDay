@@ -125,6 +125,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.66.0-RD.3 Po rozwinięciu: grupy, „Zgadza się na wszystkie (N)”, „Wszystkie jutro (N)” (1.66.0)
    - [ ] 1.66.0-RD.4 Pasek pulpitu i panel ikony: „Jak minął dzień?” zamyka dzień, „Dzień zamknięty · … · Cofnij” – Tylko Ty (1.66.0)
    - [ ] 1.66.0-TEL.1 Telefon: rytuał z odpowiedziami jedna pod drugą; „Jak minął dzień?” w pasku (1.66.0)
+   - [ ] 1.66.1-RD.1 „Przesuń resztę dnia o…” dziś: bloki po swojej godzinie i po trwającym bloku jadą dokładnie o N, kolejność zostaje (1.66.1)
    - [ ] 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie (1.64.0)
    - [ ] 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem (1.64.0)
    - [ ] 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu (1.64.0)
@@ -5082,6 +5083,15 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** Szablony → szablon dla wybranych dni tygodnia → blok sesji → dni „Pn Wt …”; w trybie jasnym i ciemnym.
 - **Oczekiwany efekt:** dzień, którego szablon nie robi, nie jest przygaszony – szary tekst w pełnym kontraście, przekreślony, z przerywaną ramką; dymek „Ten szablon nie robi tego dnia”; dalej klikalny.
 - **Nie przechodzi, gdy:** dzień poza szablonem trudno przeczytać; nie odróżnia się od dnia z odpowiedzią „nie”.
+
+### 1.66.1 – „Przesuń resztę dnia o…” z miejsca kafla (T6089)
+
+#### 1.66.1-RD.1 „Przesuń resztę dnia o…” dziś: bloki po swojej godzinie i po trwającym bloku jadą dokładnie o N, kolejność zostaje
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/shift-rest.test.ts` „T6089” – Ty: rzut oka na prawdziwym dniu.
+- **Jak sprawdzić:** w „Dziś”, gdy jeden blok trwa, a następny po nim ma już godzinę za sobą i nie jest zaczęty: prawy przycisk na trwającym (albo na tym następnym) → „Przesuń resztę dnia o…” → „Resztę później o…” → „60 min”.
+- **Oczekiwany efekt:** każdy blok reszty stoi dokładnie 60 min niżej niż przed chwilą, przerwy i kolejność jak były; bloki sprzed zaznaczonego, trwający, sesje zostają.
+- **Nie przechodzi, gdy:** któryś blok przesunął się o inną liczbę minut, wszedł na następny albo kilka bloków stanęło o tej samej godzinie.
 
 ### 1.65.0 – nazwy podmenu reszty dnia i szybsza synchronizacja telefonu (D1061, D1062)
 

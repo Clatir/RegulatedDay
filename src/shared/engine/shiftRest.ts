@@ -3,7 +3,7 @@
  * blocks after it (`restOf` – since D736 every block of any kind, `restShiftable`: flexible, fixed, protected – a meal, a sleep of yours –, in
  * the background, and those without an hour of their own) shift by ±N minutes on the day's file, as one change – rigid both ways (D672 later,
  * D677 earlier; replacing D584's way): every one exactly N from where the axis shows it (`shiftPatches` from `axisStart` – today the forecast's
- * place, a day to come its plan, a 25-hour day's doubled hour as there), so the breaks between them stay; one without an hour of its own („po
+ * place, one the drawing assumes at its plan's place there – T6089, a day to come its plan, a 25-hour day's doubled hour as there), so the breaks between them stay; one without an hour of its own („po
  * bloku”) gets one there (its anchor dropped); nothing else moves – a session (one waiting for „Zacznij” too), a lecture, a class (of a „zjazd”,
  * remote, stationary), a commute (`restStaysKind`, D737–D739, T3706, T3718) with an hour of its own, a begun, parked or cancelled block stays and
  * one of the rest may lie on it, or on a block before the rest (said on a fixed or a protected one only – a session, a lecture, a class, a commute
@@ -36,7 +36,7 @@ import { dayPlan } from './createDay'
 import { computeDay, type DayState } from './day'
 import type { DayFacts } from './facts'
 import { atOf, idxOfLogical } from './grid'
-import { axisStartsOf, patchedDay, patchedPlan, planAxisStartsOf, restOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
+import { axisStartsOf, patchedDay, patchedPlan, planAxisStartsOf, restOf, restTilesOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
 import type { Placed } from './forecast'
 import { groupOf, groupRootOf, placedAfter, plannedStart, type BlockPatch } from './parallel'
 import { ownMinuteIdx, restStaysKind } from './pushApart'
@@ -134,10 +134,32 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   const date = ctx.date
   const g = state.grid
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
+  // T6089: from where the axis draws each – a block of today the drawing assumes at its plan's place (D642) from there, not from now.
+  const assumed = restTilesOf(day, today)
   const starts = axisStartsOf(day, take, today)
+  for (const id of take) {
+    const tile = assumed.get(id)
+    if (tile) starts.set(id, lm(tile.from))
+  }
   // Its plan as the axis draws it – behind a buffer (T3707): what „never later than its plan” keeps and where the rest of a group stays (T3714, T3716).
   const plans = planAxisStartsOf(day, take)
   const was = new Map(ctx.plan.map((b) => [b.id, b]))
+  // T6089: a block „po bloku” of one moved from its tile (the forecast holds it after its anchor's place from now) stays right after it – as far
+  // behind its anchor as the plan's axis has it, not N from the forecast's place (a gap would open between them).
+  // Through a block of a kind that stays and rides with it (D742); only later (earlier it keeps its place where the day shows it, D743), and never
+  // earlier than it stood (its anchor still before now – the forecast holds both where they were).
+  const fromTile = new Set(take.filter((id) => assumed.has(id)))
+  const inRest = new Set(take)
+  for (const id of minutes > 0 ? take : []) {
+    if (fromTile.has(id)) continue
+    let anchor = was.get(id)?.anchor ?? null
+    for (let depth = 0; anchor != null && !inRest.has(anchor) && depth < 40; depth++) anchor = was.get(anchor)?.anchor ?? null
+    if (anchor == null || !fromTile.has(anchor)) continue
+    const [a, own, behind, stood] = [starts.get(anchor), plans.get(id), plans.get(anchor), starts.get(id)]
+    if (a == null || own == null || behind == null || stood == null) continue
+    starts.set(id, Math.max(stood - minutes, a + (own - behind)))
+    fromTile.add(id)
+  }
   const bgOf = new Map(state.blocks.map((b) => [b.id, b.bg]))
   // The first block of each group of the rest, in its order: where the group goes (`shiftPatches` moves the others with it).
   const roots: string[] = []
@@ -153,6 +175,8 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   /** T3741: where the day shows a block (grid indices) – today the forecast's place (none: it shows none), a day to come its plan. */
   const shownSpan = (id: string): { start: number; end: number } | null => {
     if (date === today) {
+      const drawn = assumed.get(id)
+      if (drawn) return { start: drawn.from, end: drawn.to }
       const p = placed.get(id)
       return p ? { start: p.from, end: p.to } : null
     }

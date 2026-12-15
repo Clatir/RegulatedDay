@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react'
 import { cx } from '../../components/ui'
 import { putBlock } from '@shared/data/dayEdits'
 import { plannedSpan } from '@shared/engine/blocks'
+import { restTilesOf } from '@shared/engine/groupEdit'
 import { bufferProposals, insertedBuffer, type BufferProposal } from '@shared/engine/context'
 import { pushedText } from '@shared/engine/pushApart'
 import { BUFFER_INSERT_LABEL, bufferProposalText, overrunAction, overrunActionShort, overrunOf, overrunText } from '@shared/engine/rigid'
@@ -63,7 +64,8 @@ export function RigidLines({ model, seen, isToday, ahead, nameOf }: { model: Day
   const changes = useData((s) => s.rd.settings)
   const compact = useCompact()
   const [busy, setBusy] = useState(false)
-  const overrun = useMemo(() => (isToday ? overrunOf(model.state) : null), [isToday, model.state])
+  // T6089: the minutes from where the axis draws the block run into (assumed at its plan's place, D642) – what the rest of the day moves it from.
+  const overrun = useMemo(() => (isToday ? overrunOf(model.state, restTilesOf(model, model.date)) : null), [isToday, model])
   // D712, T3383: the nearest proposal with room – the minutes it says are those „Wstaw” writes (cut to the room now, as `insertBuffer`); none – no line.
   const found = useMemo(() => {
     if (!ahead) return null

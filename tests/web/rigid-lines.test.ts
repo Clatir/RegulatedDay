@@ -68,6 +68,17 @@ describe('D708 – linie nad osią „Dziś”', () => {
     expect(m.ctx.plan.find((b) => b.id === 'r')?.startMin).toBe(lm('10:30'))
   })
 
+  it('T6089: blok po swojej godzinie rysowany na miejscu z planu (moduł energii) – minuty od miejsca kafla, nie od „teraz”', () => {
+    // 11:28: „run” (60 min) began 10:35, paused, resumed now – ends 12:27; „Raport” planned 11:15 not begun: its tile at 11:15, the forecast holds it at now.
+    const plan = [flex('run', '10:46', 60, 'Nauka'), flex('r', '11:15', 55, 'Raport')]
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null).start('run', '10:35').pause('run', '10:36').resume('run', '11:28')
+    useData.setState({ rd: { ...rdFrom({}), settings: [] } })
+    const m = { ...model(plan, '11:28', s), energy: { enabled: true } } as unknown as DayModel
+    act(() => root.render(createElement(RigidLines, { model: m, seen: null, isToday: true, ahead: false, nameOf: (b: PlanBlock) => b.name ?? b.id })))
+    expect(q('overrun-line')!.textContent).toContain('Nachodzi na „Raport”')
+    expect(q('overrun-line-act')!.textContent).toBe('Przesuń resztę o 72 min')
+  })
+
   it('dzień przyszły: bez linii „Nachodzi”, propozycja bufora jest; dzień miniony – nic', () => {
     const meeting: PlanBlock = { ...flex('meet', '09:00', 90, 'Spotkanie'), costs: { head: 0, emotions: 18, senses: 0, body: 0 } }
     const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [meeting] })
