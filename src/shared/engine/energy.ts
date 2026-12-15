@@ -1308,7 +1308,7 @@ export function newDescents(grid: Grid, energy: EnergyState): Array<{ pool: Pool
 
 /**
  * D642: where the forecast puts a tile's block – the place the day's logic reads (a free hour of Ctrl+N, the end „ok.” of the panel, the end of a
- * full group of D492, the rest of the day); the tile may be drawn elsewhere (`forecastAt` – a block assumed at its plan's place, `supposedOf`).
+ * full group of D492); the tile may be drawn elsewhere (`forecastAt` – a block assumed at its plan's place, `supposedOf`).
  */
 export const forecastPlace = (t: { startMin: number; endMin: number; forecastAt?: { startMin: number; endMin: number } | undefined }): { startMin: number; endMin: number } =>
   t.forecastAt ?? { startMin: t.startMin, endMin: t.endMin }

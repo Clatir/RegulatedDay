@@ -418,11 +418,12 @@ describe('D642 po przeglądzie 3 – upuszczenie, reszta dnia, bufor, D646, pasm
     const hint = parallelHint(model, c, { startMin: lm('15:00'), endMin: lm('15:30') }, 'forecast')!
     expect(hint.span).toEqual({ startMin: lm('09:00'), endMin: lm('09:30') })
   })
-  it('„Przesuń resztę dnia o…” w kolumnie: reszta od zaznaczonego tam, gdzie go stawia prognoza (jak liczy silnik), nie od miejsca planu', () => {
+  it('„Przesuń resztę dnia o…” w kolumnie: reszta od zaznaczonego tam, gdzie stoi jego kafel (jak liczy silnik, T6089), nie od miejsca z prognozy', () => {
     const tile = (id: string, startMin: number, endMin: number, o: Record<string, unknown> = {}) => ({ id, categoryId: 'inne', startMin, endMin, state: 'planned' as const, named: { categoryId: 'inne', variantId: null, routine: null, requests: [], note: '', origin: 'user' as const, sourceId: null }, ...o })
     const blocks = [tile('s', lm('08:00'), lm('09:00'), { supposed: true, forecastAt: { startMin: lm('10:00'), endMin: lm('11:00') } }), tile('p', lm('09:30'), lm('10:00'), { pushable: true })]
-    expect(restLeftIn({ blocks }, ['s'])).toBe(false)
-    expect(restLeftIn({ blocks: [...blocks, tile('q', lm('12:00'), lm('12:30'), { pushable: true })] }, ['s'])).toBe(true)
+    expect(restLeftIn({ blocks }, ['s'])).toBe(true)
+    // From a tile after it: the assumed one before it on the axis (the forecast holds it at 10:00) is no block of the rest.
+    expect(restLeftIn({ blocks: [tile('s', lm('08:00'), lm('09:00'), { supposed: true, pushable: true, forecastAt: { startMin: lm('10:00'), endMin: lm('11:00') } }), tile('e', lm('09:00'), lm('09:30'), { state: 'ran' })] }, ['e'])).toBe(false)
   })
   // D712, D713: no tile of a buffer of decompression any more (a regeneration after a block is a block of Regeneracja as any).
   it('D646: stały miniony bez startu – ramka, nieprzygaszony; zaczęty i skończony albo „odbył się” – przygaszony, bez ramki', async () => {

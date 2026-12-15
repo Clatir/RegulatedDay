@@ -15,7 +15,7 @@ import { blockJson, dayRaw, type Raw } from '@shared/data/dayEdits'
 import { dayContextOf, type PlanInputs } from '@shared/engine/context'
 import { computeDay, type DayContext } from '@shared/engine/day'
 import { atOf, idxOfLogical } from '@shared/engine/grid'
-import { axisStartOf, fieldsUndoOf, restOf, ruleVerdicts, shiftedDay, undoFields, type GroupDay } from '@shared/engine/groupEdit'
+import { assumedSpansOf, axisStartOf, fieldsUndoOf, restOf, ruleVerdicts, shiftedDay, undoFields, type GroupDay } from '@shared/engine/groupEdit'
 import { overrunOf } from '@shared/engine/rigid'
 import { restOverText, restOversText, shiftedRestDay } from '@shared/engine/shiftRest'
 import { horizonDay } from '@shared/engine/week'
@@ -1466,5 +1466,132 @@ describe('przegląd 1.47.0 r14 (T3748–T3751)', () => {
     const c = shiftedRestDay(dayOf(scenario(p), '09:10'), fileOf(DATE, p), ['a'], -120, DATE)
     expect(startsOf(c.raw)).toMatchObject({ a: lm('09:10'), B: lm('11:40') })
     expect(c.over).toBeNull()
+  })
+})
+
+describe('T6089 (D642): dziś reszta liczy bloki tam, gdzie rysuje je oś – niezaczęty po swojej godzinie na miejscu z planu, nie na „teraz”', () => {
+  // A day as the axis of „Dziś” draws it with the module on: nothing begun by hand, the blocks whose hour passed stand at their plan's place.
+  const ses = (id: string, at: string, min: number): PlanBlock => fixed(id, at, min, { origin: 'session', categoryId: 'sesja' })
+  const plan = () => [
+    flex('por', '06:35', 55),
+    flex('roz', '08:30', 20),
+    flex('n1', '08:55', 60),
+    flex('med', '09:55', 20),
+    flex('n2', '10:15', 55),
+    flex('reg', '11:10', 45),
+    ses('ny', '12:45', 30),
+    flex('dd', '13:20', 30),
+    flex('ict', '14:00', 60),
+    flex('kol', '18:45', 35)
+  ]
+  /** The day with the module on (`energy.enabled` – the axis draws the assumed blocks at their plan's place, `assumedDrawn`). */
+  const drawnDay = (now: string): GroupDay => ({ ...dayOf(scenario(plan()), now), energy: { enabled: true } })
+  const startsAt = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([id, at]) => [id, lm(at)]))
+  const STAY = { por: '06:35', roz: '08:30', ny: '12:45' }
+
+  it('10:00, +60 z bloku, którego godzina minęła: on i wszystkie po nim dokładnie o 60 min, bloki sprzed niego i sesja zostają – kolejność jak była', () => {
+    const d = drawnDay('10:00')
+    // Before: the forecast held por, roz, n1, med at now – the rest started at 10:00, took por and roz too and put all four at 11:00.
+    expect(restOf(d, ['n1'], DATE)).toMatchObject({ atMin: lm('08:55'), take: ['n1', 'med', 'n2', 'reg', 'dd', 'ict', 'kol'] })
+    const c = shiftedRestDay(d, fileOf(DATE, plan()), ['n1'], 60, DATE)
+    expect(startsOf(c.raw)).toEqual(startsAt({ ...STAY, n1: '09:55', med: '10:55', n2: '11:15', reg: '12:10', dd: '14:20', ict: '15:00', kol: '19:45' }))
+    expect(c.moved).toEqual(['n1', 'med', 'n2', 'reg', 'dd', 'ict', 'kol'])
+  })
+
+  it('wieczorem (20:14), cały dzień niezaczęty: +60 z „n1” nie zbija dnia w jedną minutę – każdy blok reszty 60 min po swoim miejscu', () => {
+    const c = shiftedRestDay(drawnDay('20:14'), fileOf(DATE, plan()), ['n1'], 60, DATE)
+    expect(startsOf(c.raw)).toEqual(startsAt({ ...STAY, n1: '09:55', med: '10:55', n2: '11:15', reg: '12:10', dd: '14:20', ict: '15:00', kol: '19:45' }))
+  })
+
+  it('10:00, +60 z bloku przed sobą („ict”): bloki po swojej godzinie stoją przed nim na osi – zostają', () => {
+    const d = drawnDay('10:00')
+    expect(restOf(d, ['ict'], DATE).take).toEqual(['ict', 'kol'])
+    const c = shiftedRestDay(d, fileOf(DATE, plan()), ['ict'], 60, DATE)
+    expect(startsOf(c.raw)).toEqual(startsAt({ ...STAY, n1: '08:55', med: '09:55', n2: '10:15', reg: '11:10', dd: '13:20', ict: '15:00', kol: '19:45' }))
+  })
+
+  it('10:00, −30 z „n1”: bloki po swojej godzinie zostają (nigdy przed teraz) i trzymają następne za sobą (D743), dalsze dokładnie o 30 min wcześniej', () => {
+    const c = shiftedRestDay(drawnDay('10:00'), fileOf(DATE, plan()), ['n1'], -30, DATE)
+    // med keeps its place (09:55–10:15) and holds the next ones behind it (D743): n2 and reg stay too; dd, ict, kol exactly 30 min earlier.
+    expect(startsOf(c.raw)).toEqual(startsAt({ ...STAY, n1: '08:55', med: '09:55', n2: '10:15', reg: '11:10', dd: '12:50', ict: '13:30', kol: '18:15' }))
+  })
+
+  describe('zgłoszony układ (odwzorowany na syntetykach): blok trwa od 10:35, następny po swojej godzinie stoi na osi o 11:15', () => {
+    // run 10:46 (60) begun 10:35, paused, resumed 11:28; k 10:55 (15) and n2 11:15 (55) not begun – the axis draws them at their plan's place; the
+    // forecast holds n2 at now. Before: n2 went to 12:28 (now + 60, +73 from its tile) onto reg at 13:10 – the order of the day broken.
+    const p = () => [flex('run', '10:46', 60), flex('k', '10:55', 15), flex('n2', '11:15', 55), flex('reg', '12:10', 45), ses('ny', '12:45', 30), flex('dd', '14:20', 30), flex('kol', '19:45', 35)]
+    const at1128 = (): GroupDay => ({ ...dayOf(scenario(p()).start('run', '10:35').pause('run', '10:36').resume('run', '11:28'), '11:28'), energy: { enabled: true } })
+    const AFTER = { n2: '12:15', reg: '13:10', ny: '12:45', dd: '15:20', kol: '20:45' }
+
+    it('+60 z bloku po swojej godzinie („n2”): on i dalsze dokładnie o 60 min – 12:15, styka się z następnym jak przedtem', () => {
+      const c = shiftedRestDay(at1128(), fileOf(DATE, p()), ['n2'], 60, DATE)
+      expect(startsOf(c.raw)).toEqual(startsAt({ run: '10:46', k: '10:55', ...AFTER }))
+      expect(c.moved).toEqual(['n2', 'reg', 'dd', 'kol'])
+    })
+
+    it('+60 z trwającego bloku: bloki narysowane pod nim (po jego starcie) są po nim – też dokładnie o 60 min, trwający zostaje', () => {
+      const d = at1128()
+      expect(restOf(d, ['run'], DATE)).toMatchObject({ atMin: lm('11:28'), take: ['k', 'n2', 'reg', 'dd', 'kol'] })
+      const c = shiftedRestDay(d, fileOf(DATE, p()), ['run'], 60, DATE)
+      expect(startsOf(c.raw)).toEqual(startsAt({ run: '10:46', k: '11:55', ...AFTER }))
+    })
+  })
+
+  it('linia „Nachodzi na…” liczy minuty od miejsca kafla – jedno „Przesuń resztę o N min” usuwa nakładanie', () => {
+    const p = () => [flex('run', '10:46', 60), flex('k', '10:55', 15), flex('n2', '11:15', 55), flex('kol', '19:45', 35)]
+    const d: GroupDay = { ...dayOf(scenario(p()).start('run', '10:35').pause('run', '10:36').resume('run', '11:28'), '11:28'), energy: { enabled: true } }
+    const o = overrunOf(d.state, assumedSpansOf(d, DATE))!
+    // run ends 12:27 (59 min left of 60). k's tile (10:55–11:10) ended before now – no block run runs into; n2's stands at 11:15: 72 min (from
+    // now, as the forecast holds it, it would be 59 – n2 left 13 min under run).
+    expect(o).toEqual({ block: 'run', onto: 'n2', minutes: 72 })
+    const c = shiftedRestDay(d, fileOf(DATE, p()), [o.onto], o.minutes, DATE)
+    expect(startsOf(c.raw)).toMatchObject(startsAt({ k: '10:55', n2: '12:27', kol: '20:57' }))
+    expect(overrunOf(computeDay({ ...d.ctx, plan: c.plan }), assumedSpansOf({ ...d, ctx: { ...d.ctx, plan: c.plan }, state: computeDay({ ...d.ctx, plan: c.plan }) }, DATE))).toBeNull()
+  })
+
+  it('zaznaczony zapauzowany czeka w innym miejscu (D478): reszta od tego miejsca – blok po swojej godzinie sprzed niego zostaje', () => {
+    const p = () => [flex('a', '09:00', 60), flex('x', '09:30', 30), flex('b', '11:00', 30), flex('c', '13:00', 30)]
+    const sc = scenario(p()).start('a', '09:00')
+    sc.raw({ k: 'block.pause', block: 'a', at: sc.at('09:05'), place: sc.at('13:00') }, '09:05')
+    const d: GroupDay = { ...dayOf(sc, '10:00'), energy: { enabled: true } }
+    const placed = shownOf(d, d.ctx.plan).get('a')
+    // Only where the day shows the paused block away from where it began (else the case does not arise).
+    expect(placed && !placed.running && placed.from > idxOfLogical(d.state.grid, lm('10:00'))).toBe(true)
+    expect(restOf(d, ['a'], DATE)).toMatchObject({ atMin: lm('13:00'), take: ['c'] })
+  })
+
+  it('zaznaczony zapauzowany tam, gdzie zaczął: bloki narysowane pod jego kaflem i po nim należą do reszty', () => {
+    const p = () => [flex('run', '10:46', 60), flex('k', '10:55', 15), flex('n2', '11:15', 55), flex('reg', '12:10', 45)]
+    const d: GroupDay = { ...dayOf(scenario(p()).start('run', '10:35').pause('run', '10:36'), '11:28'), energy: { enabled: true } }
+    expect(restOf(d, ['run'], DATE).take).toEqual(['k', 'n2', 'reg'])
+  })
+
+  it('blok „po bloku” bloku ruszanego z miejsca kafla zostaje tuż za nim – bez dziury', () => {
+    // 10:30: a 10:00 (60) not begun – its tile at 10:00, the forecast holds it at 10:30 and y after it at 11:30.
+    const p = () => [flex('a', '10:00', 60), flex('y', '10:00', 30, { startMin: null, anchor: 'a' }), flex('z', '13:00', 30)]
+    const d: GroupDay = { ...dayOf(scenario(p()), '10:30'), energy: { enabled: true } }
+    const c = shiftedRestDay(d, fileOf(DATE, p()), ['a'], 60, DATE)
+    expect(startsOf(c.raw)).toEqual(startsAt({ a: '11:00', y: '12:00', z: '14:00' }))
+  })
+
+  it('w tle: blok w toku według planu zostaje przy regule planu (T3701) – nie jedzie spod trwającego zaznaczonego', () => {
+    const p = () => [flex('bgall', '08:00', 720, { background: true }), flex('run', '10:40', 60), flex('after', '13:00', 30)]
+    const d: GroupDay = { ...dayOf(scenario(p()).start('run', '10:35'), '11:00'), energy: { enabled: true } }
+    expect(restOf(d, ['run'], DATE).take).toEqual(['after'])
+  })
+
+  it('pod trwającym zaznaczonym: blok, którego kafel zaczyna się przed jego startem, ale sięga za teraz, też jedzie; stały, którego okno minęło, zostaje (T3705)', () => {
+    const p = () => [fixed('f', '09:00', 20), flex('long', '10:00', 120), flex('run', '10:40', 30), flex('after', '13:00', 30)]
+    const d: GroupDay = { ...dayOf(scenario(p()).start('run', '10:35').pause('run', '10:36').resume('run', '11:00'), '11:00'), energy: { enabled: true } }
+    const take = restOf(d, ['run'], DATE).take
+    expect(take).toContain('after')
+    expect(take).not.toContain('f')
+    expect(assumedSpansOf(d, DATE).has('long')).toBe(true)
+    expect(take).toContain('long')
+  })
+
+  it('bez modułu energii oś rysuje prognozę – reszta jak dotąd, od „teraz”', () => {
+    const d = dayOf(scenario(plan()), '10:00')
+    expect(restOf(d, ['n1'], DATE).atMin).toBe(lm('10:00'))
   })
 })

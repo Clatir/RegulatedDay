@@ -134,20 +134,26 @@ export interface Overrun {
  * what „Przesuń resztę dnia o…” moves it by to that end, D672). Since D736 a block of any kind the rest moves (`restShiftable` – a fixed, a
  * protected one too); one it does not move (a session – one waiting for „Zacznij” too –, a lecture, a class, a commute, a begun one) is no such
  * block; none – null. Nor is a buffer of decompression or the regeneration put in after a block with an hour of its own (T3722): the break after
- * a block is no block it runs into (as before T3713).
+ * a block is no block it runs into (as before T3713). `drawn` – where today's axis draws the blocks it assumes at their plan's place (T6089): the
+ * minutes from there; one whose tile ended before now is no such block.
  * The rest is moved only by a click.
  */
-export function overrunOf(state: DayState): Overrun | null {
+export function overrunOf(state: DayState, drawn?: ReadonlyMap<string, { from: number; to: number }>): Overrun | null {
   const run = state.forecast.find((p) => p.running && !p.bg)
   if (!run) return null
   const started = state.facts.blocks.get(run.block.id)?.startedAt ?? run.from
   let onto: (typeof state.forecast)[number] | null = null
+  // T6089: a block the axis draws at its plan's place (`drawn` – `assumedSpansOf`, D642) is moved from there by „Przesuń resztę dnia o…”.
+  const at = (p: (typeof state.forecast)[number]): number => drawn?.get(p.block.id)?.from ?? p.from
   for (const p of state.forecast) {
     const b = p.block
     if (p.running || p.bg || b.id === run.block.id || b.anchor != null || b.start == null || b.start < started || b.decompress != null || b.restAfter === true) continue
     if (!restShiftable(b, state.facts) || p.from >= run.to) continue
-    if (!onto || p.from < onto.from) onto = p
+    // A tile that ended before now lies in the past: the running block runs into none there (a pause of hours would ask for a shift of hours).
+    const tile = drawn?.get(b.id)
+    if (tile && tile.to <= state.now) continue
+    if (!onto || at(p) < at(onto)) onto = p
   }
   if (!onto) return null
-  return { block: run.block.id, onto: onto.block.id, minutes: Math.ceil(run.to - onto.from) }
+  return { block: run.block.id, onto: onto.block.id, minutes: Math.ceil(run.to - at(onto)) }
 }

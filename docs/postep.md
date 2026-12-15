@@ -6,8 +6,12 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **Stan 15.12.2026:** `main` = v1.65.0; w toku 1.66.0 – lżejsze rozliczanie dnia (D1063–D1067, T6084–T6087), gałąź
-  `claude/project-thread-y8z44s`, jeden PR z pełnym CI, po zielonym – scalenie i wydanie. Następne numery: D1068, T6089.
+- **Stan 15.12.2026:** `main` = v1.66.0; w toku 1.66.1 – „Przesuń resztę dnia o…” z miejsca kafla (T6089), gałąź `claude/project-thread-kusys2`,
+  jeden PR z pełnym CI, po zielonym – scalenie i wydanie. Następne numery: D1068, T6090.
+- **15.12 – 1.66.1 (zgłoszenie użytkownika: reszta dnia przesuwa o złą liczbę minut):** dziś blok rysowany na miejscu z planu (D642) liczył się od
+  „teraz” z prognozy – odtworzone na danych syntetycznych (blok po trwającym szedł o +73 zamiast +60). Do odbioru: 1.66.1-RD.1. Pytanie do użytkownika:
+  bloki po swojej godzinie, których oś nie rysuje na miejscu z planu (stoją razem na „teraz”), po przesunięciu dalej stoją razem – ułożyć je po kolei?
+  W kontenerze Linux jako root pada `tests/unit/config.test.ts` „nieudany zapis nowego identyfikatora…” (chmod nie działa) – nie dotyczy zmiany.
 - **15.12 – 1.66.0 (makiety https://claude.ai/artifact/Ubax7Wv8RsbZgZtSrE74uZ, zgoda użytkownika „zgadzam się na wdrożenie… wydaj wszystko”):**
   rytuał zwinięty na jednym ekranie (skutek, „Wpływa na wynik dnia”, „Jak minął dzień?” – odpowiedź zamyka dzień), „Pokaż wszystkie
   wydarzenia ▸” – grupy z „Zgadza się na wszystkie (N)”, „Zamknij dzień” bez „Wróć”, pasek / panel ikony / telefon – linia „Jak minął

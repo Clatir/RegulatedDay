@@ -9,7 +9,6 @@
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { MonthNamed } from '@shared/engine/calendarViews'
-import { forecastPlace } from '@shared/engine/energy'
 import type { HorizonBlock } from '@shared/engine/week'
 import { groupCount } from '@shared/groupText'
 import type { Costs } from '@shared/model/categories'
@@ -36,9 +35,9 @@ export function stateOfWeek(state: HorizonBlock['state']): MenuState {
  * one selected moves itself; one without an hour of its own too, D672).
  */
 export function restLeftIn(day: { blocks: readonly GroupTile[] }, ids: readonly string[]): boolean {
-  // D642: where the forecast puts them – an assumed tile drawn at its plan's place is no earlier for the push.
-  const from = Math.min(...day.blocks.filter((b) => ids.includes(b.id)).map((b) => forecastPlace(b).startMin))
-  return day.blocks.some((b) => forecastPlace(b).startMin >= from && b.pushable === true)
+  // T6089 (D642): by where the tiles stand, as the engine counts the rest – an assumed tile at its plan's place, not where the forecast holds it.
+  const from = Math.min(...day.blocks.filter((b) => ids.includes(b.id)).map((b) => b.startMin))
+  return day.blocks.some((b) => b.startMin >= from && b.pushable === true)
 }
 
 /** The focus is on the columns, or on no element at all: the keys of the selection are heard there. */
