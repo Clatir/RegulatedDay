@@ -32,12 +32,25 @@ async function yOf(page: Page, min: number): Promise<number> {
   return box.y + (min - lo) * ppm
 }
 
+/**
+ * Minute `min` of the axis scrolled to the middle of the window: in the morning the bar's „Plan poranny czeka” makes the top taller
+ * and 13:00 falls below a 900 px window (a click there hits nothing).
+ */
+async function showMin(page: Page, min: number): Promise<void> {
+  const y = await yOf(page, min)
+  await page.getByTestId('timeline-axis').evaluate((el, dy) => {
+    let p: HTMLElement | null = el.parentElement
+    while (p && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement
+    p?.scrollBy(0, dy)
+  }, y - (page.viewportSize()?.height ?? 900) / 2)
+}
+
 /** A click of the column of hours at minute `min` – the offer „+ Blok” shows (a scroll the click causes hides it: tried again). */
 async function offerAt(page: Page, min: number, label: string): Promise<void> {
   const hours = page.getByTestId('timeline-hours')
   const offer = page.getByTestId('axis-offer')
   await expect(async () => {
-    await page.getByTestId('timeline').locator(`[data-testid^="block-"]`).first().scrollIntoViewIfNeeded()
+    await showMin(page, min)
     const box = (await hours.boundingBox())!
     await page.mouse.click(box.x + box.width / 2, (await yOf(page, min)) + 2)
     await expect(offer).toHaveText(label, { timeout: 1000 })
@@ -63,6 +76,7 @@ test('oś „Dziś” na komputerze: goły klik osi – nic (D496); kolumna godz
       const draft = page.getByTestId('draft-tile')
 
       // D496: a bare click of an empty place of the axis – no button, no draft.
+      await showMin(page, 13 * 60)
       const axis = (await page.getByTestId('timeline-axis').boundingBox())!
       await page.mouse.click(axis.x + axis.width / 2, await yOf(page, 13 * 60))
       await expect(offer).toHaveCount(0)

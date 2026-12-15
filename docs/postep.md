@@ -7,12 +7,12 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
 - **Stan 15.12.2026:** `main` = v1.65.0; w toku 1.66.0 – lżejsze rozliczanie dnia (D1063–D1067, T6084–T6087), gałąź
-  `claude/project-thread-y8z44s`, jeden PR z pełnym CI, po zielonym – scalenie i wydanie. Następne numery: D1068, T6088.
+  `claude/project-thread-y8z44s`, jeden PR z pełnym CI, po zielonym – scalenie i wydanie. Następne numery: D1068, T6089.
 - **15.12 – 1.66.0 (makiety https://claude.ai/artifact/Ubax7Wv8RsbZgZtSrE74uZ, zgoda użytkownika „zgadzam się na wdrożenie… wydaj wszystko”):**
   rytuał zwinięty na jednym ekranie (skutek, „Wpływa na wynik dnia”, „Jak minął dzień?” – odpowiedź zamyka dzień), „Pokaż wszystkie
   wydarzenia ▸” – grupy z „Zgadza się na wszystkie (N)”, „Zamknij dzień” bez „Wróć”, pasek / panel ikony / telefon – linia „Jak minął
   dzień?” zamyka dzień. Do odbioru: 1.66.0-RD.1–4, 1.66.0-TEL.1. Uwagi na później: przy zmianie wersji rytuału na drugim komputerze
-  (1.65 i starsze) dzień zamknięty z paska nowego komputera wygląda tam zwykle (zamknięcie to te same zdarzenia). Lokalnie `axis-offer.spec.ts:47` pada też na `main` (zależne od pory, ok. 4:00 granicy doby) – nie od 1.66.0.
+  (1.65 i starsze) dzień zamknięty z paska nowego komputera wygląda tam zwykle (zamknięcie to te same zdarzenia). `axis-offer.spec.ts` padał rano też na `main`: linia „Plan poranny czeka” podnosi pasek i 13:00 wypada pod oknem – test przewija oś (T6088).
 - **14.12 – wydanie 1.65.0 (PR #167 D1061, #168 D1062; gałąź `claude/project-thread-8hqg53`):** telefon pyta OneDrive co 10 s i po powrocie
   mówi „Sprawdzam zmiany…”; podmenu reszty dnia „Resztę później o…” / „Resztę wcześniej o…”. Do odbioru: 1.65.0-RD.1, 1.65.0-TEL.1 w `docs/odbior.md`.
 - **Zrobione 13.12:** cztery usprawnienia pracy (D1060, T6081; PR #164, także FI #94, TJ #58): bramka Stop (typecheck + lint
