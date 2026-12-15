@@ -143,7 +143,7 @@ export function overrunOf(state: DayState, drawn?: ReadonlyMap<string, { from: n
   if (!run) return null
   const started = state.facts.blocks.get(run.block.id)?.startedAt ?? run.from
   let onto: (typeof state.forecast)[number] | null = null
-  // T6089: a block the axis draws at its plan's place (`drawn` – `assumedSpansOf`, D642) is moved from there by „Przesuń resztę dnia o…”.
+  // T6089: a block the axis draws at its plan's place (`drawn` – `restTilesOf`, D642) is moved from there by „Przesuń resztę dnia o…”.
   const at = (p: (typeof state.forecast)[number]): number => drawn?.get(p.block.id)?.from ?? p.from
   for (const p of state.forecast) {
     const b = p.block

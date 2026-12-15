@@ -359,7 +359,7 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
   const g = day.state.grid
   const isToday = day.ctx.date === today
   // T6089 (D642): today's blocks the axis draws at their plan's place (not begun, their hour passed) – the rest counts them where it draws them.
-  const assumed: ReadonlyMap<string, SupposedBlock> = isToday ? l.assumed(today) : new Map()
+  const assumed = restTiles(l, today)
   let atMin: number | null = null
   let atIdx: number | null = null
   let atTile: number | null = null
@@ -369,10 +369,11 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
     let s: number | null = null
     const begunAt = day.state.facts.blocks.get(id)?.startedAt ?? null
     if (l.plan.has(id) && !(isToday && !l.placed.has(id) && begunAt != null)) {
-      s = axisStart(l, id, today, true)
       // T6089: a block the drawing of today assumes at its plan's place (D642) starts the rest there, where its tile stands – not at now, where
       // the forecast holds every block not begun whose hour passed.
-      const placed = isToday ? (assumed.get(id) ?? l.placed.get(id)) : undefined
+      const tiled = assumed.get(id)
+      s = tiled ? axisMinute(g, tiled.from) : axisStart(l, id, today)
+      const placed = isToday ? (tiled ?? l.placed.get(id)) : undefined
       // Not in the forecast: its place on the axis of the plan, as the blocks after it are taken (`placeOf`) – a 25-hour day's second 02:xx as it is,
       // not the minute of its own number its start takes (T3717).
       k = placed ? placed.from : s == null ? null : planAxisIdx(l, id)
@@ -413,11 +414,11 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
   const heads = day.state.blocks.flatMap((b) => {
     const k = restShiftable(b, day.state.facts) ? placeOf(b) : null
     if (k == null) return []
-    // T6089: a block the axis draws at its plan's place (D642) – by where its tile stands; which blocks the rest may take stays as it was (one
-    // the forecast leaves, one in the background whose plan ended – T3705 – stay; one in the background by its plan, as ever – T3701). Under a
-    // begun selected block (running or paused where it began): from where that began, or still going on now.
-    const drawn = b.bg ? undefined : assumed.get(b.id)
-    if (!drawn) return k >= at ? [{ b, k }] : []
+    // T6089: a block the axis draws at its plan's place (D642) – by where its tile stands (`restTiles`); which blocks the rest may take stays as
+    // it was (one the forecast leaves, one in the background whose plan ended – T3705 – stay). Under a begun selected block (running or paused
+    // where it began): from where that began, or still going on now – and the others from now (the forecast may hold a paused one later).
+    const drawn = assumed.get(b.id)
+    if (!drawn) return k >= (runs ? Math.min(at, day.state.now) : at) ? [{ b, k }] : []
     return drawn.from >= tileAt || (runs && drawn.to > day.state.now) ? [{ b, k: drawn.from }] : []
   })
   heads.sort((p, q) => p.k - q.k || (l.placed.get(p.b.id)?.from ?? 0) - (l.placed.get(q.b.id)?.from ?? 0) || (p.b.id < q.b.id ? -1 : 1))
@@ -440,11 +441,27 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
 }
 
 /**
- * T6089 (D642): where today's axis draws the blocks it assumes at their plan's place (grid indices, by id) – what „Przesuń resztę dnia” moves them
- * from and counts their reach by; empty on another day and without the module (the axis draws the forecast then).
+ * T6089 (D642): today's blocks „Przesuń resztę dnia” counts where their tile stands – those the axis draws at their plan's place (`assumed`), but:
+ * one in the background the forecast has no place for (by its plan, as ever – T3701, T3705), and one „po bloku” up whose chain a begun block
+ * stands (that one stays, and its follower stands after its end where the forecast shows it – its tile under the begun block is no place to move
+ * it from). Empty on another day and without the module (the axis draws the forecast then).
  */
-export function assumedSpansOf(day: GroupDay, today: string): ReadonlyMap<string, { from: number; to: number }> {
-  return lookupOf(day).assumed(today)
+function restTiles(l: Lookup, today: string): ReadonlyMap<string, SupposedBlock> {
+  const out = new Map<string, SupposedBlock>()
+  if (l.day.ctx.date !== today) return out
+  const facts = l.day.state.facts.blocks
+  for (const [id, s] of l.assumed(today)) {
+    if (s.b.bg && !l.placed.has(id)) continue
+    let begun = false
+    for (let a = l.plan.get(id)?.anchor ?? null, depth = 0; a != null && depth < 40 && !begun; a = l.plan.get(a)?.anchor ?? null, depth++) begun = facts.get(a)?.startedAt != null
+    if (!begun) out.set(id, s)
+  }
+  return out
+}
+
+/** `restTiles` of a day (grid indices, by id): what „Przesuń resztę dnia” moves a block from and counts its reach by, and the line of the overrun its minutes. */
+export function restTilesOf(day: GroupDay, today: string): ReadonlyMap<string, { from: number; to: number }> {
+  return restTiles(lookupOf(day), today)
 }
 
 /** `restIn` for one day (a lookup of its own). */

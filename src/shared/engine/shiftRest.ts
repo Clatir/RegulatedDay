@@ -36,7 +36,7 @@ import { dayPlan } from './createDay'
 import { computeDay, type DayState } from './day'
 import type { DayFacts } from './facts'
 import { atOf, idxOfLogical } from './grid'
-import { assumedSpansOf, axisStartsOf, patchedDay, patchedPlan, planAxisStartsOf, restOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
+import { axisStartsOf, patchedDay, patchedPlan, planAxisStartsOf, restOf, restTilesOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
 import type { Placed } from './forecast'
 import { groupOf, groupRootOf, placedAfter, plannedStart, type BlockPatch } from './parallel'
 import { ownMinuteIdx, restStaysKind } from './pushApart'
@@ -135,20 +135,29 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   const g = state.grid
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   // T6089: from where the axis draws each – a block of today the drawing assumes at its plan's place (D642) from there, not from now.
-  const starts = axisStartsOf(day, take, today, true)
-  const assumed = assumedSpansOf(day, today)
+  const assumed = restTilesOf(day, today)
+  const starts = axisStartsOf(day, take, today)
+  for (const id of take) {
+    const tile = assumed.get(id)
+    if (tile) starts.set(id, lm(tile.from))
+  }
   // Its plan as the axis draws it – behind a buffer (T3707): what „never later than its plan” keeps and where the rest of a group stays (T3714, T3716).
   const plans = planAxisStartsOf(day, take)
   const was = new Map(ctx.plan.map((b) => [b.id, b]))
   // T6089: a block „po bloku” of one moved from its tile (the forecast holds it after its anchor's place from now) stays right after it – as far
   // behind its anchor as the plan's axis has it, not N from the forecast's place (a gap would open between them).
+  // Through a block of a kind that stays and rides with it (D742); only later (earlier it keeps its place where the day shows it, D743), and never
+  // earlier than it stood (its anchor still before now – the forecast holds both where they were).
   const fromTile = new Set(take.filter((id) => assumed.has(id)))
-  for (const id of take) {
-    const anchor = was.get(id)?.anchor
-    if (anchor == null || fromTile.has(id) || !fromTile.has(anchor)) continue
-    const [a, own, behind] = [starts.get(anchor), plans.get(id), plans.get(anchor)]
-    if (a == null || own == null || behind == null) continue
-    starts.set(id, a + (own - behind))
+  const inRest = new Set(take)
+  for (const id of minutes > 0 ? take : []) {
+    if (fromTile.has(id)) continue
+    let anchor = was.get(id)?.anchor ?? null
+    for (let depth = 0; anchor != null && !inRest.has(anchor) && depth < 40; depth++) anchor = was.get(anchor)?.anchor ?? null
+    if (anchor == null || !fromTile.has(anchor)) continue
+    const [a, own, behind, stood] = [starts.get(anchor), plans.get(id), plans.get(anchor), starts.get(id)]
+    if (a == null || own == null || behind == null || stood == null) continue
+    starts.set(id, Math.max(stood - minutes, a + (own - behind)))
     fromTile.add(id)
   }
   const bgOf = new Map(state.blocks.map((b) => [b.id, b.bg]))

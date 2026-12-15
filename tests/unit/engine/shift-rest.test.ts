@@ -15,7 +15,7 @@ import { blockJson, dayRaw, type Raw } from '@shared/data/dayEdits'
 import { dayContextOf, type PlanInputs } from '@shared/engine/context'
 import { computeDay, type DayContext } from '@shared/engine/day'
 import { atOf, idxOfLogical } from '@shared/engine/grid'
-import { assumedSpansOf, axisStartOf, fieldsUndoOf, restOf, ruleVerdicts, shiftedDay, undoFields, type GroupDay } from '@shared/engine/groupEdit'
+import { restTilesOf, axisStartOf, fieldsUndoOf, restOf, ruleVerdicts, shiftedDay, undoFields, type GroupDay } from '@shared/engine/groupEdit'
 import { overrunOf } from '@shared/engine/rigid'
 import { restOverText, restOversText, shiftedRestDay } from '@shared/engine/shiftRest'
 import { horizonDay } from '@shared/engine/week'
@@ -1540,13 +1540,13 @@ describe('T6089 (D642): dziś reszta liczy bloki tam, gdzie rysuje je oś – ni
   it('linia „Nachodzi na…” liczy minuty od miejsca kafla – jedno „Przesuń resztę o N min” usuwa nakładanie', () => {
     const p = () => [flex('run', '10:46', 60), flex('k', '10:55', 15), flex('n2', '11:15', 55), flex('kol', '19:45', 35)]
     const d: GroupDay = { ...dayOf(scenario(p()).start('run', '10:35').pause('run', '10:36').resume('run', '11:28'), '11:28'), energy: { enabled: true } }
-    const o = overrunOf(d.state, assumedSpansOf(d, DATE))!
+    const o = overrunOf(d.state, restTilesOf(d, DATE))!
     // run ends 12:27 (59 min left of 60). k's tile (10:55–11:10) ended before now – no block run runs into; n2's stands at 11:15: 72 min (from
     // now, as the forecast holds it, it would be 59 – n2 left 13 min under run).
     expect(o).toEqual({ block: 'run', onto: 'n2', minutes: 72 })
     const c = shiftedRestDay(d, fileOf(DATE, p()), [o.onto], o.minutes, DATE)
     expect(startsOf(c.raw)).toMatchObject(startsAt({ k: '10:55', n2: '12:27', kol: '20:57' }))
-    expect(overrunOf(computeDay({ ...d.ctx, plan: c.plan }), assumedSpansOf({ ...d, ctx: { ...d.ctx, plan: c.plan }, state: computeDay({ ...d.ctx, plan: c.plan }) }, DATE))).toBeNull()
+    expect(overrunOf(computeDay({ ...d.ctx, plan: c.plan }), restTilesOf({ ...d, ctx: { ...d.ctx, plan: c.plan }, state: computeDay({ ...d.ctx, plan: c.plan }) }, DATE))).toBeNull()
   })
 
   it('zaznaczony zapauzowany czeka w innym miejscu (D478): reszta od tego miejsca – blok po swojej godzinie sprzed niego zostaje', () => {
@@ -1574,6 +1574,47 @@ describe('T6089 (D642): dziś reszta liczy bloki tam, gdzie rysuje je oś – ni
     expect(startsOf(c.raw)).toEqual(startsAt({ a: '11:00', y: '12:00', z: '14:00' }))
   })
 
+  it('zaznaczony zapauzowany, a prognoza trzyma go za wcześniejszym niezaczętym blokiem: reszta i tak od teraz – blok między teraz a nim też jedzie', () => {
+    const p = () => [flex('early', '08:00', 60), flex('run', '10:46', 60), flex('k', '10:55', 15), flex('n2', '11:15', 55), flex('reg', '12:10', 45), flex('late', '14:00', 30)]
+    const d: GroupDay = { ...dayOf(scenario(p()).start('run', '10:35').pause('run', '10:36'), '11:28'), energy: { enabled: true } }
+    expect(restOf(d, ['run'], DATE).take).toEqual(['k', 'n2', 'reg', 'late'])
+    const c = shiftedRestDay(d, fileOf(DATE, p()), ['run'], 60, DATE)
+    expect(startsOf(c.raw)).toMatchObject(startsAt({ early: '08:00', k: '11:55', n2: '12:15', reg: '13:10', late: '15:00' }))
+  })
+
+  it('blok „po bloku” trwającego bloku stoi za jego końcem (prognoza) – nie jedzie z kafla pod nim w przeszłość', () => {
+    // 13:00: run (60) began 10:35, paused, resumed now – ends 13:59; y after it: the forecast shows it 13:59–14:29.
+    const p = () => [flex('run', '10:46', 60), flex('y', '10:46', 30, { startMin: null, anchor: 'run' }), flex('late', '16:00', 30)]
+    const d: GroupDay = { ...dayOf(scenario(p()).start('run', '10:35').pause('run', '10:36').resume('run', '13:00'), '13:00'), energy: { enabled: true } }
+    const c = shiftedRestDay(d, fileOf(DATE, p()), ['run'], 60, DATE)
+    expect(startsOf(c.raw)).toMatchObject(startsAt({ y: '14:59', late: '17:00' }))
+  })
+
+  it('„Wcześniej”: blok „po bloku” zakładanego bloku trzyma następny za sobą tam, gdzie pokazuje go dzień (D743)', () => {
+    // 10:30: a 10:00 (60) not begun – the forecast holds it 10:30–11:30, y after it 11:30–12:00; z 12:00 stays behind y.
+    const p = () => [flex('a', '10:00', 60), flex('y', '10:00', 30, { startMin: null, anchor: 'a' }), flex('z', '12:00', 30)]
+    const d: GroupDay = { ...dayOf(scenario(p()), '10:30'), energy: { enabled: true } }
+    const c = shiftedRestDay(d, fileOf(DATE, p()), ['a'], -30, DATE)
+    expect(startsOf(c.raw).z).toBe(lm('12:00'))
+  })
+
+  it('stały w tle w toku okna, narysowany przed zaznaczonym – zostaje, jak blok z przodu sprzed niego', () => {
+    const p = () => [fixed('fb', '08:00', 240, { background: true }), flex('fg', '08:10', 20), flex('n1', '08:55', 60), flex('late', '14:00', 30)]
+    const d: GroupDay = { ...dayOf(scenario(p()), '10:00'), energy: { enabled: true } }
+    expect(restOf(d, ['n1'], DATE).take).toEqual(['n1', 'late'])
+  })
+
+  it('blok „po bloku” za wykładem jadącym z kotwicą (D742) – też tuż za nim; przy N mniejszym niż spóźnienie kotwicy nie cofa się', () => {
+    const p = () => [flex('a', '10:00', 60), { ...lecture('b', '10:00', 20), startMin: null, anchor: 'a' }, flex('y', '10:00', 30, { startMin: null, anchor: 'b' }), flex('z', '15:00', 30)]
+    const d: GroupDay = { ...dayOf(scenario(p()), '10:30'), energy: { enabled: true } }
+    // a 11:00–12:00, b rides 12:00–12:20, y right after it.
+    expect(startsOf(shiftedRestDay(d, fileOf(DATE, p()), ['a'], 60, DATE).raw)).toMatchObject(startsAt({ a: '11:00', y: '12:20', z: '16:00' }))
+    const q = () => [flex('a', '10:00', 60), flex('y', '10:00', 30, { startMin: null, anchor: 'a' })]
+    const e: GroupDay = { ...dayOf(scenario(q()), '10:30'), energy: { enabled: true } }
+    // +15: a's tile 10:15 – still before now, the forecast holds it 10:30–11:30; y stays where it stood (11:30), not 15 min under a.
+    expect(startsOf(shiftedRestDay(e, fileOf(DATE, q()), ['a'], 15, DATE).raw)).toMatchObject(startsAt({ a: '10:15', y: '11:30' }))
+  })
+
   it('w tle: blok w toku według planu zostaje przy regule planu (T3701) – nie jedzie spod trwającego zaznaczonego', () => {
     const p = () => [flex('bgall', '08:00', 720, { background: true }), flex('run', '10:40', 60), flex('after', '13:00', 30)]
     const d: GroupDay = { ...dayOf(scenario(p()).start('run', '10:35'), '11:00'), energy: { enabled: true } }
@@ -1586,7 +1627,7 @@ describe('T6089 (D642): dziś reszta liczy bloki tam, gdzie rysuje je oś – ni
     const take = restOf(d, ['run'], DATE).take
     expect(take).toContain('after')
     expect(take).not.toContain('f')
-    expect(assumedSpansOf(d, DATE).has('long')).toBe(true)
+    expect(restTilesOf(d, DATE).has('long')).toBe(true)
     expect(take).toContain('long')
   })
 
