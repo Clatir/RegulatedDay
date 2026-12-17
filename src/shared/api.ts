@@ -1103,7 +1103,7 @@ export interface RdApi {
   seen(ids: string[]): void
   /** A day's closing ritual (D318): its rows by time, what each ✓ changes, the felt cost, how it was closed. */
   ritual(day: string): Promise<RitualView>
-  /** An answer to a row of a day's ritual (`value`: an instant, a person, a stretch; `item`: a block of the summary row). */
+  /** An answer to a row of a day's ritual (`value`: an instant, a person, a stretch; `item`: a block of the summary row); `wrote` – the ids of the events it wrote (D1075: „Cofnij” of the bulk „odbył się”). */
   ritualAnswer(day: string, row: string, choice: string, value?: RitualValue, item?: string | null): Promise<TimerResult>
   /** Closing a day: the ritual, or the morning's „Jak zapisano”, „Wolne”, „Nie pamiętam”. */
   closeDay(day: string, how: CloseHow): Promise<CloseResult>

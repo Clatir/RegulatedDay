@@ -1492,7 +1492,8 @@ export class DataHub {
     if (r.ok) void this.service?.tick()
     this.refused('ritualAnswer', day, `wiersz=${logValue(row)} wybór=${logValue(choice)}`, r)
     // T5200: the code goes to the window – `gone` is no error there (D947: nothing said, the list read again).
-    return r.ok ? { ok: true, why: null, confirm: null } : { ok: false, why: r.why, confirm: null, ...codeOf(r) }
+    // D1075: `wrote` – the ids of the events of the answer, for the „Cofnij” of „Wszystkie odbyły się wg planu” (the one of „Potwierdź minione wg planu”).
+    return r.ok ? { ok: true, why: null, confirm: null, wrote: { day, ids: r.written } } : { ok: false, why: r.why, confirm: null, ...codeOf(r) }
   }
 
   /** A day closed (the ritual, „Jak zapisano”, „Wolne”, „Nie pamiętam”), with the ids of its events for „Cofnij” (D468). */

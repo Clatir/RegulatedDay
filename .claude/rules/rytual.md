@@ -76,6 +76,13 @@ paths:
   zamrożony, zamknięcie cofnięte / nie w logu, obce id, inne niecofnięte `ritual.close` dnia. Wszystko poza faktami czyta
   zamknięcie przez `foldFacts` (`facts.closed`), więc cofnięte znika wszędzie; `undo` z logu innego komputera składa się tak samo.
 
+- Hurtem „Mniej klikania” (1.67.0): D1074 – `UnclosedDays` `closeAll` „Wszystkie jak zapisano (N)” (od dwóch dni bez rozstrzygnięcia): `closeDay(data, 'asWritten')` każdego dnia po kolei
+  (ta sama droga co jego przycisk), odmowa jak przy pojedynczym (`sayRefused`) i dalej, wyjątek – przerywa; jeden `undoToast` „Zamknięto N dni” (`closedAllText`; częściowo „N z M dni”),
+  „Cofnij” = `undoClose` każdego dnia od najnowszego; zdania `CHOICE_EFFECTS` raz nad listą (`unclosed-effects`). D1075 – `RitualPanel` `happenedAll`: w grupie karty (także „Wpływa na wynik
+  dnia” na zwiniętej) od dwóch wierszy `skipped` bez odpowiedzi (`happenedRows`) przycisk „Wszystkie odbyły się wg planu (N)” (`happenedLabel`) – `ritualAnswer(…, 'happened')` każdego po kolei
+  (odpowiedź wiersza niesie `wrote.ids` – hub `ritualAnswer`), potem jeden dymek `confirmedText` z `undoConfirmPast(dzień, id zdarzeń)` – ten sam „Cofnij” co „Potwierdź minione wg planu”
+  (`potwierdz-minione.md`); `bulkChoice` bloku niezaczętego nadal null (bez dwóch przycisków o tym samym skutku).
+
 ## Pułapki
 - Silnik sam czyta użycie z logu: w testach komputer musi mieć „obserwacja trwa” (`Scenario.using`), inaczej otwarty
   odcinek kończy się na `observe.from` i nikt „nie używa” komputera.

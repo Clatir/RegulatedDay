@@ -1121,7 +1121,12 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   D246), bloki „poza komputerem” zakończone o porze snu albo limitem (D251, D258, D261) i bloki zakończone w chwili
   odejścia albo z odliczoną nieobecnością (D256, D260, D275) mają w nim te same odpowiedzi co w rytuale.
 - Rytuał można zrobić kiedykolwiek przed snem albo rano. Rano aplikacja pokazuje wszystkie niezamknięte dni naraz, z
-  wyborem „Jak zapisano”, „Popraw”, „Wolne” albo „Nie pamiętam”, które daje dzień bez danych. „Jak zapisano” stosuje ✓
+  wyborem „Jak zapisano”, „Popraw”, „Wolne” albo „Nie pamiętam”, które daje dzień bez danych. **Hurtem (D1074, 1.67.0):** przy co najmniej
+  dwóch dniach bez rozstrzygnięcia na górze karty stoi „Wszystkie jak zapisano (N)” – każdy dzień zamyka tym samym „Jak zapisano” co jego
+  własny przycisk (po kolei, w kolejności listy; odmowa jednego dnia mówi się jak przy pojedynczym, reszta idzie dalej; wywołanie, które rzuciło,
+  przerywa) i jedna linia „Zamknięto N dni · Cofnij” (częściowo „Zamknięto 2 z 3 dni”) cofa zamknięcia z tego kliknięcia, od najnowszego dnia;
+  cztery zdania o skutkach wyborów stoją raz nad listą (także przy jednym dniu), nie przy każdym dniu; każdy dzień nadal rozstrzygasz osobno
+  (karta na komputerze i na telefonie). „Jak zapisano” stosuje ✓
   każdego wiersza zbiorczego i wiersza nieobecności (D249, D254), ale nuty za trafność ani próbki kalibracji przy
   odliczeniu nie przywraca (D272), i potwierdza koniec pracy jak „Koniec pracy o … ✓”, a wiersz dnia pokazuje łączny
   skutek przed kliknięciem. Dzień bez potwierdzonego końca pracy ma w tym wierszu jedno kliknięcie „Koniec pracy o 16:45
@@ -1146,7 +1151,11 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   wynik dnia”, „Czas i nieobecności” (koniec pracy, granica, „Dalej?”, nieobecności, poza komputerem, wyłączenie, bloki stałe,
   odpoczynek), „Zaparkowane i niezrobione” (zaparkowane, niezaczęte stałe i elastyczne), „Prośby”; od dwóch wierszy z ✓ grupa ma
   „Zgadza się na wszystkie (N)” (✓ każdego wiersza po kolei; dla samych zaparkowanych – „Wszystkie jutro (N)”; odmowa – czerwony
-  dymek „Nie zapisano: N wierszy zostanie jak zapisano.”, D1065); pod nimi Sprawy, „Oceny bloków · N” z „Rozwiń bloki ▸” i
+  dymek „Nie zapisano: N wierszy zostanie jak zapisano.”, D1065); bloki niezaczęte nie mają ✓ („Odbył się · Zaparkuj · Odwołany”), więc od dwóch
+  takich wierszy bez odpowiedzi ich grupa (także w „Wpływa na wynik dnia” na zwiniętej karcie) ma osobny przycisk „Wszystkie odbyły się wg planu (N)”
+  (D1075): „Odbył się” każdego z nich tą samą odpowiedzią co jego własny przycisk (po kolei; odmowa jak w „Zgadza się na wszystkie”) i jeden dymek
+  „Potwierdzono wg planu: N bloków · Cofnij” – słowa i „Cofnij” „Potwierdź minione wg planu” nad osią (to samo zdarzenie „odbył się”, bez próbki czasu
+  i nuty trafności; blok zmieniony od tego czasu zostaje); pod nimi Sprawy, „Oceny bloków · N” z „Rozwiń bloki ▸” i
   „Jak minął dzień?”. Każdy dzień zaczyna się zwinięty. Odczuwany koszt (z modułem energii, gdy dzień ma
   bloki albo prośby, które trwały) to jedno pytanie „Jak minął dzień? lżej · jak zwykle · ciężej” wobec kosztów
   w ustawieniach (D907, zastępuje wiersz na każdą kategorię z D319); na dniu zamkniętym klik w wybraną odpowiedź ją zdejmuje.
@@ -1992,7 +2001,10 @@ Gra nagradza pięć zachowań, które realnie chronią przed przeciążeniem, i 
 **Kalibracja**
 
 - Okres kalibracji obejmuje pierwsze 14 dni kwalifikujących się, czyli z zamkniętym rytuałem, bez zjazdów stacjonarnych, dni regeneracyjnych i wolnych, ale trwa najwyżej 28 dni kalendarzowych. Gra, jeśli już jest, działa w nim normalnie, a reakcje energii tylko informują.
-- Dzień po końcu okresu plan poranny proponuje przegląd z „Nie teraz” bez limitu; po trzecim odroczeniu przestaje pytać, a przegląd czeka w ustawieniach. Ekran przeglądu pokazuje plan wobec realnego czasu i kosztu dla każdej kategorii, z propozycjami zatwierdzanymi pojedynczo.
+- Dzień po końcu okresu plan poranny proponuje przegląd z „Nie teraz” bez limitu; po trzecim odroczeniu przestaje pytać, a przegląd czeka w ustawieniach. Ekran przeglądu pokazuje plan wobec realnego czasu i kosztu dla każdej kategorii, z propozycjami zatwierdzanymi pojedynczo („Zatwierdź” albo „Pomiń”) albo hurtem (D1073, 1.67.0): od dwóch propozycji bez odpowiedzi na górze stoi „Zatwierdź wszystkie (N)”, po
+  odpowiedzi na część – „Zatwierdź pozostałe (M)”; zatwierdza każdą tą samą funkcją co jej własne „Zatwierdź” (po kolei – szablony i ustawienia czytane przy każdym
+  zapisie; pierwsza odmowa zatrzymuje, reszta czeka i komunikat mówi, ile się udało), a linia w karcie „Zatwierdzono N propozycji · Cofnij” (do 15 minut, także Ctrl+Z)
+  przywraca tylko to, co zatwierdził ten klik i co wciąż stoi tak, jak zostawił (szablon albo koszt zmieniony od tego czasu zostaje zatwierdzony, z komunikatem); okno i telefon.
 - Propozycja czasu dla kategorii powstaje z co najmniej 5 skończonych bloków: mnożnik to mediana realnego czasu przez
   planowany (bez bloków zakończonych bez Twojej odpowiedzi limitem, o porze snu, w chwili odejścia, z odliczoną
   nieobecnością albo przy wyłączeniu, D251, D256, D258–D261, także w chwili odejścia po odpowiedzi, która tylko nazywa
