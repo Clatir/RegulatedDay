@@ -11,7 +11,7 @@ import type { RegenAfter } from './categories'
 import type { RawRecord } from '../api'
 import { addDays, daysBetween, isIsoDate, weekday } from '../time/zone'
 import { weekStart } from '../time/day'
-import { MAX_BLOCK_MIN, PLAN_MAX, PLAN_MIN, planBlockFrom, sourceVersionKey, type PlanBlock } from './plan'
+import { MAX_BLOCK_MIN, PLAN_MAX, PLAN_MIN, planBlockFrom, selfRunJson, sourceVersionKey, type PlanBlock } from './plan'
 import { settingsOn, type DayTypeId, type SettingsChange } from './settings'
 import { freshSteps, withStepsJson, type Step } from './steps'
 
@@ -57,13 +57,12 @@ export interface SeriesBlock {
   noEnergy?: boolean | null
   /** D711, T3378: its occurrences' own „Regeneracja po bloku”; absent – as their routine, variant and subcategory. */
   regenAfter?: RegenAfter
-  /** D1043 (T5990): its occurrences' own „Zaczyna się sam” / „Kończy się sam”; absent / null – as their subcategory. */
+  /** D1083 (T6250): its occurrences' own „Zaczyna i kończy się sam”; absent / null – as their subcategory. Written with its mirror (`selfRunJson`, T6251). */
   autoStart?: boolean | null
-  autoEnd?: boolean | null
 }
 
 /** The fields of `SeriesBlock`: what a change of the series writes and what tells an occurrence changed on its own day. */
-export const SERIES_BLOCK_FIELDS = ['categoryId', 'variantId', 'startMin', 'durationMin', 'fixed', 'background', 'costs', 'bgCostPct', 'note', 'name', 'routine', 'steps', 'noEnergy', 'regenAfter', 'autoStart', 'autoEnd'] as const satisfies ReadonlyArray<keyof SeriesBlock>
+export const SERIES_BLOCK_FIELDS = ['categoryId', 'variantId', 'startMin', 'durationMin', 'fixed', 'background', 'costs', 'bgCostPct', 'note', 'name', 'routine', 'steps', 'noEnergy', 'regenAfter', 'autoStart'] as const satisfies ReadonlyArray<keyof SeriesBlock>
 
 export interface SeriesVersion {
   /** The version applies from this date (the first one: the series' start). */
@@ -160,8 +159,7 @@ export function seriesBlockOf(b: Pick<PlanBlock, keyof SeriesBlock> & { startMin
     steps: freshSteps(b.steps),
     ...(typeof b.noEnergy === 'boolean' ? { noEnergy: b.noEnergy } : {}),
     ...(b.regenAfter ? { regenAfter: b.regenAfter } : {}),
-    ...(typeof b.autoStart === 'boolean' ? { autoStart: b.autoStart } : {}),
-    ...(typeof b.autoEnd === 'boolean' ? { autoEnd: b.autoEnd } : {})
+    ...(typeof b.autoStart === 'boolean' ? { autoStart: b.autoStart } : {})
   }
 }
 
@@ -209,7 +207,9 @@ export function seriesJson(s: Series, before?: RawRecord | null): RawRecord {
     const source = sourceVersionKey(Object.keys(rawVersions).filter((from) => isPlain(rawVersions[from])), v.from)
     const was = source != null ? (rawVersions[source] as Record<string, unknown>) : {}
     const keep = (k: string) => (isPlain(was[k]) ? (was[k] as Record<string, unknown>) : {})
-    versions[v.from] = { ...was, block: withStepsJson({ ...keep('block'), ...v.block } as Record<string, unknown>, v.block.steps, keep('block').steps), rule: { ...(keep('rule').kind === v.rule.kind ? keep('rule') : {}), ...v.rule }, special: v.special }
+    // T6251: its own „Zaczyna i kończy się sam” with the mirror an older version reads (`selfRunJson`).
+    const block = { ...keep('block'), ...v.block, ...selfRunJson(v.block.autoStart) } as Record<string, unknown>
+    versions[v.from] = { ...was, block: withStepsJson(block, v.block.steps, keep('block').steps), rule: { ...(keep('rule').kind === v.rule.kind ? keep('rule') : {}), ...v.rule }, special: v.special }
   }
   const { versions: _v, ...rest } = isPlain(before) ? before : {}
   return { ...rest, schema: 1, id: s.id, root: s.root, start: s.start, until: s.until, count: s.count, archived: s.archived, versions }

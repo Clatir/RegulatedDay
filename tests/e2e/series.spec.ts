@@ -95,6 +95,8 @@ test('Powtarzaj (D381): co tydzień z bloku dnia – wystąpienie z ↻ w „Tyg
       await page.getByTestId('block-duration').press('Enter')
       await expect(page.getByTestId('series-scope')).toBeVisible()
       await page.getByTestId('series-scope-only').click()
+      // T6247: the field compares a typed value with the saved one – „30” typed before the 45 comes back would be „no change” (the 45 stays).
+      await expect(page.getByTestId('block-duration')).toHaveValue('45 min', { timeout: 30_000 })
       await page.getByTestId('block-duration').fill('30')
       await page.getByTestId('block-duration').press('Enter')
       await expect(page.getByTestId('series-scope')).toHaveCount(0)

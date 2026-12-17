@@ -932,13 +932,14 @@ describe('przegląd 1.47.0 r1 (D736, T3705–T3711)', () => {
     return { ctx, state: computeDay(ctx) }
   }
 
-  it('1. dziś blok w tle, którego plan już minął (także stały porzucony przez prognozę), zostaje – jak miniony z przodu (T3705); w tle nadchodzący jedzie', () => {
+  it('1. dziś blok w tle, którego plan już minął (także stały porzucony przez prognozę), niezaczęty – jedzie jak każdy niezaczęty (T6241 zastępuje T3705, D736); w tle nadchodzący jedzie', () => {
     // Now 14:00: X ran 09:00–10:00; R in the background 11:00–11:45 and Fb (fixed, in the background) 10:30–11:00 never begun; S in the background 13:30–15:00; Z 16:00.
+    // The axis draws R and Fb at their plan's place (dimmed – passed, not begun): the rest moves them from there.
     const p = [flex('X', '09:00', 60), flex('R', '11:00', 45, { background: true }), fixed('Fb', '10:30', 30, { background: true }), flex('S', '13:30', 90, { background: true }), flex('Z', '16:00', 30)]
     const d = dayOf(scenario(p).ran('X', '09:00', '10:00'), '14:00')
-    expect(restOf(d, ['X'], DATE).take).toEqual(['S', 'Z'])
+    expect(restOf(d, ['X'], DATE).take).toEqual(['Fb', 'R', 'S', 'Z'])
     const c = shiftedRestDay(d, fileOf(DATE, p), ['X'], 180, DATE)
-    expect(startsOf(c.raw)).toEqual({ X: lm('09:00'), R: lm('11:00'), Fb: lm('10:30'), S: lm('16:30'), Z: lm('19:00') })
+    expect(startsOf(c.raw)).toEqual({ X: lm('09:00'), R: lm('14:00'), Fb: lm('13:30'), S: lm('16:30'), Z: lm('19:00') })
   })
 
   it('2. zostają też: Twój blok sesji (czekający na „Zacznij” i elastyczny), blok kategorii „wykład”, „Dojazd, zajęcia stacjonarne” w zwykły dzień (dojazd i „Zajęcia”, D738), sesja obok przesuwanego bloku (D737, T3706)', () => {
@@ -992,10 +993,13 @@ describe('przegląd 1.47.0 r1 (D736, T3705–T3711)', () => {
     expect(unsettled).toBeGreaterThan(0)
   })
 
-  it('5. kolumny dziś: `pushable` tylko dla bloku, który reszta weźmie – w tle po planie (nie miniony), z przodu w prognozie (T3709)', () => {
+  it('5. kolumny dziś: `pushable` dla bloku, który reszta weźmie – także niezaczęty w tle po planie i stały porzucony przez prognozę (T3709; T6241 zastępuje T3705)', () => {
     const p = [flex('R', '11:00', 45, { background: true }), fixed('F', '10:00', 60), flex('S', '13:30', 90, { background: true }), flex('Z', '16:00', 30)]
-    const h = horizonDay(dayOf(scenario(p), '14:00').ctx, 'today')
-    expect(Object.fromEntries(h.blocks.map((b) => [b.id, b.pushable === true]))).toEqual({ R: false, F: false, S: true, Z: true })
+    const d = dayOf(scenario(p), '14:00')
+    const h = horizonDay(d.ctx, 'today')
+    expect(Object.fromEntries(h.blocks.map((b) => [b.id, b.pushable === true]))).toEqual({ R: true, F: true, S: true, Z: true })
+    // One rule with „Dziś” (`restIn`): from F (10:00, never begun) the rest takes every one of them.
+    expect(restOf(d, ['F'], DATE).take).toEqual(['F', 'R', 'S', 'Z'])
   })
 
   it('6. koniec doby i pora snu: bez snu, posiłku i regeneracji reszty – chroniona kategoria inna niż życie liczy się (T3715, wcześniej T3710)', () => {

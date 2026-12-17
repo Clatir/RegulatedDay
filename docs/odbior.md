@@ -140,6 +140,13 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.68.0-MK.4 Sprawy: pole „zrobione” na komputerze, odznaczenie wraca na listę (1.68.0)
    - [ ] 1.68.0-MK.5 Ctrl K: grupa „Działania” – Skończyłem, Pauza, Dalej, Zaparkuj, Przenieś na jutro, Zatwierdź plan, Rytuał (1.68.0)
    - [ ] 1.68.0-TEL.1 Telefon: nowy blok z ostatnią podkategorią, zakres serii raz na panel (1.68.0)
+   - [ ] 1.69.0-RD.1 „Przesuń resztę dnia o…” z bloku przed Medytacją: Medytacja (czekająca, stała po oknie, w tle) jedzie z resztą (1.69.0)
+   - [ ] 1.69.0-RD.2 Blok, który zaczął się sam i którego nie ruszałeś, wraca do „niezaczęty” i jedzie z resztą; „Cofnij” przywraca start; blok zaczęty przez Ciebie zostaje (1.69.0)
+   - [ ] 1.69.0-RD.3 „Tydzień”, „3 dni” i linia „Nachodzi na… · Przesuń resztę o N min” – to samo; Ctrl+Y nie powtarza takiego przesunięcia (1.69.0)
+   - [ ] 1.69.0-SS.1 Jeden przełącznik „Zaczyna i kończy się sam” wszędzie: panel bloku, Szablony, serie, Kategorie, okna podkategorii, menu grupowe, F1, Ctrl K (1.69.0)
+   - [ ] 1.69.0-SS.2 „Nie”: blok stały czeka na „Zacznij” i o planowanym końcu pyta „Dalej?”; w bloku zaczętym zmiana dotyczy tylko końca (1.69.0)
+   - [ ] 1.69.0-SS.3 Ustawienia z 1.64–1.68: „tylko koniec” to teraz „nie”, reszta bez zmian (1.69.0)
+   - [ ] 1.69.0-TEL.1 Telefon: jeden przełącznik w arkuszu bloku; „Przesuń resztę dnia o…” z blokiem zaczętym samym (1.69.0)
    - [ ] 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie (1.64.0)
    - [ ] 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem (1.64.0)
    - [ ] 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu (1.64.0)
@@ -148,8 +155,8 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.64.0-ZP.6 „Tydzień”: „Zaparkowane: N” i przeciągnięcie na dzień (1.64.0)
    - [ ] 1.64.0-ZP.7 Pasek pulpitu: przycisk „Zaparkuj”; zadanie „Zadanie zrobione?” idzie za resztą bloku (1.64.0)
    - [ ] 1.64.0-ZP.8 Telefon: zaparkowane w zwiniętym „Dzień” (1.64.0)
-   - [ ] 1.64.0-SS.1 „Zaczyna się sam” / „Kończy się sam”: Ustawienia → Kategorie, „domyślnie · tak · nie” (1.64.0)
-   - [ ] 1.64.0-SS.2 To samo na bloku: panel dnia, Szablony, serie, okna podkategorii, zmiana grupowa; okienko „Tygodnia” bez pól (1.64.0)
+   - [ ] 1.64.0-SS.1 „Zaczyna się sam” / „Kończy się sam”: Ustawienia → Kategorie, „domyślnie · tak · nie” (1.64.0) – od 1.69.0 jeden przełącznik: odbierz zamiast tego 1.69.0-SS.1
+   - [ ] 1.64.0-SS.2 To samo na bloku: panel dnia, Szablony, serie, okna podkategorii, zmiana grupowa; okienko „Tygodnia” bez pól (1.64.0) – od 1.69.0 jeden przełącznik: odbierz zamiast tego 1.69.0-SS.1
    - [ ] 1.64.0-SS.3 Blok stały bez „Zaczyna się sam” czeka na „Zacznij” jak sesja (1.64.0)
    - [ ] 1.64.0-SS.4 „Cofnij” samoczynnego końca: „Dalej?”; elastyczny w tle bez końca pyta „Dalej?” (1.64.0)
    - [ ] 1.64.0-SS.5 Elastyczny „Zaczyna się sam” obok biegnącego bloku: w tle (1.64.0)
@@ -5097,6 +5104,56 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** Szablony → szablon dla wybranych dni tygodnia → blok sesji → dni „Pn Wt …”; w trybie jasnym i ciemnym.
 - **Oczekiwany efekt:** dzień, którego szablon nie robi, nie jest przygaszony – szary tekst w pełnym kontraście, przekreślony, z przerywaną ramką; dymek „Ten szablon nie robi tego dnia”; dalej klikalny.
 - **Nie przechodzi, gdy:** dzień poza szablonem trudno przeczytać; nie odróżnia się od dnia z odpowiedzią „nie”.
+
+### 1.69.0 – przesuwanie reszty dnia i jeden przełącznik „Zaczyna i kończy się sam” (D1082, D1083)
+
+#### 1.69.0-RD.1 „Przesuń resztę dnia o…” z bloku przed Medytacją
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/rest-shift-anchored.test.ts`, `tests/unit/engine/shift-rest.test.ts` (T6240, T6241) – Ty: rzut oka na swoim dniu.
+- **Jak sprawdzić:** dziś plan jak w zgłoszeniu z 17.12: „Nauka 1” 08:55 (60 min), „Medytacja” 09:55 (20 min), „Nauka 2” 10:15. Gdy godzina Medytacji minie, a ona się nie zaczęła (kafel z przerywaną ramką), kliknij prawym „Nauka 1” → „Resztę później o…” → 60 min. Powtórz z zaczętą „Nauka 1”, która zaczęła się później niż w planie.
+- **Oczekiwany efekt:** Medytacja jedzie z resztą o 60 min – z miejsca, w którym stoi jej kafel (09:55 → 10:55) – a bloki po niej o tyle samo; linia „Przesunięto N bloków · Cofnij” liczy Medytację; „Cofnij” wraca wszystko na stare miejsca.
+- **Nie przechodzi, gdy:** Medytacja zostaje o 09:55 z przerywaną ramką, a reszta jedzie; Medytacja jedzie o inną liczbę minut niż reszta; pozycja w menu jest wyłączona, choć po zaznaczonym bloku są bloki do przesunięcia.
+
+#### 1.69.0-RD.2 Blok zaczęty sam wraca do „niezaczęty” i jedzie z resztą
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/rest-shift-anchored.test.ts` (D1082, T6242, T6245), `tests/web/rest-starts.test.ts` (T6243, T6244) – Ty: rzut oka.
+- **Jak sprawdzić:** ustaw blokowi elastycznemu „Zaczyna i kończy się sam: tak” (albo zostaw blok stały – zaczyna się sam według planu) i poczekaj, aż zacznie się sam; nic w nim nie klikaj. Zaznacz blok przed nim → „Resztę później o…” 30 min. Potem „Cofnij”. Drugi raz: ten sam blok zacznij sam („Zacznij”) i przesuń resztę.
+- **Oczekiwany efekt:** blok, który zaczął się sam, wraca do „niezaczęty” i stoi 30 min później (o nowej godzinie może znów zacząć się sam); „Cofnij” przywraca godziny i jego start; blok zaczęty przez Ciebie (kliknięcie, pauza, „Przedłuż”, zmiana) zostaje na miejscu; „Resztę wcześniej o…” nie cofa żadnego startu.
+- **Nie przechodzi, gdy:** blok zaczęty sam zostaje zaczęty na starej godzinie; blok zaczęty przez Ciebie traci start; po „Cofnij” blok zostaje niezaczęty, choć od przesunięcia nic w nim nie robiłeś.
+
+#### 1.69.0-RD.3 „Tydzień”, „3 dni” i linia „Nachodzi na…”; bez Ctrl+Y
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/rest-week.test.ts` (T6246), `tests/web/rest-starts.test.ts` (T6244) – Ty: rzut oka.
+- **Jak sprawdzić:** w „Tygodniu” i „3 dniach” przy dzisiejszym dniu z sytuacji RD.1 i RD.2 kliknij prawym blok → „Resztę później o…”. Gdy blok nachodzi na następny, użyj linii „Nachodzi na… · Przesuń resztę o N min”. Po przesunięciu z blokiem zaczętym samym: „Cofnij”, potem Ctrl+Y.
+- **Oczekiwany efekt:** to samo co w „Dziś” – pozycja jest czynna tam, gdzie „Dziś” przesuwa blok, Medytacja i blok zaczęty sam jadą; po „Cofnij” Ctrl+Y nic nie robi (takiego przesunięcia nie da się ponowić); przesunięcie bez cofniętych startów Ctrl+Y ponawia jak dotąd.
+- **Nie przechodzi, gdy:** kolumna „Tygodnia” wyłącza pozycję („Po tych blokach nie ma bloków do przesunięcia”), choć „Dziś” przesuwa; Ctrl+Y przesuwa godziny bez cofnięcia startu.
+
+#### 1.69.0-SS.1 Jeden przełącznik „Zaczyna i kończy się sam” wszędzie
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/auto-fields.test.ts`, `tests/web/auto-fields-windows.test.ts`, `tests/web/group-menu-auto.test.ts`, `tests/unit/engine/group-edit-auto.test.ts`, E2E `tests/e2e/self-run.spec.ts` (D1083) – Ty: rzut oka.
+- **Jak sprawdzić:** panel bloku w „Dziś” („Więcej”), w „Szablonach” i w serii; Ustawienia → Kategorie (wiersz podkategorii); „+ Nowa podkategoria” i ✎ podkategorii; prawy klik na kilku blokach (menu „Zmień N bloków”); F1 → „Jak to działa”; Ctrl K → wpisz „sam”.
+- **Oczekiwany efekt:** wszędzie jedno pole „Zaczyna i kończy się sam”: w bloku „jak podkategoria · tak · nie”, w podkategorii „domyślnie · tak · nie”; podpowiedź mówi, co daje podkategoria (np. „Jak podkategoria: tak.”, sesja – „kończy się sam, zaczyna po „Zacznij””); w menu grupowym jedna pozycja z „Jak podkategoria / Tak / Nie”; nigdzie „Kończy się sam” jako osobne pole.
+- **Nie przechodzi, gdy:** gdzieś zostały dwa pola albo stara nazwa; zmiana w jednym miejscu nie widać w innym; menu grupowe ma dwie pozycje.
+
+#### 1.69.0-SS.2 „Nie”: blok czeka na „Zacznij” i pyta „Dalej?”; blok zaczęty – tylko koniec
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/self-run.test.ts` (D1083) – Ty: rzut oka.
+- **Jak sprawdzić:** blokowi stałemu ustaw „nie” i poczekaj do jego godziny, potem zacznij go i poczekaj do planowanego końca. Blokowi, który już trwa, zmień przełącznik na „tak”, a innemu trwającemu na „nie”.
+- **Oczekiwany efekt:** blok stały z „nie” nie zaczyna się sam – czeka na „Zacznij” jak sesja; o planowanym końcu pyta „Dalej?” zamiast kończyć się sam. W trwającym bloku przełącznik jest czynny z podpowiedzią „Blok już się zaczął – zmiana dotyczy tylko końca.”: „tak” – kończy się o planowanym końcu, „nie” – pyta „Dalej?”.
+- **Nie przechodzi, gdy:** blok z „nie” zaczyna się albo kończy sam; w trwającym bloku przełącznik jest wyszarzony; zmiana w trwającym bloku cofa jego start.
+
+#### 1.69.0-SS.3 Ustawienia z 1.64–1.68 po aktualizacji
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/self-run-mirror.test.ts`, `tests/unit/engine/self-run.test.ts` (T6250, T6251) – Ty: rzut oka po aktualizacji.
+- **Jak sprawdzić:** po aktualizacji przejrzyj podkategorie i bloki, którym w 1.64–1.68 ustawiłeś „Zaczyna się sam” albo „Kończy się sam” (Ustawienia → Kategorie, panel bloku).
+- **Oczekiwany efekt:** „Zaczyna się sam: tak” – teraz „tak”; „Zaczyna się sam: nie” albo „Kończy się sam: nie” – teraz „nie”; samo „Kończy się sam: tak” – „jak podkategoria” / „domyślnie”. Gdy zmienisz przełącznik na komputerze, telefon ze starą wersją ekranów pokazuje tę samą wartość w obu swoich polach.
+- **Nie przechodzi, gdy:** ustawienie zginęło bez śladu albo zmieniło się na odwrotne; blok, który w 1.68 zaczynał się sam, po aktualizacji czeka na „Zacznij”, choć miał „Zaczyna się sam: tak”.
+
+#### 1.69.0-TEL.1 Telefon: jeden przełącznik i przesuwanie reszty
+- [ ] Odebrane
+- **Jak sprawdzić:** na telefonie (po pobraniu nowych ekranów) otwórz arkusz bloku → „Więcej”; przesuń resztę dnia z menu bloku przy bloku zaczętym samym.
+- **Oczekiwany efekt:** jak 1.69.0-SS.1 i RD.2 – jedno pole „Zaczyna i kończy się sam”, blok zaczęty sam jedzie z resztą, „Cofnij” przywraca start.
+- **Nie przechodzi, gdy:** telefon pokazuje dwa pola; przesunięcie z telefonu zostawia blok zaczęty sam na starej godzinie.
 
 ### 1.68.0 – mniej klikania: planowanie (D1077–D1081)
 

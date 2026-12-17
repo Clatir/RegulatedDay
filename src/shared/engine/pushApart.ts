@@ -109,6 +109,9 @@ export const restStaysKind = (b: BlockInfo): boolean => !draggableKind(b) || b.r
  */
 export const restKeepsKind = (b: BlockInfo): boolean => restStaysKind(b) || (b.anchor != null && (b.decompress != null || b.restAfter === true))
 
+/** Of a kind „Przesuń resztę dnia o…” moves, begun or not (D736): not beside another (it goes with its group), not `restKeepsKind`, of its own hour or „po bloku”. */
+export const restMovesKind = (b: BlockInfo): boolean => b.alongside == null && !restKeepsKind(b) && !(b.anchor == null && b.start == null)
+
 /**
  * A block „Przesuń resztę dnia o…” and the line „Nachodzi na „X” · Przesuń resztę o N min” move (D736, replacing D672's flexible ones only):
  * every block of the plan of any other kind than `restKeepsKind` – flexible, fixed, protected (a meal, a sleep of yours, a regeneration), in the
@@ -116,7 +119,7 @@ export const restKeepsKind = (b: BlockInfo): boolean => restStaysKind(b) || (b.a
  * cancelled stays; a block beside another goes with its group.
  */
 export function restShiftable(b: BlockInfo, facts: DayFacts): boolean {
-  if (b.alongside != null || restKeepsKind(b) || (b.anchor == null && b.start == null)) return false
+  if (!restMovesKind(b)) return false
   const f = facts.blocks.get(b.id)
   return !f || (f.startedAt == null && f.parkedAt == null && f.cancelledAt == null)
 }

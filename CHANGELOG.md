@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.69.0
+„Przesuń resztę dnia o…” nie zostawia już na miejscu bloku, którego godzina minęła, ani bloku, który zaczął się sam, a „Zaczyna się sam” i „Kończy się sam” to jeden przełącznik (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Przesuń resztę dnia o…**
+- Blok, który się nie zaczął, a którego godzina minęła (np. Medytacja z przerywaną ramką: stała po swoim oknie, czekająca na „Zacznij” albo w tle), jedzie z resztą o tyle samo minut. Wcześniej zostawał na swojej godzinie.
+- Zaczęty blok, który zaczął się później niż w planie, bierze do reszty także bloki, które plan ma po nim.
+- „Resztę później o…”: blok, który zaczął się sam (według planu, „Zaczyna i kończy się sam”, poza komputerem, z grupą, obok bloku), a którego nie ruszałeś, wraca do „niezaczęty” i jedzie z resztą – jak przy „Wstałeś później?”. O nowej godzinie może znów zacząć się sam. Blok zaczęty przez Ciebie zostaje na miejscu.
+- „Cofnij” przywraca godziny i cofnięte starty (blok, w którym od tego czasu coś zrobiłeś, zostaje, jak jest). Takiego przesunięcia nie ponawia Ctrl+Y.
+- To samo w „Tygodniu”, „3 dniach” i w linii „Nachodzi na… · Przesuń resztę o N min”; kolumny „Tygodnia” włączają pozycję tam, gdzie „Dziś” przesuwa blok.
+
+**Zaczyna i kończy się sam**
+- Jeden przełącznik zamiast dwóch: w bloku „jak podkategoria · tak · nie”, w podkategorii „domyślnie · tak · nie”. „Tak” – blok zaczyna się o swojej godzinie i kończy o planowanym końcu; „nie” – czeka na „Zacznij” i o planowanym końcu pyta „Dalej?”. „Domyślnie” jak dotąd: blok stały – tak, sesja – kończy się sama, a zaczyna po „Zacznij”, elastyczny – nie.
+- W bloku, który już się zaczął, przełącznik zmienia tylko jego koniec.
+- Wszędzie to samo pole: panel bloku (dzień, Szablony, serie, telefon), Ustawienia → Kategorie, okna podkategorii, menu „Zmień N bloków”, „Jak to działa” i Ctrl K.
+- Ustawienia z 1.64–1.68: „Zaczyna się sam: tak” to „tak”; „nie” w którymkolwiek polu to „nie”; samo „Kończy się sam: tak” – jak podkategoria.
+
 ## 1.68.0
 Mniej klikania przy planowaniu: nowy blok zaczyna się od podkategorii, której użyłeś ostatnio, zakres serii wybierasz raz na panel, Del usuwa jeden blok bez pytania, sprawy odhaczasz na komputerze, a paleta Ctrl K wykonuje działania na bloku (telefon pobierze nowe ekrany sam – bez AltStore).
 

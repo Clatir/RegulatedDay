@@ -245,7 +245,7 @@ export function ritualRows(
       const id = ritualRowId(date, 'absence', `${a.block}:${a.at}`)
       out.push({ id, kind: 'absence', block: a.block, mode: 'counted', away: a.at, back: resume?.at ?? null, question, explain: null, answered: touched(id) || touched(question), afterClose: after(a.at) })
     }
-    // Away from the computer, ended without your answer by its limit or at the bedtime (D251, D258, D261); T6073 – a commute by „Kończy się sam” (as `awayPlan`).
+    // Away from the computer, ended without your answer by its limit or at the bedtime (D251, D258, D261); T6073 – a commute ended by itself (`autoEnd`) (as `awayPlan`).
     if (a.k === 'block.end' && (AWAY_RULES.includes(a.rule) || selfEndAsksReturn(state, a)) && b.endId === a.id && b.startedAt != null) {
       const question = questionId(date, 'return', a.block, a.at)
       const id = ritualRowId(date, 'away', a.block)

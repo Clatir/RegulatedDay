@@ -26,6 +26,7 @@ import { activityOf, type Activity } from '@shared/engine/activity'
 import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextCheckAt, nextDeadline, questionsOf, regenDeadline, regenEndOf, regenZerosOf, REGEN_PLAN_RULE, REGEN_PRESENT_MIN, REGEN_WRITE_MS, runFromOf, selfEndSeenMarks, shutdownActions, type AutoEvent, type Question } from '@shared/engine/auto'
 import { simEvents } from '@shared/engine/sim'
 import { groupLogDrafts, groupLogUndo, type GroupSkip } from '@shared/engine/groupEdit'
+import { restStartsAgain, restStartsDrafts } from '@shared/engine/restStarts'
 import { confirmPastDrafts } from '@shared/engine/confirmPast'
 import { foregroundRuns, templateDoneDrafts, templateDoneUndo, type DayRun, type DoneSkipWhy } from '@shared/engine/templateApply'
 import { createDay, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from '@shared/engine/createDay'
@@ -3678,6 +3679,34 @@ export class DataFolder {
       if (typeof u === 'string') return u
       Object.assign(made, { restored: u.undone, kept: u.kept })
       return u.drafts.length ? u.drafts : 'te bloki zmieniły się od potwierdzenia – zostają, jak są'
+    })
+    return { ...r, ...made }
+  }
+
+  /**
+   * D1082: „Przesuń resztę dnia o…” later – the starts of today's blocks `ids` that began by themselves and that only the app ran since taken back
+   * (`restStartsDrafts`, judged on the day as you see it now – `dayAction`), written at once, before the window writes the day's file; `written` – the
+   * ids for its „Cofnij”, `taken` / `skipped` – the blocks whose start went back and those whose start stays. Only today.
+   */
+  async restStarts(day: string, ids: readonly string[]): Promise<DayActionResult & { taken: string[]; skipped: string[] }> {
+    const made: { taken: string[]; skipped: string[] } = { taken: [], skipped: [] }
+    const r = await this.dayAction(day, (state, now, ctx) => {
+      if (day !== logicalDayOf(now)) return 'cofnąć start można tylko dzisiejszym blokom'
+      const b = restStartsDrafts(ctx, state, ids, now)
+      Object.assign(made, { taken: b.taken, skipped: b.skipped })
+      return b.drafts
+    })
+    return { ...r, ...made }
+  }
+
+  /** „Cofnij” of `restStarts` (D1082): an `undo` of each of its events (`restStartsAgain`); `restored` – the blocks begun again, `kept` – begun since or in `keep`. */
+  async undoRestStarts(day: string, ids: readonly string[], keep: readonly string[]): Promise<DayActionResult & { restored: string[]; kept: string[] }> {
+    const made: { restored: string[]; kept: string[] } = { restored: [], kept: [] }
+    const r = await this.dayAction(day, (state, now, ctx) => {
+      const u = restStartsAgain(state, ctx.events, ids, now, keep)
+      if (typeof u === 'string') return u
+      Object.assign(made, { restored: u.restored, kept: u.kept })
+      return u.drafts
     })
     return { ...r, ...made }
   }

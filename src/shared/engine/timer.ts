@@ -388,7 +388,7 @@ export function awayStartOf(state: Pick<DayState, 'facts'>, block: string, selfT
 }
 
 /**
- * T6012 (review r1 #11): the block began by itself – away from the computer (`awayStart`, D475) or by „Zaczyna się sam” (`autoStart`, D1041): a commute
+ * T6012 (review r1 #11): the block began by itself – away from the computer (`awayStart`, D475) or by „Zaczyna i kończy się sam” (`autoStart`, D1041): a commute
  * so begun ends at the return (`awayEnd`), a regeneration and home requests have the limit (T1139, T1152).
  */
 export function startedByItself(state: Pick<DayState, 'facts'>, block: string): boolean {
@@ -432,7 +432,7 @@ export { BESIDE_START_RULE }
 export const AWAY_AUTO_ENDS: ReadonlySet<string> = new Set(['firstUse', 'limit', 'bedtime', 'awayPlan', 'awayChain'])
 
 /**
- * T6061 (review r3 B): an automatic end of a block away from the computer – `AWAY_AUTO_ENDS`, or its end by „Kończy się sam” (it opens a chain as the
+ * T6061 (review r3 B): an automatic end of a block away from the computer – `AWAY_AUTO_ENDS`, or its end by itself (`autoEnd`) (it opens a chain as the
  * chain's own end does, T6041): its „Cofnij” takes back the blocks the chain began after it (`awayEndUndo`). T6066 (review r4 #2): the latter only of
  * a run in front – one behind opens no chain (`freeSince`, T6060), so nothing begun after it goes back with it.
  */
@@ -544,7 +544,7 @@ export function undoNeedsActivity(state: DayState, act: TimerAction): boolean {
 }
 
 export function awayStartUndoable(state: DayState, a: AutoAction): boolean {
-  // T6017: a start by „Zaczyna się sam” too – only while untouched (as its own „Cofnij”, T5997).
+  // T6017: a start by „Zaczyna i kończy się sam” too – only while untouched (as its own „Cofnij”, T5997).
   if ((a.rule !== 'awayStart' && a.rule !== SELF_START_RULE) || a.k !== 'block.start' || !a.block) return true
   return untouched(state, a.block)
 }
@@ -712,14 +712,14 @@ function leftOf(state: DayState, info: BlockInfo, at: number): number {
 
 /** The instant a block ends at when clicked now: a fixed block past its planned end without „Przedłuż” – its planned end. */
 function endInstant(state: DayState, events: DayContext['events'], t: TimerBlock, at: number): number {
-  // D1044 (T5995): one running on past its end by the plan (your „Cofnij” of it, or „Kończy się sam: nie”) ends when you say.
+  // D1044 (T5995): one running on past its end by the plan (your „Cofnij” of it, or „Zaczyna i kończy się sam: nie”) ends when you say.
   if (isFixedLike(t.info) && t.info.fixed && idxOf(state.grid, at) > t.plannedEnd && !runsPastPlan(state, events, t)) return atOf(state.grid, t.plannedEnd)
   return at
 }
 
 /**
  * D1043, D1044 (T5995): a fixed block (a session) that runs on past its planned end by your word – its end by the plan taken back by your „Cofnij”, or
- * „Kończy się sam: nie” set: it asks „Dalej?”, ends when you say (not at its planned end) and may be extended later than 30 min after it. T6019 (review
+ * „Zaczyna i kończy się sam: nie” set: it asks „Dalej?”, ends when you say (not at its planned end) and may be extended later than 30 min after it. T6019 (review
  * r2 #2): the one rule of the leader (`planEndOff` – a stretch begun past it too).
  */
 export function runsPastPlan(state: DayState, events: DayContext['events'] | undefined, t: Pick<TimerBlock, 'info' | 'fact' | 'plannedEnd'>): boolean {
@@ -811,7 +811,7 @@ export function groupStarts(ctx: DayContext, state: DayState, lead: string, at: 
     const f = state.facts.blocks.get(id)
     // A session waits for its own „Zacznij” (D192); a fixed block never begins before its window (spec „Timer”, T1208).
     if (!mayJoin(state, info, f, at, byId, base)) continue
-    // D1054 (T6014): „Nie zaczynaj” of the day – it waits for its own „Zacznij” (the click on another block of the group too); „Zaczyna się sam: nie” –
+    // D1054 (T6014): „Nie zaczynaj” of the day – it waits for its own „Zacznij” (the click on another block of the group too); „Zaczyna i kończy się sam: nie” –
     // never with a start of the group by itself (D1043).
     if (f?.startedAt == null && (info.selfSkipped || (by === 'auto' && info.selfStartOff))) continue
     // Work past the approved boundary nobody confirmed (T1205): with the click's second click (its cost is the group's,
@@ -951,7 +951,7 @@ export function besideDue(state: DayState, t: TimerNow, events?: DayContext['eve
     for (const id of ids) {
       const info = byId.get(id)
       const f = state.facts.blocks.get(id)
-      // D1043 (T5994): „Zaczyna się sam: nie” set on it – it waits for its „Zacznij”; D1054 (T6014): so does one „Nie zaczynaj” took off today
+      // D1043 (T5994): „Zaczyna i kończy się sam: nie” set on it – it waits for its „Zacznij”; D1054 (T6014): so does one „Nie zaczynaj” took off today
       // (`withSkipped` – those too, for the notice of its hour, `selfStartNotices`).
       if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id) || info.selfStartOff || (info.selfSkipped && !withSkipped)) continue
       const at = atOf(state.grid, pastBreaks(Math.max(base + info.besideMin!, since)))

@@ -36,8 +36,11 @@ export function stateOfWeek(state: HorizonBlock['state']): MenuState {
  */
 export function restLeftIn(day: { blocks: readonly GroupTile[] }, ids: readonly string[]): boolean {
   // T6089 (D642): by where the tiles stand, as the engine counts the rest – an assumed tile at its plan's place, not where the forecast holds it.
-  const from = Math.min(...day.blocks.filter((b) => ids.includes(b.id)).map((b) => b.startMin))
-  return day.blocks.some((b) => b.startMin >= from && b.pushable === true)
+  const selected = day.blocks.filter((b) => ids.includes(b.id))
+  const from = Math.min(...selected.map((b) => b.startMin))
+  // T6246 (T6240): a tile drawn at its plan's place also from a selected begun block's plan's place – begun late, the plan has it after it.
+  const tileFrom = Math.min(from, ...selected.map((b) => b.restFrom ?? from))
+  return day.blocks.some((b) => b.pushable === true && b.startMin >= (b.supposed ? tileFrom : from))
 }
 
 /** The focus is on the columns, or on no element at all: the keys of the selection are heard there. */
@@ -73,6 +76,10 @@ export interface GroupTile {
   movable?: boolean | undefined
   /** „Przesuń resztę dnia o…” moves it (`HorizonBlock.pushable`, N17, D672, D736); a bar of the month has none. */
   pushable?: true | undefined
+  /** Drawn at its plan's place (D642, `HorizonBlock.supposed`). */
+  supposed?: true | undefined
+  /** A begun block's plan's place (`HorizonBlock.restFrom`, T6246). */
+  restFrom?: number | undefined
   named: MonthNamed
   cost?: { costs: Costs } | null | undefined
 }

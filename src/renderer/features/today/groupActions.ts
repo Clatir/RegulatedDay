@@ -45,6 +45,7 @@ import {
 import { onlySelected, stayRuleOf } from '@shared/engine/planEdit'
 import { pushedText, type PushedBlock } from '@shared/engine/pushApart'
 import type { Overlap } from '@shared/engine/rigid'
+import { backDrafts } from '@shared/engine/restStarts'
 import { shiftedRestDay, type RestOver } from '@shared/engine/shiftRest'
 import type { AnyEvent } from '@shared/model/events'
 import { simEvents } from '@shared/engine/sim'
@@ -371,6 +372,8 @@ interface EditPart {
   freed: Freed[]
   /** The blocks of a series among those changed (as „Tylko to”). */
   series: string[]
+  /** D1082: the blocks of the rest that began by themselves whose starts go back before the file (`window.rd.restStarts`). */
+  back: string[]
 }
 
 /**
@@ -385,17 +388,20 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
   const costs = a.k === 'cost' ? a.costs : null
   const state: SendState = { afterSend: false }
   let parts: EditPart[] | null = null
+  // D1082: the starts the rest took back, by day – given again when the day's file was not written, and by „Cofnij”.
+  const starts = new Map<string, string[]>()
   const out = await trySaveWith(async () => {
     const read = await countedAll(
       days.map((d) => d.date),
       at
     )
-    parts = days.map(({ date, ids }): EditPart => {
+    const partOf = ({ date, ids }: DayIds, keep: readonly string[] = []): EditPart => {
       const { file, day } = read.days.get(date)!
       const judged = judgeGroup(day, ids, a, today)
       // The rest of the day: the selected blocks say where it starts, what it moved is what changed (every one written, none pushed besides);
-      // the buffers of decompression laid again with your settings' changes (D583, T2493).
-      const rest = a.k === 'shiftRest' ? shiftedRestDay(day, file, ids, a.minutes, today, onUnsettled, useData.getState().rd.settings) : null
+      // the buffers of decompression laid again with your settings' changes (D583, T2493). D1082: later, with the blocks of it that began by
+      // themselves taken back to „not begun” (`keep` – those whose start stays).
+      const rest = a.k === 'shiftRest' ? shiftedRestDay(day, file, ids, a.minutes, today, onUnsettled, useData.getState().rd.settings, keep) : null
       const c =
         a.k === 'shiftRest'
           ? { ...rest!, begun: [] as BegunCost[] }
@@ -430,11 +436,23 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
         ...('spread' in c && c.spread?.length ? { spread: daySpread(date, c.plan, c.spread, [...judged.take, ...judged.along], c.raw) } : {}),
         day,
         plan: c.plan,
-        events: c.begun.length ? simEvents(day.ctx, c.begun.map((b) => ({ k: 'block.cost', block: b.id, at, costs })), at) : [],
+        events: c.begun.length ? simEvents(day.ctx, c.begun.map((b) => ({ k: 'block.cost', block: b.id, at, costs })), at) : rest?.back.length ? simEvents(day.ctx, backDrafts(rest.back), at) : [],
         freed,
-        series: seriesIdsOf(day.ctx.plan, rest ? rest.moved : [...judged.take, ...judged.along], date)
+        series: seriesIdsOf(day.ctx.plan, rest ? rest.moved : [...judged.take, ...judged.along], date),
+        back: rest ? rest.back.map((b) => b.block) : []
       }
-    })
+    }
+    parts = days.map((d) => partOf(d))
+    // D1082: the starts first (judged again in the main process on the day as you see it now), then the file; a block whose start stays (begun by
+    // you, touched since – or the log refused) – the day counted again with it begun.
+    for (const [i, d] of days.entries()) {
+      const back = parts[i]!.back
+      if (!back.length) continue
+      const r = await window.rd.restStarts(d.date, back).catch(() => null)
+      if (r?.ok && r.written.length) starts.set(d.date, r.written)
+      const keep = back.filter((id) => !(r?.ok && r.taken.includes(id)))
+      if (keep.length) parts[i] = partOf(d, keep)
+    }
     return parts.map((p) => p.entry)
   }, state)
   const made = parts as EditPart[] | null
@@ -442,6 +460,14 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
   // Each day's entry decides for its file (its place among those sent – a day with nothing to write sent none).
   let k = 0
   const fates = made.map((p): OutcomeFate => (p.entry ? fateAt(out, state, k++) : 'saved'))
+  // D1082: a day whose file was not saved gets its starts again – also one whose entry met a question (T6244: no „Cofnij” holds a day not written,
+  // and your answer may leave its plan as it was – the block, its start by itself undone, would never begin by itself again).
+  for (const [i, p] of made.entries()) {
+    const ids = starts.get(p.date)
+    if (!ids || (fates[i] === 'saved' && p.entry != null)) continue
+    starts.delete(p.date)
+    await window.rd.undoRestStarts(p.date, ids, []).catch(() => null)
+  }
   // D501: a begun block's cost from this minute on – the main process stamps the instant (its own write, whatever became of the files).
   const begunAll = made.flatMap((p) => p.begun.map((b) => ({ date: p.date, b })))
   const logged = begunAll.length ? await logEvents(begunAll.map(({ date, b }) => ({ k: 'block.cost', day: date, block: b.id, costs }))) : true
@@ -474,13 +500,14 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
     written.map((w) => ({ date: w.p.date, w })),
     today
   )?.w
-  const energy = lit ? groupEnergy(lit.p.day, { plan: lit.file ? lit.p.plan : lit.p.day.ctx.plan, events: lit.begun.length ? lit.p.events : [] }, energyOptions()) : null
+  const energy = lit ? groupEnergy(lit.p.day, { plan: lit.file ? lit.p.plan : lit.p.day.ctx.plan, events: lit.begun.length || starts.has(lit.p.date) ? lit.p.events : [] }, energyOptions()) : null
   if (energy) done.energy = energy
   done.undo = undoEditDays(
-    written.map((w) => ({ date: w.p.date, undo: w.file ? w.p.undo : [], begun: w.begun })),
+    written.map((w) => ({ date: w.p.date, undo: w.file ? w.p.undo : [], begun: w.begun, starts: starts.get(w.p.date) ?? [] })),
     costs
   )
-  done.redo = true
+  // T6244: an undo that gives starts back writes through the main process (`undoRestStarts`) – a redo would bring back the file alone.
+  done.redo = !starts.size
   return done
 }
 
@@ -491,9 +518,12 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
  * the next „Cofnij”, which does only it – the line stays (`saved` false); a day whose entry met a question is taken back as far as the window
  * goes – your answer decides it, never sent again (`waitingDays`, not counted).
  */
-function undoEditDays(days: ReadonlyArray<{ date: string; undo: readonly FieldsUndo[]; begun: readonly BegunCost[] }>, costs: Costs | null): (at?: number) => Promise<GroupUndone> {
+function undoEditDays(days: ReadonlyArray<{ date: string; undo: readonly FieldsUndo[]; begun: readonly BegunCost[]; starts?: readonly string[] }>, costs: Costs | null): (at?: number) => Promise<GroupUndone> {
   const left = new Map(days.filter((d) => d.undo.length).map((d) => [d.date, d]))
   const begunLeft = new Map(days.filter((d) => d.begun.length).map((d) => [d.date, d.begun]))
+  // D1082: the starts the rest took back – given again once the day's file is taken back (a block whose hours stay as changed since keeps its start back).
+  const startsLeft = new Map(days.filter((d) => d.starts?.length).map((d) => [d.date, d.starts!]))
+  const keptBy = new Map<string, string[]>()
   const total = { restored: 0, kept: 0 }
   return async (at = Date.now()) => {
     let waiting = 0
@@ -521,6 +551,7 @@ function undoEditDays(days: ReadonlyArray<{ date: string; undo: readonly FieldsU
           }
           const u = undoFields(now, d.date, d.undo)
           counts.set(d.date, { restored: u.restored.length, kept: u.kept.length })
+          keptBy.set(d.date, u.kept)
           const e = editOf(paths.day(d.date), now, u.raw)
           if (e) {
             entries.push(e)
@@ -571,8 +602,16 @@ function undoEditDays(days: ReadonlyArray<{ date: string; undo: readonly FieldsU
         total.kept += kept
       }
     }
+    for (const [date, ids] of startsLeft) {
+      if (left.has(date)) continue
+      const r = await window.rd.undoRestStarts(date, [...ids], keptBy.get(date) ?? []).catch(() => null)
+      // The IPC failed: left for the next „Cofnij”; refused (the day's log said otherwise) – said, never asked again.
+      if (!r) continue
+      startsLeft.delete(date)
+      if (!r.ok) toast(`Start nie wrócił: ${r.why ?? 'spróbuj za chwilę'}`, 'error', 6000)
+    }
     if (unreadable.size) toast(undoUnreadableText([...unreadable].sort()), 'error', 6000)
-    return { saved: !left.size && !begunLeft.size, ...total, ...(waiting ? { waitingDays: waiting } : {}) }
+    return { saved: !left.size && !begunLeft.size && !startsLeft.size, ...total, ...(waiting ? { waitingDays: waiting } : {}) }
   }
 }
 

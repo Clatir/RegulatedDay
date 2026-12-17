@@ -11,7 +11,7 @@ import type { Raw } from '../data/dayEdits'
 import { dayBlocks, dayRaw, putBlock, setAsked, setCancelled, takeBlock } from '../data/dayEdits'
 import type { DaySnapshot } from '../model/events'
 import { derivedId } from '../model/ids'
-import { dayFileFrom, layerKept, ownCostsFrom, planBlock, type DayFile, type PlanBlock } from '../model/plan'
+import { dayFileFrom, layerKept, ownCostsFrom, planBlock, selfRunFrom, type DayFile, type PlanBlock } from '../model/plan'
 import {
   SERIES_BLOCK_FIELDS,
   countedBefore,
@@ -269,7 +269,8 @@ export function sameOccurrence(b: Raw | PlanBlock, occ: PlanBlock): boolean {
   const r = b as Record<string, unknown>
   // Its steps as a list (D440, T786): a tick is its day's, never a change of the occurrence; a file's list read as a file's. Its own cost
   // as a file's (`ownCostsFrom`): one an older version wrote without the body (≤ 1.26) is the occurrence's with the starting body (T1533).
-  const value = (k: (typeof SERIES_BLOCK_FIELDS)[number]) => (k === 'costs' ? ownCostsFrom(r.costs, r.categoryId, r.variantId) : r[k])
+  // D1083 (T6250): its own „Zaczyna i kończy się sam” as a file reads it (a block of 1.64–1.68 with „Kończy się sam: nie” alone is „nie”).
+  const value = (k: (typeof SERIES_BLOCK_FIELDS)[number]) => (k === 'costs' ? ownCostsFrom(r.costs, r.categoryId, r.variantId) : k === 'autoStart' ? selfRunFrom(r).autoStart : r[k])
   return SERIES_BLOCK_FIELDS.every((k) => (k === 'steps' ? sameStepList(stepsFrom(r.steps), stepsFrom(occ.steps)) : JSON.stringify(value(k) ?? null) === JSON.stringify(occ[k] ?? null)))
 }
 
