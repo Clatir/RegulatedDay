@@ -5,11 +5,14 @@ description: Rytm etapu Regulated Day – komunikat „Przed etapem N”, zamkni
 
 # Etap – Regulated Day
 
-Wszystkie wiadomości do użytkownika po polsku. Pytania zawsze klikalne (AskUserQuestion), z rekomendacją na pierwszym miejscu.
+Wszystkie wiadomości do użytkownika po polsku. Pytania zawsze klikalne (AskUserQuestion), z rekomendacją na pierwszym miejscu;
+brak odpowiedzi = rekomendacja, praca nie staje. Co pytać, a co rozstrzygać samemu – skill `profil-decyzji` (D1084).
 
 ## Przed etapem N (zapisz skrót w `docs/postep.md`)
 1. **Co trzeba wiedzieć** – zakres z `docs/plan.md`, stan poprzedniego etapu, rzeczy otwarte, ryzyka.
-2. **Pytania** – tylko o zachowanie widoczne dla użytkownika (sprawy techniczne rozstrzygnij sam jako T-decyzję).
+2. **Pytania** – tylko klasa (c) profilu, jedną serią; pod nią lista „Rozstrzygam sam według profilu” (co · wybór ·
+   reguła). Sprawy techniczne rozstrzygnij sam jako T-decyzję. Na początku paczki: lista „Do przejrzenia” z poprzedniej
+   (pozycje bez odpowiedzi → „zostaw”, `.claude/profil-projektu.md` „Zapis”).
 3. **Co przygotować** – sprzęt, programy, uprawnienia, czas na ręczne sprawdzenia.
 4. **Model i thinking** – główna sesja Opus 5.5 · high (D351); test i poprawkę pisze wykonawca z kolumny „Wykonawca”
    w `docs/plan.md` (agenty globalne `~/.claude/agents/` + `.claude/wykonawca.md`, D349); szacunek z planu, a po etapie czas faktyczny w postępie.
@@ -20,7 +23,7 @@ Wszystkie wiadomości do użytkownika po polsku. Pytania zawsze klikalne (AskUse
    `npm run build`, `npm run lint`, `npx playwright test`. Każda poprawka z testem, który bez niej pada.
 2. `/code-review` według zasad przeglądu niżej (D351).
 3. Commit, push gałęzi `claude/<wersja>-<opis>`, PR z opisem po polsku.
-4. Wpis w `docs/postep.md`: zakres, decyzje (D… / T…), testy, czas faktyczny, „Uwagi na później”, rzeczy otwarte –
+4. Wpis w `docs/postep.md`: zakres, decyzje (D… / T…; decyzje według profilu także w „Do przejrzenia”), testy, czas faktyczny, „Uwagi na później”, rzeczy otwarte –
    zwięźle; reguła albo pułapka modułu → `.claude/rules/<moduł>.md`; zmiany dla użytkownika → `CHANGELOG.md` (sekcja
    nowej wersji; czytaj tylko początek pliku – `Read` z `limit` ok. 60).
 5. Punkty do odbioru na Windows w `docs/odbior.md` (`E<n>.<k>`). Pełny opis w „Wszystkie punkty” przy swoim etapie,
@@ -35,6 +38,8 @@ Wszystkie wiadomości do użytkownika po polsku. Pytania zawsze klikalne (AskUse
    w `docs/postep.md`, wszystko wypchnięte. Po każdym scalonym PR zaproponuj `/clear` (D351).
 
 ## PR, scalanie (D285), wydanie
+- Po wydaniu paczki (i w raporcie po nieobecności) pokaż listę „Do przejrzenia” z `docs/postep.md` (profil, rozdz. 7):
+  „zostaw wszystko” albo wskazanie pozycji do zmiany; korekty → dziennik w `.claude/profil-projektu.md`.
 - **Paczki (D413):** wydanie po 2–3 gotowych zadaniach sesji (np. raz na noc). Zadanie: pełne testy lokalne (lista wyżej)
   i `/code-review`, potem `git merge` do gałęzi paczki `claude/paczka-<opis>` – bez PR i bez CI; wpis w postępie i punkty
   odbioru jak dotąd (wersja – ta paczki). Paczka: `version` raz, jedna sekcja `CHANGELOG.md` dla wszystkich zadań, jeden PR
