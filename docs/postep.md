@@ -19,6 +19,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 - **Uwagi na później (1.67.0, przegląd r2–r3):** „Cofnij” hurtu kosztów w przeglądzie kalibracji działa od teraz – czas między zatwierdzeniem a cofnięciem
   liczy się po nowych kosztach (T6170); „Cofnij” jednego kosztu (`costSourceSave`, `lengthSourceSave`) pisze wpis i migawkę dnia w chwili zmiany – migawka
   zapisana później z wcześniejszą chwilą stoi pod migawkami z międzyczasu (np. zmiana typu dnia), a cofnięcie następnego dnia nie przelicza dnia zmiany.
+  E2E `ritual-twice`, `screens`, `end-copy` liczą `logicalMinuteOf(…, Date.now())` bez zaokrąglenia – sprawdzić, czy piszą taką minutę do pliku dnia (T6119).
 - **Pytanie na później (D1042, spójność):** po północy dnia logicznego pasek pisze „Kolacja – zacznie się sam o 00:38”
   (godzina zegarowa, jak każda linia paska), a kafelek „Dziś” – „zacznie się sam o 00:38 +1”. Ujednolicić (pasek też z „+1”)?
   Testy pilnują stanu obecnego (T6082).
@@ -95,7 +96,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     niezamkniętych dniach i rytuale. Testy: `npm test` zielone poza znanym `config.test.ts` (root), E2E PC 213 / 53 pominięte (pora dnia). `/code-review` xhigh runda 1 –
     4 ważne (cofanie kalibracji hurtem ×2 – T6168, T6169; `feltQuiet` zapisywał pytanie pokazane jako minione; „Zatwierdź” nadpisywał świeżą odpowiedź karty – T6118);
     runda 2 – pamięć „Jak poszło?” za wyborem tylko do przodu (T6135); wpis „Cofnij” kosztu wstecz z rundy 2 wycofany po rundzie 3 (T6170). Niestabilny test D1073
-    naprawiony (T6091). Do odbioru: 1.67.0-MK.1–7, TEL.1. `package-lock.json` bez podbicia wersji (T6092).
+    naprawiony (T6091); `checkin-bar.spec.ts` padał po 05:00 – ułamkowa pobudka w pliku dnia (T6119). Testy końcowe: `npm test` 10367 / 1 znany `config.test.ts`,
+    E2E PC 215 + `checkin-bar` po poprawce, 50 pominiętych. **PR 1.67.0 z pełnym CI – w toku** (po scaleniu: sprawdź wydanie v1.67.0 w CI Windows, `docs/gotowe.json`
+    → `docs/archiwum/gotowe-1.67.0.json`, potem paczka 1.68.0 – P4 `rd/p4`, P5 `rd/p5`; gałęzie lokalne, po restarcie kontenera zadania od nowa według `docs/plan.md`).
+    Do odbioru: 1.67.0-MK.1–7, TEL.1. `package-lock.json` bez podbicia wersji (T6092).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
