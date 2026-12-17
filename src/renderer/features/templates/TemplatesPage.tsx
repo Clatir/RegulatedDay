@@ -452,7 +452,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   // D462: Del on the selected template (its row of the list, clicked) or its selected block (a tile, or the panel open) removes it, as „Usuń” does.
   useDeleteResolver('template', (id) => (id === template.id ? removeTarget(template.name, remove) : null))
   const removeBlockOf = (b: PlanBlock) => removeTemplateBlock(template.id, from, b, blockName(b, names)).then(() => open(null))
-  const singleTarget = block ? removeTarget(blockName(block, names), () => removeBlockOf(block)) : null
+  const singleTarget = block ? removeTarget(blockName(block, names), () => removeBlockOf(block), true) : null
   // D528: two or more selected – one question „Usunąć 4 bloki?” (the focused tile must be one of them).
   useDeleteResolver('block', (id) => (group.removeTarget ? (group.sel.isSelected(id) ? group.removeTarget : null) : block && block.id === id ? singleTarget : null))
   useDeleteSelected(group.removeTarget ?? singleTarget)

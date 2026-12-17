@@ -6,6 +6,10 @@ paths:
   - "src/renderer/lib/outside.ts"
   - "src/renderer/features/plan/BlockEditor.tsx"
   - "src/renderer/features/plan/Timeline.tsx"
+  - "src/renderer/features/plan/lastCategory.ts"
+  - "src/renderer/features/series/panelScope.tsx"
+  - "src/renderer/features/series/seriesScope.ts"
+  - "tests/web/panel-scope.test.ts"
   - "src/renderer/features/plan/tileRename.tsx"
   - "src/renderer/features/plan/nameSave.ts"
   - "src/renderer/features/week/NewBlockPopover.tsx"
@@ -38,6 +42,10 @@ paths:
 ## Nazwa w miejscu (N9, T2552)
 - `plan/tileRename.tsx`: `useTileRename({ target, info, save, scope })` – F2 (bez modyfikatorów, nie w polu, nie przy oknie) przy dokładnie jednym zaznaczonym bloku (kilka albo żaden – nic) albo dwuklik w nazwę kafelka (`onTileName`, `[data-tile-name]`) stawia `TileNameField` na wierszu nazwy: Enter i utrata fokusu zapisują raz (`renamedTo` – przycięte do `BLOCK_NAME_MAX`, puste = `null`, bez zmiany = bez zapisu), Esc (`stopPropagation` – panel i zaznaczenie go nie słyszą) anuluje; zmiana `scope` (dzień, wersja, tydzień) albo zniknięcie bloku zamyka pole. `Timeline.rename` („Dziś”, „Szablony”) i `BlockBox.rename` („Tydzień”, „3 dni”, klucz `blockKey`); `info` null – blok bez pola (poza planem, nie własny w szablonie). Zapis tylko tego dnia, bez pytania o zakres serii: „Dziś” `patchDayBlock`, „Tydzień” `nameSave.ts` `renameDayBlock` (dzień czytany w turze, `patchedBlock`), „Szablony” `patchBlock(id, { name })`.
 - „Tydzień”: klik w nazwę otwiera dzień po `DOUBLE_CLICK_MS` (300 ms) – dopiero gdy drugi klik nie przyszedł; klik gdzie indziej na kafelku, z Ctrl/Shift albo z klawiatury – od razu. E2E `block-name.spec.ts`.
+
+## Ostatnia podkategoria (D1077) i zakres serii w panelu (D1078)
+- D1077 (T6190): jedna pamięć `rd.newBlockCategory` (`plan/lastCategory.ts`, `rememberNewBlockCategory` przy zapisie nowego bloku – `TodayPage.add`, okienko „Tygodnia”) i jedna funkcja `newBlockStart(names)` → `{ categoryId, length }` (pamięć, inaczej „inne”; długość domyślna D662). Czyta ją `TodayPage.create` („+ Blok”, Ctrl+N, przeciągnięcie, „+ Blok 9:15”, obok bloku, „Agenda”, paleta; zakres przeciągnięty zachowuje swoją długość), `freshPlace(…, categoryId)` (wolne miejsce tej długości) i okienko „Tygodnia” / Kalendarza (re-eksport z `NewBlockPopover`). „Szablony” (klik osi) zostają przy „inne”; zmiana podkategorii bloku już zapisanego pamięci nie rusza.
+- D1078 (T6192): `series/panelScope.tsx` – `usePanelScope(block?.id)` (pudełko `{ current }`, zapis rysuje panel; zeruje się z blokiem) trzyma pierwszą odpowiedź na pytanie o zakres dla pól (`seriesFirst({ remember })` w `TodayPage.saveFields`; zakres „ended”/„notFound” serii zdejmuje go) i dla kroków (`saveBlockSteps`, `stepsAskScope` – to samo pudełko); `PanelScopeLine` w `BlockEditor.scopeNote`: „Zmieniasz: tylko ten dzień · zmień” (`seriesScopeNowText`), „zmień” zeruje. Okienko kosztu (`picked`) ma pierwszeństwo; „Usuń” serii i „Zmień serię…” pytają zawsze. Test `tests/web/panel-scope.test.ts`, E2E `series.spec.ts`.
 
 ## Długość domyślna (D662, T3098, T3099)
 - Nowy blok bez zakresu (Ctrl+N, „+ Blok”, klik w „Szablonach”, okienko „Tygodnia” / Kalendarza) – `newBlockMin` (długość domyślna podkategorii / wariantu, inaczej

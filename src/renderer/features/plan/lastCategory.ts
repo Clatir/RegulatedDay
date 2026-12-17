@@ -1,8 +1,12 @@
 /**
- * The category a new block starts with in the small window of „Tydzień” (D371): the one of the block added last from that
- * window or from the panel of a new block – remembered by this computer in the window's own storage (nothing in the data
- * folder: it is a habit of this window, not data). Storage that cannot be read or written is no memory, never an error.
+ * The category a new block starts with (D371, D1077): the one of the block added last – from the small window of „Tydzień”, from the panel of a
+ * new block, from „+ Blok”, Ctrl+N and the axis of „Dziś” (one memory for all of them; „used” = the block is saved) – remembered by this computer
+ * in the window's own storage (nothing in the data folder: it is a habit of this window, not data). Storage that cannot be read or written is
+ * no memory, never an error.
  */
+import { newBlockMin } from '@shared/engine/planEdit'
+import { categoryOptions, type Names } from './blockView'
+
 const KEY = 'rd.newBlockCategory'
 
 /** The category remembered, null when none (or the storage is not there). */
@@ -27,4 +31,13 @@ export function rememberNewBlockCategory(categoryId: string): void {
 export function startCategory(remembered: string | null, available: readonly string[], fallback = 'inne'): string {
   if (remembered != null && available.includes(remembered)) return remembered
   return available.includes(fallback) ? fallback : (available[0] ?? fallback)
+}
+
+/**
+ * D662 (T3099), D1077: the subcategory a new block starts with (the one remembered, `startCategory`) and the length it gives – its default (60 min
+ * without one). Shared by the window of „Tydzień” / „3 dni” / the month and by „Dziś” („+ Blok”, Ctrl+N, the axis, the column of hours).
+ */
+export function newBlockStart(names: Pick<Names, 'rd' | 'settings'>): { categoryId: string; length: number } {
+  const categoryId = startCategory(lastNewBlockCategory(), categoryOptions(names).map((o) => o.value))
+  return { categoryId, length: newBlockMin(names.settings.categories, categoryId) }
 }

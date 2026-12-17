@@ -400,7 +400,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   // D462: Del on the selected row (a click on it) removes the case, as „Usuń” does; a row of a selection of two and more asks for the whole selection (D528).
   const selected = group.sel.isSelected(r.id)
   const groupDelete: DeleteTarget | null = selected ? group.removeTarget : null
-  useDeleteResolver('case', (id) => (id === r.id ? (groupDelete ?? removeTarget(caseTitle(r, rd), () => remove())) : null))
+  useDeleteResolver('case', (id) => (id === r.id ? (groupDelete ?? removeTarget(caseTitle(r, rd), () => remove(), true)) : null))
   const parts = statusParts(x, today)
   const badge = dueBadge(r, today)
   const done = x.list === 'done'
@@ -419,10 +419,11 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
     setAsking(true)
     return true
   }
-  const moveTo = (list: CaseList) => {
+  // `note`: the list before „Zrobione” is remembered – the phone's moves (D886) and the box „zrobione” of a computer's row too (D1080, T6190).
+  const moveTo = (list: CaseList, note = compact) => {
     if (list === x.list || ask(list)) return
     // The phone (D886): the list before „Zrobione” is remembered, the box unchecked there takes the sprawa back to it (and lets it go, T4619).
-    void (compact ? movedNoting([{ id: r.id, list: x.list }], list, () => moveCase(r.id, list)) : moveCase(r.id, list))
+    void (note ? movedNoting([{ id: r.id, list: x.list }], list, () => moveCase(r.id, list)) : moveCase(r.id, list))
   }
   // The menu of the right button moves a sprawa through the group (`useCasesGroup`): this row takes the move over when there is something to ask.
   const guard = useRef(ask)
@@ -433,7 +434,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
     return () => guardMove(r.id, null)
   }, [guardMove, r.id])
   const menu = caseRowMenu(x, {
-    list: moveTo,
+    list: (l) => moveTo(l),
     priority: (v) => set({ priority: priorityFrom(v) }),
     done: () => moveTo('done'),
     // The menu only opens the forms (a second pick must not close what is open and being typed in); the buttons under „▸” toggle.
@@ -449,12 +450,13 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
     </button>
   )
   // The phone (D878, X-17, T4607): the box „zrobione” in the row itself – a tap, not the three of „▸” → „Zrobione”; checked in „Zrobione”, a tap there takes the sprawa back to the list it came from (D886; „Dziś” when not known).
-  const doneBox = compact && (
+  // D1080: the same box in the row of a computer (the page; the panel at the axis has its own) – one click, the code of „Zrobione” of the menu and of the phone's box; a click on it is no click on the row (`ownControl`: no selection, no drag).
+  const doneBox = (
     <input
       type="checkbox"
       className="shrink-0"
       checked={done}
-      onChange={() => moveTo(done ? doneFromOf(r.id, r.doneAt) : 'done')}
+      onChange={() => moveTo(done ? doneFromOf(r.id, r.doneAt) : 'done', true)}
       aria-label={done ? `Przywróć: ${caseTitle(r, rd)}` : `Zrobione: ${caseTitle(r, rd)}`}
       data-testid="case-done-check"
     />
@@ -548,6 +550,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
         </div>
       ) : (
         <div className="flex items-center gap-2" data-testid="case-line">
+          {doneBox}
           {expandButton}
           {titleField}
           {estimateField}

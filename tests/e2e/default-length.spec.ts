@@ -48,6 +48,70 @@ test('„Długość domyślna” (D662): ustawiona w Kategoriach od dziś – no
   }
 })
 
+test('nowy blok z ostatnią podkategorią (D1077): po zapisie bloku „Analiza” Ctrl+N, „+ Blok” i klik w oś „Dziś” zaczynają od niej i jej długości domyślnej; zakres przeciągnięty zachowuje swoją długość', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-new-last-category-'))
+  const { today } = seedAwake(dataDir, [], { categories: { ...DEFAULT_SETTINGS.categories, analiza: { ...DEFAULT_SETTINGS.categories.analiza!, defaultMin: 45 } } })
+  const tomorrow = addDays(today, 1)
+  const blocks = () => {
+    try {
+      return dayFileFrom(JSON.parse(readFileSync(join(dataDir, paths.day(tomorrow)), 'utf8')), tomorrow).blocks.map((b) => [b.name, b.categoryId, b.durationMin])
+    } catch {
+      return []
+    }
+  }
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
+      await expect(page.getByTestId('day-add')).toBeVisible({ timeout: 30_000 })
+      // Tomorrow: an empty plan (no exchange, no push).
+      await page.getByTestId('day-next').click()
+      await expect(page.getByTestId('day-title')).not.toContainText('Dziś')
+      // Before any block was added: „Inne obowiązki”, an hour.
+      await page.keyboard.press('Control+n')
+      await expect(page.getByTestId('block-editor')).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByTestId('block-category')).toHaveValue('inne')
+      await expect(page.getByTestId('block-duration')).toHaveValue('1 h')
+      // A block of „Analiza” added (its name committed saves it) – the subcategory is used.
+      await page.getByTestId('block-category').selectOption('analiza')
+      await page.getByTestId('block-name').fill('Pierwszy')
+      await page.getByTestId('block-name').press('Enter')
+      await expect.poll(blocks, { timeout: 15_000 }).toEqual([['Pierwszy', 'analiza', 45]])
+      await page.keyboard.press('Escape')
+      // The next new block (Ctrl+N): „Analiza” with its default length – as the small window of „Tydzień”.
+      await page.getByTestId('day-title').click()
+      await page.keyboard.press('Control+n')
+      await expect(page.getByTestId('block-editor')).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByTestId('block-category')).toHaveValue('analiza')
+      await expect(page.getByTestId('block-duration')).toHaveValue('45 min')
+      // „+ Blok” of the button of the day: the same.
+      await page.getByTestId('day-title').click()
+      await page.getByTestId('day-add').click()
+      await expect(page.getByTestId('block-category')).toHaveValue('analiza')
+      await expect(page.getByTestId('block-duration')).toHaveValue('45 min')
+      // A range dragged over the axis: the subcategory used last, the length of the range (an hour).
+      await page.getByTestId('day-title').click()
+      const hours = page.getByTestId('timeline-hours')
+      await hours.scrollIntoViewIfNeeded()
+      const box = (await hours.boundingBox())!
+      const x = box.x + box.width / 2
+      const bands = await page.getByTestId('energy-bands').boundingBox({ timeout: 1000 }).catch(() => null)
+      const top = Math.max(box.y, bands ? bands.y + bands.height : 0, 0) + 10
+      const y = top + (Math.min(box.y + box.height, page.viewportSize()!.height) - 90 - top) / 2
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x, y + 20, { steps: 4 })
+      await page.mouse.move(x, y + 66, { steps: 4 })
+      await page.mouse.up()
+      await expect(page.getByTestId('block-category')).toHaveValue('analiza')
+      await expect(page.getByTestId('block-duration')).toHaveValue('1 h')
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('zakres przeciągnięty (D662, przegląd 3): po pierwszym zapisie (nazwa + Enter) długość dalej Twoja – podkategoria z domyślną 30 min nie rusza 60 min', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-length-ranged-'))
   const { today } = seedAwake(dataDir, [], { categories: { ...DEFAULT_SETTINGS.categories, analiza: { ...DEFAULT_SETTINGS.categories.analiza!, defaultMin: 30 } } })

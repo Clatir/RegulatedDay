@@ -1,7 +1,7 @@
 /**
  * The list a sprawa was on before the phone's „zrobione” (D886, T4616): the phone remembers it in its own storage (nothing in the data folder – the
  * record keeps only „done”), so the box unchecked in „Zrobione” takes the sprawa back to that list. Done before the phone knew (on the computer) or the
- * storage gone: „Dziś” (D878). Never a computer's habit – only the phone's boxes and buttons write it.
+ * storage gone: „Dziś” (D878). Written by the box „zrobione” (the phone's, and a computer's since D1080) and by the phone's other ways to „Zrobione”; the computer's menu „Zrobione” and its lists do not remember.
  */
 import { isCaseList, type CaseList } from '@shared/model/requests'
 
