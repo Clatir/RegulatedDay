@@ -693,9 +693,11 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           forecastStart={forecastStart}
           // D511: a block given a category of sessions becomes a session (and stops being one with another category).
           onChange={(patch) => {
-            // D1077 (T6191): the subcategory chosen for the block just made is the one „used” – as the one a new block of the day is saved with.
-            if (patch.categoryId && made.current === block.id) rememberNewBlockCategory(patch.categoryId)
-            return patchBlock(block.id, templateBlockPatch(block, patch, settings.categories, version.blocks))
+            const saved = patchBlock(block.id, templateBlockPatch(block, patch, settings.categories, version.blocks))
+            // D1077 (T6191, T6199): the subcategory chosen for the block just made is the one „used” – once the choice is saved, as a new block of the day is.
+            const chosen = made.current === block.id ? patch.categoryId : undefined
+            if (chosen) void saved.then((answer) => answer === true && rememberNewBlockCategory(chosen))
+            return saved
           }}
           session={<SessionFields block={block} blocks={version.blocks} kind={settings.categories[block.categoryId]?.kind} weekdays={template.weekdays} onChange={(patch) => void patchBlock(block.id, patch)} />}
           // D440: the list without boxes – every day made from the template starts with none ticked.
