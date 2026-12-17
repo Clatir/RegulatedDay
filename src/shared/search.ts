@@ -7,8 +7,8 @@
 
 export type Range = [number, number]
 
-/** `history` is no record of the search: only a pick – the history of one record, left for „Historia” by a message („Historia” by a broken file, UX3, A9); id = `kind/id` of the history. */
-export type SearchKind = 'command' | 'screen' | 'setting' | 'category' | 'block' | 'allDay' | 'template' | 'templateBlock' | 'series' | 'request' | 'routine' | 'help' | 'history'
+/** `action` (D1081) is no record of the data either: what the palette can do now with the block running or selected (`paletteActions`) – Enter does it, nothing is opened. `history` is no record of the search: only a pick – the history of one record, left for „Historia” by a message („Historia” by a broken file, UX3, A9); id = `kind/id` of the history. */
+export type SearchKind = 'action' | 'command' | 'screen' | 'setting' | 'category' | 'block' | 'allDay' | 'template' | 'templateBlock' | 'series' | 'request' | 'routine' | 'help' | 'history'
 
 /** One thing that can be found. `title` and `text` are shown (and searched), `keys` only searched, `hint` only shown. */
 export interface SearchRecord {
@@ -26,10 +26,12 @@ export interface SearchRecord {
   hint?: string
 }
 
-export type GroupId = 'command' | 'screen' | 'help' | 'category' | 'block' | 'allDay' | 'template' | 'request' | 'routine'
+export type GroupId = 'action' | 'command' | 'screen' | 'help' | 'category' | 'block' | 'allDay' | 'template' | 'request' | 'routine'
 
 /** The groups in the order they are shown. */
 export const GROUPS: ReadonlyArray<{ id: GroupId; label: string; kinds: readonly SearchKind[] }> = [
+  // D1081: what can be done with the block running or selected now – on top, only in the main window (the palette gives them).
+  { id: 'action', label: 'Działania', kinds: ['action'] },
   { id: 'command', label: 'Polecenia', kinds: ['command'] },
   { id: 'screen', label: 'Ekrany i ustawienia', kinds: ['screen', 'setting'] },
   { id: 'help', label: 'Pojęcia', kinds: ['help'] },

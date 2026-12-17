@@ -15,6 +15,7 @@ import { paths } from '../../src/shared/data/paths'
 import { templateBlockId } from '../../src/shared/engine/createDay'
 import { templateJson } from '../../src/shared/model/defaults'
 import { dayFileFrom, planBlock, templateFrom, type Template } from '../../src/shared/model/plan'
+import { DEFAULT_SETTINGS } from '../../src/shared/model/settings'
 import { logicalMinuteOf } from '../../src/shared/time/day'
 import { addDays } from '../../src/shared/time/zone'
 import { launch, logicalToday, withMainLog, DAY_NUMBER } from './app'
@@ -276,6 +277,44 @@ test('szablon: klik w pustą oś zapisuje blok od razu i mówi „Dodano blok ·
       await expect.poll(blocksOf).toBe(1)
       await toast.getByTestId('toast-action').click()
       await expect.poll(blocksOf).toBe(0)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('szablon (D1077, T6191): klik w oś bierze ostatnio użytą podkategorię z jej długością domyślną – jak „Dziś”; podkategoria wybrana w panelu świeżego bloku jest „użyta”', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-template-last-category-'))
+  seedAwake(dataDir, [], { categories: { ...DEFAULT_SETTINGS.categories, analiza: { ...DEFAULT_SETTINGS.categories.analiza!, defaultMin: 45 } } })
+  const empty: Template = { id: 'pusty', name: 'Pusty', dayType: 'zwykly', weekdays: [7], archived: false, versions: [{ from: '2026-01-01', budgetMin: null, maxMin: null, blocks: [] }] }
+  write(dataDir, paths.record('template', empty.id), templateJson(empty))
+  const blocks = () => {
+    const t = templateFrom(readJson(join(dataDir, paths.record('template', empty.id))))
+    return t ? t.versions.flatMap((v) => v.blocks).map((b) => [b.categoryId, b.durationMin]) : []
+  }
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1400, height: 1000 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('nav-templates').click()
+      await page.getByTestId('template-item').filter({ hasText: 'Pusty' }).click()
+      const hours = page.getByTestId('template-timeline').getByTestId('timeline-hours')
+      await hours.scrollIntoViewIfNeeded()
+      const box = (await hours.boundingBox())!
+      const x = box.x + box.width / 2
+      await page.mouse.click(x, box.y + box.height * 0.25)
+      await expect(page.getByTestId('block-editor')).toBeVisible({ timeout: 15_000 })
+      await expect.poll(blocks).toEqual([['inne', 60]])
+      // The subcategory chosen in the panel of the block just made is the one used last.
+      await page.getByTestId('block-category').selectOption('analiza')
+      await expect.poll(blocks).toEqual([['analiza', 45]])
+      await page.getByTestId('block-editor-close').click()
+      await page.mouse.click(x, box.y + box.height * 0.6)
+      await expect.poll(blocks).toHaveLength(2)
+      await expect.poll(blocks).toContainEqual(['analiza', 45])
+      expect(await blocks()).toEqual([['analiza', 45], ['analiza', 45]])
     })
     expect(errors).toEqual([])
   } finally {

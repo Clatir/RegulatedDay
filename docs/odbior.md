@@ -134,6 +134,12 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.67.0-MK.6 „Mniej pytań”: bez „Jak poszło?”, „Przerwa?”, „Po rozmowach…”; „Dalej?” raz (1.67.0)
    - [ ] 1.67.0-MK.7 Hurtem: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji, „Wszystkie jak zapisano (N)”, „Wszystkie odbyły się wg planu (N)” (1.67.0)
    - [ ] 1.67.0-TEL.1 Telefon: check-in „jak zwykle” z paska, „Zatwierdź” planu porannego, sygnały w „⋯” (1.67.0)
+   - [ ] 1.68.0-MK.1 Nowy blok z ostatnio użytą podkategorią i jej długością („Dziś”, „3 dni”, „Szablony”) (1.68.0)
+   - [ ] 1.68.0-MK.2 Panel bloku z serii pyta o zakres raz: „Zmieniasz: tylko ten dzień · zmień” (1.68.0)
+   - [ ] 1.68.0-MK.3 Del: jeden blok bez pytania, z „Cofnij”; dwa bloki i blok serii – pytanie (1.68.0)
+   - [ ] 1.68.0-MK.4 Sprawy: pole „zrobione” na komputerze, odznaczenie wraca na listę (1.68.0)
+   - [ ] 1.68.0-MK.5 Ctrl K: grupa „Działania” – Skończyłem, Pauza, Dalej, Zaparkuj, Przenieś na jutro, Zatwierdź plan, Rytuał (1.68.0)
+   - [ ] 1.68.0-TEL.1 Telefon: nowy blok z ostatnią podkategorią, zakres serii raz na panel (1.68.0)
    - [ ] 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie (1.64.0)
    - [ ] 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem (1.64.0)
    - [ ] 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu (1.64.0)
@@ -5091,6 +5097,49 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** Szablony → szablon dla wybranych dni tygodnia → blok sesji → dni „Pn Wt …”; w trybie jasnym i ciemnym.
 - **Oczekiwany efekt:** dzień, którego szablon nie robi, nie jest przygaszony – szary tekst w pełnym kontraście, przekreślony, z przerywaną ramką; dymek „Ten szablon nie robi tego dnia”; dalej klikalny.
 - **Nie przechodzi, gdy:** dzień poza szablonem trudno przeczytać; nie odróżnia się od dnia z odpowiedzią „nie”.
+
+### 1.68.0 – mniej klikania: planowanie (D1077–D1081)
+
+#### 1.68.0-MK.1 Nowy blok z ostatnio użytą podkategorią i jej długością („Dziś”, „3 dni”, „Szablony”)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/default-length.test.ts`, `tests/web/draft-save.test.ts`, E2E `tests/e2e/default-length.spec.ts`, `tests/e2e/template-apply.spec.ts` (D1077) – Ty: rzut oka.
+- **Jak sprawdzić:** w „Dziś” dodaj blok i zmień mu podkategorię na np. „Analiza”, zapisz. Potem „+ Blok”, Ctrl+N i klik w pustą oś – w „Dziś”, „3 dniach” i w „Szablonach”.
+- **Oczekiwany efekt:** każdy nowy szkic zaczyna się od „Analizy” z jej domyślną długością (Ustawienia → Kategorie), jak okienko w „Tygodniu”; „+ Blok” szuka wolnego miejsca tej długości; przeciągnięty zakres zostaje swojej długości; w „Szablonach” sesja nie jest podkategorią na start.
+- **Nie przechodzi, gdy:** gdziekolwiek nowy blok zaczyna jako „Inne” po użyciu innej podkategorii; blok wchodzi na następny, bo wolne miejsce liczyło się dla innej długości.
+
+#### 1.68.0-MK.2 Panel bloku z serii pyta o zakres raz
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/panel-scope.test.ts`, E2E `tests/e2e/series.spec.ts` (D1078).
+- **Jak sprawdzić:** otwórz panel bloku z serii; zmień nazwę (pytanie o zakres – „Tylko ten dzień”), potem długość i krok. Kliknij „zmień” w nagłówku; przejdź do innego bloku serii.
+- **Oczekiwany efekt:** po pierwszej odpowiedzi nagłówek panelu mówi „Zmieniasz: tylko ten dzień · zmień”, kolejne pola zmieniają bez pytania ten sam zakres; „zmień” pyta od nowa; inny blok albo zamknięcie panelu – odpowiedź znika; „Usuń” serii i „Zmień serię…” pytają zawsze.
+- **Nie przechodzi, gdy:** drugie pole pyta znowu; odpowiedź z jednego bloku działa w panelu innego; „zmień” nic nie robi.
+
+#### 1.68.0-MK.3 Del: jeden blok bez pytania, z „Cofnij”
+- [ ] Odebrane
+- **Automatycznie:** E2E `tests/e2e/delete-key.spec.ts`, `tests/e2e/group-select.spec.ts`, `tests/web/week-select.test.ts`, `tests/web/month-block-select.test.ts` (D1079).
+- **Jak sprawdzić:** zaznacz jeden blok (nie z serii) w „Dziś”, „Tygodniu” i „Szablonach” i naciśnij Del; potem dwa bloki (Ctrl+klik) i Del; potem jeden blok serii i Del; na stronie „Sprawy” – jedna sprawa i Del.
+- **Oczekiwany efekt:** jeden blok (i jedna sprawa) znika od razu z dymkiem „Cofnij”, który go przywraca; przy dwóch blokach – pytanie jak dotąd; blok serii – w „Dziś” pytanie o zakres, w innych widokach okno „Usunąć „…”?”.
+- **Nie przechodzi, gdy:** jeden zwykły blok pyta; „Cofnij” nie przywraca; blok serii znika bez pytania.
+
+#### 1.68.0-MK.4 Sprawy: pole „zrobione” na komputerze
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-cases.test.ts` (część „komputer”), E2E `tests/e2e/cases.spec.ts` (D1080).
+- **Jak sprawdzić:** na stronie „Sprawy” zaznacz pole „zrobione” przy sprawie ze „Skrzynki”, potem odznacz ją w „Zrobione”; to samo w panelu spraw przy osi „Dziś”; raz z otwartym „Powtarzaj” i niezapisaną regułą (wybierz „Odrzuć”).
+- **Oczekiwany efekt:** zaznaczenie przenosi sprawę do „Zrobione”; odznaczenie wraca ją na listę, z której przyszła (tu „Skrzynka”); klik w pole nie zaznacza wiersza.
+- **Nie przechodzi, gdy:** odznaczona sprawa trafia do „Dziś” zamiast na swoją listę; pole na komputerze nie działa.
+
+#### 1.68.0-MK.5 Ctrl K: grupa „Działania”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/search-actions.test.ts`, E2E `tests/e2e/search-actions.spec.ts` (D1081).
+- **Jak sprawdzić:** w czasie bloku naciśnij Ctrl K na innym ekranie; wpisz „skoń”, „pauz”, „dalej”; zaznacz blok na osi „Dziś” i wpisz „jutro”; rano przed zatwierdzeniem planu – „zatw”; po końcu pracy – „rytu”.
+- **Oczekiwany efekt:** „Działania” stoją na górze palety; Enter wykonuje i zamyka paletę; każde działanie robi to samo co przycisk w oknie (np. „Przenieś X na jutro” – linia „Przeniesiono 1 blok · Cofnij”, „Zatwierdź plan” – podpowiedź, co zostanie bez zmian); działania nie trafiają do „Ostatnio wybrane”.
+- **Nie przechodzi, gdy:** działanie robi coś innego niż przycisk w oknie; „Pauza” stoi przy bloku stałym albo sesji; paleta zostaje otwarta po Enterze.
+
+#### 1.68.0-TEL.1 Telefon: nowy blok z ostatnią podkategorią, zakres serii raz na panel
+- [ ] Odebrane
+- **Jak sprawdzić:** na telefonie dodaj blok po użyciu innej podkategorii na komputerze albo telefonie; otwórz blok z serii i zmień dwa pola.
+- **Oczekiwany efekt:** jak 1.68.0-MK.1 i MK.2; paleta telefonu bez „Działań”.
+- **Nie przechodzi, gdy:** telefon zaczyna nowy blok od „Inne” mimo zapamiętanej podkategorii; panel pyta o zakres przy każdym polu.
 
 ### 1.67.0 – mniej klikania: ocena i pytania (D1068–D1076)
 

@@ -171,9 +171,20 @@ describe('„Dziś” prowadzi szkic przez pierwszy zapis (D461)', () => {
 
   it('„+ Blok” i Ctrl+N są zamierzone (zapis przy opuszczeniu); goły klik osi – nie (T1045)', () => {
     // D662 (przegląd 2): the free place as long as the new block will be (`freshPlace`) – still intended, without a range.
-    expect(page).toMatch(/const newHere = \(\) => create\(freshPlace\(.*\)\.startMin, undefined, true(, true)?\)/)
+    expect(page).toMatch(/const newHere = \(\) => create\(\(categoryId\) => freshPlace\(.*, categoryId\)\.startMin, undefined, true(, true)?\)/)
     // D953 (T5288): `place` – a draft beside a block (its group, D963's offset).
-    expect(page).toMatch(/const create = async \(startMin: number, durationMin\?: number, intended = durationMin != null(, plus = false)?(, place\?: Partial<PlanBlock>)?\)/)
+    expect(page).toMatch(/const create = async \(startAt: number \| \(\(categoryId: string\) => number\), durationMin\?: number, intended = durationMin != null(, plus = false)?(, place\?: Partial<PlanBlock>)?\)/)
+  })
+
+  it('T6197: „+ Blok” / Ctrl+N – podkategoria (ostatnio użyta) czytana raz, PO opuszczeniu poprzedniego szkicu, i dla niej liczone wolne miejsce', () => {
+    // The save of the draft before remembers its own subcategory while `leaveDraft` is awaited: the place counted before that await would be for another length.
+    const body = page.slice(page.indexOf('const create = async'), page.indexOf('const besideNewDraft'))
+    expect(body.indexOf('await leaveDraft()')).toBeGreaterThan(-1)
+    expect(body.indexOf('await leaveDraft()')).toBeLessThan(body.indexOf('newBlockStart(names)'))
+    expect(body.match(/newBlockStart\(/g)).toHaveLength(1)
+    expect(body).toMatch(/typeof startAt === 'function' \? startAt\(start\.categoryId\) : startAt/)
+    // Nothing outside `create` reads the subcategory for the place before the draft is left.
+    expect(page.match(/newBlockStart\(/g)).toHaveLength(1)
   })
 
   it('zmiana po pierwszym zapisie – nad szkicem sprzed niej albo blokiem planu (T1079); wyjście bez szkicu czeka na trwający zapis, a jego koniec nie zmienia wyboru zrobionego w międzyczasie', () => {
@@ -194,7 +205,7 @@ describe('„Dziś” prowadzi szkic przez pierwszy zapis (D461)', () => {
     // D528: two or more selected – the group's question; else the one block's (the same `singleTarget` as before).
     expect(page).toContain("useDeleteResolver('block', (id) => (group.removeTarget ? (group.sel.isSelected(id) ? group.removeTarget : null) : singleTarget && block!.id === id ? singleTarget : null))")
     // A list of the block's routine (D473) asks no series' scope (T1102).
-    expect(page).toContain('removeAsks={() => stepsAskScope({ date, series, scope: stepsScope }, block, draft != null, routineList != null)}')
+    expect(page).toContain('removeAsks={() => stepsAskScope({ date, series, scope: stepsScope.of(block.id) }, block, draft != null, routineList != null)}')
     expect(page).toMatch(/<BlockEditor\n\s*key=\{block\.id\}\n\s*day=\{date\}/)
   })
 

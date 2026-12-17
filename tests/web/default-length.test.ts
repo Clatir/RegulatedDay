@@ -22,6 +22,7 @@ import { DefaultLengthField } from '@renderer/features/settings/categoryFields'
 import { saveVariants, saveVariantsOutcome } from '@renderer/features/settings/categoryTreeEdits'
 import { saveSettingsFrom, saveSettingsFromOutcome } from '@renderer/features/settings/settingsStore'
 import { NewBlockPopover, newBlockStart } from '@renderer/features/week/NewBlockPopover'
+import { rememberNewBlockCategory } from '@renderer/features/plan/lastCategory'
 import { installEscape } from '@renderer/lib/escape'
 import { saveRecord, tryUpdateRecord, useData } from '@renderer/store/data'
 import { closeToast, patchBlockDraft, setBlockDraft, useUi } from '@renderer/store/ui'
@@ -224,6 +225,32 @@ describe('D662 przegląd 1', () => {
     const cats = { ...s, categories: { ...s.categories, inne: { ...s.categories.inne!, defaultMin: 30 } } }
     expect(newBlockStart({ rd, settings: cats })).toEqual({ categoryId: 'inne', length: 30 })
     expect(newBlockStart({ rd, settings: settingsOn(rd.settings, TODAY) })).toEqual({ categoryId: 'inne', length: 60 })
+  })
+
+  it('D1077: ostatnio użyta podkategoria (ta sama pamięć dla „Dziś” i „Tygodnia”) daje podkategorię i jej długość domyślną; zniknęła – „Inne”', () => {
+    const s = withDefaults()
+    const cats = { ...s, categories: { ...s.categories, analiza: { ...s.categories.analiza!, defaultMin: 90 } } }
+    try {
+      rememberNewBlockCategory('analiza')
+      expect(newBlockStart({ rd, settings: cats })).toEqual({ categoryId: 'analiza', length: 90 })
+      expect(freshPlace(new Scenario({ date: '2026-11-13', plan: [] }).state('08:05'), { isToday: true, nowMin: lm('08:05'), wakeMin: 4 * 60 }, cats.categories, 'analiza').durationMin).toBe(90)
+      rememberNewBlockCategory('nie-ma-takiej')
+      expect(newBlockStart({ rd, settings: cats }).categoryId).toBe('inne')
+    } finally {
+      localStorage.removeItem('rd.newBlockCategory')
+    }
+  })
+
+  it('T6198: zapamiętana kategoria sesji – w „Szablonach” (`noSession`) nowy blok zaczyna jako „Inne”; dni (Dziś, Tydzień, 3 dni) ją zostawiają', () => {
+    const s = withDefaults()
+    expect(s.categories.sesja?.kind).toBe('session')
+    try {
+      rememberNewBlockCategory('sesja')
+      expect(newBlockStart({ rd, settings: s }, { noSession: true })).toEqual({ categoryId: 'inne', length: 60 })
+      expect(newBlockStart({ rd, settings: s }).categoryId).toBe('sesja')
+    } finally {
+      localStorage.removeItem('rd.newBlockCategory')
+    }
   })
 
   it('uwaga 5: kroki rutyny zapisane po surowych krokach pliku – zmienia się tylko `min`, nieznane pole kroku zostaje', async () => {

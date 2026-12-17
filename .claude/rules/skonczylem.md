@@ -9,6 +9,7 @@ paths:
   - "src/renderer/features/plan/BlockGroupMenu.tsx"
   - "tests/unit/engine/finished-now.test.ts"
   - "tests/web/block-now.test.ts"
+  - "src/renderer/features/search/actionList.ts"
   - "src/shared/engine/modes.ts"
   - "src/shared/engine/feltAsk.ts"
   - "src/main/feltMemory.ts"
@@ -85,3 +86,5 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   do przodu (koniec później; pytanie oceniane – także na innym komputerze –, pominięte, „mniej pytań”, kategoria stała); wybór wstecz (cofnięty
   koniec późniejszego) i ta sama chwila – nic; nic zapamiętanego – jak `saw`. Noc i „Odcinam się” – `null`. D1072: w „mniej
   pytań” `feltLines(i, true)` – tylko `again`/`back`. Testy `felt-learn.test.ts`, `felt-bar.test.ts` („D1071”, „D1072”), `tests/fs/bar-felt.test.ts`.
+
+- D1081 (T6220): „Skończyłem: <nazwa>”, „Pauza”, „Zaparkuj <nazwa>” i „Dalej: <nazwa>” są też w palecie Ctrl K (`search/actionList.ts`, reguła `szukanie.md`) – te same funkcje i te same warunki co panel (`blockNowOf`) i pasek; nowa jest tylko `nextBlock` (`barAction('next')`).

@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RawRecord } from '@shared/api'
 import { deepEqual } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
-import { copiedTemplate, newBlockMin } from '@shared/engine/planEdit'
+import { copiedTemplate } from '@shared/engine/planEdit'
 import { pushedText } from '@shared/engine/pushApart'
 import { durationLabel, logicalClock, plDate, WEEKDAY_SHORT } from '@shared/format'
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
@@ -44,6 +44,7 @@ import { BlockEditor } from '../plan/BlockEditor'
 import { menuCtxOf } from '../plan/groupMenu'
 import { useAxisGroup } from '../plan/useAxisGroup'
 import { renameInfo, useTileRename } from '../plan/tileRename'
+import { newBlockStart, rememberNewBlockCategory } from '../plan/lastCategory'
 import { judgeBlocks } from '../plan/groupRun'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
@@ -256,6 +257,8 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   const [selected, setSelected] = useState<string | null>(null)
   // D431: the block just made on the axis (saved at once) – its panel opens with the cursor in „Nazwa”; another selection forgets it.
   const [fresh, setFresh] = useState<string | null>(null)
+  // D1077 (T6191): the block made by the last click of the axis while it stays the selected one – the subcategory chosen for it counts as „used last”.
+  const made = useRef<string | null>(null)
   // The block the search picked (only one of the version shown – the one in force from tomorrow).
   useEffect(() => {
     if (!openBlock) return
@@ -415,6 +418,9 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   // The cursor in „Nazwa” once (T1027): forgotten when its panel has shown (or another block is picked) – coming back to it does not set it again.
   const shownId = block?.id ?? null
   useEffect(() => setFresh((f) => freshAfter(f, selected, shownId)), [selected, shownId])
+  useEffect(() => {
+    if (made.current && made.current !== selected) made.current = null
+  }, [selected])
   /** A block of the version changed; answers what became of the save (the panel's note puts back what it shows only when it was refused – also when the template is gone: nothing was written; a question keeps it). */
   const patchBlock = (id: string, patch: Partial<PlanBlock>): Promise<SaveAnswer> => {
     const state: SendState = { afterSend: false }
@@ -452,7 +458,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   // D462: Del on the selected template (its row of the list, clicked) or its selected block (a tile, or the panel open) removes it, as „Usuń” does.
   useDeleteResolver('template', (id) => (id === template.id ? removeTarget(template.name, remove) : null))
   const removeBlockOf = (b: PlanBlock) => removeTemplateBlock(template.id, from, b, blockName(b, names)).then(() => open(null))
-  const singleTarget = block ? removeTarget(blockName(block, names), () => removeBlockOf(block)) : null
+  const singleTarget = block ? removeTarget(blockName(block, names), () => removeBlockOf(block), true) : null
   // D528: two or more selected – one question „Usunąć 4 bloki?” (the focused tile must be one of them).
   useDeleteResolver('block', (id) => (group.removeTarget ? (group.sel.isSelected(id) ? group.removeTarget : null) : block && block.id === id ? singleTarget : null))
   useDeleteSelected(group.removeTarget ?? singleTarget)
@@ -633,9 +639,13 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
             // Timeline's own length of that span is it – no `resizeNote`, no second count.
             onCreate={(min, durationMin) => {
               // D366; D367: on a taken place it pushes the flexible blocks after it apart. D662 (T3099): a click – the default length of its subcategory.
-              const b = planBlock({ id: newId(10), categoryId: 'inne', startMin: min, durationMin: durationMin ?? newBlockMin(names.settings.categories, 'inne'), origin: 'template' })
+              // D1077 (T6191): the subcategory used last, with its default length – as „Dziś” and „Tydzień”.
+              const start = newBlockStart(names, { noSession: true })
+              const b = planBlock({ id: newId(10), categoryId: start.categoryId, startMin: min, durationMin: durationMin ?? start.length, origin: 'template' })
               void saveChange(templateAdd(model, b), b.id).then((saved) => {
                 if (!saved) return
+                rememberNewBlockCategory(b.categoryId)
+                made.current = b.id
                 setFresh(b.id)
                 open(b.id)
               })
@@ -682,7 +692,13 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           // hours (`templateStartAt`: the axis keeps the day's wake of a week the sessions start earlier, UX1 T1979).
           forecastStart={forecastStart}
           // D511: a block given a category of sessions becomes a session (and stops being one with another category).
-          onChange={(patch) => patchBlock(block.id, templateBlockPatch(block, patch, settings.categories, version.blocks))}
+          onChange={(patch) => {
+            const saved = patchBlock(block.id, templateBlockPatch(block, patch, settings.categories, version.blocks))
+            // D1077 (T6191, T6199): the subcategory chosen for the block just made is the one „used” – once the choice is saved, as a new block of the day is.
+            const chosen = made.current === block.id ? patch.categoryId : undefined
+            if (chosen) void saved.then((answer) => answer === true && rememberNewBlockCategory(chosen))
+            return saved
+          }}
           session={<SessionFields block={block} blocks={version.blocks} kind={settings.categories[block.categoryId]?.kind} weekdays={template.weekdays} onChange={(patch) => void patchBlock(block.id, patch)} />}
           // D440: the list without boxes – every day made from the template starts with none ticked.
           steps={<StepsEditor steps={block.steps} lengthMin={shownBlock(block).durationMin} ticks={false} onOp={async (op) => stepsAnswer(op, await changeTemplateSteps(template.id, from, block.id, op))} />}
