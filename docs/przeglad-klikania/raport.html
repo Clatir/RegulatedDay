@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mniej klikania</title>
+<meta name="claude:search" content="Interaktywny raport o tym, jak zmniejszyć liczbę kliknięć i pytań w aplikacji do planowania dnia Regulated Day, szczególnie przy ocenie stanu, bloków i kosztu energii. Czytelnik zaznacza usprawnienia do wdrożenia, wybiera warianty, a wykres zwykłego dnia z klockami kliknięć i kropkami pytań kurczy się na żywo. Na końcu kopiuje swój wybór jako tekst. Przegląd UX, lista zmian do zatwierdzenia.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f7f5ef,#121614);--panel:light-dark(#ffffff,#1a1f1c);--ink:light-dark(#1e2a22,#e4e8e3);--mut:light-dark(#5c655e,#9da79f);
+--line:light-dark(#e4dfd3,#2b322d);--acc:light-dark(#1f6b4a,#6cc497);--accs:light-dark(#e3efe7,#1e3428);--onacc:light-dark(#ffffff,#121614);
+--rose:light-dark(#b4441e,#f08a6c);--sea:light-dark(#3a6578,#8db4c4);--seas:light-dark(#e6eef1,#1c282c);
+--hero:light-dark(#1f6b4a,#13291d);--hink:light-dark(#ffffff,#e4e8e3);--q:light-dark(#f4d27e,#d6a85c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,'Segoe UI',sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.08;margin:0;font-weight:700;letter-spacing:-.01em}
+h1{font-size:clamp(34px,5vw,50px)}
+h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:12px}
+p{margin:0 0 10px}
+.lead{font-size:17px;max-width:62ch}
+.mut{color:var(--mut)}
+/* hero */
+.hero{background:var(--hero);color:var(--hink)}
+.hero .meta{font-size:14px;opacity:.85;margin-bottom:12px}
+.hgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,4vw,56px);align-items:start}
+.hero h1{margin-bottom:16px}
+.tot{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:22px}
+.tot div{display:flex;flex-direction:column}
+.big{font-size:clamp(30px,4vw,44px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.tot small{font-size:14px;opacity:.88}
+figure{margin:0}
+.day{background:rgb(0 0 0 / .16);border-radius:12px;padding:16px 16px 12px}
+.day figcaption{font-size:14px;opacity:.9;margin-bottom:10px}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;opacity:.9;margin-top:10px}
+.mrow{display:grid;grid-template-columns:3.4em minmax(0,9.5em) minmax(0,1fr);gap:2px 10px;align-items:center;padding:5px 0;border-top:1px solid rgb(255 255 255 / .14)}
+.mrow:first-child{border-top:0}
+.mt{font-size:13px;opacity:.85;font-variant-numeric:tabular-nums}
+.mn{font-size:14px;line-height:1.25}
+.marks{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.k,.d{display:inline-block;width:11px;height:11px;flex:none}
+.k{background:var(--hink);border-radius:2px}
+.d{background:var(--q);border-radius:50%}
+.k.off{background:transparent;box-shadow:inset 0 0 0 1.5px rgb(255 255 255 / .45)}
+.d.off{background:transparent;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--q) 55%,transparent)}
+.gap{width:8px}
+.rare{margin-top:8px;padding-top:8px;border-top:1px dashed rgb(255 255 255 / .3)}
+.rare .mt{font-size:13px}
+/* links */
+.links{display:flex;gap:6px;padding:10px max(5vw,16px);background:var(--panel);border-bottom:1px solid var(--line);white-space:nowrap}
+.links a{color:var(--ink);text-decoration:none;font-size:15px;padding:8px 12px;border-radius:8px}
+.links a:hover{background:var(--accs)}
+.scroll{overflow-x:auto}.scroll a{flex:none}
+/* principles */
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px 28px;margin-top:22px}
+.rules p{margin:0;font-size:16px}
+.rules b{display:block;font-size:18px;color:var(--acc);margin-bottom:4px}
+.done{columns:2 320px;column-gap:40px;padding-left:20px;margin:12px 0 0}
+.done li{margin-bottom:8px;break-inside:avoid}
+/* cards */
+.alt{background:var(--panel);border-block:1px solid var(--line)}
+.alt .card{background:var(--bg)}
+.sechead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:8px 24px;margin-bottom:18px}
+.sechead p{max-width:64ch;margin:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,370px),1fr));gap:16px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.pick{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;min-height:44px}
+.card.on .pick{background:var(--accs)}
+.pick input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--acc);flex:none;cursor:pointer}
+.pick h3{font-size:18px;line-height:1.25;font-weight:650;flex:1}
+.pick h3 label{display:block;cursor:pointer}
+.pick .id{color:var(--mut);font-weight:600;margin-right:4px}
+.badge{flex:none;font-size:13px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.badge.rec{background:var(--acc);color:var(--onacc)}
+.badge.opt{background:var(--seas);color:var(--sea)}
+.body{padding:4px 16px 16px;font-size:15.5px}
+.body p{margin:8px 0 0}
+.lab{display:block;font-size:13px;font-weight:600;color:var(--mut);margin-bottom:1px}
+.vars{border:0;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:6px}
+.vars legend{font-size:13px;font-weight:600;color:var(--mut);padding:0;margin-bottom:4px}
+.vars label{display:flex;gap:10px;align-items:center;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:15px;background:var(--panel)}
+.vars label:has(input:checked){border-color:var(--acc);background:var(--accs)}
+.vars input{width:18px;height:18px;margin:0;accent-color:var(--acc);flex:none}
+.vars .r{margin-left:auto;font-size:13px;color:var(--acc);font-weight:600;white-space:nowrap}
+.save{font-weight:600;color:var(--acc)}
+.places{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.places span{font-size:13px;padding:2px 8px;border-radius:6px;background:var(--accs);color:var(--ink)}
+.warn{font-size:14.5px;color:var(--mut);border-top:1px solid var(--line);padding-top:8px;margin-top:12px!important}
+.warn b{color:var(--ink);font-weight:600}
+/* choice */
+.choice{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+textarea{width:100%;font:15px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+#out{min-height:320px;font-size:14px}
+#note{min-height:120px;font-size:16px}
+label.f{display:block;font-weight:600;margin-bottom:6px}
+/* dock */
+.dock{position:sticky;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -6px 18px rgb(0 0 0 / .08);padding:10px max(5vw,16px) max(10px,env(safe-area-inset-bottom,0px))}
+.dock .wrap{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.dsum{font-size:15px}
+.dsum b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+:focus-visible{outline:3px solid var(--sea);outline-offset:2px}
+.stat{font-size:14px;color:var(--acc);font-weight:600;min-height:1.2em}
+@media(max-width:860px){.hgrid,.choice{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.dock{padding-top:8px}.dsum{font-size:14px}.btns{flex-wrap:nowrap;gap:6px}.dock button{padding:0 10px;font-size:14px}}
+@media(max-width:480px){.mrow{grid-template-columns:3em minmax(0,1fr)}.mrow .marks{grid-column:1/-1}}
+@media(prefers-reduced-motion:no-preference){.k,.d{transition:background .2s,box-shadow .2s}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+  <div class="wrap hgrid">
+    <div>
+      <p class="meta">Regulated Day · przegląd klikania i pytań · 17.12.2026 · wersja 1.66</p>
+      <h1>Mniej klikania, mniej pytań</h1>
+      <p class="lead">Zwykły dzień to dziś ok. 26 pytań i 56 kliknięć. Najwięcej zabiera ocena: stan rano, „Jak poszło?” po blokach i koszt zmieniany po 1 punkcie. Poniżej 18 usprawnień. Moje rekomendacje są zaznaczone – odznacz, czego nie chcesz, wybierz warianty i skopiuj wybór na dole.</p>
+      <div class="tot">
+        <div><span class="big" id="tq">26</span><small>pytań w zwykły dzień</small></div>
+        <div><span class="big" id="tc">56</span><small>kliknięć w zwykły dzień</small></div>
+      </div>
+    </div>
+    <figure class="day">
+      <figcaption>Zwykły dzień w aplikacji. Puste znikną po zaznaczonych zmianach.</figcaption>
+      <div id="rows"></div>
+      <div class="rare" id="rare"></div>
+      <div class="key"><span><i class="k"></i> kliknięcie</span><span><i class="d"></i> pytanie do Ciebie</span><span><i class="k off"></i> <i class="d off"></i> znika</span></div>
+    </figure>
+  </div>
+</header>
+
+<nav class="links scroll" aria-label="Rozdziały">
+  <a href="#wniosek">Wniosek</a><a href="#ocena">Ocena i pytania</a><a href="#reszta">Reszta aplikacji</a><a href="#bez-zmian">Czego nie ruszam</a><a href="#jak">Jak liczyłem</a><a href="#wybor">Twój wybór</a>
+</nav>
+
+<section class="band" id="wniosek">
+  <div class="wrap">
+    <h2>Ocena pyta najwięcej, a odpowiedź zwykle jest znana z góry</h2>
+    <p class="lead">Rytuał zamknięcia jest już lekki: w 1.52–1.66 dostał jedno „Jak minął dzień?”, domyślne „jak zwykle”, ocenę hurtem i zamknięcie z paska. Ciężkie zostały trzy miejsca: osiem pytań o objawy każdego ranka, „Jak poszło?” po każdym bloku i koszt zmieniany po 1 punkcie w skali do 100. Do tego karty planu porannego, z których każda czeka na osobne kliknięcie. Wszystkie zmiany trzymają się czterech zasad:</p>
+    <div class="rules">
+      <p><b>Domyślna zamiast pytania</b>Gdy odpowiedź prawie zawsze jest ta sama, stoi już wybrana i zapisuje się jednym kliknięciem, jak „jak zwykle” w rytuale.</p>
+      <p><b>Nie pytaj o to, co wiadomo</b>Dane z wczoraj podpowiadają odpowiedź, jak krótka noc w check-inie. Twoja odpowiedź zawsze wygrywa.</p>
+      <p><b>Hurtem, z „Cofnij”</b>Gdzie stoją co najmniej dwa podobne pytania, jeden przycisk „… wszystkie (N)” rozstrzyga resztę.</p>
+      <p><b>Odpowiedź tam, gdzie pada pytanie</b>Pasek i telefon przyjmują odpowiedź bez otwierania okna. Częste działania nie chowają się dwa poziomy pod „⋯”.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="ocena">
+  <div class="wrap">
+    <div class="sechead"><h2>Ocena i pytania</h2><p class="mut">Jedenaście zmian tam, gdzie aplikacja pyta o Twój stan, o blok albo o koszt. Każda obejmuje wszystkie miejsca z tym samym pojęciem (D1042).</p></div>
+    <div class="cards" id="cards-a"></div>
+  </div>
+</section>
+
+<section class="band" id="reszta">
+  <div class="wrap">
+    <div class="sechead"><h2>Reszta aplikacji</h2><p class="mut">Siedem zmian poza oceną: nowe bloki, menu bloku, usuwanie, sprawy, pasek i klawiatura.</p></div>
+    <div class="cards" id="cards-b"></div>
+  </div>
+</section>
+
+<section class="band alt" id="bez-zmian">
+  <div class="wrap">
+    <h2>Czego nie ruszam</h2>
+    <p class="mut">Te miejsca są już lekkie albo pytają celowo.</p>
+    <ul class="done">
+      <li>Rytuał zamknięcia z 1.66: zwinięta karta, „Jak minął dzień?” zamyka dzień, grupy z „Zgadza się na wszystkie (N)”, zamknięcie z paska (D1063–D1067).</li>
+      <li>„Jak poszło?” na pasku: jedna linia naraz, znika sama po 10 min, a zamknięcie dnia zapisuje domyślne „jak zwykle” (D928–D930).</li>
+      <li>„Potwierdź minione wg planu (N)” nad osią – jedno kliknięcie dla wszystkich minionych bloków.</li>
+      <li>Paczki A–H przeglądu intuicyjności z 5.12: belka telefonu, „+ Blok HH:MM”, stopka panelu bloku, jedna reguła „Cofnij” (1.54–1.61).</li>
+      <li>Ustawienia wracają do „od jutra” przy każdym wejściu – celowo, bezpieczniej niż pamiętać „od dziś” (T513).</li>
+      <li>„Potwierdź przekroczenie” przy bloku pracy ponad maksimum – to ostrzeżenie, nie blokada (D72).</li>
+      <li>Karta planu porannego na telefonie zwinięta, gdy nic na nią nie czeka (D879).</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band" id="jak">
+  <div class="wrap">
+    <h2>Jak liczyłem</h2>
+    <p class="lead">Liczby kliknięć policzyłem w kodzie wersji 1.66 (<code>main</code>, 17.12). Częstość działań to przykładowy zwykły dzień, nie pomiar z Twoich danych:</p>
+    <ul class="done">
+      <li>Rano: check-in bez objawów, otwarty z linii paska. Cztery karty planu porannego, np. sesja, „Terminy”, „Ułóż / Zostaw”, granica.</li>
+      <li>Siedem skończonych bloków – pasek pyta „Jak poszło?” siedem razy, odpowiadasz na pięć.</li>
+      <li>Dwa sygnały („Okulary”, „Zatyczki”) i jedna ocena puli z „Sygnały ▸”.</li>
+      <li>Jedna zmiana kosztu o stopień skali (15 → 25) w okienku kafelka.</li>
+      <li>Trzy inne pytania paska: „Przerwa?”, „Po rozmowach – chwila samotności?”, drugie „Dalej?”.</li>
+      <li>Plan i sprawy: nowy blok z wyborem podkategorii, przesunięcie o 15 min z menu, usunięcie klawiszem Del, zmiana bloku serii w dwóch polach, trzy sprawy odhaczone na komputerze.</li>
+      <li>Jedna pilna prośba z paska i rytuał zamknięty odpowiedzią na „Jak minął dzień?” plus jeden wiersz.</li>
+      <li>Rzadziej: przegląd kalibracji z 12 propozycjami i dwa niezamknięte dni – poza sumą dnia.</li>
+    </ul>
+    <p class="mut" style="margin-top:12px">Oszczędność przy każdej zmianie dotyczy tego dnia. Zmiany, które pomagają tylko w dni nietypowe (np. po dniu pełnym rozmów), mają opis zamiast liczby.</p>
+  </div>
+</section>
+
+<section class="band alt" id="wybor">
+  <div class="wrap">
+    <h2>Twój wybór</h2>
+    <p class="lead">Wklej ten tekst w rozmowie. Z niego powstaną decyzje D i plan wdrożenia; zachowanie, które widzisz, zmieni się tylko w zakresie, który tu zaznaczysz.</p>
+    <div class="choice">
+      <div>
+        <label class="f" for="note">Uwagi do wyboru (trafią do tekstu)</label>
+        <textarea id="note" placeholder="Np. A5 – próg 3 ocen wydaje mi się za niski."></textarea>
+        <div class="btns" style="margin-top:12px"><button type="button" class="pri" id="copy2">Kopiuj wybór</button></div>
+        <p class="stat" id="stat2" aria-live="polite"></p>
+      </div>
+      <div>
+        <label class="f" for="out">Tekst do wklejenia</label>
+        <textarea id="out" readonly></textarea>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="dock">
+  <div class="wrap">
+    <span class="dsum"><span id="dsum"></span> <span class="stat" id="stat1" aria-live="polite"></span></span>
+    <div class="btns">
+      <button type="button" id="recs">Zaznacz polecane</button>
+      <button type="button" id="none">Wyczyść</button>
+      <button type="button" class="pri" id="copy">Kopiuj wybór</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const M=[
+ {id:'m1',t:'7:30',n:'Check-in rano',q:8,c:2},
+ {id:'m2',t:'7:35',n:'Karty planu porannego',q:4,c:4},
+ {id:'m3',t:'8–17',n:'„Jak poszło?” po blokach',q:7,c:5},
+ {id:'m4',t:'w dzień',n:'Sygnały i ocena puli',q:0,c:9},
+ {id:'m5',t:'w dzień',n:'Zmiana kosztu bloku',q:0,c:12},
+ {id:'m6',t:'w dzień',n:'Inne pytania paska',q:3,c:2},
+ {id:'m7',t:'w dzień',n:'Plan i sprawy',q:2,c:16},
+ {id:'m8',t:'w dzień',n:'Pilna prośba z paska',q:0,c:4},
+ {id:'m9',t:'21:30',n:'Rytuał zamknięcia',q:2,c:2}
+];
+const R=[
+ {id:'r1',t:'okres',n:'Przegląd kalibracji (12 propozycji)',q:0,c:14},
+ {id:'r2',t:'czasem',n:'Dwa niezamknięte dni',q:2,c:4}
+];
+const P=[
+ {id:'A1',s:'a',t:'Check-in zaczyna się od „Jak zwykle?”',rec:1,
+  now:'Plan poranny pokazuje osiem pytań o objawy naraz, po dwa na pulę. Wszystkie startują od „nie”, więc zwykły poranek to jedno „Zapisz” – ale osiem pytań do przeczytania każdego dnia.',
+  v:[{k:'A',n:'Jeden wiersz „Czuję się jak zwykle”',d:'Karta zaczyna się wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸”. „Zapisz” zapisuje osiem „nie” jak dziś, „Coś jest inaczej” rozwija osiem pytań. Pytania i liczenie energii bez zmian (D521).',sv:{m1:[7,0]}},
+     {k:'B',n:'Odpowiedzi „jak wczoraj”',d:'Osiem pytań zostaje, ale startuje od wczorajszych odpowiedzi z dopiskiem „jak wczoraj”. Stan, który trzyma kilka dni, np. ciężkie ciało, nie wymaga ponownego klikania.',sv:{},gain:'W zwykły dzień bez zmiany; pomaga, gdy stan trwa kilka dni.'}],
+  dv:'A',pl:['plan poranny w oknie','telefon','karta po włączeniu energii w ciągu dnia'],
+  w:'Gdy jest podpowiedź krótkiej nocy (D571), wiersz „jak zwykle” nie stoi – karta od razu pokazuje pytania z zaznaczonym „tak”.'},
+ {id:'A2',s:'a',t:'Check-in z paska i telefonu, bez otwierania okna',rec:1,
+  now:'Pasek przypomina „Plan poranny czeka · Otwórz · nie dziś”. Na check-in trzeba otworzyć okno, a na telefonie rozwinąć kartę.',
+  v:[{k:'',d:'Linia „Jak się czujesz? · jak zwykle · pytania ▸”. „jak zwykle” zapisuje check-in z ośmioma „nie” bez otwierania okna, potem przez 10 s „Check-in: jak zwykle · Cofnij” – tak jak „Jak minął dzień?” na pasku (D1067). „pytania ▸” otwiera kartę w oknie. Reszta planu porannego czeka w oknie jak dziś.',sv:{m1:[0,1]}}],
+  pl:['pasek pulpitu','panel ikony','pasek okna','linia i pasek telefonu'],
+  w:'Po krótkiej nocy linia nie proponuje „jak zwykle”, tylko „pytania ▸”.'},
+ {id:'A3',s:'a',t:'Podpowiedź z wczoraj przy pytaniu o kontakt z ludźmi',rec:0,
+  now:'Aplikacja sama podpowiada tylko krótką noc („Wczoraj przy komputerze do 01:40”). O kontakt z ludźmi pyta, choć wczorajsze bloki i prośby to pokazują.',
+  v:[{k:'',d:'Jak przy krótkiej nocy: przy „Wczoraj było dużo kontaktu z ludźmi?” dopisek „Wczoraj 5 próśb i bloki za 42 pkt emocji” i wstępnie „trochę” albo „tak” (próg do ustalenia przy wdrożeniu). Przy „Potrzebuję ciemnych okularów?” i „Potrzebuję zatyczek?” sam dopisek, gdy wczoraj wieczorem był taki sygnał – bez wstępnego wyboru.',sv:{},gain:'W zwykły dzień bez zmiany w liczbach; po dniu pełnym rozmów pytanie trafia od razu.'}],
+  pl:['check-in w oknie','telefon','linia check-inu na pasku (A2)'],
+  w:'Zmienia, co check-in ma wybrane na start, więc wpływa na wyliczoną energię, jeśli nie poprawisz odpowiedzi.'},
+ {id:'A4',s:'a',t:'Sygnały o jedno kliknięcie bliżej',rec:1,
+  now:'„⋯” → „Sygnały ▸” → przycisk: 3 kliknięcia na każdy sygnał i każdą ocenę puli. Panel zwija się po każdym kliknięciu.',
+  v:[{k:'A',n:'Sygnały od razu w „⋯”',d:'Cztery sygnały stoją na górze „⋯” – 2 kliknięcia. Ocena puli (gorzej · tak samo · lepiej) zostaje pod „Ocena puli ▸”.',sv:{m4:[0,2]}},
+     {k:'B',n:'Panel zostaje otwarty',d:'„Sygnały ▸” po kliknięciu zostaje otwarte, każdy wpis ma swoje „Cofnij”; zwija się „‹ Wstecz” albo po 10 s bez kliknięcia. Dwa sygnały naraz – 4 kliknięcia zamiast 6.',sv:{m4:[0,1]}},
+     {k:'C',n:'Oba',d:'Sygnały na górze „⋯” i panel, który zostaje otwarty na kolejne wpisy.',sv:{m4:[0,3]}}],
+  dv:'A',pl:['pasek pulpitu','panel ikony','pasek okna','rozwinięty pasek telefonu']},
+ {id:'A5',s:'a',t:'„Jak poszło?” tylko wtedy, gdy czegoś uczy',rec:1,
+  now:'Po każdym skończonym bloku z kategorią (od 1 min) pasek pyta „Jak poszło: <nazwa>?”. Przy 6–10 blokach to 6–10 pytań dziennie (D911, D916).',
+  v:[{k:'A',n:'Tylko bloki od 30 min',d:'Krótsze bloki biorą domyślną ocenę bez pytania.',sv:{m3:[3,2]}},
+     {k:'B',n:'Tylko kategorie, które się uczą',d:'Pasek pyta, gdy kategoria ma mniej niż 3 oceny kliknięte (ten sam próg co Statystyki, D939) albo ostatnia kliknięta odbiegła od „jak zwykle”. Kategoria stabilna dostaje domyślną bez pytania; ocenisz ją dalej w panelu bloku i w rytuale.',sv:{m3:[4,3]}},
+     {k:'C',n:'Przełącznik w Ustawieniach',d:'„Pytaj na pasku, jak poszło” – domyślnie włączone. Wyłączone: ocena tylko w panelu bloku i w rytuale.',sv:{m3:[7,5]},gain:'Liczby po wyłączeniu przełącznika.'}],
+  dv:'B',pl:['pasek pulpitu','panel ikony','pasek okna','telefon','Ustawienia (wariant C)'],
+  w:'Kalibracja dostaje mniej ocen klikniętych dla kategorii stabilnych. Kliknięte i tak waży mocniej (D932), więc liczy się głównie odchylenie.'},
+ {id:'A6',s:'a',t:'„Mniej pytań” zdejmuje pytania, nie tylko je chowa',rec:1,
+  now:'„Mniej pytań” wycisza dźwięki i powiadomienia, a „Jak poszło?”, rutyny i „Zadanie zrobione?” chowa do „⋯”. „Przerwa?”, „Po rozmowach – chwila samotności?” i drugie „Dalej?” zostają na pasku.',
+  v:[{k:'',d:'W „mniej pytań” pasek nie pyta „Jak poszło?” (domyślna trafia do rytuału), „Przerwa?” ani „Po rozmowach – chwila samotności?”. „Dalej?” pyta raz, bez drugiego razu. Zadania i rutyny zostają w „⋯”, komunikat rezerwy – cichą ikoną, jak dziś.',sv:{},gain:'Zwykły dzień bez zmiany; w dzień z „mniej pytań” znikają wszystkie „Jak poszło?” i oba pytania o przerwę.'}],
+  pl:['pasek pulpitu','panel ikony','pasek okna','telefon','rozdział „Cisza” w specyfikacji']},
+ {id:'A7',s:'a',t:'Koszt zmieniany krokami skali, nie po 1',rec:1,
+  now:'W okienku kosztu kafelka [−] i [+] zmieniają o 1 przy zakresie −100…100: z 15 na 25 to 10 kliknięć. „Koszt ▸” na pasku: ±1, z Shift ±10; pasek pulpitu nie ma pola liczby.',
+  v:[{k:'A',n:'[−] i [+] po skali',d:'Przycisk skacze do następnej liczby Twojej skali z konfiguratora: 3 · 6 · 10 · 15 · 25 · 40, regeneracja −3…−40 (D725); z Shift – o 1. Z 15 na 25: jedno kliknięcie. Liczba spoza skali, np. 18, idzie do najbliższej (25).',sv:{m5:[0,9]}},
+     {k:'B',n:'Rząd liczb skali przy puli',d:'W okienku kafelka pod każdą pulą rząd „0 · 3 · 6 · 10 · 15 · 25 · 40”; pasek zostaje przy [−] i [+] po 1.',sv:{m5:[0,9]},gain:'Liczby dotyczą okienka kafelka; na pasku bez zmiany.'},
+     {k:'C',n:'Oba',d:'Rząd liczb w okienku kafelka i [−] [+] po skali wszędzie.',sv:{m5:[0,9]}}],
+  dv:'A',pl:['okienko kosztu kafelka','„Koszt ▸” na pasku pulpitu, panelu ikony i pasku okna','panel bloku na telefonie','zmiana grupowa','koszty w Ustawieniach'],
+  w:'Pole liczby zostaje tam, gdzie jest dziś – dowolna liczba z zakresu dalej się wpisuje.'},
+ {id:'A8',s:'a',t:'Przegląd kalibracji: „Zatwierdź wszystkie”',rec:1,
+  now:'Każda propozycja czasu i kosztu ma osobne „Zatwierdź” albo „Pomiń”. Przy 12 propozycjach to 14 kliknięć.',
+  v:[{k:'',d:'Na górze „Zatwierdź wszystkie (12)”, potem linia „Zatwierdzono 12 propozycji · Cofnij”. Pojedyncze „Zatwierdź” i „Pomiń” zostają dla wyjątków – najpierw pomijasz, potem „Zatwierdź pozostałe (10)”.',sv:{r1:[0,11]}}],
+  pl:['przegląd kalibracji w oknie','telefon']},
+ {id:'A9',s:'a',t:'Niezamknięte dni jednym przyciskiem',rec:1,
+  now:'Karta „Niezamknięte dni” pyta o każdy dzień osobno („Koniec pracy o HH:MM ✓ · Jak zapisano · Popraw · Wolne · Nie pamiętam”), a cztery zdania o skutkach stoją przy każdym dniu.',
+  v:[{k:'',d:'„Wszystkie jak zapisano (N)” na górze karty, zdania o skutkach raz, nad listą. Każdy dzień nadal rozstrzygniesz osobno. Dymek „Zamknięto N dni · Cofnij”.',sv:{r2:[1,3]}}],
+  pl:['karta w „Dziś” na komputerze','telefon']},
+ {id:'A10',s:'a',t:'Rytuał: hurtem dla bloków, które się nie zaczęły',rec:1,
+  now:'Blok bez startu ma w rytuale trzy wybory („Odbył się · Zaparkuj · Odwołany”) bez przycisku hurtem – każdy osobno. W ciągu dnia ta sama sprawa ma „Potwierdź minione wg planu (N)”.',
+  v:[{k:'',d:'Przy co najmniej dwóch takich blokach – „Wszystkie odbyły się wg planu (N)” z „Cofnij”, tymi samymi słowami co nad osią (D1042).',sv:{},gain:'W zwykły dzień takich wierszy nie ma; przy pięciu pominiętych blokach – 1 kliknięcie zamiast 5.'}],
+  pl:['rytuał w oknie','telefon']},
+ {id:'A11',s:'a',t:'Plan poranny: „Zatwierdź” odpowiada „bez zmian” na resztę',rec:1,
+  now:'Krok planu to stos kart z osobnymi przyciskami: „Sesja X dziś? Tak / Nie”, święto, seria „Zostaw / Odwołaj”, „Terminy” (każda sprawa „Na Dziś / Pomiń”), „Ułóż / Zostaw”, wczorajszy blok w tle, granica „Zatwierdź”. Zwykle 3–6 kliknięć, w poniedziałek na początku miesiąca nawet 15–20.',
+  v:[{k:'',d:'Jak w rytuale (D1063): „Zatwierdź” mówi z góry, co zostanie bez zmian („Sesja X – jak w planie · Terminy – pominięte · kolejność – bez zmian”), i zapisuje to jednym kliknięciem z „Cofnij”. Każdą kartę nadal możesz przed tym rozstrzygnąć inaczej.',sv:{m2:[3,3]}}],
+  pl:['plan poranny w oknie','telefon','„Zatwierdź” w nagłówku i na dole karty'],
+  w:'„Bez zmian” znaczy: plan jak w szablonie. Nic nie znika ani nie dochodzi bez Twojego kliknięcia.'},
+ {id:'B1',s:'b',t:'Nowy blok z ostatnią podkategorią',rec:1,
+  now:'„+ Blok”, Ctrl+N i klik w oś w „Dziś” zawsze dają podkategorię „inne”. Okienko nowego bloku w „Tygodniu” pamięta ostatnią.',
+  v:[{k:'',d:'Wszędzie jak w „Tygodniu”: szkic bierze ostatnio użytą podkategorię z jej domyślną długością (D662).',sv:{m7:[0,2]}}],
+  pl:['„Dziś”','„3 dni”','telefon','„Tydzień” – już tak']},
+ {id:'B2',s:'b',t:'Zakres serii raz na otwarty panel',rec:1,
+  now:'Każda zmiana pola bloku serii pyta „Zmienić blok z serii? Tylko to · To i następne · Cała seria”. Nazwa i długość to dwa pytania. Kroki pamiętają wybór do zamknięcia panelu.',
+  v:[{k:'',d:'Pierwsza odpowiedź obowiązuje do zamknięcia panelu, jak przy krokach; w nagłówku panelu „Zmieniasz: tylko ten dzień · zmień”.',sv:{m7:[1,1]}}],
+  pl:['panel bloku w „Dziś”','„Tydzień”','telefon']},
+ {id:'B3',s:'b',t:'„Przesuń o…” płycej',rec:1,
+  now:'Menu bloku: „Przesuń o…” ▸ „Później o…” ▸ „15” – trzy poziomy, na telefonie cztery dotknięcia z „‹ Wstecz”. Tak samo „Przesuń resztę dnia o…”.',
+  v:[{k:'',d:'Jedno podmenu z oboma kierunkami: „Później o 15 · 30 · 60 min”, „Wcześniej o 15 · 30 · 60 min”, „Własna liczba minut…” (5 min pod „Własną”). Reszta dnia tak samo, z nagłówkiem „Resztę dnia”.',sv:{m7:[0,1]}}],
+  pl:['menu bloku na komputerze','menu na telefonie','„⋯” panelu bloku','menu grupy'],
+  w:'Zmienia D1062 (podmenu „Resztę później o…” / „Resztę wcześniej o…” z 14.12).'},
+ {id:'B4',s:'b',t:'Usuwanie: jedna zasada',rec:1,
+  now:'Klawisz Del pyta „Usunąć „X”?”, a „Usuń” z menu i z panelu usuwa od razu z „Cofnij”.',
+  v:[{k:'A',n:'Del bez pytania dla jednego bloku',d:'Jeden blok – od razu z „Cofnij”, jak z menu. Pytanie zostaje przy co najmniej dwóch blokach i przy bloku serii (zakres).',sv:{m7:[0,1]}},
+     {k:'B',n:'Del bez pytania zawsze',d:'Także grupa – od razu, jedno „Cofnij” dla całej grupy. Blok serii dalej pyta o zakres.',sv:{m7:[0,1]}}],
+  dv:'A',pl:['„Dziś”','„Tydzień”','Szablony','Sprawy']},
+ {id:'B5',s:'b',t:'Odhaczanie spraw na komputerze jednym kliknięciem',rec:1,
+  now:'Telefon ma pole „zrobione” w wierszu sprawy (D878). Komputer: „…” → „Zrobione” albo „▸” → „Zrobione”, czyli 2 kliknięcia.',
+  v:[{k:'',d:'To samo pole w wierszu na komputerze – na stronie „Sprawy” i w panelu przy osi.',sv:{m7:[0,3]}}],
+  pl:['strona „Sprawy”','panel spraw przy osi','telefon – już tak']},
+ {id:'B6',s:'b',t:'Pilna prośba z paska bez kroku szacunku',rec:0,
+  now:'„⋯” → „Prośba ▸” → osoba → wiersz szacunku (15 min wybrane) → „Zacznij”: 4 kliknięcia.',
+  v:[{k:'',d:'Osoba przy „Pilne:” zaczyna prośbę od razu z 15 min, a linia „Pilne · Ola · 15 min · zmień” pozwala poprawić szacunek w trakcie.',sv:{m8:[0,1]}}],
+  pl:['pasek pulpitu','panel ikony','pasek okna','telefon']},
+ {id:'B7',s:'b',t:'Działania w palecie Ctrl K',rec:0,
+  now:'Ctrl K tylko przechodzi do ekranów i tworzy („Nowy blok”, „Nowe zadanie”…). Start, Skończyłem, Pauza, Zaparkuj, Przenieś i Zatwierdź nie mają skrótu.',
+  v:[{k:'',d:'Paleta zna działania na bloku trwającym albo zaznaczonym: „Skończyłem: X”, „Pauza”, „Dalej: Y”, „Zaparkuj X”, „Przenieś X na jutro”, „Zatwierdź plan”, „Rytuał”. Tylko okno główne – pasek pulpitu nie przyjmuje klawiszy (D564).',sv:{},gain:'Bez zmiany w liczbach – droga klawiaturą zamiast myszy.'}],
+  pl:['okno główne na komputerze']}
+];
+const KEY='rd-mniej-klikania-1';
+const $=i=>document.getElementById(i);
+const pl=(n,a,b,c)=>{const m=Math.abs(n)%100,d=m%10;return n===1?a:(d>=2&&d<=4&&(m<12||m>14))?b:c};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PQ=n=>n+' '+pl(n,'pytanie','pytania','pytań'), PC=n=>n+' '+pl(n,'kliknięcie','kliknięcia','kliknięć');
+const recState=()=>{const on={},v={};P.forEach(p=>{if(p.rec)on[p.id]=true;if(p.dv)v[p.id]=p.dv});return{on,v,note:''}};
+let S=recState();
+const varOf=p=>p.v.find(x=>x.k===(S.v[p.id]||p.dv||''))||p.v[0];
+function saved(){const out={};P.forEach(p=>{if(!S.on[p.id])return;const sv=varOf(p).sv;for(const m in sv){const o=out[m]||(out[m]=[0,0]);o[0]+=sv[m][0];o[1]+=sv[m][1]}});return out}
+const marks=(n,cut,cls)=>{let h='';for(let i=0;i<n;i++)h+='<i class="'+cls+(i>=n-cut?' off':'')+'"></i>';return h};
+function row(m,sv){const s=sv[m.id]||[0,0],cq=Math.min(s[0],m.q),cc=Math.min(s[1],m.c);
+ const lab=m.n+': '+PC(m.c)+(cc?' → '+(m.c-cc):'')+(m.q?', '+PQ(m.q)+(cq?' → '+(m.q-cq):''):'');
+ return '<div class="mrow" role="img" aria-label="'+lab+'"><span class="mt">'+m.t+'</span><span class="mn">'+m.n+'</span><span class="marks">'+marks(m.c,cc,'k')+(m.q?'<span class="gap"></span>'+marks(m.q,cq,'d'):'')+'</span></div>'}
+function saveText(p){const x=varOf(p),parts=[];let q=0,c=0,rq=0,rc=0;for(const m in x.sv){const rare=m[0]==='r';if(rare){rq+=x.sv[m][0];rc+=x.sv[m][1]}else{q+=x.sv[m][0];c+=x.sv[m][1]}}
+ if(q)parts.push('−'+PQ(q));if(c)parts.push('−'+PC(c));let t=parts.length?parts.join(', ')+' dziennie':'';
+ if(rq||rc){const r=[];if(rq)r.push('−'+PQ(rq));if(rc)r.push('−'+PC(rc));t=(t?t+'; ':'')+r.join(', ')+(p.id==='A8'?' na przegląd':' przy dwóch dniach')}
+ return {t,g:x.gain||''}}
+function card(p){const x=varOf(p),st=saveText(p),multi=p.v.length>1;
+ return '<article class="card'+(S.on[p.id]?' on':'')+'" id="c-'+p.id+'">'+
+ '<div class="pick"><input type="checkbox" id="on-'+p.id+'" data-p="'+p.id+'"'+(S.on[p.id]?' checked':'')+'><h3><label for="on-'+p.id+'"><span class="id">'+p.id+'</span>'+esc(p.t)+'</label></h3><span class="badge '+(p.rec?'rec">Polecam':'opt">Do rozważenia')+'</span></div>'+
+ '<div class="body"><p><span class="lab">Dziś</span>'+esc(p.now)+'</p>'+
+ (multi?'<fieldset class="vars"><legend>Wariant</legend>'+p.v.map(o=>'<label><input type="radio" name="v-'+p.id+'" id="v-'+p.id+'-'+o.k+'" value="'+o.k+'" data-p="'+p.id+'"'+(o.k===x.k?' checked':'')+'>'+o.k+' · '+esc(o.n)+(o.k===p.dv?'<span class="r">polecam</span>':'')+'</label>').join('')+'</fieldset>':'')+
+ '<p><span class="lab">Po zmianie'+(multi?' – wariant '+x.k:'')+'</span>'+esc(x.d)+'</p>'+
+ '<p>'+(st.t?'<span class="save">'+st.t+'</span>':'')+(st.t&&st.g?' · ':'')+(st.g?'<span class="mut">'+esc(st.g)+'</span>':'')+'</p>'+
+ '<div class="places">'+p.pl.map(z=>'<span>'+esc(z)+'</span>').join('')+'</div>'+
+ (p.w?'<p class="warn"><b>Uwaga.</b> '+esc(p.w)+'</p>':'')+'</div></article>'}
+function copyText(){const sv=saved(),t=tot(sv),on=P.filter(p=>S.on[p.id]),off=P.filter(p=>!S.on[p.id]);
+ let s='Mniej klikania – mój wybór (raport z 17.12.2026, wersja 1.66)\n\nWdrożyć:\n';
+ s+=on.length?on.map(p=>{const x=varOf(p);return '- '+p.id+' '+p.t+(p.v.length>1?' – wariant '+x.k+': '+x.n:'')+'\n  '+x.d}).join('\n'):'- nic';
+ s+='\n\nNie wdrażać: '+(off.length?off.map(p=>p.id).join(', '):'–');
+ if(S.note.trim())s+='\n\nUwagi: '+S.note.trim();
+ s+='\n\nSzacunek zwykłego dnia: pytania '+t.q0+' → '+t.q1+', kliknięcia '+t.c0+' → '+t.c1+'.';return s}
+function tot(sv){let q0=0,c0=0,q1=0,c1=0;M.forEach(m=>{const s=sv[m.id]||[0,0];q0+=m.q;c0+=m.c;q1+=m.q-Math.min(s[0],m.q);c1+=m.c-Math.min(s[1],m.c)});return{q0,c0,q1,c1}}
+function paint(){const sv=saved(),t=tot(sv);
+ $('rows').innerHTML=M.map(m=>row(m,sv)).join('');
+ $('rare').innerHTML=R.map(m=>row(m,sv)).join('');
+ $('tq').textContent=t.q1===t.q0?String(t.q0):t.q0+' → '+t.q1;
+ $('tc').textContent=t.c1===t.c0?String(t.c0):t.c0+' → '+t.c1;
+ const n=P.filter(p=>S.on[p.id]).length;
+ $('dsum').innerHTML='Wybrane <b>'+n+' z '+P.length+'</b> · pytania <b>'+t.q0+' → '+t.q1+'</b> · kliknięcia <b>'+t.c0+' → '+t.c1+'</b>';
+ $('out').value=copyText();
+ if($('note').value!==S.note)$('note').value=S.note}
+function cards(){$('cards-a').innerHTML=P.filter(p=>p.s==='a').map(card).join('');$('cards-b').innerHTML=P.filter(p=>p.s==='b').map(card).join('')}
+function keep(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function redrawCard(id){const p=P.find(z=>z.id===id),el=$('c-'+id);if(!p||!el)return;const f=document.activeElement&&document.activeElement.id;el.outerHTML=card(p);if(f&&$(f))$(f).focus()}
+function set(fn,id){fn();keep();if(id)redrawCard(id);else cards();paint()}
+document.addEventListener('change',e=>{const el=e.target,id=el.dataset&&el.dataset.p;if(!id)return;
+ if(el.type==='checkbox')set(()=>{S.on[id]=el.checked},id);
+ else if(el.type==='radio')set(()=>{S.v[id]=el.value;S.on[id]=true},id)});
+$('note').addEventListener('input',e=>{S.note=e.target.value;keep();$('out').value=copyText()});
+$('recs').addEventListener('click',()=>set(()=>{const r=recState();r.note=S.note;S=r}));
+$('none').addEventListener('click',()=>set(()=>{S.on={}}));
+const doCopy=st=>{const txt=copyText(),say=m=>{$(st).textContent=m;setTimeout(()=>{$(st).textContent=''},4000)};
+ const fall=()=>{const o=$('out');o.value=txt;o.focus();o.select();say('Tekst jest zaznaczony w polu „Tekst do wklejenia” – skopiuj go (Ctrl+C).')};
+ try{navigator.clipboard.writeText(txt).then(()=>say('Skopiowano – wklej w rozmowie.'),fall)}catch(e){fall()}};
+$('copy').addEventListener('click',()=>doCopy('stat1'));
+$('copy2').addEventListener('click',()=>doCopy('stat2'));
+function start(d){let got=d&&d.on?d:null;if(!got){try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.on)got=o}}catch(e){}}
+ if(got)S={on:got.on||{},v:Object.assign({},recState().v,got.v||{}),note:typeof got.note==='string'?got.note:''};
+ cards();paint()}
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>S);
+if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data?hot.data:{});
+}
+</script>
+</body>
+</html>

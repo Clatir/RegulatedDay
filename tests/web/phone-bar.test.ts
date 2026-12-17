@@ -111,6 +111,31 @@ const q = (id: string) => host!.querySelector<HTMLElement>(`[data-testid="${id}"
 const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 1 })))
 const acts = () => widgetAction.mock.calls.map(([a, arg]) => (arg == null ? a : `${a}|${arg}`))
 
+describe('„Jak się czujesz?” w zwiniętym pasku telefonu (D1069)', () => {
+  const checkinLine = (actions: Array<{ id: string; label: string }>) => ({ id: 'remind:2026-11-21:checkin', text: 'Jak się czujesz?', actions, dot: false })
+  const usual = [{ id: 'usual', label: 'jak zwykle' }, { id: 'questions', label: 'pytania ▸' }]
+
+  it('nic z przodu: przycisk „jak zwykle” linii, jej słowa zamiast „Bez bloku”; przed „Start”; po krótkiej nocy – „pytania ▸”', () => {
+    expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [checkinLine(usual)] }), null)).toEqual({ kind: 'act', id: 'checkin:usual', label: 'jak zwykle', action: 'line', arg: 'remind:2026-11-21:checkin|usual', accent: true, text: 'Jak się czujesz?' })
+    expect(phoneMain(idle({}, { lines: [checkinLine(usual.slice(1))] }), null)).toMatchObject({ id: 'checkin:questions', label: 'pytania ▸', arg: 'remind:2026-11-21:checkin|questions' })
+    // „Check-in: jak zwykle · Cofnij” for its 10 s.
+    const done = { id: 'checkinDone:2026-11-21', text: 'Check-in: jak zwykle', actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }
+    expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [done] }), null)).toMatchObject({ id: 'checkin:undo', label: 'Cofnij', arg: 'checkinDone:2026-11-21|undo', text: 'Check-in: jak zwykle' })
+    // A block in front keeps its own button – the unfolded bar has the line.
+    expect(phoneMain(work({ lines: [checkinLine(usual)] }), null)).toMatchObject({ id: 'finished' })
+    // The morning plan's line is no check-in.
+    expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [{ id: 'remind:2026-11-21:morning', text: 'Plan poranny czeka', actions: [{ id: 'open', label: 'Otwórz' }], dot: false }] }), null)).toMatchObject({ id: 'start' })
+  })
+
+  it('linia: „Jak się czujesz?” i „jak zwykle”; dotknięcie pisze przez akcję paska', async () => {
+    await render(createElement(Bar, { view: idle({}, { lines: [checkinLine(usual)] }), mode: 'main', fold: { open: false, toggle: () => undefined } }))
+    expect(q('bar-phone-text')!.textContent).toBe('Jak się czujesz?')
+    expect(q('bar-phone-main')!.textContent).toBe('jak zwykle')
+    click(q('bar-phone-main')!)
+    expect(acts()).toEqual(['line|remind:2026-11-21:checkin|usual'])
+  })
+})
+
 describe('zwinięty pasek telefonu (D827)', () => {
   it('„Kończę pracę na dziś” (D987) całe – stałe słowa nie ucinają się (bez `fit`, shrink-0); nazwa obok tnie się zamiast nich', async () => {
     await render(createElement(Bar, { view: idle({ workEnd: true }), mode: 'main', grows: 'down', fold: { open: false, toggle: vi.fn() } }))

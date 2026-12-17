@@ -388,12 +388,16 @@ test('cofanie: blok przeciągnięty na zajęte miejsce – linia „Nakłada si�
 
 test('„3 dni”: przytrzymanie i przeniesienie bloku na następny dzień; „Cofnij” linii wraca', async ({ page, browserName }) => {
   await prepare(page)
+  const after = addDays(tomorrow, 1)
+  srv.drive.put(
+    `${FOLDER}/${paths.day(after)}`,
+    JSON.stringify({ schema: 1, date: after, dayType: 'zwykly', wakeMin: 8 * 60, sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])), blocks: [own('d', 14 * 60)] })
+  )
   await connect(page)
   await page.getByTestId('phone-nav-week').click()
   await expect(page.getByTestId('page-week')).toBeVisible()
   // „3 dni” from today in the middle; one day on – today, tomorrow, the day after.
   await page.getByTestId('three-next').click()
-  const after = addDays(tomorrow, 1)
   const a = page.getByTestId(`week-block-${tomorrow}-a`)
   await expect(a).toBeVisible()
   const f = await finger(page, browserName)
@@ -406,11 +410,14 @@ test('„3 dni”: przytrzymanie i przeniesienie bloku na następny dzień; „C
   await expect(page.getByTestId('week-drop')).toHaveAttribute('data-start', '840')
   await shot(page, 'tydzien')
   await f.up()
-  await expect.poll(() => startsOn(after)).toEqual({ a: 840 })
+  // The day after has a block of its own at that hour (T6093): a move onto nothing is the D975 message, not the line – and the day after
+  // is a weekend or a workday by the date, with other sessions of the template; its own file makes the test the same on every day of the week.
+  await expect.poll(() => startsOn(after)).toEqual({ a: 840, d: 840 })
   // Two files, written one after the other (the target first): the source is awaited too, not read at once.
   await expect.poll(() => startsOn(tomorrow)).toEqual({ b: 900, c: 1020 })
   await page.getByTestId('week-pushed-undo').click()
   await expect.poll(() => startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1020 })
+  await expect.poll(() => startsOn(after)).toEqual({ d: 840 })
 })
 
 test('przeniesienie palcem (D975, D976): dymek „Przeniesiono „C” na 18:00 · Cofnij”; drugie przeniesienie pod rząd zastępuje go – jeden dymek „Cofnij” naraz; „Cofnij” cofa ostatnie', async ({ page, browserName }) => {

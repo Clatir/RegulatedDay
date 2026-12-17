@@ -110,6 +110,8 @@ for (const density of ['dense', 'normal'] as const) {
   test(`Check-in (${density}): jedno pytanie = jeden wiersz, krok z „Zapisz” i „Pomiń” na jednym ekranie (D991)`, async ({ page }) => {
     await openPhone(page, { hour: 10.5, density })
     await expect(page.getByTestId('checkin')).toBeVisible()
+    // D1068: the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” first – the questions after it.
+    await page.getByTestId('checkin-unfold').click()
     await settle(page)
     const nav = await navTop(page)
     const ci = await box(page, 'checkin')

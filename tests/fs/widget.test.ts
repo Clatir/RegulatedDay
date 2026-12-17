@@ -16,6 +16,7 @@ import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { HARD_END_TEXT } from '@shared/engineView'
 import { checkinSkipId } from '@shared/engine/reminders'
+import { checkinEvent, USUAL_ANSWERS } from '@shared/engine/checkin'
 import { parkedHow, restMinOf } from '@shared/engine/parked'
 import { NO_FOLDER_LINE, noFolderView, type BarCostClick, type BarCostResult, type WidgetView } from '@shared/widget'
 import { DataFolder } from '../../src/main/data/folder'
@@ -189,10 +190,12 @@ describe('widget w procesie głównym', () => {
     const line = `remind:${DAY}:morning`
     /**
      * A settled leader (3 min after its start, `settle.ts`) at `until` (06:30 – 30 min after the wake 06:00), the plan not
-     * approved, no check-in; `before` – written before the first check.
+     * approved; `before` – written before the first check. `checkin` – the check-in written first (D1069: while it is to do the reminder is its own,
+     * „Jak się czujesz?”); false – none.
      */
-    async function morning(o: Parameters<typeof make>[0] = {}, until = 6 * 60 + 30, before?: (m: Awaited<ReturnType<typeof make>>) => Promise<void>) {
+    async function morning(o: Parameters<typeof make>[0] = {}, until = 6 * 60 + 30, before?: (m: Awaited<ReturnType<typeof make>>) => Promise<void>, checkin = true) {
       const m = await make({ from: placeLogical(DAY, until - 4), ...o })
+      if (checkin) await m.folder.userEvents([checkinEvent(DAY, USUAL_ANSWERS)])
       await before?.(m)
       await m.folder.check()
       m.at(until - 1)
@@ -276,28 +279,57 @@ describe('widget w procesie głównym', () => {
 
     const approve = { k: 'boundary.approve', day: DAY, at: placeLogical(DAY, 6 * 60 + 26), boundary: placeLogical(DAY, 17 * 60), auto: false }
 
-    it('plan zatwierdzony przed chwilą przypomnienia (bez check-inu): ani linii, ani powiadomienia – jak „zatwierdzony” karty', async () => {
+    it('plan zatwierdzony przed chwilą przypomnienia (check-in zapisany): ani linii, ani powiadomienia – jak „zatwierdzony” karty', async () => {
       const done = await morning({}, 6 * 60 + 30, (x) => x.folder.userEvents([approve]).then(() => undefined))
       await done.w.refresh()
       expect(done.shown).toEqual([])
       expect(done.w.current().lines.some((l) => l.id.startsWith('remind:'))).toBe(false)
     })
 
+    it('D1069: check-in do zrobienia – linia „Jak się czujesz? · jak zwykle · pytania ▸” i jedno powiadomienie o nim, także po zatwierdzeniu planu', async () => {
+      const checkinLine = `remind:${DAY}:checkin`
+      const m = await morning({}, 6 * 60 + 30, undefined, false)
+      await m.w.refresh()
+      expect(m.shown).toEqual([{ id: `notice:${DAY}:remind:morning`, title: 'Jak się czujesz?', body: 'Check-in czeka w pasku – „jak zwykle” albo pytania o objawy.', line: checkinLine, day: DAY }])
+      expect(m.w.current().lines.at(-1)).toEqual({ id: checkinLine, text: 'Jak się czujesz?', actions: [{ id: 'usual', label: 'jak zwykle' }, { id: 'questions', label: 'pytania ▸' }], dot: false })
+      expect(m.w.current().lines.some((l) => l.id === line)).toBe(false)
+    })
+
+    it('D1069: plan zatwierdzony przed chwilą przypomnienia, check-in do zrobienia – linia i powiadomienie check-inu zostają', async () => {
+      const approved = await morning({}, 6 * 60 + 30, (x) => x.folder.userEvents([approve]).then(() => undefined), false)
+      await approved.w.refresh()
+      expect(approved.shown.map((n) => n.title)).toEqual(['Jak się czujesz?'])
+      expect(approved.w.current().lines.some((l) => l.id === `remind:${DAY}:checkin`)).toBe(true)
+    })
+
     /** A day with nothing to approve (a weekend day – no sessions – with a meal only, wake 08:00): the reminder is of the check-in alone. */
     const noWork = () => writeFileSync(join(dataDir, paths.day(DAY)), JSON.stringify({ schema: 1, date: DAY, dayType: 'weekend', blocks: [{ id: 'm', categoryId: 'posilek', startMin: 9 * 60, durationMin: 30, fixed: false, origin: 'user' }] }))
 
-    it('dzień bez granicy do zatwierdzenia: „Pytania o objawy czekają w oknie głównym.”', async () => {
+    it('dzień bez granicy do zatwierdzenia: przypomnienie samego check-inu (D1069 – „Jak się czujesz?”)', async () => {
       noWork()
-      const m = await morning({}, 8 * 60 + 30)
+      const m = await morning({}, 8 * 60 + 30, undefined, false)
       await m.w.refresh()
-      expect(m.shown.map((n) => n.body)).toEqual(['Pytania o objawy czekają w oknie głównym.'])
+      expect(m.shown.map((n) => [n.title, n.body])).toEqual([['Jak się czujesz?', 'Check-in czeka w pasku – „jak zwykle” albo pytania o objawy.']])
+    })
+
+    it('dzień bez granicy do zatwierdzenia, check-in zapisany: żadnego przypomnienia', async () => {
+      noWork()
+      const done = await morning({}, 8 * 60 + 30)
+      await done.w.refresh()
+      expect(done.shown).toEqual([])
+      expect(done.w.current().lines.some((l) => l.id.startsWith('remind:'))).toBe(false)
     })
 
     it('„Pomiń” check-inu z okna (zdarzenie `checkinSkipId`) w dniu bez granicy do zatwierdzenia: bez przypomnienia na każdym komputerze', async () => {
       noWork()
-      const m = await morning({}, 8 * 60 + 30, async (x) => {
-        expect((await x.folder.timerClick({ a: 'mark', question: checkinSkipId(DAY), answer: 'skip', day: DAY } as never)).ok).toBe(true)
-      })
+      const m = await morning(
+        {},
+        8 * 60 + 30,
+        async (x) => {
+          expect((await x.folder.timerClick({ a: 'mark', question: checkinSkipId(DAY), answer: 'skip', day: DAY } as never)).ok).toBe(true)
+        },
+        false
+      )
       await m.w.refresh()
       expect(m.shown).toEqual([])
       expect(m.w.current().lines.some((l) => l.id.startsWith('remind:'))).toBe(false)
@@ -3068,7 +3100,7 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(after.paused.map((b) => b.info.id)).toContain('a')
   })
 
-  it('sygnał i ocena puli z „Sygnały ▸”: „Sygnał: okulary · Cofnij”, „Głowa: gorzej · Cofnij” – „Cofnij” zapisuje cofnięcie sygnału', async () => {
+  it('sygnał z „⋯” i ocena puli z „Ocena puli ▸” (D1070): „Sygnał: okulary · Cofnij”, „Głowa: gorzej · Cofnij” – „Cofnij” zapisuje cofnięcie sygnału', async () => {
     const { w, folder, clock } = await make()
     await w.refresh()
     await w.act('signal', 'glasses', 'bar')

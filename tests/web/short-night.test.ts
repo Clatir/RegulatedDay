@@ -55,7 +55,7 @@ beforeAll(() => {
 })
 beforeEach(() => {
   vi.mocked(logEvents).mockClear().mockResolvedValue(true)
-  useUi.setState({ checkinAnswers: null, checkinSaved: null, checkinSkipped: null })
+  useUi.setState({ checkinAnswers: null, checkinSaved: null, checkinSkipped: null, checkinUnfolded: null })
   useData.setState({ rd: rdFrom({}), templates: [], lectures: [], seriesPlans: [], routines: [], stamp: stamp++, view: { status: 'open', computers: [] } as unknown as DataView })
   days = {}
   asked = []
@@ -104,6 +104,9 @@ async function reread(yesterday: DayData) {
   await act(async () => undefined)
 }
 const q = (id: string) => host!.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+/** D1068: without a hint the card starts with the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – no questions; „Coś jest inaczej ▸” shows them. */
+const row = () => q('checkin-usual-save') != null && host!.querySelectorAll('[role="radiogroup"]').length === 0
+const unfold = () => act(async () => q('checkin-unfold')!.click())
 const picked = () => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => q(`checkin-${i}`)!.querySelector('[aria-checked="true"]')!.textContent)
 const pick = (i: number, label: string) => act(async () => [...q(`checkin-${i}`)!.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent === label)!.click())
 const lateOf = (y: string, o: Partial<DayData> = {}) => dataOf(y, logOf(y, placeLogical(y, 25 * 60 + 40)), o)
@@ -199,6 +202,8 @@ describe('podpowiedź krótkiej nocy w check-inie (D571)', () => {
     await show('2026-11-22', quietOf('2026-11-21'))
     expect(asked).toContain('2026-11-21')
     expect(q('checkin-short-night')).toBeNull()
+    expect(row()).toBe(true)
+    await unfold()
     expect(picked()).toEqual(Array(8).fill('nie'))
   })
 
@@ -206,7 +211,7 @@ describe('podpowiedź krótkiej nocy w check-inie (D571)', () => {
     await show('2026-11-23', lateOf('2026-11-22', { unknown: true, complete: false }))
     expect(asked).toContain('2026-11-22')
     expect(q('checkin-short-night')).toBeNull()
-    expect(picked()[1]).toBe('nie')
+    expect(row()).toBe(true)
   })
 })
 
@@ -235,15 +240,18 @@ describe('podpowiedź przyjęta raz na pokazanie check-inu (T2525, T2526)', () =
 
   it('podpowiedź z późniejszego pewnego odczytu dochodzi, póki nie odpowiedziałeś', async () => {
     await show('2026-12-04', lateOf('2026-12-03', { complete: false }))
-    expect(picked()[1]).toBe('nie')
+    expect(row()).toBe(true)
     expect(q('checkin-short-night')).toBeNull()
     await reread(lateOf('2026-12-03'))
+    // D1068: the hint come – no row, the questions with „tak” beforehand.
+    expect(row()).toBe(false)
     expect(picked()[1]).toBe('tak')
     expect(q('checkin-short-night')).not.toBeNull()
   })
 
   it('po Twojej odpowiedzi późniejszy pewny odczyt podpowiedzi już nie dodaje', async () => {
     await show('2026-12-05', lateOf('2026-12-04', { complete: false }))
+    await unfold()
     await pick(1, 'nie')
     await reread(lateOf('2026-12-04'))
     expect(picked()[1]).toBe('nie')
@@ -255,7 +263,7 @@ describe('podpowiedź przyjęta raz na pokazanie check-inu (T2525, T2526)', () =
     expect(picked()[1]).toBe('tak')
     days['2026-12-06'] = quietOf('2026-12-06')
     await leaveAndBack('2026-12-07')
-    expect(picked()[1]).toBe('nie')
+    expect(row()).toBe(true)
     expect(q('checkin-short-night')).toBeNull()
   })
 
@@ -291,7 +299,7 @@ describe('podpowiedź idzie za świeżymi danymi, póki nie odpowiedziałeś (T2
   it('stary odczyt wczoraj w pamięci okna (z krótką nocą) i świeży bez niej – bez podpowiedzi: liczą się tylko odczyty zrobione dla check-inu', async () => {
     await readEarlier(lateOf('2026-12-09'))
     await show('2026-12-10', quietOf('2026-12-09'))
-    expect(picked()[1]).toBe('nie')
+    expect(row()).toBe(true)
     expect(q('checkin-short-night')).toBeNull()
   })
 
@@ -314,6 +322,7 @@ describe('podpowiedź idzie za świeżymi danymi, póki nie odpowiedziałeś (T2
 
   it('powrót na ekran po odpowiedzi „nie”, a w międzyczasie nowy log z krótką nocą – bez dopisku i bez „tak”', async () => {
     await show('2026-12-13', quietOf('2026-12-12'))
+    await unfold()
     await pick(1, 'nie')
     await reread(lateOf('2026-12-12'))
     await leaveAndBack('2026-12-13')

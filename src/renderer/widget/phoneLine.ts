@@ -3,7 +3,8 @@
  * the button clicked, the click must be seen to do something), „Wracam” of „Odcinam się”, a request's „Koniec” (D312 – the line names the
  * request), then with a block running in front „Skończyłem” (D831 – the word alone, the block's name stands beside it; „Dalej: <nazwa>”
  * waits in the unfolded bar); otherwise in the full bar's own order: the answer of „Dalej?” (its fixed place at the start, D564), then the
- * row – Dalej · Pauza · „Kończę pracę na dziś” (D987) · Start/Wznów · Rytuał (D564 P17). A click that only unfolds something in the full bar („Przedłuż” – its
+ * morning's „Jak się czujesz?” with nothing in front (D1069: „jak zwykle”, after a short night „pytania ▸”; then „Cofnij” of „Check-in: jak zwykle” – the line's
+ * words name it), then the row – Dalej · Pauza · „Kończę pracę na dziś” (D987) · Start/Wznów · Rytuał (D564 P17). A click that only unfolds something in the full bar („Przedłuż” – its
  * lengths, „Prośba ▸”, „+ Do Skrzynki”, „⋯”) is never the line's: the line has no room for an unfold. Pure – the labels are the bar's
  * (`nextLabel`, `finishedLabel`), the actions the same `widgetAction`s.
  */
@@ -14,7 +15,7 @@ import { END_WORK_TODAY_TEXT, finishedLabel, nextLabel, type BarPending, type Wi
  * The line's button: the confirmation of a cost waiting (with „Anuluj”, C6), or one action of the bar (`id` – which, for the tests; `aria` –
  * its whole name where the label is shorter: „Skończyłem: <nazwa>”; `whole` – fixed words drawn whole, not fitted to the room left).
  */
-export type PhoneMain = { kind: 'confirm'; text: string } | { kind: 'act'; id: string; label: string; aria?: string; action: WidgetAction; arg?: string; accent: boolean; whole?: true }
+export type PhoneMain = { kind: 'confirm'; text: string } | { kind: 'act'; id: string; label: string; aria?: string; action: WidgetAction; arg?: string; accent: boolean; whole?: true; text?: string }
 
 const own = (id: string, label: string, action: WidgetAction, arg?: string): PhoneMain => ({ kind: 'act', id, label, action, ...(arg != null ? { arg } : {}), accent: false })
 
@@ -31,6 +32,11 @@ export function phoneMain(view: WidgetView, pending: BarPending | null): PhoneMa
   const q = view.question
   const answer = q?.actions.find((a) => a.id !== 'extend')
   if (q && answer) return { kind: 'act', id: `q:${answer.id}`, label: answer.label, action: 'line', arg: `${q.id}|${answer.id}${answer.id === 'endedAt' && q.at != null ? `|${q.at}` : ''}`, accent: true }
+  // D1069: „Jak się czujesz?” (`remind:<dzień>:checkin`) or „Check-in: jak zwykle · Cofnij” after it – its first answer, the line's words in place of
+  // „Bez bloku” (`text`); only with nothing in front nor paused (their lines name the block – the unfolded bar has the line then).
+  const checkin = !view.block && !view.paused ? view.lines.find((l) => l.id.startsWith('checkinDone:') || (l.id.startsWith('remind:') && l.id.endsWith(':checkin'))) : undefined
+  const first = checkin?.actions[0]
+  if (checkin && first) return { kind: 'act', id: `checkin:${first.id}`, label: first.label, action: 'line', arg: `${checkin.id}|${first.id}`, accent: true, text: checkin.text }
   // „Dalej?” answers „Dalej” and „Koniec pracy” itself: the row leaves them out (C5) – here too.
   const asked = new Set(q?.actions.map((a) => a.id) ?? [])
   if (b.next && !asked.has('next')) return own('next', nextLabel(b.nextName), 'next')

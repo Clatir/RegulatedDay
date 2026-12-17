@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.67.0
+Mniej klikania przy ocenie dnia: zwykły poranek to jedno kliknięcie, pasek pyta tylko wtedy, gdy odpowiedź czegoś uczy, a podobne pytania rozstrzygniesz hurtem (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Check-in i plan poranny**
+- Karta check-inu zaczyna się wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸”. „Zapisz” zapisuje osiem „nie”, „Coś jest inaczej ▸” rozwija pytania. Po krótkiej nocy karta od razu pokazuje pytania, jak dotąd.
+- Pasek pulpitu, panel ikony, pasek okna i telefon rano pytają „Jak się czujesz? · jak zwykle · pytania ▸”. „jak zwykle” zapisuje check-in bez otwierania okna, potem przez 10 s widać „Check-in: jak zwykle · Cofnij”. „pytania ▸” otwiera kartę z pytaniami. Po krótkiej nocy linia ma tylko „pytania ▸”.
+- „Zatwierdź” planu porannego mówi z góry, co zostanie bez zmian (np. „Sesja X – jak w planie · Terminy – pominięte · kolejność – bez zmian”), i zapisuje to jednym kliknięciem z „Cofnij”. Każdą kartę nadal możesz najpierw rozstrzygnąć inaczej.
+
+**Pasek pulpitu**
+- Sygnały stoją od razu na górze „⋯” – dwa kliknięcia zamiast trzech. Ocena puli (gorzej · tak samo · lepiej) jest pod „Ocena puli ▸”.
+- „Jak poszło?” pada tylko o kategorie, które się jeszcze uczą: z ocenami klikniętymi w mniej niż 3 dniach z ostatnich 4 tygodni albo z ostatnią oceną inną niż „jak zwykle”. Resztę ocenisz w panelu bloku i w rytuale; zamknięcie dnia zapisze „jak zwykle”.
+- „Mniej pytań” zdejmuje pytania: bez „Jak poszło?”, „Przerwa?” i „Po rozmowach – chwila samotności?”, a „Dalej?” pyta raz.
+
+**Hurtem, z „Cofnij”**
+- Przegląd kalibracji: „Zatwierdź wszystkie (N)”, a po pominięciu części – „Zatwierdź pozostałe (M)”; potem linia „Zatwierdzono N propozycji · Cofnij”.
+- Niezamknięte dni: „Wszystkie jak zapisano (N)” na górze karty, zdania o skutkach raz nad listą, dymek „Zamknięto N dni · Cofnij”.
+- Rytuał: przy co najmniej dwóch blokach, które się nie zaczęły – „Wszystkie odbyły się wg planu (N)” z „Cofnij”, jak „Potwierdź minione wg planu” nad osią.
+
 ## 1.66.1
 „Przesuń resztę dnia o…” przesuwa każdy blok dokładnie o wybrany czas – także te, których godzina już minęła.
 

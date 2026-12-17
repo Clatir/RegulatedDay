@@ -184,8 +184,9 @@ test('pc-okno 1: Dziś – plan poranny, oś, panel bloku, błędy pól, menu', 
       await expect(page.getByTestId('morning-plan')).toBeVisible()
       await shot(page, 'dzis-start', 'Okno główne zaraz po starcie, bez kliknięcia: „Dziś” z kartą „Plan poranny” (krok „Cele na grudzień”) nad osią.')
       await page.getByTestId('goals-skip').click()
-      await expect(page.getByTestId('checkin-skip')).toBeVisible()
-      await shot(page, 'dzis-plan-poranny-checkin', 'Po „Pomiń” przy celach miesiąca: karta Planu porannego pyta o samopoczucie (check-in), przycisk „Pomiń”.')
+      await expect(page.getByTestId('checkin-usual-save')).toBeVisible()
+      await shot(page, 'dzis-plan-poranny-checkin', 'Po „Pomiń” przy celach miesiąca: karta Planu porannego pyta o samopoczucie wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” (D1068).')
+      await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       await expect(page.getByTestId('morning-approve')).toBeVisible()
       await shot(page, 'dzis-plan-poranny-zatwierdz', 'Po pominięciu celów i check-inu: karta Planu porannego z przyciskiem „Zatwierdź”, granica dnia, propozycje.')
@@ -253,7 +254,7 @@ test('pc-okno 1: Dziś – plan poranny, oś, panel bloku, błędy pól, menu', 
   }
 })
 
-/** Przechodzi Plan poranny najkrótszą drogą (pomiń cele, pomiń check-in, zatwierdź); w poniedziałek najpierw „Strona B”. */
+/** Przechodzi Plan poranny drogą bez check-inu (pomiń cele, „Coś jest inaczej ▸” i „Pomiń” check-inu – D1068, zatwierdź); w poniedziałek najpierw „Strona B”. */
 async function approvePlan(page: Page): Promise<number> {
   let clicks = 0
   await expect(page.getByTestId('morning-plan')).toBeVisible()
@@ -262,9 +263,10 @@ async function approvePlan(page: Page): Promise<number> {
     clicks++
   }
   await page.getByTestId('goals-skip').click()
+  await page.getByTestId('checkin-unfold').click()
   await page.getByTestId('checkin-skip').click()
   await page.getByTestId('morning-approve').click()
-  clicks += 3
+  clicks += 4
   await expect(page.getByTestId('boundary')).toContainText('Plan zatwierdzony')
   return clicks
 }
@@ -498,6 +500,7 @@ test('pc-okno 9: Dziś – dodatkowe stany (gorszy dzień, pobudka, minione, men
       await expect(page.getByTestId('morning-plan')).toBeVisible()
       // Plan poranny: „Gorszy dzień”.
       await page.getByTestId('goals-skip').click()
+      await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       await expect(page.getByTestId('worse-day')).toBeVisible()
       await page.getByTestId('worse-day').click()

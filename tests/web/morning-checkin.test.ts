@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The first check-in of the morning plan (D521): eight questions, two per pool – the body's („Ciało jest ciężkie, bolą mięśnie?”,
- * „Spałem niespokojnie?”) after those of the senses – each no / a little / yes; what is saved has the four pools.
+ * „Spałem niespokojnie?”) after those of the senses – each no / a little / yes; what is saved has the four pools. D1068: the card starts with one
+ * row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – its „Zapisz” writes what „Zapisz” of the questions writes at eight „nie”.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -13,6 +14,8 @@ import type { DayModel } from '@renderer/store/day'
 import { setCheckinSaved, skipCheckin, useUi } from '@renderer/store/ui'
 import { skipCheckinDay } from '@renderer/features/today/dayActions'
 import { checkinSkipId } from '@shared/engine/reminders'
+import { checkinEvent, USUAL_ANSWERS } from '@shared/engine/checkin'
+import type { ShortNight } from '@shared/engine/shortNight'
 import type { RdApi, TimerIn, TimerResult } from '@shared/api'
 
 vi.mock('@renderer/store/data', async (orig) => ({ ...(await orig<typeof import('@renderer/store/data')>()), logEvents: vi.fn(async () => true) }))
@@ -24,24 +27,26 @@ beforeAll(() => {
 })
 beforeEach(() => {
   vi.mocked(logEvents).mockClear().mockResolvedValue(true)
-  useUi.setState({ checkinAnswers: null, checkinSaved: null, checkinSkipped: null })
+  useUi.setState({ checkinAnswers: null, checkinSaved: null, checkinSkipped: null, checkinUnfolded: null })
 })
 afterEach(() => {
   act(() => root?.unmount())
   host?.remove()
   root = host = null
 })
-async function show(date = '2026-11-18') {
+/** The check-in of `date`; `unfolded` – its questions shown („Coś jest inaczej ▸” clicked before, D1068), else as it starts. */
+async function show(date = '2026-11-18', unfolded = true, hint: ShortNight | null = null) {
+  if (unfolded) useUi.setState({ checkinUnfolded: date })
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  await act(async () => root!.render(createElement(Checkin, { model: { date } as DayModel, onSkip: () => skipCheckin(date) })))
+  await act(async () => root!.render(createElement(Checkin, { model: { date } as DayModel, onSkip: () => skipCheckin(date), hint })))
 }
 /** The screen left (another page) and come back. */
-async function leaveAndBack(date = '2026-11-18') {
+async function leaveAndBack(date = '2026-11-18', unfolded = true) {
   act(() => root!.unmount())
   host!.remove()
-  await show(date)
+  await show(date, unfolded)
 }
 const picked = () => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => q(`checkin-${i}`)!.querySelector('[aria-checked="true"]')!.textContent)
 const q = (id: string) => host!.querySelector<HTMLElement>(`[data-testid="${id}"]`)
@@ -86,6 +91,64 @@ describe('check-in o ciało (D521)', () => {
     expect(q('checkin-save-fewer')).toBeNull()
     await pick(2, 'tak')
     expect(q('checkin-save-fewer')).not.toBeNull()
+  })
+})
+
+describe('wiersz „Czuję się jak zwykle” (D1068)', () => {
+  it('karta zaczyna się wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – bez pytań i bez „Pomiń”', async () => {
+    await show('2026-11-18', false)
+    expect(q('checkin')!.textContent).toBe('Czuję się jak zwykleZapiszCoś jest inaczej ▸')
+    expect(host!.querySelectorAll('[role="radiogroup"]')).toHaveLength(0)
+    expect(q('checkin-save')).toBeNull()
+    expect(q('checkin-skip')).toBeNull()
+  })
+
+  it('„Zapisz” wiersza pisze check-in ośmiu „nie” – to samo zdarzenie, co „Zapisz” pytań przy ośmiu „nie”', async () => {
+    await show('2026-11-18', false)
+    await act(async () => q('checkin-usual-save')!.click())
+    expect(logEvents).toHaveBeenCalledTimes(1)
+    const row = vi.mocked(logEvents).mock.calls[0]![0]
+    expect(row).toEqual([checkinEvent('2026-11-18', USUAL_ANSWERS)])
+    // Saved: the row stays with its buttons off (no questions flash in) until the day has its check-in.
+    expect((q('checkin-usual-save') as HTMLButtonElement).disabled).toBe(true)
+    expect((q('checkin-unfold') as HTMLButtonElement).disabled).toBe(true)
+    expect(host!.querySelectorAll('[role="radiogroup"]')).toHaveLength(0)
+    // The questions' „Zapisz” at eight „nie” (another day, the same form): the same event.
+    act(() => root!.unmount())
+    host!.remove()
+    await show('2026-11-19')
+    await act(async () => q('checkin-save')!.click())
+    expect(vi.mocked(logEvents).mock.calls[1]![0]).toEqual([checkinEvent('2026-11-19', USUAL_ANSWERS)])
+  })
+
+  it('„Coś jest inaczej ▸” rozwija osiem pytań z ich „Zapisz” i „Pomiń”; zostaje rozwinięte po powrocie na ekran tego dnia', async () => {
+    await show('2026-11-18', false)
+    await act(async () => q('checkin-unfold')!.click())
+    expect(useUi.getState().checkinUnfolded).toBe('2026-11-18')
+    expect(host!.querySelectorAll('[role="radiogroup"]')).toHaveLength(8)
+    expect(q('checkin-save')).not.toBeNull()
+    expect(q('checkin-skip')).not.toBeNull()
+    expect(q('checkin-usual-save')).toBeNull()
+    await leaveAndBack('2026-11-18', false)
+    expect(host!.querySelectorAll('[role="radiogroup"]')).toHaveLength(8)
+    // Another day starts with the row.
+    await leaveAndBack('2026-11-19', false)
+    expect(q('checkin-usual-save')).not.toBeNull()
+  })
+
+  it('po podpowiedzi krótkiej nocy (D571) bez wiersza: od razu pytania, „tak” przy „Spałem krócej niż zwykle?”', async () => {
+    await show('2026-11-18', false, { lastInput: Date.UTC(2026, 10, 18, 0, 40), bedtime: Date.UTC(2026, 10, 17, 21, 0) })
+    expect(q('checkin-usual-save')).toBeNull()
+    expect(picked()).toEqual(['nie', 'tak', 'nie', 'nie', 'nie', 'nie', 'nie', 'nie'])
+  })
+
+  it('odpowiedź już zaznaczona (ten dzień) – pytania zostają, bez wiersza', async () => {
+    await show()
+    await pick(0, 'tak')
+    useUi.setState({ checkinUnfolded: null })
+    await leaveAndBack('2026-11-18', false)
+    expect(q('checkin-usual-save')).toBeNull()
+    expect(picked()[0]).toBe('tak')
   })
 })
 
@@ -152,6 +215,7 @@ describe('check-in przy zmianie ekranu (B5, D563)', () => {
           return new Promise<TimerResult>((ok) => (release = ok))
         }
       } satisfies Partial<RdApi>)
+      useUi.setState({ checkinUnfolded: '2026-11-18' })
       await act(async () => {
         host = document.createElement('div')
         document.body.append(host)

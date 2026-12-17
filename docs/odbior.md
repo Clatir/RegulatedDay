@@ -126,6 +126,14 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.66.0-RD.4 Pasek pulpitu i panel ikony: „Jak minął dzień?” zamyka dzień, „Dzień zamknięty · … · Cofnij” – Tylko Ty (1.66.0)
    - [ ] 1.66.0-TEL.1 Telefon: rytuał z odpowiedziami jedna pod drugą; „Jak minął dzień?” w pasku (1.66.0)
    - [ ] 1.66.1-RD.1 „Przesuń resztę dnia o…” dziś: bloki po swojej godzinie i po trwającym bloku jadą dokładnie o N, kolejność zostaje (1.66.1)
+   - [ ] 1.67.0-MK.1 Karta check-inu: „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸”; po krótkiej nocy – od razu pytania (1.67.0)
+   - [ ] 1.67.0-MK.2 Pasek pulpitu i panel ikony: „Jak się czujesz? · jak zwykle · pytania ▸” bez otwierania okna – Tylko Ty (1.67.0)
+   - [ ] 1.67.0-MK.3 Plan poranny: „Zatwierdź” mówi, co zostanie bez zmian, i zapisuje to z „Cofnij” (1.67.0)
+   - [ ] 1.67.0-MK.4 Pasek: sygnały na górze „⋯”, „Ocena puli ▸” – Tylko Ty (pasek przy dolnej krawędzi, 125 %) (1.67.0)
+   - [ ] 1.67.0-MK.5 „Jak poszło?” tylko o kategorie, które się uczą (1.67.0)
+   - [ ] 1.67.0-MK.6 „Mniej pytań”: bez „Jak poszło?”, „Przerwa?”, „Po rozmowach…”; „Dalej?” raz (1.67.0)
+   - [ ] 1.67.0-MK.7 Hurtem: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji, „Wszystkie jak zapisano (N)”, „Wszystkie odbyły się wg planu (N)” (1.67.0)
+   - [ ] 1.67.0-TEL.1 Telefon: check-in „jak zwykle” z paska, „Zatwierdź” planu porannego, sygnały w „⋯” (1.67.0)
    - [ ] 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie (1.64.0)
    - [ ] 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem (1.64.0)
    - [ ] 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu (1.64.0)
@@ -5083,6 +5091,64 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** Szablony → szablon dla wybranych dni tygodnia → blok sesji → dni „Pn Wt …”; w trybie jasnym i ciemnym.
 - **Oczekiwany efekt:** dzień, którego szablon nie robi, nie jest przygaszony – szary tekst w pełnym kontraście, przekreślony, z przerywaną ramką; dymek „Ten szablon nie robi tego dnia”; dalej klikalny.
 - **Nie przechodzi, gdy:** dzień poza szablonem trudno przeczytać; nie odróżnia się od dnia z odpowiedzią „nie”.
+
+### 1.67.0 – mniej klikania: ocena i pytania (D1068–D1076)
+
+#### 1.67.0-MK.1 Karta check-inu: „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸”; po krótkiej nocy – od razu pytania
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/morning-checkin.test.ts`, `tests/web/short-night.test.ts` (D1068) – Ty: rzut oka rano.
+- **Jak sprawdzić:** rano przed check-inem otwórz „Dziś” → plan poranny; kliknij „Zapisz” w wierszu „Czuję się jak zwykle”. Innego dnia kliknij „Coś jest inaczej ▸”. Dzień po późnym wieczorze przy komputerze (krótka noc) – spójrz na kartę.
+- **Oczekiwany efekt:** karta zaczyna się jednym wierszem; „Zapisz” zapisuje check-in bez pytań (energia jak po ośmiu „nie”); „Coś jest inaczej ▸” rozwija osiem pytań; po krótkiej nocy wiersza nie ma, pytania stoją od razu z „tak” przy krótkiej nocy.
+- **Nie przechodzi, gdy:** „Zapisz” wiersza daje inną energię niż osiem „nie”; po krótkiej nocy widać wiersz „jak zwykle”; po rozwinięciu brakuje pytania.
+
+#### 1.67.0-MK.2 Pasek pulpitu i panel ikony: „Jak się czujesz? · jak zwykle · pytania ▸” bez otwierania okna
+- [ ] Odebrane
+- **Tylko Ty:** pasek pulpitu i powiadomienie Windows (`tests/fs/bar-checkin.test.ts`, E2E `tests/e2e/checkin-bar.spec.ts` sprawdzają logikę i pasek okna).
+- **Jak sprawdzić:** rano, w chwili przypomnienia planu porannego (Ustawienia → Przypomnienia), bez check-inu: spójrz na pasek pulpitu; kliknij „jak zwykle”. Innego dnia kliknij „pytania ▸”.
+- **Oczekiwany efekt:** linia „Jak się czujesz? · jak zwykle · pytania ▸” (cicha, bez kropki); „jak zwykle” zapisuje check-in bez otwierania okna, przez 10 s „Check-in: jak zwykle · Cofnij” („Cofnij” przywraca linię); gdy granica czeka – potem „Plan poranny czeka · Otwórz · nie dziś”; „pytania ▸” otwiera okno na karcie z rozwiniętymi pytaniami; po krótkiej nocy linia ma tylko „pytania ▸”.
+- **Nie przechodzi, gdy:** „jak zwykle” otwiera okno albo nic nie zapisuje; „Cofnij” nie cofa check-inu; pasek wychodzi nad inne okna.
+
+#### 1.67.0-MK.3 Plan poranny: „Zatwierdź” mówi, co zostanie bez zmian, i zapisuje to z „Cofnij”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/morning-approve.test.ts`, `tests/unit/engine/morning-keep.test.ts` (D1076) – Ty: rzut oka na prawdziwym poranku z kilkoma kartami.
+- **Jak sprawdzić:** rano z kartami planu (sesja, „Terminy”, „Ułóż / Zostaw”…) – przeczytaj opis przy „Zatwierdź” i kliknij; potem „Cofnij” w dymku. Innego dnia rozstrzygnij jedną kartę inaczej, potem „Zatwierdź”.
+- **Oczekiwany efekt:** przy „Zatwierdź” opis „Zatwierdź zostawi: Sesja X – jak w planie · Terminy – pominięte · kolejność – bez zmian” (według kart); jedno kliknięcie odpowiada na wszystkie i zatwierdza granicę; „Cofnij” przywraca karty; karta rozstrzygnięta wcześniej zostaje z Twoją odpowiedzią.
+- **Nie przechodzi, gdy:** „Zatwierdź” zmienia plan (dochodzi albo znika blok, sprawa wchodzi na dziś); nadpisuje Twoją odpowiedź; opis nie zgadza się z tym, co zapisało.
+
+#### 1.67.0-MK.4 Pasek: sygnały na górze „⋯”, „Ocena puli ▸”
+- [ ] Odebrane
+- **Tylko Ty:** wysokość rozwiniętego „⋯” na pasku pulpitu (CI Windows: `bar-windows.spec.ts`; logika – `tests/web/bar-more.test.ts`, E2E `bar-menu.spec.ts`).
+- **Jak sprawdzić:** na pasku pulpitu (także przy dolnej krawędzi ekranu i skali 125 %) kliknij „⋯” → „okulary”; potem „⋯” → „Ocena puli ▸” → „‹ Wstecz”.
+- **Oczekiwany efekt:** cztery sygnały w pierwszym rzędzie „⋯” z szarym „Sygnał:”; kliknięcie zwija „⋯”, linia „Sygnał: okulary · Cofnij”; „Ocena puli ▸” ma tylko gorzej · tak samo · lepiej przy każdej puli; „‹ Wstecz” wraca do „⋯”; pasek mieści się na ekranie.
+- **Nie przechodzi, gdy:** sygnał wymaga trzech kliknięć; rozwinięte „⋯” wychodzi poza ekran; zostało „Sygnały ▸”.
+
+#### 1.67.0-MK.5 „Jak poszło?” tylko o kategorie, które się uczą
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/felt-learn.test.ts`, `felt-bar.test.ts` („D1071”), `tests/fs/bar-felt.test.ts` – Ty: obserwacja przez kilka dni.
+- **Jak sprawdzić:** przez kilka dni oceniaj kliknięciem bloki jednej kategorii „jak zwykle”; potem skończ blok tej kategorii. Oceń kiedyś blok „ciężej” i skończ następny tej kategorii.
+- **Oczekiwany efekt:** po ocenach klikniętych w 3 różnych dniach (ostatnia „jak zwykle”) pasek o tę kategorię nie pyta; po „ciężej” pyta znowu; nowa kategoria – pyta; panel bloku i rytuał dalej pozwalają ocenić każdy blok.
+- **Nie przechodzi, gdy:** pasek pyta o kategorię stałą; nie pyta o nową; zamiast stałej pyta o starszy blok.
+
+#### 1.67.0-MK.6 „Mniej pytań”: bez „Jak poszło?”, „Przerwa?”, „Po rozmowach…”; „Dalej?” raz
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/widget-view.test.ts` („D1072”), `felt-bar.test.ts` – Ty: rzut oka w dzień z „mniej pytań”.
+- **Jak sprawdzić:** „⋯” → „Mniej pytań”; pracuj ponad 90 min ciągiem, skończ blok z kategorią, przeciągnij blok elastyczny za planowany koniec bez odpowiedzi.
+- **Oczekiwany efekt:** pasek nie pyta „Przerwa?”, „Jak poszło?” ani „Po rozmowach – chwila samotności?”; „Dalej?” pojawia się raz i nie zmienia się w „Dalej? (drugi raz)”; blok bez odpowiedzi kończy się o tej samej porze co dotąd; po „Jest lepiej” pytania wracają.
+- **Nie przechodzi, gdy:** w „mniej pytań” pojawia się któreś z tych pytań; blok kończy się wcześniej albo nigdy.
+
+#### 1.67.0-MK.7 Hurtem: „Zatwierdź wszystkie (N)”, „Wszystkie jak zapisano (N)”, „Wszystkie odbyły się wg planu (N)”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/calibration-bulk.test.ts`, `unclosed-all.test.ts`, `ritual-happened-all.test.ts`, E2E `ritual-happened-all.spec.ts` – Ty: rzut oka przy najbliższej okazji.
+- **Jak sprawdzić:** przegląd kalibracji z kilkoma propozycjami → „Zatwierdź wszystkie (N)” → „Cofnij”; dwa niezamknięte dni → „Wszystkie jak zapisano (2)”; rytuał z dwoma blokami, które się nie zaczęły → „Wszystkie odbyły się wg planu (2)”.
+- **Oczekiwany efekt:** każdy przycisk robi to samo co kliknięcie każdego wiersza osobno; „Cofnij” przywraca stan sprzed kliknięcia; po pominięciu części propozycji – „Zatwierdź pozostałe (M)”; zdania o skutkach niezamkniętych dni raz nad listą.
+- **Nie przechodzi, gdy:** hurt robi coś innego niż pojedyncze przyciski; „Cofnij” zostawia część zatwierdzoną bez powodu; przycisk stoi przy jednym wierszu.
+
+#### 1.67.0-TEL.1 Telefon: check-in „jak zwykle” z paska, „Zatwierdź” planu porannego, sygnały w „⋯”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-bar.test.ts`, `phone-morning.test.ts`, E2E telefonu `checkin-phone` – Ty: iPhone (nowe ekrany przyjdą same, bez AltStore).
+- **Jak sprawdzić:** rano bez check-inu spójrz na zwiniętą linię telefonu i dotknij „jak zwykle”; otwórz plan poranny → „Zatwierdź”; rozwiń pasek → „⋯”.
+- **Oczekiwany efekt:** linia „Jak się czujesz? · jak zwykle · pytania ▸” (gdy nic nie biegnie), zapis bez otwierania karty i „Cofnij”; „Zatwierdź” z opisem „bez zmian”; sygnały na górze „⋯”.
+- **Nie przechodzi, gdy:** linii nie ma rano bez bloku; „jak zwykle” nic nie zapisuje; przyciski nachodzą na siebie.
 
 ### 1.66.1 – „Przesuń resztę dnia o…” z miejsca kafla (T6089)
 

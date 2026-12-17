@@ -181,7 +181,7 @@ test('krok „Cele na <miesiąc>” (D360): liczby z poprzedniego miesiąca, „
       await page.getByTestId('goals-step-save').click()
       await expect.poll(() => goalsOf(dataDir)[month], { timeout: 15_000 }).toMatchObject({ study: 30, regen: 12, trading: 5 })
       // Next the questions about symptoms; the step is gone.
-      await expect(page.getByTestId('checkin-skip')).toBeVisible()
+      await expect(page.getByTestId('checkin')).toBeVisible()
       await expect(page.getByTestId('goals-step')).toHaveCount(0)
       // The progress waits on „Tydzień”.
       await page.getByTestId('nav-week').click()
@@ -206,7 +206,7 @@ test('krok „Cele na <miesiąc>” (D360): „Pomiń” chowa go na cały miesi
       await expect(page.getByTestId('goals-step')).toContainText('Cele na')
       await page.getByTestId('goals-skip').click()
       await expect(page.getByTestId('goals-step')).toHaveCount(0)
-      await expect(page.getByTestId('checkin-skip')).toBeVisible()
+      await expect(page.getByTestId('checkin')).toBeVisible()
       await expect.poll(() => goalsOf(dataDir)[month]?.skipped, { timeout: 15_000 }).toBe(true)
       // Skipped is no goal: „Tydzień” still offers them.
       await page.getByTestId('nav-week').click()

@@ -1,0 +1,48 @@
+// D1068, D1069: telefon – plan poranny zaczyna check-in wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸”; zwinięty pasek „Teraz” w oknie
+// przypomnienia (pobudka 04:00, przypomnienie 04:30, linia do 07:30) mówi „Jak się czujesz?” z „jak zwykle” – dotknięcie zapisuje check-in ośmiu „nie”
+// do folderu na OneDrive, bez otwierania pytań; karta traci check-in, pasek pokazuje „Check-in: jak zwykle” z „Cofnij”. „pytania ▸” – karta z pytaniami.
+import { expect, test } from '@playwright/test'
+import { USUAL_ANSWERS } from '../../src/shared/engine/checkin'
+import { closePhones, openPhone } from './przegladPhone'
+
+test.afterEach(closePhones)
+
+const FOLDER = 'Dokumenty/Regulated Day'
+
+test('zwinięty pasek: „Jak się czujesz? · jak zwykle” zapisuje check-in; karta bez check-inu (D1069)', async ({ page }) => {
+  const { srv, today } = await openPhone(page, { hour: 5, seed: 'empty' })
+  // The card: the row first (D1068).
+  await expect(page.getByTestId('checkin-usual-save')).toBeVisible()
+  await expect(page.getByTestId('checkin-0')).toHaveCount(0)
+  await expect(page.getByTestId('bar-phone-text')).toHaveText('Jak się czujesz?')
+  await expect(page.getByTestId('bar-phone-main')).toHaveText('jak zwykle')
+  /** The check-ins in the day's logs on OneDrive. */
+  const checkins = () =>
+    srv.drive
+      .files(FOLDER)
+      .filter((f) => f.startsWith(`log/${today.slice(0, 4)}/${today}/`) && f.endsWith('.jsonl'))
+      .flatMap((f) =>
+        srv.drive
+          .read(`${FOLDER}/${f}`)!
+          .split('\n')
+          .filter((l) => l.trim())
+          .map((l) => JSON.parse(l) as { k: string; answers?: unknown })
+          .filter((e) => e.k === 'energy.checkin')
+          .map((e) => e.answers)
+      )
+  await page.getByTestId('bar-phone-main').click()
+  await expect(page.getByTestId('bar-phone-text')).toHaveText('Check-in: jak zwykle')
+  await expect(page.getByTestId('bar-phone-main')).toHaveText('Cofnij')
+  await expect(page.getByTestId('checkin')).toHaveCount(0)
+  await expect.poll(checkins, { timeout: 30_000 }).toEqual([USUAL_ANSWERS])
+})
+
+test('„pytania ▸” rozwiniętego paska: karta planu porannego z ośmioma pytaniami (D1069)', async ({ page }) => {
+  await openPhone(page, { hour: 5, seed: 'empty' })
+  await expect(page.getByTestId('checkin-usual-save')).toBeVisible()
+  await page.getByTestId('bar-phone-open').click()
+  await page.getByTestId('bar-act-remind-questions').click()
+  await expect(page.getByTestId('checkin-0')).toBeVisible()
+  await expect(page.getByTestId('checkin-skip')).toBeVisible()
+  await expect(page.getByTestId('checkin-usual-save')).toHaveCount(0)
+})

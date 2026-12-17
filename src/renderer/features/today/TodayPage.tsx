@@ -582,6 +582,14 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     ritualRef.current.scrollIntoView({ block: 'start' })
     useUi.setState({ focus: null })
   }, [focus, ritual])
+  // D1069: the bar's „pytania ▸” – the morning plan's card in view (the card opened itself on the check-in's questions, its effect runs first).
+  const morningRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (focus !== 'checkin' || !morningRef.current) return
+    stopFollowing()
+    morningRef.current.scrollIntoView({ block: 'start' })
+    useUi.setState({ focus: null })
+  }, [focus, isToday])
 
   // D367: a day to come pushes blocks apart (a day gone is history).
   const pushes = date >= today
@@ -1155,7 +1163,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             <AllDayLines page="today" />
             {lateWake && lateShown && <LateWakeCard model={model} lw={lateWake} names={names} />}
             {isToday && ritualFrom && <UnclosedDays />}
-            {isToday && <MorningPlan model={model} names={names} />}
+            {isToday && <MorningPlan model={model} names={names} anchor={morningRef} />}
             {ritual && (
               <div ref={ritualRef} data-prompt-card="true">
                 <RitualPanel key={date} model={model} names={names} onClosed={isToday ? undefined : () => openDay(null)} />

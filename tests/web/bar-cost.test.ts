@@ -94,7 +94,7 @@ const typeLeave = (id: string, text: string) =>
   })
 
 describe('„Koszt ▸” w „⋯” paska (D585)', () => {
-  it('tylko przy koszcie w widoku (zaczęty blok pierwszego planu); obok „Prośba ▸” i „Sygnały ▸”', async () => {
+  it('tylko przy koszcie w widoku (zaczęty blok pierwszego planu); obok „Prośba ▸” i „Ocena puli ▸”', async () => {
     await render(work({ cost: null }), 'panel')
     press(q('bar-group-more')!, 'panel')
     expect(q('bar-more-actions')).not.toBeNull()

@@ -26,6 +26,7 @@ import { isRunningRequest, lastRunEnd, OPEN, ranMinutes, pausedPlaceOf, workSinc
 import { atOf, type Grid } from './engine/grid'
 import { ritualDue } from './engine/ritual'
 import { reminderWords, remindersDue } from './engine/reminders'
+import { checkinActions } from './engine/checkin'
 import { ROUTINE_LINE_MIN, routinesDue } from './engine/routineCheck'
 import { TASK_ANSWERS, TASK_LINE_MIN, taskLineText, taskQuestions } from './engine/cases'
 import { logicalDayOf } from './time/day'
@@ -44,6 +45,7 @@ import { firstOpen } from './model/steps'
 import { barCostOf } from './engine/costChange'
 import { wideCostWarning } from './model/blockCosts'
 import { feltAskedAt, feltAskFact, feltEndAt } from './engine/feltAsk'
+import { feltLearns, type FeltHistory } from './engine/feltLearn'
 import { blockFeltDefault, feltCategoryOf, ownFelts } from './engine/felt'
 import { barAllDay, FELT_LINE_MS, FELT_SKIP_LABEL, FELT_TEXT, feltAskText, feltChosenAria, finishedLineText, nextLabel, NO_VARIANTS, type BarAction, type BarCost, type BarLine, type BarPaused, type BarPending, type BarRoutine, type BarSteps, type FeltBack, type RunningRequest, type WidgetView } from './widget'
 
@@ -119,6 +121,16 @@ export interface EngineInput {
    * today's bar while nothing of today ended later. Null or none – not asked of.
    */
   feltBefore?: { ctx: DayContext; state: DayState } | null
+  /**
+   * D1071: the categories' answers given by a click in the 28 days before today (`folder.widgetModel().feltHistory`) – a category stable there (and in
+   * the days counted here) is not asked of. Null or none – every category is asked of, as before.
+   */
+  feltHistory?: FeltHistory | null
+  /**
+   * D1069 (D571): last night was short (`shortNightOf` of the day before – the main process counts it while the check-in's line stands): the card
+   * shows the questions with „tak” beforehand, so the bar's „Jak się czujesz?” has only „pytania ▸”. Absent – not short.
+   */
+  shortNight?: boolean
 }
 
 /**
@@ -140,24 +152,54 @@ function feltActions(own: FeltCost | null, fallback: FeltCost | null): BarAction
  * its day has no rating of it (a rating taken off – none either: it never comes back to the bar), unless „Zmień” asks again; not after this bar's „×”,
  * nor once the end of a later block took its place on this bar (`passed`, T5066). D930 (T5170): without a click it stands `FELT_LINE_MS` from its
  * block's end (`feltAskedAt`; brought back by „Zmień” / „Oceń jednak” – from that click, `back`), then it is gone for good – an older block's question
- * never comes in its place. The energy module on, the block's day neither closed nor frozen; the caller cuts off the night and „Odcinam się”.
+ * never comes in its place. D1071: only of a category still learning (`feltLearns`); D1072: never in „mniej pytań” (`fewer`). Both but for a question this
+ * bar brought back by your click („Zmień”, „Oceń jednak” – `again`, `back`). The energy module on, the block's day neither closed nor frozen; the caller
+ * cuts off the night and „Odcinam się”.
  */
-function feltLines(i: EngineInput): BarLine[] {
+function feltLines(i: EngineInput, fewer = false): BarLine[] {
   if (!i.energy?.enabled) return []
-  const open = (s: DayState) => !s.facts.closed && !s.facts.frozen
-  const own = open(i.state) ? feltAskFact(i.state) : null
-  const b = i.feltBefore && open(i.feltBefore.state) ? feltAskFact(i.feltBefore.state, i.state.grid.start) : null
-  const asked = b && (!own || feltEndAt(i.feltBefore!.state, b) > feltEndAt(i.state, own)) ? { ...i.feltBefore!, fact: b, id: b.id } : own ? { ctx: i.ctx, state: i.state, fact: own, id: own.id } : null
+  const asked = feltAsked(i)
   if (!asked) return []
-  const key = `${asked.state.grid.date}:${asked.id}`
+  const key = asked.key
   const rated = ownFelts(asked.ctx.events).get(asked.id)
   if (i.felt?.skipped?.has(key) || i.felt?.passed?.has(key) || (rated && i.felt?.again !== key)) return []
   if (i.now >= feltSince(feltAskedAt(asked.state, asked.fact), key, i.felt?.back) + FELT_LINE_MS) return []
+  // D1072 (T6141), D1071 (T6132): the bar asks nothing in „mniej pytań” nor of a stable category (enough answers given by a click, the last „jak zwykle”)
+  // – the close writes the default; never another block's question in its place (D911 – the last ended is the one asked of).
+  const yours = i.felt?.again === key || i.felt?.back?.key === key
+  if (!yours && fewer) return []
+  const live = i.feltBefore ? [{ ctx: i.ctx, state: i.state }, i.feltBefore] : [{ ctx: i.ctx, state: i.state }]
+  if (!yours && !feltLearns(i.feltHistory, feltCategoryOf(asked.state, asked.fact) ?? '', live)) return []
   const named = namedById(asked.id, namingOf(asked.ctx, asked.state.facts))
   // D928 (T5173): the answer that counts looks chosen – its own rating (asked again by „Zmień”), else the default – the block's panel's rule
   // (`blockFeltDefault`, T5152: its category's answer of before 1.52 ?? the day's ?? „jak zwykle”; T5175 – the line stands only on a day not closed).
   const mine = rated?.feel ?? null
   return [{ id: `felt:${key}`, text: feltAskText(named ? i.name(named) : 'blok'), actions: feltActions(mine, mine ?? blockFeltDefault(asked.ctx.events, feltCategoryOf(asked.state, asked.fact), asked.state.facts.closed != null)), dot: false }]
+}
+
+/**
+ * T6135: the block the bar asks „Jak poszło?” of now (`feltAsked`) – its key (`<dzień>:<blok>`) and its end (`endAt`, ms: `feltEndAt`, the order the
+ * choice goes by) – whether a question of it stands or not (rated, skipped, „mniej pytań”, a stable category); the energy module off – null. The main
+ * process notes it (`FeltMemory.saw` / `chose`): a choice going ahead takes the place of the question shown before (T5066). The caller cuts off the
+ * night and „Odcinam się”, as for the line.
+ */
+export function feltChoice(i: Pick<EngineInput, 'energy' | 'ctx' | 'state' | 'feltBefore'>): { key: string; endAt: number } | null {
+  if (!i.energy?.enabled) return null
+  const asked = feltAsked(i)
+  return asked ? { key: asked.key, endAt: feltEndAt(asked.state, asked.fact) } : null
+}
+
+/**
+ * The block the bar asks „Jak poszło?” of now (D911, T5067): the last ended of the bar's day rated on the run (`feltAskFact`), or on today's bar the day
+ * before's ended after 04:00 when later (a tie – today's); neither day closed nor frozen. `key` – `<dzień>:<blok>`, the id of its line without the kind.
+ * Null – none.
+ */
+function feltAsked(i: Pick<EngineInput, 'ctx' | 'state' | 'feltBefore'>): { ctx: DayContext; state: DayState; fact: BlockFact; id: string; key: string } | null {
+  const open = (s: DayState) => !s.facts.closed && !s.facts.frozen
+  const own = open(i.state) ? feltAskFact(i.state) : null
+  const b = i.feltBefore && open(i.feltBefore.state) ? feltAskFact(i.feltBefore.state, i.state.grid.start) : null
+  const asked = b && (!own || feltEndAt(i.feltBefore!.state, b) > feltEndAt(i.state, own)) ? { ...i.feltBefore!, fact: b, id: b.id } : own ? { ctx: i.ctx, state: i.state, fact: own, id: own.id } : null
+  return asked ? { ...asked, key: `${asked.state.grid.date}:${asked.id}` } : null
 }
 
 /** D930: what the 10 min of the question `key` count from – its block's end (`asked`), or the later click of this bar that brought it back (`back`). */
@@ -287,12 +329,18 @@ function warnOf(state: DayState, endsAt: number | null, now: number, byId: Map<s
   return left <= 0 ? 'zero' : left <= 5 ? 'five' : left <= 15 ? 'warm' : 'none'
 }
 
-/** Lines of the questions with a default answer and „Koniec pracy?” (the „Dalej?” of the block in front has its own place). */
-function questionLine(q: Question, blockName: string, clock: (ms: number) => string): BarLine {
+/**
+ * The words of „Dalej?” (`next` / `next2`): its second ask says so – not in „mniej pytań” (`fewer`, D1072): there „Dalej?” asks once, its second ask stands
+ * as the first (its id – the answers and the end after two asks as ever, from the day's facts), never a new question.
+ */
+const nextText = (q: Pick<Question, 'kind'>, fewer: boolean): string => (q.kind === 'next2' && !fewer ? 'Dalej? (drugi raz)' : 'Dalej?')
+
+/** Lines of the questions with a default answer and „Koniec pracy?” (the „Dalej?” of the block in front has its own place); `fewer` – „mniej pytań” (D1072). */
+function questionLine(q: Question, blockName: string, clock: (ms: number) => string, fewer = false): BarLine {
   const text =
     // D1044 (T5996): „Dalej?” of a block behind names it – its „Skończyłem” ends that block, not the one in front.
     q.kind === 'next' || q.kind === 'next2'
-      ? `${blockName} – ${q.kind === 'next2' ? 'Dalej? (drugi raz)' : 'Dalej?'}`
+      ? `${blockName} – ${nextText(q, fewer)}`
       : q.kind === 'workEnd'
       ? 'Koniec pracy?'
       : q.kind === 'request'
@@ -507,7 +555,7 @@ export function engineView(i: EngineInput): WidgetView {
   // „Dalej?” in its fixed place at the start; its „Dalej” names what it begins, as the bar's button does.
   const next = questions.find((q) => (q.kind === 'next' || q.kind === 'next2') && !q.behind)
   const question: BarLine | null = next
-    ? { id: next.id, text: next.kind === 'next2' ? 'Dalej? (drugi raz)' : 'Dalej?', actions: next.answers.map((a) => ({ id: a.id, label: a.id === 'next' ? nextLabel(nextName) : a.label })), dot: true, at: fg ? at(fg.plannedEnd) : null }
+    ? { id: next.id, text: nextText(next, modes.fewer), actions: next.answers.map((a) => ({ id: a.id, label: a.id === 'next' ? nextLabel(nextName) : a.label })), dot: true, at: fg ? at(fg.plannedEnd) : null }
     : null
 
   // The request running now – the latest – in the bar (D312); without one today, one from before 04:00.
@@ -540,7 +588,7 @@ export function engineView(i: EngineInput): WidgetView {
         const place = pausedPlaceOf(p.fact)
         lines.push({ id: `paused:${p.info.id}`, text: nameOf(p.info.id), actions: [{ id: 'start', label: 'Wznów' }, { id: 'park', label: 'Zaparkuj' }], dot: place == null || state.now >= place })
       }
-    for (const q of questions) if (q !== next) lines.push(questionLine(q, q.block && q.kind !== 'request' ? nameOf(q.block) : '', clockOf))
+    for (const q of questions) if (q !== next) lines.push(questionLine(q, q.block && q.kind !== 'request' ? nameOf(q.block) : '', clockOf, modes.fewer))
     // D1046 (T5999): a start by itself within 5 min – a quiet line (no dot, no sound – D229) with „Nie zaczynaj”; taken off – „Cofnij” up to its hour.
     for (const n of selfStartNotices(state, now, events))
       lines.push(
@@ -551,11 +599,11 @@ export function engineView(i: EngineInput): WidgetView {
     // D668: the block in front 15 min past its planned end – a quiet line (no dot, no sound) without a button of its own: the row's
     // „Skończyłem: <nazwa>” ends it (D681); never beside an open „Dalej?” (it asks of that block already – no double).
     if (front && !question && now >= front.endsAt + OVERRUN_LINE_MIN * MIN) lines.push({ id: `overrun:${front.fg.info.id}`, text: overrunText(nameOf(front.fg.info.id)), actions: [], dot: false })
-    // The break after 90 min of continuous work (D234: a dot, no notification); in a session or a class it waits.
-    const run = i.care.breakAfterMin > 0 ? workRunStart(state, now) : null
+    // The break after 90 min of continuous work (D234: a dot, no notification); in a session or a class it waits; „mniej pytań” never asks it (D1072).
+    const run = i.care.breakAfterMin > 0 && !modes.fewer ? workRunStart(state, now) : null
     if (run != null && now - run >= i.care.breakAfterMin * MIN && !modes.session && !modes.classMode) {
       const id = `break:${state.grid.date}:${Math.round((run - state.grid.start) / MIN)}`
-      if (!answered(events, id)) lines.push({ id, text: `Przerwa? ${Math.round((now - run) / MIN)} min pracy ciągiem`, actions: [{ id: 'break', label: 'Przerwa' }, { id: 'continue', label: 'Kontynuuję' }], dot: !modes.fewer })
+      if (!answered(events, id)) lines.push({ id, text: `Przerwa? ${Math.round((now - run) / MIN)} min pracy ciągiem`, actions: [{ id: 'break', label: 'Przerwa' }, { id: 'continue', label: 'Kontynuuję' }], dot: true })
     }
     // „Włączyć mniej pytań?” after a signal of overload: once a day for each kind, one at a time, hidden after 15 min; a
     // signal while one is shown or within 60 min after it hid counts as shown (spec „Cisza”).
@@ -574,8 +622,8 @@ export function engineView(i: EngineInput): WidgetView {
         if (now - s.at < 15 * MIN && !answered(events, id)) lines.push({ id, text: 'Włączyć mniej pytań?', actions: [{ id: 'yes', label: 'Tak' }, { id: 'no', label: 'Nie' }], dot: false })
       }
     }
-    // The solitude after contact longer than 30 min, once, when it ended (not during a class).
-    const contact = i.care.solitudeAfterMin > 0 && !modes.classMode ? contactEnded(state, t, now, i.care.solitudeAfterMin) : null
+    // The solitude after contact longer than 30 min, once, when it ended (not during a class); „mniej pytań” never asks it (D1072).
+    const contact = i.care.solitudeAfterMin > 0 && !modes.classMode && !modes.fewer ? contactEnded(state, t, now, i.care.solitudeAfterMin) : null
     if (contact != null) {
       const id = `solitude:${state.grid.date}:${Math.round((contact - state.grid.start) / MIN)}`
       if (!answered(events, id)) lines.push({ id, text: 'Po rozmowach – chwila samotności?', actions: [{ id: 'solitude', label: 'Chwila ciszy' }, { id: 'dismiss', label: 'Nie teraz' }], dot: false })
@@ -601,8 +649,8 @@ export function engineView(i: EngineInput): WidgetView {
       lines.push({ id: q.id, text: taskLineText(q.title), actions: TASK_ANSWERS.map((a) => ({ id: a.id, label: a.label })), dot: false })
     }
   // „Jak poszło: <nazwa>?” (D911): after the day's questions and the quiet lines of its blocks – the questions of the bar go first (T5063); the main
-  // process keeps it after its own lines of the day too (`linesLast`).
-  if (!hidden && !modes.night) lines.push(...feltLines(i))
+  // process keeps it after its own lines of the day too (`linesLast`). „Mniej pytań” never asks it (D1072): the default goes to the ritual and the close.
+  if (!hidden && !modes.night) lines.push(...feltLines(i, modes.fewer))
   // The hard end, a quiet icon with no buttons, stands last of the day's lines – after it only the reminders here, and in the
   // main process the changes' „Cofnij” (`moved:`) and then the reminders (`linesLast`): it never pushes a day's line into „⋯”.
   if (!hidden && !modes.night) lines.push(...hardEndLines(state, i.hardEnd !== undefined ? i.hardEnd : hardEndCurrent(state, t), modes))
@@ -610,7 +658,9 @@ export function engineView(i: EngineInput): WidgetView {
   // never pushes a line of the day into „⋯” (the main process keeps them after its own lines too, `linesLast`).
   for (const r of remindersDue({ ctx: i.ctx, state, now, modes, ritualFrom: i.ritualFrom ?? null, energyOn: i.energy?.enabled ?? false, timer: t })) {
     const w = reminderWords(r, state)
-    lines.push({ id: r.line, text: w.text, actions: [{ id: 'open', label: w.open }, { id: 'notToday', label: 'nie dziś' }], dot: false })
+    // D1069: the check-in's line – „jak zwykle” writes it at once, „pytania ▸” opens the card; no „nie dziś”.
+    const actions = r.checkin ? checkinActions(i.shortNight === true) : [{ id: 'open', label: w.open }, { id: 'notToday', label: 'nie dziś' }]
+    lines.push({ id: r.line, text: w.text, actions, dot: false })
   }
 
   const water = waterDue(events, state, t, now, i.care, { night: modes.night, disconnect: hidden })

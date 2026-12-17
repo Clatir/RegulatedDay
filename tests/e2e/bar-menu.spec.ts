@@ -6,7 +6,8 @@
  * - D984: „Odcinam się” in „⋯” has its grey line, „Wypite” one way only (D987: the row's drop, else „⋯”); a click unfolding from „⋯” gets „‹ Wstecz” back to it;
  * - D961: „+ Do Skrzynki” in both bars;
  * - D982: the desktop bar's „×” says what it does in the bar itself (no `title` – D229), the grip stands without a hover;
- * - D983: „Pauza” – the header „Pauza: <nazwa> · N min”, one „Wznów”.
+ * - D983: „Pauza” – the header „Pauza: <nazwa> · N min”, one „Wznów”;
+ * - D1070: the four signals at the very top of „⋯” (a click writes one and folds „⋯”), „Ocena puli ▸” with only the pools' assessment.
  */
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -74,6 +75,15 @@ test('pasek po przeglądzie (D960, D961, D982–D984): bez „Koniec pracy” w 
       await expect(main.getByTestId('bar-more-actions')).toHaveCount(0)
       await main.getByTestId('bar-more-back').click()
       await expect(main.getByTestId('bar-more-actions')).toBeVisible()
+      // D1070: the signals first in „⋯”; „Ocena puli ▸” – only the pools' assessment, „‹ Wstecz” back to „⋯”.
+      expect(await main.getByTestId('bar-more-actions').evaluate((el) => el.firstElementChild?.getAttribute('data-testid'))).toBe('bar-signals')
+      await expect(main.getByTestId('bar-signals').locator('[data-testid^="bar-signal-"]')).toHaveText(['okulary', 'zatyczki', 'więcej bujania', 'drażnią pytania'])
+      await expect(main.getByTestId('bar-group-signals')).toHaveCount(0)
+      await main.getByTestId('bar-group-assess').click()
+      await expect(main.getByTestId('bar-assess')).toBeVisible()
+      await expect(main.getByTestId('bar-signal-glasses')).toHaveCount(0)
+      await main.getByTestId('bar-more-back').click()
+      await expect(main.getByTestId('bar-more-actions')).toBeVisible()
 
       // D983: „Pauza” – the header says the pause, „Wznów” once („⋯” folded first).
       await main.getByTestId('bar-group-more').click()
@@ -85,6 +95,12 @@ test('pasek po przeglądzie (D960, D961, D982–D984): bez „Koniec pracy” w 
       await main.getByRole('button', { name: /^Wznów/ }).click()
       await expect(main.getByTestId('bar-block')).toContainText('Inne obowiązki', { timeout: 15_000 })
       await expect(main.getByTestId('bar-block')).not.toContainText('Pauza')
+
+      // D1070: a signal in two clicks on the desktop bar – „⋯”, the signal; „⋯” folds, the line „Sygnał: okulary · Cofnij”.
+      await desktop.getByTestId('bar-group-more').click()
+      await desktop.getByTestId('bar-signal-glasses').click()
+      await expect(desktop.getByTestId('bar-more-actions')).toHaveCount(0)
+      await expect(desktop.locator('[data-testid^="bar-line-clickUndo:signal:"]')).toContainText('Sygnał: okulary', { timeout: 15_000 })
 
       // D960: „Kończę pracę na dziś” in „⋯” of the desktop bar writes the day's end of work.
       expect(workEnds()).toBe(0)

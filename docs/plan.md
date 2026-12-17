@@ -13,6 +13,20 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
+## 1.67.0 i 1.68.0 – „Mniej klikania” (D1068–D1081, raport `docs/przeglad-klikania/raport.html`, wybór użytkownika 17.12)
+
+Tryb autonomiczny (użytkownik: „bez pytań, wg rekomendacji i domniemania mojej woli”). Zadania równolegle we własnych drzewach (T6090), koordynator
+(Opus 5.5 · high) sprawdza, `/code-review` według kolumny „Przegląd”, scala do `claude/blissful-johnson-yepj6h`; paczka – jeden PR z pełnym CI i wydanie.
+Spójność (D1042): każde zadanie zmienia wszystkie miejsca pojęcia (okno, pasek pulpitu, panel ikony, pasek okna, telefon, rytuał, menu, skróty, specyfikacja).
+
+| Zadanie | Decyzje | Co | Wykonawca | Przegląd | Szacunek | Gotowe, gdy |
+|---|---|---|---|---|---|---|
+| P1 Check-in i plan poranny (1.67.0) | D1068, D1069, D1076 | Wiersz „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” w karcie check-inu; linia paska „Jak się czujesz? · jak zwykle · pytania ▸” z zapisem bez okna i „Cofnij” 10 s; „Zatwierdź” planu porannego mówi i zapisuje „bez zmian” na resztę kart z „Cofnij” | `wykonawca-opus` | xhigh | 4–6 h | unit linii paska (krótka noc – bez „jak zwykle”; zapis = osiem „nie”; „Cofnij”), web karty check-inu i „Zatwierdź”, E2E PC: check-in z paska bez okna |
+| P2 Pasek: sygnały, „Jak poszło?”, „mniej pytań” (1.67.0) | D1070, D1071, D1072 | Sygnały na górze „⋯”, „Ocena puli ▸”; „Jak poszło?” tylko dla kategorii uczących się; „mniej pytań” bez „Jak poszło?”, „Przerwa?”, „Po rozmowach…” i drugiego „Dalej?” | `wykonawca-opus` | xhigh | 4–6 h | unit `feltAsk` (próg 3 kliknięte, odchylenie), widoku paska w „mniej pytań”, web „⋯”, E2E paska |
+| P3 Hurtem (1.67.0) | D1073, D1074, D1075 | „Zatwierdź wszystkie (N)” / „Zatwierdź pozostałe (M)” w przeglądzie kalibracji; „Wszystkie jak zapisano (N)” w niezamkniętych dniach; „Wszystkie odbyły się wg planu (N)” w rytuale | `wykonawca-sonnet` | xhigh (folder danych, rytuał) | 3–4 h | web trzech kart, unit zapisu hurtem z „Cofnij”, E2E rytuału |
+| P4 Reszta aplikacji (1.68.0) | D1077–D1080 | Nowy blok z ostatnią podkategorią; zakres serii raz na panel; Del bez pytania dla jednego bloku; pole „zrobione” w wierszu sprawy na PC | `wykonawca-sonnet` | high | 3–5 h | web i E2E PC każdego punktu |
+| P5 Ctrl K (1.68.0, po P1) | D1081 | Działania w palecie na bloku trwającym albo zaznaczonym | `wykonawca-sonnet` | high | 2–3 h | unit listy działań palety, E2E: „Skończyłem: X” z Ctrl K |
+
 ## 1.64.0 – „Zaparkuj” jak parking (D1040) i samoczynny start / koniec bloku (D1041, D1043–D1047)
 
 Dwa strumienie równolegle, każdy we własnym drzewie od `claude/1.64` (ręcznie, T1986; własne `npm ci`, bez junction); koordynator

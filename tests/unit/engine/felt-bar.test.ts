@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { activityOf } from '@shared/engine/activity'
 import { computeEnergy } from '@shared/engine/energy'
 import { feltAskFact, feltAskOf, feltRated } from '@shared/engine/feltAsk'
+import type { FeltHistory } from '@shared/engine/feltLearn'
 import { happenedDrafts } from '@shared/engine/happened'
 import { planBlockFrom } from '@shared/model/plan'
 import { timerAction, type TimerAction } from '@shared/engine/timer'
@@ -30,12 +31,12 @@ function scenario() {
   }).observe('07:00', null)
 }
 
-function view(s: Scenario, time: string, o: { moduleOn?: boolean; felt?: EngineInput['felt'] } = {}) {
+function view(s: Scenario, time: string, o: { moduleOn?: boolean; felt?: EngineInput['felt']; feltHistory?: FeltHistory | null } = {}) {
   const t = s.at(time)
   const ctx = s.contextAt(t)
   const state = s.stateAt(t)
   const energy = computeEnergy(ctx, state, { moduleOn: o.moduleOn ?? true })
-  return engineView({ ctx, state, energy, drawn: null, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: (b) => NAMES[b.categoryId] ?? b.categoryId, care, modePrefs: { sessionMode: true, classMode: true }, pending: null, ...(o.felt ? { felt: o.felt } : {}) })
+  return engineView({ ctx, state, energy, drawn: null, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: (b) => NAMES[b.categoryId] ?? b.categoryId, care, modePrefs: { sessionMode: true, classMode: true }, pending: null, ...(o.felt ? { felt: o.felt } : {}), ...(o.feltHistory !== undefined ? { feltHistory: o.feltHistory } : {}) })
 }
 
 function click(s: Scenario, time: string, act: TimerAction) {
@@ -322,3 +323,86 @@ describe('blok przez 04:00 (T5067)', () => {
     expect(todayView(twoDays('07:55+1'), '08:00', { skipped: new Set([`${T}:wy`]) }).map((l) => l.id)).toEqual([`felt:${Y}:wy`])
   })
 })
+
+describe('D1071: „Jak poszło?” tylko o kategorię, która się uczy', () => {
+  /** The history of the 28 days before today (the folder counts it): `inne` with `days` answers given by a click, the last `last`. */
+  const history = (days: number, last: 'lighter' | 'usual' | 'heavier', o: { unsure?: boolean } = {}): FeltHistory => ({ to: DATE, categories: { inne: { days, last } }, unsure: o.unsure ?? false })
+  function ended() {
+    const s = scenario()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    click(s, '08:40', { a: 'finish', block: 'a' })
+    return s
+  }
+
+  it('mniej niż 3 oceny kliknięte – pyta; co najmniej 3 i ostatnia „jak zwykle” – bez linii; ostatnia kliknięta „ciężej” albo „lżej” – pyta', () => {
+    const s = ended()
+    expect(feltLines(s, '08:41', { feltHistory: history(2, 'usual') }).map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+    expect(feltLines(s, '08:41', { feltHistory: history(3, 'usual') })).toEqual([])
+    expect(feltLines(s, '08:41', { feltHistory: history(12, 'usual') })).toEqual([])
+    expect(feltLines(s, '08:41', { feltHistory: history(5, 'heavier') }).map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+    expect(feltLines(s, '08:41', { feltHistory: history(5, 'lighter') }).map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+    // Another category stable – nothing to do with this block's.
+    expect(feltLines(s, '08:41', { feltHistory: { to: DATE, categories: { posilek: { days: 9, last: 'usual' } }, unsure: false } }).map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+  })
+
+  it('ostrożnie: bez historii (niepoliczona, stary widok) albo z dniem nieczytelnym w oknie – pyta jak dotąd', () => {
+    const s = ended()
+    expect(feltLines(s, '08:41').map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+    expect(feltLines(s, '08:41', { feltHistory: null }).map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+    expect(feltLines(s, '08:41', { feltHistory: history(9, 'usual', { unsure: true }) }).map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+  })
+
+  it('trzecia ocena kliknięta dziś zdejmuje pytanie z kolejnego bloku tej kategorii od razu; ocena dziś „ciężej” je przywraca', () => {
+    const s = scenario()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    click(s, '08:40', { a: 'finish', block: 'a' })
+    const h = history(2, 'usual')
+    expect(feltLines(s, '08:41', { feltHistory: h }).map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+    s.raw({ k: 'block.felt', at: s.at('08:42'), ids: ['a'], feel: 'usual', src: 'bar' }, '08:42')
+    click(s, '10:00', { a: 'start', block: 'c' })
+    click(s, '10:20', { a: 'finish', block: 'c' })
+    expect(feltLines(s, '10:21', { feltHistory: h })).toEqual([])
+    // „ciężej” of the panel for c – the last answer given by a click: the next block of the category asks again.
+    s.raw({ k: 'block.felt', at: s.at('10:22'), ids: ['c'], feel: 'heavier', src: 'panel' }, '10:22')
+    s.ran('e', '10:30', '10:50', { cat: 'inne' })
+    expect(feltLines(s, '10:51', { feltHistory: h }).map((l) => l.id)).toEqual([`felt:${DATE}:e`])
+  })
+
+  it('kategoria stabilna: blok nie zabiera pytania – brak linii, nigdy pytanie o wcześniejszy blok innej kategorii (D911)', () => {
+    const s = scenario()
+    click(s, '08:00', { a: 'start', block: 'b' })
+    click(s, '08:20', { a: 'finish', block: 'b' })
+    const h = history(4, 'usual')
+    expect(feltLines(s, '08:21', { feltHistory: h }).map((l) => l.id)).toEqual([`felt:${DATE}:b`])
+    click(s, '08:21', { a: 'start', block: 'a' })
+    click(s, '08:40', { a: 'finish', block: 'a' })
+    expect(feltAskOf(s.state('08:41'))).toBe('a')
+    expect(feltLines(s, '08:41', { feltHistory: h })).toEqual([])
+  })
+
+  it('pytanie przywrócone tym paskiem („Zmień”, „Oceń jednak”) stoi także przy kategorii stabilnej', () => {
+    const s = ended()
+    const key = `${DATE}:a`
+    s.raw({ k: 'block.felt', at: s.at('08:41'), ids: ['a'], feel: 'usual', src: 'bar' }, '08:41')
+    const back = { key, at: s.at('08:42') }
+    expect(feltLines(s, '08:43', { feltHistory: history(7, 'usual'), felt: { again: key, back } }).map((l) => l.id)).toEqual([`felt:${key}`])
+    const u = ended()
+    expect(feltLines(u, '08:43', { feltHistory: history(7, 'usual'), felt: { back } }).map((l) => l.id)).toEqual([`felt:${key}`])
+  })
+})
+
+describe('D1072: „Jak poszło?” w „mniej pytań”', () => {
+  it('w „mniej pytań” bez linii (domyślna trafia do zamknięcia dnia); po „Jest lepiej” – jak dotąd; pytanie przywrócone tym paskiem stoi', () => {
+    const s = scenario()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    click(s, '08:10', { a: 'fewer' })
+    click(s, '08:40', { a: 'finish', block: 'a' })
+    expect(view(s, '08:41').fewer).toBe(true)
+    expect(feltLines(s, '08:41')).toEqual([])
+    const key = `${DATE}:a`
+    expect(feltLines(s, '08:41', { felt: { back: { key, at: s.at('08:41') } } }).map((l) => l.id)).toEqual([`felt:${key}`])
+    click(s, '08:42', { a: 'better' })
+    expect(feltLines(s, '08:43').map((l) => l.id)).toEqual([`felt:${key}`])
+  })
+})
+

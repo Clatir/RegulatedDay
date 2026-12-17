@@ -56,7 +56,7 @@ import { casesFrom, casesRitual, dayFactsOf, taskQuestions, type CasesRitual } f
 import { CLOSE_WINDOW_H, closeEvents, closeRefusal, closeUndoEvents, ritualActivity, ritualAnswer, ritualRows, unclosedDays, type DayLog, type RitualRow, type RitualValue, type RitualView } from '@shared/engine/ritual'
 import { atOf, gridOf, idxOf } from '@shared/engine/grid'
 import { derivedId } from '@shared/model/ids'
-import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type Signal } from '@shared/model/events'
+import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type FeltCost, type Signal } from '@shared/model/events'
 import { sameCosts } from '@shared/model/blockCosts'
 import { placeOf, type Pool } from '@shared/model/categories'
 import { dayFileFrom, lectureFrom, templateFrom, type DayFile, type LectureSeries, type PlanBlock, type Template } from '@shared/model/plan'
@@ -64,7 +64,11 @@ import { MODULES, personName, RD_SCHEMA, rdFrom, type ModuleId, type WriteOnceFi
 import { runningRequestOf } from '@shared/engineView'
 import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfter, CLICK_UNDO_MS, CLICK_UNDO_WRITE_MS, FELT_DAY_CLOSED_TEXT, FELT_DAY_FROZEN_TEXT, FELT_GONE_TEXT, FELT_NO_ENERGY_TEXT, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type RunningRequest } from '@shared/widget'
 import { feltAskFact, feltEndAt, feltRated } from '@shared/engine/feltAsk'
+import { feltHistoryFrom, feltHistoryOf, type FeltHistory } from '@shared/engine/feltLearn'
 import { barCostBasis, barCostOf, COST_DAY_GONE_TEXT } from '@shared/engine/costChange'
+import { CLICK_UNDO_TEXT, clickUndoEvents } from '@shared/engine/clickUndo'
+import { shortNightOf, type ShortNight } from '@shared/engine/shortNight'
+import { CHECKIN_DONE_TEXT, CHECKIN_GONE_TEXT, CHECKIN_SKIPPED_DAY_TEXT, checkedIn, checkinDue, checkinEvent, USUAL_ANSWERS, type CheckinWriteResult } from '@shared/engine/checkin'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
 import { routineCostsOf, routineFrom, routinesRegenAfterOf, type Routine } from '@shared/model/routines'
@@ -180,6 +184,8 @@ const OWED_KEEP_MS = 24 * 3_600_000
 const PEOPLE_DAYS = 28
 /** The days before today are counted again this often (late logs of other computers). */
 const PEOPLE_RECOUNT_MS = 15 * 60_000
+/** D1071: a history of „Jak poszło?” left unsure (a day not readable in full) is counted again after this long. */
+const FELT_HISTORY_RETRY_MS = 60_000
 /** The rituals of this many days back are remembered (the morning shows at most 72 h of days to close). */
 const RITUAL_MEMO_DAYS = 4
 /**
@@ -1613,13 +1619,13 @@ export class DataFolder {
           }
           // Descents to the reserve, registered once their minute is closed by the gate (events up to 30 s after a minute
           // still round into it): they stay whatever later corrections say (spec). Apart, so energy never stops the rest.
-          // Nor from the minute of a signal or an assessment still within its „Cofnij” on the bar (D564 P18, `CLICK_UNDO_MS`): taken back,
-          // it never was one – a descent registered stays.
+          // Nor from the minute of a signal, an assessment or a check-in (D1069 – „Check-in: jak zwykle · Cofnij”) still within its „Cofnij” on the bar
+          // (D564 P18, `CLICK_UNDO_MS`): taken back, it never was one – a descent registered stays.
           try {
             const gateIdx = idxOf(state.grid, gate)
             // Its age by the gate (how far the logs of every computer in use are seen – a signal of another computer comes later), with
             // a margin for the write of its „Cofnij” clicked at the last moment.
-            const young = ctx.events.flatMap((e) => (isKnown(e) && (e.k === 'energy.signal' || e.k === 'energy.relative') && !state.facts.undone.has(e.id) && gate - e.at < CLICK_UNDO_MS + CLICK_UNDO_WRITE_MS ? [idxOf(state.grid, e.at)] : []))
+            const young = ctx.events.flatMap((e) => (isKnown(e) && (e.k === 'energy.signal' || e.k === 'energy.relative' || e.k === 'energy.checkin') && !state.facts.undone.has(e.id) && gate - e.at < CLICK_UNDO_MS + CLICK_UNDO_WRITE_MS ? [idxOf(state.grid, e.at)] : []))
             const holdFrom = young.length ? Math.min(...young) : Number.POSITIVE_INFINITY
             for (const d of newDescents(state.grid, computeEnergy(ctx, state))) {
               if (idxOf(state.grid, d.at) >= gateIdx || idxOf(state.grid, d.at) >= holdFrom) continue
@@ -3101,6 +3107,72 @@ export class DataFolder {
     return this.serial(run)
   }
 
+  /**
+   * D1069: „jak zwykle” of the bar's „Jak się czujesz?” – judged on the day as it is now in its turn with the other clicks (`serial`): only today, the
+   * energy module on, the check-in still to do (`checkinDue` – one written meanwhile in the window or on another computer, or its „Pomiń”: refused
+   * with `done`, never a second check-in). Written as the window's „Zapisz” at eight „nie” writes it (`checkinEvent(day, USUAL_ANSWERS)` at this
+   * computer's clock, as `userEvents`), after the ends laid over the day (`writeOn`); `written` – its id for the line's „Cofnij”.
+   */
+  barCheckin(day: string): Promise<CheckinWriteResult> {
+    const run = async (): Promise<CheckinWriteResult> => {
+      const now = this.clock.now()
+      if (!isIsoDate(day) || day !== logicalDayOf(now)) return { ok: false, why: CHECKIN_GONE_TEXT, written: [], code: 'gone' }
+      const read = await this.log.readDay(day)
+      if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę', written: [] }
+      const { ctx, state, laid } = await this.barDay(day, read, now)
+      if (!rdFrom(await this.recordView(paths.settings)).general.modules.energy) return { ok: false, why: FELT_NO_ENERGY_TEXT, written: [], code: 'gone' }
+      if (!checkinDue(ctx.events, state, true)) return { ok: false, why: checkedIn(ctx.events, state.facts.undone) ? CHECKIN_DONE_TEXT : CHECKIN_SKIPPED_DAY_TEXT, written: [], code: 'done' }
+      const draft: EventDraft = { ...checkinEvent(day, USUAL_ANSWERS), dom: 'energy', at: now }
+      const check = parseEvent(JSON.stringify({ ...draft, id: 'x', c: this.o.computer, n: 0, t: now, l: now, v: this.rulesVersion }))
+      if (!check.ok) throw new Error(`check-in: ${check.why}`)
+      await this.writeOn(day, laid, [])
+      const written = this.append(draft)
+      await this.log.flush()
+      return { ok: true, why: null, written: [written.id] }
+    }
+    return this.serial(run)
+  }
+
+  /**
+   * „Cofnij” of the bar's „Check-in: jak zwykle” (D1069): an `undo` of the check-in it wrote (`ids` – what `barCheckin` answered, only `energy.checkin`
+   * is taken back) – by the rules of the bar's „Cofnij” of a click (`clickUndoEvents`: not on a frozen day, not one gone from the log, not twice). The
+   * check-in taken back is none (rules 31): the energy is „nieznana” again and the line „Jak się czujesz?” comes back while it is in its time.
+   */
+  barCheckinUndo(day: string, ids: readonly string[]): Promise<{ ok: boolean; why: string | null }> {
+    const run = async (): Promise<{ ok: boolean; why: string | null }> => {
+      if (!isIsoDate(day)) return { ok: false, why: CLICK_UNDO_TEXT.gone }
+      const now = this.clock.now()
+      const read = await this.log.readDay(day)
+      if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę' }
+      const { ctx, state, laid } = await this.barDay(day, read, now)
+      const r = clickUndoEvents(state, ctx.events, ids, now, (e) => e.k === 'energy.checkin')
+      if (typeof r === 'string') return { ok: false, why: r }
+      await this.writeOn(day, laid, r)
+      return { ok: true, why: null }
+    }
+    return this.serial(run)
+  }
+
+  /**
+   * D1069 (D571): the short night before `day` as the check-in's card counts it (the window's `nightOf`: the day before as this computer sees it,
+   * `computeDay` and `shortNightOf` on every computer's events of it); null – its logs not all readable now: no hint, as in the window. `key` – what the
+   * answer depends on (the read of the day before, 5 min), `count` – the answer, counted only when the key changed (the bar's memo).
+   */
+  async checkinNightKey(day: string, at = this.clock.now()): Promise<{ key: string; count: () => Promise<ShortNight | null> } | null> {
+    if (!isIsoDate(day)) return null
+    const yesterday = addDays(day, -1)
+    const read = await this.log.readDay(yesterday).catch(() => null)
+    if (!read || (!read.complete && !read.away)) return null
+    const last = read.events.at(-1)?.id ?? ''
+    return {
+      key: `${yesterday}|${read.events.length}|${last}|${Math.floor(at / 300_000)}`,
+      count: async () => {
+        const ctx = await this.ownContext(yesterday, read, at)
+        return shortNightOf(computeDay(ctx), ctx.events)
+      }
+    }
+  }
+
   /** The questions open now on a day, as this computer sees them. */
   async questions(day: string, at = this.clock.now()): Promise<Question[]> {
     const read = await this.log.readDay(day)
@@ -3251,6 +3323,8 @@ export class DataFolder {
     dayFile: DayFile | null
     /** Today's bar: the day before when a block of it may have ended after 04:00 – „Jak poszło?” of a block through 04:00 (T5067); else null. */
     feltBefore: { ctx: DayContext; state: DayState } | null
+    /** D1071: the categories' answers of „Jak poszło?” given by a click in the 28 days before today (`feltHistory`); null – the energy module off or not counted. */
+    feltHistory: FeltHistory | null
   }> {
     // The day before chosen – counted once, by the choice itself.
     const chosen = await this.barActiveDay(at)
@@ -3275,9 +3349,74 @@ export class DataFolder {
       people: await this.topPeople(rd, today, day === today ? read.events : ((await this.log.readDay(today).catch(() => null))?.events ?? []), at),
       carried: day === today ? await this.carriedRequest(addDays(today, -1), rd) : null,
       dayFile,
-      feltBefore: day === today && rd.general.modules.energy ? await this.feltBefore(today, at, state, chosen.beforeBar) : null
+      feltBefore: day === today && rd.general.modules.energy ? await this.feltBefore(today, at, state, chosen.beforeBar) : null,
+      // A history not counted never stops the bar: null – the bar asks of every category, as before D1071.
+      feltHistory: rd.general.modules.energy ? await this.feltHistory(today, at).catch(() => null) : null
     }
   }
+
+  /**
+   * D1071 (T6133): the categories' answers of „Jak poszło?” given by a click in the 28 logical days before today (`feltHistoryOf`; the statistics'
+   * notion, D939 – `dayClickedFelts`), from the folder's logs: a frozen day up to what its freeze names, one not frozen yet with all its events (as the
+   * calibration's `summaries`), by the helper process. Counted again at most every 15 min and at the change of the day (late logs of other computers);
+   * a day counted again only when its log or the records it is counted from changed. A day not readable in full (or one the engine fails on) leaves the
+   * history unsure – the bar asks of every category – and it is counted again in a minute. One count at a time for a day.
+   */
+  private feltHistory(today: string, at: number): Promise<FeltHistory> {
+    const memo = this.feltHistoryMemo
+    if (memo && memo.day === today && at - memo.at < (memo.history.unsure ? FELT_HISTORY_RETRY_MS : PEOPLE_RECOUNT_MS)) return Promise.resolve(memo.history)
+    if (this.feltHistoryRun?.day === today) return this.feltHistoryRun.run
+    const run = this.feltHistoryOnce(today, at).finally(() => {
+      if (this.feltHistoryRun?.run === run) this.feltHistoryRun = null
+    })
+    this.feltHistoryRun = { day: today, run }
+    return run
+  }
+
+  private async feltHistoryOnce(today: string, at: number): Promise<FeltHistory> {
+    const days: Array<{ date: string; felts: Record<string, FeltCost> }> = []
+    let unsure = false
+    const looked = new Set<string>()
+    for (let day = feltHistoryFrom(today); day < today; day = addDays(day, 1)) {
+      looked.add(day)
+      try {
+        const read = await this.log.readDay(day)
+        if (!read.complete) {
+          unsure = true
+          continue
+        }
+        if (!read.events.length) continue
+        const key = JSON.stringify([read.lastByComputer, read.events.length, read.copies, this.contextSig(day)])
+        const was = this.feltDayMemo.get(day)
+        if (was?.key === key) {
+          days.push({ date: day, felts: was.felts })
+          continue
+        }
+        const frozen = foldFacts(gridOf(day), read.events).frozen
+        const r = await (this.o.worker ?? inProcess).run({ kind: 'felt', ctx: await this.dayContext(day, read, at), know: frozen?.know ?? lastEventsOf(read.events) })
+        if ('error' in r) {
+          this.o.log?.('warn', `„Jak poszło?”: dzień ${day} niepoliczony – błąd silnika (${r.error})`)
+          unsure = true
+          continue
+        }
+        this.feltDayMemo.set(day, { key, felts: r.felts })
+        days.push({ date: day, felts: r.felts })
+      } catch {
+        unsure = true
+      }
+    }
+    for (const day of [...this.feltDayMemo.keys()]) if (!looked.has(day)) this.feltDayMemo.delete(day)
+    const history = feltHistoryOf(days, today, unsure)
+    this.feltHistoryMemo = { day: today, at, history }
+    return history
+  }
+
+  /** `feltHistory` counted: the day it was counted for and when. */
+  private feltHistoryMemo: { day: string; at: number; history: FeltHistory } | null = null
+  /** `feltHistory` being counted now (one at a time for a day). */
+  private feltHistoryRun: { day: string; run: Promise<FeltHistory> } | null = null
+  /** The days of `feltHistory` counted: their answers given by a click and the key of what they were counted from. */
+  private readonly feltDayMemo = new Map<string, { key: string; felts: Record<string, FeltCost> }>()
 
   /**
    * „Jak poszło?” of the day before's block on today's bar (D911, T5067): the day before as the bar counts it (`barDay`) – only while a block of it may

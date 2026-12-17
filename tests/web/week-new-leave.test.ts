@@ -16,7 +16,7 @@ import { EXCHANGE_UNASKED_TEXT, NewBlockPopover, TODAY_WAIT_MS, TODAY_UNCOUNTED_
 import { addWeekBlocks } from '@renderer/features/week/weekActions'
 import { installEscape } from '@renderer/lib/escape'
 import { useDay, type DayModel } from '@renderer/store/day'
-import { closeToast, navigate, openDay, openPick, openRitual, useUi } from '@renderer/store/ui'
+import { closeToast, navigate, openCheckin, openDay, openPick, openRitual, useUi } from '@renderer/store/ui'
 
 vi.mock('@renderer/features/week/weekActions', async (orig) => ({ ...(await orig<typeof import('@renderer/features/week/weekActions')>()), addWeekBlocks: vi.fn(async () => ({ saved: ['2026-11-18'], failed: [], pending: [], unknown: false, push: null })) }))
 vi.mock('@renderer/store/day', async (orig) => ({ ...(await orig<typeof import('@renderer/store/day')>()), useDay: vi.fn(() => null) }))
@@ -140,7 +140,8 @@ describe('okienko „Nowy blok”: zmiana ekranu albo dnia zapisuje je jak klik 
     ['navigate (Ctrl 1…9, menu)', () => navigate('today')],
     ['openDay (klik dnia w Kalendarzu)', () => openDay('2026-11-19')],
     ['openPick (Enter w Ctrl K)', () => openPick({ page: 'routines' }, { kind: 'routine', id: 'r1' } as never)],
-    ['openRitual (pasek)', () => openRitual()]
+    ['openRitual (pasek)', () => openRitual()],
+    ['openCheckin (pasek – „pytania ▸”, D1069)', () => openCheckin()]
   ]
   for (const [name, leave] of leaves) {
     it(`${name}: tknięte okienko zapisuje się tą samą drogą (addWeekBlocks) z wpisaną nazwą, nietknięte zamyka się bez zapisu`, async () => {

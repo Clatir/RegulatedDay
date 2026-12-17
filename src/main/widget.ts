@@ -14,7 +14,7 @@ import { costText } from '@shared/costText'
 import { dayRaw, putBlock } from '@shared/data/dayEdits'
 import { editStands, inverseEdit, recordEdit } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
-import { engineView, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines } from '@shared/engineView'
+import { engineView, feltChoice, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines, type EngineInput } from '@shared/engineView'
 import { plannedSpan, type BlockInfo } from '@shared/engine/blocks'
 import { reserveMessageId } from '@shared/engine/game'
 import { closeGap, gapId, gapNow, gapsNow, gapText } from '@shared/engine/gaps'
@@ -22,7 +22,8 @@ import { atOf, idxOf } from '@shared/engine/grid'
 import { hardEndCurrent, hardEndMessage, type HardEndNow } from '@shared/engine/hardEnd'
 import { classModeEnd, fewerAt, modesOf, type ModePrefs, type Modes } from '@shared/engine/modes'
 import { CLICK_UNDO_TEXT } from '@shared/engine/clickUndo'
-import { REMINDER_NOTICE_MIN, reminderWords, remindersDue } from '@shared/engine/reminders'
+import { REMINDER_NOTICE_MIN, reminderLineId, reminderWords, remindersDue } from '@shared/engine/reminders'
+import { CHECKIN_PAGE, CHECKIN_USUAL_DONE_TEXT, type CheckinWriteResult } from '@shared/engine/checkin'
 import { suggestRegen } from '@shared/engine/reserve'
 import { DESK_CHAIN_RULE, deskChainPair, MOVED_ON, REGEN_PLAN_RULE, regenPlanUndoable, timerNow, type TimerNow } from '@shared/engine/timer'
 import { WIDE_COST_FROM } from '@shared/model/blockCosts'
@@ -138,6 +139,13 @@ export interface WidgetDeps {
   closeDayFelt?: (day: string, feel: FeltCost) => Promise<{ ok: boolean; why: string | null; written: string[]; code?: string }>
   /** „Cofnij” of the line after it (D1067): the close taken back (`hub.undoClose`). */
   undoCloseDay?: (day: string, ids: string[]) => Promise<{ ok: boolean; why: string | null }>
+  /**
+   * D1069: „jak zwykle” of the bar's „Jak się czujesz?” – the check-in of eight „nie” judged and written by the folder (`hub.barCheckin` – the windows
+   * hear it at once: the card); undefined – the folder's own `barCheckin`.
+   */
+  checkin?: (day: string) => Promise<CheckinWriteResult>
+  /** „Cofnij” of the line after it (D1069): the check-in taken back (`hub.undoBarCheckin`); undefined – the folder's own `barCheckinUndo`. */
+  undoCheckin?: (day: string, ids: string[]) => Promise<{ ok: boolean; why: string | null }>
 }
 
 /** The bar's line after an answer of „Jak poszło?” or its „×” (D911): for `CLICK_UNDO_MS` (mono), „Zmień” / „Oceń jednak” – its day and block. */
@@ -171,7 +179,7 @@ export const CLICK_LINE_GONE = 'Ta linia jest już nieaktualna – nic nie cofni
 
 /**
  * The bar's line after a click it can take back (D564 P18, B7): „Dalej”, „Skończyłem” (also of a block behind, D680), „Koniec pracy”, a signal or a
- * pool's assessment of „Sygnały ▸” – its words, the day it wrote to and the events its „Cofnij” takes back (`undoClick`); „Mniej pytań” and „Jest
+ * pool's assessment („⋯”, „Ocena puli ▸” – D1070) – its words, the day it wrote to and the events its „Cofnij” takes back (`undoClick`); „Mniej pytań” and „Jest
  * lepiej” of „⋯” (D984: `fewer` / `better`) – its „Cofnij” is the opposite switch (`undoToggle`).
  */
 interface ClickUndo {
@@ -396,6 +404,12 @@ export class WidgetEngine {
   private dayClosed: { day: string; text: string; written: string[]; until: number } | null = null
   /** D1067: a close of the bar going – a second click of its answers starts nothing. */
   private closingDay = false
+  /** D1069: the line after the bar's „jak zwykle” – „Check-in: jak zwykle · Cofnij” until `until` (mono); `written` – the check-in its „Cofnij” takes back. */
+  private checkinLine: { day: string; written: string[]; until: number } | null = null
+  /** D1069: a write of „jak zwykle” or of its „Cofnij” going – a second click starts nothing. */
+  private checkingIn = false
+  /** D1069 (D571): the short night of the check-in's line, counted once per read of the day before (`checkinNight`). */
+  private nightMemo: { key: string; short: boolean } | null = null
 
   constructor(private readonly d: WidgetDeps) {}
 
@@ -509,40 +523,46 @@ export class WidgetEngine {
       this.nextBlock = timer.next?.id ?? null
       // „Jak poszło?” (D911, T5068): this bar's memory holds for yesterday and today – the bar goes between them and back.
       this.felt.prune(logicalDayOf(now))
+      // D1069 (D571): the check-in's line after a short night has only „pytania ▸” – the day before read only while that line stands.
+      const shortNight = remindersDue({ ctx: m.ctx, state: m.state, now, modes, ritualFrom, energyOn: m.energy.enabled, timer }).some((r) => r.checkin) && (await this.checkinNight(folder, m.state.grid.date, now))
+      const input: EngineInput = {
+        ctx: m.ctx,
+        state: m.state,
+        energy: m.energy,
+        drawn: m.drawn,
+        activity: m.activity,
+        now,
+        name: (b) => blockName(b, names),
+        care: { waterOn: rd.general.modules.water, waterEveryMin: rd.general.waterEveryMin, breakAfterMin: rd.general.breakAfterMin, solitudeAfterMin: rd.general.solitudeAfterMin },
+        modePrefs,
+        timer,
+        modes,
+        hardEnd,
+        // Only what the windows show (the view goes over IPC – no function in it).
+        pending: this.pending ? { button: this.pending.button, text: this.pending.text, left: this.pending.until - mono, ...(this.pending.minutes != null ? { steps: true } : {}) } : null,
+        computer: folder.computers[0]?.id,
+        // This computer at a regeneration's zero – it writes the end itself then (R1, T3290, T3292).
+        writerPresent: (zero) => folder.regenPresent(zero),
+        people: m.people,
+        person: (id) => personName(rd, id),
+        carried: m.carried,
+        ritualFrom,
+        routines,
+        // The day's file the model was counted from (D473: the routine's list it keeps, its ticks – read once, T1115).
+        dayFile: m.dayFile,
+        cases: requests,
+        allDay,
+        // „Koszt ▸” warns as the tile's window (D568): the folder's computers, the list the window's view has.
+        olderComputers: olderComputers(folder.computers, WIDE_COST_FROM),
+        felt: this.felt.input(),
+        // A block of the day before ended after 04:00 (T5067).
+        feltBefore: m.feltBefore ?? null,
+        // D1071: the categories' answers given by a click before today – a stable category is not asked of.
+        feltHistory: m.feltHistory ?? null,
+        shortNight
+      }
       this.view = {
-        ...engineView({
-          ctx: m.ctx,
-          state: m.state,
-          energy: m.energy,
-          drawn: m.drawn,
-          activity: m.activity,
-          now,
-          name: (b) => blockName(b, names),
-          care: { waterOn: rd.general.modules.water, waterEveryMin: rd.general.waterEveryMin, breakAfterMin: rd.general.breakAfterMin, solitudeAfterMin: rd.general.solitudeAfterMin },
-          modePrefs,
-          timer,
-          modes,
-          hardEnd,
-          // Only what the windows show (the view goes over IPC – no function in it).
-          pending: this.pending ? { button: this.pending.button, text: this.pending.text, left: this.pending.until - mono, ...(this.pending.minutes != null ? { steps: true } : {}) } : null,
-          computer: folder.computers[0]?.id,
-          // This computer at a regeneration's zero – it writes the end itself then (R1, T3290, T3292).
-          writerPresent: (zero) => folder.regenPresent(zero),
-          people: m.people,
-          person: (id) => personName(rd, id),
-          carried: m.carried,
-          ritualFrom,
-          routines,
-          // The day's file the model was counted from (D473: the routine's list it keeps, its ticks – read once, T1115).
-          dayFile: m.dayFile,
-          cases: requests,
-          allDay,
-          // „Koszt ▸” warns as the tile's window (D568): the folder's computers, the list the window's view has.
-          olderComputers: olderComputers(folder.computers, WIDE_COST_FROM),
-          felt: this.felt.input(),
-          // A block of the day before ended after 04:00 (T5067).
-          feltBefore: m.feltBefore ?? null
-        }),
+        ...engineView(input),
         note: this.note ? { text: this.note.text, left: this.note.until - mono, ...(this.note.ok ? { ok: true as const } : {}) } : null
       }
       this.names = names
@@ -551,8 +571,10 @@ export class WidgetEngine {
       this.clickUndoView(mono)
       this.deskChainView(m, now, mono)
       this.regenPlanView(m, now, mono)
-      this.feltView(mono)
+      // T6135: the block the bar asks „Jak poszło?” of now – as the line, never in the night nor „Odcinam się”.
+      this.feltView(mono, this.view.hidden || this.view.night ? null : feltChoice(input))
       this.dayFeltView(m, mono)
+      this.checkinView(m, mono)
       this.syncView(folder, now)
       this.linesLast()
       if (this.failing) this.d.log('info', 'widget: dzień znów policzony')
@@ -781,8 +803,9 @@ export class WidgetEngine {
     const v = this.view!
     const moved = (l: { id: string }) => l.id.startsWith('moved:') || l.id.startsWith('quick:')
     const hard = (l: { id: string }) => l.id.startsWith('hardEnd:')
-    // The reminders (UX13) after all: they never push a line of the day – nor a change's „Cofnij” – into „⋯”.
-    const remind = (l: { id: string }) => l.id.startsWith('remind:')
+    // The reminders (UX13) after all: they never push a line of the day – nor a change's „Cofnij” – into „⋯”; the check-in's line after
+    // „jak zwykle” (D1069) stands in the reminder's place.
+    const remind = (l: { id: string }) => l.id.startsWith('remind:') || l.id.startsWith('checkinDone:')
     // „Jak poszło?” and its lines after an answer (D911, T5063), „Jak minął dzień?” and its line after (D1067): after every other line of the day (a gap,
     // the computers' lines), before the hard end.
     const felt = (l: { id: string }) => /^(felt(Said|Skip)?|dayFelt|dayClosed):/.test(l.id)
@@ -795,11 +818,15 @@ export class WidgetEngine {
    * `CLICK_UNDO_MS` in the question's place (`linesLast`), while the bar shows its block's day or the day after (the day before's block asked of on
    * today's bar, T5067); never while hidden nor in the night. Also notes the question the view shows (`FeltMemory.saw`, T5066).
    */
-  private feltView(mono: number): void {
+  private feltView(mono: number, choice: { key: string; endAt: number } | null = null): void {
     const v = this.view!
     const asked = v.lines.find((l) => l.id.startsWith('felt:'))
     const key = asked ? asked.id.slice('felt:'.length) : null
-    this.felt.saw(key)
+    // T6135 (replaces T6134's rule): the question shown – noted (`saw`); none shown – the bar's choice (`feltChoice`) takes the place of the question
+    // noted only when it goes ahead to a block ended later (`chose`: its question rated – also on another computer –, skipped, „mniej pytań”, a stable
+    // category); back to a block ended earlier (a later end taken back) – nothing, the one noted stays (T5066: a question replaced never comes back).
+    if (key != null) this.felt.saw(key, choice?.key === key ? choice.endAt : Number.NEGATIVE_INFINITY)
+    else if (choice) this.felt.chose(choice.key, choice.endAt)
     const f = this.feltLine
     // The question of another block takes the place of the line after the previous answer – never two.
     const newer = f && key != null && key !== `${f.day}:${f.block}`
@@ -873,6 +900,89 @@ export class WidgetEngine {
     const r = await this.d.undoCloseDay(day, c.written)
     if (!r.ok && r.why) this.say(r.why)
     await this.refreshed()
+  }
+
+  /**
+   * D1069 (D571): last night was short – the card shows the questions with „tak” beforehand, so the check-in's line has only „pytania ▸”. The day before
+   * counted as the window counts it for the card (`checkinNight` – `shortNightOf`), at most once per read of it and 5 min; not readable – no hint.
+   */
+  private async checkinNight(folder: DataFolder, day: string, now: number): Promise<boolean> {
+    try {
+      const at = await folder.checkinNightKey(day, now)
+      if (at == null) return false
+      if (this.nightMemo?.key !== at.key) this.nightMemo = { key: at.key, short: (await at.count()) != null }
+      return this.nightMemo.short
+    } catch (e) {
+      this.d.log('warn', 'pasek: krótka noc nie policzyła się', e)
+      return false
+    }
+  }
+
+  /**
+   * D1069: „Check-in: jak zwykle · Cofnij” for `CLICK_UNDO_MS` after the bar's „jak zwykle”, on the same day, in the reminder's place – the morning plan's
+   * line „Plan poranny czeka” (a boundary still to approve) waits until it is gone, so one line changes; never while hidden nor in the night.
+   */
+  private checkinView(m: NonNullable<WidgetEngine['model']>, mono: number): void {
+    const v = this.view!
+    const day = m.state.grid.date
+    const c = this.checkinLine
+    if (c && (c.until <= mono || c.day !== day)) this.checkinLine = null
+    if (!this.checkinLine || v.hidden || v.night) return
+    const mine = new Set([reminderLineId(day, 'morning'), reminderLineId(day, 'checkin')])
+    v.lines = [...v.lines.filter((l) => !mine.has(l.id)), { id: `checkinDone:${day}`, text: CHECKIN_USUAL_DONE_TEXT, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }]
+  }
+
+  /**
+   * D1069: „jak zwykle” of „Jak się czujesz?” – the check-in of eight „nie” written by the folder in its turn (the window's „Zapisz” of eight „nie”
+   * writes the same); refused (written meanwhile in the window, the energy off) – said, the line goes with the view. One at a time, only while the bar
+   * shows the line with „jak zwykle” (after a short night it has none; a click of a line gone writes nothing).
+   */
+  private async checkinUsual(day: string): Promise<void> {
+    const line = reminderLineId(day, 'checkin')
+    if (this.checkingIn || !this.view?.lines.some((l) => l.id === line && l.actions.some((a) => a.id === 'usual'))) return
+    const folder = this.d.folder()
+    if (!folder) return
+    this.checkingIn = true
+    try {
+      let r: CheckinWriteResult
+      try {
+        r = await (this.d.checkin ? this.d.checkin(day) : folder.barCheckin(day))
+      } catch (e) {
+        r = { ok: false, why: e instanceof Error ? e.message : String(e), written: [] }
+      }
+      if (!r.ok) {
+        // Written elsewhere just before (the window, another computer): nothing failed – said calmly.
+        this.say(r.code === 'done' && r.why ? r.why.charAt(0).toUpperCase() + r.why.slice(1) : `Nie zapisano check-inu: ${r.why ?? 'spróbuj w oknie'}`, r.code === 'done')
+        return this.refresh()
+      }
+      this.checkinLine = { day, written: r.written, until: this.mono + CLICK_UNDO_MS }
+      setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+      await this.refreshed()
+    } finally {
+      this.checkingIn = false
+    }
+  }
+
+  /** D1069: „Cofnij” of „Check-in: jak zwykle” – only while that line stands; the check-in it wrote taken back (the line „Jak się czujesz?” comes back in its time). */
+  private async undoCheckinLine(day: string): Promise<void> {
+    const c = this.checkinLine
+    const folder = this.d.folder()
+    if (!c || c.day !== day || c.until <= this.mono || this.checkingIn || !folder) return
+    this.checkingIn = true
+    try {
+      let r: { ok: boolean; why: string | null }
+      try {
+        r = await (this.d.undoCheckin ? this.d.undoCheckin(day, c.written) : folder.barCheckinUndo(day, c.written))
+      } catch (e) {
+        r = { ok: false, why: e instanceof Error ? e.message : String(e) }
+      }
+      // Taken back – the line goes; refused or failed – said, the line stays for another „Cofnij” until its 10 s end (as `undoClickLine`).
+      if (r.ok && this.checkinLine === c) this.checkinLine = null
+      if (!r.ok) this.say(`Nie cofnięto: ${r.why ?? 'spróbuj w oknie'}`)
+      await this.refreshed()
+    } finally {
+      this.checkingIn = false
+    }
   }
 
   /** The line after an answer or „×” of „Jak poszło?” (D911) – one at a time: the newer takes the place of the older. */
@@ -1578,9 +1688,18 @@ export class WidgetEngine {
         // „Jak minął dzień?” of the bar (D1067): the answer closes the day; „Cofnij” of the line after it.
         if (kind === 'dayFelt') return this.closeWithFelt(id, act)
         if (kind === 'dayClosed') return act === 'undo' ? this.undoDayClosed(id) : undefined
+        // D1069: „Check-in: jak zwykle · Cofnij” after the bar's „jak zwykle”.
+        if (kind === 'checkinDone') return act === 'undo' ? this.undoCheckinLine(id) : undefined
         // A reminder (UX13, D565 P21): „Otwórz” / „Rytuał” – the main window on „Dziś” (the morning plan) or the ritual, by your
         // click (D229); „nie dziś” – the day's answer in the log, the line gone for the day.
         if (kind === 'remind') {
+          // D1069: „Jak się czujesz?” – „jak zwykle” writes the check-in of eight „nie” here, „pytania ▸” opens the card's questions in the main window
+          // (by your click, D229); no „nie dziś”.
+          if (id.endsWith(':checkin')) {
+            if (act === 'usual') return this.checkinUsual(id.slice(0, id.indexOf(':')))
+            if (act === 'questions') return this.d.showMain(CHECKIN_PAGE)
+            return
+          }
           if (act === 'open') return this.d.showMain(id.endsWith(':ritual') ? 'ritual' : 'today')
           if (act === 'notToday') await this.d.timer({ a: 'mark', question: line, answer: act, day })
           return this.refresh()

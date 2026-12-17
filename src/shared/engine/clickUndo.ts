@@ -1,6 +1,6 @@
 /**
  * „Cofnij” of a click of the bar (D564 P18, UX12): after „Dalej”, „Skończyłem” (in front or behind, D680), „Zaparkuj” of a running block (D682), „Koniec pracy” and a signal or
- * a pool's assessment of „Sygnały ▸” the bar says „<akcja> · Cofnij” for a while; its „Cofnij” is an `undo` of each event that
+ * a pool's assessment („⋯”, „Ocena puli ▸” – D1070) the bar says „<akcja> · Cofnij” for a while; its „Cofnij” is an `undo` of each event that
  * click wrote (`ids` – what the write answered, never from a window), so the day folds as if the click never happened
  * (`foldFacts`, the energy – `liveEnergyEvent`). Judged on the day as it is now, like the click itself.
  */
@@ -56,8 +56,11 @@ export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], id
   return live.map((e): TimerDraft => ({ k: 'undo', at, target: e.id, reason: 'user' }))
 }
 
-/** An event of energy that counts: a signal or an assessment taken back by „Cofnij” of the bar is none (the check-in stays as written). */
-export const liveEnergyEvent = (e: { id: string; k: string }, undone: ReadonlySet<string>): boolean => !((e.k === 'energy.signal' || e.k === 'energy.relative') && undone.has(e.id))
+/**
+ * An event of energy that counts: a signal or an assessment taken back by „Cofnij” of the bar is none, and so is a check-in (D1069 – „Check-in: jak
+ * zwykle · Cofnij” of the bar, rules 31): the energy is „nieznana” again until another one.
+ */
+export const liveEnergyEvent = (e: { id: string; k: string }, undone: ReadonlySet<string>): boolean => !((e.k === 'energy.signal' || e.k === 'energy.relative' || e.k === 'energy.checkin') && undone.has(e.id))
 
 /**
  * What the actions of the list „Zaparkowane” write (D1040, T5945): „Zacznij” (a block not begun – its parks undone and its start, with what the start does
