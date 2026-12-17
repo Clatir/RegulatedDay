@@ -99,18 +99,14 @@ describe('bloki szablonu z bloków dnia', () => {
     expect(blocks.map((b) => 'noEnergy' in b)).toEqual([true, true, false])
   })
 
-  it('D1043: własne „Zaczyna się sam” / „Kończy się sam” bloku idą do szablonu (tak i nie); bez własnych – bez pól', () => {
-    const on = blk('a', h(9), { autoStart: true, autoEnd: true })
-    const off = blk('b', h(10), { fixed: true, autoStart: false, autoEnd: false })
+  it('D1083: własne „Zaczyna i kończy się sam” bloku idzie do szablonu (tak i nie); bez własnego – bez pola', () => {
+    const on = blk('a', h(9), { autoStart: true })
+    const off = blk('b', h(10), { fixed: true, autoStart: false })
     const none = blk('c', h(11))
     let k = 0
     const { blocks } = templateBlocksOf([on, off, none], [on, off, none], { date: DATE, templateId: TPL, version: null, mode: 'replace', newId: () => `new${++k}` })
-    expect(blocks.map((b) => [b.autoStart, b.autoEnd])).toEqual([
-      [true, true],
-      [false, false],
-      [undefined, undefined]
-    ])
-    expect('autoStart' in blocks[2]! || 'autoEnd' in blocks[2]!).toBe(false)
+    expect(blocks.map((b) => b.autoStart)).toEqual([true, false, undefined])
+    expect('autoStart' in blocks[2]!).toBe(false)
   })
 
   it('D711: własna „Regeneracja po bloku” bloku idzie do szablonu; bez własnej – bez pola (T6018)', () => {
@@ -310,7 +306,7 @@ describe('godziny szablonu, nie dnia: pobudka dnia inna niż szablonu (D617, jak
     ])
   })
 
-  it('D1043: blok wersji ze zmienionym po utworzeniu dnia „Zaczyna się sam” nie jest już blokiem migawki – godzina z migawki (09:30), nie z wersji', () => {
+  it('D1043: blok wersji ze zmienionym po utworzeniu dnia „Zaczyna i kończy się sam” nie jest już blokiem migawki – godzina z migawki (09:30), nie z wersji', () => {
     const made = template([blk('x', h(9), { autoStart: true }), blk('f', h(13), { fixed: true })])
     const snapshot = {
       wakeMin: h(6),

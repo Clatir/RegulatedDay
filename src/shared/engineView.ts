@@ -255,10 +255,10 @@ export function autoText(a: AutoAction, blockName: string, clock: string): strin
       return `${name} na pierwszym planie od ${clock} (po końcu bloku z grupy)`
     case 'groupPlan':
       return `${name} skończony o ${clock} (według planu, w tle grupy)`
-    // D1041, D1045: a flexible block set to start by itself, at its hour – in front, or beside the block in front (behind); its group's with it.
+    // D1083, D1045: a flexible block set „Zaczyna i kończy się sam”, at its hour – in front, or beside the block in front (behind); its group's with it.
     case 'autoStart':
       return `${name} zaczęty o ${clock} (sam, według planu)`
-    // D1041: a flexible block set to end by itself, at its planned end.
+    // D1083: a flexible block set „Zaczyna i kończy się sam”, at its planned end.
     case 'autoEnd':
       return `${name} skończony o ${clock} (sam, według planu)`
     // A regeneration at the computer at its planned end (D667): the words of the bar's „Skończono: <nazwa> · Cofnij” (D666).

@@ -21,7 +21,7 @@
  * N6 (D625): under „Długość” – „zwykle trwa 45 min · Przyjmij” when the blocks of its subcategory finished in 90 days ran otherwise
  * (`useDurationHint`); „Przyjmij” is the change of the field. Also in „Szablony” and a series – the same panel.
  * D671: a block of requests lists its requests (`RequestsList`): the person, the estimate, the whole note.
- * D1041–D1043: under „Miejsce” the switches „Zaczyna się sam” / „Kończy się sam” (`AutoFields`: the subcategory's value or the block's own; the first, on, locks the second on).
+ * D1083: under „Miejsce” one switch „Zaczyna i kończy się sam” (`AutoFields`: the subcategory's value or the block's own; a begun block – only its end).
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { durationLabel, logicalClock } from '@shared/format'
@@ -401,7 +401,7 @@ export function BlockEditor({
           />
         </Field>
       )}
-      {/* D1041, D1043: „Zaczyna się sam” / „Kończy się sam” – its own, else its subcategory's; one component for the day, „Szablony”, a series and the phone. */}
+      {/* D1083: „Zaczyna i kończy się sam” – its own, else its subcategory's; one component for the day, „Szablony”, a series and the phone. */}
       <AutoFields block={block} rules={rules} onChange={(patch) => void set(patch as Partial<PlanBlock>)} readOnly={readOnly} begun={begun} />
       {/* D711, D712: „Regeneracja po bloku” – its own, else its routine's or subcategory's (none after a regeneration). */}
       {rules && rules.kind !== 'regen' && (

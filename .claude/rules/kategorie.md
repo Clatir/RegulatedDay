@@ -101,7 +101,8 @@ drzewa; „kategoria” drzewa to grupa (`CategoryGroup`, `categoryGroups`).
 - Długość domyślna (D662, T3096): `CategoryRules.defaultMin`, `Variant.defaultMin` (ustawienia z datą, zapis zawsze od dziś – pole wiersza `DefaultLengthField`, ✎,
   „+ Nowa…”); `entryOf` / `changeVariant` / `addVariant` niosą je w liście. Znane ograniczenie: starsza wersja (≤ 1.38.1) buduje całą listę wariantów ze znanych pól –
   jej zmiana listy gubi `defaultMin` wariantów tej podkategorii (drugi komputer na starszej wersji); bez obejścia w pliku.
-- „Zaczyna się sam” / „Kończy się sam” (D1041–D1043, T6020–T6024; ekrany strumienia S2u): `CategoryRules.autoStart` / `autoEnd` (brak = „domyślnie”, według rodzaju bloku – `categoryAutoDefaults`),
-  `PlanBlock.autoStart` / `autoEnd` (null = jak podkategoria). Jeden komponent `plan/AutoFields.tsx`: `AutoFields` w `BlockEditor` (dzień, Szablony, serie, telefon) i `CategoryAutoFields` w
-  `CategoryRow` (zapis od dziś jak `defaultMin`). Start „tak” blokuje koniec na „tak”. Te same pola: okienko nowego bloku w „Tygodniu” (`NewBlockPopover`), okna „+ Nowa podkategoria” i ✎ (`CategoryFields`, `CategoryForm.autoStart` / `autoEnd`,
-  `categoryChange`). Testy: `tests/web/auto-fields.test.ts`, `auto-fields-windows.test.ts`.
+- „Zaczyna i kończy się sam” (D1083 – jeden przełącznik zamiast dwóch z D1041–D1043; T6020–T6024, T6250–T6253): `CategoryRules.autoStart` (brak = „domyślnie”, według rodzaju bloku –
+  `categoryAutoDefaults`), `PlanBlock.autoStart` (null = jak podkategoria); każdy zapis przez `selfRunJson` (lustro `autoEnd` dla 1.64–1.68). Jeden komponent `plan/AutoFields.tsx`:
+  `AutoFields` w `BlockEditor` (dzień, Szablony, serie, telefon; blok zaczęty – przełącznik czynny, podpowiedź `AUTO_BEGUN_REASON`) i `CategoryAutoFields` w `CategoryRow` (zapis od dziś
+  jak `defaultMin`). Te same pola: okienko nowego bloku w „Tygodniu” (`NewBlockPopover`), okna „+ Nowa podkategoria” i ✎ (`CategoryFields`, `CategoryForm.autoStart`, `categoryChange`).
+  Testy: `tests/web/auto-fields.test.ts`, `auto-fields-windows.test.ts`.

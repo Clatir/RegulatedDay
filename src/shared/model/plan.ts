@@ -75,23 +75,26 @@ export interface SessionBlockFields {
   name: string | null
   routine: string | null
   steps: Step[]
-  /** D1043 (T5990): the entry's own „Zaczyna się sam” / „Kończy się sam” – its day's session has them (absent – the subcategory's). */
+  /** D1083 (T6250): the entry's own „Zaczyna i kończy się sam” – its day's session has it (absent – the subcategory's). */
   autoStart?: boolean
-  autoEnd?: boolean
 }
 
-export const sessionBlockFields = (b: PlanBlock): SessionBlockFields => ({
-  categoryId: b.categoryId,
-  variantId: b.variantId,
-  background: b.background,
-  costs: b.costs,
-  bgCostPct: b.bgCostPct,
-  note: b.note,
-  name: b.name,
-  routine: b.routine,
-  steps: b.steps,
-  ...selfRunFrom(b)
-})
+export function sessionBlockFields(b: PlanBlock): SessionBlockFields {
+  const own = selfRunFrom(b).autoStart
+  return {
+    categoryId: b.categoryId,
+    variantId: b.variantId,
+    background: b.background,
+    costs: b.costs,
+    bgCostPct: b.bgCostPct,
+    note: b.note,
+    name: b.name,
+    routine: b.routine,
+    steps: b.steps,
+    // T6251: the day's snapshot is written to the log – with the mirror an older version reads.
+    ...(own !== undefined ? selfRunJson(own) : {})
+  }
+}
 
 /** The fields of a session's block as read from a snapshot (a whole block an earlier build wrote reads the same), null – none. */
 export function sessionBlockFieldsFrom(v: unknown): SessionBlockFields | null {
@@ -143,12 +146,11 @@ export interface PlanBlock {
    */
   regenAfter?: RegenAfter
   /**
-   * D1041, D1043 (T5990): its own „Zaczyna się sam” / „Kończy się sam” – true / false; absent / null – its subcategory's, else „auto” (`selfRunOf`:
-   * a fixed block starts and ends by itself, a session only ends, a flexible block neither – as before 1.64). A version without the fields keeps
-   * them in the file and starts and ends the block as before.
+   * D1083 (T6250): its own „Zaczyna i kończy się sam” – true (it starts and ends by itself) / false (neither); absent / null – its subcategory's,
+   * else by the block (`selfRunOf`: a fixed block starts and ends by itself, a session only ends, a flexible block neither – as before 1.64). Read by
+   * `selfRunFrom` (a file of 1.64–1.68 with two fields too), written with its mirror `autoEnd` (`selfRunJson`, T6251).
    */
   autoStart?: boolean | null
-  autoEnd?: boolean | null
   note: string
   /**
    * Its own name instead of its variant's or category's (a class imported from the PDF of „zjazdy”: „<przedmiot> ·
@@ -556,9 +558,25 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
   }
 }
 
-/** A block's own „Zaczyna się sam” / „Kończy się sam” as a file holds them (D1043): a boolean – it, anything else – none (its subcategory's). */
-export function selfRunFrom(v: { readonly autoStart?: unknown; readonly autoEnd?: unknown }): { autoStart?: boolean; autoEnd?: boolean } {
-  return { ...(typeof v.autoStart === 'boolean' ? { autoStart: v.autoStart } : {}), ...(typeof v.autoEnd === 'boolean' ? { autoEnd: v.autoEnd } : {}) }
+/**
+ * D1083 (T6250): a block's own „Zaczyna i kończy się sam” as a file (an event, a series, a session's entry) holds it: `autoStart` a boolean – it; else
+ * „nie” when a version of 1.64–1.68 wrote „Kończy się sam: nie” alone (`autoEnd` false); else none (its subcategory's). Its „Kończy się sam: tak”
+ * alone is no value (the block takes its subcategory's); „Zaczyna się sam: nie” with „Kończy się sam: tak” is „nie” (`autoStart` false).
+ */
+export function selfRunFrom(v: { readonly autoStart?: unknown; readonly autoEnd?: unknown }): { autoStart?: boolean } {
+  return typeof v.autoStart === 'boolean' ? { autoStart: v.autoStart } : v.autoEnd === false ? { autoStart: false } : {}
+}
+
+/**
+ * T6251 (D1083): the own „Zaczyna i kończy się sam” as a file or an event gets it – `autoStart` and its mirror `autoEnd` with the same value
+ * (true / true, false / false, null / null – null clears both; undefined – nothing). A version of 1.64–1.68 (a phone, another computer) reads the
+ * pair as the same behaviour (start on turns its end on; both off – neither, with the rules of its kind off; none – the defaults), and a legacy
+ * `autoEnd` of its own never outlives a change of the switch. The only writer of `autoEnd` – every file and event of the value goes through it.
+ */
+export function selfRunJson(v: boolean): { autoStart: boolean; autoEnd: boolean }
+export function selfRunJson(v: boolean | null | undefined): { autoStart?: boolean | null; autoEnd?: boolean | null }
+export function selfRunJson(v: boolean | null | undefined): { autoStart?: boolean | null; autoEnd?: boolean | null } {
+  return v === undefined ? {} : { autoStart: v, autoEnd: v }
 }
 
 /** The longest offset of a block beside another (D963): within the logical day. */

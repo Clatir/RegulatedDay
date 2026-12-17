@@ -840,7 +840,7 @@ export function computeDay(ctx: DayContext): DayState {
     if (firstWorkStart == null) return null
     // Begun by the app: a block away from the computer (`awayStart`) and the rest of a group it began (`groupStart`, T1260; a block beside it at its
     // hour – `besideStart`, D970) – the latter wherever it is, the app began it while you were away.
-    // T6012 (review r1 #11): one begun by „Zaczyna się sam” (`autoStart`, D1041) away from the computer too.
+    // T6012 (review r1 #11): one begun by „Zaczyna i kończy się sam” (`autoStart`, D1041) away from the computer too.
     const begunByItself = new Set(facts.autos.filter((a) => a.k === 'block.start' && (a.rule === 'awayStart' || a.rule === SELF_START_RULE) && a.block).map((a) => a.block!))
     const groupBegun = new Set(facts.autos.filter((a) => a.k === 'block.start' && (a.rule === 'groupStart' || a.rule === 'besideStart') && a.block).map((a) => a.block!))
     const atComputer = new Uint8Array(now)

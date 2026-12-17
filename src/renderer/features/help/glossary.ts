@@ -122,8 +122,8 @@ export const GLOSSARY: readonly Term[] = [
   },
   {
     id: 'selfRun',
-    title: 'Zaczyna się sam · Kończy się sam',
-    text: 'Każdy blok ma dwa ustawienia. „Zaczyna się sam” – blok zaczyna się o swojej godzinie bez „Zacznij”. „Kończy się sam” – blok kończy się o planowanym końcu bez „Skończyłem”. Blok, który zaczyna się sam, kończy się też sam. Wartość daje podkategoria (Ustawienia → Kategorie; bez ustawienia: blok stały – oba, sesja – tylko koniec, elastyczny – żadne), a panel bloku (dzień, Szablony, serie, telefon) może ją zmienić dla jednego bloku; „jak podkategoria” wraca do wartości podkategorii.',
+    title: 'Zaczyna i kończy się sam',
+    text: 'Jeden przełącznik bloku. „Tak” – blok zaczyna się o swojej godzinie bez „Zacznij” i kończy o planowanym końcu bez „Skończyłem”. „Nie” – blok czeka na „Zacznij” i o planowanym końcu pyta „Dalej?”. Wartość daje podkategoria (Ustawienia → Kategorie; bez ustawienia: blok stały – tak, sesja – kończy się sam, a zaczyna po „Zacznij”, elastyczny – nie), a panel bloku (dzień, Szablony, serie, telefon) może ją zmienić dla jednego bloku; „jak podkategoria” wraca do wartości podkategorii. W bloku, który już się zaczął, zmiana dotyczy tylko końca.',
     keys: 'samoczynny start koniec automatycznie sam zaczyna kończy blok podkategoria'
   },
   {

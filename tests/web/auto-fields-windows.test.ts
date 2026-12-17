@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * D1041–D1043, D1042 (stream S2u): „Zaczyna się sam” / „Kończy się sam” in the other places a block or a subcategory is made or edited – the window of a
- * new block of „Tydzień” (`NewBlockPopover`), the windows „+ Nowa podkategoria” and ✎ „Podkategoria <nazwa>” of a block's panel (`CategoryFields`; the same
- * `CategoryAutoFields` as the row of „Kategorie”), and what the ✎ window saves (`categoryChange`: `null` – „domyślnie”).
+ * D1083, D1042: „Zaczyna i kończy się sam” (one switch) in the other places a block or a subcategory is made or edited – the window of a new block of
+ * „Tydzień” (`NewBlockPopover`), the windows „+ Nowa podkategoria” and ✎ „Podkategoria <nazwa>” of a block's panel (`CategoryFields`; the same
+ * `CategoryAutoFields` as the row of „Kategorie”), and what the ✎ window saves (`categoryChange`: `null` – „domyślnie”; with the mirror `autoEnd`, T6251).
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -81,27 +81,27 @@ describe('okienko nowego bloku w „Tygodniu”', () => {
   const popover = (settings: RulesSettings, onMore: (b: PlanBlock) => void) =>
     createElement(NewBlockPopover, { dates: ['2026-11-18'], startMin: 9 * 60, durationMin: 60, today: TODAY, namesOf: () => namesOf(settings), place: { left: 0, top: 0 }, dragged: false, onClose: () => undefined, onDates: () => undefined, onMore })
 
-  it('D1059: okienko nie ma pól „Zaczyna się sam” / „Kończy się sam”; „Więcej” daje blok bez własnych wartości (te z podkategorii)', async () => {
+  it('D1059: okienko nie ma przełącznika „Zaczyna i kończy się sam”; „Więcej” daje blok bez własnej wartości (ta z podkategorii)', async () => {
     const onMore = vi.fn()
     await mount(popover(DEFAULT_SETTINGS, onMore))
     expect(q('block-auto-start')).toBeNull()
     expect(q('block-auto-end')).toBeNull()
     expect(q('week-new-regen-after')).not.toBeNull()
-    expect(document.body.textContent).not.toContain('Zaczyna się sam')
+    expect(document.body.textContent).not.toContain('Zaczyna i kończy się sam')
     await clickId('week-new-more')
     const block = onMore.mock.calls[0]![0] as PlanBlock
     expect('autoStart' in block).toBe(false)
     expect('autoEnd' in block).toBe(false)
   })
 
-  it('blok z „Więcej” otwiera się w panelu, który ma oba pola (z wartością podkategorii)', async () => {
+  it('blok z „Więcej” otwiera się w panelu, który ma przełącznik (z wartością podkategorii)', async () => {
     const onMore = vi.fn()
     await mount(popover(DEFAULT_SETTINGS, onMore))
     await clickId('week-new-more')
     const block = onMore.mock.calls[0]![0] as PlanBlock
     await mount(createElement(BlockEditor, { block, plan: [], names: namesOf(DEFAULT_SETTINGS), computers: [], onChange: () => undefined, onClose: () => undefined }))
     expect(checked('block-auto-start')).toEqual(['jak podkategoria'])
-    expect(checked('block-auto-end')).toEqual(['jak podkategoria'])
+    expect(q('block-auto-end')).toBeNull()
   })
 })
 
@@ -109,7 +109,7 @@ describe('okna podkategorii panelu bloku', () => {
   const block = planBlock({ id: 'b1', categoryId: 'analiza', startMin: 9 * 60, durationMin: 60, origin: 'user' })
   const panel = (settings: RulesSettings) => createElement(BlockEditor, { block, plan: [], names: namesOf(settings), computers: [], onChange: () => undefined, onClose: () => undefined })
 
-  it('„+ Nowa podkategoria”: te same przełączniki co wiersz „Kategorii”, wybór trafia do reguł nowej podkategorii (od dziś)', async () => {
+  it('„+ Nowa podkategoria”: ten sam przełącznik co wiersz „Kategorii”, wybór trafia do reguł nowej podkategorii (od dziś) z lustrem', async () => {
     await mount(panel(DEFAULT_SETTINGS))
     await act(async () => {
       const el = q('block-category') as HTMLSelectElement
@@ -126,13 +126,12 @@ describe('okna podkategorii panelu bloku', () => {
       el.blur()
     })
     await click(radio('category-auto-start', 'tak'))
-    expect(checked('category-auto-end')).toEqual(['tak'])
-    expect(radio('category-auto-end', 'nie').disabled).toBe(true)
+    expect(checked('category-auto-start')).toEqual(['tak'])
+    expect(q('category-auto-end')).toBeNull()
     await clickId('new-thing-save')
     const [patch] = vi.mocked(saveSettingsFrom).mock.calls[0]!
     const rules = Object.values((patch as { categories: Record<string, Record<string, unknown>> }).categories)[0]!
-    expect(rules).toMatchObject({ kind: 'other', autoStart: true })
-    expect('autoEnd' in rules).toBe(false)
+    expect(rules).toMatchObject({ kind: 'other', autoStart: true, autoEnd: true })
   })
 
   it('„+ Nowa podkategoria” bez wyboru – reguły bez pól (jak przed 1.64)', async () => {
@@ -155,34 +154,33 @@ describe('okna podkategorii panelu bloku', () => {
     expect('autoStart' in rules || 'autoEnd' in rules).toBe(false)
   })
 
-  it('✎ „Podkategoria <nazwa>”: przełączniki w oknie, zmiana zapisuje tylko zmienione pola od dziś (bez zmiany – nic)', async () => {
+  it('✎ „Podkategoria <nazwa>”: przełącznik w oknie, zmiana zapisuje go od dziś z lustrem (bez zmiany – nic)', async () => {
     // The initial values come from `rd.settings` through `settingsFrom` (the engine's model, stream S2) – here none: „domyślnie”.
     await mount(panel(DEFAULT_SETTINGS))
     await clickId('edit-category')
     expect(checked('category-auto-start')).toEqual(['domyślnie'])
-    expect(checked('category-auto-end')).toEqual(['domyślnie'])
+    expect(q('category-auto-end')).toBeNull()
     await clickId('new-thing-save')
     expect(saveSettingsFrom).not.toHaveBeenCalled()
     await clickId('edit-category')
     await click(radio('category-auto-start', 'nie'))
-    await click(radio('category-auto-end', 'tak'))
     await clickId('new-thing-save')
     expect(saveSettingsFrom).toHaveBeenCalledTimes(1)
     const [patch, when] = vi.mocked(saveSettingsFrom).mock.calls[0]!
-    expect(patch).toEqual({ categories: { analiza: { autoStart: false, autoEnd: true } } })
+    expect(patch).toEqual({ categories: { analiza: { autoStart: false, autoEnd: false } } })
     expect(when).toMatchObject({ from: TODAY })
   })
 })
 
 describe('`categoryChange` – zapis okna ✎', () => {
-  const was: CategoryForm = { name: 'Analiza', group: 'g', cls: 'work', place: 'computer', color: null, calendar: 'default', costs: { head: 9, emotions: 3, senses: 3, body: 0 }, flags: {}, defaultMin: null, autoStart: null, autoEnd: true }
+  const was: CategoryForm = { name: 'Analiza', group: 'g', cls: 'work', place: 'computer', color: null, calendar: 'default', costs: { head: 9, emotions: 3, senses: 3, body: 0 }, flags: {}, defaultMin: null, autoStart: true }
 
-  it('zmienione pole trafia do wzoru (null – „domyślnie”), nietknięte – nie; brak pól w formularzu = null', () => {
-    expect(categoryChange(was, { ...was, autoEnd: null })).toMatchObject({ patch: { autoEnd: null }, what: 'all' })
-    expect(categoryChange(was, { ...was, autoStart: false })).toMatchObject({ patch: { autoStart: false } })
+  it('zmienione pole trafia do wzoru z lustrem (null – „domyślnie”), nietknięte – nie; brak pola w formularzu = null', () => {
+    expect(categoryChange(was, { ...was, autoStart: null })).toMatchObject({ patch: { autoStart: null, autoEnd: null }, what: 'all' })
+    expect(categoryChange(was, { ...was, autoStart: false })).toMatchObject({ patch: { autoStart: false, autoEnd: false } })
     expect(categoryChange(was, { ...was })).toMatchObject({ patch: null, what: null })
     const bare: CategoryForm = { ...was }
     delete bare.autoStart
-    expect(categoryChange({ ...was, autoEnd: null }, { ...bare, autoEnd: null })).toMatchObject({ patch: null })
+    expect(categoryChange({ ...was, autoStart: null }, bare)).toMatchObject({ patch: null })
   })
 })

@@ -146,7 +146,7 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
     let undo: string | undefined
     if (state.facts.blocks.get(b.id)?.startedAt != null) {
       // Begun by itself and touched by nothing but the app since (`awayStartUndoable`); begun by you – it stays.
-      // T6017: one begun by „Zaczyna się sam” away from the computer too (at the computer it begins only after your first use – no sleep).
+      // T6017: one begun by „Zaczyna i kończy się sam” away from the computer too (at the computer it begins only after your first use – no sleep).
       const a = awayStartOf(state, b.id, placeOf(rules, b.variantId) === 'away')
       if (!a || !awayStartUndoable(state, a)) continue
       undo = a.id

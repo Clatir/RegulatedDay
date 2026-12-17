@@ -12,7 +12,7 @@ import { SELF_START_RULE } from './selfRun'
 import { timerAction, untouched, type TimerDraft } from './timer'
 
 /**
- * The rules of a start by itself the rest takes back (T6242): away from the computer (D475), „Zaczyna się sam” (D1041), a fixed block by its plan,
+ * The rules of a start by itself the rest takes back (T6242): away from the computer (D475), „Zaczyna i kończy się sam” (D1083), a fixed block by its plan,
  * the rest of a parallel group begun with its first one and a block beside it (D493, D970). Not „jednym ciągiem” at the computer (D570 – it goes on
  * from what you did there) nor a buffer of decompression (it follows its block, `restKeepsKind`).
  */
