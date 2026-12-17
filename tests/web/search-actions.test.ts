@@ -48,7 +48,7 @@ function handlers() {
 }
 const view = (o: { next?: string | null; ritual?: boolean; hidden?: boolean; block?: string | null } = {}): WidgetView =>
   ({ hidden: o.hidden === true, ritual: o.ritual === true, block: o.block ? { name: o.block } : null, buttons: { next: o.next != null, nextName: o.next ?? null } }) as unknown as WidgetView
-const keep: MorningKeep = { parts: ['Sesja NY – jak w planie', 'Terminy – pominięte'], today: null, days: [] }
+const keep: MorningKeep = { parts: ['Sesja NY – jak w planie', 'Terminy – pominięte'], files: [] }
 
 type In = Partial<Parameters<typeof paletteActions>[0]>
 function list(m: DayModel | null, o: In = {}, on = handlers()) {
@@ -144,7 +144,7 @@ describe('D1081: działania palety dla stanów dnia', () => {
     expect(on.approve).toHaveBeenCalledWith(m, keep)
     expect(list(m, { morning: { ...morning, shown: false } }).titles).toEqual([])
     // Nothing to answer – the approval alone: no hint.
-    expect(list(m, { morning: { model: m, keep: { parts: [], today: null, days: [] }, shown: true } }).out[0]!.record.hint).toBeUndefined()
+    expect(list(m, { morning: { model: m, keep: { parts: [], files: [] }, shown: true } }).out[0]!.record.hint).toBeUndefined()
   })
 
   it('„Rytuał” gdy pasek go ma (rytuał do zrobienia); otwiera rytuał', () => {
