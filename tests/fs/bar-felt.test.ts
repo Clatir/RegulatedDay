@@ -469,6 +469,28 @@ describe('T6134 – poprawka po przeglądzie xhigh r1 P2: do pamięci paska tylk
     expect(line(t.w.current(), 'felt:')?.id).toBe(`felt:${DAY}:b`)
   })
 
+  it('T6135: koniec B i jego ocena z innego komputera w jednym odczycie (pytanie o B nie stoi) zastępują pytanie o A – po cofnięciu końca B nie wraca', async () => {
+    const t = await make()
+    await ended(t)
+    expect(line(t.w.current(), 'felt:')?.id).toBe(`felt:${DAY}:a`)
+    await t.w.act('start', undefined, 'bar')
+    t.later(2 * 60_000)
+    // The laptop: b ended and rated at once – both come with one sync, the bar never shows b's question.
+    const end = t.folder.append({ day: DAY, dom: 'timer', k: 'block.end', block: 'b', at: t.folder.clock.now(), done: true, rule: null })
+    t.folder.append({ day: DAY, dom: 'energy', k: 'block.felt', at: t.folder.clock.now() + 1_000, ids: ['b'], feel: 'usual', src: 'panel' })
+    t.later(15_000)
+    await t.w.refresh()
+    expect(t.w.current().block).toBeNull()
+    expect(line(t.w.current(), 'felt:')).toBeNull()
+    // The laptop takes b's end back two minutes later: the last ended is a again (within its 10 min) – its question replaced, it never comes back.
+    t.later(2 * 60_000)
+    const r = await t.folder.timerClick({ a: 'undoClick', ids: [end.id], day: DAY } as never)
+    expect(r.ok).toBe(true)
+    await t.w.refresh()
+    expect(t.w.current().block?.name).toBe('Inne obowiązki')
+    expect(line(t.w.current(), 'felt:')).toBeNull()
+  })
+
   it('D1072: koniec B w „mniej pytań” zastępuje pytanie o A – po „Jest lepiej” i cofnięciu końca B pytanie o A nie wraca (T5066)', async () => {
     const t = await make()
     await ended(t)
