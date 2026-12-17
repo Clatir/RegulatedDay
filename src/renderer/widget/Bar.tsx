@@ -3,7 +3,8 @@
  * desktop bar – the engine's view from the main process (one neutral line without a data folder, D327). „Dalej?” has its fixed
  * place at the start, and the row under it never repeats its answers (C5); the row of a block of work is „Dalej: <nazwa>”, Pauza,
  * Przedłuż, „Skończyłem: <nazwa>” (D666), „+ Do Skrzynki” (D961) and „⋯” (D564 P17 – one line of the desktop bar at 100%),
- * and „⋯” holds Odcinam się with a grey line of what it does (D984), „Prośba ▸”, „Sygnały ▸”, „Koszt ▸” (D585) – each of them with „‹ Wstecz” to „⋯” –,
+ * and „⋯” holds the four signals at its top (D1070 – a click writes one and folds „⋯”), Odcinam się with a grey line of what it does (D984), „Prośba ▸”,
+ * „Ocena puli ▸” (D1070), „Koszt ▸” (D585) – each of them with „‹ Wstecz” to „⋯” –,
  * „Kończę pracę na dziś” (D960 – „Koniec pracy” out of the row; in the night's quiet, without „⋯”, „Koniec pracy” and „Prośba ▸” stand in the row,
  * D346); the other questions and lines at the end, and what does not fit gathers in „⋯” with a count. Everything is chosen by a
  * click inside the bar – groups, the lengths of „Przedłuż”, the steps of „Skończył się o …” unfold within the bar itself,
@@ -24,7 +25,7 @@ import { RANGES } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
 import { QUICK_BUTTON_TEXT, QUICK_NAME } from '@shared/quickName'
 import { barBackground, TONE_SETS, type Theme, type WarnStep } from '@shared/theme'
-import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barStepText, cutOffHint, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE } from '@shared/widget'
+import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barStepText, cutOffHint, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine, useTheme } from '../store/machine'
 import { CommitField } from '../components/fields'
@@ -41,7 +42,7 @@ import { freeSpot, secondRelease, type BarRelease } from './barDouble'
 import { phoneMain } from './phoneLine'
 
 export type BarMode = 'main' | 'panel' | 'desktop'
-type Unfold = 'request' | 'signals' | 'more' | 'extend' | 'variants' | 'routine' | 'quick' | 'parallel' | 'cost' | null
+type Unfold = 'request' | 'assess' | 'more' | 'extend' | 'variants' | 'routine' | 'quick' | 'parallel' | 'cost' | null
 
 const SIGNALS = Object.entries(SIGNAL_TEXT)
 const POOLS: Array<[Pool, string]> = [
@@ -1199,7 +1200,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
   const rowNext = view.buttons.next && !asked.has('next')
   const rowExtend = view.buttons.extend && (!asked.has('extend') || pending?.button === 'extend')
   const workEnd = view.buttons.workEnd && !asked.has('workEnd')
-  // „⋯” stands (not in the night's quiet): Odcinam się, „Prośba ▸” and „Sygnały ▸” wait in it (D564 P17).
+  // „⋯” stands (not in the night's quiet): the signals (D1070), Odcinam się, „Prośba ▸” and „Ocena puli ▸” wait in it (D564 P17).
   const more = !view.night
   // D960: the end of the day's work waits in „⋯” as „Kończę pracę na dziś” – the row keeps „Skończyłem: <nazwa>”, the end of the block; in the
   // night's quiet (no „⋯”, D346) it stays in the row as „Koniec pracy”.
@@ -1211,8 +1212,8 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
   const resumeShown = !!view.paused?.resumes && shownLines.some((l) => l.id === `paused:${view.paused!.block}`)
   const rowResumes = !!view.paused?.resumes && !resumeShown && !!view.buttons.start
   const inMore = (l: BarLine): BarLine => (rowResumes && l.id === `paused:${view.paused!.block}` ? { ...l, actions: l.actions.filter((x) => x.id !== 'start') } : l)
-  // What came out of „⋯” („Prośba ▸”, „Sygnały ▸”, „Koszt ▸”) keeps it pressed; its click folds it, „‹ Wstecz” in it goes back to „⋯” (D984).
-  const outOfMore = more && (unfold === 'request' || unfold === 'signals' || unfold === 'cost')
+  // What came out of „⋯” („Prośba ▸”, „Ocena puli ▸”, „Koszt ▸”) keeps it pressed; its click folds it, „‹ Wstecz” in it goes back to „⋯” (D984).
+  const outOfMore = more && (unfold === 'request' || unfold === 'assess' || unfold === 'cost')
   const fromMore = unfold === 'more' || outOfMore
   // The cost stands in place of its button when that button is on view; otherwise in the row under the buttons.
   const inPlace =
@@ -1325,27 +1326,19 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
       {unfold === 'quick' && quickField}
       {routineOpen && <RoutineUnfold key={routineOpen.line} routine={routineOpen} mode={mode} close={() => setUnfold(null)} />}
       {costOpen && <CostUnfold key={costOpen.block} cost={costOpen} mode={mode} close={() => setUnfold(null)} />}
-      {unfold === 'signals' && (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap gap-1.5">
-            {SIGNALS.map(([id, label]) => (
-              <BarButton key={id} mode={mode} testId={`bar-signal-${id}`} onAct={() => (act('signal', id), setUnfold(null))}>
-                {label}
-              </BarButton>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {POOLS.map(([pool, label]) => (
-              <span key={pool} className="inline-flex items-center gap-1">
-                <span className="text-[12px] text-muted">{label}</span>
-                {([-10, 0, 10] as const).map((d) => (
-                  <BarButton key={d} mode={mode} onAct={() => (act('relative', `${pool}|${d}`), setUnfold(null))}>
-                    {ASSESS_TEXT[String(d) as keyof typeof ASSESS_TEXT]}
-                  </BarButton>
-                ))}
-              </span>
-            ))}
-          </div>
+      {/* D1070: „Ocena puli ▸” – the relative assessment of each pool only (the signals stand at the top of „⋯”); a click writes it and folds. */}
+      {unfold === 'assess' && (
+        <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-assess">
+          {POOLS.map(([pool, label]) => (
+            <span key={pool} className="inline-flex items-center gap-1">
+              <span className="text-[12px] text-muted">{label}</span>
+              {([-10, 0, 10] as const).map((d) => (
+                <BarButton key={d} mode={mode} testId={`bar-assess-${pool}-${d}`} onAct={() => (act('relative', `${pool}|${d}`), setUnfold(null))}>
+                  {ASSESS_TEXT[String(d) as keyof typeof ASSESS_TEXT]}
+                </BarButton>
+              ))}
+            </span>
+          ))}
         </div>
       )}
       {unfold === 'parallel' && (
@@ -1364,8 +1357,19 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
       )}
       {unfold === 'more' && (
         <div className="flex flex-col gap-1.5">
-          {/* The rarer actions of the row (D564 P17): „Prośba ▸” and „Sygnały ▸” unfold in place of „⋯”. */}
+          {/* The rarer actions of the row (D564 P17): „Prośba ▸” and „Ocena puli ▸” unfold in place of „⋯”. */}
           <div className="flex flex-col gap-1.5" data-testid="bar-more-actions">
+            {/* D1070: the four signals at the very top of „⋯” – two clicks; one writes its signal („Sygnał: … · Cofnij”) and folds „⋯”. */}
+            {view.signals && (
+              <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-signals">
+                <span className="text-[12px] text-muted">{SIGNAL_LABEL}</span>
+                {SIGNALS.map(([id, label]) => (
+                  <BarButton key={id} mode={mode} testId={`bar-signal-${id}`} onAct={() => (act('signal', id), setUnfold(null))}>
+                    {label}
+                  </BarButton>
+                ))}
+              </div>
+            )}
             {view.buttons.cutOff && (
               // D984: what „Odcinam się” does and until when – a grey line right under it.
               <div className="flex flex-col items-start gap-0.5">
@@ -1382,8 +1386,8 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
                 Prośba ▸
               </BarButton>
               {view.signals && (
-                <BarButton mode={mode} testId="bar-group-signals" onAct={() => toggle('signals')}>
-                  Sygnały ▸
+                <BarButton mode={mode} testId="bar-group-assess" onAct={() => toggle('assess')}>
+                  {ASSESS_GROUP_TEXT}
                 </BarButton>
               )}
               {/* D585: the cost of the block in front from now on – only while one is begun and not ended. */}

@@ -1,6 +1,6 @@
 /**
  * „Cofnij” of a click of the bar (D564 P18, UX12): „Dalej”, „Skończyłem” (also of a block behind – it was „Zakończ teraz”, D680), „Koniec pracy” and a signal or a
- * pool's assessment of „Sygnały ▸” – the action `undoClick` takes back exactly the events that click wrote, while nothing has
+ * pool's assessment („⋯”, „Ocena puli ▸” – D1070) – the action `undoClick` takes back exactly the events that click wrote, while nothing has
  * happened since that depends on them.
  */
 import { describe, expect, it } from 'vitest'

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The row of the bar's buttons (UX12, D564 P17–P20, C4–C7, B7): a block of work has „Dalej: <nazwa>”, Pauza, Przedłuż,
- * „+ Do Skrzynki” and „⋯” – Odcinam się, „Prośba ▸”, „Sygnały ▸” and „Kończę pracę na dziś” (D960) wait in „⋯” (in the night's quiet, without „⋯”,
+ * „+ Do Skrzynki” and „⋯” – the signals (D1070), Odcinam się, „Prośba ▸”, „Ocena puli ▸” and „Kończę pracę na dziś” (D960) wait in „⋯” (in the night's quiet, without „⋯”,
  * „Koniec pracy” and „Prośba ▸” stand in the row); under „Dalej?” the row never repeats its answers; a cost waiting for its second click has „Anuluj”; the
  * handle ⠿ is always seen (D982); the desktop bar's „×” draws its hint (Shift+×) in the bar; a running request says
  * „Prośba: <osoba>”; the main process's line „<akcja> · Cofnij” answers with `line`.
@@ -77,7 +77,7 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     }
     await bar(work())
     click(q('bar-group-more')!)
-    expect([...q('bar-more-actions')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Odcinam się', 'Prośba ▸', 'Sygnały ▸'])
+    expect([...q('bar-more-actions')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['okulary', 'zatyczki', 'więcej bujania', 'drażnią pytania', 'Odcinam się', 'Prośba ▸', 'Ocena puli ▸'])
     // „Prośba ▸” unfolds in place of „⋯”, which stays pressed – its click folds it.
     click(q('bar-group-request')!)
     expect(q('bar-request-group')).not.toBeNull()

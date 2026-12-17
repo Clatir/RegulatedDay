@@ -967,3 +967,60 @@ describe('„Koszt ▸” – koszt bloku na pierwszym planie paska (D585, N12)'
     expect(view(s, '08:10').cost).toMatchObject({ block: 'n', costs: drzemka, base: drzemka, own: false, baseFrom: 'variant' })
   })
 })
+
+describe('D1072: „mniej pytań” zdejmuje pytania, nie tylko je chowa', () => {
+  it('„Przerwa?” po 90 min ciągłej pracy – w „mniej pytań” bez linii (poza trybem jak dotąd)', () => {
+    const work = (fewer: boolean) => {
+      const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'b', cat: 'inne', at: '09:00', min: 60 })] }).observe('07:00', null)
+      click(s, '08:00', { a: 'start', block: 'a' })
+      click(s, '09:00', { a: 'next' })
+      if (fewer) click(s, '09:10', { a: 'fewer' })
+      return view(s, '09:31')
+    }
+    expect(work(false).lines.find((l) => l.id.startsWith('break:'))).toMatchObject({ dot: true })
+    const quiet = work(true)
+    expect(quiet.fewer).toBe(true)
+    expect(quiet.lines.some((l) => l.id.startsWith('break:'))).toBe(false)
+  })
+
+  it('„Po rozmowach – chwila samotności?” – w „mniej pytań” bez linii', () => {
+    const contact = (fewer: boolean) => {
+      const s = new Scenario({ date: DATE, plan: [block({ id: 'r', cat: 'prosby', at: '10:00', min: 45 })] }).observe('07:00', null)
+      click(s, '10:00', { a: 'start', block: 'r' })
+      if (fewer) click(s, '10:20', { a: 'fewer' })
+      click(s, '10:45', { a: 'next' })
+      return view(s, '10:46')
+    }
+    expect(contact(false).lines.some((l) => l.id.startsWith('solitude:'))).toBe(true)
+    expect(contact(true).lines.some((l) => l.id.startsWith('solitude:'))).toBe(false)
+  })
+
+  it('„Dalej?” pyta raz: drugie pytanie stoi jako pierwsze (te same słowa, odpowiedzi i kropka, bez „(drugi raz)”); koniec po dwóch pytaniach – ta sama chwila co poza trybem', () => {
+    const asks = (fewer: boolean) => {
+      const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'b', cat: 'inne', at: '12:00', min: 60 })] }).observe('07:00', null)
+      click(s, '08:00', { a: 'start', block: 'a' })
+      if (fewer) click(s, '08:30', { a: 'fewer' })
+      const first = view(s, '09:01').question!
+      s.seen(first.id, '09:01')
+      return { s, first, second: view(s, '09:32') }
+    }
+    const usual = asks(false)
+    const quiet = asks(true)
+    expect(usual.first.text).toBe('Dalej?')
+    expect(quiet.first.text).toBe('Dalej?')
+    expect(usual.second.question).toMatchObject({ text: 'Dalej? (drugi raz)', dot: true })
+    expect(usual.second.question!.id.startsWith('next2:')).toBe(true)
+    // In „mniej pytań” the second ask is no new question: the words, the answers and the dot of the first – its id is the engine's (answers go to it).
+    expect(quiet.second.fewer).toBe(true)
+    expect(quiet.second.question).toMatchObject({ id: usual.second.question!.id, text: 'Dalej?', actions: usual.second.question!.actions, dot: true })
+    expect(quiet.second.soundOk).toBe(false)
+    // The end after two asks without an answer: written by the leader at the same instant in both (the day's facts – no change of the engine).
+    for (const { s } of [usual, quiet]) leader(s, '10:02')
+    const end = (x: typeof usual) => {
+      const f = x.s.state('10:03').facts.blocks.get('a')!
+      return [f.endedAt, f.endRule]
+    }
+    expect(end(quiet)).toEqual(end(usual))
+    expect(end(usual)[1]).toBe('twoQuestions')
+  })
+})

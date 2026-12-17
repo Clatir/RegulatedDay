@@ -17,7 +17,7 @@ import { RULES_VERSION } from '@shared/model/events'
 import { CLICK_UNDO_MS, FELT_DAY_CLOSED_TEXT, FELT_DAY_FROZEN_TEXT, FELT_NO_ENERGY_TEXT, FELT_SKIPPED_TEXT, feltAskText, feltSaidText, type WidgetView } from '@shared/widget'
 import { DataHub } from '../../src/main/data/hub'
 import { DataFolder } from '../../src/main/data/folder'
-import { nodeFs } from '../../src/main/data/fsio'
+import { nodeFs, type DataFs } from '../../src/main/data/fsio'
 import { WidgetEngine } from '../../src/main/widget'
 
 const DAY = '2026-10-21'
@@ -41,9 +41,9 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-async function make(start = placeLogical(DAY, 10 * 60)) {
+async function make(start = placeLogical(DAY, 10 * 60), fs: DataFs = nodeFs) {
   const clock = { wall: start, mono: 0 }
-  const folder = await DataFolder.open({ fs: nodeFs, dataDir, stateDir: join(root, 'state'), computer: 'pca', computerName: 'PC A', appVersion: '0.4.0', clock: { wall: () => clock.wall, mono: () => clock.mono }, holidays: marketDay, oneDriveRunning: () => true })
+  const folder = await DataFolder.open({ fs, dataDir, stateDir: join(root, 'state'), computer: 'pca', computerName: 'PC A', appVersion: '0.4.0', clock: { wall: () => clock.wall, mono: () => clock.mono }, holidays: marketDay, oneDriveRunning: () => true })
   const build = () =>
     new WidgetEngine({
       folder: () => folder,
@@ -440,3 +440,123 @@ describe('blok przez 04:00 na pasku dziś (T5067)', () => {
     expect(line(t.w.current(), 'feltSaid:')?.id).toBe(`feltSaid:${Y}:a`)
   })
 })
+
+describe('D1071: historia ocen z folderu danych (feltHistory)', () => {
+  const planned = { name: null, task: null, routine: null, requests: [], categoryId: 'inne', variantId: null, durationMin: 30, fixed: false, costs: null, routineCosts: null, bgCostPct: null }
+  /**
+   * A day before `DAY` (`back` days) in another computer's log: blocks of `inne` run 20 min each, each rated by a click as `feels` says (null – not
+   * rated); `byDefault` – the day closed by the ritual with its default „jak zwykle” (D929).
+   */
+  function writePast(back: number, feels: ReadonlyArray<'lighter' | 'usual' | 'heavier' | null>, o: { byDefault?: boolean } = {}): string {
+    const day = addDays(DAY, -back)
+    mkdirSync(join(dataDir, paths.logDir(day)), { recursive: true })
+    let n = 0
+    const ev = (e: object, at: number, dom = 'timer') => JSON.stringify({ id: `pcb-${n}`, c: 'pcb', n: n++, t: at, l: at, v: RULES_VERSION, day, dom, ...e })
+    const lines: string[] = []
+    feels.forEach((feel, i) => {
+      const from = placeLogical(day, 10 * 60 + i * 30)
+      const to = from + 20 * 60_000
+      lines.push(ev({ k: 'block.start', block: `p${i}`, at: from, bg: false, planned, confirmUntil: null, how: 'click' }, from))
+      lines.push(ev({ k: 'block.end', block: `p${i}`, at: to, done: true, rule: null }, to))
+      if (feel) lines.push(ev({ k: 'block.felt', at: to + 60_000, ids: [`p${i}`], feel, src: 'bar' }, to + 60_000, 'energy'))
+    })
+    if (o.byDefault) {
+      const at = placeLogical(day, 22 * 60)
+      lines.push(ev({ k: 'day.felt', at, feel: 'usual', byDefault: true }, at, 'energy'))
+      lines.push(ev({ k: 'ritual.close', at, how: 'ritual', felt: true }, at, 'meta'))
+    }
+    writeFileSync(join(dataDir, paths.log(day, 'pcb')), `${lines.join('\n')}\n`)
+    return day
+  }
+  const asked = (v: WidgetView) => line(v, 'felt:')?.id ?? null
+
+  it('3 dni z oceną „jak zwykle” daną kliknięciem w ostatnich 28 dniach: pasek nie pyta o blok tej kategorii', async () => {
+    writePast(1, ['usual'])
+    writePast(5, ['heavier', 'usual'])
+    writePast(20, ['usual'])
+    const t = await make()
+    await ended(t)
+    expect(asked(t.w.current())).toBeNull()
+    expect((await t.folder.widgetModel(t.folder.clock.now())).feltHistory).toEqual({ to: DAY, categories: { inne: { days: 3, last: 'usual' } }, unsure: false })
+  })
+
+  it('2 dni – pyta; ostatnia kliknięta „ciężej” – pyta; dzień tylko z domyślną zamknięcia i dzień sprzed 28 dni się nie liczą', async () => {
+    writePast(1, ['usual'])
+    writePast(2, ['usual'])
+    writePast(3, [null], { byDefault: true })
+    writePast(29, ['usual'])
+    const t = await make()
+    await ended(t)
+    expect(asked(t.w.current())).toBe(`felt:${DAY}:a`)
+    expect((await t.folder.widgetModel(t.folder.clock.now())).feltHistory?.categories).toEqual({ inne: { days: 2, last: 'usual' } })
+  })
+
+  it('ostatnia ocena dana kliknięciem „ciężej” (najnowszy dzień) – pyta mimo wielu „jak zwykle”', async () => {
+    for (const back of [3, 4, 5, 6]) writePast(back, ['usual'])
+    writePast(2, ['heavier'])
+    const t = await make()
+    await ended(t)
+    expect(asked(t.w.current())).toBe(`felt:${DAY}:a`)
+  })
+
+  it('trzecia ocena kliknięta dziś zdejmuje pytanie z kolejnego bloku tej kategorii od razu (pasek liczy dziś z logu)', async () => {
+    writePast(1, ['usual'])
+    writePast(2, ['usual'])
+    const t = await make()
+    await ended(t)
+    expect(asked(t.w.current())).toBe(`felt:${DAY}:a`)
+    await t.w.act('line', `felt:${DAY}:a|usual`, 'bar')
+    t.later(CLICK_UNDO_MS + 1)
+    await t.w.refresh()
+    // b (inne) begun and ended by the bar: no question – the category is stable now.
+    await t.w.act('start', undefined, 'bar')
+    t.later(20 * 60_000)
+    await t.w.refresh()
+    await t.w.act('finished', undefined, 'bar')
+    t.later(15_000)
+    await t.w.refresh()
+    expect(t.w.current().block).toBeNull()
+    expect(asked(t.w.current())).toBeNull()
+  })
+
+  it('dzień w oknie nieczytelny – ostrożnie: pyta jak dotąd, a historię liczy znów po minucie', async () => {
+    writePast(1, ['usual'])
+    writePast(2, ['usual'])
+    const broken = writePast(3, ['usual'])
+    let failing = true
+    const fs: DataFs = { ...nodeFs, read: (abs) => (failing && abs.includes(broken) && abs.endsWith('.jsonl') ? Promise.reject(new Error('EBUSY')) : nodeFs.read(abs)) }
+    const t = await make(placeLogical(DAY, 10 * 60), fs)
+    await ended(t)
+    expect(asked(t.w.current())).toBe(`felt:${DAY}:a`)
+    expect((await t.folder.widgetModel(t.folder.clock.now())).feltHistory?.unsure).toBe(true)
+    failing = false
+    t.later(61_000)
+    await t.w.refresh()
+    expect((await t.folder.widgetModel(t.folder.clock.now())).feltHistory).toEqual({ to: DAY, categories: { inne: { days: 3, last: 'usual' } }, unsure: false })
+    expect(asked(t.w.current())).toBeNull()
+  })
+
+  it('liczona raz na 15 min (i przy zmianie dnia): późny log innego komputera wchodzi przy następnym liczeniu', async () => {
+    for (const back of [1, 2, 3]) writePast(back, ['usual'])
+    const t = await make()
+    const history = async () => (await t.folder.widgetModel(t.folder.clock.now())).feltHistory?.categories.inne
+    expect(await history()).toEqual({ days: 3, last: 'usual' })
+    writePast(4, ['heavier'])
+    writePast(1, ['usual', 'heavier'])
+    t.later(14 * 60_000)
+    expect(await history()).toEqual({ days: 3, last: 'usual' })
+    t.later(60_000)
+    expect(await history()).toEqual({ days: 4, last: 'heavier' })
+  })
+
+  it('moduł energii wyłączony – historii się nie liczy (pasek i tak nie pyta)', async () => {
+    writePast(1, ['usual'])
+    const t = await make()
+    expect((await t.folder.widgetModel(t.folder.clock.now())).feltHistory).not.toBeNull()
+    writeFileSync(join(dataDir, paths.settings), JSON.stringify({ general: { modules: { energy: false } } }))
+    t.later(16 * 60_000)
+    await t.w.refresh()
+    expect((await t.folder.widgetModel(t.folder.clock.now())).feltHistory).toBeNull()
+  })
+})
+

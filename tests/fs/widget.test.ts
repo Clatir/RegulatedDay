@@ -3068,7 +3068,7 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(after.paused.map((b) => b.info.id)).toContain('a')
   })
 
-  it('sygnał i ocena puli z „Sygnały ▸”: „Sygnał: okulary · Cofnij”, „Głowa: gorzej · Cofnij” – „Cofnij” zapisuje cofnięcie sygnału', async () => {
+  it('sygnał z „⋯” i ocena puli z „Ocena puli ▸” (D1070): „Sygnał: okulary · Cofnij”, „Głowa: gorzej · Cofnij” – „Cofnij” zapisuje cofnięcie sygnału', async () => {
     const { w, folder, clock } = await make()
     await w.refresh()
     await w.act('signal', 'glasses', 'bar')

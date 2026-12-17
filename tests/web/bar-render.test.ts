@@ -17,19 +17,20 @@ function dayView(over: Partial<WidgetView> = {}): WidgetView {
 const html = (view: WidgetView, mode: 'main' | 'panel' | 'desktop' = 'panel') => renderToStaticMarkup(createElement(Bar, { view, mode }))
 
 describe('pasek w ciszy nocnej (D346)', () => {
-  it('„Prośba ▸” stoi w nocy w pasku i w panelu, a Sygnały i „⋯” nie', () => {
+  it('„Prośba ▸” stoi w nocy w pasku i w panelu, a sygnały, „Ocena puli ▸” i „⋯” nie', () => {
     for (const mode of ['main', 'panel', 'desktop'] as const) {
       const out = html(dayView({ night: true, signals: true }), mode)
       expect(out).toContain('data-testid="bar-group-request"')
-      expect(out).not.toContain('data-testid="bar-group-signals"')
+      expect(out).not.toContain('data-testid="bar-group-assess"')
+      expect(out).not.toContain('data-testid="bar-signal-glasses"')
       expect(out).not.toContain('data-testid="bar-group-more"')
     }
   })
 
-  it('poza nocą stoi „⋯” – „Prośba ▸”, „Sygnały ▸” i „Odcinam się” czekają w nim (D564 P17)', () => {
+  it('poza nocą stoi „⋯” – sygnały (D1070), „Prośba ▸”, „Ocena puli ▸” i „Odcinam się” czekają w nim (D564 P17)', () => {
     const out = html(dayView({ night: false, signals: true }))
     expect(out).toContain('data-testid="bar-group-more"')
-    for (const id of ['bar-group-request', 'bar-group-signals', 'bar-cut-off']) expect(out).not.toContain(`data-testid="${id}"`)
+    for (const id of ['bar-signal-glasses', 'bar-group-request', 'bar-group-assess', 'bar-cut-off']) expect(out).not.toContain(`data-testid="${id}"`)
   })
 })
 

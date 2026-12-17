@@ -56,7 +56,7 @@ import { casesFrom, casesRitual, dayFactsOf, taskQuestions, type CasesRitual } f
 import { CLOSE_WINDOW_H, closeEvents, closeRefusal, closeUndoEvents, ritualActivity, ritualAnswer, ritualRows, unclosedDays, type DayLog, type RitualRow, type RitualValue, type RitualView } from '@shared/engine/ritual'
 import { atOf, gridOf, idxOf } from '@shared/engine/grid'
 import { derivedId } from '@shared/model/ids'
-import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type Signal } from '@shared/model/events'
+import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type FeltCost, type Signal } from '@shared/model/events'
 import { sameCosts } from '@shared/model/blockCosts'
 import { placeOf, type Pool } from '@shared/model/categories'
 import { dayFileFrom, lectureFrom, templateFrom, type DayFile, type LectureSeries, type PlanBlock, type Template } from '@shared/model/plan'
@@ -64,6 +64,7 @@ import { MODULES, personName, RD_SCHEMA, rdFrom, type ModuleId, type WriteOnceFi
 import { runningRequestOf } from '@shared/engineView'
 import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfter, CLICK_UNDO_MS, CLICK_UNDO_WRITE_MS, FELT_DAY_CLOSED_TEXT, FELT_DAY_FROZEN_TEXT, FELT_GONE_TEXT, FELT_NO_ENERGY_TEXT, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type RunningRequest } from '@shared/widget'
 import { feltAskFact, feltEndAt, feltRated } from '@shared/engine/feltAsk'
+import { feltHistoryFrom, feltHistoryOf, type FeltHistory } from '@shared/engine/feltLearn'
 import { barCostBasis, barCostOf, COST_DAY_GONE_TEXT } from '@shared/engine/costChange'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
@@ -180,6 +181,8 @@ const OWED_KEEP_MS = 24 * 3_600_000
 const PEOPLE_DAYS = 28
 /** The days before today are counted again this often (late logs of other computers). */
 const PEOPLE_RECOUNT_MS = 15 * 60_000
+/** D1071: a history of „Jak poszło?” left unsure (a day not readable in full) is counted again after this long. */
+const FELT_HISTORY_RETRY_MS = 60_000
 /** The rituals of this many days back are remembered (the morning shows at most 72 h of days to close). */
 const RITUAL_MEMO_DAYS = 4
 /**
@@ -3251,6 +3254,8 @@ export class DataFolder {
     dayFile: DayFile | null
     /** Today's bar: the day before when a block of it may have ended after 04:00 – „Jak poszło?” of a block through 04:00 (T5067); else null. */
     feltBefore: { ctx: DayContext; state: DayState } | null
+    /** D1071: the categories' answers of „Jak poszło?” given by a click in the 28 days before today (`feltHistory`); null – the energy module off or not counted. */
+    feltHistory: FeltHistory | null
   }> {
     // The day before chosen – counted once, by the choice itself.
     const chosen = await this.barActiveDay(at)
@@ -3275,9 +3280,74 @@ export class DataFolder {
       people: await this.topPeople(rd, today, day === today ? read.events : ((await this.log.readDay(today).catch(() => null))?.events ?? []), at),
       carried: day === today ? await this.carriedRequest(addDays(today, -1), rd) : null,
       dayFile,
-      feltBefore: day === today && rd.general.modules.energy ? await this.feltBefore(today, at, state, chosen.beforeBar) : null
+      feltBefore: day === today && rd.general.modules.energy ? await this.feltBefore(today, at, state, chosen.beforeBar) : null,
+      // A history not counted never stops the bar: null – the bar asks of every category, as before D1071.
+      feltHistory: rd.general.modules.energy ? await this.feltHistory(today, at).catch(() => null) : null
     }
   }
+
+  /**
+   * D1071 (T6133): the categories' answers of „Jak poszło?” given by a click in the 28 logical days before today (`feltHistoryOf`; the statistics'
+   * notion, D939 – `dayClickedFelts`), from the folder's logs: a frozen day up to what its freeze names, one not frozen yet with all its events (as the
+   * calibration's `summaries`), by the helper process. Counted again at most every 15 min and at the change of the day (late logs of other computers);
+   * a day counted again only when its log or the records it is counted from changed. A day not readable in full (or one the engine fails on) leaves the
+   * history unsure – the bar asks of every category – and it is counted again in a minute. One count at a time for a day.
+   */
+  private feltHistory(today: string, at: number): Promise<FeltHistory> {
+    const memo = this.feltHistoryMemo
+    if (memo && memo.day === today && at - memo.at < (memo.history.unsure ? FELT_HISTORY_RETRY_MS : PEOPLE_RECOUNT_MS)) return Promise.resolve(memo.history)
+    if (this.feltHistoryRun?.day === today) return this.feltHistoryRun.run
+    const run = this.feltHistoryOnce(today, at).finally(() => {
+      if (this.feltHistoryRun?.run === run) this.feltHistoryRun = null
+    })
+    this.feltHistoryRun = { day: today, run }
+    return run
+  }
+
+  private async feltHistoryOnce(today: string, at: number): Promise<FeltHistory> {
+    const days: Array<{ date: string; felts: Record<string, FeltCost> }> = []
+    let unsure = false
+    const looked = new Set<string>()
+    for (let day = feltHistoryFrom(today); day < today; day = addDays(day, 1)) {
+      looked.add(day)
+      try {
+        const read = await this.log.readDay(day)
+        if (!read.complete) {
+          unsure = true
+          continue
+        }
+        if (!read.events.length) continue
+        const key = JSON.stringify([read.lastByComputer, read.events.length, read.copies, this.contextSig(day)])
+        const was = this.feltDayMemo.get(day)
+        if (was?.key === key) {
+          days.push({ date: day, felts: was.felts })
+          continue
+        }
+        const frozen = foldFacts(gridOf(day), read.events).frozen
+        const r = await (this.o.worker ?? inProcess).run({ kind: 'felt', ctx: await this.dayContext(day, read, at), know: frozen?.know ?? lastEventsOf(read.events) })
+        if ('error' in r) {
+          this.o.log?.('warn', `„Jak poszło?”: dzień ${day} niepoliczony – błąd silnika (${r.error})`)
+          unsure = true
+          continue
+        }
+        this.feltDayMemo.set(day, { key, felts: r.felts })
+        days.push({ date: day, felts: r.felts })
+      } catch {
+        unsure = true
+      }
+    }
+    for (const day of [...this.feltDayMemo.keys()]) if (!looked.has(day)) this.feltDayMemo.delete(day)
+    const history = feltHistoryOf(days, today, unsure)
+    this.feltHistoryMemo = { day: today, at, history }
+    return history
+  }
+
+  /** `feltHistory` counted: the day it was counted for and when. */
+  private feltHistoryMemo: { day: string; at: number; history: FeltHistory } | null = null
+  /** `feltHistory` being counted now (one at a time for a day). */
+  private feltHistoryRun: { day: string; run: Promise<FeltHistory> } | null = null
+  /** The days of `feltHistory` counted: their answers given by a click and the key of what they were counted from. */
+  private readonly feltDayMemo = new Map<string, { key: string; felts: Record<string, FeltCost> }>()
 
   /**
    * „Jak poszło?” of the day before's block on today's bar (D911, T5067): the day before as the bar counts it (`barDay`) – only while a block of it may

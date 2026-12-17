@@ -2,8 +2,9 @@
 /**
  * The bar's „⋯” after the review of intuitiveness (packet D, 1.58.0): „Koniec pracy” leaves the row of a block of work for „⋯” as „Kończę pracę na dziś”
  * – „Skończyłem: <nazwa>” stays in the row (D960; in the night's quiet, without „⋯”, it stays in the row as before); under „Odcinam się” a grey line says
- * what it does and until when; „Wypite” one way only (D987) – the drop in the row while water is due, else in „⋯”; from what unfolded out of „⋯” („Prośba ▸”, „Sygnały ▸”, „Koszt ▸”) one
- * click („‹ Wstecz”) goes back to „⋯” (D984).
+ * what it does and until when; „Wypite” one way only (D987) – the drop in the row while water is due, else in „⋯”; from what unfolded out of „⋯” („Prośba ▸”, „Ocena puli ▸”, „Koszt ▸”) one
+ * click („‹ Wstecz”) goes back to „⋯” (D984). D1070: the four signals stand at the top of „⋯” (two clicks – one writes its signal and folds „⋯”); the pools'
+ * assessment waits under „Ocena puli ▸” (it took the place of „Sygnały ▸”).
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -68,6 +69,11 @@ const rowIds = () => [...q('bar-buttons')!.querySelectorAll('button')].map((b) =
 const moreTexts = () => [...q('bar-unfold-more')!.querySelectorAll('button')].map((b) => b.textContent)
 /** The buttons of „⋯” one sees – not the hidden place of „Wypite” (the drop stands in the row). */
 const shownMore = () => [...q('bar-unfold-more')!.querySelectorAll('button')].filter((b) => !b.closest('.invisible')).map((b) => b.textContent)
+/** A click as the bar takes it: the desktop bar acts on the button's release (each a while after the last – never the second of a double click, C8). */
+function press(el: Element, mode: BarMode): void {
+  vi.setSystemTime(Date.now() + 600)
+  act(() => void el.dispatchEvent(new MouseEvent(mode === 'desktop' ? 'pointerup' : 'click', { bubbles: true, cancelable: true, button: 0, detail: 1 })))
+}
 const acts = () => widgetAction.mock.calls.map(([a, arg]) => (arg == null ? a : `${a}|${arg}`))
 
 describe('D960: „Koniec pracy” w „⋯” jako „Kończę pracę na dziś”', () => {
@@ -134,7 +140,7 @@ describe('D984: menu „⋯” paska', () => {
     await bar(work({ drop: false, waterOn: true }))
     expect(q('bar-drop')).toBeNull()
     click(q('bar-group-more')!)
-    expect(shownMore()).toEqual(['Odcinam się', 'Prośba ▸', 'Sygnały ▸', 'Kończę pracę na dziś', 'Mniej pytań', 'Przestaw plan', 'Wypite'])
+    expect(shownMore()).toEqual(['okulary', 'zatyczki', 'więcej bujania', 'drażnią pytania', 'Odcinam się', 'Prośba ▸', 'Ocena puli ▸', 'Kończę pracę na dziś', 'Mniej pytań', 'Przestaw plan', 'Wypite'])
     click(q('bar-water')!)
     expect(acts()).toEqual(['water'])
     await bar(work({ drop: true, waterOn: true }))
@@ -165,16 +171,16 @@ describe('D984: menu „⋯” paska', () => {
     expect(moreTexts()).not.toContain('Wypite')
   })
 
-  it('kolejność „⋯”: Odcinam się z linijką, Prośba ▸ · Sygnały ▸, potem Kończę pracę na dziś · Mniej pytań · Przestaw plan (· Wypite)', async () => {
+  it('kolejność „⋯”: sygnały na górze (D1070), Odcinam się z linijką, Prośba ▸ · Ocena puli ▸, potem Kończę pracę na dziś · Mniej pytań · Przestaw plan (· Wypite)', async () => {
     await bar(work({ drop: true, waterOn: true }))
     click(q('bar-group-more')!)
-    expect(shownMore()).toEqual(['Odcinam się', 'Prośba ▸', 'Sygnały ▸', 'Kończę pracę na dziś', 'Mniej pytań', 'Przestaw plan'])
+    expect(shownMore()).toEqual(['okulary', 'zatyczki', 'więcej bujania', 'drażnią pytania', 'Odcinam się', 'Prośba ▸', 'Ocena puli ▸', 'Kończę pracę na dziś', 'Mniej pytań', 'Przestaw plan'])
   })
 
-  it('z rozwinięcia („Prośba ▸”, „Sygnały ▸”, „Koszt ▸”) wraca się do „⋯” jednym kliknięciem „‹ Wstecz”', async () => {
+  it('z rozwinięcia („Prośba ▸”, „Ocena puli ▸”, „Koszt ▸”) wraca się do „⋯” jednym kliknięciem „‹ Wstecz”', async () => {
     const costs = { head: 10, emotions: 0, senses: 0, body: 0 }
     await bar(work({ cost: { block: 'a', name: 'Pisanie', costs, base: costs, own: false } }))
-    for (const [open, unfolded] of [['bar-group-request', 'bar-request-group'], ['bar-group-signals', 'bar-signal-glasses'], ['bar-group-cost', 'bar-cost']] as const) {
+    for (const [open, unfolded] of [['bar-group-request', 'bar-request-group'], ['bar-group-assess', 'bar-assess'], ['bar-group-cost', 'bar-cost']] as const) {
       click(q('bar-group-more')!)
       click(q(open)!)
       expect(q(unfolded), open).not.toBeNull()
@@ -194,5 +200,55 @@ describe('D984: menu „⋯” paska', () => {
     click(q('bar-group-request')!)
     expect(q('bar-request-group')).not.toBeNull()
     expect(q('bar-more-back')).toBeNull()
+  })
+})
+
+describe('D1070: sygnały od razu w „⋯”, ocena puli pod „Ocena puli ▸”', () => {
+  it('cztery sygnały stoją na górze „⋯” (przed „Odcinam się”) z szarym „Sygnał:”; kliknięcie zapisuje sygnał i zwija „⋯” – dwa kliknięcia (okno, panel, pasek pulpitu)', async () => {
+    for (const mode of ['main', 'panel', 'desktop'] as const) {
+      widgetAction.mockClear()
+      await bar(work(), mode)
+      press(q('bar-group-more')!, mode)
+      const actions = q('bar-more-actions')!
+      const first = actions.firstElementChild!
+      expect(first.getAttribute('data-testid'), mode).toBe('bar-signals')
+      expect(first.textContent).toBe('Sygnał:okularyzatyczkiwięcej bujaniadrażnią pytania')
+      expect([...first.querySelectorAll('[data-testid^="bar-signal-"]')].map((b) => b.getAttribute('data-testid'))).toEqual(['bar-signal-glasses', 'bar-signal-earplugs', 'bar-signal-rocking', 'bar-signal-questions'])
+      // No group of the signals any more – they are the first thing of „⋯”.
+      expect(q('bar-group-signals')).toBeNull()
+      press(q('bar-signal-earplugs')!, mode)
+      expect(acts(), mode).toEqual(['signal|earplugs'])
+      expect(q('bar-unfold-more'), mode).toBeNull()
+    }
+  })
+
+  it('„Ocena puli ▸” rozwija tylko ocenę pul (gorzej · tak samo · lepiej) z „‹ Wstecz” do „⋯”; kliknięcie zapisuje ocenę i zwija', async () => {
+    await bar(work())
+    click(q('bar-group-more')!)
+    const group = q('bar-group-assess')!
+    expect(group.textContent).toBe('Ocena puli ▸')
+    click(group)
+    expect(q('bar-unfold-more')).toBeNull()
+    expect(q('bar-unfold-assess')).not.toBeNull()
+    expect(q('bar-more-back')).not.toBeNull()
+    // The signals stay in „⋯” – none here.
+    expect(q('bar-signal-glasses')).toBeNull()
+    const pools = [...q('bar-assess')!.querySelectorAll<HTMLElement>('span.inline-flex')].map((s) => [...s.childNodes].map((n) => n.textContent).join('|'))
+    expect(pools).toEqual(['głowa|gorzej|tak samo|lepiej', 'emocje|gorzej|tak samo|lepiej', 'bodźce|gorzej|tak samo|lepiej', 'ciało|gorzej|tak samo|lepiej'])
+    click(q('bar-more-back')!)
+    expect(q('bar-unfold-more')).not.toBeNull()
+    click(q('bar-group-assess')!)
+    click(q('bar-assess-senses-10')!)
+    expect(acts()).toEqual(['relative|senses|10'])
+    expect(q('bar-unfold-assess')).toBeNull()
+    expect(q('bar-unfold-more')).toBeNull()
+  })
+
+  it('moduł energii wyłączony (`signals` false): ani sygnałów, ani „Ocena puli ▸” w „⋯”', async () => {
+    await bar(work({ signals: false }))
+    click(q('bar-group-more')!)
+    expect(q('bar-signals')).toBeNull()
+    expect(q('bar-group-assess')).toBeNull()
+    expect(shownMore()[0]).toBe('Odcinam się')
   })
 })

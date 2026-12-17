@@ -268,3 +268,40 @@ export function categoryFeltsOf(ctx: Pick<DayContext, 'events'>, state: DayState
 export function categoryFelts(ctx: Pick<DayContext, 'events'>, state: DayState): Record<string, FeltCost> {
   return categoryFeltsOf(ctx, state).felt
 }
+
+/**
+ * D1071 (T6131): the categories of the day with an answer given by a click – the statistics' rule (`categoryFeltsOf` with a minute given by a click:
+ * not `byDefaultOnly`, D932, D939) – each with its last answer given by a click in the log's order: an item's own rating (its last `block.felt`; one
+ * taken off – none), its category's answer of before 1.52 (`cost.felt`), or the day's answer you gave (`day.felt`) where an item of the category takes
+ * it (no rating of its own, no answer of before 1.52 – as `categoryFeltsOf` composes it). A day only the close's default gave – no category.
+ */
+export function clickedFeltsOf(ctx: Pick<DayContext, 'events'>, state: DayState): Record<string, FeltCost> {
+  const { felt, minutes } = categoryFeltsOf(ctx, state)
+  const want = new Set(Object.keys(felt).filter((c) => !byDefaultOnly(minutes[c])))
+  if (!want.size) return {}
+  const items = feltItems(ctx, state)
+  const categoryOf = new Map(items.map((x) => [x.id, x.category]))
+  // Each answer given by a click with its place in the log's order (the last one of each kind counts, as `ownFelts`, `categoryAnswers`, `dayAnswer`).
+  const own = new Map<string, { feel: FeltCost | null; i: number }>()
+  const legacy = new Map<string, { feel: FeltCost; i: number }>()
+  let day: { feel: FeltCost; i: number } | null = null
+  ordered(ctx.events).forEach((e, i) => {
+    if (e.k === 'block.felt') for (const id of e.ids) own.set(id, { feel: e.feel, i })
+    else if (e.k === 'cost.felt') legacy.set(e.category, { feel: e.feel, i })
+    else if (e.k === 'day.felt' && e.byDefault !== true) day = e.feel == null ? null : { feel: e.feel, i }
+  })
+  const last = new Map<string, { feel: FeltCost; i: number }>()
+  const take = (category: string | undefined, a: { feel: FeltCost | null; i: number } | null | undefined) => {
+    if (!category || !want.has(category) || a?.feel == null) return
+    const was = last.get(category)
+    if (!was || a.i > was.i) last.set(category, { feel: a.feel, i: a.i })
+  }
+  for (const [id, a] of own) take(categoryOf.get(id), a)
+  for (const [category, a] of legacy) take(category, a)
+  // The day's answer counts for a category whose item takes it – no rating of its own, no answer of before 1.52 of its category.
+  const dayAnswered = day as { feel: FeltCost; i: number } | null
+  if (dayAnswered) for (const x of items) if (own.get(x.id)?.feel == null && !legacy.has(x.category)) take(x.category, dayAnswered)
+  const out: Record<string, FeltCost> = {}
+  for (const [category, a] of last) out[category] = a.feel
+  return out
+}

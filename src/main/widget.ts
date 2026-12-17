@@ -14,7 +14,7 @@ import { costText } from '@shared/costText'
 import { dayRaw, putBlock } from '@shared/data/dayEdits'
 import { editStands, inverseEdit, recordEdit } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
-import { engineView, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines } from '@shared/engineView'
+import { engineView, feltAsked, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines } from '@shared/engineView'
 import { plannedSpan, type BlockInfo } from '@shared/engine/blocks'
 import { reserveMessageId } from '@shared/engine/game'
 import { closeGap, gapId, gapNow, gapsNow, gapText } from '@shared/engine/gaps'
@@ -171,7 +171,7 @@ export const CLICK_LINE_GONE = 'Ta linia jest już nieaktualna – nic nie cofni
 
 /**
  * The bar's line after a click it can take back (D564 P18, B7): „Dalej”, „Skończyłem” (also of a block behind, D680), „Koniec pracy”, a signal or a
- * pool's assessment of „Sygnały ▸” – its words, the day it wrote to and the events its „Cofnij” takes back (`undoClick`); „Mniej pytań” and „Jest
+ * pool's assessment („⋯”, „Ocena puli ▸” – D1070) – its words, the day it wrote to and the events its „Cofnij” takes back (`undoClick`); „Mniej pytań” and „Jest
  * lepiej” of „⋯” (D984: `fewer` / `better`) – its „Cofnij” is the opposite switch (`undoToggle`).
  */
 interface ClickUndo {
@@ -541,7 +541,9 @@ export class WidgetEngine {
           olderComputers: olderComputers(folder.computers, WIDE_COST_FROM),
           felt: this.felt.input(),
           // A block of the day before ended after 04:00 (T5067).
-          feltBefore: m.feltBefore ?? null
+          feltBefore: m.feltBefore ?? null,
+          // D1071: the categories' answers given by a click before today – a stable category is not asked of.
+          feltHistory: m.feltHistory ?? null
         }),
         note: this.note ? { text: this.note.text, left: this.note.until - mono, ...(this.note.ok ? { ok: true as const } : {}) } : null
       }
@@ -799,7 +801,9 @@ export class WidgetEngine {
     const v = this.view!
     const asked = v.lines.find((l) => l.id.startsWith('felt:'))
     const key = asked ? asked.id.slice('felt:'.length) : null
-    this.felt.saw(key)
+    // D1071 (T6134): a block that asks nothing (its category stable, „mniej pytań”) – its end still takes the place of the question shown before it,
+    // as its question would (T5066: that one never comes back).
+    this.felt.saw(key ?? this.feltQuiet(v))
     const f = this.feltLine
     // The question of another block takes the place of the line after the previous answer – never two.
     const newer = f && key != null && key !== `${f.day}:${f.block}`
@@ -809,6 +813,13 @@ export class WidgetEngine {
       const action = f.kind === 'feltSaid' ? { id: 'change', label: FELT_CHANGE_LABEL } : { id: 'rate', label: FELT_RATE_LABEL }
       v.lines = [...v.lines, { id: `${f.kind}:${f.day}:${f.block}`, text: f.text, actions: [action], dot: false }]
     }
+  }
+
+  /** The key of the block the bar asks „Jak poszło?” of when the view has no such line (`feltAsked`); null – none, the energy module off, hidden or the night. */
+  private feltQuiet(v: WidgetView): string | null {
+    const m = this.model
+    if (!m || v.hidden || v.night || !m.energy.enabled) return null
+    return feltAsked({ ctx: m.ctx, state: m.state, feltBefore: m.feltBefore ?? null })?.key ?? null
   }
 
   /**

@@ -12,6 +12,8 @@ paths:
   - "src/shared/engine/modes.ts"
   - "src/shared/engine/feltAsk.ts"
   - "src/main/feltMemory.ts"
+  - "src/shared/engine/feltLearn.ts"
+  - "tests/unit/engine/felt-learn.test.ts"
   - "tests/unit/felt-memory.test.ts"
   - "src/renderer/features/today/blockFelt.tsx"
   - "tests/unit/engine/felt-bar.test.ts"
@@ -70,3 +72,13 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   `own`/`default` → `BarButton chosen` (`data-chosen`, `bg-raised` także pod kursorem – najechanie `hover:border-lamp/60`, T5153; BEZ `aria-pressed` – klik
   zapisuje), `aria` z `feltChosenAria` („(wybrane)” / „(domyślnie)”). „Oceń jednak” i „Zmień” – tylko przy stojącej linii (`feltLineStands`: ten blok,
   `until > mono`, widok nie ukryty i nie w nocy, z `model`, dnia linii albo dnia po nim – jak `feltView`; T5174, T5153, T5157).
+- D1071 (T6131–T6134): pasek pyta tylko o kategorię „uczącą się” – `feltLearns(history, kategoria, live)` (`engine/feltLearn.ts`): < `MIN_FELT_ANSWERS`
+  (3, `stats.ts`, D939) dni z klikaną oceną albo ostatnia klikana ≠ `usual`; `history` null/`unsure` → pyta. Klikane jak Statystyka:
+  `clickedFeltsOf(ctx, state)` (`felt.ts`; `categoryFeltsOf` bez `byDefaultOnly`; `last` – ostatnia klikana w kolejności logu: własna ocena
+  bloku/prośby, dawne `cost.felt`, klikane `day.felt` dla pozycji bez własnej). Historia: `DataFolder.feltHistory` w `widgetModel.feltHistory`
+  (28 dni przed dziś, `FELT_HISTORY_DAYS`; dzień przez `readDay` + zadanie robotnika `felt` → `dayClickedFelts` – zamrożony do `know`, reszta
+  wszystkie zdarzenia; pamięć dnia po podpisie logów i kontekstu; przeliczenie po zmianie dnia, co 15 min, a `unsure` – co 60 s; bez modułu
+  energii null). Dziś i `feltBefore` (dni ≥ `history.to`) liczy `feltLines` z żywego `ctx`/`state` – trzecia klikana dziś działa od razu.
+  `feltAsked` – wybór bloku (bez zmian: ostatnio skończony); kategoria stała → brak linii, nigdy starszy blok; `again`/`back` stoją zawsze.
+  `WidgetEngine.feltQuiet` – klucz cichego kandydata do `FeltMemory.saw`, żeby pytanie zastąpione nie wracało (T5066). D1072: w „mniej
+  pytań” `feltLines(i, true)` – tylko `again`/`back`. Testy `felt-learn.test.ts`, `felt-bar.test.ts` („D1071”, „D1072”), `tests/fs/bar-felt.test.ts`.
