@@ -111,7 +111,7 @@ export interface UndoneApproval {
 /**
  * „Cofnij” of „Zatwierdź wszystkie” (D1073): each proposal approved by that click goes back to how it was before – only while it still stands as the
  * click left it (a template or a cost changed since stays, and so does its approval). The templates go in one save, each cost as its own dated entry
- * (from the same date and instant as the approval, written later – so it stands over it, as the other „Cofnij” of a cost); the approvals taken back
+ * (from the same date, at a new instant after every approval of the click – so it stands over them all, also over a later approval of another variant of the category); the approvals taken back
  * leave the review's `applied` in one save, so a review opened again offers them again.
  */
 export async function undoApproved(items: readonly Approved[]): Promise<UndoneApproval> {
@@ -122,24 +122,35 @@ export async function undoApproved(items: readonly Approved[]): Promise<UndoneAp
     const back = new Set<string>()
     const out = await trySaveWith(() => {
       back.clear()
-      const entries: Array<ReturnType<typeof editOf>> = []
-      for (const t of times) {
+      // Newest first, one chain per template: each proposal is compared with the record as the later ones of this click leave it once taken back (a template
+      // two proposals of the click changed goes back through both), and one entry per template takes it to the oldest `before` that went back.
+      const now = new Map<string, RawRecord | null>()
+      const goal = new Map<string, RawRecord | null>()
+      const at = (rel: string) => (now.has(rel) ? now.get(rel)! : rawRecord(rel))
+      for (const t of [...times].reverse()) {
         const own = t.edits.filter((e) => e.before)
         // Whole proposal or none: a template changed since keeps the proposal as it is.
-        if (own.length !== t.edits.length || !own.every((e) => sameTemplate(rawRecord(e.rel), e.after))) continue
+        if (own.length !== t.edits.length || !own.every((e) => sameTemplate(at(e.rel), e.after))) continue
         back.add(t.key)
-        for (const e of own) entries.push(editOf(e.rel, rawRecord(e.rel), e.before))
+        for (const e of own) {
+          now.set(e.rel, e.before)
+          goal.set(e.rel, e.before)
+        }
       }
-      return entries
+      return [...goal].map(([rel, before]) => editOf(rel, rawRecord(rel), before))
     })
     for (const t of times) (back.has(t.key) && isSaved(out) ? undone : kept).push(t.key)
   }
-  for (const c of items) {
+  // The entries of the costs go back at instants after every approval of the click (and one after another): a variant's patch writes the whole list, so an entry
+  // of the same instant as the approval would stand under the later approval of another variant of the category and bring its cost back. Each reads the
+  // settings as the earlier ones of this click leave them (all of today's entries – `ALL_TODAY`).
+  let undoAt = Math.max(Date.now(), ...items.map((i) => (i.kind === 'cost' ? i.at : 0))) + 1
+  for (const c of [...items].reverse()) {
     if (c.kind !== 'cost') continue
     let holds = false
     const patch = (raw: RawRecord): Record<string, unknown> | null => {
       holds = false
-      const cat = settingsOn(rdFrom(raw).settings, c.from, Date.now()).categories[c.p.category]
+      const cat = settingsOn(rdFrom(raw).settings, c.from, ALL_TODAY).categories[c.p.category]
       if (!cat) return null
       if (!c.p.variant) {
         if (!c.was || !sameCostsAs(cat.costs, c.p.to)) return null
@@ -153,7 +164,7 @@ export async function undoApproved(items: readonly Approved[]): Promise<UndoneAp
       holds = true
       return { categories: { [c.p.category]: { variants: list } } }
     }
-    const saved = await saveSettingsFrom(patch, { from: c.from, at: c.at })
+    const saved = await saveSettingsFrom(patch, { from: c.from, at: undoAt++ })
     ;(holds && saved ? undone : kept).push(c.key)
   }
   let forgotten = true
@@ -168,6 +179,9 @@ export async function undoApproved(items: readonly Approved[]): Promise<UndoneAp
   }
   return { undone, kept, forgotten }
 }
+
+/** „Every instant of the day”: the settings with all of today's „od dziś” entries on. */
+const ALL_TODAY = Number.MAX_SAFE_INTEGER
 
 const sameCostsAs = (a: Costs | null | undefined, b: Costs): boolean => a != null && a.head === b.head && a.emotions === b.emotions && a.senses === b.senses && a.body === b.body
 
