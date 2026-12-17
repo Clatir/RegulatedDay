@@ -1,10 +1,10 @@
 {
   "etap": "1.68.0 – „Mniej klikania”: planowanie (D1077–D1081)",
   "items": [
-    { "id": "D1077", "opis": "„+ Blok”, Ctrl+N i klik w oś („Dziś”, „3 dni”, „Szablony”, telefon) – szkic z ostatnio użytą podkategorią i jej długością domyślną; wolne miejsce dla tej długości", "test": "tests/web/default-length.test.ts", "passes": false },
-    { "id": "D1078", "opis": "Panel bloku z serii pyta o zakres raz: „Zmieniasz: tylko ten dzień · zmień”; odpowiedź należy do bloku, o który pytano", "test": "tests/web/panel-scope.test.ts", "passes": false },
-    { "id": "D1079", "opis": "Del przy jednym bloku (i jednej sprawie) bez pytania, z „Cofnij”; pytanie przy ≥ 2 blokach i bloku serii", "test": "tests/e2e/delete-key.spec.ts", "passes": false },
-    { "id": "D1080", "opis": "Pole „zrobione” sprawy na komputerze (strona „Sprawy”, panel przy osi); odznaczenie wraca na listę źródłową", "test": "tests/web/phone-cases.test.ts", "passes": false },
-    { "id": "D1081", "opis": "Paleta Ctrl K: grupa „Działania” – Skończyłem, Pauza, Dalej, Zaparkuj, Przenieś na jutro, Zatwierdź plan, Rytuał; tylko okno główne", "test": "tests/web/search-actions.test.ts", "passes": false }
+    { "id": "D1077", "opis": "„+ Blok”, Ctrl+N i klik w oś („Dziś”, „3 dni”, „Szablony”, telefon) – szkic z ostatnio użytą podkategorią i jej długością domyślną; wolne miejsce dla tej długości", "test": "tests/web/default-length.test.ts", "passes": true },
+    { "id": "D1078", "opis": "Panel bloku z serii pyta o zakres raz: „Zmieniasz: tylko ten dzień · zmień”; odpowiedź należy do bloku, o który pytano", "test": "tests/web/panel-scope.test.ts", "passes": true },
+    { "id": "D1079", "opis": "Del przy jednym bloku (i jednej sprawie) bez pytania, z „Cofnij”; pytanie przy ≥ 2 blokach i bloku serii", "test": "tests/e2e/delete-key.spec.ts", "passes": true },
+    { "id": "D1080", "opis": "Pole „zrobione” sprawy na komputerze (strona „Sprawy”, panel przy osi); odznaczenie wraca na listę źródłową", "test": "tests/web/phone-cases.test.ts", "passes": true },
+    { "id": "D1081", "opis": "Paleta Ctrl K: grupa „Działania” – Skończyłem, Pauza, Dalej, Zaparkuj, Przenieś na jutro, Zatwierdź plan, Rytuał; tylko okno główne", "test": "tests/web/search-actions.test.ts", "passes": true }
   ]
 }
