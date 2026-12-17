@@ -6,7 +6,7 @@
  * with them taken back (`restDayOf` in `groupEdit.ts`).
  */
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
-import { BESIDE_START_RULE } from './facts'
+import { BESIDE_START_RULE, isPassive } from './facts'
 import type { DayContext, DayState } from './day'
 import { SELF_START_RULE } from './selfRun'
 import { timerAction, untouched, type TimerDraft } from './timer'
@@ -111,7 +111,26 @@ export function restStartsAgain(state: DayState, events: readonly AnyEvent[], id
   const startOf = (t: Logged): Logged | undefined =>
     t.k === 'block.start' ? t : (starts.find((s) => s.t.block === t.block)?.t ?? starts.find((s) => s.t.at === t.at)?.t)
   const stays = new Set(keep)
-  const begunSince = (block: string) => stays.has(block) || state.facts.blocks.get(block)?.startedAt != null
+  // T6245: a block with an event of its own after the rest took its start back – begun since (by itself at its new hour, or by you), parked,
+  // cancelled, ended, paused – changed since: its start would come back under it.
+  const last = list[list.length - 1]!
+  const touched = new Set<string>()
+  for (const e of events) {
+    const b = isKnown(e) && !isPassive(e) ? (e as Logged).block : undefined
+    if (typeof b === 'string' && compareEvents(e, last) > 0) touched.add(b)
+  }
+  // The blocks of what went back with each start whose return would stop them – its own, the flexible block a fixed start paused (a block it sent
+  // behind runs on there, whatever came since – D701): one of them changed since – the start stays taken back, and all of it with it.
+  const partsOf = new Map<Logged, Set<string>>()
+  for (const { t } of targets) {
+    const s = startOf(t)
+    if (!s || typeof s.block !== 'string') continue
+    const set = partsOf.get(s) ?? new Set([s.block])
+    if (typeof t.block === 'string' && t.k !== 'block.fg') set.add(t.block)
+    partsOf.set(s, set)
+  }
+  const begunSince = (s: Logged) => typeof s.block === 'string' && (stays.has(s.block) || state.facts.blocks.get(s.block)?.startedAt != null)
+  const changedSince = (s: Logged) => begunSince(s) || [...(partsOf.get(s) ?? [])].some((b) => touched.has(b))
   const drafts: TimerDraft[] = []
   const restored = new Set<string>()
   const kept = new Set<string>()
@@ -119,7 +138,7 @@ export function restStartsAgain(state: DayState, events: readonly AnyEvent[], id
     if (state.facts.undone.has(undo.id)) continue
     const s = startOf(t)
     const block = typeof s?.block === 'string' ? s.block : null
-    if (block != null && begunSince(block)) {
+    if (s && block != null && changedSince(s)) {
       kept.add(block)
       continue
     }

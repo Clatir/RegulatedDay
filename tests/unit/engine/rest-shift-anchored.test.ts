@@ -249,6 +249,73 @@ describe('D1082: blok, który zaczął się sam i którego nie ruszałeś, wraca
     expect(u2).toMatchObject({ drafts: [], restored: [], kept: ['med'] })
     expect(restStartsAgain(s2.stateAt(t3), s2.contextAt(t3).events, ['nope'], t3)).toBe(REST_AGAIN_TEXT.gone)
   })
+
+  it('T6245: odwołana po przesunięciu – „Cofnij” nie daje jej startu z powrotem (nie byłaby „zrobiona” pod odwołaniem)', () => {
+    const p = plan({ autoStart: true })
+    const s = scenario(p)
+    passes(s, '10:00')
+    const t = s.at('10:00')
+    const back = restStartsDrafts(s.contextAt(t), s.stateAt(t), ['med'], t)
+    const n = s.events.length
+    s.write(back.drafts, t)
+    const ids = s.events.slice(n).map((e) => e.id)
+    s.raw({ k: 'block.cancel', block: 'med', rule: 'user' }, '10:03')
+    const t3 = s.at('10:06')
+    expect(restStartsAgain(s.stateAt(t3), s.contextAt(t3).events, ids, t3)).toMatchObject({ drafts: [], restored: [], kept: ['med'] })
+  })
+
+  it('T6245: stały zaczęty sam zapauzował „n1” (po jego planowanym końcu, T3346); „n1” skończony po przesunięciu – „Cofnij” zostawia parę, jak stoi', () => {
+    const p = plan({ fixed: true })
+    const s = scenario(p, (x) => x.start('n1', '08:50')).using('08:40', '10:40')
+    expect(passes(s, '09:57')).toEqual(['med fixedStart'])
+    const t = s.at('09:57')
+    expect(s.stateAt(t).facts.autos.filter((a) => a.rule === 'fixedStart').map((a) => `${a.k} ${String(a.block)}`)).toEqual(['block.pause n1', 'block.start med'])
+    const back = restStartsDrafts(s.contextAt(t), s.stateAt(t), ['med'], t)
+    // The pair goes back together: the start of „med” and the pause of „n1”.
+    expect(back).toMatchObject({ taken: ['med'] })
+    expect(back.drafts.length).toBeGreaterThanOrEqual(2)
+    const n = s.events.length
+    s.write(back.drafts, t)
+    const ids = s.events.slice(n).map((e) => e.id)
+    const t3 = s.at('10:06')
+    // Untouched since: both come back.
+    expect(restStartsAgain(s.stateAt(t3), s.contextAt(t3).events, ids, t3)).toMatchObject({ restored: ['med'], kept: [] })
+    // „n1” ended since: its pause at 09:55 would come back under the end (09:55–10:04 lost) – the pair stays.
+    s.end('n1', '10:04')
+    expect(restStartsAgain(s.stateAt(t3), s.contextAt(t3).events, ids, t3)).toMatchObject({ drafts: [], restored: [], kept: ['med'] })
+  })
+
+  it('T6245: stały zaczęty sam posłał „n1” w tło (D701); „n1” skończony po przesunięciu – „Cofnij” daje start (tło przed końcem niczego nie gubi)', () => {
+    const p = plan({ fixed: true })
+    const s = scenario(p, (x) => x.start('n1', '09:00')).using('09:40', '10:40')
+    expect(passes(s, '09:57')).toEqual(['med fixedStart'])
+    const t = s.at('09:57')
+    const back = restStartsDrafts(s.contextAt(t), s.stateAt(t), ['med'], t)
+    expect(back.drafts.length).toBeGreaterThanOrEqual(2)
+    const n = s.events.length
+    s.write(back.drafts, t)
+    const ids = s.events.slice(n).map((e) => e.id)
+    s.end('n1', '10:04')
+    const t3 = s.at('10:06')
+    expect(restStartsAgain(s.stateAt(t3), s.contextAt(t3).events, ids, t3)).toMatchObject({ restored: ['med'], kept: [] })
+  })
+
+  it('T6244: blok zaczęty sam, którego reszta nie przesuwa (03:59 – brak miejsca), zachowuje start', () => {
+    const p = [flex('n', '03:00', 10, { categoryId: 'regeneracja' }), flex('med', '03:59', 1, { categoryId: 'regeneracja', autoStart: true })]
+    const s = new Scenario({ date: DATE, plan: p, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
+    for (let m = lm('03:55'); m <= lm('03:59'); m++) {
+      const t = s.at(`03:${String(m % 60).padStart(2, '0')}`)
+      const [ctx, state] = [s.contextAt(t), s.stateAt(t)]
+      s.write(autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: t }), t)
+    }
+    const d = dayOf(s, '03:59')
+    expect(d.state.facts.blocks.get('med')?.startedAt).toEqual(expect.any(Number))
+    // The rest takes it back for the count – but laid at 03:59 it stays where it began: its start stays (no id at a new hour to begin it again).
+    expect(restDayOf(d, ['n'], DATE).back.map((b) => b.block)).toEqual(['med'])
+    const r = shiftedRestDay(d, fileOf(p), ['n'], 60, DATE)
+    expect(r.moved).toEqual(['n'])
+    expect(r.back).toEqual([])
+  })
 })
 
 describe('Tak działa dziś z decyzji (przechodzi) – „Medytacja” zostaje, bo…', () => {

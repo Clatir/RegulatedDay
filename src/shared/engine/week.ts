@@ -86,6 +86,11 @@ export interface HorizonBlock {
    * apart's `pushable`.)
    */
   pushable?: true
+  /**
+   * T6246 (T6240): today a begun block of the plan (not paused at another place) – its plan's place (a logical minute): selected, „Przesuń resztę
+   * dnia o…” takes from there the tiles drawn at their plan's place (`supposed`), as `restIn` counts them; absent – none.
+   */
+  restFrom?: number
   /** A trading session (a category of the kind „sesja”, D192); absent – not. */
   session?: true
   /** Beside the block with this id – the first block of its group of parallel blocks (D492); absent – none. */
@@ -292,7 +297,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
   const madeById = new Map(ctx.snapshot.blocks.map((b) => [b.id, b]))
   // D706: today's blocks gone by that drag to now or later (`HorizonBlock.ahead`).
   const aheadIds = new Set<string>()
-  const push = (info: BlockInfo, named: NamedBlock, from: number, to: number, st: HorizonBlockState, outsidePlan: boolean, steps?: Step[], movable = false, pushes = false, at = { from, to }, plan?: Pick<PlanBlock, 'durationMin' | 'byVariant' | 'regenAfter'>) => {
+  const push = (info: BlockInfo, named: NamedBlock, from: number, to: number, st: HorizonBlockState, outsidePlan: boolean, steps?: Step[], movable = false, pushes = false, at = { from, to }, plan?: Pick<PlanBlock, 'durationMin' | 'byVariant' | 'regenAfter'>, restFrom?: number) => {
     const made = plan ? madeById.get(info.id) : undefined
     const moved = at.from !== from || at.to !== to
     out.push({
@@ -309,6 +314,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
       ...(movable ? { movable: true as const } : {}),
       ...(aheadIds.has(info.id) ? { ahead: true as const } : {}),
       ...(pushes ? { pushable: true as const } : {}),
+      ...(restFrom != null ? { restFrom: lm(restFrom) } : {}),
       ...(info.fixed ? { fixed: true as const } : {}),
       ...(isSessionBlock(info) ? { session: true as const } : {}),
       ...(info.alongside != null ? { alongside: info.alongside } : {}),
@@ -331,7 +337,9 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
       if (nowIdx != null && isAhead(info, f, placed.get(p.id), plannedSpan(info, byId)?.end ?? null, nowIdx, end)) aheadIds.add(p.id)
       // D1082 (T6242): today a block that began by itself, untouched since, goes back to „not begun” and with the rest – it moves it.
       const back = when === 'today' && restMovesKind(info) && restStartBack(ctx, state, p.id, ctx.now) != null
-      push(info, named, sw?.from ?? f.startedAt, end, begunState(f, when), false, p.steps, false, back, undefined, p)
+      // T6246: its plan's place – the rest from it counts the tiles drawn at their plan's place from there (T6240).
+      const restFrom = when === 'today' && pausedPlaceOf(f) == null ? plannedSpan(info, byId)?.start : undefined
+      push(info, named, sw?.from ?? f.startedAt, end, begunState(f, when), false, p.steps, false, back, undefined, p, restFrom)
       continue
     }
     const gone: HorizonBlockState | null = f?.parkedAt != null ? 'parked' : f?.cancelledAt != null ? 'cancelled' : null

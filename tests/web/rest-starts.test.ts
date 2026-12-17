@@ -82,6 +82,8 @@ describe('D1082: „Przesuń resztę dnia o…” – blok zaczęty sam wraca do
     expect(st.restStarts).toHaveBeenCalledWith(TODAY, ['med'])
     expect(st.calls).toEqual(['restStarts', 'edit'])
     expect(startsOf(st.files[TODAY])).toMatchObject({ med: lm('12:30'), n2: lm('12:50') })
+    // T6244: its „Cofnij” writes the starts through the main process – Ctrl+Y would bring back the file alone (the start where it was).
+    expect(r.redo).toBe(false)
     expect(await r.undo!(s.at('11:41'))).toMatchObject({ saved: true })
     expect(st.calls).toEqual(['restStarts', 'edit', 'edit', 'undoRestStarts'])
     expect(st.undoRestStarts).toHaveBeenCalledWith(TODAY, ['back-med'], [])
@@ -91,6 +93,14 @@ describe('D1082: „Przesuń resztę dnia o…” – blok zaczęty sam wraca do
   it('plik odrzucony – start wraca od razu (nic z przesunięcia nie zostaje)', async () => {
     const s = logOf('11:40')
     const st = stub(s, { status: () => 'broken' })
+    await changeDaysGroup([{ date: TODAY, ids: ['n1'] }], { k: 'shiftRest', minutes: 60 }, { at: s.at('11:40') })
+    expect(st.calls).toEqual(['restStarts', 'edit', 'undoRestStarts'])
+    expect(st.undoRestStarts).toHaveBeenCalledWith(TODAY, ['back-med'], [])
+  })
+
+  it('T6244: plik dnia trafił na pytanie (zmiana na innym komputerze) – start też wraca od razu (żadne „Cofnij” nie trzyma dnia niezapisanego)', async () => {
+    const s = logOf('11:40')
+    const st = stub(s, { status: () => 'conflict' })
     await changeDaysGroup([{ date: TODAY, ids: ['n1'] }], { k: 'shiftRest', minutes: 60 }, { at: s.at('11:40') })
     expect(st.calls).toEqual(['restStarts', 'edit', 'undoRestStarts'])
     expect(st.undoRestStarts).toHaveBeenCalledWith(TODAY, ['back-med'], [])
@@ -107,8 +117,9 @@ describe('D1082: „Przesuń resztę dnia o…” – blok zaczęty sam wraca do
   it('zaczęta przez Ciebie – bez `restStarts`, zostaje (D736)', async () => {
     const s = new Scenario({ date: TODAY, plan: PLAN }).observe('10:30', null).start('med', '11:30')
     const st = stub(s)
-    await changeDaysGroup([{ date: TODAY, ids: ['n1'] }], { k: 'shiftRest', minutes: 60 }, { at: s.at('11:40') })
+    const r = await changeDaysGroup([{ date: TODAY, ids: ['n1'] }], { k: 'shiftRest', minutes: 60 }, { at: s.at('11:40') })
     expect(st.restStarts).not.toHaveBeenCalled()
+    expect(r.redo).toBe(true)
     expect(startsOf(st.files[TODAY])).toMatchObject({ med: lm('11:30'), n2: lm('12:50') })
   })
 })

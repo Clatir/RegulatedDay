@@ -460,10 +460,11 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
   // Each day's entry decides for its file (its place among those sent – a day with nothing to write sent none).
   let k = 0
   const fates = made.map((p): OutcomeFate => (p.entry ? fateAt(out, state, k++) : 'saved'))
-  // D1082: a day whose file was not written gets its starts again (a question – your answer may still write it: they stay, „Cofnij” gives them).
+  // D1082: a day whose file was not saved gets its starts again – also one whose entry met a question (T6244: no „Cofnij” holds a day not written,
+  // and your answer may leave its plan as it was – the block, its start by itself undone, would never begin by itself again).
   for (const [i, p] of made.entries()) {
     const ids = starts.get(p.date)
-    if (!ids || (fates[i] !== 'refused' && p.entry != null)) continue
+    if (!ids || (fates[i] === 'saved' && p.entry != null)) continue
     starts.delete(p.date)
     await window.rd.undoRestStarts(p.date, ids, []).catch(() => null)
   }
@@ -505,7 +506,8 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
     written.map((w) => ({ date: w.p.date, undo: w.file ? w.p.undo : [], begun: w.begun, starts: starts.get(w.p.date) ?? [] })),
     costs
   )
-  done.redo = true
+  // T6244: an undo that gives starts back writes through the main process (`undoRestStarts`) – a redo would bring back the file alone.
+  done.redo = !starts.size
   return done
 }
 

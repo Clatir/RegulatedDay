@@ -135,7 +135,10 @@ export function shiftedRestDay(
   })
   // Nothing moved (all at the day's last start, all at their floor): the file as it is – no entry for a block of a template, no group left (T2492).
   if (!moved.length) return none()
-  return { raw: laid.raw, plan: laid.plan, pushed: done.pushed, moved, over: overOf(day, laid.plan, take, minutes > 0, today), back }
+  // T6244: only the starts of blocks it moved go back – one that stays at its hour (no room after 03:59) keeps its start (taken back, its start by
+  // itself – of the same id – would never come again).
+  const going = new Set(moved)
+  return { raw: laid.raw, plan: laid.plan, pushed: done.pushed, moved, over: overOf(day, laid.plan, take, minutes > 0, today), back: back.filter((b) => going.has(b.block)) }
 }
 
 /**
