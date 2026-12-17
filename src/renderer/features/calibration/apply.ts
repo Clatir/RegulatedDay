@@ -111,7 +111,8 @@ export interface UndoneApproval {
 /**
  * „Cofnij” of „Zatwierdź wszystkie” (D1073): each proposal approved by that click goes back to how it was before – only while it still stands as the
  * click left it (a template or a cost changed since stays, and so does its approval). The templates go in one save, each cost as its own dated entry
- * (from the same date, at a new instant after every approval of the click – so it stands over them all, also over a later approval of another variant of the category); the approvals taken back
+ * (from the same date, at the instant of the click's last approval, written later – so it stands over them all from then, also over a later approval of another variant
+ * of the category, as the other „Cofnij” of a cost; and once more from now, only when an entry made since brings the cost back); the approvals taken back
  * leave the review's `applied` in one save, so a review opened again offers them again.
  */
 export async function undoApproved(items: readonly Approved[]): Promise<UndoneApproval> {
@@ -141,10 +142,13 @@ export async function undoApproved(items: readonly Approved[]): Promise<UndoneAp
     })
     for (const t of times) (back.has(t.key) && isSaved(out) ? undone : kept).push(t.key)
   }
-  // The entries of the costs go back at instants after every approval of the click (and one after another): a variant's patch writes the whole list, so an entry
-  // of the same instant as the approval would stand under the later approval of another variant of the category and bring its cost back. Each reads the
-  // settings as the earlier ones of this click leave them (all of today's entries – `ALL_TODAY`).
-  let undoAt = Math.max(Date.now(), ...items.map((i) => (i.kind === 'cost' ? i.at : 0))) + 1
+  // The entries of the costs go back at the instant of the click's last approval, written later (D1042: like the „Cofnij” of one cost – the time between the
+  // approval and the undo counts by the old costs too, also when the undo comes on a later day): a variant's patch writes the whole list, so an entry of an
+  // earlier approval's instant would stand under the later approval of another variant of the category and bring its cost back. Each reads the settings as the
+  // earlier ones of this click leave them (all of today's entries – `ALL_TODAY`). An entry made since the click (another variant's list written whole) would
+  // bring the cost back from its instant – then one more entry from now (T6170).
+  const lastAt = Math.max(0, ...items.map((i) => (i.kind === 'cost' ? i.at : 0)))
+  let nowAt = Math.max(Date.now(), lastAt) + 1
   for (const c of [...items].reverse()) {
     if (c.kind !== 'cost') continue
     let holds = false
@@ -164,8 +168,11 @@ export async function undoApproved(items: readonly Approved[]): Promise<UndoneAp
       holds = true
       return { categories: { [c.p.category]: { variants: list } } }
     }
-    const saved = await saveSettingsFrom(patch, { from: c.from, at: undoAt++ })
-    ;(holds && saved ? undone : kept).push(c.key)
+    const saved = await saveSettingsFrom(patch, { from: c.from, at: lastAt })
+    const back = holds && saved
+    // Nothing to write (the cost is back at every instant of today) – no entry, no snapshot.
+    if (back) await saveSettingsFrom(patch, { from: c.from, at: nowAt++ })
+    ;(back ? undone : kept).push(c.key)
   }
   let forgotten = true
   if (undone.length) {
