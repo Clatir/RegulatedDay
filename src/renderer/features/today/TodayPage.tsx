@@ -361,7 +361,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const nextPlace = (lengthMin?: number) => nextFreeStart(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, lengthMin)
   // D662 (T3099): a free place as long as the new block will be.
   // D1077: of the subcategory used last (`newBlockStart`), as the window of „Tydzień”.
-  const newHere = () => create(freshPlace(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories, newBlockStart(names).categoryId).startMin, undefined, true, true)
+  const newHere = () => create((categoryId) => freshPlace(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories, categoryId).startMin, undefined, true, true)
   useNewShortcut(newHere)
   // PgUp / PgDn / Home (D6, P8): the day before, the day after, today – as the arrows and „Dziś” of the heading.
   usePeriodKeys({ prev: () => openDay(addDays(date, -1)), next: () => openDay(addDays(date, 1)), today: () => (isToday ? undefined : openDay(null)) })
@@ -627,7 +627,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const saveFields = async (b: PlanBlock, patch: Partial<PlanBlock>) => {
     // D401: a change of a block of a series in the panel asks its scope; „Tylko to” is the day's own edit (below, as any block's).
     // T3386: a begun occurrence – its „Regeneracja po bloku” alone is the day's own (no question).
-    const first = await seriesFirst({ series, block: b, date, today, name: blockName(b, names), patch, remember: stepsScope, begun: model.state.facts.blocks.get(b.id)?.startedAt != null })
+    const first = await seriesFirst({ series, block: b, date, today, name: blockName(b, names), patch, remember: stepsScope.of(b.id), begun: model.state.facts.blocks.get(b.id)?.startedAt != null })
     if (first !== 'only') return first
     const freed = isToday ? freedByEdit(model.state, b, { ...b, ...patch }) : null
     const state: SendState = { afterSend: false }
@@ -809,11 +809,13 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * (`intended`: a range dragged out, „+ Blok”, Ctrl+N; T1045); a bare click of the axis left untouched creates nothing, Esc throws
    * an untouched draft away. A draft that stood before is left first (saved or thrown away so), as by any other click elsewhere.
    */
-  const create = async (startMin: number, durationMin?: number, intended = durationMin != null, plus = false, place?: Partial<PlanBlock>) => {
+  const create = async (startAt: number | ((categoryId: string) => number), durationMin?: number, intended = durationMin != null, plus = false, place?: Partial<PlanBlock>) => {
     if (!(await leaveDraft())) return
     // D662 (T3099): without a range dragged – the default length of its subcategory (60 min without one). `place` – D953: beside a block (its group, D963's offset).
     // D1077: the subcategory is the one used last, as in the window of „Tydzień” (a range dragged keeps its own length).
+    // T6197: read once, after the draft before is left (its save remembers its own subcategory) – the free place of Ctrl+N / „+ Blok” (`startAt` as a function) is counted for this very subcategory.
     const start = newBlockStart(names)
+    const startMin = typeof startAt === 'function' ? startAt(start.categoryId) : startAt
     const b = { ...newUserBlock(start.categoryId, startMin, durationMin ?? start.length, model.state.settings.categories[start.categoryId]), ...place }
     setSelected(null)
     // D662 (T3098): a range dragged – its length is yours. `plus` – „+ Blok” / Ctrl+N (D845 on the phone).
@@ -937,7 +939,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * plan – as ever; a draft gone meanwhile – nothing. `fromRoutine` – the list is the block's routine's (D473, T1102).
    */
   const changeSteps =(b: PlanBlock, op: StepOp, isDraft: boolean, fromRoutine = false): Promise<SaveAnswer> => {
-    const o = { date, today, raw, series, names, patchDraft: (steps: PlanBlock['steps']) => patchBlockDraft(date, { steps }), scope: stepsScope }
+    const o = { date, today, raw, series, names, patchDraft: (steps: PlanBlock['steps']) => patchBlockDraft(date, { steps }), scope: stepsScope.of(b.id) }
     // The list of the block's routine (D473): its change is the day's own, never asked of a series (T1102).
     if (fromRoutine && !isDraft) return saveBlockSteps(o, b, op, false, true)
     const d = draftNow(b.id)
@@ -1429,7 +1431,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             // N6 (T2933): a block begun (running, paused, over) has no hint of its length from the history.
             begun={started}
             // D1078: the scope of the series held for the panel – „Zmieniasz: tylko ten dzień · zmień”.
-            scopeNote={!draft && block.origin === 'series' ? <PanelScopeLine scope={stepsScope.current} onChange={() => (stepsScope.current = null)} /> : undefined}
+            scopeNote={!draft && block.origin === 'series' ? <PanelScopeLine scope={stepsScope.shown} onChange={() => (stepsScope.of(block.id).current = null)} /> : undefined}
             // D3, D8, D563 P10: what the side panel says of the day stands in the panel of the block, which replaces it – the warnings and a routine waiting.
             dayNotes={<BlockDayNotes model={model} names={names} today={today} onShow={closePanel} openId={block.id} />}
             // D649: a block of a template whose length on this day is not the template's – „Zapisz długość na stałe w szablonie „X””.
@@ -1453,7 +1455,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                 ticks={!draft}
                 onTick={(id, done) => tickStep(block, id, done)}
                 onOp={(op) => changeSteps(block, op, draft != null, routineList != null)}
-                removeAsks={() => stepsAskScope({ date, series, scope: stepsScope }, block, draft != null, routineList != null)}
+                removeAsks={() => stepsAskScope({ date, series, scope: stepsScope.of(block.id) }, block, draft != null, routineList != null)}
                 // D479; a list „na gorsze dni” the day keeps after the routine lost that version can go back to „zwykła” (T1116); a
                 // routine removed – no switch (T1124).
                 aside={routineVersionShown(routineList) ? <RoutineVersionPick version={routineList.version} onPick={(v) => void pickRoutineVersion(date, block, v, raw)} /> : undefined}

@@ -228,6 +228,25 @@ describe('sprawa na telefonie (D877, D878)', () => {
     await settle()
     expect(s.wrote('a', 'list')).toBe('week')
   })
+  it('komputer, D1080 (T6196): pole „zrobione” po pytaniu o niezapisane powtarzanie („Odrzuć”) też pamięta listę – odznaczenie wraca na nią, nie do „Dziś”', async () => {
+    const s = stub([task('a', 1, { list: 'week' } as never)])
+    await render(false)
+    await click(q('case-expand', row('a'))!)
+    await click(q('case-repeat-open', row('a'))!)
+    await act(async () => {
+      const rule = q('series-rule', row('a')) as HTMLSelectElement
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(rule, 'workdays')
+      rule.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click(q('case-done-check', row('a'))!)
+    expect(q('rule-unsaved')).not.toBeNull()
+    await click(q('rule-unsaved-discard')!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('done')
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('week')
+  })
   it('D886: pamięć puszczona po powrocie z „Zrobione”; sprawa zrobiona potem gdzie indziej (komputer) wraca do „Dziś” (przegląd TELN3)', async () => {
     const s = stub([task('a', 1, { list: 'week' } as never)])
     await render(true)

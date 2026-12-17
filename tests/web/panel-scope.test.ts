@@ -10,7 +10,7 @@ import { planBlock } from '@shared/model/plan'
 import type { Series } from '@shared/model/series'
 import { seriesScopeNowText } from '@shared/seriesText'
 import { askScope } from '@renderer/features/series/scopeAsk'
-import { PanelScopeLine, usePanelScope, type PanelScope } from '@renderer/features/series/panelScope'
+import { PanelScopeLine, usePanelScope, type PanelScope, type PanelScopes } from '@renderer/features/series/panelScope'
 import { changeScope } from '@renderer/features/series/seriesScope'
 
 vi.mock('@renderer/features/series/scopeAsk', async (orig) => ({ ...(await orig<typeof import('@renderer/features/series/scopeAsk')>()), askScope: vi.fn() }))
@@ -72,11 +72,11 @@ describe('pudełko zakresu panelu i linia nagłówka (D1078)', () => {
     host?.remove()
     root = null
   })
-  let box: PanelScope | null = null
+  let box: PanelScopes | null = null
   function Panel({ blockId }: { blockId: string | undefined }) {
     const scope = usePanelScope(blockId)
     box = scope
-    return createElement(PanelScopeLine, { scope: scope.current, onChange: () => (scope.current = null) })
+    return createElement(PanelScopeLine, { scope: scope.shown, onChange: () => void (scope.of(blockId!).current = null) })
   }
   const render = (blockId: string | undefined) => act(async () => root!.render(createElement(Panel, { blockId })))
   const line = () => document.querySelector<HTMLElement>('[data-testid="block-scope"]')
@@ -96,17 +96,31 @@ describe('pudełko zakresu panelu i linia nagłówka (D1078)', () => {
   it('linia pojawia się po odpowiedzi, „zmień” zdejmuje wybór, inny blok albo zamknięcie panelu – też', async () => {
     await render('a')
     expect(line()).toBeNull()
-    await act(async () => void (box!.current = 'following'))
+    await act(async () => void (box!.of('a').current = 'following'))
     expect(line()!.textContent).toBe('Zmieniasz: ten i następne · zmień')
     await act(async () => void document.querySelector<HTMLElement>('[data-testid="block-scope-change"]')!.click())
-    expect(box!.current).toBeNull()
+    expect(box!.of('a').current).toBeNull()
     expect(line()).toBeNull()
-    await act(async () => void (box!.current = 'all'))
+    await act(async () => void (box!.of('a').current = 'all'))
     await render('b')
-    expect(box!.current).toBeNull()
+    expect(box!.of('b').current).toBeNull()
     expect(line()).toBeNull()
-    await act(async () => void (box!.current = 'only'))
+    await act(async () => void (box!.of('b').current = 'only'))
     await render(undefined)
-    expect(box!.current).toBeNull()
+    expect(box!.of('b').current).toBeNull()
+  })
+
+  it('T6195: odpowiedź na pytanie o blok A, gdy panel pokazuje już B, nie trafia do B (ani nie pokazuje się na B); powrót do A pyta znowu', async () => {
+    await render('a')
+    const forA = box!.of('a')
+    await render('b')
+    // The question of „a” is answered after the panel moved to „b”.
+    await act(async () => void (forA.current = 'all'))
+    expect(forA.current).toBeNull()
+    expect(box!.of('b').current).toBeNull()
+    expect(box!.shown).toBeNull()
+    expect(line()).toBeNull()
+    await render('a')
+    expect(box!.of('a').current).toBeNull()
   })
 })

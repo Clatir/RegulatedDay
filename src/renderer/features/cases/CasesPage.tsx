@@ -384,7 +384,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const [asking, setAsking] = useState(false)
   const [askBusy, setAskBusy] = useState(false)
   // The list the sprawa is going to when the question stands because of that (a move would unmount the form and lose its rule); null – the question is of closing the form.
-  const [moveAfter, setMoveAfter] = useState<CaseList | null>(null)
+  const [moveAfter, setMoveAfter] = useState<{ list: CaseList; note: boolean } | null>(null)
   // D440: a task's steps open under its row (as the note of a request is read there); the counter stays in the row.
   const [stepsOpen, setStepsOpen] = useState(false)
   const counter = isTask ? stepsProgress(r.steps) : null
@@ -413,15 +413,16 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const toggleRepeat = () => (repeating && rule.current?.unsaved() ? (setMoveAfter(null), setAsking(true)) : setRepeating(!repeating))
   // D563 P5: a move to another list (or „Zrobione”) takes the row to another section – a rule not saved yet would be lost with its form, so it is asked first.
   // The list the sprawa is on is no move (nothing to ask, nothing to write). `ask` – a move that is asked about first (true: taken over, it goes on after the answer).
-  const ask = (list: CaseList): boolean => {
+  // `note` goes with the move (T6196): whether the list the sprawa leaves is remembered (D886, D1080 – the phone's moves and the box „zrobione”).
+  const ask = (list: CaseList, note = compact): boolean => {
     if (!repeating || !rule.current?.unsaved()) return false
-    setMoveAfter(list)
+    setMoveAfter({ list, note })
     setAsking(true)
     return true
   }
   // `note`: the list before „Zrobione” is remembered – the phone's moves (D886) and the box „zrobione” of a computer's row too (D1080, T6190).
   const moveTo = (list: CaseList, note = compact) => {
-    if (list === x.list || ask(list)) return
+    if (list === x.list || ask(list, note)) return
     // The phone (D886): the list before „Zrobione” is remembered, the box unchecked there takes the sprawa back to it (and lets it go, T4619).
     void (note ? movedNoting([{ id: r.id, list: x.list }], list, () => moveCase(r.id, list)) : moveCase(r.id, list))
   }
@@ -619,8 +620,8 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
                   if (ok) {
                     setRepeating(false)
                     if (target) {
-                      // The move asked about first (D886, T4619): the phone's memory of „Zrobione” as for any move.
-                      void (compact ? movedNoting([{ id: r.id, list: x.list }], target, () => moveCase(r.id, target)) : moveCase(r.id, target))
+                      // The move asked about first (D886, T4619, D1080): the memory of the list before „Zrobione” as for any move (`note` as it was asked).
+                      void (target.note ? movedNoting([{ id: r.id, list: x.list }], target.list, () => moveCase(r.id, target.list)) : moveCase(r.id, target.list))
                     }
                   }
                 })
@@ -631,7 +632,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
               setMoveAfter(null)
               setRepeating(false)
               if (target) {
-                void (compact ? movedNoting([{ id: r.id, list: x.list }], target, () => moveCase(r.id, target)) : moveCase(r.id, target))
+                void (target.note ? movedNoting([{ id: r.id, list: x.list }], target.list, () => moveCase(r.id, target.list)) : moveCase(r.id, target.list))
               }
             }}
             onClose={() => !askBusy && (setAsking(false), setMoveAfter(null))}
