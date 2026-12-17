@@ -56,7 +56,7 @@ const day = (date: string, blocks: HorizonBlock[]): HorizonDay => ({
   budget: null
 })
 /** Monday: m1 (9:00), m2 (11:00); Tuesday: t1 (8:00), t2 (10:00); Wednesday: w1 (9:00) – five blocks of an hour, 2 points of head an hour. */
-const blocksOf = (date: string): HorizonBlock[] => (date === MON ? [block('m1', 540), block('m2', 660)] : date === TUE ? [block('t1', 480), block('t2', 600)] : date === WED ? [block('w1', 540)] : [])
+const blocksOf = (date: string): HorizonBlock[] => (date === MON ? [block('m1', 540), block('m2', 660)] : date === TUE ? [block('t1', 480), block('t2', 600, { named: { ...named, origin: 'series', sourceId: 's1' } })] : date === WED ? [block('w1', 540)] : [])
 
 let root: Root | null = null
 let host: HTMLElement | null = null
@@ -224,6 +224,22 @@ describe('menu prawego przycisku i Del na blokach kolumn (D528)', () => {
     await act2(() => undefined)
     expect(q('delete-ask')).toBeNull()
     expect(runs).toEqual([{ view: 'week', ids: [K(MON, 'm1')], action: { kind: 'remove' } }])
+  })
+
+  it('Del przy jednym zaznaczonym bloku serii (D1079, T6193): pyta „Usunąć „…”?” – ta droga nie zna zakresu, więc nie usuwa po cichu jako „tylko to”; Esc zostawia', async () => {
+    await mount()
+    await click(cell(TUE, 't2'), { ctrlKey: true })
+    expect(marked()).toEqual([K(TUE, 't2')])
+    key(document.body, 'Delete')
+    await act2(() => undefined)
+    expect(q('delete-ask')!.textContent).toMatch(/Usunąć „[^”]+”\?/)
+    expect(runs).toEqual([])
+    key(document.body, 'Escape')
+    await act2(() => undefined)
+    expect(runs).toEqual([])
+    key(document.body, 'Delete')
+    await click(q('delete-ask-yes')!)
+    expect(runs).toEqual([{ view: 'week', ids: [K(TUE, 't2')], action: { kind: 'remove' } }])
   })
 
   it('Del przy zaznaczeniu ≥ 2: jedno pytanie „Usunąć N bloków?”, `remove` dla wszystkich', async () => {

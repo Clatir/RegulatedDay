@@ -133,12 +133,12 @@ export function useWeekGroup(o: {
   const compact = useCompact()
   const pick = usePickMode(o.scope, sel.clear)
   const picking = o.pick === true && pick.picking
-  // Del: two or more – one question for all; one block selected (Ctrl+click – no panel holds it) – at once with „Cofnij” (D1079), the same removal as „Usuń” of the menu.
+  // Del: two or more – one question for all; one block selected (Ctrl+click – no panel holds it) – at once with „Cofnij” (D1079), the same removal as „Usuń” of the menu; a block of a series asks „Usunąć „…”?” first (this path has no scope question, D1079, T6193).
   const only = sel.count === 1 ? sel.selected[0] : undefined
   const onlyBlock = only !== undefined ? byKey.get(only) : undefined
   const removeKeys = () => runBlockGroup(view, [...sel.selected], { kind: 'remove' })
   const removeTargetOf: DeleteTarget | null =
-    sel.count >= 2 ? removeBlocksTarget(sel.count, removeKeys) : only !== undefined && onlyBlock ? removeTarget(blockName({ ...onlyBlock.named, note: '' }, o.namesOf(parseBlockKey(only).date)), removeKeys, true) : null
+    sel.count >= 2 ? removeBlocksTarget(sel.count, removeKeys) : only !== undefined && onlyBlock ? removeTarget(blockName({ ...onlyBlock.named, note: '' }, o.namesOf(parseBlockKey(only).date)), removeKeys, onlyBlock.named.origin !== 'series') : null
   // The subcategories, variants and routines to choose from are those of the first selected day (the settings of a date).
   const first = (menu?.ids[0] ? parseBlockKey(menu.ids[0]).date : o.today) || o.today
   const costsKnown = o.costsKnown ?? true
