@@ -1,10 +1,11 @@
 {
-  "etap": "1.68.0 – „Mniej klikania”: planowanie (D1077–D1081)",
+  "etap": "1.69.0 – „Przesuń resztę dnia o…” (zgłoszenie 17.12, D1082) i jeden przełącznik „Zaczyna i kończy się sam” (D1083)",
   "items": [
-    { "id": "D1077", "opis": "„+ Blok”, Ctrl+N i klik w oś („Dziś”, „3 dni”, „Szablony”, telefon) – szkic z ostatnio użytą podkategorią i jej długością domyślną; wolne miejsce dla tej długości", "test": "tests/web/default-length.test.ts", "passes": true },
-    { "id": "D1078", "opis": "Panel bloku z serii pyta o zakres raz: „Zmieniasz: tylko ten dzień · zmień”; odpowiedź należy do bloku, o który pytano", "test": "tests/web/panel-scope.test.ts", "passes": true },
-    { "id": "D1079", "opis": "Del przy jednym bloku (i jednej sprawie) bez pytania, z „Cofnij”; pytanie przy ≥ 2 blokach i bloku serii", "test": "tests/e2e/delete-key.spec.ts", "passes": true },
-    { "id": "D1080", "opis": "Pole „zrobione” sprawy na komputerze (strona „Sprawy”, panel przy osi); odznaczenie wraca na listę źródłową", "test": "tests/web/phone-cases.test.ts", "passes": true },
-    { "id": "D1081", "opis": "Paleta Ctrl K: grupa „Działania” – Skończyłem, Pauza, Dalej, Zaparkuj, Przenieś na jutro, Zatwierdź plan, Rytuał; tylko okno główne", "test": "tests/web/search-actions.test.ts", "passes": true }
+    { "id": "T6241", "opis": "Niezaczęty blok, którego prognoza nie trzyma (stały i czekający po oknie, w tle), jedzie z resztą z miejsca swojego kafla – Medytacja ze zgłoszenia", "test": "tests/unit/engine/rest-shift-anchored.test.ts", "passes": true },
+    { "id": "T6240", "opis": "Zaczęty zaznaczony blok planu, zaczęty później niż w planie, bierze do reszty bloki, które plan ma po nim", "test": "tests/unit/engine/rest-shift-anchored.test.ts", "passes": true },
+    { "id": "D1082", "opis": "„Resztę później o…”: blok zaczęty sam i nietknięty wraca do „niezaczęty” i jedzie z resztą; „Cofnij” przywraca start; zaczęty przez Ciebie zostaje; bez Ctrl+Y", "test": "tests/web/rest-starts.test.ts", "passes": true },
+    { "id": "T6246", "opis": "„Tydzień” liczy resztę jak „Dziś” (kafel zakładany, miejsce planu zaczętego bloku)", "test": "tests/web/rest-week.test.ts", "passes": true },
+    { "id": "D1083", "opis": "Jeden przełącznik „Zaczyna i kończy się sam” w panelu bloku, podkategorii i menu grupowym; „nie” – czeka na „Zacznij” i pyta „Dalej?”; zaczęty – tylko koniec", "test": "tests/e2e/self-run.spec.ts", "passes": true },
+    { "id": "T6250", "opis": "Dane 1.64–1.68: „tylko koniec” → „nie”, samo „Kończy się sam: tak” → jak podkategoria; zapis z lustrem `autoEnd` dla starszej wersji", "test": "tests/unit/self-run-mirror.test.ts", "passes": true }
   ]
 }
