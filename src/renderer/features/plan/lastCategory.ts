@@ -18,7 +18,7 @@ export function lastNewBlockCategory(): string | null {
   }
 }
 
-/** Remembers the category of a block just added. */
+/** Remembers the category of a block just added (only once it is saved – „used” means a block written). */
 export function rememberNewBlockCategory(categoryId: string): void {
   try {
     localStorage.setItem(KEY, categoryId)
@@ -38,6 +38,8 @@ export function startCategory(remembered: string | null, available: readonly str
  * without one). Shared by the window of „Tydzień” / „3 dni” / the month and by „Dziś” („+ Blok”, Ctrl+N, the axis, the column of hours).
  */
 export function newBlockStart(names: Pick<Names, 'rd' | 'settings'>): { categoryId: string; length: number } {
-  const categoryId = startCategory(lastNewBlockCategory(), categoryOptions(names).map((o) => o.value))
+  // T6198: a category of sessions is never the start of a new block – a block becomes a session only through `templateBlockPatch` (D511), with the session's data – so it falls back to „Inne”.
+  const available = categoryOptions(names).map((o) => o.value).filter((id) => names.settings.categories[id]?.kind !== 'session')
+  const categoryId = startCategory(lastNewBlockCategory(), available)
   return { categoryId, length: newBlockMin(names.settings.categories, categoryId) }
 }

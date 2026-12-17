@@ -241,6 +241,17 @@ describe('D662 przegląd 1', () => {
     }
   })
 
+  it('T6198: zapamiętana kategoria sesji nie jest początkiem nowego bloku – „Inne” (jedna reguła dla „Dziś”, „Tygodnia”, „3 dni”, „Szablonów”)', () => {
+    const s = withDefaults()
+    expect(s.categories.sesja?.kind).toBe('session')
+    try {
+      rememberNewBlockCategory('sesja')
+      expect(newBlockStart({ rd, settings: s })).toEqual({ categoryId: 'inne', length: 60 })
+    } finally {
+      localStorage.removeItem('rd.newBlockCategory')
+    }
+  })
+
   it('uwaga 5: kroki rutyny zapisane po surowych krokach pliku – zmienia się tylko `min`, nieznane pole kroku zostaje', async () => {
     records.set('routines/r1.json', { schema: 1, id: 'r1', name: 'Poranek', normal: [{ id: 'a', name: 'Prysznic', min: 10, note: 'zostaje' }, { id: 'b', name: 'Śniadanie', min: 20 }], worse: [] })
     dayWith(own({ categoryId: 'rutyny', routine: 'r1', durationMin: 45 }))
