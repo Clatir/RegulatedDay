@@ -14,6 +14,8 @@ import { onModal, useEscapeLayer } from '../../lib/escape'
 import { DIALOG_BACKDROP } from '../../lib/outside'
 import { useData } from '../../store/data'
 import { PAGE_LABEL, pageKeys } from '../../app/pages'
+import { PaletteActions } from './PaletteActions'
+import type { PaletteAction } from './actionList'
 import { choose, loadRecents, recentRecords, rowsOf, saveRecent, selectable, stepIndex, todayOf, type Row } from './paletteLogic'
 import { commandsOf, searchRecords } from './records'
 import { closeSearch, useSearch } from './searchStore'
@@ -39,6 +41,8 @@ function Marked({ text, ranges }: { text: string; ranges: Range[] }) {
   return <>{parts}</>
 }
 
+const NO_ACTIONS: PaletteAction[] = []
+
 type Days = SearchCorpus | 'loading' | 'failed'
 
 function PaletteBody() {
@@ -50,6 +54,8 @@ function PaletteBody() {
   const [reads, setReads] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  // D1081: the actions on the block running or selected (`paletteActions`) – the main window only: the phone's palette has none.
+  const [actions, setActions] = useState<PaletteAction[]>([])
   const { rd, templates, requests, routines, seriesPlans, allDay } = useData()
   const viewToday = useData((s) => s.view?.today ?? null)
   const today = todayOf(viewToday)
@@ -76,10 +82,13 @@ function PaletteBody() {
       gone = true
     }
   }, [reads])
-  const records = useMemo(
-    () => searchRecords({ today, rd, templates, requests, routines, series: seriesPlans, allDay, blocks: typeof days === 'object' ? days.blocks : [], pageLabel: PAGE_LABEL, pageKeys: compact ? () => null : pageKeys, phone: compact }),
-    [today, rd, templates, requests, routines, seriesPlans, allDay, days, compact]
-  )
+  const own = compact ? NO_ACTIONS : actions
+  // „Rytuał” of the actions (the ritual is due) stands in the place of the static command of the same name.
+  const ritualDue = own.some((a) => a.record.id === 'ritual')
+  const records = useMemo(() => {
+    const found = searchRecords({ today, rd, templates, requests, routines, series: seriesPlans, allDay, blocks: typeof days === 'object' ? days.blocks : [], pageLabel: PAGE_LABEL, pageKeys: compact ? () => null : pageKeys, phone: compact })
+    return [...own.map((a) => a.record), ...(ritualDue ? found.filter((r) => !(r.kind === 'command' && r.id === 'ritual')) : found)]
+  }, [today, rd, templates, requests, routines, seriesPlans, allDay, days, compact, own, ritualDue])
   const index = useMemo(() => buildIndex(records), [records])
   const qw = useMemo(() => queryWords(query), [query])
   const [recents] = useState(loadRecents)
@@ -87,11 +96,15 @@ function PaletteBody() {
     if (qw.length) return rowsOf(searchIndex(index, query, today), opened)
     const last = recentRecords(recents, records)
     return [
+      // D1081: the actions on top while the field is empty.
+      ...(own.length ? [{ type: 'head', label: 'Działania' } as Row, ...own.map((a): Row => ({ type: 'hit', record: a.record }))] : []),
       ...(last.length ? [{ type: 'head', label: 'Ostatnio wybrane' } as Row, ...last.map((record): Row => ({ type: 'hit', record }))] : []),
       { type: 'head', label: 'Polecenia' },
-      ...commandsOf(compact).map((record): Row => ({ type: 'hit', record }))
+      ...commandsOf(compact)
+        .filter((c) => !(ritualDue && c.id === 'ritual'))
+        .map((record): Row => ({ type: 'hit', record }))
     ]
-  }, [qw, index, query, today, opened, recents, records, compact])
+  }, [qw, index, query, today, opened, recents, records, compact, own, ritualDue])
   const stops = useMemo(() => selectable(rows), [rows])
   const current = Math.min(active, Math.max(stops.length - 1, 0))
   const rowAt = stops[current] ?? -1
@@ -104,9 +117,12 @@ function PaletteBody() {
     if (!row) return
     if (row.type === 'more') setOpened(new Set([...opened, row.group]))
     else if (row.type === 'hit') {
-      saveRecent(row.record)
+      // D1081: an action does what the same words do in the window (the palette closes first, its focus goes back); it is no result to remember.
+      const action = row.record.kind === 'action' ? own.find((a) => a.record.id === row.record.id) : undefined
+      if (row.record.kind !== 'action') saveRecent(row.record)
       closeSearch()
-      choose(row.record, today)
+      if (action) action.run()
+      else choose(row.record, today)
     }
   }
   const onKey = (e: KeyboardEvent) => {
@@ -186,7 +202,11 @@ function PaletteBody() {
                   <span className="min-w-0 flex-1 truncate">
                     <Marked text={r.title} ranges={v.title} />
                   </span>
-                  {r.hint && <span className="num shrink-0 text-[11.5px] text-muted">{r.hint}</span>}
+                  {r.hint && (
+                    <span className="num max-w-[55%] shrink-0 truncate text-[11.5px] text-muted" title={r.hint}>
+                      {r.hint}
+                    </span>
+                  )}
                 </div>
                 {v.snippet && (
                   <span className="truncate text-[12px] text-muted">
@@ -197,6 +217,7 @@ function PaletteBody() {
             )
           })}
         </div>
+        {!compact && <PaletteActions today={today} onActions={setActions} />}
         <div className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-1.5 text-[11.5px] text-muted">
           {!compact && <span>↑↓ wybór · Enter otwiera · Esc zamyka</span>}
           {note && (

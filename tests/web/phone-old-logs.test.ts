@@ -42,6 +42,7 @@ let state: OldLogs
 let api: {
   stats: ReturnType<typeof vi.fn>
   searchDays: ReturnType<typeof vi.fn>
+  dayData: ReturnType<typeof vi.fn>
   oldLogs: ReturnType<typeof vi.fn>
   fetchOldLogs: ReturnType<typeof vi.fn>
   onOldLogs: (cb: (s: OldLogs) => void) => () => void
@@ -60,6 +61,8 @@ beforeEach(() => {
   api = {
     stats: vi.fn(() => new Promise(() => undefined)),
     searchDays: vi.fn(async () => ({ blocks: [], complete: true })),
+    // D1081: the computer's palette counts today for its actions – no day is read here.
+    dayData: vi.fn(() => new Promise(() => undefined)),
     oldLogs: vi.fn(async () => state),
     // As the host: its start, a day fetched, its end – then the state after.
     fetchOldLogs: vi.fn(async () => {

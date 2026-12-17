@@ -40,6 +40,7 @@ import { useNewShortcut } from '../../lib/escape'
 import { usePeriodKeys } from '../../lib/periodKeys'
 import { dayFilesNow, isSaved, saveAnswer, useData, type SaveAnswer, type SendState } from '../../store/data'
 import { dayUsable, useDay, type DayModel } from '../../store/day'
+import { clearDaySelection, publishDaySelection } from '../../store/daySelection'
 import { useDense } from '../../store/density'
 import { dropSavedDraft, navigate, onLeaveBlockDraft, openDay, patchBlockDraft, setBlockDraft, takePick, toast, useUi } from '../../store/ui'
 import { useMachine, useTheme } from '../../store/machine'
@@ -502,6 +503,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     snapshot: model.snapshot.blocks,
     parallel: parallelOn
   })
+  // D1081: the palette (Ctrl K) acts on the block selected here – the screen says which while it is open (the open block is selected too).
+  const selectedKey = group.sel.selected.join('\u0000')
+  useEffect(() => {
+    publishDaySelection(date, group.sel.selected)
+  }, [date, selectedKey])
+  useEffect(() => clearDaySelection, [])
   // D707: Ctrl+C – the selected blocks of the plan into the app's clipboard; Ctrl+V – the clipboard's blocks onto this day at their hours (one line, „Cofnij”).
   useBlockClipboard({
     enabled: true,
