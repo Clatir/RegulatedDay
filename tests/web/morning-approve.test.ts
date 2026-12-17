@@ -11,6 +11,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { DataView, EditEntry, EditOutcome, RawRecord, RdApi, TimerIn } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { morningKeep, type MorningKeepInput } from '@shared/engine/morningKeep'
+import { dayRaw, setSessionAnswer } from '@shared/data/dayEdits'
+import { setAt } from '@shared/data/merge'
+import { deadlineSkippedRaw } from '@shared/engine/caseDates'
+import { seriesAnswerRaw } from '@shared/engine/series'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { rdFrom } from '@shared/model/rd'
 import { CompactContext } from '@renderer/components/compact'
@@ -83,6 +87,8 @@ async function render(node: Parameters<Root['render']>[0]): Promise<void> {
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
 const click = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+/** A file as the folder leaves it after one sent entry (its fields' edits laid over it). */
+const applyEdit = (raw: RawRecord, e: EditEntry): RawRecord => e.edits.reduce<RawRecord>((r, f) => setAt(r, f.path, f.value) as RawRecord, raw)
 
 /** A day with work: the boundary proposed, not approved. */
 function proposed(): DayModel {
@@ -129,12 +135,44 @@ describe('„Zatwierdź” mówi z góry, co zostaje bez zmian (D1076)', () => {
     await click(q('morning-approve')!)
     await settle()
     // The day's file now as the click left it (the folder answers it).
-    files[DATE] = KEEP.today!(null)
+    files[DATE] = KEEP.files[0]!.edit(null).raw
     await act(async () => void (await useUi.getState().toasts[0]!.action!.run()))
     await settle()
     expect(order).toEqual(['edit', 'log:boundary.approve', 'timer:undoApproval', 'edit'])
     expect(clicks).toEqual([{ a: 'undoApproval', day: DATE }])
     expect(sent[1]!.map((e) => e.rel)).toEqual([paths.day(DATE)])
+  })
+
+  it('karta odpowiedziana po zbudowaniu opisu (widok stary): „Nie” sesji i „Odwołaj” serii zostają – zapis i dymek tylko dla reszty, „Cofnij” ich nie rusza', async () => {
+    const keep = morningKeep({ ...NONE, sessions: [{ id: 'ny', name: 'NY' }], series: [{ blockId: 's1', name: 'Angielski' }], deadlines: ['t1'] })
+    await both(proposed(), keep)
+    expect(q('morning-keep')!.textContent).toBe('Zatwierdź zostawi: Sesja NY – jak w planie · Angielski – jak w planie · Terminy – pominięte')
+    // Meanwhile the session's „Nie” and the series' „Odwołaj” are written (the view still the old one).
+    files[DATE] = seriesAnswerRaw(setSessionAnswer(dayRaw(null, DATE), 'ny', 'no'), DATE, 's1', false)
+    const answered = files[DATE]!
+    await click(q('boundary-approve')!)
+    await settle()
+    expect(order).toEqual(['edit', 'log:boundary.approve'])
+    const after = applyEdit(answered, sent[0]![0]!)
+    expect(after.sessions).toEqual({ ny: 'no' })
+    expect((after.asked as Record<string, string>)['series:s1']).toBe('no')
+    expect(after.cancelled).toEqual(answered.cancelled)
+    expect((after.asked as Record<string, string>)['deadline:t1']).toBe('skip')
+    expect(useUi.getState().toasts.map((t) => [t.text, t.action?.label])).toEqual([['Plan zatwierdzony · 1 karta bez zmian', 'Cofnij']])
+    // „Cofnij”: only the sprawa's skip goes – the session's and the series' answers stay as you gave them.
+    files[DATE] = after
+    await act(async () => void (await useUi.getState().toasts[0]!.action!.run()))
+    await settle()
+    expect(applyEdit(after, sent[1]![0]!)).toEqual(answered)
+  })
+
+  it('wszystkie karty odpowiedziane w międzyczasie: samo zatwierdzenie – bez edycji pliku i bez dymka', async () => {
+    files[DATE] = deadlineSkippedRaw(setSessionAnswer(dayRaw(null, DATE), 'ny', 'no'), DATE, 't1')
+    await both(proposed(), KEEP)
+    await click(q('boundary-approve')!)
+    await settle()
+    expect(order).toEqual(['log:boundary.approve'])
+    expect(useUi.getState().toasts).toEqual([])
   })
 
   it('odpowiedzi kart niezapisane (odmowa) – bez zatwierdzenia i bez dymka „Cofnij”', async () => {

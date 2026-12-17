@@ -980,7 +980,8 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
 - „Zatwierdź” odpowiada „bez zmian” na resztę (D1076, jak w rytuale – D1063): „Zatwierdź” (w nagłówku i na dole karty) mówi z góry, co
   zostanie bez zmian – „Zatwierdź zostawi: Sesja X – jak w planie · Terminy – pominięte · kolejność – bez zmian” (pod nagłówkiem zwiniętej
   karty, obok dolnego „Zatwierdź” i w podpowiedzi przycisku w nagłówku). Jedno kliknięcie zapisuje odpowiedź „bez zmian” każdej
-  nierozstrzygniętej karcie i zatwierdza granicę; dymek „Plan zatwierdzony · 3 karty bez zmian · Cofnij” cofa wszystko, co to kliknięcie
+  nierozstrzygniętej karcie i zatwierdza granicę (liczy się plik dnia w chwili zapisu: karta rozstrzygnięta w międzyczasie – zapis jej przycisku
+  w toku, widok jeszcze nieodświeżony, inny komputer – zostaje przy swojej odpowiedzi, poza dymkiem i „Cofnij”); dymek „Plan zatwierdzony · 3 karty bez zmian · Cofnij” cofa wszystko, co to kliknięcie
   zapisało: zatwierdzenie i odpowiedzi (odpowiedzi dnia, z których którąś od tego czasu zmieniono, zostają, jak są – dymek „Plan
   zmienił się od tej zmiany – zostaje tak, jak jest teraz.”; dzień święta liczy się osobno). „Bez zmian” = plan jak
   w szablonie: nic nie znika ani nie dochodzi bez Twojego kliknięcia. Karty i ich „bez zmian”, w kolejności karty:
