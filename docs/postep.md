@@ -16,6 +16,9 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
   po ok. 18:10 UTC; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
   stare drzewa w `.claude/worktrees/` (1.18–1.48) do usunięcia.
   FI: `tests/mobile/phone.test.ts` „logowanie … Retry-After 300 s” raz padł (13.12 22:57 UTC), po ponowieniu zielony.
+- **Uwagi na później (1.67.0, przegląd r2–r3):** „Cofnij” hurtu kosztów w przeglądzie kalibracji działa od teraz – czas między zatwierdzeniem a cofnięciem
+  liczy się po nowych kosztach (T6170); „Cofnij” jednego kosztu (`costSourceSave`, `lengthSourceSave`) pisze wpis i migawkę dnia w chwili zmiany – migawka
+  zapisana później z wcześniejszą chwilą stoi pod migawkami z międzyczasu (np. zmiana typu dnia), a cofnięcie następnego dnia nie przelicza dnia zmiany.
 - **Pytanie na później (D1042, spójność):** po północy dnia logicznego pasek pisze „Kolacja – zacznie się sam o 00:38”
   (godzina zegarowa, jak każda linia paska), a kafelek „Dziś” – „zacznie się sam o 00:38 +1”. Ujednolicić (pasek też z „+1”)?
   Testy pilnują stanu obecnego (T6082).
@@ -90,8 +93,9 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     „jak zwykle” w karcie i na pasku, „Zatwierdź” planu porannego „bez zmian” (`RULES_VERSION` 31 – cofnięty check-in nie jest kotwicą energii, T6104); P2 (opus) sygnały
     na górze „⋯”, „Ocena puli ▸”, „Jak poszło?” tylko dla kategorii uczących się (historia 28 dni z folderu, T6133), „mniej pytań” bez pytań; P3 (sonnet) hurtem w kalibracji,
     niezamkniętych dniach i rytuale. Testy: `npm test` zielone poza znanym `config.test.ts` (root), E2E PC 213 / 53 pominięte (pora dnia). `/code-review` xhigh runda 1 –
-    4 ważne (cofanie kalibracji hurtem ×2 – T6168, T6169; `feltQuiet` zapisywał pytanie pokazane jako minione; „Zatwierdź” nadpisywał świeżą odpowiedź karty) – poprawki
-    w toku/scalone. Niestabilny test D1073 naprawiony (T6091). Do odbioru: 1.67.0-MK.1–7, TEL.1. `package-lock.json` bez podbicia wersji (T6092).
+    4 ważne (cofanie kalibracji hurtem ×2 – T6168, T6169; `feltQuiet` zapisywał pytanie pokazane jako minione; „Zatwierdź” nadpisywał świeżą odpowiedź karty – T6118);
+    runda 2 – pamięć „Jak poszło?” za wyborem tylko do przodu (T6135); wpis „Cofnij” kosztu wstecz z rundy 2 wycofany po rundzie 3 (T6170). Niestabilny test D1073
+    naprawiony (T6091). Do odbioru: 1.67.0-MK.1–7, TEL.1. `package-lock.json` bez podbicia wersji (T6092).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

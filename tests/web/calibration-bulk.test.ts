@@ -328,25 +328,7 @@ describe('D1073: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji', () =
     expect(useUi.getState().toasts.map((t) => t.text).join('|')).not.toContain('Cofnięto')
   })
 
-  it('„Cofnij” po czasie: między zatwierdzeniem a cofnięciem też liczą się stare koszty (jak „Cofnij” jednego kosztu) – T6170', async () => {
-    await fresh()
-    const was = { a: costOf('analiza'), v: costOf('nauka', 'sluchanie') }
-    await click('calibration-approve-all')
-    const approvedAt = Math.max(...rdNow().settings.map((c) => c.at ?? 0))
-    // The undo 10 minutes later (the line stands 15 min).
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(approvedAt + 10 * 60_000)
-    try {
-      await click('calibration-bulk-undo')
-    } finally {
-      clock.mockRestore()
-    }
-    const between = settingsOn(rdNow().settings, TODAY, approvedAt + 60_000).categories
-    expect(between.analiza!.costs).toEqual(was.a)
-    expect(between.nauka!.variants.find((x) => x.id === 'sluchanie')!.costs).toEqual(was.v)
-    expect(appliedNow()).toEqual([])
-  })
-
-  it('„Cofnij” po zmianie innego wariantu tej kategorii (lista zapisana w całości): koszt wraca także po tej zmianie – T6170', async () => {
+  it('„Cofnij” po zmianie innego wariantu tej kategorii (lista zapisana w całości): koszt wraca także po tej zmianie (wpis od teraz) – T6168', async () => {
     const regen = settingsOn(rdFrom({}).settings, TODAY).categories.dojazd!
     const [v1, v2] = regen.variants
     const p1: CostProposal = { category: 'dojazd', variant: v1!.id, days: 6, hours: 9, from: v1!.costs!, to: C(v1!.costs!.head + 1, v1!.costs!.emotions, v1!.costs!.senses, v1!.costs!.body) }
