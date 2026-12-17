@@ -1,6 +1,6 @@
 /**
- * Del i „+ Nowa…” (D462, D463). Del usuwa zaznaczony element po pytaniu „Usunąć „…”?” (Enter – Usuń, Esc – Anuluj) i z „Cofnij”:
- * blok w „Dziś” (klik w kafelek), blok otwarty z „Tygodnia” (klik w niego zaznacza go w „Dziś”), wiersz w „Sprawach”; w polu
+ * Del i „+ Nowa…” (D462, D463). Del usuwa zaznaczony element z „Cofnij”; jeden blok albo jedna sprawa – od razu (D1079), dwa i więcej bloków
+ * – po pytaniu „Usunąć 2 bloki?” (Enter – Usuń, Esc – Anuluj): blok w „Dziś” (klik w kafelek), blok otwarty z „Tygodnia” (klik w niego zaznacza go w „Dziś”), wiersz w „Sprawach”; w polu
  * tekstowym Del kasuje tekst i nic więcej; przycisk „Usuń” działa jak dotąd (od razu). „+ Nowa…” na liście „Rutyna” w panelu
  * bloku otwiera okno na środku z nazwą i krokami z czasem; „Zapisz” tworzy rutynę, blok ją dostaje z długością i pokazuje jej
  * kroki (D480: bez kopii – kroki rutyny, D473).
@@ -28,7 +28,7 @@ const BLOCKS = [
   { id: 'k2', categoryId: 'inne', startMin: 12 * 60, durationMin: 30, fixed: false, name: 'Drugi' }
 ]
 
-test('Dziś (D462): Del na zaznaczonym bloku pyta, Esc zostawia, Enter usuwa z „Cofnij”; w polu tekstu Del kasuje tekst; przycisk „Usuń” działa od razu', async () => {
+test('Dziś (D462, D1079): Del na jednym bloku usuwa od razu z „Cofnij”, na dwóch pyta (Esc zostawia, Enter usuwa); w polu tekstu Del kasuje tekst; przycisk „Usuń” działa od razu', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-del-today-'))
   const { today } = seedAwake(dataDir, BLOCKS)
   const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
@@ -38,20 +38,28 @@ test('Dziś (D462): Del na zaznaczonym bloku pyta, Esc zostawia, Enter usuwa z �
       await expect(page.getByTestId('block-k2')).toBeVisible({ timeout: 30_000 })
       await page.getByTestId('block-k2').click()
       await expect(page.getByTestId('block-editor')).toBeVisible()
+      // D1079: one block – at once, no window; „Cofnij” brings it back.
       await page.keyboard.press('Delete')
-      await expect(page.getByTestId('delete-ask')).toContainText('Usunąć „Drugi”?')
-      // Esc leaves everything.
+      await expect(page.getByTestId('delete-ask')).toHaveCount(0)
+      await expect.poll(() => ids(dataDir, today), { timeout: 15_000 }).toEqual(['k1'])
+      await expect(page.getByTestId('block-k2')).toHaveCount(0)
+      await page.getByTestId('toast-action').click()
+      await expect.poll(() => ids(dataDir, today), { timeout: 15_000 }).toEqual(['k1', 'k2'])
+
+      // Two selected (Ctrl+click): the window as before – Esc leaves everything, a second Del and Enter remove both, „Cofnij” brings them back.
+      await page.getByTestId('block-k1').click()
+      await page.getByTestId('block-k2').click({ modifiers: ['Control'] })
+      await page.keyboard.press('Delete')
+      await expect(page.getByTestId('delete-ask')).toContainText('Usunąć 2 bloki?')
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('delete-ask')).toHaveCount(0)
       expect(ids(dataDir, today)).toEqual(['k1', 'k2'])
-      // Del once more, then the default button (Enter).
       await page.keyboard.press('Delete')
       await expect(page.getByTestId('delete-ask-yes')).toBeFocused()
       await page.keyboard.press('Enter')
-      await expect.poll(() => ids(dataDir, today), { timeout: 15_000 }).toEqual(['k1'])
-      await expect(page.getByTestId('block-k2')).toHaveCount(0)
-      // „Cofnij” brings it back.
-      await page.getByTestId('toast-action').click()
+      await expect.poll(() => ids(dataDir, today), { timeout: 15_000 }).toEqual([])
+      // A group says it in the line of the axis, with its own „Cofnij”.
+      await page.getByTestId('group-line-today-undo').click()
       await expect.poll(() => ids(dataDir, today), { timeout: 15_000 }).toEqual(['k1', 'k2'])
 
       // In a field Del only erases text: the panel's name field.
@@ -74,7 +82,7 @@ test('Dziś (D462): Del na zaznaczonym bloku pyta, Esc zostawia, Enter usuwa z �
   }
 })
 
-test('Tydzień (D462): klik w blok otwiera jego dzień z blokiem zaznaczonym – Del pyta i usuwa', async () => {
+test('Tydzień (D462, D1079): klik w blok otwiera jego dzień z blokiem zaznaczonym – Del usuwa od razu', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-del-week-'))
   const { today } = seedAwake(dataDir, BLOCKS)
   const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
@@ -88,8 +96,7 @@ test('Tydzień (D462): klik w blok otwiera jego dzień z blokiem zaznaczonym –
       await expect(page.getByTestId('block-editor')).toBeVisible()
       await expect(page.getByTestId('block-k1')).toHaveAttribute('data-selected', 'true')
       await page.keyboard.press('Delete')
-      await expect(page.getByTestId('delete-ask')).toContainText('Usunąć „Inne obowiązki”?')
-      await page.getByTestId('delete-ask-yes').click()
+      await expect(page.getByTestId('delete-ask')).toHaveCount(0)
       await expect.poll(() => ids(dataDir, today), { timeout: 15_000 }).toEqual(['k2'])
     })
     expect(errors).toEqual([])
@@ -98,7 +105,7 @@ test('Tydzień (D462): klik w blok otwiera jego dzień z blokiem zaznaczonym –
   }
 })
 
-test('Sprawy (D462): klik w wiersz zaznacza go, Del pyta i usuwa z „Cofnij”; Del w polu notatki kasuje tekst', async () => {
+test('Sprawy (D462, D1079): klik w wiersz zaznacza go, Del usuwa od razu z „Cofnij”; Del w polu notatki kasuje tekst', async () => {
   const { app, page, userData, errors } = await launch({ data: true })
   try {
     await withMainLog(userData, async () => {
@@ -123,8 +130,7 @@ test('Sprawy (D462): klik w wiersz zaznacza go, Del pyta i usuwa z „Cofnij”;
       // A click on the row (its edge, beside the fields) selects it.
       await page.getByTestId('case-row').first().click({ position: { x: 4, y: 4 } })
       await page.keyboard.press('Delete')
-      await expect(page.getByTestId('delete-ask')).toContainText('Usunąć „')
-      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('delete-ask')).toHaveCount(0)
       await expect(page.getByTestId('case-row')).toHaveCount(1)
       await page.getByTestId('toast-action').click()
       await expect(page.getByTestId('case-row')).toHaveCount(2)

@@ -11,7 +11,6 @@ import { groupCount } from '@shared/groupText'
 import { useData } from '../../store/data'
 import { navigate } from '../../store/ui'
 import { moveCase, useCases } from '../../store/cases'
-import { useCompact } from '../../components/compact'
 import { useDense } from '../../store/density'
 import { dueBadge } from '@shared/engine/caseDates'
 import type { CaseItem } from '@shared/engine/cases'
@@ -33,8 +32,7 @@ import { noteCaseMove } from './doneFrom'
  */
 export function CasesPanel({ drag, grab, draggable = true, started, onPlan, onSelected, view = 'today', hint = 'Przeciągnij sprawę na oś albo kliknij „Zaplanuj”.', planTitle = 'Postaw w najbliższym wolnym miejscu osi' }: { drag: PointerDragState<unknown> | null; grab: (id: string, e: React.PointerEvent) => void; draggable?: boolean; started?: { current: boolean }; onPlan: (item: CaseItem) => void; onSelected?: (selected: readonly CaseItem[]) => void; view?: GroupView; hint?: string; planTitle?: string }) {
   const rd = useData((s) => s.rd)
-  // The phone's „Dzień” (D878, X-17, T4607): the box „zrobione” in the row – the sprawa done without leaving the day.
-  const compact = useCompact()
+  // The box „zrobione” in the row – the sprawa done without leaving the day: the phone's „Dzień” (D878, X-17, T4607) and the panel of a computer (D1080).
   // D901 (T4970): the phone's „Gęsta” – a row of the panel with less air around its box „zrobione” (44 px stays, T4932), the lists closer.
   const dense = useDense()
   const { items, today } = useCases()
@@ -81,20 +79,18 @@ export function CasesPanel({ drag, grab, draggable = true, started, onPlan, onSe
       >
         {x.record.priority && <PriorityMark priority={x.record.priority} />}
         <div className="flex items-center gap-2">
-          {compact && (
-            <input
-              type="checkbox"
-              className="shrink-0"
-              checked={false}
-              onChange={() => {
-                // D886 (T4619): its list remembered – the box unchecked in „Zrobione” takes it back there.
-                noteCaseMove([{ id: x.record.id, list: x.list }], 'done')
-                void moveCase(x.record.id, 'done')
-              }}
-              aria-label={`Zrobione: ${title}`}
-              data-testid="case-chip-done"
-            />
-          )}
+          <input
+            type="checkbox"
+            className="shrink-0"
+            checked={false}
+            onChange={() => {
+              // D886 (T4619): its list remembered – the box unchecked in „Zrobione” takes it back there.
+              noteCaseMove([{ id: x.record.id, list: x.list }], 'done')
+              void moveCase(x.record.id, 'done')
+            }}
+            aria-label={`Zrobione: ${title}`}
+            data-testid="case-chip-done"
+          />
           <span className="min-w-0 flex-1 truncate text-[12.5px]" title={title}>
             {title}
           </span>

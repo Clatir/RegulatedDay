@@ -6,11 +6,10 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **Stan 17.12.2026:** `main` = v1.66.1 (wydane 15.12). W toku „Mniej klikania” (D1068–D1081, T6090; raport `docs/przeglad-klikania/raport.html`,
-  wybór użytkownika 17.12, tryb autonomiczny – bez pytań): paczka **1.67.0** = P1 check-in i plan poranny (D1068, D1069, D1076), P2 pasek (D1070–D1072),
-  P3 hurtem (D1073–D1075); paczka **1.68.0** = P4 (D1077–D1080), P5 Ctrl K (D1081, po P1). Zadania w drzewach `/home/user/rd-wt/p1…p4` (gałęzie lokalne `rd/p*`,
-  kontener – po `/clear` lub restarcie zginą: wtedy zacznij zadanie od nowa według `docs/plan.md`), scalane do `claude/blissful-johnson-yepj6h`. Następne numery: D1082, T6240.
-- **Czeka na Ciebie:** odbiór 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
+- **Stan 17.12.2026:** `main` = v1.67.0 (PR #172 scalony 17.12; CI na `main` publikuje wydanie – sprawdź, że jest w Releases). W toku paczka **1.68.0**
+  „Mniej klikania”: planowanie (D1077–D1081: P4 nowy blok, zakres serii, Del, sprawy; P5 Ctrl K) – całość w `claude/blissful-johnson-yepj6h` (wypchnięta),
+  przegląd high zamknięty (3 rundy, T6195–T6199), dokumenty wydania gotowe; zostały pełne testy, PR z pełnym CI, scalenie, wydanie. Następne numery: D1082, T6240.
+- **Czeka na Ciebie:** odbiór 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   potwierdzenie D1056 i T6074–T6076 (przyjęte bez pytania); odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
   po ok. 18:10 UTC; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
@@ -97,9 +96,12 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     4 ważne (cofanie kalibracji hurtem ×2 – T6168, T6169; `feltQuiet` zapisywał pytanie pokazane jako minione; „Zatwierdź” nadpisywał świeżą odpowiedź karty – T6118);
     runda 2 – pamięć „Jak poszło?” za wyborem tylko do przodu (T6135); wpis „Cofnij” kosztu wstecz z rundy 2 wycofany po rundzie 3 (T6170). Niestabilny test D1073
     naprawiony (T6091); `checkin-bar.spec.ts` padał po 05:00 – ułamkowa pobudka w pliku dnia (T6119). Testy końcowe: `npm test` 10367 / 1 znany `config.test.ts`,
-    E2E PC 215 + `checkin-bar` po poprawce, 50 pominiętych. **PR 1.67.0 z pełnym CI – w toku** (po scaleniu: sprawdź wydanie v1.67.0 w CI Windows, `docs/gotowe.json`
-    → `docs/archiwum/gotowe-1.67.0.json`, potem paczka 1.68.0 – P4 `rd/p4`, P5 `rd/p5`; gałęzie lokalne, po restarcie kontenera zadania od nowa według `docs/plan.md`).
+    E2E PC 215 + `checkin-bar` po poprawce, 50 pominiętych; CI telefonu padało w czwartek na teście „3 dni” zależnym od dnia tygodnia (T6093). PR #172 scalony 17.12.
     Do odbioru: 1.67.0-MK.1–7, TEL.1. `package-lock.json` bez podbicia wersji (T6092).
+35. **1.68.0 – „Mniej klikania”: planowanie (D1077–D1081, T6190–T6199, T6220–T6224; 17.12, autonomicznie):** P4 (sonnet) nowy blok z ostatnią podkategorią także
+    w „Szablonach” (D1042, T6191), zakres serii raz na panel, Del bez pytania dla jednego bloku, pole „zrobione” spraw na PC; P5 (sonnet) „Działania” w Ctrl K.
+    `/code-review` high: r1 – 3 ważne (zakres serii innego bloku, lista sprawy po pytaniu o powtarzanie, długość nowego bloku po zapisie szkicu), r2 – 2 („Szablony”:
+    sesja, pamięć po zapisie), r3 – pominięcie sesji tylko w „Szablonach” (T6198). Do odbioru: 1.68.0-MK.1–5, TEL.1.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

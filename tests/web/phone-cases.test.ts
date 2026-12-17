@@ -164,12 +164,16 @@ describe('sprawa na telefonie (D877, D878)', () => {
     await settle()
     expect(s.wrote('a', 'list')).toBe('week')
   })
-  it('komputer: tytuł jest polem od razu, bez pola „zrobione”', async () => {
-    stub([task('a', 1)])
+  it('komputer: tytuł jest polem od razu; pole „zrobione” w wierszu jak na telefonie (D1080)', async () => {
+    const s = stub([task('a', 1)])
     await render(false)
     expect(q('case-title', row('a'))).not.toBeNull()
     expect(q('case-title-text', row('a'))).toBeNull()
-    expect(q('case-done-check', row('a'))).toBeNull()
+    const box = q('case-done-check', row('a')) as HTMLInputElement
+    expect(box).not.toBeNull()
+    await click(box)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('done')
   })
   it('„Dzień” na telefonie: pole „zrobione” w wierszu panelu', async () => {
     const s = stub([task('a', 1, { list: 'today' } as never)])
@@ -216,6 +220,25 @@ describe('sprawa na telefonie (D877, D878)', () => {
       rule.dispatchEvent(new Event('change', { bubbles: true }))
     })
     await click(q('case-done', row('a'))!)
+    expect(q('rule-unsaved')).not.toBeNull()
+    await click(q('rule-unsaved-discard')!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('done')
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('week')
+  })
+  it('komputer, D1080 (T6196): pole „zrobione” po pytaniu o niezapisane powtarzanie („Odrzuć”) też pamięta listę – odznaczenie wraca na nią, nie do „Dziś”', async () => {
+    const s = stub([task('a', 1, { list: 'week' } as never)])
+    await render(false)
+    await click(q('case-expand', row('a'))!)
+    await click(q('case-repeat-open', row('a'))!)
+    await act(async () => {
+      const rule = q('series-rule', row('a')) as HTMLSelectElement
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(rule, 'workdays')
+      rule.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click(q('case-done-check', row('a'))!)
     expect(q('rule-unsaved')).not.toBeNull()
     await click(q('rule-unsaved-discard')!)
     await settle()
@@ -291,10 +314,27 @@ describe('sprawa na telefonie (D877, D878)', () => {
     await settle()
     expect(JSON.parse(localStorage.getItem('rd.caseDoneFrom')!)).toMatchObject({ a: { list: 'today' }, b: { list: 'week' } })
   })
-  it('„Dzień” na komputerze: bez pola', async () => {
-    stub([task('a', 1)])
+  it('„Dzień” na komputerze: pole „zrobione” w wierszu panelu (D1080) – jeden klik, bez zaznaczenia wiersza i bez przeciągania', async () => {
+    const s = stub([task('a', 1, { list: 'today' } as never)])
     await render(false, createElement(CasesPanel, { drag: null, grab: () => undefined, onPlan: () => undefined }))
-    expect(q('case-chip-done')).toBeNull()
+    const box = q('case-chip-done')!
+    expect(box).not.toBeNull()
+    await click(box)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('done')
+  })
+  it('komputer, D1080: pole „zrobione” odznaczone w „Zrobione” wraca na listę, z której sprawa przyszła; klik w pole nie zaznacza wiersza', async () => {
+    const s = stub([task('a', 1, { list: 'week' } as never)])
+    await render(false)
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('done')
+    const box = q('case-done-check', row('a')) as HTMLInputElement
+    expect(box.checked).toBe(true)
+    expect(row('a').className).not.toContain('border-lamp')
+    await click(box)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('week')
   })
 })
 

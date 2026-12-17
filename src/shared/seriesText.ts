@@ -73,6 +73,10 @@ export const SPECIAL_DAYS_TEXT: Record<SpecialDays, string> = { held: 'odbywa si
 /** The dialog of a change or a removal of an occurrence (D381). */
 export const SERIES_SCOPE_TEXT: Record<SeriesScope, string> = { only: 'Tylko to', following: 'To i następne', all: 'Cała seria' }
 
+/** D1078: the line of the panel of an occurrence once the scope is picked – „Zmieniasz: tylko ten dzień” (the words of the scopes of the question, said as what the next changes touch). */
+export const SERIES_SCOPE_NOW: Record<SeriesScope, string> = { only: 'tylko ten dzień', following: 'ten i następne', all: 'całą serię' }
+export const seriesScopeNowText = (scope: SeriesScope): string => `Zmieniasz: ${SERIES_SCOPE_NOW[scope]}`
+
 /** The morning's question about an occurrence on a special day (D382): „Fizjoterapeuta z serii” – „zostaw · odwołaj”. */
 export const seriesAskText = (name: string): string => `${name} z serii`
 

@@ -2,7 +2,7 @@
  * Del removes the selected element (D462): a click selects (the element takes the focus – `deleteMark`, ringed as the selected
  * block of the axis), Del asks „Usunąć „…”?” (Enter – Usuń, Esc – Anuluj) and then runs what the element's own button runs, so the
  * „Cofnij” and the series' scope question follow as from the button. Nothing happens while the focus is in a field to type in
- * (Del erases text there), while a dialog is open, or with a modifier. Three ways to say what Del removes:
+ * (Del erases text there), while a dialog is open, or with a modifier. One block (or one sprawa) goes at once (D1079 – `asked`), a group asks. Three ways to say what Del removes:
  * - `deleteMark(prefix, id)` on the element, `useDeleteResolver(prefix, fn)` in the screen that knows the element (a list's rows);
  * - `useDeleteSelected(target)` for a screen whose selection is its own state (the panel is open for the block, the focus
  *   gone to the page) – used when the focus is on no marked element.
@@ -18,7 +18,10 @@ export interface DeleteTarget {
   title: string
   /** The confirming button: the word of the element's own button („Usuń”, „Odwołaj”). */
   yes?: string
-  /** The removal asks by itself (a block of a series: its scope question) – no second question. */
+  /**
+   * No question of the dialog: the removal asks by itself (a block of a series: its scope question), or needs no question (D1079: one block
+   * or one sprawa – at once, with „Cofnij”, as „Usuń” of the menu). Two and more elements keep the question (`removeBlocksTarget`).
+   */
   asked?: boolean
   /** The very code of the element's own button. */
   run: () => unknown

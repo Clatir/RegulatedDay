@@ -12,10 +12,10 @@ import type { DraftTile } from '../plan/Timeline'
 
 /**
  * D662 (T3099, przegląd 2): where Ctrl+N and „+ Blok” of „Dziś” put a new block – a free place as long as the block will be (the default length of
- * „Inne obowiązki”, 60 min without one).
+ * its subcategory – D1077: the one used last, „Inne obowiązki” without one –, 60 min without a default).
  */
-export function freshPlace(state: DayState, where: StartWhere, categories: Readonly<Record<string, CategoryRules | undefined>>): { startMin: number; durationMin: number } {
-  const durationMin = newBlockMin(categories, 'inne')
+export function freshPlace(state: DayState, where: StartWhere, categories: Readonly<Record<string, CategoryRules | undefined>>, categoryId = 'inne'): { startMin: number; durationMin: number } {
+  const durationMin = newBlockMin(categories, categoryId)
   return { startMin: nextFreeStart(state, where, durationMin), durationMin }
 }
 
