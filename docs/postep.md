@@ -86,6 +86,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 32. **1.62.0 – bloki równoległe na telefonie (D1020–D1029, T5600–T5649) – wydane 6.12** (PR #155, v1.62.0); wpis, przeglądy, uwagi na później – `docs/archiwum/postep-1.62.md`; odbiór TEL-21.1–21.5.
 33. **1.63.0–1.66.1** (11–15.12: rewamp 6a, rytuał dnia bez pracy, „Zaparkuj” jak parking, samoczynny start/koniec, szybsza synchronizacja telefonu, rytuał na jednym ekranie, „Przesuń resztę dnia o…”): WYDANE; wpisy, przeglądy, „Przyjęte bez pytania” i uwagi na później – `docs/archiwum/postep-1.63-1.66.md`.
 
+34. **1.67.0 – „Mniej klikania”: ocena i pytania (D1068–D1076, T6090–T6092, T6100–T6117, T6130–T6141, T6160–T6169; 17.12, autonomicznie):** P1 (opus) check-in
+    „jak zwykle” w karcie i na pasku, „Zatwierdź” planu porannego „bez zmian” (`RULES_VERSION` 31 – cofnięty check-in nie jest kotwicą energii, T6104); P2 (opus) sygnały
+    na górze „⋯”, „Ocena puli ▸”, „Jak poszło?” tylko dla kategorii uczących się (historia 28 dni z folderu, T6133), „mniej pytań” bez pytań; P3 (sonnet) hurtem w kalibracji,
+    niezamkniętych dniach i rytuale. Testy: `npm test` zielone poza znanym `config.test.ts` (root), E2E PC 213 / 53 pominięte (pora dnia). `/code-review` xhigh runda 1 –
+    4 ważne (cofanie kalibracji hurtem ×2 – T6168, T6169; `feltQuiet` zapisywał pytanie pokazane jako minione; „Zatwierdź” nadpisywał świeżą odpowiedź karty) – poprawki
+    w toku/scalone. Niestabilny test D1073 naprawiony (T6091). Do odbioru: 1.67.0-MK.1–7, TEL.1. `package-lock.json` bez podbicia wersji (T6092).
+
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany
