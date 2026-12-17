@@ -6,10 +6,9 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **Stan 17.12.2026:** `main` = v1.67.0 (PR #172 scalony 17.12; CI na `main` publikuje wydanie – sprawdź, że jest w Releases). W toku paczka **1.68.0**
-  „Mniej klikania”: planowanie (D1077–D1081: P4 nowy blok, zakres serii, Del, sprawy; P5 Ctrl K) – całość w `claude/blissful-johnson-yepj6h` (wypchnięta),
-  przegląd high zamknięty (3 rundy, T6195–T6199), dokumenty wydania gotowe; zostały pełne testy, PR z pełnym CI, scalenie, wydanie. Następne numery: D1082, T6240.
-- **Czeka na Ciebie:** odbiór 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
+- **Stan 17.12.2026:** `main` = v1.68.0 (PR #173 scalony 17.12, wydanie opublikowane 17.12 07:45 UTC; instalator przekazany w rozmowie). Paczki „Mniej klikania”
+  1.67.0 i 1.68.0 zamknięte (D1068–D1081); nic nie jest w toku. Następne numery: D1082, T6240.
+- **Czeka na Ciebie:** odbiór 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   potwierdzenie D1056 i T6074–T6076 (przyjęte bez pytania); odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
   po ok. 18:10 UTC; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
@@ -101,7 +100,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 35. **1.68.0 – „Mniej klikania”: planowanie (D1077–D1081, T6190–T6199, T6220–T6224; 17.12, autonomicznie):** P4 (sonnet) nowy blok z ostatnią podkategorią także
     w „Szablonach” (D1042, T6191), zakres serii raz na panel, Del bez pytania dla jednego bloku, pole „zrobione” spraw na PC; P5 (sonnet) „Działania” w Ctrl K.
     `/code-review` high: r1 – 3 ważne (zakres serii innego bloku, lista sprawy po pytaniu o powtarzanie, długość nowego bloku po zapisie szkicu), r2 – 2 („Szablony”:
-    sesja, pamięć po zapisie), r3 – pominięcie sesji tylko w „Szablonach” (T6198). Do odbioru: 1.68.0-MK.1–5, TEL.1.
+    sesja, pamięć po zapisie), r3 – pominięcie sesji tylko w „Szablonach” (T6198). Testy: `npm test` 10403 / 1 znany `config.test.ts`,
+    E2E PC 222 / 49 pominiętych. PR #173 scalony 17.12, v1.68.0 opublikowane. Do odbioru: 1.68.0-MK.1–5, TEL.1.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
