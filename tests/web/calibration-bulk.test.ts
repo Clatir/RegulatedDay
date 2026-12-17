@@ -8,6 +8,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CalibrationScreen, DataView, EditEntry, RawRecord } from '@shared/api'
+import type { Costs } from '@shared/model/categories'
 import type { CostProposal, TimeProposal } from '@shared/engine/calibration'
 import { setAt } from '@shared/data/merge'
 import { templateJson } from '@shared/model/defaults'
@@ -91,12 +92,8 @@ beforeAll(() => {
 let root: Root | null = null
 let host: HTMLElement | null = null
 const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
-const fresh = async (screenNow: CalibrationScreen = screen()) => {
-  files = new Map<string, RawRecord>([
-    ['rd.json', { schema: 1 }],
-    ['templates/t1.json', templateJson(T1, null)],
-    ['templates/t2.json', templateJson(T2, null)]
-  ])
+const fresh = async (screenNow: CalibrationScreen = screen(), templates: Template[] = [T1, T2]) => {
+  files = new Map<string, RawRecord>([['rd.json', { schema: 1 }], ...templates.map((t): [string, RawRecord] => [`templates/${t.id}.json`, templateJson(t, null)])])
   refuse = new Set()
   ;(window as unknown as { rd: unknown }).rd = {
     edit: async (list: EditEntry[]) =>
@@ -297,5 +294,37 @@ describe('D1073: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji', () =
     await click('calibration-approve-all')
     expect(files.get('rd.json')!.marker).toBe('x')
     expect(isSaved([{ status: 'applied' } as never])).toBe(true)
+  })
+
+  it('dwie propozycje czasu w TYM SAMYM szablonie jednego hurtu: „Cofnij” cofa obie łańcuchem, bez „zmieniona od tego czasu”', async () => {
+    const two: Template = { ...T1, versions: [{ ...T1.versions[0]!, blocks: [planBlock({ id: 'a', categoryId: 'analiza', startMin: 600, durationMin: 60 }), planBlock({ id: 'b', categoryId: 'nauka', startMin: 720, durationMin: 30 })] }] }
+    const both: [TimeProposal, TimeProposal] = [timeA, { ...timeN, blocks: [{ template: 't1', block: 'b', fromMin: 30, toMin: 45 }] }]
+    await fresh(screen({ time: both, costs: [] }), [two])
+    const before = files.get('templates/t1.json')
+    await click('calibration-approve-all')
+    const lengths = () => templateFrom(files.get('templates/t1.json')!)!.versions.map((v) => [v.from, v.blocks.map((b) => b.durationMin)])
+    expect(lengths()).toEqual([['2026-09-01', [60, 30]], [TODAY, [75, 45]]])
+    await click('calibration-bulk-undo')
+    expect(lengths()).toEqual([['2026-09-01', [60, 30]]])
+    expect(templateFrom(files.get('templates/t1.json')!)).toEqual(templateFrom(before!))
+    expect(appliedNow()).toEqual([])
+    expect(useUi.getState().toasts.map((t) => t.text).join('|')).not.toContain('zmienion')
+  })
+
+  it('koszty dwóch wariantów jednej kategorii w jednym hurcie: „Cofnij” przywraca oba stare, nie zostawia nowego pierwszego', async () => {
+    const regen = settingsOn(rdFrom({}).settings, TODAY).categories.dojazd!
+    const [v1, v2] = regen.variants
+    const p = (variant: string, from: Costs): CostProposal => ({ category: 'dojazd', variant, days: 6, hours: 9, from, to: C(from.head + 1, from.emotions, from.senses, from.body) })
+    const p1 = p(v1!.id, v1!.costs!)
+    const p2 = p(v2!.id, v2!.costs!)
+    await fresh(screen({ time: [], costs: [p1, p2] }))
+    const variantCosts = () => Object.fromEntries(settingsOn(rdNow().settings, TODAY, Number.MAX_SAFE_INTEGER).categories.dojazd!.variants.map((v) => [v.id, v.costs]))
+    const was = variantCosts()
+    await click('calibration-approve-all')
+    expect(variantCosts()).toEqual({ [v1!.id]: p1.to, [v2!.id]: p2.to })
+    await click('calibration-bulk-undo')
+    expect(variantCosts()).toEqual(was)
+    expect(appliedNow()).toEqual([])
+    expect(useUi.getState().toasts.map((t) => t.text).join('|')).not.toContain('Cofnięto')
   })
 })
