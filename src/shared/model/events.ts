@@ -119,8 +119,11 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  *   The same release – „Zaparkuj” as a parking lot (D1040, T5940): the end of a begun block by „Zaparkuj” (`block.end` with the rule `park`)
  *   puts the block on the list „Zaparkowane” (`BlockFact.parkedBegun`) – „Zacznij” goes on with the same block (`block.restart`), at 04:00 its rest
  *   goes to the next day's list (`engine/parked.ts`); an older version reads it as the end it was (D714).
+ * 31 – a check-in taken back (D1069, T6104: „Check-in: jak zwykle · Cofnij” of the bar, an `undo` of `energy.checkin`) is no anchor of the energy
+ * (`liveEnergyEvent`): the energy is „nieznana” again until another check-in, the reward „Reakcja na rezerwę” waits for one – an older version counts
+ * it as written (other energy, other descents and rewards): it gives way to this one as the leader.
  */
-export const RULES_VERSION = 30
+export const RULES_VERSION = 31
 
 /**
  * D1040 (T5940): the rules since which an end of a begun block by „Zaparkuj” (`block.end` rule `park`) parks it – on the list „Zaparkowane”, its rest

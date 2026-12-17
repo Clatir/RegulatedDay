@@ -73,26 +73,60 @@ describe('chwila przypomnienia o planie porannym', () => {
 describe('przypomnienie o planie porannym – kiedy jest', () => {
   it('od swojej chwili przez 3 h, póki plan poranny nie jest zrobiony', () => {
     const s = day()
-    expect(due(s, '06:29')).toEqual([])
-    expect(due(s, '06:30')).toEqual([{ kind: 'morning', line: reminderLineId(DATE, 'morning'), at: s.at('06:30'), quiet: false, checkin: false }])
-    expect(due(s, '09:29').map((r) => r.kind)).toEqual(['morning'])
+    // The energy off: no check-in to do – the boundary's line.
+    expect(due(s, '06:29', { energyOn: false })).toEqual([])
+    expect(due(s, '06:30', { energyOn: false })).toEqual([{ kind: 'morning', line: reminderLineId(DATE, 'morning'), at: s.at('06:30'), quiet: false, checkin: false }])
+    expect(due(s, '09:29', { energyOn: false }).map((r) => r.kind)).toEqual(['morning'])
     expect(REMINDER_LINE_MIN).toBe(180)
+    expect(due(s, '09:30', { energyOn: false })).toEqual([])
+    // D1069: the check-in's line in the same moment and window.
+    expect(due(s, '06:29')).toEqual([])
+    expect(due(s, '06:30')).toEqual([{ kind: 'morning', line: reminderLineId(DATE, 'checkin'), at: s.at('06:30'), quiet: false, checkin: true }])
+    expect(due(s, '09:29').map((r) => r.line)).toEqual([reminderLineId(DATE, 'checkin')])
     expect(due(s, '09:30')).toEqual([])
   })
 
-  it('dzień z granicą do zatwierdzenia: przypomnienie zamyka każde zatwierdzenie – Twoje i samo (start pierwszego bloku pracy), choć karta pisze „zatwierdzony” tylko przy Twoim; check-in tego nie zmienia', () => {
-    // Approved by you, no check-in (the energy on): none – the card says „zatwierdzony”.
-    const approved = day()
+  it('dzień z granicą do zatwierdzenia: przypomnienie zamyka każde zatwierdzenie – Twoje i samo (start pierwszego bloku pracy), choć karta pisze „zatwierdzony” tylko przy Twoim', () => {
+    // Approved by you (the check-in done or the energy off): none – the card says „zatwierdzony”.
+    const approved = day().checkin('06:10', MID)
     approved.approve('17:00', '06:20')
     expect(due(approved, '06:30')).toEqual([])
+    expect(due(day().approve('17:00', '06:20'), '06:30', { energyOn: false })).toEqual([])
     // Approved by the first work block's start: none – the card still says „do zrobienia” (it names only your approval).
     const auto = day([block({ id: 'a', cat: 'inne', at: '06:20', min: 60 })]).start('a', '06:20')
     expect(auto.stateAt(auto.at('06:30')).boundary).toMatchObject({ auto: true })
-    expect(due(auto, '06:30')).toEqual([])
-    // Not approved: it holds – with the check-in done or not, and with the energy off – and says the plan (`checkin` false).
-    expect(due(day(), '06:30')).toMatchObject([{ kind: 'morning', checkin: false }])
-    expect(due(day().checkin('06:15', MID), '06:30')).toMatchObject([{ kind: 'morning', checkin: false }])
+    expect(due(auto, '06:30', { energyOn: false })).toEqual([])
+    // Not approved: after the check-in, and with the energy off – the plan (`checkin` false).
+    expect(due(day().checkin('06:15', MID), '06:30')).toMatchObject([{ kind: 'morning', line: reminderLineId(DATE, 'morning'), checkin: false }])
     expect(due(day(), '06:30', { energyOn: false })).toMatchObject([{ kind: 'morning', checkin: false }])
+  })
+
+  it('D1069: check-in do zrobienia ma pierwszeństwo – także w dniu z granicą do zatwierdzenia i po zatwierdzeniu; po check-inie wraca „Plan poranny czeka”', () => {
+    // A boundary to approve, no check-in: the check-in's line (not the plan's).
+    expect(due(day(), '06:30')).toEqual([{ kind: 'morning', line: reminderLineId(DATE, 'checkin'), at: day().at('06:30'), quiet: false, checkin: true }])
+    // Approved (by you or by the first work block's start) – the check-in is still to do: its line.
+    expect(due(day().approve('17:00', '06:20'), '06:30')).toMatchObject([{ line: reminderLineId(DATE, 'checkin'), checkin: true }])
+    const auto = day([block({ id: 'a', cat: 'inne', at: '06:20', min: 60 })]).start('a', '06:20')
+    expect(due(auto, '06:30')).toMatchObject([{ line: reminderLineId(DATE, 'checkin'), checkin: true }])
+    // The check-in written: the boundary waits – „Plan poranny czeka” is back.
+    const s = day()
+    expect(due(s, '06:40').map((r) => r.line)).toEqual([reminderLineId(DATE, 'checkin')])
+    s.checkin('06:41', MID)
+    expect(due(s, '06:42')).toMatchObject([{ line: reminderLineId(DATE, 'morning'), checkin: false }])
+  })
+
+  it('D1069: check-in cofnięty („Cofnij” paska – `undo` zdarzenia) to brak check-inu – linia „Jak się czujesz?” wraca', () => {
+    const s = day().checkin('06:35', MID)
+    expect(due(s, '06:36').map((r) => r.line)).toEqual([reminderLineId(DATE, 'morning')])
+    const id = s.contextAt(s.at('06:36')).events.find((e) => e.k === 'energy.checkin')!.id
+    s.raw({ k: 'undo', at: s.at('06:37'), target: id, reason: 'user' }, '06:37')
+    expect(due(s, '06:38').map((r) => r.line)).toEqual([reminderLineId(DATE, 'checkin')])
+  })
+
+  it('D1069: „nie dziś” linii planu porannego zamyka przypomnienie na cały dzień – linia check-inu (bez własnego „nie dziś”) też nie wraca', () => {
+    const s = day()
+    s.raw({ k: 'question.answer', at: s.at('06:35'), question: reminderLineId(DATE, 'morning'), answer: 'notToday', value: null }, '06:35')
+    expect(due(s, '06:40')).toEqual([])
   })
 
   it('dzień bez pracy (nic do zatwierdzenia): przypomnienie tylko o check-inie – przy wyłączonej energii, po check-inie albo „Pomiń” go nie ma', () => {
@@ -145,7 +179,8 @@ describe('przypomnienie o planie porannym – kiedy jest', () => {
   it('nigdy w „Odcinam się”; w „mniej pytań” cicho (bez powiadomienia)', () => {
     const s = day()
     expect(due(s, '06:40', { modes: { disconnect: s.at('06:35') } })).toEqual([])
-    expect(due(s, '06:40', { modes: { fewer: true, quiet: true } })).toEqual([{ kind: 'morning', line: reminderLineId(DATE, 'morning'), at: s.at('06:30'), quiet: true, checkin: false }])
+    expect(due(s, '06:40', { modes: { fewer: true, quiet: true } })).toEqual([{ kind: 'morning', line: reminderLineId(DATE, 'checkin'), at: s.at('06:30'), quiet: true, checkin: true }])
+    expect(due(s, '06:40', { modes: { fewer: true, quiet: true }, energyOn: false })).toEqual([{ kind: 'morning', line: reminderLineId(DATE, 'morning'), at: s.at('06:30'), quiet: true, checkin: false }])
   })
 
   it('tylko w dniu dzisiejszym', () => {
@@ -210,11 +245,12 @@ describe('przypomnienie o rytuale', () => {
 })
 
 describe('linie paska', () => {
-  function view(s: Scenario, time: string, ritualFrom: string | null = DATE) {
+  function view(s: Scenario, time: string, ritualFrom: string | null = DATE, o: { energy?: boolean; shortNight?: boolean } = {}) {
     const t = s.at(time)
     const ctx = s.contextAt(t)
     const state = s.stateAt(t)
-    return engineView({ ctx, state, energy: null, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'Inne obowiązki', care, modePrefs: { sessionMode: true, classMode: true }, pending: null, ritualFrom })
+    const energy = o.energy ? { enabled: true } as Parameters<typeof engineView>[0]['energy'] : null
+    return engineView({ ctx, state, energy, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'Inne obowiązki', care, modePrefs: { sessionMode: true, classMode: true }, pending: null, ritualFrom, ...(o.shortNight != null ? { shortNight: o.shortNight } : {}) })
   }
 
   it('plan poranny: cicha linia „Plan poranny czeka · Otwórz · nie dziś” na końcu linii, bez kropki', () => {
@@ -225,11 +261,36 @@ describe('linie paska', () => {
     expect(view(s, '06:29').lines.filter((l) => l.id.startsWith('remind:'))).toEqual([])
   })
 
-  it('powiadomienie planu porannego: „Plan dnia czeka…” przy granicy do zatwierdzenia, „Pytania o objawy czekają…” przy samym check-inie', () => {
+  it('powiadomienie planu porannego: „Plan dnia czeka…” przy granicy do zatwierdzenia, „Jak się czujesz?” przy check-inie do zrobienia (D1069)', () => {
     const s = day()
-    expect(reminderWords(due(s, '06:30')[0]!, s.stateAt(s.at('06:30')))).toMatchObject({ title: 'Plan poranny', body: 'Plan dnia czeka w oknie głównym.' })
+    expect(reminderWords(due(s, '06:30', { energyOn: false })[0]!, s.stateAt(s.at('06:30')))).toMatchObject({ title: 'Plan poranny', body: 'Plan dnia czeka w oknie głównym.' })
+    expect(reminderWords(due(s, '06:30')[0]!, s.stateAt(s.at('06:30')))).toMatchObject({ title: 'Jak się czujesz?', body: 'Check-in czeka w pasku – „jak zwykle” albo pytania o objawy.' })
     const free = day([block({ id: 'm', cat: 'posilek', at: '09:00', min: 30 })])
-    expect(reminderWords(due(free, '06:30')[0]!, free.stateAt(free.at('06:30')))).toMatchObject({ title: 'Plan poranny', body: 'Pytania o objawy czekają w oknie głównym.' })
+    expect(reminderWords(due(free, '06:30')[0]!, free.stateAt(free.at('06:30')))).toMatchObject({ title: 'Jak się czujesz?' })
+  })
+
+  it('D1069: check-in do zrobienia – cicha linia „Jak się czujesz? · jak zwykle · pytania ▸” na końcu, bez kropki i bez „nie dziś”; z granicą i bez', () => {
+    const line = { id: reminderLineId(DATE, 'checkin'), text: 'Jak się czujesz?', actions: [{ id: 'usual', label: 'jak zwykle' }, { id: 'questions', label: 'pytania ▸' }], dot: false }
+    const s = day()
+    expect(s.stateAt(s.at('06:30')).boundary.proposal).not.toBeNull()
+    const v = view(s, '06:30', DATE, { energy: true })
+    expect(v.lines.at(-1)).toEqual(line)
+    expect(v.dot).toBe(false)
+    const free = day([block({ id: 'm', cat: 'posilek', at: '09:00', min: 30 })])
+    expect(view(free, '06:30', DATE, { energy: true }).lines.at(-1)).toEqual(line)
+    // The energy module off: no line of the check-in (the boundary's „Plan poranny czeka”; a day without one – none).
+    expect(view(s, '06:30', DATE).lines.filter((l) => l.id.startsWith('remind:')).map((l) => l.id)).toEqual([reminderLineId(DATE, 'morning')])
+    expect(view(free, '06:30', DATE).lines.filter((l) => l.id.startsWith('remind:'))).toEqual([])
+  })
+
+  it('D1069: po krótkiej nocy (D571) linia ma tylko „pytania ▸”', () => {
+    const v = view(day(), '06:30', DATE, { energy: true, shortNight: true })
+    expect(v.lines.at(-1)).toEqual({ id: reminderLineId(DATE, 'checkin'), text: 'Jak się czujesz?', actions: [{ id: 'questions', label: 'pytania ▸' }], dot: false })
+  })
+
+  it('D1069: po check-inie przy niezatwierdzonej granicy – znów „Plan poranny czeka · Otwórz · nie dziś”', () => {
+    const s = day().checkin('06:20', MID)
+    expect(view(s, '06:30', DATE, { energy: true }).lines.at(-1)).toEqual({ id: reminderLineId(DATE, 'morning'), text: 'Plan poranny czeka', actions: [{ id: 'open', label: 'Otwórz' }, { id: 'notToday', label: 'nie dziś' }], dot: false })
   })
 
   it('rytuał: „Pora snu o 22:00 – rytuał zamknięcia · Rytuał · nie dziś”', () => {

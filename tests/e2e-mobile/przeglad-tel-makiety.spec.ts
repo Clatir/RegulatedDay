@@ -513,6 +513,8 @@ test('M9: „Więcej” – lista przy dolnym menu', async ({ page }) => {
 test('M10: check-in planu porannego – jedno pytanie = jeden wiersz', async ({ page }) => {
   await openPhone(page, { hour: 10.5 })
   await expect(page.getByTestId('checkin')).toBeVisible()
+  // D1068: the card starts with the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – the questions after it.
+  await page.getByTestId('checkin-unfold').click()
   await settle(page)
   const m = () =>
     page.evaluate(() => {

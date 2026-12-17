@@ -438,6 +438,9 @@ export class PhoneHost {
         // D1067: „Jak minął dzień?” of the bar – the same close as the computer's (D1042).
         closeDayFelt: (day, feel) => this.needHub().closeWithFelt(day, feel),
         undoCloseDay: (day, ids) => this.needHub().undoClose(day, ids),
+        // D1069: „jak zwykle” of „Jak się czujesz?” and its „Cofnij”.
+        checkin: (day) => this.needHub().barCheckin(day),
+        undoCheckin: (day, ids) => this.needHub().undoBarCheckin(day, ids),
         answer: (id, a, value) => this.needHub().answer(id, a, value),
         check: () => void this.hub?.service?.tick(),
         seen: (ids, how) => this.hub?.seen(ids, how) ?? Promise.resolve(0),

@@ -96,6 +96,8 @@ test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, hi
       }
       // „Cele na <miesiąc>” (D360) comes before the questions about symptoms until skipped.
       await page.getByTestId('goals-skip').click()
+      // D1068: the card starts with the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – „Pomiń” is among the questions.
+      await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       await expect(page.getByTestId('queue-pick')).toContainText('Mama')
       // D8 (UX9): „Zatwierdź” stands in the card's header – the plan is approved without scrolling its steps; the warnings are not in the card (P10).
@@ -1262,6 +1264,8 @@ test('kalibracja (D119): po okresie karta w planie porannym – „Nie teraz” 
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
       if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
       await page.getByTestId('goals-skip').click()
+      // D1068: the card starts with the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – „Pomiń” is among the questions.
+      await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 30_000 })
       await page.getByTestId('calibration-later').click()
@@ -1404,6 +1408,8 @@ test('gorszy dzień (D587): przycisk w planie porannym – rutyna na gorsze dni 
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
       if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
       await page.getByTestId('goals-skip').click()
+      // D1068: the card starts with the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – „Pomiń” is among the questions.
+      await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       // The work block at 03:00 of the night after: the proposal is the maximum of an ordinary day (19:00).
       await expect(page.getByTestId('boundary')).toContainText('Propozycja granicy: 19:00')

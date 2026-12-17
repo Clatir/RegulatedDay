@@ -424,7 +424,8 @@ const chargeMinute = (ch: Charge & { planned: boolean }, now: number) => (ch.pla
 function drawnEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions): EnergyState {
   // No curve to draw – the module off all day, or no check-in (nor an assumed one): the day as it is, without counting it twice.
   const off = opts.moduleOn === false && !ctx.events.some((e) => e.k === 'energy.module')
-  if (off || !ctx.events.some((e) => e.k === 'energy.checkin')) return countEnergy(ctx, day, opts).energy
+  // A check-in taken back (D1069) is none: no curve to draw from it.
+  if (off || !ctx.events.some((e) => e.k === 'energy.checkin' && liveEnergyEvent(e, day.facts.undone))) return countEnergy(ctx, day, opts).energy
   const offered = pastToConfirm(day)
   if (!offered.length) return countEnergy(ctx, day, opts).energy
   const c = { ...ctx, events: [...ctx.events, ...simEvents(ctx, draftsOf(ctx, day, offered), ctx.now)] }

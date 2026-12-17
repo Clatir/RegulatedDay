@@ -1057,6 +1057,9 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
     ) : kind === 'paused' ? (
       // D983: the header of the full bar – which block waits paused and how long.
       pausedHead(view.paused!, now)
+    ) : main?.kind === 'act' && main.text ? (
+      // D1069: „Jak się czujesz?” (or „Check-in: jak zwykle”) – the words of the line whose answer the button is.
+      main.text
     ) : (
       'Bez bloku'
     )
