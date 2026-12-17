@@ -640,7 +640,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
             onCreate={(min, durationMin) => {
               // D366; D367: on a taken place it pushes the flexible blocks after it apart. D662 (T3099): a click – the default length of its subcategory.
               // D1077 (T6191): the subcategory used last, with its default length – as „Dziś” and „Tydzień”.
-              const start = newBlockStart(names)
+              const start = newBlockStart(names, { noSession: true })
               const b = planBlock({ id: newId(10), categoryId: start.categoryId, startMin: min, durationMin: durationMin ?? start.length, origin: 'template' })
               void saveChange(templateAdd(model, b), b.id).then((saved) => {
                 if (!saved) return

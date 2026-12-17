@@ -241,12 +241,13 @@ describe('D662 przegląd 1', () => {
     }
   })
 
-  it('T6198: zapamiętana kategoria sesji nie jest początkiem nowego bloku – „Inne” (jedna reguła dla „Dziś”, „Tygodnia”, „3 dni”, „Szablonów”)', () => {
+  it('T6198: zapamiętana kategoria sesji – w „Szablonach” (`noSession`) nowy blok zaczyna jako „Inne”; dni (Dziś, Tydzień, 3 dni) ją zostawiają', () => {
     const s = withDefaults()
     expect(s.categories.sesja?.kind).toBe('session')
     try {
       rememberNewBlockCategory('sesja')
-      expect(newBlockStart({ rd, settings: s })).toEqual({ categoryId: 'inne', length: 60 })
+      expect(newBlockStart({ rd, settings: s }, { noSession: true })).toEqual({ categoryId: 'inne', length: 60 })
+      expect(newBlockStart({ rd, settings: s }).categoryId).toBe('sesja')
     } finally {
       localStorage.removeItem('rd.newBlockCategory')
     }

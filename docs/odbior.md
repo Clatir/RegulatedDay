@@ -5104,7 +5104,7 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - [ ] Odebrane
 - **Automatycznie:** `tests/web/default-length.test.ts`, `tests/web/draft-save.test.ts`, E2E `tests/e2e/default-length.spec.ts`, `tests/e2e/template-apply.spec.ts` (D1077) – Ty: rzut oka.
 - **Jak sprawdzić:** w „Dziś” dodaj blok i zmień mu podkategorię na np. „Analiza”, zapisz. Potem „+ Blok”, Ctrl+N i klik w pustą oś – w „Dziś”, „3 dniach” i w „Szablonach”.
-- **Oczekiwany efekt:** każdy nowy szkic zaczyna się od „Analizy” z jej domyślną długością (Ustawienia → Kategorie), jak okienko w „Tygodniu”; „+ Blok” szuka wolnego miejsca tej długości; przeciągnięty zakres zostaje swojej długości; sesja nigdy nie jest podkategorią na start.
+- **Oczekiwany efekt:** każdy nowy szkic zaczyna się od „Analizy” z jej domyślną długością (Ustawienia → Kategorie), jak okienko w „Tygodniu”; „+ Blok” szuka wolnego miejsca tej długości; przeciągnięty zakres zostaje swojej długości; w „Szablonach” sesja nie jest podkategorią na start.
 - **Nie przechodzi, gdy:** gdziekolwiek nowy blok zaczyna jako „Inne” po użyciu innej podkategorii; blok wchodzi na następny, bo wolne miejsce liczyło się dla innej długości.
 
 #### 1.68.0-MK.2 Panel bloku z serii pyta o zakres raz

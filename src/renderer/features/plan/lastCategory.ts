@@ -35,11 +35,14 @@ export function startCategory(remembered: string | null, available: readonly str
 
 /**
  * D662 (T3099), D1077: the subcategory a new block starts with (the one remembered, `startCategory`) and the length it gives – its default (60 min
- * without one). Shared by the window of „Tydzień” / „3 dni” / the month and by „Dziś” („+ Blok”, Ctrl+N, the axis, the column of hours).
+ * without one). Shared by the window of „Tydzień” / „3 dni” / the month, by „Dziś” („+ Blok”, Ctrl+N, the axis, the column of hours) and by „Szablony”.
+ * `noSession` – „Szablony” (T6198): a block of a template becomes a session only through `templateBlockPatch` (D511, with the session's data), so a
+ * remembered category of sessions falls back to „Inne” there; the days keep it (a block of a session category in a day is an ordinary block).
  */
-export function newBlockStart(names: Pick<Names, 'rd' | 'settings'>): { categoryId: string; length: number } {
-  // T6198: a category of sessions is never the start of a new block – a block becomes a session only through `templateBlockPatch` (D511), with the session's data – so it falls back to „Inne”.
-  const available = categoryOptions(names).map((o) => o.value).filter((id) => names.settings.categories[id]?.kind !== 'session')
+export function newBlockStart(names: Pick<Names, 'rd' | 'settings'>, o: { noSession?: boolean } = {}): { categoryId: string; length: number } {
+  const available = categoryOptions(names)
+    .map((x) => x.value)
+    .filter((id) => !o.noSession || names.settings.categories[id]?.kind !== 'session')
   const categoryId = startCategory(lastNewBlockCategory(), available)
   return { categoryId, length: newBlockMin(names.settings.categories, categoryId) }
 }

@@ -4,7 +4,7 @@
 Mniej klikania przy planowaniu: nowy blok zaczyna się od podkategorii, której użyłeś ostatnio, zakres serii wybierasz raz na panel, Del usuwa jeden blok bez pytania, sprawy odhaczasz na komputerze, a paleta Ctrl K wykonuje działania na bloku (telefon pobierze nowe ekrany sam – bez AltStore).
 
 **Nowy blok i seria**
-- „+ Blok”, Ctrl+N i klik w oś („Dziś”, „3 dni”, „Szablony”, telefon) zaczynają szkic od ostatnio użytej podkategorii z jej domyślną długością – jak okienko nowego bloku w „Tygodniu”. Wolne miejsce szuka się dla tej długości. Sesja nigdy nie jest podkategorią na start.
+- „+ Blok”, Ctrl+N i klik w oś („Dziś”, „3 dni”, „Szablony”, telefon) zaczynają szkic od ostatnio użytej podkategorii z jej domyślną długością – jak okienko nowego bloku w „Tygodniu”. Wolne miejsce szuka się dla tej długości.
 - Panel bloku z serii pyta o zakres raz: po pierwszej odpowiedzi nagłówek mówi „Zmieniasz: tylko ten dzień · zmień”, a kolejne pola zmieniają ten sam zakres. „zmień” pyta od nowa; „Usuń” serii i „Zmień serię…” pytają zawsze.
 
 **Usuwanie i sprawy**
