@@ -102,23 +102,42 @@ export function MorningPlan({ model, names, anchor }: { model: DayModel; names: 
   return <MorningCard key={compact ? model.date : 'computer'} model={model} names={names} anchor={anchor} />
 }
 
-function MorningCard({ model, names, anchor }: { model: DayModel; names: Names; anchor?: React.Ref<HTMLElement> }) {
-  const busy = useBusy()
+/**
+ * The step the morning card is on (D8, D360): the check-in (the energy module on, not answered nor skipped), „Strona B tygodnia” on Monday, „Cele na
+ * <miesiąc>”, else the plan itself (`planStep` – where „Zatwierdź” stands). One place for the card and for the palette's „Zatwierdź plan” (D1081).
+ */
+export function useMorningStep(model: DayModel, names: Names) {
   const s = model.state
   // The approval in force is yours (not one the first work block made, nor one opened again by „Cofnij”).
   const approvedByYou = s.boundary.approved != null && !s.boundary.auto
-  // The phone (D879, X-9, T4608): the card starts folded – „Plan poranny · do zrobienia ▸”; opened, it covered the axis on opening „Dziś”.
-  const compact = useCompact()
-  const dense = useDense()
-  // D888 (T4618): unless a check-in or a question of the plan waits – then it opens by itself (when one comes later too), never against a fold of yours.
-  // The plan's questions are read once (`PlanAsksProbe`) – the step of the plan takes them (T4622).
-  const [planAsks, setPlanAsks] = useState(false)
   const energyOn = names.rd.general.modules.energy
   const needCheckin = energyOn && model.energy.checkinAt == null
   const checkinSkipped = useUi((u) => u.checkinSkipped)
   // „Pomiń” here (the window) or in the day's log (UX13: the facts' answer, a „Cofnij” undoes it) – counted once per change.
   const skippedInLog = s.facts.answers.has(checkinSkipId(model.date))
   const checkin = useMemo(() => checkinOpen(needCheckin, checkinSkipped, model.date, skippedInLog), [needCheckin, checkinSkipped, model.date, skippedInLog])
+  // On Monday „Strona B tygodnia” comes first (spec „Plan poranny”), until „Dalej” on any computer.
+  const sideBClosed = useUi((u) => u.sideBClosed)
+  const sideB = sideBShown(model.date, !!model.dayFile?.asked.sideB, sideBClosed)
+  // Then „Cele na <miesiąc>” (D360): at every morning plan of the month until the goals are set or the step skipped – not
+  // once the plan is approved by you (the morning is over).
+  const month = monthOfDate(model.date)
+  const goalsClosed = useUi((u) => u.goalsClosed)
+  const goals = goalsStepOpen(names.rd.goals[month], month, goalsClosed, approvedByYou)
+  return { approvedByYou, checkin, sideB, month, goals, planStep: !sideB && !goals && !checkin }
+}
+
+function MorningCard({ model, names, anchor }: { model: DayModel; names: Names; anchor?: React.Ref<HTMLElement> }) {
+  const busy = useBusy()
+  const s = model.state
+  // The step the card is on (D1081: the palette's „Zatwierdź plan” reads the very same one – `useMorningStep`).
+  const { approvedByYou, checkin, sideB, month, goals, planStep } = useMorningStep(model, names)
+  // The phone (D879, X-9, T4608): the card starts folded – „Plan poranny · do zrobienia ▸”; opened, it covered the axis on opening „Dziś”.
+  const compact = useCompact()
+  const dense = useDense()
+  // D888 (T4618): unless a check-in or a question of the plan waits – then it opens by itself (when one comes later too), never against a fold of yours.
+  // The plan's questions are read once (`PlanAsksProbe`) – the step of the plan takes them (T4622).
+  const [planAsks, setPlanAsks] = useState(false)
   // D571: yesterday is read while the check-in is to come (also during „Strona B” and „Cele”), so it shows with its hint at once; the
   // hint of this showing is kept here (T2526), so folding the card is no return to the screen.
   const night = useShortNight(model.date, checkin)
@@ -129,14 +148,6 @@ function MorningCard({ model, names, anchor }: { model: DayModel; names: Names; 
   useEffect(() => {
     if (checkinAt != null) setCheckinSaved(model.date, null)
   }, [checkinAt, model.date])
-  // On Monday „Strona B tygodnia” comes first (spec „Plan poranny”), until „Dalej” on any computer.
-  const sideBClosed = useUi((u) => u.sideBClosed)
-  const sideB = sideBShown(model.date, !!model.dayFile?.asked.sideB, sideBClosed)
-  // Then „Cele na <miesiąc>” (D360): at every morning plan of the month until the goals are set or the step skipped – not
-  // once the plan is approved by you (the morning is over).
-  const month = monthOfDate(model.date)
-  const goalsClosed = useUi((u) => u.goalsClosed)
-  const goals = goalsStepOpen(names.rd.goals[month], month, goalsClosed, approvedByYou)
   // „Strona B” and „Cele” are steps, not questions to answer now: they wait folded (D888 names the check-in and the plan's questions). A plan approved by you
   // has answered its morning: a question of a day ahead (a holiday in 5 days) waits in the plan's step, it does not open the card at every visit (T4623).
   const waiting = compact && (checkin || (planAsks && !approvedByYou))
@@ -168,7 +179,6 @@ function MorningCard({ model, names, anchor }: { model: DayModel; names: Names; 
     if (checkin) return <Checkin key={model.date} model={model} hint={hint} />
     return asks ? <Plan model={model} names={names} busy={busy} asks={asks} keep={keep} /> : <OwnPlan model={model} names={names} busy={busy} />
   }
-  const planStep = !sideB && !goals && !checkin
   // D1076: „Zatwierdź” says beforehand what stays as it is – the plan's questions are read for it while it may stand (the plan not approved), also
   // with the card folded on a computer; once approved – only open, as before (the phone: always, D888).
   const probe = compact || (planStep && (open || s.boundary.approved == null))
@@ -357,7 +367,7 @@ export function Checkin({ model, onSkip, hint: given = null }: { model: DayModel
  * What the plan step asks and tells of the days ahead (`Plan` shows it; the phone's folded card counts the questions of it, D888, T4618): the sessions asked,
  * the holidays, the series on a day of a kind that asks, and the two notices. The files of the week around the day are read here.
  */
-function usePlanAsks(model: DayModel) {
+export function usePlanAsks(model: DayModel) {
   const { templates, lectures, series, seriesPlans, rd } = useData()
   const date = model.date
   const s = model.state
@@ -393,7 +403,7 @@ function usePlanAsks(model: DayModel) {
   return { raws, currentType, sessionsAsk, seriesAsk, before, ...ahead }
 }
 
-type PlanAsks = ReturnType<typeof usePlanAsks>
+export type PlanAsks = ReturnType<typeof usePlanAsks>
 
 /**
  * D888 (T4618): the questions of the plan that wait for an answer (the sessions, the holidays, the series, a block left behind from yesterday) – the phone's

@@ -202,7 +202,7 @@ export const BAR_ACT_FAILED_TEXT = 'Nie zapisano – sprawdź oś.'
  * before; a refusal is said in the window too (the bar's words – the bar may be hidden), and after a write the window reads the data again at once (never
  * only by the main process's signal of a change). True – written.
  */
-async function barAction(action: 'finished' | 'park' | 'pause' | 'front', id: string): Promise<boolean> {
+async function barAction(action: 'finished' | 'park' | 'pause' | 'front' | 'next', id?: string): Promise<boolean> {
   let r: WidgetActResult | null | void
   try {
     r = await window.rd.widgetAction(action, id)
@@ -227,6 +227,9 @@ export const parkBlock = (id: string): Promise<boolean> => barAction('park', id)
 
 /** D714: „Pauza” of the block in front – the bar's own action (`pause`), with the block's id (another one in front by then – refused, T3389). */
 export const pauseBlock = (id: string): Promise<boolean> => barAction('pause', id)
+
+/** D1081: „Dalej: <nazwa>” of the bar from the window (the palette) – the bar's own action without a block (it begins what the bar's button names; its cost waits for the second click in the bar). */
+export const nextBlock = (): Promise<boolean> => barAction('next')
 
 /** D1025 (T5610): „Na pierwszy plan” of a block running in the background of a group – the action of the unfolded bar (`front`); a refusal is said, the data read again. */
 export const frontBlock = (id: string): Promise<boolean> => barAction('front', id)

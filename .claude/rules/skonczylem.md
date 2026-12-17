@@ -9,6 +9,7 @@ paths:
   - "src/renderer/features/plan/BlockGroupMenu.tsx"
   - "tests/unit/engine/finished-now.test.ts"
   - "tests/web/block-now.test.ts"
+  - "src/renderer/features/search/actionList.ts"
   - "src/shared/engine/modes.ts"
   - "src/shared/engine/feltAsk.ts"
   - "src/main/feltMemory.ts"
@@ -82,3 +83,5 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   `feltAsked` – wybór bloku (bez zmian: ostatnio skończony); kategoria stała → brak linii, nigdy starszy blok; `again`/`back` stoją zawsze.
   `WidgetEngine.feltQuiet` – klucz cichego kandydata do `FeltMemory.saw`, żeby pytanie zastąpione nie wracało (T5066). D1072: w „mniej
   pytań” `feltLines(i, true)` – tylko `again`/`back`. Testy `felt-learn.test.ts`, `felt-bar.test.ts` („D1071”, „D1072”), `tests/fs/bar-felt.test.ts`.
+
+- D1081 (T6220): „Skończyłem: <nazwa>”, „Pauza”, „Zaparkuj <nazwa>” i „Dalej: <nazwa>” są też w palecie Ctrl K (`search/actionList.ts`, reguła `szukanie.md`) – te same funkcje i te same warunki co panel (`blockNowOf`) i pasek; nowa jest tylko `nextBlock` (`barAction('next')`).
