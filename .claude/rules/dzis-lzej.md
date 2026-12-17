@@ -41,7 +41,7 @@ paths:
   karty (`boundary-approve` zostaje w `MorningPlan.tsx` z napisem „Zatwierdź” – pilnuje go `ritual-close-undo.test.ts`).
   D1076: oba „Zatwierdź” wołają `approveMorning(model, keep)` (`morningApprove.ts`) – `keep` z czystego `morningKeep` (`shared/engine/morningKeep.ts`,
   przez `useMorningKeep` – te same pytania co karty: `PlanAsksProbe` daje je też przy zwiniętej karcie). Każda część opisu (`keepText`, `KeepLine`
-  `morning-keep`, `title` nagłówka) ma swój zapis; nowa karta z odpowiedzią „bez zmian” = część + zapis w `morningKeep` (bez niej – poza „Zatwierdź”:
+  `morning-keep`, `title` nagłówka) ma swój zapis – tylko gdy świeży plik nie ma jeszcze odpowiedzi tej karty (`files[].edit` → `{ raw, cards }`; odpowiedziana w międzyczasie zostaje, poza dymkiem i „Cofnij”); nowa karta z odpowiedzią „bez zmian” = część + zapis w `morningKeep` (bez niej – poza „Zatwierdź”:
   kalibracja, zapowiedzi, kolejka, check-in). Kolejność: odpowiedzi jednym `trySaveWith` (dziś + pliki świąt) → `approveEvents`; odmowa – bez zatwierdzenia.
   Dymek z „Cofnij” tylko, gdy coś odpowiedziano (`approvedText`); cofnięcie: `undoApproval` + `inverseEdit` tylko pliku, który stoi (`editStands`).
   Paleta Ctrl K (P5) woła to samo `approveMorning`. Testy: `morning-approve.test.ts`, `morning-keep.test.ts`.

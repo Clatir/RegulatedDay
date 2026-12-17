@@ -414,7 +414,7 @@ function PlanAsksProbe({ model, names, onWaiting, children }: { model: DayModel;
 }
 
 /** Nothing for „Zatwierdź” to answer – the approval alone. */
-const NO_KEEP: MorningKeep = { parts: [], today: null, days: [] }
+const NO_KEEP: MorningKeep = { parts: [], files: [] }
 
 /**
  * D1076: the cards of the plan waiting for an answer, as `Plan` shows them, and what „Zatwierdź” writes for them (`morningKeep`): „Gorszy dzień?”,

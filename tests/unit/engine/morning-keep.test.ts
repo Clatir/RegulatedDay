@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { dayRaw, setAsked, setSessionAnswer } from '@shared/data/dayEdits'
-import { deadlineSkippedRaw } from '@shared/engine/caseDates'
+import { deadlineAskKey, deadlineSkippedRaw } from '@shared/engine/caseDates'
 import { behindAskKey } from '@shared/engine/morning'
 import { ENERGY_ORDER_ASKED, keepText, morningKeep, type MorningKeepInput } from '@shared/engine/morningKeep'
 import { seriesAnswerRaw } from '@shared/engine/series'
@@ -16,7 +16,7 @@ const NONE: MorningKeepInput = { date: DATE, worseDay: false, behind: [], sessio
 
 describe('„Zatwierdź” planu porannego – odpowiedzi „bez zmian” (D1076)', () => {
   it('żadnej karty: same słowa puste, nic do zapisania poza zatwierdzeniem', () => {
-    expect(morningKeep(NONE)).toEqual({ parts: [], today: null, days: [] })
+    expect(morningKeep(NONE)).toEqual({ parts: [], files: [] })
     expect(keepText(morningKeep(NONE))).toBe('')
   })
 
@@ -58,18 +58,54 @@ describe('„Zatwierdź” planu porannego – odpowiedzi „bez zmian” (D1076
     byCards = setAsked(byCards, 'lighterDay', 'seen')
     byCards = deadlineSkippedRaw(deadlineSkippedRaw(byCards, DATE, 't1'), DATE, 't2')
     byCards = setAsked(byCards, ENERGY_ORDER_ASKED, 'leave')
-    expect(k.today!(file)).toEqual(byCards)
+    expect(k.files.map((f) => f.date)).toEqual([DATE, '2026-10-26'])
+    const today = k.files[0]!
+    // Seven cards in today's file („Terminy” one card for its two sprawy), the holiday in its own.
+    expect(today.edit(file)).toEqual({ raw: byCards, cards: 7 })
     // An answer kept before stays; no block added, none taken away.
-    expect(k.today!(file).asked).toMatchObject({ sideB: 'done' })
-    expect(k.today!(file).blocks).toEqual([])
+    expect(today.edit(file).raw.asked).toMatchObject({ sideB: 'done' })
+    expect(today.edit(file).raw.blocks).toEqual([])
     // A day without its file yet – made.
-    expect(k.today!(null)).toMatchObject({ date: DATE })
-    expect(k.days.map((d) => [d.date, d.edit(null).asked])).toEqual([['2026-10-26', { holiday: 'yes' }]])
+    expect(today.edit(null).raw).toMatchObject({ date: DATE })
+    expect(k.files[1]!.edit(null)).toEqual({ raw: { schema: 1, date: '2026-10-26', asked: { holiday: 'yes' } }, cards: 1 })
   })
 
-  it('tylko święto: plik dzisiejszy bez zmian (null), sam plik dnia święta', () => {
+  it('tylko święto: pliku dzisiejszego nie ma na liście, sam plik dnia święta', () => {
     const k = morningKeep({ ...NONE, holidays: [{ date: '2026-10-26' }] })
-    expect(k.today).toBeNull()
-    expect(k.days).toHaveLength(1)
+    expect(k.files.map((f) => f.date)).toEqual(['2026-10-26'])
+  })
+
+  it('karta odpowiedziana w międzyczasie (zapis jej przycisku, inny komputer – opis jeszcze stary) zostaje przy swojej odpowiedzi: niezapisana, niepoliczona', () => {
+    const k = morningKeep({
+      ...NONE,
+      worseDay: true,
+      behind: [{ day: '2026-10-20', block: 'b', name: 'Pisanie' }],
+      sessions: [{ id: 'ny', name: 'NY' }],
+      holidays: [{ date: '2026-10-26' }],
+      series: [{ blockId: 's1', name: 'Angielski' }],
+      lighter: true,
+      deadlines: ['t1', 't2'],
+      energyOrder: true
+    })
+    // Every card answered its other way – the file as the click finds it.
+    let file = setSessionAnswer(dayRaw(null, DATE), 'ny', 'no')
+    file = seriesAnswerRaw(file, DATE, 's1', false)
+    file = setAsked(file, behindAskKey('2026-10-20', 'b'), 'done')
+    file = setAsked(file, 'lighterDay', 'later')
+    file = deadlineSkippedRaw(file, DATE, 't1')
+    file = setAsked(file, deadlineAskKey('t2'), 'other')
+    file = setAsked(file, ENERGY_ORDER_ASKED, 'arranged')
+    file = { ...file, worseDay: { at: 1, earlierMin: 60 } }
+    expect(k.files[0]!.edit(file)).toEqual({ raw: file, cards: 0 })
+    // The holiday's sessions answered „Nie” – its „no” stays.
+    const holiday = setAsked(dayRaw(null, '2026-10-26'), 'holiday', 'no')
+    expect(k.files[1]!.edit(holiday)).toEqual({ raw: holiday, cards: 0 })
+    // Only the session answered meanwhile: the rest written, the session's „Nie” kept, six cards.
+    const one = k.files[0]!.edit(setSessionAnswer(dayRaw(null, DATE), 'ny', 'no'))
+    expect(one.cards).toBe(6)
+    expect(one.raw.sessions).toEqual({ ny: 'no' })
+    expect(one.raw.asked).toMatchObject({ [WORSE_DAY_ASKED]: 'no', 'series:s1': 'yes', [ENERGY_ORDER_ASKED]: 'leave' })
+    // One of „Terminy” skipped meanwhile: the other written, the card counted once.
+    expect(morningKeep({ ...NONE, deadlines: ['t1', 't2'] }).files[0]!.edit(deadlineSkippedRaw(null, DATE, 't1')).cards).toBe(1)
   })
 })

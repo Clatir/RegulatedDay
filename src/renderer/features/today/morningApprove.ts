@@ -39,26 +39,31 @@ export async function approveMorning(model: DayModel, keep: MorningKeep): Promis
   const date = model.date
   const approve = approveEvents(model)
   const files: Array<{ date: string; entry: EditEntry; made: RawRecord }> = []
-  const edits = [...(keep.today ? [{ date, edit: keep.today }] : []), ...keep.days]
-  if (edits.length) {
+  // The cards it answered – one answered meanwhile keeps its answer (`morningKeep`'s `files`): not written, not counted, not in „Cofnij”.
+  let cards = 0
+  if (keep.files.length) {
     const out = await trySaveWith(async () => {
       const now = await dayFilesNow(
-        edits.map((e) => e.date),
+        keep.files.map((f) => f.date),
         (d) => (d === date ? model.data.dayFile : null)
       )
       files.length = 0
-      for (const e of edits) {
-        const before = now[e.date] ?? null
-        const made = e.edit(before)
-        const entry = dayFileEdit(e.date, before, () => made)
-        if (entry) files.push({ date: e.date, entry, made })
+      cards = 0
+      for (const f of keep.files) {
+        const before = now[f.date] ?? null
+        const made = f.edit(before)
+        if (!made.cards) continue
+        const entry = dayFileEdit(f.date, before, () => made.raw)
+        if (!entry) continue
+        files.push({ date: f.date, entry, made: made.raw })
+        cards += made.cards
       }
       return files.map((f) => f.entry)
     })
     if (!isSaved(out)) return false
   }
   const approved = approve ? await logEvents(approve) : false
-  if (keep.parts.length && files.length) undoToast(approvedText(keep.parts.length, approved), () => undoApproveMorning(date, approved, files))
+  if (cards && files.length) undoToast(approvedText(cards, approved), () => undoApproveMorning(date, approved, files))
   return approve ? approved : true
 }
 
