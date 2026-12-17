@@ -36,7 +36,8 @@ import { dayPlan } from './createDay'
 import { computeDay, type DayState } from './day'
 import type { DayFacts } from './facts'
 import { atOf, idxOfLogical } from './grid'
-import { axisStartsOf, patchedDay, patchedPlan, planAxisStartsOf, restOf, restTilesOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
+import { axisStartsOf, patchedDay, patchedPlan, planAxisStartsOf, restDayOf, restOf, restTilesOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
+import type { RestBack } from './restStarts'
 import type { Placed } from './forecast'
 import { groupOf, groupRootOf, placedAfter, plannedStart, type BlockPatch } from './parallel'
 import { ownMinuteIdx, restStaysKind } from './pushApart'
@@ -58,10 +59,14 @@ export type RestOver =
   /** The last block of the rest ends (`endMin`) after the plan's bedtime. */
   | { kind: 'bedtime'; atMin: number; endMin: number }
 
-/** A shift of the rest of the day: the day's file and plan after it, the blocks whose start it writes (`moved`, the axis' order), what it pushed past. */
+/**
+ * A shift of the rest of the day: the day's file and plan after it, the blocks whose start it writes (`moved`, the axis' order), what it pushed past;
+ * `back` – the blocks of it that began by themselves whose starts go back first (D1082, the events the window writes before the file).
+ */
 export interface RestShifted extends DayChanged {
   moved: string[]
   over: RestOver | null
+  back: RestBack[]
 }
 
 /**
@@ -99,12 +104,25 @@ function riddenBy(plan: ReadonlyMap<string, PlanBlock>, facts: DayFacts, take: R
  * later or earlier (see above); `changes` – the settings' changes of rd.json (the buffers of decompression laid again, T2493). Nothing to move (a
  * day gone by, no flexible block after the selected ones, 0 min) – the file as it is.
  */
-export function shiftedRestDay(day: GroupDay, raw: Raw | null, ids: readonly string[], minutes: number, today: string, onUnsettled?: () => void, changes?: readonly SettingsChange[]): RestShifted {
+export function shiftedRestDay(
+  given: GroupDay,
+  raw: Raw | null,
+  ids: readonly string[],
+  minutes: number,
+  today: string,
+  onUnsettled?: () => void,
+  changes?: readonly SettingsChange[],
+  keep: readonly string[] = []
+): RestShifted {
+  const date = given.ctx.date
+  // D1082: later, a block of the rest that began by itself, untouched since, goes back to „not begun” and moves with it (`keep` – one whose start
+  // stays). Earlier (T6242) none: it began at its hour already – an earlier one is in the past.
+  const { day, back } = minutes > 0 ? restDayOf(given, ids, today, keep) : { day: given, back: [] }
   const { ctx } = day
-  const date = ctx.date
   const rest = restOf(day, ids, today)
   const take = rest.take
-  if (!take.length || rest.atIdx == null || minutes === 0) return { raw: dayRaw(raw, date), plan: [...ctx.plan], pushed: [], moved: [], over: null }
+  const none = (): RestShifted => ({ raw: dayRaw(raw, date), plan: [...ctx.plan], pushed: [], moved: [], over: null, back: [] })
+  if (!take.length || rest.atIdx == null || minutes === 0) return none()
   const done = shifted(day, raw, take, minutes, today, onUnsettled)
   const laid = withBuffersLaid(day, done, changes)
   const was = new Map(ctx.plan.map((b) => [b.id, b]))
@@ -116,8 +134,8 @@ export function shiftedRestDay(day: GroupDay, raw: Raw | null, ids: readonly str
     return a != null && b != null && (plannedStart(a, was) !== plannedStart(b, now) || a.anchor !== b.anchor)
   })
   // Nothing moved (all at the day's last start, all at their floor): the file as it is – no entry for a block of a template, no group left (T2492).
-  if (!moved.length) return { raw: dayRaw(raw, date), plan: [...ctx.plan], pushed: [], moved: [], over: null }
-  return { raw: laid.raw, plan: laid.plan, pushed: done.pushed, moved, over: overOf(day, laid.plan, take, minutes > 0, today) }
+  if (!moved.length) return none()
+  return { raw: laid.raw, plan: laid.plan, pushed: done.pushed, moved, over: overOf(day, laid.plan, take, minutes > 0, today), back }
 }
 
 /**

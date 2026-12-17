@@ -1582,6 +1582,24 @@ export class DataHub {
     return r.ok ? { ok: true, why: null, confirm: null, restored: r.restored, kept: r.kept } : { ok: false, why: r.why, confirm: null, restored: [], kept: [], ...codeOf(r) }
   }
 
+  /** D1082: the starts by themselves of today's blocks „Przesuń resztę dnia o…” takes back, with the ids of its events for „Cofnij”. */
+  async restStarts(day: string, ids: string[]): Promise<ConfirmPastResult> {
+    const r = await this.need().restStarts(day, ids)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('restStarts', day, `bloki=${idList(ids)}`, r)
+    return r.ok ? { ok: true, why: null, confirm: null, written: r.written, taken: r.taken, skipped: r.skipped } : { ok: false, why: r.why, confirm: null, written: [], taken: [], skipped: [], ...codeOf(r) }
+  }
+
+  /** „Cofnij” of `restStarts` (D1082): the starts given again; a block begun since, or one in `keep`, stays (`kept`). */
+  async undoRestStarts(day: string, ids: string[], keep: string[]): Promise<GroupLogUndone> {
+    const r = await this.need().undoRestStarts(day, ids, keep)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('undoRestStarts', day, `zdarzenia=${idList(ids)}`, r)
+    return r.ok ? { ok: true, why: null, confirm: null, restored: r.restored, kept: r.kept } : { ok: false, why: r.why, confirm: null, restored: [], kept: [], ...codeOf(r) }
+  }
+
   /** „Cofnij” of a group's „Odwołaj” / „Zaparkuj” (D529): its events undone; a block begun since stays (`kept`). */
   async undoGroupLog(day: string, ids: string[]): Promise<GroupLogUndone> {
     const r = await this.need().undoGroupLog(day, ids)

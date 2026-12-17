@@ -31,6 +31,8 @@ export const DATA_CHANNELS = [
   'undoGroupLog',
   'confirmPast',
   'undoConfirmPast',
+  'restStarts',
+  'undoRestStarts',
   'applyTemplateDays',
   'judgeTemplateUndo',
   'undoTemplateDays',
@@ -181,6 +183,9 @@ export function dataApi(deps: DataApiDeps): DataApi {
     // D655: „Potwierdź minione wg planu” and its „Cofnij”.
     confirmPast: (day: unknown, ids: unknown) => hub().confirmPast(String(day), strings(ids)),
     undoConfirmPast: (day: unknown, ids: unknown) => hub().undoConfirmPast(String(day), strings(ids)),
+    // D1082: the starts by themselves „Przesuń resztę dnia o…” takes back, and its „Cofnij”.
+    restStarts: (day: unknown, ids: unknown) => hub().restStarts(String(day), strings(ids)),
+    undoRestStarts: (day: unknown, ids: unknown, keep: unknown) => hub().undoRestStarts(String(day), strings(ids), strings(keep)),
     // D547, D550: „Zastosuj szablon” – the days' files and the facts of its blocks gone by in one step, and its „Cofnij”.
     applyTemplateDays: (list: unknown, asks: unknown) =>
       hub().applyTemplateDays(

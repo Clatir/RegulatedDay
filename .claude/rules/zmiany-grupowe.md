@@ -77,15 +77,20 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   z widoku i dzień wersji (`templateDay.ts` `templateDayOf` – ta sama reguła co strona), jedna zmiana wersji od `from` (bez zmiany – bez wersji
   i „Cofnij”); usuń – odmowa przy `attachmentsUnread`; przesunięcie – `templateShift` (`frameOf`, `reshown` – wspólne z `inTemplate`; `preview` – podgląd przeciągania; `along` – D721: niewybrany „po bloku” zostaje z godziną; `alongside` po id wersji – T3461).
 
-## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D739, D742, D743, T2465–T2475, T2490–T2494, T3700–T3751)
+## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D739, D742, D743, D1082, T2465–T2475, T2490–T2494, T3700–T3751, T6240–T6243)
 - `restOf(day, ids, today)` (`restIn`) → `atMin`, `atIdx` (najwcześniejszy zaznaczony, każdego rodzaju: `axisStart`; trwający dziś = teraz; zaczęty poza planem
-  albo skończony – prognoza albo `startedAt`; spoza prognozy – `planAxisIdx`, T3717) i `take` od `atIdx` – dziś po `from` prognozy (w tle niezaczęty – po planie,
-  gdy plan nie minął, T3701, T3705; blok zakładany przez rysunek, D642 – po miejscu kafla, `l.assumed`, od startu kafla zaczętego zaznaczonego, T6089), dzień przyszły po planie (T2491; „po bloku” za buforem kotwicy – `planAxisIdx`/`planAxisStart`, też w `axisStart`, T3707).
+  albo skończony – prognoza albo `startedAt`; spoza prognozy – `planAxisIdx`, T3717) i `take` od `atIdx` – dziś po `from` prognozy (niezaczęty spoza prognozy – w tle, stały / czekający po oknie – po planie, jak rysuje go oś,
+  T3701, T6241 zastępuje T3705; zaczęty zaznaczony – też od miejsca planu, T6240; blok zakładany przez rysunek, D642 – po miejscu kafla, `l.assumed`, od startu kafla zaczętego zaznaczonego, T6089), dzień przyszły po planie (T2491; „po bloku” za buforem kotwicy – `planAxisIdx`/`planAxisStart`, też w `axisStart`, T3707).
   `take` = `restShiftable` (`pushApart.ts`): każdy rodzaj (elastyczny, stały, chroniony, w tle), o własnej godzinie albo „po bloku”; nie `restKeepsKind` –
   `restStaysKind` (rodzaj „sesja”, też Twój i czekający; „zajęcia zdalne”; `lectureOrCommute` – wykład, dojazd i „Zajęcia”, warstwa wykładów, zjazdu, sesji;
   D737–D739, T3706, T3712, T3718) i bufor N7 / regeneracja po bloku (`restAfter`) „po bloku” (z godziną jadą o N, T3713); nie zaczęty, zaparkowany, odwołany.
   Zostający rodzaj „po bloku” bloku reszty jedzie z kotwicą bez zapisu (D742, T3739); jeźdźcy ruszonego (`riddenBy`: bez zaczętych i zdjętych w łańcuchu, T3746; blok obok jeźdźca – grupa `groupRootOf` bez `placedAfter`, T3743, T3747, T3750; zdjęty sam – nie liczy się, T3745) – reszta w `edge` i `over`, tak jak pokazuje ich dzień (dziś prognoza, T3740, T3741). Grupa jedzie cała – obok: `placeWhy` null i nie `restKeepsKind`
   (obok pierwszego bez godziny – „bez godziny” też jedzie). Dzień miniony – nic. `judgeGroup` 'shiftRest' przed „nie ma”; `ruleVerdicts.rest`.
+- D1082 (T6242, T6243): `restStarts.ts` – `restStartBack` (start `REST_BACK_RULES`, blok `untouched`; „Cofnij” timera + samoczynny koniec; `undo` z `reason: 'rest'`),
+  `restDayOf` (dzień z cofniętymi startami bloków, które reszta bierze – symulacja; `judgeGroup`, `ruleVerdicts.rest`, `shiftedRestDay` tylko „Później” → `back`;
+  `keep` – start zostaje). Okno `editDays`: `restStarts` (IPC, `folder.restStarts`) przed plikiem, plik odrzucony – `undoRestStarts`; „Cofnij” – plik, potem
+  `undoRestStarts(dzień, ids, keep = undoFields.kept)` (`restStartsAgain`). „Tydzień”: zaczęty sam i nietknięty – `pushable` (`restMovesKind`). Testy:
+  `rest-shift-anchored.test.ts`, web `rest-starts.test.ts`.
 - `shiftedRestDay(day, raw, ids, minutes, today, onUnsettled, changes)` → `DayChanged` + `moved` (start albo kotwica zmienione – liczba linii) + `over`.
   `shifted` – sztywno (D672, D677): cel pierwszego bloku grupy = `axisStart` (z `drawn` – kafel zakładanego, T6089) ± N, najwyżej 03:59; `shiftPatches(…, 0, cel, stayAt)` – zostający poza
   grupą na miejscu grupy za buforem, ≤ 03:59 (T3716, T3720); kotwica → `anchor: null` (chyba że obok); bez `pushApart` (prognoza bez zmian, D683).

@@ -21,7 +21,8 @@ import type { BoundaryOutcome } from './outcome'
 import { dayOutcome } from './outcome'
 import { blockInfos, movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { isAhead } from './moveAhead'
-import { restShiftable } from './pushApart'
+import { restMovesKind, restShiftable } from './pushApart'
+import { restStartBack } from './restStarts'
 import { supposedOf } from './energy'
 import { columnEnergy, type EnergyTrack } from './energyTrack'
 import { namingOf } from './context'
@@ -80,8 +81,9 @@ export interface HorizonBlock {
   /**
    * What „Przesuń resztę dnia o…” of the columns moves (N17, T2494; never on a day gone by) – the engine's rule of the rest (D736 – `restShiftable`):
    * a block of any kind – flexible, fixed, protected, in the background –, of its own hour or „po bloku” (D672); not a session (one waiting for
-   * „Zacznij” too), a lecture, a class, a commute (D738), nor one begun, parked or cancelled; today only one the rest takes there (T3709: in the
-   * forecast, one in the background – its plan not over); absent – not. (The name is of before D736, when it was the push apart's `pushable`.)
+   * „Zacznij” too), a lecture, a class, a commute (D738), nor one begun (but today one that began by itself, untouched since – D1082), parked or
+   * cancelled; today every one not begun of such a kind (T6241, replacing T3705); absent – not. (The name is of before D736, when it was the push
+   * apart's `pushable`.)
    */
   pushable?: true
   /** A trading session (a category of the kind „sesja”, D192); absent – not. */
@@ -327,7 +329,9 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
       const end = sw?.to ?? begunEnd(state, info, f, nowIdx)
       // Gone by: ended, or paused after its plan's end (one a start swapped with waits where the forecast puts it – not gone by) – `isAhead`.
       if (nowIdx != null && isAhead(info, f, placed.get(p.id), plannedSpan(info, byId)?.end ?? null, nowIdx, end)) aheadIds.add(p.id)
-      push(info, named, sw?.from ?? f.startedAt, end, begunState(f, when), false, p.steps, false, false, undefined, p)
+      // D1082 (T6242): today a block that began by itself, untouched since, goes back to „not begun” and with the rest – it moves it.
+      const back = when === 'today' && restMovesKind(info) && restStartBack(ctx, state, p.id, ctx.now) != null
+      push(info, named, sw?.from ?? f.startedAt, end, begunState(f, when), false, p.steps, false, back, undefined, p)
       continue
     }
     const gone: HorizonBlockState | null = f?.parkedAt != null ? 'parked' : f?.cancelledAt != null ? 'cancelled' : null
@@ -341,9 +345,9 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     const assumed = supposed?.get(p.id)
     // A block not begun – gone by when its plan's end passed (the forecast may hold one „po bloku” at now) – `isAhead`.
     if (nowIdx != null && !movableBlock(info, f, to, nowIdx) && isAhead(info, f, placed.get(p.id), span?.end ?? null, nowIdx, to)) aheadIds.add(p.id)
-    // T3709: today only a block the rest of the day takes (`restIn`): one the forecast places, one in the background by its plan not over (T3705).
-    const restToday = nowIdx == null || placed.has(p.id) || (info.bg && span != null && span.end > nowIdx)
-    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && restToday && restShiftable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to }, p)
+    // T3709: today only a block the rest of the day takes (`restIn`) – since T6241 (replacing T3705) every one not begun of a kind it moves: one the
+    // forecast has no place for (in the background, its plan over or not; a fixed one or one waiting for „Zacznij” past its window) by its plan.
+    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && restShiftable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to }, p)
   }
   for (const info of state.blocks) {
     if (info.inPlan) continue

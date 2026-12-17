@@ -90,6 +90,8 @@ export const CH = {
   undoGroupLog: 'rd:undoGroupLog',
   confirmPast: 'rd:confirmPast',
   undoConfirmPast: 'rd:undoConfirmPast',
+  restStarts: 'rd:restStarts',
+  undoRestStarts: 'rd:undoRestStarts',
   applyTemplateDays: 'rd:applyTemplateDays',
   judgeTemplateUndo: 'rd:judgeTemplateUndo',
   undoTemplateDays: 'rd:undoTemplateDays',
@@ -1117,6 +1119,14 @@ export interface RdApi {
   confirmPast(day: string, ids: string[]): Promise<ConfirmPastResult>
   /** „Cofnij” of `confirmPast` (D655): its facts (`ids` from `confirmPast`) undone – a block changed since stays (`kept`). */
   undoConfirmPast(day: string, ids: string[]): Promise<GroupLogUndone>
+  /**
+   * D1082: „Przesuń resztę dnia o…” later – the starts of today's blocks `ids` that began by themselves and that only the app ran since taken back
+   * (judged on the day as the bar shows it), before the window writes the day's file: `written` for „Cofnij”, `taken` / `skipped` – the blocks whose
+   * start went back and those whose start stays.
+   */
+  restStarts(day: string, ids: string[]): Promise<ConfirmPastResult>
+  /** „Cofnij” of `restStarts` (D1082): the starts given again – a block begun since, or one in `keep` (its hours stay as changed since), stays (`kept`). */
+  undoRestStarts(day: string, ids: string[], keep: string[]): Promise<GroupLogUndone>
   /**
    * „Zastosuj szablon” (D540–D550) in one step of the main process: the facts of the blocks gone by added as done (`asks`, judged on the day
    * as the bar shows it with the entry laid over it) and the edit of the days' files – a day whose entry does not go in keeps no facts.
