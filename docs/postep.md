@@ -8,7 +8,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Teraz
 - **Stan 17.12.2026:** `main` = v1.68.0 (PR #173 scalony 17.12, wydanie opublikowane). W toku paczka **1.69.0** – poprawka „Przesuń resztę dnia o…”
   ze zgłoszenia (Medytacja, D1082) i jeden przełącznik „Zaczyna i kończy się sam” (D1083) – całość w `claude/upbeat-dijkstra-utl0fv`; przeglądy zamknięte, dokumenty
-  wydania gotowe; zostały PR z pełnym CI, scalenie i sprawdzenie wydania. Następne numery: D1084, T6247 (T6250–T6253 zajęte).
+  wydania gotowe; **PR #174** otwarty – pierwsza runda CI padła na wyścigu w E2E `series.spec.ts` (T6247, poprawiony), druga w toku; zostały zielone CI,
+  scalenie i sprawdzenie wydania na `main`. Następne numery: D1084, T6248 (T6250–T6253 zajęte).
 - **Czeka na Ciebie:** odbiór 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   potwierdzenie D1056 i T6074–T6076 (przyjęte bez pytania); odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
