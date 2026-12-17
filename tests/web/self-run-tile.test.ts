@@ -40,7 +40,7 @@ describe('dopisek kafelka startu samoczynnego (D1046)', () => {
     expect(noteAt(plan, '09:57', { skip: '09:56' })).toBe('nie zacznie się sam o 10:00')
   })
 
-  it('blok stały też; elastyczny bez „Zaczyna się sam” i dzień inny niż dziś – nic', () => {
+  it('blok stały też; elastyczny bez „Zaczyna i kończy się sam” i dzień inny niż dziś – nic', () => {
     expect(noteAt([block({ id: 'b', cat: 'zajecia-zdalne', at: '10:00', min: 30, fixed: true, origin: 'user' })], '09:57')).toBe('zacznie się sam o 10:00')
     expect(noteAt([block({ id: 'b', cat: 'inne', at: '10:00', min: 30, origin: 'user' })], '09:57')).toBeNull()
     expect(noteAt(plan, '09:57', { today: '2026-11-24' })).toBeNull()

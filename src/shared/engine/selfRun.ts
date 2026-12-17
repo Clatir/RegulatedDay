@@ -1,5 +1,5 @@
 /**
- * „Zaczyna się sam” and „Kończy się sam” (D1041, D1043–D1046; T5990–T5999): the names of the rules a block starts and ends by itself by, the
+ * „Zaczyna i kończy się sam” (D1083; before it two switches – D1041, D1043–D1046; T5990–T5999): the names of the rules a block starts and ends by itself by, the
  * day's „Nie zaczynaj” (D1046) and the ends by the plan you took back by „Cofnij” (D1044). Pure, without the timer – `blocks.ts`, `auto.ts`,
  * `timer.ts` and the bar's view read it.
  */
@@ -8,13 +8,13 @@ import { isKnown } from '../model/events'
 import type { BlockFact } from './facts'
 import { atOf, type Grid } from './grid'
 
-/** A flexible block set to start by itself at its hour (D1041, D1045) – in front, or beside the block in front, behind it (a fixed one and a session set so – `fixedStart`). */
+/** A flexible block set to start by itself at its hour (D1083, D1045) – in front, or beside the block in front, behind it (a fixed one and a session set so – `fixedStart`). */
 export const SELF_START_RULE = 'autoStart'
-/** A block that is not fixed and ends by itself at its planned end (D1041) – done, „według planu”, in front or behind. */
+/** A block that is not fixed and ends by itself at its planned end (D1083) – done, „według planu”, in front or behind. */
 export const SELF_END_RULE = 'autoEnd'
 
 /**
- * The ends by the plan („Kończy się sam”): a fixed block and a session (`plan`, `fixedNoReaction`), a flexible block beside a fixed one (D701,
+ * The ends by the plan (the end by itself): a fixed block and a session (`plan`, `fixedNoReaction`), a flexible block beside a fixed one (D701,
  * `fixedBeside`), a block of a group behind (D499, `groupPlan`) and a block set to end by itself (`autoEnd`). Your „Cofnij” of one turns the block
  * into one that asks „Dalej?” (D1044, `planEndTakenBack`).
  */

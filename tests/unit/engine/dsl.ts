@@ -32,9 +32,8 @@ export interface BlockSpec {
   origin?: PlanBlock['origin']
   source?: string
   variant?: string
-  /** D1043: its own „Zaczyna się sam” / „Kończy się sam”; left out – its subcategory's, else „auto”. */
+  /** D1083: its own „Zaczyna i kończy się sam”; left out – its subcategory's, else „domyślnie”. */
   autoStart?: boolean
-  autoEnd?: boolean
 }
 
 export const block = (s: BlockSpec): PlanBlock =>
@@ -49,8 +48,7 @@ export const block = (s: BlockSpec): PlanBlock =>
     background: s.bg ?? null,
     origin: s.origin ?? 'template',
     sourceId: s.source ?? null,
-    ...(s.autoStart != null ? { autoStart: s.autoStart } : {}),
-    ...(s.autoEnd != null ? { autoEnd: s.autoEnd } : {})
+    ...(s.autoStart != null ? { autoStart: s.autoStart } : {})
   })
 
 export interface ScenarioOptions {

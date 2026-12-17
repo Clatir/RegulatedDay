@@ -1,8 +1,8 @@
 /**
- * „Zaczyna się sam” / „Kończy się sam” (D1041, D1045, D1046) in the app: a block set to start by itself 4 min ahead is told in the bar („… zacznie się sam
+ * „Zaczyna i kończy się sam” (D1083; D1041, D1045, D1046) in the app: a block set to start by itself 4 min ahead is told in the bar („… zacznie się sam
  * o HH:MM · Nie zaczynaj”, a quiet line) and on its tile in „Dziś” at once (the bar's view – no leader needed); once the computer settled as the leader
  * (≥ 3 min after the start, T… `settle.ts`), a flexible block set to start by itself whose hour has come starts by itself (`autoStart`), the second one beside
- * it behind (D1045); a block of a subcategory set to end by itself („Kończy się sam: tak” in the settings) ends by itself at its planned end (`autoEnd`).
+ * it behind (D1045); a block of a subcategory set „tak” in the settings ends by itself at its planned end (`autoEnd`).
  * Away from the computer (meals) – their start needs no use of the computer (CI has no input).
  */
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
@@ -31,7 +31,7 @@ async function leaderSettled(dataDir: string): Promise<void> {
   await expect.poll(settled, { message: 'komputer nie ustalił się jako prowadzący', timeout: 11 * 60_000, intervals: [5_000] }).toBe(true)
 }
 
-test('„Zaczyna się sam” / „Kończy się sam”: zapowiedź, start sam (obok bloku z przodu), koniec sam (D1041, D1045, D1046)', async () => {
+test('„Zaczyna i kończy się sam”: zapowiedź, start sam (obok bloku z przodu), koniec sam (D1083, D1041, D1045, D1046)', async () => {
   test.setTimeout(16 * 60_000)
   const now = Math.floor(logicalMinuteOf(logicalToday(), Date.now()))
   // The blocks and the leader's settling within the logical day (it ends at 04:00).
@@ -44,7 +44,7 @@ test('„Zaczyna się sam” / „Kończy się sam”: zapowiedź, start sam (ob
       { id: 'f', categoryId: 'posilek', name: 'Obiad', startMin: now, durationMin: 30, fixed: false, origin: 'user', autoStart: true },
       { id: 'z', categoryId: 'posilek', name: 'Kolacja', startMin: now + 4, durationMin: 60, fixed: false, origin: 'user', autoStart: true }
     ],
-    { categories: { ...DEFAULT_SETTINGS.categories, inne: { ...inne, autoEnd: true } } }
+    { categories: { ...DEFAULT_SETTINGS.categories, inne: { ...inne, autoStart: true } } }
   )
   /** The automatic events of today's logs („k rule block [bg]”), in the order written. */
   const autos = () => {
@@ -78,7 +78,7 @@ test('„Zaczyna się sam” / „Kończy się sam”: zapowiedź, start sam (ob
       await leaderSettled(dataDir)
       // „Obiad” – its hour came: it started by itself in front; „Kolacja” – beside it, behind (D1045).
       await expect.poll(autos, { timeout: 60_000 }).toEqual(['block.start autoStart f', 'block.start autoStart z bg'])
-      // „Inne obowiązki” ends by itself (the subcategory's „Kończy się sam: tak”): a block of 1 min begun now ends at its planned end, done.
+      // „Inne obowiązki” ends by itself (the subcategory's „Zaczyna i kończy się sam: tak”): a block of 1 min begun now ends at its planned end, done.
       expect(await page.evaluate(() => window.rd.timer({ a: 'finish', block: 'f' }))).toMatchObject({ ok: true })
       expect(await page.evaluate(() => window.rd.timer({ a: 'startNew', block: 'e2e-end', categoryId: 'inne', durationMin: 1 }))).toMatchObject({ ok: true })
       await expect.poll(autos, { timeout: 150_000, intervals: [2_000] }).toContain('block.end autoEnd e2e-end')

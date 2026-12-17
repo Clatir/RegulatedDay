@@ -35,7 +35,7 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
 
 ## Czysta logika – `engine/groupEdit.ts`
 - `GroupAction`: `category` (z wariantem), `variant`, `cost` (null – „Jak podkategoria”), `routine` (`minutes` – długość rutyny, 0 – zostaje,
-  D480), `autoStart` / `autoEnd` (D1058, `value` null – „Jak podkategoria”; start pomija zaczęty, koniec tylko skończony i zdjęty; `fieldDay` – zdarzeniem dziennika tylko koszt), `shift` (±min, minuta po minucie), `moveTo`, `cancel`, `park`, `remove`. `judgeGroup(day, ids, a, today, { stay })` → `take`,
+  D480), `autoStart` (D1058, D1083 – jedna pozycja „Zaczyna i kończy się sam”, `value` null – „Jak podkategoria”; bierze zaczęty – zmienia jego koniec, pomija tylko skończony i zdjęty; zapis z lustrem `autoEnd`, T6252; `fieldDay` – zdarzeniem dziennika tylko koszt), `shift` (±min, minuta po minucie), `moveTo`, `cancel`, `park`, `remove`. `judgeGroup(day, ids, a, today, { stay })` → `take`,
   `along` (zakotwiczone do ruszanego – idą za nim, nic własnego nie pisze się), `same`, `skipped` (`SkipWhy` – krótkie słowa linii).
 - Pomijanie = reguła pojedynczego bloku: pola – zaczęty pominięty (przykład spec.), rutyna tylko rodzaj „rutyna”, wariant swojej
   podkategorii; koszt – `costEditable` (zaczęty i trwający – `block.cost` od teraz, D501); przesunięcie i przeniesienie – `movableBlock`

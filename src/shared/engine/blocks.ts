@@ -6,7 +6,7 @@
  * start events.
  */
 import { REGEN_CATEGORY, selfRunOf, type CategoryRules, type Costs } from '../model/categories'
-import { PLAN_MAX, selfRunFrom, type PlanBlock } from '../model/plan'
+import { PLAN_MAX, selfRunFrom, selfRunJson, type PlanBlock } from '../model/plan'
 import { routineCostApplies, routineCostOf, type RoutineCosts } from '../model/routines'
 import type { RulesSettings } from '../model/settings'
 import type { BlockFact, DayFacts, Run } from './facts'
@@ -60,27 +60,30 @@ export interface BlockInfo {
   besideMin?: number
   durationMin: number
   /**
-   * A fixed block that does not start by itself (`autoStart` false – by default a block of a category of the kind „sesja”, D192, D467; D1043 –
-   * one set so, or „Nie zaczynaj” today, D1046): starts only after „Zacznij”, up to its planned end.
+   * A fixed block that does not start by itself (`autoStart` false – by default a block of a category of the kind „sesja”, D192, D467; D1083 –
+   * one set „nie”, or „Nie zaczynaj” today, D1046): starts only after „Zacznij”, up to its planned end.
    */
   waits: boolean
   /**
-   * D1041, D1043 (T5991, `selfRunOf`): it starts by itself at its hour – a fixed block (`fixedStart`), a flexible one (`autoStart`, D1045); false after
+   * D1083 (T5991, T6250, `selfRunOf`): it starts by itself at its hour – a fixed block (`fixedStart`), a flexible one (`autoStart`, D1045); false after
    * „Nie zaczynaj” of the day (D1046). By default as before 1.64: a fixed block yes, a session and a flexible block no.
    */
   autoStart: boolean
-  /** D1041, D1043: it ends by itself at its planned end (`plan`, `fixedNoReaction`, `autoEnd`); by default a fixed block and a session yes. */
+  /**
+   * The end in force, not a setting (D1083): it ends by itself at its planned end (`plan`, `fixedNoReaction`, `autoEnd`) – „Zaczyna i kończy się sam”
+   * („tak” – yes, „nie” – no); by default a fixed block and a session yes (a session's start waits for „Zacznij”).
+   */
   autoEnd: boolean
-  /** „Zaczyna się sam: nie” set (its own or its subcategory's, not „auto”): no start by itself of its kind either (`awayStart`, `besideStart`). */
+  /** „Zaczyna i kończy się sam: nie” set (its own or its subcategory's, not „domyślnie”): no start by itself of its kind either (`awayStart`, `besideStart`). */
   selfStartOff?: true
-  /** „Kończy się sam: nie” set: no end by the plan of its kind either (`groupPlan`, `fixedBeside`, `regenPlan`, `awayPlan`, `awayChain`). */
+  /** „Zaczyna i kończy się sam: nie” set: no end by the plan of its kind either (`groupPlan`, `fixedBeside`, `regenPlan`, `awayPlan`, `awayChain`). */
   selfEndOff?: true
   /**
    * D1046, D1054 (T6013): „Nie zaczynaj” of the day given – no start by itself today by any rule (its own `autoStart` false, `fixedStart` – it waits,
    * `groupStart`, `besideStart`, `awayStart`).
    */
   selfSkipped?: true
-  /** D1043 (T6013): it starts by itself by its own setting („Zaczyna się sam” in force – a fixed block by default), „Nie zaczynaj” or not. */
+  /** D1043 (T6013): it starts by itself by its own setting („Zaczyna i kończy się sam” in force – a fixed block by default), „Nie zaczynaj” or not. */
   selfStarts?: true
   /** From the plan of lectures or a „zjazd” (commute, class, a class imported from the PDF): work, but never an extension (spec). */
   lectureOrCommute: boolean
@@ -189,7 +192,7 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
       anchor: p.anchor,
       alongside: null,
       durationMin: p.durationMin,
-      // A mark an older version wrote („druga zmiana”, „analiza tygodniowa”) is never read: the category decides (D467) – and „Zaczyna się sam”
+      // A mark an older version wrote („druga zmiana”, „analiza tygodniowa”) is never read: the category decides (D467) – and „Zaczyna i kończy się sam”
       // (D1043: a fixed block that does not start by itself waits for „Zacznij” as a session does; by default only a session).
       waits: p.fixed && !autoStart,
       autoStart,
@@ -257,7 +260,7 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
           alongside: null,
           // D655: taken out of the plan after „odbył się” began it with „Nie licz do energii” – its runs by the plan stay out of the energy.
           ...(f.planned.noEnergy === true ? { noEnergy: true } : {}),
-          // D1043 (T6001): its own „Zaczyna się sam” / „Kończy się sam” of its start.
+          // D1083 (T6001): its own „Zaczyna i kończy się sam” of its start (a start of 1.64–1.68 with two fields too – `selfRunFrom`).
           ...selfRunFrom(f.planned)
         },
         false
@@ -343,21 +346,21 @@ export function plannedSpan(b: BlockInfo, byId: Map<string, BlockInfo>, depth = 
 }
 
 /**
- * D1041–D1043 (T5991, T6000): a block's „Zaczyna się sam” / „Kończy się sam” as its panel shows them – the values in force (`start` turns `end` on, D1041)
- * and whether each is the block's own (`startOwn`, `endOwn`: `autoStart` / `autoEnd` true or false; null / absent – from its subcategory, else by the
- * block: `categoryAutoDefaults`). The one rule of the engine (`selfRunOf`); „Nie zaczynaj” of a day (D1046) is not in it – the day's, not the block's.
+ * D1083 (T6250): a block's „Zaczyna i kończy się sam” as its panel shows it – the values in force (`start`, `end`: one setting, a session's default only
+ * ends) and whether the value is the block's own (`own`: `autoStart` true or false; null / absent – from its subcategory, else by the block:
+ * `categoryAutoDefaults`). The one rule of the engine (`selfRunOf`); „Nie zaczynaj” of a day (D1046) is not in it – the day's, not the block's.
  */
-export function autoOf(block: Pick<PlanBlock, 'fixed' | 'autoStart' | 'autoEnd'>, rules: Pick<CategoryRules, 'kind' | 'autoStart' | 'autoEnd'> | undefined): { start: boolean; end: boolean; startOwn: boolean; endOwn: boolean } {
+export function autoOf(block: Pick<PlanBlock, 'fixed' | 'autoStart'>, rules: Pick<CategoryRules, 'kind' | 'autoStart'> | undefined): { start: boolean; end: boolean; own: boolean } {
   const r = selfRunOf(block, rules)
-  return { start: r.start, end: r.end, startOwn: typeof block.autoStart === 'boolean', endOwn: typeof block.autoEnd === 'boolean' }
+  return { start: r.start, end: r.end, own: typeof block.autoStart === 'boolean' }
 }
 
 /**
- * D1043 (T5991): what a subcategory gives its blocks without values of their own – its `autoStart` / `autoEnd` when set, else „domyślnie” by the block as
+ * D1083 (T6250): what a subcategory gives its blocks without a value of their own – its `autoStart` when set (both), else „domyślnie” by the block as
  * before 1.64: a block of a session start no, end yes; another fixed block (`fixed` – the screen's choice; left out – a flexible block) both yes; a
- * flexible one both no. „Zaczyna się sam” turns „Kończy się sam” on.
+ * flexible one both no.
  */
-export function categoryAutoDefaults(rules: Pick<CategoryRules, 'kind' | 'autoStart' | 'autoEnd'> | undefined, fixed = false): { start: boolean; end: boolean } {
+export function categoryAutoDefaults(rules: Pick<CategoryRules, 'kind' | 'autoStart'> | undefined, fixed = false): { start: boolean; end: boolean } {
   const r = selfRunOf({ fixed: fixed || rules?.kind === 'session' }, rules)
   return { start: r.start, end: r.end }
 }
@@ -368,12 +371,13 @@ export function categoryAutoDefaults(rules: Pick<CategoryRules, 'kind' | 'autoSt
  */
 export function startPlanned(info: BlockInfo, plan: readonly PlanBlock[] = []): Record<string, unknown> {
   const p = plan.find((b) => b.id === info.id)
+  const own = p ? selfRunFrom(p).autoStart : undefined
   return {
     // D431, T1024: what names it at the start – its own name, task, routine, requests (a block taken out of the plan after it
     // keeps them); known only with the plan given.
     ...(p ? { name: p.name, task: p.task, routine: p.routine, requests: p.requests } : {}),
-    // D1043 (T6001): its own „Zaczyna się sam” / „Kończy się sam” – taken out of the plan after it, it still ends as it did.
-    ...(p ? selfRunFrom(p) : {}),
+    // D1083 (T6001, T6251): its own „Zaczyna i kończy się sam” – taken out of the plan after it, it still ends as it did; with the mirror an older version reads.
+    ...(own !== undefined ? selfRunJson(own) : {}),
     categoryId: info.categoryId,
     variantId: info.variantId,
     durationMin: p?.durationMin ?? info.durationMin,

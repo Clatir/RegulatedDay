@@ -8,6 +8,7 @@ import { plDate } from '@shared/format'
 import type { CategoryRules } from '@shared/model/categories'
 import { calendarOfCategory, setCategoryCalendarRaw } from '@shared/model/calendars'
 import { groupOfCategory, setCategoryGroupRaw, type CategoryGroup } from '@shared/model/categoryTree'
+import { selfRunJson } from '@shared/model/plan'
 import type { RdFile } from '@shared/model/rd'
 import type { RulesSettings } from '@shared/model/settings'
 import { plannedAddition } from '@shared/model/settingsWithdraw'
@@ -102,8 +103,9 @@ export function CategoryRow({
             <RegenAfterChoice value={c.regenAfter ?? 'auto'} onChange={(regenAfter) => void (today && saveSettingsFrom({ categories: { [id]: { regenAfter } } }, { from: today, at: Date.now() }))} testId="category-regen-after" />
           </span>
         )}
-        {/* D1041–D1043: „Zaczyna się sam” / „Kończy się sam” of its blocks without a value of their own (a block's panel may change it) – from today, as the default length. */}
-        <CategoryAutoFields rules={c} onChange={(patch) => void (today && saveSettingsFrom({ categories: { [id]: patch } }, { from: today, at: Date.now() }))} />
+        {/* D1083: „Zaczyna i kończy się sam” of its blocks without a value of their own (a block's panel may change it) – from today, as the default
+            length; written with the mirror an older version reads (T6251). */}
+        <CategoryAutoFields rules={c} onChange={(patch) => void (today && saveSettingsFrom({ categories: { [id]: selfRunJson(patch.autoStart) } }, { from: today, at: Date.now() }))} />
         <span className="flex-1" />
         <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={onToggle} data-testid="category-more">
           {open ? 'mniej' : 'więcej'}

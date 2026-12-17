@@ -8,20 +8,26 @@ paths:
   - "tests/fs/self-run-bar.test.ts"
   - "tests/web/self-run-tile*.test.ts"
 ---
-# „Zaczyna się sam” / „Kończy się sam” (D1041–D1046, D1052–D1055, 1.64.0)
+# „Zaczyna i kończy się sam” (D1083; wcześniej D1041–D1046, D1052–D1055, 1.64.0)
 
-Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6076.
+Specyfikacja: rozdział Bloki, punkt „Zaczyna i kończy się sam”. Decyzje techniczne T5990–T6019, T6040–T6044, T6060–T6076, T6250–T6253.
 
 ## Pola i wartości
-- `CategoryRules.autoStart?` / `autoEnd?` (brak – „domyślnie”), `PlanBlock.autoStart?` / `autoEnd?` (null / brak – z podkategorii), także
-  `SeriesBlock` (`SERIES_BLOCK_FIELDS`) i wpis sesji szablonu (`SessionBlockFields`); plik bloku czyta `selfRunFrom` (tylko boolean),
-  ustawienia – `selfFieldFrom` (null – znów „domyślnie”, brak – poprzednia wartość, jak `regenAfter`). Starsza wersja zostawia pola w pliku.
-- Każda kopia bloku po liście pól niesie oba pola (`selfRunFrom`): `templateBlocksOf` i `shapeOf` (`saveAs.ts`), `sessionBlock`
-  (`createDay.ts`), `seriesBlockOf`, `startPlanned` (`planned.autoStart` / `autoEnd` – blok zdjęty z planu po starcie). Nowa lista pól –
-  grep `bgCostPct` i dopisz tam też te dwa.
-- Jedna reguła wartości: `selfRunOf(block, rules)` (`model/categories.ts`) – własne, podkategorii, inaczej jak przed 1.64 (stały oba, sesja
-  tylko koniec, elastyczny żadne); start włącza koniec (wyliczone, nic nie dopisuje `autoEnd`). `startOff` / `endOff` – „nie” ustawione.
-- Ekrany: `autoOf(block, rules)` i `categoryAutoDefaults(rules, fixed?)` (`engine/blocks.ts`) – nic innego nie liczy wartości.
+- Jeden przełącznik (D1083): `CategoryRules.autoStart?` (brak – „domyślnie”), `PlanBlock.autoStart?` (null / brak – z podkategorii), także
+  `SeriesBlock` (`SERIES_BLOCK_FIELDS`) i wpis sesji szablonu (`SessionBlockFields`). Pola `autoEnd` model nie ma – to tylko lustro w pliku.
+- Odczyt (T6250): plik bloku – `selfRunFrom` (boolean `autoStart` wygrywa; bez niego `autoEnd: false` → „nie”; samo `autoEnd: true` – jak
+  podkategoria), ustawienia – `selfFieldFrom` (null – znów „domyślnie”, brak – poprzednia wartość, jak `regenAfter`; ta sama reguła dawnych pól
+  w łatce). Zapis (T6251): zawsze przez `selfRunJson(v)` – `autoStart` i `autoEnd` z tą samą wartością (wersja 1.64–1.68 czyta oba);
+  `blockJson` pisze je tylko, gdy wartość różni się od odczytanej z pliku; `templateJson`, `seriesJson`, `sessionBlockFields`, `startPlanned`,
+  zapisy kategorii (`CategoryRow`, `NewThingDialogs`, `editChanges`). Starsza wersja zostawia pola w pliku.
+- Każda kopia bloku po liście pól niesie pole (`selfRunFrom`): `templateBlocksOf` i `shapeOf` (`saveAs.ts`), `sessionBlock`
+  (`createDay.ts`), `seriesBlockOf`, `startPlanned` (`planned.autoStart` – blok zdjęty z planu po starcie). Nowa lista pól –
+  grep `bgCostPct` i dopisz tam też `autoStart`.
+- Jedna reguła wartości: `selfRunOf(block, rules)` (`model/categories.ts`) – jedna wartość: własna, podkategorii, inaczej jak przed 1.64
+  (stały oba, sesja tylko koniec – jedyne miejsce „tylko kończy się sam”, elastyczny żadne). „Tak” – start i koniec, „nie” – żadne;
+  `startOff` / `endOff` – „nie” ustawione.
+- Ekrany: `autoOf(block, rules)` → `{ start, end, own }` i `categoryAutoDefaults(rules, fixed?)` (`engine/blocks.ts`) – nic innego nie liczy wartości.
+  Blok zaczęty: przełącznik zmienia tylko koniec (podpowiedź `AUTO_BEGUN_REASON`; menu grupy bierze zaczęte – T6252).
 - `BlockInfo.autoStart` / `autoEnd` (wartości w mocy; start bez „Nie zaczynaj” dnia), `selfStarts` (start własnym ustawieniem, z „Nie
   zaczynaj” czy bez), `selfStartOff`, `selfEndOff`, `selfSkipped` (każdy blok planu – D1054);
   `waits = fixed && !autoStart` (dawniej tylko sesja) – blok stały bez startu ma wszystko, co czekające na „Zacznij”.
@@ -59,8 +65,9 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sa
   `awayPlan` – `questionsOf`, `ritualRows` (T6073, zastępuje T6072); ponowna ocena końców (`autoActions`, lista z `AWAY_CHAIN_RULE`) zastępuje go wcześniejszym powrotem (`firstUse`, nie
   limitem ani porą snu) z późniejszego logu (T6063, T6067). `selfEndOf` pisze pod pierwszym niecofniętym id (`autoEndIds`, jak `freshEnd`) – po
   „Cofnij” końca przy powrocie koniec według planu wraca; `endsBy` zna te id (T6065); wszystkie cofnięte – `null`, zwykłe reguły (T6071).
-- „Nie” ustawione wyłącza reguły rodzaju: `awayStart`, `besideStart` (start), `groupPlan`, `fixedBeside`, `regenPlan`, `awayPlan`,
-  `awayChain` (koniec). Domyślnie wszystkie działają jak w 1.63 (złote testy w `self-run.test.ts`).
+- „Nie” ustawione wyłącza wszystkie reguły rodzaju naraz (D1083): `awayStart`, `besideStart` (start), `groupPlan`, `fixedBeside`, `regenPlan`,
+  `awayPlan`, `awayChain` (koniec); blok stały z „nie” czeka na „Zacznij” i pyta „Dalej?”. Domyślnie wszystkie działają jak w 1.63 (złote testy
+  w `self-run.test.ts`).
 - „Nie zaczynaj” (D1046, D1054): `question.answer` `autoStart:<dzień>:<blok>` = `skip` (`mark` / `unmark` timera; okno – `TIMER_ACTIONS`
   z `unmark`), jeden znak na blok i dzień dla każdej reguły: `autoStart`, `fixedStart` (`waits`), `groupStart` / klik grupy
   (`groupStarts`), `besideStart` (`besideDue`, `withSkipped` tylko dla zapowiedzi), `awayStart` (`awayOwnHour`). Zapowiedź –
@@ -70,3 +77,4 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna się sam” i „Kończy się sa
 ## Pułapki
 - Nowa reguła końca „według planu” musi trafić do `PLAN_END_RULES`, inaczej jej „Cofnij” znów zostawi blok bez końca.
 - Pole czytane w panelu nie może dziedziczyć po `fixed` samodzielnie – tylko przez `selfRunOf` (spójność, D1042).
+- Zapis `autoStart` bez `selfRunJson` zostawia w pliku stare `autoEnd` – wersja 1.64–1.68 zobaczy inną wartość (T6251).

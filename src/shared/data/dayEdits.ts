@@ -4,7 +4,7 @@
  * field (a block by its id, a cancel and a move by the block's id), so the queue sends field edits that merge with a
  * change of another field on another computer.
  */
-import { besideJson, besideMinOf, dayBlocksFrom, dayFileFrom, dayGoneFrom, PLAN_MAX, planBlockFrom, type PlanBlock } from '../model/plan'
+import { besideJson, besideMinOf, dayBlocksFrom, dayFileFrom, dayGoneFrom, PLAN_MAX, planBlockFrom, selfRunJson, type PlanBlock } from '../model/plan'
 import { besideOffset, groupRootOf } from '../engine/parallel'
 import { ROUTINE_STEPS, routineStepsEntries } from '../model/routineSteps'
 import { sameStepList, stepsFrom, stepsJson, withStepsJson, type Step } from '../model/steps'
@@ -46,14 +46,18 @@ export function blockJson(block: PlanBlock, before?: Raw): Raw {
   const { decompress: _counted, ...b } = block
   // Its steps (D440, T786, T787): the list without the day's ticks, in the file's order; none and none before – no field.
   // D963 (T5280): the pair of a start of its own beside another block – only one that counts is written (`besideJson`).
-  if (!before) return besideJson(withStepsJson({ ...b } as Raw, b.steps), b)
+  // T6251: its own „Zaczyna i kończy się sam” with the mirror `autoEnd` an older version reads (`selfRunJson`).
+  if (!before) return besideJson(withStepsJson({ ...b, ...selfRunJson(b.autoStart) } as Raw, b.steps), b)
   // Read as the day's file reads its blocks (an origin unknown to this version is „user” there too).
   const was = planBlockFrom(before) as unknown as Raw | null
   const out: Raw = { ...before }
   for (const [k, v] of Object.entries(b)) {
-    if (k === 'steps' || k === 'besideOf' || k === 'besideMin') continue
+    if (k === 'steps' || k === 'besideOf' || k === 'besideMin' || k === 'autoStart') continue
     if (!was || !(k in before) || !deepEqual(was[k], v)) out[k] = v
   }
+  // T6251: its own „Zaczyna i kończy się sam” changed – written with its mirror (a legacy `autoEnd` of the file goes with it).
+  const own = b.autoStart ?? null
+  if ((was?.autoStart ?? null) !== own) Object.assign(out, selfRunJson(own))
   const paired = besideJson(out, b)
   // The list changed (ids, titles, order) – the ticks of the day are never the list's.
   const steps = b.steps ?? []

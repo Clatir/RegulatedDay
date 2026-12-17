@@ -32,7 +32,6 @@ import { categoryChange, routineChange, variantChange } from './editChanges'
 import { begunToday, countScope, overriddenFrom, scopeDates, scopeDetail, scopeText, type Counted, type EditTarget, type EditWhat, type ScopeCount } from './editScope'
 import { CategoryFields, RoutineFields, SaveButtons, VariantFields, useForm } from './NewThingDialogs'
 
-type AutoRules = Pick<CategoryRules, 'kind' | 'autoStart' | 'autoEnd'>
 import type { CategoryForm, RoutineForm, VariantForm } from './thingForms'
 
 type Files = Record<string, Record<string, unknown> | null>
@@ -169,8 +168,7 @@ export function EditCategoryDialog({ categoryId, onClose }: { categoryId: string
     costs: rules?.costs ?? NEW_CATEGORY_COSTS,
     flags: Object.fromEntries(FLAGS.map(([k]) => [k, rules?.[k] === true])),
     defaultMin: rules?.defaultMin ?? null,
-    autoStart: (rules as AutoRules | undefined)?.autoStart ?? null,
-    autoEnd: (rules as AutoRules | undefined)?.autoEnd ?? null
+    autoStart: rules?.autoStart ?? null
   }))
   const [form, set, ref] = useForm<CategoryForm>(initial)
   const [busy, run] = useBusy()
