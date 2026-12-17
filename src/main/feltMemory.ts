@@ -5,7 +5,9 @@
  * - „×” (`skip`) puts the question of a block away; „Oceń jednak” (`unskip`) brings it back.
  * - „Zmień” (`change`) asks again of a block the log rates – until the question goes to another block (`saw`).
  * - A question the bar showed and the end of a later block took the place of (`saw`) never comes back – also when that later block begins again
- *   or its end is taken back (T5066).
+ *   or its end is taken back (T5066). T6135: the bar's choice goes ahead to a block ended later than the one noted as shown (`chose`) – also when no
+ *   question of it stands (rated – also elsewhere and seen first with its rating –, skipped, „mniej pytań”, a stable category): it takes that place
+ *   all the same. A choice going back to a block ended earlier (the end of a later block taken back) takes nothing – the one noted stays.
  * - D930 (T5171): the question „Oceń jednak” / „Zmień” brought back and the instant of that click (`back`) – its 10 min count from it, not from its
  *   block's end; forgotten once the question goes to another block.
  */
@@ -16,7 +18,8 @@ export class FeltMemory {
   private readonly skipped = new Map<string, Set<string>>()
   private readonly passed = new Map<string, Set<string>>()
   private again: string | null = null
-  private shown: string | null = null
+  /** The block noted as shown (`<dzień>:<blok>`) and its end (`endAt`, ms – the choice's order, `feltChoice`). */
+  private shown: { key: string; endAt: number } | null = null
   private back: FeltBack | null = null
 
   /** Forgets the days older than the day before `today` (the bar's logical today). */
@@ -24,7 +27,7 @@ export class FeltMemory {
     const from = addDays(today, -1)
     for (const m of [this.skipped, this.passed]) for (const day of [...m.keys()]) if (day < from) m.delete(day)
     if (this.again && dayOf(this.again) < from) this.again = null
-    if (this.shown && dayOf(this.shown) < from) this.shown = null
+    if (this.shown && dayOf(this.shown.key) < from) this.shown = null
     if (this.back && dayOf(this.back.key) < from) this.back = null
   }
 
@@ -34,15 +37,23 @@ export class FeltMemory {
   }
 
   /**
-   * The question the view counted shows (`key`; null – none on it now): a question of another block than the one shown before – that one is
+   * The question the view counted shows (`key`, its block ended at `endAt`): a question of another block than the one noted before – that one is
    * passed for good, and „Zmień” / „Oceń jednak” of another block is forgotten.
    */
-  saw(key: string | null): void {
-    if (key == null) return
-    if (this.shown != null && this.shown !== key) add(this.passed, this.shown)
+  saw(key: string, endAt: number): void {
+    if (this.shown != null && this.shown.key !== key) add(this.passed, this.shown.key)
     if (this.again != null && this.again !== key) this.again = null
     if (this.back != null && this.back.key !== key) this.back = null
-    this.shown = key
+    this.shown = { key, endAt }
+  }
+
+  /**
+   * T6135: the block the bar asks of now (`key`, ended at `endAt`) while the view shows no question of it: as `saw` when it ended later than the block
+   * noted as shown, or nothing was noted yet; one ended earlier or at the same instant (a later end taken back) – nothing. The same block – its end noted.
+   */
+  chose(key: string, endAt: number): void {
+    if (this.shown?.key === key) this.shown = { key, endAt }
+    else if (this.shown == null || endAt > this.shown.endAt) this.saw(key, endAt)
   }
 
   skip(key: string): void {

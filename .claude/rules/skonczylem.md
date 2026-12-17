@@ -79,8 +79,9 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   (28 dni przed dziś, `FELT_HISTORY_DAYS`; dzień przez `readDay` + zadanie robotnika `felt` → `dayClickedFelts` – zamrożony do `know`, reszta
   wszystkie zdarzenia; pamięć dnia po podpisie logów i kontekstu; przeliczenie po zmianie dnia, co 15 min, a `unsure` – co 60 s; bez modułu
   energii null). Dziś i `feltBefore` (dni ≥ `history.to`) liczy `feltLines` z żywego `ctx`/`state` – trzecia klikana dziś działa od razu.
-  `feltAsked` – wybór bloku (bez zmian: ostatnio skończony); `feltStanding` – reguły linii, `held` = D1071/D1072 (kategoria stała → brak linii,
-  nigdy starszy blok; `again`/`back` stoją zawsze). `feltHeldKey(input, modes.fewer)` → `feltView(mono, held)` → `FeltMemory.saw` tylko klucz bloku,
-  którego pytanie zdjęła D1071/D1072 (T5066 – zastąpione nie wraca); bez pytania (oceniony, pominięty, `passed`, po 10 min, np. cofnięty koniec
-  późniejszego bloku) – nic, pytanie pokazane zostaje (T6134, poprawka r1). D1072: w „mniej
+  `feltAsked` – wybór bloku (bez zmian: ostatnio skończony); kategoria stała → brak linii, nigdy starszy blok; `again`/`back` stoją zawsze.
+  T6135 (zastępuje regułę T6134): `feltChoice(input)` – `{ key, endAt }` wyboru (`feltEndAt`, porządek wyboru) → `feltView(mono, choice)`: linia
+  `felt:` na widoku – `FeltMemory.saw(key, endAt)` jak dotąd; bez linii – `chose(key, endAt)`: zastępuje zapamiętane (→ `passed`, T5066) tylko wybór
+  do przodu (koniec później; pytanie oceniane – także na innym komputerze –, pominięte, „mniej pytań”, kategoria stała); wybór wstecz (cofnięty
+  koniec późniejszego) i ta sama chwila – nic; nic zapamiętanego – jak `saw`. Noc i „Odcinam się” – `null`. D1072: w „mniej
   pytań” `feltLines(i, true)` – tylko `again`/`back`. Testy `felt-learn.test.ts`, `felt-bar.test.ts` („D1071”, „D1072”), `tests/fs/bar-felt.test.ts`.

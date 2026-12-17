@@ -14,7 +14,7 @@ import { costText } from '@shared/costText'
 import { dayRaw, putBlock } from '@shared/data/dayEdits'
 import { editStands, inverseEdit, recordEdit } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
-import { engineView, feltHeldKey, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines, type EngineInput } from '@shared/engineView'
+import { engineView, feltChoice, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines, type EngineInput } from '@shared/engineView'
 import { plannedSpan, type BlockInfo } from '@shared/engine/blocks'
 import { reserveMessageId } from '@shared/engine/game'
 import { closeGap, gapId, gapNow, gapsNow, gapText } from '@shared/engine/gaps'
@@ -571,8 +571,8 @@ export class WidgetEngine {
       this.clickUndoView(mono)
       this.deskChainView(m, now, mono)
       this.regenPlanView(m, now, mono)
-      // D1071, D1072 (T6134): the block whose question the bar keeps off now – as the line, never in the night nor „Odcinam się”.
-      this.feltView(mono, this.view.hidden || this.view.night ? null : feltHeldKey(input, modes.fewer))
+      // T6135: the block the bar asks „Jak poszło?” of now – as the line, never in the night nor „Odcinam się”.
+      this.feltView(mono, this.view.hidden || this.view.night ? null : feltChoice(input))
       this.dayFeltView(m, mono)
       this.checkinView(m, mono)
       this.syncView(folder, now)
@@ -818,14 +818,15 @@ export class WidgetEngine {
    * `CLICK_UNDO_MS` in the question's place (`linesLast`), while the bar shows its block's day or the day after (the day before's block asked of on
    * today's bar, T5067); never while hidden nor in the night. Also notes the question the view shows (`FeltMemory.saw`, T5066).
    */
-  private feltView(mono: number, held: string | null = null): void {
+  private feltView(mono: number, choice: { key: string; endAt: number } | null = null): void {
     const v = this.view!
     const asked = v.lines.find((l) => l.id.startsWith('felt:'))
     const key = asked ? asked.id.slice('felt:'.length) : null
-    // D1071 (T6134): `held` – a block whose question stands but asks nothing (its category stable, „mniej pytań”, `feltHeldKey`): its end still takes the
-    // place of the question shown before it, as its line would (T5066: that one never comes back). No question at all (rated, skipped, passed, past its
-    // 10 min – e.g. the end of a later block taken back) – nothing seen: the question shown stays.
-    this.felt.saw(key ?? held)
+    // T6135 (replaces T6134's rule): the question shown – noted (`saw`); none shown – the bar's choice (`feltChoice`) takes the place of the question
+    // noted only when it goes ahead to a block ended later (`chose`: its question rated – also on another computer –, skipped, „mniej pytań”, a stable
+    // category); back to a block ended earlier (a later end taken back) – nothing, the one noted stays (T5066: a question replaced never comes back).
+    if (key != null) this.felt.saw(key, choice?.key === key ? choice.endAt : Number.NEGATIVE_INFINITY)
+    else if (choice) this.felt.chose(choice.key, choice.endAt)
     const f = this.feltLine
     // The question of another block takes the place of the line after the previous answer – never two.
     const newer = f && key != null && key !== `${f.day}:${f.block}`
