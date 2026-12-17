@@ -441,6 +441,62 @@ describe('blok przez 04:00 na pasku dziś (T5067)', () => {
   })
 })
 
+describe('T6134 – poprawka po przeglądzie xhigh r1 P2: do pamięci paska tylko blok, którego pytanie zdjęła D1071 / D1072', () => {
+  it('koniec bloku B cofnięty, gdy pytanie o A już odpowiedziane: „Jak poszło: B?” po prawdziwym końcu B stoi (B nie „zastąpione” przez A)', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|usual`, 'bar')
+    t.later(CLICK_UNDO_MS + 1)
+    await t.w.refresh()
+    await t.w.act('start', undefined, 'bar')
+    t.later(10 * 60_000)
+    await t.w.refresh()
+    await t.w.act('finished', undefined, 'bar')
+    t.later(1_000)
+    await t.w.refresh()
+    expect(line(t.w.current(), 'felt:')?.id).toBe(`felt:${DAY}:b`)
+    // „Skończono: … · Cofnij”: b runs again – the bar's last ended is a again (rated, no question).
+    await t.w.act('line', `${line(t.w.current(), 'clickUndo:finished:')!.id}|undo`, 'bar')
+    t.later(1_000)
+    await t.w.refresh()
+    expect(t.w.current().block?.name).toBe('Inne obowiązki')
+    expect(line(t.w.current(), 'felt:')).toBeNull()
+    t.later(5 * 60_000)
+    await t.w.refresh()
+    await t.w.act('finished', undefined, 'bar')
+    t.later(1_000)
+    await t.w.refresh()
+    expect(line(t.w.current(), 'felt:')?.id).toBe(`felt:${DAY}:b`)
+  })
+
+  it('D1072: koniec B w „mniej pytań” zastępuje pytanie o A – po „Jest lepiej” i cofnięciu końca B pytanie o A nie wraca (T5066)', async () => {
+    const t = await make()
+    await ended(t)
+    expect(line(t.w.current(), 'felt:')?.id).toBe(`felt:${DAY}:a`)
+    await t.w.act('start', undefined, 'bar')
+    t.later(60_000)
+    await t.w.act('fewer', undefined, 'bar')
+    t.later(CLICK_UNDO_MS + 1)
+    await t.w.refresh()
+    expect(line(t.w.current(), 'felt:')).toBeNull()
+    t.later(3 * 60_000)
+    await t.w.refresh()
+    await t.w.act('finished', undefined, 'bar')
+    t.later(1_000)
+    await t.w.refresh()
+    expect(line(t.w.current(), 'felt:')).toBeNull()
+    await t.w.act('line', `${line(t.w.current(), 'clickUndo:finished:')!.id}|undo`, 'bar')
+    t.later(1_000)
+    await t.w.act('better', undefined, 'bar')
+    t.later(1_000)
+    await t.w.refresh()
+    // a's 10 min still run (ended 10:20, now ~10:25), b runs again: a's question was replaced by b's end – it never comes back.
+    expect(t.w.current().fewer).toBe(false)
+    expect(t.w.current().block?.name).toBe('Inne obowiązki')
+    expect(line(t.w.current(), 'felt:')).toBeNull()
+  })
+})
+
 describe('D1071: historia ocen z folderu danych (feltHistory)', () => {
   const planned = { name: null, task: null, routine: null, requests: [], categoryId: 'inne', variantId: null, durationMin: 30, fixed: false, costs: null, routineCosts: null, bgCostPct: null }
   /**
@@ -516,6 +572,37 @@ describe('D1071: historia ocen z folderu danych (feltHistory)', () => {
     t.later(15_000)
     await t.w.refresh()
     expect(t.w.current().block).toBeNull()
+    expect(asked(t.w.current())).toBeNull()
+  })
+
+  it('T6134: koniec bloku kategorii stałej zastępuje pytanie o wcześniejszy blok – po cofnięciu tego końca pytanie nie wraca', async () => {
+    for (const back of [1, 2, 3]) writePast(back, ['usual'])
+    // a – „Analiza” (no answers yet: asked), b – „Inne” (stable: three days „jak zwykle”).
+    writeFileSync(
+      join(dataDir, paths.day(DAY)),
+      JSON.stringify({
+        schema: 1,
+        date: DAY,
+        blocks: [
+          { id: 'a', categoryId: 'analiza', startMin: 10 * 60, durationMin: 60, fixed: false, origin: 'user' },
+          { id: 'b', categoryId: 'inne', startMin: 11 * 60, durationMin: 60, fixed: false, origin: 'user' }
+        ]
+      })
+    )
+    const t = await make()
+    await ended(t)
+    expect(asked(t.w.current())).toBe(`felt:${DAY}:a`)
+    await t.w.act('start', undefined, 'bar')
+    t.later(3 * 60_000)
+    await t.w.refresh()
+    await t.w.act('finished', undefined, 'bar')
+    t.later(1_000)
+    await t.w.refresh()
+    expect(asked(t.w.current())).toBeNull()
+    await t.w.act('line', `${line(t.w.current(), 'clickUndo:finished:')!.id}|undo`, 'bar')
+    t.later(1_000)
+    await t.w.refresh()
+    expect(t.w.current().block?.name).toBe('Inne obowiązki')
     expect(asked(t.w.current())).toBeNull()
   })
 

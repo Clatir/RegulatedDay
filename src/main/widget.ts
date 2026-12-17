@@ -14,7 +14,7 @@ import { costText } from '@shared/costText'
 import { dayRaw, putBlock } from '@shared/data/dayEdits'
 import { editStands, inverseEdit, recordEdit } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
-import { engineView, feltAsked, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines } from '@shared/engineView'
+import { engineView, feltHeldKey, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines, type EngineInput } from '@shared/engineView'
 import { plannedSpan, type BlockInfo } from '@shared/engine/blocks'
 import { reserveMessageId } from '@shared/engine/game'
 import { closeGap, gapId, gapNow, gapsNow, gapText } from '@shared/engine/gaps'
@@ -525,43 +525,44 @@ export class WidgetEngine {
       this.felt.prune(logicalDayOf(now))
       // D1069 (D571): the check-in's line after a short night has only „pytania ▸” – the day before read only while that line stands.
       const shortNight = remindersDue({ ctx: m.ctx, state: m.state, now, modes, ritualFrom, energyOn: m.energy.enabled, timer }).some((r) => r.checkin) && (await this.checkinNight(folder, m.state.grid.date, now))
+      const input: EngineInput = {
+        ctx: m.ctx,
+        state: m.state,
+        energy: m.energy,
+        drawn: m.drawn,
+        activity: m.activity,
+        now,
+        name: (b) => blockName(b, names),
+        care: { waterOn: rd.general.modules.water, waterEveryMin: rd.general.waterEveryMin, breakAfterMin: rd.general.breakAfterMin, solitudeAfterMin: rd.general.solitudeAfterMin },
+        modePrefs,
+        timer,
+        modes,
+        hardEnd,
+        // Only what the windows show (the view goes over IPC – no function in it).
+        pending: this.pending ? { button: this.pending.button, text: this.pending.text, left: this.pending.until - mono, ...(this.pending.minutes != null ? { steps: true } : {}) } : null,
+        computer: folder.computers[0]?.id,
+        // This computer at a regeneration's zero – it writes the end itself then (R1, T3290, T3292).
+        writerPresent: (zero) => folder.regenPresent(zero),
+        people: m.people,
+        person: (id) => personName(rd, id),
+        carried: m.carried,
+        ritualFrom,
+        routines,
+        // The day's file the model was counted from (D473: the routine's list it keeps, its ticks – read once, T1115).
+        dayFile: m.dayFile,
+        cases: requests,
+        allDay,
+        // „Koszt ▸” warns as the tile's window (D568): the folder's computers, the list the window's view has.
+        olderComputers: olderComputers(folder.computers, WIDE_COST_FROM),
+        felt: this.felt.input(),
+        // A block of the day before ended after 04:00 (T5067).
+        feltBefore: m.feltBefore ?? null,
+        // D1071: the categories' answers given by a click before today – a stable category is not asked of.
+        feltHistory: m.feltHistory ?? null,
+        shortNight
+      }
       this.view = {
-        ...engineView({
-          ctx: m.ctx,
-          state: m.state,
-          energy: m.energy,
-          drawn: m.drawn,
-          activity: m.activity,
-          now,
-          name: (b) => blockName(b, names),
-          care: { waterOn: rd.general.modules.water, waterEveryMin: rd.general.waterEveryMin, breakAfterMin: rd.general.breakAfterMin, solitudeAfterMin: rd.general.solitudeAfterMin },
-          modePrefs,
-          timer,
-          modes,
-          hardEnd,
-          // Only what the windows show (the view goes over IPC – no function in it).
-          pending: this.pending ? { button: this.pending.button, text: this.pending.text, left: this.pending.until - mono, ...(this.pending.minutes != null ? { steps: true } : {}) } : null,
-          computer: folder.computers[0]?.id,
-          // This computer at a regeneration's zero – it writes the end itself then (R1, T3290, T3292).
-          writerPresent: (zero) => folder.regenPresent(zero),
-          people: m.people,
-          person: (id) => personName(rd, id),
-          carried: m.carried,
-          ritualFrom,
-          routines,
-          // The day's file the model was counted from (D473: the routine's list it keeps, its ticks – read once, T1115).
-          dayFile: m.dayFile,
-          cases: requests,
-          allDay,
-          // „Koszt ▸” warns as the tile's window (D568): the folder's computers, the list the window's view has.
-          olderComputers: olderComputers(folder.computers, WIDE_COST_FROM),
-          felt: this.felt.input(),
-          // A block of the day before ended after 04:00 (T5067).
-          feltBefore: m.feltBefore ?? null,
-          // D1071: the categories' answers given by a click before today – a stable category is not asked of.
-          feltHistory: m.feltHistory ?? null,
-          shortNight
-        }),
+        ...engineView(input),
         note: this.note ? { text: this.note.text, left: this.note.until - mono, ...(this.note.ok ? { ok: true as const } : {}) } : null
       }
       this.names = names
@@ -570,7 +571,8 @@ export class WidgetEngine {
       this.clickUndoView(mono)
       this.deskChainView(m, now, mono)
       this.regenPlanView(m, now, mono)
-      this.feltView(mono)
+      // D1071, D1072 (T6134): the block whose question the bar keeps off now – as the line, never in the night nor „Odcinam się”.
+      this.feltView(mono, this.view.hidden || this.view.night ? null : feltHeldKey(input, modes.fewer))
       this.dayFeltView(m, mono)
       this.checkinView(m, mono)
       this.syncView(folder, now)
@@ -816,13 +818,14 @@ export class WidgetEngine {
    * `CLICK_UNDO_MS` in the question's place (`linesLast`), while the bar shows its block's day or the day after (the day before's block asked of on
    * today's bar, T5067); never while hidden nor in the night. Also notes the question the view shows (`FeltMemory.saw`, T5066).
    */
-  private feltView(mono: number): void {
+  private feltView(mono: number, held: string | null = null): void {
     const v = this.view!
     const asked = v.lines.find((l) => l.id.startsWith('felt:'))
     const key = asked ? asked.id.slice('felt:'.length) : null
-    // D1071 (T6134): a block that asks nothing (its category stable, „mniej pytań”) – its end still takes the place of the question shown before it,
-    // as its question would (T5066: that one never comes back).
-    this.felt.saw(key ?? this.feltQuiet(v))
+    // D1071 (T6134): `held` – a block whose question stands but asks nothing (its category stable, „mniej pytań”, `feltHeldKey`): its end still takes the
+    // place of the question shown before it, as its line would (T5066: that one never comes back). No question at all (rated, skipped, passed, past its
+    // 10 min – e.g. the end of a later block taken back) – nothing seen: the question shown stays.
+    this.felt.saw(key ?? held)
     const f = this.feltLine
     // The question of another block takes the place of the line after the previous answer – never two.
     const newer = f && key != null && key !== `${f.day}:${f.block}`
@@ -832,13 +835,6 @@ export class WidgetEngine {
       const action = f.kind === 'feltSaid' ? { id: 'change', label: FELT_CHANGE_LABEL } : { id: 'rate', label: FELT_RATE_LABEL }
       v.lines = [...v.lines, { id: `${f.kind}:${f.day}:${f.block}`, text: f.text, actions: [action], dot: false }]
     }
-  }
-
-  /** The key of the block the bar asks „Jak poszło?” of when the view has no such line (`feltAsked`); null – none, the energy module off, hidden or the night. */
-  private feltQuiet(v: WidgetView): string | null {
-    const m = this.model
-    if (!m || v.hidden || v.night || !m.energy.enabled) return null
-    return feltAsked({ ctx: m.ctx, state: m.state, feltBefore: m.feltBefore ?? null })?.key ?? null
   }
 
   /**
