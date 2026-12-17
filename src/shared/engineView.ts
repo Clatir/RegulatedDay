@@ -157,19 +157,9 @@ function feltActions(own: FeltCost | null, fallback: FeltCost | null): BarAction
  * cuts off the night and „Odcinam się”.
  */
 function feltLines(i: EngineInput, fewer = false): BarLine[] {
-  if (!i.energy?.enabled) return []
-  const asked = feltAsked(i)
-  if (!asked) return []
-  const key = asked.key
-  const rated = ownFelts(asked.ctx.events).get(asked.id)
-  if (i.felt?.skipped?.has(key) || i.felt?.passed?.has(key) || (rated && i.felt?.again !== key)) return []
-  if (i.now >= feltSince(feltAskedAt(asked.state, asked.fact), key, i.felt?.back) + FELT_LINE_MS) return []
-  // D1072 (T6141), D1071 (T6132): the bar asks nothing in „mniej pytań” nor of a stable category (enough answers given by a click, the last „jak zwykle”)
-  // – the close writes the default; never another block's question in its place (D911 – the last ended is the one asked of).
-  const yours = i.felt?.again === key || i.felt?.back?.key === key
-  if (!yours && fewer) return []
-  const live = i.feltBefore ? [{ ctx: i.ctx, state: i.state }, i.feltBefore] : [{ ctx: i.ctx, state: i.state }]
-  if (!yours && !feltLearns(i.feltHistory, feltCategoryOf(asked.state, asked.fact) ?? '', live)) return []
+  const s = feltStanding(i, fewer)
+  if (!s || s.held) return []
+  const { asked, key, rated } = s
   const named = namedById(asked.id, namingOf(asked.ctx, asked.state.facts))
   // D928 (T5173): the answer that counts looks chosen – its own rating (asked again by „Zmień”), else the default – the block's panel's rule
   // (`blockFeltDefault`, T5152: its category's answer of before 1.52 ?? the day's ?? „jak zwykle”; T5175 – the line stands only on a day not closed).
@@ -178,11 +168,41 @@ function feltLines(i: EngineInput, fewer = false): BarLine[] {
 }
 
 /**
+ * The question of „Jak poszło?” that stands now (`feltLines`' rules but the last two): its block (`feltAsked`), not skipped nor passed on this bar,
+ * not rated unless „Zmień” asks again, within its 10 min (D930). `held` – D1072 (T6141), D1071 (T6132): „mniej pytań” (`fewer`) or a stable category
+ * (enough answers given by a click, the last „jak zwykle”) keeps it off the bar – the close writes the default; never another block's question in its
+ * place (D911 – the last ended is the one asked of). Neither holds a question this bar brought back by your click („Zmień”, „Oceń jednak”). Null – none.
+ */
+function feltStanding(i: EngineInput, fewer: boolean): { asked: NonNullable<ReturnType<typeof feltAsked>>; key: string; rated: ReturnType<ReturnType<typeof ownFelts>['get']>; held: boolean } | null {
+  if (!i.energy?.enabled) return null
+  const asked = feltAsked(i)
+  if (!asked) return null
+  const key = asked.key
+  const rated = ownFelts(asked.ctx.events).get(asked.id)
+  if (i.felt?.skipped?.has(key) || i.felt?.passed?.has(key) || (rated && i.felt?.again !== key)) return null
+  if (i.now >= feltSince(feltAskedAt(asked.state, asked.fact), key, i.felt?.back) + FELT_LINE_MS) return null
+  const yours = i.felt?.again === key || i.felt?.back?.key === key
+  if (yours) return { asked, key, rated, held: false }
+  const live = i.feltBefore ? [{ ctx: i.ctx, state: i.state }, i.feltBefore] : [{ ctx: i.ctx, state: i.state }]
+  return { asked, key, rated, held: fewer || !feltLearns(i.feltHistory, feltCategoryOf(asked.state, asked.fact) ?? '', live) }
+}
+
+/**
+ * D1071, D1072 (T6134): the key (`<dzień>:<blok>`) of the block whose question would stand now but „mniej pytań” (`fewer`) or its stable category keeps
+ * off the bar – its end takes the place of the question shown before it, as its line would (`FeltMemory.saw`, T5066). Null – no such block: none, its
+ * line shown, or no question of it stands (rated, skipped, passed, past its 10 min). The caller cuts off the night and „Odcinam się”, as for the line.
+ */
+export function feltHeldKey(i: EngineInput, fewer: boolean): string | null {
+  const s = feltStanding(i, fewer)
+  return s?.held ? s.key : null
+}
+
+/**
  * The block the bar asks „Jak poszło?” of now (D911, T5067): the last ended of the bar's day rated on the run (`feltAskFact`), or on today's bar the day
  * before's ended after 04:00 when later (a tie – today's); neither day closed nor frozen. `key` – `<dzień>:<blok>`, the id of its line without the kind.
- * Null – none. The main process asks it too (`FeltMemory.saw` of a block of a stable category that asks nothing, D1071).
+ * Null – none.
  */
-export function feltAsked(i: Pick<EngineInput, 'ctx' | 'state' | 'feltBefore'>): { ctx: DayContext; state: DayState; fact: BlockFact; id: string; key: string } | null {
+function feltAsked(i: Pick<EngineInput, 'ctx' | 'state' | 'feltBefore'>): { ctx: DayContext; state: DayState; fact: BlockFact; id: string; key: string } | null {
   const open = (s: DayState) => !s.facts.closed && !s.facts.frozen
   const own = open(i.state) ? feltAskFact(i.state) : null
   const b = i.feltBefore && open(i.feltBefore.state) ? feltAskFact(i.feltBefore.state, i.state.grid.start) : null
