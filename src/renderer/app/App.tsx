@@ -8,7 +8,8 @@
  */
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { WidgetView } from '@shared/widget'
-import { navigate, openRitual, PAGES, useUi, type Page } from '../store/ui'
+import { navigate, openCheckin, openRitual, PAGES, useUi, type Page } from '../store/ui'
+import { CHECKIN_PAGE } from '@shared/engine/checkin'
 import { useWidget } from '../store/widget'
 import { setBarOpen, setChromeHidden, usePhoneChrome } from '../store/phoneChrome'
 import { panelId, setPanelHidden, usePanelAway } from '../store/dayPanels'
@@ -212,7 +213,8 @@ export function App() {
   useDeleteKey()
   useUndoKey()
   useGameFeed()
-  useEffect(() => window.rd.onNavigate((p) => (p === 'ritual' ? openRitual() : (PAGES as string[]).includes(p) && navigate(p as Page))), [])
+  // D1069: the bar's „pytania ▸” – „Dziś” with the check-in's questions (`CHECKIN_PAGE`).
+  useEffect(() => window.rd.onNavigate((p) => (p === 'ritual' ? openRitual() : p === CHECKIN_PAGE ? openCheckin() : (PAGES as string[]).includes(p) && navigate(p as Page))), [])
   return (
     // Below 1024×700 (a small work area, the scale 150 %) the whole window scrolls vertically.
     <div className={compact ? 'flex h-full min-h-0 flex-col overflow-y-auto' : 'flex h-full min-h-[460px] flex-col overflow-y-auto'} data-testid="main-window" data-compact={compact ? 'true' : undefined}>

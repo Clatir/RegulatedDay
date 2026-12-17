@@ -68,8 +68,8 @@ interface UiState {
   toasts: Toast[]
   /** The day the plan screen shows (null: today). */
   day: string | null
-  /** A part of the screen to bring into view once (the bar's „Rytuał”, D318). */
-  focus: 'ritual' | null
+  /** A part of the screen to bring into view once (the bar's „Rytuał”, D318; the bar's „pytania ▸” of „Jak się czujesz?” – the check-in, D1069). */
+  focus: 'ritual' | 'checkin' | null
   /** The move whose banner „Nie teraz” hid (D321): until the window starts again. */
   movedLater: string | null
   /** The day whose „Strona B” step „Dalej” or „Pomiń” closed here – at once, whatever its file does (A6-15). */
@@ -88,6 +88,8 @@ interface UiState {
    * too – until the day has its check-in (`checkinAt`), and a second „Zapisz” writes nothing.
    */
   checkinSaved: { date: string; answers: readonly Answer[]; hint: ShortNight | null } | null
+  /** The day whose check-in shows its questions (D1068: „Coś jest inaczej ▸” of the card's row, the bar's „pytania ▸” – D1069): until the day changes. */
+  checkinUnfolded: string | null
   /** The day whose morning list of days not closed „Pomiń” hid here (B5, D563): until the day changes. */
   unclosedSkipped: string | null
   /** The new block not saved yet, with its day (D461: saved at its first committed field or when you leave it; Esc throws it away while untouched – `touched`: a field or a step changed, T1080) – it also survives going to another screen when the exchange for it is not answered (spec „Szkice”, A6-17). `ranged` – made from a range dragged over the axis: its length is yours (D662, T3098 – a change of its choice keeps it). */
@@ -101,7 +103,7 @@ interface UiState {
   memory: ViewMemory
 }
 
-export const useUi = create<UiState>(() => ({ page: 'today', toasts: [], day: null, focus: null, movedLater: null, sideBClosed: null, goalsClosed: null, checkinSkipped: null, checkinAnswers: null, checkinSaved: null, unclosedSkipped: null, blockDraft: null, pick: null, from: null, memory: NO_MEMORY }))
+export const useUi = create<UiState>(() => ({ page: 'today', toasts: [], day: null, focus: null, movedLater: null, sideBClosed: null, goalsClosed: null, checkinSkipped: null, checkinAnswers: null, checkinSaved: null, checkinUnfolded: null, unclosedSkipped: null, blockDraft: null, pick: null, from: null, memory: NO_MEMORY }))
 
 export function closeSideB(date: string): void {
   useUi.setState({ sideBClosed: date })
@@ -126,6 +128,11 @@ export function setCheckinAnswers(date: string, answers: ReadonlyArray<Answer | 
 export function setCheckinSaved(date: string, saved: { answers: readonly Answer[]; hint: ShortNight | null } | null): void {
   if (saved) useUi.setState({ checkinSaved: { date, ...saved } })
   else if (useUi.getState().checkinSaved?.date === date) useUi.setState({ checkinSaved: null })
+}
+
+/** The check-in of `date` unfolded to its eight questions (D1068). */
+export function unfoldCheckin(date: string): void {
+  useUi.setState({ checkinUnfolded: date })
 }
 
 /** „Pomiń” of the morning list of days not closed, on `date` – the logical day it is today (B5, D563). */
@@ -212,6 +219,16 @@ export function openRitual(): void {
   commitActiveField()
   leaveBlockDrafts()
   useUi.setState({ page: 'today', day: null, focus: 'ritual', pick: null, from: null })
+}
+
+/**
+ * The bar's „pytania ▸” of „Jak się czujesz?” (D1069): „Dziś” with the morning plan's check-in in view and unfolded to its questions (the card takes
+ * `focus` – it opens on the check-in's step; the screen brings it into view).
+ */
+export function openCheckin(): void {
+  commitActiveField()
+  leaveBlockDrafts()
+  useUi.setState({ page: 'today', day: null, focus: 'checkin', pick: null, from: null })
 }
 
 /** The plan of a day (a click in the calendar opens it, D295); null: today. Commits the active field first. */

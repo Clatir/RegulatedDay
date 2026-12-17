@@ -2,6 +2,8 @@
 paths:
   - "src/renderer/features/today/TodayPage.tsx"
   - "src/renderer/features/today/MorningPlan.tsx"
+  - "src/renderer/features/today/morningApprove.ts"
+  - "src/shared/engine/morningKeep.ts"
   - "src/renderer/features/today/RoutineCard.tsx"
   - "src/renderer/features/today/DayNumbers.tsx"
   - "src/renderer/features/today/DayWarnings.tsx"
@@ -35,8 +37,17 @@ paths:
   w `energyDraw.ts`) mówi o jednostce i zakresie kosztu; okienko kosztu na kafelku – nagłówek `cost-pop-head` (`COST_SCALE_TEXT`, zdanie zawija się do dwóch linii; okienko jest ustawiane od nowa po narysowaniu według mierzonej wysokości, `POP_H` to pierwszy szacunek).
 - Podpowiedzi liczb (`title`): `DAY_NUMBER_HINTS` („Dzień w liczbach”), `DAY_SUMMARY_HINTS` (linia nad osią, `daySummaryParts` – `daySummary` zostaje tekstem).
 - Plan poranny: `MorningHeader` (zwijanie i „Zatwierdź” to dwa osobne przyciski – przycisk w przycisku nie istnieje; jedno `busy` z `MorningPlan` dla niego i dla `Boundary`); „Zatwierdź” w nagłówku tylko, gdy
-  stoi krok „plan” (nie Strona B, cele ani check-in) i jest propozycja granicy bez zatwierdzenia; zdarzenie z `approveEvents`, to samo co przycisk na dole
+  stoi krok „plan” (nie Strona B, cele ani check-in) i `approveShown` (propozycja granicy albo karta „bez zmian”, nigdy po zatwierdzeniu); zdarzenie z `approveEvents`, to samo co przycisk na dole
   karty (`boundary-approve` zostaje w `MorningPlan.tsx` z napisem „Zatwierdź” – pilnuje go `ritual-close-undo.test.ts`).
+  D1076: oba „Zatwierdź” wołają `approveMorning(model, keep)` (`morningApprove.ts`) – `keep` z czystego `morningKeep` (`shared/engine/morningKeep.ts`,
+  przez `useMorningKeep` – te same pytania co karty: `PlanAsksProbe` daje je też przy zwiniętej karcie). Każda część opisu (`keepText`, `KeepLine`
+  `morning-keep`, `title` nagłówka) ma swój zapis; nowa karta z odpowiedzią „bez zmian” = część + zapis w `morningKeep` (bez niej – poza „Zatwierdź”:
+  kalibracja, zapowiedzi, kolejka, check-in). Kolejność: odpowiedzi jednym `trySaveWith` (dziś + pliki świąt) → `approveEvents`; odmowa – bez zatwierdzenia.
+  Dymek z „Cofnij” tylko, gdy coś odpowiedziano (`approvedText`); cofnięcie: `undoApproval` + `inverseEdit` tylko pliku, który stoi (`editStands`).
+  Paleta Ctrl K (P5) woła to samo `approveMorning`. Testy: `morning-approve.test.ts`, `morning-keep.test.ts`.
+  D1068: `Checkin` zaczyna się wierszem `checkin-usual` / `checkin-usual-save` / `checkin-unfold` (bez wiersza: podpowiedź krótkiej nocy, `checkinUnfolded`
+  dnia w `ui.ts`, własna odpowiedź, zapisany check-in z czymś poza „nie”); „Zapisz” wiersza = `save(false, NO_SYMPTOMS)` – to samo `checkinEvent`.
+  „pytania ▸” z paska (D1069) → `CHECKIN_PAGE` → `openCheckin` (`focus: 'checkin'`): karta otwarta na kroku check-inu, rozwinięta, przewinięta (`anchor`).
   W nagłówku zawsze `WorseDayHead`, na górze kroku planu `WorseDayProposal` (N4 – reguły `gorszy-dzien.md`).
   D715 (2): karta `BehindBefore` (`ask-behind-<id>`) – blok elastyczny w tle z wczoraj bez końca (`morning.ts` `behindQuestions` na `useDay(wczoraj)`,
   `behindText`; gdy dziś coś się zaczęło – też wczorajszy blok z przodu, bez „w tle”): „Skończyłem o planowanym końcu” – `endBlockAt(dzień bloku, id,

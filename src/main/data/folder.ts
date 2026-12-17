@@ -65,6 +65,9 @@ import { runningRequestOf } from '@shared/engineView'
 import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfter, CLICK_UNDO_MS, CLICK_UNDO_WRITE_MS, FELT_DAY_CLOSED_TEXT, FELT_DAY_FROZEN_TEXT, FELT_GONE_TEXT, FELT_NO_ENERGY_TEXT, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type RunningRequest } from '@shared/widget'
 import { feltAskFact, feltEndAt, feltRated } from '@shared/engine/feltAsk'
 import { barCostBasis, barCostOf, COST_DAY_GONE_TEXT } from '@shared/engine/costChange'
+import { CLICK_UNDO_TEXT, clickUndoEvents } from '@shared/engine/clickUndo'
+import { shortNightOf, type ShortNight } from '@shared/engine/shortNight'
+import { CHECKIN_DONE_TEXT, CHECKIN_GONE_TEXT, CHECKIN_SKIPPED_DAY_TEXT, checkedIn, checkinDue, checkinEvent, USUAL_ANSWERS, type CheckinWriteResult } from '@shared/engine/checkin'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
 import { routineCostsOf, routineFrom, routinesRegenAfterOf, type Routine } from '@shared/model/routines'
@@ -1613,13 +1616,13 @@ export class DataFolder {
           }
           // Descents to the reserve, registered once their minute is closed by the gate (events up to 30 s after a minute
           // still round into it): they stay whatever later corrections say (spec). Apart, so energy never stops the rest.
-          // Nor from the minute of a signal or an assessment still within its „Cofnij” on the bar (D564 P18, `CLICK_UNDO_MS`): taken back,
-          // it never was one – a descent registered stays.
+          // Nor from the minute of a signal, an assessment or a check-in (D1069 – „Check-in: jak zwykle · Cofnij”) still within its „Cofnij” on the bar
+          // (D564 P18, `CLICK_UNDO_MS`): taken back, it never was one – a descent registered stays.
           try {
             const gateIdx = idxOf(state.grid, gate)
             // Its age by the gate (how far the logs of every computer in use are seen – a signal of another computer comes later), with
             // a margin for the write of its „Cofnij” clicked at the last moment.
-            const young = ctx.events.flatMap((e) => (isKnown(e) && (e.k === 'energy.signal' || e.k === 'energy.relative') && !state.facts.undone.has(e.id) && gate - e.at < CLICK_UNDO_MS + CLICK_UNDO_WRITE_MS ? [idxOf(state.grid, e.at)] : []))
+            const young = ctx.events.flatMap((e) => (isKnown(e) && (e.k === 'energy.signal' || e.k === 'energy.relative' || e.k === 'energy.checkin') && !state.facts.undone.has(e.id) && gate - e.at < CLICK_UNDO_MS + CLICK_UNDO_WRITE_MS ? [idxOf(state.grid, e.at)] : []))
             const holdFrom = young.length ? Math.min(...young) : Number.POSITIVE_INFINITY
             for (const d of newDescents(state.grid, computeEnergy(ctx, state))) {
               if (idxOf(state.grid, d.at) >= gateIdx || idxOf(state.grid, d.at) >= holdFrom) continue
@@ -3099,6 +3102,72 @@ export class DataFolder {
       return { ok: true }
     }
     return this.serial(run)
+  }
+
+  /**
+   * D1069: „jak zwykle” of the bar's „Jak się czujesz?” – judged on the day as it is now in its turn with the other clicks (`serial`): only today, the
+   * energy module on, the check-in still to do (`checkinDue` – one written meanwhile in the window or on another computer, or its „Pomiń”: refused
+   * with `done`, never a second check-in). Written as the window's „Zapisz” at eight „nie” writes it (`checkinEvent(day, USUAL_ANSWERS)` at this
+   * computer's clock, as `userEvents`), after the ends laid over the day (`writeOn`); `written` – its id for the line's „Cofnij”.
+   */
+  barCheckin(day: string): Promise<CheckinWriteResult> {
+    const run = async (): Promise<CheckinWriteResult> => {
+      const now = this.clock.now()
+      if (!isIsoDate(day) || day !== logicalDayOf(now)) return { ok: false, why: CHECKIN_GONE_TEXT, written: [], code: 'gone' }
+      const read = await this.log.readDay(day)
+      if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę', written: [] }
+      const { ctx, state, laid } = await this.barDay(day, read, now)
+      if (!rdFrom(await this.recordView(paths.settings)).general.modules.energy) return { ok: false, why: FELT_NO_ENERGY_TEXT, written: [], code: 'gone' }
+      if (!checkinDue(ctx.events, state, true)) return { ok: false, why: checkedIn(ctx.events, state.facts.undone) ? CHECKIN_DONE_TEXT : CHECKIN_SKIPPED_DAY_TEXT, written: [], code: 'done' }
+      const draft: EventDraft = { ...checkinEvent(day, USUAL_ANSWERS), dom: 'energy', at: now }
+      const check = parseEvent(JSON.stringify({ ...draft, id: 'x', c: this.o.computer, n: 0, t: now, l: now, v: this.rulesVersion }))
+      if (!check.ok) throw new Error(`check-in: ${check.why}`)
+      await this.writeOn(day, laid, [])
+      const written = this.append(draft)
+      await this.log.flush()
+      return { ok: true, why: null, written: [written.id] }
+    }
+    return this.serial(run)
+  }
+
+  /**
+   * „Cofnij” of the bar's „Check-in: jak zwykle” (D1069): an `undo` of the check-in it wrote (`ids` – what `barCheckin` answered, only `energy.checkin`
+   * is taken back) – by the rules of the bar's „Cofnij” of a click (`clickUndoEvents`: not on a frozen day, not one gone from the log, not twice). The
+   * check-in taken back is none (rules 31): the energy is „nieznana” again and the line „Jak się czujesz?” comes back while it is in its time.
+   */
+  barCheckinUndo(day: string, ids: readonly string[]): Promise<{ ok: boolean; why: string | null }> {
+    const run = async (): Promise<{ ok: boolean; why: string | null }> => {
+      if (!isIsoDate(day)) return { ok: false, why: CLICK_UNDO_TEXT.gone }
+      const now = this.clock.now()
+      const read = await this.log.readDay(day)
+      if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę' }
+      const { ctx, state, laid } = await this.barDay(day, read, now)
+      const r = clickUndoEvents(state, ctx.events, ids, now, (e) => e.k === 'energy.checkin')
+      if (typeof r === 'string') return { ok: false, why: r }
+      await this.writeOn(day, laid, r)
+      return { ok: true, why: null }
+    }
+    return this.serial(run)
+  }
+
+  /**
+   * D1069 (D571): the short night before `day` as the check-in's card counts it (the window's `nightOf`: the day before as this computer sees it,
+   * `computeDay` and `shortNightOf` on every computer's events of it); null – its logs not all readable now: no hint, as in the window. `key` – what the
+   * answer depends on (the read of the day before, 5 min), `count` – the answer, counted only when the key changed (the bar's memo).
+   */
+  async checkinNightKey(day: string, at = this.clock.now()): Promise<{ key: string; count: () => Promise<ShortNight | null> } | null> {
+    if (!isIsoDate(day)) return null
+    const yesterday = addDays(day, -1)
+    const read = await this.log.readDay(yesterday).catch(() => null)
+    if (!read || (!read.complete && !read.away)) return null
+    const last = read.events.at(-1)?.id ?? ''
+    return {
+      key: `${yesterday}|${read.events.length}|${last}|${Math.floor(at / 300_000)}`,
+      count: async () => {
+        const ctx = await this.ownContext(yesterday, read, at)
+        return shortNightOf(computeDay(ctx), ctx.events)
+      }
+    }
   }
 
   /** The questions open now on a day, as this computer sees them. */

@@ -26,6 +26,7 @@ import { isRunningRequest, lastRunEnd, OPEN, ranMinutes, pausedPlaceOf, workSinc
 import { atOf, type Grid } from './engine/grid'
 import { ritualDue } from './engine/ritual'
 import { reminderWords, remindersDue } from './engine/reminders'
+import { checkinActions } from './engine/checkin'
 import { ROUTINE_LINE_MIN, routinesDue } from './engine/routineCheck'
 import { TASK_ANSWERS, TASK_LINE_MIN, taskLineText, taskQuestions } from './engine/cases'
 import { logicalDayOf } from './time/day'
@@ -119,6 +120,11 @@ export interface EngineInput {
    * today's bar while nothing of today ended later. Null or none – not asked of.
    */
   feltBefore?: { ctx: DayContext; state: DayState } | null
+  /**
+   * D1069 (D571): last night was short (`shortNightOf` of the day before – the main process counts it while the check-in's line stands): the card
+   * shows the questions with „tak” beforehand, so the bar's „Jak się czujesz?” has only „pytania ▸”. Absent – not short.
+   */
+  shortNight?: boolean
 }
 
 /**
@@ -610,7 +616,9 @@ export function engineView(i: EngineInput): WidgetView {
   // never pushes a line of the day into „⋯” (the main process keeps them after its own lines too, `linesLast`).
   for (const r of remindersDue({ ctx: i.ctx, state, now, modes, ritualFrom: i.ritualFrom ?? null, energyOn: i.energy?.enabled ?? false, timer: t })) {
     const w = reminderWords(r, state)
-    lines.push({ id: r.line, text: w.text, actions: [{ id: 'open', label: w.open }, { id: 'notToday', label: 'nie dziś' }], dot: false })
+    // D1069: the check-in's line – „jak zwykle” writes it at once, „pytania ▸” opens the card; no „nie dziś”.
+    const actions = r.checkin ? checkinActions(i.shortNight === true) : [{ id: 'open', label: w.open }, { id: 'notToday', label: 'nie dziś' }]
+    lines.push({ id: r.line, text: w.text, actions, dot: false })
   }
 
   const water = waterDue(events, state, t, now, i.care, { night: modes.night, disconnect: hidden })

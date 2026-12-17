@@ -222,6 +222,9 @@ const widget = new WidgetEngine({
   // D1067: the bar's „Jak minął dzień?” – the answer as the ritual's card writes it (`day.felt`), then its close (`ritual`).
   closeDayFelt: (day, feel) => (hub ? hub.closeWithFelt(day, feel) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', written: [] })),
   undoCloseDay: (day, ids) => (hub ? hub.undoClose(day, ids) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty' })),
+  // D1069: „jak zwykle” of „Jak się czujesz?” and its „Cofnij” – through the hub, so the windows hear the check-in at once.
+  checkin: (day) => (hub ? hub.barCheckin(day) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', written: [] })),
+  undoCheckin: (day, ids) => (hub ? hub.undoBarCheckin(day, ids) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty' })),
   answer: (id, a, value) => (hub ? hub.answer(id, a, value) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null })),
   check: () => void hub?.service?.tick(),
   seen: (ids, how) => hub?.seen(ids, how) ?? Promise.resolve(0),

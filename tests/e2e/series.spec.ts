@@ -124,6 +124,7 @@ test('seria w dniu regeneracyjnym (D382): plan poranny pyta „z serii – zosta
       // Monday's „Strona B” and the month's goals come first in the morning plan: closed, the plan's cards show.
       if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
       await page.getByTestId('goals-skip').click()
+      await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       // The occurrence stands on today's axis with ↻ and the morning plan asks about it.
       await expect(page.locator('button[data-testid^="block-"]').filter({ has: page.getByTestId('series-mark') })).toHaveCount(1, { timeout: 30_000 })

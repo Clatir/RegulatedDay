@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process'
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BarCostClick, BarCostResult, BarFeltClick, BarFeltResult } from '@shared/widget'
+import type { CheckinWriteResult } from '@shared/engine/checkin'
 import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, ConfirmPastResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay } from '@shared/api'
 import type { RitualValue, RitualView } from '@shared/engine/ritual'
 import type { ResultCode } from '@shared/engine/timer'
@@ -1512,6 +1513,35 @@ export class DataHub {
     // The folder's clock, as the close's own `at` (a test clock, a logical clock ahead of the wall).
     await this.events([{ k: 'day.felt', day, at: this.need().clock.now(), feel }])
     return this.closeDay(day, 'ritual')
+  }
+
+  /**
+   * D1069: „jak zwykle” of the bar's „Jak się czujesz?” – the check-in of eight „nie” judged and written by the folder in its turn (`barCheckin`); the
+   * windows hear it at once (the card), the leader's consequences without 15 s.
+   */
+  async barCheckin(day: string): Promise<CheckinWriteResult> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty', written: [] }
+    const r = await f.barCheckin(day)
+    if (r.ok) {
+      this.changed()
+      void this.service?.tick()
+    }
+    this.refused('barCheckin', day, 'jak zwykle', r)
+    return r
+  }
+
+  /** „Cofnij” of the bar's „Check-in: jak zwykle” (D1069): the check-in it wrote taken back (`barCheckinUndo`). */
+  async undoBarCheckin(day: string, ids: string[]): Promise<{ ok: boolean; why: string | null }> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty' }
+    const r = await f.barCheckinUndo(day, ids)
+    if (r.ok) {
+      this.changed()
+      void this.service?.tick()
+    }
+    this.refused('undoBarCheckin', day, `zdarzenia=${idList(ids)}`, r)
+    return r
   }
 
   /** „Cofnij” of a close (D468): its events undone – the day is among the days not closed again. */

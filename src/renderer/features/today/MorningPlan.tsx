@@ -12,6 +12,9 @@ import { setAsked, setCancelled, setSessionAnswer } from '@shared/data/dayEdits'
 import { dueBadge } from '@shared/engine/caseDates'
 import { checkinStates } from '@shared/engine/energy'
 import { checkinSkipId } from '@shared/engine/reminders'
+import { CHECKIN_DIFFERENT_TEXT, CHECKIN_ROW_TEXT, checkinEvent } from '@shared/engine/checkin'
+import { keepText, morningKeep, type MorningKeep } from '@shared/engine/morningKeep'
+import { worseDayProposal } from '@shared/engine/worseDay'
 import { atOf } from '@shared/engine/grid'
 import { behindAskKey, behindQuestions, behindText, fromYesterday, holidayQuestions, lighterDay, sessionQuestions, shiftNotice, type MorningInputs } from '@shared/engine/morning'
 import { morningCases, morningMinutes } from '@shared/engine/cases'
@@ -50,11 +53,12 @@ import { queueRowText } from '../cases/casesUi'
 import { DueMark } from '../cases/DueMark'
 import { GapFillButton } from '../cases/GapFillButton'
 import { gapCases } from '../cases/gapFill'
-import { navigate, setCheckinAnswers, setCheckinSaved, toast, useUi } from '../../store/ui'
+import { navigate, setCheckinAnswers, setCheckinSaved, toast, unfoldCheckin, useUi } from '../../store/ui'
 import { blockName, type Names } from '../plan/blockView'
 import { answerSeries } from '../series/seriesActions'
 import { endBlockAt } from './blockNow'
 import { arrangeDayBlocks, energyOrderCached, energyOrderKey, leaveEnergyOrder, saveDay, skipCheckinDay, skipDeadline, variantStarts } from './dayActions'
+import { approveEvents, approveMorning, approveShown } from './morningApprove'
 
 /**
  * What the screen says after „Dodaj do planu” (`planMorning`, D384): nothing made (every chosen sprawa was planned or done meanwhile)
@@ -82,19 +86,23 @@ const QUESTIONS: Array<{ pool: Pool; text: string; shortSleep?: true }> = [
 ]
 /** The place of „Spałem krócej niż zwykle?” among the answers. */
 const SLEEP_Q = QUESTIONS.findIndex((q) => q.shortSleep)
+/** The row's „Zapisz” (D1068): every question „nie” – `poolsOf` of it is `USUAL_ANSWERS`, what the bar's „jak zwykle” writes (D1069). */
+const NO_SYMPTOMS: readonly Answer[] = QUESTIONS.map(() => 0 as Answer)
+/** The answers of the questions by pool, as the check-in's event holds them. */
+const poolsOf = (answers: readonly Answer[]) => Object.fromEntries(POOLS.map((p) => [p, QUESTIONS.flatMap((q, i) => (q.pool === p ? [answers[i]!] : []))])) as Record<Pool, [Answer, Answer]>
 const POOL_NAMES: Record<Pool, string> = { head: 'głowa', emotions: 'emocje', senses: 'bodźce', body: 'ciało' }
 const EXCEPTION_REASONS = ['NFP', 'CPI', 'FOMC', 'inne dane']
 
 /** The busy state of the card's writes that approve or undo the boundary: one for the header's „Zatwierdź” and the card's (a second click in the time of a save does nothing). */
 type Busy = ReturnType<typeof useBusy>
 
-export function MorningPlan({ model, names }: { model: DayModel; names: Names }) {
+export function MorningPlan({ model, names, anchor }: { model: DayModel; names: Names; anchor?: React.Ref<HTMLElement> }) {
   // The phone (D888, T4621): the fold and the opening by itself are of one day – another day starts them anew (a fold of yesterday is no fold of today).
   const compact = useCompact()
-  return <MorningCard key={compact ? model.date : 'computer'} model={model} names={names} />
+  return <MorningCard key={compact ? model.date : 'computer'} model={model} names={names} anchor={anchor} />
 }
 
-function MorningCard({ model, names }: { model: DayModel; names: Names }) {
+function MorningCard({ model, names, anchor }: { model: DayModel; names: Names; anchor?: React.Ref<HTMLElement> }) {
   const busy = useBusy()
   const s = model.state
   // The approval in force is yours (not one the first work block made, nor one opened again by „Cofnij”).
@@ -141,55 +149,82 @@ function MorningCard({ model, names }: { model: DayModel; names: Names }) {
     setOpen(true)
     if (checkin) setByCheckin(true)
   }, [waiting, checkin])
+  // D1069: the bar's „pytania ▸” – the card open on the check-in's questions (before „Strona B” and „Cele”); the screen brings it into view and clears
+  // `focus` after this (a child's effect runs first).
+  const focus = useUi((u) => u.focus)
+  useEffect(() => {
+    if (focus !== 'checkin') return
+    setOpen(true)
+    setByCheckin(true)
+    unfoldCheckin(model.date)
+  }, [focus, model.date])
   // Today's all-day events: one information line under the header – no question, no step (D405).
   const allDayLine = morningAllDayLine(useData((d) => d.allDay), model.date)
   // The card's step; `asks` – the plan's questions read already (the phone), null – the plan's step reads them itself (a computer).
-  const step = (asks: PlanAsks | null) => {
+  const step = (asks: PlanAsks | null, keep: MorningKeep | null) => {
     if (checkin && byCheckin) return <Checkin key={model.date} model={model} hint={hint} />
     if (sideB) return <SideBStep model={model} />
     if (goals) return <GoalsStep key={month} month={month} />
     if (checkin) return <Checkin key={model.date} model={model} hint={hint} />
-    return asks ? <Plan model={model} names={names} busy={busy} asks={asks} /> : <OwnPlan model={model} names={names} busy={busy} />
+    return asks ? <Plan model={model} names={names} busy={busy} asks={asks} keep={keep} /> : <OwnPlan model={model} names={names} busy={busy} />
   }
-  return (
-    // D978 („Gęsta”): the folded card is 36 px, so the reach of its 30 px button (7 px out to 44 pt) pokes out of it – 2 px over it and 4 under keep it clear of the buttons beside (T4942).
-    <section className={cx('rounded-lg border border-line bg-panel', dense && 'mt-0.5 mb-1')} data-testid="morning-plan" data-prompt-card={approvedByYou ? undefined : 'true'}>
-      <MorningHeader model={model} open={open} plan={!sideB && !goals && !checkin} onToggle={() => (setOpen(!open), (folded.current = open))} busy={busy} />
+  const planStep = !sideB && !goals && !checkin
+  // D1076: „Zatwierdź” says beforehand what stays as it is – the plan's questions are read for it while it may stand (the plan not approved), also
+  // with the card folded on a computer; once approved – only open, as before (the phone: always, D888).
+  const probe = compact || (planStep && (open || s.boundary.approved == null))
+  const body = (asks: PlanAsks | null, keep: MorningKeep | null) => (
+    <>
+      <MorningHeader model={model} open={open} plan={planStep} onToggle={() => (setOpen(!open), (folded.current = open))} busy={busy} keep={planStep ? keep : null} />
       {allDayLine && (
         <div className="px-4 pb-2.5 text-[12.5px] text-muted" data-testid="morning-allday">
           {allDayLine}
         </div>
       )}
-      {compact ? (
-        <PlanAsksProbe model={model} onWaiting={setPlanAsks}>
-          {(asks) => open && <div className="flex flex-col gap-3 border-t border-line px-4 py-3">{step(asks)}</div>}
+      {/* D1076: folded – the words of the header's „Zatwierdź” under it (open, they stand by the card's own „Zatwierdź”). */}
+      {!open && planStep && keep && keep.parts.length > 0 && approveShown(model, keep) && <KeepLine keep={keep} className="px-4 pb-2.5" />}
+      {open && <div className="flex flex-col gap-3 border-t border-line px-4 py-3">{step(asks, keep)}</div>}
+    </>
+  )
+  return (
+    // D978 („Gęsta”): the folded card is 36 px, so the reach of its 30 px button (7 px out to 44 pt) pokes out of it – 2 px over it and 4 under keep it clear of the buttons beside (T4942).
+    <section ref={anchor} className={cx('rounded-lg border border-line bg-panel', dense && 'mt-0.5 mb-1')} data-testid="morning-plan" data-prompt-card={approvedByYou ? undefined : 'true'}>
+      {probe ? (
+        <PlanAsksProbe model={model} names={names} onWaiting={setPlanAsks}>
+          {(asks, keep) => body(asks, keep)}
         </PlanAsksProbe>
       ) : (
-        open && <div className="flex flex-col gap-3 border-t border-line px-4 py-3">{step(null)}</div>
+        body(null, null)
       )}
     </section>
   )
 }
 
-/** The event that approves the boundary at its proposal – the plan with it (one for the header's button and the card's, D8); null – nothing to approve. */
-export function approveEvents(model: DayModel): Parameters<typeof logEvents>[0] | null {
-  const s = model.state
-  if (s.boundary.approved != null || s.boundary.proposal == null) return null
-  return [{ k: 'boundary.approve', day: model.date, boundary: atOf(s.grid, s.boundary.proposal), auto: false, plan: model.ctx.plan.map((b) => b.id) }]
+/** D1076: what „Zatwierdź” leaves as it is – „Zatwierdź zostawi: Sesja NY – jak w planie · Terminy – pominięte”. */
+function KeepLine({ keep, className }: { keep: MorningKeep; className?: string }) {
+  return (
+    <div className={cx('text-[12px] text-muted', className)} data-testid="morning-keep">
+      Zatwierdź zostawi: {keepText(keep)}
+    </div>
+  )
 }
+
+// The event that approves the boundary at its proposal (D8) – with „Zatwierdź”'s answers „bez zmian” (D1076) in `morningApprove.ts`.
+export { approveEvents }
 
 /**
  * The card's header (D8): its title and state, the fold on the left. `plan` – the step shown is the plan itself (not the questions
  * before it): with the boundary proposed and not approved, „Zatwierdź” stands here, so the plan is approved without scrolling the card down
  * to its end. It is a button of its own beside the fold's (a button in a button is none).
  */
-export function MorningHeader({ model, open, plan, onToggle, busy: shared }: { model: DayModel; open: boolean; plan: boolean; onToggle: () => void; busy?: Busy }) {
+export function MorningHeader({ model, open, plan, onToggle, busy: shared, keep = null }: { model: DayModel; open: boolean; plan: boolean; onToggle: () => void; busy?: Busy; keep?: MorningKeep | null }) {
   const own = useBusy()
   const compact = useCompact()
   const dense = useDense()
   const [busy, run] = shared ?? own
   const approvedByYou = model.state.boundary.approved != null && !model.state.boundary.auto
-  const approve = plan ? approveEvents(model) : null
+  // D1076: with the cards' answers „bez zmian” (`keep`) – also on a day without a boundary to approve, when cards wait.
+  const approve = plan && approveShown(model, keep)
+  const kept = keep && keep.parts.length ? keepText(keep) : null
   return (
     // The phone (T4814): the header wraps – „Gorszy dzień” and „Zatwierdź” go under the name when they do not fit beside it (at 130 % the name's
     // words were squeezed and broke mid-word: `overflow-wrap: anywhere` of the phone's page); its words never break.
@@ -204,7 +239,7 @@ export function MorningHeader({ model, open, plan, onToggle, busy: shared }: { m
       {/* „Gorszy dzień” (D587): always, while the card stands – whatever the step; accepted – its mark with „Cofnij”. */}
       <WorseDayHead model={model} busy={shared ?? own} />
       {approve && (
-        <button type="button" className="btn btn-accent" disabled={busy} onClick={() => void run(async () => void (await logEvents(approve)))} data-testid="morning-approve">
+        <button type="button" className="btn btn-accent" disabled={busy} title={kept ? `Zatwierdź zostawi: ${kept}` : undefined} onClick={() => void run(async () => void (await approveMorning(model, keep ?? NO_KEEP)))} data-testid="morning-approve">
           Zatwierdź
         </button>
       )}
@@ -217,6 +252,10 @@ export function MorningHeader({ model, open, plan, onToggle, busy: shared }: { m
  * The first check-in; „Pomiń” – `skipCheckinDay` (the window at once, the day's log behind it, UX13) unless the caller gives its own;
  * „Pomiń” and „Zapisz” share the card's `useBusy` – one at a time. `hint` – the short night's hint of this showing (D571:
  * `useShortNight` and `useCheckinHint` in the morning plan, T2526).
+ *
+ * D1068: it starts with one row – „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸”; its „Zapisz” is the questions' „Zapisz” at eight „nie” (the
+ * same function, the same event – `checkinEvent`). The questions show after „Coś jest inaczej ▸” (or the bar's „pytania ▸”), after a short night
+ * (its „tak” beforehand – no row), with an answer of yours kept, or saved from them; „Pomiń” is theirs.
  */
 export function Checkin({ model, onSkip, hint: given = null }: { model: DayModel; onSkip?: () => void; hint?: ShortNight | null }) {
   // In the store, per day (B5, D563): a trip to another screen and back keeps what you ticked.
@@ -229,16 +268,19 @@ export function Checkin({ model, onSkip, hint: given = null }: { model: DayModel
   const hint = saved ? saved.hint : given
   // D571: after a short night „tak” stands beforehand at „Spałem krócej niż zwykle?” – only the form's state, your answer wins.
   const answers = saved ? saved.answers : shownAnswers(own, QUESTIONS.map((q) => (q.shortSleep && hint ? 2 : 0)))
-  const byPool = Object.fromEntries(POOLS.map((p) => [p, QUESTIONS.flatMap((q, i) => (q.pool === p ? [answers[i]!] : []))])) as Record<Pool, [Answer, Answer]>
+  const byPool = poolsOf(answers)
   const result = checkinStates(byPool)
   const [busy, run] = useBusy()
-  const save = (fewer: boolean) =>
+  const unfolded = useUi((u) => u.checkinUnfolded) === model.date
+  const row = !hint && !unfolded && own.every((a) => a == null) && (!saved || saved.answers.every((a) => a === 0))
+  // `given` – the answers saved: the questions' as they stand, the row's eight „nie”.
+  const save = (fewer: boolean, given: readonly Answer[] = answers) =>
     run(async () => {
       if (useUi.getState().checkinSaved?.date === model.date) return
-      setCheckinSaved(model.date, { answers, hint })
+      setCheckinSaved(model.date, { answers: given, hint })
       let ok = false
       try {
-        ok = await logEvents([{ k: 'energy.checkin', day: model.date, answers: byPool }])
+        ok = await logEvents([checkinEvent(model.date, poolsOf(given))])
       } finally {
         if (!ok) setCheckinSaved(model.date, null)
       }
@@ -247,6 +289,20 @@ export function Checkin({ model, onSkip, hint: given = null }: { model: DayModel
       if (!fewer) return
       await window.rd.timer({ a: 'fewer', day: model.date }).catch((e: unknown) => toast(`Nie włączono „mniej pytań”: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000))
     })
+  if (row)
+    return (
+      <div className="flex flex-wrap items-center gap-2" data-testid="checkin">
+        <span className="text-[13px] phone:text-[13.5px]" data-testid="checkin-usual">
+          {CHECKIN_ROW_TEXT}
+        </span>
+        <button type="button" className="btn btn-accent" disabled={busy || saved != null} onClick={() => void save(false, NO_SYMPTOMS)} data-testid="checkin-usual-save">
+          Zapisz
+        </button>
+        <button type="button" className="btn" disabled={busy || saved != null} onClick={() => unfoldCheckin(model.date)} aria-expanded={false} data-testid="checkin-unfold">
+          {CHECKIN_DIFFERENT_TEXT}
+        </button>
+      </div>
+    )
   return (
     <div className="flex flex-col gap-2 phone:gap-1" data-testid="checkin">
       <span className="text-[12.5px] text-muted">Pytania o objawy – z nich aplikacja wylicza energię na dziś (nie oceniasz jej liczbą).</span>
@@ -343,8 +399,9 @@ type PlanAsks = ReturnType<typeof usePlanAsks>
  * D888 (T4618): the questions of the plan that wait for an answer (the sessions, the holidays, the series, a block left behind from yesterday) – the phone's
  * folded card opens by itself while any waits. Mounted only on the phone (it reads the week's files and yesterday on its own).
  */
-function PlanAsksProbe({ model, onWaiting, children }: { model: DayModel; onWaiting: (waiting: boolean) => void; children: (asks: PlanAsks) => ReactNode }) {
+function PlanAsksProbe({ model, names, onWaiting, children }: { model: DayModel; names: Names; onWaiting: (waiting: boolean) => void; children: (asks: PlanAsks, keep: MorningKeep) => ReactNode }) {
   const asks = usePlanAsks(model)
+  const keep = useMorningKeep(model, names, asks)
   const { sessionsAsk, holidays, seriesAsk, before } = asks
   const begunToday = [...model.state.facts.blocks.values()].some((f) => f.startedAt != null)
   const behind = before ? behindQuestions(before.state, model.dayFile?.asked ?? NO_ASKED, begunToday).length : 0
@@ -353,7 +410,49 @@ function PlanAsksProbe({ model, onWaiting, children }: { model: DayModel; onWait
     onWaiting(waiting)
   }, [waiting, onWaiting])
   // The step of the plan (when the card is open) takes these – read once, not again by the step (T4622).
-  return <>{children(asks)}</>
+  return <>{children(asks, keep)}</>
+}
+
+/** Nothing for „Zatwierdź” to answer – the approval alone. */
+const NO_KEEP: MorningKeep = { parts: [], today: null, days: [] }
+
+/**
+ * D1076: the cards of the plan waiting for an answer, as `Plan` shows them, and what „Zatwierdź” writes for them (`morningKeep`): „Gorszy dzień?”,
+ * yesterday's blocks left behind, the sessions, the holidays and the series asked of, the lighter day, „Terminy”, „Ułóż pod energię”. Over the plan's
+ * questions read already (`asks`) – the palette's „Zatwierdź plan” (Ctrl K) reads them with `usePlanAsks` and calls `approveMorning` with this.
+ */
+export function useMorningKeep(model: DayModel, names: Names, asks: PlanAsks): MorningKeep {
+  const rd = useData((d) => d.rd)
+  const { items, today: caseToday } = useCases()
+  const requestsOn = names.rd.general.modules.requests
+  const asked = model.dayFile?.asked ?? NO_ASKED
+  const offered = useMemo(() => morningCases(items), [items])
+  const deadlines = useMemo(() => morningDeadlines(items, requestsOn, model.ctx.plan, caseToday, rd.general.deadlineDays, asked, offered), [items, requestsOn, model.ctx.plan, caseToday, rd.general.deadlineDays, asked, offered])
+  const order = useMemo(() => energyOrderCached(model, names), [model, names])
+  const before = asks.before
+  const begunToday = [...model.state.facts.blocks.values()].some((f) => f.startedAt != null)
+  const behind = before ? behindQuestions(before.state, asked, begunToday) : []
+  const behindName = (id: string) => {
+    const b = before?.ctx.plan.find((x) => x.id === id)
+    if (b) return blockName(b, names)
+    const info = before?.state.blocks.find((x) => x.id === id)
+    return info ? categoryName(names.rd, info.categoryId) : 'blok'
+  }
+  const planName = (id: string) => {
+    const b = model.ctx.plan.find((x) => x.id === id)
+    return b ? blockName(b, names) : 'blok'
+  }
+  return morningKeep({
+    date: model.date,
+    worseDay: worseDayProposal({ on: model.state.settings.worseDay.propose, events: model.ctx.events, file: model.dayFile }) != null,
+    behind: behind.map((q) => ({ day: q.day, block: q.block, name: behindName(q.block) })),
+    sessions: asks.sessionsAsk.map((x) => ({ id: x.id, name: x.name })),
+    holidays: asks.holidays.map((q) => ({ date: q.date })),
+    series: asks.seriesAsk.map((q) => ({ blockId: q.blockId, name: planName(q.blockId) })),
+    lighter: asks.lighter,
+    deadlines: deadlines.map((x) => x.record.id),
+    energyOrder: order != null
+  })
 }
 
 /** The plan's step reading its questions itself – a computer (the card mounts it only open). */
@@ -361,7 +460,7 @@ function OwnPlan({ model, names, busy }: { model: DayModel; names: Names; busy: 
   return <Plan model={model} names={names} busy={busy} asks={usePlanAsks(model)} />
 }
 
-function Plan({ model, names, busy: approving, asks }: { model: DayModel; names: Names; busy: Busy; asks: PlanAsks }) {
+function Plan({ model, names, busy: approving, asks, keep = null }: { model: DayModel; names: Names; busy: Busy; asks: PlanAsks; keep?: MorningKeep | null }) {
   const rd = useData((d) => d.rd)
   const date = model.date
   const s = model.state
@@ -551,7 +650,7 @@ function Plan({ model, names, busy: approving, asks }: { model: DayModel; names:
       )}
       {/* D563 P10: the day's warnings are not here – the side panel and the block's panel have them (`DayWarnings`). */}
       <EnergyOrder model={model} names={names} />
-      <Boundary model={model} lm={lm} approved={approved} proposal={proposal} busy={approving} />
+      <Boundary model={model} lm={lm} approved={approved} proposal={proposal} busy={approving} keep={keep} />
     </div>
   )
 }
@@ -654,7 +753,7 @@ function Card({ children, ...rest }: { children: React.ReactNode; 'data-testid'?
 }
 
 /** The boundary to approve (approving it approves the plan) and its exception, up to +3 h with a reason (spec). */
-export function Boundary({ model, lm, approved, proposal, busy: shared }: { model: DayModel; lm: (i: number) => string; approved: number | null; proposal: number | null; busy?: Busy }) {
+export function Boundary({ model, lm, approved, proposal, busy: shared, keep = null }: { model: DayModel; lm: (i: number) => string; approved: number | null; proposal: number | null; busy?: Busy; keep?: MorningKeep | null }) {
   const s = model.state
   const date = model.date
   const [exception, setException] = useState(false)
@@ -707,12 +806,25 @@ export function Boundary({ model, lm, approved, proposal, busy: shared }: { mode
             {/* D587: on a worse day the proposal is earlier – the card says by how much it is now (none – no note). */}
             {s.boundary.worseMin ? <span data-testid="boundary-worse">; gorszy dzień – {durationLabel(s.boundary.worseMin)} wcześniej</span> : null})
           </span>
-          <button type="button" className="btn btn-accent" disabled={busy} onClick={() => void log(approveEvents(model) ?? [])} data-testid="boundary-approve">
+          {/* D1076: with the cards' answers „bez zmian”, said beforehand (`KeepLine`). */}
+          <button type="button" className="btn btn-accent" disabled={busy} onClick={() => void run(async () => void (await approveMorning(model, keep ?? NO_KEEP)))} data-testid="boundary-approve">
             Zatwierdź
           </button>
+          {keep && keep.parts.length > 0 && <KeepLine keep={keep} className="basis-full" />}
         </div>
       ) : (
-        <span>Dzień bez pracy – granica jest dotrzymana, dopóki nie dodasz bloku pracy.</span>
+        <>
+          <span>Dzień bez pracy – granica jest dotrzymana, dopóki nie dodasz bloku pracy.</span>
+          {/* D1076: a day without a boundary to approve – „Zatwierdź” answers the cards that wait, nothing else. */}
+          {keep && keep.parts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn btn-accent" disabled={busy} onClick={() => void run(async () => void (await approveMorning(model, keep)))} data-testid="boundary-approve">
+                Zatwierdź
+              </button>
+              <KeepLine keep={keep} className="basis-full" />
+            </div>
+          )}
+        </>
       )}
       {!exception ? (
         <button type="button" className={cx('self-start text-[12px] text-muted hover:text-fg')} onClick={() => setException(true)} data-testid="exception-open">

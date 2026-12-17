@@ -27,7 +27,7 @@ import { logicalMinuteOf } from '../time/day'
 import { plannedSpan } from './blocks'
 import type { DayState } from './day'
 import { CHECKIN_STATES, checkinStates } from './energy'
-import type { DayFacts } from './facts'
+import { undoneIds, type DayFacts } from './facts'
 import { atOf, gridOf, idxCeilOf, idxOf } from './grid'
 import { dayBlockNow, routineStepsNow, routineVersionEdits } from './steps'
 
@@ -49,11 +49,12 @@ export function worsePools(answers: LoggedPools<readonly [number, number]>): Poo
   return POOLS.filter((p) => answers[p] != null && states[p] <= WORSE_POOL_MAX)
 }
 
-/** The answers of the day's first check-in (the one energy counts from), by its instant and the order of the log; null – none. */
+/** The answers of the day's first check-in (the one energy counts from – one taken back, D1069, is none), by its instant and the order of the log; null – none. */
 export function dayCheckin(events: readonly AnyEvent[]): LoggedPools<readonly [number, number]> | null {
   let first: Extract<AnyEvent, { k: 'energy.checkin' }> | null = null
+  const undone = undoneIds(events)
   for (const e of events) {
-    if (!isKnown(e) || e.k !== 'energy.checkin') continue
+    if (!isKnown(e) || e.k !== 'energy.checkin' || undone.has(e.id)) continue
     if (!first || e.at < first.at || (e.at === first.at && compareEvents(e, first) < 0)) first = e
   }
   return first ? first.answers : null

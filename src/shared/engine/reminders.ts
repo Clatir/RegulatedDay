@@ -8,8 +8,10 @@
  *   before the first fixed block of work, never before the wake (then at the wake). 0 after the wake – no reminder; 0 before
  *   the fixed block – no such bound. It holds for `REMINDER_LINE_MIN` while the plan is still to do (`morningToDo`): a boundary
  *   proposed and not approved (any approval closes it – also the first work block's, which the card does not call
- *   „zatwierdzony”); in a day with no boundary to approve, the check-in – the energy module on, no check-in that day and no
- *   „Pomiń” (`checkinSkipId`, written by the window, its „Cofnij” takes it back).
+ *   „zatwierdzony”). D1069: the check-in goes first – while it is to do (`checkinDue`: the energy module on, no check-in that
+ *   counts – one taken back by the bar's „Cofnij” is none – and no „Pomiń”, `checkinSkipId`, written by the window, its „Cofnij”
+ *   takes it back), in a day with a boundary to approve too, the line is „Jak się czujesz? · jak zwykle · pytania ▸”
+ *   (`remind:<dzień>:checkin`, no „nie dziś”); after the check-in a boundary still waiting brings „Plan poranny czeka” back.
  * - The ritual: `ritualBeforeBedMin` before the effective bedtime (0 – none), up to the bedtime (the night's quiet), while
  *   the ritual is due (`ritualDue` – the bar's „Rytuał”: no work runs) and the day is not closed.
  *
@@ -19,10 +21,10 @@
  * only the line (`quiet`, spec „Cisza”: the ritual's reminder a quiet icon). „nie dziś” (`question.answer` on the line) closes
  * it for the day.
  */
-import { isKnown } from '../model/events'
 import { logicalDayOf } from '../time/day'
 import { plannedSpan } from './blocks'
 import { answered } from './care'
+import { CHECKIN_LINE_TEXT, CHECKIN_QUESTIONS_LABEL, checkinDue } from './checkin'
 import type { DayContext, DayState } from './day'
 import { atOf } from './grid'
 import type { Modes } from './modes'
@@ -39,7 +41,10 @@ export interface Reminder {
   at: number
   /** „mniej pytań”: the line only, no notification. */
   quiet: boolean
-  /** The morning plan's reminder is of the check-in alone (a day with no boundary to approve – its words name the questions about symptoms); false for the ritual. */
+  /**
+   * The morning plan's reminder is of the check-in (D1069: while it is to do – its line `remind:<dzień>:checkin` „Jak się czujesz? · jak zwykle ·
+   * pytania ▸”); false for the boundary's „Plan poranny czeka” and for the ritual.
+   */
   checkin: boolean
 }
 
@@ -50,14 +55,11 @@ export const REMINDER_NOTICE_MIN = 60
 
 const MIN = 60_000
 
-export const reminderLineId = (date: string, kind: ReminderKind): string => `remind:${date}:${kind}`
+/** The line of a reminder: the morning plan's (`morning`), the check-in's (`checkin` – D1069, of the morning plan's reminder) and the ritual's. */
+export const reminderLineId = (date: string, kind: ReminderKind | 'checkin'): string => `remind:${date}:${kind}`
 
-/**
- * „Pomiń” of the morning's check-in (the window writes it as `question.answer` through the timer's `mark`; its toast's „Cofnij” –
- * `unmark`): the step counts as done for the reminder and the card (`checkinOpen`) on every computer, read from the day's facts
- * (an undone one is none). The window skips it at once too, in its own state (D563 B5).
- */
-export const checkinSkipId = (date: string): string => `checkinSkip:${date}`
+// D1069: the check-in's rule lives with the check-in (`engine/checkin.ts`) – the bar's line, its write and the card read one.
+export { checkinSkipId } from './checkin'
 
 /** The moment of the morning plan's reminder (an index of the day), null – off. */
 export function morningReminderAt(state: DayState): number | null {
@@ -82,17 +84,15 @@ export function ritualReminderAt(state: DayState): number | null {
 }
 
 /**
- * What of the morning plan is still to do – one thing: the boundary proposed and not approved. Any approval closes it – yours and
- * the one the first work block's start makes; the card says „zatwierdzony” only for yours, so after an automatic approval it
- * still says „do zrobienia” while the reminder is gone (the work has begun – a reminder to plan would come too late). Only a day
- * with no boundary to approve has its check-in to do (the energy module on, no check-in, no „Pomiń” not undone). Null – nothing.
+ * What of the morning plan is still to do – the check-in first (D1069: while it is to do – `checkinDue` –, whatever the boundary; the card asks it
+ * the same), then the boundary proposed and not approved. Any approval closes the boundary's – yours and the one the first work block's start
+ * makes; the card says „zatwierdzony” only for yours, so after an automatic approval it still says „do zrobienia” while the reminder is gone (the
+ * work has begun – a reminder to plan would come too late). Null – nothing.
  */
 export function morningToDo(ctx: DayContext, state: DayState, energyOn: boolean): 'approve' | 'checkin' | null {
+  if (checkinDue(ctx.events, state, energyOn)) return 'checkin'
   if (state.boundary.approved != null) return null
-  if (state.boundary.proposal != null) return 'approve'
-  const checkedIn = ctx.events.some((e) => isKnown(e) && e.k === 'energy.checkin' && !state.facts.undone.has(e.id))
-  // The facts' answers: a „Pomiń” taken back by its „Cofnij” (`unmark` – an `undo`) is none.
-  return energyOn && !checkedIn && !state.facts.answers.has(checkinSkipId(state.grid.date)) ? 'checkin' : null
+  return state.boundary.proposal != null ? 'approve' : null
 }
 
 /** A session or classes now by the day's facts (spec „Cisza”; as the notifications' `inClass`), not this computer's modes. */
@@ -122,8 +122,9 @@ export function remindersDue(i: RemindersInput): Reminder[] {
   if (date !== logicalDayOf(now) || modes.night || modes.disconnect != null || sessionOrClass(i.timer ?? timerNow(state))) return []
   const out: Reminder[] = []
   const add = (kind: ReminderKind, idx: number, checkin: boolean) => {
-    const line = reminderLineId(date, kind)
-    if (!answered(ctx.events, line)) out.push({ kind, line, at: atOf(state.grid, idx), quiet: modes.fewer, checkin })
+    const line = reminderLineId(date, checkin ? 'checkin' : kind)
+    // „nie dziś” of the morning plan's line closes its reminder for the day – the check-in's line too (D1069: it has no „nie dziś” of its own).
+    if (!answered(ctx.events, line) && !(checkin && answered(ctx.events, reminderLineId(date, kind)))) out.push({ kind, line, at: atOf(state.grid, idx), quiet: modes.fewer, checkin })
   }
   const morning = morningReminderAt(state)
   if (morning != null && now >= atOf(state.grid, morning) && now < atOf(state.grid, morning) + REMINDER_LINE_MIN * MIN) {
@@ -137,9 +138,13 @@ export function remindersDue(i: RemindersInput): Reminder[] {
 
 const clockOf = (ms: number) => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
 
-/** The words of a reminder: its bar's line, the label of its „open” and its notification. */
+/**
+ * The words of a reminder: its bar's line, the label of its „open” and its notification. The check-in's (D1069): „Jak się czujesz?”, its „open” –
+ * „pytania ▸” (its line's answers – `checkinActions`); its notification (still one a day – `notice:<dzień>:remind:morning`) names the bar's answer.
+ */
 export function reminderWords(r: Pick<Reminder, 'kind' | 'checkin'>, state: DayState): { text: string; open: string; title: string; body: string } {
-  if (r.kind === 'morning') return { text: 'Plan poranny czeka', open: 'Otwórz', title: 'Plan poranny', body: r.checkin ? 'Pytania o objawy czekają w oknie głównym.' : 'Plan dnia czeka w oknie głównym.' }
+  if (r.kind === 'morning' && r.checkin) return { text: CHECKIN_LINE_TEXT, open: CHECKIN_QUESTIONS_LABEL, title: CHECKIN_LINE_TEXT, body: 'Check-in czeka w pasku – „jak zwykle” albo pytania o objawy.' }
+  if (r.kind === 'morning') return { text: 'Plan poranny czeka', open: 'Otwórz', title: 'Plan poranny', body: 'Plan dnia czeka w oknie głównym.' }
   const bed = clockOf(atOf(state.grid, state.bedtime.effective))
   return { text: `Pora snu o ${bed} – rytuał zamknięcia`, open: 'Rytuał', title: 'Rytuał zamknięcia', body: `Pora snu o ${bed} – czas zamknąć dzień.` }
 }

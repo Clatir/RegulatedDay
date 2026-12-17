@@ -38,7 +38,7 @@ beforeEach(() => {
     caseDays: async () => ({ files: {}, gone: {}, begun: {} })
   }
   useData.setState({ view: { today: DATE, allDay: [], computers: [] } as unknown as DataView, allDay: [] })
-  useUi.setState({ page: 'today', day: null, pick: null, toasts: [], from: null, memory: NO_MEMORY })
+  useUi.setState({ page: 'today', day: null, pick: null, toasts: [], from: null, memory: NO_MEMORY, focus: null, checkinUnfolded: null, checkinSaved: null, checkinAnswers: null, checkinSkipped: null })
 })
 afterEach(() => {
   act(() => root?.unmount())
@@ -163,6 +163,9 @@ describe('check-in na telefonie – jedno pytanie = jeden wiersz (D991)', () => 
   it('wiersz: nazwa bierze resztę (zawija się), „nie / trochę / tak” obok siebie i nie kurczą się; przy braku miejsca schodzą pod nazwę, ale w rzędzie; osiem pytań', async () => {
     await render(createElement(CompactContext.Provider, { value: true }, createElement(MorningPlan, { model: model(null), names })))
     expect(q('checkin')).not.toBeNull()
+    // D1068: the phone's card starts with the row too – „Coś jest inaczej ▸” shows the questions.
+    expect(q('checkin-name-0')).toBeNull()
+    await act(async () => q('checkin-unfold')!.click())
     for (let i = 0; i < 8; i++) {
       const name = q(`checkin-name-${i}`)!
       expect(name.className).toContain('phone:flex-[1_1_9rem]')
@@ -177,5 +180,26 @@ describe('check-in na telefonie – jedno pytanie = jeden wiersz (D991)', () => 
     }
     expect(q('checkin-save')).not.toBeNull()
     expect(q('checkin-skip')).not.toBeNull()
+  })
+})
+
+describe('„pytania ▸” paska – karta check-inu rozwinięta (D1069)', () => {
+  const card = (compact: boolean, m: DayModel) => createElement(CompactContext.Provider, { value: compact }, createElement(MorningPlan, { model: m, names }))
+  it('komputer: karta zwinięta (plan zatwierdzony) otwiera się na pytaniach check-inu', async () => {
+    await render(card(false, approved(model(null))))
+    expect(q('morning-toggle')!.getAttribute('aria-expanded')).toBe('false')
+    await act(async () => useUi.setState({ focus: 'checkin' }))
+    expect(q('morning-toggle')!.getAttribute('aria-expanded')).toBe('true')
+    expect(useUi.getState().checkinUnfolded).toBe(DATE)
+    expect(q('checkin-0')).not.toBeNull()
+    expect(q('checkin-usual-save')).toBeNull()
+  })
+  it('telefon: zwinięta przez Ciebie karta otwiera się na pytaniach check-inu', async () => {
+    await render(card(true, model(null)))
+    await act(async () => q('morning-toggle')!.click())
+    expect(q('morning-toggle')!.getAttribute('aria-expanded')).toBe('false')
+    await act(async () => useUi.setState({ focus: 'checkin' }))
+    expect(q('morning-toggle')!.getAttribute('aria-expanded')).toBe('true')
+    expect(q('checkin-0')).not.toBeNull()
   })
 })

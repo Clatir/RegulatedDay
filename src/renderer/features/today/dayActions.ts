@@ -38,6 +38,7 @@ import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer
 import { runOffText } from '@shared/engine/moveAhead'
 import { checkinSkipId } from '@shared/engine/reminders'
 import { selfStartLineId, SELF_START_SKIP } from '@shared/engine/selfRun'
+import { ENERGY_ORDER_ASKED } from '@shared/engine/morningKeep'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { GONE_DAYS, proposalMemory, type ProposalDay } from './proposalMemory'
 
@@ -283,8 +284,8 @@ export const resizedText = (name: string, startMin: number | undefined, duration
 /** The words of a „Cofnij” that came too late (the day's plan changed since the edit). */
 export const PLAN_CHANGED_TEXT = 'Plan zmienił się od tej zmiany – zostaje tak, jak jest teraz.'
 
-/** The key of the morning plan's answer „Zostaw” to „Ułóż pod energię” in the day's `asked` (D377). */
-export const ENERGY_ORDER_ASKED = 'energyOrder'
+// The key of the morning plan's answer „Zostaw” to „Ułóż pod energię” in the day's `asked` (D377) – with the answers of „Zatwierdź” (D1076).
+export { ENERGY_ORDER_ASKED }
 
 /**
  * The morning plan's „Ułóż pod energię” (D369, D374, D377): the variant of today's plan, or null – none, or left („Zostaw”)
