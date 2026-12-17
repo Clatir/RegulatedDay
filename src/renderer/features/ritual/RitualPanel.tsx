@@ -38,7 +38,8 @@ import { FeltCard } from './FeltCard'
 import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep, takesOff } from './ritualCard'
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
-import { bulkChoice, bulkLabel, changesOutcome, GROUP_ORDER, GROUP_TITLE, groupOf, restLine, untouched, type RitualGroup } from './ritualGroups'
+import { bulkChoice, bulkLabel, changesOutcome, GROUP_ORDER, GROUP_TITLE, groupOf, happenedLabel, happenedRows, restLine, untouched, type RitualGroup } from './ritualGroups'
+import { confirmedText, undoConfirmPast } from '../today/ConfirmPast'
 import { DayClose } from './DayClose'
 import { MoveDialog } from '../today/MoveDialogs'
 import { modelOf } from '../week/weekCaseDrop'
@@ -490,6 +491,40 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
       await reload()
     })
 
+  /**
+   * D1075: „Wszystkie odbyły się wg planu (N)” – „Odbył się” of each block not begun (the very answer of its own button, `happened`), one after another, the
+   * ritual read once at the end; refusals as `answerAll`'s. One toast „Potwierdzono wg planu: N bloków · Cofnij” – the words and the „Cofnij” of „Potwierdź
+   * minione wg planu” over the axis (`undoConfirmPast`: the pairs of events „odbył się” wrote, a block changed since stays).
+   */
+  const happenedAll = (key: string, rows: readonly RitualRow[]) =>
+    guard.run(`happened:${key}`, async () => {
+      const mark = keepFocus(null)
+      setEditing(null)
+      setStretch(null)
+      let refused = 0
+      const written: string[] = []
+      let taken = 0
+      for (const r of happenedRows(rows)) {
+        if (guard.busy.has(r.id)) continue
+        try {
+          const res = await window.rd.ritualAnswer(date, r.id, 'happened', null, null)
+          if (res.ok) {
+            taken++
+            written.push(...(res.wrote?.ids ?? []))
+            continue
+          }
+          if (res.code === 'gone' || res.code === 'itemGone' || res.code === 'closed') sayRefused(res)
+          else refused++
+        } catch {
+          refused++
+        }
+      }
+      if (refused) toast(`Nie zapisano: ${countLabel(refused, 'wiersz', 'wiersze', 'wierszy')} ${plural(refused, 'zostanie', 'zostaną', 'zostanie')} jak zapisano.`, 'error')
+      if (taken && written.length) undoToast(confirmedText(taken), () => undoConfirmPast(date, written))
+      if (mark) mark.after = begun()
+      await reload()
+    })
+
   /** „Zapisz” of a time: the instant typed, never the field's start after a refused text (A6-14, A8-09). */
   const saveTime = (row: RitualRow, choice: string, item: string | null) => {
     const at = time.take(date)
@@ -841,6 +876,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     const rows = groupRows(g)
     if (!rows.length) return null
     const bulk = rows.filter((r) => bulkChoice(r) != null)
+    // D1075: blocks not begun – their own button (they have no ✓, so the group's button above does not take them).
+    const happened = happenedRows(rows)
     const hot = g === 'important'
     return (
       <div key={g} className={cx('flex flex-col gap-1.5 rounded-md border px-2.5 py-2', hot ? 'border-rose/40 bg-rose-soft' : 'border-line')} data-testid={`ritual-group-${g}`}>
@@ -851,6 +888,11 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
           {bulk.length >= 2 && (
             <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={() => void answerAll(g, bulk)} data-testid={`ritual-group-all-${g}`}>
               {bulkLabel(bulk)}
+            </button>
+          )}
+          {happened.length >= 2 && (
+            <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={() => void happenedAll(g, happened)} data-testid={`ritual-all-happened-${g}`}>
+              {happenedLabel(happened.length)}
             </button>
           )}
         </div>

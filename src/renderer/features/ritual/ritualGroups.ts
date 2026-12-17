@@ -80,6 +80,15 @@ export function bulkLabel(rows: readonly RitualRow[]): string {
   return rows.every((r) => r.kind === 'parked') ? `Wszystkie jutro (${n})` : `Zgadza się na wszystkie (${n})`
 }
 
+/**
+ * The rows of a group that a block not begun waits in (D1075): „Odbył się” is their only way to a ✓ – none of the group's „Zgadza się na wszystkie” takes
+ * them (`bulkChoice` – a block not begun has no ✓), so this is the one button for them. With two or more it stands in their group.
+ */
+export const happenedRows = (rows: readonly RitualRow[]): RitualRow[] => rows.filter((r) => r.kind === 'skipped' && untouched(r))
+
+/** The button for them (D1075): „Wszystkie odbyły się wg planu (2)” – the words of „Potwierdź minione wg planu” over the axis, the same „Cofnij”. */
+export const happenedLabel = (n: number): string => `Wszystkie odbyły się wg planu (${n})`
+
 /** The line under the folded card (D1063): what the close does with the rows it does not show. */
 export function restLine(n: number): string {
   return n > 0 ? `${countLabel(n, 'pozostałe wydarzenie zostanie', 'pozostałe wydarzenia zostaną', 'pozostałych wydarzeń zostanie')} jak zapisano` : 'Nic więcej nie czeka na wybór'

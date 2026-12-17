@@ -384,6 +384,17 @@ describe('kliknięcie timera przez hub (N1, D621, T2862)', () => {
   })
 })
 
+describe('odpowiedź wiersza rytuału niesie id zdarzeń (D1075)', () => {
+  it('udana odpowiedź: `wrote` – dzień i id zdarzeń, do „Cofnij” przez undoConfirmPast', async () => {
+    const folder = { ritualAnswer: async () => ({ ok: true, events: [], confirm: null, written: ['pca-5', 'pca-6'] }) }
+    const service = { folder, stop: async () => undefined, refreshGuardPlan: async () => undefined, hint: () => undefined, tick: async () => undefined } as unknown as DataService
+    const { hub } = hubWith({ start: async () => service })
+    writeFileSync(join(dirA, paths.settings), '{"schema":1}')
+    expect(await hub.open(dirA)).toBe(true)
+    expect(await hub.ritualAnswer('2026-12-04', 'ritual:2026-12-04:skipped:abc', 'happened', null, null)).toEqual({ ok: true, why: null, confirm: null, wrote: { day: '2026-12-04', ids: ['pca-5', 'pca-6'] } })
+  })
+})
+
 describe('odmowy działań dnia przez hub (T5200, T5201)', () => {
   it('odmowa niesie kod do okna i zostawia ślad w main.log: działanie, dzień, identyfikatory, wybór, powód, kod – bez nazw bloków', async () => {
     const row = 'ritual:2026-12-04:skipped:abc'

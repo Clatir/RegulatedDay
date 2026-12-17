@@ -6,7 +6,9 @@
  * time to explain follows it. A day without your presence, left unanswered, freezes as free. Yesterday closed, with
  * what came after its close, has one line of information with „Popraw”. A close from here says so in a toast with
  * „Cofnij” (D468): the events of that close undone, the day is back on the list. The ritual's own „Zamknij dzień” says the
- * same (D563 P1, `offerUndo`).
+ * same (D563 P1, `offerUndo`). D1074: with two or more days open „Wszystkie jak zapisano (N)” on top closes each of them the way its own „Jak
+ * zapisano” does (`closeDay`, one after another, in the order of the list) and says „Zamknięto N dni · Cofnij” once; the four sentences of what
+ * a choice changes stand once above the list (also for one day); each day is still settled on its own.
  */
 import { useEffect, useState } from 'react'
 import type { UnclosedDay } from '@shared/api'
@@ -45,6 +47,12 @@ export const closedToastText = (date: string, how: CloseHow): string => `Zamkni�
 export function offerUndo(date: string, how: CloseHow, written: readonly string[], run: (what: () => Promise<{ ok: boolean; why: string | null }>) => unknown): void {
   if (written.length) undoToast(closedToastText(date, how), () => run(() => window.rd.undoClose(date, [...written])))
 }
+
+/** The toast of the bulk close (D1074): „Zamknięto 5 dni”; some left – „Zamknięto 2 z 3 dni”. */
+export const closedAllText = (closed: number, of: number): string => (closed === of ? `Zamknięto ${countLabel(closed, 'dzień', 'dni', 'dni')}` : `Zamknięto ${closed} z ${countLabel(of, 'dnia', 'dni', 'dni')}`)
+
+/** The key „Wszystkie jak zapisano” holds while it runs (no day's own key). */
+const ALL_KEY = '*'
 
 export function UnclosedDays() {
   const stamp = useData((s) => s.stamp)
@@ -108,6 +116,53 @@ export function UnclosedDays() {
       if (r.ok) offerUndo(date, how, r.written, run)
       return r
     })
+  /**
+   * D1074: „Wszystkie jak zapisano (N)” – each open day closed as „Jak zapisano” closes it (the same `closeDay`), one after another in the order
+   * of the list; a refusal is said as a single one is and the rest goes on, a call that threw stops it (the folder is not there). One toast, one
+   * „Cofnij”: the events of each close it wrote, taken back newest day first, as the single one does (`undoClose`).
+   */
+  const closeAll = () =>
+    guard.run(ALL_KEY, async () => {
+      setEditing(null)
+      const todo = days.filter((d) => !d.closed).map((d) => d.date)
+      const written: Array<{ date: string; ids: string[] }> = []
+      let closed = 0
+      for (const date of todo) {
+        try {
+          const r = await window.rd.closeDay(date, 'asWritten')
+          if (!r.ok) {
+            sayRefused(r)
+            continue
+          }
+          closed++
+          if (r.written.length) written.push({ date, ids: r.written })
+        } catch (e) {
+          toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
+          break
+        }
+      }
+      const read = waiters.wait()
+      setTick((x) => x + 1)
+      await read
+      if (!closed) return
+      const text = closedAllText(closed, todo.length)
+      if (!written.length) return void toast(text)
+      undoToast(text, async () => {
+        let back = 0
+        for (const w of [...written].reverse()) {
+          try {
+            const r = await window.rd.undoClose(w.date, [...w.ids])
+            if (r.ok) back++
+            else sayRefused(r)
+          } catch (e) {
+            toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
+            break
+          }
+        }
+        setTick((x) => x + 1)
+        if (back < written.length) toast(`Cofnięto ${back} z ${countLabel(written.length, 'dnia', 'dni', 'dni')}`)
+      })
+    })
   const answer = (date: string, row: string, choice: string, value: number | null = null) => once(date, () => window.rd.ritualAnswer(date, row, choice, value))
   const clockOf = (date: string, idx: number) => logicalClock(logicalMinuteOf(date, atOf(gridOf(date), idx)))
 
@@ -135,6 +190,8 @@ export function UnclosedDays() {
     )
   }
 
+  // The days that wait for a choice (a closed one shows only what came after its close).
+  const open = days.filter((d) => !d.closed)
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-line bg-panel px-4 py-3" data-testid="unclosed-days" data-prompt-card="true">
       <div className="flex items-baseline gap-2">
@@ -144,6 +201,21 @@ export function UnclosedDays() {
           Pomiń
         </button>
       </div>
+      {open.length >= 2 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-accent h-[26px] px-2 text-[12px]" onClick={() => void closeAll()} data-testid="unclosed-all-aswritten">
+            Wszystkie jak zapisano ({open.length})
+          </button>
+        </div>
+      )}
+      {/* UX-PC-9 (D1000), D1074: the one short sentence of what each choice does – once, above the list (also for one day). */}
+      {open.length > 0 && (
+        <ul className="flex flex-col gap-0.5 text-[12px] text-muted" data-testid="unclosed-effects">
+          {Object.values(CHOICE_EFFECTS).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
       {failed && <p className="text-[12px] text-rose" data-testid="unclosed-stale">Nie da się teraz odświeżyć listy – widać stan sprzed chwili (dzień mógł zostać zamknięty na innym komputerze).</p>}
       {days.map((d) => {
         const title = dayTitle(d.date)
@@ -165,7 +237,7 @@ export function UnclosedDays() {
         const effect = effectWords(d.ritual.asWritten)
         const explainFrom = end?.explain ? atOf(gridOf(d.date), end.explain.from) : null
         // D946: while an action of the day is saved and the list read again it looks as ever – a click on it is skipped (`aria-busy` only).
-        const held = guard.busy.has(d.date)
+        const held = guard.busy.has(d.date) || guard.busy.has(ALL_KEY)
         return (
           <div key={d.date} className="flex flex-col gap-1" aria-busy={held || undefined} data-testid={`unclosed-${d.date}`}>
             <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
@@ -192,12 +264,6 @@ export function UnclosedDays() {
                 Nie pamiętam
               </button>
             </div>
-            {/* UX-PC-9 (D1000): one short sentence of what each choice does, under the buttons. */}
-            <ul className="flex flex-col gap-0.5 text-[12px] text-muted" data-testid={`unclosed-effects-${d.date}`}>
-              {Object.values(CHOICE_EFFECTS).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
             {effect && (
               <div className="text-[12px] text-muted">
                 „Jak zapisano” – <Term id="effect">co się zmieni</Term>: {effect}

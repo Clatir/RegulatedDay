@@ -154,6 +154,31 @@ describe('rytuał w folderze danych', () => {
     expect([b.startedAt, b.endedAt]).toEqual([14 * 60 + 30 - 240, 16 * 60 - 240])
   })
 
+  it('D1075: „Odbył się” dwóch niezaczętych bloków pod rząd (jak „Wszystkie odbyły się wg planu”) – każdy zwraca id swoich zdarzeń; „Cofnij” przez undoConfirmPast przywraca oba wiersze', async () => {
+    const { folder, at } = await make()
+    at(DAY, 20 * 60)
+    const skipped = (await folder.ritual(DAY)).rows.filter((x) => x.kind === 'skipped')
+    expect(skipped.length).toBeGreaterThanOrEqual(2)
+    const rows = skipped.slice(0, 2)
+    const written: string[] = []
+    for (const r of rows) {
+      const res = await folder.ritualAnswer(DAY, r.id, 'happened')
+      expect(res.ok).toBe(true)
+      if (res.ok) written.push(...res.written)
+    }
+    // Two events (a start by the plan and a done end) for each block.
+    expect(written).toHaveLength(4)
+    const blocks = rows.map((r) => (r as { block: string }).block)
+    const after = await folder.ritual(DAY)
+    for (const r of rows) expect(after.rows.some((x) => x.id === r.id)).toBe(false)
+    // The same „Cofnij” as „Potwierdź minione wg planu”: both blocks back, their rows are on the list again.
+    const undone = await folder.undoConfirmPast(DAY, written)
+    expect(undone).toMatchObject({ ok: true, kept: [] })
+    if (undone.ok) expect([...undone.restored].sort()).toEqual([...blocks].sort())
+    const back = await folder.ritual(DAY)
+    for (const r of rows) expect(back.rows.some((x) => x.id === r.id)).toBe(true)
+  })
+
   it('rano: niezamknięty wczorajszy dzień, „Nie pamiętam” go zamyka bez potwierdzenia końca pracy', async () => {
     const { folder, at } = await make()
     await folder.timerClick({ a: 'start', block: 'a' })
