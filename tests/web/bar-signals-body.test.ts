@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * „Sygnały ▸” on the bar and the body (D520, D522): the relative judgement (gorzej / tak samo / lepiej) is asked for every pool –
- * also „ciało”; the signals themselves stay four and none of them is the body's.
+ * The signals and the body on the bar (D520, D522): the relative judgement (gorzej / tak samo / lepiej) is asked for every pool –
+ * also „ciało”; the signals themselves stay four and none of them is the body's. D1070: the signals at the top of „⋯”, the judgement under „Ocena puli ▸”.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -39,9 +39,9 @@ async function unfold() {
   root = createRoot(host)
   const view: WidgetView = { ...noFolderView(), day: '2026-11-18', lines: [], block: null, signals: true, requests: { people: [], running: null, interrupted: null } }
   await act(async () => root!.render(createElement(Bar, { view, mode: 'main' })))
-  // „Sygnały ▸” waits in „⋯” (D564 P17).
+  // „Ocena puli ▸” waits in „⋯” (D1070, D564 P17).
   await act(async () => q('bar-group-more')!.click())
-  await act(async () => q('bar-group-signals')!.click())
+  await act(async () => q('bar-group-assess')!.click())
 }
 const buttonsOf = (pool: string) => [...host!.querySelectorAll<HTMLElement>('span.inline-flex')].find((s) => s.firstElementChild?.textContent === pool)!.querySelectorAll<HTMLButtonElement>('button')
 
@@ -58,7 +58,12 @@ describe('ocena względna w pasku: cztery pule (D520)', () => {
   })
 
   it('sygnały zostają cztery i żaden nie dotyczy ciała (D522)', async () => {
-    await unfold()
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const view: WidgetView = { ...noFolderView(), day: '2026-11-18', lines: [], block: null, signals: true, requests: { people: [], running: null, interrupted: null } }
+    await act(async () => root!.render(createElement(Bar, { view, mode: 'main' })))
+    await act(async () => q('bar-group-more')!.click())
     const ids = [...host!.querySelectorAll('[data-testid^="bar-signal-"]')].map((b) => b.getAttribute('data-testid'))
     expect(ids).toEqual(['bar-signal-glasses', 'bar-signal-earplugs', 'bar-signal-rocking', 'bar-signal-questions'])
   })

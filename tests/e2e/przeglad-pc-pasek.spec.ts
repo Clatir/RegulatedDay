@@ -244,7 +244,7 @@ test('A2. Pasek: ocena z biegu, rozwinięcia „⋯”, „Dalej”, „Koniec p
         note(`${key}-ukladanie`, `po rozwinięciu „⋯” ${(await bar.getByTestId('bar-more-actions').count()) ? 'zostaje' : 'znika'}; „⋯” aria-pressed=${await more.getAttribute('aria-pressed')}`)
       }
       await sub('bar-group-request', 'A2-prosba', '30-pasek-prosba', 'Pasek: „⋯” → „Prośba ▸” rozwinięte.')
-      await sub('bar-group-signals', 'A2-sygnaly', '31-pasek-sygnaly', 'Pasek: „⋯” → „Sygnały ▸” rozwinięte.')
+      await sub('bar-group-assess', 'A2-sygnaly', '31-pasek-sygnaly', 'Pasek: „⋯” → „Ocena puli ▸” rozwinięte (sygnały stoją na górze „⋯”, D1070).')
       await sub('bar-replan', 'A2-przestaw', '32-pasek-przestaw-plan', 'Pasek: „⋯” → „Przestaw plan” – warianty.')
       await openMore()
       await bar.getByTestId('bar-fewer').click()
