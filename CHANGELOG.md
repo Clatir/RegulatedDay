@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.68.0
+Mniej klikania przy planowaniu: nowy blok zaczyna się od podkategorii, której użyłeś ostatnio, zakres serii wybierasz raz na panel, Del usuwa jeden blok bez pytania, sprawy odhaczasz na komputerze, a paleta Ctrl K wykonuje działania na bloku (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**Nowy blok i seria**
+- „+ Blok”, Ctrl+N i klik w oś („Dziś”, „3 dni”, „Szablony”, telefon) zaczynają szkic od ostatnio użytej podkategorii z jej domyślną długością – jak okienko nowego bloku w „Tygodniu”. Wolne miejsce szuka się dla tej długości. Sesja nigdy nie jest podkategorią na start.
+- Panel bloku z serii pyta o zakres raz: po pierwszej odpowiedzi nagłówek mówi „Zmieniasz: tylko ten dzień · zmień”, a kolejne pola zmieniają ten sam zakres. „zmień” pyta od nowa; „Usuń” serii i „Zmień serię…” pytają zawsze.
+
+**Usuwanie i sprawy**
+- Del usuwa jeden zaznaczony blok (i jedną sprawę) bez pytania, z „Cofnij”. Pytanie zostaje przy co najmniej dwóch blokach i przy bloku serii (zakres).
+- Strona „Sprawy” i panel spraw przy osi mają pole „zrobione” także na komputerze. Odznaczenie sprawy w „Zrobione” wraca ją na listę, z której przyszła.
+
+**Paleta Ctrl K**
+- Grupa „Działania” na górze palety: „Skończyłem: X”, „Pauza”, „Dalej: Y”, „Zaparkuj X”, „Przenieś X na jutro”, „Zatwierdź plan”, „Rytuał” – dla bloku, który trwa, albo jednego zaznaczonego na osi „Dziś”. Enter wykonuje działanie i zamyka paletę; każde robi to samo co ten sam przycisk w oknie. Tylko w oknie głównym.
+
 ## 1.67.0
 Mniej klikania przy ocenie dnia: zwykły poranek to jedno kliknięcie, pasek pyta tylko wtedy, gdy odpowiedź czegoś uczy, a podobne pytania rozstrzygniesz hurtem (telefon pobierze nowe ekrany sam – bez AltStore).
 
