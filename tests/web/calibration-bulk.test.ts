@@ -260,10 +260,17 @@ describe('D1073: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji', () =
     // The template t1 edited since (another version) and the cost of analiza set again by hand.
     const t = templateFrom(files.get('templates/t1.json')!)!
     files.set('templates/t1.json', templateJson({ ...t, versions: [...t.versions, { ...t.versions[1]!, from: '2026-11-20' }] }, files.get('templates/t1.json')!))
-    await act(async () => void (await trySaveRd((raw) => withSettingsChange(raw, { categories: { analiza: { costs: C(12, 3, 3, 0) } } }, TODAY, Date.now() + 5, Date.now()))))
+    // The hand change 5 ms after the approval; the undo runs after it by the clock it reads (not by how fast the test is – T6091).
+    const changedAt = Date.now() + 5
+    await act(async () => void (await trySaveRd((raw) => withSettingsChange(raw, { categories: { analiza: { costs: C(12, 3, 3, 0) } } }, TODAY, changedAt, Date.now()))))
     const { reloadData } = await import('@renderer/store/data')
     await reloadData(true)
-    await click('calibration-bulk-undo')
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(changedAt + 1)
+    try {
+      await click('calibration-bulk-undo')
+    } finally {
+      clock.mockRestore()
+    }
     expect(appliedNow()).toEqual([KEYS.costA, KEYS.timeA].sort())
     expect(costOf('analiza')).toEqual(C(12, 3, 3, 0))
     expect(lengthOf('templates/t2.json')).toEqual([['2026-09-01', 30]])
