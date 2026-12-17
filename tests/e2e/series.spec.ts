@@ -1,8 +1,8 @@
 /**
  * Serie powtarzalne (OPS1, D381, D382, D401): the field „Powtarzaj” of a block's panel makes a series (every week, on the
  * weekday of the block) – the block is its first occurrence, with ↻ by its name on the axis of „Dziś” and in „Tydzień”, a week
- * on; a change of one occurrence in its panel asks „Tylko to · To i następne · Cała seria” and „Tylko to” changes that day
- * only; the removal asks too; the list in „Szablony” says the rule in words and ends the series. Independent of the day of
+ * on; a change of one occurrence in its panel asks „Tylko to · To i następne · Cała seria” – once for the open panel (D1078: „Zmieniasz: … · zmień”) –
+ * and „Tylko to” changes that day only; the removal asks too; the list in „Szablony” says the rule in words and ends the series. Independent of the day of
  * the week and of the hour it runs at (T528): the series' special days are set to „odbywa się”, the dates are counted from the
  * logical day now, a day a week on is reached from the week view.
  */
@@ -82,6 +82,21 @@ test('Powtarzaj (D381): co tydzień z bloku dnia – wystąpienie z ↻ w „Tyg
       await page.getByTestId('block-duration').press('Enter')
       await expect(page.getByTestId('series-scope')).toBeVisible()
       await page.getByTestId('series-scope-only').click()
+      await expect(page.getByTestId('series-scope')).toHaveCount(0)
+      // D1078: the first answer holds while the panel is open – the heading says it, the next fields (the name) ask nothing; „zmień” lets it go.
+      await expect(page.getByTestId('block-scope')).toHaveText('Zmieniasz: tylko ten dzień · zmień')
+      await page.getByTestId('block-name').fill('Tylko ten')
+      await page.getByTestId('block-name').press('Enter')
+      await expect(page.getByTestId('series-scope')).toHaveCount(0)
+      await expect(page.getByTestId('block-name')).toHaveValue('Tylko ten')
+      await page.getByTestId('block-scope-change').click()
+      await expect(page.getByTestId('block-scope')).toHaveCount(0)
+      await page.getByTestId('block-duration').fill('45')
+      await page.getByTestId('block-duration').press('Enter')
+      await expect(page.getByTestId('series-scope')).toBeVisible()
+      await page.getByTestId('series-scope-only').click()
+      await page.getByTestId('block-duration').fill('30')
+      await page.getByTestId('block-duration').press('Enter')
       await expect(page.getByTestId('series-scope')).toHaveCount(0)
       // The removal asks as well; closing it changes nothing.
       await page.getByTestId('block-remove').click()

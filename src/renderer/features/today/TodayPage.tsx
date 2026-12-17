@@ -12,7 +12,7 @@ import { clipCopiedText, COPY_BEFORE_NOW_TEXT, pasteBlocks } from '../plan/block
 import { proposeExchange, type ExchangeProposal } from '@shared/engine/exchange'
 import { freedByEdit } from '@shared/engine/gaps'
 import { detectLateWake, lateWakeSeenId } from '@shared/engine/lateWake'
-import { leavesByCancel, newBlockMin, newUserBlock } from '@shared/engine/planEdit'
+import { leavesByCancel, newUserBlock } from '@shared/engine/planEdit'
 import { isRegenAfterIn } from '@shared/engine/blocks'
 import { seriesBlockId } from '@shared/engine/series'
 import type { EditEntry, RawRecord, SeriesScope } from '@shared/api'
@@ -48,6 +48,7 @@ import { dayPlace as placeOfDay, withAttachCounts } from '../attachments/attachV
 import { BlockEditor } from '../plan/BlockEditor'
 import { BlockSeries, RepeatNote, blockMayRepeat, repeatNote } from '../series/BlockSeries'
 import { askScope } from '../series/scopeAsk'
+import { PanelScopeLine, usePanelScope } from '../series/panelScope'
 import { removeTarget, useDeleteResolver, useDeleteSelected, type DeleteTarget } from '../../lib/deleteKey'
 import { StepsEditor } from '../steps/StepsEditor'
 import { saveBlockSteps, stepsAskScope } from '../steps/blockSteps'
@@ -75,7 +76,7 @@ import { useAxisGroup, type AxisTile } from '../plan/useAxisGroup'
 import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { renameInfo, useTileRename } from '../plan/tileRename'
 import { judgeBlocks } from '../plan/groupRun'
-import { rememberNewBlockCategory } from '../plan/lastCategory'
+import { newBlockStart, rememberNewBlockCategory } from '../plan/lastCategory'
 import { edgeSummary, resizeAnswer, resizeAsked, resizeToSend } from '../plan/edgeEdit'
 import { resizePreview, runningEdges, type ResizePreview } from '@shared/engine/resize'
 import { Timeline, type BlockSpan, type DragEdge, type EdgeLimits, type TimelineTrial, type TrialDrag } from '../plan/Timeline'
@@ -358,7 +359,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // after the wake (A6-24).
   const nextPlace = (lengthMin?: number) => nextFreeStart(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, lengthMin)
   // D662 (T3099): a free place as long as the new block will be.
-  const newHere = () => create(freshPlace(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories).startMin, undefined, true, true)
+  // D1077: of the subcategory used last (`newBlockStart`), as the window of „Tydzień”.
+  const newHere = () => create(freshPlace(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories, newBlockStart(names).categoryId).startMin, undefined, true, true)
   useNewShortcut(newHere)
   // PgUp / PgDn / Home (D6, P8): the day before, the day after, today – as the arrows and „Dziś” of the heading.
   usePeriodKeys({ prev: () => openDay(addDays(date, -1)), next: () => openDay(addDays(date, 1)), today: () => (isToday ? undefined : openDay(null)) })
@@ -529,11 +531,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     },
     scope: date
   })
-  // The scope picked for the steps of a block of a series holds while its panel stays open (T798): another block or none – asked again.
-  const stepsScope = useRef<SeriesScope | null>(null)
-  useEffect(() => {
-    stepsScope.current = null
-  }, [block?.id])
+  // The scope picked for a change of a block of a series holds while its panel stays open – the steps (T798) and every field (D1078): another block or none – asked again.
+  const stepsScope = usePanelScope(block?.id)
   // „Powtarzaj” made the block the series' first occurrence – another id: the panel follows it once the day shows it.
   const follow = useRef<{ from: string; to: string } | null>(null)
   useEffect(() => {
@@ -613,7 +612,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const saveFields = async (b: PlanBlock, patch: Partial<PlanBlock>) => {
     // D401: a change of a block of a series in the panel asks its scope; „Tylko to” is the day's own edit (below, as any block's).
     // T3386: a begun occurrence – its „Regeneracja po bloku” alone is the day's own (no question).
-    const first = await seriesFirst({ series, block: b, date, today, name: blockName(b, names), patch, begun: model.state.facts.blocks.get(b.id)?.startedAt != null })
+    const first = await seriesFirst({ series, block: b, date, today, name: blockName(b, names), patch, remember: stepsScope, begun: model.state.facts.blocks.get(b.id)?.startedAt != null })
     if (first !== 'only') return first
     const freed = isToday ? freedByEdit(model.state, b, { ...b, ...patch }) : null
     const state: SendState = { afterSend: false }
@@ -647,16 +646,16 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     }
     await removeSeries({ date, blockId: b.id }, scope, scope === 'all' ? `Usunięta seria: ${name}` : `Seria kończy się przed tym dniem: ${name}`)
   }
-  // D462: Del removes the selected block – asked first, then the very code of „Usuń” / „Odwołaj na ten dzień” (a block of a series asks
-  // its scope itself). A tile focused but not selected is no target (the panel shows the selected one).
+  // D462, D1079: Del removes the selected block at once – the very code of „Usuń” / „Odwołaj na ten dzień” (its „Cofnij”; a block of a series
+  // asks its scope itself); only a selection of two and more asks first (`group.removeTarget`). A tile focused but not selected is no target (the panel shows the selected one).
   // D712: a buffer of a file is read as your block of Regeneracja – „Usuń” as any of yours.
   // T3380: a regeneration put in after a block is yours – „Usuń”, though it leaves by being cancelled.
   const cancelWord = block != null && byCancel && !started && block.origin !== 'series' && !isRegenAfterIn(date, block.id, plan)
   const singleTarget: DeleteTarget | null =
     block && !draft
       ? cancelWord
-        ? { title: `Odwołać „${blockName(block, names)}” na ten dzień?`, yes: 'Odwołaj', run: () => removeBlock(block) }
-        : removeTarget(blockName(block, names), () => removeBlock(block), seriesOfBlock(series, block, date) != null)
+        ? { title: `Odwołać „${blockName(block, names)}” na ten dzień?`, yes: 'Odwołaj', asked: true, run: () => removeBlock(block) }
+        : removeTarget(blockName(block, names), () => removeBlock(block), true)
       : null
   // D528: two or more selected – one question „Usunąć 4 bloki?” (the focused tile must be one of them).
   const deleteTarget = group.removeTarget ?? singleTarget
@@ -798,7 +797,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const create = async (startMin: number, durationMin?: number, intended = durationMin != null, plus = false, place?: Partial<PlanBlock>) => {
     if (!(await leaveDraft())) return
     // D662 (T3099): without a range dragged – the default length of its subcategory (60 min without one). `place` – D953: beside a block (its group, D963's offset).
-    const b = { ...newUserBlock('inne', startMin, durationMin ?? newBlockMin(model.state.settings.categories, 'inne'), model.state.settings.categories.inne), ...place }
+    // D1077: the subcategory is the one used last, as in the window of „Tydzień” (a range dragged keeps its own length).
+    const start = newBlockStart(names)
+    const b = { ...newUserBlock(start.categoryId, startMin, durationMin ?? start.length, model.state.settings.categories[start.categoryId]), ...place }
     setSelected(null)
     // D662 (T3098): a range dragged – its length is yours. `plus` – „+ Blok” / Ctrl+N (D845 on the phone).
     setDraft(b, intended, durationMin != null, plus)
@@ -1412,6 +1413,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             onChange={(patch) => notePanelSave(panelSave, block.id, changeBlock(block, patch, draft != null)) as Promise<SaveAnswer>}
             // N6 (T2933): a block begun (running, paused, over) has no hint of its length from the history.
             begun={started}
+            // D1078: the scope of the series held for the panel – „Zmieniasz: tylko ten dzień · zmień”.
+            scopeNote={!draft && block.origin === 'series' ? <PanelScopeLine scope={stepsScope.current} onChange={() => (stepsScope.current = null)} /> : undefined}
             // D3, D8, D563 P10: what the side panel says of the day stands in the panel of the block, which replaces it – the warnings and a routine waiting.
             dayNotes={<BlockDayNotes model={model} names={names} today={today} onShow={closePanel} openId={block.id} />}
             // D649: a block of a template whose length on this day is not the template's – „Zapisz długość na stałe w szablonie „X””.

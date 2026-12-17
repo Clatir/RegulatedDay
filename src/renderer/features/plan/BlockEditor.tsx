@@ -126,6 +126,7 @@ export function BlockEditor({
   forecastStart,
   onEscape,
   day,
+  scopeNote,
   dayNotes,
   lengthSource,
   lengthByChoice = false,
@@ -188,6 +189,8 @@ export function BlockEditor({
    * category. Left out – the day of `place`, else none (a template, a series: used from today on).
    */
   day?: string
+  /** D1078: under the heading – the scope of the series held for the panel („Zmieniasz: tylko ten dzień · zmień”); left out – nothing. */
+  scopeNote?: ReactNode
   /**
    * What the side panel says of the day (the warnings, a routine waiting – D3, D8) while this panel stands in its place: under the heading;
    * left out – nothing (templates, series).
@@ -292,6 +295,7 @@ export function BlockEditor({
           </button>
         </div>
       )}
+      {scopeNote}
       {dayNotes}
       {/* D430: its own name, as the title of an event; empty – named as before (the placeholder says how). */}
       <Field label="Nazwa" labelWidth={92}>

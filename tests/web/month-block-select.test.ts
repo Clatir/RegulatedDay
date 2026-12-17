@@ -287,12 +287,12 @@ describe('menu prawego przycisku i Del na paskach (D597)', () => {
     expect(q('calendar-block-selection')).toBeNull()
   })
 
-  it('Del przy jednym zaznaczonym pasku: pytanie z nazwą bloku, `remove` tego jednego w widoku „calendar”', async () => {
+  it('Del przy jednym zaznaczonym pasku (D1079): bez pytania, od razu `remove` tego jednego w widoku „calendar”', async () => {
     await mount()
     await press(bar(D21, 'n1'), { ctrlKey: true })
     key(document.body, 'Delete')
-    expect(q('delete-ask')!.textContent).toMatch(/Usunąć „[^”]+”?/)
-    await act(async () => q('delete-ask-yes')!.click())
+    await act(async () => undefined)
+    expect(q('delete-ask')).toBeNull()
     expect(runs).toEqual([{ view: 'calendar', ids: [K(D21, 'n1')], action: { kind: 'remove' } }])
   })
 

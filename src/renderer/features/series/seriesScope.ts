@@ -9,7 +9,7 @@ import { seriesOfBlock } from '@shared/model/series'
 import type { PlanBlock } from '@shared/model/plan'
 import type { SaveAnswer } from '../../store/data'
 import { askScope } from './scopeAsk'
-import { changeSeries } from './seriesActions'
+import { changeSeries, changeSeriesWith } from './seriesActions'
 import { occurrenceRuleText, seriesBlockPatch, touchesSeries } from './seriesForm'
 
 export interface ScopeOf {
@@ -21,6 +21,11 @@ export interface ScopeOf {
   patch: Partial<PlanBlock>
   /** The scope already picked (the tile's open window): not asked again. */
   picked?: SeriesScope | null
+  /**
+   * D1078: the scope of the panel (`usePanelScope`) – the first answer holds until the panel closes (or shows another block), for every field and for the steps
+   * (`saveBlockSteps` has the same box); asked when empty, filled by the answer. `picked` (the tile's window) goes first.
+   */
+  remember?: { current: SeriesScope | null }
   /** The block has begun (T3386): a change of its „Regeneracja po bloku” alone is its own, never the series' (as a begun block's cost). */
   begun?: boolean
 }
@@ -30,7 +35,11 @@ export async function changeScope(o: ScopeOf): Promise<SeriesScope | null> {
   const of = seriesOfBlock(o.series, o.block, o.date)
   if (!of || !touchesSeries(o.patch)) return 'only'
   if (o.begun && Object.keys(o.patch).every((k) => k === 'regenAfter')) return 'only'
-  return o.picked ?? (await askScope('change', o.name, occurrenceRuleText(of, o.date, o.today)))
+  const held = o.picked ?? o.remember?.current ?? null
+  if (held) return held
+  const asked = await askScope('change', o.name, occurrenceRuleText(of, o.date, o.today))
+  if (asked && o.remember) o.remember.current = asked
+  return asked
 }
 
 /** „To i następne” or „Cała seria”: the series' change (what of the patch the series keeps), said with „Cofnij”. */
@@ -45,5 +54,9 @@ export function changeInSeries(date: string, blockId: string, scope: Exclude<Ser
 export async function seriesFirst(o: ScopeOf): Promise<SaveAnswer | 'only'> {
   const scope = await changeScope(o)
   if (!scope) return false
-  return scope === 'only' ? 'only' : changeInSeries(o.date, o.block.id, scope, o.patch)
+  if (scope === 'only') return 'only'
+  const { answer, result } = await changeSeriesWith({ date: o.date, blockId: o.block.id }, scope, { block: seriesBlockPatch(o.patch) }, 'Seria zmieniona')
+  // The series refused the scope held (it ended, it is gone): the scope goes, the next change asks again (as the steps' – `saveBlockSteps`).
+  if (o.remember && o.remember.current === scope && (result?.code === 'ended' || result?.code === 'notFound')) o.remember.current = null
+  return answer
 }

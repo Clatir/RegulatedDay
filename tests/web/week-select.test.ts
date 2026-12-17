@@ -216,18 +216,13 @@ describe('menu prawego przycisku i Del na blokach kolumn (D528)', () => {
     expect(q('block-menu-cost')!.getAttribute('aria-disabled')).not.toBe('true')
   })
 
-  it('Del przy jednym zaznaczonym bloku (UX17, F8): pytanie z nazwą bloku, `remove` tego jednego; Esc anuluje bez zapisu', async () => {
+  it('Del przy jednym zaznaczonym bloku (D1079): bez pytania, od razu `remove` tego jednego (jak „Usuń” z menu)', async () => {
     await mount()
     await click(cell(MON, 'm1'), { ctrlKey: true })
     expect(marked()).toEqual([K(MON, 'm1')])
     key(document.body, 'Delete')
-    expect(q('delete-ask')).not.toBeNull()
-    expect(q('delete-ask')!.textContent).toMatch(/Usunąć „[^”]+”\?/)
-    key(document.body, 'Escape')
     await act2(() => undefined)
-    expect(runs).toEqual([])
-    key(document.body, 'Delete')
-    await click(q('delete-ask-yes')!)
+    expect(q('delete-ask')).toBeNull()
     expect(runs).toEqual([{ view: 'week', ids: [K(MON, 'm1')], action: { kind: 'remove' } }])
   })
 

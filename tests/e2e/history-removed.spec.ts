@@ -40,12 +40,11 @@ test('Historia → „Usunięte · 30 dni” (N24): usunięty blok i sprawa wrac
       await page.getByTestId('block-k2').click()
       await page.getByTestId('block-remove').click()
       await expect.poll(() => blocksOn(dataDir, today).map((b) => b.id), { timeout: 15_000 }).toEqual(['k1'])
-      // The sprawa goes (Del on its row).
+      // The sprawa goes (Del on its row – at once, D1079).
       await page.getByTestId('nav-requests').click()
       await expect(page.getByTestId('case-row')).toHaveCount(1, { timeout: 15_000 })
       await page.getByTestId('case-row').first().click({ position: { x: 4, y: 4 } })
       await page.keyboard.press('Delete')
-      await page.keyboard.press('Enter')
       await expect(page.getByTestId('case-row')).toHaveCount(0)
       await expect.poll(() => existsSync(join(dataDir, task)), { timeout: 15_000 }).toBe(false)
 

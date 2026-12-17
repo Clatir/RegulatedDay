@@ -14,7 +14,7 @@ import { REGEN_AFTER_NAME, RegenAfterChoice, regenAfterOfBlock } from '../plan/R
 import { useEffect, useRef, useState } from 'react'
 import { namedOf } from '@shared/blockName'
 import { proposeExchange, type ExchangeProposal } from '@shared/engine/exchange'
-import { chosenLength, newBlockMin, newUserBlock } from '@shared/engine/planEdit'
+import { chosenLength, newUserBlock } from '@shared/engine/planEdit'
 import { logicalClock } from '@shared/format'
 import { endOf } from '@shared/blockEnd'
 import { BLOCK_NAME_MAX, type PlanBlock } from '@shared/model/plan'
@@ -28,8 +28,8 @@ import { useDialogFocus } from '../../lib/useDialogFocus'
 import { closingCommit } from '../../lib/closing'
 import { useDay, type DayModel } from '../../store/day'
 import { onLeaveBlockDraft, toast } from '../../store/ui'
-import { blockName, categoryOptions, groupedCategoryOptions, type Names } from '../plan/blockView'
-import { lastNewBlockCategory, rememberNewBlockCategory, startCategory } from '../plan/lastCategory'
+import { blockName, groupedCategoryOptions, type Names } from '../plan/blockView'
+import { newBlockStart, rememberNewBlockCategory } from '../plan/lastCategory'
 import { ExchangeDialog } from '../today/ExchangeDialog'
 import { newBlocksToast } from '../today/dayActions'
 import { addWeekBlocks, showWeekLine } from './weekActions'
@@ -58,14 +58,8 @@ function TodayModel({ date, onModel }: { date: string; onModel: (model: DayModel
   return null
 }
 
-/**
- * D662 (T3099): the subcategory the window of a new block starts with (the one remembered, `startCategory`) and the length it gives – its default (60 min
- * without one); Ctrl+N looks for a free place of that length (`freeHourStart`, przegląd 1).
- */
-export function newBlockStart(names: Pick<Names, 'rd' | 'settings'>): { categoryId: string; length: number } {
-  const categoryId = startCategory(lastNewBlockCategory(), categoryOptions(names).map((o) => o.value))
-  return { categoryId, length: newBlockMin(names.settings.categories, categoryId) }
-}
+/** D662 (T3099): the subcategory the window of a new block starts with and the length it gives; Ctrl+N looks for a free place of that length (`freeHourStart`, przegląd 1). D1077: the rule lives in `plan/lastCategory.ts`, shared with „Dziś”. */
+export { newBlockStart }
 
 export function NewBlockPopover({
   dates,
