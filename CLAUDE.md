@@ -5,11 +5,14 @@ Interfejs po polsku. Repozytorium publiczne (`Clatir/RegulatedDay`) – bez dany
 Kompas jest indeksem: bez mapy kodu, kroniki wydań i dziennika commitów.
 
 ## Zasady współpracy
-- **Przed każdym etapem** komunikat „Przed etapem N”: co trzeba wiedzieć, pytania z rekomendacją (zawsze klikalne),
-  co przygotować, model i thinking. **Po etapie:** testy → `/code-review` → commit → wpis w `docs/postep.md`
-  → lista „do sprawdzenia” na Windows → pauza do „dalej”. Bez „dalej” nie zaczynaj kolejnego etapu.
-- Zachowanie widoczne dla użytkownika zmienia się tylko po pytaniu, nigdy zgodą hurtem. Sprawy techniczne rozstrzygaj
-  sam i dopisz jako T-decyzję.
+- **Przed każdym etapem** komunikat „Przed etapem N”: co trzeba wiedzieć, pytania z rekomendacją (zawsze klikalne;
+  brak odpowiedzi = rekomendacja), co przygotować, model i thinking. **Po etapie:** testy → `/code-review` → commit
+  → wpis w `docs/postep.md` → lista „do sprawdzenia” na Windows → pauza do „dalej”. Bez „dalej” nie zaczynaj kolejnego
+  etapu.
+- **Zachowanie widoczne – skill `profil-decyzji`** (D1084; raz na sesję): sprawę, która przechodzi jego test,
+  rozstrzygasz sam (także przy obecności użytkownika) z dopiskiem „wg profilu R… – do przejrzenia” i pozycją w
+  `docs/postep.md` „Do przejrzenia”; strefy „zawsze pytaj” – pytanie. Część RD: `.claude/profil-projektu.md`.
+  Sprawy techniczne rozstrzygaj sam i dopisz jako T-decyzję.
 - PR-y otwieraj i scalaj bez pytania, gdy CI jest zielone i nic nie czeka na decyzję (D285, D333). Do `main` pisze
   naraz jedna sesja; po scaleniu sprawdź, że zadanie Windows w CI opublikowało wydanie. Wydanie po paczce 2–3 zadań
   (D413): zadanie – testy lokalne i `/code-review`, scalenie do gałęzi paczki bez CI; paczka – jeden PR z pełnym CI.

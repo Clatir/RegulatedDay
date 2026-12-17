@@ -4,6 +4,7 @@
 // docs/postep.md (read on every resume) and the path-scoped rules in .claude/rules/. Fails CI when one outgrows
 // its limit – history belongs in CHANGELOG.md and docs/archiwum/, module knowledge in .claude/rules/.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { checkProfileCopy, PROFILE_SKILL } from './profile-sum.mjs'
 
 const root = new URL('../', import.meta.url)
 const limits = [
@@ -34,6 +35,9 @@ if (existsSync(rules)) {
   }
 }
 
+// The shared decision-profile skill (a copy, see profile-sum.mjs): limited like the rules; a missing file is reported below.
+if (existsSync(new URL(PROFILE_SKILL, root))) limits.push({ file: PROFILE_SKILL, lines: 200, kb: 20 })
+
 let failed = false
 for (const { file, lines, kb } of limits) {
   const text = readFileSync(new URL(file, root), 'utf8')
@@ -43,7 +47,17 @@ for (const { file, lines, kb } of limits) {
   console.log(`${ok ? 'ok ' : 'ZA DUŻY'} ${file}: ${count} / ${lines} linii, ${size.toFixed(1)} / ${kb} KB`)
   if (!ok) failed = true
 }
+// The shared decision-profile skill must match the sum saved next to it (a silent edit of the copy fails CI).
+const limitsFailed = failed
+const profile = checkProfileCopy(root)
+console.log(profile.line)
+if (!profile.ok) {
+  console.error(profile.hint)
+  failed = true
+}
+
 if (failed) {
-  console.error('Historia → CHANGELOG.md albo docs/archiwum/, wiedza modułu → .claude/rules/<moduł>.md.')
+  // The hint about history and rules fits only the limits; the profile copy has its own hint above.
+  if (limitsFailed) console.error('Historia → CHANGELOG.md albo docs/archiwum/, wiedza modułu → .claude/rules/<moduł>.md.')
   process.exit(1)
 }
