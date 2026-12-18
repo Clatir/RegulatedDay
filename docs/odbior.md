@@ -149,6 +149,9 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.69.0-TEL.1 Telefon: jeden przełącznik w arkuszu bloku; „Przesuń resztę dnia o…” z blokiem zaczętym samym (1.69.0)
    - [ ] 1.69.1-RJ.1 Rytuał: „Lżej · Jak zwykle · Ciężej” wielkości „Zamknij dzień”, szerokie jak napis (1.69.1)
    - [ ] 1.69.1-TEL.1 Telefon: te same przyciski jeden pod drugim, wysokości zwykłego przycisku (1.69.1)
+   - [ ] 1.69.2-NB.1 „+ Blok” / Ctrl+N w nocy bez miejsca do 04:00: blok 03:00–04:00 na osi; o 03:30 – od 03:30, nie wstecz (1.69.2)
+   - [ ] 1.69.2-NB.2 „Tydzień” / „3 dni” / Kalendarz (Ctrl+N) i „Zaplanuj…” w nocy – ta sama godzina co „Dziś” (1.69.2)
+   - [ ] 1.69.2-TEL.1 Telefon: „+ Blok” w nocy – szkic na osi, „Dodaj” zostawia blok w tym miejscu (1.69.2)
    - [ ] 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie (1.64.0)
    - [ ] 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem (1.64.0)
    - [ ] 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu (1.64.0)
@@ -5106,6 +5109,29 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** Szablony → szablon dla wybranych dni tygodnia → blok sesji → dni „Pn Wt …”; w trybie jasnym i ciemnym.
 - **Oczekiwany efekt:** dzień, którego szablon nie robi, nie jest przygaszony – szary tekst w pełnym kontraście, przekreślony, z przerywaną ramką; dymek „Ten szablon nie robi tego dnia”; dalej klikalny.
 - **Nie przechodzi, gdy:** dzień poza szablonem trudno przeczytać; nie odróżnia się od dnia z odpowiedzią „nie”.
+
+### 1.69.2 – nocny „+ Blok” (D1086, D1087)
+
+#### 1.69.2-NB.1 „+ Blok” / Ctrl+N w nocy bez miejsca do 04:00
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/night-new-block.test.ts` (D1086, D1087, T6257, T6258), `tests/web/block-end.test.ts` – Ty: rzut oka w nocy.
+- **Jak sprawdzić:** po północy (np. o 01:30) miej plan zajęty do 04:00 (np. blok do 03:00 i drugi 03:00–04:00) i kliknij „+ Blok” w „Dziś” (albo Ctrl+N, albo Ctrl K → „Nowy blok”). Drugi raz około 03:30.
+- **Oczekiwany efekt:** o 01:30 szkic stoi 03:00–04:00 na osi (nachodzi na blok przed 04:00), „Dodaj” zapisuje go w tym miejscu; o 03:30 szkic zaczyna się o 03:30 i kończy po 04:00 – nigdy przed „teraz”; po 03:45 – od następnej pełnej minuty. W dzień bez zmian: najbliższe wolne miejsce od następnego kwadransa.
+- **Nie przechodzi, gdy:** szkic stoi na „03:58 +1” albo poza osią; blok zaczyna się przed bieżącą godziną (wtedy od razu liczyłby się jako zaczęty); po zapisie blok znika z osi.
+
+#### 1.69.2-NB.2 „Tydzień”, „3 dni”, Kalendarz i „Zaplanuj…” w nocy
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/night-new-block.test.ts` („ta sama godzina co okienko…”), `tests/web/ux8-keys-new.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w nocy przy tym samym planie Ctrl+N w „Tygodniu”, „3 dniach” i Kalendarzu; w „Sprawach” „Zaplanuj…” jednej sprawy i kilku zaznaczonych (pole „od” przed wpisaniem). Wieczorem (ok. 21:00) „Zaplanuj…” dla grupy spraw dłuższej niż czas do 04:00.
+- **Oczekiwany efekt:** okienko nowego bloku i pole „od” podają tę samą godzinę co „+ Blok” w „Dziś” o tej porze; wieczorem grupa dostaje godzinę od teraz (następny kwadrans), nie wcześniejszą.
+- **Nie przechodzi, gdy:** „Tydzień” proponuje inną godzinę niż „Dziś”; godzina okienka albo pola „od” jest wcześniejsza niż bieżąca.
+
+#### 1.69.2-TEL.1 Telefon: „+ Blok” w nocy
+- [ ] Odebrane
+- **Automatycznie:** E2E `tests/e2e-mobile/tel4.spec.ts` (01:30 i 03:20) – Ty: rzut oka po pobraniu nowych ekranów.
+- **Jak sprawdzić:** na telefonie po północy przy planie zajętym do 04:00 dotknij „+ Blok” w „Dziś”, potem „Dodaj”.
+- **Oczekiwany efekt:** szkic widać na osi (03:00–04:00 albo od najbliższego kwadransa w ostatniej godzinie), a po „Dodaj” kafel bloku stoi w tym samym miejscu.
+- **Nie przechodzi, gdy:** szkicu nie widać na osi; po „Dodaj” blok jest w pliku dnia, ale nie na osi.
 
 ### 1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (D1085)
 

@@ -424,7 +424,7 @@ export function DayGrid({
     const wakeMin = dayWakeMin(settingsOn(rd.settings, d.date), d.date, whole)
     // D662 (T3099): a free place as long as the new block will be (the default length of the subcategory the window starts with).
     const { length } = newBlockStart(namesOf(d.date))
-    const startMin = freeHourStart(whole.blocks, { isToday: d.date === today, nowMin: logicalMinuteOf(d.date, Date.now()), wakeMin }, length)
+    const startMin = freeHourStart(whole.blocks, { isToday: d.date === today, nowMin: logicalMinuteOf(d.date, Date.now()), wakeMin, date: d.date }, length)
     pickOn(i, i, { startMin, endMin: startMin + length }, false)
   })
 

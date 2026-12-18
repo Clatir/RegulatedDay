@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.69.2
+Nowy blok dodany w nocy zawsze widać na osi (telefon pobierze nowe ekrany sam – bez AltStore).
+
+- „+ Blok” i Ctrl+N w „Dziś”, „Nowy blok” z Ctrl K, „+ Blok” pustego dnia „Agendy” i telefon: gdy do 04:00 nie ma już wolnego miejsca na cały blok, blok stoi tak, by skończył się o 04:00 – jak w okienku nowego bloku w „Tygodniu”. Wcześniej trafiał na „03:58 +1”, poza oś: był zapisany, ale go nie widziałeś. Może wtedy nachodzić na bloki przed 04:00 – przesuniesz go albo skrócisz w panelu.
+- Nowy blok nigdy nie zaczyna się przed „teraz”: w ostatniej godzinie nocy (np. o 03:30 blok godzinny) zaczyna się od następnego kwadransa i kończy po 04:00. Tak samo okienko nowego bloku z Ctrl+N w „Tygodniu”, „3 dniach” i Kalendarzu – tam blok w nocy albo długi blok późnym wieczorem dostawał dotąd godzinę sprzed „teraz”.
+- Ta sama zasada daje godzinę, którą w nocy proponuje „Zaplanuj…” i „Zaplanuj” sprawy w panelach.
+- Pasek pulpitu: kliknięcie, którego zapis „zobaczone” się nie udał, trafia do dziennika aplikacji jako ostrzeżenie zamiast błędu bez obsługi.
+
 ## 1.69.1
 Przyciski „Lżej · Jak zwykle · Ciężej” w rytuale zamknięcia mają zwykły rozmiar (telefon pobierze nowe ekrany sam – bez AltStore).
 

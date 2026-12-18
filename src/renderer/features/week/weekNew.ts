@@ -5,7 +5,7 @@
 import { forecastPlace } from '@shared/engine/energy'
 import type { DayTypeId } from '@shared/model/settings'
 import { weekday } from '@shared/time/zone'
-import { startSearchFrom } from '../cases/casesUi'
+import { earliestNewStart, newStartIn, type StartWhere } from '../cases/casesUi'
 
 /** Ctrl+N where every day shown is gone by (D6, P9): nothing opens, this says why. */
 export const NO_NEW_DAY_TEXT = 'W tym widoku nie ma dnia od dziś – wróć do bieżącego okresu (Home).'
@@ -25,22 +25,20 @@ export interface BusySpan {
   state?: string
 }
 
-/** The last minute a block of the new window may start at – a block of `lengthMin` still ends within the logical day plus its night (04:00). */
-const DAY_END_MIN = 1680
-
 /**
- * The nearest start from which `lengthMin` is free in the foreground of the day (the blocks in the background and the ones taken off the day do not take the place): today from
- * the next quarter after now (not before the wake), another day an hour after the wake – the rule of Ctrl+N of „Dziś” (`startSearchFrom`).
+ * The nearest start from which `lengthMin` is free in the foreground of the day `where.date` (the blocks in the background and the ones taken off the day do not take the
+ * place): today from the next quarter after now (not before the wake), another day an hour after the wake – the rule of Ctrl+N of „Dziś” (`earliestNewStart`); it ends at
+ * 04:00 at the latest, never starting before now (`newStartIn`, D1086, D1087).
  */
-export function freeHourStart(blocks: readonly BusySpan[], where: { isToday: boolean; nowMin: number; wakeMin: number }, lengthMin = 60): number {
-  let at = startSearchFrom(where)
+export function freeHourStart(blocks: readonly BusySpan[], where: StartWhere & { date: string }, lengthMin = 60): number {
+  let at = earliestNewStart(where)
   const busy = blocks.filter((x) => !x.background && x.state !== 'parked' && x.state !== 'cancelled').map(forecastPlace)
   for (const b of busy.sort((a, b) => a.startMin - b.startMin)) {
     if (b.endMin <= at) continue
     if (b.startMin >= at + lengthMin) break
     at = Math.max(at, b.endMin)
   }
-  return Math.min(at, DAY_END_MIN - lengthMin)
+  return newStartIn(where.date, where, at, lengthMin)
 }
 
 /**

@@ -88,7 +88,7 @@ describe('Ctrl+N w widokach okresów: dzień i godzina okna (P9)', () => {
     expect(newBlockDay(week, '2026-11-23')).toBeNull()
   })
   it('dziś od następnego kwadransa po teraz (nie przed pobudką), omija bloki', () => {
-    const where = { isToday: true, nowMin: 10 * 60 + 7, wakeMin: 7 * 60 }
+    const where = { isToday: true, nowMin: 10 * 60 + 7, wakeMin: 7 * 60, date: '2026-11-18' }
     expect(freeHourStart([], where)).toBe(10 * 60 + 15)
     expect(freeHourStart([{ startMin: 10 * 60, endMin: 11 * 60 + 30 }], where)).toBe(11 * 60 + 30)
     // A gap too short for an hour is passed.
@@ -96,14 +96,14 @@ describe('Ctrl+N w widokach okresów: dzień i godzina okna (P9)', () => {
     expect(freeHourStart([{ startMin: 10 * 60, endMin: 14 * 60, background: true }], where)).toBe(10 * 60 + 15)
   })
   it('bloki zaparkowane i odwołane nie zajmują miejsca (jak w prognozie „Dziś”)', () => {
-    const where = { isToday: true, nowMin: 10 * 60 + 7, wakeMin: 7 * 60 }
+    const where = { isToday: true, nowMin: 10 * 60 + 7, wakeMin: 7 * 60, date: '2026-11-18' }
     expect(freeHourStart([{ startMin: 10 * 60, endMin: 12 * 60, state: 'parked' }], where)).toBe(10 * 60 + 15)
     expect(freeHourStart([{ startMin: 10 * 60, endMin: 12 * 60, state: 'cancelled' }], where)).toBe(10 * 60 + 15)
     expect(freeHourStart([{ startMin: 10 * 60, endMin: 12 * 60, state: 'planned' }], where)).toBe(12 * 60)
   })
   it('inny dzień – godzinę po pobudce; koniec doby nie wypycha bloku poza nią', () => {
-    expect(freeHourStart([], { isToday: false, nowMin: 0, wakeMin: 7 * 60 })).toBe(8 * 60)
-    expect(freeHourStart([{ startMin: 8 * 60, endMin: 28 * 60 }], { isToday: false, nowMin: 0, wakeMin: 7 * 60 })).toBe(28 * 60 - 60)
+    expect(freeHourStart([], { isToday: false, nowMin: 0, wakeMin: 7 * 60, date: '2026-11-19' })).toBe(8 * 60)
+    expect(freeHourStart([{ startMin: 8 * 60, endMin: 28 * 60 }], { isToday: false, nowMin: 0, wakeMin: 7 * 60, date: '2026-11-19' })).toBe(28 * 60 - 60)
   })
 })
 
