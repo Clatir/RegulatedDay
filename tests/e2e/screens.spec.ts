@@ -1099,6 +1099,14 @@ test('rytuał (D907, D910, D912): „Jak minął dzień?” klawiszem 2, ocena p
       // D928: nobody answered – „jak zwykle” looks chosen with „domyślnie” beside it.
       await expect(page.getByTestId('ritual-feel-day-usual')).toHaveAttribute('aria-pressed', 'true')
       await expect(page.getByTestId('ritual-feel-day-default')).toHaveText('domyślnie')
+      // D1085: the answers are of the app's usual button size – the height of „Zamknij dzień” under them, as wide as their words (not a third of the card).
+      const closeBox = (await page.getByTestId('ritual-close').boundingBox())!
+      const cardBox = (await page.getByTestId('ritual-day').boundingBox())!
+      for (const k of ['lighter', 'usual', 'heavier']) {
+        const box = (await page.getByTestId(`ritual-feel-day-${k}`).boundingBox())!
+        expect(box.height).toBe(closeBox.height)
+        expect(box.width).toBeLessThan(Math.min(160, cardBox.width / 4))
+      }
       // D1063: every row and the blocks' list under „Pokaż wszystkie wydarzenia ▸”; the request rated on its own from the unfolded list.
       await page.getByTestId('ritual-unfold').click()
       await page.getByTestId('ritual-feel-unfold').click()

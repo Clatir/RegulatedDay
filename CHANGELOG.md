@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.69.1
+Przyciski „Lżej · Jak zwykle · Ciężej” w rytuale zamknięcia mają zwykły rozmiar (telefon pobierze nowe ekrany sam – bez AltStore).
+
+- Pod „Jak minął dzień?” trzy przyciski są tej samej wielkości co „Zamknij dzień” i „Otwórz jutro” – szerokie jak napis, a nie na całą kartę. Klawisze 1, 2, 3 i to, co robi odpowiedź, bez zmian.
+- Na telefonie zostają jeden pod drugim na całą szerokość, o wysokości zwykłego przycisku telefonu.
+
 ## 1.69.0
 „Przesuń resztę dnia o…” nie zostawia już na miejscu bloku, którego godzina minęła, ani bloku, który zaczął się sam, a „Zaczyna się sam” i „Kończy się sam” to jeden przełącznik (telefon pobierze nowe ekrany sam – bez AltStore).
 

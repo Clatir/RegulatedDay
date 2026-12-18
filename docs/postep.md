@@ -6,9 +6,9 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **Stan 17.12.2026:** `main` = v1.69.0 (PR #174 scalony 17.12, wydanie opublikowane). Profil decyzyjny (D1084, T6248:
-  skill `profil-decyzji`, `.claude/profil-projektu.md`, suma w `check-context`) – gałąź `claude/peaceful-gauss-hnroyy`,
-  PR do `main` (sam proces, bez wersji aplikacji). Następne numery: D1085, T6249 (potem T6254).
+- **Stan 18.12.2026:** `main` = v1.69.0 + profil decyzyjny (PR #175 scalony 17.12; D1084, T6248). Gałąź `claude/youthful-ride-o473zh`:
+  1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (D1085, punkt 36 kolejki) – czeka na Twoją decyzję: wydać od razu czy w paczce
+  z kolejnymi zadaniami (D413). Następne numery: D1086, T6249 (potem T6254).
 - **Czeka na Ciebie:** odbiór 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
@@ -40,6 +40,9 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
    „Niezamknięte dni”, prośba bez osoby, klawiatura na osi.
 6. Rewamp: D1032–D1036 – pasy energii przy osi jako opcja, pasy B+ na telefonie, nazwy bez zmian.
 7. Tryb „jednym ciągiem”: D1056 (samoczynny koniec bloku poza komputerem jak koniec ciągu) i T6074–T6076 (przeglądy).
+8. 1.69.1 (D1085, telefon – wg profilu R4: D1042, D1063): na telefonie „Lżej · Jak zwykle · Ciężej” rytuału mają wysokość zwykłego przycisku
+   telefonu (44 pt) zamiast 52 px, dalej jeden pod drugim na całą szerokość. Alternatywa: zostawić 52 px. Cofnięcie: `h-[52px]` przy `compact`
+   w `DayClose.tsx` (jedna zmiana, bez danych).
 
 ## Stan bieżący (rejestry i zasady)
 - Rejestry decyzji (D308, T535, T840, T857, T935): `docs/decyzje.md` – D; `docs/decyzje-techniczne.md` – T3000 i nowsze, `docs/decyzje-techniczne-T1997-T2999.md` – T1997–T2999 (T3412), `docs/decyzje-techniczne-T1100-T1999.md` – T1100–T1996 (T1997), `docs/decyzje-techniczne-T1000-T1099.md` – T1000–T1099 (T1967), `docs/decyzje-techniczne-T700-T999.md` – T700–T999 (T1210),
@@ -115,6 +118,11 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
     `config.test.ts` (root), E2E `self-run.spec.ts` zielone, build i lint ok. Do odbioru: 1.69.0-RD.1–3, SS.1–3, TEL.1 (1.64.0-SS.1–2 zastąpione przez 1.69.0-SS.1).
     **Uwagi na później:** łańcuch zmian podkategorii z 1.64–1.68 „Kończy się sam: nie”, potem samo „tak” / „domyślnie” czyta się jako „nie” (T6250 – zmiana z telefonu
     na starych ekranach znaczy to samo; nie da się ich rozróżnić); `docs/plan.md` S2 opisuje dwa pola (zadanie zamknięte w 1.64.0).
+36. **1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (zgłoszenie 17.12 ze zrzutem, D1085; 18.12):** gałąź `claude/youthful-ride-o473zh`.
+    `DayClose.tsx`: odpowiedzi to zwykły `.btn` (28 px, 13 px, szerokie jak napis, `flex-wrap`) jak „Zamknij dzień” – było 48 px, 14 px, `flex-1` na całą kartę;
+    telefon `w-full` bez `h-[52px]` (wysokość z `phone.css`, 44 pt – „Do przejrzenia” 8). Testy: `ritual-folded.test.ts` (klasy; pada na starym), E2E
+    `screens.spec.ts` „rytuał (D907…)” – wysokość = „Zamknij dzień”, szerokość < 160 px (pada na starym: 48 ≠ 28); `npm test` 10445 / 1 znany `config.test.ts`
+    (root), typecheck, build, lint ok. Do odbioru: 1.69.1-RJ.1, TEL.1. **Dalej:** Twoja decyzja – wydanie 1.69.1 teraz (PR, CI, scalenie) albo w paczce (D413).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

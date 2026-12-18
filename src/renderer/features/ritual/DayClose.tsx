@@ -1,9 +1,9 @@
 /**
- * „Jak minął dzień?” of the ritual's card (D907, D928; 1.66.0 – D1063, D1067): three large buttons „Lżej · Jak zwykle · Ciężej” (keys 1 / 2 / 3 on the
- * computer, said beside them). On a day not closed the answer closes the day – one click with „Cofnij” of the close (`closing`, the card's
+ * „Jak minął dzień?” of the ritual's card (D907, D928; 1.66.0 – D1063, D1067): three buttons „Lżej · Jak zwykle · Ciężej” (keys 1 / 2 / 3 on the
+ * computer, said beside them) – since D1085 of the app's usual size (`.btn`, as „Zamknij dzień” under them), as wide as their words. On a day not closed the answer closes the day – one click with „Cofnij” of the close (`closing`, the card's
  * `rateAndClose`); on a closed day it only changes the answer, and a click on the chosen takes it off (`pickedFeel`, as ever). While nobody answered the
  * default looks chosen with „domyślnie” beside it (D928; none on a day closed without its marker, T5166). The phone (`compact`): one under another,
- * full width, without keys.
+ * full width, without keys, of the phone's usual height (44 pt – `phone.css`).
  */
 import { useId } from 'react'
 import { DEFAULT_FELT } from '@shared/engine/felt'
@@ -31,19 +31,19 @@ export function DayClose({ day, noDefault, closing, compact, onPick }: { day: Fe
         </span>
         {shown != null && day == null && <FeltDefault id={tag} testId="ritual-feel-day-default" />}
       </div>
-      <div className={cx('flex gap-2', compact && 'flex-col')}>
+      <div className={cx('flex gap-2', compact ? 'flex-col' : 'flex-wrap')}>
         {FELT_COSTS.map((k) => (
           <button
             key={k}
             type="button"
-            className={cx('btn flex-1 justify-center text-[14px] font-medium', compact ? 'h-[52px] w-full' : 'h-[48px]')}
+            className={cx('btn justify-center', compact && 'w-full')}
             aria-pressed={shown === k}
             aria-describedby={day == null && shown === k ? tag : undefined}
             onClick={(e) => onPick(k, { detail: e.detail })}
             data-testid={`ritual-feel-day-${k}`}
           >
             {dayWord(k)}
-            {!compact && <span className="kbd ml-1.5">{FELT_DIGIT[k]}</span>}
+            {!compact && <span className="kbd">{FELT_DIGIT[k]}</span>}
           </button>
         ))}
       </div>
