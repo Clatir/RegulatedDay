@@ -1,0 +1,7 @@
+{
+  "etap": "1.69.1 – przyciski „Jak minął dzień?” w rytuale zwykłej wielkości (zgłoszenie 17.12, D1085)",
+  "items": [
+    { "id": "D1085", "opis": "Komputer: „Lżej · Jak zwykle · Ciężej” – zwykły `.btn` jak „Zamknij dzień” (bez własnej wysokości, tekstu i rozciągania), szerokie jak napis; telefon – jeden pod drugim, `w-full`, wysokość z reguł telefonu", "test": "tests/web/ritual-folded.test.ts", "passes": true },
+    { "id": "D1085-E2E", "opis": "W prawdziwym oknie odpowiedź ma wysokość „Zamknij dzień” i szerokość < 160 px (i < ¼ karty)", "test": "tests/e2e/screens.spec.ts", "passes": true }
+  ]
+}
