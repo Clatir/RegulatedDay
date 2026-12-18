@@ -18,7 +18,8 @@ import { dayFileFrom, planBlock, templateFrom, type Template } from '../../src/s
 import { DEFAULT_SETTINGS } from '../../src/shared/model/settings'
 import { logicalMinuteOf } from '../../src/shared/time/day'
 import { addDays } from '../../src/shared/time/zone'
-import { launch, logicalToday, withMainLog, DAY_NUMBER } from './app'
+import { runDayAt } from '../helpers/testClock'
+import { launch, withMainLog, DAY_NUMBER } from './app'
 import { seedAwake } from './seedAwake'
 
 type Json = Record<string, unknown>
@@ -156,11 +157,11 @@ const logOf = (dir: string, date: string): Json[] => {
 }
 
 test('szablon: Zastosuj do dziś – okno godzin i minionych (domyślnie wg planu i jako zrealizowane), Cofnij, potem od teraz', async () => {
-  const nowMin = () => Math.floor(logicalMinuteOf(logicalToday(), Date.now()))
-  // Both blocks gone by at the template's hours, both within the day once moved to now (and the day not changing under the test).
-  test.skip(nowMin() < 4 * 60 + 40 || nowMin() > 27 * 60 + 20, 'początek albo koniec doby logicznej')
+  // The app's clock at 15:00 (ZT1): both blocks gone by at the template's hours, both within the day once moved to now (and the day not
+  // changing under the test).
+  const at = runDayAt()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-template-today-'))
-  const { today } = seedAwake(dataDir, [])
+  const { today } = seedAwake(dataDir, [], { at })
   const morning: Template = {
     id: 'poranek',
     name: 'Poranek',
@@ -189,7 +190,7 @@ test('szablon: Zastosuj do dziś – okno godzin i minionych (domyślnie wg plan
   const facts = () => logOf(dataDir, today).filter((e) => (e.k === 'block.start' || e.k === 'block.end') && [id('r1'), id('r2')].includes(String(e.block)))
   const undone = () => new Set(logOf(dataDir, today).filter((e) => e.k === 'undo').map((e) => String(e.target)))
 
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 1000 }).catch(() => undefined)
@@ -233,11 +234,13 @@ test('szablon: Zastosuj do dziś – okno godzin i minionych (domyślnie wg plan
       await page.getByTestId('template-apply').click()
       await page.getByTestId('template-apply-today').click()
       await page.getByTestId('template-apply-confirm-hours-now').check()
-      const before = nowMin()
+      // The minute by the app's own clock – the test's would be ahead of it by the launch (ZT1).
+      const nowMin = async () => Math.floor(logicalMinuteOf(today, await app.evaluate(() => Date.now())))
+      const before = await nowMin()
       await page.getByTestId('template-apply-confirm-ok').click()
       await expect(page.getByTestId('group-line-template')).toContainText('dodano 2 bloki')
       await expect(page.getByTestId('group-line-template')).not.toContainText('zrealizowan')
-      const after = nowMin()
+      const after = await nowMin()
       await expect.poll(() => starts()[id('r1')]).toBeDefined()
       const r1 = starts()[id('r1')]!
       expect(r1).toBeGreaterThanOrEqual(before)

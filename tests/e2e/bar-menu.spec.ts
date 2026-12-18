@@ -13,18 +13,19 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Locator } from '@playwright/test'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { launch, logicalToday, viewPage, withMainLog } from './app'
+import { runDayAt } from '../helpers/testClock'
+import { launch, viewPage, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 /** The test ids of the buttons of the bar's row, as they stand. */
 const rowOf = (bar: Locator) => bar.getByTestId('bar-buttons').evaluate((el) => [...el.querySelectorAll('button')].map((b) => b.getAttribute('data-testid')))
 
 test('pasek po przeglądzie (D960, D961, D982–D984): bez „Koniec pracy” w wierszu, „Kończę pracę na dziś” w „⋯”, „+ Do Skrzynki”, podpowiedź „×”, nagłówek pauzy', async () => {
-  // The block is today's only until 04:00 (the logical day's end): not in its last 20 min.
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 20, 'doba logiczna kończy się o 04:00 – blok byłby z dnia minionego')
+  // The app's clock at 15:00 of the logical day (ZT1): the block at 02:00 of the night after is today's whatever the hour CI runs at (T2509 – never
+  // a block of a day gone by).
+  const at = runDayAt()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-bar-menu-'))
-  const { today } = seedAwake(dataDir, [{ id: 'k', categoryId: 'inne', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' }])
+  const { today } = seedAwake(dataDir, [{ id: 'k', categoryId: 'inne', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' }], { at })
   /** The day's `work.end` events (every computer's log of today). */
   const workEnds = () => {
     const dir = join(dataDir, 'log', today.slice(0, 4), today)
@@ -36,7 +37,7 @@ test('pasek po przeglądzie (D960, D961, D982–D984): bez „Koniec pracy” w 
     }
     return names.flatMap((n) => readFileSync(join(dir, n), 'utf8').split('\n')).filter((l) => l.includes('"work.end"')).length
   }
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)

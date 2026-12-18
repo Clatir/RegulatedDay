@@ -7,18 +7,17 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { launch, logicalToday, withMainLog } from './app'
+import { runDayAt, TEST_MINUTE } from '../helpers/testClock'
+import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 test('Ctrl K → „Skończyłem: X” kończy trwający blok jak przycisk panelu: linia „Skończono: X · Cofnij” w pasku', async () => {
-  // The block of 2 h from a few minutes ago must end before 04:00 (and the night's quiet has no „Skończyłem” – the bedtime 03:59).
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 150, 'blok 2 h nie mieści się już w dobie logicznej (koniec o 04:00)')
+  // The app's clock at 15:00 (ZT1): the block of 2 h from a few minutes ago ends before 04:00 (the night's quiet has no „Skończyłem” – the bedtime 03:59).
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-palette-finish-'))
-  const today = logicalToday()
-  const startMin = Math.max(4 * 60 + 5, Math.floor((logicalMinuteOf(today, Date.now()) - 10) / 5) * 5)
-  seedAwake(dataDir, [{ id: 'p', categoryId: 'inne', startMin, durationMin: 120, fixed: false, name: 'Pisanie' }])
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const now = runDayAt()
+  const startMin = Math.floor((TEST_MINUTE - 10) / 5) * 5
+  seedAwake(dataDir, [{ id: 'p', categoryId: 'inne', startMin, durationMin: 120, fixed: false, name: 'Pisanie' }], { at: now })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
@@ -51,9 +50,10 @@ test('Ctrl K → „Skończyłem: X” kończy trwający blok jak przycisk panel
 
 test('Ctrl K → „Przenieś X na jutro” przenosi zaznaczony blok jak menu: „Przeniesiono 1 blok · Cofnij”, „Cofnij” przywraca', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-palette-move-'))
-  // A block gone by, not begun (04:05 – any time of the day after it): the menu moves it to another day as well.
-  seedAwake(dataDir, [{ id: 'm', categoryId: 'inne', startMin: 4 * 60 + 5, durationMin: 30, fixed: false, name: 'Rachunki' }])
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  // A block gone by, not begun (04:05; the app's clock at 15:00 – ZT1): the menu moves it to another day as well.
+  const now = runDayAt()
+  seedAwake(dataDir, [{ id: 'm', categoryId: 'inne', startMin: 4 * 60 + 5, durationMin: 30, fixed: false, name: 'Rachunki' }], { at: now })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
@@ -85,9 +85,10 @@ test('Ctrl K → „Przenieś X na jutro” przenosi zaznaczony blok jak menu: �
 
 test('Ctrl K → „Zatwierdź plan” dopiero na kroku planu (po celach i check-inie) i zatwierdza jak przycisk „Zatwierdź” karty', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-palette-approve-'))
-  // A work block at 03:00 of the night after – still to come all day – proposes the boundary.
-  seedAwake(dataDir, [{ id: 'late', categoryId: 'inne', startMin: 27 * 60, durationMin: 30, fixed: false, name: 'Późny' }])
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  // A work block at 03:00 of the night after – still to come (the app's clock at 15:00 – ZT1) – proposes the boundary.
+  const now = runDayAt()
+  seedAwake(dataDir, [{ id: 'late', categoryId: 'inne', startMin: 27 * 60, durationMin: 30, fixed: false, name: 'Późny' }], { at: now })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)

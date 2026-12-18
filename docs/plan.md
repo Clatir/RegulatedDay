@@ -13,15 +13,6 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
-## Zegar testowy Electrona – po 1.69.2 (18.12)
-
-NB1 (nocny „+ Blok”, D1086, D1087) wchodzi w wydaniu 1.69.2. ZT1 – osobne zadanie po nim (rekomendacja z PR #177, bez odpowiedzi = rekomendacja;
-nic widocznego, bez wydania). Wykonawców globalnych (`~/.claude/agents/`) w tej sesji w chmurze nie ma – kod pisze sesja główna.
-
-| Zadanie | Decyzje | Co | Wykonawca | Przegląd | Szacunek | Gotowe, gdy |
-|---|---|---|---|---|---|---|
-| ZT1 Zegar testowy Electrona | – (T) | `RD_TEST_NOW` tylko przy tożsamości testowej (`start.ts`): przesunięty `Date` w procesie głównym, oknach (preload) i atrapie pomocnika; `launch({ now })` w `tests/e2e/app.ts`; testy nocne „Dziś” (03:30) i dnia po 04:00 bez faketime | sesja główna | xhigh (start, okna) | 2–3 h | E2E z `now` 01:30 / 03:30 / 04:30 / 15:00 PL daje tę samą minutę w oknie i procesie głównym; produkcja i tryb deweloperski ignorują zmienną (test) |
-
 ## 1.64.0 – „Zaparkuj” jak parking (D1040) i samoczynny start / koniec bloku (D1041, D1043–D1047)
 
 Dwa strumienie równolegle, każdy we własnym drzewie od `claude/1.64` (ręcznie, T1986; własne `npm ci`, bez junction); koordynator

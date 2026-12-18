@@ -11,8 +11,8 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { clock, logicalClock } from '../../src/shared/format'
 import { DEFAULT_SETTINGS } from '../../src/shared/model/settings'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { launch, logicalToday, withMainLog } from './app'
+import { runDayAt, TEST_MINUTE } from '../helpers/testClock'
+import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 /** The computer settled as the leader (`presence.settled`, `seenLeader`): only then it writes the automatic actions (as `bar-windows.spec.ts`). */
@@ -33,9 +33,9 @@ async function leaderSettled(dataDir: string): Promise<void> {
 
 test('„Zaczyna i kończy się sam”: zapowiedź, start sam (obok bloku z przodu), koniec sam (D1083, D1041, D1045, D1046)', async () => {
   test.setTimeout(16 * 60_000)
-  const now = Math.floor(logicalMinuteOf(logicalToday(), Date.now()))
-  // The blocks and the leader's settling within the logical day (it ends at 04:00).
-  test.skip(now > 28 * 60 - 45, 'doba logiczna kończy się o 04:00')
+  // The app's clock at 15:00 (ZT1): the blocks and the leader's settling within the logical day (it ends at 04:00) on any hour of the run.
+  const at = runDayAt()
+  const now = TEST_MINUTE
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-self-run-'))
   const inne = DEFAULT_SETTINGS.categories.inne!
   const { today } = seedAwake(
@@ -44,7 +44,7 @@ test('„Zaczyna i kończy się sam”: zapowiedź, start sam (obok bloku z przo
       { id: 'f', categoryId: 'posilek', name: 'Obiad', startMin: now, durationMin: 30, fixed: false, origin: 'user', autoStart: true },
       { id: 'z', categoryId: 'posilek', name: 'Kolacja', startMin: now + 4, durationMin: 60, fixed: false, origin: 'user', autoStart: true }
     ],
-    { categories: { ...DEFAULT_SETTINGS.categories, inne: { ...inne, autoStart: true } } }
+    { categories: { ...DEFAULT_SETTINGS.categories, inne: { ...inne, autoStart: true } }, at }
   )
   /** The automatic events of today's logs („k rule block [bg]”), in the order written. */
   const autos = () => {
@@ -64,7 +64,7 @@ test('„Zaczyna i kończy się sam”: zapowiedź, start sam (obok bloku z przo
         .map((e) => `${e.k} ${e.autoRule} ${e.block}${e.bg ? ' bg' : ''}`)
     )
   }
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)

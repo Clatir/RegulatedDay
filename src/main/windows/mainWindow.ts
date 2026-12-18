@@ -11,6 +11,7 @@ import type { WindowPlace } from '@shared/config'
 import { errorToastLine } from '@shared/errorToast'
 import { windowBackground, type Theme } from '@shared/theme'
 import { displays, primaryDisplay } from '../displays'
+import { windowArgs } from '@shared/clockArg'
 import { keepOnPage } from './navigation'
 
 export interface MainWindowDeps {
@@ -59,7 +60,7 @@ export function createMainWindow(d: MainWindowDeps): BrowserWindow {
       sandbox: true,
       spellcheck: false,
       backgroundThrottling: false,
-      additionalArguments: ['--rd-view=main']
+      additionalArguments: windowArgs('main')
     }
   })
   // A work area smaller than the minimum (RD_WORK_AREA in tests): the window takes it whole.

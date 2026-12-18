@@ -1,7 +1,8 @@
 /**
  * D662, D663 in the app: „Długość domyślna” of a subcategory set in Ustawienia → Kategorie (from today) gives a new block whose subcategory is picked in the
  * panel its length; „Zapisz długość na stałe w podkategorii” of the panel sets it (with „Cofnij”); „Zapisz długość na stałe w rutynie” spreads the length on the
- * routine's steps proportionally. The blocks stand at 02:00 of the night after (as `cost-template.spec.ts`): the hour 02:00–03:00 is skipped.
+ * routine's steps proportionally. The blocks stand at 02:00 of the night after (as `cost-template.spec.ts`): the tests of those blocks run with the app's clock at
+ * 15:00 of the logical day (ZT1), ahead of them whatever the hour CI runs at.
  */
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,11 +14,12 @@ import { dayFileFrom } from '../../src/shared/model/plan'
 import { rdFrom } from '../../src/shared/model/rd'
 import { addDays } from '../../src/shared/time/zone'
 import { settingsOn } from '../../src/shared/model/settings'
+import { clockFrom, runDayAt } from '../helpers/testClock'
 import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
-const blockHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(new Date())) === 2
-const analizaNow = (dataDir: string, today: string) => settingsOn(rdFrom(JSON.parse(readFileSync(join(dataDir, 'rd.json'), 'utf8'))).settings, today, Date.now()).categories.analiza!.defaultMin
+const analizaNow = (dataDir: string, today: string, now = Date.now()) =>
+  settingsOn(rdFrom(JSON.parse(readFileSync(join(dataDir, 'rd.json'), 'utf8'))).settings, today, now).categories.analiza!.defaultMin
 
 test('„Długość domyślna” (D662): ustawiona w Kategoriach od dziś – nowy blok z wybraną podkategorią dostaje ją w panelu', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-default-length-'))
@@ -162,10 +164,11 @@ test('zakres przeciągnięty (D662, przegląd 3): po pierwszym zapisie (nazwa + 
 })
 
 test('„Zapisz długość na stałe w podkategorii” (D662): długość bloku z panelu jako domyślna od dziś, „Cofnij” ją zdejmuje', async () => {
-  test.skip(blockHour(), 'blok o 02:00 nocy po – w tej godzinie trwa')
+  const at = runDayAt()
+  const appNow = clockFrom(at)
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-length-category-'))
-  const { today } = seedAwake(dataDir, [{ id: 'k', categoryId: 'analiza', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' }])
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { today } = seedAwake(dataDir, [{ id: 'k', categoryId: 'analiza', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' }], { at })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
@@ -178,11 +181,11 @@ test('„Zapisz długość na stałe w podkategorii” (D662): długość bloku 
       await page.getByTestId('block-duration').fill('45')
       await page.getByTestId('block-duration').press('Enter')
       await button.click()
-      await expect.poll(() => analizaNow(dataDir, today), { timeout: 15_000 }).toBe(45)
+      await expect.poll(() => analizaNow(dataDir, today, appNow()), { timeout: 15_000 }).toBe(45)
       // The subcategory gives this length now: no button.
       await expect(button).toHaveCount(0, { timeout: 15_000 })
       await page.getByRole('status').filter({ hasText: 'Zapisano długość 45 min na stałe w podkategorii „Analiza” od dziś' }).getByTestId('toast-action').click()
-      await expect.poll(() => analizaNow(dataDir, today), { timeout: 15_000 }).toBeUndefined()
+      await expect.poll(() => analizaNow(dataDir, today, appNow()), { timeout: 15_000 }).toBeUndefined()
     })
     expect(errors).toEqual([])
   } finally {
@@ -191,14 +194,14 @@ test('„Zapisz długość na stałe w podkategorii” (D662): długość bloku 
 })
 
 test('„Zapisz długość na stałe w rutynie” (D663): kroki rutyny proporcjonalnie do długości bloku, „Cofnij” przywraca kroki', async () => {
-  test.skip(blockHour(), 'blok o 02:00 nocy po – w tej godzinie trwa')
+  const at = runDayAt()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-length-routine-'))
-  seedAwake(dataDir, [{ id: 'rut', categoryId: 'rutyny', startMin: 26 * 60, durationMin: 30, fixed: false, origin: 'user', routine: 'poranek' }])
+  seedAwake(dataDir, [{ id: 'rut', categoryId: 'rutyny', startMin: 26 * 60, durationMin: 30, fixed: false, origin: 'user', routine: 'poranek' }], { at })
   mkdirSync(join(dataDir, 'routines'), { recursive: true })
   const file = join(dataDir, 'routines', 'poranek.json')
   writeFileSync(file, JSON.stringify({ schema: 1, id: 'poranek', name: 'Poranek', archived: false, normal: [{ id: 'a', name: 'Prysznic', min: 10 }, { id: 'b', name: 'Śniadanie', min: 20 }], worse: [] }))
   const mins = () => (JSON.parse(readFileSync(file, 'utf8')) as { normal: Array<{ min: number }> }).normal.map((s) => s.min)
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)

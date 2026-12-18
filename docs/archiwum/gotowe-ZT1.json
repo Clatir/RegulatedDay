@@ -1,0 +1,35 @@
+{
+  "etap": "ZT1 – zegar testowy Electrona (RD_TEST_NOW)",
+  "items": [
+    {
+      "id": "ZT1-minuta",
+      "opis": "E2E z `launch({ now })` o 01:30 / 03:30 / 04:30 / 15:00 PL: proces główny, okno główne i pasek pulpitu pokazują tę samą minutę, „teraz” na osi „Dziś” też, dzień logiczny procesu głównego = dzień `now`; na starym kodzie pada",
+      "test": "tests/e2e/test-clock.spec.ts",
+      "passes": true
+    },
+    {
+      "id": "ZT1-tylko-test",
+      "opis": "Produkcja i tryb deweloperski ignorują RD_TEST_NOW; wartość pusta albo nie-czas – zegar prawdziwy; okna dostają przesunięcie argumentem tylko przy przesuniętym zegarze",
+      "test": "tests/unit/test-clock.test.ts",
+      "passes": true
+    },
+    {
+      "id": "ZT1-nocny-blok-pc",
+      "opis": "Nocny „+ Blok” w „Dziś” na komputerze o 01:30 bez miejsca do 04:00 – szkic Ctrl+N 03:00–04:00 (D1086), niezależnie od godziny CI",
+      "test": "tests/e2e/test-clock.spec.ts",
+      "passes": true
+    },
+    {
+      "id": "ZT1-jedno-zrodlo",
+      "opis": "Telefon przypina zegar strony tą samą funkcją `shiftDate` co Electron (`pinClock`); testy telefonu z zegarem przechodzą",
+      "test": "tests/e2e-mobile/tel4.spec.ts",
+      "passes": true
+    },
+    {
+      "id": "ZT1-check-code",
+      "opis": "Zbudowany start.js nadal wymaga tylko electron i modułów Node (shiftDate tylko w start i preload)",
+      "test": "npm run build && npm run lint",
+      "passes": true
+    }
+  ]
+}

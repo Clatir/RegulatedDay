@@ -2,30 +2,35 @@
  * D655 in the app: in the line over the axis of „Dziś”, beside the legend, stands „Potwierdź minione wg planu (N)” (D664 – the whole words) while
  * today has blocks assumed before now whose end passed.
  * „▸” lists them with boxes; one unchecked stays assumed. One click writes the rest as the ritual's „odbył się” – a start „według planu” at the
- * plan's place and a done end – to today's log; the toast's „Cofnij” takes them back (an `undo` of each). Not run in the first two and a half
- * hours of the logical day (the blocks stand before now, after its start at 04:00).
+ * plan's place and a done end – to today's log; the toast's „Cofnij” takes them back (an `undo` of each). The app's clock at 15:00 of the logical day
+ * (ZT1): the blocks stand before now and after the day's start at 04:00 whatever the hour CI runs at.
  */
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { launch, logicalToday, withMainLog } from './app'
+import { logicalDayOf, logicalMinuteOf } from '../../src/shared/time/day'
+import { runDayAt } from '../helpers/testClock'
+import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 test('„Potwierdź minione wg planu” (D655): odznaczony blok zostaje zakładany, reszta „odbyła się” wg planu w logu; „Cofnij” – undo', async () => {
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin < 4 * 60 + 150, 'bloki przed „teraz” nie mieszczą się jeszcze w dobie logicznej (od 04:00)')
+  const now = runDayAt()
+  const nowMin = logicalMinuteOf(logicalDayOf(now), now)
   const at = (min: number) => Math.floor(min / 5) * 5
   const p1 = at(nowMin - 130)
   const p2 = at(nowMin - 65)
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-confirm-past-'))
-  const { today } = seedAwake(dataDir, [
-    { id: 'p1', categoryId: 'inne', startMin: p1, durationMin: 50, fixed: false, origin: 'user', name: 'Pierwszy' },
-    { id: 'p2', categoryId: 'inne', startMin: p2, durationMin: 50, fixed: false, origin: 'user', name: 'Drugi' },
-    // Through „teraz” – not offered (its end has not passed).
-    { id: 'cur', categoryId: 'inne', startMin: at(nowMin - 15), durationMin: 60, fixed: true, origin: 'user', name: 'Teraz' }
-  ])
+  const { today } = seedAwake(
+    dataDir,
+    [
+      { id: 'p1', categoryId: 'inne', startMin: p1, durationMin: 50, fixed: false, origin: 'user', name: 'Pierwszy' },
+      { id: 'p2', categoryId: 'inne', startMin: p2, durationMin: 50, fixed: false, origin: 'user', name: 'Drugi' },
+      // Through „teraz” – not offered (its end has not passed).
+      { id: 'cur', categoryId: 'inne', startMin: at(nowMin - 15), durationMin: 60, fixed: true, origin: 'user', name: 'Teraz' }
+    ],
+    { at: now }
+  )
   /** Today's timer events of the block (every computer's file), in the order written. */
   const logged = () => {
     const dir = join(dataDir, 'log', today.slice(0, 4), today)
@@ -42,7 +47,7 @@ test('„Potwierdź minione wg planu” (D655): odznaczony blok zostaje zakłada
         .map((l) => JSON.parse(l) as { id: string; k: string; block?: string; how?: string; target?: string })
     )
   }
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)

@@ -5,6 +5,7 @@
  * /F sends its WM_CLOSE to one window of the app only, this one when nothing is shown – and the app ends (T396, E4a.13).
  */
 import { BrowserWindow } from 'electron'
+import { windowArgs } from '@shared/clockArg'
 import { keepOnPage } from './navigation'
 
 export class SoundWindow {
@@ -28,7 +29,7 @@ export class SoundWindow {
         spellcheck: false,
         backgroundThrottling: false,
         autoplayPolicy: 'no-user-gesture-required',
-        additionalArguments: ['--rd-view=sound']
+        additionalArguments: windowArgs('sound')
       }
     })
     // A file or a link dropped on it never loads in it, no window opens from it (as every window, T755).

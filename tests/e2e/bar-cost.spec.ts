@@ -8,15 +8,16 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { launch, logicalToday, viewPage, withMainLog } from './app'
+import { runDayAt } from '../helpers/testClock'
+import { launch, viewPage, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 test('koszt trwającego bloku z paska (D585): krok w pasku okna, Shift+[+] na pasku pulpitu, wpisana liczba, „Jak podkategoria” – kafelek „Dziś” i log', async () => {
-  // The cost of a block of a day gone by is never changed (T2509): not in the last 20 min of the logical day (its end at 04:00).
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 20, 'doba logiczna kończy się o 04:00 – blok byłby z dnia minionego')
+  // The app's clock at 15:00 of the logical day (ZT1): the block at 02:00 of the night after is today's whatever the hour CI runs at (T2509 – never
+  // a block of a day gone by).
+  const at = runDayAt()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-bar-cost-'))
-  const { today } = seedAwake(dataDir, [{ id: 'k', categoryId: 'inne', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' }])
+  const { today } = seedAwake(dataDir, [{ id: 'k', categoryId: 'inne', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' }], { at })
   /** The changes of the block's cost in today's logs (every computer's file), in the order written. */
   const logged = () => {
     const dir = join(dataDir, 'log', today.slice(0, 4), today)
@@ -33,7 +34,7 @@ test('koszt trwającego bloku z paska (D585): krok w pasku okna, Shift+[+] na pa
         .map((l) => (JSON.parse(l) as { costs: unknown }).costs)
     )
   }
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)

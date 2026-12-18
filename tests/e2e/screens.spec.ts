@@ -3,9 +3,10 @@
  * added after it with the exchange („Dodaj bez wymiany”, the second click for an overrun), a block dragged an hour up
  * (D305), the bar's place picked on the monitors' mock-up (D304), the calendar (a „zjazd”
  * marked on several dates), requests, routines, templates, the history with a restore, the settings (a value out of
- * its range refused with its message). Independent of the hour and the day it runs at (T528): today is an ordinary day
+ * its range refused with its message). Independent of the hour and the day it runs at (T528): each test pins the app's clock
+ * (`pin()` – 15:00 of the logical day the run is in, ZT1) and counts its own hours by it (`appNow`); today is an ordinary day
  * from its file (its template has no blocks since D467), so its work block at 03:00 of the night after (the end of the
- * logical day, always still to come) proposes the boundary; yesterday has a block of its own from `seed` (a Sunday has
+ * logical day, still to come) proposes the boundary; yesterday has a block of its own from `seed` (a Sunday has
  * none from a template).
  */
 import { createHash } from 'node:crypto'
@@ -20,12 +21,29 @@ import { planBlock } from '../../src/shared/model/plan'
 import { paths } from '../../src/shared/data/paths'
 import { createDailyBackup } from '../../src/main/data/backup'
 import { RULES_VERSION } from '../../src/shared/model/events'
-import { logicalMinuteOf, placeLogical } from '../../src/shared/time/day'
+import { logicalDayOf, logicalMinuteOf, placeLogical } from '../../src/shared/time/day'
 import { durationLabel, logicalClock } from '../../src/shared/format'
 import { worseBoundary } from '../../src/shared/model/worseDay'
 import { addDays } from '../../src/shared/time/zone'
-import { launch, logicalToday, openBlock, viewPage, withMainLog, DAY_NUMBER } from './app'
+import { clockFrom, runDayAt, TEST_MINUTE } from '../helpers/testClock'
+import { launch, openBlock, viewPage, withMainLog, DAY_NUMBER } from './app'
 import { seedAwake } from './seedAwake'
+
+/**
+ * The app's clock of the test (`launch({ now: pinnedAt })`, ZT1) and the test's own clock beside it – set by `pin()` at the start of each test. `appNow`
+ * is ahead of the app's clock by the launch (`clockFrom`): an upper bound and „in force by now”; a lower bound, or an instant the app must take as past,
+ * reads the app's own clock (`app.evaluate(() => Date.now())`).
+ */
+let pinnedAt = runDayAt()
+let appNow = (): number => Date.now()
+/** Pins the clock of the test about to launch the app at `minute` of the logical day the run is in (15:00 – `TEST_MINUTE`). */
+function pin(minute = TEST_MINUTE): number {
+  pinnedAt = runDayAt(minute)
+  appNow = clockFrom(pinnedAt)
+  return pinnedAt
+}
+/** Today by the app's clock. */
+const logicalToday = (): string => logicalDayOf(appNow())
 
 const shots = process.env.RD_E2E_SHOTS
 async function shot(page: Page, name: string): Promise<void> {
@@ -36,10 +54,10 @@ async function shot(page: Page, name: string): Promise<void> {
  * `sessions: false` – today's sessions answered „Nie”: no fixed work still to come makes „Koniec pracy” a break.
  */
 function seed(dir: string, o: { sessions?: boolean } = {}): void {
-  const today = logicalToday()
+  const today = logicalDayOf(pinnedAt)
   const records = firstComputerRecords(
     { settings: DEFAULT_SETTINGS, general: DEFAULT_GENERAL, categories: rdFrom(undefined).categories, people: [{ id: 'mama', name: 'Mama', archived: false }], templates: defaultTemplates(), lectures: [], days: {} },
-    Date.now(),
+    pinnedAt,
     'seed'
   )
   for (const r of records) {
@@ -65,13 +83,14 @@ function seed(dir: string, o: { sessions?: boolean } = {}): void {
     JSON.stringify({ schema: 1, date: yesterday, blocks: [{ id: 'past', categoryId: 'inne', startMin: 10 * 60, durationMin: 30, fixed: false }] })
   )
   mkdirSync(join(dir, 'requests'), { recursive: true })
-  writeFileSync(join(dir, 'requests', 'r1.json'), JSON.stringify({ schema: 1, id: 'r1', person: 'mama', estimateMin: 20, note: 'zakupy', createdAt: Date.now(), state: 'queued', day: null, block: null }))
+  writeFileSync(join(dir, 'requests', 'r1.json'), JSON.stringify({ schema: 1, id: 'r1', person: 'mama', estimateMin: 20, note: 'zakupy', createdAt: pinnedAt, state: 'queued', day: null, block: null }))
 }
 
 test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, historia, ustawienia', async () => {
+  pin()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-screens-'))
   seed(dataDir)
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
@@ -159,7 +178,7 @@ test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, hi
       await expect(late).toHaveAttribute('data-selected', 'true')
       // The edges need the block ahead of now: at night (from 30 min before its new start) a not started block whose
       // start has passed stands at the current minute (the forecast), so the drags would start from there.
-      if (logicalMinuteOf(logicalToday(), Date.now()) < before - 60 - 30) {
+      if (logicalMinuteOf(logicalToday(), appNow()) < before - 60 - 30) {
         // D365: the bottom edge moves the end, the top one the start with the same end – 5 min steps, the hours shown while dragging.
         // The block is short (its end is not written on it): its start as shown, its end that and its saved length.
         const saved = () => (JSON.parse(readFileSync(dayPath, 'utf8')) as { blocks: Array<{ id: string; startMin: number; durationMin: number }> }).blocks.find((b) => b.id === 'late')!
@@ -484,9 +503,10 @@ test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, hi
 })
 
 test('timer E4a/E4b: Start, Pauza, Wznów i Dalej w pasku u góry okna, blok na osi tam, gdzie biegł; ten sam pasek w panelu ikony', async () => {
+  pin()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-timer-'))
   seed(dataDir)
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       // „Start” from the block's panel (it works at any hour – at night the bar shows only the running block).
@@ -507,7 +527,7 @@ test('timer E4a/E4b: Start, Pauza, Wznów i Dalej w pasku u góry okna, blok na 
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
       // The block stands on the axis where it runs (from now, not at 03:00 of its plan) – said only when „now” is not 03:00–03:09 itself
       // (a run at that hour has both on the same minute; seen 22.11 at 03:00).
-      const nowHm = new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit' }).format(new Date())
+      const nowHm = new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit' }).format(new Date(appNow()))
       if (!nowHm.startsWith('03:0')) await expect(page.getByTestId('block-late')).not.toContainText('03:00')
       // Past its plan „Dalej?” stands with its own „Dalej” – the row then has none (C5).
       await page.locator('[data-testid="bar-main"] :is([data-testid="bar-next"], [data-testid="bar-q-next"])').first().click()
@@ -533,21 +553,21 @@ test('timer E4a/E4b: Start, Pauza, Wznów i Dalej w pasku u góry okna, blok na 
 })
 
 test('trwający blok (D365): dolna krawędź na osi przedłuża i skraca przez timer, nie przez plan', async () => {
+  pin()
   // The engine approves the boundary itself at the first work block's start (end of work + 15 min – on a weekend or a
   // holiday that is 45 min from now): the day's own approval at the end of the logical day (04:00) puts it out of the way
-  // at any hour and on any day of the week – the cost counts only minutes after the boundary. Not run only in the last
-  // 75 min of the logical day, where the block (30 min) and its extension (30 min) would reach over the turn of the day.
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin > 28 * 60 - 75, 'blok i jego przedłużenie nie mieszczą się już w dobie logicznej (koniec o 04:00)')
+  // on any day of the week – the cost counts only minutes after the boundary. The app's clock at 15:00 (`pin`): the block (30 min)
+  // and its extension (30 min) end before the turn of the day.
+  const nowMin = logicalMinuteOf(logicalToday(), appNow())
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-resize-'))
   seed(dataDir)
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
       const late = page.getByTestId('block-late')
       await expect(late).toBeVisible({ timeout: 30_000 })
-      await page.evaluate((a) => window.rd.logEvents([{ k: 'boundary.approve', day: a.day, boundary: a.boundary, auto: false }]), { day: logicalToday(), boundary: Math.round((Date.now() + (28 * 60 - nowMin - 1) * 60_000) / 60_000) * 60_000 })
+      await page.evaluate((a) => window.rd.logEvents([{ k: 'boundary.approve', day: a.day, boundary: a.boundary, auto: false }]), { day: logicalToday(), boundary: Math.round((appNow() + (28 * 60 - nowMin - 1) * 60_000) / 60_000) * 60_000 })
       await openBlock(late)
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
@@ -601,20 +621,18 @@ test('trwający blok (D365): dolna krawędź na osi przedłuża i skraca przez t
 })
 
 test('trwający blok (D365): za granicą koszt i „Potwierdź · Anuluj” – bez potwierdzenia nic się nie zmienia, z nim jedno „Przedłuż”', async () => {
-  // The boundary is written 45 min from now and the block runs 30 min from now: an extension by 60 min crosses it, at any
-  // hour (the cost counts the minutes after the boundary). Not run only in the last 100 min of the logical day (04:00),
-  // where the extended block would reach over the turn of the day.
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin > 28 * 60 - 100, 'blok przedłużony za granicę nie mieści się już w dobie logicznej (koniec o 04:00)')
+  pin()
+  // The boundary is written 45 min from now and the block runs 30 min from now: an extension by 60 min crosses it (the cost
+  // counts the minutes after the boundary). The app's clock at 15:00 (`pin`): the extended block ends before the turn of the day (04:00).
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-resize-cost-'))
   seed(dataDir, { sessions: false })
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
       const late = page.getByTestId('block-late')
       await expect(late).toBeVisible({ timeout: 30_000 })
-      await page.evaluate((a) => window.rd.logEvents([{ k: 'boundary.approve', day: a.day, boundary: a.boundary, auto: false }]), { day: logicalToday(), boundary: Math.round((Date.now() + 45 * 60_000) / 60_000) * 60_000 })
+      await page.evaluate((a) => window.rd.logEvents([{ k: 'boundary.approve', day: a.day, boundary: a.boundary, auto: false }]), { day: logicalToday(), boundary: Math.round((appNow() + 45 * 60_000) / 60_000) * 60_000 })
       await openBlock(late)
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
@@ -683,6 +701,7 @@ test('trwający blok (D365): za granicą koszt i „Potwierdź · Anuluj” – 
 })
 
 test('rozsuwanie (D367, D708): blok przeciągnięty na zajęty – inne stoją, linia „Nakłada się na 1 blok · Rozsuń”; „Rozsuń” przesuwa kolejne w pliku dnia, „Cofnij” przywraca', async () => {
+  pin()
   // Tomorrow – a day to come at any hour of the run (no „now” on its axis): three blocks of yours an hour each and no
   // sessions, so nothing else stands between them.
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-push-'))
@@ -702,7 +721,7 @@ test('rozsuwanie (D367, D708): blok przeciągnięty na zajęty – inne stoją, 
     })
   )
   const starts = () => Object.fromEntries((JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Array<{ id: string; startMin: number }> }).blocks.map((b) => [b.id, b.startMin]))
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
@@ -746,6 +765,7 @@ test('rozsuwanie (D367, D708): blok przeciągnięty na zajęty – inne stoją, 
 })
 
 test('bloki równoległe (D476, D492, D708): blok upuszczony na prawą część innego staje obok niego – „Równolegle z …”, oba obok siebie na osi, następny stoi („Nakłada się · Rozsuń”); „Rozsuń” i „Cofnij”', async () => {
+  pin()
   // Tomorrow – a day to come at any hour of the run: „a” 13:00 (60 min), „c” 14:00, „b” 16:00 (90 min) of yours, no sessions.
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-parallel-'))
   seed(dataDir)
@@ -765,7 +785,7 @@ test('bloki równoległe (D476, D492, D708): blok upuszczony na prawą część 
   )
   type Raw = { id: string; startMin: number; alongside?: string | null }
   const file = () => Object.fromEntries((JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Raw[] }).blocks.map((b) => [b.id, [b.startMin, b.alongside ?? null]]))
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
@@ -816,6 +836,7 @@ test('bloki równoległe (D476, D492, D708): blok upuszczony na prawą część 
 })
 
 test('zamiana przeciągnięciem (D720): chwyt w prawej połowie i upuszczenie na inny blok – oba zamieniają się miejscami (para trzyma brzegi), dymek „Zamieniono: A ↔ B” z „Cofnij”', async () => {
+  pin()
   // Tomorrow – a day to come at any hour of the run: „a” 13:00 (60 min), „b” 16:00 (30 min) of yours, no sessions.
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-swap-'))
   seed(dataDir)
@@ -826,7 +847,7 @@ test('zamiana przeciągnięciem (D720): chwyt w prawej połowie i upuszczenie na
   writeFileSync(dayFile, JSON.stringify({ schema: 1, date: tomorrow, dayType: 'zwykly', sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])), blocks: [own('a', 13 * 60, 60), own('b', 16 * 60, 30)] }))
   type Raw = { id: string; startMin: number; alongside?: string | null }
   const file = () => Object.fromEntries((JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Raw[] }).blocks.map((b) => [b.id, [b.startMin, b.alongside ?? null]]))
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
@@ -861,6 +882,7 @@ test('zamiana przeciągnięciem (D720): chwyt w prawej połowie i upuszczenie na
 })
 
 test('bloki równoległe (D492): bez przesunięcia – dymek „Równolegle z …” z „Cofnij”; odciągnięcie bloku z grupy stawia je znowu po kolei', async () => {
+  pin()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-parallel-undo-'))
   seed(dataDir)
   const tomorrow = addDays(logicalToday(), 1)
@@ -870,7 +892,7 @@ test('bloki równoległe (D492): bez przesunięcia – dymek „Równolegle z �
   writeFileSync(dayFile, JSON.stringify({ schema: 1, date: tomorrow, dayType: 'zwykly', sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])), blocks: [own('a', 13 * 60), own('b', 16 * 60)] }))
   type Raw = { id: string; startMin: number; alongside?: string | null }
   const file = () => Object.fromEntries((JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Raw[] }).blocks.map((b) => [b.id, [b.startMin, b.alongside ?? null]]))
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
@@ -920,6 +942,7 @@ test('bloki równoległe (D492): bez przesunięcia – dymek „Równolegle z �
 })
 
 test('rozsuwanie w „Szablonach” (D367, D372): blok przeciągnięty na zajęty przesuwa kolejne w nowej wersji szablonu; „Cofnij” na stronie przywraca szablon', async () => {
+  pin()
   // The ordinary day's template with three blocks of its own in the evening (after any session):
   // the day it makes (from tomorrow) has nothing else between them, on any day of the week.
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-push-template-'))
@@ -932,7 +955,7 @@ test('rozsuwanie w „Szablonach” (D367, D372): blok przeciągnięty na zajęt
   type Raw = { versions: Record<string, { blocks: Array<{ id: string; startMin: number }> }> }
   const versions = () => (JSON.parse(readFileSync(file, 'utf8')) as Raw).versions
   const startsFrom = (from: string) => Object.fromEntries((versions()[from]?.blocks ?? []).map((b) => [b.id, b.startMin]))
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
@@ -973,16 +996,16 @@ test('rozsuwanie w „Szablonach” (D367, D372): blok przeciągnięty na zajęt
 })
 
 test('domykanie luk (D368): usunięty blok zostawia lukę – w pasku okna „Luka 1 h · Przesuń resztę wcześniej · Zostaw”; „Przesuń” zapisuje nowe godziny, „Cofnij” je przywraca', async () => {
-  // Today, three blocks of yours an hour each from an hour from now; a day without the night's quiet (`seedAwake`) – at any
-  // hour but the last 4 h 20 min of the logical day (the blocks would reach past 04:00).
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin > 28 * 60 - 260, 'trzy bloki od godziny od teraz nie mieszczą się już w dobie logicznej (koniec o 04:00)')
+  pin()
+  // Today, three blocks of yours an hour each from an hour from now; a day without the night's quiet (`seedAwake`) – the app's
+  // clock at 15:00 (`pin`), the blocks end before 04:00.
+  const nowMin = logicalMinuteOf(logicalToday(), appNow())
   const base = Math.ceil((nowMin + 60) / 5) * 5
   const own = (id: string, startMin: number) => ({ id, categoryId: 'inne', startMin, durationMin: 60, fixed: false, origin: 'user' })
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-gap-'))
-  const { dayFile } = seedAwake(dataDir, [own('a', base), own('b', base + 60), own('c', base + 120)])
+  const { dayFile } = seedAwake(dataDir, [own('a', base), own('b', base + 60), own('c', base + 120)], { at: pinnedAt })
   const starts = () => Object.fromEntries((JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Array<{ id: string; startMin: number }> }).blocks.map((b) => [b.id, b.startMin]))
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
@@ -1026,6 +1049,7 @@ test('domykanie luk (D368): usunięty blok zostawia lukę – w pasku okna „Lu
 })
 
 test('rytuał zamknięcia (D318): po „Koniec pracy” karta w „Dziś” i „Rytuał” w pasku; „Zamknij dzień” zamyka od razu (D1063, D1066)', async () => {
+  pin()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-ritual-'))
   // Without today's sessions: on a weekday before the last one ends „Koniec pracy” is only a break (a fixed work block
   // still to come) – no ritual yet, whatever hour the test runs at.
@@ -1033,14 +1057,14 @@ test('rytuał zamknięcia (D318): po „Koniec pracy” karta w „Dziś” i �
   // The ritual's first day already written by a leader (D320): today.
   const rdFile = join(dataDir, 'rd.json')
   writeFileSync(rdFile, JSON.stringify({ ...JSON.parse(readFileSync(rdFile, 'utf8')), ritualFrom: logicalToday() }, null, 2))
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('block-late')).toBeVisible({ timeout: 30_000 })
       // Before the work block at 03:00 the ritual waits for the end of work. In the day's last hour (03:00–04:00) that block
       // is already gone by – unbegun planned work over (D329) makes the ritual due at once, so only the rest is checked (T5328).
       const today = logicalToday()
-      if (logicalMinuteOf(today, Date.now()) < 27 * 60 - 1) await expect(page.getByTestId('ritual')).toHaveCount(0)
+      if (logicalMinuteOf(today, appNow()) < 27 * 60 - 1) await expect(page.getByTestId('ritual')).toHaveCount(0)
       await openBlock(page.getByTestId('block-late'))
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
@@ -1075,18 +1099,19 @@ test('rytuał zamknięcia (D318): po „Koniec pracy” karta w „Dziś” i �
 })
 
 test('rytuał (D907, D910, D912): „Jak minął dzień?” klawiszem 2, ocena prośby z „Rozwiń bloki”, Enter – „Zgadza się”, Ctrl+Enter – „Zamknij dzień”', async () => {
+  pin()
   const today = logicalToday()
-  // A request after the fact of 10 min that ended a minute ago – in the first 15 minutes of the logical day there is no room for it.
-  test.skip(Date.now() - placeLogical(today, 4 * 60) < 15 * 60_000, 'the logical day began less than 15 min ago')
+  // A request after the fact of 10 min that ended a minute ago – room for it after the day's start (04:00): the app's clock at 15:00 (`pin`).
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-ritual-keys-'))
   seed(dataDir, { sessions: false })
   const rdFile = join(dataDir, 'rd.json')
   writeFileSync(rdFile, JSON.stringify({ ...JSON.parse(readFileSync(rdFile, 'utf8')), ritualFrom: today }, null, 2))
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('block-late')).toBeVisible({ timeout: 30_000 })
-      const to = Math.floor((Date.now() - 60_000) / 60_000) * 60_000
+      // A minute before the app's own clock (the test's is ahead of it by the launch).
+      const to = Math.floor(((await app.evaluate(() => Date.now())) - 60_000) / 60_000) * 60_000
       const r = await page.evaluate((span) => window.rd.timer({ a: 'requestAfter', request: 'e2e-rq', person: 'mama', from: span.from, to: span.to }), { from: to - 10 * 60_000, to })
       expect(r.ok).toBe(true)
       await openBlock(page.getByTestId('block-late'))
@@ -1139,6 +1164,7 @@ test('rytuał (D907, D910, D912): „Jak minął dzień?” klawiszem 2, ocena p
 })
 
 test('„Dane” w Ustawieniach (D321): eksport CSV do wybranego folderu, kopia z „Wybranymi rekordami” przywraca prośbę', async () => {
+  pin()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-data-'))
   seed(dataDir)
   const backup = await createDailyBackup(dataDir, join(dataDir, 'backups'), logicalToday())
@@ -1147,7 +1173,7 @@ test('„Dane” w Ustawieniach (D321): eksport CSV do wybranego folderu, kopia 
   const reqFile = join(dataDir, 'requests', 'r1.json')
   writeFileSync(reqFile, JSON.stringify({ ...JSON.parse(readFileSync(reqFile, 'utf8')), note: 'apteka' }))
   const csvDir = mkdtempSync(join(tmpdir(), 'rd-e2e-csv-'))
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       // The window of Windows that picks a folder: here the test's folder.
@@ -1191,6 +1217,7 @@ test('„Dane” w Ustawieniach (D321): eksport CSV do wybranego folderu, kopia 
 })
 
 test('gra (D322): „Passa · nuty” w nagłówku „Dziś”, świętowanie passy 7 dni znika po klawiszu, pokój z płytą i statusami dni', async () => {
+  pin()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-game-'))
   seed(dataDir, { sessions: false })
   const today = logicalToday()
@@ -1198,7 +1225,7 @@ test('gra (D322): „Passa · nuty” w nagłówku „Dziś”, świętowanie pa
   // The ritual and the game from three weeks back (D320, T509), seven kept days frozen up to yesterday – 8 notes each.
   const rdFile = join(dataDir, 'rd.json')
   writeFileSync(rdFile, JSON.stringify({ ...JSON.parse(readFileSync(rdFile, 'utf8')), ritualFrom: day(-20), gameFrom: day(-20) }, null, 2))
-  const lines = [-7, -6, -5, -4, -3, -2, -1].map((d) => JSON.stringify({ day: day(d), at: Date.now(), v: 2, how: 'ready', know: { seed: 10 }, missing: [], grade: { boundary: 'kept', game: { v: 1, status: 'kept', out: null, notes: { boundary: 3, regen: 3, reserve: 2 } } } }))
+  const lines = [-7, -6, -5, -4, -3, -2, -1].map((d) => JSON.stringify({ day: day(d), at: pinnedAt, v: 2, how: 'ready', know: { seed: 10 }, missing: [], grade: { boundary: 'kept', game: { v: 1, status: 'kept', out: null, notes: { boundary: 3, regen: 3, reserve: 2 } } } }))
   for (const y of new Set(lines.map((l) => (JSON.parse(l) as { day: string }).day.slice(0, 4)))) {
     mkdirSync(join(dataDir, 'grades', y), { recursive: true })
     writeFileSync(join(dataDir, 'grades', y, 'seed.jsonl'), `${lines.filter((l) => l.includes(`"day":"${y}`)).join('\n')}\n`)
@@ -1213,7 +1240,7 @@ test('gra (D322): „Passa · nuty” w nagłówku „Dziś”, świętowanie pa
   const memory = join(stateDir, 'celebrated.json')
   mkdirSync(stateDir, { recursive: true })
   writeFileSync(memory, '{')
-  const { app, page, errors } = await launch({ userData, env: { RD_DATA_DIR: dataDir } })
+  const { app, page, errors } = await launch({ userData, env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('game-line')).toContainText('Passa 7 · 56 nut', { timeout: 30_000 })
@@ -1254,6 +1281,7 @@ test('gra (D322): „Passa · nuty” w nagłówku „Dziś”, świętowanie pa
 })
 
 test('kalibracja (D119): po okresie karta w planie porannym – „Nie teraz” liczy odroczenie; przegląd z Ustawień – „Zakończ przegląd”', async () => {
+  pin()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-calibration-'))
   seed(dataDir, { sessions: false })
   const today = logicalToday()
@@ -1261,12 +1289,12 @@ test('kalibracja (D119): po okresie karta w planie porannym – „Nie teraz” 
   const rdFile = join(dataDir, 'rd.json')
   writeFileSync(rdFile, JSON.stringify({ ...JSON.parse(readFileSync(rdFile, 'utf8')), ritualFrom: day(-30), gameFrom: day(-30) }, null, 2))
   // 14 ordinary days closed by the ritual, ended a week ago: the period is over, the review waits in the morning.
-  const lines = Array.from({ length: 14 }, (_, i) => JSON.stringify({ day: day(-20 + i), at: Date.now(), v: 2, how: 'ready', know: { seed: 10 }, missing: [], grade: { boundary: 'kept', closed: 'ritual', dayType: 'zwykly' } }))
+  const lines = Array.from({ length: 14 }, (_, i) => JSON.stringify({ day: day(-20 + i), at: pinnedAt, v: 2, how: 'ready', know: { seed: 10 }, missing: [], grade: { boundary: 'kept', closed: 'ritual', dayType: 'zwykly' } }))
   for (const y of new Set(lines.map((l) => (JSON.parse(l) as { day: string }).day.slice(0, 4)))) {
     mkdirSync(join(dataDir, 'grades', y), { recursive: true })
     writeFileSync(join(dataDir, 'grades', y, 'seed.jsonl'), `${lines.filter((l) => l.includes(`"day":"${y}`)).join('\n')}\n`)
   }
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   const review = () => (JSON.parse(readFileSync(rdFile, 'utf8')) as { calibrationReview?: { deferrals: number; reviewed: string | null } }).calibrationReview
   try {
     await withMainLog(userData, async () => {
@@ -1296,8 +1324,8 @@ test('kalibracja (D119): po okresie karta w planie porannym – „Nie teraz” 
 })
 
 test('krótka noc (D571): wczoraj pisanie na drugim komputerze do 01:40 – dopisek i wstępne „tak”; „nie” wygrywa, nic w logu przed „Zapisz”', async () => {
-  // The check-in and its log are today's: not in the last 20 min of the logical day, where „today” would turn during the test.
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 20, 'doba logiczna kończy się w trakcie testu (04:00)')
+  pin()
+  // The check-in and its log are today's: the app's clock at 15:00 (`pin`) – „today” does not turn during the test.
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-short-night-'))
   seed(dataDir)
   const today = logicalToday()
@@ -1315,7 +1343,7 @@ test('krótka noc (D571): wczoraj pisanie na drugim komputerze do 01:40 – dopi
   ev('observe.to', at(26 * 60), { at: at(26 * 60), why: 'quit' })
   mkdirSync(join(dataDir, 'log', yesterday.slice(0, 4), yesterday), { recursive: true })
   writeFileSync(join(dataDir, 'log', yesterday.slice(0, 4), yesterday, 'seed.jsonl'), `${lines.join('\n')}\n`)
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
@@ -1353,10 +1381,11 @@ test('krótka noc (D571): wczoraj pisanie na drugim komputerze do 01:40 – dopi
 })
 
 test('prośby w pasku (D311, D312, D564 P17, P20): „⋯” – „Prośba ▸” – „Zrobione teraz” z osobą, „Prośba: Mama · 0:0x · Koniec”; „Pilne” z szacunkiem', async () => {
+  pin()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-requests-'))
   // Without today's sessions: in a session (a quiet mode) „Pilne” starts with 15 min without asking (D311).
   seed(dataDir, { sessions: false })
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       // The engine's view; „Prośba ▸” is there at any hour – in „⋯” (D564 P17), in the night's quiet in the row (D346).
@@ -1395,11 +1424,11 @@ test('prośby w pasku (D311, D312, D564 P17, P20): „⋯” – „Prośba ▸�
 })
 
 /** The logical minute now (04:00 = 240, after midnight + 1440). */
-const logicalMinuteNow = (): number => Math.floor(logicalMinuteOf(logicalToday(), Date.now()))
+const logicalMinuteNow = (): number => Math.floor(logicalMinuteOf(logicalToday(), appNow()))
 
 test('gorszy dzień (D587): przycisk w planie porannym – rutyna na gorsze dni i granica wcześniej; „Cofnij” przy znaku przywraca obie', async () => {
-  // The routine to come (in 15 min) and the day's file are today's: not in the last 40 min of the logical day (04:00).
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 40, 'doba logiczna kończy się w trakcie testu (04:00)')
+  pin()
+  // The routine to come (in 15 min) and the day's file are today's: the app's clock at 15:00 (`pin`), far from the turn of the day (04:00).
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-worse-day-'))
   seed(dataDir, { sessions: false })
   const today = logicalToday()
@@ -1411,7 +1440,7 @@ test('gorszy dzień (D587): przycisk w planie porannym – rutyna na gorsze dni 
   day.blocks.push({ id: 'rut', categoryId: 'rutyny', startMin: start, durationMin: 10, fixed: false, routine: 'r' })
   writeFileSync(dayFile, JSON.stringify(day))
   const file = () => JSON.parse(readFileSync(dayFile, 'utf8')) as { routineSteps?: Record<string, { version: string }>; worseDay?: { earlierMin: number; undoneAt?: number }; asked?: Record<string, string> }
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
@@ -1429,9 +1458,10 @@ test('gorszy dzień (D587): przycisk w planie porannym – rutyna na gorsze dni 
       const ceil5 = (m: number) => Math.ceil(m / 5) * 5
       const minuteUp = (t: number) => Math.floor(logicalMinuteOf(today, t)) + (t % 60_000 ? 1 : 0)
       const expected = (t: number) => worseBoundary(19 * 60, 60, ceil5(minuteUp(t)))
-      const before = expected(Date.now())
+      // Read on the app's own clock: the test's is ahead of it by the launch (ZT1).
+      const before = expected(await app.evaluate(() => Date.now()))
       await page.getByTestId('worse-day').click()
-      const after = expected(Date.now())
+      const after = expected(await app.evaluate(() => Date.now()))
       await expect.poll(() => file().routineSteps?.rut?.version, { timeout: 15_000 }).toBe('worse')
       expect(file().worseDay?.earlierMin).toBe(60)
       const line = page.getByRole('status').filter({ hasText: 'Gorszy dzień: 1 rutyna na gorsze dni, granica 19:00' })
@@ -1466,6 +1496,7 @@ test('gorszy dzień (D587): przycisk w planie porannym – rutyna na gorsze dni 
 })
 
 test('rutyny (D328): karta w „Dziś” z wersją i krokami; „Kroki ▸” w pasku – zapis w jednym miejscu zamyka oba', async () => {
+  pin()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-routines-'))
   seed(dataDir, { sessions: false })
   const today = logicalToday()
@@ -1476,7 +1507,7 @@ test('rutyny (D328): karta w „Dziś” z wersją i krokami; „Kroki ▸” w 
   const day = JSON.parse(readFileSync(dayFile, 'utf8'))
   day.blocks.push({ id: 'rut', categoryId: 'rutyny', startMin: start, durationMin: 10, fixed: false, routine: 'r' }, { id: 'rut2', categoryId: 'rutyny', startMin: start, durationMin: 10, fixed: false, routine: 'r' })
   writeFileSync(dayFile, JSON.stringify(day))
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: pinnedAt })
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('routine-card')).toHaveCount(2, { timeout: 30_000 })

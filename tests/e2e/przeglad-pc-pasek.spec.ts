@@ -6,8 +6,9 @@ import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readdirSync, readFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { dataOpen, launch, logicalToday, openBlock, settledBarBounds, viewPage, withMainLog } from './app'
+import { logicalDayOf } from '../../src/shared/time/day'
+import { runDayAt, TEST_MINUTE } from '../helpers/testClock'
+import { dataOpen, launch, openBlock, settledBarBounds, viewPage, withMainLog } from './app'
 import { PRZEGLAD, shot } from './przegladShot'
 import { seedAwake } from './seedAwake'
 
@@ -80,24 +81,24 @@ test('A0. Pasek bez folderu danych', async () => {
 })
 
 /** Dzień testowy: blok do startu „teraz”, trzy późniejsze (w tym o długiej nazwie i 15-minutowy). */
+/** The day seeded at the app's clock of the test – 15:00 of the logical day (`launch({ now: at })`, ZT1): the blocks fit before 04:00 at any hour of the run. */
 function seedDay(dataDir: string) {
-  const today = logicalToday()
-  const now = logicalMinuteOf(today, Date.now())
-  const start = Math.max(4 * 60 + 5, Math.floor((now - 10) / 5) * 5)
+  const at = runDayAt()
+  const today = logicalDayOf(at)
+  const start = Math.floor((TEST_MINUTE - 10) / 5) * 5
   seedAwake(dataDir, [
     { id: 'p', categoryId: 'inne', startMin: start, durationMin: 120, fixed: false, name: 'Pisanie raportu kwartalnego' },
     { id: 'z', categoryId: 'inne', startMin: start + 180, durationMin: 30, fixed: false, name: 'Zakupy spożywcze' },
     { id: 'd', categoryId: 'inne', startMin: start + 240, durationMin: 60, fixed: false, name: 'Przygotowanie bardzo długiej prezentacji dla zespołu projektowego o nowym kwartale' },
     { id: 'k', categoryId: 'inne', startMin: start + 320, durationMin: 15, fixed: false, name: 'Krótki telefon' }
-  ])
-  return { today, start }
+  ], { at })
+  return { today, start, at }
 }
 
 test('A1. Pasek: dzień z blokami – stany', async () => {
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 400, 'za późno w dobie logicznej')
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-przeglad-pasek-'))
-  seedDay(dataDir)
-  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { at } = seedDay(dataDir)
+  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
@@ -208,10 +209,9 @@ test('A1. Pasek: dzień z blokami – stany', async () => {
 })
 
 test('A2. Pasek: ocena z biegu, rozwinięcia „⋯”, „Dalej”, „Koniec pracy”, linia przesunięcia', async () => {
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 400, 'za późno w dobie logicznej')
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-przeglad-pasek2-'))
-  seedDay(dataDir)
-  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { at } = seedDay(dataDir)
+  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
@@ -282,10 +282,9 @@ test('A2. Pasek: ocena z biegu, rozwinięcia „⋯”, „Dalej”, „Koniec p
 })
 
 test('A3. Pasek: linia przesunięcia po przeciągnięciu w oknie głównym; długa nazwa i blok 15 min na pasku', async () => {
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 400, 'za późno w dobie logicznej')
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-przeglad-pasek3-'))
-  seedDay(dataDir)
-  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { at } = seedDay(dataDir)
+  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
@@ -335,10 +334,9 @@ test('A3. Pasek: linia przesunięcia po przeciągnięciu w oknie głównym; dłu
 })
 
 test('B. Panel ikony (zasobnik): stany i przyciski', async () => {
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 400, 'za późno w dobie logicznej')
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-przeglad-panel-'))
-  seedDay(dataDir)
-  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { at } = seedDay(dataDir)
+  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
@@ -434,8 +432,8 @@ test('B. Panel ikony (zasobnik): stany i przyciski', async () => {
 
 test('C. „Do Skrzynki”: okienko szybkiego wpisu i pole w pasku okna głównego', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-przeglad-quick-'))
-  seedDay(dataDir)
-  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { at } = seedDay(dataDir)
+  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
@@ -531,9 +529,9 @@ test('C. „Do Skrzynki”: okienko szybkiego wpisu i pole w pasku okna główne
 /** Ekrany okna głównego przy danym rozmiarze ekranu (RD_WORK_AREA = piksele logiczne) i skalowaniu. */
 async function screensAt(o: { prefix: string; w: number; h: number; scale?: number; bar?: boolean; label: string }) {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-przeglad-szer-'))
-  seedDay(dataDir)
+  const { at } = seedDay(dataDir)
   const args = o.scale ? [`--force-device-scale-factor=${o.scale}`] : []
-  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir, RD_WORK_AREA: `${o.w}x${o.h}` }, args })
+  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir, RD_WORK_AREA: `${o.w}x${o.h}` }, args, now: at })
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
@@ -590,7 +588,6 @@ async function screensAt(o: { prefix: string; w: number; h: number; scale?: numb
 }
 
 test.describe('E. Okno główne przy różnych szerokościach', () => {
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 400, 'za późno w dobie logicznej')
   for (const w of [860, 1024, 1280, 1600]) {
     test(`E ${w}x800`, async () => {
       await screensAt({ prefix: `e${w}`, w, h: 800, label: `szerokość ${w} px, wysokość 800` })
@@ -599,7 +596,6 @@ test.describe('E. Okno główne przy różnych szerokościach', () => {
 })
 
 test.describe('F. Skalowanie i mały ekran', () => {
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 400, 'za późno w dobie logicznej')
   test('F 125% (1920x1080 → 1536x824)', async () => {
     await screensAt({ prefix: 'f125', w: 1536, h: 824, scale: 1.25, bar: true, label: 'skalowanie 125%, ekran 1920x1080' })
   })

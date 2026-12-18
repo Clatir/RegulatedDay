@@ -92,6 +92,7 @@ node scripts/check-context.mjs  # limity CLAUDE.md, postep.md, rejestrów decyzj
 
 ## Testy
 - Każdy przykład ze specyfikacji jest testem. Wolne zegary, brak stałych opóźnień (czekanie na warunek).
+- Test zależny od godziny ustawia zegar aplikacji – `launch({ now })` na komputerze, `pinClock` na telefonie (ZT1) – nie pomija się po godzinie.
 - Ciche reportery (`--reporter=dot`); w trakcie pracy tylko powiązany plik, pełny zestaw raz przed commitem.
 - Każda poprawka ma test, który na starym kodzie nie przechodzi.
 - Kolejność okien, powłokę, OneDrive i powiadomienia sprawdza tylko CI na Windows (lokalne narzędzia działają poza

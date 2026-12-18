@@ -20,8 +20,9 @@ import { paths } from '../../src/shared/data/paths'
 import { dayFileFrom } from '../../src/shared/model/plan'
 import { newRequest, newTask } from '../../src/shared/model/requests'
 import { DEFAULT_SESSIONS } from '../../src/shared/model/settings'
-import { logicalMinuteOf } from '../../src/shared/time/day'
+import { logicalDayOf, logicalMinuteOf } from '../../src/shared/time/day'
 import { addDays } from '../../src/shared/time/zone'
+import { runDayAt } from '../helpers/testClock'
 import { dataOpen, launch, logicalToday, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
@@ -317,19 +318,20 @@ test('plan poranny: krok próśb obejmuje zadania z „Dziś” – wybrane zada
 })
 
 test('plan poranny: „Rozłóż w luki” (D624) – trzy sprawy „Dziś” w dwóch lukach: dwie stoją, trzecia policzona; „Cofnij” z linii zdejmuje bloki', async () => {
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  // The gaps stand from a quarter after now; the maximum is set to 23:59 – later in the logical day they do not fit before it.
-  test.skip(nowMin > 1439 - 170, 'luki nie mieszczą się już przed maksimum 23:59')
+  // The gaps stand from a quarter after now; the maximum is set to 23:59 – the app's clock at 15:00 of the logical day (ZT1), so that they fit before it
+  // whatever the hour CI runs at.
+  const now = runDayAt()
+  const nowMin = logicalMinuteOf(logicalDayOf(now), now)
   const gap = Math.ceil(nowMin / 5) * 5 + 15
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-cases-gaps-'))
   const own = (id: string, startMin: number, durationMin: number, fixed = false) => ({ id, categoryId: 'inne', startMin, durationMin, fixed, origin: 'user' })
   // Now to the first gap – a fixed block; then gaps of 30 min (gap … +30) and 45 min (+90 … +135), the rest to the maximum taken.
   const start = Math.max(240, Math.floor(nowMin / 5) * 5 - 30)
-  const { today } = seedAwake(dataDir, [own('p', start, gap - start, true), own('a', gap + 30, 60), own('b', gap + 135, Math.max(5, 1440 - (gap + 135)))], { maxMin: 1439 })
-  putRecord(dataDir, newTask('t1', Date.now(), today, { title: 'Pierwsza', list: 'today', estimateMin: 30 })!)
-  putRecord(dataDir, newTask('t2', Date.now() - 1000, today, { title: 'Druga', list: 'today', estimateMin: 45 })!)
-  putRecord(dataDir, newTask('t3', Date.now() - 2000, today, { title: 'Trzecia', list: 'today', estimateMin: 30 })!)
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { today } = seedAwake(dataDir, [own('p', start, gap - start, true), own('a', gap + 30, 60), own('b', gap + 135, Math.max(5, 1440 - (gap + 135)))], { maxMin: 1439, at: now })
+  putRecord(dataDir, newTask('t1', now, today, { title: 'Pierwsza', list: 'today', estimateMin: 30 })!)
+  putRecord(dataDir, newTask('t2', now - 1000, today, { title: 'Druga', list: 'today', estimateMin: 45 })!)
+  putRecord(dataDir, newTask('t3', now - 2000, today, { title: 'Trzecia', list: 'today', estimateMin: 30 })!)
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
@@ -395,16 +397,17 @@ test('Ustawienia: skrót szybkiego zapisu – nieprawidłowy odrzucony z powodem
 })
 
 test('rytuał wieczorny: niezrobione zadanie z „Dziś” wymienione („wrócą o 04:00”), „Zrobione” w rytuale przenosi je na listę Zrobione', async () => {
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin < 4 * 60 + 70, 'blok przed „teraz” nie mieści się jeszcze w dobie logicznej (od 04:00)')
+  // The app's clock at 15:00 of the logical day (ZT1): the block before now stands after the day's start at 04:00, whatever the hour CI runs at.
+  const now = runDayAt()
+  const nowMin = logicalMinuteOf(logicalDayOf(now), now)
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-cases-ritual-'))
   // A day without work whose only block (life, not work) is over before now: its ritual is due (D1037); its first day is today (D320).
   const start = Math.floor((nowMin - 65) / 5) * 5
-  const { today } = seedAwake(dataDir, [{ id: 'z1', categoryId: 'sprawy', variantId: 'przy-komputerze', startMin: start, durationMin: 30, fixed: false, origin: 'user', name: 'Zakupy' }])
+  const { today } = seedAwake(dataDir, [{ id: 'z1', categoryId: 'sprawy', variantId: 'przy-komputerze', startMin: start, durationMin: 30, fixed: false, origin: 'user', name: 'Zakupy' }], { at: now })
   const rdFile = join(dataDir, 'rd.json')
   writeFileSync(rdFile, JSON.stringify({ ...JSON.parse(readFileSync(rdFile, 'utf8')), ritualFrom: today }, null, 2))
-  putRecord(dataDir, newTask('t1', Date.now(), today, { title: 'Oddać książki', list: 'today' })!)
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  putRecord(dataDir, newTask('t1', now, today, { title: 'Oddać książki', list: 'today' })!)
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('ritual')).toBeVisible({ timeout: 30_000 })

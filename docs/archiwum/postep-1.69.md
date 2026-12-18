@@ -49,3 +49,17 @@ Wpis przeniesiony z `docs/postep.md` po wydaniu (PR #174, v1.69.0).
     `false`: opis sprzed D1087). Odbiór 1.69.2-NB.1–2, TEL.1.
     **Uwagi na później:** w noc zmiany czasu na zimowy minuta drugiej 02:xx znaczy pierwszą – nowy blok o 02:xx drugiej może stanąć godzinę wstecz (sprzed zmiany, cały zapis
     minut); blok w nocy może przykryć kilka bloków przed 04:00 (jak okienko „Tygodnia”, D1086) – opis w specyfikacji i CHANGELOG.
+
+39. **ZT1 – zegar testowy Electrona `RD_TEST_NOW` (T6259–T6263; 18.12):** bez wersji. `start.ts` w tożsamości testowej czyta `RD_TEST_NOW` (ms albo ISO ze strefą,
+    `testClockShift`; produkcja, tryb deweloperski i wartość nie-czas – zegar prawdziwy) i przed `index.js` przesuwa `Date` procesu głównego (`shiftDate` – samodzielna funkcja,
+    jedno źródło z telefonem `pinClock`). Okna dostają przesunięcie argumentem `--rd-clock-shift=` (`windowArgs`), preload przesuwa swój `Date` i świat strony
+    (`contextBridge.executeInMainWorld`). Bez zmian: robotnik, pomocnik i atrapa, czasy plików (T6262). `launch({ now })`, `seedAwake(…, { at })`, `runDayAt`, `clockFrom`
+    (`tests/helpers/testClock.ts`). E2E `test-clock.spec.ts` (01:30 / 03:30 / 04:30 / 15:00: proces główny, okno, pasek – ta sama minuta, „teraz” na osi; nocny „+ Blok” 03:00–04:00) –
+    na starym kodzie 5/5 pada. Bez `test.skip` po godzinie: 21 plików E2E komputera (cały `screens.spec.ts` z `pin()`) i jeden test telefonu (`density`) biegną z zegarem 15:00 (10:00 – `checkin-bar`).
+    `/code-review` xhigh r1: zegar testu (`clockFrom`) jest przed zegarem aplikacji o czas uruchomienia – dolna granica w `template-apply` i `requestAfter` w `screens` z tego zegara
+    mogły raz na kilkadziesiąt biegów paść; teraz z zegara aplikacji (`app.evaluate(() => Date.now())`), reguła w `testClock.ts` i T6263. r2: bez ważnych uwag. Lokalnie: unit
+    10468 / 1 znany `config.test.ts` (root), E2E Electron: 47 + 31 + 25 + 2 (`pasy-warstwy`) + `self-run` (5,1 min), telefon 51 (`tel4`, `density-screens`) + 12 (`density`);
+    `npm run build && npm run lint` – `check-code: ok` (start.js bez wspólnego kawałka). `gotowe.json` → `docs/archiwum/gotowe-ZT1.json`.
+    **Uwagi na później:** `przeglad-pc-pasek.spec.ts` A1 (tylko z RD_PRZEGLAD, poza CI) klika `bar-start` po „Pauza” – pasek ma teraz `bar-act-paused-start` (spec przeglądu nieaktualny,
+    nie zegar); w CI Linux część testów bez `now` dalej zakłada godzinę bez pomijania (np. `density.spec.ts` poza jednym testem, `template-apply` poza „Zastosuj do dziś”) – przy
+    kolejnym czerwonym biegu nocą przypiąć zegar zamiast szukać błędu w aplikacji.

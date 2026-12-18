@@ -59,6 +59,20 @@ export function resolveIdentity(i: IdentityInput): Identity {
   }
 }
 
+/**
+ * RD_TEST_NOW (ZT1): the wall clock of a test run starts at this instant and flows on – whole ms since 1970 or an ISO time with its zone
+ * (`2026-12-18T01:30+01:00`). The shift of the clock against `now` in whole ms; null = the real clock: the production and development identities,
+ * no value, anything else (V8 reads „-5” as a date of 2001).
+ */
+export function testClockShift(kind: IdentityKind, value: string | undefined, now: number): number | null {
+  const text = value?.trim()
+  if (kind !== 'test' || !text) return null
+  const at = /^\d+$/.test(text) ? Number(text) : ISO_WITH_ZONE.test(text) ? Date.parse(text) : NaN
+  return Number.isFinite(at) ? Math.round(at - now) : null
+}
+
+const ISO_WITH_ZONE = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/
+
 /** What the gate needs from the file system (injected – the tests give a fake one). */
 export interface GateFs {
   /** Names of the folders in `dir`; null = none or unreadable. */
