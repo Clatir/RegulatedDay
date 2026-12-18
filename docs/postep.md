@@ -8,7 +8,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Teraz
 - **Stan 18.12.2026:** `main` = v1.69.0 + profil decyzyjny (PR #175 scalony 17.12; D1084, T6248). Gałąź `claude/youthful-ride-o473zh`:
   1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (D1085, punkt 36 kolejki) – wydanie od razu na Twoje „wydaj teraz” (18.12, zamiast
-  paczki D413): PR do `main`, po zielonym CI scalenie i sprawdzenie wydania. Następne numery: D1086, T6249 (potem T6254).
+  paczki D413): PR do `main`, po zielonym CI scalenie i sprawdzenie wydania. Następne numery: D1086, T6254.
 - **Czeka na Ciebie:** odbiór 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
@@ -121,10 +121,11 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
     `density-screens.spec.ts:170` („02:00 +1”, nocny) i mój E2E na Windows – karta 424 px, warunek „< ¼ karty” za ostry; teraz: „Lżej” węższe od „Jak zwykle”,
     rząd kończy się ≥ 40 px przed prawą krawędzią (pada na starym kodzie). Trzeci bieg 50216786908 (04:23 PL): czerwony `tests/e2e/block-autosave.spec.ts:210`
     (szkic na jutro: 3 bloki zamiast 2) – pada też lokalnie na czystym `main` o 04:4x PL, w CI 17.12 (12–16 PL) przechodził; aplikacja liczy czas w Europe/Warsaw
-    na sztywno, więc strefą tego nie sprawdzisz. **Dalej:** ok. 09:30 PL lokalnie `block-autosave:210`, `tel4:673`, `density-screens:170`; zielone →
-    `rerun-failed-jobs` biegu 50216786908, po zielonym CI scalić i sprawdzić wydanie; potem wpis do archiwum, lista do `docs/archiwum/gotowe-1.69.1.json`.
-    **Uwaga na później:** „+ Blok” w nocy (przed 04:00) stawia blok poza osią – sprawdzić `freshPlace` / `freeHourStart`; testy E2E zależne od pory: `tel4:673`,
-    `density-screens:170`, `block-autosave:210` – ustalić zegar w teście.
+    na sztywno, więc strefą tego nie sprawdzisz. 09:30 PL: `tel4:673` i `density-screens:170` przechodzą (nocne), `block-autosave:210` pada dalej – w piątek
+    „jutro” to sobota z blokiem szablonu „Analiza tygodniowa”, który przeciągnięty szkic rozsuwa (D367) i zapisuje w pliku; test liczy już tylko bloki `origin: 'user'`
+    (T6249; cały plik 6/6). **Dalej:** nowy bieg CI (push 18.12 rano), po zielonym scalić i sprawdzić wydanie; potem wpis do archiwum, lista do `docs/archiwum/gotowe-1.69.1.json`.
+    **Uwaga na później:** „+ Blok” w nocy (przed 04:00) stawia blok poza osią – sprawdzić `freshPlace` / `freeHourStart`; testy E2E telefonu zależne od pory
+    (padają ok. 01:30–04:00 PL): `tel4:673`, `density-screens:170` – ustalić zegar w teście.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

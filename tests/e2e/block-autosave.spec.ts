@@ -25,7 +25,14 @@ const blocksOn = (dir: string, date: string) => {
     return []
   }
 }
-const spans = (dir: string, date: string) => blocksOn(dir, date).map((b) => [b.categoryId, b.startMin, b.durationMin, b.name])
+/**
+ * The blocks you made (`origin: 'user'`) – the drafts saved. T6249: a block of the template pushed apart by a dragged one is written into the day's file
+ * too (D367) – tomorrow on a Friday is a Saturday, whose default template has „Analiza tygodniowa”: counting it failed the test every Friday.
+ */
+const spans = (dir: string, date: string) =>
+  blocksOn(dir, date)
+    .filter((b) => b.origin === 'user')
+    .map((b) => [b.categoryId, b.startMin, b.durationMin, b.name])
 
 /**
  * A click on an empty place of the axis – not the column of hours: that one offers „+ Blok” (D953 b, `axis-offer.spec.ts`). Tomorrow has no plan of
