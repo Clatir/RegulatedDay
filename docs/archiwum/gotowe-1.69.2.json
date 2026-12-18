@@ -1,0 +1,41 @@
+{
+  "etap": "1.69.2 – nocny „+ Blok” (D1086)",
+  "items": [
+    {
+      "id": "NB1-dzis",
+      "opis": "„+ Blok” / Ctrl+N w „Dziś” w nocy bez wolnego miejsca do 04:00 – blok kończy się o 04:00 (nie „03:58 +1”); w dzień bez zmian",
+      "test": "tests/web/night-new-block.test.ts",
+      "passes": true
+    },
+    {
+      "id": "NB1-jedna-regula",
+      "opis": "„Dziś”, „Zaplanuj…” i okienko „Tygodnia” dają tę samą godzinę (jedno ograniczenie latestNewStart)",
+      "test": "tests/web/night-new-block.test.ts",
+      "passes": true
+    },
+    {
+      "id": "NB1-telefon",
+      "opis": "Telefon o 03:30: szkic „+ Blok” 03:00–04:00 na osi, „Dodaj” zapisuje go z tą godziną; na starym kodzie 1678",
+      "test": "tests/e2e-mobile/tel4.spec.ts",
+      "passes": false
+    },
+    {
+      "id": "NB1-szkic-pola",
+      "opis": "Pole szkicu zatwierdzone tą samą wartością dalej zapisuje szkic także w nocy (szkic 03:00–04:00)",
+      "test": "tests/web/block-end.test.ts",
+      "passes": true
+    },
+    {
+      "id": "NB1-teraz",
+      "opis": "D1087: nowy blok nigdy nie zaczyna się przed „teraz” – o 03:30 bez miejsca od 03:30 (poza 04:00), po 03:45 od następnej pełnej minuty, długa grupa o 21:00 od 21:00, „Tydzień” tak samo; noc 27.03.2027 – blok 90 min najpóźniej 01:30",
+      "test": "tests/web/night-new-block.test.ts",
+      "passes": true
+    },
+    {
+      "id": "NB1-telefon-D1087",
+      "opis": "Telefon o 01:30 bez miejsca do 04:00: szkic 03:00–04:00, „Dodaj” zapisuje go z tą godziną i oś rysuje go w tym miejscu; o 03:20 szkic od 03:30, nie wstecz",
+      "test": "tests/e2e-mobile/tel4.spec.ts",
+      "passes": true
+    }
+  ]
+}

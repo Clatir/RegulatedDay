@@ -38,3 +38,14 @@ Wpis przeniesiony z `docs/postep.md` po wydaniu (PR #174, v1.69.0).
     obu plików, Electron – test i dodatkowo sobota, niedziela). Stare: Electron pod `faketime` pada o 04:30, przechodzi o 01:30; telefon z zegarem strony 01:30 (`tel4`) i 02:15 (Agenda) pada. **Pytania (odpowiedź w rozmowie):** „+ Blok” w nocy bez wolnego miejsca do 04:00
     stawia blok poza osią (03:58 +1) – co zamiast tego; zegar aplikacji w testach Electrona (`RD_TEST_NOW` w tożsamości testowej) – dodać?
     **Uwagi na później:** 19 innych plików E2E pracuje na jutrze z `seedAwake` (plik bez typu) – w piątek przeszły, w inne dni tygodnia niesprawdzone.
+
+38. **1.69.2 – nocny „+ Blok” (D1086, D1087, T6257, T6258; 18.12):** WYDANE (PR #180, merge c0dcda8). Pytanie z PR #177 → D1086 („Jak w Tygodniu”: koniec najpóźniej 04:00);
+    `/code-review` high r1: blok postawiony wstecz silnik od razu uznałby za zaczęty (stały, „zaczyna się sam”) i dopisał minione minuty, start < 240 przy długości > doby,
+    godzina pominięta w noc zmiany czasu → pytanie → D1087 „Nie przed teraz” (zastępuje D1086 w części „może zaczynać się przed teraz”). Jedno miejsce `newStartIn`
+    (`casesUi.ts`) = max(`earliestNewStart`, min(wolne, `latestNewStart`)) dla `nextFreeStart` („Dziś”, telefon, „Zaplanuj…”) i `freeHourStart` (z datą). r2: po 03:45 następna
+    pełna minuta (`ceil`, jak `minuteUp`), najwyżej 03:59 (siatka z „dziś” sprzed 04:00 – start 1680 znikał przy odczycie), test telefonu z zapasem (03:20). Testy:
+    `night-new-block.test.ts` (12), E2E `tel4` 01:30 (szkic, zapis, miejsce kafla na osi) i 03:20. Lokalnie unit 10458 / 1 znany `config.test.ts` (root), E2E Electron 222,
+    telefon 213 + 2 testy startu z 404 `/favicon.ico` (tylko Chromium kontenera – w CI zielone). `gotowe.json` → `docs/archiwum/gotowe-1.69.2.json` (NB1-telefon zostało
+    `false`: opis sprzed D1087). Odbiór 1.69.2-NB.1–2, TEL.1.
+    **Uwagi na później:** w noc zmiany czasu na zimowy minuta drugiej 02:xx znaczy pierwszą – nowy blok o 02:xx drugiej może stanąć godzinę wstecz (sprzed zmiany, cały zapis
+    minut); blok w nocy może przykryć kilka bloków przed 04:00 (jak okienko „Tygodnia”, D1086) – opis w specyfikacji i CHANGELOG.
