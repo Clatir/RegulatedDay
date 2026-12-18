@@ -36,7 +36,7 @@ decydowania, bez osobistych treści.
 ## Liczniki obszarów (ostatnie 10 decyzji klasy b)
 | Obszar | Decyzje (b) | Zmienione | Stan |
 |---|---|---|---|
-| Plan dnia i bloki | 0 | 0 | (b) |
+| Plan dnia i bloki | 1 (D1086 „Zaplanuj…”) | 0 | (b) |
 | Timer i automaty | 0 | 0 | (b), nowy automat – strefa 2 |
 | Pasek, okna, powiadomienia | 0 | 0 | (b) |
 | Telefon | 0 | 0 | (b) |

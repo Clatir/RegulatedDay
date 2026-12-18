@@ -8,7 +8,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Teraz
 - **Stan 18.12.2026:** `main` = v1.69.1 (PR #176 scalony 18.12, wydanie opublikowane 09:07 UTC): przyciski „Jak minął dzień?” zwykłej wielkości (D1085).
   PR #177 scalony 18.12 (bez wersji): testy E2E niezależne od pory biegu, nieudany zapis „zobaczone” z paska do logu (T6255).
-  Następne numery: D1086, T6257.
+  Następne numery: D1087, T6257.
+- **Przed etapem 1.69.2 (18.12, czeka na „dalej”):** NB1 nocny „+ Blok” (D1086 – „Jak w Tygodniu”: koniec najpóźniej 04:00), potem ZT1 zegar testowy Electrona `RD_TEST_NOW`
+  (rekomendacja, bez odpowiedzi; `docs/plan.md`). Pytań klasy (c) brak. Wg profilu: „Zaplanuj…” ta sama reguła (R4). Wydanie 1.69.2 = NB1 + T6255. Sesja główna, przegląd high.
+  Gałąź `claude/dreamy-johnson-to2vfy` ma commit z D1086 i planem (bez PR – wejdzie z NB1).
 - **Czeka na Ciebie:** odbiór 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
@@ -43,6 +46,8 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
 8. 1.69.1 (D1085, telefon – wg profilu R4: D1042, D1063): na telefonie „Lżej · Jak zwykle · Ciężej” rytuału mają wysokość zwykłego przycisku
    telefonu (44 pt) zamiast 52 px, dalej jeden pod drugim na całą szerokość. Alternatywa: zostawić 52 px. Cofnięcie: `h-[52px]` przy `compact`
    w `DayClose.tsx` (jedna zmiana, bez danych).
+9. D1086 (wg profilu R4: D1042, KC29): propozycja godziny „Zaplanuj…” (sprawa, grupa, „Zaplanuj” w panelach) w nocy bez miejsca do 04:00 – jak nowy blok,
+   koniec najpóźniej 04:00. Alternatywa: zostawić „03:58 +1”. Cofnięcie: osobna funkcja dla `caseFreeStart` bez ograniczenia (jedna zmiana, bez danych).
 
 ## Stan bieżący (rejestry i zasady)
 - Rejestry decyzji (D308, T535, T840, T857, T935): `docs/decyzje.md` – D; `docs/decyzje-techniczne.md` – T3000 i nowsze, `docs/decyzje-techniczne-T1997-T2999.md` – T1997–T2999 (T3412), `docs/decyzje-techniczne-T1100-T1999.md` – T1100–T1996 (T1997), `docs/decyzje-techniczne-T1000-T1099.md` – T1000–T1099 (T1967), `docs/decyzje-techniczne-T700-T999.md` – T700–T999 (T1210),
@@ -121,9 +126,6 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
   `docs/archiwum/odbior-odebrane.md` pod nagłówek swojego etapu (T536).
 
 ## Pytania na później
-- Po PR #177 (18.12, zadane w rozmowie): „+ Blok” / Ctrl+N w „Dziś” w nocy bez wolnego miejsca do 04:00 stawia blok na „03:58 +1” – zapisany, niewidoczny
-  na osi. Rekomendacja: jak w „Tygodniu” (`freeHourStart`: koniec najpóźniej 04:00; R4, R17); inne: skrócony do wolnej luki, na jutro z „Cofnij”.
-  Zegar testowy Electrona `RD_TEST_NOW` (tylko tożsamość testowa) – rekomendacja: osobne zadanie w `docs/plan.md`, przegląd xhigh (R24).
 - Po 1.66.1 (T6089): bloki po swojej godzinie, których oś nie rysuje na miejscu z planu (stoją razem na „teraz”), po „Przesuń resztę dnia o…”
   dalej stoją razem – ułożyć je po kolei?
 - Po 1.63 (rewamp 6a): pule G·E·B·C na pasku pulpitu (drugi wiersz, T5795)? Jasny tryb na iPhonie (zmiana natywna: Info.plist

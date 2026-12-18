@@ -13,6 +13,16 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
+## 1.69.2 – nocny „+ Blok” (D1086), potem zegar testowy Electrona (18.12)
+
+Paczka 1.69.2 = NB1 + poprawka paska T6255 (już na `main`, bez wydania). ZT1 – osobne zadanie po niej (rekomendacja z PR #177, bez odpowiedzi = rekomendacja;
+nic widocznego, bez wydania). Wykonawców globalnych (`~/.claude/agents/`) w tej sesji w chmurze nie ma – kod pisze sesja główna.
+
+| Zadanie | Decyzje | Co | Wykonawca | Przegląd | Szacunek | Gotowe, gdy |
+|---|---|---|---|---|---|---|
+| NB1 Nocny „+ Blok” | D1086 | Jedna reguła „najbliższego wolnego miejsca”: `nextFreeStart` (`features/cases/casesUi.ts`) kończy blok najpóźniej o 04:00 jak `freeHourStart` (`week/weekNew.ts`) – jedna stała końca doby dla obu. Obejmuje „+ Blok” i Ctrl+N „Dziś”, „Nowy blok” z Ctrl K, „+ Blok” pustego dnia „Agendy”, telefon, propozycję „Zaplanuj…” (`caseFreeStart`, `groupFreeStart`). Martwe `nextPlace` w `TodayPage`. Specyfikacja („Pamięć okresu i klawisze okresów”, „Długość domyślna”), CHANGELOG 1.69.2 (z T6255) | sesja główna | high | 1,5–2 h z wydaniem | test web: noc bez miejsca do 04:00 → blok kończy się o 04:00 („Dziś”, „Zaplanuj…”, ta sama liczba co „Tydzień”); E2E telefonu „+ Blok” z zegarem 03:30 – szkic na osi; stary kod pada |
+| ZT1 Zegar testowy Electrona | – (T) | `RD_TEST_NOW` tylko przy tożsamości testowej (`start.ts`): przesunięty `Date` w procesie głównym, oknach (preload) i atrapie pomocnika; `launch({ now })` w `tests/e2e/app.ts`; testy nocne „Dziś” (03:30) i dnia po 04:00 bez faketime | sesja główna | xhigh (start, okna) | 2–3 h | E2E z `now` 01:30 / 03:30 / 04:30 / 15:00 PL daje tę samą minutę w oknie i procesie głównym; produkcja i tryb deweloperski ignorują zmienną (test) |
+
 ## 1.64.0 – „Zaparkuj” jak parking (D1040) i samoczynny start / koniec bloku (D1041, D1043–D1047)
 
 Dwa strumienie równolegle, każdy we własnym drzewie od `claude/1.64` (ręcznie, T1986; własne `npm ci`, bez junction); koordynator
