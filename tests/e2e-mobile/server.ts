@@ -109,18 +109,24 @@ export async function startPhoneServer(): Promise<PhoneServer> {
 /**
  * A data folder on the fake OneDrive as a computer's wizard writes one (`tests/e2e/seedAwake.ts`): today an ordinary day with
  * the blocks given, awake the whole logical day (04:00 – 03:59), no sessions of the template; tomorrow its blocks given; the
- * computer's presence beside it.
+ * computer's presence beside it. `now` – the instant of the test (`clock.ts`, T6254): today is its logical day, the records and the presence are written then.
  */
-export function seedDrive(drive: FakeDrive, folder: string, blocks: { today: ReadonlyArray<Record<string, unknown>>; tomorrow?: ReadonlyArray<Record<string, unknown>> }, pc: { id: string; name: string; appVersion: string; state?: string }): { today: string } {
-  const today = logicalDayOf(Date.now())
+export function seedDrive(
+  drive: FakeDrive,
+  folder: string,
+  blocks: { today: ReadonlyArray<Record<string, unknown>>; tomorrow?: ReadonlyArray<Record<string, unknown>> },
+  pc: { id: string; name: string; appVersion: string; state?: string },
+  now = Date.now()
+): { today: string } {
+  const today = logicalDayOf(now)
   const zwykly = { ...DEFAULT_SETTINGS.dayTypes.zwykly, bedtimeMin: 27 * 60 + 59 }
   const settings = { ...DEFAULT_SETTINGS, dayTypes: { ...DEFAULT_SETTINGS.dayTypes, zwykly } }
-  const records = firstComputerRecords({ settings, general: DEFAULT_GENERAL, categories: rdFrom(undefined).categories, people: [], templates: defaultTemplates(), lectures: [], days: {} }, Date.now(), pc.id)
+  const records = firstComputerRecords({ settings, general: DEFAULT_GENERAL, categories: rdFrom(undefined).categories, people: [], templates: defaultTemplates(), lectures: [], days: {} }, now, pc.id)
   const put = (rel: string, value: unknown) => drive.put(`${folder}/${rel}`, JSON.stringify(value, null, 2))
   for (const r of records) put(r.rel, r.value)
   put(paths.day(today), { schema: 1, date: today, dayType: 'zwykly', wakeMin: 4 * 60, sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])), blocks: blocks.today })
   put(paths.day(addDays(today, 1)), { schema: 1, date: addDays(today, 1), wakeMin: 12 * 60, ...(blocks.tomorrow ? { blocks: blocks.tomorrow } : {}) })
-  const at = Date.now() - 2 * 3_600_000
+  const at = now - 2 * 3_600_000
   put(paths.presence(pc.id), { format: 1, computer: pc.id, name: pc.name, appVersion: pc.appVersion, rulesVersion: 1, lastPresence: at, state: pc.state ?? 'closed', seenLeader: pc.id, settled: true, lastEvents: {}, writtenAt: at })
   return { today }
 }

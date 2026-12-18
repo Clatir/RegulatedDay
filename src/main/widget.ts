@@ -1465,7 +1465,8 @@ export class WidgetEngine {
       // A click of the desktop bar counts as seeing what it shows (spec), and its next 10 s are the app's own.
       this.d.clickedApp()
       const ids = this.shownQuestions()
-      if (ids.length) void this.d.seen(ids, 'bar')
+      // Not awaited (the click goes on); a write that fails is logged, never an unhandled rejection (T6255).
+      if (ids.length) void this.d.seen(ids, 'bar').catch((e) => this.d.log('warn', 'pasek: zobaczenie pytań nie zapisało się', e))
     }
     // The quick capture (D385, D402): always – also without a day counted now, in the night, „Odcinam się”, a session, a class.
     if (action === 'quickAdd') return this.quickAdd(arg ?? '')

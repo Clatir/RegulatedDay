@@ -1,6 +1,6 @@
 /**
- * Nowy blok zapisuje się sam (D461), stoi na osi jako szkic (D466) i ma godzinę końca (D464). „Dziś” (jutro: pobudka o 12:00
- * w `seedAwake`, pusty plan – bez wymiany, bez rozsuwania): goły klik osi nie robi niczego – ani szkicu, ani panelu (D496, tylko
+ * Nowy blok zapisuje się sam (D461), stoi na osi jako szkic (D466) i ma godzinę końca (D464). „Dziś” (jutro: pobudka o 12:00,
+ * typ zwykły bez sesji – `tomorrowPage`; pusty plan w każdy dzień tygodnia – bez wymiany, bez rozsuwania): goły klik osi nie robi niczego – ani szkicu, ani panelu (D496, tylko
  * przeciągnięcie tworzy), Esc odrzuca nietknięty szkic; szkic z przeciągnięcia, „+ Blok” i Ctrl+N zapisuje się takim, jaki jest, przy „Zamknij”, kliku gdzie indziej, zmianie dnia i
  * ekranu (z „Cofnij”, T1045); pierwsze zatwierdzone
  * pole zapisuje blok, a panel edytuje go dalej. Pole „Koniec” zmienia długość (początek zostaje), po północy z dopiskiem „+1 dzień”.
@@ -16,7 +16,7 @@ import { dayFileFrom } from '../../src/shared/model/plan'
 import { newTask } from '../../src/shared/model/requests'
 import { addDays } from '../../src/shared/time/zone'
 import { launch, withMainLog } from './app'
-import { seedAwake } from './seedAwake'
+import { seedAwake, seedPlainDay } from './seedAwake'
 
 const blocksOn = (dir: string, date: string) => {
   try {
@@ -25,14 +25,7 @@ const blocksOn = (dir: string, date: string) => {
     return []
   }
 }
-/**
- * The blocks you made (`origin: 'user'`) – the drafts saved. T6249: a block of the template pushed apart by a dragged one is written into the day's file
- * too (D367) – tomorrow on a Friday is a Saturday, whose default template has „Analiza tygodniowa”: counting it failed the test every Friday.
- */
-const spans = (dir: string, date: string) =>
-  blocksOn(dir, date)
-    .filter((b) => b.origin === 'user')
-    .map((b) => [b.categoryId, b.startMin, b.durationMin, b.name])
+const spans = (dir: string, date: string) => blocksOn(dir, date).map((b) => [b.categoryId, b.startMin, b.durationMin, b.name])
 
 /**
  * A click on an empty place of the axis – not the column of hours: that one offers „+ Blok” (D953 b, `axis-offer.spec.ts`). Tomorrow has no plan of
@@ -83,6 +76,10 @@ async function tomorrowPage(prefix: string) {
   const dataDir = mkdtempSync(join(tmpdir(), prefix))
   const { today } = seedAwake(dataDir, [])
   const tomorrow = addDays(today, 1)
+  // Tomorrow and the day after with an empty plan on any weekday (T6256): on a Saturday the weekend's „Analiza tygodniowa” stood on the axis, a drag pushed
+  // it apart and the file had one block more.
+  seedPlainDay(dataDir, tomorrow, 12 * 60)
+  seedPlainDay(dataDir, addDays(tomorrow, 1))
   const run = await launch({ env: { RD_DATA_DIR: dataDir } })
   await run.page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
   await expect(run.page.getByTestId('day-add')).toBeVisible({ timeout: 30_000 })
