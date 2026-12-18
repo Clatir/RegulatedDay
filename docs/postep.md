@@ -117,8 +117,10 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
     (root), typecheck, build, lint ok; `/code-review` high – bez ważnych uwag. Do odbioru: 1.69.1-RJ.1, TEL.1. **Dalej:** wydanie 1.69.1 od razu (Twoja decyzja
     18.12) – PR [#176](https://github.com/Clatir/RegulatedDay/pull/176); CI run 50194909524 (00:43 UTC) czerwony tylko przez E2E telefonu w WebKit
     `tel4.spec.ts:673` „+ Blok”: zmieniony szkic… (reszta przerwana) – pada też na czystym `main` w nocy: między ok. 01:30 a 04:00 drugi „+ Blok” dostaje start
-    „03:58 +1” (koniec dnia logicznego), zapisuje się („Dodano blok”), ale nie ma kafla na osi; z zegarem 15:00 test przechodzi. **Dalej:** po 04:00 czasu PL
-    ponowić nieudane zadania (`rerun-failed-jobs`), po zielonym CI scalić i sprawdzić wydanie; potem wpis do archiwum, lista do `docs/archiwum/gotowe-1.69.1.json`.
+    „03:58 +1” (koniec dnia logicznego), zapisuje się („Dodano blok”), ale nie ma kafla na osi; z zegarem 15:00 test przechodzi. Drugi bieg (02:15 PL): też
+    `density-screens.spec.ts:170` („02:00 +1”, nocny) i mój E2E na Windows – karta 424 px, warunek „< ¼ karty” za ostry; teraz: „Lżej” węższe od „Jak zwykle”,
+    rząd kończy się ≥ 40 px przed prawą krawędzią (pada na starym kodzie). **Dalej:** nowy bieg CI po 04:00 PL; po zielonym scalić i sprawdzić wydanie; potem wpis
+    do archiwum, lista do `docs/archiwum/gotowe-1.69.1.json`.
     **Uwaga na później:** „+ Blok” w nocy (przed 04:00) stawia blok poza osią – sprawdzić `freshPlace` / `freeHourStart` i test `tel4` (zależny od pory).
 
 ## Do odbioru na Windows
