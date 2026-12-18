@@ -94,6 +94,11 @@ test('Ctrl K → „Zatwierdź plan” dopiero na kroku planu (po celach i check
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
       const actions = page.locator('[data-testid="search-hit"][data-kind="action"]')
+      // On Monday „Strona B tygodnia” comes first (the pinned hour keeps the real date's weekday – ZT2).
+      if (await page.getByTestId('side-b').isVisible()) {
+        await page.getByTestId('side-b-done').click()
+        await expect(page.getByTestId('side-b')).toHaveCount(0)
+      }
       // The card is on its goals / check-in step: no „Zatwierdź” in it, none in the palette.
       if (await page.getByTestId('goals-skip').isVisible()) {
         await page.keyboard.press('Control+k')
