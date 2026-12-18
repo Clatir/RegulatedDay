@@ -116,7 +116,8 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
     **Uwagi na później:** łańcuch zmian podkategorii z 1.64–1.68 „Kończy się sam: nie”, potem samo „tak” / „domyślnie” czyta się jako „nie” (T6250 – zmiana z telefonu
     na starych ekranach znaczy to samo; nie da się ich rozróżnić); `docs/plan.md` S2 opisuje dwa pola (zadanie zamknięte w 1.64.0).
 
-36. **Testy E2E zależne od pory biegu (zgłoszenie 18.12, PR #176 stał; T6249, T6254):** bez zmian aplikacji i bez wersji.
+36. **Testy E2E zależne od pory biegu (zgłoszenie 18.12, PR #176 stał; T6249, T6254, T6255):** bez wersji. W PR #177 CI Windows złapał nieobsłużone
+    odrzucenie: „zobaczone” z kliknięcia paska szło bez `catch` (`widget.ts`), test usuwał folder przed zapisem – teraz wpis `warn` w logu (T6255, test w `bar-checkin`).
     `block-autosave` „klik gdzie indziej…” zależał od dnia tygodnia, nie od godziny: od piątku 04:00 jutro to sobota z „Analizą tygodniową”, przeciągnięcie ją rozsuwało (3 bloki) –
     `tomorrowPage` ustawia jutro i pojutrze jako zwykłe bez sesji (`seedPlainDay`). Telefon (`tel4` „+ Blok”, `density-screens` Agenda): godzina strony 15:00 dnia logicznego
     (`tests/e2e-mobile/clock.ts`, samo `Date` – `page.clock` psuł pęd przewijania w `tel4`). Sprawdzone pod `faketime` o 01:30, 03:30, 04:30 i 15:00 PL (18.12; telefon – 49 testów

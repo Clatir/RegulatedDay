@@ -34,7 +34,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-async function make(o: { minute?: number; dir?: string } = {}) {
+async function make(o: { minute?: number; dir?: string; logs?: string[] } = {}) {
   const dir = o.dir ?? dataDir
   const clock = { wall: placeLogical(DAY, o.minute ?? 6 * 60 + 35), mono: 0 }
   const folder = await DataFolder.open({ fs: nodeFs, dataDir: dir, stateDir: join(dir, '..', 'state'), computer: 'pca', computerName: 'PC A', appVersion: '1.66.0', clock: { wall: () => clock.wall, mono: () => clock.mono }, holidays: marketDay, oneDriveRunning: () => true })
@@ -54,7 +54,7 @@ async function make(o: { minute?: number; dir?: string } = {}) {
     notify: () => false,
     showMain: (page) => void opened.push(page ?? ''),
     emit: () => undefined,
-    log: () => undefined,
+    log: (_level, msg) => void o.logs?.push(msg),
     now: () => clock.wall,
     mono: () => clock.mono
   })
@@ -171,6 +171,24 @@ describe('„Jak się czujesz?” w pasku (D1069)', () => {
     expect(line(t.w.current(), LINE)).toBeNull()
     expect((await t.folder.barCheckin(addDays(DAY, -1))).code).toBe('gone')
     expect(await t.checkins()).toEqual([])
+  })
+
+  it('kliknięcie paska: zapis „zobaczone”, który się nie udał, idzie do logu – bez nieobsłużonego odrzucenia (T6255)', async () => {
+    const logs: string[] = []
+    const t = await make({ logs })
+    await t.w.refresh()
+    expect(t.w.shownQuestions()).toEqual([LINE])
+    // The folder's write fails (a folder gone in the meantime – the teardown race of these tests on Windows, ENOENT).
+    let failed!: () => void
+    const done = new Promise<void>((r) => (failed = r))
+    t.folder.markSeen = async () => {
+      failed()
+      throw new Error('ENOENT: journal.v1.jsonl')
+    }
+    await t.w.act('line', `${LINE}|questions`, 'bar')
+    await done
+    await vi.waitFor(() => expect(logs).toEqual(['pasek: zobaczenie pytań nie zapisało się']))
+    expect(t.opened).toEqual([CHECKIN_PAGE])
   })
 
   it('po krótkiej nocy (D571) linia ma tylko „pytania ▸”', async () => {
