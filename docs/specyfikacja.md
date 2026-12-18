@@ -1168,8 +1168,8 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   „Odcinam się”, nie w ciszy nocnej) otwiera okno na tej karcie. **Karta na jednym ekranie (1.66.0, D1063–D1066, zastępuje
   układ z D318):** zwinięta pokazuje „Po zamknięciu: <skutek „Jak zapisano”>”, wiersze, które wpływają na wynik dnia (bez wyboru,
   a ich ✓ – to, co zamknięcie przyjmie – zmienia nagrodę albo pulę; grupa „Wpływa na wynik dnia”, D1064; wiersz pokazany tam zostaje
-  na miejscu po odpowiedzi), pytanie „Jak minął dzień?” z trzema dużymi przyciskami „Lżej · Jak zwykle · Ciężej” (na komputerze
-  klawisze 1 / 2 / 3; na telefonie jeden pod drugim), linię „N pozostałych wydarzeń zostanie jak zapisano · Pokaż wszystkie
+  na miejscu po odpowiedzi), pytanie „Jak minął dzień?” z trzema przyciskami „Lżej · Jak zwykle · Ciężej” zwykłej wielkości, jak „Zamknij dzień” (D1085; na komputerze
+  klawisze 1 / 2 / 3; na telefonie jeden pod drugim, wysokości zwykłego przycisku telefonu), linię „N pozostałych wydarzeń zostanie jak zapisano · Pokaż wszystkie
   wydarzenia ▸” oraz „Szkic jutra: Otwórz jutro” i „Zamknij dzień”. Na dniu niezamkniętym odpowiedź na „Jak minął dzień?” zapisuje się
   i zamyka dzień (dopisek „odpowiedź zamyka dzień”; dymek „Zamknięto … · Cofnij”); „Zamknij dzień” zamyka bez odpowiedzi (liczy się
   domyślna, D929) i jest wyróżniony tylko wtedy, gdy pytania nie ma. Na dniu zamkniętym odpowiedź tylko się zmienia (dopisek „dzień

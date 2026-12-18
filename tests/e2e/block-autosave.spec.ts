@@ -76,7 +76,7 @@ async function tomorrowPage(prefix: string) {
   const dataDir = mkdtempSync(join(tmpdir(), prefix))
   const { today } = seedAwake(dataDir, [])
   const tomorrow = addDays(today, 1)
-  // Tomorrow and the day after with an empty plan on any weekday (T6249): on a Saturday the weekend's „Analiza tygodniowa” stood on the axis, a drag pushed
+  // Tomorrow and the day after with an empty plan on any weekday (T6256): on a Saturday the weekend's „Analiza tygodniowa” stood on the axis, a drag pushed
   // it apart and the file had one block more.
   seedPlainDay(dataDir, tomorrow, 12 * 60)
   seedPlainDay(dataDir, addDays(tomorrow, 1))

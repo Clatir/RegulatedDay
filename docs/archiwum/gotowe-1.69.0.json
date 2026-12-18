@@ -1,0 +1,11 @@
+{
+  "etap": "1.69.0 – „Przesuń resztę dnia o…” (zgłoszenie 17.12, D1082) i jeden przełącznik „Zaczyna i kończy się sam” (D1083)",
+  "items": [
+    { "id": "T6241", "opis": "Niezaczęty blok, którego prognoza nie trzyma (stały i czekający po oknie, w tle), jedzie z resztą z miejsca swojego kafla – Medytacja ze zgłoszenia", "test": "tests/unit/engine/rest-shift-anchored.test.ts", "passes": true },
+    { "id": "T6240", "opis": "Zaczęty zaznaczony blok planu, zaczęty później niż w planie, bierze do reszty bloki, które plan ma po nim", "test": "tests/unit/engine/rest-shift-anchored.test.ts", "passes": true },
+    { "id": "D1082", "opis": "„Resztę później o…”: blok zaczęty sam i nietknięty wraca do „niezaczęty” i jedzie z resztą; „Cofnij” przywraca start; zaczęty przez Ciebie zostaje; bez Ctrl+Y", "test": "tests/web/rest-starts.test.ts", "passes": true },
+    { "id": "T6246", "opis": "„Tydzień” liczy resztę jak „Dziś” (kafel zakładany, miejsce planu zaczętego bloku)", "test": "tests/web/rest-week.test.ts", "passes": true },
+    { "id": "D1083", "opis": "Jeden przełącznik „Zaczyna i kończy się sam” w panelu bloku, podkategorii i menu grupowym; „nie” – czeka na „Zacznij” i pyta „Dalej?”; zaczęty – tylko koniec", "test": "tests/e2e/self-run.spec.ts", "passes": true },
+    { "id": "T6250", "opis": "Dane 1.64–1.68: „tylko koniec” → „nie”, samo „Kończy się sam: tak” → jak podkategoria; zapis z lustrem `autoEnd` dla starszej wersji", "test": "tests/unit/self-run-mirror.test.ts", "passes": true }
+  ]
+}

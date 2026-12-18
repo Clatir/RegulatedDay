@@ -6,10 +6,10 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **Stan 17.12.2026:** `main` = v1.69.0 (PR #174 scalony 17.12, wydanie opublikowane). Profil decyzyjny (D1084, T6248:
-  skill `profil-decyzji`, `.claude/profil-projektu.md`, suma w `check-context`) – gałąź `claude/peaceful-gauss-hnroyy`,
-  PR do `main` (sam proces, bez wersji aplikacji). Następne numery: D1085, T6249 (potem T6254).
-- **Czeka na Ciebie:** odbiór 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
+- **Stan 18.12.2026:** `main` = v1.69.1 (PR #176 scalony 18.12, wydanie opublikowane 09:07 UTC): przyciski „Jak minął dzień?” zwykłej wielkości (D1085).
+  Otwarty PR #177: testy E2E niezależne od pory biegu i poprawka paska (wpis 37; T6254–T6256, T6256 zastępuje T6249 – filtr `origin` zdjęty).
+  Następne numery: D1086, T6257.
+- **Czeka na Ciebie:** odbiór 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
   po ok. 18:10 UTC; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
@@ -40,6 +40,9 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
    „Niezamknięte dni”, prośba bez osoby, klawiatura na osi.
 6. Rewamp: D1032–D1036 – pasy energii przy osi jako opcja, pasy B+ na telefonie, nazwy bez zmian.
 7. Tryb „jednym ciągiem”: D1056 (samoczynny koniec bloku poza komputerem jak koniec ciągu) i T6074–T6076 (przeglądy).
+8. 1.69.1 (D1085, telefon – wg profilu R4: D1042, D1063): na telefonie „Lżej · Jak zwykle · Ciężej” rytuału mają wysokość zwykłego przycisku
+   telefonu (44 pt) zamiast 52 px, dalej jeden pod drugim na całą szerokość. Alternatywa: zostawić 52 px. Cofnięcie: `h-[52px]` przy `compact`
+   w `DayClose.tsx` (jedna zmiana, bez danych).
 
 ## Stan bieżący (rejestry i zasady)
 - Rejestry decyzji (D308, T535, T840, T857, T935): `docs/decyzje.md` – D; `docs/decyzje-techniczne.md` – T3000 i nowsze, `docs/decyzje-techniczne-T1997-T2999.md` – T1997–T2999 (T3412), `docs/decyzje-techniczne-T1100-T1999.md` – T1100–T1996 (T1997), `docs/decyzje-techniczne-T1000-T1099.md` – T1000–T1099 (T1967), `docs/decyzje-techniczne-T700-T999.md` – T700–T999 (T1210),
@@ -106,20 +109,12 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
 33. **1.63.0–1.66.1** (11–15.12: rewamp 6a, rytuał dnia bez pracy, „Zaparkuj” jak parking, samoczynny start/koniec, szybsza synchronizacja telefonu, rytuał na jednym ekranie, „Przesuń resztę dnia o…”): WYDANE; wpisy, przeglądy, „Przyjęte bez pytania” i uwagi na później – `docs/archiwum/postep-1.63-1.66.md`.
 
 34. **1.67.0–1.68.0 – „Mniej klikania”: ocena, pytania i planowanie (D1068–D1081; 17.12):** WYDANE (PR #172, #173); wpisy, przeglądy i uwagi na później – `docs/archiwum/postep-1.67-1.68.md`; odbiór 1.67.0-MK.1–7, TEL.1, 1.68.0-MK.1–5, TEL.1.
-35. **1.69.0 – „Przesuń resztę dnia o…” (zgłoszenie 17.12) i jeden przełącznik „Zaczyna i kończy się sam” (D1082, D1083, T6240–T6246, T6250–T6253; 17.12):**
-    dochodzenie (Fable): Medytacja stała po oknie / czekająca nie miała miejsca w prognozie, więc `restIn` jej nie brał (T3705) – teraz jedzie z kafla zakładanego (T6241);
-    zaczęty blok zaczęty później niż w planie liczy resztę też od miejsca planu (T6240, „Tydzień” – T6246). D1082 (wybór użytkownika): blok zaczęty sam i nietknięty wraca do
-    „niezaczęty” i jedzie (`restStarts.ts`, IPC `restStarts` / `undoRestStarts`, T6242–T6243). `/code-review` xhigh – 5 ważnych, poprawione z testami (T6244: start wraca przy
-    pliku niezapisanym, bez Ctrl+Y; T6245: „Cofnij” nie wskrzesza startu bloku zmienionego od tego czasu; 03:59; „Tydzień”). D1083 (agent w drzewie, Opus): jedno pole `autoStart`,
-    lustro `autoEnd` dla 1.64–1.68 (`selfRunJson`), jedna akcja grupowa, jedno `AutoFields`; przegląd xhigh po scaleniu – bez ważnych uwag. Testy: `npm test` 10437 / 1 znany
-    `config.test.ts` (root), E2E `self-run.spec.ts` zielone, build i lint ok. Do odbioru: 1.69.0-RD.1–3, SS.1–3, TEL.1 (1.64.0-SS.1–2 zastąpione przez 1.69.0-SS.1).
-    **Uwagi na później:** łańcuch zmian podkategorii z 1.64–1.68 „Kończy się sam: nie”, potem samo „tak” / „domyślnie” czyta się jako „nie” (T6250 – zmiana z telefonu
-    na starych ekranach znaczy to samo; nie da się ich rozróżnić); `docs/plan.md` S2 opisuje dwa pola (zadanie zamknięte w 1.64.0).
-
-36. **Testy E2E zależne od pory biegu (zgłoszenie 18.12, PR #176 stał; T6249, T6254, T6255):** bez wersji. W PR #177 CI Windows złapał nieobsłużone
+35. **1.69.0 – „Przesuń resztę dnia o…” i jeden przełącznik „Zaczyna i kończy się sam” (D1082, D1083; 17.12):** WYDANE (PR #174); wpis, przegląd i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.0-RD.1–3, SS.1–3, TEL.1.
+36. **1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (D1085, T6249; 18.12):** WYDANE (PR #176, v1.69.1); wpis, nocne CI i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.1-RJ.1, TEL.1. Testy E2E zależne od pory – PR #177 (wpis 37).
+37. **Testy E2E zależne od pory biegu (zgłoszenie 18.12, PR #176 stał; T6254, T6255, T6256):** bez wersji. W PR #177 CI Windows złapał nieobsłużone
     odrzucenie: „zobaczone” z kliknięcia paska szło bez `catch` (`widget.ts`), test usuwał folder przed zapisem – teraz wpis `warn` w logu (T6255, test w `bar-checkin`).
     `block-autosave` „klik gdzie indziej…” zależał od dnia tygodnia, nie od godziny: od piątku 04:00 jutro to sobota z „Analizą tygodniową”, przeciągnięcie ją rozsuwało (3 bloki) –
-    `tomorrowPage` ustawia jutro i pojutrze jako zwykłe bez sesji (`seedPlainDay`). Telefon (`tel4` „+ Blok”, `density-screens` Agenda): godzina strony 15:00 dnia logicznego
+    `tomorrowPage` ustawia jutro i pojutrze jako zwykłe bez sesji (`seedPlainDay`, T6256; filtr `origin: 'user'` z #176 zdjęty). Telefon (`tel4` „+ Blok”, `density-screens` Agenda): godzina strony 15:00 dnia logicznego
     (`tests/e2e-mobile/clock.ts`, samo `Date` – `page.clock` psuł pęd przewijania w `tel4`). Sprawdzone pod `faketime` o 01:30, 03:30, 04:30 i 15:00 PL (18.12; telefon – 49 testów
     obu plików, Electron – test i dodatkowo sobota, niedziela). Stare: Electron pod `faketime` pada o 04:30, przechodzi o 01:30; telefon z zegarem strony 01:30 (`tel4`) i 02:15 (Agenda) pada. **Pytania (odpowiedź w rozmowie):** „+ Blok” w nocy bez wolnego miejsca do 04:00
     stawia blok poza osią (03:58 +1) – co zamiast tego; zegar aplikacji w testach Electrona (`RD_TEST_NOW` w tożsamości testowej) – dodać?

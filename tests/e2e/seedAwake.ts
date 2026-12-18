@@ -36,7 +36,7 @@ export function seedAwake(dir: string, blocks: ReadonlyArray<Record<string, unkn
 }
 
 /**
- * A day of the ordinary type with every session answered „nie” and no blocks of its own: its plan is empty on any weekday (T6249). A day file without
+ * A day of the ordinary type with every session answered „nie” and no blocks of its own: its plan is empty on any weekday (T6256). A day file without
  * a type takes its weekday's (T528) – a Saturday the weekend's template with „Analiza tygodniowa”, Monday to Friday the ordinary one's sessions –, so
  * a test on a day after today otherwise depends on the day CI runs (from Friday 04:00 tomorrow is a Saturday).
  */

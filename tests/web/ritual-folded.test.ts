@@ -158,6 +158,25 @@ describe('rytuał na jednym ekranie (D1063, D1064)', () => {
     expect(el('ritual-feel-day-usual')!.parentElement!.className).not.toContain('flex-col')
     expect(el('ritual-feel-day-usual')!.textContent).toBe('Jak zwykle2')
   })
+
+  it('D1085: odpowiedzi mają zwykły rozmiar przycisku – bez własnej wysokości i tekstu, na komputerze szerokie jak napis', async () => {
+    const own = /(^|\s)(h-\[|text-\[|font-medium|flex-1)/
+    await mount(false)
+    for (const k of ['lighter', 'usual', 'heavier']) {
+      const b = el(`ritual-feel-day-${k}`)!
+      expect(b.className.split(/\s+/)).toContain('btn')
+      expect(b.className).not.toMatch(own)
+      expect(b.className).not.toContain('w-full')
+    }
+    act(() => root?.unmount())
+    // The phone: full width, the height of the phone's rules (44 pt), not one of its own.
+    await mount(true)
+    for (const k of ['lighter', 'usual', 'heavier']) {
+      const b = el(`ritual-feel-day-${k}`)!
+      expect(b.className).not.toMatch(own)
+      expect(b.className).toContain('w-full')
+    }
+  })
 })
 
 describe('drugie kliknięcie po zamknięciu odpowiedzią (przegląd xhigh)', () => {
