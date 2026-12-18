@@ -18,8 +18,9 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication } from '@playwright/test'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { launch, logicalToday, settledBarBounds, viewPage, withMainLog } from './app'
+import { logicalDayOf, logicalMinuteOf } from '../../src/shared/time/day'
+import { runDayAt } from '../helpers/testClock'
+import { launch, settledBarBounds, viewPage, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 import { background, click, drag, foreground, hover, keys, placeUnder, topMost, topWindows, uncover, windowsAt, type TopWindow } from './win32'
 
@@ -466,15 +467,15 @@ async function dragByHandle(onTop: boolean, approach = false): Promise<void> {
 
 test('luka na pasku pulpitu (D368): prawdziwe kliknięcie „Przesuń resztę wcześniej” zapisuje nowe godziny – bez nowego okna, pasek dalej pod oknami', async () => {
   test.setTimeout(120_000)
-  // Today without the night's quiet (`seedAwake`), „c” of yours an hour and a half from now; not run in the last 3 h 20 min
-  // of the logical day (the block would reach past 04:00).
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin > 28 * 60 - 200, 'blok za półtorej godziny nie mieści się już w dobie logicznej (koniec o 04:00)')
+  // Today without the night's quiet (`seedAwake`), „c” of yours an hour and a half from now; the app's clock at 15:00 of the logical day (ZT1) – the
+  // block never reaches past 04:00, whatever the hour CI runs at.
+  const now = runDayAt()
+  const nowMin = logicalMinuteOf(logicalDayOf(now), now)
   const planned = Math.ceil((nowMin + 90) / 5) * 5
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-gap-bar-'))
-  const { dayFile } = seedAwake(dataDir, [{ id: 'c', categoryId: 'inne', startMin: planned, durationMin: 60, fixed: false, origin: 'user' }])
+  const { dayFile } = seedAwake(dataDir, [{ id: 'c', categoryId: 'inne', startMin: planned, durationMin: 60, fixed: false, origin: 'user' }], { at: now })
   const startOfC = () => (JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Array<{ id: string; startMin: number }> }).blocks.find((b) => b.id === 'c')!.startMin
-  const { app, page: main, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page: main, userData } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await expect.poll(async () => (await barInfo(app)).visible, { timeout: 30_000 }).toBe(true)
@@ -618,13 +619,14 @@ test('pasek schowany „×” pokazany z ustawień (przełącznik, miejsce paska
  */
 test('wiersz paska pulpitu przy 100 % i 125 %: jedna nazwa – jedna linia; „Dalej: <nazwa>” i „Skończyłem: <nazwa>” – najwyżej dwie, nazwy całe – zrzut paska (C4, D564 P17, D673)', async () => {
   test.setTimeout(180_000)
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin > 28 * 60 - 150, 'następny blok za godzinę nie mieści się już w dobie logicznej (koniec o 04:00)')
+  // The app's clock at 15:00 of the logical day (ZT1): the next block an hour later fits before 04:00, whatever the hour CI runs at.
+  const now = runDayAt()
+  const nowMin = logicalMinuteOf(logicalDayOf(now), now)
   for (const scale of [1, 1.25]) {
     const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-bar-row-'))
     const planned = Math.ceil((nowMin + 70) / 5) * 5
-    seedAwake(dataDir, [{ id: 'n', categoryId: 'inne', name: 'Przegląd tygodnia i planowanie kolejnych dni', startMin: planned, durationMin: 60, fixed: false, origin: 'user' }])
-    const { app, page: main, userData } = await launch({ env: { RD_DATA_DIR: dataDir }, args: scale === 1 ? [] : [`--force-device-scale-factor=${scale}`] })
+    seedAwake(dataDir, [{ id: 'n', categoryId: 'inne', name: 'Przegląd tygodnia i planowanie kolejnych dni', startMin: planned, durationMin: 60, fixed: false, origin: 'user' }], { at: now })
+    const { app, page: main, userData } = await launch({ env: { RD_DATA_DIR: dataDir }, now, args: scale === 1 ? [] : [`--force-device-scale-factor=${scale}`] })
     try {
       await withMainLog(userData, async () => {
         await expect.poll(async () => (await barInfo(app)).visible, { timeout: 30_000 }).toBe(true)
@@ -720,11 +722,11 @@ test('„Dalej” i „Cofnij” paska pulpitu prawdziwym kliknięciem: linia �
  */
 test('„Koszt ▸” paska pulpitu prawdziwym kliknięciem: rozwinięcie w pasku, [+] zapisuje koszt od teraz – bez nowego okna, pasek dalej pod oknami (D585)', async () => {
   test.setTimeout(120_000)
-  // The cost of a block of a day gone by is never changed (T2509): not in the last 20 min of the logical day (its end at 04:00).
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 20, 'doba logiczna kończy się o 04:00 – blok byłby z dnia minionego')
+  // The cost of a block of a day gone by is never changed (T2509): the app's clock at 15:00 of the logical day (ZT1), far from its end at 04:00.
+  const now = runDayAt()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-bar-cost-real-'))
-  seedAwake(dataDir, [])
-  const { app, page: main, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  seedAwake(dataDir, [], { at: now })
+  const { app, page: main, userData } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await expect.poll(async () => (await barInfo(app)).visible, { timeout: 30_000 }).toBe(true)
@@ -786,8 +788,9 @@ test('ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij” o ko
   test.setTimeout(15 * 60_000)
   // A whole minute (T2979): a day's file with a fractional `startMin` has no such block – the plan was empty, the block begun now the
   // day's last work („Dalej?” with „Koniec pracy”), no next one to chain to (rounds 2–5 of PR #113).
-  const nowMin = Math.floor(logicalMinuteOf(logicalToday(), Date.now()))
-  test.skip(nowMin > 28 * 60 - 100, 'blok pracy godzinę później nie mieści się już w dobie logicznej (koniec o 04:00)')
+  // The app's clock at 15:00 of the logical day (ZT1): the work an hour later fits before 04:00, whatever the hour CI runs at.
+  const now = runDayAt()
+  const nowMin = Math.floor(logicalMinuteOf(logicalDayOf(now), now))
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-desk-chain-'))
   // The next block at the computer by its own hour 5 min from now – about when the block begun once settled ends; one due earlier (a
   // longer settling) begins by the chain as well (a project – no cost after the boundary); work an hour later, so the block begun is no
@@ -798,9 +801,9 @@ test('ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij” o ko
       { id: 'e2e-next', categoryId: 'projekty', name: 'Raport', startMin: nowMin + 5, durationMin: 30, fixed: false, origin: 'user' },
       { id: 'e2e-later', categoryId: 'inne', startMin: nowMin + 60, durationMin: 30, fixed: false, origin: 'user' }
     ],
-    { deskChain: true }
+    { deskChain: true, at: now }
   )
-  const { app, page: main, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page: main, userData } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await expect.poll(async () => (await barInfo(app)).visible, { timeout: 30_000 }).toBe(true)

@@ -2,7 +2,7 @@
  * The day of the E2E `checkin-bar.spec.ts` (D1069): its morning plan's reminder came about 30 min before `now`, so the line „Jak się czujesz?” stands
  * while the test runs. The wake an hour before now (04:00–12:00), the reminder 1 min – 2 h after it (the settings' range), a work block an hour later
  * (a boundary to approve). Whole minutes only: a day's `wakeMin` and the reminder's minutes are integers – a fraction is no wake, the day keeps its
- * template's and the line comes hours later (T6119). Checked at many hours by `tests/fs/checkin-bar-seed.test.ts` (the E2E runs on the real clock).
+ * template's and the line comes hours later (T6119). Checked at many hours by `tests/fs/checkin-bar-seed.test.ts` (the E2E pins the app's clock at 10:00 – ZT1).
  */
 import { logicalMinuteOf } from '../../src/shared/time/day'
 

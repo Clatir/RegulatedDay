@@ -3,7 +3,8 @@
  * - T5852: oś jest jedną warstwą pod pasami – etykieta kosztu (z-20) i uchwyt krawędzi (z-30) kafla schowanego pod pasami nie wychodzą nad nie
  *   (nie widać ich i nie łapią wskaźnika – klik w pas nie zaczyna zmiany długości niewidocznego bloku);
  * - T5850: fokus klawiatury (D1011, ↑ / ↓) na kaflu pod pasami przewija dzień tak, że kafel stoi pod nimi (`scroll-margin-top` kafla = wysokość pasów).
- * Bloki zasiane od teraz (niezaczęte, ruchome – mają krawędzie).
+ * Bloki zasiane od teraz (niezaczęte, ruchome – mają krawędzie); zegar aplikacji stoi na 15:00 dnia logicznego (ZT1) – pod blokami zawsze jest dzień
+ * do przewinięcia, test nie zależy od godziny biegu.
  */
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,9 +14,10 @@ import { defaultTemplates, firstComputerRecords } from '../../src/shared/model/d
 import { DEFAULT_GENERAL, rdFrom } from '../../src/shared/model/rd'
 import { DEFAULT_SESSIONS, DEFAULT_SETTINGS } from '../../src/shared/model/settings'
 import { paths } from '../../src/shared/data/paths'
-import { logicalMinuteOf } from '../../src/shared/time/day'
+import { logicalDayOf, logicalMinuteOf } from '../../src/shared/time/day'
 import { addDays } from '../../src/shared/time/zone'
-import { launch, logicalToday, withMainLog } from './app'
+import { runDayAt } from '../helpers/testClock'
+import { launch, withMainLog } from './app'
 
 const write = (dir: string, rel: string, value: unknown) => {
   mkdirSync(dirname(join(dir, rel)), { recursive: true })
@@ -30,23 +32,20 @@ const write = (dir: string, rel: string, value: unknown) => {
 const ROOM_UNDER_B1_MIN = 540
 /** The end of the axis with the bedtime 03:59 (the bedtime + 30 min). */
 const AXIS_END_MIN = 27 * 60 + 59 + 30
-const SKIP_LATE = 'Za późno: pod zasianymi blokami nie ma już dnia, który da się przewinąć pod pasy.'
 
-/**
- * Dziś: dwa bloki po 60 min od najbliższych pełnych 5 min za 20 min (przerwa 15 min); false – do końca doby logicznej nie ma na nie miejsca albo pod nimi
- * nie ma już dnia, który da się przewinąć pod pasy (późny wieczór – test się pomija).
- */
-function seed(dir: string): boolean {
-  const today = logicalToday()
-  const from = Math.ceil((logicalMinuteOf(today, Date.now()) + 20) / 5) * 5
-  if (from + ROOM_UNDER_B1_MIN > AXIS_END_MIN) return false
+/** Dziś (dzień chwili `now` – zegara aplikacji): dwa bloki po 60 min od najbliższych pełnych 5 min za 20 min (przerwa 15 min). */
+function seed(dir: string, now: number): void {
+  const today = logicalDayOf(now)
+  const from = Math.ceil((logicalMinuteOf(today, now) + 20) / 5) * 5
+  // The app's clock stands at 15:00 – b1 at 15:20 leaves the day under it to scroll under the bands (a guard against a clock moved later).
+  if (from + ROOM_UNDER_B1_MIN > AXIS_END_MIN) throw new Error(`b1 o ${from} min – pod nim za mało dnia do przewinięcia pod pasy`)
   // The bedtime 03:59 lengthens the axis to 04:29 – the room to scroll b1 under the bands at any hour of the day. The bedtime is also never later than
   // tomorrow's wake less the sleep (8 h): tomorrow's own wake 12:00 (else its type's – 06:00 on a working day, the axis ended at 22:30 and from the
   // afternoon on b1 could not get under the bands).
   write(dir, paths.day(addDays(today, 1)), { schema: 1, date: addDays(today, 1), wakeMin: 12 * 60 })
   const zwykly = { ...DEFAULT_SETTINGS.dayTypes.zwykly, bedtimeMin: 27 * 60 + 59 }
   const settings = { ...DEFAULT_SETTINGS, dayTypes: { ...DEFAULT_SETTINGS.dayTypes, zwykly } }
-  const records = firstComputerRecords({ settings, general: DEFAULT_GENERAL, categories: rdFrom(undefined).categories, people: [], templates: defaultTemplates(), lectures: [], days: {} }, Date.now(), 'seed')
+  const records = firstComputerRecords({ settings, general: DEFAULT_GENERAL, categories: rdFrom(undefined).categories, people: [], templates: defaultTemplates(), lectures: [], days: {} }, now, 'seed')
   for (const r of records) write(dir, r.rel, r.value)
   const b = (id: string, start: number, cat: string, name: string) => ({ id, categoryId: cat, startMin: start, durationMin: 60, fixed: false, name })
   write(dir, paths.day(today), {
@@ -57,13 +56,13 @@ function seed(dir: string): boolean {
     sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])),
     blocks: [b('b1', from, 'analiza', 'Raport tygodniowy'), b('b2', from + 75, 'nauka', 'Kurs angielskiego')]
   })
-  return true
 }
 
-async function start(): Promise<{ app: Awaited<ReturnType<typeof launch>>['app']; page: Page; userData: string } | null> {
+async function start(): Promise<{ app: Awaited<ReturnType<typeof launch>>['app']; page: Page; userData: string }> {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-pasy-'))
-  if (!seed(dataDir)) return null
-  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir, RD_WORK_AREA: '1280x800' } })
+  const now = runDayAt()
+  seed(dataDir, now)
+  const { app, page, userData } = await launch({ env: { RD_DATA_DIR: dataDir, RD_WORK_AREA: '1280x800' }, now })
   return { app, page, userData }
 }
 
@@ -89,9 +88,7 @@ async function underBands(page: Page, y: () => Promise<number>, under: number) {
 }
 
 test('T5852: etykieta kosztu i uchwyt krawędzi kafla schowanego pod pasami B+ nie wychodzą nad pasy', async () => {
-  const s = await start()
-  test.skip(s == null, SKIP_LATE)
-  const { app, page, userData } = s!
+  const { app, page, userData } = await start()
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('energy-bands')).toBeVisible({ timeout: 30_000 })
@@ -121,9 +118,7 @@ test('T5852: etykieta kosztu i uchwyt krawędzi kafla schowanego pod pasami B+ n
 })
 
 test('T5850: ↑ na kaflu niesie fokus na kafel schowany pod pasami B+ – dzień przewija się tak, że kafel stoi pod pasami', async () => {
-  const s = await start()
-  test.skip(s == null, SKIP_LATE)
-  const { app, page, userData } = s!
+  const { app, page, userData } = await start()
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('energy-bands')).toBeVisible({ timeout: 30_000 })

@@ -12,8 +12,9 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { paths } from '../../src/shared/data/paths'
 import { dayFileFrom } from '../../src/shared/model/plan'
-import { logicalMinuteOf } from '../../src/shared/time/day'
+import { logicalDayOf, logicalMinuteOf } from '../../src/shared/time/day'
 import { addDays } from '../../src/shared/time/zone'
+import { runDayAt } from '../helpers/testClock'
 import { launch, logicalToday, openBlock, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
@@ -44,11 +45,12 @@ const blocksOf = (dataDir: string, date: string) => {
 const clockOf = (at: number) => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at)
 
 test('„Zakończ o…” w panelu (D700, D706): koniec o wybranej godzinie, linia „Zakończono o HH:MM · Cofnij”, „Cofnij” – undo końca', async () => {
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin > 27 * 60, 'doba logiczna kończy się w trakcie testu (04:00)')
+  // The app's clock at 15:00 of the logical day (ZT1): the day does not end during the test, whatever the hour CI runs at.
+  const now = runDayAt()
+  const nowMin = logicalMinuteOf(logicalDayOf(now), now)
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-end-at-'))
-  const { today } = seedAwake(dataDir, [{ id: 'run', categoryId: 'inne', startMin: Math.floor(nowMin / 5) * 5, durationMin: 60, fixed: false, origin: 'user', name: 'Pisanie' }])
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { today } = seedAwake(dataDir, [{ id: 'run', categoryId: 'inne', startMin: Math.floor(nowMin / 5) * 5, durationMin: 60, fixed: false, origin: 'user', name: 'Pisanie' }], { at: now })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
@@ -84,12 +86,13 @@ test('„Zakończ o…” w panelu (D700, D706): koniec o wybranej godzinie, lin
 })
 
 test('skończony blok przeciągnięty w przyszłość (D706): przenosi się, przebieg znika z dnia; „Cofnij” – przebieg i plan wracają', async () => {
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin > 25 * 60, 'za mało doby logicznej na przeniesienie o 2 h (04:00)')
+  // The app's clock at 15:00 of the logical day (ZT1): room for a move of 2 h before 04:00, whatever the hour CI runs at.
+  const now = runDayAt()
+  const nowMin = logicalMinuteOf(logicalDayOf(now), now)
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-move-ahead-'))
   const from = Math.floor(nowMin / 5) * 5
-  const { today } = seedAwake(dataDir, [{ id: 'done', categoryId: 'inne', startMin: from, durationMin: 30, fixed: false, origin: 'user', name: 'Pisanie' }])
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { today } = seedAwake(dataDir, [{ id: 'done', categoryId: 'inne', startMin: from, durationMin: 30, fixed: false, origin: 'user', name: 'Pisanie' }], { at: now })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 1000 }).catch(() => undefined)

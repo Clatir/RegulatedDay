@@ -3,7 +3,8 @@
 // sizes of 1.48.0 (buttons 44 px, 66 px an hour, 63 px). The choice is in „Więcej → Telefon i synchronizacja”, kept on the phone across a start.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
 import { expect, test, type Page } from '@playwright/test'
-import { LOGICAL_DAY_START_MIN, logicalDayOf, logicalMinuteOf } from '../../src/shared/time/day'
+import { LOGICAL_DAY_START_MIN } from '../../src/shared/time/day'
+import { pinClock, runDayAt } from './clock'
 import { LANES_PREFS } from './przegladPhone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
@@ -20,9 +21,11 @@ const BLOCKS = {
   ]
 }
 
-async function open(page: Page, kept?: 'normal' | 'dense', blocks: typeof BLOCKS = BLOCKS): Promise<void> {
+/** `at` – the page's clock (`pinClock`, ZT1) and the instant the folder is seeded at; without it the run's own. */
+async function open(page: Page, kept?: 'normal' | 'dense', blocks: typeof BLOCKS = BLOCKS, at?: number): Promise<void> {
   srv = await startPhoneServer()
-  seedDrive(srv.drive, FOLDER, blocks, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
+  seedDrive(srv.drive, FOLDER, blocks, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }, at)
+  if (at != null) await pinClock(page, at)
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
   // D1032: the lanes beside the axis are off by default – this file measures them (the pools panel, the letters).
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [LANES_PREFS[0], LANES_PREFS[1]])
@@ -196,12 +199,10 @@ test('„Gęsta”, notki dnia puste: „+ Blok” stoi przy prawej krawędzi wi
 })
 
 test('„Gęsta”: „Potwierdź (N)” i „▸” – pola dotyku sąsiadów się nie nakładają (brzeg „Potwierdź” trafia w „Potwierdź”), odstęp ≥ 8 px', async ({ page }) => {
-  // The block to confirm stands at the very start of the logical day (04:00, 5 min) – past at any hour but its first minutes (T5222: at 05:00
-  // it was not past yet from 04:00 to 05:15, and the test failed in a run of that hour).
-  const now = Date.now()
-  test.skip(logicalMinuteOf(logicalDayOf(now), now) < LOGICAL_DAY_START_MIN + 10, 'w pierwszych minutach doby logicznej (od 04:00) żaden blok nie jest jeszcze miniony')
+  // The block to confirm stands at the very start of the logical day (04:00, 5 min); the page's clock at 15:00 (ZT1) – past at any hour of the run
+  // (T5222: at 05:00 it was not past yet from 04:00 to 05:15, and the test failed in a run of that hour).
   await page.setViewportSize({ width: 390, height: 780 })
-  await open(page, undefined, { today: [...BLOCKS.today, { id: 'early', categoryId: 'inne', name: 'Poranek', startMin: LOGICAL_DAY_START_MIN, durationMin: 5, fixed: false, origin: 'user' }] })
+  await open(page, undefined, { today: [...BLOCKS.today, { id: 'early', categoryId: 'inne', name: 'Poranek', startMin: LOGICAL_DAY_START_MIN, durationMin: 5, fixed: false, origin: 'user' }] }, runDayAt())
   await expect(page.getByTestId('confirm-past')).toBeVisible()
   await page.getByTestId('confirm-past').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   const ok = await boxOf(page, 'confirm-past')

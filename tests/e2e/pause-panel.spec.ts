@@ -6,19 +6,18 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { launch, logicalToday, withMainLog } from './app'
+import { runDayAt, TEST_MINUTE } from '../helpers/testClock'
+import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 test('„Pauza” z panelu bloku, potem „Wznów” – blok biegnie znowu', async () => {
-  // The block of 2 h from a few minutes ago must end before 04:00 (and the night's quiet – the bedtime 03:59 – has no „Pauza”).
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 150, 'blok 2 h nie mieści się już w dobie logicznej (koniec o 04:00)')
+  // The app's clock at 15:00 (ZT1): the block of 2 h from a few minutes ago ends before 04:00 (the night's quiet – the bedtime 03:59 – has no „Pauza”).
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-pause-'))
-  const today = logicalToday()
+  const now = runDayAt()
   // A flexible block from a few minutes ago (5-minute steps), 2 h long – the panel's „Start” begins it now.
-  const startMin = Math.max(4 * 60 + 5, Math.floor((logicalMinuteOf(today, Date.now()) - 10) / 5) * 5)
-  seedAwake(dataDir, [{ id: 'p', categoryId: 'inne', startMin, durationMin: 120, fixed: false, name: 'Pisanie' }])
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const startMin = Math.floor((TEST_MINUTE - 10) / 5) * 5
+  seedAwake(dataDir, [{ id: 'p', categoryId: 'inne', startMin, durationMin: 120, fixed: false, name: 'Pisanie' }], { at: now })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)

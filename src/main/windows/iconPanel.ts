@@ -11,6 +11,7 @@ import type { Rect } from '@shared/bounds'
 import type { PanelOpening } from '@shared/api'
 import type { PanelTarget } from '@shared/protocol'
 import { windowBackground, type Theme } from '@shared/theme'
+import { windowArgs } from '@shared/clockArg'
 import { keepOnPage } from './navigation'
 
 export const PANEL_GRACE_MS = 500
@@ -84,7 +85,7 @@ export class IconPanel {
         sandbox: true,
         spellcheck: false,
         backgroundThrottling: false,
-        additionalArguments: ['--rd-view=panel']
+        additionalArguments: windowArgs('panel')
       }
     })
     // A file or a link dropped on it never loads in it, no window opens from it (as every window, T755).

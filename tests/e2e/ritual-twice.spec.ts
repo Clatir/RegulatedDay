@@ -1,24 +1,24 @@
 /**
  * „Tego wiersza już nie ma” (D946, D947): a double click on „Nie było” of a block not done in the evening ritual answers once – the row goes
  * and no toast comes up (before: the second click met the row the first one had taken, and its refusal stayed red in the corner). The
- * day without work has its ritual once the plan's last block has ended (D1037); its first day is today (D320). Not run in the first 70
- * minutes of the logical day (the block stands before now, after its start at 04:00).
+ * day without work has its ritual once the plan's last block has ended (D1037); its first day is today (D320). The app's clock stands at
+ * 15:00 of the logical day (ZT1) – the block before now on any hour of the run.
  */
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { launch, logicalToday, withMainLog } from './app'
+import { runDayAt, TEST_MINUTE } from '../helpers/testClock'
+import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 test('rytuał: dwuklik „Nie było” – jedna odpowiedź, wiersz znika, bez czerwonego dymka (D946, D947)', async () => {
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin < 4 * 60 + 70, 'blok przed „teraz” nie mieści się jeszcze w dobie logicznej (od 04:00)')
-  const start = Math.floor((nowMin - 65) / 5) * 5
+  // The app's clock at 15:00 of the logical day (ZT1): the blocks stand before now on any hour of the run.
+  const now = runDayAt()
+  const start = Math.floor((TEST_MINUTE - 65) / 5) * 5
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-ritual-twice-'))
   // A block of „Sprawy domowe” at the computer (life, not work), over before now: the day stays without work and its ritual is due (D1037).
-  const { today } = seedAwake(dataDir, [{ id: 'z1', categoryId: 'sprawy', variantId: 'przy-komputerze', startMin: start, durationMin: 30, fixed: false, origin: 'user', name: 'Zakupy' }])
+  const { today } = seedAwake(dataDir, [{ id: 'z1', categoryId: 'sprawy', variantId: 'przy-komputerze', startMin: start, durationMin: 30, fixed: false, origin: 'user', name: 'Zakupy' }], { at: now })
   const rdFile = join(dataDir, 'rd.json')
   writeFileSync(rdFile, JSON.stringify({ ...JSON.parse(readFileSync(rdFile, 'utf8')), ritualFrom: today }, null, 2))
   /** Today's events of the block (every computer's file). */
@@ -38,7 +38,7 @@ test('rytuał: dwuklik „Nie było” – jedna odpowiedź, wiersz znika, bez c
         .filter((e) => e.block === 'z1')
     )
   }
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       const cancel = page.getByTestId('ritual-skipped-cancel-z1')

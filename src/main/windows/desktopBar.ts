@@ -13,6 +13,7 @@
 import { BrowserWindow } from 'electron'
 import type { Rect } from '@shared/bounds'
 import { windowBackground, type Theme } from '@shared/theme'
+import { windowArgs } from '@shared/clockArg'
 import { keepOnPage } from './navigation'
 
 export interface BarApply {
@@ -128,7 +129,7 @@ export class DesktopBar {
         sandbox: true,
         spellcheck: false,
         backgroundThrottling: false,
-        additionalArguments: ['--rd-view=bar']
+        additionalArguments: windowArgs('bar')
       }
     })
     // A file or a link dropped on it never loads in it, no window opens from it (as every window, T755).

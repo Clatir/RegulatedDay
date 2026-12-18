@@ -7,6 +7,15 @@
  */
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { CH, type RdApi, type ViewKind } from '../shared/api'
+import { clockShiftOf } from '../shared/clockArg'
+import { shiftDate } from '../shared/shiftDate'
+
+// ZT1: a test run's wall clock (the shift the main process has, `windowArgs`) – here and in the page, before its scripts run.
+const clockShift = clockShiftOf(process.argv)
+if (clockShift !== null) {
+  shiftDate(clockShift)
+  contextBridge.executeInMainWorld({ func: shiftDate, args: [clockShift] })
+}
 
 const viewArg = process.argv.find((a) => a.startsWith('--rd-view='))?.slice('--rd-view='.length)
 const view: ViewKind = viewArg === 'bar' || viewArg === 'panel' || viewArg === 'sound' || viewArg === 'quick' ? viewArg : 'main'

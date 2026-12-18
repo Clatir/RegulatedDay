@@ -46,9 +46,12 @@ const QUIT_MS = 240_000
  * Launch the built app (out/) or a packaged executable (RD_E2E_EXECUTABLE, Windows CI) with an isolated folder of app
  * data – RD_USER_DATA makes a run without the installation marker the test identity („Regulated Day Test”). The helper
  * is the stand-in unless RD_E2E_REAL_HELPER=1 (Windows CI with the real one). Each app launched adds the time of its quit
- * (QUIT_MS) to the test's.
+ * (QUIT_MS) to the test's. `now` – the app's wall clock starts at this instant and flows on (RD_TEST_NOW, ZT1: the main process
+ * and every window; the timers stay real) – a test at an hour of the logical day, whatever the hour CI runs at (`runDayAt`).
  */
-export async function launch(opts: { userData?: string; env?: Record<string, string>; args?: string[]; hidden?: boolean; data?: boolean } = {}): Promise<Launched> {
+export async function launch(
+  opts: { userData?: string; env?: Record<string, string>; args?: string[]; hidden?: boolean; data?: boolean; now?: number } = {}
+): Promise<Launched> {
   // A test without a limit (`--timeout=0`, debugging) keeps none.
   const info = test.info()
   if (info.timeout > 0) info.setTimeout(info.timeout + QUIT_MS)
@@ -56,7 +59,8 @@ export async function launch(opts: { userData?: string; env?: Record<string, str
   const userData = opts.userData ?? join(base, 'userData')
   // `data`: an (empty) data folder from RD_DATA_DIR – the screens instead of the wizard of a computer without one.
   const dataDir = opts.data ? mkdtempSync(join(tmpdir(), 'rd-e2e-data-')) : null
-  const app = await startElectron(appEnv(userData, dataDir, opts.env ?? {}), opts.args ?? [])
+  const env = { ...(opts.now != null ? { RD_TEST_NOW: String(Math.round(opts.now)) } : {}), ...opts.env }
+  const app = await startElectron(appEnv(userData, dataDir, env), opts.args ?? [])
   const page = await mainPage(app)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))

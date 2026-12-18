@@ -6,18 +6,20 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { launch, logicalToday, withMainLog } from './app'
+import { logicalDayOf, logicalMinuteOf } from '../../src/shared/time/day'
+import { runDayAt } from '../helpers/testClock'
+import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 test('„Zaparkuj” biegnącego bloku – lista „Zaparkowane”, „Zacznij” – ten sam blok biegnie dalej', async () => {
-  // The block of 2 h from a few minutes ago must end before 04:00 (and the night's quiet – the bedtime 03:59 – has no „Zaparkuj”).
-  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 150, 'blok 2 h nie mieści się już w dobie logicznej (koniec o 04:00)')
+  // The block of 2 h from a few minutes ago must end before 04:00 (and the night's quiet – the bedtime 03:59 – has no „Zaparkuj”): the app's clock at
+  // 15:00 of the logical day (ZT1), whatever the hour CI runs at.
+  const now = runDayAt()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-parked-'))
-  const today = logicalToday()
-  const startMin = Math.max(4 * 60 + 5, Math.floor((logicalMinuteOf(today, Date.now()) - 10) / 5) * 5)
-  seedAwake(dataDir, [{ id: 'p', categoryId: 'inne', startMin, durationMin: 120, fixed: false, name: 'Pisanie' }])
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const today = logicalDayOf(now)
+  const startMin = Math.max(4 * 60 + 5, Math.floor((logicalMinuteOf(today, now) - 10) / 5) * 5)
+  seedAwake(dataDir, [{ id: 'p', categoryId: 'inne', startMin, durationMin: 120, fixed: false, name: 'Pisanie' }], { at: now })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)

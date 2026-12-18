@@ -1,24 +1,24 @@
 /**
  * D1075 „Wszystkie odbyły się wg planu (N)” in the evening ritual: two blocks not begun, over before now – one click writes „odbył się” for each (a start
- * by the plan and a done end, as the row's own „Odbył się”), one „Cofnij” takes both back. Not run in the first 70 minutes of the logical day.
+ * by the plan and a done end, as the row's own „Odbył się”), one „Cofnij” takes both back. The app's clock at 15:00 (ZT1).
  */
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { logicalMinuteOf } from '../../src/shared/time/day'
-import { launch, logicalToday } from './app'
+import { runDayAt, TEST_MINUTE } from '../helpers/testClock'
+import { launch } from './app'
 import { seedAwake } from './seedAwake'
 
 test('rytuał: „Wszystkie odbyły się wg planu (2)” – oba bloki „odbył się”, „Cofnij” przywraca oba wiersze (D1075)', async () => {
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
-  test.skip(nowMin < 4 * 60 + 70, 'bloki przed „teraz” nie mieszczą się jeszcze w dobie logicznej (od 04:00)')
-  const start = Math.floor((nowMin - 65) / 5) * 5
+  // The app's clock at 15:00 of the logical day (ZT1): the blocks stand before now on any hour of the run.
+  const now = runDayAt()
+  const start = Math.floor((TEST_MINUTE - 65) / 5) * 5
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-ritual-happened-'))
   const { today } = seedAwake(dataDir, [
     { id: 'z1', categoryId: 'sprawy', variantId: 'przy-komputerze', startMin: start, durationMin: 30, fixed: false, origin: 'user', name: 'Zakupy' },
     { id: 'z2', categoryId: 'sprawy', variantId: 'przy-komputerze', startMin: start + 30, durationMin: 30, fixed: false, origin: 'user', name: 'Porządki' }
-  ])
+  ], { at: now })
   const rdFile = join(dataDir, 'rd.json')
   writeFileSync(rdFile, JSON.stringify({ ...JSON.parse(readFileSync(rdFile, 'utf8')), ritualFrom: today }, null, 2))
   /** Today's events of the blocks (every computer's file), without the undone ones. */
@@ -39,7 +39,7 @@ test('rytuał: „Wszystkie odbyły się wg planu (2)” – oba bloki „odbył
     const undone = new Set(all.filter((e) => e.k === 'undo').map((e) => e.target))
     return all.filter((e) => (e.block === 'z1' || e.block === 'z2') && e.k !== 'undo' && !undone.has(e.id))
   }
-  const { app, page, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await page.getByTestId('ritual-unfold').click({ timeout: 30_000 })
     const all = page.getByTestId('ritual-all-happened-parked')

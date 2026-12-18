@@ -126,10 +126,11 @@ i przekroczenie**`, `**Czas wolny, regeneracja i projekty**`, `**Przykład (dzie
   (T528). Propozycję granicy dają bloki pracy dnia (także wieczorne, D467) – w dzień roboczy sesje, w weekend nic;
   niedziela nie ma szablonu (pusty plan). Inne dni lokalnie: `faketime -f "@<data UTC>"` z `FAKETIME_DONT_FAKE_MONOTONIC=1`.
   Dzień po dziś też: plik bez typu bierze typ dnia tygodnia (sobota – „Analiza tygodniowa”, pn–pt – sesje) – `seedPlainDay` (T6256).
-  Pora biegu: CI rusza o każdej godzinie – telefon przypina godzinę strony (`tests/e2e-mobile/clock.ts`: `runDayAt`, `pinClock` przesuwa
-  samo `Date`; `page.clock` podmienia też `requestAnimationFrame` – psuje gesty, T6254); Electron zegara testowego nie ma – test nie może
-  zależeć od godziny (nowy blok „teraz”, prognoza elastycznego po jego godzinie). Pod `faketime` Chromium jest ~50× wolniejszy: telefon
-  sprawdzaj z `faketime` na samym Node (`LD_PRELOAD` pusty w `launchOptions.env`).
+  Pora biegu: CI rusza o każdej godzinie – test zależny od godziny ustawia zegar aplikacji, nigdy `test.skip` po godzinie: komputer
+  `launch({ now: runDayAt(minuta) })` + `seedAwake(…, { at })` (ZT1, T6259–T6263: `RD_TEST_NOW` tylko w tożsamości testowej przesuwa `Date`
+  w procesie głównym i oknach; worker, czasy plików i systemu zostają prawdziwe; `clockFrom` – zegar testu obok), telefon `pinClock`
+  (`tests/e2e-mobile/clock.ts`, ta sama `shiftDate`; `page.clock` podmienia też `requestAnimationFrame` – psuje gesty, T6254); godzina – `tests/helpers/testClock.ts`.
+  Pod `faketime` Chromium jest ~50× wolniejszy: telefon sprawdzaj z `faketime` na samym Node (`LD_PRELOAD` pusty w `launchOptions.env`).
 - `DayState.hardEnd.nothingMissing`: przy przejściu twardego końca brakująca część minimum wynosiła 0 – bez komunikatu
   i bez powiadomienia o biegnącym projekcie (`widget.ts`); prowadzący zapisuje je w `hardend.pass` (`quiet`), silnik czyta to pole, a liczy od nowa tylko bez niego (starsze logi). Powiadomienie
   także wymaga bieżącego `regen.missingMin > 0`.

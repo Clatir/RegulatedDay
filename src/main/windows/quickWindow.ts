@@ -12,6 +12,7 @@ import { CH, type QuickShortcut } from '@shared/api'
 import type { MachinePrefs } from '@shared/machine'
 import { QUICK_NAME, QUICK_SAVED_MS } from '@shared/quickName'
 import { windowBackground, type Theme } from '@shared/theme'
+import { windowArgs } from '@shared/clockArg'
 import { keepOnPage } from './navigation'
 
 /** The shortcut this computer's settings ask for: its keys, null – switched off. */
@@ -86,7 +87,7 @@ export class QuickWindow {
         sandbox: true,
         spellcheck: false,
         backgroundThrottling: false,
-        additionalArguments: ['--rd-view=quick']
+        additionalArguments: windowArgs('quick')
       }
     })
     // A file or a link dropped on it never loads in it, no window opens from it (as the main window, T755).

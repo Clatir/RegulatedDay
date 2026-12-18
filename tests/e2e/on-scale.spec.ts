@@ -2,12 +2,13 @@
  * „Pokaż na skali” (1.46.0, D734, D735 p. 3) w aplikacji. Z okienka kosztu kafelka „Dziś”: przycisk otwiera okno „Na skali: <nazwa>” z blokiem na górze
  * i innymi wydarzeniami puli; zmiana liczby bloku i jednego innego wydarzenia klawiszami (→ o 1), wybór „Tylko ten blok” – jeden zapis: własny koszt bloku
  * w pliku dnia i koszt drugiej podkategorii w ustawieniach (od jutra), linia „Zapisano koszty 2 wydarzeń · Cofnij” na osi „Dziś” i jedno „Cofnij”. Z Ustawień: przycisk
- * w wierszu podkategorii, zmiana jej liczby, „Zapisz”, a „Anuluj” porzuca zmiany. Jak `cost-no-energy.spec.ts` biegnie o każdej godzinie poza 02:00–03:00.
+ * w wierszu podkategorii, zmiana jej liczby, „Zapisz”, a „Anuluj” porzuca zmiany. Jak `cost-no-energy.spec.ts` zegar aplikacji stoi o 15:00 dnia logicznego (ZT1) – blok o 02:00 nocy po jest przed nami o każdej godzinie biegu.
  */
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { runDayAt } from '../helpers/testClock'
 import { dataOpen, launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
@@ -23,12 +24,11 @@ function settingsCosts(dir: string, id: string): Costs | undefined {
 }
 
 test('„Pokaż na skali” z okienka kosztu kafelka „Dziś”: blok i inne wydarzenie, „Tylko ten blok”, jeden zapis i „Cofnij”', async () => {
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
-  test.skip(hour === 2, 'blok o 02:00 nocy po – w tej godzinie trwa')
+  const at = runDayAt()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-on-scale-'))
-  const { dayFile } = seedAwake(dataDir, [{ id: 'ne', categoryId: 'analiza', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user', note: 'zostaje' }])
+  const { dayFile } = seedAwake(dataDir, [{ id: 'ne', categoryId: 'analiza', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user', note: 'zostaje' }], { at })
   const blockOf = () => (JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Array<{ id: string; costs?: Costs | null; note?: string }> }).blocks.find((b) => b.id === 'ne')!
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 950 }).catch(() => undefined)

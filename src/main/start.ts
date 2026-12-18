@@ -8,7 +8,8 @@
 import { app } from 'electron'
 import { closeSync, existsSync, openSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { INSTALLED_MARKER, installationInProgress, resolveIdentity, IDENTITIES } from './identityRules'
+import { shiftDate } from '../shared/shiftDate'
+import { INSTALLED_MARKER, installationInProgress, resolveIdentity, IDENTITIES, testClockShift } from './identityRules'
 
 // Node reads files on 4 threads by default; a file OneDrive keeps online-only blocks one until it arrives (FI 1.4.1). The
 // pool is sized at its first use – before anything here touches a file asynchronously.
@@ -83,6 +84,9 @@ if (installingProduction()) {
     app.setToastActivatorCLSID(identity.toastActivatorClsid)
   }
   ;(globalThis as { __rdIdentity?: unknown }).__rdIdentity = identity
+  // ZT1: a test run's wall clock at RD_TEST_NOW – before index.js reads the clock; its windows get the shift (`windowArgs`).
+  const clockShift = testClockShift(identity.kind, process.env.RD_TEST_NOW, Date.now())
+  if (clockShift !== null) shiftDate(clockShift)
   // The rest of the app, synchronously (a computed path: the bundler leaves it to Node instead of inlining it here).
   require(join(__dirname, 'index.js'))
 }
