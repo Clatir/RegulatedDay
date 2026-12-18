@@ -109,7 +109,6 @@ import { groupBlockMinutes } from '@shared/engine/casesGroup'
 import { GroupLine } from '../../components/GroupLine'
 import { RigidLines } from './RigidLines'
 import { caseTitle } from '../cases/casesLogic'
-import { nextFreeStart } from '../cases/casesUi'
 import { caseFreeStart } from '../cases/gapSlots'
 import { forecastEndOf, panelPlace } from './axisPlace'
 import { axisEndOf, besideDraft, groupBase, hourTarget } from './besideDraft'
@@ -357,9 +356,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     setSelected(null)
   }, [date])
   // Ctrl+N: a new block in the nearest free place (spec „Tworzenie”) – today from the next quarter, another day an hour
-  // after the wake (A6-24).
-  const nextPlace = (lengthMin?: number) => nextFreeStart(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, lengthMin)
-  // D662 (T3099): a free place as long as the new block will be.
+  // after the wake (A6-24); at night it ends at 04:00 at the latest (D1086), never starting before now (D1087). D662 (T3099): a free place as long as the new block will be.
   // D1077: of the subcategory used last (`newBlockStart`), as the window of „Tydzień”.
   const newHere = () => create((categoryId) => freshPlace(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories, categoryId).startMin, undefined, true, true)
   useNewShortcut(newHere)

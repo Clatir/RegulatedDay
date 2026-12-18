@@ -314,7 +314,7 @@ describe('D642 po przeglądzie 2 – logika kolumny dziś czyta miejsce z progno
     const { ctx } = ctxAt(sc([x, LATER2]).checkin('06:30', FULL), '10:30')
     const blocks = horizonDay(ctx, 'today', null, { assumePlan: true }).blocks
     expect(blocks.find((t) => t.id === 'x')).toMatchObject({ startMin: lm('10:00'), forecastAt: { startMin: lm('10:30'), endMin: lm('11:30') } })
-    expect(freeHourStart(blocks, { isToday: true, nowMin: lm('10:30'), wakeMin: lm('06:30') })).toBe(lm('11:30'))
+    expect(freeHourStart(blocks, { isToday: true, nowMin: lm('10:30'), wakeMin: lm('06:30'), date: TODAY })).toBe(lm('11:30'))
   })
 
   it('upuszczenie na pełną grupę w kolumnie dziś: blok za końcem grupy z prognozy (12:00), nie z miejsca planu (10:00)', () => {

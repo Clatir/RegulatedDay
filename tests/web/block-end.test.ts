@@ -137,8 +137,9 @@ describe('„Koniec” w panelu bloku (D464)', () => {
 
 describe('pole nowego bloku zatwierdzone tą samą wartością zapisuje szkic (D461)', () => {
   // The day of E3 at any hour: a work block at 03:00 of the night after. „+ Blok” puts the draft in the nearest free place from
-  // the next quarter – from about 02:00 to 03:00 right after that block, at 03:30 +1: the start typed („3:30”) is the one the
-  // field shows already. Committed, it is still the first committed field – the draft saves (the exchange asks), at night as by day.
+  // the next quarter – from about 02:00 no free hour is left before 04:00 after that block, so the draft ends at 04:00 (D1086): at
+  // 03:00 +1, the start typed („3:00”) is the one the field shows already. Committed, it is still the first committed field – the
+  // draft saves (the exchange asks), at night as by day.
   const day = new Scenario({ date: '2026-11-13', plan: [specBlock({ id: 'late', cat: 'inne', at: '03:00', min: 30, origin: 'user' })] })
   /** Types `v` into the field and presses Enter. */
   const typeEnter = (input: HTMLInputElement, v: string) =>
@@ -151,21 +152,21 @@ describe('pole nowego bloku zatwierdzone tą samą wartością zapisuje szkic (D
   const draftAt = (now: string) => newUserBlock('inne', nextFreeStart(day.state(now), { isToday: true, nowMin: lm(now), wakeMin: day.snapshot.wakeMin }), 60, DEFAULT_SETTINGS.categories.inne)
 
   it.each([
-    ['02:19', '03:30'],
-    ['14:10', '14:15']
-  ])('„+ Blok” o %s (szkic na %s), Początek 3:30 Enter – szkic zapisuje się z tym początkiem', async (now, shown) => {
+    ['02:19', '03:00', '3:00'],
+    ['14:10', '14:15', '3:30']
+  ])('„+ Blok” o %s (szkic na %s), Początek %s Enter – szkic zapisuje się z tym początkiem', async (now, shown, typed) => {
     const draft = draftAt(now)
     expect(draft.startMin).toBe(lm(shown))
     const { onChange } = await mountEditor(draft, { newBlock: { add: () => undefined } })
-    typeEnter(el('block-start'), '3:30')
+    typeEnter(el('block-start'), typed)
     expect(onChange).toHaveBeenCalledTimes(1)
-    expect(onChange).toHaveBeenCalledWith({ startMin: lm('03:30') })
+    expect(onChange).toHaveBeenCalledWith({ startMin: lm(typed) })
   })
 
   it('Koniec i Długość wpisane takie, jakie są, też zapisują szkic; w istniejącym bloku ta sama wartość nic nie zmienia', async () => {
     const draft = draftAt('02:19')
     const { onChange } = await mountEditor(draft, { newBlock: { add: () => undefined } })
-    typeEnter(el('block-end'), '4:30')
+    typeEnter(el('block-end'), '4:00')
     typeLeave(el('block-duration'), '60')
     expect(onChange.mock.calls).toEqual([[{ durationMin: 60 }], [{ durationMin: 60 }]])
     act(() => root!.unmount())

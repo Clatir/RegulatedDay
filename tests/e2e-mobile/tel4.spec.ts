@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { newTask } from '../../src/shared/model/requests'
 import { paths } from '../../src/shared/data/paths'
 import { touchHeight } from './touch'
-import { pinClock, runDayAt } from './clock'
+import { pinClock, runDayAt, TEST_MINUTE } from './clock'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'
@@ -22,11 +22,11 @@ const BLOCKS = {
   ]
 }
 
-async function prepare(page: Page): Promise<void> {
+async function prepare(page: Page, minute = TEST_MINUTE, blocks: typeof BLOCKS = BLOCKS): Promise<void> {
   srv = await startPhoneServer()
   // 15:00 of the logical day at any hour of the run (T6254): „+ Blok” has free hours after it, the blocks of the night are ahead.
-  const now = runDayAt()
-  ;({ today } = seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }, now))
+  const now = runDayAt(minute)
+  ;({ today } = seedDrive(srv.drive, FOLDER, blocks, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }, now))
   // Two sprawy on the lists „Dziś” and „Skrzynka” – the screen „Sprawy” and the panel of the day have something to show.
   const task = (id: string, title: string, list: 'today' | 'inbox') => srv.drive.put(`${FOLDER}/${paths.record('request', id)}`, JSON.stringify(newTask(id, now, today, { title, list, estimateMin: 30 })))
   task('t1', 'Wymienić filtr', 'today')
@@ -691,6 +691,49 @@ test('„+ Blok”: zmieniony szkic zapisuje „×”, „Dodaj” zapisuje tak�
   await page.getByTestId('block-draft-add').click()
   await expect(sheet).toHaveCount(0)
   await expect.poll(() => tiles(page)).toBe(before + 2)
+})
+
+/** The blocks added on the phone (besides the seeded ones) as they stand in the day's file: id, start, length. */
+const addedBlocks = (): [string, number | undefined, number][] => {
+  const day = JSON.parse(srv.drive.read(`${FOLDER}/${paths.day(today)}`) ?? '{}') as { blocks?: { id: string; startMin?: number; durationMin: number }[] }
+  return (day.blocks ?? []).filter((b) => !['pcblock', 'shop', 'night'].includes(b.id)).map((b) => [b.id, b.startMin, b.durationMin])
+}
+
+test('„+ Blok” w nocy bez wolnego miejsca do 04:00 (D1086): szkic 03:00–04:00 na osi, „Dodaj” zapisuje go z tą godziną i oś rysuje go tam', async ({ page }) => {
+  // 01:30 of the night: „Raport z komputera” 02:00–03:00 and „Nocny” 03:00–04:00 – no free hour is left before 04:00. Before D1086 the draft
+  // stood past 04:00 („03:58 +1”) – saved, not on the axis. It does not start before „now” (D1087), so 03:00, ending at 04:00.
+  const night = { id: 'night', categoryId: 'inne', name: 'Nocny', startMin: 27 * 60, durationMin: 60, fixed: false, origin: 'user' }
+  await prepare(page, 25 * 60 + 30, { today: [...BLOCKS.today, night] })
+  await connect(page)
+  await page.getByTestId('day-add').click()
+  await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
+  const draft = page.getByTestId('draft-tile')
+  await expect(draft).toHaveAttribute('data-start', String(27 * 60))
+  await expect(draft).toHaveAttribute('data-end', String(28 * 60))
+  await page.getByTestId('block-draft-add').click()
+  await expect(page.getByTestId('phone-block-sheet')).toHaveCount(0)
+  await expect.poll(() => addedBlocks().map(([, start, length]) => [start, length]), { timeout: 15_000 }).toEqual([[27 * 60, 60]])
+  // The saved tile stands at 03:00–04:00 of the axis (its minute scale: `data-lo` + px / `data-ppm`).
+  const id = addedBlocks()[0]?.[0]
+  const axis = page.locator('[data-lo][data-ppm]').first()
+  const lo = Number(await axis.getAttribute('data-lo'))
+  const ppm = Number(await axis.getAttribute('data-ppm'))
+  const tile = page.locator(`[data-tile-id="${id}"]`)
+  await expect(tile).toBeVisible()
+  const { top, height } = await tile.evaluate((el) => ({ top: parseFloat((el as HTMLElement).style.top), height: parseFloat((el as HTMLElement).style.height) }))
+  expect(Math.round(lo + top / ppm)).toBe(27 * 60)
+  // The tile is drawn a pixel or two shorter than its span (the gap between tiles).
+  expect(Math.abs(height / ppm - 60)).toBeLessThan(3)
+})
+
+test('„+ Blok” o 03:20 bez wolnego miejsca do 04:00 (D1087): szkic od następnego kwadransa (03:30), nie wstecz', async ({ page }) => {
+  // „Raport z komputera” (02:00, not begun) stands at „now” to 04:20. The draft does not start before now (03:00 would start a block in the past):
+  // it starts at the next quarter and runs past 04:00. The clock runs on from 03:20 – the next quarter stays 03:30 for 10 minutes of the test.
+  await prepare(page, 27 * 60 + 20)
+  await connect(page)
+  await page.getByTestId('day-add').click()
+  await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
+  await expect(page.getByTestId('draft-tile')).toHaveAttribute('data-start', String(27 * 60 + 30))
 })
 
 for (const size of [
