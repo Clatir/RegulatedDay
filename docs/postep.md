@@ -109,21 +109,17 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
 33. **1.63.0–1.66.1** (11–15.12: rewamp 6a, rytuał dnia bez pracy, „Zaparkuj” jak parking, samoczynny start/koniec, szybsza synchronizacja telefonu, rytuał na jednym ekranie, „Przesuń resztę dnia o…”): WYDANE; wpisy, przeglądy, „Przyjęte bez pytania” i uwagi na później – `docs/archiwum/postep-1.63-1.66.md`.
 
 34. **1.67.0–1.68.0 – „Mniej klikania”: ocena, pytania i planowanie (D1068–D1081; 17.12):** WYDANE (PR #172, #173); wpisy, przeglądy i uwagi na później – `docs/archiwum/postep-1.67-1.68.md`; odbiór 1.67.0-MK.1–7, TEL.1, 1.68.0-MK.1–5, TEL.1.
-35. **1.69.0 – „Przesuń resztę dnia o…” (zgłoszenie 17.12) i jeden przełącznik „Zaczyna i kończy się sam” (D1082, D1083, T6240–T6246, T6250–T6253; 17.12):**
-    dochodzenie (Fable): Medytacja stała po oknie / czekająca nie miała miejsca w prognozie, więc `restIn` jej nie brał (T3705) – teraz jedzie z kafla zakładanego (T6241);
-    zaczęty blok zaczęty później niż w planie liczy resztę też od miejsca planu (T6240, „Tydzień” – T6246). D1082 (wybór użytkownika): blok zaczęty sam i nietknięty wraca do
-    „niezaczęty” i jedzie (`restStarts.ts`, IPC `restStarts` / `undoRestStarts`, T6242–T6243). `/code-review` xhigh – 5 ważnych, poprawione z testami (T6244: start wraca przy
-    pliku niezapisanym, bez Ctrl+Y; T6245: „Cofnij” nie wskrzesza startu bloku zmienionego od tego czasu; 03:59; „Tydzień”). D1083 (agent w drzewie, Opus): jedno pole `autoStart`,
-    lustro `autoEnd` dla 1.64–1.68 (`selfRunJson`), jedna akcja grupowa, jedno `AutoFields`; przegląd xhigh po scaleniu – bez ważnych uwag. Testy: `npm test` 10437 / 1 znany
-    `config.test.ts` (root), E2E `self-run.spec.ts` zielone, build i lint ok. Do odbioru: 1.69.0-RD.1–3, SS.1–3, TEL.1 (1.64.0-SS.1–2 zastąpione przez 1.69.0-SS.1).
-    **Uwagi na później:** łańcuch zmian podkategorii z 1.64–1.68 „Kończy się sam: nie”, potem samo „tak” / „domyślnie” czyta się jako „nie” (T6250 – zmiana z telefonu
-    na starych ekranach znaczy to samo; nie da się ich rozróżnić); `docs/plan.md` S2 opisuje dwa pola (zadanie zamknięte w 1.64.0).
+35. **1.69.0 – „Przesuń resztę dnia o…” i jeden przełącznik „Zaczyna i kończy się sam” (D1082, D1083; 17.12):** WYDANE (PR #174); wpis, przegląd i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.0-RD.1–3, SS.1–3, TEL.1.
 36. **1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (zgłoszenie 17.12 ze zrzutem, D1085; 18.12):** gałąź `claude/youthful-ride-o473zh`.
     `DayClose.tsx`: odpowiedzi to zwykły `.btn` (28 px, 13 px, szerokie jak napis, `flex-wrap`) jak „Zamknij dzień” – było 48 px, 14 px, `flex-1` na całą kartę;
     telefon `w-full` bez `h-[52px]` (wysokość z `phone.css`, 44 pt – „Do przejrzenia” 8). Testy: `ritual-folded.test.ts` (klasy; pada na starym), E2E
     `screens.spec.ts` „rytuał (D907…)” – wysokość = „Zamknij dzień”, szerokość < 160 px (pada na starym: 48 ≠ 28); `npm test` 10445 / 1 znany `config.test.ts`
     (root), typecheck, build, lint ok; `/code-review` high – bez ważnych uwag. Do odbioru: 1.69.1-RJ.1, TEL.1. **Dalej:** wydanie 1.69.1 od razu (Twoja decyzja
-    18.12) – PR do `main`, CI Linux i Windows, scalenie, sprawdzenie wydania; potem wpis do archiwum i lista „gotowe, gdy” do `docs/archiwum/gotowe-1.69.1.json`.
+    18.12) – PR [#176](https://github.com/Clatir/RegulatedDay/pull/176); CI run 50194909524 (00:43 UTC) czerwony tylko przez E2E telefonu w WebKit
+    `tel4.spec.ts:673` „+ Blok”: zmieniony szkic… (reszta przerwana) – pada też na czystym `main` w nocy: między ok. 01:30 a 04:00 drugi „+ Blok” dostaje start
+    „03:58 +1” (koniec dnia logicznego), zapisuje się („Dodano blok”), ale nie ma kafla na osi; z zegarem 15:00 test przechodzi. **Dalej:** po 04:00 czasu PL
+    ponowić nieudane zadania (`rerun-failed-jobs`), po zielonym CI scalić i sprawdzić wydanie; potem wpis do archiwum, lista do `docs/archiwum/gotowe-1.69.1.json`.
+    **Uwaga na później:** „+ Blok” w nocy (przed 04:00) stawia blok poza osią – sprawdzić `freshPlace` / `freeHourStart` i test `tel4` (zależny od pory).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
