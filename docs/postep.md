@@ -6,14 +6,10 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **Stan 18.12.2026:** `main` = v1.69.1 (PR #176 scalony 18.12, wydanie opublikowane 09:07 UTC): przyciski „Jak minął dzień?” zwykłej wielkości (D1085).
-  PR #177 scalony 18.12 (bez wersji): testy E2E niezależne od pory biegu, nieudany zapis „zobaczone” z paska do logu (T6255).
-  Następne numery: D1088, T6259.
-- **1.69.2 (NB1 + T6255) – PR z `claude/dreamy-johnson-to2vfy`:** nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz” (D1087 – wybór po
-  przeglądzie r1), jedno miejsce `newStartIn` dla „Dziś”, „Zaplanuj…” i „Tygodnia” (T6257, T6258). Przegląd high r1–r2, testy web + telefon (01:30, 03:20).
-  `docs/gotowe.json`: NB1-telefon zostaje `false` – opis sprzed D1087 (o 03:30 szkic 03:00), zastępuje go NB1-telefon-D1087. Po scaleniu: wydanie v1.69.2, potem ZT1
-  (zegar testowy Electrona `RD_TEST_NOW`, `docs/plan.md`) – po „dalej”.
-- **Czeka na Ciebie:** odbiór 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
+- **Stan 18.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
+  (D1087), plus poprawka paska T6255. Następne numery: D1088, T6259.
+- **Dalej (czeka na „dalej”):** ZT1 – zegar testowy Electrona `RD_TEST_NOW` (`docs/plan.md`, bez wydania); przed nim komunikat „Przed etapem”.
+- **Czeka na Ciebie:** odbiór 1.69.2 (NB.1–2, TEL.1), 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
   po ok. 18:10 UTC; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
@@ -120,6 +116,7 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
 36. **1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (D1085, T6249; 18.12):** WYDANE (PR #176, v1.69.1); wpis, nocne CI i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.1-RJ.1, TEL.1. Testy E2E zależne od pory – PR #177 (wpis 37).
 37. **Testy E2E niezależne od pory biegu i poprawka paska (T6254–T6256; 18.12):** SCALONE (PR #177, bez wersji – poprawka paska T6255 wejdzie do następnego wydania); wpis i uwagi na później – `docs/archiwum/postep-1.69.md`; pytania – „Pytania na później”.
     Uwaga: CI PR #179 (18.12, 10:14 UTC) – raz padł `default-length.spec.ts:51` (Ctrl+N na jutrze, `block-editor` nie pokazał się w 15 s; diff bez kodu, lokalnie 20/20, w 40 wcześniejszych czerwonych przebiegach nigdy). Podejrzenie: Ctrl+N przed efektem `useNewShortcut` nowego `DayView` – przy powtórce zbadać.
+38. **1.69.2 – nocny „+ Blok” (D1086, D1087, T6257, T6258; 18.12):** WYDANE (PR #180, v1.69.2); wpis, przeglądy i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.2-NB.1–2, TEL.1.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
