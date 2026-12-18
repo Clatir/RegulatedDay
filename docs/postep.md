@@ -7,8 +7,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
 - **Stan 18.12.2026:** `main` = v1.69.0 + profil decyzyjny (PR #175 scalony 17.12; D1084, T6248). Gałąź `claude/youthful-ride-o473zh`:
-  1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (D1085, punkt 36 kolejki) – czeka na Twoją decyzję: wydać od razu czy w paczce
-  z kolejnymi zadaniami (D413). Następne numery: D1086, T6249 (potem T6254).
+  1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (D1085, punkt 36 kolejki) – wydanie od razu na Twoje „wydaj teraz” (18.12, zamiast
+  paczki D413): PR do `main`, po zielonym CI scalenie i sprawdzenie wydania. Następne numery: D1086, T6249 (potem T6254).
 - **Czeka na Ciebie:** odbiór 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; `pasy-warstwy.spec.ts` pomija się w CI
@@ -122,7 +122,8 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
     `DayClose.tsx`: odpowiedzi to zwykły `.btn` (28 px, 13 px, szerokie jak napis, `flex-wrap`) jak „Zamknij dzień” – było 48 px, 14 px, `flex-1` na całą kartę;
     telefon `w-full` bez `h-[52px]` (wysokość z `phone.css`, 44 pt – „Do przejrzenia” 8). Testy: `ritual-folded.test.ts` (klasy; pada na starym), E2E
     `screens.spec.ts` „rytuał (D907…)” – wysokość = „Zamknij dzień”, szerokość < 160 px (pada na starym: 48 ≠ 28); `npm test` 10445 / 1 znany `config.test.ts`
-    (root), typecheck, build, lint ok. Do odbioru: 1.69.1-RJ.1, TEL.1. **Dalej:** Twoja decyzja – wydanie 1.69.1 teraz (PR, CI, scalenie) albo w paczce (D413).
+    (root), typecheck, build, lint ok; `/code-review` high – bez ważnych uwag. Do odbioru: 1.69.1-RJ.1, TEL.1. **Dalej:** wydanie 1.69.1 od razu (Twoja decyzja
+    18.12) – PR do `main`, CI Linux i Windows, scalenie, sprawdzenie wydania; potem wpis do archiwum i lista „gotowe, gdy” do `docs/archiwum/gotowe-1.69.1.json`.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
