@@ -119,9 +119,12 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
     `tel4.spec.ts:673` „+ Blok”: zmieniony szkic… (reszta przerwana) – pada też na czystym `main` w nocy: między ok. 01:30 a 04:00 drugi „+ Blok” dostaje start
     „03:58 +1” (koniec dnia logicznego), zapisuje się („Dodano blok”), ale nie ma kafla na osi; z zegarem 15:00 test przechodzi. Drugi bieg (02:15 PL): też
     `density-screens.spec.ts:170` („02:00 +1”, nocny) i mój E2E na Windows – karta 424 px, warunek „< ¼ karty” za ostry; teraz: „Lżej” węższe od „Jak zwykle”,
-    rząd kończy się ≥ 40 px przed prawą krawędzią (pada na starym kodzie). **Dalej:** nowy bieg CI po 04:00 PL; po zielonym scalić i sprawdzić wydanie; potem wpis
-    do archiwum, lista do `docs/archiwum/gotowe-1.69.1.json`.
-    **Uwaga na później:** „+ Blok” w nocy (przed 04:00) stawia blok poza osią – sprawdzić `freshPlace` / `freeHourStart` i test `tel4` (zależny od pory).
+    rząd kończy się ≥ 40 px przed prawą krawędzią (pada na starym kodzie). Trzeci bieg 50216786908 (04:23 PL): czerwony `tests/e2e/block-autosave.spec.ts:210`
+    (szkic na jutro: 3 bloki zamiast 2) – pada też lokalnie na czystym `main` o 04:4x PL, w CI 17.12 (12–16 PL) przechodził; aplikacja liczy czas w Europe/Warsaw
+    na sztywno, więc strefą tego nie sprawdzisz. **Dalej:** ok. 09:30 PL lokalnie `block-autosave:210`, `tel4:673`, `density-screens:170`; zielone →
+    `rerun-failed-jobs` biegu 50216786908, po zielonym CI scalić i sprawdzić wydanie; potem wpis do archiwum, lista do `docs/archiwum/gotowe-1.69.1.json`.
+    **Uwaga na później:** „+ Blok” w nocy (przed 04:00) stawia blok poza osią – sprawdzić `freshPlace` / `freeHourStart`; testy E2E zależne od pory: `tel4:673`,
+    `density-screens:170`, `block-autosave:210` – ustalić zegar w teście.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
