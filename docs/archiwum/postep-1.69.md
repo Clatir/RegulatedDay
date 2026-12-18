@@ -29,3 +29,12 @@ Wpis przeniesiony z `docs/postep.md` po wydaniu (PR #174, v1.69.0).
     **Uwaga na później:** „+ Blok” w nocy (przed 04:00) stawia blok poza osią – sprawdzić `freshPlace` / `freeHourStart`; testy E2E telefonu zależne od pory
     (padają ok. 01:30–04:00 PL): `tel4:673`, `density-screens:170` – ustalić zegar w teście.
     **Wydane:** 18.12 09:07 UTC – PR #176 (`main` 75d1a68), bieg 50262454850, wydanie v1.69.1 (instalator, manifest, część webowa telefonu, .ipa).
+
+37. **Testy E2E zależne od pory biegu (zgłoszenie 18.12, PR #176 stał; T6254, T6255, T6256):** SCALONE 18.12 (PR #177, merge 56d0688), bez wersji. W PR #177 CI Windows złapał nieobsłużone
+    odrzucenie: „zobaczone” z kliknięcia paska szło bez `catch` (`widget.ts`), test usuwał folder przed zapisem – teraz wpis `warn` w logu (T6255, test w `bar-checkin`).
+    `block-autosave` „klik gdzie indziej…” zależał od dnia tygodnia, nie od godziny: od piątku 04:00 jutro to sobota z „Analizą tygodniową”, przeciągnięcie ją rozsuwało (3 bloki) –
+    `tomorrowPage` ustawia jutro i pojutrze jako zwykłe bez sesji (`seedPlainDay`, T6256; filtr `origin: 'user'` z #176 zdjęty). Telefon (`tel4` „+ Blok”, `density-screens` Agenda): godzina strony 15:00 dnia logicznego
+    (`tests/e2e-mobile/clock.ts`, samo `Date` – `page.clock` psuł pęd przewijania w `tel4`). Sprawdzone pod `faketime` o 01:30, 03:30, 04:30 i 15:00 PL (18.12; telefon – 49 testów
+    obu plików, Electron – test i dodatkowo sobota, niedziela). Stare: Electron pod `faketime` pada o 04:30, przechodzi o 01:30; telefon z zegarem strony 01:30 (`tel4`) i 02:15 (Agenda) pada. **Pytania (odpowiedź w rozmowie):** „+ Blok” w nocy bez wolnego miejsca do 04:00
+    stawia blok poza osią (03:58 +1) – co zamiast tego; zegar aplikacji w testach Electrona (`RD_TEST_NOW` w tożsamości testowej) – dodać?
+    **Uwagi na później:** 19 innych plików E2E pracuje na jutrze z `seedAwake` (plik bez typu) – w piątek przeszły, w inne dni tygodnia niesprawdzone.

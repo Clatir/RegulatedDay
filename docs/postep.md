@@ -7,7 +7,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
 - **Stan 18.12.2026:** `main` = v1.69.1 (PR #176 scalony 18.12, wydanie opublikowane 09:07 UTC): przyciski „Jak minął dzień?” zwykłej wielkości (D1085).
-  Otwarty PR #177: testy E2E niezależne od pory biegu i poprawka paska (wpis 37; T6254–T6256, T6256 zastępuje T6249 – filtr `origin` zdjęty).
+  PR #177 scalony 18.12 (bez wersji): testy E2E niezależne od pory biegu, nieudany zapis „zobaczone” z paska do logu (T6255).
   Następne numery: D1086, T6257.
 - **Czeka na Ciebie:** odbiór 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
@@ -111,14 +111,7 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
 34. **1.67.0–1.68.0 – „Mniej klikania”: ocena, pytania i planowanie (D1068–D1081; 17.12):** WYDANE (PR #172, #173); wpisy, przeglądy i uwagi na później – `docs/archiwum/postep-1.67-1.68.md`; odbiór 1.67.0-MK.1–7, TEL.1, 1.68.0-MK.1–5, TEL.1.
 35. **1.69.0 – „Przesuń resztę dnia o…” i jeden przełącznik „Zaczyna i kończy się sam” (D1082, D1083; 17.12):** WYDANE (PR #174); wpis, przegląd i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.0-RD.1–3, SS.1–3, TEL.1.
 36. **1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (D1085, T6249; 18.12):** WYDANE (PR #176, v1.69.1); wpis, nocne CI i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.1-RJ.1, TEL.1. Testy E2E zależne od pory – PR #177 (wpis 37).
-37. **Testy E2E zależne od pory biegu (zgłoszenie 18.12, PR #176 stał; T6254, T6255, T6256):** bez wersji. W PR #177 CI Windows złapał nieobsłużone
-    odrzucenie: „zobaczone” z kliknięcia paska szło bez `catch` (`widget.ts`), test usuwał folder przed zapisem – teraz wpis `warn` w logu (T6255, test w `bar-checkin`).
-    `block-autosave` „klik gdzie indziej…” zależał od dnia tygodnia, nie od godziny: od piątku 04:00 jutro to sobota z „Analizą tygodniową”, przeciągnięcie ją rozsuwało (3 bloki) –
-    `tomorrowPage` ustawia jutro i pojutrze jako zwykłe bez sesji (`seedPlainDay`, T6256; filtr `origin: 'user'` z #176 zdjęty). Telefon (`tel4` „+ Blok”, `density-screens` Agenda): godzina strony 15:00 dnia logicznego
-    (`tests/e2e-mobile/clock.ts`, samo `Date` – `page.clock` psuł pęd przewijania w `tel4`). Sprawdzone pod `faketime` o 01:30, 03:30, 04:30 i 15:00 PL (18.12; telefon – 49 testów
-    obu plików, Electron – test i dodatkowo sobota, niedziela). Stare: Electron pod `faketime` pada o 04:30, przechodzi o 01:30; telefon z zegarem strony 01:30 (`tel4`) i 02:15 (Agenda) pada. **Pytania (odpowiedź w rozmowie):** „+ Blok” w nocy bez wolnego miejsca do 04:00
-    stawia blok poza osią (03:58 +1) – co zamiast tego; zegar aplikacji w testach Electrona (`RD_TEST_NOW` w tożsamości testowej) – dodać?
-    **Uwagi na później:** 19 innych plików E2E pracuje na jutrze z `seedAwake` (plik bez typu) – w piątek przeszły, w inne dni tygodnia niesprawdzone.
+37. **Testy E2E niezależne od pory biegu i poprawka paska (T6254–T6256; 18.12):** SCALONE (PR #177, bez wersji – poprawka paska T6255 wejdzie do następnego wydania); wpis i uwagi na później – `docs/archiwum/postep-1.69.md`; pytania – „Pytania na później”.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
@@ -127,6 +120,9 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
   `docs/archiwum/odbior-odebrane.md` pod nagłówek swojego etapu (T536).
 
 ## Pytania na później
+- Po PR #177 (18.12, zadane w rozmowie): „+ Blok” / Ctrl+N w „Dziś” w nocy bez wolnego miejsca do 04:00 stawia blok na „03:58 +1” – zapisany, niewidoczny
+  na osi. Rekomendacja: jak w „Tygodniu” (`freeHourStart`: koniec najpóźniej 04:00; R4, R17); inne: skrócony do wolnej luki, na jutro z „Cofnij”.
+  Zegar testowy Electrona `RD_TEST_NOW` (tylko tożsamość testowa) – rekomendacja: osobne zadanie w `docs/plan.md`, przegląd xhigh (R24).
 - Po 1.66.1 (T6089): bloki po swojej godzinie, których oś nie rysuje na miejscu z planu (stoją razem na „teraz”), po „Przesuń resztę dnia o…”
   dalej stoją razem – ułożyć je po kolei?
 - Po 1.63 (rewamp 6a): pule G·E·B·C na pasku pulpitu (drugi wiersz, T5795)? Jasny tryb na iPhonie (zmiana natywna: Info.plist
