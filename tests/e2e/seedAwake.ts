@@ -27,13 +27,26 @@ export function seedAwake(dir: string, blocks: ReadonlyArray<Record<string, unkn
     Date.now(),
     'seed'
   )
-  const write = (rel: string, value: unknown) => {
-    mkdirSync(dirname(join(dir, rel)), { recursive: true })
-    writeFileSync(join(dir, rel), JSON.stringify(value, null, 2))
-  }
+  const write = (rel: string, value: unknown) => writeJson(dir, rel, value)
   for (const r of records) write(r.rel, r.value)
-  write(paths.day(today), { schema: 1, date: today, dayType: 'zwykly', wakeMin: 4 * 60, sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])), blocks })
+  write(paths.day(today), { schema: 1, date: today, dayType: 'zwykly', wakeMin: 4 * 60, sessions: NO_SESSIONS, blocks })
   const tomorrow = addDays(today, 1)
   write(paths.day(tomorrow), { schema: 1, date: tomorrow, wakeMin: 12 * 60 })
   return { today, dayFile: join(dir, paths.day(today)) }
+}
+
+/**
+ * A day of the ordinary type with every session answered „nie” and no blocks of its own: its plan is empty on any weekday (T6249). A day file without
+ * a type takes its weekday's (T528) – a Saturday the weekend's template with „Analiza tygodniowa”, Monday to Friday the ordinary one's sessions –, so
+ * a test on a day after today otherwise depends on the day CI runs (from Friday 04:00 tomorrow is a Saturday).
+ */
+export function seedPlainDay(dir: string, date: string, wakeMin?: number): void {
+  writeJson(dir, paths.day(date), { schema: 1, date, dayType: 'zwykly', ...(wakeMin != null ? { wakeMin } : {}), sessions: NO_SESSIONS })
+}
+
+const NO_SESSIONS = Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no']))
+
+function writeJson(dir: string, rel: string, value: unknown): void {
+  mkdirSync(dirname(join(dir, rel)), { recursive: true })
+  writeFileSync(join(dir, rel), JSON.stringify(value, null, 2))
 }

@@ -116,6 +116,14 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
     **Uwagi na później:** łańcuch zmian podkategorii z 1.64–1.68 „Kończy się sam: nie”, potem samo „tak” / „domyślnie” czyta się jako „nie” (T6250 – zmiana z telefonu
     na starych ekranach znaczy to samo; nie da się ich rozróżnić); `docs/plan.md` S2 opisuje dwa pola (zadanie zamknięte w 1.64.0).
 
+36. **Testy E2E zależne od pory biegu (zgłoszenie 18.12, PR #176 stał; T6249, T6254):** bez zmian aplikacji i bez wersji.
+    `block-autosave` „klik gdzie indziej…” zależał od dnia tygodnia, nie od godziny: od piątku 04:00 jutro to sobota z „Analizą tygodniową”, przeciągnięcie ją rozsuwało (3 bloki) –
+    `tomorrowPage` ustawia jutro i pojutrze jako zwykłe bez sesji (`seedPlainDay`). Telefon (`tel4` „+ Blok”, `density-screens` Agenda): godzina strony 15:00 dnia logicznego
+    (`tests/e2e-mobile/clock.ts`, samo `Date` – `page.clock` psuł pęd przewijania w `tel4`). Sprawdzone pod `faketime` o 01:30, 03:30, 04:30 i 15:00 PL (18.12; telefon – 49 testów
+    obu plików, Electron – test i dodatkowo sobota, niedziela). Stare: Electron pod `faketime` pada o 04:30, przechodzi o 01:30; telefon z zegarem strony 01:30 (`tel4`) i 02:15 (Agenda) pada. **Pytania (odpowiedź w rozmowie):** „+ Blok” w nocy bez wolnego miejsca do 04:00
+    stawia blok poza osią (03:58 +1) – co zamiast tego; zegar aplikacji w testach Electrona (`RD_TEST_NOW` w tożsamości testowej) – dodać?
+    **Uwagi na później:** 19 innych plików E2E pracuje na jutrze z `seedAwake` (plik bez typu) – w piątek przeszły, w inne dni tygodnia niesprawdzone.
+
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany

@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { paths } from '../../src/shared/data/paths'
 import { newRequest, newTask } from '../../src/shared/model/requests'
 import { addDays } from '../../src/shared/time/zone'
+import { pinClock, runDayAt } from './clock'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 import { touchHeight } from './touch'
 
@@ -34,11 +35,15 @@ const BLOCKS = {
 async function open(page: Page, kept: 'normal' | 'dense' = 'dense'): Promise<void> {
   srv = await startPhoneServer()
   servers.push(srv)
-  ;({ today } = seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }))
+  // 15:00 of the logical day at any hour of the run (T6254): at 02:15 the flexible „Raport” (02:00 +1) stood at „now”, beside „Sesja nauki” (03:00 +1) –
+  // its agenda row had a line „równolegle z…” more.
+  const now = runDayAt()
+  ;({ today } = seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }, now))
   const put = (id: string, rec: Record<string, unknown> | null) => srv.drive.put(`${FOLDER}/${paths.record('request', id)}`, JSON.stringify(rec))
-  put('t1', newTask('t1', Date.now(), today, { title: 'Wymienić filtr w kuchni', list: 'today', estimateMin: 30 }))
-  put('t2', newTask('t2', Date.now() + 1, today, { title: 'Zadzwonić do banku w sprawie karty', list: 'inbox', estimateMin: 15 }))
-  put('r1', newRequest('r1', Date.now() + 2, { person: null, estimateMin: 20, note: 'Pomoc z komputerem' }))
+  put('t1', newTask('t1', now, today, { title: 'Wymienić filtr w kuchni', list: 'today', estimateMin: 30 }))
+  put('t2', newTask('t2', now + 1, today, { title: 'Zadzwonić do banku w sprawie karty', list: 'inbox', estimateMin: 15 }))
+  put('r1', newRequest('r1', now + 2, { person: null, estimateMin: 20, note: 'Pomoc z komputerem' }))
+  await pinClock(page, now)
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [KEY, kept])
   page.on('pageerror', (e) => console.error('pageerror', e))

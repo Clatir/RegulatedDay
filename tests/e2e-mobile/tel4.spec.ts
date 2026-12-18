@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { newTask } from '../../src/shared/model/requests'
 import { paths } from '../../src/shared/data/paths'
 import { touchHeight } from './touch'
+import { pinClock, runDayAt } from './clock'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'
@@ -23,11 +24,14 @@ const BLOCKS = {
 
 async function prepare(page: Page): Promise<void> {
   srv = await startPhoneServer()
-  ;({ today } = seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }))
+  // 15:00 of the logical day at any hour of the run (T6254): „+ Blok” has free hours after it, the blocks of the night are ahead.
+  const now = runDayAt()
+  ;({ today } = seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }, now))
   // Two sprawy on the lists „Dziś” and „Skrzynka” – the screen „Sprawy” and the panel of the day have something to show.
-  const task = (id: string, title: string, list: 'today' | 'inbox') => srv.drive.put(`${FOLDER}/${paths.record('request', id)}`, JSON.stringify(newTask(id, Date.now(), today, { title, list, estimateMin: 30 })))
+  const task = (id: string, title: string, list: 'today' | 'inbox') => srv.drive.put(`${FOLDER}/${paths.record('request', id)}`, JSON.stringify(newTask(id, now, today, { title, list, estimateMin: 30 })))
   task('t1', 'Wymienić filtr', 'today')
   task('t2', 'Zadzwonić do banku', 'inbox')
+  await pinClock(page, now)
   await page.addInitScript((cfg) => void (window.__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
   page.on('pageerror', (e) => console.error('pageerror', e))
 }
