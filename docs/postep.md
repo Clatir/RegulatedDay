@@ -6,7 +6,7 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **Stan 18.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie w toku – bieg CI 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
+- **Stan 18.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
   (D1087), plus poprawka paska T6255. Następne numery: D1088, T6259.
 - **Dalej (czeka na „dalej”):** ZT1 – zegar testowy Electrona `RD_TEST_NOW` (`docs/plan.md`, bez wydania); przed nim komunikat „Przed etapem”.
 - **Czeka na Ciebie:** odbiór 1.69.2 (NB.1–2, TEL.1), 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
