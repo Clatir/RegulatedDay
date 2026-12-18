@@ -1099,6 +1099,15 @@ test('rytuał (D907, D910, D912): „Jak minął dzień?” klawiszem 2, ocena p
       // D928: nobody answered – „jak zwykle” looks chosen with „domyślnie” beside it.
       await expect(page.getByTestId('ritual-feel-day-usual')).toHaveAttribute('aria-pressed', 'true')
       await expect(page.getByTestId('ritual-feel-day-default')).toHaveText('domyślnie')
+      // D1085: the answers are of the app's usual button size – the height of „Zamknij dzień” under them, as wide as their words (not a third of the card
+      // each): „Lżej 1” narrower than „Jak zwykle 2”, and the row ends well before the card's right edge, whatever the width of the window.
+      const closeBox = (await page.getByTestId('ritual-close').boundingBox())!
+      const cardBox = (await page.getByTestId('ritual-day').boundingBox())!
+      const answer = async (k: string) => (await page.getByTestId(`ritual-feel-day-${k}`).boundingBox())!
+      const [lighter, usual, heavier] = [await answer('lighter'), await answer('usual'), await answer('heavier')]
+      for (const box of [lighter, usual, heavier]) expect(box.height).toBe(closeBox.height)
+      expect(lighter.width).toBeLessThan(usual.width - 10)
+      expect(heavier.x + heavier.width).toBeLessThan(cardBox.x + cardBox.width - 40)
       // D1063: every row and the blocks' list under „Pokaż wszystkie wydarzenia ▸”; the request rated on its own from the unfolded list.
       await page.getByTestId('ritual-unfold').click()
       await page.getByTestId('ritual-feel-unfold').click()

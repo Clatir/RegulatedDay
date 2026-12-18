@@ -147,6 +147,8 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.69.0-SS.2 „Nie”: blok stały czeka na „Zacznij” i o planowanym końcu pyta „Dalej?”; w bloku zaczętym zmiana dotyczy tylko końca (1.69.0)
    - [ ] 1.69.0-SS.3 Ustawienia z 1.64–1.68: „tylko koniec” to teraz „nie”, reszta bez zmian (1.69.0)
    - [ ] 1.69.0-TEL.1 Telefon: jeden przełącznik w arkuszu bloku; „Przesuń resztę dnia o…” z blokiem zaczętym samym (1.69.0)
+   - [ ] 1.69.1-RJ.1 Rytuał: „Lżej · Jak zwykle · Ciężej” wielkości „Zamknij dzień”, szerokie jak napis (1.69.1)
+   - [ ] 1.69.1-TEL.1 Telefon: te same przyciski jeden pod drugim, wysokości zwykłego przycisku (1.69.1)
    - [ ] 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie (1.64.0)
    - [ ] 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem (1.64.0)
    - [ ] 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu (1.64.0)
@@ -5104,6 +5106,21 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** Szablony → szablon dla wybranych dni tygodnia → blok sesji → dni „Pn Wt …”; w trybie jasnym i ciemnym.
 - **Oczekiwany efekt:** dzień, którego szablon nie robi, nie jest przygaszony – szary tekst w pełnym kontraście, przekreślony, z przerywaną ramką; dymek „Ten szablon nie robi tego dnia”; dalej klikalny.
 - **Nie przechodzi, gdy:** dzień poza szablonem trudno przeczytać; nie odróżnia się od dnia z odpowiedzią „nie”.
+
+### 1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (D1085)
+
+#### 1.69.1-RJ.1 Rytuał: „Lżej · Jak zwykle · Ciężej” wielkości „Zamknij dzień”
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/ritual-folded.test.ts` (D1085), E2E `tests/e2e/screens.spec.ts` („rytuał (D907…)” – wysokość jak „Zamknij dzień”, szerokość < 160 px) – Ty: rzut oka.
+- **Jak sprawdzić:** wieczorem po końcu pracy otwórz kartę „Rytuał zamknięcia” w „Dziś” (także na dniu już zamkniętym – „dzień zamknięty – odpowiedź można zmienić”), w szerokim oknie.
+- **Oczekiwany efekt:** trzy przyciski pod „Jak minął dzień?” mają wysokość i tekst jak „Otwórz jutro” i „Zamknij dzień”, są szerokie jak napis (z cyfrą 1 / 2 / 3) i stoją w rzędzie od lewej; wybrany – zielony jak dotąd; kliknięcie i klawisze 1 / 2 / 3 działają jak w 1.69.0.
+- **Nie przechodzi, gdy:** przyciski dalej rozciągają się na całą szerokość karty albo są wyższe od „Zamknij dzień”; cyfra klawisza zniknęła; w wąskim oknie przyciski wychodzą poza kartę.
+
+#### 1.69.1-TEL.1 Telefon: te same przyciski jeden pod drugim
+- [ ] Odebrane
+- **Jak sprawdzić:** na telefonie (po pobraniu nowych ekranów) otwórz rytuał zamknięcia w „Dziś”, w gęstości „Gęsta” i „Zwykła”.
+- **Oczekiwany efekt:** „Lżej”, „Jak zwykle”, „Ciężej” jeden pod drugim na całą szerokość, każdy wysokości zwykłego przycisku telefonu (jak „Zamknij dzień” na dole karty), łatwe do trafienia palcem.
+- **Nie przechodzi, gdy:** przyciski są niższe niż inne przyciski telefonu albo trudno je trafić; stoją w rzędzie zamiast jeden pod drugim.
 
 ### 1.69.0 – przesuwanie reszty dnia i jeden przełącznik „Zaczyna i kończy się sam” (D1082, D1083)
 
