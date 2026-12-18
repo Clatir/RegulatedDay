@@ -50,7 +50,7 @@ Wpis przeniesiony z `docs/postep.md` po wydaniu (PR #174, v1.69.0).
     **Uwagi na później:** w noc zmiany czasu na zimowy minuta drugiej 02:xx znaczy pierwszą – nowy blok o 02:xx drugiej może stanąć godzinę wstecz (sprzed zmiany, cały zapis
     minut); blok w nocy może przykryć kilka bloków przed 04:00 (jak okienko „Tygodnia”, D1086) – opis w specyfikacji i CHANGELOG.
 
-39. **ZT1 – zegar testowy Electrona `RD_TEST_NOW` (T6259–T6263; 18.12):** bez wersji. `start.ts` w tożsamości testowej czyta `RD_TEST_NOW` (ms albo ISO ze strefą,
+39. **ZT1 – zegar testowy Electrona `RD_TEST_NOW` (T6259–T6263; 18.12):** SCALONE 18.12 23:03 UTC (PR #182, merge e704f05, CI zielone z Windows), bez wersji. `start.ts` w tożsamości testowej czyta `RD_TEST_NOW` (ms albo ISO ze strefą,
     `testClockShift`; produkcja, tryb deweloperski i wartość nie-czas – zegar prawdziwy) i przed `index.js` przesuwa `Date` procesu głównego (`shiftDate` – samodzielna funkcja,
     jedno źródło z telefonem `pinClock`). Okna dostają przesunięcie argumentem `--rd-clock-shift=` (`windowArgs`), preload przesuwa swój `Date` i świat strony
     (`contextBridge.executeInMainWorld`). Bez zmian: robotnik, pomocnik i atrapa, czasy plików (T6262). `launch({ now })`, `seedAwake(…, { at })`, `runDayAt`, `clockFrom`

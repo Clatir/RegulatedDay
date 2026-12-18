@@ -7,6 +7,8 @@ import { defineConfig, devices } from '@playwright/test'
 const browser = (process.env.RD_PHONE_BROWSER as 'chromium' | 'webkit' | undefined) ?? 'chromium'
 // The browser of this container when Playwright's own of its version is not installed.
 const chromium = process.env.RD_CHROMIUM ?? (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined)
+// A local run under `faketime` (ZT2): the browser without libfaketime – it takes the test's clock from the test server's script.
+const faked = process.env.FAKETIME != null && (process.env.LD_PRELOAD ?? '').includes('faketime')
 
 export default defineConfig({
   testDir: 'tests/e2e-mobile',
@@ -19,7 +21,10 @@ export default defineConfig({
   use: {
     ...devices['iPhone 13'],
     browserName: browser,
-    ...(browser === 'chromium' && chromium ? { launchOptions: { executablePath: chromium } } : {}),
+    launchOptions: {
+      ...(browser === 'chromium' && chromium ? { executablePath: chromium } : {}),
+      ...(faked ? { env: { ...process.env, LD_PRELOAD: '' } as Record<string, string> } : {})
+    },
     locale: 'pl-PL',
     timezoneId: 'Europe/Warsaw'
   }

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { logicalDayOf } from '../../src/shared/time/day'
+import { fakedRun } from '../helpers/testClock'
 
 export interface Launched {
   app: ElectronApplication
@@ -59,7 +60,9 @@ export async function launch(
   const userData = opts.userData ?? join(base, 'userData')
   // `data`: an (empty) data folder from RD_DATA_DIR – the screens instead of the wizard of a computer without one.
   const dataDir = opts.data ? mkdtempSync(join(tmpdir(), 'rd-e2e-data-')) : null
-  const env = { ...(opts.now != null ? { RD_TEST_NOW: String(Math.round(opts.now)) } : {}), ...opts.env }
+  // A run under `faketime` (ZT2): the app's clock is the test's – the instant of the launch when the test pins none.
+  const now = opts.now ?? (fakedRun() ? Date.now() : null)
+  const env = { ...(now != null ? { RD_TEST_NOW: String(Math.round(now)) } : {}), ...opts.env }
   const app = await startElectron(appEnv(userData, dataDir, env), opts.args ?? [])
   const page = await mainPage(app)
   const errors: string[] = []
@@ -89,6 +92,7 @@ export async function dataOpen(page: Page): Promise<void> {
 function appEnv(userData: string, dataDir: string | null, extra: Record<string, string>): Record<string, string> {
   const env = {
     ...process.env,
+    ...(fakedRun() ? { LD_PRELOAD: '' } : {}),
     RD_USER_DATA: userData,
     ...(process.env.RD_E2E_REAL_HELPER === '1' ? {} : { RD_HELPER_PATH: FAKE_HELPER }),
     ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',

@@ -12,6 +12,8 @@ import { DEFAULT_SESSIONS, DEFAULT_SETTINGS } from '../../src/shared/model/setti
 import { paths } from '../../src/shared/data/paths'
 import { logicalDayOf } from '../../src/shared/time/day'
 import { addDays } from '../../src/shared/time/zone'
+import { shiftDate } from '../../src/shared/shiftDate'
+import { fakedRun } from '../helpers/testClock'
 
 const OUT = resolve(__dirname, '../../out/mobile')
 const TYPES: Record<string, string> = {
@@ -24,6 +26,12 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.json': 'application/json'
 }
+
+/**
+ * A run under `faketime` (ZT2): the page's clock is this process's – a script of the app's own origin (its CSP allows only those), first in `<head>`, so
+ * before the app's modules; a page pinned by `pinClock` keeps its own (`shiftDate` moves `Date` once).
+ */
+const CLOCK_SCRIPT = '/__rd-test-clock.js'
 
 /** The canonical names the fake reads (Node gives them in lower case). */
 const CANON: Record<string, string> = { authorization: 'Authorization', 'if-match': 'If-Match', 'content-type': 'Content-Type' }
@@ -65,6 +73,11 @@ export async function startPhoneServer(): Promise<PhoneServer> {
         res.end(payload)
         return
       }
+      if (url.pathname === CLOCK_SCRIPT && fakedRun()) {
+        res.writeHead(200, { 'content-type': TYPES['.js']!, 'cache-control': 'no-store' })
+        res.end(`(${shiftDate.toString()})(${Date.now()} - Date.now())`)
+        return
+      }
       const rel = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '') || 'index.html'
       const file = join(OUT, rel)
       if (!file.startsWith(OUT)) {
@@ -72,7 +85,8 @@ export async function startPhoneServer(): Promise<PhoneServer> {
         return
       }
       try {
-        const data = await readFile(file)
+        const read = await readFile(file)
+        const data = fakedRun() && extname(file) === '.html' ? Buffer.from(read.toString('utf8').replace('<head>', `<head><script src="${CLOCK_SCRIPT}"></script>`)) : read
         res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
         res.end(data)
       } catch {

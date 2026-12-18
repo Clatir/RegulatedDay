@@ -7,9 +7,14 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
 - **Stan 18.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
-  (D1087), plus poprawka paska T6255. ZT1 – zegar testowy Electrona (T6259–T6263, bez wersji): PR z gałęzi `claude/dreamy-johnson-to2vfy`, CI w toku – po zielonym scalić (D285)
-  i sprawdzić, że Windows CI przeszło (`bar-windows` z prawdziwym pomocnikiem biegnie tylko tam). Następne numery: D1088, T6264.
-- **Dalej (czeka na „dalej”):** następne zadanie z `docs/plan.md` po Twoim wyborze; przed nim komunikat „Przed etapem”.
+  (D1087), plus poprawka paska T6255; ZT1 – zegar testowy Electrona (T6259–T6263, bez wersji) scalony 18.12 (PR #182, merge e704f05, CI zielone z Windows).
+  Następne numery: D1088, T6264.
+- **Użytkownik poza komputerem 18.12 ok. 23:00 – 20.12 ok. 15:00 UTC (40 h):** decyzje według domniemanej woli, inaczej według rekomendacji (profil D1084 –
+  klasa (c) bez pytania, zapis jak (b) w „Do przejrzenia”). Tylko praca techniczna (klasa a) z „Uwag na później”; nic nowego widocznego, żadnych liczb
+  ze znaczeniem (strefy 4, 8, 13) – te czekają na powrót.
+- **Teraz – ZT2 (w toku, bez wersji):** pełny zestaw E2E o innej godzinie i dniu tygodnia bez spowolnienia – proces testów pod `faketime`, aplikacja
+  z jego zegarem przez `RD_TEST_NOW` (`launch`), strona telefonu – skryptem zegara serwera testów (`fakedRun` w `tests/helpers/testClock.ts`). Bieg sob 19.12
+  03:30 PL: Electron 227 / 0 błędów. Dalej: nd 01:30, pn 04:30, czw 24.12 15:00 (jutro święto), telefon; każdy padający test – zegar albo jawny typ dnia.
 - **Czeka na Ciebie:** odbiór 1.69.2 (NB.1–2, TEL.1), 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
@@ -116,7 +121,7 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
 37. **Testy E2E niezależne od pory biegu i poprawka paska (T6254–T6256; 18.12):** SCALONE (PR #177, bez wersji – poprawka paska T6255 wejdzie do następnego wydania); wpis i uwagi na później – `docs/archiwum/postep-1.69.md`; pytania – „Pytania na później”.
     Uwaga: CI PR #179 (18.12, 10:14 UTC) – raz padł `default-length.spec.ts:51` (Ctrl+N na jutrze, `block-editor` nie pokazał się w 15 s; diff bez kodu, lokalnie 20/20, w 40 wcześniejszych czerwonych przebiegach nigdy). Podejrzenie: Ctrl+N przed efektem `useNewShortcut` nowego `DayView` – przy powtórce zbadać.
 38. **1.69.2 – nocny „+ Blok” (D1086, D1087, T6257, T6258; 18.12):** WYDANE (PR #180, v1.69.2); wpis, przeglądy i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.2-NB.1–2, TEL.1.
-39. **ZT1 – zegar testowy Electrona `RD_TEST_NOW` (T6259–T6263; 18.12):** PR w toku (bez wersji, nic widocznego – bez odbioru); wpis, przegląd i uwagi na później – `docs/archiwum/postep-1.69.md`.
+39. **ZT1 – zegar testowy Electrona `RD_TEST_NOW` (T6259–T6263; 18.12):** SCALONE (PR #182, bez wersji, nic widocznego – bez odbioru); wpis, przegląd i uwagi na później – `docs/archiwum/postep-1.69.md`.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
