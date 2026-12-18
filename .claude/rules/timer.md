@@ -93,11 +93,9 @@ paths:
   T465 (T2865): `gap.open` drugiego komputera może przyjść po jego `alive` – brak wejścia w 2 min przed końcem cofa obie połówki, póki `alive`.
   Kliknięcie paska `next` / `extend` z `shown` – inny blok z przodu: `MOVED_ON`, `code: 'moved'`, `front` (blok z przodu); nic z przodu (T2869) –
   `next` zaczyna następny, `extend` – `ALREADY_OVER` (`alreadyOver`), ale tylko po `endedAt` pokazanego; zapauzowany – `SHOWN_PAUSED` (`moved`).
-- Bufor dekompresji (D403, D581, T2456, T2462): `decompressStarts` w `auto.ts` – po końcu źródła (= `anchor` bufora; „Koniec pracy” go nie parkuje – `workEndParking`), gdy nic nie biegnie z przodu, nie w „Odcinam się”
-  ani przy prośbie, a prognoza daje mu miejsce teraz: `block.start` (`autoRule: 'decompress'`, `at` = koniec źródła albo koniec sesji/zajęć po nim,
-  `planned.durationMin` z prognozy, `planned.decompress`; id z końca źródła – „Cofnij” nie wraca); koniec po długości (`decompress`, `fin`) –
-  bez `firstUse`, nieobecności i pytań („Dalej?” go nie ma – miejsce „away”); „Dalej” na źródle startuje go (`nextBlock`, długość z prognozy),
-  „Dalej” na nim kończy wcześniej. Pasek: `soundOk` false (bez dźwięku 5 i 0), bez linii kotwicy „Zacznij · Zaparkuj”, `autoText`.
+- Bufor dekompresji, który zaczynał się sam (D403, D581, T2456, T2462) – usunięty w 1.42 (D711, D712; T3374, T3375): nic nie zaczyna się samo, regeneracja
+  po bloku to propozycja z „Wstaw” (reguły `dekompresja.md`). Stare zdarzenia z `autoRule: 'decompress'` czytają dalej `decompress.ts` (`DECOMPRESS_RULE` –
+  cofnięty start) i `autoText` (słowa listy „Zrobione automatycznie”); „Koniec pracy” parkuje bloki przez `workEndParking` (`timer.ts`).
 - Regeneracja przy komputerze (D667, D686, D687, D692, D699, D705; R1 – T3290–T3299, T3313, T3347): reguły `regen-komputer.md`.
 - Grupa równoległa (D476, D493, D494, D499, T1190–T1199): `block.start.group` (`BlockFact.group`) – start grupy
   `groupStarts` (`groupOf` z `parallel.ts`, 1.23-A), z przodu `groupFront` (to samo w `energy.ts`), `front` (pasek „+K w

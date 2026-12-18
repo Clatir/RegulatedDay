@@ -194,8 +194,8 @@ test('A1. Pasek: dzień z blokami – stany', async () => {
       note('A1-woda-po-kliknieciu', (await bar.getByTestId('bar-desktop').innerText()).replace(/\n/g, ' | '))
       await barShot(app, bar, '20-pasek-po-kliknieciu-wypite', 'Pasek zaraz po kliknięciu „💧 wypite” (pauza trwa) – czy jest potwierdzenie.')
 
-      // Wznów i zakończ blok: „Jak poszło?”.
-      await bar.getByTestId('bar-start').click()
+      // Wznów i zakończ blok: „Jak poszło?”. Przy linii pauzy „Wznów” stoi w niej (D983, T5363 – `bar-act-paused-start`), wiersz go wtedy nie ma.
+      await bar.getByTestId('bar-act-paused-start').click()
       await expect(bar.getByTestId('bar-finished')).toBeVisible({ timeout: 15_000 })
       await bar.getByTestId('bar-finished').click()
       await page.waitForTimeout(1500)
