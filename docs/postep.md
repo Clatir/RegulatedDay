@@ -8,22 +8,30 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Teraz
 - **Stan 18.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
   (D1087), plus poprawka paska T6255; ZT1 – zegar testowy Electrona (T6259–T6263, bez wersji) scalony 18.12 (PR #182, merge e704f05, CI zielone z Windows).
-  Następne numery: D1088, T6264.
+  Następne numery: D1088, T6266.
 - **Użytkownik poza komputerem 18.12 ok. 23:00 – 20.12 ok. 15:00 UTC (40 h):** decyzje według domniemanej woli, inaczej według rekomendacji (profil D1084 –
   klasa (c) bez pytania, zapis jak (b) w „Do przejrzenia”). Tylko praca techniczna (klasa a) z „Uwag na później”; nic nowego widocznego, żadnych liczb
   ze znaczeniem (strefy 4, 8, 13) – te czekają na powrót.
-- **Teraz – ZT2 (w toku, bez wersji):** pełny zestaw E2E o innej godzinie i dniu tygodnia bez spowolnienia – proces testów pod `faketime`, aplikacja
-  z jego zegarem przez `RD_TEST_NOW` (`launch`), strona telefonu – skryptem zegara serwera testów (`fakedRun` w `tests/helpers/testClock.ts`). Bieg sob 19.12
-  03:30 PL: Electron 227 / 0 błędów. Dalej: nd 01:30, pn 04:30, czw 24.12 15:00 (jutro święto), telefon; każdy padający test – zegar albo jawny typ dnia.
+- **Teraz – ZT2 (bez wersji, nic widocznego – bez odbioru): PR do scalenia, potem wpis do archiwum.** Cały zestaw E2E o innej godzinie i dniu tygodnia lokalnie pod
+  `faketime` (most T6264). Electron (276 testów) w 5 chwilach – sob 03:30, nd 01:30, pn 04:30, czw 24.12 15:00, nd 15:00: 227 / 0 poza dwoma: `search-actions`
+  „Zatwierdź plan” bez poniedziałkowego kroku „Strona B” (w CI padał w każdy poniedziałek – poprawiony) i rzadki `default-length` (Ctrl+N na jutrze; też CI PR #179) –
+  przyczyna w aplikacji: klawisz tuż po pokazaniu nowego dnia ginął; T6265 – Ctrl+N, PgUp/PgDn/Home, Ctrl+C/V, Ctrl+A słyszane od razu (wejdzie do następnego wydania).
+  Telefon (288) w 4 chwilach: 213 / 0 poza dwoma 404 tylko w kontenerze. Do tego A1 przeglądu paska („Wznów” w linii pauzy), reguła timera o usuniętym buforze.
+  Przegląd high na różnicy z `origin/main` – bez ważnych uwag.
 - **Czeka na Ciebie:** odbiór 1.69.2 (NB.1–2, TEL.1), 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
-- **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; ryzyko D706 (przeciąganie zaparkowanego); `.claude/rules/timer.md` opisuje usunięte `decompressStarts`;
+- **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; ryzyko D706 (przeciąganie zaparkowanego);
   stare drzewa w `.claude/worktrees/` (1.18–1.48) do usunięcia.
   1.69.2 (przegląd r2, sprzed zmiany): w noc zmiany czasu na zimowy minuta drugiej 02:xx znaczy pierwszą – nowy blok o 02:xx drugiej może stanąć godzinę wstecz.
   FI: `tests/mobile/phone.test.ts` „logowanie … Retry-After 300 s” raz padł (13.12 22:57 UTC), po ponowieniu zielony.
 - **Uwagi na później (1.67.0, przegląd r2–r3):** „Cofnij” hurtu kosztów w przeglądzie kalibracji działa od teraz – czas między zatwierdzeniem a cofnięciem
   liczy się po nowych kosztach (T6170); „Cofnij” jednego kosztu (`costSourceSave`, `lengthSourceSave`) pisze wpis i migawkę dnia w chwili zmiany – migawka
   zapisana później z wcześniejszą chwilą stoi pod migawkami z międzyczasu (np. zmiana typu dnia), a cofnięcie następnego dnia nie przelicza dnia zmiany.
+- **Uwagi na później (ZT2, 19.12) – czekają na Ciebie (zakres spoza kolejki, strefa 13):** przegląd kodu z nieaktualną bazą objął kod 1.69.0 (D1082, D1083) i zgłosił
+  5 możliwych błędów, niesprawdzonych: (1) `groupEdit.ts` `restDayOf` – warunek `pass <= back.length` może skończyć pętlę przed ustaleniem (blok samoczynny nie wraca
+  do „niezaczęty”); (2) `groupActions.ts` – po odmowie części startów cofnięty start bloku, który wypadł z przeliczenia, zostaje cofnięty bez przesunięcia; (3) `settings.ts`
+  `categoryFrom` – migawka dnia bez lustra `autoEnd: false` dla 1.64–1.68; (4) `undoEditDays` – starty wracają przed odpowiedzią na pytanie konfliktu pliku; (5) `restStartsAgain`
+  – starty członków grupy wracają bez startu pierwszego bloku. Silnik dnia – przegląd xhigh i wydanie; w nocy zmiany czasu (31.10.2027) – nic pilnego.
 - **Pytanie na później (D1042, spójność):** po północy dnia logicznego pasek pisze „Kolacja – zacznie się sam o 00:38”
   (godzina zegarowa, jak każda linia paska), a kafelek „Dziś” – „zacznie się sam o 00:38 +1”. Ujednolicić (pasek też z „+1”)?
   Testy pilnują stanu obecnego (T6082).
@@ -87,24 +95,13 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
 12. **1.31.0–1.34.0** (19–22.11: „×” panelu ikony D558, „×” i dwuklik paska D559–D560, ciąg UX D561–D565): wydane; wpisy, „Przyjęte” i uwagi na później –
     `docs/archiwum/postep-1.31-1.36.md` (ciąg UX – też `docs/archiwum/postep-ciag-UX.md`).
 13. **1.35.0–1.37.0** (22–23.11, PR #110–#112): wydane; wpisy – `docs/archiwum/postep-1.35-1.42.md`
-15. **Ciąg N – lżejsza obsługa + 1.38.1 + 1.38.2 (D569–D665, T2450–T3172): WYDANE.** `v1.38.1` (30.11 08:40 UTC; PR #114 + poprawka testu PR #115) i `v1.38.2` (30.11 10:13 UTC; PR #116);
-    1.38.0 nie wydane osobno (PR #113 zamknięty – zawarte w 1.38.1). Lokalny instalator 1.38.2 w Pobranych (30.11 07:30, kod jak w wydaniu). Drzewa ciągu usunięte, sesje strumieni zakończone.
-    **Do Ciebie:** odbiór na Windows – `docs/odbior.md` (sekcje N, 1.38.1, 1.38.2) i przegląd decyzji przyjętych bez pytania D580–D639 (D573); „Uwagi na później” (ciąg N, 1.38.1, 1.38.2) i pytania produktowe
-    (napis kosztu niskiego kafelka w oknie ~860 px – D501; „Tydzień” późnym wieczorem otwiera się przy pobudce – T2886; ciąg N1 dopiero po ustaleniu prowadzącego – T2968) – w `docs/odbior.md`.
-    Stan strumieni i przebieg – `docs/ciag-n/*.md`, `docs/archiwum/postep-1.31-1.36.md` („Ciąg N”). Następny ciąg – do ustalenia z Tobą.
+15. **Ciąg N – lżejsza obsługa + 1.38.1 + 1.38.2 (D569–D665, T2450–T3172): WYDANE** 30.11 (PR #113–#116); pełny wpis, odbiór i pytania produktowe – `docs/archiwum/postep-1.69.md` („Skrócone…”), `docs/odbior.md`.
 16. **1.39.0 i 1.42.0** (30.11–1.12, PR #117, #119): wydane; wpisy – `docs/archiwum/postep-1.35-1.42.md`
 18. **1.43.0–1.47.0** (1–2.12, PR #120–#125): wydane; wpisy, uwagi na później i „Do potwierdzenia” – `docs/archiwum/postep-1.43-1.47.md`.
 
 22. **1.48.0–1.51.0** (4.12, PR #127–#132: RD na iPhone'a, szybsze CI, odchudzony telefon, telefon sam pobiera część webową): WYDANE; wpisy, odbiór TEL-x i uwagi na później – `docs/archiwum/postep-1.48-1.51.md`.
 
-26. **Zgłoszone 4.12 – do zrobienia (po pomysłach na lżejsze zamknięcie dnia):** (a) błąd: przy „Zamknij dzień” i innych
-    działaniach czasem komunikat w rodzaju „tego bloku już nie ma” – kandydaci: `BLOCK_GONE` w `src/main/widget.ts`,
-    „tego wiersza już nie ma” w `src/main/data/folder.ts` (odpowiedź rytuału na nieaktualny wiersz), `hub.ts:1114`;
-    najpierw odtworzyć i ustalić, który; (b) mniej klikania w rytuale zamknięcia (odczuwany koszt, „Zadanie zrobione?”) –
-    4.12 wybrane: B (jedno pytanie „Jak minął dzień?”, bloki pod „Rozwiń”), D („Wszystkie zrobione”), F (klawiatura);
-    użytkownik dodał: ocena wielu bloków naraz (zaznaczanie hurtem) i „Jak poszło? lżej · jak zwykle · ciężej” na pasku
-    po zakończeniu bloku. Decyzje D907–D912 (4.12). Makiety: https://claude.ai/artifact/9Xj7Xf5QoDkpgzy4itgxf8.
-    **Dalej:** (b) – sesja A nocą 4→5.12 (punkt 27); (a) – sesja B (punkt 28).
+26. **Zgłoszone 4.12 (błąd „tego bloku już nie ma”, lżejsze zamknięcie dnia, D907–D912):** zrobione w 27–28; pełny wpis – `docs/archiwum/postep-1.69.md` („Skrócone…”).
 
 27. **1.52.0–1.53.2 (lżejsze zamknięcie dnia, D907–D939, D950) i 28. 1.52.1–1.52.2 (błąd „tego bloku już nie ma”, D942–D949): WYDANE** 5.12; wpisy, odbiór i uwagi na później – `docs/archiwum/postep-1.52-1.53.md`.
 29. **Przegląd intuicyjności – komputer i telefon (5.12, T5231): RAPORT GOTOWY**, aplikacja bez zmian. Raport:
@@ -119,9 +116,9 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
 35. **1.69.0 – „Przesuń resztę dnia o…” i jeden przełącznik „Zaczyna i kończy się sam” (D1082, D1083; 17.12):** WYDANE (PR #174); wpis, przegląd i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.0-RD.1–3, SS.1–3, TEL.1.
 36. **1.69.1 – przyciski „Jak minął dzień?” zwykłej wielkości (D1085, T6249; 18.12):** WYDANE (PR #176, v1.69.1); wpis, nocne CI i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.1-RJ.1, TEL.1. Testy E2E zależne od pory – PR #177 (wpis 37).
 37. **Testy E2E niezależne od pory biegu i poprawka paska (T6254–T6256; 18.12):** SCALONE (PR #177, bez wersji – poprawka paska T6255 wejdzie do następnego wydania); wpis i uwagi na później – `docs/archiwum/postep-1.69.md`; pytania – „Pytania na później”.
-    Uwaga: CI PR #179 (18.12, 10:14 UTC) – raz padł `default-length.spec.ts:51` (Ctrl+N na jutrze, `block-editor` nie pokazał się w 15 s; diff bez kodu, lokalnie 20/20, w 40 wcześniejszych czerwonych przebiegach nigdy). Podejrzenie: Ctrl+N przed efektem `useNewShortcut` nowego `DayView` – przy powtórce zbadać.
 38. **1.69.2 – nocny „+ Blok” (D1086, D1087, T6257, T6258; 18.12):** WYDANE (PR #180, v1.69.2); wpis, przeglądy i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.2-NB.1–2, TEL.1.
 39. **ZT1 – zegar testowy Electrona `RD_TEST_NOW` (T6259–T6263; 18.12):** SCALONE (PR #182, bez wersji, nic widocznego – bez odbioru); wpis, przegląd i uwagi na później – `docs/archiwum/postep-1.69.md`.
+40. **ZT2 – cały zestaw E2E o innej godzinie i dniu, klawisze dnia od razu (T6264, T6265; 19.12):** PR do scalenia (bez wersji – T6265 wejdzie do następnego wydania); wynik w „Teraz”.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
