@@ -3,7 +3,7 @@
  * closes the innermost open thing – a menu, a dialog, the variants – and only then the window's own (the icon's panel
  * closes). Every layer registers here; one listener of the window calls the newest.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useOnView } from './onView'
 
 type Layer = { id: number; close: () => void; base: boolean; applies?: (e?: KeyboardEvent) => boolean }
@@ -82,12 +82,12 @@ export const topModal = (): number | null => modals.at(-1) ?? null
 
 /**
  * Ctrl+N of a page (spec „Tworzenie”): one way for every page, waiting while a dialog is open (A6-21). A held key (`repeat`) is not
- * another press: only the first makes a record (A5) – the repeats are taken (no browser's „new window”) and do nothing.
+ * another press: only the first makes a record (A5) – the repeats are taken (no browser's „new window”) and do nothing. The listener is put on in the commit (a layout effect), not after the paint: a day shown anew („Dziś” mounts its view for each day) hears the key as soon as it is on view (T6265).
  */
 export function useNewShortcut(create: () => void): void {
   const ref = useRef(create)
   ref.current = create
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey || e.shiftKey || e.code !== 'KeyN' || modalOpen()) return
       e.preventDefault()
