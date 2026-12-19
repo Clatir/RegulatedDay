@@ -50,7 +50,7 @@ Wpis przeniesiony z `docs/postep.md` po wydaniu (PR #174, v1.69.0).
     **Uwagi na później:** w noc zmiany czasu na zimowy minuta drugiej 02:xx znaczy pierwszą – nowy blok o 02:xx drugiej może stanąć godzinę wstecz (sprzed zmiany, cały zapis
     minut); blok w nocy może przykryć kilka bloków przed 04:00 (jak okienko „Tygodnia”, D1086) – opis w specyfikacji i CHANGELOG.
 
-39. **ZT1 – zegar testowy Electrona `RD_TEST_NOW` (T6259–T6263; 18.12):** bez wersji. `start.ts` w tożsamości testowej czyta `RD_TEST_NOW` (ms albo ISO ze strefą,
+39. **ZT1 – zegar testowy Electrona `RD_TEST_NOW` (T6259–T6263; 18.12):** SCALONE 18.12 23:03 UTC (PR #182, merge e704f05, CI zielone z Windows), bez wersji. `start.ts` w tożsamości testowej czyta `RD_TEST_NOW` (ms albo ISO ze strefą,
     `testClockShift`; produkcja, tryb deweloperski i wartość nie-czas – zegar prawdziwy) i przed `index.js` przesuwa `Date` procesu głównego (`shiftDate` – samodzielna funkcja,
     jedno źródło z telefonem `pinClock`). Okna dostają przesunięcie argumentem `--rd-clock-shift=` (`windowArgs`), preload przesuwa swój `Date` i świat strony
     (`contextBridge.executeInMainWorld`). Bez zmian: robotnik, pomocnik i atrapa, czasy plików (T6262). `launch({ now })`, `seedAwake(…, { at })`, `runDayAt`, `clockFrom`
@@ -63,3 +63,24 @@ Wpis przeniesiony z `docs/postep.md` po wydaniu (PR #174, v1.69.0).
     **Uwagi na później:** `przeglad-pc-pasek.spec.ts` A1 (tylko z RD_PRZEGLAD, poza CI) klika `bar-start` po „Pauza” – pasek ma teraz `bar-act-paused-start` (spec przeglądu nieaktualny,
     nie zegar); w CI Linux część testów bez `now` dalej zakłada godzinę bez pomijania (np. `density.spec.ts` poza jednym testem, `template-apply` poza „Zastosuj do dziś”) – przy
     kolejnym czerwonym biegu nocą przypiąć zegar zamiast szukać błędu w aplikacji.
+
+## Skrócone w `docs/postep.md` 19.12 (ZT2, limit 20 KB) – pełne brzmienie
+
+15. **Ciąg N – lżejsza obsługa + 1.38.1 + 1.38.2 (D569–D665, T2450–T3172): WYDANE.** `v1.38.1` (30.11 08:40 UTC; PR #114 + poprawka testu PR #115) i `v1.38.2` (30.11 10:13 UTC; PR #116);
+    1.38.0 nie wydane osobno (PR #113 zamknięty – zawarte w 1.38.1). Lokalny instalator 1.38.2 w Pobranych (30.11 07:30, kod jak w wydaniu). Drzewa ciągu usunięte, sesje strumieni zakończone.
+    **Do Ciebie:** odbiór na Windows – `docs/odbior.md` (sekcje N, 1.38.1, 1.38.2) i przegląd decyzji przyjętych bez pytania D580–D639 (D573); „Uwagi na później” (ciąg N, 1.38.1, 1.38.2) i pytania produktowe
+    (napis kosztu niskiego kafelka w oknie ~860 px – D501; „Tydzień” późnym wieczorem otwiera się przy pobudce – T2886; ciąg N1 dopiero po ustaleniu prowadzącego – T2968) – w `docs/odbior.md`.
+    Stan strumieni i przebieg – `docs/ciag-n/*.md`, `docs/archiwum/postep-1.31-1.36.md` („Ciąg N”). Następny ciąg – do ustalenia z Tobą.
+
+26. **Zgłoszone 4.12 – do zrobienia (po pomysłach na lżejsze zamknięcie dnia):** (a) błąd: przy „Zamknij dzień” i innych
+    działaniach czasem komunikat w rodzaju „tego bloku już nie ma” – kandydaci: `BLOCK_GONE` w `src/main/widget.ts`,
+    „tego wiersza już nie ma” w `src/main/data/folder.ts` (odpowiedź rytuału na nieaktualny wiersz), `hub.ts:1114`;
+    najpierw odtworzyć i ustalić, który; (b) mniej klikania w rytuale zamknięcia (odczuwany koszt, „Zadanie zrobione?”) –
+    4.12 wybrane: B (jedno pytanie „Jak minął dzień?”, bloki pod „Rozwiń”), D („Wszystkie zrobione”), F (klawiatura);
+    użytkownik dodał: ocena wielu bloków naraz (zaznaczanie hurtem) i „Jak poszło? lżej · jak zwykle · ciężej” na pasku
+    po zakończeniu bloku. Decyzje D907–D912 (4.12). Makiety: https://claude.ai/artifact/9Xj7Xf5QoDkpgzy4itgxf8.
+    **Dalej:** (b) – sesja A nocą 4→5.12 (punkt 27); (a) – sesja B (punkt 28).
+
+37. (uwaga przy wpisie 37)
+    Uwaga: CI PR #179 (18.12, 10:14 UTC) – raz padł `default-length.spec.ts:51` (Ctrl+N na jutrze, `block-editor` nie pokazał się w 15 s; diff bez kodu, lokalnie 20/20, w 40 wcześniejszych czerwonych przebiegach nigdy). Podejrzenie: Ctrl+N przed efektem `useNewShortcut` nowego `DayView` – przy powtórce zbadać.
+    Rozwiązanie (19.12, ZT2): przyczyna w aplikacji – klawisze strony dnia słyszane dopiero po efekcie po narysowaniu nowego `DayView`; T6265 – nasłuch w commicie.

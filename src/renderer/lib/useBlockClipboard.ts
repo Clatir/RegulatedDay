@@ -8,8 +8,9 @@
  * (a link copied in a browser – the paste is the page's own: the attachments of the open block, `AttachmentsSection`). Ctrl+V: the `paste` event
  * right after the key (taken before anything of the page – capture on the window) pastes the blocks when the system's clipboard still holds their
  * text (or it could not be told); no `paste` event (the focus on no field – Chromium may send none) – the blocks are pasted all the same.
+ * The listener is put on in the commit (a layout effect), not after the paint: a day shown anew („Dziś” mounts its view for each day) hears the key as soon as it is on view (T6265).
  */
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { isEditable } from './deleteKey'
 import { modalOpen } from './escape'
 import { markBlockClip as mark, setBlockClip, useBlockClip } from '../store/blockClip'
@@ -37,7 +38,7 @@ const textSelected = (): boolean => {
 export function useBlockClipboard(o: BlockClipboardOptions): void {
   const ref = useRef(o)
   ref.current = o
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!o.enabled) return
     let pending: 'copy' | 'paste' | null = null
     const onKey = (e: KeyboardEvent) => {

@@ -21,3 +21,12 @@ export function clockFrom(at: number): () => number {
   const shift = at - Date.now()
   return () => Date.now() + shift
 }
+
+/**
+ * The whole run at another hour and day (ZT2, local only): the test process under `faketime` (`FAKETIME` and libfaketime in `LD_PRELOAD`). The app is
+ * started without libfaketime – Electron and Chromium under it are 10–50× slower – and takes the test's clock: the computer's through RD_TEST_NOW
+ * (`launch`), the phone's page through the test server's clock script (`tests/e2e-mobile/server.ts`).
+ */
+export function fakedRun(): boolean {
+  return process.env.FAKETIME != null && (process.env.LD_PRELOAD ?? '').includes('faketime')
+}

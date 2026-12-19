@@ -3,7 +3,7 @@
  * month the screen shows by). The arrows stay as they are (they do not scroll the axis, the selection's Shift+arrows are the page's).
  * Never in a field (Home and the page keys are its caret's), never with a modifier, never while a dialog is open (A6-21).
  */
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { isEditable } from './deleteKey'
 import { modalOpen } from './escape'
 
@@ -19,11 +19,11 @@ export function periodKeyOf(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' 
   return key
 }
 
-/** The screen's periods: `go` is read at each key (the latest the screen has). `enabled` false – the keys wait. */
+/** The screen's periods: `go` is read at each key (the latest the screen has). `enabled` false – the keys wait. The listener is put on in the commit (a layout effect), not after the paint: a day shown anew („Dziś” mounts its view for each day) hears the key as soon as it is on view (T6265). */
 export function usePeriodKeys(go: Record<PeriodKey, () => void>, enabled = true): void {
   const ref = useRef(go)
   ref.current = go
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
       const key = periodKeyOf(e)
