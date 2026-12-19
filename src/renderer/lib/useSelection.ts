@@ -9,7 +9,7 @@
  * conditions as Del, `deleteKey.ts`), Shift+arrows of the axis the screen names. Esc is a layer of the Esc order (`escape.ts`,
  * `base`): the panel opened by the click, being a newer thing, closes first, the next Esc clears the selection.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { clearSelect, clickSelect, contextSelect, EMPTY_SELECTION, extendSelect, pruneSelect, selectAll as allOf, type Selection } from '@shared/selection'
 import { isEditable } from './deleteKey'
 import { modalOpen, useEscapeLayer } from './escape'
@@ -107,7 +107,8 @@ export function useSelection(opts: UseSelectionOptions): SelectionApi {
   useEscapeLayer(enabled && count > 0, clear, true, (e) => (e && whenRef.current ? whenRef.current(e) : true))
 
   const extend = useCallback((step: number) => set(extendSelect(ref.current, step, orderRef.current)), [set])
-  useEffect(() => {
+  // T6265: put on in the commit – Ctrl+A of a day shown anew is heard as soon as the day is on view.
+  useLayoutEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || modalOpen() || isEditable(e.target)) return

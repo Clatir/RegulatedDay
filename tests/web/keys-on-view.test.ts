@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
  * T6265: the keys of a page that act on the day it shows – Ctrl+N (`useNewShortcut`), PgUp / PgDn / Home (`usePeriodKeys`), Ctrl+V of blocks
- * (`useBlockClipboard`) – are heard as soon as the page is on view. „Dziś” mounts its view anew for each day: a key pressed right after the day's
- * heading came (an E2E's Ctrl+N after „›”, a quick PgDn + Ctrl+N) fell between the paint and an effect run after it, and nothing happened.
+ * (`useBlockClipboard`), Ctrl+A of its selection (`useSelection`) – are heard as soon as the page is on view. „Dziś” mounts its view anew for
+ * each day: a key pressed right after the day's heading came (an E2E's Ctrl+N after „›”, a quick PgDn + Ctrl+N) fell between the paint and
+ * an effect run after it, and nothing happened.
  * The probe presses the key in its own layout effect – the moment the DOM is there, before any effect after the paint.
  */
 import { act, createElement, Fragment, useLayoutEffect } from 'react'
@@ -11,6 +12,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { useNewShortcut } from '@renderer/lib/escape'
 import { usePeriodKeys } from '@renderer/lib/periodKeys'
 import { useBlockClipboard } from '@renderer/lib/useBlockClipboard'
+import { useSelection } from '@renderer/lib/useSelection'
 import { setBlockClip } from '@renderer/store/blockClip'
 
 let root: Root | null = null
@@ -49,6 +51,16 @@ describe('klawisze strony od chwili, gdy jest na widoku (T6265)', () => {
     const next = vi.fn()
     mountAndPress(() => (usePeriodKeys({ prev: vi.fn(), next, today: vi.fn() }), null), { key: 'PageDown', code: 'PageDown' })
     expect(next).toHaveBeenCalledTimes(1)
+  })
+
+  it('Ctrl+A tuż po pokazaniu strony zaznacza wszystkie bloki', () => {
+    let selected: readonly string[] = []
+    function Page(): null {
+      selected = useSelection({ order: ['a', 'b', 'c'], scope: '2026-12-21' }).selected
+      return null
+    }
+    mountAndPress(Page, { code: 'KeyA', key: 'a', ctrlKey: true })
+    expect(selected).toEqual(['a', 'b', 'c'])
   })
 
   it('Ctrl+V tuż po pokazaniu strony wkleja bloki ze schowka', () => {
