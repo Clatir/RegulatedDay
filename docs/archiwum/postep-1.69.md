@@ -64,6 +64,18 @@ Wpis przeniesiony z `docs/postep.md` po wydaniu (PR #174, v1.69.0).
     nie zegar); w CI Linux część testów bez `now` dalej zakłada godzinę bez pomijania (np. `density.spec.ts` poza jednym testem, `template-apply` poza „Zastosuj do dziś”) – przy
     kolejnym czerwonym biegu nocą przypiąć zegar zamiast szukać błędu w aplikacji.
 
+40. **ZT2 – cały zestaw E2E o innej godzinie i dniu, klawisze dnia od razu (T6264, T6265; 19.12):** SCALONE 19.12 01:42 UTC (PR #183, merge 7fc2ddc, CI zielone z Windows), bez wersji
+    (T6265 wejdzie do następnego wydania), nic widocznego – bez odbioru. Cały zestaw E2E o innej godzinie i dniu tygodnia lokalnie pod `faketime` (most T6264: Node pod libfaketime,
+    aplikacja z chwilą Node przez `RD_TEST_NOW`, strona telefonu – skrypt zegara serwera testów, tylko przy natywnym `Date.now`). Electron (276 testów) w 5 chwilach – sob 03:30,
+    nd 01:30, pn 04:30, czw 24.12 15:00, nd 15:00: 227 / 0 poza dwoma: `search-actions` „Zatwierdź plan” bez poniedziałkowego kroku „Strona B” (w CI padał w każdy poniedziałek –
+    poprawiony) i rzadki `default-length` (Ctrl+N na jutrze; też CI PR #179) – przyczyna w aplikacji: klawisz tuż po pokazaniu nowego dnia ginął (nasłuch w `useEffect` po
+    odmontowaniu `DayView`); T6265 – Ctrl+N, PgUp/PgDn/Home, Ctrl+C/V, Ctrl+A i Shift+strzałki w `useLayoutEffect` (`tests/web/keys-on-view.test.ts` – 4/4 pada na starym).
+    Telefon (288) w 4 chwilach: 213 / 0 poza dwoma 404 tylko w kontenerze (`smoke:38`, `phone:57` – też bez `faketime`, w CI zielone). Do tego A1 przeglądu paska („Wznów” w linii
+    pauzy – `bar-act-paused-start`), reguła timera o usuniętym buforze dekompresji (1.42, D711, D712). Przegląd high na różnicy z `origin/main` – bez ważnych uwag; r2 medium – bez.
+    **Po scaleniu (T6266):** pierwszy przegląd (z nieaktualną bazą) objął kod 1.69.0 i zgłosił 5 możliwych błędów – sprawdzone czytaniem, bez zmian kodu: `restDayOf` i częściowa
+    odmowa startów (nieosiągalne – blok zostawiony zaczęty nie oddala reszty), `undoEditDays` (zgodne z T6244), lustro `autoEnd` w `day.create` / `day.snapshot` (prawdziwa luka
+    T6251, ale okno wersji mieszanych minęło), `restStartsAgain` – członek grupy wraca bez pierwszego bloku → pytanie na później (rekomendacja: zostaje cofnięty z pierwszym).
+
 ## Skrócone w `docs/postep.md` 19.12 (ZT2, limit 20 KB) – pełne brzmienie
 
 15. **Ciąg N – lżejsza obsługa + 1.38.1 + 1.38.2 (D569–D665, T2450–T3172): WYDANE.** `v1.38.1` (30.11 08:40 UTC; PR #114 + poprawka testu PR #115) i `v1.38.2` (30.11 10:13 UTC; PR #116);
