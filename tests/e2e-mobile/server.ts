@@ -29,7 +29,7 @@ const TYPES: Record<string, string> = {
 
 /**
  * A run under `faketime` (ZT2): the page's clock is this process's – a script of the app's own origin (its CSP allows only those), first in `<head>`, so
- * before the app's modules; a page pinned by `pinClock` keeps its own (`shiftDate` moves `Date` once).
+ * before the app's modules; a page whose clock the test set (`pinClock`, `page.clock`) keeps its own.
  */
 const CLOCK_SCRIPT = '/__rd-test-clock.js'
 
@@ -75,7 +75,8 @@ export async function startPhoneServer(): Promise<PhoneServer> {
       }
       if (url.pathname === CLOCK_SCRIPT && fakedRun()) {
         res.writeHead(200, { 'content-type': TYPES['.js']!, 'cache-control': 'no-store' })
-        res.end(`(${shiftDate.toString()})(${Date.now()} - Date.now())`)
+        // A clock the test set already (`page.clock` – its `Date.now` is not the browser's own; `pinClock` – `shiftDate` keeps the first shift) stays.
+        res.end(`if (/\\[native code\\]/.test(Function.prototype.toString.call(Date.now))) (${shiftDate.toString()})(${Date.now()} - Date.now())`)
         return
       }
       const rel = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '') || 'index.html'
