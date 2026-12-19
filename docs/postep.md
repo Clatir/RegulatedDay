@@ -6,18 +6,12 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **Stan 18.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
-  (D1087), plus poprawka paska T6255; ZT1 – zegar testowy Electrona (T6259–T6263, bez wersji) scalony 18.12 (PR #182, merge e704f05, CI zielone z Windows).
-  Następne numery: D1088, T6266.
-- **Użytkownik poza komputerem 18.12 ok. 23:00 – 20.12 ok. 15:00 UTC (40 h):** decyzje według domniemanej woli, inaczej według rekomendacji (profil D1084 –
-  klasa (c) bez pytania, zapis jak (b) w „Do przejrzenia”). Tylko praca techniczna (klasa a) z „Uwag na później”; nic nowego widocznego, żadnych liczb
-  ze znaczeniem (strefy 4, 8, 13) – te czekają na powrót.
-- **Teraz – ZT2 (bez wersji, nic widocznego – bez odbioru): PR do scalenia, potem wpis do archiwum.** Cały zestaw E2E o innej godzinie i dniu tygodnia lokalnie pod
-  `faketime` (most T6264). Electron (276 testów) w 5 chwilach – sob 03:30, nd 01:30, pn 04:30, czw 24.12 15:00, nd 15:00: 227 / 0 poza dwoma: `search-actions`
-  „Zatwierdź plan” bez poniedziałkowego kroku „Strona B” (w CI padał w każdy poniedziałek – poprawiony) i rzadki `default-length` (Ctrl+N na jutrze; też CI PR #179) –
-  przyczyna w aplikacji: klawisz tuż po pokazaniu nowego dnia ginął; T6265 – Ctrl+N, PgUp/PgDn/Home, Ctrl+C/V, Ctrl+A słyszane od razu (wejdzie do następnego wydania).
-  Telefon (288) w 4 chwilach: 213 / 0 poza dwoma 404 tylko w kontenerze. Do tego A1 przeglądu paska („Wznów” w linii pauzy), reguła timera o usuniętym buforze.
-  Przegląd high na różnicy z `origin/main` – bez ważnych uwag.
+- **Stan 19.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
+  (D1087), plus poprawka paska T6255; bez wersji scalone: ZT1 – zegar testowy Electrona (T6259–T6263, PR #182) i ZT2 – cały zestaw E2E o innej godzinie i dniu (T6264,
+  PR #183, merge 7fc2ddc, CI zielone z Windows) z T6265 (klawisze dnia słyszane od razu – wejdzie do następnego wydania). Następne numery: D1088, T6267.
+- **Użytkownik poza komputerem 18.12 ok. 23:00 – 20.12 ok. 17:00 UTC (40 h, wiadomość powtórzona 19.12 ok. 01:10):** decyzje według domniemanej woli, inaczej według
+  rekomendacji (profil D1084 – klasa (c) bez pytania, zapis jak (b) w „Do przejrzenia”). Tylko praca techniczna (klasa a) z „Uwag na później”; nic nowego widocznego,
+  żadnych liczb ze znaczeniem (strefy 4, 8, 13) – te czekają na powrót. Kolejka stoi na „dalej” (K).
 - **Czeka na Ciebie:** odbiór 1.69.2 (NB.1–2, TEL.1), 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; ryzyko D706 (przeciąganie zaparkowanego);
@@ -27,11 +21,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 - **Uwagi na później (1.67.0, przegląd r2–r3):** „Cofnij” hurtu kosztów w przeglądzie kalibracji działa od teraz – czas między zatwierdzeniem a cofnięciem
   liczy się po nowych kosztach (T6170); „Cofnij” jednego kosztu (`costSourceSave`, `lengthSourceSave`) pisze wpis i migawkę dnia w chwili zmiany – migawka
   zapisana później z wcześniejszą chwilą stoi pod migawkami z międzyczasu (np. zmiana typu dnia), a cofnięcie następnego dnia nie przelicza dnia zmiany.
-- **Uwagi na później (ZT2, 19.12) – czekają na Ciebie (zakres spoza kolejki, strefa 13):** przegląd kodu z nieaktualną bazą objął kod 1.69.0 (D1082, D1083) i zgłosił
-  5 możliwych błędów, niesprawdzonych: (1) `groupEdit.ts` `restDayOf` – warunek `pass <= back.length` może skończyć pętlę przed ustaleniem (blok samoczynny nie wraca
-  do „niezaczęty”); (2) `groupActions.ts` – po odmowie części startów cofnięty start bloku, który wypadł z przeliczenia, zostaje cofnięty bez przesunięcia; (3) `settings.ts`
-  `categoryFrom` – migawka dnia bez lustra `autoEnd: false` dla 1.64–1.68; (4) `undoEditDays` – starty wracają przed odpowiedzią na pytanie konfliktu pliku; (5) `restStartsAgain`
-  – starty członków grupy wracają bez startu pierwszego bloku. Silnik dnia – przegląd xhigh i wydanie; w nocy zmiany czasu (31.10.2027) – nic pilnego.
+- **Uwagi na później (ZT2, 19.12):** 5 możliwych błędów z przeglądu kodu 1.69.0 (D1082, D1083) sprawdzone czytaniem (T6266) – cztery bez zmiany: dwa nieosiągalne
+  (`restDayOf`, częściowa odmowa startów), jeden zgodny z T6244 (`undoEditDays`), lustro `autoEnd` w migawce dnia – okno wersji mieszanych minęło; piąty – pytanie niżej.
+- **Pytanie na później (D1082, „Cofnij” przesunięcia reszty dnia):** blok grupy, który zaczął się razem z pierwszym, wraca do „zaczęty” także wtedy, gdy pierwszy
+  po przesunięciu odwołałeś albo zaparkowałeś (`restStartsAgain` – osobny start). Zostawić go cofniętego razem z pierwszym (rekomendacja – jak para T6245)?
 - **Pytanie na później (D1042, spójność):** po północy dnia logicznego pasek pisze „Kolacja – zacznie się sam o 00:38”
   (godzina zegarowa, jak każda linia paska), a kafelek „Dziś” – „zacznie się sam o 00:38 +1”. Ujednolicić (pasek też z „+1”)?
   Testy pilnują stanu obecnego (T6082).
@@ -118,7 +111,7 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
 37. **Testy E2E niezależne od pory biegu i poprawka paska (T6254–T6256; 18.12):** SCALONE (PR #177, bez wersji – poprawka paska T6255 wejdzie do następnego wydania); wpis i uwagi na później – `docs/archiwum/postep-1.69.md`; pytania – „Pytania na później”.
 38. **1.69.2 – nocny „+ Blok” (D1086, D1087, T6257, T6258; 18.12):** WYDANE (PR #180, v1.69.2); wpis, przeglądy i uwagi na później – `docs/archiwum/postep-1.69.md`; odbiór 1.69.2-NB.1–2, TEL.1.
 39. **ZT1 – zegar testowy Electrona `RD_TEST_NOW` (T6259–T6263; 18.12):** SCALONE (PR #182, bez wersji, nic widocznego – bez odbioru); wpis, przegląd i uwagi na później – `docs/archiwum/postep-1.69.md`.
-40. **ZT2 – cały zestaw E2E o innej godzinie i dniu, klawisze dnia od razu (T6264, T6265; 19.12):** PR do scalenia (bez wersji – T6265 wejdzie do następnego wydania); wynik w „Teraz”.
+40. **ZT2 – cały zestaw E2E o innej godzinie i dniu, klawisze dnia od razu (T6264, T6265; 19.12):** SCALONE (PR #183, merge 7fc2ddc, bez wersji, nic widocznego – bez odbioru); wpis – `docs/archiwum/postep-1.69.md`.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
