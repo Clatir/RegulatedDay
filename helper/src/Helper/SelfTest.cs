@@ -1,6 +1,7 @@
 // The helper's self-test (spec „Testy”: CI runs it on a real Windows): what it reads of this session, the layout of
 // SYSTEM_POWER_CAPABILITIES – the CI machines report modern standby off, so only the layout can be checked there – and
-// the rules of the desktop bar's place on made-up windows (`windowOrderWrong`, SelfTestWindows: empty = all hold).
+// the rules of the desktop bar's place on made-up windows (`windowOrderWrong`, SelfTestWindows: empty = all hold) and the
+// count of the app's silence for the lock of sleep on a made-up clock (`silenceWrong`, AppSilence: empty = all hold).
 using System;
 using System.IO;
 
@@ -22,6 +23,7 @@ namespace RegulatedDay
             r.Set("oneDrive", OneDrive.Running());
             r.Set("shell", WindowOrder.ShellPresent());
             r.Set("windowOrderWrong", SelfTestWindows.Wrong());
+            r.Set("silenceWrong", AppSilence.Wrong());
             r.Set("culture", System.Globalization.CultureInfo.CurrentCulture.Name);
             r.Set("framework", Environment.Version.ToString());
             r.Set("cwd", Environment.CurrentDirectory);

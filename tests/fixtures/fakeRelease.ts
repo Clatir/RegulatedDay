@@ -3,7 +3,10 @@ import { CHECKSUMS_ASSET, MANIFEST_ASSET, SETUP_ASSET } from '@shared/update'
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
-/** A release 0.1.1 served by a fake fetch: the installer in `chunks` pieces. `offline()` makes every asset fail. */
+/**
+ * A release 0.1.1 served by a fake fetch (the updater's tests): the list of releases, SHA256SUMS.txt, the manifest and the
+ * installer in `chunks` pieces (each one a call of the download's progress). `offline()` makes every asset fail.
+ */
 export function fakeRelease(setupSize = 64 * 1024, chunks = 16) {
   const setup = new Uint8Array(setupSize).map((_, i) => i % 251)
   const manifest = new TextEncoder().encode('{}')
@@ -21,7 +24,6 @@ export function fakeRelease(setupSize = 64 * 1024, chunks = 16) {
     }
   ]
   let off = false
-  let gate: Promise<void> = Promise.resolve()
   const fetch = async (url: string): Promise<Response> => {
     if (url.includes('/releases?')) return new Response(JSON.stringify(list), { status: 200, headers: { 'content-type': 'application/json' } })
     if (off) throw new TypeError('fetch failed')
@@ -30,10 +32,7 @@ export function fakeRelease(setupSize = 64 * 1024, chunks = 16) {
     const size = Math.ceil(setup.length / chunks)
     let i = 0
     const body = new ReadableStream<Uint8Array>({
-      async pull(ctrl) {
-        await gate
-        // A pause between pieces, as a real network: progress is visible meanwhile.
-        await new Promise((r) => setTimeout(r, 30))
+      pull(ctrl) {
         if (i * size >= setup.length) return ctrl.close()
         ctrl.enqueue(setup.slice(i * size, (i + 1) * size))
         i++
@@ -41,9 +40,5 @@ export function fakeRelease(setupSize = 64 * 1024, chunks = 16) {
     })
     return new Response(body, { headers: { 'content-length': String(setup.length) } })
   }
-  return {
-    fetch,
-    offline: () => void (off = true),
-    hold: (p: Promise<void>) => void (gate = p)
-  }
+  return { fetch, offline: () => void (off = true) }
 }
