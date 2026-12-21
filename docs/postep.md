@@ -6,6 +6,9 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
+- **21.12 – autonomia (polecenie użytkownika, gałąź `claude/great-albattani-0xcftx`):** przegląd poprawności całości – `docs/przeglad-poprawnosci/raport.md`
+  (32 potwierdzone, T6268), naprawy w sesji chmurowej → `claude/naprawy-przeglad-rd`; odbiór maszynowy 763 punktów (T6267) – wyniki
+  `docs/odbior-maszynowy/wyniki/`; testy własności `tests/unit/wlasnosci/`. Potem: scalenie napraw, PR, wydanie 1.70.0.
 - **Stan 19.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
   (D1087), plus poprawka paska T6255; bez wersji scalone: ZT1 – zegar testowy Electrona (T6259–T6263, PR #182) i ZT2 – cały zestaw E2E o innej godzinie i dniu (T6264,
   PR #183, merge 7fc2ddc, CI zielone z Windows) z T6265 (klawisze dnia słyszane od razu – wejdzie do następnego wydania). Następne numery: D1088, T6267.
