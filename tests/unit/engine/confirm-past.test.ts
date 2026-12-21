@@ -539,6 +539,29 @@ describe('CZ-4: „Odbyło się” szablonu = „Potwierdź minione” w dniu 23
     })
   }
 
+  it('przegląd r1: blok „po bloku” za buforem regeneracji kotwicy – ocena (minione, kolizje) i zapis na tym samym miejscu; przebieg nie nachodzi na fakt', () => {
+    // A 10:00–11:00, the day's buffer after it (15 min, D583 – not the template's, not asked for), B anchored to A (60 min): the engine plans
+    // B 11:15–12:15 – the fixed C ran 12:00–13:00.
+    const plan = [
+      own('a', 'inne', '10:00', 60),
+      { ...own('r', 'regeneracja', '11:00', 15), origin: 'decompress' as const, sourceId: 'a', anchor: 'a', startMin: null, decompress: { cost: 2, untilMin: 11 * 60 + 15 } },
+      { ...own('b', 'inne', '11:00', 60), startMin: null, anchor: 'a' },
+      own('c', 'analiza', '12:00', 60, { fixed: true }),
+      LATER
+    ]
+    const s = scf(plan).ran('c', '12:00', '13:00')
+    const { ctx, state } = dayAt(s, '23:00')
+    const d = templateDoneDrafts(ctx, state, ['a', 'b'], ctx.now)
+    const run = (id: string) => d.drafts.filter((e) => e.block === id).map((e) => e.at!)
+    expect(run('a')).toEqual([s.at('10:00'), s.at('11:00')])
+    // B's place (11:15–12:15) meets C's run: left out as „ran” – never a run written over the fact (was: judged 11:00–12:00, written 11:15–12:15).
+    expect(d.skipped).toContainEqual({ id: 'b', why: 'ran' })
+    for (const id of d.taken) {
+      const [from, to] = run(id)
+      expect(to! <= s.at('12:00') || from! >= s.at('13:00'), id).toBe(true)
+    }
+  })
+
   it('druga 02:30 nocy 24/25.10.2026: blok 02:10–02:40 (pierwsze przejście) minął – „Odbyło się” go bierze; 02:50–03:20 też (koniec o drugiej 02:20); 03:00 – jeszcze nie', () => {
     const date = '2026-10-24'
     const r = resolveLogical(date, lm('02:30+1'))
