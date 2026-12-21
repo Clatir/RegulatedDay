@@ -383,12 +383,32 @@ describe('changeDayGroup – „Usuń”, „Odwołaj”, „Zaparkuj”', () =>
     await undoSettled()
     expect(useUndoStack.getState().done).toHaveLength(1)
     // The day refuses for good: said once, off the stack – the next Ctrl+Z reaches older changes.
-    vi.mocked(s.rd.undoGroupLog!).mockResolvedValueOnce({ ok: false, why: 'ten dzień jest już zamrożony', confirm: null, restored: [], kept: [] })
+    vi.mocked(s.rd.undoGroupLog!).mockResolvedValueOnce({ ok: false, why: 'ten dzień jest już zamrożony', confirm: null, restored: [], kept: [], code: 'clickGone' })
     useUi.setState({ toasts: [] })
     expect(undoLast()).toBe(true)
     await undoSettled()
     expect(useUndoStack.getState().done).toHaveLength(0)
     expect(useUi.getState().toasts.map((t) => t.text)).toContain('Nie cofnięto: ten dzień jest już zamrożony')
+    clearUndo()
+  })
+
+  it('CO-3 (przegląd r1): 3 zaparkowane, „Cofnij” przy nieczytelnym logu dnia (odmowa bez kodu ostatecznej) – wpis zostaje na stosie, potem się udaje', async () => {
+    const plan = [flex('a', '11:00', 30), flex('b', '12:00', 30), flex('c', '13:00', 30)]
+    const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { groupLog: { ok: true, why: null, confirm: null, written: ['pca-1', 'pca-2', 'pca-3'], taken: ['a', 'b', 'c'], skipped: [] } })
+    clearUndo()
+    sayGroupDone('today', { kind: 'park' }, await changeDayGroup(TODAY, ['a', 'b', 'c'], { k: 'park' }, { at: AT }))
+    expect(useUndoStack.getState().done).toHaveLength(1)
+    vi.mocked(s.rd.undoGroupLog!).mockResolvedValueOnce({ ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę', confirm: null, restored: [], kept: [] })
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(useUndoStack.getState().done).toHaveLength(1)
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Nie cofnięto: nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę')
+    // Readable again: the next Ctrl+Z takes it back.
+    vi.mocked(s.rd.undoGroupLog!).mockResolvedValueOnce({ ok: true, why: null, confirm: null, restored: ['a', 'b', 'c'], kept: [] })
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(s.rd.undoGroupLog).toHaveBeenLastCalledWith(TODAY, ['pca-1', 'pca-2', 'pca-3'])
+    expect(useUndoStack.getState().done).toHaveLength(0)
     clearUndo()
   })
 

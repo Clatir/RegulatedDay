@@ -1075,16 +1075,17 @@ async function logDays(days: readonly DayIds[], kind: 'cancel' | 'park', at: num
 
 /**
  * „Cofnij” of „Odwołaj” / „Zaparkuj” (D529): its events undone by the main process – `restored` counts the blocks back in the plan (a second
- * „Cofnij” – none), `kept` the blocks begun since or taken off by another event (D313). Refused by the day – said, `refused` (off the stack); the call
- * failed – said, `saved` false (the change stays for another try).
+ * „Cofnij” – none), `kept` the blocks begun since or taken off by another event (D313). Refused for good by the day (`clickGone`) – said,
+ * `refused` (off the stack); refused for now (logs not readable) or the call failed – said, `saved` false (the change stays for another try).
  */
 async function undoLog(date: string, written: readonly string[]): Promise<GroupUndone> {
   try {
     const r = await window.rd.undoGroupLog(date, [...written])
     if (!r.ok) {
-      // A refusal of the day is its answer (as the list „Zaparkowane”'s and „Zakończ o…”'s „Cofnij”): said, and the change is not tried again.
       toast(`Nie cofnięto: ${r.why ?? 'dzień nie przyjął zmiany'}`, 'error', 6000)
-      return { saved: false, restored: 0, kept: 0, refused: true }
+      // A final refusal of the day (`clickGone`: frozen, its events gone or not the group's) – said, and the change is not tried again; another one (the
+      // day's logs not readable now) – the change stays for another try, as when the call fails.
+      return r.code === 'clickGone' ? { saved: false, restored: 0, kept: 0, refused: true } : { saved: false, restored: 0, kept: 0 }
     }
     await reloadData()
     return { saved: true, restored: r.restored.length, kept: r.kept.length }

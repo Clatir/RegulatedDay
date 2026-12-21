@@ -111,6 +111,8 @@ describe('D528 – „Zaparkuj” / „Odwołaj” grupy w logu dnia', () => {
     const start = (await kinds(folder, 'block.start'))[0]!
     const u = await folder.undoGroupLog(DAY, [start.id])
     expect(u.ok).toBe(false)
+    // Final (not the group's events): the window lets the change go (CO-3).
+    expect(u).toMatchObject({ code: 'clickGone' })
     expect(await kinds(folder, 'undo')).toEqual([])
   })
 })

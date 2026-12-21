@@ -3733,12 +3733,16 @@ export class DataFolder {
     return { ...r, ...made }
   }
 
-  /** „Cofnij” of `groupLog` (D529): an `undo` of each of its events (`groupLogUndo`); `restored` – the blocks undone, `kept` – begun since (or their rest moved, D1040). */
+  /**
+   * „Cofnij” of `groupLog` (D529): an `undo` of each of its events (`groupLogUndo`); `restored` – the blocks undone, `kept` – begun since (or their rest moved,
+   * D1040). Its refusal carries `code: 'clickGone'` (final – the window lets the change go); a log not read whole – none (try again).
+   */
   async undoGroupLog(day: string, ids: readonly string[]): Promise<DayActionResult & { restored: string[]; kept: string[] }> {
     const made: { restored: string[]; kept: string[] } = { restored: [], kept: [] }
     const r = await this.dayAction(day, (state, now, ctx) => {
       const u = groupLogUndo(state, ctx.events, ids, now, ctx.restMoved)
-      if (typeof u === 'string') return u
+      // A refusal of the day's log (frozen, the events gone or not the group's) is final – `clickGone`, as „Cofnij” of a click; a log not readable now is not.
+      if (typeof u === 'string') return { why: u, code: 'clickGone' }
       Object.assign(made, { restored: u.restored, kept: u.kept })
       return u.drafts
     })
