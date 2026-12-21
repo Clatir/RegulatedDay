@@ -6,7 +6,7 @@
  * its buttons too („Zostaw: ten telefon” / „Przyjmij: PC-DOM”, T4654). The phone's window never says „innego komputera” – both
  * versions may be this phone's (its copy and its later save).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { EditQuestion } from '@shared/api'
 import { countLabel, plural } from '@shared/format'
 import { dayFileFrom } from '@shared/model/plan'
@@ -17,6 +17,7 @@ import { fieldText, keyOf, valueText } from '../lib/recordText'
 import { useCompact } from '../components/compact'
 import { reloadData, useData } from '../store/data'
 import { historyKeyOfRel, openHistoryOf, toast } from '../store/ui'
+import { seriesTitle } from '../features/series/seriesForm'
 
 /** One empty list: a selector must answer the same value for the same state (a new [] each time loops React). */
 const NONE: EditQuestion[] = []
@@ -25,18 +26,18 @@ const NO_PROBLEMS: string[] = []
 /** Records that cannot be read now or are broken (never written over): named, so a change that waits is not a surprise. */
 export function ProblemsBanner() {
   const problems = useData((s) => s.view?.problems ?? NO_PROBLEMS)
-  const requests = useData((s) => s.requests)
+  const names = useRecordNames()
   if (!problems.length) return null
   // „Historia” by each record that has one (a folder that cannot be listed has none): with its name when there are several.
   const rels = [...new Set(problems.map((p) => p.slice(0, p.indexOf(':'))))].filter((rel) => historyKeyOfRel(rel))
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-rose/40 bg-rose-soft px-4 py-1.5 text-[12px]" data-testid="banner-problems">
       <span>
-        Nie mogę teraz odczytać: {[...new Set(problems.map((p) => recordTitle(p.slice(0, p.indexOf(':')))))].join(', ')}. Zmiany tych zapisów poczekają; uszkodzony plik przywrócisz z historii.
+        Nie mogę teraz odczytać: {[...new Set(problems.map((p) => recordTitle(p.slice(0, p.indexOf(':')), names)))].join(', ')}. Zmiany tych zapisów poczekają; uszkodzony plik przywrócisz z historii.
       </span>
       {rels.map((rel) => (
         <button key={rel} type="button" className="btn" onClick={() => openHistoryOf(rel)} data-testid="problems-history">
-          {rels.length > 1 ? `Historia: ${recordTitle(rel, requests)}` : 'Historia'}
+          {rels.length > 1 ? `Historia: ${recordTitle(rel, names)}` : 'Historia'}
         </button>
       ))}
     </div>
@@ -54,15 +55,15 @@ export function phoneKeptText(title: string): string {
 /** D889: a phone's change of a record gone from the data folder went to its history – said once, with „Historia”. */
 export function PhoneKeptNotice() {
   const kept = useData((s) => s.view?.phoneKept)
-  const requests = useData((s) => s.requests)
+  const names = useRecordNames()
   useEffect(() => {
     for (const k of kept ?? []) {
       const key = `${k.rel}@${k.at}`
       if (keptShown.has(key)) continue
       keptShown.add(key)
-      toast(phoneKeptText(recordTitle(k.rel, requests)), 'info', 12_000, historyKeyOfRel(k.rel) ? { label: 'Historia', run: () => openHistoryOf(k.rel) } : undefined)
+      toast(phoneKeptText(recordTitle(k.rel, names)), 'info', 12_000, historyKeyOfRel(k.rel) ? { label: 'Historia', run: () => openHistoryOf(k.rel) } : undefined)
     }
-  }, [kept, requests])
+  }, [kept, names])
   return null
 }
 
@@ -86,7 +87,7 @@ export function QuestionsBanner() {
 
 function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; onClose: () => void }) {
   const rd = useData((s) => s.rd)
-  const requests = useData((s) => s.requests)
+  const titles = useRecordNames()
   const answer = async (q: EditQuestion, choice: 'mine' | 'theirs') => {
     try {
       const said = await window.rd.resolve(q.id, choice)
@@ -136,7 +137,7 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
     >
       {questions.map((q) => (
         <div key={q.id} className="flex flex-col gap-1.5 rounded-lg border border-line p-3 text-[12.5px]">
-          <span className="font-medium">{recordTitle(q.rel, requests)}</span>
+          <span className="font-medium">{recordTitle(q.rel, titles)}</span>
           {q.kind === 'removed' && <span>Ten rekord usunięto na innym komputerze, a tutaj go zmieniłeś.</span>}
           {q.kind === 'changed' && <span>{phone ? 'Ten rekord usunąłeś, a w tym czasie go zmieniono.' : 'Ten rekord usunąłeś tutaj, a na innym komputerze go w tym czasie zmieniono.'}</span>}
           {q.kind === 'broken' && <span>Plik jest uszkodzony – przywróć go z historii; Twoja zmiana czeka.</span>}
@@ -205,8 +206,28 @@ export function newerChoices(questions: readonly EditQuestion[]): Array<{ id: st
   return questions.filter((q) => q.kind === 'conflict').map((q) => ({ id: q.id, choice: q.newer ?? (q.theirsAt != null && q.theirsAt > q.at ? 'theirs' : 'mine') }))
 }
 
+/**
+ * What the records are named by (one for every place that names a record – the banner's text and its „Historia”, the questions, a phone's
+ * change kept; IE-2): the tasks and requests now (D383) and a series by its id (`seriesTitle`, IE-1).
+ */
+export interface RecordNames {
+  requests?: readonly Pick<RequestRecord, 'id' | 'kind' | 'title'>[]
+  series?: (id: string) => string
+}
+
+/** The names of the records from the window's data now – the same in each place `recordTitle` names one. */
+export function useRecordNames(): RecordNames {
+  const requests = useData((s) => s.requests)
+  const series = useData((s) => s.series)
+  const rd = useData((s) => s.rd)
+  const routines = useData((s) => s.routines)
+  const today = useData((s) => s.view?.today ?? '')
+  return useMemo(() => ({ requests, series: (id: string) => seriesTitle(series.find((x) => x.id === id), today, { rd, routines, requests }) }), [requests, series, rd, routines, today])
+}
+
 /** The record a question is about, named for the interface. */
-export function recordTitle(rel: string, requests: readonly Pick<RequestRecord, 'id' | 'kind' | 'title'>[] = []): string {
+export function recordTitle(rel: string, names: RecordNames = {}): string {
+  const requests = names.requests ?? []
   if (rel === 'rd.json') return 'Ustawienia'
   const m = /^days\/\d{4}\/(\d{4}-\d{2}-\d{2})\.json$/.exec(rel)
   if (m) return `Plan dnia ${dayFileFrom({}, m[1]!).date.split('-').reverse().join('.')}`
@@ -217,6 +238,9 @@ export function recordTitle(rel: string, requests: readonly Pick<RequestRecord, 
     const r = requests.find((x) => rel === `requests/${x.id}.json`)
     return r ? (r.kind === 'task' ? `Zadanie: ${r.title}` : 'Prośba') : 'Sprawa'
   }
+  // A series by its block's name (as „Historia” has it), one that cannot be found – „Seria” (DataSection's word, D1042).
+  const series = /^series\/(.+)\.json$/.exec(rel)
+  if (series) return names.series?.(series[1]!) ?? 'Seria'
   if (rel.startsWith('routines/')) return 'Rutyna'
   if (rel.startsWith('allday/')) return 'Wydarzenie'
   if (rel.startsWith('attachments/')) return 'Załącznik'

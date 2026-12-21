@@ -5,10 +5,15 @@
  */
 import type { SeriesCreate, SeriesScope } from '@shared/api'
 import { occurrenceBlock, type SeriesPatch } from '@shared/engine/series'
+import { blockName } from '@shared/blockName'
 import type { PlanBlock } from '@shared/model/plan'
+import type { RdFile } from '@shared/model/rd'
+import type { RequestRecord } from '@shared/model/requests'
+import type { Routine } from '@shared/model/routines'
+import { settingsOn } from '@shared/model/settings'
 import { DEFAULT_SPECIAL, SERIES_BLOCK_FIELDS, SERIES_COUNT_MAX, seriesVersionOn, type Series, type SeriesBlock, type SeriesRule, type SpecialDays } from '@shared/model/series'
 import type { TaskRepeat, TaskRepeatInput } from '@shared/model/taskRepeat'
-import { seriesRuleText } from '@shared/seriesText'
+import { SERIES_MARK, seriesRuleText } from '@shared/seriesText'
 import { addDays, weekday } from '@shared/time/zone'
 
 /** The kinds of the rule the field offers; `none` – „Nie powtarzaj”. */
@@ -201,6 +206,21 @@ export function occurrenceRuleText(s: Series, date: string, today: string): stri
 export function seriesBlockOf(s: Series, today: string): PlanBlock {
   const v = seriesVersionOn(s, today) ?? s.versions[0]!
   return occurrenceBlock(s, v.block, today)
+}
+
+/** What a series is named by: the window's data now (the settings of `today` name its block's category). */
+export interface SeriesNames {
+  rd: RdFile
+  routines: readonly Routine[]
+  requests: readonly RequestRecord[]
+}
+
+/**
+ * A series named for the interface (D1042 – „Historia”, „Ostatnio usunięte”, the window's questions and banners): the mark and its
+ * block's name, as the list in „Szablony” has it; none (not found, no version) – „Seria”.
+ */
+export function seriesTitle(s: Series | null | undefined, today: string, n: SeriesNames): string {
+  return s && s.versions.length ? `${SERIES_MARK} ${blockName(seriesBlockOf(s, today), { rd: n.rd, settings: settingsOn(n.rd.settings, today), routines: n.routines, requests: n.requests })}` : 'Seria'
 }
 
 /** What each scope does, said under its button when a block of a series changes. */

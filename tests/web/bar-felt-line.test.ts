@@ -6,8 +6,8 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { Bar, barLines } from '@renderer/widget/Bar'
-import { FELT_SKIP_LABEL, feltAskText, noFolderView, type BarLine, type WidgetView } from '@shared/widget'
+import { Bar } from '@renderer/widget/Bar'
+import { barLines, FELT_SKIP_LABEL, feltAskText, noFolderView, type BarLine, type WidgetView } from '@shared/widget'
 
 const ask: BarLine = {
   id: 'felt:2026-10-21:a',

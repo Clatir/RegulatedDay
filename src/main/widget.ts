@@ -52,7 +52,7 @@ import { batteryLine, NO_SYNC, syncLines } from '@shared/sync/syncLines'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { QUICK_NAME } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
-import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, dayClosedText, feltChosenAria, FELT_TEXT, FELT_CHANGE_LABEL, FEWER_LINE_TEXT, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, feltSaidText, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarFeltClick, type BarAction, type BarFeltResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
+import { ASSESS_TEXT, barCostOp, barLines, CLICK_UNDO_MS, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, dayClosedText, feltChosenAria, FELT_TEXT, FELT_CHANGE_LABEL, FEWER_LINE_TEXT, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, feltSaidText, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarFeltClick, type BarAction, type BarFeltResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
 import { clickedDayFelt, DEFAULT_FELT, feltItems, ownFelts } from '@shared/engine/felt'
 import { FeltMemory } from './feltMemory'
 import type { DayContext, DayState } from '@shared/engine/day'
@@ -70,10 +70,6 @@ const ONEDRIVE_LINE = 'sync:onedrive'
 /** A refused or failed click says why in the bar this long. */
 const NOTE_MS = 6_000
 const MIN = 60_000
-/** The questions of the engine (their ids: rule:day:block:threshold) – only they are marked seen. */
-const QUESTION_ID = SEEN_LINE
-/** The bar shows this many lines (one in the quiet modes); the rest gathers in „⋯”. */
-export const shownLineCount = (v: Pick<WidgetView, 'quiet'>): number => (v.quiet ? 1 : 2)
 
 export interface NotifyIn {
   id: string
@@ -2335,10 +2331,13 @@ export class WidgetEngine {
     return v.question?.id === line || v.lines.some((l) => l.id === line) ? [line] : []
   }
 
-  /** The questions a window that sees them shows (D231): „Dalej?” and the lines the bar shows, not those folded in „⋯”. */
+  /**
+   * The questions a window that sees them shows (D231): „Dalej?” and the lines the bar shows, not those folded in „⋯” – the
+   * bar's own rule (`barLines`, OK-1), so a click of the desktop bar counts what it shows.
+   */
   shownQuestions(): string[] {
     const v = this.current()
     if (v.day == null) return []
-    return [v.question?.id, ...v.lines.slice(0, shownLineCount(v)).map((l) => l.id)].filter((x): x is string => !!x && QUESTION_ID.test(x))
+    return seenIds(v.question, barLines(v.lines, v.quiet).shown)
   }
 }
