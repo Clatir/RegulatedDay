@@ -65,6 +65,9 @@ export const REPLY_MS = 60_000
  */
 export const UPLOAD_BYTES_PER_S = 4 * 1024
 
+/** The wait for an answer to a request with `sent` bytes of body (P-14): `REPLY_MS`, a second more per `UPLOAD_BYTES_PER_S`. */
+const replyLimitMs = (sent: number) => REPLY_MS + Math.ceil(sent / UPLOAD_BYTES_PER_S) * 1000
+
 /** An answer's body, read while its bytes keep coming: `arm` before each read (no bytes in time – the request is aborted). */
 async function bodyOf(res: Response, arm: () => void): Promise<Uint8Array> {
   if (!res.body) return new Uint8Array(await res.arrayBuffer())
@@ -104,7 +107,7 @@ export const fetchHttp: Http = async (req) => {
   try {
     let res: Response
     try {
-      arm(REPLY_MS + Math.ceil(sent / UPLOAD_BYTES_PER_S) * 1000)
+      arm(replyLimitMs(sent))
       res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body as BodyInit | undefined, redirect: 'follow', signal: ctrl.signal })
     } catch (e) {
       if (ctrl.signal.aborted) throw new TimeoutError()
@@ -153,11 +156,25 @@ function fromBase64(b64: string): Uint8Array {
 /**
  * The native HTTP of Capacitor (`CapacitorHttp`): bodies go as base64 (`dataType: 'file'` is not used – bytes stay
  * bytes), answers wanted as bytes come as base64 too.
+ *
+ * TE-1 (adapted from FI src/mobile/sync/http.ts @ 8ebcf98, T685): a limit of time as `fetchHttp`'s – the token's requests (a run's
+ * renewal, signing in) never wait Capacitor's 600 s. The native side is told it (`connectTimeout`, `readTimeout`: no bytes for
+ * `REPLY_MS`; none given – 600 s), and the request is given up here too after `REPLY_MS` (a second more per `UPLOAD_BYTES_PER_S` of
+ * the body), whatever the plugin does – a `TimeoutError` (the native request cannot be aborted from here; its late answer is ignored).
  */
 export function capacitorHttp(request: (opts: Record<string, unknown>) => Promise<{ status: number; headers: Record<string, string>; data: unknown }>): Http {
   return async (req) => {
     const headers = { ...(req.headers ?? {}) }
-    const opts: Record<string, unknown> = { url: req.url, method: req.method, headers, responseType: req.responseType === 'bytes' ? 'arraybuffer' : 'text' }
+    const sent = req.body == null ? 0 : req.body.length
+    const limit = replyLimitMs(sent)
+    const opts: Record<string, unknown> = {
+      url: req.url,
+      method: req.method,
+      headers,
+      responseType: req.responseType === 'bytes' ? 'arraybuffer' : 'text',
+      connectTimeout: REPLY_MS,
+      readTimeout: REPLY_MS
+    }
     if (req.body != null) {
       if (typeof req.body === 'string') opts.data = req.body
       else {
@@ -167,10 +184,17 @@ export function capacitorHttp(request: (opts: Record<string, unknown>) => Promis
       }
     }
     let res: { status: number; headers: Record<string, string>; data: unknown }
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new TimeoutError()), limit)
+    })
     try {
-      res = await request(opts)
+      res = await Promise.race([request(opts), late])
     } catch (e) {
+      if (e instanceof TimeoutError) throw e
       throw new NetworkError(e instanceof Error ? `Brak połączenia (${e.message}).` : undefined)
+    } finally {
+      if (timer) clearTimeout(timer)
     }
     const h = lowerHeaders(res.headers)
     const out: HttpResponse = { status: res.status, headers: h }

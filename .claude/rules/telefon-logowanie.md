@@ -46,7 +46,7 @@ paths:
   ekranu folderu nie w trakcie szukania (T4791); przy liście ze zmianami niewysłanymi – przy „auth” przebiegu jedyny przy liście, przy `expired` pod listą obok „Spróbuj ponownie”;
   przy potrzebie logowania nigdy „Połącz – … przepadną” (T4799, T4824). `RootGoneError`
   na ekranach łączenia – `ROOT_GONE_TEXT` („dotknij „Inny folder”” – T4793). Nieudane wylogowanie – `signOutFailed` (T4794). Ponawianie 5xx/429 –
-  `GraphClient.request` (do 4 razy).
+  `GraphClient.request` (do 4 razy; `Retry-After` > 120 s – od razu, ekrany łącznie ≤ 30 s, TE-2 – `telefon-sync.md`).
 - Start nieudany (D852, T4450): faza `failed` (`startFailed` z `catch` w `main.tsx`) – `StartFailedScreen`, „Spróbuj ponownie” (`retryStart`
   = przeładowanie); kopia folderu i zmiany nie są usuwane. Odczyt kopii najwyżej `LOAD_WAIT_MS` (60 s); bez odpowiedzi – `SlowLoadError`,
   nieliczony: sam „Spróbuj ponownie” (T4821). D890 (T4664): zdanie o kopii tylko przy `rd.phone.folder`; licznik

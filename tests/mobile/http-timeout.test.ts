@@ -6,7 +6,7 @@ import { useVfs } from '../../src/mobile/node/fs'
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { GraphClient } from '../../src/mobile/sync/graph'
-import { REPLY_MS, fetchHttp, NetworkError, TimeoutError, type Http } from '../../src/mobile/sync/http'
+import { REPLY_MS, capacitorHttp, fetchHttp, NetworkError, TimeoutError, type Http } from '../../src/mobile/sync/http'
 import { SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
 import { SyncScheduler } from '../../src/mobile/sync/scheduler'
 import { FakeDrive } from './fakeGraph'
@@ -245,5 +245,58 @@ describe('wysyłanie i pobieranie, które nie zdążyło', () => {
     }
     const graph = new GraphClient({ http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep: async () => undefined })
     await expect(graph.read({ id: 'X1', name: 'a.json', file: {} } as never)).rejects.toBeInstanceOf(TimeoutError)
+  })
+})
+
+// TE-1 (review 1.69.2; dryf #4, #9 – FI T685): the token's requests on the phone go through Capacitor's native HTTP (`capacitorHttp`, `platform.tokenHttp`)
+// – with no `connectTimeout` / `readTimeout` Capacitor 8 waits 600 s, holding the run, signing out and another folder (`stop()`).
+describe('TE-1: żądanie tokenu na telefonie (capacitorHttp) ma ten sam limit co fetchHttp', () => {
+  const TOKEN_URL = 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token'
+
+  it('Capacitor dostaje connectTimeout i readTimeout (ms); własny zegar dłuższy dla większej treści', async () => {
+    const seen: Array<Record<string, unknown>> = []
+    const http = capacitorHttp(async (opts) => {
+      seen.push(opts)
+      return { status: 200, headers: { 'content-type': 'application/json' }, data: '{"access_token":"a"}' }
+    })
+    const res = await http({ method: 'POST', url: TOKEN_URL, body: 'grant_type=refresh_token' })
+    expect(res.json).toEqual({ access_token: 'a' })
+    await http({ method: 'PUT', url: TOKEN_URL, body: new Uint8Array(40 * 1024) })
+    expect(seen[0]).toMatchObject({ connectTimeout: REPLY_MS, readTimeout: REPLY_MS })
+    expect(seen[1]).toMatchObject({ connectTimeout: REPLY_MS, readTimeout: REPLY_MS })
+    // A body of 40 KiB: given up after REPLY_MS + 10 s, not before.
+    const slow = capacitorHttp(() => new Promise(() => undefined))
+    let outcome: unknown = 'pending'
+    void slow({ method: 'PUT', url: TOKEN_URL, body: new Uint8Array(40 * 1024) }).then(
+      () => (outcome = 'answered'),
+      (e: unknown) => (outcome = e)
+    )
+    await vi.advanceTimersByTimeAsync(REPLY_MS + 9_000)
+    expect(outcome).toBe('pending')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(outcome).toBeInstanceOf(TimeoutError)
+  })
+
+  it('brak odpowiedzi – TimeoutError po limicie, nie czekanie bez końca', async () => {
+    const http = capacitorHttp(() => new Promise(() => undefined))
+    let outcome: unknown = 'pending'
+    void http({ method: 'POST', url: TOKEN_URL, body: 'grant_type=refresh_token' }).then(
+      () => (outcome = 'answered'),
+      (e: unknown) => (outcome = e)
+    )
+    await vi.advanceTimersByTimeAsync(REPLY_MS - 1)
+    expect(outcome).toBe('pending')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(outcome).toBeInstanceOf(TimeoutError)
+  })
+
+  it('błąd natywny przed limitem – NetworkError (nie TimeoutError), zegar nie zostaje', async () => {
+    const http = capacitorHttp(async () => {
+      throw new Error('The Internet connection appears to be offline.')
+    })
+    const e = await http({ method: 'POST', url: TOKEN_URL, body: 'x' }).catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(NetworkError)
+    expect(e).not.toBeInstanceOf(TimeoutError)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

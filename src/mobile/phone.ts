@@ -13,7 +13,7 @@ import { useVfs } from './node/fs'
 import { MemoryPersistence, Vfs } from './vfs/vfs'
 import { IdbSyncPersistence, IdbVfsPersistence, PhoneDb, StorageError, deletePhoneDb, openPhoneDb } from './vfs/idb'
 import { MemorySyncPersistence, type SyncPersistence } from './sync/state'
-import { AuthError, GraphClient, GraphError, idOf } from './sync/graph'
+import { AuthError, GraphClient, GraphError, SCREEN_WAIT_MAX_S, Sleeper, idOf } from './sync/graph'
 import { NetworkError } from './sync/http'
 import { RootGoneError, SyncEngine, UnkeptPushError, syncedPath } from './sync/engine'
 import { FRONT_ASK_EVERY_MS, SyncScheduler, type SyncState, type SyncStatus } from './sync/scheduler'
@@ -133,6 +133,8 @@ interface Ctx {
   log: SyncLog
   /** The first copy under way (P-11, D855: one at a time – the start, „Spróbuj ponownie”, the return to the app, the network back). */
   firstRun: Promise<boolean> | null
+  /** The waits for OneDrive of the first copy under way (`Retry-After`) – cut short when a sync over the mirror stops (`stopSync`, TE-2). */
+  firstSleeper: Sleeper | null
   /** OneDrive's answers so far (any status – the connection works): a run that got one reached OneDrive (D868, T4803). */
   answers: number
 }
@@ -340,10 +342,12 @@ async function start(host: PhoneHost, platform: Platform): Promise<void> {
       if (ctx) ctx.answers++
       return res
     })
-  const graph = new GraphClient({ http, token: () => tokens.token(), renew: () => tokens.renew(), base: platform.graphBase })
+  // Its own requests (the folders' search and choice) – nothing cuts their waits short: `SCREEN_WAIT_MAX_S` in all (TE-2, FI T687); a
+  // sync's and a first copy's client (`withSleep`) – their `Sleeper`, cut short when they stop.
+  const graph = new GraphClient({ http, token: () => tokens.token(), renew: () => tokens.renew(), base: platform.graphBase, maxWaitS: SCREEN_WAIT_MAX_S })
   const log = new SyncLog(platform.kv)
   await log.load()
-  ctx = { host, platform, vfs: files, state, db, tokens, graph, engine: null, scheduler: null, turn: 0, openMessage: null, storage: db ? 'ok' : 'memory', log, firstRun: null, answers: 0 }
+  ctx = { host, platform, vfs: files, state, db, tokens, graph, engine: null, scheduler: null, turn: 0, openMessage: null, storage: db ? 'ok' : 'memory', log, firstRun: null, firstSleeper: null, answers: 0 }
   // A change made here goes up after a moment (the scheduler of the folder open now).
   files.onLocalChange(() => ctx?.scheduler?.kick())
   host.versionOut.on((version) => set({ version }))
@@ -554,8 +558,10 @@ async function foreground(front: boolean): Promise<void> {
     // A write IndexedDB refused never keeps the changes from going up (P-3: it is tried again with the next one).
     await c.vfs.flushed().catch(() => undefined)
     // Another folder or signing out stopped this sync meanwhile: its own last run sends these (never a second over the
-    // copy being cleared). The changes and the presence go up before the pull (P-13): iOS may suspend the app any moment.
-    if (scheduler && c.scheduler === scheduler) await scheduler.syncNow(true, true)
+    // copy being cleared). The changes and the presence go up before the pull (P-13): iOS may suspend the app any moment – a pull
+    // under way gives way to them (TE-5). Back in front meanwhile (a quick switch): a run as any asked for now – the front's pull
+    // under way goes on.
+    if (scheduler && c.scheduler === scheduler) await scheduler.syncNow(true, turn === c.turn)
   } finally {
     // Back in front meanwhile (a quick switch): the front's asking goes on (T4177).
     if (turn === c.turn) await scheduler?.stop()
@@ -585,6 +591,9 @@ async function stopSync(): Promise<SyncScheduler | null> {
   c.host.historySource = null
   // A day's logs or an attachment's file it fetches now writes nothing into the mirror after this (P-20).
   await engine?.endFetches()
+  // A first copy waiting for OneDrive (`Retry-After`) ends its wait too (TE-2); the scheduler's own – `stop()`.
+  c.firstSleeper?.halt()
+  c.firstSleeper = null
   await scheduler?.stop()
   show.reset()
   return scheduler
@@ -593,7 +602,9 @@ async function stopSync(): Promise<SyncScheduler | null> {
 async function startSync(folder: PhoneFolder): Promise<void> {
   const c = need()
   await stopSync()
-  const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id, apply: c.host.applyExternal, computer: c.host.computerId })
+  // Its own waits for OneDrive (`Retry-After`): cut short when it stops (TE-2, FI T574).
+  const sleeper = new Sleeper()
+  const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph.withSleep(sleeper.sleep), state: c.state, rootId: folder.id, apply: c.host.applyExternal, computer: c.host.computerId })
   c.engine = engine
   // T4063: a day's logs older than the mirror's window, fetched before the day is read.
   c.host.fetchDayLogs = (dir) => engine.fetchDir(dir)
@@ -619,6 +630,7 @@ async function startSync(folder: PhoneFolder): Promise<void> {
   let answersAtStart = c.answers
   const scheduler = new SyncScheduler(engine, {
     intervalMs: FRONT_ASK_EVERY_MS,
+    sleeper,
     // Each run tries the phone's storage gone again (a new connection – once, `PhoneDb`), then reads the sync's state.
     beforeRun: () => {
       c.db?.retry()
@@ -774,8 +786,8 @@ export async function signIn(): Promise<boolean> {
     const back = await c.platform.signIn(authorizeUrl(id, challenge, state, c.platform.authority))
     const code = codeFromRedirect(back, state)
     const tokens = await exchangeCode(c.platform.tokenHttp, `${c.platform.authority}/token`, id, code, verifier)
-    // Who signed in – asked with this token alone, nothing kept yet.
-    const probe = new GraphClient({ http: c.platform.graphHttp, token: async () => tokens.accessToken, renew: async () => false, base: c.platform.graphBase })
+    // Who signed in – asked with this token alone, nothing kept yet; its waits `SCREEN_WAIT_MAX_S` in all (nothing cancels them – TE-2).
+    const probe = new GraphClient({ http: c.platform.graphHttp, token: async () => tokens.accessToken, renew: async () => false, base: c.platform.graphBase, maxWaitS: SCREEN_WAIT_MAX_S })
     let me: Awaited<ReturnType<GraphClient['me']>> | null = null
     try {
       me = await probe.me()
@@ -916,7 +928,10 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
     // bring nothing again – the folder is listed whole and compared (files of the same version stay, nothing here is
     // cleared). A copy broken off (no delta link yet) goes on from what it fetched anyway.
     if (!c.host.hasFolder()) await c.state.set('deltaLink', undefined)
-    const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id, computer: c.host.computerId })
+    // Its waits for OneDrive its own – cut short once a sync over the mirror stops (`stopSync`: another folder, signing out – TE-2).
+    const sleeper = new Sleeper()
+    c.firstSleeper = sleeper
+    const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph.withSleep(sleeper.sleep), state: c.state, rootId: folder.id, computer: c.host.computerId })
     await engine.init()
     const res = await engine.pull((done, total) => set({ sync: { ...IDLE, state: 'syncing', progress: { done, total } } }))
     // `rd.json` listed, but OneDrive did not give it: its own reason, not „check the folder on the computer”.
