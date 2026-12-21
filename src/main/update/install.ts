@@ -143,6 +143,36 @@ export async function stageInstallAsync(i: StageInput): Promise<string> {
 }
 
 /**
+ * The guard's program for the role of the owner of a task (`--task`): its copy in the task's folder update\<X>, copied
+ * there from `helperDir` when it is missing (an antivirus took it). An owner never runs from under the installation
+ * folder: its installer kills every process there (installer.nsh, RD_PS_KILL), and the owner's end closes its job object
+ * – with the installer in it. null = no copy there and none can be made: no owner starts (the start goes on without one).
+ * The one-line modes (`--kill`, `--run-entry`) may still run the guard of the installation folder.
+ */
+export function ownerGuardExe(taskDir: string, helperDir: string, log: InstallInput['log']): string | null {
+  const exe = join(taskDir, 'rd-guard.exe')
+  if (existsSync(exe)) return exe
+  if (!existsSync(join(helperDir, 'rd-guard.exe'))) return null
+  try {
+    mkdirSync(taskDir, { recursive: true })
+    for (const name of ['rd-guard.exe.config', 'rd-guard.exe']) {
+      const from = join(helperDir, name)
+      if (!existsSync(from)) continue
+      const tmp = tmpName(join(taskDir, name))
+      copyFileSync(from, tmp)
+      renameSync(tmp, join(taskDir, name))
+    }
+    log('warn', `brak kopii strażnika w ${taskDir} – skopiowana z folderu instalacji`)
+    return exe
+  } catch (e) {
+    // Another start copied it meanwhile (its guard may run from it already): that copy serves.
+    if (existsSync(exe)) return exe
+    log('error', `kopia strażnika do ${taskDir} nie udała się: ${e instanceof Error ? e.message : String(e)}`)
+    return null
+  }
+}
+
+/**
  * A detached process; its id, or null when it did not start – Node throws at once for some failures (a file that is no
  * program: „spawn UNKNOWN”) and reports others by „error”.
  */

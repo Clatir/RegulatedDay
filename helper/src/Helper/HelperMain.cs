@@ -22,9 +22,8 @@ namespace RegulatedDay
         static readonly PowerRequests power = new PowerRequests();
         static string identity = "Regulated Day";
         static string aumid = "app.regulatedday.desktop";
-        /// <summary>The power requests are released when the app sent no state for this long (T301).</summary>
-        const int PowerSilentMs = 30000;
-        static int lastPowerTick = Environment.TickCount;
+        /// <summary>The power requests are released after 30 ticks every 1 s without a state from the app (T301, T318).</summary>
+        static readonly AppSilence silence = new AppSilence(Native.GetTickCount64());
         static readonly object PowerGate = new object();
         /// <summary>The app's data folder: the name of the confirmation mutex of the lock of sleep.</summary>
         static string userData;
@@ -85,12 +84,13 @@ namespace RegulatedDay
             watcher = new Watcher(Send);
             watcher.Start();
             Timer alive = new Timer(delegate(object s) { Send(new JObj().Set("type", "alive")); }, null, 2000, 2000);
-            // The app sends its state of the sleep block every 15 s: without one for 30 s (a hung app) everything is released.
+            // The app sends its state of the sleep block every 15 s: without one for 30 ticks every 1 s (a hung app)
+            // everything is released; a gap over 5 s between ticks (a wake) starts the count again (AppSilence).
             Timer powerWatch = new Timer(delegate(object s)
             {
                 lock (PowerGate)
                 {
-                    if (!power.Any || unchecked(Environment.TickCount - lastPowerTick) < PowerSilentMs) return;
+                    if (!silence.Tick(Native.GetTickCount64()) || !power.Any) return;
                     power.Set(false, false, false, null);
                     ConfirmSleep();
                 }
@@ -98,7 +98,7 @@ namespace RegulatedDay
                 JObj st = power.State();
                 st.Set("type", "power").Set("event", "released");
                 Send(st);
-            }, null, 5000, 5000);
+            }, null, 1000, 1000);
             Send(new JObj().Set("type", "hello").Set("version", "1").Set("pid", System.Diagnostics.Process.GetCurrentProcess().Id));
             string line;
             while ((line = stdin.ReadLine()) != null)
@@ -253,7 +253,7 @@ namespace RegulatedDay
                 case "power":
                     lock (PowerGate)
                     {
-                        lastPowerTick = Environment.TickCount;
+                        silence.Heard();
                         power.Set(Json.Bool(m, "display", false), Json.Bool(m, "system", false), Json.Bool(m, "execution", false), Json.Str(m, "reason"));
                         ConfirmSleep();
                     }
