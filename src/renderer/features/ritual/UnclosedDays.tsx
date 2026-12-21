@@ -107,8 +107,14 @@ export function UnclosedDays() {
     setTick((x) => x + 1)
     await read
   }
-  /** An action of the day `date` – one at a time for a day (D946); the toast's „Cofnij” goes by `run`, as before. */
-  const once = (date: string, what: () => Promise<{ ok: boolean; why: string | null; code?: ResultCode }>) => guard.run(date, () => run(what, true))
+  /**
+   * An action of the day `date` – one at a time for a day (D946); the toast's „Cofnij” goes by `run`, as before. While „Wszystkie jak zapisano”
+   * runs, a click on a day is skipped quietly too (DZ-2: the loop settles that day – never a second close racing it).
+   */
+  const once = async (date: string, what: () => Promise<{ ok: boolean; why: string | null; code?: ResultCode }>) => {
+    if (guard.held(ALL_KEY)) return
+    await guard.run(date, () => run(what, true))
+  }
   const close = (date: string, how: MorningClose) =>
     once(date, async () => {
       const r = await window.rd.closeDay(date, how)
@@ -119,10 +125,12 @@ export function UnclosedDays() {
   /**
    * D1074: „Wszystkie jak zapisano (N)” – each open day closed as „Jak zapisano” closes it (the same `closeDay`), one after another in the order
    * of the list; a refusal is said as a single one is and the rest goes on, a call that threw stops it (the folder is not there). One toast, one
-   * „Cofnij”: the events of each close it wrote, taken back newest day first, as the single one does (`undoClose`).
+   * „Cofnij”: the events of each close it wrote, taken back newest day first, as the single one does (`undoClose`). While an action of a day
+   * is saved (its key held until the list is read again), the click is skipped quietly, as a second click on that day is (D946, DZ-2).
    */
-  const closeAll = () =>
-    guard.run(ALL_KEY, async () => {
+  const closeAll = async () => {
+    if (days.some((d) => guard.held(d.date))) return
+    await guard.run(ALL_KEY, async () => {
       setEditing(null)
       const todo = days.filter((d) => !d.closed).map((d) => d.date)
       const written: Array<{ date: string; ids: string[] }> = []
@@ -163,6 +171,7 @@ export function UnclosedDays() {
         if (back < written.length) toast(`Cofnięto ${back} z ${countLabel(written.length, 'dnia', 'dni', 'dni')}`)
       })
     })
+  }
   const answer = (date: string, row: string, choice: string, value: number | null = null) => once(date, () => window.rd.ritualAnswer(date, row, choice, value))
   const clockOf = (date: string, idx: number) => logicalClock(logicalMinuteOf(date, atOf(gridOf(date), idx)))
 
@@ -236,7 +245,7 @@ export function UnclosedDays() {
         const end = work && work.kind === 'workEnd' && !work.confirmed ? work : null
         const effect = effectWords(d.ritual.asWritten)
         const explainFrom = end?.explain ? atOf(gridOf(d.date), end.explain.from) : null
-        // D946: while an action of the day is saved and the list read again it looks as ever – a click on it is skipped (`aria-busy` only).
+        // D946: while an action of the day (or „Wszystkie jak zapisano”) is saved and the list read again it looks as ever – a click on it is skipped (`aria-busy` only).
         const held = guard.busy.has(d.date) || guard.busy.has(ALL_KEY)
         return (
           <div key={d.date} className="flex flex-col gap-1" aria-busy={held || undefined} data-testid={`unclosed-${d.date}`}>

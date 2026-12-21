@@ -10,13 +10,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { QuickAddManyResult, QuickUndoResult, RdApi } from '@shared/api'
 import { TITLE_MAX } from '@shared/model/requests'
 import { installEscape } from '@renderer/lib/escape'
-import { Bar, barLines } from '@renderer/widget/Bar'
+import { Bar } from '@renderer/widget/Bar'
 import { QuickApp } from '@renderer/widget/QuickApp'
 import { NewTask } from '@renderer/features/cases/CasesPage'
 import { addTaskList } from '@renderer/features/cases/taskList'
 import { useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
-import { noFolderView, type WidgetView } from '@shared/widget'
+import { barLines, noFolderView, type WidgetView } from '@shared/widget'
 import type { DataView, EditEntry } from '@shared/api'
 
 let uninstallEscape: () => void = () => undefined

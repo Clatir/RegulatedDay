@@ -14,8 +14,7 @@ import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { routineFrom, type Routine } from '@shared/model/routines'
 import { seriesFrom } from '@shared/model/series'
 import { settingsOn } from '@shared/model/settings'
-import { SERIES_MARK } from '@shared/seriesText'
-import { seriesBlockOf } from '../series/seriesForm'
+import { seriesTitle } from '../series/seriesForm'
 
 /** The groups of the list, in this order, by their names in the interface. */
 export const REMOVED_KIND_NAMES: Record<RemovedItem['kind'], string> = { block: 'Bloki', request: 'Sprawy', routine: 'Rutyny', template: 'Szablony', series: 'Serie', allDay: 'Wydarzenia' }
@@ -57,10 +56,8 @@ export function removedName(item: RemovedItem, n: RemovedNames): string {
       return templateFrom(v)?.name || 'Szablon'
     case 'allDay':
       return allDayFrom(v)?.title || 'Wydarzenie'
-    case 'series': {
-      const s = seriesFrom(v)
-      return s && s.versions.length ? `${SERIES_MARK} ${blockName(seriesBlockOf(s, n.today), names(n.today))}` : 'Seria'
-    }
+    case 'series':
+      return seriesTitle(seriesFrom(v), n.today, n)
   }
 }
 

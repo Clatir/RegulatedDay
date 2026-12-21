@@ -65,8 +65,10 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
   (`data-day=none`). Próby nie ma (D286); akcje paska spoza silnika – IPC `barAction` z nadawcą (`placeBar`, `corner`,
   `openPanel` dla testów, `showBar` / `hideBar` – tylko od panelu, `barFromPanel`).
 - Komunikat rezerwy (D326): linia `reserve:<dzień>:<pula>:<at>` (= `reserveMessageId`) w `engineView`, „Zacznij” =
-  `startNew` regeneracji sposobem z `suggestRegen` na 15 min, „nie dziś” = `mark`; zobaczenie przez `QUESTION_ID`
-  (panel, okno, kliknięcie paska) i kliknięcie powiadomienia (`handleArgv` → `seen(…, notification)`).
+  `startNew` regeneracji sposobem z `suggestRegen` na 15 min, „nie dziś” = `mark`; zobaczenie przez `SEEN_LINE`
+  (panel, okno, kliknięcie paska) i kliknięcie powiadomienia (`handleArgv` → `seen(…, notification)`). Co pasek pokazuje, liczy jedna
+  reguła `barLines` + `seenIds` (`shared/widget.ts`): `useSeen` okna i panelu (panel bez warunku fokusu, przy każdym otwarciu – `opening` –
+  i `visibilitychange`; „⋯” rozwinięte – wszystkie linie) i `shownQuestions` procesu głównego (kliknięcie paska pulpitu, `showWidget`).
 - Rutyny (D328, T520): `engine/routineCheck.ts` (`routinesDue`) – linia `routine:<dzień>:<blok>` z akcjami `all`, `steps`
   (rozwinięcie w pasku z `WidgetView.routines`, akcja `routine` `<blok>|<wersja>|<kroki>`), `worse`; ten sam zapis
   `routineDone` co karta w „Dziś” (`RoutineCard`). Od 1.22 (T1108) karta i „Kroki ▸” to widoki listy bloku z dnia (`BarRoutine.version`,

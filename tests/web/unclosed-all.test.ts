@@ -168,3 +168,51 @@ describe('D1074: „Wszystkie jak zapisano (N)” w niezamkniętych dniach', () 
     expect(closedAllText(2, 5)).toBe('Zamknięto 2 z 5 dni')
   })
 })
+
+describe('DZ-2 (D946): „Wszystkie jak zapisano” i akcja jednego dnia – jedna naraz, druga pominięta po cichu', () => {
+  it('„Wolne” przy dniu kliknięte, gdy trwa zamykanie wszystkich – pominięte (nie idzie drugie closeDay), pętla zamyka wszystkie', async () => {
+    let release: () => void = () => undefined
+    const first = new Promise<void>((r) => (release = r))
+    const rd = await mount(DAYS.map((d) => unclosed(d)), {
+      close: async (date, how) => {
+        // The first close of „Wszystkie” takes long (each day's ritual is counted).
+        if (date === DAYS[0] && how === 'asWritten') await first
+        return { ok: true, why: null, confirm: null, written: [`w-${date}-${how}`] }
+      }
+    })
+    await act(async () => void el('unclosed-all-aswritten')!.click())
+    await flush()
+    expect(rd.closeDay).toHaveBeenCalledWith(DAYS[0], 'asWritten')
+    await act(async () => void el(`unclosed-free-${DAYS[0]}`)!.click())
+    await act(async () => void el(`unclosed-free-${DAYS[2]}`)!.click())
+    await flush()
+    release()
+    await flush()
+    await flush()
+    expect(rd.closeDay.mock.calls).toEqual(DAYS.map((d) => [d, 'asWritten']))
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Zamknięto 3 dni'])
+  })
+
+  it('„Wszystkie jak zapisano” kliknięte, gdy zapisuje się akcja dnia – pominięte; po odczycie listy znów działa', async () => {
+    let release: () => void = () => undefined
+    const first = new Promise<void>((r) => (release = r))
+    const rd = await mount(DAYS.map((d) => unclosed(d)), {
+      close: async (date, how) => {
+        if (how === 'free') await first
+        return { ok: true, why: null, confirm: null, written: [`w-${date}-${how}`] }
+      }
+    })
+    await act(async () => void el(`unclosed-free-${DAYS[0]}`)!.click())
+    await flush()
+    await act(async () => void el('unclosed-all-aswritten')!.click())
+    await flush()
+    expect(rd.closeDay.mock.calls).toEqual([[DAYS[0], 'free']])
+    release()
+    await flush()
+    await flush()
+    await act(async () => void el('unclosed-all-aswritten')!.click())
+    await flush()
+    await flush()
+    expect(rd.closeDay.mock.calls).toEqual([[DAYS[0], 'free'], [DAYS[1], 'asWritten'], [DAYS[2], 'asWritten']])
+  })
+})

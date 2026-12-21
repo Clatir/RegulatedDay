@@ -109,9 +109,9 @@ describe('nazwy spraw (D383: zadanie tytułem; prośba bez osoby – „bez osob
 
   it('Historia, kopie i pytania: zadanie nazwane tytułem', () => {
     const t = requestFrom(task('t1', { title: 'Wymienić filtr' }))!
-    expect(recordTitle('requests/t1.json', [t])).toBe('Zadanie: Wymienić filtr')
-    expect(recordTitle('requests/r9.json', [t])).toBe('Sprawa')
-    expect(recordTitle('requests/r1.json', [requestFrom(newRequest('r1', 1, { person: null, estimateMin: null, note: '' }))!])).toBe('Prośba')
+    expect(recordTitle('requests/t1.json', { requests: [t] })).toBe('Zadanie: Wymienić filtr')
+    expect(recordTitle('requests/r9.json', { requests: [t] })).toBe('Sprawa')
+    expect(recordTitle('requests/r1.json', { requests: [requestFrom(newRequest('r1', 1, { person: null, estimateMin: null, note: '' }))!] })).toBe('Prośba')
     const base = { date: null, person: null, at: Date.UTC(2026, 9, 12, 8) }
     expect(backupRecordText({ rel: 'requests/t1.json', kind: 'request', name: 'Wymienić filtr', task: true, ...base }, rd)).toBe('Zadanie: Wymienić filtr (dodane 12.10.2026)')
     expect(backupRecordText({ rel: 'requests/r1.json', kind: 'request', name: 'zakupy', ...base }, rd)).toBe('Prośba: zakupy (dodana 12.10.2026)')

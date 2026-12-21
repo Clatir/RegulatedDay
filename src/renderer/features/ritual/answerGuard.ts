@@ -59,17 +59,18 @@ export function useSettled(): { shown: () => void; ready: () => boolean } {
 const NONE: ReadonlySet<string> = new Set()
 
 /**
- * `busy` – the keys held now, for the screen to draw; `run` – as `keyGuard`, stable for the life of the component; `reads` – the reads of the
- * list its actions wait for (their ends guard the spot under the pointer, `readEnded`).
+ * `busy` – the keys held now, for the screen to draw; `run` – as `keyGuard`, stable for the life of the component; `held` – whether a key is
+ * held this moment, told from the guard itself (a click that comes before the next render – an action of the list that waits for another's
+ * key, DZ-2); `reads` – the reads of the list its actions wait for (their ends guard the spot under the pointer, `readEnded`).
  */
-export function useKeyGuard(reads?: ReadWaiters): { busy: ReadonlySet<string>; run: KeyGuard['run'] } {
+export function useKeyGuard(reads?: ReadWaiters): { busy: ReadonlySet<string>; run: KeyGuard['run']; held: KeyGuard['busy'] } {
   const [busy, setBusy] = useState<ReadonlySet<string>>(NONE)
   const [guard] = useState(() => {
     watchPresses()
     return keyGuard(setBusy)
   })
   useEffect(() => reads?.listen(guard.readEnded), [reads, guard])
-  return { busy, run: guard.run }
+  return { busy, run: guard.run, held: guard.busy }
 }
 
 /**
