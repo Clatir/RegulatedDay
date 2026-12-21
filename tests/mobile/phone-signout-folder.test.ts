@@ -205,3 +205,36 @@ describe('D850: „N zmian przepadnie” liczy też kolejkę edycji i dziennik',
     expect(phone.pendingChanges()).toBe(base + 5)
   }, 60_000)
 })
+
+// TE-2 (review 1.69.2; dryf #2, #10): a run waiting out OneDrive's `Retry-After` (here 100 s) never holds signing out – `stopSync` ends the
+// wait (the sync's `Sleeper` – `SyncScheduler.stop`), the run under way gives up at once; the folders' search waits `SCREEN_WAIT_MAX_S` at most.
+describe('TE-2: wylogowanie i szukanie folderów nie czekają minut na Retry-After', () => {
+  it('przebieg czeka 100 s na OneDrive – „Wyloguj” kończy się od razu', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    expect(await phone.chooseFolder(state().found!.find((f) => f.path === A)!)).toBe(true)
+    await vi.waitFor(() => expect(state().sync).toMatchObject({ state: 'idle', progress: null }), { timeout: 10_000 })
+    const asked = drive.log.length
+    drive.throttleNext(1, 100)
+    void phone.syncNow()
+    // The run's request got its 429: the run waits 100 s now.
+    await vi.waitFor(() => expect(drive.log.length).toBeGreaterThan(asked))
+    expect(state().sync.state).toBe('syncing')
+    const t0 = Date.now()
+    expect(await phone.signOut()).toBeNull()
+    expect(reload).toHaveBeenCalledOnce()
+    expect(Date.now() - t0).toBeLessThan(10_000)
+  }, 30_000)
+
+  it('szukanie folderów przy dławieniu (Retry-After 100 s) – ekran czeka najwyżej SCREEN_WAIT_MAX_S, nie minuty', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    drive.throttleNext(1000, 100)
+    const t0 = Date.now()
+    await phone.searchFolders()
+    expect(Date.now() - t0).toBeLessThan(10_000)
+    expect(state()).toMatchObject({ searching: false, message: expect.stringContaining('activityLimitReached') })
+  }, 30_000)
+})

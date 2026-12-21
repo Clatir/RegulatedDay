@@ -1,15 +1,15 @@
-// TE-4: the phone's own file gone on OneDrive with a change here not sent (`resolveConflict` – no item) – sent again as a new item,
+// TE-4 (review 1.69.2): the phone's own file gone on OneDrive with a change here not sent (`resolveConflict` – no item) – sent again as a new item,
 // it must stay in the mirror when the delta brings the old item's removal later (OneDrive's delta behind its paths).
 import { describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
-import { useVfs } from '../../../src/mobile/node/fs'
-import { MemoryPersistence, Vfs } from '../../../src/mobile/vfs/vfs'
-import { MemorySyncPersistence } from '../../../src/mobile/sync/state'
-import { GraphClient } from '../../../src/mobile/sync/graph'
-import type { Http } from '../../../src/mobile/sync/http'
-import { SyncEngine, absOf, syncedPath } from '../../../src/mobile/sync/engine'
-import { FakeDrive } from '../../mobile/fakeGraph'
+import { useVfs } from '../../src/mobile/node/fs'
+import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
+import { MemorySyncPersistence } from '../../src/mobile/sync/state'
+import { GraphClient } from '../../src/mobile/sync/graph'
+import type { Http } from '../../src/mobile/sync/http'
+import { SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
+import { FakeDrive } from './fakeGraph'
 
 const DAY = '2026-10-21'
 const FOLDER = 'Regulated Day'
@@ -18,8 +18,8 @@ const LOG = paths.log(DAY, PHONE)
 const NOW = placeLogical(DAY, 10 * 60 + 15)
 const dec = new TextDecoder()
 
-describe('TE-4', () => {
-  it('TE-4: own log sent again under a new id is not dropped by the old id’s later „deleted”', async () => {
+describe('TE-4: własny plik zniknął z OneDrive przy niewysłanej zmianie', () => {
+  it('log wysłany ponownie pod nowym id zostaje w lustrze, gdy delta przyniesie później „deleted” starego id', async () => {
     const drive = new FakeDrive()
     drive.put(`${FOLDER}/rd.json`, '{"schema":1,"settings":[]}')
     drive.put(`${FOLDER}/${LOG}`, '{"id":"e1"}\n')

@@ -23,8 +23,8 @@ let vfs: Vfs
 let state: MemorySyncPersistence
 let rootId: string
 
-const engineFor = async (http?: Http): Promise<SyncEngine> => {
-  const graph = new GraphClient({ http: http ?? drive.http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep: async () => undefined })
+const engineFor = async (http?: Http, sleep: (ms: number) => Promise<void> = async () => undefined): Promise<SyncEngine> => {
+  const graph = new GraphClient({ http: http ?? drive.http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep })
   const engine = new SyncEngine({ vfs, graph, state, rootId, now: () => NOW })
   await engine.init()
   return engine
@@ -242,5 +242,64 @@ describe('P-2: nowy rekord telefonu – pierwsze wysłanie doszło, odpowiedź z
     await engine.push()
     expect(drive.read(`${FOLDER}/${R2}`)).toBe(fresh('komputer'))
     expect(local(R2)).toBe(fresh('komputer'))
+  })
+})
+
+// adapted from FI tests/mobile/sync-base.test.ts @ 8ebcf98 (T637–T638 – dryf #16, #20)
+describe('FI T637: wysłanie zapisane na OneDrive, odpowiedź 5xx, ponowienie w kliencie', () => {
+  /** The client waits before it tries the upload again: `meanwhile` runs in the first wait (the user edits). */
+  const waiting = (meanwhile: () => Promise<unknown>) => {
+    const slept: number[] = []
+    return {
+      slept,
+      sleep: async (ms: number) => {
+        slept.push(ms)
+        if (slept.length === 1) await meanwhile()
+      }
+    }
+  }
+  const mirrorFiles = () => vfs.files().map((p) => p.replace(/^\/rd\//, ''))
+  const copiesAnywhere = () => [...mirrorFiles(), ...drive.files(FOLDER)].filter((f) => f.includes('-IPHONE-'))
+
+  it('504 po zapisie, ponowienie dostaje 412; poprawka tego rekordu w czasie czekania: bez kopii, na OneDrive najnowsza wersja', async () => {
+    await (await engineFor()).pull()
+    await vfs.writeFile(absOf(REQ), record('telefon 1'))
+    drive.failAfter(/^PUT .*requests\/r1\.json/, 504)
+    const w = waiting(() => vfs.writeFile(absOf(REQ), record('telefon 2')))
+    const engine = await engineFor(undefined, w.sleep)
+    const pushed = await engine.push()
+    expect(w.slept.length).toBeGreaterThan(0)
+    expect(pushed.copies).toEqual([])
+    expect(local(REQ)).toBe(record('telefon 2'))
+    expect(drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon 2'))
+    expect(engine.pending()).toBe(0)
+    const pulled = await engine.pull()
+    expect(pulled.copies).toEqual([])
+    expect(copiesAnywhere()).toEqual([])
+  })
+
+  it('nowy rekord telefonu: pierwsze wysłanie zapisane, odpowiedź 502, ponowienie dostaje 409; poprawka w czasie czekania: bez kopii', async () => {
+    const R2 = paths.record('request', 'r2')
+    const rec2 = (note: string) => `${JSON.stringify({ schema: 1, id: 'r2', note })}\n`
+    await (await engineFor()).pull()
+    await vfs.writeFile(absOf(R2), rec2('telefon 1'))
+    drive.failAfter(/^PUT .*requests\/r2\.json/, 502)
+    const w = waiting(() => vfs.writeFile(absOf(R2), rec2('telefon 2')))
+    const engine = await engineFor(undefined, w.sleep)
+    const pushed = await engine.push()
+    expect(pushed.copies).toEqual([])
+    expect(local(R2)).toBe(rec2('telefon 2'))
+    expect(drive.read(`${FOLDER}/${R2}`)).toBe(rec2('telefon 2'))
+    expect(engine.pending()).toBe(0)
+    expect(copiesAnywhere()).toEqual([])
+  })
+
+  it('kontrola: 412 bez ponowienia (inne urządzenie zmieniło rekord) – kopia jak dotąd', async () => {
+    await (await engineFor()).pull()
+    await vfs.writeFile(absOf(REQ), record('telefon 1'))
+    drive.put(`${FOLDER}/${REQ}`, record('komputer'))
+    const pushed = await (await engineFor()).push()
+    expect(pushed.copies.length).toBe(1)
+    expect(local(REQ)).toBe(record('komputer'))
   })
 })

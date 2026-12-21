@@ -304,6 +304,31 @@ export class RootGoneError extends Error {
   }
 }
 
+/**
+ * A pull given way to the push (`pull(…, cut)` – the app going to the background, TE-5): its requests under way are left, their
+ * answers dropped, nothing of it kept (as a pull that lost the connection) – the changes made here go up at once.
+ */
+export class PullCutError extends Error {
+  constructor() {
+    super('Pobieranie przerwane – najpierw wysłanie zmian z telefonu.')
+    this.name = 'PullCutError'
+  }
+}
+
+/** `p`, or `PullCutError` as soon as `cut` aborts (the request under way goes on unheard – its answer dropped). */
+function unlessCut<T>(p: Promise<T>, cut: AbortSignal | undefined): Promise<T> {
+  if (!cut) return p
+  if (cut.aborted) {
+    p.catch(() => undefined)
+    return Promise.reject(new PullCutError())
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onCut = () => reject(new PullCutError())
+    cut.addEventListener('abort', onCut, { once: true })
+    p.then(resolve, reject).finally(() => cut.removeEventListener('abort', onCut))
+  })
+}
+
 /** A fetch on demand of an engine whose sync stopped (`endFetches` – another folder, signed out; P-20). */
 export class FetchesEndedError extends Error {
   constructor() {
@@ -436,6 +461,8 @@ export class SyncEngine {
   private readonly rootId: string
   /** Its fetches on demand ended (`endFetches`): none writes into the mirror any more. */
   private fetchesEnded = false
+  /** The pull under way gives way to the push when this aborts (`pull`'s `cut`, TE-5). */
+  private pullCut: AbortSignal | undefined
   /** Fetches on demand writing into the mirror now (`endFetches` waits for them). */
   private readonly fetchWrites = new Set<Promise<void>>()
   /** D844: each file fetched on demand (`onDemandUnit`) → when it was last opened here (ms, the phone's clock). */
@@ -910,7 +937,17 @@ export class SyncEngine {
    * refuses to give is reported (`failed`) and tried again in the next pull; no connection, the token and the server's
    * trouble stop the pull.
    */
-  async pull(progress?: (done: number, total: number) => void, sink?: RunSink): Promise<PullResult> {
+  async pull(progress?: (done: number, total: number) => void, sink?: RunSink, cut?: AbortSignal): Promise<PullResult> {
+    // `cut` (TE-5): the delta's pages and the downloads – the long waits of a pull – end at once with `PullCutError` when it aborts.
+    this.pullCut = cut
+    try {
+      return await this.pullRun(progress, sink)
+    } finally {
+      this.pullCut = undefined
+    }
+  }
+
+  private async pullRun(progress?: (done: number, total: number) => void, sink?: RunSink): Promise<PullResult> {
     const today = logicalDayOf(this.now())
     const listing = await this.listChanges()
     try {
@@ -981,7 +1018,7 @@ export class SyncEngine {
     for (;;) {
       let page
       try {
-        page = await this.d.graph.delta(this.rootId, link)
+        page = await unlessCut(this.d.graph.delta(this.rootId, link), this.pullCut)
       } catch (e) {
         // The link too old (410 resyncRequired): the whole folder listed again and compared.
         if (e instanceof GraphError && e.status === 410 && link) {
@@ -1351,7 +1388,7 @@ export class SyncEngine {
           const k = next++
           const { item, rel } = batch[k]!
           try {
-            const read = await this.d.graph.read(item)
+            const read = await unlessCut(this.d.graph.read(item), this.pullCut)
             if (halted) return
             got[k] = read
           } catch (e) {
@@ -1548,10 +1585,17 @@ export class SyncEngine {
       void memoryFirst(this.d.vfs.markSynced(abs, e.dirty, meta, hash))
       return
     }
-    // Refused (412, 409, 404): this upload never landed – an earlier one whose answer was lost stays what this phone sent (P-2).
-    if (hash && this.d.vfs.get(abs)?.sent === hash) void memoryFirst(this.d.vfs.setSent(abs, unconfirmed))
+    // Refused (412, 409, 404): sent once, this upload never landed – an earlier one whose answer was lost stays what this phone sent
+    // (P-2). Sent again by the client after OneDrive's 5xx (`resent`, FI T637–T638): OneDrive may have taken the first sending and
+    // refused the second over the old version – its hash stays among the sent until OneDrive's version is read (`resolveConflict`):
+    // this phone's own – no copy, a change made since goes over it; another device's – a copy (`takeRemote` clears it either way);
+    // nothing there – out of the list.
+    const refused = (): void => {
+      if (hash && this.d.vfs.get(abs)?.sent === hash) void memoryFirst(this.d.vfs.setSent(abs, unconfirmed))
+    }
+    if (!res.resent || res.status === 404) refused()
     if (res.status === 404) throw new GraphError(404, 'itemNotFound', `Nie udało się wysłać ${rel} – brak folderu na OneDrive.`)
-    return this.resolveConflict(rel, e, copies, left, again)
+    return this.resolveConflict(rel, e, copies, left, again, res.resent ? refused : undefined)
   }
 
   /**
@@ -1563,10 +1607,12 @@ export class SyncEngine {
    * the data folder (moved out, the recycle bin) – a record's change stays a copy (its folder gone too – a version in its history,
    * T4716), the record is not brought back (D885).
    */
-  private async resolveConflict(rel: string, e: StoredEntry, copies: string[], left: LeftRecord[], again: boolean): Promise<Pushed> {
+  private async resolveConflict(rel: string, e: StoredEntry, copies: string[], left: LeftRecord[], again: boolean, refused?: () => void): Promise<Pushed> {
     const abs = absOf(rel)
     const remote = await this.d.graph.itemUnder(this.rootId, rel)
     if (!remote) {
+      // Nothing at its path: an upload sent again (`resent`) did not land here either – its hash out of the sent (FI T638).
+      refused?.()
       if (e.meta) {
         if (await this.inFolder(await this.d.graph.item(e.meta.id))) return DEFERRED
         if (isDataFile(rel)) {
@@ -1587,7 +1633,9 @@ export class SyncEngine {
           return
         }
       }
-      // Gone there meanwhile: this phone's version goes up as a new file next time.
+      // Gone there meanwhile: this phone's version goes up as a new file next time. The old item's id no longer names the path
+      // (TE-4): its „deleted” coming later in the delta never drops the file sent again under a new id.
+      if (e.meta && this.byId.get(e.meta.id) === rel) this.byId.delete(e.meta.id)
       await memoryFirst(this.d.vfs.setMeta(abs, null))
       return
     }
