@@ -70,12 +70,15 @@ export function settingsAtMinute(snapshot: DaySnapshot, facts: DayFacts, k: numb
 }
 
 /**
- * The settings a block of the whole cost reads at minute k (D695, D697 p. 3): those in force (`settingsAtMinute`); written by a version before the
- * whole cost (the day's snapshot, or a `day.snapshot` of the day in force then – `hourly`) – its starting costs as the wholes of now
- * (`wholeOfHourly`). One rule for the energy (`wholeBy`) and the tiles (`blockCosts`, `begunCosts`), so a tile says what the strip spends.
+ * The settings a block of the whole cost reads at minute k (D695, D697 p. 3): those in force, a change „od dziś” from its own minute on (en-1, D696 p. 2:
+ * the new number is the whole at once, as a cost changed on the tile – `block.cost`; the rest of the day's model takes it from the next minute,
+ * `settingsAtMinute`); written by a version before the whole cost (the day's snapshot, or a `day.snapshot` of the day in force then – `hourly`) – its
+ * starting costs as the wholes of now (`wholeOfHourly`). One rule for the energy (`wholeBy`) and the tiles (`blockCosts`, `begunCosts`), so a tile says
+ * what the strip spends.
  */
 export function wholeSettingsAt(snapshot: DaySnapshot, facts: DayFacts, k: number): RulesSettings {
-  const at = settingsAtMinute(snapshot, facts, k)
+  // A snapshot's minute is a whole index: in force at k inclusive = in force before k + 1.
+  const at = settingsAtMinute(snapshot, facts, k + 1)
   return at.hourly ? wholeOfHourly(at.settings) : at.settings
 }
 

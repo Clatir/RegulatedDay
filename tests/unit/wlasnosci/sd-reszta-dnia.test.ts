@@ -240,7 +240,8 @@ describe('„Przesuń resztę dnia o…” – grupy, „po bloku”, noce zmian
   it('noce zmiany czasu: bloki nocne (20:00–03:00) o +N i z powrotem o −N – te same godziny, każdy dokładnie o N', async () => {
     await fc.assert(
       fc.property(fc.constantFrom(...CHANGE_DAYS), planGen(20 * 60, 1620, ['flex', 'fixed', 'protected', 'background']), fc.nat(), fc.integer({ min: 1, max: 55 }), (date, g, pick, n) => {
-        // A start in the hour the clock skips (02:00–02:59 of the spring night) is `sd-1` below.
+        // A start in the hour the clock skips (02:00–02:59 of the spring night) moves from where the axis shows it (03:00), not from its plan's
+        // number – `sd-1` below.
         fc.pre(dayLengthMin(date) !== 1380 || g.plan.every((b) => b.startMin! < 1560 || b.startMin! >= 1620))
         const today = addDays(date, -1)
         const sel = g.plan[pick % g.plan.length]!
@@ -256,11 +257,11 @@ describe('„Przesuń resztę dnia o…” – grupy, „po bloku”, noce zmian
     )
   })
 
-  // bug sd-1: on the spring night (23 h) a block of a day to come planned in the skipped hour (02:00–02:59 – a template's or a series' block) is
-  // shown at 03:00, but „Przesuń resztę dnia o N” adds N to its plan's minute (`planAxisStart` – `plannedStart` without the clock's own number):
-  // with N below the rest of the skipped hour it stays at 03:00 on the axis (counted as moved), the blocks after it go N later – the break grows
-  // by N (D672: every one exactly N from where the axis shows it, the breaks stay). Today the forecast's own minute is used and it holds.
-  it.fails('sd-1: noc zmiany czasu na wiosnę, dzień przyszły – blok z godziny przeskoczonej (02:05, oś 03:00) o +30 stoi na osi o 03:30, przerwa do następnego zostaje', () => {
+  // sd-1 (fixed): on the spring night (23 h) a block of a day to come planned in the skipped hour (02:00–02:59 – a template's or a series' block) is
+  // shown at 03:00, but „Przesuń resztę dnia o N” added N to its plan's minute (`planAxisStart` – `plannedStart` without the clock's own number):
+  // with N below the rest of the skipped hour it stayed at 03:00 on the axis (counted as moved), the blocks after it went N later – the break grew
+  // by N (D672: every one exactly N from where the axis shows it, the breaks stay). `planAxisStart` now gives the minute the axis draws it at.
+  it('sd-1: noc zmiany czasu na wiosnę, dzień przyszły – blok z godziny przeskoczonej (02:05, oś 03:00) o +30 stoi na osi o 03:30, przerwa do następnego zostaje', () => {
     const date = '2027-03-27'
     const plan = [planBlock({ id: 'b1', categoryId: 'inne', startMin: 1565, durationMin: 5, origin: 'user' }), planBlock({ id: 'b2', categoryId: 'inne', startMin: 1630, durationMin: 5, origin: 'user' })]
     const d = future(date, plan)
@@ -268,8 +269,8 @@ describe('„Przesuń resztę dnia o…” – grupy, „po bloku”, noce zmian
     const before = shown(d.state)
     const c = shiftedRestDay(d, fileOf(date, plan), ['b1'], 30, addDays(date, -1))
     const after = shown(computeDay({ ...d.ctx, plan: c.plan }))
-    expect(after.get('b1')! - before.get('b1')!).toBe(30) // now 0: it stays at 03:00
-    expect(after.get('b2')! - after.get('b1')!).toBe(before.get('b2')! - before.get('b1')!) // now 40 instead of 10
+    expect(after.get('b1')! - before.get('b1')!).toBe(30) // was 0: it stayed at 03:00
+    expect(after.get('b2')! - after.get('b1')!).toBe(before.get('b2')! - before.get('b1')!) // was 40 instead of 10
   })
 })
 

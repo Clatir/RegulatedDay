@@ -59,6 +59,17 @@ describe('propozycja regeneracji', () => {
     expect(settings.categories.regeneracja!.variants.at(-1)).toEqual(own)
     expect(suggestRegen(settings, 'head')).toBe('sauna')
   })
+
+  it('en-2: sposób usunięty (archiwum – znika z wyboru) nigdy nie jest proponowany; wszystkie usunięte – żaden (koszt podkategorii)', () => {
+    const regen = DEFAULT_SETTINGS.categories.regeneracja!
+    const withWays = (variants: typeof regen.variants) => ({ ...DEFAULT_SETTINGS, categories: { ...DEFAULT_SETTINGS.categories, regeneracja: { ...regen, variants } } })
+    const noNap = withWays(regen.variants.map((v) => (v.id === 'drzemka' ? { ...v, archived: true } : v)))
+    // Head: „Leżenie, drzemka” removed – the first of the cheapest left (cisza); body – too.
+    expect(suggestRegen(noNap, 'head')).toBe('cisza')
+    expect(suggestRegen(noNap, 'body')).not.toBe('drzemka')
+    expect(suggestRegen(noNap, 'emotions')).toBe('spacer')
+    expect(suggestRegen(withWays(regen.variants.map((v) => ({ ...v, archived: true }))), 'head')).toBeNull()
+  })
 })
 
 describe('Reakcja na rezerwę', () => {

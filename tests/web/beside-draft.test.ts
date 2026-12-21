@@ -102,7 +102,7 @@ describe('przegląd r1 – szkic obok liczony po opuszczeniu poprzedniego (T5297
     expect(read).toBeGreaterThan(leave)
     expect(count).toBeGreaterThan(read)
     expect(body).toMatch(/const there = dayPlan\(model\.ctx\.snapshot, /)
-    expect(body).toMatch(/base: groupBase\(plan, axisItems\.items, target\), nowMin: isToday \? logicalMinuteOf\(date, Date\.now\(\)\) : null/)
+    expect(body).toMatch(/base: groupBase\(plan, axisItems\.items, target\), nowMin: isToday \? ownLogicalMinuteOf\(date, Date\.now\(\)\) : null/)
     // Review r2: the end of the group with the draft just saved (the axis does not draw it yet) – `axisEndOf` on that plan; r3 (T5306): only that
     // draft (its id taken before it is left) counts by its plan, from the group's place on the axis.
     expect(body.indexOf('const fresh = draft?.id ?? null')).toBeGreaterThan(-1)

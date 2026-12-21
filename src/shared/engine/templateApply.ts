@@ -28,12 +28,13 @@ import { dayBlocks, dayRaw, isRaw, putBlock, setCancelled, setSessionAnswer, typ
 import { compareEvents, isKnown, type AnyEvent, type DaySnapshot } from '../model/events'
 import { dayFileFrom, layerKept, PLAN_MAX, PLAN_MIN, sessionIdOf, templateVersionOn, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
 import { dayAnswer, entryDef, sessionEntries } from '../model/templateSessions'
-import { logicalDayOf, logicalMinuteOf, placeLogical } from '../time/day'
-import { leftOutRun, startPlanned, type BlockInfo } from './blocks'
+import { logicalDayOf, placeLogical } from '../time/day'
+import { MINUTE } from '../time/zone'
+import { leftOutRun, plannedSpan, startPlanned, type BlockInfo } from './blocks'
 import { dayPlan, sessionBlock, sessionBlockId, templateBlockId, templateDayBlocks } from './createDay'
 import type { DayContext, DayState } from './day'
 import { OPEN, type DayFacts } from './facts'
-import { gridOf, logicalSpan } from './grid'
+import { atOf, gridOf, logicalSpan } from './grid'
 import { happenedDrafts, happenedEnd } from './happened'
 import { besideOffset, groupRootOf } from './parallel'
 import { DEFAULT_GENERAL } from '../model/rd'
@@ -568,7 +569,10 @@ export const DONE_TEXT = {
  * in one step with the file): a block of the plan, not begun nor taken off, gone by (its planned end on the axis of the plan – `dayPlan`, as
  * the window judged it – not after now; every block of a day gone by), taken by `takeGoneBy` against the day's runs in the foreground. As
  * „Odbyło się” of the ritual: `block.start` `how: 'plan'` at its planned start (no sample, no note – T500) and `block.end` done at its
- * planned end. `taken` – the blocks written, `skipped` – the others with why.
+ * planned end. `taken` – the blocks written, `skipped` – the others with why. CZ-4 (D1042): the run stands where the engine plans the block – its
+ * start on the day's grid (`plannedSpan`, anchors after their anchor's planned length) and its planned length in minutes gone by, as „Potwierdź minione
+ * wg planu” and the ritual write it (`confirmPastDrafts`) – never the clock's numbers of its end (a day of 23 or 25 h would lose or gain an hour); gone by
+ * – that end not after `at`.
  */
 export function templateDoneDrafts(
   ctx: Pick<DayContext, 'date' | 'plan'>,
@@ -577,9 +581,15 @@ export function templateDoneDrafts(
   at: number
 ): { drafts: TimerDraft[]; taken: string[]; skipped: Array<{ id: string; why: DoneSkipWhy }> } {
   const date = ctx.date
-  const nowMin = date < logicalDayOf(at) ? Number.POSITIVE_INFINITY : logicalMinuteOf(date, at)
+  const dayGone = date < logicalDayOf(at)
   const spans = spansOf(ctx.plan)
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
+  const grid = gridOf(date)
+  // Where the block's run begins (ms): its planned start on the grid; no place there – its start placed on the clock.
+  const fromOf = (info: BlockInfo, start: number): number => {
+    const p = plannedSpan(info, infos)
+    return p ? atOf(grid, p.start) : placeLogical(date, start)
+  }
   const plan = new Map(ctx.plan.map((b) => [b.id, b]))
   const skipped: Array<{ id: string; why: DoneSkipWhy }> = []
   const cands: GoneByBlock[] = []
@@ -587,7 +597,8 @@ export function templateDoneDrafts(
     const info = infos.get(id)
     const s = spans.get(id)
     const f = state.facts.blocks.get(id)
-    const why: DoneSkipWhy | null = !info?.inPlan || !s ? 'notInPlan' : f?.startedAt != null || f?.parkedAt != null || f?.cancelledAt != null ? 'begun' : s.end > nowMin ? 'notPast' : null
+    const why: DoneSkipWhy | null =
+      !info?.inPlan || !s ? 'notInPlan' : f?.startedAt != null || f?.parkedAt != null || f?.cancelledAt != null ? 'begun' : !dayGone && fromOf(info, s.start) + (s.end - s.start) * MINUTE > at ? 'notPast' : null
     if (why) skipped.push({ id, why })
     else cands.push({ id, ...s!, bg: info!.bg, anchor: plan.get(id)?.anchor ?? null, group: groupRootOf(plan, id) ?? id })
   }
@@ -604,7 +615,8 @@ export function templateDoneDrafts(
       skipped.push({ id, why: 'noRoom' })
       continue
     }
-    drafts.push(...happenedDrafts(info, ctx.plan, placeLogical(date, s.start), placeLogical(date, end)))
+    const from = fromOf(info, s.start)
+    drafts.push(...happenedDrafts(info, ctx.plan, from, from + (end - s.start) * MINUTE))
     written.push(id)
   }
   return { drafts, taken: written, skipped }

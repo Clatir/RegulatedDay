@@ -15,6 +15,7 @@ import {
   LOGICAL_DAY_START_MIN,
   logicalDayOf,
   logicalMinuteOf,
+  ownLogicalMinuteOf,
   placeLogical,
   resolveLogical,
   weekStart
@@ -300,11 +301,14 @@ describe('D1087: nowy blok nigdy nie zaczyna się przed „teraz”', () => {
     )
   })
 
-  // bug cz-1: on the night the clock goes back, at the second 02:30 the window's „now” is 1590 (02:30) – the start it proposes means
+  // cz-1 (fixed): on the night the clock goes back, at the second 02:30 the window's „now” was 1590 (02:30) – the start it proposed meant
   // the first 02:30, an hour before now (D1087, T585: a start the plan can hold is a minute with its own number – the second 02:xx → 03:00).
-  it.fails('cz-1: o drugiej 02:30 nocy 24/25.10.2026 „+ Blok” / Ctrl+N / „Tydzień” stawiają blok godzinę wstecz', () => {
+  // The window reads „now” by `ownLogicalMinuteOf` (03:00 there) – every place that proposes a start or compares one with now.
+  it('cz-1: o drugiej 02:30 nocy 24/25.10.2026 „+ Blok” / Ctrl+N / „Tydzień” nie stawiają bloku godzinę wstecz', () => {
     const now = second0230(AUTUMN_2026)
-    const w = { isToday: true, nowMin: logicalMinuteOf(AUTUMN_2026, now), wakeMin: 360 }
+    expect(logicalMinuteOf(AUTUMN_2026, now)).toBe(1590)
+    expect(ownLogicalMinuteOf(AUTUMN_2026, now)).toBe(1620)
+    const w = { isToday: true, nowMin: ownLogicalMinuteOf(AUTUMN_2026, now), wakeMin: 360 }
     const day = new Scenario({ date: AUTUMN_2026, plan: [] })
     expect(placeLogical(AUTUMN_2026, earliestNewStart(w))).toBeGreaterThanOrEqual(now)
     expect(placeLogical(AUTUMN_2026, nextFreeStart(day.stateAt(now), w, 30))).toBeGreaterThanOrEqual(now)
@@ -324,23 +328,23 @@ describe('D601, D603: szybki zapis „@dzień godzina” – godzina, która min
     )
   })
 
-  // bug cz-2: at the second 02:30, „@dziś 02:45” means the first 02:45 (spec „Dzień i czas”) – 45 min ago – but `notPlacedBefore`
-  // compares logical minutes (1605 ≥ 1590) and lets it on the axis in the past instead of „ta godzina już minęła”.
-  it.fails('cz-2: o drugiej 02:30 „@dziś 02:45” staje na osi 45 min wstecz zamiast „ta godzina już minęła”', () => {
+  // cz-2 (fixed): at the second 02:30, „@dziś 02:45” means the first 02:45 (spec „Dzień i czas”) – 45 min ago – `notPlacedBefore` compared
+  // logical minutes (1605 ≥ 1590) and let it on the axis in the past instead of „ta godzina już minęła”.
+  it('cz-2: o drugiej 02:30 „@dziś 02:45” – „ta godzina już minęła”, nie blok 45 min wstecz', () => {
     const now = second0230(AUTUMN_2026)
     expect(notPlacedBefore(AUTUMN_2026, 1605, now)).not.toBeNull()
   })
 
-  // bug cz-3: the free places of „Zaplanuj…” (D659) – `slotGone` – compare logical minutes too: at the second 02:30 a place at 02:40
-  // (the first – 50 min ago) is not gone, a click plans into the past.
-  it.fails('cz-3: o drugiej 02:30 wolne miejsce na 02:40 nie jest „minione”, choć to godzina sprzed 50 min', () => {
+  // cz-3 (fixed): the free places of „Zaplanuj…” (D659) – `slotGone` – compared logical minutes too: at the second 02:30 a place at 02:40
+  // (the first – 50 min ago) was not gone, a click planned into the past.
+  it('cz-3: o drugiej 02:30 wolne miejsce na 02:40 jest „minione” (godzina sprzed 50 min)', () => {
     const now = second0230(AUTUMN_2026)
     expect(slotGone({ date: AUTUMN_2026, startMin: 1600 }, AUTUMN_2026, now)).toBe(true)
   })
 
-  // bug cz-4: „Odbyło się” of the ritual (`templateDoneDrafts`) refuses a block of the template that ended 50 min ago (02:10–02:40 the
-  // first pass) as „notPast” at the second 02:30 – the end in logical minutes (1600) is compared with the minute the clock shows (1590).
-  it.fails('cz-4: o drugiej 02:30 blok 02:10–02:40 (pierwszej) nie jest „minął” dla „Odbyło się”', () => {
+  // cz-4 (fixed): „Odbyło się” of the ritual (`templateDoneDrafts`) refused a block of the template that ended 50 min ago (02:10–02:40 the
+  // first pass) as „notPast” at the second 02:30 – the end in logical minutes (1600) was compared with the minute the clock shows (1590).
+  it('cz-4: o drugiej 02:30 blok 02:10–02:40 (pierwszej) „minął” dla „Odbyło się”', () => {
     const now = second0230(AUTUMN_2026)
     const plan = [block({ id: 'a', cat: 'analiza', at: '02:10', min: 30, origin: 'template' })]
     const state = new Scenario({ date: AUTUMN_2026, plan }).stateAt(now)

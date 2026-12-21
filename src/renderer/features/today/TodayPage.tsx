@@ -24,7 +24,7 @@ import { dayPlan } from '@shared/engine/createDay'
 import { besideOpen, NOT_BESIDE, parallelFullText } from '@shared/engine/parallel'
 import type { StepOp } from '@shared/model/steps'
 import { DAY_TYPE_NAMES, RANGES } from '@shared/model/settings'
-import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
+import { logicalDayOf, logicalMinuteOf, ownLogicalMinuteOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { TimeField } from '../../components/fields'
 import { useNarrowWindow } from '../../components/narrow'
@@ -358,7 +358,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // Ctrl+N: a new block in the nearest free place (spec „Tworzenie”) – today from the next quarter, another day an hour
   // after the wake (A6-24); at night it ends at 04:00 at the latest (D1086), never starting before now (D1087). D662 (T3099): a free place as long as the new block will be.
   // D1077: of the subcategory used last (`newBlockStart`), as the window of „Tydzień”.
-  const newHere = () => create((categoryId) => freshPlace(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories, categoryId).startMin, undefined, true, true)
+  const newHere = () => create((categoryId) => freshPlace(model.state, { isToday, nowMin: ownLogicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories, categoryId).startMin, undefined, true, true)
   useNewShortcut(newHere)
   // PgUp / PgDn / Home (D6, P8): the day before, the day after, today – as the arrows and „Dziś” of the heading.
   usePeriodKeys({ prev: () => openDay(addDays(date, -1)), next: () => openDay(addDays(date, 1)), today: () => (isToday ? undefined : openDay(null)) })
@@ -381,7 +381,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }
   // T3079: the nearest free place on the day without the sprawa's own block of before (as „Zaplanuj…” proposes it).
   const planCaseNext = (x: CaseItem) => {
-    const start = caseFreeStart(model, today, [x.record], { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, x.estimateMin)
+    const start = caseFreeStart(model, today, [x.record], { isToday, nowMin: ownLogicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, x.estimateMin)
     // No place counted (T3079): nothing is put on the axis.
     if (start != null) planCaseOne(x.record.id, start)
   }
@@ -709,7 +709,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * now or later – it moves there; a begun one leaves its run off the day (`moveBegunBlock`, one „Cofnij” of both).
    */
   const moveAhead = (id: string, startMin: number): false | void => {
-    if (!isToday || !aheadDropOk(startMin, logicalMinuteOf(date, Date.now()))) return false
+    if (!isToday || !aheadDropOk(startMin, ownLogicalMinuteOf(date, Date.now()))) return false
     // A block „po bloku” – its anchor becomes the hour it is put at (D708 p. 3).
     const dragged = dragChange(model, id, { startMin, endMin: startMin }, null, { startMin, endMin: startMin }, pushes)
     if (!dragged) return false
@@ -752,12 +752,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     if (b) void copyDayBlock({ blockId: id, name: blockName(b, names), from: date, to: date, startMin })
   }
   /** Why a copy (Ctrl) of tile `id` may not stand at `startMin` (its ghost says it): a block gone by of today – before now. */
-  const copyDeniedAt = (id: string, startMin: number): string | null => (isToday && axis.items.find((i) => i.id === id)?.ahead && !aheadDropOk(startMin, logicalMinuteOf(date, Date.now())) ? BEFORE_NOW_TEXT : null)
+  const copyDeniedAt = (id: string, startMin: number): string | null => (isToday && axis.items.find((i) => i.id === id)?.ahead && !aheadDropOk(startMin, ownLogicalMinuteOf(date, Date.now())) ? BEFORE_NOW_TEXT : null)
   /**
    * D720: the block `id` grabbed by the right half of its tile and dropped onto block `target` – they swap places (today and later, `daySwap`); null – no
    * swap there (the drag stays a move, D492).
    */
-  const swapOf = (id: string, target: string): DaySwap | null => (pushes ? daySwap(model, axis.items, id, target, logicalMinuteOf(date, Date.now()), (b) => blockName(b, names)) : null)
+  const swapOf = (id: string, target: string): DaySwap | null => (pushes ? daySwap(model, axis.items, id, target, ownLogicalMinuteOf(date, Date.now()), (b) => blockName(b, names)) : null)
   const ontoShown = (id: string) => {
     const i = axis.items.find((x) => x.id === id)
     return i ? { startMin: i.startMin, endMin: i.endMin } : null
@@ -786,7 +786,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const item = axis.items.find((i) => i.id === d.id)
     // D706: a block gone by moved by its body – to now or later; a begun one without its run (the undos of `unrun`).
     if (item?.ahead && !d.edge && !d.copy) {
-      return { key: `a|${at}`, change: () => { if (!aheadDropOk(d.span.startMin, logicalMinuteOf(date, Date.now()))) return null; const c = dragChange(model, d.id, { startMin: d.span.startMin, endMin: d.span.startMin }, null, { startMin: d.span.startMin, endMin: d.span.startMin }, pushes); return c ? aheadTrial(model, planAfter(plan, unanchored(c)), d.id) : null } }
+      return { key: `a|${at}`, change: () => { if (!aheadDropOk(d.span.startMin, ownLogicalMinuteOf(date, Date.now()))) return null; const c = dragChange(model, d.id, { startMin: d.span.startMin, endMin: d.span.startMin }, null, { startMin: d.span.startMin, endMin: d.span.startMin }, pushes); return c ? aheadTrial(model, planAfter(plan, unanchored(c)), d.id) : null } }
     }
     if (item?.movable) {
       return { key: `m|${at}`, change: () => { const c = d.copy ? copyChange(d.id, d.span.startMin) : movableChange(d.id, d.span, d.edge, d.shown); return c ? changeTrial(model, c) : null } }
@@ -833,7 +833,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const there = dayPlan(model.ctx.snapshot, raw ? dayFileFrom(raw, date) : null)
     const max = rd.general.parallelMax
     // D970 (T5295): from the group's place on the axis (the forecast's), never before now – the draft stands where the block will.
-    const at = { base: groupBase(plan, axisItems.items, target), nowMin: isToday ? logicalMinuteOf(date, Date.now()) : null }
+    const at = { base: groupBase(plan, axisItems.items, target), nowMin: isToday ? ownLogicalMinuteOf(date, Date.now()) : null }
     // Review r2–r4: a block saved since the axis was drawn is not on it yet – its end from the plan, where the axis has its group (a full group: the new
     // draft after it, never on it); a block the axis does not draw (parked, cancelled) – no end.
     const d = besideDraft(there, target, max, axisEndOf(there, (x) => forecastEndOf(axis.items, x), (x) => x === fresh || !drawn.has(x), at), offsetMin, at)

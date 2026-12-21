@@ -172,6 +172,28 @@ describe('powody, dla których blok nie stanął na osi (D601, D603)', () => {
     expect(notPlacedBefore(WED, 1500, at(WED, 23, 30))).toBeNull()
   })
 
+  it('CZ-2: bieżąca minuta stoi przez całą minutę – „@12:00” wpisane o 12:00:30 i 12:00:59 nie jest „minione”', () => {
+    expect(notPlacedBefore(WED, 12 * 60, at(WED, 12) + 30_000)).toBeNull()
+    expect(notPlacedBefore(WED, 12 * 60, at(WED, 12) + 59_999)).toBeNull()
+    // The minute before is gone, also at the first millisecond of the current one; the night after the date the same.
+    expect(notPlacedBefore(WED, 11 * 60 + 59, at(WED, 12) + 30_000)).toBe(NOT_PLACED.hourGone)
+    expect(notPlacedBefore(WED, 1530, placeLogical(WED, 1530) + 30_000)).toBeNull()
+    expect(notPlacedBefore(WED, 1529, placeLogical(WED, 1530) + 30_000)).toBe(NOT_PLACED.hourGone)
+  })
+
+  it('CZ-3: „@2:30” w dniu, którego zegar przeskakuje 2:00 → 3:00 – odmowa słowami pól godziny (nie cicho 03:00)', () => {
+    const MARCH = '2027-03-27'
+    const q = parseQuickWords('Raport @2:30', MARCH, CATS, 600)
+    expect(q).toMatchObject({ startMin: 1590, doDate: MARCH })
+    expect(notPlacedBefore(MARCH, 1590, placeLogical(MARCH, 600))).toBe(NOT_PLACED.skippedHour)
+    expect(quickSavedText('Raport', { notPlaced: NOT_PLACED.skippedHour })).toBe('Zapisano: Raport – nie postawiono na osi: tej godziny nie ma w tym dniu – zegar przesunięto z 2:00 na 3:00')
+    // The hour before and after the gap stands; a day gone by says its own reason first; the autumn's doubled hour stands (its first one).
+    expect(notPlacedBefore(MARCH, 1560 - 1, placeLogical(MARCH, 600))).toBeNull()
+    expect(notPlacedBefore(MARCH, 1620, placeLogical(MARCH, 600))).toBeNull()
+    expect(notPlacedBefore(MARCH, 1590, placeLogical('2027-03-28', 600))).toBe(NOT_PLACED.dayGone)
+    expect(notPlacedBefore('2026-10-24', 1590, placeLogical('2026-10-24', 600))).toBeNull()
+  })
+
   it('jedno brzmienie linii: „Zapisano: <tytuł> – nie postawiono na osi: <powód>”, bez „Skrzynki”; postawiona – „Dodano na oś”', () => {
     expect(quickSavedText('Raport', { notPlaced: NOT_PLACED.hourGone })).toBe('Zapisano: Raport – nie postawiono na osi: ta godzina już minęła')
     expect(quickSavedText('Raport', { placed: 'jutro 15:00' })).toBe('Dodano na oś: Raport – jutro 15:00')

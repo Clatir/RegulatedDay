@@ -34,7 +34,7 @@ import {
   type RequestRecord
 } from '../model/requests'
 import { repeatPatched, REPEAT_ONLY_TASK, taskRepeatJson, type TaskRepeatInput } from '../model/taskRepeat'
-import { logicalDayOf, logicalMinuteOf, weekStart } from '../time/day'
+import { logicalDayOf, ownLogicalMinuteOf, weekStart } from '../time/day'
 import { addDays, isIsoDate, weekday } from '../time/zone'
 import { durationLabel } from '../format'
 import type { DayContext, DayState } from './day'
@@ -643,7 +643,7 @@ export function casePlan(i: CasePlanInput): CasePlan | CasePlanRefusal | null {
   let beside: CasePlan['beside']
   if (i.beside) {
     // D694: on the day as this change leaves it so far – without the old block, with the new blocks of the planning before this one.
-    const place = besidePlace(planWith(fileOf(i.date)), i.beside, Math.floor(logicalMinuteOf(i.date, i.at)), i.beside.made)
+    const place = besidePlace(planWith(fileOf(i.date)), i.beside, Math.floor(ownLogicalMinuteOf(i.date, i.at)), i.beside.made)
     if (!place) return { refused: 'beside' }
     block = { ...(i.block ?? caseBlock(r, place.startMin, i.rules, i.durationMin)), startMin: place.startMin, anchor: null, alongside: place.alongside, besideOf: undefined, besideMin: undefined }
     beside = { kind: place.kind, root: place.root }

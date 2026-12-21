@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CaseItem } from '@shared/engine/cases'
 import { groupCount } from '@shared/groupText'
-import { logicalMinuteOf } from '@shared/time/day'
+import { ownLogicalMinuteOf, skippedHourOf } from '@shared/time/day'
 import { DateField, TimeField } from '../../components/fields'
 import { Dialog } from '../../components/Dialog'
 import { useBusy } from '../../lib/busy'
@@ -48,7 +48,7 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
   // Counted again only when the day, the sprawy or the clock change (the day without their own blocks may be counted for it – T3077).
   const what = records.map((r) => [r.id, r.kind, r.estimateMin, r.day, r.block].join(':')).join('|')
   // T3078: no proposal on a day that cannot be read now, nor on the memory of an earlier read (`useDayCount` gives no model then).
-  const proposed = useMemo(() => (model && model.date === date && !failed ? groupFreeStart(model, today, { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, items) : null), [model, failed, date, today, now, what])
+  const proposed = useMemo(() => (model && model.date === date && !failed ? groupFreeStart(model, today, { isToday: date === today, nowMin: ownLogicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, items) : null), [model, failed, date, today, now, what])
   // D694: the block chosen for „Równolegle z „…””; null – none (the hour of the fields counts).
   const [beside, setBeside] = useState<string | null>(null)
   const planAt = start ?? proposed
@@ -124,7 +124,7 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
             if (e.key === 'Enter' && !refused.current && canPlan && !failed) setAsked(true)
           }}
         >
-          <TimeField value={at} onCommit={pickStart} commitSame onReject={() => void (refused.current = true)} shellClassName="w-[76px]" aria-label="Początek" data-testid="plan-group-start" />
+          <TimeField value={at} onCommit={pickStart} check={(m) => skippedHourOf(date, m)} commitSame onReject={() => void (refused.current = true)} shellClassName="w-[76px]" aria-label="Początek" data-testid="plan-group-start" />
         </span>
       </div>
       <GapSlotButtons

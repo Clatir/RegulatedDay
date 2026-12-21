@@ -5,7 +5,8 @@
  * the occurrence it is.
  */
 import { useRef, useState } from 'react'
-import { logicalMinuteOf, resolveLogical } from '@shared/time/day'
+import { SKIPPED_HOUR } from '@shared/format'
+import { logicalMinuteOf, resolveLogical, skippedHourOf } from '@shared/time/day'
 import type { WallPick } from '@shared/time/zone'
 import { TimeField } from '../../components/fields'
 import { Segmented } from '../../components/ui'
@@ -17,8 +18,6 @@ export interface TypedTime {
   /** Which occurrence of a doubled hour. */
   pick: WallPick
 }
-
-export const SKIPPED_HOUR = 'Tej godziny nie ma w tym dniu – zegar przesunięto z 2:00 na 3:00'
 
 /** The field's start: the minute the instant shows on the clock and which occurrence of a doubled hour it is. */
 export function typedOf(date: string, at: number): TypedTime {
@@ -86,7 +85,7 @@ export function DayTime({ date, value, onTyped, onEnter, onEscape, label, testId
     <>
       <TimeField
         value={value.min}
-        check={(m) => (resolveLogical(date, m).ok ? null : SKIPPED_HOUR)}
+        check={(m) => skippedHourOf(date, m)}
         onCommit={() => undefined}
         // Taken also when equal to what it shows (typed again after a refusal) – the occurrence picked stays then.
         onAccept={(m) => onTyped({ min: m, pick: m === value.min ? value.pick : 'first' })}

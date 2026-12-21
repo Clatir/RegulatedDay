@@ -63,7 +63,7 @@ D160, D170, D176, D200, D241, D244, D269, D272, D275, D301. Decyzje T492–T496.
 - „Strona B” i kalibracja liczą dzień jak jego ocena: zdarzenia do `know` zamrożenia (`facts.frozen.know`).
 - Użycie komputera po końcu pracy („Strona B”) = czas bez bloku będący regeneracją (`REST_FREE`) i czas do wyjaśnienia
   bez odpowiedzi (z odpowiedzią albo ✓ rytuału – nie), do pory snu. Dowody kosztów: okno do poprzedniej kotwicy albo
-  check-inu, najwyżej 3 h, kotwice z jednej minuty dzielą okno, skutek według ustawień z minuty sygnału.
+  check-inu, najwyżej 3 h, kotwice z jednej minuty dzielą okno (check-in między nimi – nie, EN-1), skutek według ustawień z minuty sygnału.
 - Próbki czasu: start i koniec podane przez Ciebie (kliknięcie, odpowiedź, czas podany później, poprawka); wiersz
   rytuału „odbył się” (`how: 'plan'`) nigdy. Trafność: tylko kliknięcia zapisane od razu (`live`).
 - Start i koniec „z kliknięcia” = zapisane najwyżej 60 s od swojej chwili (`live`); poza komputerem koniec z odpowiedzi

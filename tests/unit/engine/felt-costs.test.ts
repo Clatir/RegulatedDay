@@ -85,11 +85,12 @@ describe('T3576: szacunek od kosztów w mocy w dniu dowodu', () => {
     expect(evidenceOf(s).felt!.costs).toEqual({ analiza: { head: 9, emotions: 3, senses: 3, body: 0 } })
   })
 
-  it('T3605: zmiana „od dziś” w dniu dowodu – koszty minut odcinka ważone udziałem (31 minut po 9, 29 po 19 – zmiana od minuty po swojej), nie koszt z końca dnia', () => {
+  // en-1 (D696 p. 2): a change „od dziś” is a block's whole from its own minute on (`wholeSettingsAt`, as the energy charges it) – was from the minute after (31 / 29).
+  it('T3605: zmiana „od dziś” w dniu dowodu – koszty minut odcinka ważone udziałem (30 minut po 9, 30 po 19 – zmiana od swojej minuty, jak energia), nie koszt z końca dnia', () => {
     const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } }).checkin('08:00', MID).ran('a', '09:00', '10:00')
     const changed = { ...s.settings, categories: { ...s.settings.categories, analiza: { ...s.settings.categories.analiza!, costs: { head: 19, emotions: 3, senses: 3, body: 0 } } } }
     s.raw({ k: 'day.snapshot', at: s.at('09:30'), dayType: 'zwykly', settings: changed, reason: 'today' }, '09:30')
-    expect(evidenceOf(s).felt!.costs!.analiza!.head).toBeCloseTo((31 * 9 + 29 * 19) / 60, 5)
+    expect(evidenceOf(s).felt!.costs!.analiza!.head).toBeCloseTo((30 * 9 + 30 * 19) / 60, 5)
   })
 })
 
@@ -144,7 +145,8 @@ describe('T3609: klucz minuty z ustawień tej minuty (szacunek); przegląd na kl
     const changed = { ...s.settings, categories: { ...s.settings.categories, sprawy: { ...s.settings.categories.sprawy!, variants: s.settings.categories.sprawy!.variants.map((v) => (v.id === 'przy-komputerze' ? { ...v, costs: own } : v)) } } }
     s.raw({ k: 'day.snapshot', at: s.at('09:30'), dayType: 'zwykly', settings: changed, reason: 'today' }, '09:30').signal('glasses', '10:00')
     const e = evidence(s)
-    expect(e.felt!.minutes).toEqual({ sprawy: 31, 'sprawy:przy-komputerze': 29 })
+    // en-1: the minute of the change is the variant's (its cost from that minute on, as the energy).
+    expect(e.felt!.minutes).toEqual({ sprawy: 30, 'sprawy:przy-komputerze': 30 })
     expect(e.felt!.count).toEqual({ sprawy: 1, 'sprawy:przy-komputerze': 1 })
     expect(e.felt!.costs).toEqual({ sprawy: { head: 3, emotions: 3, senses: 3, body: 3 }, 'sprawy:przy-komputerze': own })
     // The review's keying unchanged: the stretch's key from the day's settings.

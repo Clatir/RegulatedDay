@@ -14,7 +14,7 @@ import { logicalClock, plDateWithWeekday } from '@shared/format'
 import { energyChangeText } from '@shared/groupText'
 import type { RequestRecord } from '@shared/model/requests'
 import { dayWord } from '@shared/quickDates'
-import { logicalMinuteOf, placeLogical } from '@shared/time/day'
+import { ownLogicalMinuteOf, placeLogical } from '@shared/time/day'
 import { useNow } from '../../lib/clock'
 import { useData } from '../../store/data'
 import { readDay, type DayModel } from '../../store/day'
@@ -55,8 +55,11 @@ export function ownBlocksOf(model: Pick<DayModel, 'date' | 'ctx' | 'state'>, rec
   return out
 }
 
-/** The logical minute of `today` at the instant `at` rounded up to the minute (10:00:00 – 10:00, 10:00:01 – 10:01). */
-export const minuteUp = (today: string, at: number): number => Math.round(logicalMinuteOf(today, Math.ceil(at / 60_000) * 60_000))
+/**
+ * The logical minute of `today` at the instant `at` rounded up to the minute (10:00:00 – 10:00, 10:00:01 – 10:01); in the second pass of a doubled
+ * hour – 03:00 (`ownLogicalMinuteOf`, CZ-1: a place in that hour means its first pass, gone by then).
+ */
+export const minuteUp = (today: string, at: number): number => Math.round(ownLogicalMinuteOf(today, Math.ceil(at / 60_000) * 60_000))
 
 /**
  * `model`'s day without the sprawy's own blocks of before (as planning them again takes them out, with what is anchored to them), laid with

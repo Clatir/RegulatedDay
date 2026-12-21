@@ -160,7 +160,7 @@ function EndAtButton({ id, date, range }: { id: string; date: string; range: End
       </button>
     )
   const submit = () => {
-    const p = parseEndAt(text, liveEndAt(date, range))
+    const p = parseEndAt(text, liveEndAt(date, range), date)
     if (!p.ok) {
       setWhy(p.message)
       return

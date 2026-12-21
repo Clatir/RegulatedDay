@@ -229,6 +229,12 @@ export function parseDate(text: string, today: string, o: { past?: boolean; back
 }
 
 /**
+ * The refusal of a time typed for a day that its clock skips (spec „Dzień i czas”, T422: the hour moved on from 2:00 to 3:00) – one
+ * wording for every field of a day's time (`skippedHourOf` in `time/day.ts`) and the quick capture's reason.
+ */
+export const SKIPPED_HOUR = 'Tej godziny nie ma w tym dniu – zegar przesunięto z 2:00 na 3:00'
+
+/**
  * A time of the logical day typed (spec „Czas i długość”): „7:05”, „705”, „07.05”, „7”; 00:00–03:59 is the night after
  * the date („+1”, minutes 1440–1679). Answers minutes since 00:00 of the logical day's date.
  */

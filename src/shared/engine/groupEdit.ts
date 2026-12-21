@@ -309,10 +309,16 @@ function planAxisIdx(l: Lookup, id: string): number | null {
   return p == null ? null : idxOfLogical(l.day.state.grid, p)
 }
 
-/** `planAxisIdx` as a logical minute (`plannedStart` itself when no buffer is in its way). */
+/**
+ * `planAxisIdx` as a logical minute – where the axis of the plan draws the start, as the clock numbers it (`axisMinute`): `plannedStart` itself, but a
+ * minute of the hour the clock skips (the spring night, a template's or a series' block at 02:05 – drawn at 03:00) is the minute it stands at (sd-1:
+ * „Przesuń resztę dnia” moves it N from there, D672); the first pass of a doubled hour stays as it is.
+ */
 function planAxisStart(l: Lookup, id: string): number | null {
   const s = behindBuffer(l, id)
-  return s ? axisMinute(l.day.state.grid, s.start) : plannedStartOf(l.plan, id)
+  if (s) return axisMinute(l.day.state.grid, s.start)
+  const p = plannedStartOf(l.plan, id)
+  return p == null ? null : axisMinute(l.day.state.grid, idxOfLogical(l.day.state.grid, p))
 }
 
 /**

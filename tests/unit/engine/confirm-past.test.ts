@@ -24,6 +24,7 @@ import type { Pool } from '@shared/model/categories'
 import { RULES_VERSION } from '@shared/model/events'
 import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
+import { dayEnd, placeLogical, resolveLogical } from '@shared/time/day'
 import { Scenario, block, lm } from './dsl'
 
 const DATE = '2026-11-25'
@@ -512,3 +513,40 @@ describe('D665 – linia zakładana liczy dzień tak, jakby minione bloki były 
 
 /** The energy of the day as it is, without the drawing's assumptions. */
 const countedBy = (ctx: ReturnType<typeof dayAt>['ctx'], state: ReturnType<typeof dayAt>['state']) => computeEnergy(ctx, state, { moduleOn: true })
+
+describe('CZ-4: „Odbyło się” szablonu = „Potwierdź minione” w dniu 23 i 25 h (D1042)', () => {
+  const runOf = (drafts: ReadonlyArray<{ k: string; at?: number }>) => {
+    const s = drafts.find((d) => d.k === 'block.start')!.at!
+    const e = drafts.find((d) => d.k === 'block.end')!.at!
+    return { start: s, min: (e - s) / 60_000 }
+  }
+  for (const [date, label] of [['2026-10-24', '25 h'], ['2027-03-27', '23 h']] as const) {
+    it(`${label}: blok 01:30+1 trwający 120 min – przebieg 120 min jak w silniku, ten sam co „Potwierdź minione”; blok „po bloku” za nim tam, gdzie oś`, () => {
+      const plan = [block({ id: 'x', cat: 'inne', at: '01:30+1', min: 120 }), { ...block({ id: 'y', cat: 'inne', at: '01:30+1', min: 20 }), startMin: null, anchor: 'x' }]
+      const s = new Scenario({ date, plan })
+      const at = dayEnd(date) + 60 * 60_000
+      const ctx = s.contextAt(at)
+      const state = s.stateAt(at)
+      const tpl = templateDoneDrafts(ctx, state, ['x', 'y'], at)
+      expect(tpl.taken).toEqual(['x', 'y'])
+      const x = runOf(tpl.drafts.filter((d) => d.block === 'x') as never)
+      expect(x).toEqual({ start: placeLogical(date, lm('01:30+1')), min: 120 })
+      const c = confirmPastDrafts(ctx, state, ['x'])
+      if (c.taken.length) expect(x).toEqual(runOf(c.drafts as never))
+      // The anchored block begins where the engine plans it: right after x's 120 minutes gone by.
+      const y = runOf(tpl.drafts.filter((d) => d.block === 'y') as never)
+      expect(y).toEqual({ start: x.start + 120 * 60_000, min: 20 })
+    })
+  }
+
+  it('druga 02:30 nocy 24/25.10.2026: blok 02:10–02:40 (pierwsze przejście) minął – „Odbyło się” go bierze; 02:50–03:20 też (koniec o drugiej 02:20); 03:00 – jeszcze nie', () => {
+    const date = '2026-10-24'
+    const r = resolveLogical(date, lm('02:30+1'))
+    const now = r.ok ? r.other! : 0
+    const plan = [block({ id: 'a', cat: 'analiza', at: '02:10+1', min: 30, origin: 'template' }), block({ id: 'b', cat: 'analiza', at: '02:50+1', min: 30, origin: 'template' }), block({ id: 'c', cat: 'analiza', at: '03:00+1', min: 30, origin: 'template' })]
+    const state = new Scenario({ date, plan }).stateAt(now)
+    const d = templateDoneDrafts({ date, plan }, state, ['a', 'b', 'c'], now)
+    expect(d.taken).toEqual(['a', 'b'])
+    expect(d.skipped).toEqual([{ id: 'c', why: 'notPast' }])
+  })
+})

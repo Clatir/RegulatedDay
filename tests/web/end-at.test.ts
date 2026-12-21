@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RdApi, TimerIn } from '@shared/api'
 import { END_AT_LABEL, endAtLineText, endAtWritten, parseEndAt } from '@shared/blockEnd'
+import { SKIPPED_HOUR } from '@shared/format'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import type { PlanBlock } from '@shared/model/plan'
@@ -76,6 +77,16 @@ describe('„Zakończ o…” – pole godziny (D700)', () => {
     expect(parseEndAt('10:41', range)).toEqual({ ok: false, message: 'Wpisz godzinę od 10:00 do 10:40.' })
     expect(parseEndAt('jutro', range).ok).toBe(false)
     expect(endAtLineText(lm('10:15'))).toBe('Zakończono o 10:15')
+  })
+
+  it('CZ-3: godzina, której zegar dnia nie ma (27.03.2027, 2:00–2:59) – odmowa słowami pól godziny, nie cichy koniec o 3:00', () => {
+    const night = { from: 1500, to: 1650 }
+    expect(parseEndAt('2:30', night, '2027-03-27')).toEqual({ ok: false, message: SKIPPED_HOUR })
+    expect(parseEndAt('3:00', night, '2027-03-27')).toEqual({ ok: true, value: 1620 })
+    expect(parseEndAt('1:59', night, '2027-03-27')).toEqual({ ok: true, value: 1559 })
+    // The autumn's doubled hour is there (its first occurrence); out of the range – the range's words first.
+    expect(parseEndAt('2:30', night, '2026-10-24')).toEqual({ ok: true, value: 1590 })
+    expect(parseEndAt('0:30', night, '2027-03-27')).toEqual({ ok: false, message: 'Wpisz godzinę od 01:00 do 03:30.' })
   })
 
   it('panel: „Zakończ o…” – pole, Enter – koniec o tej godzinie, linia „Zakończono o 10:15 · Cofnij”, „Cofnij” – blok biegnie dalej', async () => {

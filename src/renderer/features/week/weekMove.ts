@@ -24,7 +24,7 @@ import { moveBetweenDays, movedBlock, onlySelected, stayRuleOf } from '@shared/e
 import { pushApart, withBlock } from '@shared/engine/pushApart'
 import { logicalClock, plDateWithWeekday } from '@shared/format'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
-import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
+import { logicalDayOf, ownLogicalMinuteOf } from '@shared/time/day'
 import { countedDay, type DayModel } from '../../store/day'
 import { editOf, isSaved, trySaveWith, useData, withOwner, type SendState, outcomeFate } from '../../store/data'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
@@ -122,7 +122,7 @@ export function movingOf(day: DayModel, id: string, today: string, ahead?: { to:
   if (end != null && movableBlock(info, f, end, nowIdx)) return was
   // D706: a block of today gone by (`isAhead` – the axes' own rule of its end) – to now or later today (the step of now counts as now), or to a day to come.
   const planEnd = plannedSpan(info, new Map(day.state.blocks.map((b) => [b.id, b])))?.end ?? null
-  if (ahead && nowIdx != null && isAhead(info, f, placed, planEnd, nowIdx, end ?? null) && (ahead.to > today || aheadDropOk(ahead.startMin, logicalMinuteOf(today, ahead.at)))) return was
+  if (ahead && nowIdx != null && isAhead(info, f, placed, planEnd, nowIdx, end ?? null) && (ahead.to > today || aheadDropOk(ahead.startMin, ownLogicalMinuteOf(today, ahead.at)))) return was
   throw new Error(MOVE_BEGUN_TEXT)
 }
 

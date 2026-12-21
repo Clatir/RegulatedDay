@@ -301,6 +301,8 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
       // A later check-in sets the pools anew: what came before it is no part of the next anchor.
       if (e.k === 'energy.checkin') {
         since = Math.max(since, at)
+        // An anchor of the same minute after the check-in shares no window with the one before it (EN-1).
+        last = null
         continue
       }
       if (e.k !== 'energy.signal' && e.k !== 'energy.relative') continue
