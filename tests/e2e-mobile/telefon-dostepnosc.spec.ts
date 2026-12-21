@@ -1,7 +1,8 @@
 // Paczka H (UX-TEL-12 … UX-TEL-15; D1005–D1008): telefon – rozmiar tekstu 115 / 130 % (kafelki osi, wiersz daty, „Tydzień”), pole dotyku kreski dolnego menu,
 // arkusze jako okna dla czytnika ekranu (rola, nazwa, fokus), kontrast „Dodaj” i dolnego menu. Chromium z emulacją iPhone 13.
 // Po `npm run build:mobile:e2e`: npx playwright test -c playwright.mobile.config.ts telefon-dostepnosc --reporter=dot --trace off
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { WEEKDAY_NAMES, plDate } from '../../src/shared/format'
 import { weekday } from '../../src/shared/time/zone'
 import { audit } from '../e2e/przegladShot'

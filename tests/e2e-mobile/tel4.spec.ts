@@ -1,7 +1,8 @@
 // The phone's „Dziś” and shell (TEL4, D813): the bottom menu (Dziś · Tydzień · „+” · Sprawy · Szukaj · Więcej, D823), the block's panel as a sheet from
 // the bottom, the quick entry as a sheet, the folded „Dzień” under the axis, the heading in one row and nothing wider than the screen
 // at 375 px (an iPhone SE). `RD_SHOTS=<folder>` also saves a screenshot of every state (for the graphic summary).
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { newTask } from '../../src/shared/model/requests'
 import { paths } from '../../src/shared/data/paths'
 import { touchHeight } from './touch'
@@ -33,7 +34,6 @@ async function prepare(page: Page, minute = TEST_MINUTE, blocks: typeof BLOCKS =
   task('t2', 'Zadzwonić do banku', 'inbox')
   await pinClock(page, now)
   await page.addInitScript((cfg) => void (window.__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
-  page.on('pageerror', (e) => console.error('pageerror', e))
 }
 
 test.afterEach(async () => {

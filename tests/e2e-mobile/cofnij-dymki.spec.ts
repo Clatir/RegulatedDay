@@ -1,7 +1,8 @@
 // Paczka C przeglądu intuicyjności na telefonie (D975, D976, D959): szybki wpis z arkusza „+” kończy się dymkiem „Dodano do Skrzynki: X · Cofnij”
 // (klik cofa wpis – sprawa znika z folderu), nowy dymek „Cofnij” zastępuje stojący, przesunięcie dymka palcem w bok go zamyka, a odrzucona wartość pola
 // stoi tylko pod polem – bez czerwonego dymka w rogu. Przeniesienie palcem – `tel6.spec.ts`.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'
@@ -14,7 +15,6 @@ async function prepare(page: Page): Promise<void> {
   srv = await startPhoneServer()
   seedDrive(srv.drive, FOLDER, { today: [{ id: 'pcblock', categoryId: 'inne', name: 'Raport z komputera', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' }] }, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
   await page.addInitScript((cfg) => void (window.__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
-  page.on('pageerror', (e) => console.error('pageerror', e))
 }
 
 test.afterEach(async () => {

@@ -48,7 +48,11 @@ export interface Platform {
   secret?: KeyValue
   /** When the app's signature expires (AltStore's profile, D861; ms); null – not known (no profile, the browser). */
   signingExpiry?: () => Promise<number | null>
-  notifications: Notifications & { permission(): Promise<boolean> }
+  notifications: Notifications & {
+    permission(): Promise<boolean>
+    /** The ones iOS showed already removed from the lock screen and the notification centre (signing out; FI T681). */
+    clearDelivered(): Promise<void>
+  }
   openUrl(url: string): Promise<void>
   copyText(text: string): Promise<void>
   /** Graph and the downloads: `fetch` (Graph allows the browser's CORS; the files' links too). */
@@ -165,6 +169,10 @@ function nativePlatform(version: string): Platform {
       const display = (await LocalNotifications.checkPermissions()).display
       return display === 'granted' || display === 'denied' ? display : 'prompt'
     },
+    // adapted from FI src/mobile/platform.ts @ 8ebcf98 (clearDelivered)
+    clearDelivered: async () => {
+      await LocalNotifications.removeAllDeliveredNotifications()
+    },
     permission
   }
   return {
@@ -243,7 +251,9 @@ function webPlatform(cfg: PhoneTestConfig, version: string): Platform {
         tap = cb
       },
       permissionState: async () => 'granted',
-      permission: async () => true
+      permission: async () => true,
+      // The browser shows none of its own (`shown` is the tests' record of what was shown).
+      clearDelivered: async () => undefined
     },
     openUrl: async (url) => void window.open(url, '_blank'),
     copyText: (text) => copyText(text).catch(() => undefined),

@@ -5,7 +5,8 @@
 // (D900). The state stays on the phone across a start. A swipe on the axis puts nothing away (it scrolls, as before – TEL6). Chromium takes real
 // touches (CDP), WebKit pointer events of a touch dispatched to the page.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit. `RD_SHOTS=<folder>` saves the states.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { LANES_PREFS } from './przegladPhone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
@@ -31,7 +32,6 @@ async function open(page: Page, density?: 'normal' | 'dense'): Promise<void> {
   // D1032: the lanes beside the axis are off by default – this file measures them (the pools panel, the letters).
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [LANES_PREFS[0], LANES_PREFS[1]])
   if (density) await page.addInitScript((v) => localStorage.setItem('rd.phone.density', v), density)
-  page.on('pageerror', (e) => console.error('pageerror', e))
   await page.goto(`${srv.url}/index.html`)
   await page.getByTestId('phone-signin').click()
   await page.getByTestId('phone-folder-connect').click()

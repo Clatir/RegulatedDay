@@ -2,7 +2,8 @@
 // stays ≥ 44 × 44 pt, the axis 44 px an hour, the strip of the pools 34 px, the day's controls in one row, the budget with „?” in the next; „Zwykła”: the
 // sizes of 1.48.0 (buttons 44 px, 66 px an hour, 63 px). The choice is in „Więcej → Telefon i synchronizacja”, kept on the phone across a start.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { LOGICAL_DAY_START_MIN } from '../../src/shared/time/day'
 import { pinClock, runDayAt } from './clock'
 import { LANES_PREFS } from './przegladPhone'
@@ -30,7 +31,6 @@ async function open(page: Page, kept?: 'normal' | 'dense', blocks: typeof BLOCKS
   // D1032: the lanes beside the axis are off by default – this file measures them (the pools panel, the letters).
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [LANES_PREFS[0], LANES_PREFS[1]])
   if (kept) await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [KEY, kept])
-  page.on('pageerror', (e) => console.error('pageerror', e))
   await page.goto(`${srv.url}/index.html`)
   await page.getByTestId('phone-signin').click()
   await page.getByTestId('phone-folder-connect').click()

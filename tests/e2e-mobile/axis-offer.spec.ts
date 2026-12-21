@@ -1,7 +1,8 @@
 // „Dziś” na telefonie (ZP-3, D952; ZP-4.4, D966): dotknięcie wolnego miejsca osi pokazuje „+ Blok HH:MM” przy tej godzinie, jego dotknięcie otwiera szkic
 // (ten sam co „+ Blok” – „Dodaj” / „Odrzuć”); przewinięcie palcem nie robi ani przycisku, ani szkicu, a przycisk już widoczny chowa. Arkusz bloku: przyklejona
 // stopka z czynnością główną („Start”) i „Przenieś na dzień…”, „⋯” w nagłówku – menu bloku jak po przytrzymaniu („Dodaj blok równolegle”, „Usuń” na końcu).
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { paths } from '../../src/shared/data/paths'
 import { DEFAULT_SESSIONS } from '../../src/shared/model/settings'
 import { addDays } from '../../src/shared/time/zone'
@@ -25,7 +26,6 @@ async function prepare(page: Page): Promise<void> {
     JSON.stringify({ schema: 1, date: tomorrow, dayType: 'zwykly', wakeMin: 8 * 60, sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])), blocks: [own('a', 14 * 60)] })
   )
   await page.addInitScript((cfg) => void (window.__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
-  page.on('pageerror', (e) => console.error('pageerror', e))
 }
 
 test.afterEach(async () => {

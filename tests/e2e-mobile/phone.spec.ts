@@ -3,7 +3,8 @@
 // found on OneDrive with its computers and confirmed (D811), its first copy, „Dziś” with the day a computer wrote, a change
 // made on the phone going to OneDrive, the phone's presence there (`device: 'phone'`), the banner of versions (D815) and the
 // notices planned for iOS (D806).
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { paths } from '../../src/shared/data/paths'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
@@ -28,7 +29,6 @@ async function prepare(page: Page, opts: { clientId?: string | null; pcVersion?:
     },
     { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', ...(opts.clientId === null ? {} : { clientId: opts.clientId ?? CLIENT }) }
   )
-  page.on('pageerror', (e) => console.error('pageerror', e))
 }
 
 test.afterEach(async () => {

@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { AddressInfo } from 'node:net'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './page-errors'
 
 const OUT = join(process.cwd(), 'out', 'mobile')
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff' }
@@ -16,6 +16,11 @@ let base = ''
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
+    // The browser's own request (the app has no icon): no 404 in the console this test reads (as `server.ts`).
+    if (url.pathname === '/favicon.ico') {
+      res.writeHead(204).end()
+      return
+    }
     const rel = normalize(decodeURIComponent(url.pathname.slice(1)))
     const file = join(OUT, rel === '.' ? 'index.html' : rel)
     if (!file.startsWith(OUT)) {

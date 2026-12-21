@@ -106,7 +106,7 @@ describe('logowanie do OneDrive', () => {
     // The old refresh token kept when Microsoft gives none.
     expect(store.saved?.refreshToken).toBe('r0')
     expect(await src.renew()).toBe(false)
-    src.forget()
+    await src.forget()
     await expect(src.token()).rejects.toThrow(SignInError)
   })
 
@@ -134,7 +134,7 @@ describe('logowanie do OneDrive', () => {
     const src = new TokenSource(http, TOKEN_URL, store)
     const renewing = src.renew()
     await called
-    src.forget()
+    await src.forget()
     await store.set(null)
     answers[0]!(ok('a1', 'r1'))
     expect(await renewing).toBe(false)
@@ -155,7 +155,7 @@ describe('logowanie do OneDrive', () => {
     const src = new TokenSource(http, TOKEN_URL, store)
     const stale = src.renew()
     await called
-    src.forget()
+    await src.forget()
     await src.adopt('client-1', { accessToken: 'n1', refreshToken: 'nr1', expiresAt: Date.now() + 3600_000 }, 'Nowe')
     called = new Promise<void>((r) => (asked = r))
     const fresh = src.renew()
@@ -208,8 +208,10 @@ describe('logowanie do OneDrive', () => {
     const src = new TokenSource(endpoint([ok('a1', 'r1')]), TOKEN_URL, store)
     const waiting = src.token()
     await setting
-    src.forget()
+    // The sign-out waits for the write under way (dryf FI #7): done once it is let go.
+    const forgetting = src.forget()
     release()
+    await forgetting
     await expect(waiting).rejects.toThrow(SignInError)
   })
 
@@ -217,6 +219,84 @@ describe('logowanie do OneDrive', () => {
     const http = endpoint([])
     expect(await new TokenSource(http, TOKEN_URL, memoryStore(null)).renew()).toBe(false)
     expect(http.calls).toHaveLength(0)
+  })
+})
+
+// adapted from FI tests/mobile/auth.test.ts @ 8ebcf98 (przegląd R1 1.24.0 pkt 2; przegląd całości telefonu 1.24.0)
+describe('zapis odnowionego tokenu odświeżania a wylogowanie i nowe logowanie (dryf FI #7, #17)', () => {
+  /** The store whose writes of a sign-in wait to be let go (in order); a removal (`null`) goes at once. */
+  function heldStore(initial: SavedAuth): AuthStore & { saved: SavedAuth | null; held: Array<() => void> } {
+    const store = {
+      saved: initial as SavedAuth | null,
+      held: [] as Array<() => void>,
+      get: async () => store.saved,
+      set: async (a: SavedAuth | null) => {
+        if (a) await new Promise<void>((resolve) => store.held.push(resolve))
+        store.saved = a
+      }
+    }
+    return store
+  }
+
+  it('zapis nowego tokenu odświeżania już w toku: wylogowanie czeka na niego – usunięcie logowania przychodzi po nim', async () => {
+    const store = heldStore({ clientId: 'client-1', refreshToken: 'r0', account: 'Ty' })
+    const src = new TokenSource(endpoint([ok('a1', 'r1')]), TOKEN_URL, store)
+    const renewing = src.renew()
+    await vi.waitFor(() => expect(store.held).toHaveLength(1))
+    let forgotten = false
+    const signingOut = (async () => {
+      await src.forget()
+      forgotten = true
+      await store.set(null)
+    })()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(forgotten).toBe(false)
+    store.held[0]!()
+    await signingOut
+    expect(await renewing).toBe(false)
+    expect(store.saved).toBeNull()
+    await expect(src.token()).rejects.toThrow(SignInError)
+  })
+
+  it('odnowienie rozpoczęte w trakcie czekania wylogowania też jest sprzed wylogowania – jego zapis nie przychodzi po usunięciu logowania', async () => {
+    const store = heldStore({ clientId: 'client-1', refreshToken: 'r0', account: 'Ty' })
+    const src = new TokenSource(endpoint([ok('a1', 'r1'), ok('a2', 'r2')]), TOKEN_URL, store)
+    const first = src.renew()
+    await vi.waitFor(() => expect(store.held).toHaveLength(1))
+    const signingOut = (async () => {
+      await src.forget()
+      await store.set(null)
+    })()
+    // The sync asks for a token while the sign-out waits: a renewal of its own, its write held too.
+    const second = src.token()
+    await vi.waitFor(() => expect(store.held).toHaveLength(2))
+    store.held[0]!()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(store.saved?.refreshToken).toBe('r1')
+    store.held[1]!()
+    await signingOut
+    await first
+    await second.catch(() => undefined)
+    expect(store.saved).toBeNull()
+    await expect(src.token()).rejects.toThrow(SignInError)
+  })
+
+  it('nowe logowanie w trakcie zapisu odnowionego tokenu: zapisuje się po nim – w magazynie i w pamięci nowe konto', async () => {
+    const store = heldStore({ clientId: 'client-1', refreshToken: 'r0', account: 'Stare' })
+    const src = new TokenSource(endpoint([ok('a-stare', 'r-stare')]), TOKEN_URL, store)
+    const renewing = src.renew()
+    await vi.waitFor(() => expect(store.held).toHaveLength(1))
+    const adopting = src.adopt('client-1', { accessToken: 'n1', refreshToken: 'nr1', expiresAt: Date.now() + 3600_000 }, 'Nowe', 'user-1')
+    await new Promise((r) => setTimeout(r, 20))
+    // The new sign-in's write waits for the renewal's: only one write held.
+    expect(store.held).toHaveLength(1)
+    store.held[0]!()
+    await vi.waitFor(() => expect(store.held).toHaveLength(2))
+    store.held[1]!()
+    await adopting
+    expect(await renewing).toBe(true)
+    expect(store.saved).toEqual({ clientId: 'client-1', refreshToken: 'nr1', account: 'Nowe', accountId: 'user-1' })
+    expect(await src.token()).toBe('n1')
   })
 })
 

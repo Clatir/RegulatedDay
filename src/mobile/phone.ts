@@ -89,6 +89,13 @@ export const DB_WAIT_MS = 10_000
 export const LOAD_WAIT_MS = 60_000
 /** Giving the copy up waits this long at most for the folder to close (T4671): a close that hangs never keeps the screen waiting. */
 export const GIVE_UP_CLOSE_MS = 5_000
+/**
+ * The run before signing out or another folder waits for OneDrive this long at most (`syncWithin` – FI T574/R2 of 1.22.0): a `Retry-After`
+ * never holds the question for minutes; the changes left after it are counted (and asked about).
+ */
+export const SIGN_OUT_WAIT_MS = 15_000
+/** Signing out waits this long at most for iOS to remove the notices it showed (a plugin that never answers never holds it). */
+export const CLEAR_DELIVERED_MS = 5_000
 /** The copy in memory alone (T4733) – said, never silent. */
 export const MEMORY_ONLY_TEXT = 'Pamięć aplikacji jest niedostępna – kopia folderu jest tymczasowa: zmiany niewysłane na OneDrive przepadną po zamknięciu aplikacji.'
 /**
@@ -507,11 +514,26 @@ export async function giveUpCopy(how: 'folder' | 'signout'): Promise<boolean> {
     await (ctx ? ctx.log.clear() : kv.remove(SYNC_LOG_KEY))
       .catch((e: unknown) => console.warn('dziennik synchronizacji nie zniknął', e))
       .finally(() => useSyncLog.setState({ entries: [] }))
+    // The notices shown go with the sign-in, as `signOut`'s.
+    await clearDelivered(b.platform)
   }
   // Given up: the count of failed starts goes with the copy (a failure here only shows the screen's later buttons a start sooner).
   await kv.remove(START_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych startów nie wyczyścił się', e))
   location.reload()
   return true
+}
+
+/**
+ * Signed out: the notices iOS showed already – the blocks' names and the folder's day, on the lock screen too – go from the lock
+ * screen and the notification centre (the planned ones went with the folder's close); `CLEAR_DELIVERED_MS` at most, a refusal only
+ * logged – the sign-out goes on.
+ */
+// adapted from FI src/mobile/phone.ts @ 8ebcf98 (signOut – clearDelivered)
+function clearDelivered(platform: Platform): Promise<void> {
+  return within(
+    platform.notifications.clearDelivered().catch((e: unknown) => console.warn('wylogowanie: dostarczone powiadomienia nie zniknęły', e)),
+    CLEAR_DELIVERED_MS
+  )
 }
 
 /** A promise waited for `ms` at most (then the caller goes on – its work, if any, goes on unawaited). */
@@ -897,8 +919,9 @@ export async function chooseFolder(found: FoundFolder, opts: { discard?: boolean
     }
     if (prev && idOf(prev.id) !== idOf(found.id)) {
       if (!opts.discard) {
-        // The whole run asked for now (not the one under way): what was made up to this moment goes up first (T4093).
-        await syncNow()
+        // The whole run asked for now (not the one under way): what was made up to this moment goes up first (T4093) – OneDrive's
+        // waits `SIGN_OUT_WAIT_MS` at most.
+        await syncBeforeLeaving()
         const pending = pendingChanges()
         if (pending > 0) {
           set({ busy: false, discard: { id: found.id, pending } })
@@ -988,6 +1011,19 @@ export async function syncNow(): Promise<void> {
 }
 
 /**
+ * The run before the copy may go (signing out, another folder): as „Synchronizuj teraz”, its waits for OneDrive cut after
+ * `SIGN_OUT_WAIT_MS` (adapted from FI src/mobile/phone.ts @ 8ebcf98 – `syncWithin`); the changes left are counted after it.
+ */
+async function syncBeforeLeaving(): Promise<void> {
+  show.demand()
+  try {
+    await need().scheduler?.syncWithin(SIGN_OUT_WAIT_MS)
+  } finally {
+    show.release()
+  }
+}
+
+/**
  * The copy and the sync's state forgotten (another folder; signed out). The sync's run in progress ends first (nothing
  * of it lands in the cleared mirror); the folder closes (the phone's presence „closed”), and that and the last changes go
  * up in one more run before the copy goes (T4179); its days' marks go once it is cleared (`forgetCopy`, T4730).
@@ -1030,16 +1066,17 @@ export function pendingChanges(): number {
 export async function signOut(opts: { lose?: number } = {}): Promise<number | null> {
   const c = need()
   if (opts.lose != null && c.scheduler) {
-    await syncNow()
+    await syncBeforeLeaving()
     const pending = pendingChanges()
     if (pending > opts.lose) return pending
   }
   await forgetMirror()
-  c.tokens.forget()
+  await c.tokens.forget()
   await authStore(c.platform).set(null)
   await c.platform.kv.remove(FOLDER_KEY)
   // The sync's log names the account's files (T4806): it goes with the sign-in – another folder keeps it.
   await c.log.clear().catch((e: unknown) => console.warn('dziennik synchronizacji nie zniknął', e))
+  await clearDelivered(c.platform)
   location.reload()
   return null
 }

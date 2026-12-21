@@ -1,5 +1,5 @@
 // Przegląd intuicyjności, telefon: spec dymny pomocnika `przegladPhone.ts` (grupa zrzutów „tel-podstawa”).
-import { expect, test } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { PRZEGLAD, shot } from '../e2e/przegladShot'
 import { bands, closePhones, foldMorning, go, openPhone } from './przegladPhone'
 

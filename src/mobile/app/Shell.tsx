@@ -15,6 +15,9 @@ import { App, PHONE_TOP_HIDE, showPhoneTop } from '@renderer/app/App'
 import { PAGE_LABEL, SEARCH_LABEL } from '@renderer/app/pages'
 import { CompactContext } from '@renderer/components/compact'
 import { Toasts } from '@renderer/components/Toasts'
+import { ErrorBoundary } from '@renderer/app/ErrorBoundary'
+import { WindowBoundary, type WindowGuard } from '@renderer/app/WindowBoundary'
+import { WINDOW_GUARDS } from '@renderer/app/windowGuards'
 import { PHONE_NAV_VAR } from '@renderer/components/touchBars'
 import { cx } from '@renderer/components/ui'
 import { commitActiveField } from '@renderer/lib/commit'
@@ -651,6 +654,14 @@ function QuickSheetBody({ text }: { text: string }) {
   )
 }
 
+/** The shell's own global parts in their boundaries (dryf FI #6; FI T707 – as the window's `WINDOW_GUARDS`). */
+const PHONE_GUARDS = {
+  banners: WINDOW_GUARDS.banners,
+  quick: { closed: `Okno „${QUICK_NAME}” zamknięte`, onClose: () => closeQuick() },
+  left: { closed: 'Komunikat o kopiach z OneDrive ukryty' },
+  toasts: WINDOW_GUARDS.toasts
+} satisfies Record<string, WindowGuard>
+
 export function Shell() {
   const tab = usePhoneTab((s) => s.tab)
   // D954, D962: the keyboard's height as `--kb-inset` – the sheets rest on it; the plugin's events, else the visual viewport (an old shell).
@@ -676,12 +687,14 @@ export function Shell() {
     <div className="flex h-full flex-col bg-bg" data-testid="phone-shell">
       <PhoneTop />
       {/* T4733: the copy in memory alone – no „×”, it lasts as long as the app runs. */}
-      <MemoryOnlyBanner className="shrink-0 border-b border-line px-3 py-2 text-[12.5px] leading-snug text-rose" />
-      <StorageBanner />
-      <VersionBanner />
-      <NotesBanner />
-      <MessageBanner />
-      <SyncMessageBanner />
+      <WindowBoundary {...PHONE_GUARDS.banners} resetKey={tab}>
+        <MemoryOnlyBanner className="shrink-0 border-b border-line px-3 py-2 text-[12.5px] leading-snug text-rose" />
+        <StorageBanner />
+        <VersionBanner />
+        <NotesBanner />
+        <MessageBanner />
+        <SyncMessageBanner />
+      </WindowBoundary>
       {/* The content (D830: its scrolls – not a banner's – take the top away). */}
       <div ref={content} className="flex min-h-0 flex-1 flex-col" data-testid="phone-content">
         {/* The window stays mounted: its state (the day shown, an open panel) is kept under „Więcej” and the phone's settings – not on view
@@ -695,14 +708,25 @@ export function Shell() {
             </CompactContext.Provider>
           </OnView>
         </div>
-        {tab === 'more' && <MoreScreen />}
-        {tab === 'phone' && <PhoneSettings />}
+        {/* Dryf FI #3: a screen of the shell that fails to draw says so – the menu at the bottom still leads elsewhere. */}
+        {tab !== 'main' && (
+          <ErrorBoundary resetKey={tab} onHome={() => goPage('today')}>
+            {tab === 'more' && <MoreScreen />}
+            {tab === 'phone' && <PhoneSettings />}
+          </ErrorBoundary>
+        )}
       </div>
       <BottomNav />
-      <QuickSheet />
+      <WindowBoundary {...PHONE_GUARDS.quick}>
+        <QuickSheet />
+      </WindowBoundary>
       {/* Outside the hidden window: the messages are seen under „Więcej” and the phone's settings too (the quick entry's „Dodano do Skrzynki”). */}
-      <LeftNotice />
-      <Toasts />
+      <WindowBoundary {...PHONE_GUARDS.left}>
+        <LeftNotice />
+      </WindowBoundary>
+      <WindowBoundary {...PHONE_GUARDS.toasts}>
+        <Toasts />
+      </WindowBoundary>
     </div>
   )
 }

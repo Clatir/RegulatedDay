@@ -50,7 +50,8 @@ function platform(): Platform {
       },
       onTap: () => undefined,
       permissionState: async () => 'granted',
-      permission: async () => true
+      permission: async () => true,
+      clearDelivered: async () => undefined
     },
     openUrl: async () => undefined,
     copyText: async () => undefined,

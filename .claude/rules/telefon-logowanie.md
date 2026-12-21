@@ -36,6 +36,10 @@ paths:
   ekranie (baner okna, przycisk ekranu folderu; T4746). `signOut({ lose })` robi ostatni przebieg i zwraca nową liczbę, gdy zmian jest więcej
   niż pokazano (przycisk pyta znowu); `null` – wylogowany (przeładowanie). `pendingChanges` = `engine.pending()` + `host.unsentHere()`
   (kolejka z czekającymi na odpowiedź i zdarzenia dziennika spoza logu) – może być większa niż liczba linii synchronizacji (T4365).
+  Dryf FI #5, #7, #15: przebieg przed pytaniem (`signOut({ lose })`, inny folder w `chooseFolder`) – `syncBeforeLeaving` = `scheduler.syncWithin(SIGN_OUT_WAIT_MS)` (15 s;
+  potem czekanie na OneDrive przerwane, liczone, co zostało); `await tokens.forget()` czeka na zapis odnowionego tokenu w toku (`TokenSource.writing`; `adopt` też – usunięcie
+  albo nowe logowanie jest ostatnim zapisem magazynu); ostatni krok przed przeładowaniem (też `giveUpCopy('signout')`) – `clearDelivered` (`removeAllDeliveredNotifications`,
+  najwyżej `CLEAR_DELIVERED_MS`, odmowa tylko w logu).
 - Logowanie wygasłe, szukanie folderu (D841, T4449): `PhoneState.expired` (odmowa poza przebiegiem) i `sync.state` „auth” – oba ustawia
   `authLost` (T4746), tekst `SIGN_IN_AGAIN_TEXT` (T4745); `signInNeeded(s)` (`auth` albo `expired`) czytają baner okna i ekran folderu.
   Ekran folderu: szukanie nieudane (`found` null) – „Szukaj ponownie” (`phone-folder-search`), przy odmowie jeden „Zaloguj ponownie”

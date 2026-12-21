@@ -163,6 +163,28 @@ export class SyncScheduler {
     while (this.running) await this.running.catch(() => undefined)
   }
 
+  // adapted from FI src/mobile/sync/scheduler.ts @ 8ebcf98 (syncWithin – FI review R2/R3 of 1.22.0)
+  /**
+   * One run now (as `syncNow`), waited for `ms` at most – signing out and another folder never wait minutes for OneDrive
+   * (`Retry-After`, a server's hiccup – each request's wait up to `RETRY_WAIT_MAX_S`, retried): at the limit the run's waits are cut
+   * (`Sleeper.halt` – its request answers as refused) and this ends; the run ends by itself after. Its sleeper waits again once the run
+   * ended – unless stopped meanwhile (`stop` halts it for good until `start`).
+   */
+  async syncWithin(ms: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        this.sleeper.halt()
+        resolve()
+      }, ms)
+    })
+    const run = this.syncNow().finally(() => {
+      clearTimeout(timer)
+      if (!this.stopped) this.sleeper.resume()
+    })
+    await Promise.race([run, limit])
+  }
+
   /** A change made here: up after a moment (several changes at once go together; after a failure – with the retry). */
   kick(): void {
     this.set({ pending: this.engine.pending() })

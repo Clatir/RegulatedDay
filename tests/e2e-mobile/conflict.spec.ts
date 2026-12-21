@@ -3,7 +3,8 @@
 // as `-IPHONE-`. On the phone the copy is „mine”: its value stands by „ten telefon”, the computer's by its name, and „Zostaw:
 // ten telefon” (the buttons named by the sides too, T4654) leaves the phone's change on OneDrive (before: „tutaj” showed the
 // computer's and „Zostaw moje” kept it).
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'

@@ -1,6 +1,7 @@
 // Ciąg autonomiczny (D974): zrzuty telefonu do `docs/raport-autonomiczny.md` – „przed” (z `main` sprzed paczki) i „po”.
 // Poza CI – tylko z RD_RAPORT=<folder> (pliki `<folder>/<nazwa>.png`). Dane zmyślone z `przegladPhone.ts` (bez danych użytkownika).
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { addDays } from '../../src/shared/time/zone'

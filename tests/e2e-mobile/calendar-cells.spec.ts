@@ -1,6 +1,7 @@
 // P-31 (review FX-15, T4463): Calendar at 375 px – a day's number does not overlap the energy dot. (Texts cut to "świ…" in a cell, the cell's
 // new layout – D850+, later.) Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'

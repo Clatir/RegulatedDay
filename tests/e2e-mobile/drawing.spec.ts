@@ -1,7 +1,8 @@
 // D882 (FX-23, T4611): the two small glitches of the drawing on the phone at 375 px – the toggle „Usunięte · 30 dni” of an empty history not against
 // the screen's edge; the row of the energy lanes' letters („G E B C”, „przyjęte”) opaque, so the lanes' dashed reserve lines do not cut through it.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { LANES_PREFS } from './przegladPhone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 

@@ -7,7 +7,8 @@ import { SETTINGS_FILE, PRESENCE_DIR } from '@shared/data/paths'
 import { rdFrom } from '@shared/model/rd'
 import { presenceFrom } from '@shared/sync/presence'
 import { stillForgotten } from '../../main/data/presenceStore'
-import { GraphError, type DriveItem, type GraphClient } from './graph'
+import { AuthError, GraphError, isThrottled, type DriveItem, type GraphClient } from './graph'
+import { NetworkError } from './http'
 
 export interface FoundDevice {
   /** The device's id in the folder (`.presence/<id>.json`). */
@@ -71,19 +72,43 @@ async function describe(graph: GraphClient, folder: DriveItem, settings: DriveIt
   return { id: folder.id, name: folder.name ?? '', path: placeOf(folder), devices, settingsRead: rd !== undefined }
 }
 
+const isSettingsFile = (it: DriveItem): boolean => !!it.file && !it.deleted && it.name?.toLowerCase() === SETTINGS_FILE
+
+// adapted from FI src/mobile/ictj/find.ts @ 8ebcf98 (stops, asked)
+/** A failure the search never passes over: no connection, the sign-in, OneDrive's limits – the search fails (tried again later). */
+const stops = (e: unknown): boolean => e instanceof NetworkError || e instanceof AuthError || isThrottled(e)
+
+/**
+ * One hit's request: OneDrive's refusal other than `stops` (403 of a folder no longer shared, 423, 5xx after the retries) passes that
+ * folder over – `none` – and the other folders are still found.
+ */
+async function asked<T>(what: () => Promise<T>, none: T): Promise<T> {
+  try {
+    return await what()
+  } catch (e) {
+    if (stops(e) || !(e instanceof GraphError)) throw e
+    console.warn('folder OneDrive nieczytelny – pominięty przy szukaniu folderu danych', e)
+    return none
+  }
+}
+
 /**
  * The account's folders with RD's data (D811): every folder holding a file `rd.json` OneDrive's search finds, the one seen
- * most recently in use first. OneDrive indexes a new file with a delay – a folder made a moment ago may be missing.
+ * most recently in use first. OneDrive indexes a new file with a delay – a folder made a moment ago may be missing, and one whose
+ * `rd.json` went a moment ago is still among the hits: a hit counts only with the file still in its folder. A folder OneDrive refuses
+ * to read is left out (`asked`).
  */
 export async function findDataFolders(graph: GraphClient): Promise<FoundFolder[]> {
-  const hits = (await graph.search(SETTINGS_FILE)).filter((it) => it.file && !it.deleted && it.name?.toLowerCase() === SETTINGS_FILE && it.parentReference?.id)
-  const byFolder = new Map<string, DriveItem>()
-  for (const it of hits) if (!byFolder.has(it.parentReference!.id!)) byFolder.set(it.parentReference!.id!, it)
+  const hits = (await graph.search(SETTINGS_FILE)).filter((it) => isSettingsFile(it) && it.parentReference?.id)
+  const folderIds = new Set(hits.map((it) => it.parentReference!.id!))
   const out: FoundFolder[] = []
-  for (const [folderId, settings] of byFolder) {
-    const folder = await graph.item(folderId)
+  for (const folderId of folderIds) {
+    const folder = await asked(() => graph.item(folderId), null)
     if (!folder?.folder || folder.deleted) continue
-    out.push(await describe(graph, folder, settings))
+    const settings = await asked(() => graph.itemUnder(folder.id, SETTINGS_FILE), null)
+    if (!settings || !isSettingsFile(settings)) continue
+    const found = await asked(() => describe(graph, folder, settings), null)
+    if (found) out.push(found)
   }
   const newest = (f: FoundFolder) => f.devices.find((d) => !d.forgotten)?.lastSeen ?? 0
   return out.sort((a, b) => newest(b) - newest(a) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
