@@ -58,3 +58,6 @@ paths:
 - Okienko „Do Skrzynki” na wierzch tylko w `raise(how)` ze skrótu i z `openFromBar` (`check-code` – `checkQuickWindow`); „+ Do Skrzynki”
   paska pulpitu otwiera to okienko (pasek nie przyjmuje klawiszy, D564 P15; `quickOpen` tylko od nadawcy `bar`; `checkQuickOpeners` – `openFromBar` tylko z
   `openQuick` w `index.ts`, `openQuick` raz pod `from === 'bar'`). „+ Do Skrzynki” jest w każdym trybie paska.
+- Powody „nie postawiono na osi” (`shared/quickSaid.ts` `notPlacedBefore`, CZ-2, CZ-3): bieżąca minuta stoi cała (`floor`); w drugiej 02:xx „teraz” = 03:00
+  (`ownLogicalMinuteOf` – godzina podwójna wpisana znaczy pierwszą, już minioną); godzina przeskoczona (27.03, 02:00–02:59) – `NOT_PLACED.skippedHour`
+  (tekst `SKIPPED_HOUR` pól godziny, `skippedHourOf`), przed `hourGone`. Testy `tests/unit/quick-words.test.ts` („CZ-2”, „CZ-3”).
