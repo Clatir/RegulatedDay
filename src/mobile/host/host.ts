@@ -20,7 +20,7 @@ import { DEFAULT_MACHINE_PREFS, machinePrefsFrom, NOTICE_KINDS, patchMachinePref
 import { rdFrom } from '@shared/model/rd'
 import { routineFrom, type Routine } from '@shared/model/routines'
 import { safeLinkUrl } from '@shared/noteLink'
-import { dayNotices, plannedNotices, PLAN_DAYS, type NoticeCandidate, type PlannedNotice } from '@shared/notifyPlan'
+import { dayNotices, plannedNotices, PLAN_DAYS, SIGNING_NOTICE_PREFIX, type NoticeCandidate, type PlannedNotice } from '@shared/notifyPlan'
 import { phoneVersionWarning, type PhoneVersionWarning } from '@shared/phoneVersion'
 import { quickListSavedText } from '@shared/quickList'
 import { logicalDayOf, weekStart } from '@shared/time/day'
@@ -881,7 +881,7 @@ export class PhoneHost {
     const at = exp - SIGNING_AHEAD_MS
     if (at <= this.now()) return []
     // D891: AltStore refreshes the signature in the background by itself – „may”, and what to do when it did not.
-    return [{ key: `signing:${exp}`, at, title: 'Podpis RD może wygasnąć jutro', body: 'Jeśli AltStore go nie odświeżył, otwórz AltStore.', silent: false, line: null, day: logicalDayOf(at) }]
+    return [{ key: `${SIGNING_NOTICE_PREFIX}${exp}`, at, title: 'Podpis RD może wygasnąć jutro', body: 'Jeśli AltStore go nie odświeżył, otwórz AltStore.', silent: false, line: null, day: logicalDayOf(at) }]
   }
 
   /** The notices of the next `PLAN_DAYS` days by their plans as the window sees them (your queued edits too); a day not readable – none of it. */

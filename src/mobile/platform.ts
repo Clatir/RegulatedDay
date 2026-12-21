@@ -10,7 +10,7 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { Preferences } from '@capacitor/preferences'
-import type { PlannedNotice } from '@shared/notifyPlan'
+import { isSigningKey, type PlannedNotice } from '@shared/notifyPlan'
 import type { KeyValue, NoticePermission, Notifications, PhoneNotice } from './host/host'
 import { AUTHORITY, REDIRECT_URI } from './sync/auth'
 import { clientIdFrom, RD_AZURE_CLIENT_ID } from './sync/config'
@@ -50,7 +50,10 @@ export interface Platform {
   signingExpiry?: () => Promise<number | null>
   notifications: Notifications & {
     permission(): Promise<boolean>
-    /** The ones iOS showed already removed from the lock screen and the notification centre (signing out; FI T681). */
+    /**
+     * The folder's ones iOS showed already removed from the lock screen and the notification centre (signing out; FI T681) – the
+     * signature's (D861, `signing:`) stays: it is the phone's, kept through signing out (T4738), and never planned again past its moment.
+     */
     clearDelivered(): Promise<void>
   }
   openUrl(url: string): Promise<void>
@@ -169,9 +172,11 @@ function nativePlatform(version: string): Platform {
       const display = (await LocalNotifications.checkPermissions()).display
       return display === 'granted' || display === 'denied' ? display : 'prompt'
     },
-    // adapted from FI src/mobile/platform.ts @ 8ebcf98 (clearDelivered)
+    // adapted from FI src/mobile/platform.ts @ 8ebcf98 (clearDelivered; RD: only the folder's – the signature's notice stays)
     clearDelivered: async () => {
-      await LocalNotifications.removeAllDeliveredNotifications()
+      const { notifications: shown } = await LocalNotifications.getDeliveredNotifications()
+      const folder = shown.filter((n) => !isSigningKey((n.extra as { key?: unknown } | undefined)?.key))
+      if (folder.length) await LocalNotifications.removeDeliveredNotifications({ notifications: folder })
     },
     permission
   }

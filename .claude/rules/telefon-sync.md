@@ -26,7 +26,7 @@ Reszta telefonu – reguły `telefon.md`.
   pliki jednego urządzenia z `If-Match` znanej wersji (412 → `joinOwn`, T4402), bez znanego elementu – jako nowy plik
   (`newOnly`, 409 → łączenie, nigdy `replace` bez `If-Match` – T4424), rekordy z `If-Match`, `push` – od najstarszej zmiany, własna
   obecność `.presence/` na końcu (po logach, T4045), konflikt → `-IPHONE-<czas>` (T4064; pytanie o nią – `dane.md`, D836), 404 delty = `RootGoneError` (T4065).
-  Logowanie PKCE, `regulatedday://auth`, klient `VITE_RD_CLIENT_ID` (T4066, T4069). Wybór folderu – `sync/folders.ts` (D811, T4067; trafienie liczy się tylko z `rd.json` wciąż w folderze, odmowa Graph inna niż dławienie pomija folder – `asked`, dryf FI #19).
+  Logowanie PKCE, `regulatedday://auth`, klient `VITE_RD_CLIENT_ID` (T4066, T4069). Wybór folderu – `sync/folders.ts` (D811, T4067; trafienie liczy się tylko z `rd.json` wciąż w folderze, 403/404/410 pomija folder – `asked`, 5xx/423/sieć/dławienie przerywają szukanie; lista `.presence` odmówiona – folder bez urządzeń; dryf FI #19).
   Pobranie: drzewo folderów tylko z udanym końcem, pliki rozstrzygane po id (T4070–T4072); błąd jednego pliku pominięty i zgłoszony,
   pobranie ponawiane (`retryDownloads`), > 4 MiB – sesja wysyłania (T4073, T4074); własny plik z niewysłaną zmianą – bajty telefonu
   przy zgubionej odpowiedzi, inaczej log łączony liniami (T4086); przeniesienia dwufazowe, cel z niewysłaną zmianą – kopia lub

@@ -11,7 +11,9 @@ const native = vi.hoisted(() => ({
   reject: null as string | null,
   keychain: new Map<string, string>(),
   expiresAt: null as number | null,
-  clearedDelivered: 0
+  /** The notices iOS shows (the lock screen, the notification centre). */
+  delivered: [] as Array<{ id: number; title: string; body: string; extra?: unknown }>,
+  removedAll: 0
 }))
 
 vi.mock('@capacitor/core', () => ({
@@ -35,7 +37,14 @@ vi.mock('@capacitor/core', () => ({
 vi.mock('@capacitor/local-notifications', () => ({
   LocalNotifications: {
     addListener: async () => ({ remove: async () => undefined }),
-    removeAllDeliveredNotifications: async () => void native.clearedDelivered++
+    getDeliveredNotifications: async () => ({ notifications: [...native.delivered] }),
+    removeDeliveredNotifications: async ({ notifications }: { notifications: Array<{ id: number }> }) => {
+      native.delivered = native.delivered.filter((n) => !notifications.some((x) => x.id === n.id))
+    },
+    removeAllDeliveredNotifications: async () => {
+      native.removedAll++
+      native.delivered = []
+    }
   }
 }))
 vi.mock('@capacitor/app', () => ({ App: { addListener: async () => ({ remove: async () => undefined }) } }))
@@ -58,7 +67,8 @@ beforeEach(() => {
   native.reject = null
   native.keychain = new Map()
   native.expiresAt = null
-  native.clearedDelivered = 0
+  native.delivered = []
+  native.removedAll = 0
   vi.stubGlobal('window', { __RD_PHONE_TEST__: { version: '1.48.0' } })
 })
 
@@ -116,9 +126,15 @@ describe('P-37 i D861: pęk kluczy i podpis aplikacji przez RdNative', () => {
 
 // adapted from FI tests/mobile/platform-native.test.ts @ 8ebcf98
 describe('dryf FI #15: powiadomienia dostarczone (wylogowanie)', () => {
-  it('iPhone: clearDelivered zdejmuje wszystkie dostarczone (LocalNotifications.removeAllDeliveredNotifications)', async () => {
+  it('iPhone: clearDelivered zdejmuje dostarczone powiadomienia folderu, a ostrzeżenie o podpisie AltStore (D861, T4738) zostaje', async () => {
+    native.delivered = [
+      { id: 1, title: 'Za 5 min: Praca', body: '9:00', extra: { key: 'notice:2026-12-21:start5:b1:0', line: null, day: '2026-12-21' } },
+      { id: 2, title: 'Podpis RD może wygasnąć jutro', body: 'Jeśli AltStore go nie odświeżył, otwórz AltStore.', extra: { key: 'signing:1767000000000', line: null, day: '2026-12-28' } },
+      { id: 3, title: 'Bez klucza', body: '' }
+    ]
     const p = await platform()
     await p.notifications.clearDelivered()
-    expect(native.clearedDelivered).toBe(1)
+    expect(native.delivered.map((n) => n.id)).toEqual([2])
+    expect(native.removedAll).toBe(0)
   })
 })

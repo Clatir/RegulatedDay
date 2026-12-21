@@ -58,16 +58,14 @@ async function readJson(graph: GraphClient, item: DriveItem): Promise<unknown> {
 async function describe(graph: GraphClient, folder: DriveItem, settings: DriveItem): Promise<FoundFolder> {
   const rd = await readJson(graph, settings)
   const forgotten = rd === undefined ? {} : rdFrom(rd).forgotten
-  const presenceDir = await graph.itemUnder(folder.id, PRESENCE_DIR)
   const devices: FoundDevice[] = []
-  if (presenceDir?.folder)
-    for (const it of await graph.children(presenceDir.id)) {
-      if (!it.file || !it.name?.toLowerCase().endsWith('.json') || it.name.includes('.tmp-')) continue
-      const p = presenceFrom(await readJson(graph, it))
-      if (!p) continue
-      const was = forgotten[p.computer]
-      devices.push({ id: p.computer, name: p.name, appVersion: p.appVersion, lastSeen: p.lastPresence ?? p.writtenAt, forgotten: !!was && stillForgotten(was.lastPresence, p.lastPresence) })
-    }
+  for (const it of await presenceFiles(graph, folder)) {
+    if (!it.file || !it.name?.toLowerCase().endsWith('.json') || it.name.includes('.tmp-')) continue
+    const p = presenceFrom(await readJson(graph, it))
+    if (!p) continue
+    const was = forgotten[p.computer]
+    devices.push({ id: p.computer, name: p.name, appVersion: p.appVersion, lastSeen: p.lastPresence ?? p.writtenAt, forgotten: !!was && stillForgotten(was.lastPresence, p.lastPresence) })
+  }
   devices.sort((a, b) => b.lastSeen - a.lastSeen || (a.id < b.id ? -1 : 1))
   return { id: folder.id, name: folder.name ?? '', path: placeOf(folder), devices, settingsRead: rd !== undefined }
 }
@@ -79,24 +77,43 @@ const isSettingsFile = (it: DriveItem): boolean => !!it.file && !it.deleted && i
 const stops = (e: unknown): boolean => e instanceof NetworkError || e instanceof AuthError || isThrottled(e)
 
 /**
- * One hit's request: OneDrive's refusal other than `stops` (403 of a folder no longer shared, 423, 5xx after the retries) passes that
- * folder over – `none` – and the other folders are still found.
+ * The folder itself gone or not readable for this account (403 – its sharing taken back, 404, 410): that hit only is passed over. OneDrive's
+ * passing trouble (5xx after the retries, 423 – locked) fails the search – the screen offers „Szukaj ponownie” – never a folder dropped
+ * from the list as if it were not there.
  */
+const gone = (e: unknown): boolean => e instanceof GraphError && (e.status === 403 || e.status === 404 || e.status === 410)
+
+/** One hit's request: `none` when the folder is gone or not readable (`gone`); anything else fails the search. */
 async function asked<T>(what: () => Promise<T>, none: T): Promise<T> {
   try {
     return await what()
   } catch (e) {
-    if (stops(e) || !(e instanceof GraphError)) throw e
+    if (!gone(e)) throw e
     console.warn('folder OneDrive nieczytelny – pominięty przy szukaniu folderu danych', e)
     return none
   }
 }
 
 /**
+ * The files of the folder's `.presence/`: its list refused by OneDrive (any refusal but `stops`) – none, the folder still listed with no
+ * devices (as a new one); no connection, the sign-in, OneDrive's limits fail the search.
+ */
+async function presenceFiles(graph: GraphClient, folder: DriveItem): Promise<DriveItem[]> {
+  try {
+    const dir = await graph.itemUnder(folder.id, PRESENCE_DIR)
+    return dir?.folder ? await graph.children(dir.id) : []
+  } catch (e) {
+    if (stops(e) || !(e instanceof GraphError)) throw e
+    console.warn('obecność folderu OneDrive nieczytelna – folder bez urządzeń', e)
+    return []
+  }
+}
+
+/**
  * The account's folders with RD's data (D811): every folder holding a file `rd.json` OneDrive's search finds, the one seen
  * most recently in use first. OneDrive indexes a new file with a delay – a folder made a moment ago may be missing, and one whose
- * `rd.json` went a moment ago is still among the hits: a hit counts only with the file still in its folder. A folder OneDrive refuses
- * to read is left out (`asked`).
+ * `rd.json` went a moment ago is still among the hits: a hit counts only with the file still in its folder. A folder gone or not readable
+ * is left out (`asked`); its devices not readable – listed without them (`presenceFiles`).
  */
 export async function findDataFolders(graph: GraphClient): Promise<FoundFolder[]> {
   const hits = (await graph.search(SETTINGS_FILE)).filter((it) => isSettingsFile(it) && it.parentReference?.id)
@@ -107,8 +124,7 @@ export async function findDataFolders(graph: GraphClient): Promise<FoundFolder[]
     if (!folder?.folder || folder.deleted) continue
     const settings = await asked(() => graph.itemUnder(folder.id, SETTINGS_FILE), null)
     if (!settings || !isSettingsFile(settings)) continue
-    const found = await asked(() => describe(graph, folder, settings), null)
-    if (found) out.push(found)
+    out.push(await describe(graph, folder, settings))
   }
   const newest = (f: FoundFolder) => f.devices.find((d) => !d.forgotten)?.lastSeen ?? 0
   return out.sort((a, b) => newest(b) - newest(a) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))

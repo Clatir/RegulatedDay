@@ -109,14 +109,29 @@ describe('dryf FI #19: trafienie wyszukiwania, którego OneDrive nie da przeczyt
     expect((await findDataFolders(graphOf(drive))).map((f) => f.path)).toEqual(['Dokumenty/Regulated Day'])
   })
 
-  it('odmowa przy obecności folderu (423) – ten folder pominięty, nie całe szukanie', async () => {
+  it('lista obecności folderu odmówiona (423, 403, 5xx) – folder na liście bez urządzeń, nie wyrzucony', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const drive = new FakeDrive()
-    drive.put('Zablokowany/rd.json', JSON.stringify({ schema: 1, settings: [] }))
-    drive.put('Zablokowany/.presence/pc-a.json', presence('pc-a', 'A', 5))
-    drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
-    drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('Zablokowany/.presence')!.id)}/children`), 423, 99)
-    expect((await findDataFolders(graphOf(drive))).map((f) => f.path)).toEqual(['RD'])
+    for (const status of [423, 403, 500]) {
+      const drive = new FakeDrive()
+      drive.put('Zablokowany/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.put('Zablokowany/.presence/pc-a.json', presence('pc-a', 'A', 5))
+      drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('Zablokowany/.presence')!.id)}/children`), status, 99)
+      const found = await findDataFolders(graphOf(drive))
+      expect(found.map((f) => [f.path, f.devices.length]), String(status)).toEqual([
+        ['RD', 0],
+        ['Zablokowany', 0]
+      ])
+    }
+  })
+
+  it('chwilowa awaria OneDrive przy trafieniu (503 bez Retry-After, 500, 423 po ponowieniach) przerywa szukanie – jedyny folder nie znika z listy', async () => {
+    for (const status of [503, 500, 423]) {
+      const drive = new FakeDrive()
+      drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('RD')!.id)}$`), status, 99)
+      await expect(findDataFolders(graphOf(drive)), String(status)).rejects.toMatchObject({ status })
+    }
   })
 
   it('rd.json usunięty, a indeks wyszukiwania jeszcze go podaje – folder nie trafia na listę', async () => {
