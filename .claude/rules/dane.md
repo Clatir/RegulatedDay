@@ -74,8 +74,10 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
   (`DataView.computers[].appVersion`, bez zapomnianych) ma starszą wersję.
 
 ## Pułapki
-- Nieczytelny plik ≠ pusty; błąd listy plików ≠ pusty folder (dzień „nieznany”, zadania prowadzącego czekają).
-- Uszkodzony rekord nigdy nie jest nadpisywany (`BrokenRecordError`); usunięty gdzie indziej – pytanie, nie przywrócenie.
+- Nieczytelny plik ≠ pusty; błąd listy plików ≠ pusty folder (dzień „nieznany”, zadania prowadzącego czekają; historia nieczytelna w `joinCopy` –
+  kopia bez pliku czeka do następnej tury, DA-2).
+- Uszkodzony rekord nigdy nie jest nadpisywany (`BrokenRecordError`); usunięty gdzie indziej – pytanie, nie przywrócenie. Pole elementu
+  listy (blok) usuniętego gdzie indziej – pytanie bez względu na bazę, też po „moje”, póki go nie ma; `overlay` go nie kładzie (`intoGoneItem`, DA-1).
 - Czasy modyfikacji porównuj tylko na różność (OneDrive ustawia je zegarem drugiego komputera).
 - Wskazanie innego w obecności prowadzącego to oddanie dopiero po zobaczeniu, że on przyjął prowadzenie (T415).
 - Odcinki minut: prowadzący pisze tylko minuty do bramki (`minuteGate`); odcinek nieaktualny, gdy log ma zdarzenie
@@ -87,7 +89,8 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
   Test skali ~15 s (generator 3 lat).
 - Zamrażanie, proces pomocniczy, CSV i przywracanie kopii (logika E6, część 2) – reguły `zamrazanie.md`.
 - Numery zdarzeń komputera nigdy nie wracają: przy otwarciu folderu licznik idzie dalej od najwyższego numeru w jego
-  logach z 14 dni (`continueOwnNumbers`) – folder przywrócony z kopii ma nowy katalog stanu, ale stare numery (T491).
+  logach z 14 dni (`continueOwnNumbers`) – folder przywrócony z kopii ma nowy katalog stanu, ale stare numery (T491). Log nieczytelny –
+  czytany jeszcze raz; przy nowym dzienniku dalej nieczytelny – licznik +`OWN_NUMBERS_SKIP` z wpisem w logu (DA-5).
 - Folder z kreatora (`config.dataFolder`) albo `RD_DATA_DIR` (pierwszeństwo, T445); niedostępny folder – nic nie
   powstaje w jego miejscu. Obecność i przerwy w wejściu z `InputTracker` (co 5 s, T464); timer i działania
   automatyczne – reguły `timer.md`.
@@ -103,7 +106,8 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
   `DAY_RETRY_MS` (1 s, 3 s) póki efekt żyje (`retry` w IPC – wpis `info` „okno: odczyt dnia ponowiony” w `index.ts`); pamięć `cache` tylko
   z odczytu żywego efektu; `failed` dopiero po ostatnim ponowieniu (testy formularzy – `setDayRetries([0, 0])`). Czas `changed()` – od początku jego własnego liczenia (nie kolejki).
 - Prowadzący liczy dzień z plików folderu (`inputs()`, `dayFile(d)`), okno – z kolejką (`inputs(true)`, `recordView`):
-  edycja jeszcze niezapisana nie może trafić do wspólnej migawki dnia. `updatedAt` pliku nigdy się nie cofa.
+  edycja jeszcze niezapisana nie może trafić do wspólnej migawki dnia. `updatedAt` pliku nigdy się nie cofa (kopia konfliktowa: `merge3`
+  bierze `updatedAt`/`updatedBy` późniejszego zapisu, DA-3).
 - Wybór dnia paska i kliknięć bez dnia – `barActiveDay` (D715): wczoraj tylko z blokiem z przodu (`t.fg`) i gdy dziś nic się nie zaczęło
   (`holdsBefore` – `hasBegun` dzisiejszego logu, niepełny – z tego, co czytelne, D345; log nieczytelny – ostatnia znana odpowiedź `begunToday`,
   bez niej „zaczęte”, pasek na dziś); blok w tle wczoraj nie trzyma paska (pyta o niego plan poranny – `morning.ts` `behindQuestions`).

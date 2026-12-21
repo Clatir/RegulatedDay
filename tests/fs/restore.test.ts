@@ -4,7 +4,7 @@
  * new folder only – the old one gets the marker „przeniesiono do …”, this computer works in the new one; the CSV export
  * into a folder with an earlier one (D323).
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -97,6 +97,26 @@ describe('przywracanie kopii – przypadki z przeglądu', () => {
       expect(folders).toEqual([resolve(target)])
       expect(JSON.parse(readFileSync(join(dirA, MOVED_FILE), 'utf8'))).toMatchObject({ to: resolve(target), at: 7 })
       expect((await hub.view()).pendingMove).toBeNull()
+    } finally {
+      await hub.close('quit')
+    }
+  })
+
+  it('DA-4: stary folder, którego już nie ma (odłączony OneDrive, usunięty), nie powstaje na nowo dla znacznika „przeniesiono do …”', async () => {
+    const logged: string[] = []
+    const hub = new DataHub({ ...(hubFor() as unknown as { o: ConstructorParameters<typeof DataHub>[0] }).o, log: (_level, msg) => void logged.push(msg) })
+    const target = join(root, 'c')
+    try {
+      expect(await hub.open(dirA)).toBe(true)
+      const zip = join(root, 'kopia.zip')
+      cpSync(await backupOfA(), zip)
+      // The old folder goes away – the very reason the backup is restored.
+      renameSync(dirA, join(root, 'a-gdzie-indziej'))
+      expect(await hub.restoreWhole(zip, target, 5)).toEqual({ to: resolve(target), ok: true, error: null })
+      expect(hub.folder).toBe(resolve(target))
+      // Nothing made where the old folder was (OneDrive would send an empty folder to the other computers); the log says why.
+      expect(existsSync(dirA)).toBe(false)
+      expect(logged.some((m) => m.startsWith('znacznik „przeniesiono do …”'))).toBe(true)
     } finally {
       await hub.close('quit')
     }

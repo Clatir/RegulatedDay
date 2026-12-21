@@ -60,7 +60,7 @@ import { BEHIND_QUESTION, type Outcome, type QueuedEdit } from './editQueue'
 import type { DayRead } from './eventLog'
 import { UnknownRecordError, type DataFolder, type EditIn, type StepOutcome, type TimerClick } from './folder'
 import type { DayRun } from '@shared/engine/templateApply'
-import { nodeFs, type DataFs } from './fsio'
+import { nodeFs, rootGuarded, type DataFs } from './fsio'
 import { HISTORY_AWAY } from './history'
 import { historyKey, type RecordRead } from './records'
 import { seriesAnswer, seriesChange, seriesCreate, seriesEnd, seriesRemove, seriesUndo, type SeriesIo } from './series'
@@ -2056,7 +2056,11 @@ export class DataHub {
    */
   private async markMoved(from: string, to: string, at: number): Promise<void> {
     const marker = { to, rel: relative(from, to), at, by: this.o.computer() }
-    await writeFileAtomic(join(from, MOVED_FILE), `${JSON.stringify(marker, null, 2)}\n`).catch((e) => this.o.log('warn', `znacznik „przeniesiono do …” w ${from} nie zapisał się`, e))
+    // A folder no longer there (OneDrive unlinked, the folder removed – the very reason a backup was restored) is never made again just for
+    // the marker (T515, DA-4): OneDrive would send an empty folder to the other computers.
+    await rootGuarded(nodeFs, from)
+      .writeAtomic(join(from, MOVED_FILE), `${JSON.stringify(marker, null, 2)}\n`)
+      .catch((e) => this.o.log('warn', `znacznik „przeniesiono do …” w ${from} nie zapisał się`, e))
   }
 
   /**

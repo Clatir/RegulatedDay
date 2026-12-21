@@ -2344,7 +2344,7 @@ Stack jest taki sam jak w ICTTJ i FI, ale bazą kodu jest FI. Poprawki po wydani
   Czeka zmiana zapisu, którego wersję aplikacja zna z tego uruchomienia, nowy rekord z nowym id (prośba, rutyna,
   szablon) i nowy plik, o którym wiadomo, że go nie było; zmiana zapisu bez znanej wersji dostaje odmowę „folder danych
   jest niedostępny” (D343, T539).
-- Zmiana folderu danych działa jak w FI: najpierw otwiera nowy folder, a stary zamyka dopiero po sukcesie, z postępem. Lokalny dziennik, kolejka edycji, znacznik życia i miejsce kopii są osobne dla każdego folderu; zmiana folderu zapisuje zamknięcie w znaczniku starego, a sprawdzenie awarii przy starcie dotyczy tylko folderu poprzedniego uruchomienia. Przywrócenie całego folderu do nowego zapisuje w starym znacznik „przeniesiono do …”, a pozostałe komputery proponują przejście.
+- Zmiana folderu danych działa jak w FI: najpierw otwiera nowy folder, a stary zamyka dopiero po sukcesie, z postępem. Lokalny dziennik, kolejka edycji, znacznik życia i miejsce kopii są osobne dla każdego folderu; zmiana folderu zapisuje zamknięcie w znaczniku starego, a sprawdzenie awarii przy starcie dotyczy tylko folderu poprzedniego uruchomienia. Przywrócenie całego folderu do nowego zapisuje w starym znacznik „przeniesiono do …” (starego folderu, którego już nie ma, nie tworzy na nowo), a pozostałe komputery proponują przejście.
 - Podział zadań między komputerami:
 
 | Kto | Co |

@@ -8,7 +8,7 @@
  */
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
-import { deepEqual, sameContentAs, setAt, valueAt, type Path } from '@shared/data/merge'
+import { deepEqual, intoGoneItem, sameContentAs, setAt, valueAt, type Path } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import type { RemovalMarks } from '@shared/data/removed'
 import { earlierOnce, laterWins } from '@shared/model/rd'
@@ -220,7 +220,11 @@ export class EditQueue {
         continue
       }
       if (v === undefined && !e.create) continue
-      for (const f of e.edits) v = setAt(v ?? {}, f.path, f.value)
+      for (const f of e.edits) {
+        // A field of an item gone from the file is laid as the queue lays it – not at all, a question (DA-1): never an item without its id.
+        if (!(rel === paths.settings && laterWins(f.path)) && intoGoneItem(v, f.path)) continue
+        v = setAt(v ?? {}, f.path, f.value)
+      }
     }
     return v as Record<string, unknown> | undefined
   }
@@ -421,7 +425,8 @@ export class EditQueue {
       e.base = undefined
     } else if (o.status === 'removedElsewhere') {
       let value: unknown = restoreFrom ?? {}
-      for (const f of e.edits) value = setAt(value, f.path, f.value)
+      // A field of an item its last version no longer had is no part of it (DA-1): never an item without its id.
+      for (const f of e.edits) if (!intoGoneItem(value, f.path)) value = setAt(value, f.path, f.value)
       e.edits = Object.entries(value as Record<string, unknown>).map(([k, v]) => ({ path: [k], base: undefined, value: v }))
       e.create = true
     } else return false
@@ -477,8 +482,16 @@ export class EditQueue {
         }
         continue
       }
+      const later = edit.rel === paths.settings && laterWins(f.path)
+      // A field of an item removed elsewhere (a block taken off the day on another computer): a question whatever its base – as one
+      // with a base meets it (its value there now none) – never laid as an item without its id, lost from the plan (DA-1). Also after
+      // „mine” while the item is still gone: nothing of it is written, the question stays.
+      if (!later && intoGoneItem(value, f.path)) {
+        conflicts.push({ ...f, now: undefined })
+        continue
+      }
       // The cost configurator's draft, scale and hint (D732 p. 2, T3501): the later write wins – laid over a change elsewhere, never a question.
-      if (deepEqual(now, f.base) || (edit.rel === paths.settings && laterWins(f.path))) {
+      if (deepEqual(now, f.base) || later) {
         value = setAt(value, f.path, f.value)
         applied.push(f)
       } else conflicts.push({ ...f, now })

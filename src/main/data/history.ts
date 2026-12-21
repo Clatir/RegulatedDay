@@ -173,10 +173,11 @@ export class RecordHistory {
 
   /**
    * Why the newest version of a record was kept, from the file names (nothing is read), passing over `ignore` (e.g. the
-   * conflict copies kept on the way); null – no other version.
+   * conflict copies kept on the way); null – no other version. Versions that cannot be listed now are said to `unread` (DA-2:
+   * unknown, never „no version”).
    */
-  async lastReason(kind: string, id: string, ignore: readonly HistoryReason[] = []): Promise<HistoryReason | null> {
-    for (const name of (await this.allNames(kind, id)).reverse()) {
+  async lastReason(kind: string, id: string, ignore: readonly HistoryReason[] = [], unread?: () => void): Promise<HistoryReason | null> {
+    for (const name of (await this.allNames(kind, id, unread)).reverse()) {
       const reason = name.split('_')[1] as HistoryReason | undefined
       if (reason && !ignore.includes(reason)) return reason
     }

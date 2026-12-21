@@ -15,7 +15,7 @@ import { quitNotice } from '@shared/sync/syncLines'
 import { RULES_VERSION, type AnyEvent } from '@shared/model/events'
 import { logicalDayOf, placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
-import { DataFolder, LIST_TRUST_MS } from '../../src/main/data/folder'
+import { DataFolder, LIST_TRUST_MS, OWN_NUMBERS_SKIP } from '../../src/main/data/folder'
 import { nodeFs, type DataFs } from '../../src/main/data/fsio'
 import { EditQueue } from '../../src/main/data/editQueue'
 import type { RecordStore } from '../../src/main/data/records'
@@ -792,6 +792,64 @@ describe('kolejka edycji zablokowana przy starcie', () => {
     // A save of several records is one write: none of them stays behind.
     expect(() => q.add({ id: 'e2', rel: 'templates/t.json', at: 2, schema: 1, edits: [] }, { id: 'e3', rel: 'rd.json', at: 2, schema: 1, edits: [] })).toThrow()
     expect(q.pending).toEqual([])
+  })
+})
+
+describe('numery zdarzeń przy otwarciu z nieczytelnym własnym logiem (DA-5)', () => {
+  const rel = paths.log(DAY, 'pca')
+  const t0 = placeLogical(DAY, 9 * 60)
+  /** This computer's log of today from before a reinstall: events n 0..4 (the new journal has none of them). */
+  const oldLog = () => {
+    mkdirSync(join(dataDir, rel, '..'), { recursive: true })
+    writeFileSync(join(dataDir, rel), [0, 1, 2, 3, 4].map((n) => eventLine({ id: `pca-${n}`, c: 'pca', n, t: t0 + n, l: t0 + n, v: 1, day: DAY, dom: 'meta', k: 'observe.alive', at: t0 + n } as unknown as AnyEvent)).join(''))
+  }
+  /** The log's file failing its reads `times` times (OneDrive, an antivirus holding it). */
+  const heldFs = (times: number): DataFs => ({
+    ...nodeFs,
+    read: async (abs) => {
+      if (times > 0 && abs === join(dataDir, rel)) {
+        times--
+        throw Object.assign(new Error('zasób zajęty'), { code: 'EBUSY' })
+      }
+      return nodeFs.read(abs)
+    }
+  })
+  const newEvents = (folder: DataFolder) => folder.log.ownEvents(DAY).filter((e) => e.t > t0 + 10)
+  const inLog = () => new Set(readLogText(readFileSync(join(dataDir, rel), 'utf8')).events.map((e) => `${e.id}|${e.k}`))
+
+  it('log zajęty chwilę przy otwarciu (nowy dziennik): czytany jeszcze raz – numery idą dalej od jego najwyższego, zdarzenia trafiają do logu', async () => {
+    oldLog()
+    const f = await make({ fs: heldFs(1) })
+    await f.folder.check()
+    const own = newEvents(f.folder)
+    expect(own.length).toBeGreaterThan(0)
+    expect(own.map((e) => e.n)).toEqual(own.map((_, i) => 5 + i))
+    const ids = inLog()
+    for (const e of own) expect(ids.has(`${e.id}|${e.k}`)).toBe(true)
+  })
+
+  it('log nieczytelny przez całe otwarcie (nowy dziennik): numery przeskakują daleko za znane (wpis w dzienniku), żaden się nie powtarza – zdarzenia trafiają do logu po odczycie', async () => {
+    oldLog()
+    const logged: string[] = []
+    const f = await make({ fs: heldFs(2), log: (_level, msg) => void logged.push(msg) })
+    expect(logged.some((m) => m.includes('nieczytelny przy otwarciu folderu z nowym dziennikiem'))).toBe(true)
+    await f.folder.check()
+    const own = newEvents(f.folder)
+    expect(own.length).toBeGreaterThan(0)
+    expect(own.every((e) => e.n >= OWN_NUMBERS_SKIP)).toBe(true)
+    const ids = inLog()
+    for (const e of own) expect(ids.has(`${e.id}|${e.k}`)).toBe(true)
+  })
+
+  it('dziennik z wcześniejszymi zdarzeniami: jego numer obejmuje log – nieczytelny log nie przesuwa numerów', async () => {
+    oldLog()
+    const first = await make()
+    await first.folder.check()
+    const before = first.folder.clock.last.n
+    await first.folder.close('quit')
+    const f = await make({ fs: heldFs(2) })
+    expect(f.folder.clock.last.n).toBeGreaterThan(before)
+    expect(f.folder.clock.last.n).toBeLessThan(OWN_NUMBERS_SKIP)
   })
 })
 

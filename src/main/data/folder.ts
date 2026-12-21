@@ -145,6 +145,11 @@ const USER_EVENTS: Record<string, Domain> = {
 }
 /** The journal keeps own events of this many days back (spec: until the day's freeze plus 7 days – freezing is E6). */
 export const JOURNAL_KEEP_DAYS = 14
+/**
+ * How far the numbers of this computer's events go on past the highest known when a new journal opens the folder and one of its own logs
+ * cannot be read then (DA-5): more than this computer could have written – no number of that log is used again.
+ */
+export const OWN_NUMBERS_SKIP = 1_000_000_000
 const COMPACT_EVERY_MS = 60 * 60_000
 /** Conflict copies of the records are looked for this often (and at the first check). */
 const COPY_SCAN_MS = 60_000
@@ -691,16 +696,33 @@ export class DataFolder {
     // The presence names the last event of each day again (its logs, the journal's events not there yet): after a restart
     // a freeze still waits for this computer's log of a day that has not reached the others (spec „.presence”, A8-06).
     const last: Record<string, number> = {}
+    // A journal with events numbered them past every log of this computer when it began (its first open): its last number covers them.
+    const journalNew = this.clock.last.n < 0
+    let unread: string | null = null
     for (let i = 0; i <= JOURNAL_KEEP_DAYS; i++) {
       const day = addDays(today, -i)
-      const bytes = await this.o.fs.read(join(this.o.dataDir, paths.log(day, this.o.computer))).catch(() => null)
+      const abs = join(this.o.dataDir, paths.log(day, this.o.computer))
+      // A log held now (OneDrive, an antivirus) is read once more; one that still cannot be read is unknown, never a log with no
+      // numbers (DA-5) – `undefined`.
+      const bytes = await this.o.fs
+        .read(abs)
+        .catch(() => this.o.fs.read(abs))
+        .catch(() => undefined)
       for (const e of this.log.ownEvents(day)) last[day] = Math.max(last[day] ?? -1, e.n)
+      if (bytes === undefined) unread ??= day
       if (!bytes) continue
       for (const e of readLogText(bytes.toString('utf8')).events) {
         if (e.c !== this.o.computer) continue
         this.clock.continueAfter(e.n, e.l)
         last[e.day] = Math.max(last[e.day] ?? -1, e.n)
       }
+    }
+    // A new journal (a reinstall, a backup restored into a new folder) and a log of its days that could not be read: the numbers in it are
+    // unknown – they go on far past every one known, so none is used again (T491: an event with an id the log has would never be written
+    // there – `ensure` takes it for written). A gap in the numbers is all it costs.
+    if (journalNew && unread != null) {
+      this.clock.continueAfter(this.clock.last.n + OWN_NUMBERS_SKIP, 0)
+      this.o.log?.('warn', `log ${unread} tego komputera nieczytelny przy otwarciu folderu z nowym dziennikiem – numery zdarzeń od ${this.clock.last.n + 1} (DA-5, T491)`)
     }
     if (Object.keys(last).length) this.presence.update({ lastEvents: { ...last, ...this.presence.own.lastEvents } })
   }
