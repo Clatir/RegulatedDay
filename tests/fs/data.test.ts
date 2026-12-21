@@ -15,7 +15,7 @@ import { AHEAD_LIMIT_MS, EventClock } from '@shared/data/clock'
 import type { AnyEvent } from '@shared/model/events'
 import { nodeFs, type DataFs } from '../../src/main/data/fsio'
 import { EventLog } from '../../src/main/data/eventLog'
-import { RecordHistory } from '../../src/main/data/history'
+import { KEPT_MARK, MAX_PER_RECORD, RecordHistory } from '../../src/main/data/history'
 import { RecordStore } from '../../src/main/data/records'
 import { EditQueue, type KeepGone } from '../../src/main/data/editQueue'
 import { PresenceStore } from '../../src/main/data/presenceStore'
@@ -308,7 +308,9 @@ describe('rekordy, historia i kolejka edycji', () => {
     expect(q.questions().map((x) => x.edit.id)).toEqual(['e1'])
     // „Zostaw moje”: the question ends – the next run asks nothing – the day stays without the block, your version is in its history
     // (the day as it was before the removal, with your note: „Przywróć” brings it back).
-    const keep: KeepGone = (x, fields) => records.keepGone(x.rel, fields)
+    // The day's history listed before the queue's turn (as `hub.resolve` lists it – never from inside one).
+    const versions = (await history.list('day', '2026-10-21')).map((v) => v.record)
+    const keep: KeepGone = (x, fields) => records.keepGone(x.rel, fields, versions)
     expect(await q.resolve('e1', 'mine', undefined, keep)).toBe(true)
     expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied'])
     expect(q.questions()).toEqual([])
@@ -317,6 +319,22 @@ describe('rekordy, historia i kolejka edycji', () => {
     expect((await file()).blocks).toEqual([b2])
     const kept = (await history.list('day', '2026-10-21')).filter((v) => v.reason === 'conflict')
     expect(kept.map((v) => (v.record as { blocks: unknown[] }).blocks)).toEqual([[{ ...b1, note: 'ważne' }, b2]])
+    expect(kept[0]!.file).toContain(`_conflict_${KEPT_MARK}`)
+  })
+
+  it('DA-1: wersja zachowana przez „Zostaw moje” nie wypada z historii przy kolejnych edycjach rekordu (poza limitem MAX_PER_RECORD wersji edycji)', async () => {
+    const { records, history, tick } = make()
+    const REL = 'days/2026/2026-10-23.json'
+    await records.write(REL, { schema: 1, date: '2026-10-23', blocks: [] })
+    expect(await records.keepGone(REL, [{ path: ['blocks', '#b1', 'note'], value: 'ważne' }], [])).toEqual([['blocks', '#b1', 'note']])
+    // A busy day: far more edits than the versions a record keeps.
+    for (let i = 0; i < MAX_PER_RECORD + 5; i++) {
+      tick(61_000)
+      await records.write(REL, { schema: 1, date: '2026-10-23', blocks: [], wakeMin: 300 + i })
+    }
+    const versions = await history.list('day', '2026-10-23')
+    expect(versions.filter((v) => v.reason === 'edit')).toHaveLength(MAX_PER_RECORD)
+    expect(versions.filter((v) => v.reason === 'conflict').map((v) => (v.record as { blocks: unknown[] }).blocks)).toEqual([[{ id: 'b1', note: 'ważne' }]])
   })
 
   it('DA-1: „Zostaw moje” pola z bazą bloku usuniętego – wersja w historii; bloku nie było w żadnej wersji – z id; blok wrócił w międzyczasie – pole się kładzie; „Przyjmij…” – wpis znika', async () => {
@@ -325,14 +343,18 @@ describe('rekordy, historia i kolejka edycji', () => {
     const day = (blocks: unknown[]) => ({ schema: 1, date: '2026-10-22', blocks })
     const blocksNow = async () => ((await records.read(REL)) as { value: Record<string, unknown> }).value.blocks
     const conflictVersions = async () => (await history.list('day', '2026-10-22')).filter((v) => v.reason === 'conflict').map((v) => (v.record as { blocks: unknown[] }).blocks)
-    const keep: KeepGone = (x, fields) => records.keepGone(x.rel, fields)
+    // The day's history listed before each answer (as `hub.resolve` lists it – before the queue's turn, never from inside one).
+    const keep = async (): Promise<KeepGone> => {
+      const versions = (await history.list('day', '2026-10-22')).map((v) => v.record)
+      return (x, fields) => records.keepGone(x.rel, fields, versions)
+    }
     const b1 = { id: 'b1', categoryId: 'praca', startMin: 540, durationMin: 60, note: 'stara' }
     await records.write(REL, day([b1]))
     const q = new EditQueue({ stateDir, computer: 'pca' })
     q.add({ id: 'e1', rel: REL, at: 1, schema: 1, edits: [{ path: ['blocks', '#b1', 'note'], base: 'stara', value: 'nowa' }] })
     await records.write(REL, day([]))
     expect((await q.apply(records))[0]!.status).toBe('conflict')
-    expect(await q.resolve('e1', 'mine', undefined, keep)).toBe(true)
+    expect(await q.resolve('e1', 'mine', undefined, await keep())).toBe(true)
     expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied'])
     expect(await blocksNow()).toEqual([])
     expect(await conflictVersions()).toEqual([[{ ...b1, note: 'nowa' }]])
@@ -340,7 +362,7 @@ describe('rekordy, historia i kolejka edycji', () => {
     tick(61_000)
     q.add({ id: 'e2', rel: REL, at: 2, schema: 1, edits: [{ path: ['blocks', '#b9', 'note'], base: undefined, value: 'x' }] })
     expect((await q.apply(records))[0]!.status).toBe('conflict')
-    expect(await q.resolve('e2', 'mine', undefined, keep)).toBe(true)
+    expect(await q.resolve('e2', 'mine', undefined, await keep())).toBe(true)
     expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied'])
     expect((await conflictVersions()).some((b) => deepEqual(b, [{ id: 'b9', note: 'x' }]))).toBe(true)
     // The block back in the file before the answer: „Zostaw moje” lays the field on it (nothing to keep elsewhere).
@@ -348,14 +370,14 @@ describe('rekordy, historia i kolejka edycji', () => {
     expect((await q.apply(records))[0]!.status).toBe('conflict')
     const b5 = { id: 'b5', categoryId: 'praca', startMin: 700, durationMin: 30 }
     await records.write(REL, day([b5]))
-    expect(await q.resolve('e3', 'mine', undefined, keep)).toBe(true)
+    expect(await q.resolve('e3', 'mine', undefined, await keep())).toBe(true)
     expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied'])
     expect(await blocksNow()).toEqual([{ ...b5, note: 'y' }])
     // „Przyjmij z innego komputera”: the entry goes, nothing kept, the day as it is.
     q.add({ id: 'e4', rel: REL, at: 4, schema: 1, edits: [{ path: ['blocks', '#b7', 'note'], base: undefined, value: 'z' }] })
     expect((await q.apply(records))[0]!.status).toBe('conflict')
     const before = (await conflictVersions()).length
-    expect(await q.resolve('e4', 'theirs', undefined, keep)).toBe(true)
+    expect(await q.resolve('e4', 'theirs', undefined, await keep())).toBe(true)
     expect(q.pending).toEqual([])
     expect((await conflictVersions()).length).toBe(before)
     // A block added (the whole item) and then a field of it: laid as ever.

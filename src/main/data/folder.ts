@@ -150,6 +150,8 @@ export const JOURNAL_KEEP_DAYS = 14
  * cannot be read then (DA-5): more than this computer could have written – no number of that log is used again.
  */
 export const OWN_NUMBERS_SKIP = 1_000_000_000
+/** Why a change was not written: its file (or its history) cannot be read now. */
+export const FILE_UNREAD_TEXT = 'plik jest teraz nieczytelny – zmiana nie została zapisana, spróbuj za chwilę'
 const COMPACT_EVERY_MS = 60 * 60_000
 /** Conflict copies of the records are looked for this often (and at the first check). */
 const COPY_SCAN_MS = 60_000
@@ -1442,7 +1444,7 @@ export class DataFolder {
             ? 'ten rekord już jest w folderze (zmienił się w międzyczasie) – zmiana nie została zapisana, spróbuj jeszcze raz'
             : now.status === 'broken'
               ? 'plik jest uszkodzony – przywróć go z Historii; zmiana nie została zapisana'
-              : 'plik jest teraz nieczytelny – zmiana nie została zapisana, spróbuj za chwilę'
+              : FILE_UNREAD_TEXT
         )
     }
     const at = this.clock.now()

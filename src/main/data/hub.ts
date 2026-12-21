@@ -58,7 +58,7 @@ import { seriesFrom } from '@shared/model/series'
 import { templateBlockAlive, templateFrom } from '@shared/model/plan'
 import { BEHIND_QUESTION, type Outcome, type QueuedEdit } from './editQueue'
 import type { DayRead } from './eventLog'
-import { UnknownRecordError, type DataFolder, type EditIn, type StepOutcome, type TimerClick } from './folder'
+import { FILE_UNREAD_TEXT, UnknownRecordError, type DataFolder, type EditIn, type StepOutcome, type TimerClick } from './folder'
 import type { DayRun } from '@shared/engine/templateApply'
 import { nodeFs, rootGuarded, type DataFs } from './fsio'
 import { HISTORY_AWAY } from './history'
@@ -1792,13 +1792,27 @@ export class DataHub {
         if (isPlain(last?.record)) restoreFrom = last.record
       }
     }
-    // „Zostaw moje” for a field of a block removed elsewhere (DA-1): your version goes to the record's history – a phone fetches it from
-    // OneDrive first (D837), as above; not now – the question stays.
-    if (q && q.outcome.status === 'conflict' && choice === 'mine' && q.outcome.fields.some((x) => x.gone)) {
-      const c = classify(q.edit.rel)
-      if (c && !(await f.history.fetched(historyKey(c).kind, historyKey(c).id))) throw new Error(HISTORY_AWAY)
+    // „Zostaw moje” for a field of a block removed elsewhere (DA-1): your version goes to the record's history, laid on the newest version that
+    // had the block – the history listed here, before the queue's turn (a phone fetches it from OneDrive first, D837, and the fetch's writes
+    // take a turn of the queue: never from inside one). Not fetched, not readable, not written – the question stays and the window says why.
+    const gone = !!q && q.outcome.status === 'conflict' && choice === 'mine' && q.outcome.fields.some((x) => x.gone)
+    let versions: unknown[] = []
+    if (gone) {
+      const c = classify(q!.edit.rel)
+      if (c) {
+        const { kind, id: rid } = historyKey(c)
+        if (!(await f.history.fetched(kind, rid))) throw new Error(HISTORY_AWAY)
+        let unread = false
+        versions = (
+          await f.history.list(kind, rid, () => {
+            unread = true
+          })
+        ).map((v) => v.record)
+        if (unread) throw new Error(FILE_UNREAD_TEXT)
+      }
     }
-    await f.queue.resolve(id, choice, restoreFrom, (edit, fields) => f.records.keepGone(edit.rel, fields))
+    const answered = await f.queue.resolve(id, choice, restoreFrom, (edit, fields) => f.records.keepGone(edit.rel, fields, versions))
+    if (!answered && gone && f.queue.questions().some((x) => x.edit.id === id)) throw new Error(FILE_UNREAD_TEXT)
     await f.queue.apply(f.records)
     this.changed()
   }
