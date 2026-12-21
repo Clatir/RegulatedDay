@@ -48,7 +48,7 @@ function platform(withSecret = true): Platform {
     version: '1.48.0',
     kv: values(kv),
     ...(withSecret ? { secret } : {}),
-    notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true },
+    notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true, clearDelivered: async () => undefined },
     openUrl: async () => undefined,
     copyText: async () => undefined,
     graphHttp: (req) => drive.http(req),

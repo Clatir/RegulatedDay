@@ -1,7 +1,8 @@
 // Przegląd intuicyjności, telefon: MAKIETY „po” do raportu (grupa zrzutów „makiety”). Poza CI – tylko z RD_PRZEGLAD.
 // To prawdziwa aplikacja (iPhone 13, 390×844, „Gęsta”), do której spec wstrzykuje CSS/DOM tak, żeby ekran wyglądał jak po
 // proponowanej zmianie, z tą samą treścią. Niczego w `src/` nie zmieniamy; para `…-przed` / `…-po` powstaje w tym samym stanie.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { PRZEGLAD, shot } from '../e2e/przegladShot'
 import { bands, closePhones, foldMorning, go, openPhone } from './przegladPhone'
 

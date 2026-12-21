@@ -1,7 +1,8 @@
 // „Zaparkuj” jak parking on the phone (D1040, D1042): a block begun from its sheet is parked from the same sheet; the folded „Dzień” says „zaparkowane: 1”, its
 // list has the block with what waits of it and „Zacznij” – the same block goes on (`block.restart` in the day's log, no second `block.start`), the list is gone.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { touchHeight } from './touch'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
@@ -28,7 +29,6 @@ async function open(page: Page): Promise<void> {
   srv = await startPhoneServer()
   seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
   await page.addInitScript((cfg) => void (window.__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
-  page.on('pageerror', (e) => console.error('pageerror', e))
   await page.goto(`${srv.url}/index.html`)
   await page.getByTestId('phone-signin').click()
   await page.getByTestId('phone-folder-connect').click()

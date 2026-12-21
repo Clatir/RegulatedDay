@@ -10,7 +10,8 @@ const native = vi.hoisted(() => ({
   /** The plugin's own (English) rejection – a build without `RdNative`, an address iOS cannot parse. */
   reject: null as string | null,
   keychain: new Map<string, string>(),
-  expiresAt: null as number | null
+  expiresAt: null as number | null,
+  clearedDelivered: 0
 }))
 
 vi.mock('@capacitor/core', () => ({
@@ -31,7 +32,12 @@ vi.mock('@capacitor/core', () => ({
     }
   }
 }))
-vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: { addListener: async () => ({ remove: async () => undefined }) } }))
+vi.mock('@capacitor/local-notifications', () => ({
+  LocalNotifications: {
+    addListener: async () => ({ remove: async () => undefined }),
+    removeAllDeliveredNotifications: async () => void native.clearedDelivered++
+  }
+}))
 vi.mock('@capacitor/app', () => ({ App: { addListener: async () => ({ remove: async () => undefined }) } }))
 vi.mock('@capacitor/browser', () => ({
   Browser: {
@@ -52,6 +58,7 @@ beforeEach(() => {
   native.reject = null
   native.keychain = new Map()
   native.expiresAt = null
+  native.clearedDelivered = 0
   vi.stubGlobal('window', { __RD_PHONE_TEST__: { version: '1.48.0' } })
 })
 
@@ -104,5 +111,14 @@ describe('P-37 i D861: pęk kluczy i podpis aplikacji przez RdNative', () => {
     expect(await p.signingExpiry!()).toBeNull()
     native.expiresAt = 1_800_000_000_000
     expect(await p.signingExpiry!()).toBe(1_800_000_000_000)
+  })
+})
+
+// adapted from FI tests/mobile/platform-native.test.ts @ 8ebcf98
+describe('dryf FI #15: powiadomienia dostarczone (wylogowanie)', () => {
+  it('iPhone: clearDelivered zdejmuje wszystkie dostarczone (LocalNotifications.removeAllDeliveredNotifications)', async () => {
+    const p = await platform()
+    await p.notifications.clearDelivered()
+    expect(native.clearedDelivered).toBe(1)
   })
 })

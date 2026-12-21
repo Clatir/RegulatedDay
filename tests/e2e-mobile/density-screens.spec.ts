@@ -4,7 +4,8 @@
 // WebKit: RD_PHONE_BROWSER=webkit. `RD_SHOTS=<folder>` saves a picture of each screen.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { paths } from '../../src/shared/data/paths'
 import { newRequest, newTask } from '../../src/shared/model/requests'
 import { addDays } from '../../src/shared/time/zone'
@@ -46,7 +47,6 @@ async function open(page: Page, kept: 'normal' | 'dense' = 'dense'): Promise<voi
   await pinClock(page, now)
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [KEY, kept])
-  page.on('pageerror', (e) => console.error('pageerror', e))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${srv.url}/index.html`)
   await page.getByTestId('phone-signin').click()

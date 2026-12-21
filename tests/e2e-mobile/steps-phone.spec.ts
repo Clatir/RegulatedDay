@@ -1,6 +1,6 @@
 // D865 (P-32, FX-16, T4603): a step's row on the phone – the name has the whole width (≥ 200 px at 375 px; was 77–85), the time, the arrows and „×”
 // stand only on the step touched last. Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'

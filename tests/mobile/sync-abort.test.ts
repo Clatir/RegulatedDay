@@ -92,7 +92,7 @@ describe('P-15 (S-9) telefon: pierwsza kopia', () => {
       native: false,
       version: '1.48.0',
       kv: { get: async (k) => kv.get(k) ?? null, set: async (k, v) => void kv.set(k, v), remove: async (k) => void kv.delete(k) },
-      notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true },
+      notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true, clearDelivered: async () => undefined },
       openUrl: async () => undefined,
       copyText: async () => undefined,
       graphHttp: (req: HttpRequest) => graphHttp(req),

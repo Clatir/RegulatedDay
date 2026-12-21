@@ -1,6 +1,7 @@
 // Przegląd intuicyjności, telefon: każdy ekran w stanie codziennym z pomiarem pasów (grupa zrzutów „tel-ekrany”).
 // Poza CI – tylko z RD_PRZEGLAD. Pomocniki pomiarów są lokalne (wspólnych nie zmieniamy).
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PRZEGLAD, mergeRows, shot } from '../e2e/przegladShot'

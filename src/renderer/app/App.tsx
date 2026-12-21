@@ -53,6 +53,9 @@ import { useData } from '../store/data'
 import { Banners } from './Banners'
 import { PhoneKeptNotice, ProblemsBanner, QuestionsBanner } from './Questions'
 import { CompactContext } from '../components/compact'
+import { ErrorBoundary } from './ErrorBoundary'
+import { WindowBoundary } from './WindowBoundary'
+import { WINDOW_GUARDS } from './windowGuards'
 
 /** Screens that need the data folder (without it they point to the wizard). */
 const NEEDS_DATA = new Set<Page>(['today', 'calendar', 'week', 'requests', 'templates', 'routines', 'room', 'stats', 'history'])
@@ -173,6 +176,9 @@ export function WindowHead({ compact, view }: { compact: boolean; view: WidgetVi
   )
 }
 
+/** The computer's folder of logs – from the screen of a view that failed (`ErrorBoundary`). */
+const openLogs = (): void => void window.rd.openLogs().catch(() => undefined)
+
 function PageView({ page }: { page: Page }) {
   const status = useData((s) => s.view?.status ?? null)
   const error = useData((s) => s.view?.error ?? null)
@@ -218,23 +224,32 @@ export function App() {
   return (
     // Below 1024×700 (a small work area, the scale 150 %) the whole window scrolls vertically.
     <div className={compact ? 'flex h-full min-h-0 flex-col overflow-y-auto' : 'flex h-full min-h-[460px] flex-col overflow-y-auto'} data-testid="main-window" data-compact={compact ? 'true' : undefined}>
+      {/* Dryf FI #6 (FI T707): each global part in its own boundary – its rendering error closes it, never blanks the window. */}
       {compact ? (
-        <WindowHead compact={compact} view={view} />
+        <WindowBoundary {...WINDOW_GUARDS.head} resetKey={page}>
+          <WindowHead compact={compact} view={view} />
+        </WindowBoundary>
       ) : (
         <>
           {topAway && <TopAway />}
           {/* Away the top stays mounted, hidden (T4691) – the bar „Teraz” keeps its text, its open cost, what is unfolded. */}
           <TopFrame handle={onToday} away={topAway}>
-            <WindowHead compact={compact} view={view} />
+            <WindowBoundary {...WINDOW_GUARDS.head} resetKey={page}>
+              <WindowHead compact={compact} view={view} />
+            </WindowBoundary>
           </TopFrame>
         </>
       )}
-      <Banners />
-      <QuestionsBanner />
-      <ProblemsBanner />
-      <PhoneKeptNotice />
+      <WindowBoundary {...WINDOW_GUARDS.banners} resetKey={page}>
+        <Banners />
+        <QuestionsBanner />
+        <ProblemsBanner />
+        <PhoneKeptNotice />
+      </WindowBoundary>
       {wizard ? (
-        <Wizard />
+        <ErrorBoundary onLogs={compact ? undefined : openLogs}>
+          <Wizard />
+        </ErrorBoundary>
       ) : (
         <div className="flex min-h-0 flex-1">
           {!compact &&
@@ -246,18 +261,37 @@ export function App() {
               </MenuFrame>
             ))}
           <main className="flex min-w-0 flex-1 flex-col overflow-y-auto" key={page} data-testid={`page-${page}`}>
-            <PageView page={page} />
+            {/* Dryf FI #3, #6: a screen that fails to draw says so – the rest of the window (menu, bar, dialogs) goes on. */}
+            <ErrorBoundary onHome={() => navigate('today')} home={page === 'today'} onLogs={compact ? undefined : openLogs}>
+              <PageView page={page} />
+            </ErrorBoundary>
           </main>
         </div>
       )}
-      <Palette />
-      <HelpHost />
-      <SeriesScopeDialog />
-      <OnScaleHost />
-      <DeleteDialog />
+      <WindowBoundary {...WINDOW_GUARDS.palette}>
+        <Palette />
+      </WindowBoundary>
+      <WindowBoundary {...WINDOW_GUARDS.help}>
+        <HelpHost />
+      </WindowBoundary>
+      <WindowBoundary {...WINDOW_GUARDS.scope}>
+        <SeriesScopeDialog />
+      </WindowBoundary>
+      <WindowBoundary {...WINDOW_GUARDS.onScale}>
+        <OnScaleHost />
+      </WindowBoundary>
+      <WindowBoundary {...WINDOW_GUARDS.remove}>
+        <DeleteDialog />
+      </WindowBoundary>
       {/* The phone's shell shows them itself (outside this window, which is hidden under „Więcej”). */}
-      {!compact && <Toasts />}
-      <Celebration />
+      {!compact && (
+        <WindowBoundary {...WINDOW_GUARDS.toasts}>
+          <Toasts />
+        </WindowBoundary>
+      )}
+      <WindowBoundary {...WINDOW_GUARDS.celebration} resetKey={page}>
+        <Celebration />
+      </WindowBoundary>
     </div>
   )
 }

@@ -1,7 +1,8 @@
 // TELN3 group 3 (D862, D864, D874, D875, D876, D877, D878, D879) at 375 px: the day's „⋯” with „Cofnij ostatnią zmianę”, the calendar's list of a tapped day,
 // the agenda's rows, the week's goals in one line / legend under „?” / „⋯”, the sign-out with „Anuluj”, a sprawa opened by a tap and its box „zrobione”, the folded morning plan.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'

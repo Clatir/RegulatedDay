@@ -4,7 +4,8 @@
 // window has (Ctrl+digit, Ctrl+K, F1) – the phone's menu (TEL4) is not needed here. `RD_SHOTS=<folder>` saves a picture of each screen.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { attachmentJson } from '../../src/shared/model/attachment'
 import { paths } from '../../src/shared/data/paths'
 import { newSeries } from '../../src/shared/engine/series'
@@ -80,7 +81,6 @@ async function open(page: Page): Promise<void> {
     },
     { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT }
   )
-  page.on('pageerror', (e) => console.error('pageerror', e))
   await page.goto(`${srv.url}/index.html`)
   await page.getByTestId('phone-signin').click()
   await page.getByTestId('phone-folder-connect').click()

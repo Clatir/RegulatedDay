@@ -134,6 +134,13 @@ interface Ask {
 }
 export const useDeleteAsk = create<{ ask: Ask | null }>(() => ({ ask: null }))
 
+/** The question answered „no” (its window failed to draw – `WindowBoundary`, dryf FI #6): nothing removed. */
+export function cancelDeleteAsk(): void {
+  const ask = useDeleteAsk.getState().ask
+  useDeleteAsk.setState({ ask: null })
+  ask?.resolve(false)
+}
+
 /** Shows the question; a question already open is answered „no” first. */
 export function askDelete(title: string, yes = 'Usuń'): Promise<boolean> {
   return new Promise((resolve) => {

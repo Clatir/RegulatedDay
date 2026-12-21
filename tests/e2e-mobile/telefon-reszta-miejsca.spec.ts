@@ -1,6 +1,7 @@
 // Paczka F (D989–D992, D994–D996): telefon, reszta miejsca – Kalendarz, „Więcej”, check-in, rytuał, „Zaplanuj”, karta bloku trwającego, koszt w „3 dni”.
 // iPhone 13 (390×844, bezpieczne obszary 47/34 w Chromium), dane „rich” z `przegladPhone.ts`. Pomiary z tolerancją kilku px; bez CDP poza `openPhone` (Chromium).
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { addDays } from '../../src/shared/time/zone'
 import { closePhones, foldMorning, go, openPhone, type OpenOpts } from './przegladPhone'
 

@@ -14,6 +14,8 @@ const kv = new Map<string, string>()
 const refuseRemove = new Set<string>()
 /** Keys whose write fails. */
 const refuseSet = new Set<string>()
+/** iOS's removals of the delivered notices (signing out – dryf FI #15). */
+const cleared: string[] = []
 
 const stub: Platform = {
   native: false,
@@ -29,7 +31,7 @@ const stub: Platform = {
       kv.delete(k)
     }
   },
-  notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true },
+  notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true, clearDelivered: async () => void cleared.push(String(reload.mock.calls.length)) },
   openUrl: async () => undefined,
   copyText: async () => undefined,
   graphHttp: async () => {
@@ -62,6 +64,7 @@ beforeEach(() => {
   kv.clear()
   refuseRemove.clear()
   refuseSet.clear()
+  cleared.length = 0
   delete stub.signingExpiry
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -678,5 +681,29 @@ describe('przegląd TELN2 r4: porzucona kopia – plan podpisu, baza bez odpowie
     vi.mocked(idb.IdbVfsPersistence.prototype.clear).mockRestore()
     expect(await new idb.IdbVfsPersistence(await idb.openPhoneDb()).load()).toEqual([])
     expect(kv.has('rd.phone.dropCopy')).toBe(false)
+  })
+})
+
+describe('dryf FI #15: „Wyloguj” po nieudanym starcie zdejmuje powiadomienia dostarczone – jak wylogowanie w ustawieniach', () => {
+  it('„Wyloguj”: dostarczone zdjęte przed przeładowaniem', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.auth', AUTH)
+    kv.set('rd.phone.startFailures', '1')
+    await failedStart()
+    const { giveUpCopy } = await import('../../src/mobile/phone')
+    await act(async () => void (await giveUpCopy('signout')))
+    expect(reload).toHaveBeenCalledOnce()
+    // Once, while the page was not reloaded yet.
+    expect(cleared).toEqual(['0'])
+  })
+
+  it('„Inny folder”: dostarczone zostają', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.startFailures', '1')
+    await failedStart()
+    const { giveUpCopy } = await import('../../src/mobile/phone')
+    await act(async () => void (await giveUpCopy('folder')))
+    expect(reload).toHaveBeenCalledOnce()
+    expect(cleared).toEqual([])
   })
 })

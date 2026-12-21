@@ -1,7 +1,8 @@
 // Rewamp 6a, wymóg użytkownika (D1031): na iPhonie (390 px) godzina, zakres, liczba z jednostką i „pula + stan” nigdy nie łamią się między
 // liniami (żaden element-całość `[data-whole]` / `.num` nie ma więcej niż jednego prostokąta) i żaden ekran nie przewija się w poziomie.
 // Widoki: Dziś (plan poranny zwinięty, z blokiem „teraz” i pasami, jeśli dane je dają; osobno z energią włączoną – pasy B+ i dymek przebiegu), Tydzień (3 dni i tydzień), Sprawy, Ustawienia, „Telefon i synchronizacja”.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { brokenWholes, hasHorizontalScroll } from '../helpers/wholes'
 import { closePhones, foldMorning, go, openPhone } from './przegladPhone'
 

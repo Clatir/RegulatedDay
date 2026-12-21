@@ -1,6 +1,7 @@
 // Przegląd intuicyjności, telefon: warunki trudne – największa czcionka, mały i duży telefon, bezpieczne obszary, długie nazwy,
 // puste stany, brak sieci i błędy, dostępność (grupa zrzutów „tel-warunki”). Poza CI – tylko z RD_PRZEGLAD.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PRZEGLAD, mergeRows, shot, type Audit } from '../e2e/przegladShot'
