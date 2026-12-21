@@ -34,7 +34,7 @@ export default defineConfig({
         extends: true,
         resolve: { alias: mobileNodeAliases(root) },
         // The phone's screens (`src/mobile/app`, outside the root's project references) in JSX as their build has it (React's automatic runtime).
-        esbuild: { jsx: 'automatic' },
+        oxc: { jsx: { runtime: 'automatic' } },
         test: {
           name: 'mobile',
           include: ['tests/mobile/**/*.test.ts'],

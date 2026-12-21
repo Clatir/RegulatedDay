@@ -41,7 +41,9 @@ function files(dir, ext) {
 /** The bundle of start: its requires. */
 export function checkStart(text) {
   const problems = []
-  for (const m of text.matchAll(/require\(([^)]*)\)/g)) {
+  // Rolldown (Vite 8) calls an imported function indirectly – `(0, node_path.join)(…)`: read it as `node_path.join(…)` (T6312).
+  const plain = text.replace(/\(0,\s*([\w$]+(?:\.[\w$]+)*)\)/g, '$1')
+  for (const m of plain.matchAll(/require\(([^)]*)\)/g)) {
     const arg = m[1].trim()
     const lit = /^["']([^"']+)["']$/.exec(arg)
     if (lit) {
@@ -256,6 +258,8 @@ function selfTest() {
   const cases = [
     [checkStart('const x = require("./chunks/shared.js")').length === 1, 'start: chunk'],
     [checkStart('require("electron");require("node:fs");require(node_path.join(__dirname, "index.js"))').length === 0, 'start: ok'],
+    [checkStart('require("electron");require((0, node_path.join)(__dirname, "index.js"))').length === 0, 'start: ok (Rolldown)'],
+    [checkStart('require((0, node_path.join)(__dirname, "chunks/x.js"))').length === 1, 'start: chunk (Rolldown)'],
     [checkBarWindow('this.win.focus()').length === 1, 'pasek: focus'],
     [checkBarWindow('this.win.showInactive(); this.win.setBounds(b)').length === 0, 'pasek: ok'],
     [checkBarWindow('this.win.setAlwaysOnTop(true)').length === 1, 'pasek: setAlwaysOnTop bez wyboru'],

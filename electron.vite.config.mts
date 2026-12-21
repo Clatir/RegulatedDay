@@ -45,7 +45,8 @@ export default defineConfig({
     resolve: { alias },
     build: {
       externalizeDeps: false,
-      rollupOptions: {
+      // electron-vite 6 (Vite 8, Rolldown) reads only `rolldownOptions` – it overwrites `rollupOptions` with them (T6311).
+      rolldownOptions: {
         // Two entries (T381): `start` sets the identity (name, data folder, AppUserModelId) and only then loads `index`;
         // it imports nothing but electron and Node modules – scripts/check-code.mjs checks the built file. `worker` is the
         // helper process for the heavy work (Electron's utility process, T190).
@@ -60,6 +61,6 @@ export default defineConfig({
   renderer: {
     resolve: { alias },
     plugins: [react(), tailwindcss(), cspPlugin()],
-    build: { chunkSizeWarningLimit: 2000, minify: 'esbuild' }
+    build: { chunkSizeWarningLimit: 2000, minify: 'oxc' }
   }
 })
