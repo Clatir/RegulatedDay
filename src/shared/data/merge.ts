@@ -5,7 +5,7 @@
  *   accounts…) item by item; any other array, and scalars, as one value.
  * - merge3(base, mine, theirs): a field changed on one side only takes that side; changed on both sides to different
  *   values it is a conflict (`choose` decides, by default "mine"). Bookkeeping fields (updatedAt, updatedBy,
- *   schemaVersion, computed) never conflict: the newer / theirs wins.
+ *   schemaVersion, computed) never conflict: `updatedAt` and `updatedBy` of the later save (by `updatedAt`), the rest theirs.
  * Changed against FI: the labels for the interface stay in FI (this app shows conflicts from E3 on), `setAt` added for
  * the queue of edits; the bookkeeping fields of this app (`updatedAt`, `updatedBy`, `schema`).
  */
@@ -134,9 +134,12 @@ function mergeAt(rawBase: unknown, mine: unknown, theirs: unknown, path: Path, c
     const b = isObject(base) ? base : undefined
     const out: Record<string, unknown> = {}
     const keys = [...new Set([...Object.keys(theirs), ...Object.keys(mine)])]
+    // The stamp of the last save and its writer from the later save (DA-3): the file's `updatedAt` never goes back – „Przyjmij nowsze”
+    // and the queue's stamp count from it. Without a later stamp on my side – theirs, as ever.
+    const [later, earlier] = path.length === 0 && laterSave(mine, theirs) === 'mine' ? [mine, theirs] : [theirs, mine]
     for (const k of keys) {
       if (path.length === 0 && BOOKKEEPING.has(k)) {
-        out[k] = theirs[k] ?? mine[k]
+        out[k] = k === 'updatedAt' || k === 'updatedBy' ? (later[k] ?? earlier[k]) : (theirs[k] ?? mine[k])
         continue
       }
       const v = mergeAt(b ? (k in b ? b[k] : MISSING) : ABSENT, mine[k], theirs[k], [...path, k], conflicts, choose)
@@ -176,6 +179,13 @@ function mergeAt(rawBase: unknown, mine: unknown, theirs: unknown, path: Path, c
   return pick({ path, base: known ? base : undefined, mine, theirs }, conflicts, choose) === 'mine' ? mine : theirs
 }
 
+/** The side saved later by its `updatedAt` (a number); without one on my side or a tie – theirs. */
+function laterSave(mine: Record<string, unknown>, theirs: Record<string, unknown>): Side {
+  const ms = typeof mine.updatedAt === 'number' ? mine.updatedAt : null
+  const ts = typeof theirs.updatedAt === 'number' ? theirs.updatedAt : null
+  return ms != null && (ts == null || ms > ts) ? 'mine' : 'theirs'
+}
+
 function pick(c: MergeConflict, conflicts: MergeConflict[], choose: (c: MergeConflict) => Side): Side {
   conflicts.push(c)
   return choose(c)
@@ -191,6 +201,29 @@ export function valueAt(root: unknown, path: Path): unknown {
     if (v === undefined) return undefined
   }
   return v
+}
+
+/**
+ * Whether `path` goes into an item of a list that `root` does not have (a block removed elsewhere – DA-1): a `#id` part with more parts
+ * after it and no item of that id there (nor the object the list is in). Not for a list of `ITEM_LISTS`: an item of it that is not there
+ * is made with its id (`setAt`, T992). The queue never lays such a field quietly – `setAt` would leave an item without its id in the list,
+ * gone from the plan and ending the merge of the list by ids (T970).
+ */
+export function intoGoneItem(root: unknown, path: Path): boolean {
+  let v: unknown = root
+  let key: string | undefined
+  for (let i = 0; i < path.length; i++) {
+    const part = path[i]!
+    if (part.startsWith('#')) {
+      const item = Array.isArray(v) ? v.find((x) => isObject(x) && x.id === part.slice(1)) : undefined
+      if (item === undefined) return i < path.length - 1 && !(key !== undefined && ITEM_LIST_KEYS.has(key))
+      v = item
+    } else {
+      key = part
+      v = isObject(v) ? v[part] : undefined
+    }
+  }
+  return false
 }
 
 /** Choices keyed by the conflict path (from a dialog) as a `choose` function; unknown paths take `fallback`. */

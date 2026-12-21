@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { classify, paths } from '@shared/data/paths'
+import { recordEdit } from '@shared/data/merge'
+import { dayFileFrom } from '@shared/model/plan'
 import { eventLine, mergeEvents, readLogText } from '@shared/data/logText'
 import { AHEAD_LIMIT_MS, EventClock } from '@shared/data/clock'
 import type { AnyEvent } from '@shared/model/events'
@@ -215,10 +217,10 @@ describe('log zdarzeń z lokalnym dziennikiem', () => {
 })
 
 describe('rekordy, historia i kolejka edycji', () => {
-  const make = () => {
+  const make = (fs: DataFs = nodeFs) => {
     let now = Date.parse('2026-10-21T08:00:00Z')
-    const history = new RecordHistory({ fs: nodeFs, dataDir, computer: 'pca', now: () => now })
-    const records = new RecordStore({ fs: nodeFs, dataDir, computer: 'pca', history, now: () => now })
+    const history = new RecordHistory({ fs, dataDir, computer: 'pca', now: () => now })
+    const records = new RecordStore({ fs, dataDir, computer: 'pca', history, now: () => now })
     return { records, history, tick: (ms: number) => (now += ms) }
   }
 
@@ -278,6 +280,104 @@ describe('rekordy, historia i kolejka edycji', () => {
     q2.add({ id: 'e3', rel: 'templates/gone.json', at: 3, schema: 1, edits: [{ path: ['name'], base: 'a', value: 'b' }] })
     expect((await q2.apply(records)).find((o) => o.id === 'e3')!.status).toBe('removedElsewhere')
     expect(existsSync(join(dataDir, 'templates/gone.json'))).toBe(false)
+  })
+
+  it('DA-1: edycja nowego pola bloku usuniętego gdzie indziej – pytanie, nigdy element bez id; „Zostaw moje” przy wciąż usuniętym nic nie pisze', async () => {
+    const { records } = make()
+    const REL = 'days/2026/2026-10-21.json'
+    const b1 = { id: 'b1', categoryId: 'praca', startMin: 540, durationMin: 60 }
+    const b2 = { id: 'b2', categoryId: 'spacer', startMin: 660, durationMin: 30 }
+    const seen = { schema: 1, date: '2026-10-21', blocks: [b1, b2] }
+    await records.write(REL, seen)
+    // This computer adds a note to b1 – as recordEdit makes it: the path blocks/#b1/note, no base.
+    const e = recordEdit(REL, seen, { ...seen, blocks: [{ ...b1, note: 'ważne' }, b2] })!
+    expect(e.edits).toEqual([{ path: ['blocks', '#b1', 'note'], base: undefined, value: 'ważne' }])
+    // Meanwhile another computer removed b1.
+    await records.write(REL, { ...seen, blocks: [b2] })
+    const q = new EditQueue({ stateDir, computer: 'pca' })
+    q.add({ id: 'e1', rel: e.rel, at: 1, schema: 1, edits: e.edits })
+    const file = async () => ((await records.read(REL)) as { value: Record<string, unknown> }).value
+    // A question, as for a field with a base (its value there now none) – never „applied” with an item without its id.
+    expect((await q.apply(records))[0]).toMatchObject({ status: 'conflict', fields: [{ path: ['blocks', '#b1', 'note'], value: 'ważne', now: undefined }] })
+    expect((await file()).blocks).toEqual([b2])
+    expect(dayFileFrom(await file(), '2026-10-21').blocks.map((b) => b.id)).toEqual(['b2'])
+    // The window sees the day as the folder has it (no item without its id laid over it – its next edit of b2 stays one of b2's fields).
+    expect(q.overlay(REL, await file())!.blocks).toEqual([b2])
+    // „Zostaw moje” while the block is still gone: nothing of it written, the question stays.
+    expect(await q.resolve('e1', 'mine')).toBe(true)
+    expect((await q.apply(records))[0]!.status).toBe('conflict')
+    expect((await file()).blocks).toEqual([b2])
+    // „Przyjmij z innego komputera”: the entry goes, the day stays as it is.
+    expect(await q.resolve('e1', 'theirs')).toBe(true)
+    expect(q.pending).toEqual([])
+    expect((await file()).blocks).toEqual([b2])
+  })
+
+  it('DA-1: pole bloku z bazą przy bloku usuniętym gdzie indziej – po „Zostaw moje” też nic nie pisze; nowy blok i jego pola dalej się kładą', async () => {
+    const { records } = make()
+    const REL = 'days/2026/2026-10-22.json'
+    const b1 = { id: 'b1', categoryId: 'praca', startMin: 540, durationMin: 60, note: 'stara' }
+    await records.write(REL, { schema: 1, date: '2026-10-22', blocks: [b1] })
+    const q = new EditQueue({ stateDir, computer: 'pca' })
+    q.add({ id: 'e1', rel: REL, at: 1, schema: 1, edits: [{ path: ['blocks', '#b1', 'note'], base: 'stara', value: 'nowa' }] })
+    await records.write(REL, { schema: 1, date: '2026-10-22', blocks: [] })
+    expect((await q.apply(records))[0]!.status).toBe('conflict')
+    expect(await q.resolve('e1', 'mine')).toBe(true)
+    expect((await q.apply(records))[0]!.status).toBe('conflict')
+    expect(((await records.read(REL)) as { value: Record<string, unknown> }).value.blocks).toEqual([])
+    await q.resolve('e1', 'theirs')
+    // A block added (the whole item) and then a field of it: laid as ever.
+    const b3 = { id: 'b3', categoryId: 'praca', startMin: 600, durationMin: 30 }
+    q.add({ id: 'e2', rel: REL, at: 2, schema: 1, edits: [{ path: ['blocks', '#b3'], base: undefined, value: b3 }] })
+    q.add({ id: 'e3', rel: REL, at: 3, schema: 1, edits: [{ path: ['blocks', '#b3', 'note'], base: undefined, value: 'nowy' }] })
+    expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied', 'applied'])
+    expect(((await records.read(REL)) as { value: Record<string, unknown> }).value.blocks).toEqual([{ ...b3, note: 'nowy' }])
+  })
+
+  it('DA-2: kopia konfliktowa rekordu usuniętego nie przywraca go, gdy historii nie da się teraz wylistować (EBUSY); po odczycie – do historii', async () => {
+    const REL = 'requests/r1.json'
+    const COPY = 'requests/r1-DESKTOP-B.json'
+    expect(classify(COPY)).toMatchObject({ conflict: true, canonical: REL })
+    // Computer A wrote and then removed r1 (its last version kept in the history as a deletion).
+    const a = make()
+    await a.records.write(REL, { id: 'r1', note: 'prośba', updatedAt: 1 })
+    await a.records.remove(REL, Date.parse('2026-10-21T08:00:00Z'))
+    expect(existsSync(join(dataDir, REL))).toBe(false)
+    // A conflict copy of B's version is in the folder.
+    writeFileSync(join(dataDir, COPY), JSON.stringify({ id: 'r1', note: 'prośba z B', updatedAt: 2 }))
+    // The history's folder held for a moment (OneDrive, an antivirus): listing it fails.
+    let held = true
+    const busy: DataFs = {
+      ...nodeFs,
+      list: async (abs) => {
+        if (held && abs.includes('.history')) throw Object.assign(new Error('zasób zajęty'), { code: 'EBUSY' })
+        return nodeFs.list(abs)
+      }
+    }
+    const b = make(busy)
+    // The removal may be there: the copy waits (not joined, no question), the record never comes back without a question.
+    expect(await b.records.joinCopy(COPY, REL)).toEqual({ joined: false, conflicts: [] })
+    expect(existsSync(join(dataDir, REL))).toBe(false)
+    expect(existsSync(join(dataDir, COPY))).toBe(true)
+    // The history readable again: the removal found – the copy's content goes to the history, the record stays removed.
+    held = false
+    expect((await b.records.joinCopy(COPY, REL)).joined).toBe(true)
+    expect(existsSync(join(dataDir, REL))).toBe(false)
+    expect(existsSync(join(dataDir, COPY))).toBe(false)
+    expect((await b.history.list('request', 'r1')).some((s) => s.reason === 'conflict' && (s.record as { note: string }).note === 'prośba z B')).toBe(true)
+  })
+
+  it('DA-3: po łączeniu starszej kopii konfliktowej updatedAt pliku się nie cofa (i updatedBy – z nowszej wersji); nowsza kopia przesuwa oba', async () => {
+    const { records } = make()
+    const REL = 'requests/r1.json'
+    const value = async () => ((await records.read(REL)) as { value: Record<string, unknown> }).value
+    await records.write(REL, { id: 'r1', note: 'nowsza', updatedAt: 2000, updatedBy: 'pca' })
+    writeFileSync(join(dataDir, 'requests/r1-DESKTOP-B.json'), JSON.stringify({ id: 'r1', note: 'nowsza', person: 'Ala', updatedAt: 1000, updatedBy: 'pcb' }))
+    expect((await records.joinCopy('requests/r1-DESKTOP-B.json', REL)).joined).toBe(true)
+    expect(await value()).toEqual({ id: 'r1', note: 'nowsza', person: 'Ala', updatedAt: 2000, updatedBy: 'pca' })
+    writeFileSync(join(dataDir, 'requests/r1-DESKTOP-B.json'), JSON.stringify({ id: 'r1', note: 'nowsza', person: 'Ala', place: 'dom', updatedAt: 3000, updatedBy: 'pcb' }))
+    expect((await records.joinCopy('requests/r1-DESKTOP-B.json', REL)).joined).toBe(true)
+    expect(await value()).toMatchObject({ place: 'dom', updatedAt: 3000, updatedBy: 'pcb' })
   })
 })
 

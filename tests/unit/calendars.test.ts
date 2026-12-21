@@ -4,7 +4,7 @@
  * „ukryte: N”. Stare dane (bez kalendarzy) czytają się jako jeden kalendarz „Moje” ze wszystkimi kategoriami.
  */
 import { describe, expect, it } from 'vitest'
-import { deepEqual, editStands, inverseEdit, recordEdit, setAt, valueAt } from '@shared/data/merge'
+import { deepEqual, editStands, intoGoneItem, inverseEdit, recordEdit, setAt, valueAt } from '@shared/data/merge'
 import {
   CALENDAR_NAME_MAX,
   DEFAULT_CALENDAR_ID,
@@ -386,6 +386,21 @@ describe('odporność kolejki i scalania na szczegóły (runda 2)', () => {
     // Lista kalendarzy: z id, a zdjęcie pola z nieistniejącego wpisu niczego nie tworzy.
     expect(setAt({ calendars: [] }, ['calendars', '#k', 'name'], 'K')).toEqual({ calendars: [{ id: 'k', name: 'K' }] })
     expect(setAt({ calendars: [] }, ['calendars', '#k', 'name'], undefined)).toEqual({ calendars: [] })
+  })
+
+  it('DA-1: intoGoneItem – pole elementu, którego w pliku nie ma (blok dnia, krok bloku, blok wersji szablonu), tak; cały element i listy ITEM_LISTS – nie', () => {
+    const day = { blocks: [{ id: 'b1', steps: [{ id: 's1', title: 'a' }] }] }
+    expect(intoGoneItem(day, ['blocks', '#gone', 'note'])).toBe(true)
+    expect(intoGoneItem(day, ['blocks', '#b1', 'steps', '#gone', 'title'])).toBe(true)
+    expect(intoGoneItem({}, ['blocks', '#b1', 'note'])).toBe(true)
+    expect(intoGoneItem({ versions: {} }, ['versions', '2026-01-01', 'blocks', '#b1', 'note'])).toBe(true)
+    expect(intoGoneItem(day, ['blocks', '#b1', 'note'])).toBe(false)
+    expect(intoGoneItem(day, ['blocks', '#b1', 'steps', '#s1', 'title'])).toBe(false)
+    // The whole item (added or taken off) and a field outside lists: no item to go into.
+    expect(intoGoneItem(day, ['blocks', '#gone'])).toBe(false)
+    expect(intoGoneItem(day, ['wakeMin'])).toBe(false)
+    // A list of ITEM_LISTS makes its item with its id (T992).
+    expect(intoGoneItem({ calendars: [] }, ['calendars', '#k', 'name'])).toBe(false)
   })
 
   it('T993: plik bez klucza `categories` – pierwszy zapis kategorii to edycje pól wpisów, nie jedna edycja całej mapy', () => {

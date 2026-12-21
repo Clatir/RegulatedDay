@@ -170,9 +170,16 @@ export class RecordStore {
       // OneDrive has not brought yet (the copy came first): the copy waits (`waits`), joined once the file is there (T4714) –
       // or kept in the history all the same once its wait is over (`waited`, the folder counts it – T4727; `kept: 'waited'` –
       // that decided, not a record known, T4757).
+      // History that cannot be listed now (held by OneDrive or an antivirus) is unknown, never „no versions” (DA-2): the removal may be
+      // there – the copy waits for the next turn, joined nowhere.
       const c = classify(canonicalRel)
       const key = c ? historyKey(c) : null
-      const last = key ? await this.o.history.lastReason(key.kind, key.id, ['conflict']) : null
+      let unread = false
+      const noteUnread = () => {
+        unread = true
+      }
+      const last = key ? await this.o.history.lastReason(key.kind, key.id, ['conflict'], noteUnread) : null
+      if (unread) return { joined: false, conflicts: [] }
       const removed = last === 'delete'
       const phone = !removed && isPhoneCopy(copyRel)
       const known = this.seen.has(canonicalRel) || last === 'archive'
