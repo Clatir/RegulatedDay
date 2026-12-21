@@ -7,8 +7,7 @@ import { SETTINGS_FILE, PRESENCE_DIR } from '@shared/data/paths'
 import { rdFrom } from '@shared/model/rd'
 import { presenceFrom } from '@shared/sync/presence'
 import { stillForgotten } from '../../main/data/presenceStore'
-import { AuthError, GraphError, isThrottled, type DriveItem, type GraphClient } from './graph'
-import { NetworkError } from './http'
+import { GraphError, isItemError, type DriveItem, type GraphClient } from './graph'
 
 export interface FoundDevice {
   /** The device's id in the folder (`.presence/<id>.json`). */
@@ -72,38 +71,36 @@ async function describe(graph: GraphClient, folder: DriveItem, settings: DriveIt
 
 const isSettingsFile = (it: DriveItem): boolean => !!it.file && !it.deleted && it.name?.toLowerCase() === SETTINGS_FILE
 
-// adapted from FI src/mobile/ictj/find.ts @ 8ebcf98 (stops, asked)
-/** A failure the search never passes over: no connection, the sign-in, OneDrive's limits – the search fails (tried again later). */
-const stops = (e: unknown): boolean => e instanceof NetworkError || e instanceof AuthError || isThrottled(e)
-
+// adapted from FI src/mobile/ictj/find.ts @ 8ebcf98 (asked)
 /**
- * The folder itself gone or not readable for this account (403 – its sharing taken back, 404, 410): that hit only is passed over. OneDrive's
- * passing trouble (5xx after the retries, 423 – locked) fails the search – the screen offers „Szukaj ponownie” – never a folder dropped
- * from the list as if it were not there.
+ * A lasting refusal of one hit (a 4xx but the passing ones – 401, 408, 423, 429; `isItemError`): the folder gone or not readable (403 –
+ * its sharing taken back, 404, 410) or a hit OneDrive answers oddly (400, 406, 409, 412…) – that hit only is passed over, never the list
+ * blocked for good. OneDrive's passing trouble (5xx after the retries, 423 – locked, 408), its limits, no connection and the sign-in fail
+ * the search – the screen offers „Szukaj ponownie” – never a folder dropped or shown as new as if it were so.
  */
-const gone = (e: unknown): boolean => e instanceof GraphError && (e.status === 403 || e.status === 404 || e.status === 410)
+const lasting = (e: unknown): boolean => isItemError(e) && e.status !== 423
 
-/** One hit's request: `none` when the folder is gone or not readable (`gone`); anything else fails the search. */
+/** One hit's request: `none` when its refusal is lasting (`lasting`); anything else fails the search. */
 async function asked<T>(what: () => Promise<T>, none: T): Promise<T> {
   try {
     return await what()
   } catch (e) {
-    if (!gone(e)) throw e
+    if (!lasting(e)) throw e
     console.warn('folder OneDrive nieczytelny – pominięty przy szukaniu folderu danych', e)
     return none
   }
 }
 
 /**
- * The files of the folder's `.presence/`: its list refused by OneDrive (any refusal but `stops`) – none, the folder still listed with no
- * devices (as a new one); no connection, the sign-in, OneDrive's limits fail the search.
+ * The files of the folder's `.presence/`: its list refused for good (`lasting`) – none, the folder listed with no devices; a passing refusal
+ * fails the search like `asked` (a folder in use never shown as new, at the bottom, while OneDrive is in trouble).
  */
 async function presenceFiles(graph: GraphClient, folder: DriveItem): Promise<DriveItem[]> {
   try {
     const dir = await graph.itemUnder(folder.id, PRESENCE_DIR)
     return dir?.folder ? await graph.children(dir.id) : []
   } catch (e) {
-    if (stops(e) || !(e instanceof GraphError)) throw e
+    if (!lasting(e)) throw e
     console.warn('obecność folderu OneDrive nieczytelna – folder bez urządzeń', e)
     return []
   }
@@ -112,8 +109,8 @@ async function presenceFiles(graph: GraphClient, folder: DriveItem): Promise<Dri
 /**
  * The account's folders with RD's data (D811): every folder holding a file `rd.json` OneDrive's search finds, the one seen
  * most recently in use first. OneDrive indexes a new file with a delay – a folder made a moment ago may be missing, and one whose
- * `rd.json` went a moment ago is still among the hits: a hit counts only with the file still in its folder. A folder gone or not readable
- * is left out (`asked`); its devices not readable – listed without them (`presenceFiles`).
+ * `rd.json` went a moment ago is still among the hits: a hit counts only with the file still in its folder. A hit refused for good is left
+ * out (`asked`); its devices refused for good – listed without them (`presenceFiles`); OneDrive's passing trouble fails the search.
  */
 export async function findDataFolders(graph: GraphClient): Promise<FoundFolder[]> {
   const hits = (await graph.search(SETTINGS_FILE)).filter((it) => isSettingsFile(it) && it.parentReference?.id)

@@ -100,18 +100,20 @@ describe('P-45: wyszukiwanie OneDrive odpowiada 5xx', () => {
 describe('dryf FI #19: trafienie wyszukiwania, którego OneDrive nie da przeczytać albo już bez rd.json', () => {
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-  it('folder z odmową (403 – udostępnienie cofnięte) pominięty – poprawny folder dalej na liście', async () => {
+  it('trwała odmowa trafienia (403 – udostępnienie cofnięte, 404, 410, 400, 406, 409, 412) – to trafienie pominięte, poprawny folder dalej na liście', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const drive = new FakeDrive()
-    drive.put('Udostępnione/RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
-    drive.put('Dokumenty/Regulated Day/rd.json', JSON.stringify({ schema: 1, settings: [] }))
-    drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('Udostępnione/RD')!.id)}$`), 403, 99)
-    expect((await findDataFolders(graphOf(drive))).map((f) => f.path)).toEqual(['Dokumenty/Regulated Day'])
+    for (const status of [403, 404, 410, 400, 406, 409, 412]) {
+      const drive = new FakeDrive()
+      drive.put('Udostępnione/RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.put('Dokumenty/Regulated Day/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('Udostępnione/RD')!.id)}$`), status, 99)
+      expect((await findDataFolders(graphOf(drive))).map((f) => f.path), String(status)).toEqual(['Dokumenty/Regulated Day'])
+    }
   })
 
-  it('lista obecności folderu odmówiona (423, 403, 5xx) – folder na liście bez urządzeń, nie wyrzucony', async () => {
+  it('trwała odmowa listy obecności (403, 404, 400) – folder na liście bez urządzeń, nie wyrzucony', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    for (const status of [423, 403, 500]) {
+    for (const status of [403, 404, 400]) {
       const drive = new FakeDrive()
       drive.put('Zablokowany/rd.json', JSON.stringify({ schema: 1, settings: [] }))
       drive.put('Zablokowany/.presence/pc-a.json', presence('pc-a', 'A', 5))
@@ -125,8 +127,18 @@ describe('dryf FI #19: trafienie wyszukiwania, którego OneDrive nie da przeczyt
     }
   })
 
-  it('chwilowa awaria OneDrive przy trafieniu (503 bez Retry-After, 500, 423 po ponowieniach) przerywa szukanie – jedyny folder nie znika z listy', async () => {
-    for (const status of [503, 500, 423]) {
+  it('chwilowa awaria listy obecności (503 bez Retry-After, 500, 423, 408) przerywa szukanie – folder w użyciu nie wygląda na nowy', async () => {
+    for (const status of [503, 500, 423, 408]) {
+      const drive = new FakeDrive()
+      drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.put('RD/.presence/pc-a.json', presence('pc-a', 'A', 5))
+      drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('RD/.presence')!.id)}/children`), status, 99)
+      await expect(findDataFolders(graphOf(drive)), String(status)).rejects.toMatchObject({ status })
+    }
+  })
+
+  it('chwilowa awaria OneDrive przy trafieniu (503 bez Retry-After, 500, 423, 408 po ponowieniach) przerywa szukanie – jedyny folder nie znika z listy', async () => {
+    for (const status of [503, 500, 423, 408]) {
       const drive = new FakeDrive()
       drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
       drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('RD')!.id)}$`), status, 99)
