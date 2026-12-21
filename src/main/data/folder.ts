@@ -3711,11 +3711,11 @@ export class DataFolder {
     return { ...r, ...made }
   }
 
-  /** „Cofnij” of `groupLog` (D529): an `undo` of each of its events (`groupLogUndo`); `restored` – the blocks undone, `kept` – begun since. */
+  /** „Cofnij” of `groupLog` (D529): an `undo` of each of its events (`groupLogUndo`); `restored` – the blocks undone, `kept` – begun since (or their rest moved, D1040). */
   async undoGroupLog(day: string, ids: readonly string[]): Promise<DayActionResult & { restored: string[]; kept: string[] }> {
     const made: { restored: string[]; kept: string[] } = { restored: [], kept: [] }
     const r = await this.dayAction(day, (state, now, ctx) => {
-      const u = groupLogUndo(state, ctx.events, ids, now)
+      const u = groupLogUndo(state, ctx.events, ids, now, ctx.restMoved)
       if (typeof u === 'string') return u
       Object.assign(made, { restored: u.restored, kept: u.kept })
       return u.drafts

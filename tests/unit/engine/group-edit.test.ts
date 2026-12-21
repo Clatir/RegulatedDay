@@ -545,6 +545,23 @@ describe('Odwołaj, Zaparkuj (D528) – zdarzenia logu jak dla jednego bloku, pa
     expect(typeof u === 'string' ? u : u.drafts.map((x) => x.target)).toEqual([ids[0]])
   })
 
+  it('CO-2: zaczęty zaparkowany grupą, potem jego reszta przeniesiona na inny dzień (restMoved) – „Cofnij” go nie wznawia (kept), reszta grupy wraca', () => {
+    const plan = [flex('run', '07:00', 60), flex('a', '10:00', 30)]
+    const s = scenario(plan).start('run', '07:00')
+    const d = dayOf(s, '07:30')
+    const at = s.at('07:30')
+    const g = groupLogDrafts(d.ctx, d.state, 'park', ['run', 'a'], at)
+    for (const e of simEvents(d.ctx, g.drafts, at, { c: 'pca', n: 50 }) as AnyEvent[]) s.raw(e as unknown as Record<string, unknown>, '07:30')
+    const ids = s.events.slice(-2).map((e) => e.id)
+    const t = s.at('07:45')
+    const ctx = s.contextAt(t, { restMoved: ['run'] })
+    const u = groupLogUndo(computeDay(ctx), ctx.events, ids, t, ctx.restMoved)
+    expect(typeof u === 'string' ? u : [u.drafts.map((x) => x.target), u.restored, u.kept]).toEqual([[ids[1]], ['a'], ['run']])
+    // Without the rest moved, both go back (as before).
+    const both = groupLogUndo(computeDay(s.contextAt(t)), s.events, ids, t)
+    expect(typeof both === 'string' ? both : both.drafts.length).toBe(2)
+  })
+
   it('„Cofnij” odmawia na identyfikatorach, które nie są zdarzeniami grupy tego dnia', () => {
     const s = scenario([flex('a', '10:00', 30)]).start('a', '07:00')
     expect(groupLogUndo(computeDay(s.contextAt(s.at('07:30'))), s.events, [s.events.at(-1)!.id], s.at('07:30'))).toBe('to nie są zmiany tej grupy')

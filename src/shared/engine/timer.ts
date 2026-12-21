@@ -1329,7 +1329,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       ])
     }
     case 'undoParked': {
-      const r = parkedUndoEvents(state, ctx.events, Array.isArray(act.ids) ? act.ids.filter((x): x is string => typeof x === 'string') : [], at)
+      const r = parkedUndoEvents(state, ctx.events, Array.isArray(act.ids) ? act.ids.filter((x): x is string => typeof x === 'string') : [], at, ctx.restMoved)
       return typeof r === 'string' ? no(r, null, 'clickGone') : yes(r)
     }
     case 'confirm': {
@@ -1494,7 +1494,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       return yes([{ k: 'undo', at, target: f.endId, reason: 'user' }])
     }
     case 'undoClick': {
-      const r = clickUndoEvents(state, ctx.events, Array.isArray(act.ids) ? act.ids.filter((x): x is string => typeof x === 'string') : [], at)
+      const r = clickUndoEvents(state, ctx.events, Array.isArray(act.ids) ? act.ids.filter((x): x is string => typeof x === 'string') : [], at, undefined, ctx.restMoved)
       return typeof r === 'string' ? no(r, null, 'clickGone') : yes(r)
     }
     case 'restart': {

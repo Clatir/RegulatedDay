@@ -6,6 +6,7 @@
  */
 import type { EditEntry, RawRecord } from '@shared/api'
 import { editStands, inverseEdit } from '@shared/data/merge'
+import { plDateWithWeekday } from '@shared/format'
 
 /** A day's edit as it was made: the entry and the file it created (null – the file was there). */
 export interface DayEdit {
@@ -38,3 +39,11 @@ export function takeBackDays(days: readonly DayEdit[], files: Readonly<Record<st
   }
   return r
 }
+
+/** The toast for days whose files cannot be read now when „Cofnij” asks: nothing was done there, they stay to take back. */
+export function undoUnreadableText(dates: readonly string[]): string {
+  return `Nie cofnięto zmian w ${dates.length === 1 ? 'dniu' : 'dniach'}: ${dates.map(plDateWithWeekday).join(', ')} – ${dates.length === 1 ? 'plik tego dnia jest' : 'ich pliki są'} teraz nieczytelne. Spróbuj za chwilę.`
+}
+
+/** The words of a „Cofnij” that came too late (the day's plan changed since the edit). */
+export const PLAN_CHANGED_TEXT = 'Plan zmienił się od tej zmiany – zostaje tak, jak jest teraz.'

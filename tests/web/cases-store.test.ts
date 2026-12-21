@@ -96,6 +96,22 @@ describe('sprawy w oknie (store/cases.ts)', () => {
     expect(sent[2]!.map((e) => e.rel)).toEqual([paths.day(TODAY)])
   })
 
+  it('CO-1: „Zaplanuj”, potem zmiana innego bloku tego dnia, potem „Cofnij” – nic nie wraca (nigdy sam rekord przy bloku na osi), dymek mówi dlaczego (D313)', async () => {
+    const t = newTask('t1', Date.now(), TODAY, { title: 'Zadzwonić' })!
+    const other = { id: 'x', categoryId: 'inne', startMin: 480, durationMin: 60, origin: 'user' }
+    const { sent, set } = stub([t], { [TODAY]: { schema: 1, date: TODAY, blocks: [other] } })
+    const r = await planCase('t1', TODAY, 600)
+    expect(r.saved).toBe(true)
+    for (const u of r.undo) set(u.rel, u.after)
+    const day = r.undo.find((u) => u.rel === paths.day(TODAY))!.after!
+    // Another block of the day renamed in the panel (no „Cofnij” of its own: the planning stays on top of the stack).
+    set(paths.day(TODAY), { ...day, blocks: (day.blocks as RawRecord[]).map((b) => (b.id === 'x' ? { ...b, name: 'Inny' } : b)) })
+    useUi.setState({ toasts: [] })
+    expect((await undoCase(r.undo)).saved).toBe(true)
+    expect(sent).toHaveLength(1)
+    expect(useUi.getState().toasts.map((x) => x.text)).toEqual(['Plan zmienił się od tej zmiany – zostaje tak, jak jest teraz.'])
+  })
+
   it('ponowne przeciągnięcie na jutro: dzisiejszy blok niezaczęty według logu wychodzi (T769), jutrzejszy – nowy', async () => {
     const tomorrow = '2099-01-02'
     const t = { ...newTask('t1', Date.now(), TODAY, { title: 'x' })!, day: TODAY, block: 'old', state: 'planned' }

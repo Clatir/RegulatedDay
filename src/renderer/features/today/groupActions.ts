@@ -49,7 +49,7 @@ import { backDrafts } from '@shared/engine/restStarts'
 import { shiftedRestDay, type RestOver } from '@shared/engine/shiftRest'
 import type { AnyEvent } from '@shared/model/events'
 import { simEvents } from '@shared/engine/sim'
-import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
+import { attachmentFrom, attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
 import type { Costs } from '@shared/model/categories'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { seriesOfBlock } from '@shared/model/series'
@@ -74,6 +74,8 @@ export interface GroupUndone {
   restored: number
   kept: number
   waitingDays?: number
+  /** Refused for good by the day (frozen, its events gone or not the group's – said): nothing is left to try, the change leaves the stack (N23, T2827). */
+  refused?: true
 }
 
 /**
@@ -841,8 +843,10 @@ function undoRemoveDays(days: ReadonlyArray<{ date: string; after: RawRecord; un
       toast(`Nie cofnięto: ${r.why ?? 'blok się nie otworzył'}`, 'error', 6000)
       closed.push(id)
     }
-    // A block that did not open again goes out of the plan as the removal left it – it stays where its run is, outside it.
-    const items = days.find((d) => d.date === today)?.undo ?? []
+    // A block that did not open again goes out of the plan as the removal left it – it stays where its run is, outside it – and its attachments
+    // with it (D410, T805: never a block off the plan with its attachments live).
+    const todays = days.find((d) => d.date === today)
+    const items = todays?.undo ?? []
     if (closed.length) {
       const gone = new Set(closed)
       await trySaveWith(async () => {
@@ -850,7 +854,14 @@ function undoRemoveDays(days: ReadonlyArray<{ date: string; after: RawRecord; un
         const now = today in files ? (files[today] ?? null) : (back.get(today)?.raw ?? null)
         let raw = dayRaw(now, today)
         for (const u of items) if (gone.has(u.id)) raw = u.raw == null ? setCancelled(raw, u.id, true) : takeBlock(raw, u.id)
-        return [dayEntry(today, now, raw)]
+        const att = todays?.attachments
+        const list = useData.getState().view?.attachments ?? []
+        const ownedBy = (x: RawRecord): string | null => {
+          const a = attachmentFrom(x)
+          return a && a.owner.scope === 'day' && gone.has(a.owner.blockId) ? a.id : null
+        }
+        const ids = att ? list.map(ownedBy).filter((id): id is string => id != null && att.ids.includes(id)) : []
+        return withOwner(dayEntry(today, now, raw), att && ids.length ? removalEdits(list, ids, att.removedAt) : [])
       })
       if (todayCounted) {
         total.restored -= closed.length
@@ -1064,14 +1075,16 @@ async function logDays(days: readonly DayIds[], kind: 'cancel' | 'park', at: num
 
 /**
  * „Cofnij” of „Odwołaj” / „Zaparkuj” (D529): its events undone by the main process – `restored` counts the blocks back in the plan (a second
- * „Cofnij” – none), `kept` the blocks begun since or taken off by another event (D313).
+ * „Cofnij” – none), `kept` the blocks begun since or taken off by another event (D313). Refused by the day – said, `refused` (off the stack); the call
+ * failed – said, `saved` false (the change stays for another try).
  */
 async function undoLog(date: string, written: readonly string[]): Promise<GroupUndone> {
   try {
     const r = await window.rd.undoGroupLog(date, [...written])
     if (!r.ok) {
+      // A refusal of the day is its answer (as the list „Zaparkowane”'s and „Zakończ o…”'s „Cofnij”): said, and the change is not tried again.
       toast(`Nie cofnięto: ${r.why ?? 'dzień nie przyjął zmiany'}`, 'error', 6000)
-      return { saved: false, restored: 0, kept: 0 }
+      return { saved: false, restored: 0, kept: 0, refused: true }
     }
     await reloadData()
     return { saved: true, restored: r.restored.length, kept: r.kept.length }

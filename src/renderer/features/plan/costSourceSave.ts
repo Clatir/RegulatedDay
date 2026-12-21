@@ -159,7 +159,8 @@ export async function saveVariantCosts(categoryId: string, variantId: string, na
   if (!saved) return false
   // „Cofnij” (przegląd 3): a list of the variants is written whole – one written later (✎ of another variant) holds this cost too and would stand over a
   // „Cofnij” of the first instant; so it writes now, from today, the list as its turn finds it with this variant's cost back – only while it still is the
-  // cost written here (one changed since stays).
+  // cost written here (one changed since stays). „Today” is the day of the „Cofnij” (past 04:00 – the next one, as `saveVariantLength`): the list of the
+  // day of the save would stand under one written since.
   undoToast(`Zapisano na stałe w wariancie „${name}” ${fromToday(today, { categories: { [categoryId]: { variants: [] } } })}`, () =>
     saveVariants(
       categoryId,
@@ -167,7 +168,7 @@ export async function saveVariantCosts(categoryId: string, variantId: string, na
         const v = now.find((x) => x.id === variantId)
         return v && sameOwnCosts(v.costs ?? null, costs) ? changeVariant(now, variantId, { costs: was }) : null
       },
-      { from: today, at: Date.now() }
+      { from: useData.getState().view?.today ?? today, at: Date.now() }
     )
   )
   return true

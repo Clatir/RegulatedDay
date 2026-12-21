@@ -39,6 +39,9 @@ import { runOffText } from '@shared/engine/moveAhead'
 import { checkinSkipId } from '@shared/engine/reminders'
 import { selfStartLineId, SELF_START_SKIP } from '@shared/engine/selfRun'
 import { ENERGY_ORDER_ASKED } from '@shared/engine/morningKeep'
+import { PLAN_CHANGED_TEXT, type DayEdit } from '../../store/dayUndo'
+import { UNDO_DONE, UNDO_KEPT } from '../../lib/undoStack'
+import { undoDaysToast } from '../calendar/dayGroup'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { GONE_DAYS, proposalMemory, type ProposalDay } from './proposalMemory'
 
@@ -281,8 +284,7 @@ export const movedText = (name: string, startMin: number): string => `Przeniesio
 export const resizedText = (name: string, startMin: number | undefined, durationMin: number): string =>
   startMin == null ? `Zmieniono długość „${name}”` : `Zmieniono długość „${name}”: ${logicalClock(startMin)}–${logicalClock(startMin + durationMin)}`
 
-/** The words of a „Cofnij” that came too late (the day's plan changed since the edit). */
-export const PLAN_CHANGED_TEXT = 'Plan zmienił się od tej zmiany – zostaje tak, jak jest teraz.'
+export { PLAN_CHANGED_TEXT }
 
 // The key of the morning plan's answer „Zostaw” to „Ułóż pod energię” in the day's `asked` (D377) – with the answers of „Zatwierdź” (D1076).
 export { ENERGY_ORDER_ASKED }
@@ -871,22 +873,32 @@ export async function removeDayBlock(date: string, seen: RawRecord | null, b: Pl
     }
     return false
   }
-  const restore = async () => {
+  const restore = async (): Promise<typeof UNDO_DONE | typeof UNDO_KEPT | undefined> => {
+    // A run the removal ended opens again by the timer, after the plan: taken back is known only from its answer, so the plan's write is not the
+    // step's own (written after a turn – the stack says „Cofnięto” only by `UNDO_DONE`, T2826).
+    if (ends) await Promise.resolve()
     // One edit: the day back and, with it, its attachments (T931).
     const was = { day: false }
+    const sent: SendState = { afterSend: false }
     const back = await trySaveWith(async () => {
       const before = (await dayFilesNow([date], () => left))[date] ?? null
       const day = dayFileEdit(date, before, (raw) => (inSnapshot ? setCancelled(raw, b.id, false) : putBlock(raw, gone)))
       was.day = !!day
       return withOwner(day, attachments ? restoreEdits(useData.getState().view?.attachments ?? [], attachments) : [])
-    })
-    if (!isSaved(was.day && back ? back.slice(0, 1) : back)) return
-    if (!ends) return
+    }, sent)
+    // Not written: never sent – it stays for another try; refused, a question or an unknown result – said by the save, off the stack.
+    if (!isSaved(was.day && back ? back.slice(0, 1) : back)) return ends && back == null && !sent.afterSend ? UNDO_KEPT : undefined
+    if (!ends) return undefined
     const r = await clickTimer(b.id, date, 'undoRemove')
-    if (r.ok) return
+    if (r.ok) return UNDO_DONE
     toast(`Nie cofnięto: ${r.why ?? 'blok się nie otworzył'}`, 'error', 6000)
-    // The plan goes as the removal left it – the block stays where its run is, outside it.
-    await saveDay(date, left, (raw) => (inSnapshot ? setCancelled(raw, b.id, true) : takeBlock(raw, b.id)))
+    // The plan goes as the removal left it – the block stays where its run is, outside it – and its attachments with it (D410, T805): never a mix.
+    await trySaveWith(async () => {
+      const before = (await dayFilesNow([date], () => left))[date] ?? null
+      const day = dayFileEdit(date, before, (raw) => (inSnapshot ? setCancelled(raw, b.id, true) : takeBlock(raw, b.id)))
+      return withOwner(day, attachments ? removalEdits(useData.getState().view?.attachments ?? [], attachments.ids, attachments.removedAt) : [])
+    })
+    return undefined
   }
   // A block that has begun is „usunięty” (its run stays), whatever it came from (D336).
   // Done again (Ctrl+Y, N23) only when its undo is edits alone: a block whose run the removal ended opens again by the timer.
@@ -1062,20 +1074,19 @@ export async function moveDayBlock(fromDate: string, fromRaw: RawRecord | null, 
   return { out, push: isSaved(out) && days.length ? { days, move } : null }
 }
 
-/** The fields a copy of a day sets in its target (spec „Skopiuj ten dzień do…”). */
-const COPIED = ['blocks', 'cancelled', 'dayType', 'wakeMin'] as const
-
 /**
  * A day copied to other days (spec „Skopiuj ten dzień do…”): each target takes the copy's type, wake and blocks (new
  * ids), its own template blocks cancelled and its own blocks replaced; sessions and lectures stay the target's.
- * „Cofnij” gives each target back those fields as they were before the copy.
+ * „Cofnij” takes each target back while it stands as the copy left it (`undoDaysToast` – the rule of „Skopiuj tydzień do…”):
+ * a day changed since (here, on the phone, on another computer) stays as it is and is said (A6-07, T517, D313).
  */
 export async function copyDayTo(source: { date: string; plan: readonly PlanBlock[]; dayType: string | null; wakeMin: number | null }, targets: readonly string[], rawOf: (date: string) => RawRecord | null): Promise<boolean> {
   const { rd, templates, lectures, seriesPlans } = useData.getState()
   const blocks = copiedDay(source.plan)
-  const was = new Map<string, { before: RawRecord | null; after: RawRecord }>()
+  const made: DayEdit[] = []
   const out = await trySaveWith(async () => {
     const now = await dayFilesNow(targets, rawOf)
+    made.length = 0
     return targets.map((date) => {
       const before = now[date] ?? null
       const raw: RawRecord = { ...dayRaw(before, date), blocks: blocks.map((b) => blockJson(b)) }
@@ -1085,29 +1096,13 @@ export async function copyDayTo(source: { date: string; plan: readonly PlanBlock
       const snap = createDay({ date, changes: rd.settings, templates, lectures, series: seriesPlans, dayFile: dayFileFrom(raw, date), holidays: marketDay, at: null })
       let after = raw
       for (const b of snap.blocks) if (b.origin === 'template') after = setCancelled(after, b.id, true)
-      was.set(date, { before, after })
-      return editOf(paths.day(date), before, after)
+      const entry = editOf(paths.day(date), before, after)
+      if (entry) made.push({ date, entry, made: entry.create ? after : null })
+      return entry
     })
   })
   if (!isSaved(out)) return false
-  undoToast(`Plan skopiowany do: ${targets.map(plDate).join(', ')}`, () => undoCopy(was), { redo: true })
+  const days = [...made]
+  undoToast(`Plan skopiowany do: ${targets.map(plDate).join(', ')}`, () => undoDaysToast(days), { redo: true })
   return true
-}
-
-/** The copy taken back: each target's copied fields as they were before it, over the file as it is now. */
-function undoCopy(was: ReadonlyMap<string, { before: RawRecord | null; after: RawRecord }>): Promise<EditOutcome[] | null> {
-  const dates = [...was.keys()]
-  return trySaveWith(async () => {
-    const now = await dayFilesNow(dates, (d) => was.get(d)?.after ?? null)
-    return dates.map((date) => {
-      const before = now[date] ?? null
-      const old = dayRaw(was.get(date)?.before, date)
-      const after = dayRaw(before, date)
-      for (const k of COPIED) {
-        if (k in old) after[k] = old[k]
-        else delete after[k]
-      }
-      return editOf(paths.day(date), before, after)
-    })
-  })
 }
