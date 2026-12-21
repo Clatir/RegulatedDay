@@ -59,6 +59,9 @@ export interface QueuedEdit {
 /** What an entry tells a write of its removal (N24). */
 const marksOf = (e: QueuedEdit): RemovalMarks => ({ ...(e.taken ? { taken: e.taken } : {}), ...(e.takenBy ? { takenBy: e.takenBy } : {}), ...(e.series ? { series: true } : {}) })
 
+/** Your fields of items removed elsewhere kept in the record's history (`RecordStore.keepGone`): the paths kept; null – not kept now. */
+export type KeepGone = (edit: QueuedEdit, fields: FieldEdit[]) => Promise<Path[] | null>
+
 /** Why an entry waits behind an earlier one for the same file that is still a question (it never goes by itself). */
 export const BEHIND_QUESTION = 'czeka na odpowiedź na wcześniejsze pytanie'
 /** Why an entry waits for the entries it goes with (`QueuedEdit.after`). */
@@ -66,7 +69,8 @@ export const AFTER_OWNER = 'czeka na zapis zmiany, z którą idzie'
 
 export type Outcome =
   | { id: string; status: 'applied' }
-  | { id: string; status: 'conflict'; fields: Array<FieldEdit & { now: unknown }> }
+  /** `gone` – a field of an item removed elsewhere (a block taken off the day, DA-1): „mine” keeps it in the record's history (`resolve`). */
+  | { id: string; status: 'conflict'; fields: Array<FieldEdit & { now: unknown; gone?: true }> }
   | { id: string; status: 'removedElsewhere' }
   /** You removed the record here, and it changed elsewhere since you saw it (A3-09): a question. */
   | { id: string; status: 'changedElsewhere' }
@@ -389,16 +393,17 @@ export class EditQueue {
   /**
    * Your answer to a question: „mine” – your values win (their bases become the values there now, so the next run writes
    * them; a record removed elsewhere is created again from `restoreFrom`, your fields laid over it); „theirs” – the
-   * change elsewhere stays and your entry leaves.
+   * change elsewhere stays and your entry leaves. `keepGone` – in the same turn, your fields of items removed elsewhere kept in the record's
+   * history (`RecordStore.keepGone`): the paths kept, null – not kept now.
    */
-  resolve(id: string, choice: 'mine' | 'theirs', restoreFrom?: Record<string, unknown>): Promise<boolean> {
+  resolve(id: string, choice: 'mine' | 'theirs', restoreFrom?: Record<string, unknown>, keepGone?: KeepGone): Promise<boolean> {
     // In turn with the runs of the queue: a run under way never puts back an entry you answered meanwhile.
-    const run = this.running.then(() => this.resolveNow(id, choice, restoreFrom))
+    const run = this.running.then(() => this.resolveNow(id, choice, restoreFrom, keepGone))
     this.running = run.catch(() => false)
     return run
   }
 
-  private resolveNow(id: string, choice: 'mine' | 'theirs', restoreFrom?: Record<string, unknown>): boolean {
+  private async resolveNow(id: string, choice: 'mine' | 'theirs', restoreFrom?: Record<string, unknown>, keepGone?: KeepGone): Promise<boolean> {
     const e = this.entries.find((x) => x.id === id)
     const o = this.outcomes.get(id)
     if (!e || !o) return false
@@ -416,6 +421,15 @@ export class EditQueue {
       this.entries = this.entries.filter((x) => !drop.has(x.id))
       for (const x of drop) if (x !== id) this.outcomes.delete(x)
     } else if (o.status === 'conflict') {
+      // „Mine” for a field of an item removed elsewhere (DA-1): the item is not there to take it, and a base of none would only ask again
+      // (the question never going). Your version goes to the record's history (a version from a conflict – „Przywróć” brings it back) and
+      // the field leaves the entry; one whose item is back in the file meanwhile stays and is laid. Not kept now – the question stays.
+      const gone = o.fields.filter((x) => x.gone)
+      if (gone.length) {
+        const kept = keepGone ? await keepGone(e, gone.map(({ now: _now, gone: _gone, ...f }) => f)) : null
+        if (!kept) return false
+        e.edits = e.edits.filter((f) => !kept.some((p) => pathEq(p, f.path)))
+      }
       for (const f of e.edits) {
         const met = o.fields.find((x) => pathEq(x.path, f.path))
         if (met) f.base = met.now
@@ -468,7 +482,7 @@ export class EditQueue {
       return { id: edit.id, status: 'applied' }
     }
     let value: unknown = cur.value
-    const conflicts: Array<FieldEdit & { now: unknown }> = []
+    const conflicts: Array<FieldEdit & { now: unknown; gone?: true }> = []
     const applied: FieldEdit[] = []
     for (const f of edit.edits) {
       const now = valueAt(value, f.path)
@@ -484,10 +498,10 @@ export class EditQueue {
       }
       const later = edit.rel === paths.settings && laterWins(f.path)
       // A field of an item removed elsewhere (a block taken off the day on another computer): a question whatever its base – as one
-      // with a base meets it (its value there now none) – never laid as an item without its id, lost from the plan (DA-1). Also after
-      // „mine” while the item is still gone: nothing of it is written, the question stays.
+      // with a base meets it (its value there now none) – never laid as an item without its id, lost from the plan (DA-1). „Mine” keeps
+      // it in the record's history (`resolve`).
       if (!later && intoGoneItem(value, f.path)) {
-        conflicts.push({ ...f, now: undefined })
+        conflicts.push({ ...f, now: undefined, gone: true })
         continue
       }
       // The cost configurator's draft, scale and hint (D732 p. 2, T3501): the later write wins – laid over a change elsewhere, never a question.
@@ -503,7 +517,7 @@ export class EditQueue {
     if (applied.length) await records.write(edit.rel, { ...(value as Record<string, unknown>), updatedAt: stamp, updatedBy: this.o.computer }, 'edit', edit.at, marksOf(edit))
     if (conflicts.length) {
       // What did not meet a change elsewhere is written; the rest stays queued as a question.
-      edit.edits = conflicts.map(({ now: _now, ...f }) => f)
+      edit.edits = conflicts.map(({ now: _now, gone: _gone, ...f }) => f)
       return { id: edit.id, status: 'conflict', fields: conflicts }
     }
     return { id: edit.id, status: 'applied' }

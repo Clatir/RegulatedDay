@@ -1792,7 +1792,13 @@ export class DataHub {
         if (isPlain(last?.record)) restoreFrom = last.record
       }
     }
-    await f.queue.resolve(id, choice, restoreFrom)
+    // „Zostaw moje” for a field of a block removed elsewhere (DA-1): your version goes to the record's history – a phone fetches it from
+    // OneDrive first (D837), as above; not now – the question stays.
+    if (q && q.outcome.status === 'conflict' && choice === 'mine' && q.outcome.fields.some((x) => x.gone)) {
+      const c = classify(q.edit.rel)
+      if (c && !(await f.history.fetched(historyKey(c).kind, historyKey(c).id))) throw new Error(HISTORY_AWAY)
+    }
+    await f.queue.resolve(id, choice, restoreFrom, (edit, fields) => f.records.keepGone(edit.rel, fields))
     await f.queue.apply(f.records)
     this.changed()
   }
