@@ -8,7 +8,7 @@
  */
 import { join } from 'node:path'
 import { BROKEN_WHY, classify, historyKey, isPhoneCopy, paths } from '@shared/data/paths'
-import { deepEqual, merge3, type MergeConflict } from '@shared/data/merge'
+import { deepEqual, intoGoneItem, merge3, setAt, type MergeConflict, type Path } from '@shared/data/merge'
 import { dayRemovals, type RemovalMarks } from '@shared/data/removed'
 import { earlierOnce, laterWins, quietChange } from '@shared/model/rd'
 import { isRootGone, type DataFs } from './fsio'
@@ -35,6 +35,13 @@ export class BrokenRecordError extends Error {
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** `root` with every item `path` goes into made with its id where it is not there (a version kept never holds an item without its id). */
+function withItems(root: unknown, path: Path): unknown {
+  let out = root
+  for (let i = 0; i < path.length - 1; i++) if (path[i]!.startsWith('#') && intoGoneItem(out, path.slice(0, i + 2))) out = setAt(out, path.slice(0, i + 1), { id: path[i]!.slice(1) })
+  return out
+}
 
 export { historyKey }
 
@@ -136,6 +143,33 @@ export class RecordStore {
       await this.o.history.snapshot(kind, id, before.value, 'delete', at, taken)
     }
     await this.drop(rel, before.status === 'ok' ? before.value : null)
+  }
+
+  /**
+   * Your change of items removed elsewhere („Zostaw moje” for a block taken off the day on another computer, DA-1): nowhere in the file to
+   * lay it, so it is kept in the record's history – the newest version that still had the items, your fields laid over it, as a version from
+   * a conflict („Przywróć” in „Historia” brings it back); no version had them – the file now with each item made with its id (never one
+   * without it). The paths kept: only fields whose item is still not in the file (one back meanwhile is laid by the queue as ever); null –
+   * not kept now (the file or the history not readable, the version not written): the question stays.
+   */
+  async keepGone(rel: string, fields: ReadonlyArray<{ path: Path; value: unknown }>): Promise<Path[] | null> {
+    const c = classify(rel)
+    if (!c) return null
+    const cur = await this.read(rel)
+    if (cur.status === 'unreadable') return null
+    const now = cur.status === 'ok' ? cur.value : undefined
+    const still = fields.filter((f) => now === undefined || intoGoneItem(now, f.path))
+    if (!still.length) return []
+    const { kind, id } = historyKey(c)
+    let unread = false
+    const versions = await this.o.history.list(kind, id, () => {
+      unread = true
+    })
+    const had = versions.find((v) => isPlain(v.record) && still.every((f) => !intoGoneItem(v.record, f.path)))
+    if (!had && unread) return null
+    let value: unknown = had?.record ?? now ?? {}
+    for (const f of still) value = setAt(withItems(value, f.path), f.path, f.value)
+    return (await this.o.history.snapshot(kind, id, value, 'conflict')) ? still.map((f) => f.path) : null
   }
 
   /** Conflict copies in a folder of the data (relative paths with the file each is a copy of). */

@@ -77,7 +77,9 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 - Nieczytelny plik ≠ pusty; błąd listy plików ≠ pusty folder (dzień „nieznany”, zadania prowadzącego czekają; historia nieczytelna w `joinCopy` –
   kopia bez pliku czeka do następnej tury, DA-2).
 - Uszkodzony rekord nigdy nie jest nadpisywany (`BrokenRecordError`); usunięty gdzie indziej – pytanie, nie przywrócenie. Pole elementu
-  listy (blok) usuniętego gdzie indziej – pytanie bez względu na bazę, też po „moje”, póki go nie ma; `overlay` go nie kładzie (`intoGoneItem`, DA-1).
+  listy (blok) usuniętego gdzie indziej – pytanie bez względu na bazę (`intoGoneItem`, `gone`), `overlay` go nie kładzie; „moje” – Twoja wersja
+  (najnowsza wersja z historii z elementem + Twoje pola; bez niej – plik z elementem z id) do historii jako `conflict` (`RecordStore.keepGone`),
+  pole schodzi z wpisu, pytanie się kończy; element wrócił – pole się kładzie; nie zapisane – pytanie zostaje; telefon – historia najpierw (DA-1).
 - Czasy modyfikacji porównuj tylko na różność (OneDrive ustawia je zegarem drugiego komputera).
 - Wskazanie innego w obecności prowadzącego to oddanie dopiero po zobaczeniu, że on przyjął prowadzenie (T415).
 - Odcinki minut: prowadzący pisze tylko minuty do bramki (`minuteGate`); odcinek nieaktualny, gdy log ma zdarzenie

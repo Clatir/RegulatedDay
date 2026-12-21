@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { classify, paths } from '@shared/data/paths'
-import { recordEdit } from '@shared/data/merge'
+import { deepEqual, recordEdit } from '@shared/data/merge'
 import { dayFileFrom } from '@shared/model/plan'
 import { eventLine, mergeEvents, readLogText } from '@shared/data/logText'
 import { AHEAD_LIMIT_MS, EventClock } from '@shared/data/clock'
@@ -17,7 +17,7 @@ import { nodeFs, type DataFs } from '../../src/main/data/fsio'
 import { EventLog } from '../../src/main/data/eventLog'
 import { RecordHistory } from '../../src/main/data/history'
 import { RecordStore } from '../../src/main/data/records'
-import { EditQueue } from '../../src/main/data/editQueue'
+import { EditQueue, type KeepGone } from '../../src/main/data/editQueue'
 import { PresenceStore } from '../../src/main/data/presenceStore'
 
 let root: string
@@ -282,8 +282,8 @@ describe('rekordy, historia i kolejka edycji', () => {
     expect(existsSync(join(dataDir, 'templates/gone.json'))).toBe(false)
   })
 
-  it('DA-1: edycja nowego pola bloku usuniętego gdzie indziej – pytanie, nigdy element bez id; „Zostaw moje” przy wciąż usuniętym nic nie pisze', async () => {
-    const { records } = make()
+  it('DA-1: edycja nowego pola bloku usuniętego gdzie indziej – pytanie, nigdy element bez id; „Zostaw moje” kończy pytanie, zmiana – w historii dnia', async () => {
+    const { records, history } = make()
     const REL = 'days/2026/2026-10-21.json'
     const b1 = { id: 'b1', categoryId: 'praca', startMin: 540, durationMin: 60 }
     const b2 = { id: 'b2', categoryId: 'spacer', startMin: 660, durationMin: 30 }
@@ -292,7 +292,7 @@ describe('rekordy, historia i kolejka edycji', () => {
     // This computer adds a note to b1 – as recordEdit makes it: the path blocks/#b1/note, no base.
     const e = recordEdit(REL, seen, { ...seen, blocks: [{ ...b1, note: 'ważne' }, b2] })!
     expect(e.edits).toEqual([{ path: ['blocks', '#b1', 'note'], base: undefined, value: 'ważne' }])
-    // Meanwhile another computer removed b1.
+    // Meanwhile another computer removed b1 (the version before it kept in the history).
     await records.write(REL, { ...seen, blocks: [b2] })
     const q = new EditQueue({ stateDir, computer: 'pca' })
     q.add({ id: 'e1', rel: e.rel, at: 1, schema: 1, edits: e.edits })
@@ -303,35 +303,67 @@ describe('rekordy, historia i kolejka edycji', () => {
     expect(dayFileFrom(await file(), '2026-10-21').blocks.map((b) => b.id)).toEqual(['b2'])
     // The window sees the day as the folder has it (no item without its id laid over it – its next edit of b2 stays one of b2's fields).
     expect(q.overlay(REL, await file())!.blocks).toEqual([b2])
-    // „Zostaw moje” while the block is still gone: nothing of it written, the question stays.
-    expect(await q.resolve('e1', 'mine')).toBe(true)
-    expect((await q.apply(records))[0]!.status).toBe('conflict')
-    expect((await file()).blocks).toEqual([b2])
-    // „Przyjmij z innego komputera”: the entry goes, the day stays as it is.
-    expect(await q.resolve('e1', 'theirs')).toBe(true)
+    // „Zostaw moje” with nowhere to keep the change: the question stays as it is.
+    expect(await q.resolve('e1', 'mine')).toBe(false)
+    expect(q.questions().map((x) => x.edit.id)).toEqual(['e1'])
+    // „Zostaw moje”: the question ends – the next run asks nothing – the day stays without the block, your version is in its history
+    // (the day as it was before the removal, with your note: „Przywróć” brings it back).
+    const keep: KeepGone = (x, fields) => records.keepGone(x.rel, fields)
+    expect(await q.resolve('e1', 'mine', undefined, keep)).toBe(true)
+    expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied'])
+    expect(q.questions()).toEqual([])
     expect(q.pending).toEqual([])
+    expect(await q.apply(records)).toEqual([])
     expect((await file()).blocks).toEqual([b2])
+    const kept = (await history.list('day', '2026-10-21')).filter((v) => v.reason === 'conflict')
+    expect(kept.map((v) => (v.record as { blocks: unknown[] }).blocks)).toEqual([[{ ...b1, note: 'ważne' }, b2]])
   })
 
-  it('DA-1: pole bloku z bazą przy bloku usuniętym gdzie indziej – po „Zostaw moje” też nic nie pisze; nowy blok i jego pola dalej się kładą', async () => {
-    const { records } = make()
+  it('DA-1: „Zostaw moje” pola z bazą bloku usuniętego – wersja w historii; bloku nie było w żadnej wersji – z id; blok wrócił w międzyczasie – pole się kładzie; „Przyjmij…” – wpis znika', async () => {
+    const { records, history, tick } = make()
     const REL = 'days/2026/2026-10-22.json'
+    const day = (blocks: unknown[]) => ({ schema: 1, date: '2026-10-22', blocks })
+    const blocksNow = async () => ((await records.read(REL)) as { value: Record<string, unknown> }).value.blocks
+    const conflictVersions = async () => (await history.list('day', '2026-10-22')).filter((v) => v.reason === 'conflict').map((v) => (v.record as { blocks: unknown[] }).blocks)
+    const keep: KeepGone = (x, fields) => records.keepGone(x.rel, fields)
     const b1 = { id: 'b1', categoryId: 'praca', startMin: 540, durationMin: 60, note: 'stara' }
-    await records.write(REL, { schema: 1, date: '2026-10-22', blocks: [b1] })
+    await records.write(REL, day([b1]))
     const q = new EditQueue({ stateDir, computer: 'pca' })
     q.add({ id: 'e1', rel: REL, at: 1, schema: 1, edits: [{ path: ['blocks', '#b1', 'note'], base: 'stara', value: 'nowa' }] })
-    await records.write(REL, { schema: 1, date: '2026-10-22', blocks: [] })
+    await records.write(REL, day([]))
     expect((await q.apply(records))[0]!.status).toBe('conflict')
-    expect(await q.resolve('e1', 'mine')).toBe(true)
+    expect(await q.resolve('e1', 'mine', undefined, keep)).toBe(true)
+    expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied'])
+    expect(await blocksNow()).toEqual([])
+    expect(await conflictVersions()).toEqual([[{ ...b1, note: 'nowa' }]])
+    // A block no version had (added and removed elsewhere within a minute): the file now with the block made with its id.
+    tick(61_000)
+    q.add({ id: 'e2', rel: REL, at: 2, schema: 1, edits: [{ path: ['blocks', '#b9', 'note'], base: undefined, value: 'x' }] })
     expect((await q.apply(records))[0]!.status).toBe('conflict')
-    expect(((await records.read(REL)) as { value: Record<string, unknown> }).value.blocks).toEqual([])
-    await q.resolve('e1', 'theirs')
+    expect(await q.resolve('e2', 'mine', undefined, keep)).toBe(true)
+    expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied'])
+    expect((await conflictVersions()).some((b) => deepEqual(b, [{ id: 'b9', note: 'x' }]))).toBe(true)
+    // The block back in the file before the answer: „Zostaw moje” lays the field on it (nothing to keep elsewhere).
+    q.add({ id: 'e3', rel: REL, at: 3, schema: 1, edits: [{ path: ['blocks', '#b5', 'note'], base: undefined, value: 'y' }] })
+    expect((await q.apply(records))[0]!.status).toBe('conflict')
+    const b5 = { id: 'b5', categoryId: 'praca', startMin: 700, durationMin: 30 }
+    await records.write(REL, day([b5]))
+    expect(await q.resolve('e3', 'mine', undefined, keep)).toBe(true)
+    expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied'])
+    expect(await blocksNow()).toEqual([{ ...b5, note: 'y' }])
+    // „Przyjmij z innego komputera”: the entry goes, nothing kept, the day as it is.
+    q.add({ id: 'e4', rel: REL, at: 4, schema: 1, edits: [{ path: ['blocks', '#b7', 'note'], base: undefined, value: 'z' }] })
+    expect((await q.apply(records))[0]!.status).toBe('conflict')
+    const before = (await conflictVersions()).length
+    expect(await q.resolve('e4', 'theirs', undefined, keep)).toBe(true)
+    expect(q.pending).toEqual([])
+    expect((await conflictVersions()).length).toBe(before)
     // A block added (the whole item) and then a field of it: laid as ever.
     const b3 = { id: 'b3', categoryId: 'praca', startMin: 600, durationMin: 30 }
-    q.add({ id: 'e2', rel: REL, at: 2, schema: 1, edits: [{ path: ['blocks', '#b3'], base: undefined, value: b3 }] })
-    q.add({ id: 'e3', rel: REL, at: 3, schema: 1, edits: [{ path: ['blocks', '#b3', 'note'], base: undefined, value: 'nowy' }] })
+    q.add({ id: 'e5', rel: REL, at: 5, schema: 1, edits: [{ path: ['blocks', '#b3'], base: undefined, value: b3 }] })
+    q.add({ id: 'e6', rel: REL, at: 6, schema: 1, edits: [{ path: ['blocks', '#b3', 'note'], base: undefined, value: 'nowy' }] })
     expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied', 'applied'])
-    expect(((await records.read(REL)) as { value: Record<string, unknown> }).value.blocks).toEqual([{ ...b3, note: 'nowy' }])
+    expect(await blocksNow()).toEqual([{ ...b5, note: 'y' }, { ...b3, note: 'nowy' }])
   })
 
   it('DA-2: kopia konfliktowa rekordu usuniętego nie przywraca go, gdy historii nie da się teraz wylistować (EBUSY); po odczycie – do historii', async () => {
