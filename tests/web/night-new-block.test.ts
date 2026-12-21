@@ -5,12 +5,15 @@
  * „+ Blok”, Ctrl+N, Ctrl K „Nowy blok” and the phone (`freshPlace`), the hour „Zaplanuj…” proposes (`nextFreeStart` – `caseFreeStart`,
  * `groupFreeStart`) and „Tydzień” / „3 dni” / the calendar (`freeHourStart`). The latest start is counted on the clock (T6258).
  */
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { LOGICAL_DAY_END_MIN } from '@shared/time/day'
+import { LOGICAL_DAY_END_MIN, ownLogicalMinuteOf, placeLogical, resolveLogical } from '@shared/time/day'
 import { newBlockStart } from '@shared/engine/planEdit'
 import { latestNewStart, nextFreeStart, startSearchFrom } from '@renderer/features/cases/casesUi'
 import { freshPlace } from '@renderer/features/today/blockDraft'
 import { freeHourStart } from '@renderer/features/week/weekNew'
+import { minuteUp, slotGone } from '@renderer/features/cases/gapSlots'
+import { timingAt } from '@renderer/features/templates/applyDays'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
 const DATE = '2026-11-13'
@@ -114,5 +117,43 @@ describe('reszta bez zmian', () => {
     const state = day.state('05:00')
     const where = { isToday: false, nowMin: 0, wakeMin: day.snapshot.wakeMin }
     expect(nextFreeStart(state, where, 90)).toBe(LOGICAL_DAY_END_MIN - 90)
+  })
+})
+
+describe('CZ-1: noc cofnięcia zegara – druga 02:30 to „teraz” 03:00 dla nowego bloku (D1087, T585)', () => {
+  const AUTUMN = '2026-10-24'
+  const second0230 = () => {
+    const r = resolveLogical(AUTUMN, lm('02:30'))
+    return r.ok ? r.other! : 0
+  }
+
+  it('nextFreeStart, freeHourStart i freshPlace o drugiej 02:30 nie stawiają bloku godzinę wstecz – najwcześniej 03:00', () => {
+    const now = second0230()
+    const day = new Scenario({ date: AUTUMN, plan: [] })
+    const w = { isToday: true, nowMin: ownLogicalMinuteOf(AUTUMN, now), wakeMin: day.snapshot.wakeMin }
+    for (const start of [nextFreeStart(day.stateAt(now), w, 60), freeHourStart([], { ...w, date: AUTUMN }, 60), freshPlace(day.stateAt(now), w, day.settings.categories, 'inne').startMin]) {
+      expect(placeLogical(AUTUMN, start)).toBeGreaterThanOrEqual(now)
+      expect(start).toBe(lm('03:00'))
+    }
+  })
+
+  it('„Zaplanuj…” (D659) i szablon „od teraz” / „minione” (D546): o drugiej 02:30 „teraz” to 03:00 – miejsce 02:40 minione, minuta „teraz” 1620', () => {
+    const now = second0230()
+    expect(minuteUp(AUTUMN, now)).toBe(lm('03:00'))
+    expect(slotGone({ date: AUTUMN, startMin: lm('02:40') }, AUTUMN, now)).toBe(true)
+    expect(slotGone({ date: AUTUMN, startMin: lm('03:00') }, AUTUMN, now)).toBe(false)
+    expect(timingAt({ hours: 'plan', past: 'done' }, now)).toEqual({ hours: 'plan', past: 'done', today: AUTUMN, nowMin: lm('03:00') })
+    // The first pass: as the clock shows it.
+    expect(minuteUp(AUTUMN, placeLogical(AUTUMN, lm('02:30')))).toBe(lm('02:30'))
+  })
+
+  it('każde miejsce okna, które liczy „teraz” do startu albo porównania ze startem, bierze ownLogicalMinuteOf', () => {
+    const files = ['today/TodayPage.tsx', 'cases/CasesPage.tsx', 'cases/PlanGroupDialog.tsx', 'week/weekCaseDrop.ts', 'week/DayGrid.tsx', 'calendar/CalendarPage.tsx', 'week/weekMove.ts']
+    for (const f of files) {
+      const text = readFileSync(`src/renderer/features/${f}`, 'utf8')
+      expect(text, f).not.toMatch(/nowMin: (isToday \? )?logicalMinuteOf\(/)
+      expect(text, f).not.toMatch(/aheadDropOk\([^)]*, logicalMinuteOf\(/)
+      expect(text, f).not.toMatch(/(daySwap|weekSwap)\([^]*?logicalMinuteOf\(\w+, Date\.now\(\)\)/)
+    }
   })
 })

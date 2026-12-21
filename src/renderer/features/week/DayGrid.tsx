@@ -17,7 +17,7 @@ import { logicalClock, plDate } from '@shared/format'
 import { whole } from '@shared/nowrap'
 import type { DragKey } from '@shared/engine/groupDrag'
 import type { GroupDay } from '@shared/engine/groupEdit'
-import { logicalMinuteOf } from '@shared/time/day'
+import { logicalMinuteOf, ownLogicalMinuteOf } from '@shared/time/day'
 import { daysBetween } from '@shared/time/zone'
 import { attachmentsOfBlock, type BlockPlace } from '@shared/model/attachment'
 import { settingsOn, DAY_TYPE_NAMES, type DayTypeId } from '@shared/model/settings'
@@ -424,7 +424,7 @@ export function DayGrid({
     const wakeMin = dayWakeMin(settingsOn(rd.settings, d.date), d.date, whole)
     // D662 (T3099): a free place as long as the new block will be (the default length of the subcategory the window starts with).
     const { length } = newBlockStart(namesOf(d.date))
-    const startMin = freeHourStart(whole.blocks, { isToday: d.date === today, nowMin: logicalMinuteOf(d.date, Date.now()), wakeMin, date: d.date }, length)
+    const startMin = freeHourStart(whole.blocks, { isToday: d.date === today, nowMin: ownLogicalMinuteOf(d.date, Date.now()), wakeMin, date: d.date }, length)
     pickOn(i, i, { startMin, endMin: startMin + length }, false)
   })
 
@@ -574,7 +574,7 @@ export function DayGrid({
     const target = tile ? day.blocks.find((b) => b.id === tile.id) : undefined
     const source = latest.current.days.find((d) => d.date === h.date)?.blocks.find((b) => b.id === h.id)
     const today = latest.current.today
-    return target && source ? weekSwap({ date: h.date, block: source }, { date: day.date, block: target }, today, logicalMinuteOf(today, Date.now()), (b) => blockName(b.named, namesOf(day.date))) : null
+    return target && source ? weekSwap({ date: h.date, block: source }, { date: day.date, block: target }, today, ownLogicalMinuteOf(today, Date.now()), (b) => blockName(b.named, namesOf(day.date))) : null
   }
   const grab = (b: HorizonBlock, date: string, col: number) => (e: PointerEvent<HTMLElement>) => {
     // TEL6: a finger on the phone – the press gesture (held still it grabs, let go then – the menu; moved before – the browser scrolls).
@@ -711,7 +711,7 @@ export function DayGrid({
       const startMin = dropStart({ pointerY: ev.clientY, colTop: body.top + boxes[i]!.off, grabPx: h.grabPx, ppm: L.ppm, lo: L.lo, hi: L.hi, durationMin: h.durationMin })
       const on = dropOn(i, startMin, h.date, L.days[i].date, L.today)
       // D706: a block gone by – before now of today the drop is refused (it goes back, as before).
-      const beforeNow = L.days[i].date === L.today && !aheadDropOk(startMin, logicalMinuteOf(L.today, Date.now()))
+      const beforeNow = L.days[i].date === L.today && !aheadDropOk(startMin, ownLogicalMinuteOf(L.today, Date.now()))
       // A block that only copies (D707) moves nowhere without Ctrl.
       // D707: a copy goes to any day from today on, also from a day gone by; one of a block that is no move (gone by of today, only copying) – not before
       // now (review r2: one rule with the copy of „Dziś”).

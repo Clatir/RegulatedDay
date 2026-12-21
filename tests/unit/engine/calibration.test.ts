@@ -174,6 +174,12 @@ describe('dowody kosztów – szczegóły', () => {
     expect(evidence(near)!.residual.analiza).toBeUndefined()
   })
 
+  it('EN-1: check-in między kotwicami z tej samej minuty – kotwica po nim nie dzieli okna z kotwicą przed nim', () => {
+    // Only the first signal is evidence for 09:00–10:00: the second's window starts at the check-in of the same minute (empty).
+    const s = base().checkin('08:00', MID).ran('a', '09:00', '10:00').signal('glasses', '10:00').checkin('10:00', MID).signal('earplugs', '10:00')
+    expect(evidence(s)!.residual.analiza).toEqual({ head: 0, emotions: 0, senses: -10, body: 0 })
+  })
+
   it('wspólna minuta należy do przebiegu zaczętego później, także przy wznowionym bloku zaczętym wcześniej', () => {
     // „b” begun first and resumed at 10:30 over „a” (begun at 09:00): 10:30–11:00 is b's.
     const s = base().checkin('08:00', MID)

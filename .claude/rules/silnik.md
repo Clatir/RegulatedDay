@@ -15,7 +15,8 @@ i przekroczenie**`, `**Czas wolny, regeneracja i projekty**`, `**Przykład (dzie
 
 ## Pliki
 - `time/zone.ts` – przesunięcia stref (Intl, pamięć na godzinę UTC), czas ścienny ↔ chwila, godzina podwójna/nieistniejąca.
-- `time/day.ts` – dzień logiczny 04:00–04:00 Europe/Warsaw; minuty logiczne 240–1679 (00:00–03:59 = +1440).
+- `time/day.ts` – dzień logiczny 04:00–04:00 Europe/Warsaw; minuty logiczne 240–1679 (00:00–03:59 = +1440). „Teraz” do startów i porównań
+  ze startem – `ownLogicalMinuteOf` (druga 02:xx → 03:00, CZ-1; wyświetlanie – `logicalMinuteOf`); godzina przeskoczona wpisana – `skippedHourOf` (`SKIPPED_HOUR`, CZ-3).
 - `calendar/holidays.ts` – NYSE, CME_FX, UK (LSE), PL; reguły + `HOLIDAY_EXCEPTIONS` (każde wydanie może dopisać).
 - `model/categories.ts`, `model/settings.ts` (typy dni, zakresy, oś zmian `settingsOn`), `model/plan.ts` (szablony
   z wersjami, plan wykładów, plik dnia), `model/events.ts` (rodzaje zdarzeń logu, `parseEvent`, `daySnapshotOf`),

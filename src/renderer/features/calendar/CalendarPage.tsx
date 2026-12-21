@@ -54,7 +54,7 @@ import { blocksLine, inMonthGrid, useWeekGroup } from '../week/weekSelect'
 import { NEW_BLOCK_WIDTH, popoverPlace } from '../week/weekLayout'
 import { dayWakeMin, freeHourStart, newBlockDay, NO_NEW_DAY_TEXT, type BusySpan } from '../week/weekNew'
 import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
-import { logicalMinuteOf } from '@shared/time/day'
+import { ownLogicalMinuteOf } from '@shared/time/day'
 import { setWakeOnDays } from '../today/dayActions'
 import { useOnView } from '../../lib/onView'
 import { dayTypeSwatch, dayTypeTone, holidayMarks } from './dayTypes'
@@ -212,7 +212,7 @@ export function CalendarPage() {
       const own = fileOf(date)
       const wakeMin = dayWakeMin(settingsOn(rd.settings, date), date, { wakeMin: own?.wakeMin ?? null, dayType: own?.dayType ?? null })
       // D662 (T3099): a free place as long as the new block will be.
-      const startMin = freeHourStart(blocks, { isToday: date === today, nowMin: logicalMinuteOf(date, Date.now()), wakeMin, date }, newBlockStart(namesOf(date)).length)
+      const startMin = freeHourStart(blocks, { isToday: date === today, nowMin: ownLogicalMinuteOf(date, Date.now()), wakeMin, date }, newBlockStart(namesOf(date)).length)
       const box = root.current?.getBoundingClientRect()
       const at = root.current?.querySelector(`[data-testid="day-${date}"]`)?.getBoundingClientRect()
       const place = box && at ? popoverPlace({ gridWidth: box.width, colLeft: at.left - box.left, colRight: at.right - box.left, top: at.top - box.top, width: NEW_BLOCK_WIDTH }) : { left: 0, top: 0 }

@@ -1043,12 +1043,19 @@ function fixedStartLists(inp: AutoInput, t: TimerNow, shutdowns: Map<string, Shu
   // write: not while the rule 'shutdown' judges it, nor one undone.
   const fgAway = fg && placeOf(fg.info) === 'away' && !shutdowns.has(fg.info.id) ? awayEnd(ctxOf(inp, t), fg.info, fg.fact) : null
   const fgAwayEnd = fgAway && !state.facts.undone.has(awayEndEvent(date, fg!.info.id, fgAway).id) ? fgAway : null
+  // SD-1: one block, one start. The blocks an earlier list of this pass begins (a fixed block of a parallel group the start of another fixed
+  // block of it begins with the group, T1197) get no start of their own beside it; and a fixed block whose start by its group you took back
+  // („Cofnij”, in its window) – the group decided it: its own start does not come back that day, as a fixed start taken back never does.
+  const begunHere = new Set<string>()
+  const takenBack = groupStartsTakenBack(inp)
   for (const b of state.blocks) {
     if (!b.fixed || b.waits || !b.inPlan || disconnected) continue
+    if (begunHere.has(b.id)) continue
     const f = state.facts.blocks.get(b.id)
     if (f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)) continue
     const span = plannedSpan(b, byId)
     if (!span || nowIdx < span.start || nowIdx >= span.end) continue
+    if (takenBack.get(b.id)?.some((m) => m >= span.start && m < span.end)) continue
     let from = at(span.start)
     // Due in „Odcinam się”, it did not start and was „do potwierdzenia”: after „Wracam” it runs from that instant (spec
     // „Odcinam się”); a recorded lecture runs on through it.
@@ -1108,9 +1115,27 @@ function fixedStartLists(inp: AutoInput, t: TimerNow, shutdowns: Map<string, Shu
         ...(root != null ? { group: root } : {})
       })
     )
-    // D499 (T1197): a block of a parallel group begun by itself begins the whole group, as „Zacznij” does.
-    list.push(...groupAutoStarts(inp, b.id, from))
+    // D499 (T1197): a block of a parallel group begun by itself begins the whole group, as „Zacznij” does – but none an earlier list of this pass begins.
+    list.push(...groupAutoStarts(inp, b.id, from).filter((e) => typeof e.block !== 'string' || !begunHere.has(e.block)))
+    // A list `autoActions` will take (none of its events taken back): its blocks are begun in this pass.
+    if (!list.some((e) => state.facts.undone.has(e.id))) for (const e of list) if (e.k === 'block.start' && typeof e.block === 'string') begunHere.add(e.block)
     out.push(list)
+  }
+  return out
+}
+
+/**
+ * SD-1: the minutes (grid indexes) the start of each block by its parallel group (`GROUP_START_RULE`) was taken back at by you („Cofnij”) – a fixed
+ * block of the group never starts by itself again in that window (`fixedStartLists`).
+ */
+function groupStartsTakenBack(inp: AutoInput): Map<string, number[]> {
+  const out = new Map<string, number[]>()
+  const taken = userUndone(inp.ctx.events, inp.state.facts.undone)
+  if (!taken.size) return out
+  for (const e of inp.ctx.events) {
+    const x = e as { id: string; k: string; autoRule?: unknown; block?: unknown; at?: unknown }
+    if (x.k !== 'block.start' || x.autoRule !== GROUP_START_RULE || typeof x.block !== 'string' || typeof x.at !== 'number' || !taken.has(x.id)) continue
+    out.set(x.block, [...(out.get(x.block) ?? []), idxOf(inp.state.grid, x.at)])
   }
   return out
 }

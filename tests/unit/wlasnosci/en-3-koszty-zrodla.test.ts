@@ -140,8 +140,8 @@ describe('D696 p. 2 – zmiana kosztu w trakcie bloku: nowa liczba to koszt cał
   it('na końcu bloku spadek = nowa liczba (gdy nic nie obcina stanu do 0–100); minuty przed zmianą – bez zmian', async () => {
     await fc.assert(
       fc.property(gen, (g) => {
-        // bug en-1: a change of the day's settings in the block's last minute is lost – the property keeps to the minutes before it (the example below).
-        const m = Math.max(1, Math.min(g.min - (g.way === 'settings' ? 2 : 1), Math.round(g.min * g.at)))
+        // en-1 (fixed): a change of the day's settings in the block's last minute was lost – now every minute of the block, as the tile's change.
+        const m = Math.max(1, Math.min(g.min - 1, Math.round(g.min * g.at)))
         // Nothing clipped before the change either: the old cost's straight line up to the minute of the change stays within 0–100.
         fc.pre(POOLS.every((p) => 65 - (g.old[p] * m) / g.min >= 0 && 65 - (g.old[p] * m) / g.min <= 100))
         const make = (change: boolean) => {
@@ -246,16 +246,17 @@ describe('D696 p. 2 – zmiana kosztu podkategorii „od dziś” w trakcie blok
     return Array.from(e.series.head.subarray(k0, k0 + 12))
   }
 
-  // bug en-1: a change of the day's settings counts from the minute after its minute (`settingsAtMinute`: `s.at < k`), so its cost reaches the strip one
-  // minute late, and in the block's last minute never: the block pays the old whole (20), the tile says 10 – „suma kosztów kafelków ≠ spadek na pasie” (D695).
-  // The same change as „Koszt bloku” (`block.cost`) is in the state of its own minute (`koszt-calosci.md`: „stan minuty zmiany już ją ma”).
-  it.fails('zmiana na 10 o 09:09 (zużyte 18): nadwyżka 8 wraca w minucie zmiany, na końcu bloku 65 − 10 = 55', () => {
+  // en-1 (fixed): a change of the day's settings counted from the minute after its minute (`settingsAtMinute`: `s.at < k`), so its cost reached the strip one
+  // minute late, and in the block's last minute never: the block paid the old whole (20), the tile said 10 – „suma kosztów kafelków ≠ spadek na pasie” (D695).
+  // The same change as „Koszt bloku” (`block.cost`) is in the state of its own minute (`koszt-calosci.md`: „stan minuty zmiany już ją ma”) – now both
+  // (`wholeSettingsAt` – the settings in force at the minute inclusive).
+  it('zmiana na 10 o 09:09 (zużyte 18): nadwyżka 8 wraca w minucie zmiany, na końcu bloku 65 − 10 = 55', () => {
     const c = headCurve(10, '09:09')
     expect(c[9]).toBe(55)
     expect(c[10]).toBe(55)
   })
 
-  it.fails('zmiana na 30 o 09:05 (zużyte 10): od minuty zmiany reszta 20 rozkłada się na 5 minut – 4 na minutę', () => {
+  it('zmiana na 30 o 09:05 (zużyte 10): od minuty zmiany reszta 20 rozkłada się na 5 minut – 4 na minutę', () => {
     const c = headCurve(30, '09:05')
     expect(c.slice(5, 11)).toEqual([55, 51, 47, 43, 39, 35])
   })
@@ -275,17 +276,19 @@ describe('D696 p. 2 – zmiana kosztu podkategorii „od dziś” w trakcie blok
 
 describe('Propozycja regeneracji przy rezerwie (spec „Reakcje aplikacji”: sposób o najniższym koszcie w tej puli, remis – pierwszy z listy)', () => {
   const way = (i: number): fc.Arbitrary<Variant> =>
-    fc.record({ costs: fc.option(fc.record({ head: cost, emotions: cost, senses: cost, body: cost }), { nil: undefined }) }).map((v) => ({ id: `w${i}`, name: `Sposób ${i}`, ...(v.costs ? { costs: v.costs } : {}) }))
+    fc
+      .record({ costs: fc.option(fc.record({ head: cost, emotions: cost, senses: cost, body: cost }), { nil: undefined }), archived: fc.boolean() })
+      .map((v) => ({ id: `w${i}`, name: `Sposób ${i}`, ...(v.costs ? { costs: v.costs } : {}), ...(v.archived ? { archived: true } : {}) }))
   const withWays = (ways: Variant[], catCosts: Costs): RulesSettings => {
     const regen = DEFAULT_SETTINGS.categories[REGEN_CATEGORY]!
     return { ...DEFAULT_SETTINGS, categories: { ...DEFAULT_SETTINGS.categories, [REGEN_CATEGORY]: { ...regen, costs: catCosts, variants: ways } } }
   }
 
-  it('sposób o najniższym koszcie w puli (sposób bez kosztu – koszt podkategorii), przy remisie pierwszy z listy; bez sposobów – żaden', async () => {
+  it('sposób o najniższym koszcie w puli (sposób bez kosztu – koszt podkategorii), przy remisie pierwszy z listy; usunięte (archiwum) pominięte; bez sposobów – żaden', async () => {
     await fc.assert(
       fc.property(fc.integer({ min: 0, max: 8 }).chain((n) => fc.tuple(...Array.from({ length: n }, (_, i) => way(i)))), costsArb, fc.constantFrom<Pool>(...POOLS), (ways, catCosts, pool) => {
-        const list = ways as Variant[]
-        const got = suggestRegen(withWays(list, catCosts), pool)
+        const got = suggestRegen(withWays(ways as Variant[], catCosts), pool)
+        const list = (ways as Variant[]).filter((v) => !v.archived)
         if (!list.length) {
           expect(got).toBeNull()
           return
@@ -298,9 +301,9 @@ describe('Propozycja regeneracji przy rezerwie (spec „Reakcje aplikacji”: sp
     )
   })
 
-  // bug en-2: an archived way of regeneration („Usunięcie to archiwizacja: pozycja znika z wyboru”, spec „Dane”) is still proposed – the reserve's message,
-  // „Wstaw regenerację tutaj” (N3), the variants and the bar's line start a block of a way you removed.
-  it.fails('usunięty (zarchiwizowany) sposób nie jest proponowany – „Leżenie, drzemka” usunięte: dla głowy pierwszy z najtańszych pozostałych', () => {
+  // en-2 (fixed): an archived way of regeneration („Usunięcie to archiwizacja: pozycja znika z wyboru”, spec „Dane”) was still proposed – the reserve's message,
+  // „Wstaw regenerację tutaj” (N3), the variants and the bar's line started a block of a way you removed.
+  it('usunięty (zarchiwizowany) sposób nie jest proponowany – „Leżenie, drzemka” usunięte: dla głowy pierwszy z najtańszych pozostałych', () => {
     const regen = DEFAULT_SETTINGS.categories[REGEN_CATEGORY]!
     const ways = regen.variants.map((v) => (v.id === 'drzemka' ? { ...v, archived: true } : v))
     const got = suggestRegen(withWays(ways, regen.costs), 'head')

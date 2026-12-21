@@ -16,6 +16,7 @@ import { namedOf } from '@shared/blockName'
 import { proposeExchange, type ExchangeProposal } from '@shared/engine/exchange'
 import { chosenLength, newUserBlock } from '@shared/engine/planEdit'
 import { logicalClock } from '@shared/format'
+import { skippedHourOf } from '@shared/time/day'
 import { endOf } from '@shared/blockEnd'
 import { BLOCK_NAME_MAX, type PlanBlock } from '@shared/model/plan'
 import { Choice, DurationField, EndField, TextField, TimeField } from '../../components/fields'
@@ -110,6 +111,8 @@ export function NewBlockPopover({
     setVals(held.current)
   }
   const { name, categoryId, start, length, regenAfter } = vals
+  // T422 (CZ-3): one hour for every day chosen – an hour the clock skips on any of them is refused with its message (as in the ritual).
+  const skipped = (m: number): string | null => dates.map((d) => skippedHourOf(d, m)).find((r) => r != null) ?? null
   // D662 (T3098): another subcategory – its default length while the length is the one the subcategory before gave (never a range dragged).
   const lengthOf = (next: string): { length?: number } => {
     if (ranged) return {}
@@ -280,10 +283,10 @@ export function NewBlockPopover({
         <Choice value={categoryId} groups={groupedCategoryOptions(names, categoryId)} onChange={(categoryId) => change({ categoryId, ...lengthOf(categoryId) })} aria-label="Podkategoria" data-testid="week-new-category" />
       </Field>
       <Field label="Początek" labelWidth={70}>
-        <TimeField value={start} onCommit={(start) => change({ start })} aria-label="Godzina początku" errorPlacement="below" sayWhenGone data-testid="week-new-start" />
+        <TimeField value={start} onCommit={(start) => change({ start })} check={skipped} aria-label="Godzina początku" errorPlacement="below" sayWhenGone data-testid="week-new-start" />
       </Field>
       <Field label="Koniec" labelWidth={70}>
-        <EndField startMin={start} durationMin={length} onCommit={(length) => change({ length })} aria-label="Godzina końca" errorPlacement="below" sayWhenGone data-testid="week-new-end" />
+        <EndField startMin={start} durationMin={length} onCommit={(length) => change({ length })} check={skipped} aria-label="Godzina końca" errorPlacement="below" sayWhenGone data-testid="week-new-end" />
       </Field>
       <Field label="Długość" labelWidth={70}>
         <DurationField value={length} onCommit={(length) => change({ length })} aria-label="Długość" errorPlacement="below" sayWhenGone data-testid="week-new-duration" />

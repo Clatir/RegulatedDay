@@ -25,6 +25,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { durationLabel, logicalClock } from '@shared/format'
+import { skippedHourOf } from '@shared/time/day'
 import { groupOfCategory } from '@shared/model/categoryTree'
 import { BLOCK_NAME_MAX, isSessionEntry, type PlanBlock } from '@shared/model/plan'
 import { routineMinutes, type Routine } from '@shared/model/routines'
@@ -231,6 +232,8 @@ export function BlockEditor({
   const compact = useCompact()
   const today = useData((s) => s.view?.today ?? '')
   const blockDay = day ?? (place?.scope === 'day' ? place.date : null)
+  // T422 (CZ-3): an hour the clock skips on the block's day is refused with its message, as in the ritual; a template's and a series' block has no day.
+  const skipped = blockDay ? (m: number) => skippedHourOf(blockDay, m) : undefined
   const historyRel = newBlock ? null : (historyOf ?? blockHistoryRel(place, day))
   // A variant and a category are made „od dziś”: a day gone by would not have them (T1067).
   const newDated = blockDay == null || (today !== '' && blockDay >= today)
@@ -356,7 +359,7 @@ export function BlockEditor({
           {block.anchor ? (
             <Choice value={block.anchor} options={anchors} onChange={(anchor) => set({ anchor })} aria-label="Po bloku" data-testid="block-anchor" />
           ) : (
-            <TimeField value={block.startMin} onCommit={(startMin) => set({ startMin })} commitSame={commitSame} aria-label="Godzina początku" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-start" />
+            <TimeField value={block.startMin} onCommit={(startMin) => set({ startMin })} check={skipped} commitSame={commitSame} aria-label="Godzina początku" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-start" />
           )}
         </div>
       </Field>
@@ -366,7 +369,7 @@ export function BlockEditor({
             {forecastEndText(forecastEnd) ?? '—'}
           </span>
         ) : (
-          <EndField startMin={block.startMin} durationMin={block.durationMin} onCommit={(durationMin) => set({ durationMin })} commitSame={commitSame} aria-label="Godzina końca" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-end" />
+          <EndField startMin={block.startMin} durationMin={block.durationMin} onCommit={(durationMin) => set({ durationMin })} check={skipped} commitSame={commitSame} aria-label="Godzina końca" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-end" />
         )}
       </Field>
       <Field label="Długość" labelWidth={92} hint={routine ? `Rutyna: ${durationLabel(routineMinutes(routine))} (zwykła), ${durationLabel(routineMinutes(routine, 'worse'))} (na gorsze dni).` : undefined}>

@@ -7,7 +7,7 @@
  */
 import type { DayContext, DayState } from '@shared/engine/day'
 import type { BesideSpec } from '@shared/engine/parallel'
-import { logicalMinuteOf } from '@shared/time/day'
+import { ownLogicalMinuteOf } from '@shared/time/day'
 import type { DayModel } from '../../store/day'
 import { axisEndOf } from '../today/dayPush'
 
@@ -24,8 +24,8 @@ export interface BesideAsk {
  */
 export type BesideOutcome = { kind: 'join' | 'full'; root: string } | { kind: 'same' } | { kind: 'refused' }
 
-/** The minute „now” of a planning beside a begun group (D694): the logical minute of `date` at `now`, whole. */
-export const besideNowMin = (date: string, now: number): number => Math.floor(logicalMinuteOf(date, now))
+/** The minute „now” of a planning beside a begun group (D694): the logical minute of `date` at `now`, whole (the second pass of a doubled hour – 03:00, CZ-1). */
+export const besideNowMin = (date: string, now: number): number => Math.floor(ownLogicalMinuteOf(date, now))
 
 /**
  * The facts of `model`'s day a planning beside `ask.target` needs (D694), as „Dziś” has them: the ends of the blocks on the axis of `day`

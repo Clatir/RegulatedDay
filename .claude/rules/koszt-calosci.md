@@ -53,7 +53,7 @@ paths:
   bez prawdziwego zdarzenia reguł ≥ 26 zapisanego przed końcem dnia (`events.ts` `writtenWhole(e, dayEnd)` – pomija `~sim`, `~group`, `~undo` i `t` ≥ 04:00
   następnego dnia: rytuał, „Potwierdź minione”, `observe.*` po fakcie – D695); w dniu z takim zdarzeniem – koszt całości jak każdy blok: liczba z kafelka (własny,
   rutyna, wariant, podkategoria przez `wholeBy`), bez przeliczania; `costAt` jedno dla rozkładu, końca, `pickFront`/`frontOver`; `begunCosts` – ta sama reguła.
-  Jedna reguła ustawień bloku kosztu całości: `day.ts` `wholeSettingsAt(migawka, fakty, k)` – migawka dnia albo `day.snapshot` w mocy w minucie k zapisane
+  Jedna reguła ustawień bloku kosztu całości: `day.ts` `wholeSettingsAt(migawka, fakty, k)` – migawka dnia albo `day.snapshot` w mocy w minucie k (włącznie – zmiana „od dziś” od swojej minuty, jak `block.cost`, en-1) zapisane
   regułami < 26 (`hourly` w `settingsAtMinute`, `facts.snapshots[].hourly`) → `wholeOfHourly`; czytają ją `wholeBy` (energia), kafelki niezaczęte (`dayItems`,
   `week.ts`), `begunCosts` (blok `hourly` – ustawienia jak są), szacunek „Ułóż” i długość bufora dekompresji.
 - Krawędzie: stały zaczęty po swoim oknie – koniec = start + planowana długość (`forecast.ts` `fixedEndOf`: `runEnd`, `timer.ts` i `day.ts` `plannedEndOf`, `leftOf`,

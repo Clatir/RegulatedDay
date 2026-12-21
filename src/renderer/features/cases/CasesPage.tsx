@@ -23,7 +23,7 @@ import { settingsOn } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
 import { quickCategories } from '@shared/quickCategories'
 import { quickNowMin } from '@shared/quickSaid'
-import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
+import { logicalDayOf, ownLogicalMinuteOf, skippedHourOf } from '@shared/time/day'
 import { Dialog } from '../../components/Dialog'
 import { FilterBar, useFilters } from '../../components/FilterBar'
 import { GroupLine } from '../../components/GroupLine'
@@ -768,7 +768,7 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
   const slots = useGapSlots([x.record], today, length ?? undefined)
   // T3077: proposed on the day the gaps of the axis and the places are counted on – without the sprawa's own block of before.
   // T3078: no proposal on a day that cannot be read now, nor on the memory of an earlier read (`useDayCount` gives no model then).
-  const proposed = useMemo(() => (model && !failed ? caseFreeStart(model, today, [x.record], { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, long) : null), [model, failed, today, x.record, date, now, long])
+  const proposed = useMemo(() => (model && !failed ? caseFreeStart(model, today, [x.record], { isToday: date === today, nowMin: ownLogicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, long) : null), [model, failed, today, x.record, date, now, long])
   // D694: the block chosen for „Równolegle z „…””; null – none (the hour of the fields counts).
   const [beside, setBeside] = useState<string | null>(null)
   const planAt = start ?? proposed
@@ -807,9 +807,9 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
       <span className="text-muted">Dzień</span>
       <DateField value={date} today={today} onCommit={(d) => (setDate(d), setStart(null), setBeside(null))} shellClassName="w-[130px]" aria-label="Dzień" data-testid="case-plan-date" />
       <span className="text-muted">od</span>
-      <TimeField value={at} onCommit={pickStart} commitSame shellClassName="w-[76px]" aria-label="Początek" data-testid="case-plan-start" />
+      <TimeField value={at} onCommit={pickStart} check={(m) => skippedHourOf(date, m)} commitSame shellClassName="w-[76px]" aria-label="Początek" data-testid="case-plan-start" />
       <span className="text-muted">do</span>
-      {at != null ? <EndField startMin={at} durationMin={long} onCommit={(l) => (beside ? setLength(l) : (setStart(at), setLength(l)))} shellClassName="w-[76px]" aria-label="Koniec" data-testid="case-plan-end" /> : null}
+      {at != null ? <EndField startMin={at} durationMin={long} onCommit={(l) => (beside ? setLength(l) : (setStart(at), setLength(l)))} check={(m) => skippedHourOf(date, m)} shellClassName="w-[76px]" aria-label="Koniec" data-testid="case-plan-end" /> : null}
       <span className="num text-muted" data-testid="case-plan-length">
         {durationLabel(long)}
       </span>

@@ -7,7 +7,7 @@
  * history – refused in words, nothing is written. „Zaplanuj” of a row is today's nearest free place.
  */
 import type { CaseItem } from '@shared/engine/cases'
-import { logicalMinuteOf } from '@shared/time/day'
+import { ownLogicalMinuteOf } from '@shared/time/day'
 import { MIN_BLOCK_MIN } from '@shared/model/plan'
 import { DAY_UNREADABLE } from '../../store/cases'
 import { useData } from '../../store/data'
@@ -104,7 +104,7 @@ export async function dropOnDay(o: { today: string; id: string; target: WeekDrop
 export async function planToday(x: CaseItem, today: string): Promise<void> {
   const model = await modelOf(today)
   if (!model) return
-  const start = caseFreeStart(model, today, [x.record], { isToday: true, nowMin: logicalMinuteOf(today, Date.now()), wakeMin: model.ctx.wakeMin }, x.estimateMin)
+  const start = caseFreeStart(model, today, [x.record], { isToday: true, nowMin: ownLogicalMinuteOf(today, Date.now()), wakeMin: model.ctx.wakeMin }, x.estimateMin)
   // No place counted (T3079): nothing is put on the axis.
   if (start == null) return
   await planOnAxis(model, today, x.record, caseTitle(x.record, useData.getState().rd), start)
