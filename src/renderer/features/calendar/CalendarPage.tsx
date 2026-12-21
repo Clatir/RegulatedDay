@@ -62,7 +62,7 @@ import { emptyMonthDay, monthCellView, visibleMonthDay } from './monthCellView'
 import { gridDates, MONTH_NAMES, MonthGrid, monthOf, shiftMonth } from './MonthGrid'
 import { DayPeek, peekOf } from './DayPeek'
 import { questionsText, savedText, skippedLines, undoneText, unchangedText } from './zjazdyDraft'
-import { undoDayEdits } from './dayGroup'
+import { undoDayEdits, undoDaysToast } from './dayGroup'
 import { useApplyFlow } from '../templates/ApplyTemplate'
 import { dayMenu, type MenuDay } from './dayMenu'
 import { weekOrder } from '../plan/groupMenu'
@@ -314,15 +314,11 @@ export function CalendarPage() {
     selection.clear()
   }
 
-  /** „Cofnij” of the toast of one day's type: what stayed (changed since) is said as the line of a group says it; a write that failed says so. */
-  const undoOneDay = async (days: readonly WeekPushedDay[]) => {
-    try {
-      const kept = await undoDayEdits(days)
-      if (kept) toast(kept, 'info', 6000)
-    } catch {
-      toast('Nie cofnięto – zapis się nie udał.', 'error', 8000)
-    }
-  }
+  /**
+   * „Cofnij” of the toast of one day's type: what stayed (changed since) is said as the line of a group says it; a write that failed says so; a day
+   * that cannot be read now – said, and the change stays on the stack (`UNDO_KEPT`, as the line).
+   */
+  const undoOneDay = (days: readonly WeekPushedDay[]) => undoDaysToast(days, 'Nie cofnięto – zapis się nie udał.')
 
   const setWakeOf = async (v: number | null, from: readonly string[] = selection.selected) => {
     // The blocks you placed move with the wake, once (D334); one „Cofnij” for all the days – the line of the group (D529) for two days or more.

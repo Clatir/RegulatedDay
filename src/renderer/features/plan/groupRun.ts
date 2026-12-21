@@ -114,6 +114,8 @@ export function sayGroupDone(view: GroupView, a: GroupAction, d: GroupDone): voi
       ...(spread?.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays(view, spread) } } : {}),
       undo: async () => {
         const r = await undo()
+        // Refused for good (said by the undo): the line and the stack let it go; else not done whole – the line stays for another try.
+        if (r.refused) return undefined
         if (!r.saved) throw new UndoNotDone()
         // What stayed (changed since), the days whose taking back waits for your answer.
         const said = [...(r.kept > 0 ? [keptText(r.kept, 'block')] : []), ...unwrittenDaysText({ waitingDays: r.waitingDays })]

@@ -391,6 +391,42 @@ describe('D649 przegląd 3', () => {
     }
   })
 
+  it('CO-6: „Cofnij” wariantu dzień później, po ✎ innego wariantu tego dnia – koszt wraca od dnia cofnięcia (jak długość wariantu)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const view = useData.getState().view
+    try {
+      const NEXT = '2026-11-19'
+      const T0 = new Date('2026-11-18T15:00:00+01:00').getTime()
+      vi.setSystemTime(T0)
+      let raw: RawRecord = { schema: 1 }
+      const apply = (cat: string, change: (now: readonly Variant[]) => ReturnType<typeof changeVariant>, f: { from: string; at: number | null }) => {
+        const rules = settingsOn(rdFrom(raw).settings, f.from, f.at).categories[cat]
+        const list = rules ? change(rules.variants) : null
+        if (!list) return { saved: false, snapshot: false }
+        raw = withSettingsChange(raw, variantsPatch(cat, list), f.from, f.at)
+        useData.setState({ rd: rdFrom(raw) })
+        return { saved: true, snapshot: true }
+      }
+      vi.mocked(saveVariantsOutcome).mockImplementation(async (c, ch, f) => apply(c, ch, f!))
+      vi.mocked(saveVariants).mockImplementation(async (c, ch, f) => apply(c, ch, f!).saved)
+      const [v1, v2] = categories.regeneracja!.variants
+      const was = v1!.costs ?? null
+      expect(await saveVariantCosts('regeneracja', v1!.id, v1!.name, C(9), TODAY)).toBe(true)
+      // The next day, the window open all along: ✎ of another variant writes the whole list from that day.
+      const T1 = new Date('2026-11-19T10:00:00+01:00').getTime()
+      apply('regeneracja', (now) => changeVariant(now, v2!.id, { name: 'Zmieniony' }), { from: NEXT, at: T1 })
+      vi.setSystemTime(T1 + 60 * 60_000)
+      useData.setState({ view: { ...(view ?? {}), today: NEXT } as DataView })
+      await act(async () => void (await useUi.getState().toasts.find((t) => t.text.startsWith('Zapisano na stałe w wariancie'))!.action!.run()))
+      const after = settingsOn(rdFrom(raw).settings, NEXT, T1 + 2 * 60 * 60_000).categories.regeneracja!.variants
+      expect(after.find((v) => v.id === v1!.id)!.costs ?? null).toEqual(was)
+      expect(after.find((v) => v.id === v2!.id)!.name).toBe('Zmieniony')
+    } finally {
+      useData.setState({ view })
+      vi.useRealTimers()
+    }
+  })
+
   it('uwaga 4: późniejszy wpis nadpisuje tylko część pul od dnia przed blokiem – przycisk tylko, gdy zapis od dziś dałby blokowi ten koszt', () => {
     const TOMORROW = '2026-11-19'
     const rd2 = rdFrom({ settings: [{ id: 'jutro', from: TOMORROW, at: null, made: 1, patch: { categories: { analiza: { costs: { head: 7 } } } } }] })

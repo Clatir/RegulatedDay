@@ -56,7 +56,7 @@ paths:
   dla wszystkich widoków), `createTask`, `createRequest`, `changeCase`, `moveCase`, `removeCase`,
   `planCase(id, dzień, minuta, { push: { blocks, planOf }, seen })` (→ `moved`; „zaczęty” z `caseDays.begun`), `planMorning` (→ `MorningResult { made, skipped }`),
   `answerTask`, `undoCase(undo)`, `useQuickShortcut()`; wynik `CaseResult` (`saved`, `error`, `outcomes`, `id`, `undo`);
-  plik dnia nieczytelny teraz (bez `seen`) – nic nie zapisane, `DAY_UNREADABLE`.
+  plik dnia nieczytelny teraz (bez `seen`) – nic nie zapisane, `DAY_UNREADABLE`; „Cofnij” (`undoFiles`) – plik dnia zmieniony od tego czasu trzyma całą zmianę (`PLAN_CHANGED_TEXT`, CO-1).
 - HKU2 (terminy): pola `dueDate`, `doDate`, `listSetDay` (dzień ręcznego przeniesienia, T851); `listOf` liczy datę wykonania
   (T852), `caseCompare` – kolejność list (termin, potem P1–P4, potem reszta – `caseGroupOf` 0 / 1–4 / 9, w grupie `caseOrder`);
   `engine/caseDates.ts` – `dueBadge`, `doText`, `deadlineCases` + „Pomiń” w `asked` dnia (`deadline:<id>`); `shared/quickDates.ts`

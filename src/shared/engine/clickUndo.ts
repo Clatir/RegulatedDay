@@ -33,9 +33,10 @@ const blockOf = (e: AnyEvent): string | null => {
  * The undos of a click (`ids`), or why not: on a frozen day (later events are outside its grade), for events not in the day's log or
  * not of such a click, a click undone already – and, for a click of the timer, when after it something began or ended that holds
  * blocks (a block, a request, „Odcinam się”), another „Koniec pracy” came or a block it touched changed (paused, ended, parked …): the click's blocks would stand
- * beside it. A signal or an assessment depends on nothing – only the energy's anchor goes. An event of it undone on its own is skipped.
+ * beside it. A signal or an assessment depends on nothing – only the energy's anchor goes. An event of it undone on its own is skipped. A block of the
+ * click whose rest went to another day since (D1040, T5943 – `restMoved`, the ids of the day's `DayContext.restMoved`) changed too: the click stays (D313).
  */
-export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number, kindOk: (e: AnyEvent) => boolean = (e) => CLICK_KINDS.has(e.k)): TimerDraft[] | string {
+export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number, kindOk: (e: AnyEvent) => boolean = (e) => CLICK_KINDS.has(e.k), restMoved: readonly string[] = []): TimerDraft[] | string {
   if (state.facts.frozen) return CLICK_UNDO_TEXT.frozen
   const byId = new Map<string, AnyEvent>()
   for (const e of events) if (isKnown(e)) byId.set(e.id, e)
@@ -51,6 +52,7 @@ export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], id
     const last = list.reduce((a, b) => (compareEvents(a, b) >= 0 ? a : b))
     const blocks = new Set(list.map(blockOf).filter((b): b is string => b != null))
     const touches = (e: AnyEvent) => DEPENDS.has(e.k) || e.k === 'work.end' || (blockOf(e) != null && blocks.has(blockOf(e)!))
+    if (restMoved.some((b) => blocks.has(b))) return CLICK_UNDO_TEXT.later
     if (events.some((e) => isKnown(e) && !mine.has(e.id) && !undone.has(e.id) && compareEvents(e, last) > 0 && touches(e))) return CLICK_UNDO_TEXT.later
   }
   return live.map((e): TimerDraft => ({ k: 'undo', at, target: e.id, reason: 'user' }))
@@ -70,9 +72,9 @@ const PARKED_KINDS = new Set(['block.start', 'block.resume', 'block.restart', 'b
 
 /**
  * „Cofnij” of an action of the list „Zaparkowane” (D1040, T5945): an `undo` of each event it wrote (`ids` – what the write answered) – the same rules as the
- * bar's „Cofnij” of a click (`clickUndoEvents`: not on a frozen day, not once something began or the block changed since); its undos of the parks only
+ * bar's „Cofnij” of a click (`clickUndoEvents`: not on a frozen day, not once something began or the block changed since – its rest moved too); its undos of the parks only
  * when they were written to take a block off the list (`UNPARK_REASON`) – undone, the block is parked again.
  */
-export function parkedUndoEvents(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number): TimerDraft[] | string {
-  return clickUndoEvents(state, events, ids, at, (e) => PARKED_KINDS.has(e.k) || (e.k === 'undo' && (e as { reason?: unknown }).reason === 'unpark'))
+export function parkedUndoEvents(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number, restMoved: readonly string[] = []): TimerDraft[] | string {
+  return clickUndoEvents(state, events, ids, at, (e) => PARKED_KINDS.has(e.k) || (e.k === 'undo' && (e as { reason?: unknown }).reason === 'unpark'), restMoved)
 }

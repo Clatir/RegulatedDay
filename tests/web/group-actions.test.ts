@@ -18,10 +18,13 @@ import { dayFileFrom, planBlock, templateFrom, type PlanBlock, type Template } f
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
 import { changeDayGroup, spreadDays, SPREAD_CHANGED_TEXT } from '@renderer/features/today/groupActions'
+import { sayGroupDone } from '@renderer/features/plan/groupRun'
+import { useUndoStack } from '@renderer/lib/undoStack'
+import { clearUndo, undoLast, undoSettled } from '@renderer/store/undo'
 import { changeTemplateGroup } from '@renderer/features/templates/templateGroup'
 import { sampleDay, templateDayOf, versionFrom } from '@renderer/features/templates/templateDay'
 import { ATTACHMENTS_UNREAD_TEXT } from '@shared/model/attachment'
-import { useData } from '@renderer/store/data'
+import { reloadData, useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
@@ -49,6 +52,7 @@ afterEach(() => {
 /** The folder as the window sees it: the day files change as the edits apply; the main process's group actions answer as given. */
 function stub(start: Record<string, RawRecord | null>, o: { events?: Record<string, AnyEvent[]>; groupLog?: GroupLogResult; undoGroupLog?: GroupLogUndone } = {}) {
   const files: Record<string, RawRecord | null> = { ...start }
+  const records: Record<string, RawRecord> = {}
   const sent: EditEntry[][] = []
   const logged: EventIn[] = []
   const told: Array<[string, number, boolean | undefined]> = []
@@ -59,6 +63,11 @@ function stub(start: Record<string, RawRecord | null>, o: { events?: Record<stri
     edit: async (entries) => {
       sent.push(entries)
       return entries.map((e) => {
+        // A record that is no day's file (an attachment): kept apart, the view lists them.
+        if (!e.rel.startsWith('days/')) {
+          records[e.rel] = e.edits.reduce<RawRecord>((r, f) => setAt(r, f.path, f.value) as RawRecord, e.create ? {} : (records[e.rel] ?? {}))
+          return { status: 'applied' as const }
+        }
         const date = dateOf(e.rel)
         files[date] = e.edits.reduce<RawRecord>((r, f) => setAt(r, f.path, f.value) as RawRecord, e.create ? {} : (files[date] ?? {}))
         return { status: 'applied' as const }
@@ -72,11 +81,11 @@ function stub(start: Record<string, RawRecord | null>, o: { events?: Record<stri
       clicks.push(click)
       return { ok: true, why: null, confirm: null }
     },
-    dataView: async () => ({ today: TODAY }) as DataView
+    dataView: async () => ({ today: TODAY, ...(Object.keys(records).length ? { rd: null, templates: [], lectures: [], requests: [], routines: [], series: [], seriesDays: {}, attachments: Object.values(records) } : {}) }) as unknown as DataView
   }
   ;(globalThis as unknown as { window: { rd: Partial<RdApi> } }).window = { rd }
   useData.setState({ view: { today: TODAY } as DataView })
-  return { files, sent, logged, told, clicks, rd }
+  return { files, records, sent, logged, told, clicks, rd }
 }
 const rels = (s: { sent: EditEntry[][] }) => s.sent.map((c) => c.map((e) => dateOf(e.rel)))
 
@@ -328,6 +337,23 @@ describe('changeDayGroup – „Usuń”, „Odwołaj”, „Zaparkuj”', () =>
     expect(blocksOf(s.files[TODAY], TODAY).map((b) => b.id).sort()).toEqual(['b', 'run'])
   })
 
+  it('CO-4: usunięty trwający z załącznikiem, „Cofnij”, a blok się nie otwiera (timer odmawia): blok i jego załącznik znowu zdjęte', async () => {
+    const plan = [flex('run', '05:00', 60), flex('b', '12:00', 30)]
+    const events = new Scenario({ date: TODAY, plan }).start('run', '05:00').events
+    const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { events: { [TODAY]: events } })
+    const rel = 'attachments/zal1.json'
+    s.records[rel] = { schema: 1, id: 'zal1', kind: 'link', name: 'Notatki', link: { url: 'https://example.com/a' }, owner: { scope: 'day', date: TODAY, blockId: 'run' }, addedAt: 1, removedAt: null }
+    await reloadData()
+    const r = await changeDayGroup(TODAY, ['run', 'b'], { k: 'remove' }, { at: AT + 10 * 60_000 })
+    expect(r).toMatchObject({ status: 'saved', changed: 2 })
+    expect(s.records[rel]!.removedAt).not.toBeNull()
+    const timer = s.rd.timer!
+    s.rd.timer = async (c) => (c.a === 'undoRemove' ? { ok: false, why: 'po usunięciu zaczął się inny blok', confirm: null } : timer(c))
+    expect(await r.undo!()).toMatchObject({ saved: true, restored: 1, kept: 1 })
+    expect(blocksOf(s.files[TODAY], TODAY).map((b) => b.id)).toEqual(['b'])
+    expect(s.records[rel]!.removedAt).not.toBeNull()
+  })
+
   it('zaparkuj: proces główny dostaje całą grupę naraz; „Cofnij” – jego identyfikatory zdarzeń', async () => {
     const plan = [flex('a', '11:00', 30), flex('b', '12:00', 30)]
     const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { groupLog: { ok: true, why: null, confirm: null, written: ['pca-1', 'pca-2'], taken: ['a', 'b'], skipped: [] }, undoGroupLog: { ok: true, why: null, confirm: null, restored: ['a'], kept: ['b'] } })
@@ -340,6 +366,30 @@ describe('changeDayGroup – „Usuń”, „Odwołaj”, „Zaparkuj”', () =>
     // A second „Cofnij”: the events are undone already – nothing restored (the main process says which blocks it undid).
     vi.mocked(s.rd.undoGroupLog!).mockResolvedValueOnce({ ok: true, why: null, confirm: null, restored: [], kept: [] })
     expect(await r.undo!()).toEqual({ saved: true, restored: 0, kept: 0 })
+  })
+
+  it('CO-3: trwała odmowa „Cofnij” zaparkowania (dzień zamrożony) zdejmuje zmianę ze stosu; błąd wywołania – zmiana zostaje', async () => {
+    const plan = [flex('a', '11:00', 30), flex('b', '12:00', 30)]
+    const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { groupLog: { ok: true, why: null, confirm: null, written: ['pca-1'], taken: ['a'], skipped: [] } })
+    clearUndo()
+    const said = async () => {
+      sayGroupDone('today', { kind: 'park' }, await changeDayGroup(TODAY, ['a'], { k: 'park' }, { at: AT }))
+      expect(useUndoStack.getState().done).toHaveLength(1)
+    }
+    // The call fails (IPC): the change stays to be tried again.
+    await said()
+    vi.mocked(s.rd.undoGroupLog!).mockRejectedValueOnce(new Error('most IPC nie odpowiada'))
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(useUndoStack.getState().done).toHaveLength(1)
+    // The day refuses for good: said once, off the stack – the next Ctrl+Z reaches older changes.
+    vi.mocked(s.rd.undoGroupLog!).mockResolvedValueOnce({ ok: false, why: 'ten dzień jest już zamrożony', confirm: null, restored: [], kept: [] })
+    useUi.setState({ toasts: [] })
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(useUndoStack.getState().done).toHaveLength(0)
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Nie cofnięto: ten dzień jest już zamrożony')
+    clearUndo()
   })
 
   it('odwołaj w dniu przyszłym – nic (działanie dnia dzisiejszego): „nie dziś”', async () => {

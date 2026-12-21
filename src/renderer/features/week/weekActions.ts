@@ -9,7 +9,7 @@ import { fixedOverlapText } from '@shared/engine/rigid'
 import type { PlanBlock } from '@shared/model/plan'
 import { registerUndo, UNDO_KEPT } from '../../lib/undoStack'
 import { isSaved, readDayFiles, trySaveWith, withOwner } from '../../store/data'
-import { takeBackDays } from '../../store/dayUndo'
+import { takeBackDays, undoUnreadableText } from '../../store/dayUndo'
 import { countedDay } from '../../store/day'
 import { toast, undoToast } from '../../store/ui'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
@@ -173,10 +173,7 @@ export function weekPushStanding(push: WeekPush, files: Readonly<Record<string, 
   return files == null || (push.move ? push.days.every(stands) : push.days.some(stands))
 }
 
-/** The toast for days whose files cannot be read now when „Cofnij” asks: nothing was done there, they stay to take back. */
-export function undoUnreadableText(dates: readonly string[]): string {
-  return `Nie cofnięto zmian w ${dates.length === 1 ? 'dniu' : 'dniach'}: ${dates.map(plDateWithWeekday).join(', ')} – ${dates.length === 1 ? 'plik tego dnia jest' : 'ich pliki są'} teraz nieczytelne. Spróbuj za chwilę.`
-}
+export { undoUnreadableText }
 
 /** What „Cofnij” did: the days by their dates. */
 export interface WeekUndone {
@@ -246,10 +243,20 @@ export async function undoWeekPush(push: WeekPush): Promise<WeekUndone> {
 
 /**
  * A move of „Przenieś na…” said (D424, T964): the words of the line of „Tydzień” („Przeniesiono: <nazwa> na <dzień> · <nazwa>
- * został – …”) in a toast with its „Cofnij” – both days back, or none (`undoWeekPush`).
+ * został – …”) in a toast with its „Cofnij” – both days back, or none (`undoWeekPush`). Days still to take back (not readable now) – `UNDO_KEPT`:
+ * the change stays on the stack for another try, over the days its tries left (as the line, `showWeekLine`; N23).
  */
 export function tellMoved(push: WeekPush, text = weekPushLineText(push)): void {
-  undoToast(text, () => undoWeekPush(push), { redo: true })
+  let left = push
+  undoToast(
+    text,
+    async () => {
+      const r = await undoWeekPush(left)
+      left = daysLeft(left, r)
+      return left.days.length ? UNDO_KEPT : undefined
+    },
+    { redo: true }
+  )
 }
 
 /**
