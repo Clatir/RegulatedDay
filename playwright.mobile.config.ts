@@ -1,4 +1,5 @@
 // adapted from FI playwright.mobile.config.ts @ adfd8dd
+// adapted from FI playwright.mobile.config.ts @ 8ebcf98 (forbidOnly, the reporter tests/playwright-nonempty.ts)
 // The phone's E2E (T4000): the built web app (`npm run build:mobile:e2e`) in a browser the size of an iPhone. Chromium by
 // default (the Linux CI, this machine); RD_PHONE_BROWSER=webkit runs it in the iPhone's engine (macOS CI).
 import { existsSync } from 'node:fs'
@@ -15,8 +16,10 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 15_000 },
   workers: 1,
+  // A `test.only` left in a file fails CI, and so does a run without a single test (FI C-1, T700).
+  forbidOnly: !!process.env.CI,
   // Locally dots only – a line per test fills Claude's context (T529); CI keeps the full list.
-  reporter: process.env.CI ? [['list']] : [['dot']],
+  reporter: process.env.CI ? [['list'], ['./tests/playwright-nonempty.ts']] : [['dot']],
   outputDir: 'test-results/mobile',
   use: {
     ...devices['iPhone 13'],

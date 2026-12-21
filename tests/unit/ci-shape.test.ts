@@ -1,6 +1,6 @@
 // The shape of CI (T4833–T4840) pinned in ci.yml: what the review rounds fixed must not come back.
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -126,6 +126,42 @@ describe('ci.yml', () => {
     const block = job('tested-tree')
     expect(block).toContain("if: ${{ success() && github.event_name == 'pull_request' }}")
     expect(needsOf(block)).toEqual(expect.arrayContaining([...TESTS, 'windows-build', 'ios']))
+  })
+
+  it("the phone's built web app, libraries too, is checked right after its build – also for a tree tested in its pull request (check-code --mobile)", () => {
+    const block = job('ios')
+    const check = step(block, "Phone's built web app reads on iOS 16.0")
+    expect(check).toContain('run: node scripts/check-code.mjs --mobile')
+    expect(check).not.toContain('if:')
+    const build = block.indexOf('npm run build:mobile\n')
+    expect(build).toBeGreaterThan(-1)
+    expect(build).toBeLessThan(block.indexOf(check))
+    expect(block.indexOf(check)).toBeLessThan(block.indexOf('npx cap sync ios'))
+  })
+})
+
+// adapted from FI tests/unit/ci-shape.test.ts @ 8ebcf98 (C-1, T700)
+describe('Playwright in CI: no `.only`, no part without tests (FI C-1, T700)', () => {
+  const CONFIGS = ['playwright.config.ts', 'playwright.mobile.config.ts', 'playwright.update.config.ts']
+  const NONEMPTY = "['./tests/playwright-nonempty.ts']"
+  const count = (text: string, part: string) => text.split(part).length - 1
+
+  it('every configuration is one of these (a new one gets the same rules)', () => {
+    const found = readdirSync(process.cwd()).filter((n) => /^playwright\..*config\.ts$/.test(n))
+    expect(found.sort()).toEqual([...CONFIGS].sort())
+  })
+
+  it('every configuration forbids `test.only` in CI', () => {
+    for (const f of CONFIGS) expect(read(f), f).toMatch(/\n {2}forbidOnly: !!process\.env\.CI,\n/)
+  })
+
+  it('every configuration fails a run – a shard too – without a single test, in every reporter list of CI', () => {
+    expect(existsSync(join(process.cwd(), 'tests', 'playwright-nonempty.ts'))).toBe(true)
+    // playwright.config.ts: the Windows jobs and the Linux one; the others: one list for CI.
+    expect(count(read('playwright.config.ts'), NONEMPTY)).toBe(2)
+    expect(count(read('playwright.mobile.config.ts'), NONEMPTY)).toBe(1)
+    expect(count(read('playwright.update.config.ts'), NONEMPTY)).toBe(1)
+    expect(ci).not.toContain('--pass-with-no-tests')
   })
 })
 

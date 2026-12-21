@@ -2598,7 +2598,7 @@ Stack jest taki sam jak w ICTTJ i FI, ale bazą kodu jest FI. Poprawki po wydani
 - Ustawienia wspólne są w rd.json, a ustawienia komputera w jego config.json.
 - Każda zmiana ustawienia czytanego przez silnik albo grę działa domyślnie od jutra. „Od dziś” dopisuje do dnia nową migawkę z chwilą zmiany, a ocena dnia zawsze używa migawek zapisanych w dniu. Wyjątkiem są moduły, które działają od razu, i pora snu, która zależy od jutrzejszej pobudki, więc zmiana od jutra przelicza dzisiejszą porę snu według reguł z Modelu dnia.
 - Gdy przy tych ustawieniach minimum regeneracji nie zmieściłoby się przed porą snu (ta sama funkcja co twardy koniec), ustawienia pokazują ostrzeżenie, ale zapis jest możliwy. Tylko wartości spoza zakresu schematu są odrzucane, z komunikatem.
-- Nieczytelny config.json nigdy nie jest nadpisywany: aplikacja wstrzymuje wtedy tylko zapisy ustawień tego komputera, także autostartu, i ponawia odczyt co 15 s. Dane wspólne zapisują się normalnie.
+- Nieczytelny config.json nigdy nie jest nadpisywany: aplikacja wstrzymuje wtedy tylko zapisy ustawień tego komputera, także autostartu, i ponawia odczyt co 15 s. Dane wspólne zapisują się normalnie. Zapis config.json odrzucony (plik zajęty dłużej niż ponowienia) aplikacja ponawia co 5 s; zmiana działa od razu, a zmiany z czasu, gdy plik był nieczytelny, czekają, aż któryś zapis się uda.
 - Każdy limit w schemacie ma taki sam limit w polu edycji. Tekst generowany przez aplikację jest przycinany, a nie odrzucany.
 - Liczby spoza tej macierzy (np. drugie pytanie „Dalej?” po 30 min, histereza rezerwy plus 5, koszt przełączenia 2, mapowanie objawów) są stałymi; zmienia je tylko przegląd kalibracji albo nowa wersja reguł.
 

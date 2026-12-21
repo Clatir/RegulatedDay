@@ -7,7 +7,7 @@
  */
 import { promises as fs } from 'node:fs'
 import { dirname } from 'node:path'
-import { withRetry, writeFileAtomic } from '../datastore/atomic'
+import { readOnlyOr, withRetry, writeFileAtomic } from '../datastore/atomic'
 
 export interface Entry {
   name: string
@@ -63,7 +63,12 @@ export const nodeFs: DataFs = {
   writeAtomic: (abs, data) => writeFileAtomic(abs, data),
   async append(abs, text) {
     await fs.mkdir(dirname(abs), { recursive: true })
-    await withRetry(() => fs.appendFile(abs, text, 'utf8'), 10)
+    try {
+      await withRetry(() => fs.appendFile(abs, text, 'utf8'), 10)
+    } catch (e) {
+      // A log with the attribute „read-only” (copied from a medium, restored by a tool): said as `writeFileAtomic` says it.
+      throw await readOnlyOr(abs, e)
+    }
   },
   async remove(abs) {
     await withRetry(() => fs.rm(abs, { force: true }), 10)

@@ -623,6 +623,10 @@ jobs:
         env:
           # The Azure app registration's client id built in (D807; optional – the user can type it): a variable of the repository.
           VITE_RD_CLIENT_ID: ${{ vars.RD_CLIENT_ID }}
+      # The built web app, libraries too, has no lookbehind and no flag `v` (iOS 16.0: a SyntaxError, a white screen) – esbuild
+      # does not rewrite them, so an update of a dependency could bring one (check-code `--mobile`, adapted from FI T569).
+      - name: Phone's built web app reads on iOS 16.0
+        run: node scripts/check-code.mjs --mobile
       - run: npx cap sync ios
       # D833: the phone's own update – the zip of exactly what the .ipa has (`public/`), read back by the phone's rules; `ios-release`
       # signs it with the secret key (never on a pull request).
