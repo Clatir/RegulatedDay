@@ -101,7 +101,7 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   zmianie, T3725; dziś – teraz), ≤ 03:59 i nie przed startem sprzed zmiany (`planAxisStartsOf`); za mało minut – `onUnsettled`. Nic nie przesunięte – plik bez zmian.
 - Bufory N7 (T2493, T2475): nigdy w `take` ani w zapisie; z `changes` `withBuffersLaid` liczy plik od nowa – blok, który bufor przesuwa dalej, zapisany i policzony (D583).
 - `over` (T2470, tylko pogorszenie): `dayEnd` (później), potem nakładanie w obie strony na stały, potem chroniony (`RestOnto`; `ontoOf` przed i po: pary blok reszty ×
-  blok z przodu spoza reszty – sprzed niej, zaczęty, `restStaysKind` planu jak stały (D739, T3719); bez bloków spoza planu (T3723, T3730); jeźdźcy (T3740) – w parach jak reszta, rodzaj zostający
+  blok z przodu spoza reszty – sprzed niej, zaczęty, `restStaysKind` planu jak stały, też w tle (D739, T3719, T6317); bez bloków spoza planu (T3723, T3730); jeźdźcy (T3740) – w parach jak reszta, rodzaj zostający
   nie jest stałym, chroniony tak; dziś zostający za zdjętym w łańcuchu do reszty – według prognozy (`behind`, `through`, T3748); nowa para – `n`, `atMins`; nakładanie na zaczęty i blok przed resztą – bez ostrzeżenia), potem (później) `max`, `boundary`, `bedtime` – `dayEnd`
   i `bedtime` bez `lateByNature` (T3715); `restOverText`, `restOversText` („ostrzeżenia w K dniach”).
 - Okno: `editDays` – `changed` = `moved`, `pushed` 0, `told` = `moved`, `over`, `changes` = `rd.settings`, seria – z `moved`; „Cofnij” jak „Przesuń o”. `templateGroup`

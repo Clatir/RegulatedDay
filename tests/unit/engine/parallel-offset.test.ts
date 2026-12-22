@@ -552,6 +552,22 @@ describe('przegląd r3 – blok obok o swojej godzinie: przebieg prowadzącego (
     expect(timerNow(s.state('09:42')).bg.map((b) => b.info.id)).toEqual([])
   })
 
+  it('T5302 (odbiór 1.55.0-OS.4): „Cofnij” startu „Y”, „Pauza” i „Wznów” „X” kliknięciem – wznowienie nie zaczyna „Y” z grupą; własne „Zacznij” „Y” – tak', () => {
+    const s = day(xy())
+    click(s, '09:00', { a: 'start', block: 'x' })
+    const out = starts(leader(s, '09:15'), 'y')
+    expect(out).toHaveLength(1)
+    expect(click(s, '09:17', { a: 'undo', target: out[0]!.id }).ok).toBe(true)
+    expect(click(s, '09:30', { a: 'pause' }).ok).toBe(true)
+    const resumed = click(s, '09:40', { a: 'start', block: 'x' })
+    expect(resumed.ok && resumed.events.filter((e) => e.block === 'y')).toEqual([])
+    expect(starts(leader(s, '09:41'), 'y')).toEqual([])
+    expect(timerNow(s.state('09:42')).bg.map((b) => b.info.id)).toEqual([])
+    // Its own click begins it – as before.
+    const own = click(s, '09:45', { a: 'start', block: 'y' })
+    expect(own.ok && own.events.filter((e) => e.k === 'block.start').map((e) => e.block)).toEqual(['y'])
+  })
+
   it('T5303: „X” biegnie sam od 9:00 (bez grupy przy starcie); „Y” dodany obok od 9:30 – o 9:30 zaczyna się sam w grupie „X”', () => {
     const x = flex('x', '09:00', 60)
     const s = day([x, beside(flex('y', '09:30', 30), 'x', 30)])

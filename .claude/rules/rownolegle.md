@@ -75,7 +75,7 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   od tej minuty – `groupSince`, widoki sprzed bez grupy; „Start” bloku grupy przy nim – `runGroupOf` w `inGroupOf`/`startEvents`; T5303, T5308, T5311–T5313), zaczyna go o tej
   godzinie reguła `besideStart` (`besideDue`, `autoActions`, `RULES_VERSION` 29, T5299): nie w przebiegu, który już zaczął ten blok albo skończył /
   zapauzował blok grupy do tej godziny (T5301), ani gdy blok grupy ma do zapisania koniec nie później (zamknięcie, stały o planowanym końcu – `endsBy`,
-  T5309); przy otwartym „Odcinam się” / prośbie nic, godzina w zamkniętym – od jego końca (T5310); cofnięty przez Ciebie nie wraca (`userUndone`, T5302). Prognoza: blok z odstępem trzyma
+  T5309); przy otwartym „Odcinam się” / prośbie nic, godzina w zamkniętym – od jego końca (T5310); cofnięty przez Ciebie nie wraca – ani sam, ani ze startem grupy (wznowienie, klik innego bloku: `groupStarts`, `groupCost`; `startsTakenBack`, T5302, T6316). Prognoza: blok z odstępem trzyma
   kursor tylko w ciągłym zasięgu od przodu, po luce – tylko swoje okno (`lateFg`, łańcuch je przeskakuje; `heldTo`, T5294). Kopie grupy: głowa – najwcześniejszy
   start (`copyHeads`); `spansOf` liczy odstęp (bliźniak w `weekCopy` – każda kopia z odstępem od grupy celu, T5286).
 

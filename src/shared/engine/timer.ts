@@ -474,6 +474,23 @@ export function userUndone(events: DayContext['events'], undone: ReadonlySet<str
 }
 
 /**
+ * The blocks whose automatic start by rule `rule` you took back („Cofnij”, `userUndone`), each with the instants (ms) of those starts. One rule for
+ * the starts of a group that do not come back: `besideStart` (T5302 – neither at its hour, `besideDue`, nor with a start of its group by a click or by
+ * itself, `groupStarts`) and `groupStart` (SD-1 – a fixed block's own start in that window, `fixedStartLists`).
+ */
+export function startsTakenBack(events: DayContext['events'], undone: ReadonlySet<string>, rule: string): ReadonlyMap<string, readonly number[]> {
+  const out = new Map<string, number[]>()
+  const taken = userUndone(events, undone)
+  if (!taken.size) return out
+  for (const e of events) {
+    const x = e as { id: string; k: string; autoRule?: unknown; block?: unknown; at?: unknown }
+    if (x.k !== 'block.start' || x.autoRule !== rule || typeof x.block !== 'string' || typeof x.at !== 'number' || !taken.has(x.id)) continue
+    out.set(x.block, [...(out.get(x.block) ?? []), x.at])
+  }
+  return out
+}
+
+/**
  * Where the return of a block away from the computer is counted from (ms): a commute and a block of a group that took the front
  * later – its last run (T1146, T1257), else its start (`awayEnd`).
  */
@@ -804,6 +821,7 @@ export function groupStarts(ctx: DayContext, state: DayState, lead: string, at: 
   const root = ids[0]!
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
   const base = leadBase(state, ids, byId, lead, at)
+  const besideBack = startsTakenBack(ctx.events, state.facts.undone, BESIDE_START_RULE)
   const out: TimerDraft[] = []
   for (const id of ids) {
     const info = byId.get(id)
@@ -811,6 +829,9 @@ export function groupStarts(ctx: DayContext, state: DayState, lead: string, at: 
     const f = state.facts.blocks.get(id)
     // A session waits for its own „Zacznij” (D192); a fixed block never begins before its window (spec „Timer”, T1208).
     if (!mayJoin(state, info, f, at, byId, base)) continue
+    // T5302: its start at its hour beside the group you took back – it never begins by itself again, nor with the group (a resume of the block in
+    // front, a click on another block of it); its own „Zacznij” only.
+    if (f?.startedAt == null && besideBack.has(id)) continue
     // D1054 (T6014): „Nie zaczynaj” of the day – it waits for its own „Zacznij” (the click on another block of the group too); „Zaczyna i kończy się sam: nie” –
     // never with a start of the group by itself (D1043).
     if (f?.startedAt == null && (info.selfSkipped || (by === 'auto' && info.selfStartOff))) continue
@@ -835,12 +856,14 @@ export function groupCost(ctx: DayContext, state: DayState, lead: string, at: nu
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
   const ids = groupOf(ctx.plan, lead)
   const base = ids.length > 1 ? leadBase(state, ids, byId, lead, at) : null
+  const besideBack = ids.length > 1 ? startsTakenBack(ctx.events, state.facts.undone, BESIDE_START_RULE) : null
   for (const id of ids) {
     const info = byId.get(id)
     const f = state.facts.blocks.get(id)
     if (id === lead || !info || !mayJoin(state, info, f, at, byId, base)) continue
-    // T6019 (review r2 #6): „Nie zaczynaj” of the day – the click begins it not (`groupStarts`), so its cost is not asked.
-    if (f?.startedAt == null && info.selfSkipped) continue
+    // T6019 (review r2 #6): „Nie zaczynaj” of the day – the click begins it not (`groupStarts`), so its cost is not asked; nor a start beside the
+    // group you took back (T5302).
+    if (f?.startedAt == null && (info.selfSkipped || besideBack?.has(id))) continue
     const cost = startCost(state, info, at)
     if (cost) return cost
   }
@@ -924,13 +947,7 @@ export function besideDue(state: DayState, t: TimerNow, events?: DayContext['eve
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
   const out: BesideDue[] = []
   const seen = new Set<string>()
-  const taken = events ? userUndone(events, state.facts.undone) : null
-  const undone = new Set<string>()
-  if (taken?.size)
-    for (const e of events!) {
-      const x = e as { id: string; k: string; block?: unknown; autoRule?: unknown }
-      if (x.k === 'block.start' && x.autoRule === BESIDE_START_RULE && typeof x.block === 'string' && taken.has(x.id)) undone.add(x.block)
-    }
+  const undone = events ? startsTakenBack(events, state.facts.undone, BESIDE_START_RULE) : null
   for (const x of [...(t.fg ? [t.fg] : []), ...t.bg]) {
     const root = x.info.alongside ?? x.info.id
     if (seen.has(root)) continue
@@ -953,7 +970,7 @@ export function besideDue(state: DayState, t: TimerNow, events?: DayContext['eve
       const f = state.facts.blocks.get(id)
       // D1043 (T5994): „Zaczyna i kończy się sam: nie” set on it – it waits for its „Zacznij”; D1054 (T6014): so does one „Nie zaczynaj” took off today
       // (`withSkipped` – those too, for the notice of its hour, `selfStartNotices`).
-      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id) || info.selfStartOff || (info.selfSkipped && !withSkipped)) continue
+      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone?.has(id) || info.selfStartOff || (info.selfSkipped && !withSkipped)) continue
       const at = atOf(state.grid, pastBreaks(Math.max(base + info.besideMin!, since)))
       if (mayJoin(state, info, f, at, byId, base)) out.push({ info, at, group, ids })
     }
