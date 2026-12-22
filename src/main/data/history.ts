@@ -13,6 +13,13 @@ import { REMOVED_MS, type DayRemoval } from '@shared/data/removed'
 import type { DataFs } from './fsio'
 
 export const MAX_PER_RECORD = 40
+/**
+ * A version kept by „Zostaw moje” for a field of an item removed elsewhere (DA-1, `RecordStore.keepGone`): the only place that change is, so
+ * its name carries this mark (`<time>_conflict_kept-<rand>.json` – a version from a conflict to every reader) and the record's edits never push
+ * it out – the last `MAX_PER_RECORD` of them are kept beside the record's other versions.
+ */
+export const KEPT_MARK = 'kept-'
+const isKept = (name: string): boolean => name.split('_')[2]?.startsWith(KEPT_MARK) === true
 const EDIT_MERGE_MS = 60_000
 
 /** `archive` – a series archived, i.e. removed (D381, N24): kept whole, never merged with the minute's edits; not `delete` – its file stays. */
@@ -138,9 +145,10 @@ export class RecordHistory {
 
   /**
    * Keeps `record` (the version about to be replaced or removed). Never throws – a failed snapshot never blocks the
-   * save (it is reported). Edits of one minute keep one snapshot: the version from before the first of them.
+   * save (it is reported). Edits of one minute keep one snapshot: the version from before the first of them. `kept` – a version
+   * of yours with nowhere else to go (`KEPT_MARK`): never pruned with the edits' versions, no part of the minute's merging.
    */
-  async snapshot(kind: string, id: string, record: unknown, reason: HistoryReason, at?: number, taken?: Record<string, number>): Promise<string | null> {
+  async snapshot(kind: string, id: string, record: unknown, reason: HistoryReason, at?: number, taken?: Record<string, number>, kept = false): Promise<string | null> {
     try {
       const key = `${kind}/${id}`
       const now = this.o.now()
@@ -148,11 +156,11 @@ export class RecordHistory {
         const last = this.last.get(key)
         if (last != null && now - last < EDIT_MERGE_MS) return null
       }
-      const name = historyName(now, reason, randomBytes(2).toString('hex'))
+      const name = historyName(now, reason, `${kept ? KEPT_MARK : ''}${randomBytes(2).toString('hex')}`)
       const file = join(this.dir(kind, id), name)
       const body: Snapshot = { savedAt: now, savedBy: this.o.computer, reason, record, ...(at != null ? { at } : {}), ...(taken && Object.keys(taken).length ? { taken } : {}) }
       await this.o.fs.writeAtomic(file, `${JSON.stringify(body, null, 2)}\n`)
-      this.last.set(key, now)
+      if (!kept) this.last.set(key, now)
       await this.prune(this.dir(kind, id)).catch(() => undefined)
       return file
     } catch (e) {
@@ -184,9 +192,11 @@ export class RecordHistory {
     return null
   }
 
+  /** The oldest versions past `MAX_PER_RECORD` go – the versions of yours kept with `KEPT_MARK` counted apart (DA-1). */
   private async prune(dir: string): Promise<void> {
     const names = await this.names(dir)
-    for (const n of names.slice(0, Math.max(0, names.length - MAX_PER_RECORD))) await this.o.fs.remove(join(dir, n))
+    const over = (list: string[]) => list.slice(0, Math.max(0, list.length - MAX_PER_RECORD))
+    for (const n of [...over(names.filter((x) => !isKept(x))), ...over(names.filter(isKept))]) await this.o.fs.remove(join(dir, n))
   }
 
   /**
