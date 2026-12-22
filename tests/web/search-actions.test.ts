@@ -185,6 +185,6 @@ describe('D1081: działania w wyszukiwaniu i w oknie', () => {
     // The list of shortcuts (F1) says it.
     expect(SHORTCUTS.find(([k]) => k === 'Ctrl+K')![1]).toMatch(/Zaparkuj.*Przenieś na jutro.*Zatwierdź plan.*Rytuał/)
     const page = readFileSync('src/renderer/features/today/TodayPage.tsx', 'utf8')
-    expect(page).toMatch(/publishDaySelection\(date, group\.sel\.selected\)/)
+    expect(page).toMatch(/publishDaySelection\(date, group\.sel\.selected, openId\)/)
   })
 })
