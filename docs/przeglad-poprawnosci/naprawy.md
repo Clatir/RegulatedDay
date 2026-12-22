@@ -198,3 +198,76 @@ Wszystkie `.fails` zdjęte, 87 + 8 własności przechodzi. Znaczniki ❌ w `wlas
 - **iPhone:** tryb samolotowy w trakcie odświeżania tokenu – „Brak połączenia” najpóźniej po ~60 s. „Wyloguj” przy dławieniu odpowiada
   po ~15 s. Po wylogowaniu nie zostają powiadomienia RD (poza ostrzeżeniem o podpisie). Zdarzenie dopisane tuż przed przełączeniem
   aplikacji pojawia się na komputerze. CI: zadanie `ios` zielone z krokiem „Phone's built web app reads on iOS 16.0”.
+
+## Odbiór maszynowy (T6267; `docs/odbior-maszynowy/bledy.md`, 22 błędy)
+
+Siedmiu wykonawców (Opus; silnik – xhigh, reszta – high) w osobnych drzewach. Testy są w zwykłym zestawie.
+Skrypty z `tests/odbior-maszynowy` posłużyły do potwierdzenia i sprawdzenia po poprawce.
+
+| Id | Wynik | Przyczyna → poprawka | Test | T / D |
+| --- | --- | --- | --- | --- |
+| SNT6.3 | poprawione (a, D318) | Przy wejściu z innego ekranu treść nad kartą rośnie po przewinięciu, a zakotwiczenie przeglądarki wypycha kartę. `useAxisOpening` zwraca `showCard(karta)`: śledzi kartę do pierwszego działania, `overflow-anchor: none`. Także check-in i przycisk „Rytuał” paska. | `tests/e2e/ritual-open-scroll.spec.ts` (zegar: poniedziałek 23:00), `tests/web/axis-opening.test.ts` | T6313 |
+| SNT3.2 | zapis poprawiony (a, T661), kursywa – pytanie 8 | `Italic`/`Bold` zawsze pisały `*`. Atrybut `delimiter: '_'` z `token.raw`; strażnik pisze `*` tam, gdzie `_` nie czytałby się z powrotem. | `tests/web/note-markdown.test.ts` | T6324 |
+| ZG8 | poprawione (a, D1079) | Resolver Del nie znał jednego bloku zaznaczonego bez panelu. `useAxisGroup.onlyTarget` w „Dziś” i „Szablonach”. | `tests/web/axis-select.test.ts`, `tests/e2e/delete-key.spec.ts` | T6310 |
+| SZ2 | bez zmian – zachowanie z T2204 | Niepoprawna data w „Od” celowo czyści zaznaczenie (T2204, `formaty.md`). Opis odbioru jest starszy od T2204. | – | pytanie 9 |
+| N17.9 | poprawione (a, D584, D669) | `blocksOf` dawał [] dla kafla spoza planu, a „Skończyłem” brało nazwy tylko z planu. Teraz kafel daje `MenuBlock`, a nazwę bierze z kafla. | `tests/web/axis-select.test.ts`, `tests/e2e/group-select.spec.ts` | T6311 |
+| 1.64.0-ZP.1 | poprawione (a, spec. „Lista Zaparkowane”); „Zaparkuj” w panelu – pytanie 10 | Niezaczęty zaparkowany miał przygaszony kafel. Teraz nie ma kafla w `dayAxis` ani `week.horizonDay`, a odwołany z listy jest „(odwołany)”. | `tests/web/parked-texts.test.ts`, `day-axis.test.ts`, `tests/unit/engine/week.test.ts` | T6320 |
+| 1.64.0-ZP.5 | poprawione (a) | Przeniesienie o 04:00 wyjmuje blok z dnia źródłowego. Nazwę bierze się z pliku dnia `carriedTo`, a dalej po `movedTo` (najwyżej 7 dni). Format danych bez zmian. | `tests/web/ritual-parked.test.ts` | T6321 |
+| 1.61.0-DW.3 | poprawione (a, D1011) | Esc zerował `selected`, więc przystanek Tab wracał do „teraz”. `tabStopOf(…, focused)`. | `tests/e2e/intuicyjnosc-pc.spec.ts` (UX-PC-17), `tests/web/axis-keys.test.ts` | T6314 |
+| 1.55.0-OS.3 | bez zmian – sprzeczność D497 ↔ D965 | Kod i test T5282 trzymają się D497. D970 powołuje D497. | – | pytanie 11 |
+| 1.55.0-OS.4 | poprawione (a, T5302) | Filtr cofniętego startu działał tylko na ścieżce automatycznej. `startsTakenBack` to jedno źródło dla `besideDue`, `groupStarts`, `groupCost`, `selfStartNotices` i `auto.ts` (SD-1). | `tests/unit/engine/parallel-offset.test.ts` | T6316 |
+| 1.47.0-PR.2 | poprawione (a, D739 p. 2) | `ontoOf` pomijał każdy blok w tle. Rodzaj, który zostaje (`restStaysKind`), liczy się jak stały także w tle; niezaczęty – z planu. | `tests/unit/engine/shift-rest.test.ts` | T6317 |
+| 1.43.0-PA.1 | poprawione (a, D714); słowo – **D1092, do przejrzenia** | Znak „biegnie” nie sprawdzał pauzy. `runMark`: „biegnie” albo „pauza”. | `tests/web/swap-axis.test.ts` | T6322 |
+| 1.38.1-A.10 | bez zmian – zachowanie z T2975/T3027 | Notka pokazuje progi tylko w wersji od „Zmiany od” (co najmniej jutro). Opis odbioru jest nieścisły. | – | T6323, pytanie 12 |
+| UX1.4 | poprawione (a) | Panel bloku nie miał rowka 11 px `SideFrame`. Dodano `BlockPanelFrame` z `SIDE_GUTTER`. | `tests/e2e/intuicyjnosc-pc.spec.ts` (UX-PC-16) | T6315 |
+| UX7.2 | poprawione (a, T2005) | „Tydzień” przy zmianie okresu pokazywał „ładowanie” i strona się skracała. Teraz zostaje ostatni widok, póki nowy się liczy (ten sam folder), a po nieudanym odczycie widać stan błędu; to samo w „3 dniach”. W „3 dniach” zero przewinięcia w skrypcie brało się z Playwrighta, który przewija przed kliknięciem. | `tests/web/week-page-modes.test.ts` | T6325, T6326 |
+| UX15.2 | poprawione (a, spec. „Wyszukiwarka Ctrl K”) | Wybór zaczynał się od wiersza 0 („Ekrany i ustawienia” przed „Pojęciami”). Teraz `firstStop` stawia go na pierwszym trafieniu w tytule; grupy w stałej kolejności. | `tests/web/search-enter-title.test.ts`, `tests/e2e/search.spec.ts` (Enter) | T6331 |
+| SE5 | poprawione (a) | `state.dayType` to typ w danej minucie, więc zmiana typu liczyła się dopiero od następnej. Typ do szablonów i załączników bierze się z ostatniej migawki (`dayTypeNow`, `HorizonDay.dayType`): TodayPage, Ctrl+V, kopia grupy, kopia z „Tygodnia”, kolumna „Tygodnia”. | `tests/web/type-change-minute.test.ts` (ze strażnikiem) | T6332 |
+| SNT2.4 | poprawione (a, D428); linia „Nakłada się…” – pytanie 13 | `spreadDays` nie liczył ukrytych. Teraz liczy je według filtra, a blok z otwartym panelem (`openBlockOf`) się nie liczy, na każdej drodze „Rozsuń”. | `tests/web/group-actions.test.ts` | T6312 |
+| TEL-8.6 | poprawione (a, D1005) | Pole o stałej szerokości ściskało przycisk. Pole `min-w-0`, przycisk `shrink-0`. | `tests/e2e-mobile/sprawy-tekst-130.spec.ts` | T6327 |
+| TEL-16.5 | bez zmian – pytanie 14 | Przy 102 px kolumny data i typ dnia nie mieszczą się w jednej linii (T5423). | – | – |
+| TEL-19.1 | poprawione (a, D1001) | Notka `statsNote` stała nad prostym pustym stanem telefonu. Warunek `plainTooLittle` – jeden dla tekstu i notki. | `tests/web/phone-stats-empty.test.ts` | T6328 |
+| TEL-20.3 | bez zmian – zapowiedź T5872 wykonana w T5930; reszta – pytania 15, 16 | – | – | T6329 |
+| „prośby” (uwaga sesji głównej) | bez zmian | „Prośba” to rodzaj sprawy (D383, 1.14.0), licznik „Prośby” (D999), specyfikacja l. 1029, 1697, 2623. Żadne wystąpienie nie oznacza spraw ogólnie. | – | T6333, pytanie 17 |
+
+T6318, T6319, T6330 i T6334 zostały niewykorzystane.
+
+**Przegląd (`/code-review`):**
+- runda 1 (xhigh, cały diff porcji bez drzewa „zaparkowane” i bez UX15.2/SE5): 2 ważne / 0 drobnych – `WeekBody` rysował stary tydzień przy nieudanym odczycie; „Rozsuń” liczył blok z otwartym panelem jako ukryty na innych drogach. Poprawione.
+- runda 1 osobno dla drzewa „zaparkowane / pauza” (high) i dla UX15.2/SE5 (high): 0 / 0.
+- runda 2 (high, poprawki rundy 1): 0 / 0.
+
+**Do przejrzenia (klasa b):**
+5. **D1092 – znak pauzy na kaflu (PA.1).** Co zobaczysz: kafel zapauzowanego bloku w „Dziś” (i na telefonie) mówi „… · pauza” zamiast „… · biegnie”.
+   Wybór: słowo paska („Pauza: <nazwa>”). Alternatywa: „zapauzowany” jak w „Tygodniu”. Cofnięcie: jedna funkcja `runMark`.
+   Wg profilu R4 (D1042, D714) – do przejrzenia.
+
+**Pytania na później (klasa c, ciąg dalszy):**
+8. SNT3.2: edytor pokazuje pary `*x*`/`_x_` starej notatki jako kursywę (D388: notatka to Markdown, plik nie ma znacznika formatu).
+   **Rekomendacja:** zostawić (plik zostaje co do znaku) i poprawić opis odbioru SNT3.2.
+9. SZ2: **Rekomendacja:** zostawić T2204, a opis odbioru zmienić na „czerwona ramka, zaznaczenie znika, zatwierdzenie wyłączone”.
+10. ZP.1: „Zaparkuj” w panelu bloku niezaczętego i zapauzowanego. **Rekomendacja: dodać** (D1040, ta sama akcja co w menu, `title={PARK_NOTE}`).
+11. OS.3: czy przeciągnięcie / „Przesuń o…” samego „X” ma zabierać bloki obok z odstępem?
+    **Rekomendacja: nie** – zostaje D497 (D970 go powołuje, ten sam gest daje ten sam wynik). Opis odbioru OS.3 do poprawy.
+12. A.10: czy notka „Szablonów” ma pokazywać też próg sprzed „Zmiany od”? **Rekomendacja: nie**, poprawić opis odbioru.
+13. SNT2.4: czy linia „Nakłada się na 1 blok · Rozsuń” ma mówić, że blok jest ukryty? **Rekomendacja: nie** (D428 dotyczy linii po przesunięciu).
+14. TEL-16.5: dwie linie nagłówka „3 dni” na iPhonie 390 px. **Rekomendacja:** zostawić T5423 (trzy linie, gdy się nie mieści; ≤ 80 px),
+    a punkt odbioru zmienić na „≤ 80 px, data nie łamana”. Alternatywy: typ dnia samym kolorem; skróty typów.
+15. TEL-20.3: wyłączony przycisk główny arkuszy i ekranów telefonu (kremowe „Dodaj”, `PRIMARY` w Connect/PhoneSettings) – wygląd jak wyłączony `.btn-accent` z T5872?
+    **Rekomendacja: tak** (jeden wygląd wyłączonego przycisku; para kontrastu już jest).
+16. TEL-20.3: „Dodaj” szkicu bloku z pustą nazwą. **Rekomendacja: bez zmian** – nazwa jest opcjonalna (`blockName` bierze kategorię).
+17. Słownik „prośba/prośby”. **Rekomendacja: nie zmieniać** (D383, D999). Uwaga: specyfikacja l. 1840 „otwiera ekran Prośby” to stara nazwa ekranu w dokumencie.
+
+**Uwagi na później (odbiór):**
+- Skrypt `tests/odbior-maszynowy/pc/RD-pc25/ux7-os.spec.ts` dalej pokaże 0 przy klikaniu strzałek „3 dni”, bo Playwright przewija przed kliknięciem. Do przerobienia na PgDn.
+- Edycja starej notatki z listą zmienia zapis listy: `* a` → `- a`, `1) a` → `1. a`, pusta linia przed listą. Ta sama klasa wierności co SNT3.2.
+- Specyfikacja (ciąg Z) mówi „Esc przy otwartym panelu – B zostaje zaznaczony”, a „Dziś” zeruje `selected`. Do sprawdzenia.
+- `HorizonBlockState` 'parked' nie powstaje już dla bloków planu – do sprzątnięcia z `weekText`/`DayGrid`.
+- `ontoOf` nie ostrzega, gdy w tle stoi blok samej reszty. Reguły `zmiany-grupowe.md` i `interfejs.md` są przy limicie 20 KB.
+- Przy nieudanym odczycie nowego okresu „Tydzień” i „3 dni” pokazują stan błędu (bez starej siatki).
+
+**Propozycje punktów odbioru (tylko to, czego testy nie widzą):**
+- Pasek pulpitu → „Rytuał” przy otwartym „Kalendarzu”: karta „Rytuał zamknięcia” u góry, pierwsze kółko myszy przewija normalnie.
+- Otwarcie i zamknięcie bloku w szerokim oknie: prawy brzeg kafelków stoi w miejscu.
+- iPhone, rozmiar tekstu 130 %: „Sprawy” → „Osoby” – „Dodaj” cały, bez przewijania w bok. Puste „Statystyki” bez notki o dniach zamrożonych.
+- Zmień typ dnia na zjazd i od razu otwórz blok: w „Załącznikach” jest załącznik szablonu zjazdu, a kolor kolumny w „Tygodniu” zmienia się od razu.
