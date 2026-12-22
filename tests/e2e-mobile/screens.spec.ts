@@ -272,57 +272,61 @@ async function emptySpot(page: Page, date: string): Promise<{ x: number; y: numb
   return spot!
 }
 
-test('Tydzień: „3 dni” najpierw, tydzień przewija się w bok, nowy blok to arkusz z „Dodaj”', async ({ page }) => {
-  await open(page)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.keyboard.press('Control+3')
-  await expect(page.getByTestId('week')).toHaveAttribute('data-mode', '3days')
-  await expect(page.getByTestId('week-modes')).toBeVisible()
-  // „Tydzień”: seven columns, a scroll of their own – the page itself does not move to the side.
-  await page.getByTestId('week-mode-week').click()
-  const scroll = page.getByTestId('week-scroll')
-  await expect(scroll).toBeVisible()
-  expect(await scroll.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-  await checkScreen(page, 'week-7', 390)
-  // „Agenda”: a list, each block a row of 44 px at least.
-  await page.getByTestId('week-mode-agenda').click()
-  await expect(page.getByTestId('agenda')).toBeVisible()
-  await checkScreen(page, 'week-agenda', 390)
-  // A tap on an empty hour of „3 dni”: the small window is a sheet from the bottom, with its own „Dodaj”.
-  await page.getByTestId('week-mode-3days').click()
-  // „3 dni” stands on today in the middle: the third column is tomorrow's. A tap on an empty hour of it – found, not fixed (its sessions and the
-  // series' block stand where the plan puts them, the axis is scrolled by the hour of the day).
-  await expect(page.locator('[data-week-col]').nth(2)).toHaveAttribute('data-week-col', addDays(today, 1))
-  const spot = await emptySpot(page, addDays(today, 1))
-  await page.mouse.click(spot.x, spot.y)
-  const sheet = page.getByTestId('week-new')
-  await expect(sheet).toBeVisible()
-  await expect(sheet).toHaveAttribute('data-sheet', 'sheet')
-  expect(await sheet.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(390)
-  await expect(page.getByTestId('week-new-add')).toBeVisible()
-  await checkScreen(page, 'week-new', 390)
-  await page.getByTestId('week-new-cancel').click()
-  await expect(sheet).toHaveCount(0)
-})
+// The size of the context, not set after loading (T6318): WebKit of Playwright ≥ 1.66 on macOS resized after loading keeps the layout at the
+// device's 664 px – the sheet's buttons at the bottom lie outside what a tap hits (`<html> intercepts pointer events`).
+test.describe('Tydzień 390 × 844', () => {
+  test.use({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 } })
 
-test('Tydzień → „Więcej” nowego bloku: szkic z wpisaną nazwą zapisuje „×” arkusza w „Dziś” (przegląd TELN3 gr. 2, T4641)', async ({ page }) => {
-  await open(page)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.keyboard.press('Control+3')
-  await page.getByTestId('week-mode-3days').click()
-  const day = addDays(today, 1)
-  await expect(page.locator('[data-week-col]').nth(2)).toHaveAttribute('data-week-col', day)
-  const spot = await emptySpot(page, day)
-  await page.mouse.click(spot.x, spot.y)
-  await expect(page.getByTestId('week-new')).toBeVisible()
-  await page.getByTestId('week-new-name').fill('Blok z Więcej')
-  await page.getByTestId('week-new-more').click()
-  const sheet = page.getByTestId('phone-block-sheet')
-  await expect(sheet).toBeVisible()
-  await expect(page.getByTestId('block-draft-hint')).toHaveText('Zapisze się, gdy opuścisz panel')
-  await page.getByTestId('phone-sheet-close').click()
-  await expect(sheet).toHaveCount(0)
-  await expect(page.getByText('Blok z Więcej').first()).toBeVisible()
+  test('Tydzień: „3 dni” najpierw, tydzień przewija się w bok, nowy blok to arkusz z „Dodaj”', async ({ page }) => {
+    await open(page)
+    await page.keyboard.press('Control+3')
+    await expect(page.getByTestId('week')).toHaveAttribute('data-mode', '3days')
+    await expect(page.getByTestId('week-modes')).toBeVisible()
+    // „Tydzień”: seven columns, a scroll of their own – the page itself does not move to the side.
+    await page.getByTestId('week-mode-week').click()
+    const scroll = page.getByTestId('week-scroll')
+    await expect(scroll).toBeVisible()
+    expect(await scroll.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    await checkScreen(page, 'week-7', 390)
+    // „Agenda”: a list, each block a row of 44 px at least.
+    await page.getByTestId('week-mode-agenda').click()
+    await expect(page.getByTestId('agenda')).toBeVisible()
+    await checkScreen(page, 'week-agenda', 390)
+    // A tap on an empty hour of „3 dni”: the small window is a sheet from the bottom, with its own „Dodaj”.
+    await page.getByTestId('week-mode-3days').click()
+    // „3 dni” stands on today in the middle: the third column is tomorrow's. A tap on an empty hour of it – found, not fixed (its sessions and the
+    // series' block stand where the plan puts them, the axis is scrolled by the hour of the day).
+    await expect(page.locator('[data-week-col]').nth(2)).toHaveAttribute('data-week-col', addDays(today, 1))
+    const spot = await emptySpot(page, addDays(today, 1))
+    await page.mouse.click(spot.x, spot.y)
+    const sheet = page.getByTestId('week-new')
+    await expect(sheet).toBeVisible()
+    await expect(sheet).toHaveAttribute('data-sheet', 'sheet')
+    expect(await sheet.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(390)
+    await expect(page.getByTestId('week-new-add')).toBeVisible()
+    await checkScreen(page, 'week-new', 390)
+    await page.getByTestId('week-new-cancel').click()
+    await expect(sheet).toHaveCount(0)
+  })
+
+  test('Tydzień → „Więcej” nowego bloku: szkic z wpisaną nazwą zapisuje „×” arkusza w „Dziś” (przegląd TELN3 gr. 2, T4641)', async ({ page }) => {
+    await open(page)
+    await page.keyboard.press('Control+3')
+    await page.getByTestId('week-mode-3days').click()
+    const day = addDays(today, 1)
+    await expect(page.locator('[data-week-col]').nth(2)).toHaveAttribute('data-week-col', day)
+    const spot = await emptySpot(page, day)
+    await page.mouse.click(spot.x, spot.y)
+    await expect(page.getByTestId('week-new')).toBeVisible()
+    await page.getByTestId('week-new-name').fill('Blok z Więcej')
+    await page.getByTestId('week-new-more').click()
+    const sheet = page.getByTestId('phone-block-sheet')
+    await expect(sheet).toBeVisible()
+    await expect(page.getByTestId('block-draft-hint')).toHaveText('Zapisze się, gdy opuścisz panel')
+    await page.getByTestId('phone-sheet-close').click()
+    await expect(sheet).toHaveCount(0)
+    await expect(page.getByText('Blok z Więcej').first()).toBeVisible()
+  })
 })
 
 test('Kalendarz: dotknięcie dnia pokazuje jego listę, „Otwórz dzień” otwiera plan, „Zaznacz dni” zaznacza dotknięciem; PDF zjazdów – na komputerze', async ({ page }) => {

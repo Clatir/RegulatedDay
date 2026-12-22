@@ -57,7 +57,8 @@ const driveRequests = () =>
 test('logowanie, wybór folderu, „Dziś” z dniem zapisanym przez komputer, zmiana z telefonu na OneDrive', async ({ page }) => {
   await prepare(page)
   const errors: string[] = []
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  // With the resource's address (WebKit of Playwright ≥ 1.66 asks for /favicon.ico and its text names no address, T6313).
+  page.on('console', (m) => m.type() === 'error' && errors.push(`${m.text()} ${m.location().url}`))
   await connect(page)
   // The computer's block on the phone's axis; the window in one column – no side menu (TEL3).
   await expect(page.getByTestId('block-pcblock')).toContainText('Raport z komputera')
