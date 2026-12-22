@@ -71,7 +71,8 @@ describe('przeciąganie bloków na osi (D305)', () => {
     expect(m.get('rano')).toBe(false)
     // A fixed block 13:00–14:00 passed without a start (a flexible one the forecast moves on, still to come).
     expect(m.get('potem')).toBe(false)
-    expect(m.get('wieczor')).toBe(false)
+    // D1040: parked before it began – no tile at all (it waits on the list „Zaparkowane”).
+    expect(m.has('wieczor')).toBe(false)
   })
 
   it('start pod górą bloku, na siatce 5 min (1,1 px na minutę)', () => {

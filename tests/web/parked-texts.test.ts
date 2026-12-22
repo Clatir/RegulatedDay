@@ -38,11 +38,17 @@ describe('słowa o parkowaniu (D1040, D1042)', () => {
     expect(SHORTCUTS.map(([k]) => k)).toContain('Mysz – przeciągnięcie bloku z „Zaparkowanych”')
   })
 
-  it('kafel zaczętego zaparkowanego bloku (tam, gdzie biegł) mówi „(zaparkowany)”; blok niezaparkowany – nic', () => {
+  it('kafel zaczętego zaparkowanego bloku (tam, gdzie biegł) mówi „(zaparkowany)”; niezaczęty zaparkowany schodzi z osi (D1040); blok niezaparkowany – nic', () => {
     const model = parkedModel()
     const items = dayAxis(model, parkedNames, model.state.now).items
     expect(items.find((i) => i.id === 'a')!.title).toBe('Raport (zaparkowany)')
-    expect(items.find((i) => i.id === 'b')!.title).toBe('Spacer (zaparkowany)')
+    expect(items.find((i) => i.id === 'b')).toBeUndefined()
     expect(items.find((i) => i.id === 'c')!.title).toBe('Obiad')
+  })
+
+  it('1.64.0-ZP.1: niezaczęty zaparkowany odwołany z listy – kafel odwołanego „(odwołany)”, nie „(zaparkowany)”', () => {
+    const model = parkedModel({ cancelUnstarted: true })
+    const b = dayAxis(model, parkedNames, model.state.now).items.find((i) => i.id === 'b')
+    expect(b).toMatchObject({ title: 'Spacer (odwołany)', dim: true })
   })
 })

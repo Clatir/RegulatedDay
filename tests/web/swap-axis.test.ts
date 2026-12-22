@@ -66,4 +66,17 @@ describe('oś „Dziś” po zamianie bloków (D478)', () => {
     expect(items.get('c')!.marks).toContain('biegnie')
     expect(items.get('c')!.startMin).toBe(lm('08:20'))
   })
+
+  it('1.43.0-PA.1: zapauzowany blok („Pauza”) – kafel mówi „pauza”, nie „biegnie”; wznowiony – znowu „biegnie”; tak samo blok spoza planu', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 120 })] }).observe('07:00', null)
+    click(s, '08:00', { a: 'start', block: 'a' })
+    click(s, '08:30', { a: 'pause' })
+    expect(itemsOf(s, '08:35').get('a')!.marks).toEqual(['pauza'])
+    click(s, '08:40', { a: 'start', block: 'a' })
+    expect(itemsOf(s, '08:45').get('a')!.marks).toEqual(['biegnie'])
+    const o = new Scenario({ date: DATE, plan: [] }).observe('07:00', null)
+    click(o, '07:30', { a: 'startNew', block: 'x', categoryId: 'inne', durationMin: 60 })
+    click(o, '07:40', { a: 'pause' })
+    expect(itemsOf(o, '07:45').get('x')!.marks).toEqual(['poza planem', 'pauza'])
+  })
 })

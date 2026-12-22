@@ -16,7 +16,7 @@ import { energyNow, supposedOf } from '@shared/engine/energy'
 import { assumedEnergy, cutoffSpans, energyTrack } from '@shared/engine/energyTrack'
 import { atOf, logicalSpan } from '@shared/engine/grid'
 import { reserveCauses } from '@shared/engine/reserveCause'
-import { pausedPlaceOf } from '@shared/engine/facts'
+import { isRunning, pausedPlaceOf, type BlockFact } from '@shared/engine/facts'
 import { selfStartNotices } from '@shared/engine/auto'
 import { runningEdges } from '@shared/engine/resize'
 import { plannedEndOf } from '@shared/engine/timer'
@@ -99,7 +99,9 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
     const span = plannedSpan(info, byId)
     const sprawa = p.task ? sprawaOf.get(p.task) : undefined
     const f = state.facts.blocks.get(p.id)
-    const gone = f?.parkedAt != null && f.startedAt == null ? 'zaparkowany' : f?.cancelledAt != null && f.startedAt == null ? 'odwołany' : null
+    // D1040: a block parked before it began leaves the axis – it waits on the list „Zaparkowane” only; cancelled from there it is a cancelled block again.
+    if (parkedHow(f) === 'unstarted') continue
+    const gone = f?.cancelledAt != null && f.startedAt == null ? 'odwołany' : null
     // A started block stands where it ran (E4a); one still to come where the forecast puts it today, else at its plan.
     let from = span?.start ?? null
     let to = span?.end ?? null
@@ -142,7 +144,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       ...(kind ? { kind } : {}),
       marks: [
         ...blockMarks(p, { afterWork: info.afterWorkMark, fromYesterday: p.movedFrom === yesterday }),
-        ...(f?.startedAt != null && f.endedAt == null && !swapped ? ['biegnie'] : [])
+        ...(f?.startedAt != null && f.endedAt == null && !swapped ? [runMark(f)] : [])
       ],
       // D1046, D1055 (T6016): a start by itself within 5 min – the tile's note (a click on it: „Nie zaczynaj”, `Timeline.onSelfStart`).
       ...(notices.has(p.id) ? { selfStart: { text: selfStartMark(notices.get(p.id)!.skipped, logicalClock(logicalMinuteOf(model.date, notices.get(p.id)!.at))), skipped: notices.get(p.id)!.skipped } } : {}),
@@ -202,7 +204,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       ...logicalSpan(g, from, Math.max(to, from + 1)),
       title: named ? blockName(named, names) : 'blok',
       ...(kind ? { kind } : {}),
-      marks: f.endedAt == null && !swappedAt ? ['poza planem', 'biegnie'] : ['poza planem'],
+      marks: f.endedAt == null && !swappedAt ? ['poza planem', runMark(f)] : ['poza planem'],
       color: blockColor(info.categoryId, names),
       categoryId: info.categoryId,
       background: false,
@@ -244,6 +246,12 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   }
   return { items, markers, energy, cutoffs, from: Math.min(lm(state.wake) - 30, 6 * 60), to: Math.max(lm(state.bedtime.forecast) + 30, 22 * 60) }
 }
+
+/**
+ * The tile's mark of a block begun and not ended (1.43.0-PA.1): „biegnie” while a run is open, „pauza” while it waits paused – the bar's word
+ * („Pauza: <nazwa>”, „<nazwa> – pauza, wróci po „Koniec””), never „biegnie” of a block that stands.
+ */
+export const runMark = (f: BlockFact): 'biegnie' | 'pauza' => (isRunning(f) ? 'biegnie' : 'pauza')
 
 /** D1046: the tile's note of a start by itself within 5 min – „zacznie się sam o 10:00”, after „Nie zaczynaj” „nie zacznie się sam”. */
 export const selfStartMark = (skipped: boolean, clock: string): string => (skipped ? `nie zacznie się sam o ${clock}` : `zacznie się sam o ${clock}`)
