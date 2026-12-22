@@ -506,8 +506,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // D1081: the palette (Ctrl K) acts on the block selected here – the screen says which while it is open (the open block is selected too).
   const selectedKey = group.sel.selected.join('\u0000')
   useEffect(() => {
-    publishDaySelection(date, group.sel.selected)
-  }, [date, selectedKey])
+    publishDaySelection(date, group.sel.selected, openId)
+  }, [date, selectedKey, openId])
   useEffect(() => clearDaySelection, [])
   // D707: Ctrl+C – the selected blocks of the plan into the app's clipboard; Ctrl+V – the clipboard's blocks onto this day at their hours (one line, „Cofnij”).
   useBlockClipboard({
@@ -690,7 +690,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     if (!text || !overlap.blocks.length) return { text }
     const spread = moveSpread(day, c, also)
     const after = planAfter(plan, c)
-    return { text, ...(spread.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('today', [{ ...daySpread(date, after, spread, [c.block.id, ...also]), shown: openId }]) } } : {}) }
+    return { text, ...(spread.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('today', [daySpread(date, after, spread, [c.block.id, ...also])]) } } : {}) }
   }
   /**
    * D305, D708: a block moved by its body or an edge saved – only it moves; what it lies on said in the line of „Dziś” (`liesOf`). D975: lying on

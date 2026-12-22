@@ -45,6 +45,7 @@ import {
 import { onlySelected, stayRuleOf } from '@shared/engine/planEdit'
 import { pushedText, type PushedBlock } from '@shared/engine/pushApart'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
+import { openBlockOf } from '../../store/daySelection'
 import type { Overlap } from '@shared/engine/rigid'
 import { backDrafts } from '@shared/engine/restStarts'
 import { shiftedRestDay, type RestOver } from '@shared/engine/shiftRest'
@@ -183,8 +184,6 @@ export interface DaySpread {
    * not written) – as the day's plan has it.
    */
   moved: ReadonlyArray<{ id: string; startMin: number | null; durationMin: number; inFile: boolean }>
-  /** The block „Dziś” shows in spite of its calendar (its panel open – D427): not counted among the hidden ones of the line (D428). */
-  shown?: string | null
 }
 
 /**
@@ -243,10 +242,11 @@ export async function spreadDays(view: GroupView, spreads: readonly DaySpread[],
         continue
       }
       const after = withPushedStarts(raw, d.date, d.plan, d.pushed).raw
-      // D428: the blocks of an unchecked calendar pushed too – the window's line says how many (the bar's never does).
+      // D428: the blocks of an unchecked calendar pushed too – the window's line says how many (the bar's never does); in „Dziś” the block whose
+      // panel is open is drawn (D427) – not hidden, whichever way „Rozsuń” came (a drag, the menu, a group's drag).
       const hidden = hiddenBlocksAmong(
         d.pushed.flatMap((p) => byId.get(p.id) ?? []),
-        d.shown ?? null
+        view === 'today' ? openBlockOf(d.date) : null
       )
       parts.push({ date: d.date, entry: dayEntry(d.date, file, after), after, undo: fieldsUndoOf(file, after, d.date, d.plan), n: d.pushed.length, hidden })
     }
