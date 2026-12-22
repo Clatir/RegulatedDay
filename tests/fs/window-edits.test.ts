@@ -204,7 +204,8 @@ describe('zapisy okna liczone od pliku w swojej kolejce', () => {
     expect(fileOf(b)!.wakeMin).toBe(7 * 60)
     expect(fileOf(a)!.blocks).toHaveLength(1)
     expect(fileOf(a)!.wakeMin).toBe(8 * 60)
-    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['1 dzień zmieniony od tego czasu – został'])
+    // The toast follows the write's answer – on a slower disk (Windows NTFS in CI) a moment after the files show it (T6350).
+    await vi.waitFor(() => expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['1 dzień zmieniony od tego czasu – został']))
   })
 })
 

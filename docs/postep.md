@@ -8,7 +8,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Teraz
 - **22.12 – paczka 1.70.0 gotowa na `claude/paczka-autonomia-rd`** (wpis „Paczka 1.70.0” niżej): naprawy przeglądu poprawności (T6268), testów własności, rozjazdów z FI,
   odbioru maszynowego (T6267) i zależności (PR #185: Electron 45, Vite 8, TS 7, Capacitor 8.7.1). **Dalej (sesja główna):** PR do `main`, CI, scalenie, wydanie;
-  telefon – nowe `.ipa` przez AltStore (T6341). Następne numery: D1093, T6350.
+  telefon – nowe `.ipa` przez AltStore (T6341). Następne numery: D1093, T6351.
 - **Stan 19.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
   (D1087), plus poprawka paska T6255; bez wersji scalone: ZT1 – zegar testowy Electrona (T6259–T6263, PR #182) i ZT2 – cały zestaw E2E o innej godzinie i dniu (T6264,
   PR #183, merge 7fc2ddc, CI zielone z Windows) z T6265 (klawisze dnia słyszane od razu – wejdzie do następnego wydania). 
