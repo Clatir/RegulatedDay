@@ -1,0 +1,254 @@
+{
+ "batch": "RD-pc04",
+ "results": [
+  {
+   "id": "E8f.1",
+   "verdict": "CZESCIOWO",
+   "how": "Własny spec silnik-e8f1.spec.ts (silnik + widok paska): po nieobecności od 12:30 linia „Inne obowiązki – nieobecność od 12:30:” z akcjami Odliczyć/Zakończyć/Zostawić/Posiłek/Regeneracja/Byłem na prośbie; odpowiedź „Posiłek” kończy blok o 12:30, posiłek 12:30–13:15, w „zrobione automatycznie” „Posiłek zjedzony do 13:15 (nieobecność)” z Cofnij. timer.test przechodzi.",
+   "windowsRemaining": "Prawdziwa nieobecność >30 min w porze obiadu przy biegnącym bloku, klik „Posiłek” w pasku pulpitu i sprawdzenie listy „zrobione automatycznie” oraz Cofnij.",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8f.2",
+   "verdict": "PRZECHODZI",
+   "how": "widget-view.test „linie chwil dnia (A1-12)” i explain.test sprawdzają teksty: „<blok> · Zacznij · Zaparkuj · Koniec pracy” z kropką, „… o 14:00 zostaje · Odwołaj” (raz), „nie przedłużono · Przedłuż”, „Koniec pracy o 09:00 · Pracowałem do teraz/10:20”; wszystkie przechodzą. Uwaga: przycisk „Koniec pracy” z wiersza paska przeniesiony do „⋯” jako „Kończę pracę na dziś” (D960) – linia nadal go ma.",
+   "windowsRemaining": null,
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8g.1",
+   "verdict": "PRZECHODZI",
+   "how": "E2E screens.spec „rutyny (D328)” (karta i „Kroki ▸”, zapis zamyka oba, ostrzeżenie kopii) przechodzi; routine-check.test, fs/widget i screens-022 (limit 3 h) przechodzą.",
+   "windowsRemaining": null,
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8g.2",
+   "verdict": "PRZECHODZI",
+   "how": "Własny ekrany-b.spec E8g.2: blok pracy 9:00–10:00 niezaczęty; o 09:15 brak rytuału i bar-ritual, o 15:00 oba widoczne. ritual.test przechodzi.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc04/E8g.2-rytual-przed.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8g.2-rytual-po.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8g.3",
+   "verdict": "PRZECHODZI",
+   "how": "Własny ekrany-a.spec E8g.3: kopia jutra na dziś + dzień+2 (Ctrl+klik) daje ostrzeżenie „Kopia zastąpi plan dnia, który już trwał (21.12.2026)…” z „Kopiuj mimo to” i „Tylko dni po dziś (1)”; ta druga kopiuje tylko dzień+2, dziś bez zmian; kopia na sam dzień+3 bez ostrzeżenia. Zrzut ostrzeżenia obejrzany.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc04/E8g.3-ostrzezenie.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8g.3-po-kopii.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8g.4",
+   "verdict": "CZESCIOWO",
+   "how": "Własny ekrany-a.spec: w kalendarzu 30.08.2027 „święto UK” (Summer bank holiday), 31.08 bez znaku (zrzut obejrzany); ustawienie „Pulsowanie paska” jest i domyślnie wyłączone. Logika pulsu (5 i 0 min, tylko pasek pulpitu, nie w trybie sesji, raz na krok) – screens-022 przechodzi.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc04/E8g.4-kalendarz-sierpien-2027.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8g.4-ustawienia-pulsowanie.png"
+   ],
+   "windowsRemaining": "Włączyć „Pulsowanie paska” i patrzeć na pasek pulpitu 5 i 0 min przed końcem bloku: 3 uderzenia i koniec; przy wyłączonych animacjach tylko kolor; w trybie sesji brak.",
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8h.1",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "leader.test („dźwięk na jednym komputerze”) przechodzi; zachowanie dwóch komputerów nie do odtworzenia na jednej maszynie Linux.",
+   "windowsRemaining": "Dwa komputery z aplikacją i włączonym dźwiękiem; pracować na jednym do 5 min przed końcem bloku: ton gra tylko na komputerze, przy którym pracujesz, na drugim cisza.",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8h.2",
+   "verdict": "PRZECHODZI",
+   "how": "Własny ekrany-a.spec E8h.2: obcy komputer „STARY-LAPTOP” w Ustawieniach ze stanem „dane sprzed/uśpiony”, ten komputer bez przycisku; „Zapomnij” → „zapomniany – nic na niego nie czeka”, „Przywróć”, rd.json forgotten, dymek „Zapomniany komputer: STARY-LAPTOP · Cofnij”; przywrócenie działa (zrzut obejrzany). fs/freeze.test (pominięcie czekania 72 h) i web/computers przechodzą.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc04/E8h.2-komputery-przed.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8h.2-komputery-zapomniany.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8h.3",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "sync-lines.test (teksty linii, 5 min bez procesu OneDrive, folder poza OneDrive) i fs/widget „ciche linie” przechodzą; prawdziwy OneDrive, bateria i uśpiony drugi komputer tylko na Windows.",
+   "windowsRemaining": "Laptop na baterii – raz dziennie „Oszczędzanie baterii może wstrzymać OneDrive · OK” (po OK nie wraca tego dnia); OneDrive zamknięty >5 min – „OneDrive nie działa na tym komputerze” (krótki restart nic nie daje); drugi komputer uśpiony >10 min – „Brak zmian z <komputer> od <godzina>”; wszystko bez kropki i powiadomienia.",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8i.1",
+   "verdict": "CZESCIOWO",
+   "how": "fs/service, sync-lines.test („nieudana kopia – cicha linia od razu”, „okno ostrzega po 3 dniach bez kopii”) i widget przechodzą.",
+   "windowsRemaining": "Po 12:00 zablokować plik w folderze danych: w pasku cicho „Kopia zapasowa się nie udała – następna próba za godzinę”, po udanej kopii znika; po 3 dniach bez kopii baner „Brak kopii zapasowej od …” (nie przy świeżej kopii).",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8i.2",
+   "verdict": "CZESCIOWO",
+   "how": "fs/folder i fs/widget przechodzą; sync-lines.test: „zmiany czekające – z polską liczbą” i powiadomienie przy wyjściu tylko, gdy folderu brak i są zmiany.",
+   "windowsRemaining": "Zmienić nazwę folderu danych, kliknąć „Start” i „Pauza”: „1 zmiana…”, potem „2 zmiany zapisze się po powrocie folderu danych”; zamknąć – powiadomienie z liczbą; przywrócić nazwę i uruchomić – zmiany w folderze.",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8j.1",
+   "verdict": "CZESCIOWO",
+   "how": "fs/e3-data A3-09 (usunięcie rekordu zmienionego gdzie indziej – pytanie „Usuń mimo to / Zostaw zmieniony”) przechodzi; dwa komputery z OneDrive tylko na Windows.",
+   "windowsRemaining": "Dwa komputery: przy wyłączonym OneDrive usunąć prośbę/rutynę na PC A, zmienić jej nazwę na PC B, włączyć OneDrive – komunikat i pytanie z listą zmian, „Usuń mimo to” / „Zostaw zmieniony” robią to, co mówią, pytanie nie wraca.",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8j.2",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "fs/widget A4-07 (powiadomienie odrzucone wraca raz) przechodzi; powiadomienia Windows i tryb pełnoekranowy tylko na Windows.",
+   "windowsRemaining": "6–7 min przed blokiem sesji włączyć pokaz PowerPointa na pełnym ekranie, po 2 min wyjść: powiadomienie „… o 15:30” pokazuje się raz; nie wraca po „Zacznij”.",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8j.3",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "fs/service „Odcinam się” przechodzi; helper.spec/scenarios.spec tylko w CI Windows; usypianie i logowanie tylko na Windows.",
+   "windowsRemaining": "W czasie sesji z czekającą aktualizacją wylogować się i zalogować: aplikacja zostaje w zasobniku; `powercfg /requests` – najpierw „Regulated Day: sesja albo zajęcia”, potem tylko żądanie pomocnika; wpis strażnika o potwierdzeniu; w „Odcinam się” brak żądań.",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8k.1",
+   "verdict": "PRZECHODZI",
+   "how": "E2E screens.spec „ekrany E3” (Cofnij zatwierdzenie → „do zrobienia”, ponowne zatwierdzenie) przechodzi; timer.test A6-11 przechodzi.",
+   "screenshots": [],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8k.2",
+   "verdict": "PRZECHODZI",
+   "how": "Własny ekrany-b.spec E8k.2: Ctrl+N przy biegnącym bloku daje szkic od 16:00 (po biegnącym); zmiana długości 0:45 i notatki przeżywa Ctrl+2/Ctrl+1 (zapis przy pierwszej edycji – D461); w „Przenieś na…” Tab zostaje w okienku, Ctrl+N nic nie tworzy, Esc zamyka i fokus wraca. screens-026 (A6-17, A6-21) i e3-plan przechodzą.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc04/E8k.2-szkic.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8k.2-po-powrocie.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8k.2-przenies-na-tab.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8k.3",
+   "verdict": "PRZECHODZI",
+   "how": "Własny ekrany-b.spec E8k.3: w rytuale „Pracowałem do …” wpisane 25:30 → pod polem „Nie ma takiej godziny.”, Zapisz nie pisze work.end; poprawna godzina czyści błąd, Zapisz zapisuje work.end („potwierdzony”). Zrzuty obejrzane; web/field-error przechodzi. Dymek w rogu dla pola zastąpiony komunikatem pod polem (D959); dymek pojawia się tylko przy odmowie Zapisz.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc04/E8k.3-blad-25-30.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8k.3-poprawna-przed-zapisz.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8k.3-poprawna-godzina.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8l.1",
+   "verdict": "PRZECHODZI",
+   "how": "Własne ekrany-a/ekrany-b: o 13:40 „Dziś” pokazuje „Sesja NY” („dalej 14:00 · Sesja NY”), blok kategorii „Sesja tradingowa” tylko ręczny; pasek o 14:02 „Sesja NY 14:00”, bez „Sesja tradingowa” (zrzut obejrzany). session-names.test (CSV, rytuał, tekst powiadomienia) i fs/widget przechodzą.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc04/E8l.1-dzis-sesja-ny.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8l.1-pasek-sesja-ny.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8l.2",
+   "verdict": "PRZECHODZI",
+   "how": "Własny ekrany-b.spec E8l.2: posiłek przy biegnącej pracy – pasek „Posiłek”, praca wstrzymana (bez block.end); po „Skończyłem” przyciski „Wznów” i „Inne obowiązki”. Część „start innego bloku pracy kończy biegnący” zastąpiona przez D478: biegnący jest wstrzymany (block.pause), nie kończony – tak też działa.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc04/E8l.2-posilek-biegnie.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8l.2-po-posilku-wznow.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8l.2-inny-blok-pracy.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8l.3",
+   "verdict": "PRZECHODZI",
+   "how": "Własny ekrany-b.spec E8l.3: „Usuń” zaczętego bloku – dymek „Usunięty: Pisanie raportu · Cofnij”, pasek bez bloku, plik planu bez bloku, kafelek przebiegu zostaje na osi; Cofnij przywraca blok w planie i biegnący (zrzut obejrzany). Napis „poza planem” jest w wierszu godzin kafelka – przy 1-min przebiegu za niski, by go pokazać. Liczenie budżetu – fs/window-edits (D336) i timer przechodzą.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc04/E8l.3-po-usun.png",
+    "test-results/odbior-maszynowy/RD-pc04/E8l.3-po-cofnij.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8l.4",
+   "verdict": "CZESCIOWO",
+   "how": "e3-plan.test (D337, D488: pierwsze „zobaczono” wygrywa, kolejne przesunięcie go nie zmienia) przechodzi; przeciąganie rutyny rano nie odtworzone.",
+   "windowsRemaining": "Rano przy rutynie zaczętej samej: „Cofnij” na liście „Zrobione automatycznie”, przeciągnąć rutynę o 30 min; karta „Wstałeś później?” pojawia się po przesunięciu (nie przy pierwszym użyciu) i nie znika po przeciągnięciu rutyny z powrotem.",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8l.5",
+   "verdict": "PRZECHODZI",
+   "how": "Własny ekrany-a.spec E8l.5 i E2E smoke „tożsamość testowa”: Ustawienia pokazują pole „Wersja” z „1.69.2 · testowa (Regulated Day Test)” (etykieta wg UX14/D344; zrzut obejrzany).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc04/E8l.5-ustawienia-wersja.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8m.1",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "bar-windows.spec i samotest pomocnika działają tylko w CI na Windows; kolejność okien nie do sprawdzenia na Linuksie.",
+   "windowsRemaining": "Przy wyłączonym „Zawsze na wierzchu” zmaksymalizować Eksplorator i Edge na pełnym ekranie (F11): pasek nigdy nad nimi, po zminimalizowaniu widoczny nad pulpitem; po „Paska pulpitu nie udało się położyć pod oknami” wraca sam w ok. 5 min, wpis „pasek: 8 górnych okien…” w helper.log.",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "E8m.2",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "autostart.test przechodzi (install.spec tylko w CI Windows); w tożsamości testowej autostart wyłączony (smoke). Menedżer zadań tylko na Windows.",
+   "windowsRemaining": "Ustawienia → „Uruchamiaj z Windows”: włączyć, otworzyć ponownie (zostaje włączone, wpis w Menedżerze zadań); wyłączyć (wpis znika); wyłączyć w Menedżerze zadań – Ustawienia mówią „wyłączone w Menedżerze zadań”, start go nie włącza.",
+   "screenshots": [],
+   "bug": null,
+   "supersededBy": null
+  }
+ ],
+ "notes": "Własne testy: tests/odbior-maszynowy/pc/RD-pc04/ (ekrany-a 5/5, ekrany-b 6/6, silnik-e8f1 1/1). Unit: 20 plików, 695 ok; 2 porażki fs/window-edits pod obciążeniem – osobno 23/23. E2E (wynik w osobnym katalogu): 4/4. Uwagi: (1) w rytuale odmowa Zapisz z błędną godziną daje też czerwony dymek w rogu („Błąd Nie ma takiej godziny.”) z dayTime.take – poza zakresem D959 (dotyczy pól), drobiazg do przejrzenia; (2) pułapka testów: fill() tym samym tekstem nie wysyła zmiany w React – pisać klawisz po klawiszu; (3) E8l.2 – część z kończeniem bloku zastąpiona przez D478 (wstrzymanie)."
+}

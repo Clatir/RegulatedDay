@@ -1,0 +1,253 @@
+{
+ "batch": "RD-pc24",
+ "results": [
+  {
+   "id": "1.38.1-B.10",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc24/b-energia.spec.ts (1.38.1-B.10): blok Analiza 16:00 przy zegarze 15:00 – „Nie licz do energii” w okienku kosztu zmienia pasy (po pracy głowa 91→100), „Cofnij” przywraca identyczny rysunek; po ponownym włączeniu i „Start” z panelu bloku przekreślona błyskawica znika, pasy znów z kosztem (91). Zielone też E2E cost-no-energy.spec.ts i unit energy-no-energy (zaczęty liczy się z faktów).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/1.38.1-B.10-01-przed.png",
+    "test-results/odbior-maszynowy/RD-pc24/1.38.1-B.10-02-nie-licz.png",
+    "test-results/odbior-maszynowy/RD-pc24/1.38.1-B.10-03-cofnij.png",
+    "test-results/odbior-maszynowy/RD-pc24/1.38.1-B.10-04-zaczety.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "1.38.1-B.11",
+   "verdict": "PRZECHODZI",
+   "how": "b-energia.spec.ts (1.38.1-B.11): Ustawienia → Kategorie → „Rutyny…” → więcej → przełącznik „nie licz do energii, gdy niezaczęta w tle” zapisuje w rd.json wersję z from = jutro ({rutyny:{noEnergyInBackground:true}}), dziś bez zmian. Działanie w silniku (blok w tle nie liczy się, z przodu liczy się, zaczęty liczy się) – unit energy-no-energy.test.ts i category-tree-screen.test.ts (D648) zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/1.38.1-B.11-01-przelacznik.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "1.38.1-B.12",
+   "verdict": "PRZECHODZI",
+   "how": "b-energia.spec.ts (1.38.1-B.12): na stronie Ustawień nie ma tekstu „Koszt bloku w tle” ani pola; w Ctrl K jedyny wynik to hasło pomocy „Koszt bloku w tle – jak to działa” (rodzaj help), które otwiera okno „Jak to działa” z opisem pełnego kosztu bloku w tle (D651) – bez pola do edycji. Unit ux15-hints (D653) zielony. Uwaga: ten wpis pomocy może mylić przy odbiorze, ale to nie pole.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/1.38.1-B.12-01-ctrlk.png",
+    "test-results/odbior-maszynowy/RD-pc24/1.38.1-B.12-02-enter.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "1.38.1-B.13",
+   "verdict": "CZESCIOWO",
+   "how": "Logika sprawdzona testami: unit energy-no-energy.test.ts (D654 – start bloku w tle z regułami 21 liczy się jak w 1.38.0: 50 % udziału, sesja w tle za blokiem z przodu 0, REGRADE_FROM_RULES=22) i tests/fs/game.test.ts -t D654 (dzień zamrożony regułami 21 zostaje bez ponownej oceny) – zielone. Prawdziwego dnia sprzed 1.38.1 nie ma w danych testowych.",
+   "screenshots": [],
+   "windowsRemaining": "Otwórz Historię / Tydzień na swoim dniu sprzed 1.38.1 z blokiem w tle i porównaj ocenę oraz krzywą z tym, co pamiętasz sprzed aktualizacji."
+  },
+  {
+   "id": "Uwagi",
+   "verdict": "NIE_DO_SPRAWDZENIA",
+   "how": "To lista uwag na później (T2886, A1, B1) bez oczekiwanego efektu – „nie blokują odbioru”. Przy okazji: w B.10 potwierdzono, że okienko kosztu w „Dziś” ma przełącznik; „Tydzień” późnym wieczorem nie był sprawdzany.",
+   "screenshots": [],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX1.1",
+   "verdict": "PRZECHODZI",
+   "how": "ux1.spec.ts (UX1.1): w „Dziś” blok „po bloku” stoi na osi o 18:20; po przełączeniu na „o godzinie” pole „Godzina początku” = 18:20, w pliku dnia anchor=null, startMin=18:20 (bez skoku na 9:00). Szablony – unit ux1-start.test.ts (templateStartAt, ta sama ścieżka co „Dziś”) zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX1.1-01-po-bloku.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX1.1-02-o-godzinie.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX1.2",
+   "verdict": "PRZECHODZI",
+   "how": "ux1.spec.ts (UX1.2): „⋯” w „Dziś” przy otwartym panelu bloku – fokus na pierwszej pozycji, Esc zamyka tylko menu (panel bloku zostaje), fokus wraca na „⋯”; klik obok zamyka; drugi klik w „⋯” zamyka; ↓/↑ przesuwają fokus, Enter wykonuje „Skopiuj ten dzień…” (otwiera okno kopiowania). Unit day-menu.test.ts zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX1.2-01-menu.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX1.2-02-enter.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX1.3",
+   "verdict": "PRZECHODZI",
+   "how": "ux1.spec.ts (UX1.3): oglądany dzień za tydzień (pn 28.12), „Przenieś na…”: „Jutro (wt 22.12)”, „Pojutrze (śr 23.12)”, „Za tydzień (pn 28.12)” – liczone od dziś (21.12), „Za tydzień” wyłączone z podpowiedzią „To jest oglądany dzień.”; „Jutro” przenosi blok do pliku 22.12 i usuwa z 28.12.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX1.3-01-przenies.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX1.4",
+   "verdict": "NIE_PRZECHODZI",
+   "how": "ux1.spec.ts (UX1.4): okno usuwania (2 zaznaczone bloki, Del) mówi „Enter – usuń, Esc – anuluj.” przy przycisku „Usuń” – OK; „✓” rytuału ma title i aria-label „Zgadza się” (ux4.spec.ts) – OK; panel bloku ma tę samą szerokość co panel „Dzień” (320 px) – OK. Ale oś zmienia szerokość: day-scroll 751 px → 762 px po otwarciu bloku i z powrotem po zamknięciu (kafelki skaczą o 11 px w prawo).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX1.1-01-po-bloku.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX1.4-02-panel-bloku.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX1.4-01-okno-usuwania.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX1.4-02-zgadza-sie-enter.png"
+   ],
+   "windowsRemaining": null,
+   "bug": {
+    "summary": "Oś „Dziś” poszerza się o 11 px przy otwarciu panelu bloku i zwęża przy zamknięciu.",
+    "steps": "„Dziś” z kilkoma blokami (okno 1280×900); zmierz szerokość osi (day-scroll); kliknij blok; zmierz znowu; Esc.",
+    "expected": "Oś nie zmienia szerokości – panel bloku tak szeroki jak panel boczny (D9).",
+    "actual": "Szerokość panelu ta sama (320 px), ale oś ma 751 px przy panelu „Dzień” i 762 px przy panelu bloku – prawy brzeg kafelków przesuwa się o 11 px.",
+    "suspect": "src/renderer/features/today/DayPanels.tsx:35 – SideFrame dodaje pl-[11px] (rowek na uchwyt ▶ panelu „Dzień”, D883/T4695), a panel bloku (BlockEditor) nie stoi w takiej ramie; prawdopodobnie regresja od 1.48.0."
+   }
+  },
+  {
+   "id": "UX2.1",
+   "verdict": "PRZECHODZI",
+   "how": "ux23.spec.ts (UX2.1): w Szablonach i w Rutynach przytrzymany Ctrl+N (12 powtórzeń klawisza) tworzy dokładnie jeden rekord, dwuklik „+ Szablon” / „+ Rutyna” – dokładnie jeden (liczone pliki w templates/ i routines/, także po 1,5 s). Unit new-double.test.ts zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX2.1-templates.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX2.1-routines.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX2.2",
+   "verdict": "PRZECHODZI",
+   "how": "E2E week.spec.ts:1117 („okienko „Nowy blok” z wpisaną nazwą przy Ctrl 1 i przy wyborze w Ctrl K zapisuje blok jak klik obok; nietknięte znika bez zapisu”) zielony, uruchomiony z własnym katalogiem wyjścia; unit week-new-leave.test.ts zielony. Test sprawdza zapis bloku z nazwą, brak bloku „Inne” z pustego kliknięcia i zniknięcie okienka.",
+   "screenshots": [],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX2.3",
+   "verdict": "PRZECHODZI",
+   "how": "Unit toast-dedupe.test.ts zielony: identyczny dymek bez przycisku – jeden, ten sam id, czas od nowa; inny tekst – osobny. Zmiana: od D976 nowy dymek z „Cofnij” zastępuje stojący (jeden naraz), a wcześniejsza zmiana zostaje na stosie (Ctrl+Z) – „Cofnij” nie ginie, tylko jest w stosie; test to sprawdza. Bez zrzutu (trudno wywołać dwa identyczne błędy w E2E).",
+   "screenshots": [],
+   "windowsRemaining": null,
+   "supersededBy": "D976 – jeden dymek „Cofnij” naraz (wcześniejsze na stosie Ctrl+Z)"
+  },
+  {
+   "id": "UX3.1",
+   "verdict": "PRZECHODZI",
+   "how": "ux23.spec.ts (UX3.1): uszkodzony plan dnia (po wcześniejszej edycji) – baner „Nie mogę teraz odczytać: Plan dnia 21.12.2026 … Historia”; „Historia” otwiera Historię z zaznaczonym rekordem „Plan dnia 21.12.2026” i jego wersją. Baner kopii → sekcja „Dane” i „Otwórz kreator” przy braku folderu oraz „Historia” w oknie pytania o uszkodzony plik – unit ux3-routes.test.ts zielony. Uwaga: Historia opisuje uszkodzony rekord jako „usunięty” („Ten rekord jest usunięty – przywrócenie wersji tworzy go od nowa”).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX3.1-01-baner.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX3.1-02-historia.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX3.2",
+   "verdict": "PRZECHODZI",
+   "how": "ux23.spec.ts (UX3.2): Ctrl K „plan dnia” i „kalendarze” – wynik „… w ustawieniach”, Enter przewija Ustawienia do sekcji; tekst nagłówka H2 zaczyna się 7–27 px pod dolną krawędzią paska „Zmiany ustawień działają” (widać w całości). „nowe zadanie” → „Sprawy” z polem „Tytuł zadania” w fokusie (nowe zadanie, nie prośba). Unit search-settings-sections / search-palette zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX3.2-settings-plan.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX3.2-settings-calendars.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX3.2-nowe-zadanie.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX4.1",
+   "verdict": "PRZECHODZI",
+   "how": "ux4.spec.ts (UX4.1): po „Koniec pracy” i „Zamknij dzień” dymek „Zamknięto poniedziałek 21.12.2026: po rytuale · Cofnij”, stoi ok. 10 s (zmierzone 10,0–10,1 s); „Cofnij” wraca do rytuału z dniem niezamkniętym („Zamknij dzień” znów jest). Zielone też E2E screens.spec.ts:1051 i unit ritual-close-undo.test.ts.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX4.1-01-dymek.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX4.1-02-po-cofnij.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX4.2",
+   "verdict": "PRZECHODZI",
+   "how": "ux4.spec.ts (UX4.2, wieczór 22:00, wiersz „Koniec pracy o 11:00” niepotwierdzony): „Pracowałem do …” – wpis 13:15 + Esc przywraca poprzednią wartość, drugi Esc zamyka edytor, rytuał zostaje; wpis 12:30 + Enter zamyka edytor i zapisuje work.end o 12:30 – wynik identyczny jak przy „Zapisz” (dwa uruchomienia porównane). Odcinek („Zaznacz odcinek”) i poranne „Niezamknięte dni” – unit ritual-time-keys.test.ts zielony. Uwaga poza punktem: po zapisie 12:30 wiersz dalej mówi „Koniec pracy o 11:00 – potwierdzony”.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX4.2-01-edytor-enter.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX4.2-02-po-enter.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX4.2-02-po-save.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX4.3",
+   "verdict": "PRZECHODZI",
+   "how": "ux4.spec.ts (UX4.3): wszystkie widoczne przyciski planu porannego (Dalej, Pomiń, Zapisz, Zatwierdź, Tak, zostaw, Nie…) i rytuału (Zwiń, Pracowałem do …, Zaznacz odcinek, Rozwiń bloki, Zapisz, Anuluj, Otwórz jutro, Zamknij dzień, Lżej/Jak zwykle/Ciężej) zaczynają się wielką literą; przycisk granicy rano to „Zatwierdź” (nie „Zatwierdź plan”). Wieczorny „Zatwierdź” wiersza granicy – unit ritual-close-undo.test.ts zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX4.3-03-zatwierdz-rano.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX4.3-02-rytual.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX4.2-01-edytor-enter.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX5.1",
+   "verdict": "PRZECHODZI",
+   "how": "E2E zjazdy.spec.ts:249 („Kalendarz (UX5 / B2): jeden dzień zjazdu zmieniony na „Wolne” – dymek „Cofnij” przywraca typ i zajęcia zjazdu”) zielony: dymek „Typ dnia <data>: Wolne” z „Cofnij”, typ „wolne” i 0 zajęć, po „Cofnij” typ zjazdu i 2 zajęcia wracają. Unit calendar-day-undo.test.ts zielony.",
+   "screenshots": [],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX5.2",
+   "verdict": "PRZECHODZI",
+   "how": "ux56.spec.ts (UX5.2): klik w pustą oś szablonu – od razu blok „inne” 60 min i dymek „Dodano blok · Cofnij”; po wpisaniu nazwy „Cofnij” usuwa blok bez okna konfliktu, szablon ma nadal jedną wersję od 2026-01-01 (bez nowej pustej). Zielone też E2E template-apply.spec.ts:257 i :328. Od D1077 klik bierze ostatnio użytą podkategorię (bez historii – „Inne” 1 h), co nie zmienia istoty.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX5.2-01-dodano.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX5.2-02-cofniete.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX5.3",
+   "verdict": "PRZECHODZI",
+   "how": "ux56.spec.ts (UX5.3): dwa szablony „Weekend” na śr, cz – przegrywający „Wieczór” ma w edytorze „Ten sam dzień ma też inny szablon – śr, cz: szablon „Poranek” wygrywa – tych dni ten szablon nie tworzy.”, na liście „śr, cz · nieużywany”; wygrywający „śr, cz: ten szablon wygrywa z „Wieczór”.”; dni dalej do zmiany. „+ Szablon” przy domyślnym „Dzień zwykły” tworzy szablon z poniedziałkiem, którego nie ma żaden inny szablon tego typu. Unit template-clash (web i engine) zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX5.3-01-przegrywa.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX5.3-02-wygrywa.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX5.3-03-nowy.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX6.1",
+   "verdict": "PRZECHODZI",
+   "how": "ux56.spec.ts (UX6.1, 9:00): check-in rozwinięty „Coś jest inaczej ▸”, odpowiedzi „tak” i „trochę” zostają po przejściu do „Spraw” i powrocie; „Pomiń” chowa check-in i po zmianie ekranu nie wraca. Następny dzień od nowa i „Pomiń” niezamkniętych dni – unit morning-checkin.test.ts i unclosed-undo.test.ts zielone. Zmiana od D1063/D1068: karta zaczyna się wierszem „Czuję się jak zwykle · Zapisz”, „Pomiń” jest po rozwinięciu.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX6.1-01-odpowiedzi.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX6.1-02-po-powrocie.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX6.1-03-pominiety.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX6.2",
+   "verdict": "PRZECHODZI",
+   "how": "ux56.spec.ts (UX6.2): karta nowego wydarzenia całodniowego – tytuł + klik obok zapisuje „Urodziny”; pusta karta + klik obok zamyka bez wydarzenia; tytuł + Esc odrzuca; „Do” przed „Od” + klik obok – karta zostaje z „Data „do” nie może być przed datą „od”.”, nic nie zapisane. Unit allday-card-away.test.ts zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX6.2-01-karta.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX6.2-02-zle-daty.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX6.3",
+   "verdict": "PRZECHODZI",
+   "how": "Tylko testy jednostkowe (jsdom), zielone: series-unsaved.test.ts (zmiana reguły + inna seria / „Zamknij” / Esc panelu → „Zapisać zmianę serii?”, „Zapisz” zapisuje i przechodzi, „Odrzuć” porzuca, bez zmiany – bez pytania) i cases-repeat.test.ts („Zapisać zmianę powtarzania?”, Zapisz / Odrzuć / Esc, bez zmiany – zamyka od razu). Bez E2E i zrzutu.",
+   "screenshots": [],
+   "windowsRemaining": null
+  },
+  {
+   "id": "UX7.1",
+   "verdict": "CZESCIOWO",
+   "how": "ux7.spec.ts (UX7.1, 20:00): z niezatwierdzonym planem porannym karta widoczna od góry (top 0); po ponownym uruchomieniu i po „Tydzień” → „Dziś” (menu) linia „teraz” na 0,33 wysokości pod pasami; po własnym przewinięciu i kliknięciu oś nie skacze. Znalezione: zaraz po „Zatwierdź” planu porannego Ctrl+3 → Ctrl+1 otwiera „Dziś” u góry przy karcie (4/4 powtórzenia) – „teraz” ok. 1580 px niżej, trzeba przewijać.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc24/UX7.1-01-karta-planu.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX7.1-02-po-tygodniu.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX7.1-02b-po-tygodniu-menu.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX7.1-04-ponowne-uruchomienie.png",
+    "test-results/odbior-maszynowy/RD-pc24/UX7.1-03-po-przewinieciu.png"
+   ],
+   "windowsRemaining": "Wieczorem (po 18:00) otwórz „Dziś”, przejdź na „Tydzień” i wróć – rzut oka, czy „teraz” jest na ok. 1/3 bez przewijania; sprawdź też Ctrl+3 → Ctrl+1 zaraz po zatwierdzeniu planu porannego.",
+   "bug": {
+    "summary": "Po zatwierdzeniu planu porannego i szybkim Ctrl+3 → Ctrl+1 oś „Dziś” zostaje przy karcie planu, „teraz” poza widokiem.",
+    "steps": "Zegar 20:00, plan poranny niezatwierdzony; przejdź plan (Dalej, Pomiń, Zapisz, Zatwierdź); Ctrl+3, Ctrl+1.",
+    "expected": "Linia „teraz” na ok. 1/3 wysokości (karta zatwierdzonego planu już o nic nie pyta).",
+    "actual": "scrollTop 16 – widać kartę „Plan poranny zatwierdzony” i oś od 03:00; „teraz” ok. 1580 px niżej. Przez ~300 ms po zamontowaniu karta ma jeszcze data-prompt-card (stary model), oś przycina się do jej góry i po zniknięciu atrybutu nie ustawia się ponownie. Przez kliknięcie „Dziś” w menu (drugi raz) i po ponownym uruchomieniu – poprawnie.",
+    "suspect": "src/renderer/features/today/axisOpening.ts:40-56 (apply tylko przy zmianie rozmiaru treści – zniknięcie data-prompt-card z MorningPlan.tsx:200 nie wywołuje ponownego ustawienia)"
+   }
+  }
+ ],
+ "notes": "Wszystkie wskazane testy jednostkowe (23 pliki, 245 testów) i E2E (week:1117, zjazdy:249, template-apply:257/:328, screens:1051, cost-no-energy) – zielone. Własne skrypty: tests/odbior-maszynowy/pc/RD-pc24/{b-energia,ux1,ux23,ux4,ux56,ux7}.spec.ts; ux1 (UX1.4) i ux7 (UX7.1) celowo kończą się błędem – dokumentują znalezione usterki. Usterki: (1) UX1.4 – oś „Dziś” skacze o 11 px przy otwarciu panelu bloku (rowek uchwytu panelu „Dzień” z D883); (2) UX7.1 – wyścig: po zatwierdzeniu planu porannego Ctrl+3 → Ctrl+1 zostawia oś przy karcie. Obserwacje poza punktami (do decyzji, niesprawdzone ze specyfikacją): Historia opisuje uszkodzony (nieczytelny) plik dnia jako „usunięty”; w rytuale „Pracowałem do 12:30” po bloku zakończonym o 11:00 zapisuje work.end 12:30, ale wiersz dalej mówi „Koniec pracy o 11:00 – potwierdzony”; Ctrl K znajduje hasło pomocy „Koszt bloku w tle” (to nie pole). Automatyzacja: klik „Zapisz” w miejscu „Pracowałem do …” w czasie dwukliku jest celowo ignorowany (T5206) – skrypt czeka 1 s. Maszyna przy tej paczce nie była przeciążona, bez powtórzeń z powodu czasu."
+}

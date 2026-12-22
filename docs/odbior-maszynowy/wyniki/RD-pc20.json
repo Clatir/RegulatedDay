@@ -1,0 +1,326 @@
+{
+  "batch": "RD-pc20",
+  "results": [
+    {
+      "id": "1.46.0-NS.3",
+      "verdict": "CZESCIOWO",
+      "how": "Tylko Ty (Twoje check-iny i rytuały). Na danych przykładowych przeszły: unit felt-costs.test.ts (szacunek „faktycznie”, T3576 „koszt zmieniony na wartość znaku – znak stoi w miejscu”), calibration.test.ts, web on-scale-dialog.test.ts (trójkącik axis-felt z dymkiem „faktycznie ok. −4 (z 6 bloków)” przy ≥5 blokach, ⓘ „za mało danych (2/5)” przy mniejszej liczbie, nic bez danych) oraz cost-wizard-axis/view – 58 + wcześniejsze testy zielone.",
+      "screenshots": [],
+      "bug": null,
+      "supersededBy": null,
+      "windowsRemaining": "Na swoich danych: konfigurator / „Na skali” – wydarzenie robione ≥5 razy; trójkącik w miejscu „faktycznie ok. N (z K bloków)”, po ustawieniu kosztu na N i zapisie znak stoi; rzadsze – ⓘ; liczba zgodna z Twoim odczuciem."
+    },
+    {
+      "id": "1.47.0-PR.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc20/pr.spec.ts (2 testy PR.1): jutro z blokiem elastycznym, stałym, posiłkiem, w tle, sesją, wykładem, zajęciami zdalnymi, dojazdem z godziną i dojazdem „po bloku” X – „Resztę później o… 30”: A, stały, posiłek, w tle i X dokładnie +30, sesja/wykład/zajęcia/dojazd stoją, dojazd po X jedzie z nim (20:30), linia „Przesunięto 5 bloków”; „Cofnij” przywraca plik dnia; „Wcześniej o 15” −15. Dziś: od zaczętego bloku – zaczęty stoi, reszta +15; przy spóźnionym starcie linia „Nachodzi na „Następny”” i „Przesuń resztę o 10 min” przesuwa resztę o 10. Uruchomione też tests/e2e/group-select.spec.ts (11 testów) i testy jednostkowe shift-rest/group-menu/group-run – zielone. Uwaga: pozycje menu nazywają się teraz „Resztę później o…” / „Resztę wcześniej o…”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.1-1-przed.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.1-2-pozniej-30.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.1-3-cofnij.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.1-4-wczesniej-15.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.1-6-od-zaczetego.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.1-7-nachodzi.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.1-8-po-przesun-reszte.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.47.0-PR.2",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "pr.spec.ts „PR.2 wejście…”: blok 13:00–14:00 + blok o 14:00, „Później o” 45 (pole „Własna liczba minut”). Dojazd, zajęcia zdalne i sesja – linia „Przesunięto 1 blok · 1 blok nakłada się na stały (14:00)” (OK). Wykład (kategoria „Wykład online (nagrywanie)”, także stały z planu wykładów) – tylko „Przesunięto 1 blok”, bez ostrzeżenia. Część „pora snu” zgodna: posiłek i regeneracja przesunięte za porę snu bez „po porze snu”, blok pracy – z ostrzeżeniem. Testy jednostkowe shift-rest zielone (używają wykładu w kategorii „inne”, nie „wyklad”).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.2-1-dojazd.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.2-1-wyklad.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.2-1-wyklad-warstwa.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.2-2-sen-posilek.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.2-2-sen-inne.png"
+      ],
+      "bug": {
+        "summary": "Brak ostrzeżenia „nakłada się na stały” przy przesunięciu reszty dnia na wykład (kategoria „Wykład online (nagrywanie)”).",
+        "steps": "Jutro: blok elastyczny „inne” 13:00–14:00 i blok kategorii „Wykład online (nagrywanie)” 14:00–15:00 (zwykły albo stały z planu wykładów, origin lecture). Prawy przycisk na bloku 13:00 → „Przesuń resztę dnia o…” → „Resztę później o…” → własna liczba 45.",
+        "expected": "Linia „Przesunięto 1 blok · 1 blok nakłada się na stały (14:00)” (D739 p. 2: wykład zostaje, blok na nim – ostrzeżenie jak przy stałym).",
+        "actual": "Linia „Przesunięto 1 blok · Cofnij” bez ostrzeżenia; blok 13:45–14:45 stoi obok wykładu. Dla dojazdu, zajęć zdalnych i sesji ostrzeżenie jest.",
+        "suspect": "src/shared/engine/shiftRest.ts:476 (ontoOf pomija bloki w tle: `p.bg || b.bg` – kategoria „wyklad” ma startsInBackground, więc wykład nigdy nie trafia do „stays”); testy tests/unit/engine/shift-rest.test.ts używają wykładu w kategorii „inne”, więc tego nie łapią."
+      },
+      "windowsRemaining": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.45.0-KK.1",
+      "verdict": "PRZECHODZI",
+      "how": "kk.spec.ts: Ustawienia → Kategorie → „Konfigurator kosztów”: okno „Ustawienia › Konfigurator kosztów · krok 1 z 6 · Wzorce”, skala 3·6·10·15·25·40 z polami, regeneracja z minusem, cztery karty Głowa/Emocje/Bodźce/Ciało w kolorach pul (niebieski, bordowy, fioletowy, morski – jak pasy energii); zły układ (2 po 3) – czerwona ramka, komunikat, „Dalej” nieaktywne; liczba przy wzorcu idzie za skalą (25→30→25). Ctrl K „Konfigurator kosztów” – sprawdzone w tests/e2e/cost-wizard.spec.ts (zielony) i testach web cost-wizard-*.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.1-0-kategorie-przycisk.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.1-1-krok1.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.1-2-zla-skala.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.1-3-wzorzec-analiza-25.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.45.0-KK.2",
+      "verdict": "PRZECHODZI",
+      "how": "kk.spec.ts + tests/e2e/cost-wizard.spec.ts: wiersze w grupach (Praca, Nauka, Dom i opieka, Wolne), warianty „↳” pod podkategorią, przy nazwie „· 1 h (domyślnie)”/„· 3 h”; klik w oś ustawia liczbę pod kursorem (z przyciąganiem do słowa), przeciąganie, ← → o 1, ↑ ↓ następny wiersz, Delete zdejmuje; kreski wzorców na osiach; licznik „Głowa · 1/25 → 2/25”; wiersz ustawiony przy filtrze „nieustawione” zostaje; filtr „ustawione ręcznie” i „Szukaj wydarzenia” działają. „Jak się tym pracuje” – ocena dla Ciebie.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.2-1-glowa.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.2-2-filtr-nieustawione-po-ustawieniu.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.2-3-filtr-recznie.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.45.0-KK.3",
+      "verdict": "PRZECHODZI",
+      "how": "kk.spec.ts: zasiane „Inne obowiązki” 7·3·3·3 i „Projekty” 11·1·3·0 (ręczne). Wiersz ma przerywane kółko w obecnym miejscu, „było 7” i „Zostaw”/„Ustal od nowa”; wbudowane z kosztem startowym nie pytają („było domyślne” w podsumowaniu). „Ustal od nowa” – kółko zostaje, pierwsza strzałka startuje z obecnej liczby (7→8, nie od 0 – T3484/T3523); „Zostaw” – wiersz wyszarzony, oś nieaktywna, w podsumowaniu „„Zostaw” – Twoje” i po zapisie liczby bez zmian.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.3-1-reczny-pyta.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.3-2-ustal-od-nowa.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.3-3-zostaw.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.45.0-KK.4",
+      "verdict": "PRZECHODZI",
+      "how": "kk.spec.ts + tests/e2e/cost-wizard.spec.ts + web/fs cost-wizard-save: tabela 4 pul „przed → po” (zmiana pogrubiona, bez zmiany szara), wiersz „Zostaw” bez pola; odznaczony przekreślony i niezapisany; drabinka od najlżejszego; przełącznik „Zmiany ustawień działają: od jutra”; przed zapisem plik bez zmian; po „Zapisz 1 wydarzenie” linia „Zapisano koszty 1 wydarzenia · Cofnij”, okno zamknięte; kafelek „Analizy” dziś 9·3·3·0, jutro 25·3·3·0 (zmiana od jutra); „Cofnij” przywraca 9.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.4-1-podsumowanie.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.4-2-drabinka.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.4-3-odznaczony.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.4-4-zapisano.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.4-5-jutro-25.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.45.0-KK.5",
+      "verdict": "CZESCIOWO",
+      "how": "tests/e2e/cost-wizard.spec.ts (zielony): „Przerwij – szkic zostaje” zapisuje szkic w rd.json folderu danych, w „Kategoriach” „Wznów konfigurator (szkic z D.MM)”, wznowienie na tym samym kroku z odpowiedziami (także z Ctrl K), „Konfigurator kosztów” przy szkicu pyta „… przepadnie” z „Anuluj”; test fs cost-wizard zielony.",
+      "windowsRemaining": "Dwa komputery z OneDrive: przerwij konfigurator na pierwszym, po synchronizacji na drugim sprawdź „Wznów konfigurator (szkic z D.MM)” i ten sam krok; upewnij się, że nie pojawia się pytanie o konflikt pliku ustawień.",
+      "screenshots": [],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.45.0-KK.6",
+      "verdict": "PRZECHODZI",
+      "how": "tests/e2e/cost-wizard.spec.ts (zielony): drugi przebieg – „wzorce jak ostatnio”, wzorzec 25 wraca, wiersz zmieniony od tamtej pory nie jest nadpisany („—”), znak „ostatnio 14” na osi, klik ustawia 14. kk.spec.ts: po zapisie i „Cofnij” krok 1 pokazuje „Podpowiedź z poprzedniego przebiegu: wzorce jak ostatnio (22.12).” i wzorzec 25.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.45.0-KK.6-1-wzorce-jak-ostatnio.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.43.0-BU.1",
+      "verdict": "PRZECHODZI",
+      "how": "bu.spec.ts: Ustawienia → Plan dnia – cztery pola „… gdy koszt G/E/B/C ≥” z wartością 9, brak jednego pola „koszt od”; jutro blok 90 min głowa 12 – jedna propozycja „Regeneracja po „Głowa 12” (10 min) · Wstaw”, po bloku 8·8·8·8 brak; blok z samym kosztem C 10 – propozycja (5 min); nic nie wstawia się samo; „Wstaw” daje blok 10 min (= liczba w linii). E2E decompress.spec.ts (3 testy) i testy jednostkowe regen-after/decompress zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.1-1-progi.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.1-2-propozycja.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.1-3-samo-cialo.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.43.0-BU.2",
+      "verdict": "PRZECHODZI",
+      "how": "bu.spec.ts: „Wstaw” – blok kategorii Regeneracja (sposób „Leżenie, drzemka”, bez „Dekompresja”, bez filiżanki), „po bloku” Głowa 12; następny elastyczny 11:30→11:40 (bez 5 min przejścia, D713); linia „Wstawiono regenerację po „Głowa 12” · Cofnij”; „Cofnij” zdejmuje blok, przywraca 11:30 i propozycję; blok Regeneracji nie ma przełącznika. Stary bufor z 1.42 (origin decompress, nazwa „Dekompresja”) przy wyłączonym ustawieniu – widoczny jako „Regeneracja” w kolorze Regeneracji, długość zmieniona w panelu 15→25 min zapisuje się.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.2-1-wstawiony.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.2-2-panel-wstawionego.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.2-3-stary-bufor.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.2-4-stary-bufor-panel.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.2-5-stary-bufor-dluzszy.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.43.0-BU.3",
+      "verdict": "PRZECHODZI",
+      "how": "bu.spec.ts + E2E decompress „zawsze” + web regen-after-ui (panel, okienko kosztu w „Tygodniu”, okienko nowego bloku) + unit regen-after (kolejność blok → rutyna → wariant → podkategoria): blok drogi z „nigdy” – brak propozycji (zapisane regenAfter never); krótki 30 min z „zawsze” – propozycja (10 min); blok „Projekty” (podkategoria „zawsze”) – panel „zawsze” z dopiskiem „Jak podkategoria.” i propozycja 5 min; blok Regeneracji bez przełącznika; po wyłączeniu w Ustawieniach – żadnej propozycji mimo „zawsze”. Rutyna i okienka „Tygodnia” sprawdzone tylko testami web/unit.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.3-1-projekt-jak-podkategoria.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.3-2-po-przelacznikach.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.3-3-wstawione.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.3-4-wylaczone.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.43.0-BU.4",
+      "verdict": "CZESCIOWO",
+      "how": "bu.spec.ts: rd.json z ustawieniem w formacie 1.42 (decompress.minCost bez minCosts) – w „Plan dnia” cztery progi: dawny 4 → 12/12/12/12, dawny 3 → 9, dawny 40 → 100 (limit). tests/unit/engine/regen-after.test.ts (próg 4 → 12, zmiana jednej puli później, starsza wersja) zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.4-1-dawny-4.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.4-1-dawny-3.png"
+      ],
+      "windowsRemaining": "Drugi komputer ze starszą wersją (1.42): zmień coś w Ustawieniach i wróć na nowszym – cztery progi mają zostać (logika sprawdzona tylko testem jednostkowym).",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.43.0-BU.5",
+      "verdict": "CZESCIOWO",
+      "how": "bu.spec.ts + E2E decompress „Odcinam się”: szary kreskowany pas przez oś i pasy G·E·B·C z podpisem „Odcięcie 15:00–15:40”; dymek pasów w odcięciu „… · odcięcie – koszty stoją”, poza nim bez tego dopisku; trwające odcięcie – pas do „teraz” („Odcięcie 15:00–16:00”); „Tydzień” i „3 dni” – szary odcinek na pasku energii (dymek „Odcięcie 15:00–15:40” – bez dopisku „koszty stoją”, różnica tylko tekstu); blok pod pasem klikalny zwykłym kliknięciem (otwiera panel).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.5-1-pas-na-osi.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.5-1b-klik-pod-pasem.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.5-2-dymek-w-odcieciu.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.5-3-tydzien.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.5-4-3dni.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-BU.5-5-trwajace.png"
+      ],
+      "windowsRemaining": "Czytelność pasa na Twoim ekranie przy jasnym tle i Twojej jasności (rzut oka na oś „Dziś” podczas „Odcinam się”).",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.43.0-PA.1",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "pa.spec.ts („1.43.0-PA.1”): w panelu „Skończyłem: Pisanie · Zakończ o… · Pauza · Zaparkuj · Przenieś na… · Usuń”; Pauza zatrzymuje ten blok (block.pause dla p), pasek „Pauza: Pisanie · 0 min · Wznów”, w panelu „Wznów” w miejscu „Start”; menu kafelka „Pauza” / „Wznów” zapisuje pauzę i wznowienie; blok stały i sesja bez „Pauzy” w panelu, menu i pasku; e2e pause-panel przeszło. Rozbieżność: kafelek zapauzowanego bloku dalej pisze „· biegnie” – nie pokazuje pauzy.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-PA.1-1-panel-pauza.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-PA.1-2-zapauzowany.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-PA.1-3-menu-pauza.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-PA.1-4-menu-wznow.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-PA.1-5-panel-staly-bez-pauzy.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-PA.1-5-panel-sesja-bez-pauzy.png"
+      ],
+      "bug": {
+        "summary": "Kafelek zapauzowanego bloku pokazuje „biegnie” zamiast pauzy",
+        "steps": "Dziś: zacznij zwykły blok (Start w panelu), kliknij „Pauza” w panelu albo w menu kafelka; spójrz na kafelek na osi.",
+        "expected": "Pasek i kafelek pokazują pauzę (spec punktu: „blok staje, pasek i kafelek pokazują pauzę”).",
+        "actual": "Pasek: „Pauza: Pisanie · 0 min · Wznów”, panel: „Wznów”; kafelek nadal „15:00–17:00 · Inne obowiązki · biegnie” (sprawdzone także po 3 s).",
+        "suspect": "src/renderer/features/plan/dayItems.ts:145 – znak „biegnie” dodawany przy startedAt != null && endedAt == null, bez sprawdzenia pauzy (brak znaku „pauza”)."
+      },
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.43.0-PA.2",
+      "verdict": "ZASTAPIONE",
+      "how": "pa.spec.ts („1.43.0-PA.2”, 15:00, przez UI): blok zaczęty i zaparkowany po 1 min – w rytuale wiersz „15:01 Raport zaparkowany · reszta 1 h · Jutro · Inny dzień · Nie będzie”, kafelek „Raport (zaparkowany)”; dawnego wiersza „zaczęty, zaparkowany” brak; blok skończony przyciskiem nie ma wiersza. Istota (zaczęty i zaparkowany blok wraca w rytuale z pytaniem, co z resztą) zachowana w nowej postaci listy „Zaparkowane”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-PA.2-0-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-PA.2-1-wiersz.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-PA.2-3-dzien.png"
+      ],
+      "bug": null,
+      "supersededBy": "D1040 – zaczęty zaparkowany blok trafia na listę „Zaparkowane”, rytuał pyta „Jutro · Inny dzień · Nie będzie” (dawny wiersz tylko dla parkowań starszej wersji)",
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.43.0-OD.1",
+      "verdict": "CZESCIOWO",
+      "how": "od.spec.ts („1.43.0-OD.1”): „Usuń” z menu kafelka – blok znika z osi po 0,7 s, Delete na wybranym bloku – po 0,6 s (plik dnia bez bloku, dymek „Usunięty… Cofnij”); „Skończyłem” z menu – kafelek „✓” od razu, „Zaparkuj” – „(zaparkowany)” i lista „Zaparkowane” od razu; przy bloku stałym pasek w oknie i na pulpicie nie ma w ogóle „Zaparkuj” (więc odmowy nie ma czego pokazać). Testy web day-refresh (odczyt ponowiony po błędzie, odmowa w oknie), fs widget i hub przeszły.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-OD.1-0-menu.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-OD.1-1-usuniete.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-OD.1-2-skonczony-zaparkowany.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-OD.1-3-staly.png"
+      ],
+      "bug": null,
+      "supersededBy": null,
+      "windowsRemaining": "Windows z folderem na OneDrive i drugim komputerem: usuwanie z menu / Delete, „Skończyłem”, „Zaparkuj”, „Pauza” – zmiana na osi najwyżej po 1–3 s; w main.log przy blokadzie wpis „okno: odczyt dnia ponowiony po błędzie”."
+    },
+    {
+      "id": "1.43.0-OD.2",
+      "verdict": "PRZECHODZI",
+      "how": "od.spec.ts (3 testy „1.43.0-OD.2”, zegar 09:00, wczoraj blok w tle od 20:00 bez końca): pasek na dziś („Start: Dzisiejszy”, nie pusty, nie noc); po starcie dzisiejszego – „Pauza” i „Skończyłem: Dzisiejszy”; karta „„Wczorajszy” biegnie w tle od wczoraj 20:00 · Skończyłem o planowanym końcu · Zostaw”; „Skończyłem…” zapisuje block.end wczoraj o 20:15 („Zakończono o 20:15”), dziś nic; „Zostaw” chowa kartę, nic nie kończy, karta nie wraca po ponownym uruchomieniu. Blok z przodu z wczoraj trzyma pasek, po starcie i końcu dzisiejszego pasek zostaje na dziś, karta „„Wczorajszy” biegnie od wczoraj 20:00”. Testy fs bar-yesterday-bg, unit/web behind-before przeszły.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-OD.2-1-karta.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-OD.2-2-zakonczono.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-OD.2-3-po-zostaw.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.43.0-OD.2-4-z-przodu-karta.png"
+      ],
+      "bug": null,
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.42.0-EN.1",
+      "verdict": "PRZECHODZI",
+      "how": "en.spec.ts („1.42.0-EN.1”, jutro, pasy energii, dymek na początku i końcu kafelka): 10·0·5·0 → spadek 10·0·5·0, 5·5·0·0 → 5·5·0·0, −10·0·0·0 → głowa +10, blok 2 h z 10·0·0·0 → spadek 10 (nie 20); luki między blokami 0 we wszystkich pulach, bez −2 przy zmianie kategorii. Unit koszt-calosci (równo przez blok, „Przedłuż” nie zmienia sumy, wcześniejszy koniec – reszta w chwili końca) i model-energii przeszły.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.42.0-EN.1-1-pas-pierwszy-blok.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.42.0-EN.1-2-pasy.png"
+      ],
+      "bug": null,
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.42.0-EN.2",
+      "verdict": "PRZECHODZI",
+      "how": "E2E bar-cost.spec.ts przeszło (nagłówek „Koszt bloku: Inne obowiązki”, zmiana głowy zmienia tylko głowę: „*4 · 3 · 3 · 3”, potem bodźce 13 itd.); web bar-cost.test.ts (rozwinięcie, ±1 / ±10, zakres) i unit koszt-calosci D696 (2) – większa liczba: reszta równo do końca bloku, mniejsza niż zużyte: pas wraca od razu o różnicę – przeszły. Napisu „Koszt od teraz” nie ma.",
+      "screenshots": [],
+      "bug": null,
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.42.0-EN.3",
+      "verdict": "CZESCIOWO",
+      "how": "Tylko Ty (dane z 1.39). Regułę na danych przykładowych sprawdzają unit koszt-calosci.test.ts – „dni minione po staremu (reguły < 26)”: dzień sprzed 1.40.0 liczony jak wtedy, dzień aktualizacji – przed pierwszym zdarzeniem reguł 26 po staremu, od niego koszt całości, blok zaczęty starszą wersją na godzinę do końca – przeszły; EN.1 pokazuje zgodność kafelek = spadek na dniu po aktualizacji.",
+      "screenshots": [],
+      "bug": null,
+      "supersededBy": null,
+      "windowsRemaining": "Na swoim komputerze po aktualizacji z 1.39: dzisiejsze kafelki = spadek na pasach (także blok, który biegł przed aktualizacją), wczorajsza krzywa w „Tygodniu” bez zmian, własne liczby bez zmian, wbudowane nowe (np. sesja 18)."
+    },
+    {
+      "id": "1.42.0-EN.4",
+      "verdict": "PRZECHODZI",
+      "how": "Unit energy-one.test.ts (pasek pulpitu: kolor i linia rezerwy jak pasy przy „teraz”; dokładnie 15 = na rezerwie: ostrzeżenie, obwódka, pasek kolumny; obwódka na bloku droższym w minucie zejścia, także w tle) i energy-two-models.test.ts (ostrzeżenie wtedy i tylko wtedy, gdy obwódka; niezaczęty miniony stały blok), web energy-one-view i E2E reserve-cause.spec.ts (obwódka i „Tu głowa schodzi do rezerwy (N → M)” na właściwym kafelku) – przeszły. Legenda „jaśniej – na rezerwie albo niżej” w EnergyLanes.tsx.",
+      "screenshots": [],
+      "bug": null,
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.42.0-SO.1",
+      "verdict": "PRZECHODZI",
+      "how": "so.spec.ts („1.42.0-SO.1”): A i B zaznaczone, „Przesuń o… → Później → 30” – oba +30, niezaznaczony „Inny” stoi, blok „Po A” (po bloku A, niezaznaczony) zostaje o 11:00 (odczepiony od A); linia „Zmieniono 2 bloki · Nakłada się na 1 blok · Rozsuń · Cofnij”; „Przenieś na dzień…” – oba na następny dzień z tymi godzinami, reszta zostaje. Przeciąganie grupy, „Rozsuń” z „Cofnij” i „Rozsuń” po „Cofnij” – E2E group-select.spec.ts (11) przeszło; unit rigid-axis, rigid-review przeszły.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.42.0-SO.1-1-przesun-o-30.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.42.0-SO.1-2-przenies.png"
+      ],
+      "bug": null,
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.42.0-SO.2",
+      "verdict": "PRZECHODZI",
+      "how": "so.spec.ts („1.42.0-SO.2”, 15:40): „Na stałym” 17:00 nachodzący na stały 17:30 stoi obok niego (godziny w pliku bez zmian); „Elastyczny” biegnący od 15:00 przy starcie stałego – zdarzenie block.fg bg:true (w tło), bez block.pause i bez końca, kafelek dalej „biegnie” obok stałego. Blok zaczęty 15 min po planie: następne zostają, linia „Nachodzi na „Następny” · Przesuń resztę o …”, przesuwa dopiero klik – pr.spec.ts (PR.1). Unit rigid-axis i web rigid-lines przeszły.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc20/1.42.0-SO.2-1-obok-stalego.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.42.0-SO.2-2-start-stalego.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.1-7-nachodzi.png",
+        "test-results/odbior-maszynowy/RD-pc20/1.47.0-PR.1-8-po-przesun-reszte.png"
+      ],
+      "bug": null,
+      "supersededBy": null,
+      "windowsRemaining": null
+    }
+  ],
+  "notes": "Wersja 1.69.2, out/ zbudowane wcześniej. Własne specyfikacje: tests/odbior-maszynowy/pc/RD-pc20/ (pr, kk, bu, pa, od, en, so); e2e z output RD-pc20/e2e: cost-wizard, decompress, pause-panel, group-select, bar-cost, on-scale, reserve-cause – zielone; vitest powiązanych plików (ok. 970 testów) – zielone. Błędy: PR.2 – blok przesunięty („Resztę później o…”) na wykład (kategoria „wyklad”, w tle) nie daje ostrzeżenia „nakłada się na stały” (dojazd, zajęcia zdalne, sesja – dają); PA.1 – kafelek zapauzowanego bloku pisze „biegnie”. Zastąpione: PA.2 przez D1040 (lista „Zaparkowane”). Etykiety menu to dziś „Resztę później o…” / „Resztę wcześniej o…”. Testy jednostkowe wykładu używają kategorii „inne”, stąd PR.2 nie był złapany. Sekcja planu porannego: karta „biegnie w tle od wczoraj” pojawia się dopiero po krokach „Cele na miesiąc” i check-inie (w teście pominięte)."
+}

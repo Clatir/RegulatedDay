@@ -1,0 +1,282 @@
+{
+  "batch": "RD-pc07",
+  "results": [
+    {
+      "id": "SNT4.3",
+      "verdict": "CZESCIOWO",
+      "how": "Własny snt4-otwieranie.spec.ts z podmienionym shell procesu głównego (rejestr wywołań): klik PDF → openPath, link → openExternal (adres https, okno aplikacji bez nawigacji), .exe i .bat mają dopisek „Program – kliknięcie pokaże go w folderze.” i dają tylko showItemInFolder (nigdy openPath), „Pokaż w folderze” → showItemInFolder, „Otwórz wszystko (5)” otwiera wszystkie 5 według tych reguł. unit/fs attachments.test przechodzą. Zrzuty obejrzane.",
+      "windowsRemaining": "Na Windows kliknij PDF (otwiera się w domyślnym programie), link (przeglądarka) i .exe/.msi (Eksplorator z zaznaczonym plikiem, nic się nie uruchamia).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT4.3-1-lista-zalacznikow.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT4.3-2-po-kliknieciu-exe.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT4.4",
+      "verdict": "PRZECHODZI",
+      "how": "Własny snt4-szablon-seria.spec.ts (SNT4.4): plik dołączony w „Szablonach” do bloku szablonu i link do serii widać jutro z dopiskiem „z szablonu” / „z serii”, bez „Usuń” i „Zmień nazwę”; plik dołączony dziś do wystąpienia serii nie pojawia się w jutrzejszym wystąpieniu; usunięcie załącznika i „Cofnij” przywraca; usunięty blok z 📎1 i „Cofnij” – blok wraca z załącznikiem (rekord removedAt → null). E2E attachments.spec i fs/unit attachments przechodzą. Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT4.4-1-jutro-z-szablonu.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT4.4-2-jutro-z-serii.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT4.4-3-blok-usuniety.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT4.4-4-blok-po-cofnij.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT4.5",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Własny snt4-otwieranie.spec.ts: rekord załącznika bez pliku (jak na drugim komputerze) – pozycja jest z dopiskiem „Plik jeszcze nie dotarł z drugiego komputera (OneDrive).”, kliknięcie daje komunikat „Ten plik jeszcze nie dotarł…”, bez błędu okna; po podłożeniu pliku dopisek znika i jest miniatura. fs attachments.test („plik jeszcze nie dotarł”) przechodzi.",
+      "windowsRemaining": "Prawdziwe dwa komputery z OneDrive: zdjęcie kilka MB dołączone na A, otwarte na B przed i po synchronizacji.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT4.5-1-plik-nie-dotarl.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT4.5-2-plik-dotarl.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT5.1",
+      "verdict": "PRZECHODZI",
+      "how": "Własny snt5-kroki.spec.ts: Enter dodaje krok i zostawia fokus w polu, pusty krok – „Krok potrzebuje treści.”, ptaszek zapisuje się do stepsDone, tytuł zmieniony w miejscu zapisuje się po Tab bez pytań, usunięcie kroku – „Krok usunięty · Cofnij” przywraca; kopia dnia na 24.12 ma kroki odznaczone. unit/web steps*.test i E2E steps-screens.spec przechodzą. Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT5.1-1-pusty-krok.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT5.1-2-krok-usuniety.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT5.1-3-kopia-dnia-odznaczona.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT5.2",
+      "verdict": "PRZECHODZI",
+      "how": "Własny snt5-kroki.spec.ts: Alt+↓/↑ przesuwa krok, fokus i ptaszek idą z nim; licznik „✓ 2/4” na kafelku „Dziś” i w kolumnie „Tygodnia”, blok bez kroków bez licznika. Przeciąganie uchwytem – E2E steps-screens.spec i web steps-view przechodzą. Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT5.2-1-dzis-licznik.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT5.2-2-tydzien-licznik.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT5.3",
+      "verdict": "PRZECHODZI",
+      "how": "Własny snt5-3-kroki-zrodla.spec.ts: kroki w szablonie bez ptaszków i bez licznika, jutro odznaczone; w wystąpieniu serii pytanie o zakres raz (wybrano „Cała seria”), kolejne zmiany bez pytania, jutro odznaczone; kroki zadania w „Sprawach” idą z zadaniem na oś, ptaszek w bloku trafia do zadania i odwrotnie („✓ 2 z 2”). Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT5.3-1-szablon-bez-ptaszkow.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT5.3-2-pytanie-o-zakres.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT5.3-3-blok-zadania-odhaczony.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT5.3-4-zadanie-w-sprawach.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT5.4",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "E2E steps.spec (pasek z atrapą pomocnika: „☐ krok · krok 1/4”, ptaszek, „Wszystkie kroki ✓”) i web steps.test przechodzą.",
+      "windowsRemaining": "Prawdziwy pasek pulpitu przy zminimalizowanym oknie: kliknięcie ptaszka bez klawiszy, kolejny krok, „Wszystkie kroki ✓” po ostatnim.",
+      "screenshots": [],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT5.5",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "fs steps.test i unit engine/steps*.test przechodzą (odhaczenia liść po liściu, kopia konfliktowa łączy je sumą).",
+      "windowsRemaining": "Dwa komputery z OneDrive: odhacz krok 1 na A i krok 3 na B, po synchronizacji oba odhaczone na obu.",
+      "screenshots": [],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT5.6",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "unit windows-navigation.test przechodzi; własny snt4-otwieranie.spec.ts: próba przejścia okna głównego na file:///…pdf i https://example.org zostaje zablokowana – adres okna bez zmian, strona „Dziś” z panelem zostaje, „Otwórz wszystko” dalej działa (zrzut z capturePage obejrzany).",
+      "windowsRemaining": "Przeciągnij plik z Eksploratora na okno główne, okienko „Do Skrzynki” i panel ikony oraz link z przeglądarki na okno główne – okno zostaje na swojej stronie.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT5.6-okno-po-probie-nawigacji.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "HKU2.1",
+      "verdict": "PRZECHODZI",
+      "how": "Własny hku-sprawy.spec.ts: w wierszu znaczki „Po terminie”, „Termin jutro”, „Termin za 5 dni”, kolejność Skrzynki od najbliższego terminu, bez terminu na końcu; zrobiona sprawa bez znaczka; po przeciągnięciu na oś kafelek ma „Termin jutro”. E2E cases.spec i web cases-dates* przechodzą. Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/HKU2.1-HKU3.1-1-listy.png",
+        "test-results/odbior-maszynowy/RD-pc07/HKU2.1-HKU3.1-2-kafelki.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "HKU2.2",
+      "verdict": "PRZECHODZI",
+      "how": "Własny hku-sprawy.spec.ts: data wykonania jutro → „W tym tygodniu”, odległa → Skrzynka z „wykonać pt 22.01.2027”, z „Dziś” na pojutrze – schodzi do tygodnia, data miniona – „Ta data już minęła” bez zmiany listy; po ponownym uruchomieniu następnego dnia sprawa jest na „Dziś”. Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/HKU2.2-1-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc07/HKU2.2-2-nastepny-dzien.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "HKU2.3",
+      "verdict": "PRZECHODZI",
+      "how": "Własny hku-sprawy.spec.ts: okienko „Do Skrzynki” pokazuje podgląd „Termin: pt 25.12 · Wykonać: jutro”, zapis daje tytuł bez słów daty i właściwe daty; „Rata 1/2” i „Raport” z dniem miesiąca dostają właściwy termin. E2E quick.spec („!jutro”) i web bar-quick przechodzą. Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/HKU2.3-1-podglad-okienko.png",
+        "test-results/odbior-maszynowy/RD-pc07/HKU2.3-2-sprawy.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "HKU2.4",
+      "verdict": "PRZECHODZI",
+      "how": "Własny hku-sprawy.spec.ts: karta „Terminy” (3 pozycje) w planie porannym przed krokiem próśb, „Pomiń” i „Na Dziś” działają, próg 1 dzień w Ustawieniach chowa kartę, powrót do 2 przywraca pozycję; E2E cases.spec (karta Terminy, próg) przechodzi. Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/HKU2.4-1-karta-terminy.png",
+        "test-results/odbior-maszynowy/RD-pc07/HKU2.4-2-prog-1-dzien.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "HKU3.1",
+      "verdict": "PRZECHODZI",
+      "how": "Własny hku-sprawy.spec.ts: kolejność „Dziś” – z terminem, P1, P3, P4, bez; trzy różne kolory pasków priorytetu, zrobiona bez paska; kafelek na osi ma pasek P1 (block-priority p1). E2E cases.spec (pasek na osi, linia P1) przechodzi. Kolory wg wyglądu 6a (D1030) inne niż w opisie z 1.17.0 – wizualne, nie blokuje.",
+      "windowsRemaining": "Rzut oka na kolory pasków P1–P3 w jasnym i ciemnym motywie.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/HKU2.1-HKU3.1-1-listy.png",
+        "test-results/odbior-maszynowy/RD-pc07/HKU2.1-HKU3.1-2-kafelki.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "HKU3.2",
+      "verdict": "PRZECHODZI",
+      "how": "Własny hku-sprawy.spec.ts: macierz – 4 pola i „Bez priorytetu”, bez zrobionych; przeciągnięcie P2→P1 i do „Bez priorytetu” zapisuje, Esc przed puszczeniem nic nie zmienia, filtr „Dziś” pamiętany po zmianie strony. Linia P1 w planie porannym i „+ Prośba” – E2E cases.spec. Puszczenie poza oknem – web cases-priority-view. Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/HKU3.2-1-macierz.png",
+        "test-results/odbior-maszynowy/RD-pc07/HKU3.2-2-po-powrocie.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT4b.1",
+      "verdict": "PRZECHODZI",
+      "how": "Własny snt4-szablon-seria.spec.ts (SNT4b.1): „Usuń z szablonu (Blok A)” daje pasek „Usunięty z szablonu: Blok A · Cofnij”; rekord załącznika szablonu i własny jutra do kosza, własny dzisiejszy zostaje, dzisiejszy Blok A zostaje z załącznikiem, jutro bloku nie ma; „Cofnij” (i Ctrl+Z) przywraca blok i załączniki; „Usuń” szablonu – „Usunięty szablon: Szablon B · Cofnij”, te same załączniki do kosza, „Cofnij” przywraca szablon i załączniki. Dzień miniony – fs attachments.test („ze wszystkich dni”) przechodzi. Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT4b.1-1-pasek-usuniety-z-szablonu.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT4b.1-2-dzis-zostaje-z-wlasnym.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT4b.1-3-pasek-usuniety-szablon.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT4b.2",
+      "verdict": "PRZECHODZI",
+      "how": "Własny snt4b2-seria.spec.ts (D423): „Zakończ serię” kończy ją wczoraj, dzisiejsze niezaczęte wystąpienie znika, jego własny załącznik idzie do kosza, załącznik serii zostaje; „Seria zakończona: Seria S · Cofnij” i Ctrl+Z przywracają. „To i następne” / „Cała seria” – fs series.test i E2E series.spec przechodzą. Zrzuty obejrzane.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT4b.2-1-seria-zakonczona.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT4b.2-2-dzis-bez-wystapienia.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT4b.2-3-po-cofnij.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT4b.3",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "fs attachments.test przechodzi (zmiana szablonu z innego komputera zostawia załączniki, rekord czeka na odpowiedź na pytanie, „Cofnij” jest).",
+      "windowsRemaining": "Prawdziwy konflikt OneDrive na dwóch komputerach: usunięcie bloku z załącznikiem na A, zmiana szablonu na B, odpowiedź na pytanie w obie strony.",
+      "screenshots": [],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT1.1",
+      "verdict": "PRZECHODZI",
+      "how": "Własny snt1-widoki.spec.ts: „3 dni” = 21/22/23.12 (wczoraj · dziś · jutro), wybrany widok zostaje po ponownym uruchomieniu (3 dni, potem Agenda); E2E week.spec („Widoki SNT1”) i web week-page-modes przechodzą. Zrzut obejrzany.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT1.1-1-trzy-dni.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT1.2",
+      "verdict": "ZASTAPIONE",
+      "how": "Punkt sam mówi, że od 1.24.0 zastąpił go EN2 (pasek energii przy krawędzi kolumny zamiast krzywej, D500); nie odbierany.",
+      "windowsRemaining": null,
+      "screenshots": [],
+      "bug": null,
+      "supersededBy": "EN2 / D500 (1.24.0)"
+    },
+    {
+      "id": "SNT1.3",
+      "verdict": "PRZECHODZI",
+      "how": "Ocena istoty: blok dnia bieżącego przeciągalny, sesja i blok dnia minionego nie (data-movable, własny snt1-widoki.spec.ts); E2E week.spec („Przeciąganie SNT1”) i web week-move przechodzą: linia „Przeniesiono … · Cofnij” przywraca oba dni, dzień miniony odmawia. Rozsuwanie zastąpione przez D708 – na zajętym miejscu „Nakłada się na N bloków · Rozsuń”.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT1.1-1-trzy-dni.png"
+      ],
+      "bug": null,
+      "supersededBy": "D708 (1.42, „Sztywna oś”) – bez samoczynnego rozsuwania, „Nakłada się na N bloków · Rozsuń”"
+    },
+    {
+      "id": "SNT1.4",
+      "verdict": "PRZECHODZI",
+      "how": "Ocena istoty przez web week-move.test i fs/unit multi-day: zaczęty zakotwiczony zostaje z „został – już trwa”, zaparkowany z „zaparkowany”, „Przenieś na…” daje tę samą linię, „Cofnij” przywraca oba dni i kotwicę. Zakotwiczony niezaczęty od D708 p.3 zostaje na swojej godzinie zamiast jechać z kotwicą – test to potwierdza.",
+      "windowsRemaining": null,
+      "screenshots": [],
+      "bug": null,
+      "supersededBy": "D708 p.3 – zakotwiczony niezaczęty zostaje w swoim dniu z godziną"
+    },
+    {
+      "id": "SNT1.5",
+      "verdict": "PRZECHODZI",
+      "how": "Własny snt1-widoki.spec.ts: Agenda – 7 dni 22–28.12 od dziś, niedziela 27.12 „nic”, klik w nagłówek dnia otwiera ten dzień; całodniowe nad blokami i klik w blok – web week-views/agenda i E2E week.spec. Zrzut obejrzany.",
+      "windowsRemaining": null,
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT1.5-1-agenda.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SNT1.6",
+      "verdict": "CZESCIOWO",
+      "how": "Własny snt1-widoki.spec.ts: kropka obciążenia low/mid/high przy <80 %, 80–100 %, >100 % w trzech różnych kolorach z podpowiedzią „Praca … z …”, najwyżej 3 paski, „+N” z rodzajem, dzień bez bloków bez pasków i „+N”, dni stycznia tylko z całodniowymi; web month-cells i E2E week.spec („Miesiąc SNT1”) przechodzą. Rozbieżność dokumentów: niedziela 27.12 bez bloków ma kropkę „Praca 0 min z 3 h” (poziom najniższy) – tak każe T904 i specyfikacja („dzień bez budżetu: bez pracy najniższy”; bez kropki tylko dzień nieczytelny i miniony bez obecności, T918), a punkt mówi „dzień bez pracy nie ma kropki”.",
+      "windowsRemaining": "Rozstrzygnąć, czy przyszły dzień bez pracy ma mieć najniższą kropkę (T904, specyfikacja), czy żadnej (tekst punktu); poprawić punkt albo T904.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc07/SNT1.6-1-miesiac.png",
+        "test-results/odbior-maszynowy/RD-pc07/SNT1.6-2-niedziela-z-kropka.png"
+      ],
+      "bug": null,
+      "supersededBy": null
+    }
+  ],
+  "notes": "Własne spec-e w tests/odbior-maszynowy/pc/RD-pc07 (snt4-otwieranie, snt4-szablon-seria, snt4b2-seria, snt5-kroki, snt5-3-kroki-zrodla, hku-sprawy, snt1-widoki) – wszystkie przechodzą. Vitest: 29 plików, 582 testy przechodzą; E2E attachments, series, steps-screens, steps, cases (10), quick, week (4) przechodzą (wyjście w test-results/odbior-maszynowy/RD-pc07/e2e). Uwagi wizualne (nie blokują): (1) okno zakresu serii „Zmienić blok z serii?” (scopeAsk.tsx) – podpowiedzi pod „Tylko to” i „To i następne” ucięte i nachodzą na następny przycisk (SNT5.3-2-pytanie-o-zakres.png); (2) w wąskim kafelku „Tygodnia” obok sesji licznik kroków „✓ 2/4” bywa ucięty. SNT1.6: tekst punktu („dzień bez pracy nie ma kropki”) kłóci się z T904 i specyfikacją (dzień z budżetem bez pracy – kropka najniższa) – do rozstrzygnięcia w dokumentach, aplikacja zgodna ze specyfikacją. Odbiór na gołym Linuksie: shell (openPath/showItemInFolder/openExternal) podmieniony na rejestr wywołań – prawdziwe otwieranie programów sprawdza człowiek na Windows."
+}

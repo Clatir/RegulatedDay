@@ -1,0 +1,289 @@
+{
+  "batch": "RD-pc08",
+  "results": [
+    {
+      "id": "SNT1.7",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Logika konfliktu przy przeniesieniu sprawdzona testami: tests/web/week-move.test.ts i tests/fs/multi-day.test.ts są zielone. E2E tests/e2e/week.spec.ts „Przeciąganie bloku wt→śr” z „Przeniesiono … · Cofnij” też jest zielone: Cofnij przywraca oba dni. Prawdziwej synchronizacji OneDrive w Linuksie nie da się sprawdzić.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Dwa komputery przez OneDrive: na A przeciągnij blok wt→śr, a na B w tym samym czasie zmień go albo przenieś na czwartek. Po synchronizacji blok ma być w jednym dniu na obu komputerach i nigdy nie zniknąć z obu. Przy konflikcie aplikacja ma zapytać.",
+      "bug": null
+    },
+    {
+      "id": "SNT1.8",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/extra.spec.ts, test „SNT1.8 miesiąc”: dzień przyszły ma blok stały 09:00 i trzy elastyczne. Paski w kolejności: Stały, Elastyczny A (05:00), Elastyczny B (06:00), do tego „+1 blok”. Obejrzałem zrzut. Zielone są też E2E week.spec „Miesiąc (D429)” i „Miesiąc (SNT1)” oraz testy web month-cells i calendars-views (ukryty kalendarz, niewykonane i w tle bez paska), unit multi-day i fs multi-day.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/SNT1.8-1-miesiac.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "SNT1.9",
+      "verdict": "CZESCIOWO",
+      "how": "Zmiana: D461 – przycisku „Dodaj” nie ma, nowy blok zapisuje się przy opuszczeniu pola albo Enterem. Zielone są E2E block-name.spec (4 testy): „+ Blok” z kursorem w „Nazwa”, Enter zapisuje, kafelek pokazuje nazwę i kategorię przy godzinach, oś Szablonów, F2 i dwuklik. Zielone jest też week.spec D431: okienko „Nowy blok” z kursorem w Nazwa, Enter i „Więcej”. Web block-name, unit block-name i fs search-days też przechodzą: seria pyta o zakres, Ctrl K, Agenda, miesiąc, blok zadania i usunięty w trakcie.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Rzut oka: pasek pulpitu z nazwą trwającego bloku, dzień z zajęciami z PDF zjazdów w Tygodniu, 3 dniach, Agendzie i miesiącu oraz zmiana nazwy wystąpienia serii w Dziś (pytanie o zakres).",
+      "bug": null
+    },
+    {
+      "id": "EN1",
+      "verdict": "ZASTAPIONE",
+      "how": "Domyślnie przy osi „Dziś” są pasy B+ nad osią, a pasów przy osi nie ma (zrzut EN1-1). Skrypt tests/odbior-maszynowy/pc/RD-pc08/energy.spec.ts EN1 włącza prefs.energyLanes i sprawdza istotę punktu: 4 pasy z kreską rezerwy w każdym, jaśniejszy słupek na rezerwie albo niżej, liczby przy „teraz” wyśrodkowane na linii (±4 px) i równe tym z podpowiedzi „HH:MM · głowa N · emocje N · bodźce N · ciało N”. Legenda: „energia 0–100”, G/E/B, rezerwa, „jaśniej – na rezerwie albo niżej”. Wszystko się zgadza; zrzuty obejrzane. Web energy-draw zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/EN1-1-domyslnie-pasy-B+.png",
+        "test-results/odbior-maszynowy/RD-pc08/EN1-2-pasy-przy-osi-hover-teraz.png",
+        "test-results/odbior-maszynowy/RD-pc08/EN1-3-legenda.png",
+        "test-results/odbior-maszynowy/RD-pc08/EN1-4-po-przewinieciu.png"
+      ],
+      "supersededBy": "D1032 (1.63): pasy przy osi tylko jako opcja „Pasy energii przy osi”, domyślnie pasy B+ nad osią (D1031). Doszła czwarta pula ciało (D520) i słowa „na rezerwie albo niżej” (D689).",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "EN2",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/energy.spec.ts EN2 sprawdza Tydzień. Pasek dziś bez „przyjęte”, bloki od 6 px i na prawo od paska. Kolor paska to najsłabsza pula z podpowiedzi przy kilku wysokościach. W niedzieli podpowiedź mieści się w oknie, na lewo od paska. W 3 dniach wczoraj nie ma paska i bloki stoją od krawędzi, a jutro ma „przyjęte” i jest bledsze. Podgląd przeciągania stoi na prawo od paska. Zrzuty obejrzane. Zielone są też web day-grid i energy-draw oraz E2E week.spec „Widoki”. Uwaga: legenda mówi „na rezerwie albo niżej” (D689) i ma 4 pule (D520).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/EN2-1-tydzien-hover-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc08/EN2-2-niedziela-hover.png",
+        "test-results/odbior-maszynowy/RD-pc08/EN2-3-trzy-dni.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "EN3",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Ocena czytelności odcieni należy do użytkownika. Zrzuty EN2 pokazują paski dziś, jutro („przyjęte”) i w niedzieli.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/EN2-1-tydzien-hover-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc08/EN2-3-trzy-dni.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Przez kilka dni patrz w „Tygodniu” na dni z niską energią. Sprawdź, czy „dobrze” i „uwaga” da się odróżnić bez najeżdżania i czy jutrzejsze „przyjęte” nie myli się z dzisiejszym „dobrze”.",
+      "bug": null
+    },
+    {
+      "id": "KK1",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/cost.spec.ts KK1: koszt stoi w prawym dolnym rogu kafelka. Praca 9·3·3·0, własny 7·2·1·0, wariant 6·0·0·0, regeneracja z minusem (−1·−2·−3·−1), krótki 15-minutowy 3·3·3·3. W „3 dniach” teksty są te same, w „Tygodniu” skrócone („9·3·3·0”). Niski kafelek w Tygodniu pokazuje koszt po najechaniu. Zrzuty obejrzane. Uwagi: są 4 liczby (D520) i koszt całego bloku, nie na godzinę (D695). Panel bloku nie ma już pola kosztu, więc porównanie z panelem nie dotyczy.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/KK1-1-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc08/KK1-2-dzis-krotki-seria.png",
+        "test-results/odbior-maszynowy/RD-pc08/KK1-3-trzy-dni.png",
+        "test-results/odbior-maszynowy/RD-pc08/KK1-4-tydzien-niski-hover.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KK2",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/cost.spec.ts KK2: klik w koszt jutrzejszego bloku otwiera okienko, nie panel. +2 głowa i −1 bodźce dają od razu 11·3·2·0 na kafelku i w pliku. Inny blok tej podkategorii się nie zmienia, a prognoza (energy-bands) się przelicza. Po Esc i ponownym otwarciu wartości zostają. „Jak podkategoria (9·3·3·0)” wraca do kosztu podkategorii (costs null). Na granicach 100 i −100 przyciski +/− są wyłączone, 101 jest odrzucane. Z Tygodnia emocje+ dają 9·4·3·0. Uwagi: zakres to −100…100 (D568), a napis brzmi „Jak podkategoria” (D510).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/KK2-1-okienko.png",
+        "test-results/odbior-maszynowy/RD-pc08/KK2-2-po-zmianie.png",
+        "test-results/odbior-maszynowy/RD-pc08/KK2-3-granica.png",
+        "test-results/odbior-maszynowy/RD-pc08/KK2-4-tydzien.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KK3",
+      "verdict": "CZESCIOWO",
+      "how": "Zielone są unit block-costs i cost-change (minione minuty po starym koszcie, nowy od chwili zmiany) oraz web tile-cost. E2E cost-routine.spec „✎ rutyny przy zaczętym bloku liczy od tej chwili” też jest zielony: log routine.cost od tej minuty. Nie obejrzałem pasów przed i za „teraz” na żywo po 20 minutach trwania bloku.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Zacznij blok, po ok. 20 min zmień jego koszt w okienku. Pasy (albo B+) przed „teraz” mają zostać bez zmian, a prognoza za „teraz” ma spadać szybciej.",
+      "bug": null
+    },
+    {
+      "id": "KK4",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/cost.spec.ts KK4: blok serii w Dziś pyta o zakres (Tylko to / To i następne / Cała seria). „Tylko to” zmienia tylko wystąpienie (4·3·3·3), plik serii zostaje bez kosztów. W „3 dniach” jutro „To i następne” tworzy wersję serii od jutra z kosztem 3·4·3·3, a dzisiejsza zostaje bez kosztu. Tydzień też pyta. Na dniu minionym klik w koszt nie otwiera okienka. Blok skończony (sam napis) sprawdza web tile-cost. Uwaga o wyglądzie: w oknie „Zmienić blok z serii?” opisy pod „Tylko to” i „To i następne” wychodzą poza przycisk o stałej wysokości 28 px i chowają się pod następnym (zrzuty KK4-1..3).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/KK4-1-dzis-pytanie.png",
+        "test-results/odbior-maszynowy/RD-pc08/KK4-2-trzy-dni-pytanie.png",
+        "test-results/odbior-maszynowy/RD-pc08/KK4-3-tydzien-pytanie.png",
+        "test-results/odbior-maszynowy/RD-pc08/KK4-4-dzien-miniony.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KT1",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/tree.spec.ts „KT1 + KT3”: grupy Praca, Nauka, Dom i opieka, Wolne, Inne. Sekcji „Sposoby regeneracji” nie ma, a każda dawna kategoria jest podkategorią. „Inne” nie ma „Usuń”. „+ Kategoria” Trading staje przed Inne, a zmiana nazwy na „Rynki” zapisuje się w rd.json. Zielone są też E2E category-tree.spec (3 testy) oraz unit, web i fs category-tree.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/KT1-1-kategorie.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT1-2-nowa-kategoria.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KT2",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/tree.spec.ts „KT2 + KT5”: zmiana „Kategoria” przenosi Journaling do Wolne. Warianty Regeneracji zawierają 6 dawnych sposobów. „+ Wariant” Kąpiel ma „koszt jak podkategoria”; po wyłączeniu ma własne liczby i zmienione miejsce. Usunięcie wariantu i „Pokaż archiwum” → „Przywróć” działają. Koszt drzemki (głowa −5) zmienia kafelek z −3·−1·−2·−3 na −5·−1·−2·−3. Uwaga: 4 liczby (D520).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/KT2-1-warianty.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT2-2-archiwum.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT2-3-kafelek-wariantu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KT3",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/tree.spec.ts „KT1 + KT3”: „Usuń” przy Praca otwiera okno z „Przenieś do …” (domyślnie Inne) i „Usuń też podkategorie”. Obejrzałem zrzut KT3-1. Potwierdzenie przenosi podkategorie do Inne, a „Cofnij” przywraca stan. Wariant „Usuń też podkategorie” usuwa je, a „Cofnij” je przywraca.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/KT3-1-okno.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT3-2-po-przeniesieniu.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT3-3-usuniete-z-podkategoriami.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT3-4-po-cofnij.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KT4",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/tree.spec.ts KT4: lista „Podkategoria” z nagłówkami kategorii jest taka sama w panelu bloku, w okienku nowego bloku w Tygodniu i w zadaniu w Sprawach (porównanie optgroup). Ostatnia pozycja „+ Nowa…” otwiera „Nowa podkategoria” z Kategorią bloku (Praca). „Nowy wariant” ma włączony „koszt jak podkategoria”. Okienko kosztu pokazuje „Jak podkategoria (9·3·3·0)”, „Jak wariant (−3·−1·−2·−3)” i „Jak rutyna (4·0·1·0)”. Obejrzałem zrzut Spraw.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/KT4-1-panel.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT4-2-nowa-podkategoria.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT4-3-nowy-wariant.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT4-4-jak-rutyna.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT4-5-tydzien.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT4-6-sprawy.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KT5",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/tree.spec.ts „KT2 + KT5”: Ctrl K „Kąpiel” otwiera Ustawienia z rozwiniętym wierszem Regeneracji, w którym jest Kąpiel. Ctrl K „Journaling” pokazuje wiersz podkategorii w widoku, a „Dom i opieka” – wiersz kategorii w widoku.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/KT5-1-kapiel.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT5-2-podkategoria.png",
+        "test-results/odbior-maszynowy/RD-pc08/KT5-3-kategoria.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KT6",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Potrzebne są dwa komputery, w tym jeden ze starszą wersją 1.24. Tu nie da się tego sprawdzić. Odczyt drzewa przez folder sprawdza fs/category-tree (zielony).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na drugim komputerze z wersją 1.24 otwórz aplikację po zmianie drzewa kategorii. Ma zaproponować instalację nowej wersji, a dane i kategorie mają się nie psuć.",
+      "bug": null
+    },
+    {
+      "id": "ED1",
+      "verdict": "CZESCIOWO",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/extra.spec.ts „ED1 + ED2”: w Dziś przy bloku z wariantem jest ✎ przy Podkategorii i przy Wariancie, a przy bloku z rutyną – ✎ przy Rutynie. Na dniu minionym ✎ przy podkategorii i wariancie nie ma. Web edit-thing i edit-scope są zielone: nowy blok, Szablony, seria, panel tylko do odczytu, rzecz od jutra.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/ED1-1-panel-wariant.png",
+        "test-results/odbior-maszynowy/RD-pc08/ED1-2-panel-rutyna.png",
+        "test-results/odbior-maszynowy/RD-pc08/ED1-3-dzien-miniony.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Rzut oka na ✎ w panelu nowego bloku, w Szablonach i w serii.",
+      "bug": null
+    },
+    {
+      "id": "ED2",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/extra.spec.ts „ED1 + ED2”: okno „Podkategoria Analiza” stoi na środku, a pola są wypełnione (głowa 9). Przed zmianą okno pisze „Nic nie zmieniono.”. Po zmianie widać „Zmieni 2 bloki od dziś” i linię składu („w dniach: 1 · w szablonach: 1 · w seriach: 0 …”) – zrzut obejrzany. Esc i „Anuluj” nie zmieniają ustawień ani kafelka. Zielone są też E2E edit-thing.spec i web edit-thing.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/ED2-1-okno-zmieni.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "ED3",
+      "verdict": "CZESCIOWO",
+      "how": "Zielony jest E2E edit-thing.spec: „Zapisz” przy domyślnym „od jutra” zmienia koszt od dziś (from = dziś) i kafelek od razu pokazuje 4·3·3·3. Zielony jest też E2E cost-routine.spec (koszt zaczętego bloku od tej chwili) oraz unit cost-change i block-costs (minione minuty po starym koszcie). Uwaga: zapis idzie oknem ✎, w Ustawieniach koszt zmienia się „od dziś” (D514).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Zacznij blok, po kilku minutach zmień jego koszt i obejrzyj pasy przed „teraz”: mają zostać bez zmian.",
+      "bug": null
+    },
+    {
+      "id": "ED4",
+      "verdict": "CZESCIOWO",
+      "how": "Web edit-thing (✎ wariantu: nazwa, koszt, „jak podkategoria”, miejsce; ✎ rutyny: nazwa i kroki; odrzucony zapis pokazuje edit-error i okno zostaje) jest zielony. Zielony jest też E2E cost-routine.spec: ✎ rutyny zmienia koszt rutyny w „Rutynach”.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na drugim komputerze usuń wariant, a na tym spróbuj zapisać jego zmianę przez ✎: okno ma powiedzieć, dlaczego zapis się nie udał. Rzut oka na zmiany wariantu w „Kategoriach”.",
+      "bug": null
+    },
+    {
+      "id": "ED5",
+      "verdict": "PRZECHODZI",
+      "how": "Web edit-scope jest zielony: 62 dni naprzód, szablony, serie, bez sesji i wykładów, bez bloków skończonych dziś przy samej zmianie kosztu. W skrypcie tests/odbior-maszynowy/pc/RD-pc08/extra.spec.ts liczba „Zmieni 2 bloki od dziś” zgadza się z zasianym blokiem dnia i blokiem szablonu („w dniach: 1 · w szablonach: 1 · w seriach: 0”). Linia mówi też, że blokami sesji, wykładów i zjazdów się nie liczy.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/ED2-1-okno-zmieni.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KS1",
+      "verdict": "PRZECHODZI",
+      "how": "Zielony jest E2E cost-routine.spec „koszt w Szablonach”: kafelek bloku szablonu ma koszt i okienko, nie ma pytania o serię (series-scope 0), a zmiana to własny koszt bloku w wersji od daty zmian. Web tile-cost (sesja i wykład – sam napis) i unit block-costs też są zielone.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KS2",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/extra.spec.ts „KS2 + KS3”: rutyna bez kosztu pokazuje koszt podkategorii i „jak podkategoria”. [+] i [−] ustawiają „własny koszt rutyny”. Przy 100 [+] jest wyłączony, a 101 jest odrzucane z komunikatem „Wpisz liczbę od −100 do 100.”. Po ponownym otwarciu wartość zostaje, kroki zwykłe i na gorsze dni też. „Jak podkategoria (…)” wraca, costs null. Uwagi: pole nazywa się „Koszt bloku” (D695), zakres to −100…100 (D568). Komunikat błędu w okienku nachodzi lekko na pole „emocje” – sprawa wyglądu.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/KS2-1-jak-podkategoria.png",
+        "test-results/odbior-maszynowy/RD-pc08/KS2-2-wlasny-granica.png",
+        "test-results/odbior-maszynowy/RD-pc08/KS2-3-po-powrocie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KS3",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc08/extra.spec.ts „KS2 + KS3”: blok z rutyną Poranek pokazuje 4·0·1·0 w Dziś, w 3 dniach i w Tygodniu. Własny koszt bloku wygrywa (*5·0·1·0), a „Jak rutyna (4·0·1·0)” wraca do kosztu rutyny. Zmiana kosztu rutyny na 60 zmienia kafelek (60·0·1·0) i prognozę (tekst energy-bands inny niż przed zmianą).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc08/KS3-1-trzy-dni.png",
+        "test-results/odbior-maszynowy/RD-pc08/KS3-2-dzis-po-zmianie-rutyny.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    }
+  ],
+  "notes": "Brak regresji funkcjonalnych w paczce. Wada wyglądu (KK4): w oknie „Zmienić blok z serii?” przyciski mają stałą wysokość (.btn { height: 28px } w src/renderer/styles/index.css ok. l. 269–270, wygląd 6a). Przycisk z opisem w src/renderer/features/series/scopeAsk.tsx:56 ma „btn flex flex-col … py-2” bez nadpisania wysokości, więc opisy pod „Tylko to” i „To i następne” wychodzą poza przycisk i chowają się pod następnym. Drobiazg (KS2): komunikat „Wpisz liczbę od −100 do 100.” w okienku kosztu nachodzi na pole poniżej. Opisy wielu punktów zastąpiły późniejsze decyzje: D520 (4 pule), D568 (−100…100), D695 (koszt całego bloku), D1031/D1032 (pasy B+, pasy przy osi jako opcja), D461 (bez „Dodaj”), D510 („Jak podkategoria”), D689 („na rezerwie albo niżej”). Skrypty: tests/odbior-maszynowy/pc/RD-pc08/{energy,cost,tree,extra}.spec.ts – wszystkie zielone. Istniejące testy: vitest 25 plików (556 testów) zielone, E2E block-name, category-tree, cost-routine, edit-thing i week.spec zielone."
+}

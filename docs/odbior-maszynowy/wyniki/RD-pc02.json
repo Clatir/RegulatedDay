@@ -1,0 +1,288 @@
+{
+  "batch": "RD-pc02",
+  "results": [
+    {
+      "id": "E4b.12",
+      "verdict": "CZESCIOWO",
+      "how": "Uruchomiono tests/e2e/smoke.spec.ts: „pasek pulpitu przeciągnięty za uchwyt…” (D303) i „uchwyt paska bez wciśnięcia w oknie (E4b.12)” (T1500) – oba przechodzą: pasek idzie za podstawionym kursorem, samo kliknięcie uchwytu nic nie zapisuje, puszczenie nad przyciskiem nic nie klika, miejsce zapamiętane w prefs. tests/unit/placement.test.ts (granice monitorów, środek na monitorze pod spodem, obszar roboczy bez paska zadań, to samo miejsce po ponownym starcie) – zielone. Zmiana: uchwyt ⠿ stoi stale widoczny, przygaszony (D564 P17), a nie tylko po najechaniu.",
+      "screenshots": [],
+      "windowsRemaining": "Prawdziwą myszą chwyć ⠿ i przeciągnij pasek na środek, na drugi monitor i daleko za krawędź; zamknij aplikację z menu ikony i uruchom ponownie – pasek w tym samym miejscu, nie wchodzi na pasek zadań, nie klika przycisków.",
+      "supersededBy": "D564 P17 (uchwyt ⠿ stale widoczny przygaszony zamiast „tylko po najechaniu”)",
+      "bug": null
+    },
+    {
+      "id": "E4b.15",
+      "verdict": "CZESCIOWO",
+      "how": "Skrypt bar-requests.spec.ts („E4b.15 …”): blok Nauka – data-tone=praca w pasku okna, pasku pulpitu i panelu; tło paska pulpitu rgb(252,241,230) = barBackground('praca') z TONES.praca #E8A15A; posiłek – data-tone=zycie (#C9A2D6) w obu paskach. Zrzuty obejrzane: ciepły pomarańczowy pas przy pracy, lawendowy przy posiłku (wygląd 6a – ton cienko na panelu, D1035). tests/unit/engine/widget-view.test.ts i theme.test.ts zielone (iconColor z tego samego zestawu).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E4b.15-1-okno-praca.png",
+        "test-results/odbior-maszynowy/RD-pc02/E4b.15-2-pasek-praca.png",
+        "test-results/odbior-maszynowy/RD-pc02/E4b.15-3-panel-praca.png",
+        "test-results/odbior-maszynowy/RD-pc02/E4b.15-4-okno-posilek.png",
+        "test-results/odbior-maszynowy/RD-pc02/E4b.15-5-pasek-posilek.png"
+      ],
+      "windowsRemaining": "Rzut oka na ikonę przy zegarze w czasie bloku pracy i posiłku – ten sam odcień co pas paska.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E5.1",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Aktualizacja do 0.5.0 to instalator (tests/update – tylko CI Windows). Sprawdzono maszynowo: sekcja CHANGELOG.md „## 0.5.0” ma dokładnie trzy punkty, ostatni mówi, że przyciski próśb, znacznik i panel wariantów pojawią się w pasku w następnej wersji; tests/fs/e3-data.test.ts („kopia przed aktualizacją…”) i tests/unit/changelog-notes.test.ts zielone. Punkt historyczny – wersja 0.5.0 dawno minęła.",
+      "screenshots": [],
+      "windowsRemaining": "Przy najbliższej aktualizacji (nocnej albo „Zainstaluj teraz”): aplikacja wstaje sama, bez banera „nie udała się”, „Co nowego” bieżącej wersji przy pierwszym otwarciu okna, plan, sprawy, szablony i ustawienia całe.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E5.2",
+      "verdict": "ZASTAPIONE",
+      "how": "Punkt oznaczony w docs/odbior.md jako „Nie dotyczy od 0.11.0” – pasek celowo zmienił się w 0.11.0 (elementy E5 w pasku), odbiór w E5b.1–E5b.6. Nie sprawdzano.",
+      "screenshots": [],
+      "windowsRemaining": null,
+      "supersededBy": "E5b.1–E5b.6 (0.11.0, D315/D317) – pasek z „Prośba ▸” i wariantami",
+      "bug": null
+    },
+    {
+      "id": "E5b.1",
+      "verdict": "PRZECHODZI",
+      "how": "bar-requests.spec.ts na pasku pulpitu przy schowanym oknie głównym: „⋯” → „Prośba ▸” – wiersze „Zrobione teraz:” i „Pilne:” z Mama, Ola, Kuba (pierwsze trzy bez historii), „inna…”, „+ Prośba do kolejki”; po Ola – „Prośba: Ola · 0:00 · Koniec” i cicha linia „Nauka (NotebookLM) – pauza, wróci po „Koniec””, bez kropki, bez „Zaparkuj”, bez „Koniec pracy?”, okno się nie otwiera; po „Koniec” blok wraca z odliczaniem, bez pytania o koszt. Zmiany: „Prośba ▸” jest w „⋯” (D564 P17), trwająca prośba „Prośba: Ola” zamiast „Zrobione teraz · Ola” (D564 P20). Czas „0:00” to godz:min (D312). Także screens.spec.ts „prośby w pasku” zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E5b.1-1-rozwiniecie.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.1-2-zrobione-teraz.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.1-3-po-koncu.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D564 P17/P20 (Prośba ▸ w „⋯”, „Prośba: <osoba>” zamiast „Zrobione teraz · <osoba>”)",
+      "bug": null
+    },
+    {
+      "id": "E5b.2",
+      "verdict": "PRZECHODZI",
+      "how": "bar-requests.spec.ts: „Pilne” → Mama – wiersz „Pilne · Mama · szacunek: 5 15 30 60 −5 15 min +5 Zacznij”, domyślnie 15 min, prośba nie startuje przed „Zacznij”; −5 trzy razy: 10 → 5 → 5 (nie schodzi poniżej 5), +5 → 10, 30 → „30 min”; po „Zacznij” – „Pilne · Mama · 0:00 z 30 min · Koniec”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E5b.2-1-szacunek.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.2-2-pilne-trwa.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E5b.3",
+      "verdict": "PRZECHODZI",
+      "how": "bar-requests.spec.ts: „⋯” → „Mniej pytań” (widget.quiet=true); „Pilne” → Mama startuje od razu „z 15 min” bez pytania o szacunek; „inna…” przy „Zrobione teraz:” zaczyna prośbę bez okna (okno główne schowane zostaje schowane). Poza ciszą „inna…” otwiera okno główne na ekranie „Sprawy” (dawne Prośby, D384) – zrzut obejrzany. Zmiana: prośba bez osoby to „Prośba: bez osoby” zamiast „osoba: ?” (D1003).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E5b.3-0-cisza-pasek.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.3-1-pilne-cisza.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.3-2-inna-cisza.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.3-3-inna-poza-cisza-okno.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D1003 („bez osoby” zamiast „osoba: ?”), D384 (ekran Sprawy zamiast Prośby)",
+      "bug": null
+    },
+    {
+      "id": "E5b.4",
+      "verdict": "PRZECHODZI",
+      "how": "night-request.spec.ts: zegar aplikacji 03:58:45 (cisza nocna) – w pasku pulpitu i w panelu „Prośba ▸” w wierszu (bez „⋯”); prośba Mama zaczęta przed 04:00; po 04:00 widget.day = nowy dzień, a „Prośba: Mama · 0:01 · Koniec” stoi dalej; „Koniec” kończy ją – request.start i request.end w logu dnia startu, nic w logu nowego dnia, bez komunikatu „nie trwa”. Zrzuty obejrzane. Także tests/fs/widget.test.ts („prośba sprzed 04:00”) i tests/web/bar-render.test.ts zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E5b.4-1-noc-pasek.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.4-2-noc-panel.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.4-3-po-0400-prosba-trwa.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.4-4-po-koniec.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E5b.5",
+      "verdict": "PRZECHODZI",
+      "how": "bar-requests.spec.ts („E5b.5 E5b.6”): granica zatwierdzona 17:15, plan 15:00–17:00; „Pilne” 60 min → „◆ warianty” w pasku; panel w pasku (bez nowego okna) z 3 wariantami: „Skróć Inne obowiązki o 45 min · koniec pracy 17:15”, „Przesuń … na jutro · koniec pracy 17:00”, „Zostaw · przedłużenie 45 min”; wybór pierwszego skraca blok b z 60 na 15 min w pliku dnia, znacznik znika, linia „Przestawiono: … · Cofnij”; „Cofnij” przywraca 60 min. tests/fs/widget.test.ts („warianty w pasku”, tryb sesji) i variants.test.ts zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E5b.5-1-znacznik.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.5-2-panel-wariantow.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.5-3-przestawiono.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.5-4-os-dnia-po-wariancie.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.5-5-po-cofnij.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E5b.6",
+      "verdict": "PRZECHODZI",
+      "how": "bar-requests.spec.ts: przy planie, który się mieści, „⋯” → „Przestaw plan” – „Plan się mieści – nie ma czego przestawiać.”; przy planie za granicą „Przestaw plan” otwiera warianty bez znacznika; „Zostaw” zamyka panel, plan bez zmian (blok b 60 min), znacznik nie wraca przez 20 s. Uwaga kosmetyczna: komunikat „Plan się mieści…” jest czerwony (kolor błędu) i zostaje kilka sekund nad linią „Przestawiono”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E5b.6-1-plan-sie-miesci.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.6-2-przestaw-plan.png",
+        "test-results/odbior-maszynowy/RD-pc02/E5b.6-3-po-zostaw.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E6a.1",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Instalator i aktualizacja – tylko CI Windows (tests/update). Sprawdzono: CHANGELOG.md „## 0.6.0” ma cztery punkty, ostatni mówi, że ekran rytuału i poranne niezamknięte dni pojawią się w jednej z następnych wersji. Punkt historyczny.",
+      "screenshots": [],
+      "windowsRemaining": "Przy najbliższej aktualizacji: aplikacja wstaje sama, „Co nowego” bieżącej wersji, dane dnia, sprawy i szablony całe.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E6a.2",
+      "verdict": "CZESCIOWO",
+      "how": "tests/unit/engine/explain.test.ts zielony (m.in. „po bloku pracy przesuwa się z nim jak przy odpoczynku – nie mija, bez komunikatu (D255, D262)”, „„Koniec pracy” kończy go i odpowiada „odpoczynek””, „trwa … do pierwszej przerwy ponad 10 min”). Pełnego wieczornego przebiegu (godzina bez odpowiedzi na „Dalej?”, użycie innego programu) nie odtworzono – wymaga prawdziwego wejścia spoza okna RD. Zmiana: „Koniec pracy” w pasku to dziś „Kończę pracę na dziś” w „⋯” (D960).",
+      "screenshots": [],
+      "windowsRemaining": "Wieczorem zostaw blok pracy bez odpowiedzi na „Dalej?”, pracuj w innym programie: twardy koniec w „Dziś” idzie z zegarem, brak powiadomienia „Twardy koniec projektów”; „Kończę pracę na dziś” niczego nie zaczyna.",
+      "supersededBy": "D960 („Koniec pracy” w pasku → „Kończę pracę na dziś” w „⋯”)",
+      "bug": null
+    },
+    {
+      "id": "E6a.3",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Istota to powiadomienie Windows. Logika minięcia twardego końca po projekcie przy pierwszym wejściu i komunikat raz – tests/unit/engine/explain.test.ts („po projekcie mija w nim przy wejściu, z komunikatem (D250)”, „…przy przerwie w wejściu w minucie twardego końca mija dopiero przy wejściu”) – zielone.",
+      "screenshots": [],
+      "windowsRemaining": "Wieczór z niezebranym minimum projektów: blok Projekty kończy się sam, pracuj w Notatniku do twardego końca – jedno powiadomienie „Twardy koniec projektów” przy ruchu myszy, w „Dziś” pula projektów 0 min.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E6a.4",
+      "verdict": "ZASTAPIONE",
+      "how": "Punkt oznaczony w docs/odbior.md jako „Nie dotyczy od 0.12.0” – rytuał i niezamknięte dni pojawiają się celowo (odbiór w E6c.1–E6c.5). Nie sprawdzano.",
+      "screenshots": [],
+      "windowsRemaining": null,
+      "supersededBy": "E6c.1–E6c.5 (0.12.0) – ekrany rytuału",
+      "bug": null
+    },
+    {
+      "id": "E6b.1",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Instalator i aktualizacja – tylko CI Windows. Sprawdzono: CHANGELOG.md „## 0.7.0” ma cztery punkty, ostatni mówi, że ekrany rytuału, eksportu i przywracania pojawią się w jednej z następnych wersji. Punkt historyczny.",
+      "screenshots": [],
+      "windowsRemaining": "Przy najbliższej aktualizacji: aplikacja wstaje sama, „Co nowego” bieżącej wersji, dane całe.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E6b.2",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "tests/fs/backup.test.ts i tests/unit/worker.test.ts zielone (ZIP z plikami danych, rotacja, proces w tle, zawieszenie, wyjście zatrzymuje proces); E2E smoke.spec.ts „proces pomocniczy (zadania w tle, T190) startuje ze zbudowanej aplikacji i odpowiada” – przechodzi. Prawdziwa kopia w OneDrive i Menedżer zadań – tylko Windows.",
+      "screenshots": [],
+      "windowsRemaining": "Po 12:00 otwórz OneDrive\\RegulatedDay\\backups\\daily – plik z dzisiejszą datą, w środku rd.json i foldery; w Menedżerze zadań podczas kopii „Regulated Day – zadania w tle”, po „Zakończ” go nie ma.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E6c.1",
+      "verdict": "PRZECHODZI",
+      "how": "ritual.spec.ts („E6c.1”): folder bez ritualFrom – prowadzący zapisuje w rd.json ritualFrom = dziś (tu po ~3 min od startu), rano nie ma karty dla dnia wcześniejszego; dzień instalacji ma rytuał po „Koniec pracy”; następnego ranka (08:00, ten sam folder) karta „Niezamknięte dni” z tym dniem, bez dnia sprzed niego. tests/fs/ritual.test.ts („pierwszy dzień rytuału”) zielony. Data jest w rd.json wspólnym dla komputerów.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E6c.1-1-dzien-instalacji-rytual.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6c.1-2-rano-niezamkniete.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E6c.2",
+      "verdict": "PRZECHODZI",
+      "how": "ritual.spec.ts („E6c.2 E6c.3 E6c.4”): przed końcem pracy brak „Rytuał”; po „Koniec pracy” w pasku pulpitu cicha pozycja „Rytuał” bez kropki; jej kliknięcie przy schowanym oknie otwiera okno na karcie „Rytuał zamknięcia”. Wybór „Był” przy niezaczętym posiłku zapisuje się (wiersz znika). Zmiana: karta zwinięta – „Jak minął dzień?” i „N pozostałych wydarzeń zostanie jak zapisano · Pokaż wszystkie wydarzenia ▸”; rozwinięte wiersze są w grupach („Czas i nieobecności”, „Zaparkowane i niezrobione”, „Oceny bloków”) zamiast jednej listy po godzinach (D1063). Także screens.spec.ts „rytuał zamknięcia” zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E6c.2-1-pasek-rytual.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6c.2-2-karta-zwinieta.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6c.2-3-karta-rozwinieta.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6c.2-4-po-wyborze.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D1063 (karta zwinięta, wiersze w grupach), D907",
+      "bug": null
+    },
+    {
+      "id": "E6c.3",
+      "verdict": "PRZECHODZI",
+      "how": "Istota w nowej formie: „Zamknij dzień” zamyka od razu – karta mówi „dzień zamknięty o …”, „Rytuał” znika z paska, w logu ritual.close (screens.spec.ts „rytuał zamknięcia…” zielony; własny skrypt – odpowiedź „Ciężej” zamyka dzień, „Rytuał” znika z paska pulpitu). Pytania „1 wiersz bez wyboru · Wróć · Zamknij dzień” już nie ma – usunięte decyzją D1066 (karta mówi to z góry).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E6c.3-1-pasek-po-zamknieciu.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D1066 (bez pytania „N wierszy bez wyboru · Wróć”)",
+      "bug": null
+    },
+    {
+      "id": "E6c.4",
+      "verdict": "PRZECHODZI",
+      "how": "ritual.spec.ts: „Ciężej” – aria-pressed=true, tło miękkiego akcentu, ramka i tekst w kolorze akcentu (niewybrany: białe tło, szara ramka); dzień się zamyka (D1063); potem „Jak zwykle” – liczy się ostatni wybór (day.felt usual w logu); po ponownym uruchomieniu aplikacji „Jak zwykle” dalej wybrane. Zmiana: zamiast wiersza na każdą kategorię jedno pytanie „Jak minął dzień?” (D907), a bloki pod „Rozwiń bloki ▸”. Uwaga kosmetyczna: z kursorem na wybranym przycisku zostaje tylko tło akcentu – ramka i tekst wracają do zwykłych (różnica od niewybranego nadal widoczna). tests/unit/engine/ritual.test.ts i tests/web/h2-pressed.test.ts zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E6c.4-1-ciezej-wybrane.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6c.4-2-jak-zwykle-wybrane.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6c.4-3-po-ponownym-otwarciu.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D907 (jedno pytanie „Jak minął dzień?” zamiast wiersza na kategorię), D1063",
+      "bug": null
+    },
+    {
+      "id": "E6c.5",
+      "verdict": "PRZECHODZI",
+      "how": "ritual.spec.ts („E6c.5”): rano trzy niezamknięte dni – karta przed planem porannym z „Jak zapisano · Popraw · Wolne · Nie pamiętam”, „„Jak zapisano” – co się zmieni: …”, przy dniu roboczym „Koniec pracy o 17:00 ✓”; „Popraw” otwiera rytuał tamtego dnia, po „Zamknij dzień” wraca dzisiejszy plan, a dzień znika z karty; „Jak zapisano” zamyka drugi dzień; „Pomiń” chowa kartę. ritual.close w logach obu dni. Zmiana słowa: „skutek:” → „co się zmieni:” (D1000). Wariantów „Pracowałem do …” i „po zamknięciu 1 wiersz czeka” nie odtwarzano.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E6c.5-1-karta.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6c.5-2-popraw-rytual.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6c.5-3-po-zamknieciu-powrot.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6c.5-4-po-jak-zapisano.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6c.5-5-po-pomin.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D1000 („co się zmieni” zamiast „skutek”)",
+      "bug": null
+    },
+    {
+      "id": "E6d.1",
+      "verdict": "CZESCIOWO",
+      "how": "data.spec.ts („E6d.1”, okno wyboru folderu podstawione): domyślny zakres 01.12.2026–21.12.2026; „Eksportuj…” – „Zapisano 3 pliki CSV w …”, pliki bloki.csv, prosby.csv, checkiny.csv z BOM, średnikiem i datami 21.12.2026; drugi eksport pyta „W tym folderze są już pliki eksportu” / „… – zastąpić je nowym eksportem?” (Zastąp · Anuluj), „Anuluj” zostawia stare pliki; „1.10” → 01.10.2026 (najbliższy miniony, nie za rok); „od” 26.12 po „do” – eksport odmawia „Zakres dat: „od” musi być przed „do”.” bez okna. screens.spec.ts „„Dane” w Ustawieniach” i csv.test.ts zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E6d.1-1-dane-eksport.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6d.1-2-zapisano.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6d.1-3-od-po-do.png"
+      ],
+      "windowsRemaining": "Otwórz trzy pliki w Excelu – dane w kolumnach, polskie daty; sprawdź, że pokazuje się okno Windows wyboru folderu.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E6d.2",
+      "verdict": "PRZECHODZI",
+      "how": "data.spec.ts („E6d.2”): kopia z wczoraj, notatka prośby zmieniona na „apteka”; „Wybrane rekordy…” – lista „Ustawienia | Szablon: Dzień zwykły | Szablon: Sobota | Szablon: Zjazd zdalny | Prośba: zakupy (Mama, dodana 21.12.2026) | Plan dnia 21.12.2026 | Plan dnia 20.12.2026” – bez nazw plików i identyfikatorów, dni od najnowszych; „Przywróć zaznaczone” – notatka „zakupy” wraca, komunikat „Przywrócono z kopii: 1 rekord – poprzednie wersje są w Historii.”, w .history wersja z „apteka”; ponowne przywrócenie – „… był już taki jak w kopii”, bez „Przywrócono”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E6d.2-1-lista-rekordow.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6d.2-2-przywrocono.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6d.2-3-byl-juz-taki.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6d.2-4-historia.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "E6d.3",
+      "verdict": "CZESCIOWO",
+      "how": "data.spec.ts („E6d.3”, okna Windows podstawione): opis „Cała kopia trafi do nowego, pustego folderu…”; folder niepusty – „Nie przywrócono: Folder … istnieje i nie jest pusty…”, nic nie nadpisane; folder w obecnym folderze danych – odmowa „Nowy folder leży w obecnym folderze danych…”; nowy pusty folder poza OneDrive – najpierw pytanie „Ten folder nie leży w OneDrive” / „Inne komputery go nie zobaczą…” (Przywróć · Anuluj), „Anuluj” nic nie robi; „Przywróć” – dane w nowym folderze, komunikat „Kopia przywrócona – ten komputer pracuje teraz w nowym folderze…”, Ustawienia pokazują nowy folder, stary zostaje nietknięty.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc02/E6d.3-1-opis.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6d.3-2-odmowa-niepusty.png",
+        "test-results/odbior-maszynowy/RD-pc02/E6d.3-3-po-przywroceniu.png"
+      ],
+      "windowsRemaining": "Przywróć do nowego, pustego folderu w OneDrive – bez pytania o OneDrive; sprawdź prawdziwe okno Windows wyboru folderu.",
+      "supersededBy": null,
+      "bug": null
+    }
+  ],
+  "notes": "Wszystkie 24 punkty przejrzane na wersji 1.69.2 (out/). Skrypty: tests/odbior-maszynowy/pc/RD-pc02/{bar-requests,ritual,data,night-request}.spec.ts – wszystkie przechodzą; uruchomiono też istniejące E2E (smoke: uchwyt, proces pomocniczy; screens: timer E4a/E4b, oba rytuały, „Dane”, prośby w pasku) i 15 plików testów jednostkowych/fs z linii „Automatycznie” (573 testy, zielone). Nie znaleziono regresji. Wiele punktów E5b/E6c opisuje starsze słowa i układ: „Prośba: <osoba>” (D564 P20), „Prośba ▸” w „⋯” (D564 P17), „bez osoby” (D1003), ekran Sprawy (D384), rytuał na jednym ekranie z „Jak minął dzień?” (D907, D1063, D1066), „co się zmieni” zamiast „skutek” (D1000) – oceniono istotę w nowej formie. Uwagi kosmetyczne: (1) „Plan się mieści – nie ma czego przestawiać.” pokazuje się na czerwono, jak błąd, i stoi kilka sekund także po wyborze wariantu; (2) wybrany przycisk „Jak minął dzień?” pod kursorem traci kolor ramki i tekstu (zostaje tło). Obserwacja środowiska: w tożsamości testowej prowadzący zapisał ritualFrom dopiero ~3 min po starcie (czekanie na ustalenie) – E2E muszą czekać dłużej niż 30 s."
+}

@@ -1,0 +1,322 @@
+{
+  "batch": "RD-pc06",
+  "results": [
+    {
+      "id": "J5.3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc06/J5.3-energy-order.spec.ts (5 testów, zegar 07:30): dzień z dobrą energią (najniższa Głowa 92), same bloki pracy przed stałym (najniższa 36, nic do przestawienia), dzień z J5.2 przed check-inem (54) i z wyłączonym modułem energii – w każdym brak karty `energy-order` w planie porannym, a „⋯ → Przestaw plan” w pasku pulpitu nie otwiera panelu wariantów i mówi „Plan się mieści – nie ma czego przestawiać.”; kontrola: ten sam dzień po check-inie ma kartę „54 → 60”. tests/unit/engine/energy-order.test.ts zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/J5.3-a-dobra-energia-2-pasek-przestaw-plan.png",
+        "test-results/odbior-maszynowy/RD-pc06/J5.3-b-same-bloki-pracy-2-pasek-przestaw-plan.png",
+        "test-results/odbior-maszynowy/RD-pc06/J5.3-c-przed-check-inem-2-pasek-przestaw-plan.png",
+        "test-results/odbior-maszynowy/RD-pc06/J5.3-d-modul-energii-wylaczony-1-plan-poranny.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "SNT6.1",
+      "verdict": "PRZECHODZI",
+      "how": "SNT6-search.spec.ts „SNT6.1” + tests/e2e/search.spec.ts (zielony) + testy unit/fs/web szukania: Ctrl K nad „Tygodniem” – okno z fokusem; „zolwia telefon” i „ŻÓŁWIA” znajdują blok sprzed 5 dni z datą i <mark>; niezmieniony blok szablonu („Przegląd poczty”) – dziś, jutro, potem minione od najnowszych, 5 + „Pokaż jeszcze” rozwija pozostałe; szablon, osoba prośby (grupa „Sprawy”), rutyna po kroku, kategoria; bez identyfikatorów; literówka – „…bez literówek…”; 18 znaków pisania + wynik w ~110 ms. Uwaga: szukane są tylko dni, które mają plik dnia (T651) – dzień nigdy niezmieniony (bez pliku) nie jest przeszukiwany; grupa „Prośby” nazywa się dziś „Sprawy” (L2, 1.14.0).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.1-1-notatka-bez-ogonkow.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.1-3-pokaz-jeszcze.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.1-4-literowka.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "SNT6.2",
+      "verdict": "PRZECHODZI",
+      "how": "SNT6-search.spec.ts „SNT6.2”: strzałki + Enter – blok minionego dnia i jutra otwierają „Dziś” na właściwym dniu z panelem tego bloku (nazwa w polu); szablon – „Szablony” z „Dzień zwykły”; sprawa (prośba) – „Sprawy”, wiersz rozwinięty i zaznaczony, fokus w polu „Notatka”; rutyna – jej edytor; kategoria – Ustawienia przewinięte do „Nauka”; sekcja „Komputery” kliknięciem – Ustawienia z sekcją w widoku; po 32 s (ponowny odczyt widoków) ekran nie wraca. Synchronizacji z drugim komputerem nie symulowano.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.2-1-blok-minionego-dnia.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.2-2-sprawa.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.2-3-kategoria.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.2-4-sekcja-klik.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "SNT6.3",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "SNT6-search.spec.ts „SNT6.3” i „SNT6.3b”: puste pole – „Polecenia”, potem „Ostatnio wybrane” (5 ostatnich); „Jutro”/„Wczoraj” tylko otwierają dzień (plik jutra bez zmian); „Nowy blok” otwiera panel nowego bloku, „Nowa prośba” – nową prośbę w „Sprawach”; wpisana nazwa szablonu + od razu Ctrl K – zapisana, potem paleta; nad oknem „Typ dnia” Ctrl K nic nie robi; Esc i klik obok zamykają; Ctrl K na pasku pulpitu – nic. Błąd: „Rytuał” wybrany z innego ekranu (np. Kalendarz) przełącza na „Dziś”, ale karta rytuału zostaje przewinięta tuż nad widocznym obszarem (top −31, bottom 153 = góra przewijanej kolumny) – powtarzalnie 3/3; z samego „Dziś” przewija poprawnie.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.3-7-rytual-z-kalendarza.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.3-8-rytual-z-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.3-5-ostatnio-wybrane.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT6.3-6-nad-dialogiem.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": {
+        "summary": "Ctrl K → „Rytuał” z innego ekranu niż „Dziś” nie pokazuje rytuału – karta przewinięta tuż nad widoczną częścią kolumny.",
+        "steps": "Dzień po końcu pracy (rytuał w „Dziś” jest), ritualFrom = dziś. Przejdź na „Kalendarz”, Ctrl K, wpisz „rytual”, Enter.",
+        "expected": "„Dziś” przewinięte tak, że karta „Rytuał zamknięcia” jest u góry widoku.",
+        "actual": "„Dziś” otwarte, ale karta rytuału jest przewinięta ponad widok (getBoundingClientRect: top −31, bottom 153,8 przy górze kolumny 154) – widać „Teraz / nic nie trwa” i oś; z „Dziś” to samo polecenie działa (top 154).",
+        "suspect": "src/renderer/features/today/TodayPage.tsx:581-587 – efekt `focus === 'ritual'` przewija przy świeżym montowaniu strony, a później przewinięcie osi do godziny (`useAxisOpening`, D563 P6) albo dorysowanie treści nad kartą przesuwa przewinięcie; `stopFollowing()` nie wystarcza przy wejściu z innego ekranu (to samo zapewne z przycisku „Rytuał” paska – `openRitual`)."
+      }
+    },
+    {
+      "id": "SNT3.1",
+      "verdict": "PRZECHODZI",
+      "how": "SNT3-note.spec.ts „SNT3.1” + tests/e2e/note.spec.ts i testy web notatki (zielone): każdy przycisk paska (B, I, S, H1–H3, •, 1., ☐, cytat, kod), Ctrl B / Ctrl I i „# ”, „- ”, „1. ”, „> ” formatują od razu; przed wyjściem nic nie zapisane, klik poza notatką zapisuje Markdown (bez `&#`); po zamknięciu i otwarciu – te same nagłówki, listy, pola wyboru, cytaty, kod; odhaczenie zapisuje się od razu, długość i start bloku bez zmian; Esc przywraca zapisany tekst; to samo w panelu bloku „Szablonów”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/SNT3.1-1-formatowanie-na-zywo.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT3.1-2-po-ponownym-otwarciu.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT3.1-3-szablon-po-ponownym-otwarciu.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "SNT3.2",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "SNT3-note.spec.ts „SNT3.2”: stara notatka (linie, pusta linia, C:\\Users\\…, adres z podkreślnikami, *gwiazdki*, _podkreslniki_, 2*3*4, snake_case). Samo otwarcie i zamknięcie – plik bez zmian; łamania, pusta linia, ukośniki ścieżki i adres zostają; kafelek osi bez znaczników, Historia – zwykły tekst. Błąd: pary *x* i _x_ oraz 2*3*4 pokazują się jako kursywa (gwiazdki znikają z widoku: „234”), a po dopisaniu słowa na końcu plik ma „*podkreslniki*” zamiast „_podkreslniki_” – reszta notatki nie zostaje co do znaku.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/SNT3.2-1-stara-notatka-otwarta.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT3.2-2-po-dopisaniu-kursywa.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT3.2-4-historia.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": {
+        "summary": "Stara notatka z gwiazdkami/podkreślnikami: fragmenty stają się kursywą, a zapis po drobnej edycji zmienia „_x_” na „*x*”.",
+        "steps": "Blok dnia z notatką (sprzed 1.9.0): „*gwiazdki* i _podkreslniki_ 2*3*4 snake_case_name”. Otwórz panel bloku, dopisz „ dopisek” na końcu notatki, kliknij poza nią.",
+        "expected": "Gwiazdki i podkreślniki zostają zwykłym tekstem; plik: „*gwiazdki* i _podkreslniki_ 2*3*4 snake_case_name dopisek” (reszta co do znaku, D388, T661).",
+        "actual": "Edytor pokazuje „gwiazdki”, „podkreslniki” i „3” kursywą (bez gwiazdek, „234”); plik po zapisie: „*gwiazdki* i *podkreslniki* 2*3*4 snake_case_name dopisek”.",
+        "suspect": "src/renderer/features/note/noteMarkdown.ts – parser traktuje parę */_ w starej notatce jako emfazę, a serializacja kursywy zawsze pisze `*`; testy tests/web/note-markdown.test.ts sprawdzają tylko gwiazdki pojedyncze i z ukośnikiem (`\\*`), nie parę `_x_`/`*x*`."
+      }
+    },
+    {
+      "id": "SNT3.3",
+      "verdict": "CZESCIOWO",
+      "how": "SNT3-note.spec.ts „SNT3.3” + note.spec.ts + note-limit/note-editor-limit (zielone): wpisany https://… staje się linkiem, klik woła shell.openExternal z adresem (podmienione w teście), okno zostaje na „Dziś”; „Link” z ftp:// – komunikat „Link musi zaczynać się od http:// albo https://.”, brak linku; „Powiększ” – edytor na całe okno z tym samym tekstem, 20× Tab zostaje w nakładce, Esc wraca z tekstem; komputer „Laptop” 1.8.0 w .presence – przy >2000 znaków napis „Notatka ma ponad 2000 znaków – na komputerze Laptop ze starszą wersją aplikacji zostanie obcięta.”; od 9000 licznik „x z 10 000”, wklejenie ponad 10 000 nie wchodzi, zapis ≤ 10 000.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/SNT3.3-1-ftp-odrzucony.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT3.3-2-powieksz.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT3.3-4-licznik-limit.png"
+      ],
+      "windowsRemaining": "Kliknij link https:// w notatce – czy otwiera się domyślna przeglądarka Windows (test podmienia shell.openExternal). Drugi komputer ze starszą wersją w prawdziwym OneDrive – opcjonalnie.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "L1.1",
+      "verdict": "PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc06/L1-series.spec.ts, test „L1.1…”: blok jutro 17:00 → „co 2 tygodnie”, „po N razach” 3 → panel pisze „Seria: co 2 tygodnie we wtorek, 3 razy”, ↻ w „Dziś”; w „Tygodniu” wystąpienia 22.12, 05.01, 19.01 o 17:00–18:00, brak za 1 tydzień i za 6 tygodni; elastyczny „Przegląd poczty” z szablonu stoi za wystąpieniem 18:00–18:30; w „Kalendarzu” ↻ w tych trzech dniach i w ostatni piątek (29.01.2027), nie w piątek wcześniej; blok sesji nie ma pola „Powtarzaj”. Zrzuty obejrzane; testy jednostkowe/web serii i tests/e2e/series.spec.ts zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/L1.1-1-panel-regula-slowami.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.1-1b-druga-seria-ostatni-piatek.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.1-2-sesja-bez-powtarzaj.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.1-4-kalendarz-ostatni-piatek.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.1-5-kalendarz-co-2-tygodnie.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.1-6-dzis-wystapienie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "L1.2",
+      "verdict": "PRZECHODZI",
+      "how": "Test „L1.2…” (seria co tydzień): „Tylko to” (30 min) zmienia tylko tydzień +1; „To i następne” (18:00) – tydzień +2 i dalsze, +1 zostaje; „Cała seria” (nazwa) – od dziś, pojedynczo zmienione wystąpienie zachowuje swoje zmiany, dzień miniony bez zmian; przeciągnięcie nie pyta i przesuwa tylko to wystąpienie (dymek „Przeniesiono … na 19:00”); usunięcie „Tylko to” zdejmuje jeden dzień, „To i następne” – od tego dnia także przeniesione, bez pozostałego bloku; „Cofnij” przywraca. Uwaga: „Tydzień” pokazuje dni spoza wczoraj–jutro po ponownym odczycie (do 30 s), test czekał na stan.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/L1.2-1-tydzien-po-zmianach.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.2-2-po-usunieciu-to-i-nastepne.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "L1.3",
+      "verdict": "PRZECHODZI",
+      "how": "Test „L1.3…” w L1-series.spec.ts: w „Kalendarzu” (Ctrl+klik, przyciski typu) dzień +2 → „Wolne”, +3 → „Zjazd stacjonarny”; w „Wolne” brak wystąpień serii „pytaj” i „pomiń”, seria „odbywa się” stoi; w zjazd seria „pomiń” znika, „pytaj” zostaje w planie bez odpowiedzi. Dziś (zjazd) plan poranny ma karty „<blok> z serii – dziś: zjazd stacjonarny · Zostaw · Odwołaj”; „Zostaw” zostawia, „Odwołaj” zdejmuje tylko dzisiejsze wystąpienie (jutro i w zjazd +3 jest), pytanie nie wraca po zmianie ekranu. Zrzuty obejrzane; tests/e2e/series.spec.ts (dzień regeneracyjny) zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/L1.3-1-kalendarz-wolne-i-zjazd.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.3-2-plan-poranny-zjazd-karty.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.3-3-po-odpowiedziach.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "L1.4",
+      "verdict": "PRZECHODZI",
+      "how": "Test „L1.4…”: trzy serie na liście „Szablony › Serie”, każda raz z regułą („codziennie”); zmiana godziny z listy (07:00→10:00) działa od dziś (dziś i jutro 10:00, wczoraj 07:00); „Zakończ serię” – pozycja „codziennie, do 20.12 · zakończona”, brak wystąpień od dziś; „Usuń serię” – znika z listy, wczoraj wystąpienie zostaje; Ctrl K „Joga” – jeden wynik rodzaju „seria”, Enter otwiera ją na liście. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/L1.4-1-lista-serii.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.4-2-lista-po-zmianach.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.4-4-ctrlk-seria.png",
+        "test-results/odbior-maszynowy/RD-pc06/L1.4-5-ctrlk-otwiera-liste.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "HKU1.1",
+      "verdict": "PRZECHODZI",
+      "how": "Własny test HKU1-allday.spec.ts › HKU1.1: wydarzenie z kolorem i notatką „**Tort** o 18” stoi w pasie całodniowym, nie na osi, budżet i minimum regeneracji bez zmian; edycja tytułu, usunięcie z linią „Usunięto „Urodziny Ani”” i „Cofnij” przywracające tytuł, kolor i notatkę. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.1-3-dwa-wydarzenia.png",
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.1-4-usunieto-cofnij.png",
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.1-5-po-cofnij-karta.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "HKU1.2",
+      "verdict": "PRZECHODZI",
+      "how": "Własny test HKU1.2: pasek wielodniowy dokładnie pod nagłówkami dni Tygodnia, „+2 więcej” / „Zwiń”, ciągłość przez niedzielę („Wyjazd ›” i „‹ Wyjazd” w następnym tygodniu), pas przyklejony po przewinięciu. Zrzut HKU1.2-1 obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.2-1-tydzien-konferencja-wiecej.png",
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.2-2-rozwiniete.png",
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.2-4-nastepny-tydzien.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "HKU1.3",
+      "verdict": "PRZECHODZI",
+      "how": "Własny test HKU1.3: pytanie „Ustawić typ dnia „Wolne” na wt 22.12 – cz 24.12?”, „Nie” bez zmian, sama zmiana tytułu bez pytania, „Tak” – linia „Typ dnia „Wolne” na 3 dniach · Cofnij”, Kalendarz pokazuje Wolne, „Cofnij” przywraca; dla wydarzenia od dziś (po utworzeniu dnia – day.create w logu) pokazuje się okno zmiany typu „Zwykły → Wolne” z „Anuluj · Zmień typ”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.3-1-pytanie-wolne.png",
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.3-2-kalendarz-wolne.png",
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.3-3-okno-typu-dnia-dzis.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "HKU1.4",
+      "verdict": "PRZECHODZI",
+      "how": "Własny test HKU1.4 (4 wydarzenia): plan poranny „Dziś: Konferencja (2 z 3) · Imieniny · Pranie dywanów · Wizyta u lekarza”, komórka miesiąca z trzema paskami i „+1 wydarzenie”, podpowiedź z datami, Ctrl K znajduje po tytule i po notatce („Kasprowy”), Enter otwiera Tydzień z kartą. Różnica tylko tekstowa: aplikacja pisze „(2 z 3)”, punkt – „(2/3)”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.4-1-plan-poranny-linia.png",
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.4-2-kalendarz-komorka.png",
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.4-4-tydzien-z-karta.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "HKU1.5",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Własny test HKU1.5 w pasku (widok bar): podpis „Konferencja branżow… +1”, pełny tekst w podpowiedzi „… · Urlop”, wysokość paska bez zmian (66 → 66), podpis znika po usunięciu obu wydarzeń. Zrzuty paska obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.5-1-pasek-podpis.png",
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.5-2-pasek-najechanie.png",
+        "test-results/odbior-maszynowy/RD-pc06/HKU1.5-3-pasek-bez-wydarzen.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Wygląd prawdziwego paska pulpitu na Windows: podpis wydarzenia przy biegnącym bloku i przy trwającej prośbie, brak wyjścia ponad inne okna.",
+      "bug": null
+    },
+    {
+      "id": "L2.1",
+      "verdict": "PRZECHODZI",
+      "how": "Własny test L2-cases.spec.ts › L2.1: Ctrl N daje zadanie 30 min „Inne” w Skrzynce; pusty tytuł istniejącego zadania odrzucony z komunikatem „To pole nie może być puste.”, w polu nowego zadania Enter z pustym tytułem nic nie zapisuje („Dodaj” wyłączone, bez komunikatu); nagłówek „Dziś · 1 h 30 min”, przeniesienia na „Kiedyś / Może” i „Zrobione”, „Zrobione” z 7 dni i starsza za „Pokaż starsze (1)”, „+ Prośba” (pole osoby, szacunek, liczniki, sekcja „Osoby”), usunięcie + „Cofnij”, Ctrl K prowadzi do wiersza z fokusem na tytule; nigdzie „osoba: ?”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/L2.1-1-nowe-zadanie-skrzynka.png",
+        "test-results/odbior-maszynowy/RD-pc06/L2.1-2-dzis-z-suma.png",
+        "test-results/odbior-maszynowy/RD-pc06/L2.1-5-ctrlk-wiersz.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "L2.2",
+      "verdict": "PRZECHODZI",
+      "how": "Własny test L2.2 na dniu przyszłym: przy przeciąganiu pasmo „10:00–11:00 · 1 h”, blok 60 min z tytułem zadania, elastyczne rozsunięte (A 10:00→11:00, B 11:00→13:00), stały C zostaje 12:00, pasek „Przesunięto 2 bloki · Cofnij”, na liście „zaplanowane 23.12.2026 10:00”; „Cofnij” z dymka zdejmuje blok i „zaplanowane”, bloki wracają; „Zaplanuj” stawia jeden blok; panel bloku – „Powtarzaj: niedostępne. Blok zadania należy do jednego dnia…”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/L2.2-1-pasmo-przy-przeciaganiu.png",
+        "test-results/odbior-maszynowy/RD-pc06/L2.2-2-po-upuszczeniu.png",
+        "test-results/odbior-maszynowy/RD-pc06/L2.2-3-powtarzaj-niedostepne.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "L2.3",
+      "verdict": "PRZECHODZI",
+      "how": "Własny test L2.3 (widok paska): przed startem bez pytania; po zakończeniu bloków zadań linia „Zadanie zrobione? „Wysłać fakturę” · Tak · Wraca na listę” bez kropki, „Tak” → Zrobione, „Wraca na listę” zdejmuje blok drugiej sprawy, pytanie nie wraca. Plan poranny i rytuał – istniejące e2e cases.spec.ts („krok próśb obejmuje zadania z „Dziś””, „rytuał wieczorny…”) przeszły; 3 h i rytuał niedzielny – tests/unit/engine/cases.test.ts i tests/fs/cases.test.ts przeszły.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/L2.3-1-pasek-pytanie.png",
+        "test-results/odbior-maszynowy/RD-pc06/L2.3-2-pasek-po-odpowiedziach.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "L2.4",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Logika sprawdzona: tests/e2e/quick.spec.ts (6 testów, okienko „Do Skrzynki”: Enter zapisuje i chowa, Esc bez zapisu, nie wychodzi samo) i tests/unit/quick-window.test.ts przeszły; e2e cases.spec „Ustawienia: skrót szybkiego zapisu” w zestawie cases. Prawdziwy skrót globalny i okno na wierzchu niedostępne na Linuksie.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Win+Alt+N z innego programu (okienko na wierzchu z fokusem, po zamknięciu nie zostaje nad oknami), „ń” na polskim układzie nie wywołuje okienka, skrót zajęty przez inny program daje uwagę.",
+      "bug": null
+    },
+    {
+      "id": "L2.5",
+      "verdict": "ZASTAPIONE",
+      "how": "D564 P15 (21.11) zmienia zachowanie: „+” paska pulpitu otwiera okienko „Do Skrzynki” (pasek nie przyjmuje klawiszy), nie panel ikony przy kursorze; nazwa „+ Do Skrzynki” – D961. Obecne zachowanie potwierdza istniejący e2e quick.spec.ts „„+ Do Skrzynki” w pasku okna głównego rozwija pole… paska pulpitu otwiera okienko (D564 P15)” (przeszedł); „+ Do Skrzynki” jest w każdym trybie paska (reguła sprawy-skrzynka).",
+      "screenshots": [],
+      "supersededBy": "D564",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "L2.6",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Logika sprawdzona: tests/fs/cases.test.ts (pliki próśb sprzed „Spraw” czytają się bez utraty pól, listy, jedna odpowiedź na pytanie) i tests/unit/engine/cases.test.ts przeszły (206 testów w 9 plikach razem z pokrewnymi).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Dwa komputery przez OneDrive: pytanie „Zadanie zrobione?” na obu jedno i znika z obu po odpowiedzi; Twoje prawdziwe prośby po aktualizacji na właściwych listach; starsza wersja bez utraty danych zadania.",
+      "bug": null
+    },
+    {
+      "id": "SNT4.1",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Własny test SNT4-attach.spec.ts › SNT4.1: plik upuszczony obok panelu nic nie dodaje, okno nie zmienia adresu, potem blok przesuwa się po osi (10:00→11:00). Istniejący e2e attachments.spec.ts (kopia do attachments/<id>, miniatura, 📎N) oraz tests/web/attach-drop.test.ts, attach-timeline.test.ts, tests/fs/attachments.test.ts przeszły.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/SNT4.1-1-blok-przesuniety-po-upuszczeniu-obok.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Prawdziwe przeciąganie z Eksploratora Windows: podświetlenie kafelka, PDF na panel, PDF + PNG naraz na kafelek innego bloku (📎1, 📎2), kopie w attachments, oryginał bez zmian.",
+      "bug": null
+    },
+    {
+      "id": "SNT4.2",
+      "verdict": "CZESCIOWO",
+      "how": "Własny test SNT4.2: „Dodaj link” github.com/Clatir/RegulatedDay dodaje od razu z domeną; javascript:alert(1) i file:/// dają „To nie jest adres, który się otworzy – tylko http, https albo adres e-mail.” i nic nie dodają; zmieniona nazwa „Repozytorium RD” zostaje; Ctrl V (webContents.paste) poza polem dodaje link do otwartego bloku (📎1); Ctrl V w notatce wkleja zwykły tekst bez linku. Parser tytułu – tests/unit/link-fetch.test.ts przeszedł.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc06/SNT4.2-1-link-domena.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT4.2-2-javascript-odmowa.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT4.2-3-ctrlv-kafelek.png",
+        "test-results/odbior-maszynowy/RD-pc06/SNT4.2-4-notatka-tekst.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Tytuł i ikona strony pobrane z sieci (tożsamość testowa nie pobiera, sieć zablokowana) oraz przeciągnięcie linku z paska adresu prawdziwej przeglądarki na kafelek.",
+      "bug": null
+    }
+  ],
+  "notes": "Dwa błędy: SNT3.2 – notatka (markdown) zamienia *gwiazdki* / _podkreślniki_ / 2*3*4 na kursywę, a _ na * przy zapisie; SNT6.3 – Ctrl K „Rytuał” z Kalendarza zostawia kartę rytuału nad widokiem (z „Dziś” działa). Obserwacje: szukanie Ctrl K indeksuje tylko dni z plikami (T651); widok Tygodnia odświeża dni spoza wczoraj–jutro co 30 s; „Powtarzaj” na bloku w dniu niepasującym do reguły zostawia blok zwykły, seria rusza od najbliższego pasującego dnia (D404); okno zmiany typu dnia przy „To wolne” od dziś pojawia się dopiero, gdy dzień jest utworzony (day.create w logu, ok. 3 min po starcie) – wcześniej typ zmienia się od razu. HKU1.4: tekst „(2 z 3)” zamiast „(2/3)” z punktu. L2.1: w polu nowego zadania pusty tytuł jest odrzucany bez komunikatu (przycisk wyłączony), komunikat jest przy istniejącym wierszu. Przy okazji (nie w tej paczce): Tydzień pokazuje 01.01.2027 (święto) jako „Zwykły” z sesją Londyn. Maszyna współdzielona – testy uruchamiane z wydłużonymi limitami; własne skrypty w tests/odbior-maszynowy/pc/RD-pc06/."
+}

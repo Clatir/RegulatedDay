@@ -1,0 +1,322 @@
+{
+  "batch": "RD-pc15",
+  "results": [
+    {
+      "id": "N16.3",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/N16-week-copy.spec.ts („N16.3 + N16.4 + N23.4”): kopia tygodnia 15–21.02 na następny, potem Ctrl+Z (przy widocznej linii) – w pliku każdego dnia celu znikają wszystkie bloki kopii, dzień z własnym blokiem „moj” nietknięty; dymek „Cofnięto: Skopiowano tydzień … · Ponów”. Vitest unit/engine/week-copy, web/week-copy, web/undo-stack zielone. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/N16.3-1-po-kopii.png",
+        "test-results/odbior-maszynowy/RD-pc15/N16.3-2-ctrl-z-wszystkie-dni.png"
+      ],
+      "windowsRemaining": "Rzut oka: „Cofnij” kliknięte w samej linii w „Tygodniu” (w E2E użyto Ctrl+Z).",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N16.4",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/N16-week-copy.spec.ts (N16.3+N16.4, N16.4b, N16.4c): druga ta sama kopia → „Nic nie skopiowano – bloki są już w planie (4)”, bez duplikatów; kopia odwołana dziś (Odwołaj z menu) → „pominięto 1 (odwołane lub zaparkowane w tym dniu)” i nie wraca; blok zakotwiczony do niej → „pominięto 1 (zakotwiczone do odwołanych)”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/N16.4-1-druga-kopia.png",
+        "test-results/odbior-maszynowy/RD-pc15/N16.4-2-odwolana-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc15/N16.4-3-ponownie-po-odwolaniu.png",
+        "test-results/odbior-maszynowy/RD-pc15/N16.4-4-linia-pominieto.png",
+        "test-results/odbior-maszynowy/RD-pc15/N16.4-5-zakotwiczone.png"
+      ],
+      "windowsRemaining": "Uwaga do przejrzenia: liczba N w „są już w planie (N)” liczy też blok rutyny szablonu dnia (4 zamiast 3 bloków użytkownika); „Odwołaj” jest tylko dla dzisiejszych bloków, więc odwołaną kopię da się sprawdzić tylko na dziś.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N16.5",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/N16-week-copy.spec.ts „N16.5”: Ctrl+klik dwóch bloków w „Tygodniu” → „Skopiuj do tygodni…” → „Następny tydzień”: linia „Skopiowano 2 bloki na 1 tydzień: dodano 2 bloki”, w następnym tygodniu tylko te dwa (pozostałe bloki nieskopiowane – sprawdzone w plikach). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/N16.5-1-menu.png",
+        "test-results/odbior-maszynowy/RD-pc15/N16.5-2-linia.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N16.6",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/N16-week-copy.spec.ts „N16.6” + vitest week-copy-dialog: klik dnia zaznacza tydzień, Ctrl+klik dokłada/zdejmuje, „ten tydzień” nie do zaznaczenia; w „3 dni” z dwóch tygodni dzień pn 15.02 ma znak „źródło”, jego tydzień do wyboru; > 52 tygodnie – „Zakres dłuższy niż 52 tygodnie – wybierz krótszy.” i przycisk wyłączony. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/N16.6-1-dwa-tygodnie.png",
+        "test-results/odbior-maszynowy/RD-pc15/N16.6-2-ponad-52.png",
+        "test-results/odbior-maszynowy/RD-pc15/N16.6-3-zrodlo.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N16.7",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/N16-week-copy.spec.ts „N16.7”: kopia z poprzedniego tygodnia na bieżący (środa 15:00) – linia „… dodano 2 bloki · pominięto 2 (minione) · już w planie: 1”; plik poniedziałku bez zmian, dzisiejszy blok 10:00 pominięty, 20:00 i piątek dodane. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/N16.7-1-biezacy.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N16.8",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/N16.8-template-parallel.spec.ts: szablon „Równoległe” (p1 19:00 + p2 obok p1) → „Zastosuj do…” 3 dni: linia „„Równoległe” – 2 dni: dodano 3 bloki · pominięto 1 (kolizja) · pominięto 1 (obok pominiętego)”; dzień 1 oba o 19:00 (p2 alongside p1), dzień 2 kolizja – żaden z pary, dzień 3 z p1 już w planie – p2 dołożony obok. W „Tygodniu” kafle obok siebie, ta sama wysokość. Vitest engine/template-apply zielony. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/N16.8-1-linia.png",
+        "test-results/odbior-maszynowy/RD-pc15/N16.8-2-tydzien-obok.png"
+      ],
+      "windowsRemaining": "Rzut oka: dzień szablonu (nie „Zastosuj do…”) z blokami równoległymi.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N23.1",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/N23-undo-stack.spec.ts: w „Dziś” usunięte trzy bloki („Usuń”), po zniknięciu dymków Ctrl+Z ×3 przywraca Trzeci, Drugi, Pierwszy po kolei, każdy z dymkiem „Cofnięto: Usunięty: … · Ponów”, naraz tylko jeden dymek stosu. Vitest web/undo-stack, undo-redo zielone. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/N23.1-0-po-usunieciu-bez-dymkow.png",
+        "test-results/odbior-maszynowy/RD-pc15/N23.1-1-pierwsze-ctrl-z.png",
+        "test-results/odbior-maszynowy/RD-pc15/N23.1-2-trzy-wrocily.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N23.2",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/N23-undo-stack.spec.ts: po N23.1 Ctrl+Y i Ctrl+Shift+Z usuwają Pierwszy i Drugi (ostatnio przywrócone), dymek „Ponowiono: Usunięty: Drugi · Cofnij”, jego „Cofnij” przywraca blok; Trzeci nietknięty. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/N23.2-1-ponowiono.png",
+        "test-results/odbior-maszynowy/RD-pc15/N23.2-2-cofnij-z-dymka.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N23.3",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/N23-undo-stack.spec.ts: po Ctrl+Z zmiana nazwy przywróconego bloku w panelu, klik obok, Ctrl+Y → „Nie ponowiono – od cofnięcia to się zmieniło; zostaje tak, jak jest teraz.”, blok zostaje z nową nazwą; Ctrl+Z w polu nazwy cofnął tylko wpis w polu, plan bez zmian. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/N23.3-1-nie-ponowiono.png",
+        "test-results/odbior-maszynowy/RD-pc15/N23.3-2-ctrl-z-w-polu.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N23.4",
+      "verdict": "PRZECHODZI",
+      "how": "E2E N16-week-copy.spec.ts „N23.4-wait”: kopia tygodnia na następny, linia zniknęła po 900 s (15 min), potem Ctrl+Z – kopia znika z pliku następnego tygodnia w całości, dymek „Cofnięto: Skopiowano tydzień 15–21.02.2027 na 1 tydzień: dodano 1 blok · Ponów”; Ctrl+Y – wraca, „Ponowiono: … · Cofnij”. To samo przy widocznej linii (test „N16.3 + N16.4 + N23.4”). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/N23.4-1-ctrl-z.png",
+        "test-results/odbior-maszynowy/RD-pc15/N23.4-2-ctrl-y.png",
+        "test-results/odbior-maszynowy/RD-pc15/N23.4-3-po-zniknieciu-linii-ctrl-z.png",
+        "test-results/odbior-maszynowy/RD-pc15/N23.4-4-po-zniknieciu-linii-ctrl-y.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "Uwagi",
+      "verdict": "NIE_DO_SPRAWDZENIA",
+      "how": "To lista „Uwag na później” ciągu N (z plików strumieni; „nie blokują odbioru”) – bez kroku i oczekiwanego efektu, więc nie ma czego odebrać.",
+      "screenshots": [],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.52.2-DK.1",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/DK-cases.spec.ts: „Sprawy” – trzy zadania, rozwinięty wiersz, dwuklik „Usuń” → znika jedno zadanie, jeden dymek „Zadanie usunięte · Cofnij”, bez czerwonego; „Cofnij” przywraca; przytrzymany Enter na „Usuń” → jedno usunięcie, jeden dymek, sąsiednie zadania zostają. Vitest cases-ux17, cases-store zielone. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.52.2-DK.1-0-rozwiniety.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.52.2-DK.1-1-po-dwukliku.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.52.2-DK.1-2-po-enter.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.52.2-DK.2",
+      "verdict": "PRZECHODZI",
+      "how": "Tylko na poziomie komponentu (jsdom): vitest tests/web/behind-before.test.ts i late-wake-card.test.ts zielone – drugi klik „Skończyłem o planowanym końcu” nic nie wysyła i nie kończy bloku z następnej karty (także wolny dwuklik w to samo miejsce), przycisk czynny znowu po 5 s, blok zakończony gdzie indziej – szary „Ten blok jest już zakończony.”; drugi klik „Zastosuj” nic nie cofa ani nie przesuwa. W Electronie karty nie odtworzono (wymaga bloku z wczoraj bez końca / późnej pobudki).",
+      "screenshots": [],
+      "windowsRemaining": "Rzut oka, gdy karta „biegnie od wczoraj” albo „Wstałeś później?” trafi się naprawdę: dwuklik – jedno zakończenie / jedno przesunięcie, bez czerwonego dymka.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.52.2-DK.3",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/DK-ritual.spec.ts (test „dwukliki w rytuale”): w wierszu „Po końcu pracy · odpoczynek” dwuklik „Zaznacz odcinek” otwiera pola „Od”/„Do” z „Zapisz”, w logu dnia nic nie przybywa, wiersz bez „nie był odpoczynkiem”; zwykły klik „Zapisz” zapisuje od razu („nie był odpoczynkiem: 09:05–15:00”), bez czerwonego. Vitest ritual-twice zielony. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.52.2-DK.3-1-pola-od-do.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.52.2-DK.3-2-zapisane.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.52.1-DK.1",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/DK-ritual.spec.ts: w rytuale dwuklik „Nie było” przy niezaczętym bloku → jeden zapis block.cancel dla a1, sąsiedni wiersz b2 (wskoczył w to miejsce) nietknięty i bez zapisu, żadnego dymka ani czerwonego; w main.log brak „działanie dnia odrzucone”. Część poranna (lista niezamkniętych dni, „Wolne”/„✓”) – vitest ritual-twice („Wolne dwa razy szybko”), answer-guard, fs/ritual zielone. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.52.1-DK.1-0-rytual.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.52.1-DK.1-1-po-dwukliku.png"
+      ],
+      "windowsRemaining": "Rzut oka rano na liście niezamkniętych dni (dwuklik „Wolne” / „✓”) – w Electronie nie odtworzone.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.52.1-DK.2",
+      "verdict": "ZASTAPIONE",
+      "how": "Część (a) zmieniona przez D1066: „Zamknij dzień” zamyka bez pytania „N wierszy bez wyboru” (karta mówi to z góry). Istota sprawdzona w E2E tests/odbior-maszynowy/pc/RD-pc15/DK-ritual.spec.ts: dwuklik „Zamknij dzień” przy wierszu bez wyboru → jedno ritual.close, jeden dymek „Zamknięto środa 10.02.2027: po rytuale · Cofnij”, karta „dzień zamknięty o 15:00”, bez czerwonego; (c) dwuklik „Pracowałem do …” – edytor godziny z polem i „Zapisz” stoi, nic nie zapisane, zwykły „Zapisz” działa od razu. Vitest ritual-twice (D1066 dwuklik) i fs/ritual (kod closed, szary „Ten dzień jest już zamknięty.”) zielone. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.52.1-DK.2-1-edytor-godziny.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.52.1-DK.2-2-zamkniety.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D1066 (15.12.2026)",
+      "bug": null
+    },
+    {
+      "id": "1.52.1-DK.3",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/DK-ritual.spec.ts „1.52.1-DK.3” + vitest confirm-past, fs/ritual zielone: odznaczony p3 i dwuklik przycisku → jeden dymek „Potwierdzono wg planu: 2 bloki · Cofnij”, p3 niepotwierdzony, przycisk „(1)”, brak czerwonego; po „Cofnij” klik „Potwierdź…” i od razu panel bloku – „Odbył się wg planu” już niewidoczny (oś od razu aktualna), jeden dymek „…3 bloki”, przycisk nad osią znika, brak czerwonego. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.52.1-DK.3-1-odznaczony-dwuklik.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.52.1-DK.3-2-potwierdz-i-odbyl.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.52.1-DK.4",
+      "verdict": "CZESCIOWO",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/DK-ritual.spec.ts „1.52.1-DK.4”: wymuszony czerwony dymek (zepsuty plik wtorku 16.02.2027, nowy blok w „Tygodniu”): „Błąd Nie dodano bloku w dniu 16.02.2027 · wtorek – plik tego dnia jest teraz nieczytelny…”, w main.log wiersz „WARN okno: czerwony dymek – week: …” bez ścieżki folderu i bez nazwy bloku. Vitest unit/web error-toast (maskowanie „…”, <ścieżka>), unit/main-window, fs/hub zielone. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.52.1-DK.4-1-czerwony-dymek.png"
+      ],
+      "windowsRemaining": "Punkt „Tylko Ty”: przy prawdziwym czerwonym dymku w zwykłej pracy sprawdzić w main.log wiersz o tej godzinie (i „działanie dnia odrzucone: …” przy odmowie rytuału / zamknięcia / potwierdzenia).",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.63.0-WY.1",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/WY-6a.spec.ts „WY.1” + vitest theme, theme-prefs, theme-look zielone: czcionka Inter, tło papieru rgb(247,245,239), zielony akcent; „Tryb” Jasny/Ciemny/Systemowy – zmiana od razu w oknie, pasku i panelu; „Jasność” wyłączona w jasnym z dopiskiem „Działa tylko w trybie ciemnym.”, w ciemnym zmienia tło; Systemowy idzie za emulowanym motywem systemu; po restarcie tryb ciemny zostaje; przy starcie w jasnym tła okien jasne (#F7F5EF / #FFFFFF – brak ciemnego mignięcia). Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.1-1-jasny-dzis.png"
+      ],
+      "windowsRemaining": "Rzut oka na Windows: „Systemowy” po przełączeniu trybu w ustawieniach Windows (w teście emulowany) i brak mignięcia przy starcie.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.63.0-WY.2",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/WY-6a.spec.ts „WY.2 + WY.3” + vitest energy-bands, now-strip, day-course zielone: kafel – biała karta z paskiem kategorii z lewej (4 px), bez cienia; pas „Teraz · Do końca pracy 4 h 30 min · Najniższa prognoza Głowa 70 o 19:30”; cztery pasy „Głowa 88 / Emocje 96 / Bodźce 96 / Ciało 100” ze znacznikami „po pracy” i końca dnia; dymek „Bodźce – przebieg dnia” z wykresem i tabelką (12:00 było, 15:00 teraz, 19:30 najniższa · koniec pracy, 03:50 +1), znika po Esc i zjechaniu; Tab+Enter otwiera; pasy zostają u góry przy przewijaniu. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.2-1-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.2-2-dymek-bodzce.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.2-3-przewiniete.png"
+      ],
+      "windowsRemaining": "Porównać liczby pasów z „Dzień w liczbach” na prawdziwym dniu (Ty).",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.63.0-WY.3",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/WY-6a.spec.ts „WY.2 + WY.3” + vitest axis-cursor zielony: nad pustym miejscem osi linia z godziną 20:05 i podpis „Kursor na osi: o 20:05 · prognoza”, w pasach „o 20:05: 70” (godzina linii = podpis); nad blokiem „Zakupy” – „Kursor na osi: Zakupy · koniec o 19:30 · prognoza”, chip 19:30; po zjechaniu z osi podpisy znikają; przeciągnięcie bloku działa (19:00 → 19:35), Ctrl+klik zaznacza.",
+      "screenshots": [],
+      "windowsRemaining": "Rzut oka myszą na Windows (płynność kursora przy przeciąganiu).",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.63.0-WY.4",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/WY-6a.spec.ts „WY.4” + vitest theme-look, energy-bands zielone: domyślnie w „Dziś” brak pasów przy osi i legendy „?” (0/0); po włączeniu „Pasy energii przy osi” – 4 pasy i legenda; po restarcie zostają włączone; pasek energii w „Tygodniu” bez zmian. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.4-1-domyslnie.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.4-2-wlaczone.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.4-3-po-restarcie.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.4-4-tydzien.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.63.0-WY.5",
+      "verdict": "PRZECHODZI",
+      "how": "E2E tests/odbior-maszynowy/pc/RD-pc15/WY-6a.spec.ts „WY.5” + vitest week-6a-look, calendar-6a-look, stats-6a-look, ui-6a-shared zielone: zrzuty wszystkich ekranów (Tydzień, 3 dni, Agenda, Kalendarz, Statystyki, Sprawy, Szablony, Rutyny, Historia, Pokój, Ustawienia, F1, Ctrl+K) w jasnym i ciemnym – spójne karty, zaznaczona strona w menu, przycisk główny pełną zielenią, dziś w Tygodniu na jasnej zieleni, w Kalendarzu dziś w pastylce; fokus z klawiatury – obrys 2 px zielony w obu trybach. Obejrzane wybrane zrzuty; bez uciętego tekstu i ciemnych resztek w jasnym.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-week.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-3dni.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-agenda.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-calendar.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-stats.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-requests.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-templates.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-routines.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-history.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-room.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-ustawienia.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-f1.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-ctrlk.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-jasny-fokus.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-week.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-3dni.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-agenda.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-calendar.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-stats.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-requests.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-templates.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-routines.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-history.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-room.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-ustawienia.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-f1.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-ctrlk.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.5-ciemny-fokus.png"
+      ],
+      "windowsRemaining": "Rzut oka w obu trybach na Windows (rytuał zamknięcia w 6a – zrzuty w DK).",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "1.63.0-WY.6",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Maszynowo E2E tests/odbior-maszynowy/pc/RD-pc15/WY-6a.spec.ts „WY.6” + vitest bar-6a, bar-hints zielone: pasek – kropka i ton z lewej, nazwa, czas, „Skończyłem” pełną zielenią; przy 15 min czas w ochrze (rgb(138,97,0)), przy 5 min w czerwieni (rgb(180,68,30)), po 0 – „+0 min” i „Dalej?” w czerwieni; przy 15/5 min i po zmianie trybu pasek ma stały rozmiar 504×96 i miejsce; panel ikony w 6a (jasny/ciemny). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.6-pasek-15min.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.6-pasek-15min-ciemny.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.6-pasek-5min.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.6-pasek-0min.png",
+        "test-results/odbior-maszynowy/RD-pc15/1.63.0-WY.6-panel-ciemny.png"
+      ],
+      "windowsRemaining": "Pasek na prawdziwym pulpicie: nie wychodzi nad inne okna, nie zmienia wysokości przy 15 · 5 · 0 min, pulsowanie tylko z ustawienia, brak ciemnego tła okna za jasną treścią po zmianie trybu; Win+Alt+N („Do Skrzynki”). Uwaga: po końcu bloku (stan „Dalej?”) okno paska miało 94 zamiast 96 px wysokości (inna treść) – zobaczyć, czy to nie razi.",
+      "supersededBy": null,
+      "bug": null
+    }
+  ],
+  "notes": "Paczka RD-pc15: własne testy E2E w tests/odbior-maszynowy/pc/RD-pc15/ (Playwright _electron, zegar śr 10.02.2027 15:00) i powiązane testy Vitest (31 plików, 435 testów – zielone). Uwagi: linia kopii tygodnia trwa 15 min (UNDO_LINE_MS), więc N23.4 sprawdzono osobnym długim testem; „Odwołaj” działa tylko dla dzisiejszych bloków – odwołaną kopię sprawdzono na dziś; blok zakotwiczony do odwołanej kopii zostaje w planie dnia (pomijany tylko przy ponownej kopii); „są już w planie (N)” liczy też blok rutyny szablonu. 1.52.1-DK.2 (a) zmienione przez D1066. 1.52.2-DK.2 sprawdzone tylko w jsdom. Pasek w stanie „Dalej?” ma 94 px zamiast 96 px wysokości – do rzutu oka."
+}

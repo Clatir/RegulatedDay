@@ -1,0 +1,326 @@
+{
+  "batch": "RD-pc17",
+  "results": [
+    {
+      "id": "1.67.0-MK.4",
+      "verdict": "CZESCIOWO",
+      "how": "bar.spec.ts „1.67.0-MK.4 MK.6”: na pasku pulpitu „⋯” ma w pierwszym rzędzie szare „Sygnał:” i cztery sygnały (okulary, zatyczki, więcej bujania, drażnią pytania), brak „Sygnały ▸”; klik „okulary” zwija „⋯” i daje linię „Sygnał: okulary · Cofnij” (sygnał zapisany w dzienniku); „Ocena puli ▸” ma przy każdej z 4 pul tylko gorzej · tak samo · lepiej, „‹ Wstecz” wraca do „⋯”. Pasek przy dolnej krawędzi z rozwiniętym „⋯” mieści się w obszarze roboczym (1280×1024). Istniejący E2E bar-menu.spec.ts i tests/web/bar-more.test.ts przeszły. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-MK.4-01-rozwiniete-more.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-MK.4-02-sygnal-cofnij.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-MK.4-03-ocena-puli.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows przy skali 125 % i pasku przy dolnej krawędzi ekranu kliknij „⋯” – rozwinięcie ma się zmieścić na ekranie (CI Windows: bar-windows.spec.ts).",
+      "bug": null
+    },
+    {
+      "id": "1.67.0-MK.5",
+      "verdict": "CZESCIOWO",
+      "how": "Testy tests/unit/engine/felt-learn.test.ts, felt-bar.test.ts („D1071”) i tests/fs/bar-felt.test.ts przeszły. W prawdziwej aplikacji (bar.spec.ts RD.4, mk6.spec.ts) nowa kategoria po końcu bloku pyta „Jak poszło: <nazwa>?” na pasku. Uczenia się przez kilka dni (3 oceny w różnych dniach, potem „ciężej”) nie da się tu przejść bez wielodniowej historii – tylko testy jednostkowe.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-MK.6-03-po-jest-lepiej.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Obserwacja przez kilka dni: po 3 ocenach „jak zwykle” w różnych dniach pasek przestaje pytać o tę kategorię, po „ciężej” pyta znowu; panel bloku i rytuał dalej pozwalają ocenić każdy blok.",
+      "bug": null
+    },
+    {
+      "id": "1.67.0-MK.6",
+      "verdict": "CZESCIOWO",
+      "how": "mk6.spec.ts („1.67.0-MK.6”): „⋯” → „Mniej pytań” (linia „Włączono „Mniej pytań””), blok kategorii „inne” przepracowany >1 min i „Skończyłem” – na pasku tylko „Skończono: Pierwszy · Cofnij” i „Luka…”, bez „Jak poszło?”; po „Jest lepiej” („Wyłączono „Mniej pytań””) koniec następnego bloku daje „Jak poszło: Drugi? lżej · jak zwykle · ciężej”. Przycisk „Mniej pytań” ↔ „Jest lepiej” także w bar.spec.ts. Testy widget-view („D1072”) i felt-bar przeszły. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-MK.6-01-mniej-pytan.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-MK.6-02-bez-jak-poszlo.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-MK.6-03-po-jest-lepiej.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Rzut oka w prawdziwy dzień z „Mniej pytań”: po >90 min pracy brak „Przerwa?”, brak „Po rozmowach – chwila samotności?”, „Dalej?” tylko raz (bez „drugi raz”), blok bez odpowiedzi kończy się o tej samej porze co dotąd (logika – testy jednostkowe).",
+      "bug": null
+    },
+    {
+      "id": "1.67.0-MK.7",
+      "verdict": "CZESCIOWO",
+      "how": "Testy tests/web/calibration-bulk.test.ts, unclosed-all.test.ts, ritual-happened-all.test.ts i E2E tests/e2e/ritual-happened-all.spec.ts przeszły. W prawdziwej aplikacji (ritual.spec.ts) rozwinięty rytuał z dwoma niezaczętymi blokami ma przy grupie „Zaparkowane i niezrobione” jeden przycisk „Wszystkie odbyły się wg planu (2)” (nie przy wierszu); karta „Niezamknięte dni” pokazuje zdania o skutkach raz nad listą (parked-days.spec.ts, jeden dzień). Przeglądu kalibracji z propozycjami i dwóch niezamkniętych dni nie odtwarzano (wymagają wielodniowej historii).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.3-01-rozwinieta.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.3-01-lista-po-0400.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Przy najbliższej okazji: przegląd kalibracji → „Zatwierdź wszystkie (N)” → „Cofnij” (po pominięciu części – „Zatwierdź pozostałe (M)”); dwa niezamknięte dni → „Wszystkie jak zapisano (2)”.",
+      "bug": null
+    },
+    {
+      "id": "1.67.0-TEL.1",
+      "verdict": "PRZECHODZI",
+      "how": "phone.tel.ts (aplikacja telefonu z out/mobile, Chromium 390×844, atrapa OneDrive): o 5:00 bez check-inu zwinięty pasek „Jak się czujesz? ▾ · jak zwykle”; dotknięcie „jak zwykle” zapisuje energy.checkin (osiem „nie”) w folderze bez otwierania karty, pasek „Check-in: jak zwykle · Cofnij”. „pytania ▸” jest w rozwiniętym pasku (E2E checkin-phone, przeszedł). Plan poranny z czekającą kartą „Terminy”: „Zatwierdź” ma opis „Zatwierdź zostawi: Terminy – pominięte”, jedno dotknięcie zapisuje boundary.approve i dymek „Plan zatwierdzony · 1 karta bez zmian · Cofnij”. Rozwinięty pasek → „⋯”: pierwszy rząd „Sygnał: okulary · zatyczki · więcej bujania · drażnią pytania”, przyciski nie nachodzą na siebie. Testy web phone-bar, phone-morning, morning-approve przeszły. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-TEL.1-01-linia-rano.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-TEL.1-02-po-jak-zwykle.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-TEL.1-03-zatwierdz.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-TEL.1-04-wiecej-sygnaly.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.67.0-TEL.1-05-po-zatwierdz.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.66.1-RD.1",
+      "verdict": "PRZECHODZI",
+      "how": "shift.spec.ts („1.66.1-RD.1 1.65.0-RD.1”, zegar 15:00): p0 12:00, „Trwa” 13:30 zaczęty o 15:00, „Po godzinie” 14:30 niezaczęty (rysowany na swoim miejscu 14:30), „Później 1” 16:30, „Później 2” 18:00. Prawy przycisk na trwającym → „Przesuń resztę dnia o…” → „Resztę później o…” → „60 min”: w pliku dnia n/l1/l2 dokładnie +60 (870→930, 990→1050, 1080→1140), na osi każdy dokładnie 60 min niżej niż przed chwilą (66 px), kolejność i przerwy jak były, p0 i trwający bez zmian, linia „Przesunięto 3 bloki · … · Cofnij”; „Cofnij” przywraca. To samo z menu bloku „Po godzinie” – identyczny wynik. Test jednostkowy shift-rest „T6089” przeszedł. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.66.1-RD.1-01-przed.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.1-RD.1-02-po-z-trwajacego.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.1-RD.1-03-menu-z-nastepnego.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.1-RD.1-04-po-z-nastepnego.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.65.0-RD.1",
+      "verdict": "PRZECHODZI",
+      "how": "shift.spec.ts: „Przesuń o…” (blok niezaczęty) ma podmenu „Później o…” / „Wcześniej o…”, „Przesuń resztę dnia o…” – „Resztę później o…” / „Resztę wcześniej o…”; „Resztę później o… → 60 min” przesuwa ten blok i wszystkie po nim o 60 min (przerwy zostają), linia „Przesunięto 3 bloki · Cofnij”. „Tydzień”: E2E group-select.spec.ts („resztę dnia” – oś jutra i „Tydzień”) przeszedł; testy web group-menu i unit shift-rest przeszły. Na trwającym bloku „Przesuń o…” jest wyszarzone z powodem „Żaden blok nie jest niezaczęty” (zgodnie z regułą). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.65.0-RD.1-01-przesun-o.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.65.0-RD.1-02-przesun-reszte.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.65.0-TEL.1",
+      "verdict": "CZESCIOWO",
+      "how": "phone.tel.ts („1.65.0-TEL.1”): przy otwartej aplikacji telefonu zmiana pliku dnia w folderze (blok 11:30 → 12:30, jak po wysłaniu przez OneDrive) widoczna na osi po 7,2 s; po ukryciu i powrocie strony (visibilitychange) linia synchronizacji w „Więcej → Telefon” od razu mówi „Sprawdzam zmiany…”, a po pierwszym sprawdzeniu wraca do „Zsynchronizowano o …”. Testy tests/mobile/phone, scheduler, sync-show przeszły. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.65.0-TEL.1-01-zmiana-z-komputera.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.65.0-TEL.1-02-po-powrocie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone z prawdziwym OneDrive: zmiana z komputera widoczna ok. 10 s po wysłaniu przez OneDrive; po przełączeniu do innej aplikacji i powrocie – „Sprawdzam zmiany…”, które gaśnie.",
+      "bug": null
+    },
+    {
+      "id": "1.66.0-RD.1",
+      "verdict": "PRZECHODZI",
+      "how": "ritual.spec.ts: o 21:00 po bloku i „Kończę pracę na dziś” karta „Rytuał zamknięcia” jest zwinięta: „Po zamknięciu: bez zmian (prognoza)”, „Jak minął dzień?” z trzema przyciskami Lżej 1 / Jak zwykle 2 / Ciężej 3, linia „2 pozostałe wydarzenia zostaną jak zapisano · Pokaż wszystkie wydarzenia ▸”, na dole „Otwórz jutro” i „Zamknij dzień”; pozostałe grupy niewidoczne. Po rozwinięciu liczba wierszy czekających na wybór (2) zgadza się z „pozostałymi” (trzeci wiersz – potwierdzony „Koniec pracy” – nie czeka). tests/web/ritual-folded.test.ts przeszedł. Zrzut obejrzany. Grupy różowej „Wpływa na wynik dnia” w tym dniu nie było (brak wierszy zmieniających wynik) – sprawdza ją test jednostkowy.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.1-01-krotka-karta.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.66.0-RD.2",
+      "verdict": "PRZECHODZI",
+      "how": "ritual.spec.ts: klawisz 3 z fokusem w karcie zapisuje „ciężej” i od razu zamyka dzień (zdarzenie ritual.close), dymek „Zamknięto poniedziałek 21.12.2026: po rytuale · Cofnij”, karta „dzień zamknięty o 21:01”, dopisek „dzień zamknięty – odpowiedź można zmienić”; „Cofnij” dymku otwiera dzień. To samo kliknięciem „Ciężej”. „Zamknij dzień” przy 2 wierszach bez wyboru zamyka od razu, bez „Wróć” i bez pytania o wiersze. Na zamkniętym dniu zmiana odpowiedzi na „Jak zwykle” zmienia tylko odpowiedź (brak drugiego zamknięcia, brak błędu). Testy web ritual-feel/ritual-keys/ritual-close-undo przeszły. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.2-01-zamkniety-klawisz-3.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.2-02-po-cofnij.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.2-03-zamknij-dzien.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.2-04-zmiana-odpowiedzi.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.66.0-RD.3",
+      "verdict": "PRZECHODZI",
+      "how": "ritual.spec.ts i parked-days.spec.ts: po „Pokaż wszystkie wydarzenia ▸” wiersze stoją w grupach „Czas i nieobecności” (Koniec pracy) i „Zaparkowane i niezrobione” (niezaczęte, zaparkowane), w każdej po godzinach; przy grupie z dwoma wierszami „Wszystkie odbyły się wg planu (2)”, przy zaparkowanych „Wszystkie jutro (N)” (liczba spada po odpowiedzi na jeden wiersz); strzałki ↑/↓ chodzą po wierszach (obwódka), Enter odpowiada; „Zwiń ▴” wraca do krótkiej karty. Hurt na wszystkie wiersze – E2E ritual-happened-all.spec.ts; „Zgadza się na wszystkie (N)” dla wierszy z ✓ – test web ritual-folded/ritual-parked (przeszły; w tych dniach takiej grupy nie było). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.3-01-rozwinieta.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.3-02-wszystkie-jutro.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.66.0-RD.4",
+      "verdict": "CZESCIOWO",
+      "how": "bar.spec.ts „1.66.0-RD.4”: w trakcie pracy linii nie ma; po „Kończę pracę na dziś” pasek pulpitu ma obok „Rytuał” linię „Jak minął dzień? · lżej · jak zwykle · ciężej” (także w panelu ikony); przy schowanym oknie głównym klik „lżej” zapisuje day.felt i ritual.close bez otwierania okna, linia „Dzień zamknięty · lżej · Cofnij”, która znika po 10 s; „Cofnij” cofa zamknięcie i pytanie wraca. Test fs bar-day-felt przeszedł. Zrzuty obejrzane. Ciszy nocnej nie sprawdzano osobno (logika w teście fs).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.4-01b-pasek-zwiniety.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.4-02-panel-jak-minal.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.4-03-dzien-zamkniety.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-RD.4-04-po-cofnij.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows sprawdź, że pasek pulpitu z linią „Jak minął dzień?” nie wychodzi nad inne okna (D229).",
+      "bug": null
+    },
+    {
+      "id": "1.66.0-TEL.1",
+      "verdict": "PRZECHODZI",
+      "how": "phone.tel.ts: dzień z odbytym blokiem i „Koniec pracy” (dziennik komputera), 22:00 – karta rytuału krótka („Po zamknięciu…”, „Jak minął dzień?”, „11 pozostałych wydarzeń zostanie jak zapisano · Pokaż wszystkie wydarzenia ▸”), trzy przyciski Lżej / Jak zwykle / Ciężej jeden pod drugim (332×44 px, bez cyfr), „Zamknij dzień” bez „· N do potwierdzenia”. Zwinięty pasek pokazuje następny start, rozwinięty ma linię „Jak minął dzień? · lżej · jak zwykle · ciężej”; „jak zwykle” z paska zapisuje day.felt i ritual.close (dzień zamknięty). Testy web ritual-folded (telefon) i ritual-keys przeszły. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-TEL.1-01-karta.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-TEL.1-02-pasek.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.66.0-TEL.1-03-po-odpowiedzi.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-ZP.1",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "parked.spec.ts („1.64.0-ZP.1”): po „Zaparkuj” (menu bloku) niezaczęty blok staje na liście „Zaparkowane” przy osi i wypada z prognozy, ale na osi zostaje przygaszony kafel „<nazwa> (zaparkowany)” o dawnej godzinie – przypadek „Nie przechodzi, gdy: blok zostaje na osi po „Zaparkuj””. Pozostałe kroki zgodne: „Zacznij” zaczyna od razu (block.start), „Przenieś na…” jutro stawia blok na osi jutra o 17:00 (nie na liście), „Odwołaj” usuwa z listy, przeciągnięcie z listy na oś o 20:00 – blok o 20:00 z dymkiem „… wraca na oś o 20:00 · Cofnij”; lista nie zasłania osi. Ponadto panel niezaczętego bloku nie ma przycisku „Zaparkuj” (jest w menu, palecie i na pasku; w panelu tylko dla trwającego) – niezgodne z „jedno słowo działa tak samo w panelu, menu i skrótach”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.1-00-kafel-po-zaparkuj-b1.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.1-01-cztery-zaparkowane.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.1-02-przenies-na.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.1-04-po-przeciagnieciu.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.1-05-jutro.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": {
+        "summary": "Zaparkowany niezaczęty blok zostaje na osi jako przygaszony kafel „<nazwa> (zaparkowany)” (D1040: blok schodzi z osi); w panelu niezaczętego bloku brak „Zaparkuj”",
+        "steps": "„Dziś”, blok elastyczny niezaczęty na później (np. 16:00 „Pierwszy”); prawy przycisk → „Zaparkuj” (albo Ctrl K). Spójrz na oś. Osobno: kliknij niezaczęty blok – panel bloku.",
+        "expected": "Blok znika z osi i stoi tylko na liście „Zaparkowane” (spec. „Lista Zaparkowane”: „Blok schodzi z osi i z prognozy”); „Zaparkuj” jest też w panelu bloku.",
+        "actual": "Blok jest na liście i poza prognozą, ale na osi stoi dalej kafel „16:00 Pierwszy (zaparkowany)” (data-dim) – także po „Odwołaj” z listy kafel mówi „(zaparkowany)”; w „Tygodniu” kolumna dnia też rysuje zaparkowane kafle. Panel niezaczętego bloku nie ma przycisku „Zaparkuj”.",
+        "suspect": "src/renderer/features/plan/dayItems.ts:102 (gone = parkedAt != null && startedAt == null ? 'zaparkowany' – kafel zostaje jako „minione/odwołane”; parkedAt sprawdzane przed cancelledAt); src/renderer/features/today/blockNow.tsx:61 (parkable tylko bloki trwające t.fg/t.bg)."
+      }
+    },
+    {
+      "id": "1.64.0-ZP.2",
+      "verdict": "PRZECHODZI",
+      "how": "parked.spec.ts („1.64.0-ZP.2”): blok 60 min „Pisanie” zaczęty, po 5 min 40 s „Zaparkuj” – na liście „Pisanie · reszta 55 min”, bez „zrobiony”; „Zacznij” przy nim wznawia ten sam blok (block.restart:p, jedno block.start w dzienniku), pasek „Pisanie · praca · 54:00” – przepracowane minuty policzone, kafel 15:00–16:00 „biegnie”, dymek „Zaczęto: Pisanie – z „Zaparkowanych” · Cofnij”. Testy unit parked i fs parked-carry przeszły. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.2-01-reszta.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.2-02-wznowiony.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-ZP.3",
+      "verdict": "PRZECHODZI",
+      "how": "parked-days.spec.ts: wieczorem (21:00) cztery bloki zaparkowane (licznik 1×, 2×, 0, 0), komputer prowadzący; po 04:00 (13:00 następnego dnia) prowadzący przeniósł listę na dzień bieżący (block.park rule carry): „Czytanie · przeniesiony 2×” bez pytania, „Porządki · przeniesiony 3× · Odwołać?” (przejście o 04:00 liczy się), „Lista zakupów · przeniesiony 1×”; odwołany w rytuale „Telefon” nie przeszedł. Pytanie „Odwołać?” niczego nie blokuje („Zacznij”, „Przenieś na…” dalej są). Testy unit parked, fs parked-carry, web parked-texts przeszły. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.3-01-lista-po-0400.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-ZP.4",
+      "verdict": "PRZECHODZI",
+      "how": "parked.spec.ts („1.64.0-ZP.4”): blok pracy „Analiza” zaczęty i zapauzowany, „Kończę pracę na dziś” – na „Zaparkowane” „Analiza · reszta 1 h · przez Koniec pracy” (zaczęty, nie niezrobiony; w dzienniku block.end done:false + parkowanie), niezaczęty blok pracy „Nauka później · reszta 45 min · przez Koniec pracy” też na liście; pasek „Zrobione automatycznie: … zaparkowany („Koniec pracy”) · Cofnij”. E2E tests/e2e/parked.spec.ts i unit parked przeszły. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.4-01-koniec-pracy.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-ZP.5",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "parked-days.spec.ts: wieczorem rytuał ma wiersze „<nazwa> zaparkowany · reszta 30 min (· przeniesiony N×)” z Jutro / Inny dzień / Nie będzie; „Jutro” zostawia blok na liście (rano jest na liście dnia), „Inny dzień” otwiera okno wyboru dnia, „Nie będzie” odwołuje (block.cancel rule ritual). Po 04:00 rytuał dnia poprzedniego: wiersze bloków przeniesionych mają odpowiedź „Jutro – przeszedł na dziś” z czynnymi „Inny dzień” i „Nie będzie”; „Nie będzie” odwołuje blok na nowym dniu (block.cancel w dzienniku dziś). Ale po 04:00 wszystkie te wiersze tracą nazwę – „blok zaparkowany · reszta 30 min · …” zamiast „Czytanie / Porządki / Lista zakupów zaparkowany” – trzech wierszy nie da się odróżnić (tylko po liczniku), więc nie wiadomo, któremu odpowiada się „Inny dzień” / „Nie będzie”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.5-01-wiersze.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.5-02-inny-dzien.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.5-03-po-odpowiedziach.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.5-04-po-0400.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.5-05-po-nie-bedzie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": {
+        "summary": "Po 04:00 wiersze bloków, które przeszły na dziś, w rytuale dnia poprzedniego mówią „blok zaparkowany…” zamiast nazwy bloku",
+        "steps": "Wieczorem zaparkuj 2–3 bloki z nazwami (np. „Czytanie”, „Porządki”), nie zamykaj dnia. Po 04:00 (komputer prowadzący przeniósł listę) otwórz „Dziś” dnia poprzedniego → „Rytuał zamknięcia” → „Pokaż wszystkie wydarzenia ▸”.",
+        "expected": "Wiersz „Czytanie zaparkowany · reszta 30 min · przeniesiony 2× · Jutro – przeszedł na dziś” (jak w tests/web/ritual-parked.test.ts – „Spacer zaparkowany …”).",
+        "actual": "Każdy taki wiersz: „21:03 blok zaparkowany · reszta 30 min · przeniesiony N× · Jutro – przeszedł na dziś” – bez nazwy; odpowiedzi działają.",
+        "suspect": "src/renderer/features/ritual/RitualPanel.tsx:722 – name(r.block) szuka bloku w planie dnia źródłowego, z którego przejście o 04:00 go usunęło (carryParked w src/shared/engine/parked.ts zapisuje w DayFile.carried tylko to/block/restMin/moves/workEnd, bez nazwy); nazwa powinna przyjść z dnia docelowego (carriedTo/carriedBlock) albo z carried."
+      }
+    },
+    {
+      "id": "1.64.0-ZP.6",
+      "verdict": "PRZECHODZI",
+      "how": "parked-days.spec.ts: „Tydzień” – w kolumnie dnia „Zaparkowane: 3” (zgodnie z listą w „Dziś”: te same trzy bloki z resztą, „przeniesiony N×”, „Odwołać?”); rozwinięcie pokazuje je; przeciągnięcie „Czytanie” na środę 23.12 ok. 15:00 – blok na osi tego dnia (plik dnia: startMin 905, tam gdzie upuszczony; moves 3), licznik „Zaparkowane: 2”, dymek „Przeniesiono: Czytanie na śr 23.12 · Cofnij”. Test web week-parked przeszedł. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.6-01-tydzien.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.6-02-przeciaganie.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.6-03-po-upuszczeniu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-ZP.7",
+      "verdict": "CZESCIOWO",
+      "how": "bar.spec.ts „1.64.0-ZP.7”: podczas bloku z zadaniem „Napisać raport” klik „Zaparkuj” na pasku pulpitu – blok trafia na „Zaparkowane” z „reszta 1 h”, pasek zostaje w tym samym miejscu i szerokości (dolna krawędź stała; przybywa linia „Zaparkowano: Raport · Cofnij”, więc pasek rośnie w górę o jedną linię), brak pytania „Zadanie zrobione?”, zadanie nie jest zrobione; „Zacznij” z listy wznawia ten sam blok, a dopiero po jego końcu pasek pyta „Zadanie zrobione? „Napisać raport” · Tak · Wraca na listę”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.7-01-pasek-przed.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.7-02-pasek-po-zaparkuj.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.7-03-lista.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.7-04-pytanie-po-koncu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows: „Zaparkuj” na pasku pulpitu – pasek nie wychodzi nad inne okna i nie skacze (rośnie tylko o linię „Zaparkowano: … · Cofnij”).",
+      "bug": null
+    },
+    {
+      "id": "1.64.0-ZP.8",
+      "verdict": "CZESCIOWO",
+      "how": "phone.tel.ts („1.64.0-ZP.8”): na telefonie niezaczęty blok „Projekt: ogród na balkonie” – arkusz bloku → „⋯” → „Zaparkuj”; złożony „Dzień” mówi „zaparkowane: 1”, po rozwinięciu lista „Zaparkowane” z „reszta 2 h · Zacznij · Przenieś na… · Odwołaj”; block.park zapisany w folderze. „Przenieś na…” → jutro: blok znika z listy, w pliku jutra w folderze stoi o 18:00. „Zacznij” zaczętego bloku – E2E e2e-mobile/parked.spec.ts (ten sam blok biegnie dalej) przeszedł. Zrzuty obejrzane. Uwaga: w arkuszu niezaczętego bloku nie ma przycisku „Zaparkuj” (tylko w „⋯”) – jak w panelu komputera (ZP.1).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.8-00-menu.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.8-01-lista-dzien.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.8-02-przenies-na.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-ZP.8-03-po-przeniesieniu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone z prawdziwym OneDrive: po synchronizacji komputer pokazuje to samo (blok zaparkowany / przeniesiony z telefonu).",
+      "bug": null
+    },
+    {
+      "id": "1.64.0-SS.1",
+      "verdict": "ZASTAPIONE",
+      "how": "Dwa pola „Zaczyna się sam” / „Kończy się sam” zastąpił jeden przełącznik „Zaczyna i kończy się sam” (D1083, 1.69.0). Sprawdzona nowa postać (self-fields.spec.ts „1.64.0-SS.1 SS.2”): Ustawienia → Kategorie – w każdym wierszu podkategorii jedno pole z wyborem „domyślnie · tak · nie” i podpowiedzią „Domyślnie: blok stały zaczyna się i kończy sam, elastyczny nie.”; „tak” zostaje po restarcie aplikacji, potem „nie” i „domyślnie” działają. Testy web auto-fields, auto-fields-windows, unit self-run przeszły. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-SS.1-01-kategorie-tak.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-SS.1-02-po-restarcie.png"
+      ],
+      "supersededBy": "1.69.0-SS.1 (D1083)",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-SS.2",
+      "verdict": "ZASTAPIONE",
+      "how": "Zastąpione przez D1083 (1.69.0): jedno pole zamiast dwóch, bez „Kończy się sam → Nie” w zmianie grupowej. Nowa postać (self-fields.spec.ts): panel bloku w „Dziś” i w „Szablonach” – „Zaczyna i kończy się sam: jak podkategoria · tak · nie” z podpowiedzią „Jak podkategoria: nie.”, własne „tak” zapisuje się w bloku; menu „Zmień 2 bloki” – jedna pozycja „Zaczyna i kończy się sam ›” z „Jak podkategoria / Tak / Nie”, brak „Kończy się sam”; okienko nowego bloku w „Tygodniu” bez tego pola, „Więcej” otwiera panel, w którym jest. Testy web auto-fields(-windows), group-menu-auto i unit group-edit-auto przeszły. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-SS.2-01-panel-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-SS.2-02-menu-grupy.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-SS.2-03-panel-szablonu.png",
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-SS.2-04-okienko-tygodnia.png"
+      ],
+      "supersededBy": "1.69.0-SS.1 (D1083)",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-SS.3",
+      "verdict": "ZASTAPIONE",
+      "how": "Pole „Zaczyna się sam” zastąpił przełącznik „Zaczyna i kończy się sam” (D1083); ten sam scenariusz w nowej postaci to 1.69.0-SS.2. Sprawdzone zachowanie (self-fields.spec.ts „1.64.0-SS.3”): blok stały z „nie” (autoStart:false) w swojej godzinie – na pasku linia „Stały 15:00 · Zacznij · Odwołaj”, przez 5,5 min sam się nie zaczyna (brak block.start). Unit self-run (D1083) przeszedł. Powiadomienie 5 min wcześniej – tylko Windows. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc17/1.64.0-SS.3-01-czeka-na-zacznij.png"
+      ],
+      "supersededBy": "1.69.0-SS.2 (D1083)",
+      "windowsRemaining": null,
+      "bug": null
+    }
+  ],
+  "notes": "Skrypty: tests/odbior-maszynowy/pc/RD-pc17/ (ritual, bar, parked, parked-days, shift, self-fields, mk6 – config pc; phone.tel.ts – własny config playwright.tel17.config.ts w tym folderze, aplikacja telefonu z out/mobile). Wszystkie przechodzą poza celowo sprawdzanymi usterkami (parked.spec ZP.1 – miękka asercja kafla). Usterki: (1) ZP.1 – zaparkowany niezaczęty blok zostaje na osi jako przygaszony kafel „<nazwa> (zaparkowany)” (dayItems.ts:102), także po „Odwołaj” z listy; w „Tygodniu” kolumna też go rysuje; panel niezaczętego bloku (i arkusz na telefonie) bez przycisku „Zaparkuj” (blockNow.tsx:61 – tylko trwające). (2) ZP.5 – po 04:00 wiersze przeniesionych bloków w rytuale dnia poprzedniego mówią „blok zaparkowany…” bez nazwy (RitualPanel.tsx:722). Drobne: po „Kończę pracę na dziś” rozwinięte „⋯” paska zostaje otwarte; panel wznowionego zaparkowanego bloku pokazuje Początek 15:10–16:10, a kafel 15:00–16:00; linia „Zaparkowano: … · Cofnij” zostaje na pasku po „Zacznij” z listy; wiersz „Czytanie” w rytuale po 04:00 mówi „przeniesiony 2× · Jutro – przeszedł na dziś”, choć blok przeciągnięto już na 23.12 (3×). Istniejący E2E tests/e2e/self-run.spec.ts nie przeszedł 2× z rzędu pod obciążeniem (oczekiwane autoStart f i z bg, jest tylko f w 60 s po ustaleniu prowadzącego; „Kolacja” o now+4 – możliwy wyścig czasu testu, nie rozstrzygnięte; dotyczy D1083 „tak”, punkty SS tej paczki zastąpione). Pozostałe uruchomione testy przeszły: vitest 33 pliki/725 testów, E2E bar-menu, checkin-bar, parked, ritual-happened-all, group-select (2), mobile checkin-phone (2) i e2e-mobile/parked. 1.64.0-SS.1/2/3 zastąpione przez D1083 (1.69.0-SS.1/SS.2) – nowa postać sprawdzona."
+}

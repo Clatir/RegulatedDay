@@ -1,0 +1,313 @@
+{
+  "batch": "RD-pc18",
+  "results": [
+    {
+      "id": "1.64.0-SS.4",
+      "verdict": "PRZECHODZI",
+      "how": "ss-selfrun.spec.ts: elastyczny „Czytanie w tle” po planowanym końcu ma linię paska „Czytanie w tle – Dalej? · Skończyłem · Przedłuż”; blok kończący się sam (Inne, 1 min) skończył się sam, po „Cofnij” biegnie dalej z „Dalej?” i przez 65 s nie zakończył się znowu. Koniec po dwóch pytaniach bez odpowiedzi (nigdy do północy) potwierdzają asercje tests/unit/engine/self-run.test.ts (zielone); nazwa pola wg D1083 – jedno „Zaczyna i kończy się sam”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.4-01-dalej-w-tle.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.4-02-dalej-w-tle-pasek.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.4-03-koniec-sam.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.4-04-po-cofnij-dalej.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-SS.5",
+      "verdict": "PRZECHODZI",
+      "how": "ss-selfrun.spec.ts: przy biegnącym z przodu „Pisanie raportu” samoczynny „Kolacja” zaczął się sam w tle (log: tylko „block.start z bg”, przód bez block.end ani pauzy, pasek dalej pokazuje „Pisanie raportu”). Uwaga: istniejący E2E tests/e2e/self-run.spec.ts dwa razy nie doczekał startu „z bg” w swoich 60 s po ustaleniu lidera – przy obciążeniu współdzielonej maszyny; mój dłuższy test ten sam start widzi.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.5-01-start-obok-w-tle.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.5-02-pasek.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-SS.6",
+      "verdict": "CZESCIOWO",
+      "how": "ss-selfrun.spec.ts + ss6-tile.spec.ts: pasek główny i widok paska pulpitu mówią „Kolacja – zacznie się sam o 15:05 · Nie zaczynaj”, po kliknięciu „nie zacznie się sam … · Cofnij”, „Cofnij” przywraca zapowiedź, granice paska bez zmian; dopisek na kaflu, klik = „Nie zaczynaj” (bez otwierania panelu, dymek z „Cofnij”); pominięty blok nie wystartował po godzinie startu; zapowiedź jest też przy starcie grupy i bloku obok grupy. Uwaga: na wąskim kaflu (3 bloki równolegle) wiersz godzin, a z nim dopisek, jest ukryty (D1009) – zapowiedź jest wtedy tylko na pasku.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.6-01-zapowiedz-okno.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.6-02-zapowiedz-pasek.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.6-03-nie-zaczynaj-pasek.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.6-05-kafel-dopisek.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.6-06-kafel-nie-zaczynaj.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.6-07-po-godzinie-bez-startu.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.6-08-grupa-okno.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.6-09-grupa-pasek.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Rzut oka na prawdziwy pasek pulpitu na Windows (nie zmienia rozmiaru, nie wychodzi nad inne okna) i na panel ikony w zasobniku z tą samą zapowiedzią.",
+      "bug": null
+    },
+    {
+      "id": "1.64.0-SS.7",
+      "verdict": "CZESCIOWO",
+      "how": "Zachowanie „jednym ciągiem” (samoczynny koniec bloku poza komputerem otwiera ciąg, bez pytania po powrocie i wiersza w rytuale) potwierdzają zielone asercje tests/unit/engine/self-run.test.ts (D1056, T6041/T6073); E2E tego scenariusza (nieobecność przy komputerze) nie ma. D1056 w docs/decyzje.md nadal oznaczona „do potwierdzenia”.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Potwierdź albo zmień decyzję D1056 (przyjętą wg rekomendacji pod nieobecność); ewentualnie raz sprawdź w praktyce blok poza komputerem z „Zaczyna i kończy się sam” w trybie „jednym ciągiem”.",
+      "bug": null
+    },
+    {
+      "id": "1.64.0-SS.8",
+      "verdict": "PRZECHODZI",
+      "how": "ss8-9.spec.ts: „Zapisz jako szablon” z bloków z własnym „Zaczyna i kończy się sam: tak/nie” (D1083 – jedno pole zamiast dwóch) i „Regeneracja po bloku: zawsze/nigdy” – w szablonie autoStart/autoEnd i regenAfter zachowane, blok jutra zrobiony z szablonu ma w panelu „tak” i „zawsze”. Cofanie startów ze snu przy późnym wstaniu („Wstałeś później?”) potwierdzają zielone asercje tests/unit/engine/self-run.test.ts (T6017), bez E2E.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.8-01-szablon-blok-a.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.8-02-szablon-blok-b.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-SS.9",
+      "verdict": "PRZECHODZI",
+      "how": "ss8-9.spec.ts: w planie porannym „Pomiń” check-inu – dymek „Pominięto pytania o objawy. · Cofnij” i znacznik w logu; „Cofnij” – check-in wraca z pytaniami, „Zapisz” i „Pomiń”, znacznik w logu cofnięty.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.9-01-checkin.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.9-02-pominieto.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.9-03-po-cofnij.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.64.0-SS.10",
+      "verdict": "CZESCIOWO",
+      "how": "ss10.tel.ts (zbudowana aplikacja telefonu w Chromium wielkości iPhone’a, atrapa OneDrive): rozwinięty pasek ma „Kolacja – zacznie się sam o 15:05 · Nie zaczynaj”, kafel – dopisek; stuknięcie dopisku = „nie zacznie się sam” z dymkiem „Cofnij” (znacznik trafia do logu w folderze), „Cofnij” przywraca; w oknie bloku pole „Zaczyna i kończy się sam” (jak podkategoria / tak / nie), „tak” zapisane w pliku dnia w folderze. Uwaga: na kaflu 1 h dopisku nie widać (kafel za niski), na kaflu 3 h godzina ucięta („nie zacznie się sam o 1…”) – pełny tekst jest w pasku.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.10-01-tel-dopisek.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.10-01b-tel-pasek-rozwiniety.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.10-02-tel-nie-zaczynaj.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.10-03-tel-cofnij.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.10-04-tel-pole-sam.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.64.0-SS.10-05-tel-pole-zapisane.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone: rzut oka na prawdziwym telefonie (zapowiedź, „Nie zaczynaj” z „Cofnij”, pole w oknie bloku) i czy zmiana z telefonu dochodzi do komputera.",
+      "bug": null
+    },
+    {
+      "id": "1.61.0-DW.1",
+      "verdict": "PRZECHODZI",
+      "how": "dw.spec.ts przy oknie 1280 i 860 px: na kaflach tygodnia godzina cała albo wcale (ukryta jest w podpowiedzi, żadnego „08:0…”), nagłówki „regeneracja 735 min ✓ (minimum 90)” i „regeneracja 30 min (minimum 90)”, bez „z 90 min”; dzień bez potwierdzonego końca – „granica: —” z podpowiedzią „Granica: brak danych (koniec pracy niepotwierdzony)”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.1-1280.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.1-860.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.61.0-DW.2",
+      "verdict": "PRZECHODZI",
+      "how": "dw.spec.ts przy oknie 860 px: oś ma 576 px (ponad połowę), panel bloku leży nad prawą częścią osi; klik w inny blok przełącza panel, Esc zamyka, blok spod panelu da się potem kliknąć.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.2-01-bez-panelu.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.2-02-panel-nad-osia.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.2-03-inny-blok.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.2-04-po-esc.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.61.0-DW.3",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "dw.spec.ts: Tab dochodzi do osi jednym krokiem (blok najbliższy), ↑/↓ zmieniają blok i otwierają panel, w polu tekstowym panelu strzałki zostają w polu, Enter otwiera panel, z otwartym panelem Tab idzie do kosztu tego bloku, potem poza oś; Shift+↓ rozszerza zaznaczenie, PgDn/Home – dzień dalej i powrót. Ale po Enter → Esc następny Tab trafia na kafel innego bloku (a5) zamiast do kosztu bloku z obrysem (a3).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.3-01-obrys-na-bloku.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.3-02-strzalki-panel.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.3-03-tab-koszt.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.3-03a-po-esc.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.3-03b-tab-po-esc.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.61.0-DW.3-04-shift-strzalka.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Po poprawce sprawdzić klawiaturą na Windows (Tab, ↓, Enter, Esc, Tab).",
+      "bug": {
+        "summary": "Po Enter i Esc na osi „Dziś” następny Tab idzie do innego bloku (najbliższego „teraz”), a nie do liczb kosztu bloku, na którym stał obrys.",
+        "steps": "„Dziś” z kilkoma blokami (dw.spec.ts, test DW.3): Tab od menu bocznego aż obrys stanie na bloku; ↑ do bloku „a3”; Enter (panel się otwiera); Esc; Tab.",
+        "expected": "Po Esc obrys zostaje na „a3”, a następny Tab przechodzi do liczb kosztu „a3”, kolejny – poza oś.",
+        "actual": "Po Esc fokus jest na „a3”, ale krok Tab osi (roving tabindex) przeskakuje na blok najbliższy „teraz” („a5”, „Przegląd notatek”): Tab daje kafel „a5”, potem koszt „a5”, potem poza oś; kosztu „a3” nie da się osiągnąć Tabem.",
+        "suspect": "src/renderer/features/plan/Timeline.tsx ok. l. 801: `stopId = tabStopOf(items, selected, nowMarker)` – po Esc zaznaczenie (`selected`) jest czyszczone, więc krok Tab wraca do bloku trwającego/najbliższego, zamiast zostać na bloku z fokusem."
+      }
+    },
+    {
+      "id": "1.60.0-SO.1",
+      "verdict": "PRZECHODZI",
+      "how": "so.spec.ts: „G E B C” (legenda przy włączonych „Pasach energii przy osi” – D1032), „przyjęte”, „propozycja granicy” i słowa pasków mają kropkowane podkreślenie i podpowiedź równą tekstowi słownika; liczby kosztu bez podkreślenia, podpowiedź „Koszt bloku … – kliknij, aby zmienić” ze skalą, klik otwiera okienko kosztu; klik w „przyjęte” i „propozycję granicy” nie tworzy bloku. Uwaga: „Granica” w „Dzień w liczbach” ma własną podpowiedź (DAY_NUMBER_HINTS), inną niż hasło słownika.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.60.0-SO.1-00-legenda-pul.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.60.0-SO.1-01-granica-hover.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.60.0-SO.1-02-okienko-kosztu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.60.0-SO.2",
+      "verdict": "PRZECHODZI",
+      "how": "so.spec.ts: F1 – są wiersze F2, Ctrl+C, Ctrl+V i część „Mysz” (przeciągnięcie po pustej osi, z „Zaparkowanych”, prawy przycisk, Ctrl+klik, dwuklik w nazwę, przeciągnięcie krawędzi); zmierzone prostokąty – klawisz nigdzie nie nachodzi na opis.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.60.0-SO.2-01-f1-gora.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.60.0-SO.2-02-f1-koniec.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.60.0-SO.3",
+      "verdict": "PRZECHODZI",
+      "how": "so.spec.ts: licznik „Prośby – dziś: 2 (35 min) · w tym tygodniu: 2 (35 min) · Ania: 1 (20 min) · bez osoby: 1 (15 min)”, w polu osoby i filtrze „bez osoby”, nigdzie „osoba: ?”. Teksty rytuału – zielone tests/web/cases-screens.test.ts.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.60.0-SO.3-01-sprawy.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.60.0-SO.4",
+      "verdict": "PRZECHODZI",
+      "how": "so.spec.ts: karta „Niezamknięte dni” ma cztery zdania „Jak zapisano – …”, „Popraw – …”, „Wolne – plan zostaje; dzień poza grą (bez nut i statusu), passa się nie zmienia.”, „Nie pamiętam – …”, linię „co się zmieni”, bez „skutek:”; „Wolne” zamyka dzień.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.60.0-SO.4-01-karta.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.60.0-SO.4-02-po-wolne.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.58.0-PD.1",
+      "verdict": "CZESCIOWO",
+      "how": "pd.spec.ts: najechanie na „↗”, „×”, ⠿ i „⋯” daje w górnej linii paska „Otwórz okno główne”, „Schowaj pasek pulpitu (z Shift – zakończ aplikację)”, „Przeciągnij, żeby przesunąć pasek · dwuklik – okno główne”, „Więcej działań” (punkt mówi „Więcej” – różnica tylko w słowie); po zjechaniu wraca nazwa bloku, granice paska bez zmian, w pasku brak atrybutów title (brak systemowych dymków), przy przeciąganiu podpowiedź znika.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.1-bar-open-main.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.1-bar-close.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.1-bar-drag.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.1-bar-group-more.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Rzut oka prawdziwym kursorem na Windows: brak systemowego dymka nad paskiem, pasek nie wychodzi nad inne okna.",
+      "bug": null
+    },
+    {
+      "id": "1.58.0-PD.2",
+      "verdict": "PRZECHODZI",
+      "how": "pd.spec.ts: w dzień pracy wiersz „Dalej: Kurs · Pauza · Zaparkuj · Przedłuż · Skończyłem: Pisanie raportu” bez „Koniec pracy”; w „⋯” „Kończę pracę na dziś” – zapisuje work.end i daje linię „Koniec pracy · Cofnij”; w ciszy nocnej (pora snu 23:00, zegar 23:20) wiersz „Dalej · Przedłuż · Koniec pracy · Prośba ▸ · + Do Skrzynki”, bez „⋯”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.2-01-wiersz.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.2-02-koniec-pracy.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.2-03-cisza-nocna.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.58.0-PD.3",
+      "verdict": "PRZECHODZI",
+      "how": "pd.spec.ts: po „Pauza” nagłówek „Pauza: Pisanie raportu · N min” (minuty rosną), „Wznów” raz; otwarcie „⋯” nie przesuwa przycisków wiersza ani „Wznów”. Uwaga: gdy linia pauzy jest jedyna, stoi pod wierszem („Pisanie raportu · Wznów · Zaparkuj”), do „⋯” trafia dopiero przy innych liniach przed nią – ten wariant (bez drugiego „Wznów”, z „Zaparkuj”) potwierdza tests/web/bar-pause.test.ts.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.3-01-pauza.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.3-02-pauza-wiecej.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.58.0-PD.4",
+      "verdict": "PRZECHODZI",
+      "how": "pd.spec.ts: pod „Odcinam się” szara linia „Pasek znika, bez pytań, powiadomień i dźwięków; „Pisanie raportu” pauzuje – do „Wracam”, najdłużej do 04:00”; „Mniej pytań” daje linię „Włączono „Mniej pytań” · Cofnij”, „Cofnij” wyłącza tryb (fewer.end); z „Prośba ▸” powrót jednym kliknięciem „‹ Wstecz”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.4-01-wiecej.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.4-02-mniej-pytan.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.58.0-PD.5",
+      "verdict": "PRZECHODZI",
+      "how": "pd.spec.ts: z kroplą „💧 wypite” w wierszu „Wypite” w „⋯” jest niewidoczne (puste miejsce na końcu); po kliknięciu kropli pod kursorem nic nie wjeżdża, a w „⋯” jest „Wypite” zaraz po „Przestaw plan”. Brak „Wypite” przy wyłączonej wodzie – zielone tests/web/bar-more.test.ts.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.4-01-wiecej.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.5-01-wypite-w-wiecej.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.58.0-PD.6",
+      "verdict": "CZESCIOWO",
+      "how": "pd.spec.ts (okienko pokazane jak przez skrót) i tests/e2e/quick.spec.ts: szara linia „!jutro – termin · @pt – dzień · 30m – czas”; po „Test okienka 30m” + Enter i od razu „ok” + Enter – „✓ W Skrzynce”, okienko znika, w Skrzynce tylko „Test okienka” (30 min); ponownie otwarte – puste, bez „✓”, pierwsze litery wchodzą. Pasek ma „+ Do Skrzynki”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.6-01-okienko.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.58.0-PD.6-02-ponownie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Win+Alt+N na Windows (globalny skrót – test go tylko udaje).",
+      "bug": null
+    },
+    {
+      "id": "1.56.0-CD.1",
+      "verdict": "PRZECHODZI",
+      "how": "cd.spec.ts i tests/e2e/cofnij-dymki.spec.ts: przeniesienie na wolne miejsce – dymek „Przeniesiono „Raport” na HH:MM · Cofnij”, „Cofnij” wraca, Ctrl+Z cofa raz; na inny blok – tylko linia nad osią; tests/e2e/week.spec.ts (SNT1): w „Tygodniu” dymek z dniem i godziną, „Cofnij” przywraca oba dni.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.56.0-CD.1-01-dymek-przeniesiono.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.56.0-CD.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/e2e/cofnij-dymki.spec.ts (uruchomiony w tej paczce): zmiana długości krawędzią daje „Zmieniono długość „Raport”: … · Cofnij”, drugi dymek zastępuje pierwszy, „Cofnij” wraca do poprzednich godzin.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.56.0-CD.3",
+      "verdict": "PRZECHODZI",
+      "how": "cd.spec.ts: dwa przeniesienia jedno po drugim – w rogu jeden dymek („Przeniesiono „Notatki” na 14:00 · Cofnij”); dwa Ctrl+Z przywracają oba bloki po kolei. Czerwony błąd obok dymka – zielone tests/web/toast-one-undo.test.ts.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc18/1.56.0-CD.1-01-dymek-przeniesiono.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.56.0-CD.3-01-jeden-dymek.png",
+        "test-results/odbior-maszynowy/RD-pc18/1.56.0-CD.3-02-po-dwoch-ctrl-z.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "1.56.0-CD.4",
+      "verdict": "PRZECHODZI",
+      "how": "tests/e2e/cofnij-dymki.spec.ts: odrzucona wartość pola – komunikat pod polem (role alert), bez dymka w rogu; w panelu „Dziś” jeden czerwony dymek; tests/e2e/week.spec.ts (D959, T5325): okienko „Nowy blok” zamknięte kliknięciem obok z błędnym „Koniec” – czerwony dymek z powodem, znika sam.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    }
+  ],
+  "notes": "Paczka RD-pc18 (Linux, xvfb, Playwright _electron, zegar aplikacji 15:00 dnia logicznego; telefon – out/mobile w Chromium iPhone 13). Skrypty: tests/odbior-maszynowy/pc/RD-pc18/ (ss-selfrun, ss6-tile, ss8-9, ss10.tel + playwright.tel18.config.ts, dw, so, pd, cd). Wywołane istniejące testy (z własnym --output): vitest 28 plików / 469 testów + axis-select (30) – zielone; E2E bar-menu, cofnij-dymki (5), intuicyjnosc-pc (5), quick (6), week (SNT1, D959) – zielone. Błąd: DW.3 – po Enter → Esc krok Tab osi przeskakuje na blok najbliższy „teraz” zamiast zostać przy bloku z obrysem (Timeline.tsx, tabStopOf). Niestabilny test: tests/e2e/self-run.spec.ts dwa razy nie doczekał startu „Kolacja” w tle w 60 s po ustaleniu lidera (obciążona współdzielona maszyna); dłuższy ss-selfrun.spec.ts ten sam start widzi. Pułapka testu, nie błąd: drugi klik w pasek pulpitu w tym samym miejscu w ciągu 500 ms to dwuklik (C8) – skrypty czekają 700 ms między kliknięciami. Uwagi bez wpływu na werdykt: dopisek „zacznie się sam” znika na wąskich/niskich kaflach (pełny tekst na pasku); na telefonie godzina w dopisku ucinana; „Granica” w „Dzień w liczbach” ma własną podpowiedź zamiast hasła słownika; podpowiedź „⋯” brzmi „Więcej działań”."
+}
