@@ -460,8 +460,11 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   const removeBlockOf = (b: PlanBlock) => removeTemplateBlock(template.id, from, b, blockName(b, names)).then(() => open(null))
   const singleTarget = block ? removeTarget(blockName(block, names), () => removeBlockOf(block), true) : null
   // D528: two or more selected – one question „Usunąć 4 bloki?” (the focused tile must be one of them).
-  useDeleteResolver('block', (id) => (group.removeTarget ? (group.sel.isSelected(id) ? group.removeTarget : null) : block && block.id === id ? singleTarget : null))
-  useDeleteSelected(group.removeTarget ?? singleTarget)
+  // D1079 (ZG8): one block selected with Ctrl or Shift, no panel open for it – at once, as „Usuń” of the menu (`group.onlyTarget`).
+  useDeleteResolver('block', (id) =>
+    group.removeTarget ? (group.sel.isSelected(id) ? group.removeTarget : null) : block && block.id === id ? singleTarget : group.onlyTarget && group.sel.isSelected(id) ? group.onlyTarget : null
+  )
+  useDeleteSelected(group.removeTarget ?? singleTarget ?? group.onlyTarget)
 
   return (
     <div className="relative flex min-h-0 flex-1" data-testid="template-editor">

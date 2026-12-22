@@ -17,7 +17,7 @@ import { settingsOn } from '@shared/model/settings'
 import { DeleteDialog } from '@renderer/components/DeleteDialog'
 import { installDeleteKey, useDeleteSelected, useDeleteResolver } from '@renderer/lib/deleteKey'
 import { installEscape, setWindowEscape, useEscapeLayer } from '@renderer/lib/escape'
-import { menuCtxOf, type GroupAction, type MenuCtx, type MenuState } from '@renderer/features/plan/groupMenu'
+import { menuCtxOf, type GroupAction, type MenuCtx, type MenuJudge, type MenuNow, type MenuState } from '@renderer/features/plan/groupMenu'
 import { BlockGroupMenu } from '@renderer/features/plan/BlockGroupMenu'
 import { Timeline, type TimelineItem } from '@renderer/features/plan/Timeline'
 import { useAxisGroup } from '@renderer/features/plan/useAxisGroup'
@@ -108,7 +108,26 @@ function Panel({ id, onClose }: { id: string; onClose: () => void }) {
 }
 
 /** What `TodayPage` does with the hook: a plain click selects the one and opens its panel (a layer of Esc), Ctrl and Shift only select. */
-function Harness({ items = TILES, onCopy, stateOf }: { items?: TimelineItem[]; onCopy?: (id: string, startMin: number) => void; stateOf?: (id: string) => MenuState }) {
+function Harness({
+  items = TILES,
+  onCopy,
+  stateOf,
+  one = false,
+  series = [],
+  outside = [],
+  judge,
+  now
+}: {
+  items?: TimelineItem[]
+  onCopy?: (id: string, startMin: number) => void
+  stateOf?: (id: string) => MenuState
+  one?: boolean
+  series?: readonly string[]
+  /** Tiles the plan does not have (a block begun outside it – N17.9). */
+  outside?: readonly string[]
+  judge?: MenuJudge
+  now?: MenuNow
+}) {
   const [open, setOpen] = useState<string | null>(null)
   const rd = rdFrom({})
   const names = { rd, settings: settingsOn(rd.settings, TODAY), routines: [], requests: [] }
@@ -121,12 +140,15 @@ function Harness({ items = TILES, onCopy, stateOf }: { items?: TimelineItem[]; o
     today: TODAY,
     moveFrom: TODAY,
     energy: true,
-    ctx: menuCtxOf(names),
-    plan: items.map((i) => planBlock({ id: i.id, categoryId: 'inne', startMin: i.startMin, durationMin: i.endMin - i.startMin, origin: 'user' })),
+    ctx: now ? { ...menuCtxOf(names), now } : menuCtxOf(names),
+    ...(judge ? { judge } : {}),
+    plan: items.filter((i) => !outside.includes(i.id)).map((i) => planBlock({ id: i.id, categoryId: 'inne', startMin: i.startMin, durationMin: i.endMin - i.startMin, origin: series.includes(i.id) ? 'series' : 'user' })),
     stateOf
   })
-  useDeleteResolver('block', (id) => (group.removeTarget && group.sel.isSelected(id) ? group.removeTarget : null))
-  useDeleteSelected(group.removeTarget)
+  // `one`: the screens' Del of one block selected with Ctrl or Shift (D1079, ZG8 – `TodayPage`, `TemplatesPage`).
+  const target = group.removeTarget ?? (one ? group.onlyTarget : null)
+  useDeleteResolver('block', (id) => (target && group.sel.isSelected(id) ? target : null))
+  useDeleteSelected(target)
   return createElement(
     'div',
     null,
@@ -583,6 +605,47 @@ describe('Del na zaznaczeniu ≥ 2 – jedno pytanie (D528)', () => {
   })
 })
 
+describe('menu kafla bloku zaczętego poza planem (N17.9, D584, D669)', () => {
+  it('menu zna ten blok: werdykty silnika dla jego id (reszta dnia czynna), podkategoria z kafla, „Skończyłem: <nazwa>”', async () => {
+    const judged: Array<readonly string[]> = []
+    const judge: MenuJudge = (ids) => {
+      judged.push([...ids])
+      return { rest: { take: ids.length ? 2 : 0, skipped: [] } }
+    }
+    const items = [...TILES, tile('x', 8 * 60 + 30, { title: 'Inne obowiązki', movable: false })]
+    await mount(createElement(Harness, { items, outside: ['x'], judge, stateOf: (id: string) => (id === 'x' ? 'begun' : 'open'), now: { running: new Map([['x', 'Inne obowiązki']]), past: new Set<string>() } }))
+    await act2(() => void q('block-x')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 200, clientY: 200 })))
+    expect(q('block-menu')!.getAttribute('aria-label')).toBe('Zmień 1 blok')
+    expect(judged.at(-1)).toEqual(['x'])
+    expect(q('block-menu-rest')!.getAttribute('aria-disabled')).toBeNull()
+    expect(q('block-menu-finish')!.textContent).toContain('Skończyłem: Inne obowiązki')
+    await act2(() => void q('block-menu-rest')!.click())
+    await act2(() => void q('block-menu-rest-later')!.click())
+    await act2(() => void q('block-menu-rest-later-15')!.click())
+    expect(runs).toEqual([{ view: 'today', ids: ['x'], action: { kind: 'shiftRest', minutes: 15 } }])
+  })
+})
+
+describe('Del na jednym bloku zaznaczonym Ctrl+klikiem (D1079, ZG8)', () => {
+  it('od razu, bez pytania – `remove` tego bloku (jak „Usuń” z menu); blok serii – pytanie „Usunąć „…”?” (bez zakresu, jak „Tydzień”, T6193)', async () => {
+    await mount(createElement(Harness, { one: true, series: ['c'] }))
+    await click('block-b', { ctrlKey: true })
+    expect(marked()).toEqual(['b'])
+    key(q('block-b')!, 'Delete')
+    await act(async () => undefined)
+    expect(q('delete-ask')).toBeNull()
+    expect(runs).toEqual([{ view: 'today', ids: ['b'], action: { kind: 'remove' } }])
+    runs.length = 0
+    await click('block-b', { ctrlKey: true })
+    await click('block-c', { ctrlKey: true })
+    expect(marked()).toEqual(['c'])
+    key(q('block-c')!, 'Delete')
+    expect(q('delete-ask')!.textContent).toContain('Usunąć „C”?')
+    await click('delete-ask-yes')
+    expect(runs).toEqual([{ view: 'today', ids: ['c'], action: { kind: 'remove' } }])
+  })
+})
+
 describe('„Szablony”: ta sama oś na prawdziwej stronie', () => {
   const REL = 'templates/t1.json'
   const template = (): Template => ({
@@ -637,6 +700,17 @@ describe('„Szablony”: ta sama oś na prawdziwej stronie', () => {
     expect(q('block-editor')).not.toBeNull()
     expect(templateFrom(records.get(REL))!.versions[0]!.blocks).toHaveLength(5)
   })
+
+  it('Del na jednym bloku zaznaczonym Ctrl+klikiem (bez panelu) – od razu, bez pytania, `remove` tego bloku (D1079, ZG8)', async () => {
+    await open()
+    await click('block-b', { ctrlKey: true })
+    expect(marked()).toEqual(['b'])
+    expect(q('template-editor')!.querySelector('[data-testid="block-editor"]')).toBeNull()
+    key(q('block-b')!, 'Delete')
+    await act(async () => undefined)
+    expect(q('delete-ask')).toBeNull()
+    expect(runs).toEqual([{ view: 'template', ids: ['b'], action: { kind: 'remove' } }])
+  })
 })
 
 describe('„Dziś”: okablowanie strony (TodayPage mierzy E2E; tu – warunki w kodzie)', () => {
@@ -651,7 +725,11 @@ describe('„Dziś”: okablowanie strony (TodayPage mierzy E2E; tu – warunki 
     expect(page).toContain('if (id != null) group.selectOnly(id)\n    else group.release()')
     // One list: what the axis draws (the checked calendars' blocks and the revealed one) – the order, the line and the menu.
     expect(page).toContain('tiles: axisItems.items,')
-    expect(page).toContain('const deleteTarget = group.removeTarget ?? singleTarget')
+    expect(page).toContain('const deleteTarget = group.removeTarget ?? singleTarget ?? group.onlyTarget')
+    // D1079 (ZG8): the tile of one block selected with Ctrl (no panel) answers Del too.
+    expect(page).toContain('group.onlyTarget && group.sel.isSelected(id) ? group.onlyTarget : null')
+    // N17.9: a running block begun outside the plan – „Skończyłem: <nazwa>” of its menu by the name of its tile.
+    expect(page).toContain('const name = b ? blockName(b, names) : axisItems.items.find((i) => i.id === id)?.title')
     expect(page).toContain('{group.overlay}')
     expect(page).toContain('{group.line}')
     // The Esc of the panel is a layer of its own, the selection's is a base layer – the panel opened by the click closes first (T1543).

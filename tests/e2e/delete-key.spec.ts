@@ -82,6 +82,33 @@ test('Dziś (D462, D1079): Del na jednym bloku usuwa od razu z „Cofnij”, na 
   }
 })
 
+test('Dziś (D1079, ZG8): jeden blok zaznaczony Ctrl+klikiem (bez panelu) – Del usuwa od razu, bez pytania, z „Cofnij”', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-del-today-ctrl-'))
+  const { today } = seedAwake(dataDir, BLOCKS)
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
+      const k2 = page.getByTestId('block-k2')
+      await expect(k2).toBeVisible({ timeout: 30_000 })
+      await k2.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await k2.click({ modifiers: ['Control'] })
+      await expect(k2).toHaveAttribute('data-marked', 'true')
+      await expect(page.getByTestId('block-editor')).toHaveCount(0)
+      // Before: nothing happened (no question, the block stayed in the day's file).
+      await page.keyboard.press('Delete')
+      await expect(page.getByTestId('delete-ask')).toHaveCount(0)
+      await expect.poll(() => ids(dataDir, today), { timeout: 15_000 }).toEqual(['k1'])
+      await expect(k2).toHaveCount(0)
+      await page.getByTestId('group-line-today-undo').click()
+      await expect.poll(() => ids(dataDir, today), { timeout: 15_000 }).toEqual(['k1', 'k2'])
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('Tydzień (D462, D1079): klik w blok otwiera jego dzień z blokiem zaznaczonym – Del usuwa od razu', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-del-week-'))
   const { today } = seedAwake(dataDir, BLOCKS)
