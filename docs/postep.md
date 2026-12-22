@@ -100,7 +100,8 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
   id → test → T, rundy przeglądu: `docs/przeglad-poprawnosci/naprawy.md`; zależności: `docs/zaleznosci-raport.md`.
 - **Decyzje:** T6267–T6268, T6270–T6317, T6320–T6329, T6331–T6348 (`docs/decyzje-techniczne.md`); D1088–D1092 „do przejrzenia” (wyżej, 10–14).
 - **Przegląd:** przegląd poprawności – 4 rundy (6 → 7 → 6 → 0 ważnych; czwarta wg D551 po regresjach doby 25 h); odbiór maszynowy – 2 rundy (2 → 0).
-- **Testy (naprawy, przed scaleniem z zależnościami):** `npm test` 10 792, E2E komputera 230, E2E telefonu 216 – zero błędów. Na paczce – w opisie commitu.
+- **Testy paczki (22.12, po `npm ci` na Electron 45 / Vite 8 / TS 7 / Capacitor 8.7.1):** typecheck, build, lint, check-context, `check-code --mobile` – ok;
+  `npm test` 10 792 (8 pominiętych), E2E komputera 230, E2E telefonu (Chromium) 216 – zero błędów. WebKit i Windows – CI.
 - **Telefon:** zmiana `@capacitor/*` zmienia odcisk natywny – nowe `.ipa` przez AltStore (T6341); CHANGELOG to mówi.
 - **Uwagi na później:** `docs/przeglad-poprawnosci/naprawy.md` („Uwagi na później”, dwie sekcje) – m.in. bufor kotwicy w `placesOf`, `folders.ts` przy stale
   zablokowanym `.presence`, zapis list starych notatek (`* a` → `- a`), martwy `HorizonBlockState` 'parked'.
