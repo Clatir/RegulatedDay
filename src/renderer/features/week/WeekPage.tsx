@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { agendaOf } from '@shared/engine/calendarViews'
 import { eventsOn } from '@shared/model/allDay'
 import { settingsOn } from '@shared/model/settings'
-import { threeDays, agendaDates, type DaysView, type WeekView } from '@shared/engine/week'
+import { threeDays, agendaDates } from '@shared/engine/week'
 import { weekStart } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { useCompact } from '../../components/compact'
@@ -253,14 +253,25 @@ export function PhoneScroll({ days, children }: { days: number; children: ReactN
   )
 }
 
+/**
+ * The view to draw: the one read, or – while the next period is still counted – the last one read from the same data folder (an arrow does not
+ * blank the page, T2005). Not when the read of the new period failed (it has no view of its own): the page says so rather than going on with the
+ * old days under the new title – a new block, a drag or Del there would go to the old dates; nor across a change of the folder.
+ */
+function useShownWhileCounted<T>(read: { view: T | null; failed: boolean }): T | null {
+  const folder = useData((s) => s.view?.folder ?? null)
+  const last = useRef<{ folder: string | null; view: T } | null>(null)
+  if (read.view) last.current = { folder, view: read.view }
+  if (read.view) return read.view
+  return !read.failed && last.current?.folder === folder ? last.current.view : null
+}
+
 /** „Tydzień”: the month's goals, then the seven columns. */
 function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking, legendSlots }: { week: string; today: string; openCard: string | null; onCardOpened: () => void; opened: MutableRefObject<string | null>; onPicking: (open: boolean) => void; legendSlots: LegendSlots }) {
   const read = useWeekView(week)
   // The last week shown stays while the next is counted, as in „3 dni”: an arrow (PgUp / PgDn) does not blank the page – the page would grow short
   // and lose its scroll, the axis would come back at its top instead of the hour it stood at (T2005, UX7.2). The grid is replaced when the week comes.
-  const last = useRef<WeekView | null>(null)
-  if (read.view) last.current = read.view
-  const view = read.view ?? last.current
+  const view = useShownWhileCounted(read)
   const failed = read.failed
   // What the page draws is the week shown (its goals, chips and card too), not the one an arrow has just asked for.
   const shown = view?.days[0]?.date ?? week
@@ -304,9 +315,7 @@ function ThreeDaysBody({ middle, opened, onPicking, legendSlots }: { middle: str
   const ppm = scaled.current
   const read = useDaysView(threeDays(middle))
   // The last days shown stay while the next are counted (an arrow does not blank the page): the grid is replaced when they come.
-  const last = useRef<DaysView | null>(null)
-  if (read.view) last.current = read.view
-  const view = read.view ?? last.current
+  const view = useShownWhileCounted(read)
   const failed = read.failed
   const seen = useVisibleDays(view?.days)
   // The days the page shows are the last read's (`view`) – the blocks and the events are counted over the same ones (not over the
