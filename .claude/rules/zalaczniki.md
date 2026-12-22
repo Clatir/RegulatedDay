@@ -23,7 +23,7 @@ paths:
   `day {date, blockId}` (dopasowanie po samym `blockId`), `template {templateId, blockId}`, `series {root}` (T800).
 - Co widzi blok: `attachmentsOfBlock(list, block, place)`; `place` = `{ scope: 'day', date, templateId, templateIds? }` (szablon z migawki
   dnia, wszystkie szablony – `dayPlace` w `attachView`; blok szablonu, też „back” po zmianie typu, rozpoznany po swoim id – `templateOfDayBlock`,
-  T831), `{ scope: 'template', templateId }`, `{ scope: 'series', root }`.
+  T831; typ dnia do wpisów sesji – `dayTypeNow(model)` / `HorizonDay.dayType` z ostatniej migawki, nigdy `state.dayType` – ten liczy zmianę typu od następnej minuty, SE5, T6332), `{ scope: 'template', templateId }`, `{ scope: 'series', root }`.
   Dodawanie: `ownerToAdd(block, place)`.
 - `name` pusta = nazwa pliku / tytuł strony / domena (`attachmentFrom` wylicza); zmiana nazwy na pustą przywraca wyliczoną.
 
