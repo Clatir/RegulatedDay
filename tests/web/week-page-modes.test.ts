@@ -130,6 +130,25 @@ describe('przełącznik widoków „Tydzień · 3 dni · Agenda” (T936)', () =
     expect([...all('[data-testid^="week-col-"]')].map((c) => c.getAttribute('data-testid'))).toEqual(threeDays('2026-11-20').map((d) => `week-col-${d}`))
   })
 
+  it('„Tydzień”: strzałka nie opróżnia strony – do czasu nowego odczytu widać poprzedni tydzień, przewinięcie zostaje (T2005, UX7.2)', async () => {
+    await mount()
+    expect(all('[data-testid^="week-col-"]')).toHaveLength(7)
+    const grid = q('week-grid')
+    // The next week is not counted yet.
+    const counted = (week: string) => ({ view: weekViewOf(week, TODAY, weekDates(week).map((d) => day(d))), failed: false })
+    vi.mocked(useWeekView).mockImplementation((date) => (weekStart(date) === '2026-11-16' ? counted('2026-11-16') : { view: null, failed: false }))
+    await click('week-next')
+    expect(q('week-title')!.getAttribute('data-week')).toBe('2026-11-23')
+    expect(q('week-loading')).toBeNull()
+    // The same grid stays (not replaced, not blanked): the page keeps its height and its scroll.
+    expect(q('week-grid')).toBe(grid)
+    expect([...all('[data-testid^="week-col-"]')].map((c) => c.getAttribute('data-testid'))).toEqual(weekDates('2026-11-16').map((d) => `week-col-${d}`))
+    // It is counted: the grid is the new week's.
+    vi.mocked(useWeekView).mockImplementation((date) => counted(weekStart(date)))
+    await click('week-next')
+    expect([...all('[data-testid^="week-col-"]')].map((c) => c.getAttribute('data-testid'))).toEqual(weekDates('2026-11-30').map((d) => `week-col-${d}`))
+  })
+
   it('wybór widoku jest zapamiętany na tym komputerze', async () => {
     await mount()
     await click('week-mode-3days')
