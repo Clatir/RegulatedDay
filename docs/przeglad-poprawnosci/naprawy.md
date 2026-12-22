@@ -86,20 +86,20 @@ Wszystkie `.fails` zdjęte, 87 + 8 własności przechodzi. Znaczniki ❌ w `wlas
 
 | # | Stan | Test | Decyzja |
 | --- | --- | --- | --- |
-| 1 | config.ts ponawia odrzucony zapis co 5 s, zmiany odłożone nie giną (+1 zdanie w specyfikacji) | `tests/unit/config-write-retry.test.ts` | T (nr – sesja główna) |
+| 1 | config.ts ponawia odrzucony zapis co 5 s, zmiany odłożone nie giną (+1 zdanie w specyfikacji) | `tests/unit/config-write-retry.test.ts` | T6346 |
 | 2, 4, 5, 9, 10 | = TE-1/TE-2. Z #5 nieprzeniesione: `throttledUntil` w `start()` → pytanie 5 | jw. | T6294–T6296 |
 | 5 (wylogowanie) | `syncWithin(15 s)` w `signOut({lose})` i przy innym folderze | `tests/mobile/scheduler.test.ts`, `phone-signout-folder.test.ts` | T6309 |
-| 3, 6 | granice błędów: okno, pasek, panel, „Do Skrzynki”, telefon – **klasa b, D1091** | `tests/web/error-boundary(-root).test.ts`, `tests/mobile/shell-error-boundary.test.ts` | T (nr – sesja główna) |
+| 3, 6 | granice błędów: okno, pasek, panel, „Do Skrzynki”, telefon – **klasa b, D1091** | `tests/web/error-boundary(-root).test.ts`, `tests/mobile/shell-error-boundary.test.ts` | T6345 |
 | 7, 17 | `TokenSource.writing`; `forget` czeka na zapis odnowionego tokenu | `tests/mobile/auth.test.ts` | T6293 |
 | 8 | fixture `page-errors` w 37 spec telefonu. Wykrył błąd testu `look-g2` (`setContent` przed montażem). Favicon 204. | `tests/unit/e2e-mobile-errors.test.ts` | T6309 |
-| 11 | `check-code --mobile` (składnia iOS 16 w zbudowanym telefonie) + krok w zadaniu `ios`. Wyjątek dla `</tag>` i lookbehindów marked. | `tests/unit/ci-shape.test.ts`, `--self-test` | T (nr – sesja główna) |
+| 11 | `check-code --mobile` (składnia iOS 16 w zbudowanym telefonie) + krok w zadaniu `ios`. Wyjątek dla `</tag>` i lookbehindów marked. | `tests/unit/ci-shape.test.ts`, `--self-test` | T6348 |
 | 12 | `forbidOnly` i reporter „pusty shard” we wszystkich 3 konfiguracjach Playwright | `tests/unit/playwright-nonempty.test.ts`, `ci-shape.test.ts` | jw. |
-| 13 | atomic.ts i dopisanie do logu: komunikat o atrybucie „tylko do odczytu” – **klasa b, D1090** | `tests/fs/atomic-readonly.test.ts` | T (nr – sesja główna) |
+| 13 | atomic.ts i dopisanie do logu: komunikat o atrybucie „tylko do odczytu” – **klasa b, D1090** | `tests/fs/atomic-readonly.test.ts` | T6347 |
 | 14 | check-context: zakresy T wyszukiwane po nazwie, nakładanie się zakresów = błąd. Sprawdzenie „każde T w swoim pliku” nieprzeniesione (format tabeli RD). | `tests/unit/check-context.test.ts` | jw. |
 | 15 | `clearDelivered` przy wylogowaniu, tylko powiadomienia folderu (ostrzeżenie o podpisie zostaje) | `tests/mobile/platform-native.test.ts`, `phone-signout-folder.test.ts`, `phone-start-failed.test.ts` | T6309 |
 | 16, 20 | ponowiony PUT (`resent`) bez fałszywej kopii (FI T637–T638) | `tests/mobile/sync-base.test.ts` | T6299 |
 | 18 | `server.ts` `closeAllConnections` | `tests/mobile/e2e-server-close.test.ts` | T6309 |
-| 19 | szukanie folderów: trwała odmowa pomija trafienie, chwilowa przerywa szukanie, `rd.json` sprawdzany przez `itemUnder` | `tests/mobile/folders.test.ts` | T (nr – sesja główna) |
+| 19 | szukanie folderów: trwała odmowa pomija trafienie, chwilowa przerywa szukanie, `rd.json` sprawdzany przez `itemUnder` | `tests/mobile/folders.test.ts` | T6344 |
 
 ## T-decyzje (pula T6270–T6309; brzmienie w raportach wykonawców, skrót)
 
@@ -110,8 +110,7 @@ Wszystkie `.fails` zdjęte, 87 + 8 własności przechodzi. Znaczniki ❌ w `wlas
 - T6282–T6287 AK-1…AK-6 · T6288–T6292 OK-1, OK-2, DZ-2, IE-1 (`seriesTitle`), IE-2 (`recordTitle(rel, names)`).
 - T6293 #7/#17 · T6294–T6299 TE-1, TE-2 (2), TE-4, TE-5, `resent` · T6300–T6305 cofanie (`undoDaysToast`, `undoFiles`, `restMoved`,
   `clickGone`, kolejność „Cofnij” usunięcia biegnącego, teksty w `dayUndo.ts`) · T6306–T6308 testy własności · T6309 wylogowanie na telefonie i E2E telefonu.
-- Bez numeru (pula wyczerpana – nadaje sesja główna): szukanie folderów (#19); granice błędów (#3/#6); `ConfigStore` ponawia zapis (#1);
-  atrybut „tylko do odczytu” w atomic/append (#13); CI: `--mobile`, `forbidOnly`, reporter pustego shardu, zakresy T po nazwie (#11, #12, #14).
+- Ponumerowane przy paczce 1.70.0 (po T6335–T6343 zależności): T6344 szukanie folderów (#19), T6345 granice błędów (#3/#6), T6346 `ConfigStore` (#1), T6347 „tylko do odczytu” (#13), T6348 CI (#11, #12, #14).
 
 ## Do przejrzenia (klasa b – wg profilu, do przejrzenia)
 

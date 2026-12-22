@@ -17,7 +17,7 @@ Własności: 23, trzyma 22.
 - ✅ Reszta dnia dziś: zaczęte (trwające, skończone) i zaparkowane zostają; wcześniej (D677) ruszone nigdy przed „teraz” – Później (+N) stały blok, którego godzina minęła bez startu, może zostać przed „teraz”: oś rysuje go w jego godzinie. To zgodne z regułą, nie błąd.
 - ✅ Reszta dnia: grupa równoległa jedzie cała (bloki obok – ta sama nowa godzina, alongside zostaje)
 - ✅ Reszta dnia: „po bloku” dostaje godzinę = obecne miejsce + N, kotwica zdjęta, przerwy zostają (D672)
-- ❌ Reszta dnia w noce zmiany czasu (bloki 20:00–03:00, dzień przyszły): +N, −N = tożsamość, każdy dokładnie o N – Trzyma poza godziną przeskoczoną; ten przypadek zgłoszony jako sd-1
+- ✅ (poprawione 1.70.0, T6306) Reszta dnia w noce zmiany czasu (bloki 20:00–03:00, dzień przyszły): +N, −N = tożsamość, każdy dokładnie o N – Trzyma poza godziną przeskoczoną; ten przypadek zgłoszony jako sd-1
 - ✅ Zapis → odczyt bloku (blockJson → JSON → planBlockFrom) daje ten sam PlanBlock; dayRaw idempotentny; dayFileFrom zwraca bloki
 - ✅ Długość dnia logicznego: 1380 / 1500 tylko w noce ostatniej niedzieli marca / października 2024–2030, inaczej 1440; grid.length = dayLengthMin
 - ✅ Prognoza w dniu logicznym (0 ≤ from ≤ to ≤ długość siatki)
@@ -50,9 +50,9 @@ Własności: 30, trzyma 28.
 - ✅ T585: idxOfLogical(logicalMinuteOf(k)) = k poza drugą 02:xx; tam ownMinuteIdx → 03:00
 - ✅ weekStart: poniedziałek, 0–6 dni wcześniej, idempotentny; addDays/daysBetween odwrotne; weekday zgodny z kalendarzem
 - ✅ D1087: earliestNewStart / freeHourStart nie stawiają bloku przed „teraz” – poza drugą 02:xx nocy jesiennej
-- ❌ D1087 w drugiej 02:xx nocy jesiennej (cz-1) – blok godzinę wstecz
+- ✅ (poprawione 1.70.0, T6272) D1087 w drugiej 02:xx nocy jesiennej (cz-1) – blok godzinę wstecz
 - ✅ D601/D603: notPlacedBefore przepuszcza tylko start ≥ bieżącej minuty – poza drugą 02:xx
-- ❌ notPlacedBefore / slotGone / templateDoneDrafts w drugiej 02:xx (cz-2, cz-3, cz-4)
+- ✅ (poprawione 1.70.0, T6272–T6275) notPlacedBefore / slotGone / templateDoneDrafts w drugiej 02:xx (cz-2, cz-3, cz-4)
 - ✅ Wielkanoc: niedziela 22.03–25.04 (1583–9999)
 - ✅ marketDay: nigdy zamknięty i skrócony naraz, strefa zamknięcia = strefa rynku, weekend zamknięty poza PL, święto ma nazwę; czystość (mutacja wyniku nie psuje kolejnego)
 - ✅ marketHolidays: posortowane, w zakresie, zgodne z marketDay, poza PL tylko dni robocze
@@ -99,7 +99,7 @@ Własności: 26, trzyma 25.
 - ✅ D567/D568: Przelicz ×N = v×N zaokrąglone połówkami od zera, przycięte do ±100 (wyrocznia na dokładnych liczbach BigInt), flaga clipped, bez −0; ×1 nic nie zmienia, niewybrane pule bez zmian
 - ✅ D696 p.9: regeneracja po bloku: 5 min na każde 6 pkt, 5–20 min, co 5 min, nie maleje z kosztem
 - ✅ D696 p.2: „Koszt bloku” (kafelek) w trakcie bloku – na końcu spadek = nowa liczba, minione minuty bez zmian
-- ❌ D696 p.2: zmiana kosztu podkategorii „od dziś” (day.snapshot) w trakcie bloku – stan w minucie zmiany i całość = nowa liczba – bug en-1 – działa o minutę za późno, a w ostatniej minucie bloku wcale; własność w teście zawężona do zmian najpóźniej dwie minuty przed końcem bloku, przykłady w it.fails
+- ✅ (poprawione 1.70.0, T6307) D696 p.2: zmiana kosztu podkategorii „od dziś” (day.snapshot) w trakcie bloku – stan w minucie zmiany i całość = nowa liczba – bug en-1 – działa o minutę za późno, a w ostatniej minucie bloku wcale; własność w teście zawężona do zmian najpóźniej dwie minuty przed końcem bloku, przykłady w it.fails
 - ✅ Kalibracja: krok ≤ 5 na pulę, zakres ±100, „przed” = koszt w mocy, tylko klucze z ≥ 5 dniami, kierunek zgodny z resztą (reszta 0 = bez zmiany)
 - ✅ Propozycja regeneracji: najtańszy sposób w puli (sposób bez kosztu = koszt podkategorii), remis – pierwszy z listy – Tylko na listach bez sposobów zarchiwizowanych – zarchiwizowane to bug en-2
 - ✅ D640: koszt bloku szablonu od dat = koszt pierwszego kroku z date < until, potem koszt bloku; normalizacja withCostSteps nie zmienia funkcji

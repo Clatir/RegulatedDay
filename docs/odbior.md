@@ -90,7 +90,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.52.0-ZD.8 Kalibracja i Statystyki: oceny bloków, stare dni bez zmian (1.52.0)
    - [ ] 1.55.0-OS.1 Kolumna godzin: „+ Blok 09:15” na wolnej godzinie; zwykły klik w oś nic nie robi (1.55.0)
    - [ ] 1.55.0-OS.2 Kolumna godzin na zajętej godzinie: blok obok od klikniętej godziny (1.55.0)
-   - [ ] 1.55.0-OS.3 Blok obok jedzie z blokiem; przeciągnięty wychodzi z grupy (1.55.0)
+   - [ ] 1.55.0-OS.3 Przeciągnięty blok wychodzi z grupy, blok obok zostaje; kopia trzyma odstęp (1.55.0)
    - [ ] 1.55.0-OS.4 Blok obok zaczyna się sam o swojej godzinie, „Cofnij” w pasku (1.55.0)
    - [ ] 1.55.0-OS.5 Menu bloku: „Dodaj blok równolegle”, „Usuń” na końcu, szare linijki (1.55.0)
    - [ ] 1.55.0-OS.6 Pełna grupa i dwa komputery (1.55.0)
@@ -156,6 +156,15 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.69.2-NB.1 „+ Blok” / Ctrl+N w nocy bez miejsca do 04:00: blok 03:00–04:00 na osi; o 03:30 – od 03:30, nie wstecz (1.69.2)
    - [ ] 1.69.2-NB.2 „Tydzień” / „3 dni” / Kalendarz (Ctrl+N) i „Zaplanuj…” w nocy – ta sama godzina co „Dziś” (1.69.2)
    - [ ] 1.69.2-TEL.1 Telefon: „+ Blok” w nocy – szkic na osi, „Dodaj” zostawia blok w tym miejscu (1.69.2)
+   - [ ] 1.70.0-PK.1 Panel ikony zalicza „Dalej?” jako zobaczone przy otwarciu (także z powiadomienia) – Tylko Ty (1.70.0)
+   - [ ] 1.70.0-DZ.1 Noc zmiany czasu (27.03.2027): 2:30 odrzucona z komunikatem w każdym polu godziny (1.70.0)
+   - [ ] 1.70.0-DZ.2 „Cofnij”: reszta zaparkowanego przeniesiona na jutro – oba dni; kopia dnia zostawia dzień zmieniony po kopii (D1089) (1.70.0)
+   - [ ] 1.70.0-DZ.3 „· pauza” na kaflu zapauzowanego bloku, „↻ <nazwa>” w pytaniach o serię (D1088, D1092) (1.70.0)
+   - [ ] 1.70.0-EK.1 „Rytuał” z paska pulpitu przy otwartym „Kalendarzu”: karta u góry, kółko przewija normalnie (1.70.0)
+   - [ ] 1.70.0-EK.2 Szerokie okno: panel bloku nie przesuwa kafelków; zmiana typu dnia od razu w „Załącznikach” i „Tygodniu” (1.70.0)
+   - [ ] 1.70.0-TEL.1 Telefon: aktualizacja do 1.70.0 przez AltStore – Tylko Ty (1.70.0)
+   - [ ] 1.70.0-TEL.2 Telefon: brak sieci ≤ ~60 s, „Wyloguj” ~15 s, zmiany wychodzą przy przejściu w tło – Tylko Ty (1.70.0)
+   - [ ] 1.70.0-TEL.3 Telefon: 130 % – „Dodaj” w „Osobach” cały; puste „Statystyki” bez notki (1.70.0)
    - [ ] 1.64.0-ZP.1 Zaparkuj: lista „Zaparkowane” przy osi, „Zacznij” / „Przenieś na…” / „Odwołaj” / przeciągnięcie (1.64.0)
    - [ ] 1.64.0-ZP.2 Zaparkuj zaczętego bloku: reszta minut, „Zacznij” biegnie dalej tym samym blokiem (1.64.0)
    - [ ] 1.64.0-ZP.3 O 04:00 na jutro; „Odwołać?” po trzecim przeniesieniu (1.64.0)
@@ -722,12 +731,18 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E4a.11 Laptop – instalacja w nocy dopiero po 24 h
    - [ ] E8c.3 Instalacja w nocy przy zablokowanym ekranie
    - [ ] E8c.1 Start z Windows w zasobniku po zmaksymalizowanym oknie
+   - [ ] 1.70.0-AK.2 Laptop: blokada usypiania trzyma się po wybudzeniu – Tylko Ty (1.70.0)
+   - [ ] 1.70.0-DA.1 Dwa komputery: zmiana bloku usuniętego na drugim – pytanie, „Zostaw moje” do Historii – Tylko Ty (1.70.0)
+   - [ ] 1.70.0-DA.2 Kopia folderu przywrócona w nowe miejsce przy odłączonym starym – Tylko Ty (1.70.0)
 7. Jednorazowe:
    - [ ] E0.15 Nagrywanie (OBS) przy wygaszonym ekranie
    - [ ] E3.1 Kreator po pierwszej aktualizacji (jednorazowe) – pomiń, jeśli kreator już przeszedłeś
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
+   - [ ] 1.70.0-AK.1 Następna aktualizacja: rosnący procent na banerze; wyłączony strażnik nie instaluje przy logowaniu – Tylko Ty (1.70.0)
+   - [ ] 1.70.0-DA.3 Plik „Tylko do odczytu”: komunikat ze ścieżką, po zdjęciu atrybutu zapis (D1090) – Tylko Ty (1.70.0)
+   - [ ] 1.70.0-EB.1 Ekran błędu widoku zamiast pustego okna (D1091 – czeka na Twoją odpowiedź) – Tylko Ty (1.70.0)
 8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0), TEL-19.1 … TEL-19.3 (1.60.0), TEL-20.1 … TEL-20.3 (1.61.0), TEL-21.1 … TEL-21.5 (1.62.0), TEL-22.1 … TEL-22.2 (1.63.0).
 
 ## Telefon (ciąg telefonu)
@@ -1461,8 +1476,8 @@ Ekrany 1.57.0 telefon pobiera sam (bez AltStore – część natywna bez zmian).
 - [ ] Odebrane
 - **Automatycznie:** `tests/e2e-mobile/sprawy-tydzien-miejsce.spec.ts` (nagłówek ≤ 80 px), `tests/web/week-phone-heading.test.ts` – Ty: rzut oka.
 - **Jak sprawdzić:** „Tydzień” → „3 dni”; dotknij nagłówka dnia.
-- **Oczekiwany efekt:** nagłówek w dwóch liniach drukiem 12 px – data z typem dnia i jedna linia stanu („granica w toku”, „wolne”); dotknięcie otwiera dzień z resztą; na niskich i wąskich kafelkach nazwa zamiast liczb kosztu.
-- **Nie przechodzi, gdy:** nagłówek ma trzy linie albo drobny druk; po dotknięciu nic się nie dzieje.
+- **Oczekiwany efekt:** nagłówek dnia ma najwyżej 80 px wysokości, druk 12 px; data stoi w jednej linii, nie łamana; „dziś” i typ dnia mogą spaść do drugiej linii, gdy kolumna jest wąska (iPhone 390 px – kolumna ok. 102 px, T5423); pod nimi jedna linia stanu („granica w toku”, „wolne”); dotknięcie otwiera dzień z resztą; na niskich i wąskich kafelkach nazwa zamiast liczb kosztu. (opis poprawiony 1.70.0 po odbiorze maszynowym)
+- **Nie przechodzi, gdy:** nagłówek jest wyższy niż 80 px albo ma drobny druk; data łamie się w środku (np. dzień w jednej linii, miesiąc w drugiej); po dotknięciu nic się nie dzieje.
 
 ### TEL-17 – pasek „Teraz” i nazwa „Do Skrzynki” (przegląd intuicyjności, paczka D; D961, D987)
 
@@ -3255,12 +3270,14 @@ Nic do ręcznego sprawdzenia – te etapy nie miały interfejsu; ich wynikiem s�
   na prawdziwych danych.
 - **Jak sprawdzić:** otwórz blok z notatką sprzed aktualizacji (kilka linii, ścieżka w rodzaju `C:\Users\…`, adres
   strony, gwiazdki albo podkreślniki w tekście). Najpierw tylko otwórz i zamknij panel; potem dopisz słowo na końcu
-  i kliknij obok. Zajrzyj do notatki w kafelku osi i w historii.
-- **Oczekiwany efekt:** samo otwarcie niczego nie zapisuje; po dopisaniu słowa reszta notatki zostaje co do znaku – każdy
-  Enter dalej jest nową linią, ukośniki w ścieżce zostają, gwiazdki i podkreślniki nie zamieniają się w kursywę;
-  kafelek osi i historia pokazują zwykły tekst jak dotąd (D388).
-- **Nie przechodzi, gdy:** znikają puste linie albo łamania, z ścieżki znikają ukośniki, fragment tekstu staje się kursywą
-  albo blokiem kodu, albo w kafelku osi widać znaczniki zamiast tekstu.
+  i kliknij obok. Zajrzyj do notatki w kafelku osi i w historii (wersja przed edycją i po niej).
+- **Oczekiwany efekt:** samo otwarcie niczego nie zapisuje; po dopisaniu słowa reszta notatki zostaje w pliku co do znaku –
+  każdy Enter dalej jest nową linią, ukośniki w ścieżce zostają, `*x*` i `_x_` zapisują się bez zamiany (T6324);
+  kafelek osi i historia pokazują zwykły tekst jak dotąd. W edytorze pary `*x*` / `_x_` mogą wyglądać jak kursywa –
+  notatka to Markdown (D388), to nie błąd. (opis poprawiony 1.70.0 po odbiorze maszynowym)
+- **Nie przechodzi, gdy:** znikają puste linie albo łamania, z ścieżki znikają ukośniki, w zapisanej notatce `_x_` zmienia
+  się w `*x*` albo znikają gwiazdki / podkreślniki, fragment tekstu staje się blokiem kodu, albo w kafelku osi widać
+  znaczniki zamiast tekstu.
 
 #### SNT3.3 Link, „Powiększ” i limit 10 000 znaków (1.9.0)
 - [ ] Odebrane
@@ -4185,8 +4202,8 @@ Decyzje z nocy 12/13.11 oznaczone „do potwierdzenia” (D451–D456) – przy 
 - [ ] Odebrane
 - **Automatycznie:** `tests/unit/date-input.test.ts`, `tests/e2e/template-apply.spec.ts`.
 - **Jak sprawdzić:** „Zastosuj do…” → „Wybierz dni…”; wpisz w „Od” 8 cyfr (np. 19112026), w „Do” inną datę; potem klik, Ctrl+klik i Shift+klik w miesiącu; wpisz 31112026.
-- **Oczekiwany efekt:** 8 cyfr od razu zmienia się w „19-11-2026”, zakres zaznacza się w miesiącu, licznik „Wybrane: N dni”; Ctrl dokłada i zdejmuje dzień, Shift dokłada zakres; pola pokazują pierwszy i ostatni dzień; nieistniejąca data – czerwona ramka, zaznaczenie bez zmian.
-- **Nie przechodzi, gdy:** pole nie rozpoznaje 8 cyfr; Ctrl/Shift działa inaczej niż w Kalendarzu; przycisk zapisuje zero dni.
+- **Oczekiwany efekt:** 8 cyfr od razu zmienia się w „19-11-2026”, zakres zaznacza się w miesiącu, licznik „Wybrane: N dni”; Ctrl dokłada i zdejmuje dzień, Shift dokłada zakres; pola pokazują pierwszy i ostatni dzień; nieistniejąca data (31112026) – czerwona ramka, zaznaczenie znika, zatwierdzenie wyłączone (T2204). (opis poprawiony 1.70.0 po odbiorze maszynowym)
+- **Nie przechodzi, gdy:** pole nie rozpoznaje 8 cyfr; Ctrl/Shift działa inaczej niż w Kalendarzu; przycisk zapisuje zero dni; przy nieistniejącej dacie da się zatwierdzić okno.
 
 #### SZ3 „Odwołaj w…” i „Cofnij” (D543, D545)
 - [ ] Odebrane
@@ -5114,6 +5131,115 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Oczekiwany efekt:** dzień, którego szablon nie robi, nie jest przygaszony – szary tekst w pełnym kontraście, przekreślony, z przerywaną ramką; dymek „Ten szablon nie robi tego dnia”; dalej klikalny.
 - **Nie przechodzi, gdy:** dzień poza szablonem trudno przeczytać; nie odróżnia się od dnia z odpowiedzią „nie”.
 
+### 1.70.0 – poprawki z przeglądu poprawności i odbioru maszynowego (D1088–D1092)
+
+Logikę tych poprawek sprawdzają testy (ponad 50 poprawek, `docs/przeglad-poprawnosci/naprawy.md`); tu tylko to, czego testy nie widzą, i rzut oka na każdą zmianę widoczną. Zmiany D1088–D1092 są rozstrzygnięte wg profilu – Twoja ocena w „Do przejrzenia” (`docs/postep.md`); D1091 czeka na jawną odpowiedź.
+
+#### 1.70.0-AK.1 Następna aktualizacja: rosnący procent na banerze; wyłączony strażnik nie instaluje przy logowaniu (1.70.0)
+- [ ] Odebrane
+- **Tylko Ty:** Autostart Windows, wylogowanie i pobieranie z GitHuba (`tests/unit/updater.test.ts` – postęp co 250 ms, `tests/unit/update-controller.test.ts` – czekanie ≤ 15 s na strażnika, `tests/unit/install.test.ts` – kopia strażnika sprawdzają logikę).
+- **Jak sprawdzić:** gdy przyjdzie wersja nowsza niż 1.70.0, patrz na baner w trakcie pobierania. Gdy jest pobrana, a jeszcze nie zainstalowana: Menedżer zadań → Autostart → wyłącz „Regulated Day Guard”, wyloguj się i zaloguj; potem zamknij aplikację („Zakończ” z ikony). Na koniec włącz wpis z powrotem. Opcjonalnie (przy instalacji zaplanowanej na noc): usuń `update\<wersja>\rd-guard.exe` przed jej godziną.
+- **Oczekiwany efekt:** baner „Pobieram wersję X: N %” rośnie w trakcie pobierania (nie stoi na jednej liczbie do końca); po zalogowaniu aplikacja startuje normalnie (najpóźniej po ok. 15 s), a instalacja idzie dopiero przy wyjściu; opcjonalnie – w `main.log` „brak kopii strażnika w … – skopiowana z folderu instalacji”, a instalacja kończy się.
+- **Nie przechodzi, gdy:** procent stoi przez całe pobieranie albo skacze od razu do 100 %; przy logowaniu zamiast aplikacji startuje instalacja; po wyjściu wersja się nie instaluje; bez `rd-guard.exe` nocna instalacja nie rusza albo zostawia aplikację niezainstalowaną.
+
+#### 1.70.0-AK.2 Laptop: blokada usypiania trzyma się po wybudzeniu (1.70.0)
+- [ ] Odebrane
+- **Tylko Ty:** uśpienie i wybudzenie laptopa (samotest pomocnika `tests/update/helper.spec.ts` – tylko CI Windows).
+- **Jak sprawdzić:** w bloku, który nie pozwala zasnąć komputerowi (sesja – jak E4a.5), uśpij laptopa na ponad 1 min i wybudź go. Ustawienia → „Otwórz logi” → `helper.log`.
+- **Oczekiwany efekt:** zaraz po wybudzeniu w `helper.log` nie ma wpisu „blokada usypiania zwolniona: aplikacja nie podała stanu od 30 s”; do końca bloku komputer sam nie zasypia.
+- **Nie przechodzi, gdy:** wpis o zwolnieniu blokady pojawia się zaraz po wybudzeniu; laptop zasypia sam w trakcie bloku po wybudzeniu.
+
+#### 1.70.0-DA.1 Dwa komputery: zmiana bloku usuniętego na drugim – pytanie, „Zostaw moje” do Historii (1.70.0)
+- [ ] Odebrane
+- **Tylko Ty:** dwa komputery i OneDrive (`tests/fs/data.test.ts`, `tests/fs/questions-gone-item.test.ts` sprawdzają logikę).
+- **Jak sprawdzić:** na komputerze A wstrzymaj synchronizację OneDrive. Na B usuń blok dzisiejszego dnia. Na A (bez synchronizacji) dopisz temu blokowi notatkę, potem wznów synchronizację i poczekaj, aż oba pliki się spotkają. Na A odpowiedz „Zostaw moje”; otwórz Historię dnia.
+- **Oczekiwany efekt:** na A pojawia się pytanie o ten blok; po „Zostaw moje” pytanie znika i nie wraca, w Historii dnia jest wersja „wersja z konfliktu” z dopisaną notatką, a w dniu nie ma pustego bloku bez nazwy.
+- **Nie przechodzi, gdy:** notatka ginie bez pytania; pytanie wraca po „Zostaw moje” (pętla); w Historii nie ma wersji z notatką; na osi zostaje pusty kafel albo blok bez nazwy.
+
+#### 1.70.0-DA.2 Kopia folderu przywrócona w nowe miejsce przy odłączonym starym (1.70.0)
+- [ ] Odebrane
+- **Tylko Ty:** OneDrive i dwa komputery (`tests/fs/restore.test.ts`).
+- **Jak sprawdzić:** odłącz stary folder danych (np. dysk albo folder OneDrive niedostępny), potem Ustawienia → Kopia → przywróć kopię jako cały folder do nowego miejsca (jak E6d.3). Na drugim komputerze poczekaj na synchronizację.
+- **Oczekiwany efekt:** przywracanie kończy się w nowym miejscu; na drugim komputerze nie pojawia się pusty stary folder z samym `.moved.json`, a baner przeniesienia działa jak w E6d.4.
+- **Nie przechodzi, gdy:** przywracanie przerywa błąd o starym folderze; w OneDrive powstaje pusty stary folder z `.moved.json`; drugi komputer zostaje przy pustym folderze.
+
+#### 1.70.0-DA.3 Plik „Tylko do odczytu”: komunikat ze ścieżką, po zdjęciu atrybutu zapis (D1090) (1.70.0)
+- [ ] Odebrane
+- **Tylko Ty:** atrybut pliku Windows (`tests/fs/atomic-readonly.test.ts`, `tests/unit/config-write-retry.test.ts` sprawdzają logikę). Słowo komunikatu – wg profilu, do przejrzenia (D1090).
+- **Jak sprawdzić:** w folderze danych ustaw na `rd.json` (Właściwości) „Tylko do odczytu” i zmień coś w Ustawieniach; potem zdejmij atrybut. Drugi raz z `%APPDATA%\Regulated Day\config.json`: atrybut, zmień zoom (Ctrl+plus), zdejmij atrybut, odczekaj ponad 5 s i uruchom aplikację ponownie.
+- **Oczekiwany efekt:** zapis czeka z komunikatem „Plik <pełna ścieżka> ma atrybut „tylko do odczytu” – zdejmij go we właściwościach pliku.” (bez przycisku „Zdejmij blokadę”); po zdjęciu atrybutu zmiana zapisuje się sama; zoom zostaje po ponownym uruchomieniu.
+- **Nie przechodzi, gdy:** zamiast tego ogólny błąd zapisu bez ścieżki; zmiana ginie po zdjęciu atrybutu; zoom wraca do starego po ponownym uruchomieniu.
+
+#### 1.70.0-EB.1 Ekran błędu widoku zamiast pustego okna (D1091 – czeka na Twoją odpowiedź) (1.70.0)
+- [ ] Odebrane
+- **Tylko Ty:** wygląd nowego ekranu (`tests/web/error-boundary.test.ts`, `tests/web/error-boundary-root.test.ts`, `tests/mobile/shell-error-boundary.test.ts` sprawdzają teksty i przyciski). D1091 – wg profilu, wymaga jawnej odpowiedzi w „Do przejrzenia”.
+- **Jak sprawdzić:** zwykłym klikaniem błędu się nie wywoła: poproś sesję o wersję deweloperską (Regulated Day Dev) z wymuszonym błędem widoku albo obejrzyj ekran, gdy błąd zdarzy się sam. Obejrzyj okno główne (inny ekran niż „Dziś” i sam „Dziś”), pasek pulpitu, panel ikony i „Do Skrzynki”.
+- **Oczekiwany efekt:** w oknie głównym tytuł „Ten widok napotkał błąd”, pierwsza linia przyczyny, zdanie „Dane na dysku nie zostały naruszone.” i przyciski „Spróbuj ponownie”, „Wróć do „Dziś”” (nie na samym „Dziś”) i „Otwórz logi”; na pasku, w panelu i w małych oknach jedna linia z „Spróbuj ponownie”; menu boczne i reszta okna działają dalej.
+- **Nie przechodzi, gdy:** okno jest puste (białe albo ciemne) bez słowa; „Spróbuj ponownie” nic nie robi przy błędzie, który minął; „Wróć do „Dziś”” stoi na ekranie „Dziś”; ekran błędu zasłania pasek pulpitu nad innymi oknami.
+
+#### 1.70.0-PK.1 Panel ikony zalicza „Dalej?” jako zobaczone przy otwarciu (1.70.0)
+- [ ] Odebrane
+- **Tylko Ty:** panel ikony w zasobniku i powiadomienie Windows (`tests/web/bar-panel-seen.test.ts` sprawdza logikę).
+- **Jak sprawdzić:** gdy na pasku pulpitu jest „Dalej?”, otwórz panel z ikony, po 3 s zamknij go Esc. Innym razem otwórz panel z powiadomienia, gdy okno nie ma fokusu. Zajrzyj do pliku logu dnia tego komputera w folderze danych.
+- **Oczekiwany efekt:** w logu dnia jest wpis `question.seen` z `"how":"panel"` po każdym z obu otwarć; pytanie nie wraca jako „niezobaczone”.
+- **Nie przechodzi, gdy:** wpisu nie ma, gdy panel otwarto i zamknięto bez rozwijania „⋯”; po otwarciu z powiadomienia pytanie liczy się jako niezobaczone.
+
+#### 1.70.0-DZ.1 Noc zmiany czasu na letni: godzina 2:30 odrzucona z komunikatem w każdym polu (1.70.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/quick-words.test.ts`, `tests/web/end-at.test.ts`, `tests/web/skipped-hour-fields.test.ts` (CZ-3, T6274) – Ty: rzut oka.
+- **Jak sprawdzić:** doba 27.03.2027 (zegar przesuwa się w nocy z 2:00 na 3:00): blok tej doby, panel → wpisz 2:30 w „Godzina początku”, potem w „Koniec”. To samo w okienku bloku w „Tygodniu”, w „Zaplanuj…” i w „Do Skrzynki” („Raport @27.03.2027 2:30”).
+- **Oczekiwany efekt:** pod polem (albo w okienku) komunikat „Tej godziny nie ma w tym dniu – zegar przesunięto z 2:00 na 3:00”, godzina bloku bez zmian; ten sam tekst wszędzie.
+- **Nie przechodzi, gdy:** godzina 2:30 zapisuje się (albo zamienia na 3:30 bez słowa); komunikat jest tylko w części pól; inne słowa w różnych miejscach.
+
+#### 1.70.0-DZ.2 „Cofnij”: reszta zaparkowanego bloku przeniesiona na jutro; kopia dnia z dniem zmienionym po kopii (D1089) (1.70.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/parked-rest-undo.test.ts`, `tests/unit/engine/group-edit.test.ts` (CO-2), `tests/fs/window-edits.test.ts` (DZ-1, D1089) – Ty: rzut oka. Reguła „Cofnij” kopii dnia – wg profilu, do przejrzenia (D1089).
+- **Jak sprawdzić:** zaparkuj biegnący blok, potem na liście „Zaparkowane” „Przenieś na…” jutro; kliknij „Cofnij” w dymku. Drugi raz: grupowe „Zaparkuj”, przeniesienie reszty na jutro i Ctrl+Z. Potem „Skopiuj ten dzień do…” jutro, dodaj blok w jutrze i Ctrl+Z.
+- **Oczekiwany efekt:** dymek „Przeniesiono: <nazwa> (reszta) na <dzień> · Cofnij” cofa oba dni; po Ctrl+Z blok nie biegnie znowu; „Cofnij” kopii zostawia jutro bez zmian i mówi „1 dzień zmieniony od tego czasu – został”.
+- **Nie przechodzi, gdy:** „Cofnij” przenosi tylko jeden dzień albo nie ma go w dymku; po Ctrl+Z blok biegnie od nowa; „Cofnij” kopii usuwa blok dodany po kopii.
+
+#### 1.70.0-DZ.3 Słowa: „· pauza” na kaflu zapauzowanego bloku, „↻ <nazwa>” w pytaniach o serię (D1088, D1092) (1.70.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/swap-axis.test.ts` (D1092), `tests/web/record-title.test.ts` (D1088) – Ty: rzut oka na słowa. Oba słowa – wg profilu, do przejrzenia.
+- **Jak sprawdzić:** zapauzuj biegnący blok i spójrz na kafel w „Dziś” i na telefonie. Gdy zdarzy się pytanie albo baner o pliku serii (np. „Nie mogę teraz odczytać”, pytanie kolejki, „Historia”), przeczytaj nazwę rekordu.
+- **Oczekiwany efekt:** kafel mówi „… · pauza” zamiast „… · biegnie”; w pytaniach i banerach seria nazywa się „↻ <nazwa bloku>” (np. „↻ Siłownia”), a gdy serii nie da się znaleźć – „Seria”; to samo słowo co w Historii i „Ostatnio usunięte”.
+- **Nie przechodzi, gdy:** kafel zapauzowanego bloku dalej mówi „biegnie”; w pytaniu albo banerze stoi „Rekord” zamiast nazwy serii.
+
+#### 1.70.0-EK.1 Rytuał z paska pulpitu przy otwartym „Kalendarzu”: karta u góry (1.70.0)
+- [ ] Odebrane
+- **Automatycznie:** E2E `tests/e2e/ritual-open-scroll.spec.ts`, `tests/web/axis-opening.test.ts` (SNT6.3, T6313) – Ty: rzut oka z prawdziwego paska.
+- **Jak sprawdzić:** wieczorem, przy otwartym w oknie „Kalendarzu”, kliknij „Rytuał” na pasku pulpitu; potem raz przewiń kółkiem myszy. To samo z Ctrl K → „Rytuał”.
+- **Oczekiwany efekt:** okno przechodzi do „Dziś” z kartą „Rytuał zamknięcia” u góry widoku; pierwsze kółko myszy przewija normalnie od tego miejsca.
+- **Nie przechodzi, gdy:** karta ucieka w dół po chwili albo widać oś zamiast karty; pierwsze kółko skacze w inne miejsce.
+
+#### 1.70.0-EK.2 Szerokie okno: panel bloku nie przesuwa kafelków; zmiana typu dnia od razu w załącznikach i „Tygodniu” (1.70.0)
+- [ ] Odebrane
+- **Automatycznie:** E2E `tests/e2e/intuicyjnosc-pc.spec.ts` (UX-PC-16, UX1.4), `tests/web/type-change-minute.test.ts` (SE5) – Ty: rzut oka.
+- **Jak sprawdzić:** w szerokim oknie „Dziś” otwórz i zamknij panel bloku, patrząc na prawy brzeg kafelków. Potem zmień typ dnia na zjazd i od razu otwórz blok → „Załączniki”; przejdź do „Tygodnia”.
+- **Oczekiwany efekt:** prawy brzeg kafelków stoi w miejscu przy otwarciu i zamknięciu panelu; po zmianie typu w „Załącznikach” jest załącznik szablonu zjazdu, a kolor kolumny dnia w „Tygodniu” zmienia się od razu (nie po minucie).
+- **Nie przechodzi, gdy:** kafelki zwężają się albo skaczą przy otwarciu panelu; „Załączniki” pokazują załączniki starego typu dnia; kolumna „Tygodnia” zmienia kolor dopiero po chwili.
+
+#### 1.70.0-TEL.1 Telefon: aktualizacja do 1.70.0 przez AltStore (zmieniona część natywna) (1.70.0)
+- [ ] Odebrane
+- **Tylko Ty:** AltStore i iPhone. CI: zadanie `ios` zielone z krokiem „Phone's built web app reads on iOS 16.0”.
+- **Jak sprawdzić:** zanim zaktualizujesz, zajrzyj do „Więcej → Telefon i synchronizacja → Wersja ekranów”; potem AltStore → My Apps → Update do 1.70.0 i otwórz aplikację.
+- **Oczekiwany efekt:** przed aktualizacją sekcja mówi „Nowa wersja 1.70.0 wymaga aktualizacji w AltStore (My Apps → Update).”, a telefon zostaje przy dotychczasowych ekranach; po aktualizacji dane, logowanie i folder bez zmian, „Wersja ekranów: 1.70.0 (wbudowana)”.
+- **Nie przechodzi, gdy:** stara aplikacja pobrała ekrany 1.70.0 sama; po aktualizacji trzeba logować się ponownie albo dane zniknęły; aplikacja nie startuje na iOS 16.
+
+#### 1.70.0-TEL.2 Telefon: brak sieci, wylogowanie i przejście w tło (1.70.0)
+- [ ] Odebrane
+- **Tylko Ty:** iPhone, sieć i powiadomienia iOS (`tests/mobile/http-timeout.test.ts`, `graph-retry-after.test.ts`, `scheduler.test.ts`, `phone-signout-folder.test.ts`, `sync-background-push.test.ts`, `platform-native.test.ts` sprawdzają logikę).
+- **Jak sprawdzić:** włącz tryb samolotowy w trakcie synchronizacji (np. zaraz po otwarciu aplikacji po dłuższej przerwie); wyłącz go. Dopisz zdarzenie (np. „+” do Skrzynki) i od razu przełącz się na inną aplikację; sprawdź komputer. Na koniec „Wyloguj” (przy słabej sieci) i spójrz na centrum powiadomień.
+- **Oczekiwany efekt:** „Brak połączenia – zmiany czekają na telefonie…” najpóźniej po ok. 60 s, bez wiecznego wskaźnika synchronizacji; zdarzenie dopisane tuż przed przełączeniem pojawia się na komputerze; „Wyloguj” kończy się w ok. 15 s; po wylogowaniu nie zostają powiadomienia RD poza ostrzeżeniem o podpisie AltStore.
+- **Nie przechodzi, gdy:** synchronizacja wisi bez końca przy braku sieci; zdarzenie dopisane przed przełączeniem nie dochodzi, dopóki nie wrócisz do aplikacji; „Wyloguj” czeka minutami; po wylogowaniu zostają przypomnienia bloków albo znika ostrzeżenie o podpisie.
+
+#### 1.70.0-TEL.3 Telefon: tekst 130 % w „Osobach”, puste „Statystyki” (1.70.0)
+- [ ] Odebrane
+- **Automatycznie:** E2E `tests/e2e-mobile/sprawy-tekst-130.spec.ts` (TEL-8.6), `tests/web/phone-stats-empty.test.ts` (TEL-19.1) – Ty: rzut oka po aktualizacji.
+- **Jak sprawdzić:** „Więcej → Telefon i synchronizacja → Rozmiar tekstu” 130 %; „Sprawy” → „Osoby”. Potem „Statystyki” przy okresie bez danych.
+- **Oczekiwany efekt:** przycisk „Dodaj” przy polu osoby widać w całości, bez przewijania w bok; puste „Statystyki” mówią prostym zdaniem, że danych jest za mało, bez notki o dniach zamrożonych.
+- **Nie przechodzi, gdy:** „Dodaj” jest ucięty albo wymaga przewijania w bok; nad pustym stanem stoi notka o dniach zamrożonych albo słowa silnika.
+
 ### 1.69.2 – nocny „+ Blok” (D1086, D1087)
 
 #### 1.69.2-NB.1 „+ Blok” / Ctrl+N w nocy bez miejsca do 04:00
@@ -5636,12 +5762,12 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 **Oczekiwany efekt:** nowy blok stoi obok „X” od 9:15 do 9:45 (oba w jednej grupie, obok siebie na osi), nie od 9:00. Energia i prognoza liczą oba naraz.
 **Nie przechodzi, gdy:** nowy blok zaczyna się o 9:00 albo staje po „X” (10:00) przy niepełnej grupie.
 
-#### 1.55.0-OS.3 Blok obok jedzie z blokiem; przeciągnięty wychodzi z grupy
+#### 1.55.0-OS.3 Przeciągnięty blok wychodzi z grupy, blok obok zostaje; kopia trzyma odstęp
 - [ ] Odebrane
-**Automatycznie:** `tests/unit/engine/parallel-offset.test.ts`, `tests/unit/engine/week-copy.test.ts` – Ty: rzut oka.
-**Jak sprawdzić:** z OS.2 przeciągnij „X” na 11:00. Potem przeciągnij sam nowy blok na 13:00. Na koniec skopiuj dzień z blokiem obok na inny dzień („Tydzień”).
-**Oczekiwany efekt:** po przesunięciu „X” nowy blok stoi o 11:15 (trzyma odstęp 15 min); przeciągnięty sam stoi o 13:00 poza grupą, „X” bez zmian. W kopii blok obok trzyma odstęp od kopii „X”.
-**Nie przechodzi, gdy:** blok obok zostaje o 9:15 albo przeskakuje na 11:00; przeciągnięty ciągnie za sobą „X”.
+**Automatycznie:** `tests/unit/engine/parallel-offset.test.ts` (T5282), `tests/unit/engine/week-copy.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** z OS.2 przeciągnij „X” na 11:00 (albo „Przesuń o…” samego „X” o +2 h); Ctrl+Z. Potem przeciągnij sam nowy blok na 13:00. Na koniec skopiuj dzień z blokiem obok na inny dzień („Tydzień”).
+**Oczekiwany efekt:** przeciągnięty / przesunięty „X” wychodzi z grupy i stoi o 11:00, a blok obok zostaje o swojej godzinie 9:15 (D497, T5282); przeciągnięty sam nowy blok stoi o 13:00 poza grupą, „X” bez zmian. W kopii blok obok trzyma odstęp 15 min od kopii „X”. (opis poprawiony 1.70.0 po odbiorze maszynowym)
+**Nie przechodzi, gdy:** blok obok jedzie z „X” (np. na 11:15) albo przeskakuje na 11:00; przeciągnięty blok obok ciągnie za sobą „X”; w kopii blok obok traci odstęp od „X”.
 
 #### 1.55.0-OS.4 Blok obok zaczyna się sam o swojej godzinie, „Cofnij” w pasku
 - [ ] Odebrane
@@ -6376,9 +6502,9 @@ Decyzje użytkownika z 29.11 (nie „przyjęte bez pytania”). Testy kolejnośc
 
 #### 1.38.1-A.10 „Zapisz długość na stałe w szablonie”
 - [ ] Odebrane
-- **Jak sprawdzić:** blok szablonu w „Dziś”, panel → zmień „Długość” (albo krawędź na osi) → pod „Długość” „Zapisz długość na stałe w szablonie „X””; drugi raz: wpisz liczbę i kliknij przycisk bez Enter.
-- **Oczekiwany efekt:** dymek „Zapisano długość na stałe w szablonie „X” od dziś · Cofnij”, przycisk znika; jutro w „Tygodniu” nowa długość, wczoraj bez zmian; zapisana jest liczba wpisana przed kliknięciem; w „Szablonach” notka „Długość bloku – do DD.MM: …”; „Cofnij” przywraca.
-- **Nie przechodzi, gdy:** przycisk bez zmiany długości albo po skróceniu wariantem dnia; w szablonie poprzednia liczba; zmiana dni minionych.
+- **Jak sprawdzić:** blok szablonu w „Dziś”, panel → zmień „Długość” (albo krawędź na osi) → pod „Długość” „Zapisz długość na stałe w szablonie „X””; drugi raz: wpisz liczbę i kliknij przycisk bez Enter. Potem to samo z dnia przyszłego: blok tego szablonu za 3 dni w „Tygodniu” → zmień długość → „Zapisz długość na stałe w szablonie „X””; zajrzyj do „Szablonów”.
+- **Oczekiwany efekt:** dymek „Zapisano długość na stałe w szablonie „X” od dziś · Cofnij”, przycisk znika; jutro w „Tygodniu” nowa długość, wczoraj bez zmian; zapisana jest liczba wpisana przed kliknięciem; „Cofnij” przywraca. Notka w „Szablonach” pokazuje progi tylko w wersji od „Zmiany od” (najwcześniej jutro), więc po zapisie „od dziś” jej nie ma (T2975, T3027); po zapisie z dnia przyszłego – notka „Długość bloku – do DD.MM: …” z datą tego dnia. (opis poprawiony 1.70.0 po odbiorze maszynowym)
+- **Nie przechodzi, gdy:** przycisk bez zmiany długości albo po skróceniu wariantem dnia; w szablonie poprzednia liczba; zmiana dni minionych; po zapisie z dnia przyszłego w „Szablonach” nie ma notki albo dni przed nim mają nową długość.
 
 #### 1.38.1-A.11 Wystąpienie serii bez przycisku źródła
 - [ ] Odebrane

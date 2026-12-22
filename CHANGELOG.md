@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.70.0
+Wydanie porządkowe: ponad 50 poprawek z przeglądu całej aplikacji i z próby wszystkich punktów odbioru, nowsze biblioteki i ekran błędu zamiast pustego okna. Telefon wymaga nowej wersji aplikacji przez AltStore (zmieniła się część natywna) – do tego czasu telefon pokaże „Nowa wersja … wymaga aktualizacji w AltStore” i zostanie przy dotychczasowych ekranach.
+
+**Dzień i plan**
+- Zaparkowany blok, którego nie zacząłeś, schodzi z osi „Dziś” i z kolumn „Tygodnia” – stoi tylko na liście „Zaparkowane”. „Przenieś na…” reszty zaczętego zaparkowanego bloku ma „Cofnij”, a rytuał dnia poprzedniego pokazuje nazwy bloków przeniesionych o 04:00.
+- Kafel zapauzowanego bloku mówi „pauza”, a nie „biegnie”.
+- Del przy jednym bloku zaznaczonym Ctrl+klikiem usuwa go od razu z „Cofnij” – w „Dziś” i w „Szablonach”, jak w „Tygodniu”.
+- Menu bloku zaczętego poza planem („Pracuję”) ma „Skończyłem” i działające „Przesuń resztę dnia o…”.
+- „Przesuń resztę dnia o…” ostrzega o nałożeniu także na wykład, który zaczyna się w tle.
+- Po „Cofnij” startu bloku obok wznowienie bloku po pauzie nie zaczyna go znowu; dwa bloki o stałej godzinie z jednej grupy nie dostają już podwójnego startu.
+- „Rozsuń” mówi „(w tym N ukryte)”, gdy przesunął bloki ukrytego kalendarza.
+- „Cofnij” po „Skopiuj ten dzień do…” zostawia dzień, który zmieniłeś po kopii (jak przy kopii tygodnia), a „Cofnij” „Zaplanuj” sprawy zdejmuje też blok z osi.
+- Kilka poprawek „Cofnij” i Ctrl+Z: chwilowy błąd odczytu nie zabiera już „Cofnij”, a odmowa nie zacina stosu.
+- Po zmianie typu dnia panel od razu pokazuje załączniki z szablonu nowego typu.
+
+**Czas**
+- W noc zmiany czasu na zimowy, w drugiej godzinie 02:00–02:59, nowy blok, „Zaplanuj…”, wolne miejsca i szybki zapis „@HH:MM” nie liczą już godziny wstecz. W marcu godzina, której nie ma (02:00–02:59), jest odrzucana z komunikatem w każdym polu godziny, a nie tylko w rytuale.
+- Szybki zapis „@HH:MM” przyjmuje bieżącą minutę.
+- „Zastosuj” szablonu jako „odbyło się” liczy koniec bloku tak samo jak reszta aplikacji, także w dni 23- i 25-godzinne, i nie zapisuje bloku na czymś, co już trwało.
+
+**Ekrany**
+- Ctrl K → „Rytuał” z innego ekranu i przycisk „Rytuał” na pasku pokazują kartę rytuału u góry.
+- Strzałki i PgUp/PgDn w „Tygodniu” nie przewijają osi na górę.
+- Oś „Dziś” nie zmienia szerokości przy otwarciu panelu bloku; po Enter i Esc na osi Tab idzie do liczb kosztu tego samego bloku.
+- Ctrl K + Enter otwiera to, co pasuje nazwą (np. pojęcie w „Jak to działa”), a nie pierwszy wiersz listy.
+- Pytania i banery o pliku serii mówią „↻ <nazwa bloku>” zamiast „Rekord”, a baner „Nie mogę teraz odczytać” nazywa zadanie po tytule.
+- W czasie „Wszystkie jak zapisano” klik przy pojedynczym dniu jest pomijany.
+- Stara notatka z *gwiazdkami* i _podkreślnikami_ zapisuje się co do znaku.
+- Panel ikony zalicza pytania jako zobaczone także przy otwarciu.
+- Baner pobierania aktualizacji pokazuje rosnący procent.
+- Gdy widok napotka błąd, zamiast pustego okna widać „Ten widok napotkał błąd” z „Spróbuj ponownie” – dane na dysku zostają nietknięte.
+
+**Dane i synchronizacja**
+- Zmiana bloku usuniętego na innym komputerze nie ginie: po „Zostaw moje” trafia do „Historii” dnia jako „wersja z konfliktu”.
+- Kopia konfliktowa nie przywraca rekordu usuniętego, gdy historii nie da się chwilowo odczytać, i nie cofa daty zmiany pliku.
+- Zapis do pliku z atrybutem „Tylko do odczytu” mówi, co zrobić, zamiast ogólnego błędu; odrzucony zapis ustawień aplikacja ponawia sama.
+- Przy wyłączonym w Menedżerze zadań wpisie strażnika aktualizacja nie instaluje się przy logowaniu.
+- Kilka poprawek instalacji i pomocnika (blokada usypiania po wybudzeniu laptopa, nocna instalacja po awarii niedokończonej wersji).
+
+**Telefon**
+- Synchronizacja nie wisi przy braku sieci (koniec po ok. minucie), nie czeka minutami na OneDrive przy wylogowaniu, a zmiany wychodzą przy przejściu aplikacji w tło.
+- Po wylogowaniu znikają powiadomienia folderu (ostrzeżenie o podpisie AltStore zostaje).
+- Szukanie folderu nie gubi folderu przy chwilowej awarii OneDrive.
+- Przy tekście 130 % „Sprawy” → „Osoby” mieszczą „Dodaj”; puste „Statystyki” bez słów silnika.
+
 ## 1.69.2
 Nowy blok dodany w nocy zawsze widać na osi (telefon pobierze nowe ekrany sam – bez AltStore).
 
