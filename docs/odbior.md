@@ -90,7 +90,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.52.0-ZD.8 Kalibracja i Statystyki: oceny bloków, stare dni bez zmian (1.52.0)
    - [ ] 1.55.0-OS.1 Kolumna godzin: „+ Blok 09:15” na wolnej godzinie; zwykły klik w oś nic nie robi (1.55.0)
    - [ ] 1.55.0-OS.2 Kolumna godzin na zajętej godzinie: blok obok od klikniętej godziny (1.55.0)
-   - [ ] 1.55.0-OS.3 Przeciągnięty blok wychodzi z grupy, blok obok zostaje; kopia trzyma odstęp (1.55.0)
+   - [ ] 1.55.0-OS.3 Blok obok jedzie z blokiem; przeciągnięty wychodzi z grupy (1.55.0) – czeka na pytanie 11
    - [ ] 1.55.0-OS.4 Blok obok zaczyna się sam o swojej godzinie, „Cofnij” w pasku (1.55.0)
    - [ ] 1.55.0-OS.5 Menu bloku: „Dodaj blok równolegle”, „Usuń” na końcu, szare linijki (1.55.0)
    - [ ] 1.55.0-OS.6 Pełna grupa i dwa komputery (1.55.0)
@@ -5762,12 +5762,13 @@ Logikę tych poprawek sprawdzają testy (ponad 50 poprawek, `docs/przeglad-popra
 **Oczekiwany efekt:** nowy blok stoi obok „X” od 9:15 do 9:45 (oba w jednej grupie, obok siebie na osi), nie od 9:00. Energia i prognoza liczą oba naraz.
 **Nie przechodzi, gdy:** nowy blok zaczyna się o 9:00 albo staje po „X” (10:00) przy niepełnej grupie.
 
-#### 1.55.0-OS.3 Przeciągnięty blok wychodzi z grupy, blok obok zostaje; kopia trzyma odstęp
+#### 1.55.0-OS.3 Blok obok jedzie z blokiem; przeciągnięty wychodzi z grupy
 - [ ] Odebrane
-**Automatycznie:** `tests/unit/engine/parallel-offset.test.ts` (T5282), `tests/unit/engine/week-copy.test.ts` – Ty: rzut oka.
-**Jak sprawdzić:** z OS.2 przeciągnij „X” na 11:00 (albo „Przesuń o…” samego „X” o +2 h); Ctrl+Z. Potem przeciągnij sam nowy blok na 13:00. Na koniec skopiuj dzień z blokiem obok na inny dzień („Tydzień”).
-**Oczekiwany efekt:** przeciągnięty / przesunięty „X” wychodzi z grupy i stoi o 11:00, a blok obok zostaje o swojej godzinie 9:15 (D497, T5282); przeciągnięty sam nowy blok stoi o 13:00 poza grupą, „X” bez zmian. W kopii blok obok trzyma odstęp 15 min od kopii „X”. (opis poprawiony 1.70.0 po odbiorze maszynowym)
-**Nie przechodzi, gdy:** blok obok jedzie z „X” (np. na 11:15) albo przeskakuje na 11:00; przeciągnięty blok obok ciągnie za sobą „X”; w kopii blok obok traci odstęp od „X”.
+**Automatycznie:** `tests/unit/engine/parallel-offset.test.ts`, `tests/unit/engine/week-copy.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** z OS.2 przeciągnij „X” na 11:00. Potem przeciągnij sam nowy blok na 13:00. Na koniec skopiuj dzień z blokiem obok na inny dzień („Tydzień”).
+**Oczekiwany efekt:** po przesunięciu „X” nowy blok stoi o 11:15 (trzyma odstęp 15 min); przeciągnięty sam stoi o 13:00 poza grupą, „X” bez zmian. W kopii blok obok trzyma odstęp od kopii „X”.
+**Nie przechodzi, gdy:** blok obok zostaje o 9:15 albo przeskakuje na 11:00; przeciągnięty ciągnie za sobą „X”.
+- **Czeka na decyzję (1.70.0):** odbiór maszynowy pokazał, że kod robi to, co D497 / T5282 (przeciągnięty albo przesunięty „X” wychodzi z grupy, blok obok zostaje o swojej godzinie), a ten opis – to, co D965 (blok obok jedzie z „X”). Rozstrzyga pytanie 11 w `docs/postep.md` (rekomendacja: D497); do odpowiedzi tego punktu nie odbieraj.
 
 #### 1.55.0-OS.4 Blok obok zaczyna się sam o swojej godzinie, „Cofnij” w pasku
 - [ ] Odebrane

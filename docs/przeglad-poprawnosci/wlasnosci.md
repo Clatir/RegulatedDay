@@ -4,7 +4,7 @@ Pliki: `tests/unit/wlasnosci/*.test.ts` (w zwykłym `npm test`, ziarno stałe 20
 
 ## Silnik dnia (sd-*)
 
-Własności: 23, trzyma 22.
+Własności: 23, trzyma 23 (po 1.70.0).
 
 - ✅ D1087: najwcześniejszy start nowego bloku – dziś nigdy przed „teraz” (najwyżej 03:59), inny dzień godzinę po pobudce, zawsze 04:00–03:59 – earliestNewStart; w sd-nowy-blok.test.ts
 - ✅ D1086/T6258: najpóźniejszy start – blok kończy się do 04:00 według chwil, nigdy w godzinie przeskoczonej; zwykły dzień = 04:00 − długość; noc 27.03.2027: 90 min → 01:30 – W noc cofnięcia zegara blok 61–120 min dostaje start godzinę za wcześnie (minuta z drugiego wystąpienia 02:xx czytana jako pierwsze). D1086 nadal trzyma, bo blok mieści się na osi; maksymalności nie sprawdzam w te noce.
@@ -36,7 +36,7 @@ Własności: 23, trzyma 22.
 
 ## Czas i Cofnij (cz-*)
 
-Własności: 30, trzyma 28.
+Własności: 30, trzyma 30 (po 1.70.0).
 
 - ✅ logicalDayOf = wyrocznia reguły UE (04:00–04:00, Europe/Warsaw), każda chwila 2024–2030 z naciskiem na noce zmiany czasu (spec „Dzień i czas”, T1)
 - ✅ logicalDayOf monotoniczne (późniejsza chwila nigdy w wcześniejszym dniu)
@@ -81,7 +81,7 @@ Własności: 30, trzyma 28.
 
 ## Energia i koszty (en-*)
 
-Własności: 26, trzyma 25.
+Własności: 26, trzyma 26 (po 1.70.0).
 
 - ✅ D695: po każdym bloku stan = stan przed nim − koszt całości kafelka (obcięty do 0–100), luka bez bloku nic nie kosztuje – dzień miniony, z logu – en-1; daty 2024–2030 z różnych pór roku, w tym dni logiczne nocy zmiany czasu (23 i 25 h) i niedziele zmiany; koszty −100…100, wszystkie odpowiedzi check-inu
 - ✅ D696 p.1: koszt schodzi równo przez blok (j/d kosztu w minucie j) – Z tolerancją zaokrąglenia jednostek silnika (najwyżej ok. d/8 jednostki 1/2000, czyli < 0,01 pkt dla bloków do 150 min). Tak to zaprojektowano (Math.round reszty / pozostałych minut), na ekranie niewidoczne

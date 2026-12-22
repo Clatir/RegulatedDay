@@ -140,6 +140,7 @@ test('UX7.2 oś innego dnia i „3 dni” bez dziś od godziny przed pobudką; w
       await shot(page, 'UX7.2-04-tydzien-po-agendzie')
       // The week's arrows do not scroll the axis.
       await page.keyboard.press('PageDown')
+      await expect(page.getByTestId(`week-now-${today}`)).toHaveCount(0, { timeout: 30_000 })
       await expect(page.getByTestId('week-loading')).toHaveCount(0, { timeout: 30_000 })
       await wait(1200)
       const nx = await weekAt(page, '[data-testid="week-hour-720"]')
@@ -147,11 +148,22 @@ test('UX7.2 oś innego dnia i „3 dni” bez dziś od godziny przed pobudką; w
       await shot(page, 'UX7.2-05-tydzien-nastepny')
       expect.soft(nx!.scrollTop, 'tydzień: PgDn („›”) nie przewija osi').toBe(back!.scrollTop)
       await page.keyboard.press('PageUp')
+      await expect(page.getByTestId(`week-now-${today}`)).toBeAttached({ timeout: 30_000 })
       await expect(page.getByTestId('week-loading')).toHaveCount(0, { timeout: 30_000 })
       await wait(1200)
       const pv = await weekAt(page, '[data-testid="week-hour-720"]')
       console.log('UX7.2 week prev', JSON.stringify(pv))
       expect.soft(pv!.scrollTop, 'tydzień: PgUp („‹”) nie przewija osi').toBe(back!.scrollTop)
+      // The arrow itself: Playwright scrolls to an element before clicking it, so the arrow is brought into view first and the
+      // axis measured after that – the click alone must not move it (T2005).
+      await page.getByTestId('week-next').scrollIntoViewIfNeeded()
+      const before = await weekAt(page, '[data-testid="week-hour-720"]')
+      await page.getByTestId('week-next').click()
+      await expect(page.getByTestId(`week-now-${today}`)).toHaveCount(0, { timeout: 30_000 })
+      await wait(1200)
+      const clicked = await weekAt(page, '[data-testid="week-hour-720"]')
+      console.log('UX7.2 week arrow click', JSON.stringify({ before, clicked }))
+      expect.soft(clicked!.scrollTop, 'tydzień: klik „›” nie przewija osi').toBe(before!.scrollTop)
     })
     expect(errors).toEqual([])
   } finally {

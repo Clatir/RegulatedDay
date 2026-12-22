@@ -115,7 +115,7 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
   8. SNT3.2 – kursywa par `*x*`/`_x_` w edytorze starej notatki (plik co do znaku)? **Zostawić** (Markdown, D388).
   9. SZ2 – niepoprawna data w „Od” czyści zaznaczenie (T2204)? **Zostawić** (opis odbioru poprawiony).
   10. „Zaparkuj” w panelu niezaczętego i zapauzowanego bloku? **Dodać** (D1040, ta sama akcja co menu).
-  11. OS.3 – przeciągnięty „X” zabiera bloki obok z odstępem (D965) czy wychodzi z grupy (D497)? **D497** (D970 go powołuje; opis odbioru poprawiony).
+  11. OS.3 – przeciągnięty „X” zabiera bloki obok z odstępem (D965) czy wychodzi z grupy (D497)? **D497** (D970 go powołuje); opis odbioru OS.3 czeka na odpowiedź.
   12. A.10 – notka „Szablonów” także z progiem sprzed „Zmiany od”? **Nie** (T2975/T3027; opis poprawiony).
   13. Linia „Nakłada się na 1 blok · Rozsuń” mówi, że blok jest ukryty? **Nie** (D428 – linia po przesunięciu).
   14. TEL-16.5 – dwie linie nagłówka „3 dni” na 390 px? **Zostawić T5423** (≤ 80 px; opis poprawiony); alternatywy: typ kolorem, skróty.

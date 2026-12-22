@@ -11,7 +11,7 @@ Wydanie porządkowe: ponad 50 poprawek z przeglądu całej aplikacji i z próby 
 - „Przesuń resztę dnia o…” ostrzega o nałożeniu także na wykład, który zaczyna się w tle.
 - Po „Cofnij” startu bloku obok wznowienie bloku po pauzie nie zaczyna go znowu; dwa bloki o stałej godzinie z jednej grupy nie dostają już podwójnego startu.
 - „Rozsuń” mówi „(w tym N ukryte)”, gdy przesunął bloki ukrytego kalendarza.
-- „Cofnij” po „Skopiuj ten dzień do…” zostawia dzień, który zmieniłeś po kopii (jak przy kopii tygodnia), a „Cofnij” „Zaplanuj” sprawy zdejmuje też blok z osi.
+- „Cofnij” po „Skopiuj ten dzień do…” zostawia dzień, który zmieniłeś po kopii (jak przy kopii tygodnia); „Cofnij” „Zaplanuj” sprawy, gdy dzień zmienił się w międzyczasie, nie cofa już samej sprawy (blok zostawał na osi bez niej) – zostawia całą zmianę.
 - Kilka poprawek „Cofnij” i Ctrl+Z: chwilowy błąd odczytu nie zabiera już „Cofnij”, a odmowa nie zacina stosu.
 - Po zmianie typu dnia panel od razu pokazuje załączniki z szablonu nowego typu.
 
