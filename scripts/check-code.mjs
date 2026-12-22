@@ -46,7 +46,7 @@ function files(dir, ext) {
 /** The bundle of start: its requires. */
 export function checkStart(text) {
   const problems = []
-  // Rolldown (Vite 8) calls an imported function indirectly – `(0, node_path.join)(…)`: read it as `node_path.join(…)` (T6312).
+  // Rolldown (Vite 8) calls an imported function indirectly – `(0, node_path.join)(…)`: read it as `node_path.join(…)` (T6337).
   const plain = text.replace(/\(0,\s*([\w$]+(?:\.[\w$]+)*)\)/g, '$1')
   for (const m of plain.matchAll(/require\(([^)]*)\)/g)) {
     const arg = m[1].trim()

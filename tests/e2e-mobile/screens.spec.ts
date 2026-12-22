@@ -272,7 +272,7 @@ async function emptySpot(page: Page, date: string): Promise<{ x: number; y: numb
   return spot!
 }
 
-// The size of the context, not set after loading (T6318): WebKit of Playwright ≥ 1.66 on macOS resized after loading keeps the layout at the
+// The size of the context, not set after loading (T6343): WebKit of Playwright ≥ 1.66 on macOS resized after loading keeps the layout at the
 // device's 664 px – the sheet's buttons at the bottom lie outside what a tap hits (`<html> intercepts pointer events`).
 test.describe('Tydzień 390 × 844', () => {
   test.use({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 } })

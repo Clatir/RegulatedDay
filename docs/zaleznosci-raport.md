@@ -31,22 +31,22 @@ równorzędnych tiptapa).
 
 ## Poprawki (pliki)
 - `package.json`, `package-lock.json` – wersje, `allowScripts`.
-- `electron.vite.config.mts` – **`build.rollupOptions` → `build.rolldownOptions` w procesie głównym** (T6311) i `minify: 'oxc'`
-  w rendererze (T6310). Pułapka nieznana z FI: electron-vite 6 czyta tylko `rolldownOptions.input` i na końcu nadpisuje nimi
+- `electron.vite.config.mts` – **`build.rollupOptions` → `build.rolldownOptions` w procesie głównym** (T6336) i `minify: 'oxc'`
+  w rendererze (T6335). Pułapka nieznana z FI: electron-vite 6 czyta tylko `rolldownOptions.input` i na końcu nadpisuje nimi
   `rollupOptions` – nasze trzy wejścia (`start`, `index`, `worker`, T381, T190) zniknęłyby, a build zrobiłby jedno wejście
   `src/main/index.ts` (aplikacja bez `start.js`, czyli bez ustalenia tożsamości). FI tego nie miało – ma jedno wejście.
-- `vite.mobile.config.mts` – `minify: 'oxc'` (T6310); cel `safari16` zostaje jawny.
-- `vitest.config.mts` – projekt `mobile`: `esbuild: { jsx: 'automatic' }` → `oxc: { jsx: { runtime: 'automatic' } }` (T6314;
+- `vite.mobile.config.mts` – `minify: 'oxc'` (T6335); cel `safari16` zostaje jawny.
+- `vitest.config.mts` – projekt `mobile`: `esbuild: { jsx: 'automatic' }` → `oxc: { jsx: { runtime: 'automatic' } }` (T6339;
   Vite 8 tłumaczy starą opcję sam, ale jest przestarzała).
 - `scripts/check-code.mjs` – `checkStart` czyta wywołanie pośrednie Rolldowna `require((0, node_path.join)(__dirname, "index.js"))`
-  jako `node_path.join(…)` (T6312). Bez tego `npm run lint` padał na zbudowanym `start.js`. Dwa nowe przypadki `--self-test`
+  jako `node_path.join(…)` (T6337). Bez tego `npm run lint` padał na zbudowanym `start.js`. Dwa nowe przypadki `--self-test`
   (poprawne wywołanie Rolldowna; wywołanie Rolldowna do kawałka – nadal błąd); pierwszy na starym kodzie nie przechodzi.
 - `tests/e2e-mobile/smoke.spec.ts`, `tests/e2e-mobile/phone.spec.ts` – błąd konsoli zapisany z adresem zasobu; pomijany
-  tylko `/favicon.ico` (T6313). WebKit z Playwright 1.66 pyta o `/favicon.ico`, a tekst komunikatu
+  tylko `/favicon.ico` (T6338). WebKit z Playwright 1.66 pyta o `/favicon.ico`, a tekst komunikatu
   („Failed to load resource: … 404”) nie ma już adresu, więc dawny filtr `/favicon/` w `phone.spec.ts` nie działał,
   a `smoke.spec.ts` nie miał żadnego. Aplikacja na iPhonie (Capacitor) ikony nie pobiera – to zachowanie przeglądarki testowej.
 - `tests/e2e-mobile/screens.spec.ts` – dwa testy „Tydzień” (arkusz nowego bloku) dostają rozmiar 390 × 844 przez
-  `test.use({ viewport, screen })` zamiast `page.setViewportSize` po załadowaniu (T6318). WebKit z Playwright 1.66 na macOS
+  `test.use({ viewport, screen })` zamiast `page.setViewportSize` po załadowaniu (T6343). WebKit z Playwright 1.66 na macOS
   (tylko CI iPhone'a) po `setViewportSize` zmienia `innerHeight`, ale układ strony zostaje na wysokości domyślnego viewportu
   iPhone 13 (664 px; diagnostyka w CI: `scrollingElement.clientHeight` 664 przy `innerHeight` 844) – przyciski arkusza na
   y = 802 leżały poza obszarem trafień („`<html>` intercepts pointer events”). Chromium i WebKit na Linuksie tego nie mają.
@@ -73,21 +73,21 @@ Pomocnik C#, strażnik, instalator (`electron-builder.cjs`, `build-windows.cmd`)
 - **Playwright 1.66 – `screen` przy własnym `viewport` (FI T849):** testy telefonu przeszły bez zmian – RD zmienia rozmiar
   głównie przez `setViewportSize`, a testy z `test.use({ viewport })` mają szerokość 390 (jak ekran iPhone 13).
 
-## T-decyzje (pula T6310–T6319, do przeniesienia do rejestru)
-- **T6310** Vite 8: minifikacja JS `minify: 'oxc'` w rendererze i telefonie zamiast `'esbuild'` (esbuild nie jest już zależnością
+## T-decyzje (pula T6335–T6343; pierwotnie T6310–T6318, przenumerowane przy paczce 1.70.0 – kolizja z naprawami, do przeniesienia do rejestru)
+- **T6335** Vite 8: minifikacja JS `minify: 'oxc'` w rendererze i telefonie zamiast `'esbuild'` (esbuild nie jest już zależnością
   Vite; jak FI T843). CSS – domyślny Lightning CSS.
-- **T6311** electron-vite 6: wejścia procesu głównego w `build.rolldownOptions` – `rollupOptions` jest nadpisywane.
-- **T6312** `check-code` (start): wywołanie pośrednie Rolldowna `(0, x.join)(…)` czytane jak `x.join(…)`; reguła bez zmian
+- **T6336** electron-vite 6: wejścia procesu głównego w `build.rolldownOptions` – `rollupOptions` jest nadpisywane.
+- **T6337** `check-code` (start): wywołanie pośrednie Rolldowna `(0, x.join)(…)` czytane jak `x.join(…)`; reguła bez zmian
   (wolno tylko electron, `node:*` i `index.js`).
-- **T6313** E2E telefonu: błędy konsoli z adresem zasobu; `/favicon.ico` przeglądarki testowej pomijany.
-- **T6314** Vitest, projekt `mobile`: JSX przez `oxc.jsx.runtime: 'automatic'`.
-- **T6315** TypeScript 7 przyjęty; jedyna zmiana konfiguracji – bez `baseUrl` w `tsconfig.json` (jak FI T845); `tsc` to nakładka na binarium z `optionalDependencies` –
+- **T6338** E2E telefonu: błędy konsoli z adresem zasobu; `/favicon.ico` przeglądarki testowej pomijany.
+- **T6339** Vitest, projekt `mobile`: JSX przez `oxc.jsx.runtime: 'automatic'`.
+- **T6340** TypeScript 7 przyjęty; jedyna zmiana konfiguracji – bez `baseUrl` w `tsconfig.json` (jak FI T845); `tsc` to nakładka na binarium z `optionalDependencies` –
   instalacja z `--omit=optional` zepsułaby `typecheck` (CI i `build-windows.cmd` używają zwykłego `npm ci`).
-- **T6316** Capacitor 8.7.1 i najnowsze wtyczki 8.x; tiptap 3.35.3 – wszystko przypięte dokładnie (jak FI T847).
+- **T6341** Capacitor 8.7.1 i najnowsze wtyczki 8.x; tiptap 3.35.3 – wszystko przypięte dokładnie (jak FI T847).
   Skutek: zmienia się odcisk części natywnej (`nativeFingerprint`, T4507) – patrz „Ryzyka”, pierwszy punkt.
-- **T6318** E2E telefonu: rozmiar wyższy niż domyślny viewport urządzenia, gdy test klika w dolną część ekranu – przez
+- **T6343** E2E telefonu: rozmiar wyższy niż domyślny viewport urządzenia, gdy test klika w dolną część ekranu – przez
   `test.use({ viewport, screen })`, nie `setViewportSize` po załadowaniu (WebKit Playwright ≥ 1.66 na macOS).
-- **T6317** Wyższe wersje główne (`@vitejs/plugin-react` 6, `@types/node` 24+, jsdom 31, marked 18, pdfjs-dist 6, Capacitor 9) –
+- **T6342** Wyższe wersje główne (`@vitejs/plugin-react` 6, `@types/node` 24+, jsdom 31, marked 18, pdfjs-dist 6, Capacitor 9) –
   poza tą zmianą, osobne decyzje.
 
 ## Wyniki testów lokalnych (Linux, root)
@@ -97,9 +97,9 @@ Pomocnik C#, strażnik, instalator (`electron-builder.cjs`, `build-windows.cmd`)
 | `npm run typecheck` | ok (8 s) |
 | `npm test` | 10472 / 10473 (+8 pominiętych) – jedyny błąd `tests/unit/config.test.ts` „nieudany zapis nowego identyfikatora…” pada tak samo na `main` (chmod nie blokuje roota) |
 | `npm run build` | ok – `out/main`: `start.js`, `index.js`, `worker.js` |
-| `npm run lint`, `check-code --mobile`, `--self-test` | ok (po T6312) |
+| `npm run lint`, `check-code --mobile`, `--self-test` | ok (po T6337) |
 | `npm run build:mobile:e2e`, `npm run cap:sync` | ok |
-| E2E telefonu (Chromium) | 213 + 73 pominięte; 2 błędy (favicon) → po T6313 zielone; WebKit lokalnie niedostępny (CDN Playwright zablokowany) – sprawdza CI iPhone'a |
+| E2E telefonu (Chromium) | 213 + 73 pominięte; 2 błędy (favicon) → po T6338 zielone; WebKit lokalnie niedostępny (CDN Playwright zablokowany) – sprawdza CI iPhone'a |
 | E2E komputera (`xvfb-run -a`) | 226 + 49 pominiętych, 1 błąd: `self-run.spec.ts` (samoczynny start „Kolacji” nie nastąpił w 60 s); osobno zielony – niestabilność czasowa pod obciążeniem, nie zmiana zachowania |
 | `node scripts/check-context.mjs` | ok |
 
@@ -108,7 +108,7 @@ proces główny (bez minifikacji) `index.js` 931 → 1090, `start.js` 5,5 → 7,
 `npm audit` – te same znaleziska co na `main` (cross-spawn 7.0.6, minimatch 10.2.6 w narzędziach electron-builder).
 
 ## CI
-PR #185. Bieg 1 (`50930013549`): Linux zielony, iPhone czerwony – 2 testy „Tydzień” w WebKit (T6318), reszta przerwana.
+PR #185. Bieg 1 (`50930013549`): Linux zielony, iPhone czerwony – 2 testy „Tydzień” w WebKit (T6343), reszta przerwana.
 Bieg 2 (`50933647687`): diagnostyka (commit tymczasowy, cofnięty). Wynik końcowy – w opisie PR.
 
 ## Ryzyka i odbiór ręczny
@@ -128,4 +128,4 @@ Bieg 2 (`50933647687`): diagnostyka (commit tymczasowy, cofnięty). Wynik końco
   aplikację na najstarszym iPhonie.
 - **Słownik pisowni** – Chromium pobiera go z `redirector.gvt1.com` (widać w E2E); nie nowość tej zmiany (FI: to samo na 44).
 - **Uwagi na później:** `session.setSpellCheckerEnabled(false)` (offline, R22); import z rozszerzeniem w
-  `vite.mobile.config.mts` przed `configLoader: 'native'`; wyższe wersje główne z T6317.
+  `vite.mobile.config.mts` przed `configLoader: 'native'`; wyższe wersje główne z T6342.

@@ -43,7 +43,7 @@ test.afterAll(async () => {
 test('the phone starts on its connecting screen, with the content security policy and no console errors', async ({ page }) => {
   const logs: string[] = []
   const errors: string[] = []
-  // An error with the resource's address; the browser's own /favicon.ico (WebKit of Playwright ≥ 1.66, T6313) is not the app's.
+  // An error with the resource's address; the browser's own /favicon.ico (WebKit of Playwright ≥ 1.66, T6338) is not the app's.
   page.on('console', (m) => (m.type() === 'error' ? errors.push(`${m.text()} ${m.location().url}`) : logs.push(m.text())))
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto(`${base}/index.html`)

@@ -45,7 +45,7 @@ export default defineConfig({
     resolve: { alias },
     build: {
       externalizeDeps: false,
-      // electron-vite 6 (Vite 8, Rolldown) reads only `rolldownOptions` – it overwrites `rollupOptions` with them (T6311).
+      // electron-vite 6 (Vite 8, Rolldown) reads only `rolldownOptions` – it overwrites `rollupOptions` with them (T6336).
       rolldownOptions: {
         // Two entries (T381): `start` sets the identity (name, data folder, AppUserModelId) and only then loads `index`;
         // it imports nothing but electron and Node modules – scripts/check-code.mjs checks the built file. `worker` is the
