@@ -245,6 +245,19 @@ test('Ustawienia: wspólne edytowalne, bez sekcji tylko komputera – jedna lini
   await expect(page.getByTestId('settings-computers')).toContainText('ten telefon')
 })
 
+async function diag(page: Page, tag: string, testId: string): Promise<void> {
+  // TEMP diagnostic (Playwright 1.66 WebKit on macOS) – removed before merge.
+  const d = await page.evaluate((id) => {
+    const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    const r = el?.getBoundingClientRect()
+    const vv = window.visualViewport
+    const at = r ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) : null
+    const se = document.scrollingElement as HTMLElement | null
+    return { inner: [innerWidth, innerHeight], screen: [screen.width, screen.height], scroll: [scrollX, scrollY], se: se ? [se.tagName, se.scrollTop, se.scrollHeight, se.clientHeight] : null, body: [document.body.scrollTop, document.body.scrollHeight], vv: vv ? [vv.offsetTop, vv.pageTop, vv.height, vv.width, vv.scale] : null, kb: getComputedStyle(document.documentElement).getPropertyValue('--kb-inset'), rect: r ? [r.x, r.y, r.width, r.height] : null, at: at ? `${at.tagName}#${(at as HTMLElement).dataset.testid ?? ''}` : null, active: (document.activeElement as HTMLElement | null)?.dataset?.testid ?? document.activeElement?.tagName }
+  }, testId)
+  console.log('DIAG', tag, JSON.stringify(d))
+}
+
 /**
  * A point of the column `date` where a tap meets nothing but the column: no tile, not the sticky head, the nav, the energy strip – found from
  * the page itself (`elementFromPoint`, the box that scrolls the columns moved step by step, 16 px of clear space around), so the test does not depend on the hour it
@@ -293,14 +306,18 @@ test('Tydzień: „3 dni” najpierw, tydzień przewija się w bok, nowy blok to
   // „3 dni” stands on today in the middle: the third column is tomorrow's. A tap on an empty hour of it – found, not fixed (its sessions and the
   // series' block stand where the plan puts them, the axis is scrolled by the hour of the day).
   await expect(page.locator('[data-week-col]').nth(2)).toHaveAttribute('data-week-col', addDays(today, 1))
+  await diag(page, 't1-before-spot', 'week')
   const spot = await emptySpot(page, addDays(today, 1))
+  console.log('DIAG t1-spot', JSON.stringify(spot))
   await page.mouse.click(spot.x, spot.y)
   const sheet = page.getByTestId('week-new')
   await expect(sheet).toBeVisible()
+  await diag(page, 't1-sheet', 'week-new-cancel')
   await expect(sheet).toHaveAttribute('data-sheet', 'sheet')
   expect(await sheet.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(390)
   await expect(page.getByTestId('week-new-add')).toBeVisible()
   await checkScreen(page, 'week-new', 390)
+  await diag(page, 't1-after-check', 'week-new-cancel')
   await page.getByTestId('week-new-cancel').click()
   await expect(sheet).toHaveCount(0)
 })
@@ -315,8 +332,13 @@ test('Tydzień → „Więcej” nowego bloku: szkic z wpisaną nazwą zapisuje 
   const spot = await emptySpot(page, day)
   await page.mouse.click(spot.x, spot.y)
   await expect(page.getByTestId('week-new')).toBeVisible()
+  await diag(page, 't2-sheet', 'week-new-more')
   await page.getByTestId('week-new-name').fill('Blok z Więcej')
-  await page.getByTestId('week-new-more').click()
+  await diag(page, 't2-after-fill', 'week-new-more')
+  await page.getByTestId('week-new-more').click({ timeout: 10_000 }).catch(async (e) => {
+    await diag(page, 't2-click-failed', 'week-new-more')
+    throw e
+  })
   const sheet = page.getByTestId('phone-block-sheet')
   await expect(sheet).toBeVisible()
   await expect(page.getByTestId('block-draft-hint')).toHaveText('Zapisze się, gdy opuścisz panel')
