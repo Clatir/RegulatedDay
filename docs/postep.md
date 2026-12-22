@@ -6,9 +6,10 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **22.12 – paczka 1.70.0 gotowa na `claude/paczka-autonomia-rd`** (wpis „Paczka 1.70.0” niżej): naprawy przeglądu poprawności (T6268), testów własności, rozjazdów z FI,
-  odbioru maszynowego (T6267) i zależności (PR #185: Electron 45, Vite 8, TS 7, Capacitor 8.7.1). **Dalej (sesja główna):** PR do `main`, CI, scalenie, wydanie;
-  telefon – nowe `.ipa` przez AltStore (T6341). Następne numery: D1093, T6351.
+- **22.12 – v1.70.0 wydana** (PR #186, merge cb966c5, CI zielone z Windows, wydanie 06:05 UTC; wpis „Paczka 1.70.0” niżej): naprawy przeglądu poprawności (T6268),
+  testów własności, rozjazdów z FI, odbioru maszynowego (T6267) i zależności (Electron 45, Vite 8, TS 7, Capacitor 8.7.1); telefon – nowe `.ipa` przez AltStore (T6341).
+  Po wydaniu: 563 punkty odbioru maszynowego („przechodzi”, „zastąpione”) odebrane zbiorczo za zgodą użytkownika (D1093) – opisy w archiwum.
+  **Dalej:** odpowiedzi na pytania klasy c paczki 1.70.0 i „Do przejrzenia” (D1088–D1092; D1091 – jawna odpowiedź). Następne numery: D1094, T6351.
 - **Stan 19.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
   (D1087), plus poprawka paska T6255; bez wersji scalone: ZT1 – zegar testowy Electrona (T6259–T6263, PR #182) i ZT2 – cały zestaw E2E o innej godzinie i dniu (T6264,
   PR #183, merge 7fc2ddc, CI zielone z Windows) z T6265 (klawisze dnia słyszane od razu – wejdzie do następnego wydania). 
