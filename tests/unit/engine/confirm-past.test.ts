@@ -11,7 +11,7 @@ import { blockInfos } from '@shared/engine/blocks'
 import { foldFacts, viewAt } from '@shared/engine/facts'
 import { happenedDrafts } from '@shared/engine/happened'
 import { horizonDay } from '@shared/engine/week'
-import { foregroundRuns, templateDoneDrafts } from '@shared/engine/templateApply'
+import { applyJudged, foregroundRuns, judgeCands, templateDoneDrafts, type ApplyDay } from '@shared/engine/templateApply'
 import { POOLS } from '@shared/model/categories'
 import { confirmPastDrafts, pastToConfirm } from '@shared/engine/confirmPast'
 import { computeDay } from '@shared/engine/day'
@@ -539,26 +539,36 @@ describe('CZ-4: „Odbyło się” szablonu = „Potwierdź minione” w dniu 23
     })
   }
 
-  it('przegląd r1: blok „po bloku” za buforem regeneracji kotwicy – ocena (minione, kolizje) i zapis na tym samym miejscu; przebieg nie nachodzi na fakt', () => {
-    // A 10:00–11:00, the day's buffer after it (15 min, D583 – not the template's, not asked for), B anchored to A (60 min): the engine plans
-    // B 11:15–12:15 – the fixed C ran 12:00–13:00.
-    const plan = [
-      own('a', 'inne', '10:00', 60),
-      { ...own('r', 'regeneracja', '11:00', 15), origin: 'decompress' as const, sourceId: 'a', anchor: 'a', startMin: null, decompress: { cost: 2, untilMin: 11 * 60 + 15 } },
-      { ...own('b', 'inne', '11:00', 60), startMin: null, anchor: 'a' },
-      own('c', 'analiza', '12:00', 60, { fixed: true }),
-      LATER
-    ]
-    const s = scf(plan).ran('c', '12:00', '13:00')
-    const { ctx, state } = dayAt(s, '23:00')
-    const d = templateDoneDrafts(ctx, state, ['a', 'b'], ctx.now)
-    const run = (id: string) => d.drafts.filter((e) => e.block === id).map((e) => e.at!)
-    expect(run('a')).toEqual([s.at('10:00'), s.at('11:00')])
-    // B's place (11:15–12:15) meets C's run: left out as „ran” – never a run written over the fact (was: judged 11:00–12:00, written 11:15–12:15).
-    expect(d.skipped).toContainEqual({ id: 'b', why: 'ran' })
-    for (const id of d.taken) {
+  // Reviews r1, r2 (D547 – one rule for the window and the main process, D1042): A 10:00–11:00 of the template, the day's buffer of decompression after
+  // it (15 min – laid by the day, no block of the template), B of the template anchored to A (60 min), the fixed C ran 12:00–13:00.
+  const r2Blocks = () => {
+    const a = own('a', 'inne', '10:00', 60, { origin: 'template', sourceId: 'a' })
+    const b = { ...own('b', 'inne', '11:00', 60, { origin: 'template', sourceId: 'b' }), startMin: null, anchor: 'a' }
+    const r = { ...own('r', 'regeneracja', '11:00', 15), origin: 'decompress' as const, sourceId: 'a', anchor: 'a', startMin: null, decompress: { cost: 2, untilMin: 11 * 60 + 15 } }
+    const c = own('c', 'analiza', '12:00', 60, { fixed: true })
+    return { a, b, r, c }
+  }
+
+  it('przegląd r1, r2: okno (judgeCands → applyJudged) i proces główny (templateDoneDrafts) biorą te same bloki jako odbyte, w tym samym miejscu – nigdy na fakcie', () => {
+    const { a, b, r, c } = r2Blocks()
+    // The main process: the day after the change (its buffer laid again), judged on the plan the folder holds.
+    const after = scf([a, r, b, c, LATER]).ran('c', '12:00', '13:00')
+    const { ctx, state } = dayAt(after, '23:00')
+    const main = templateDoneDrafts(ctx, state, ['a', 'b'], ctx.now)
+    // The window: the day before it (its plan without buffers – T2458) and the template's blocks.
+    const before = scf([c, LATER]).ran('c', '12:00', '13:00')
+    const d0 = dayAt(before, '23:00')
+    const begun = new Set([...d0.state.facts.blocks].filter(([, f]) => f.startedAt != null).map(([id]) => id))
+    const day: ApplyDay = { date: DATE, plan: d0.ctx.plan, snapshot: d0.ctx.snapshot, raw: null, begun, runs: foregroundRuns(d0.state.facts, DATE, d0.state.blocks) }
+    const applied = applyJudged(day, 'fill', judgeCands([a, b], day, { hours: 'plan', past: 'done', today: DATE, nowMin: lm('23:00') }, false))
+    expect([...applied.done].sort()).toEqual(['a', 'b'])
+    expect([...main.taken].sort()).toEqual([...applied.done].sort())
+    // B where both judged it – right after A (11:00–12:00), not after the buffer over C's run.
+    const run = (id: string) => main.drafts.filter((e) => e.block === id).map((e) => e.at!)
+    expect(run('b')).toEqual([after.at('11:00'), after.at('12:00')])
+    for (const id of main.taken) {
       const [from, to] = run(id)
-      expect(to! <= s.at('12:00') || from! >= s.at('13:00'), id).toBe(true)
+      expect(to! <= after.at('12:00') || from! >= after.at('13:00'), id).toBe(true)
     }
   })
 
