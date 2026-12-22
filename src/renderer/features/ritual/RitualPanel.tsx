@@ -8,8 +8,9 @@
  * a field (`onKey`; no listener of the window): ↑ ↓ – a row, Enter – „Zgadza się” of the row with the focus, 1 / 2 / 3 – the day's answer
  * (the list's rows and its selection take them first, `FeltCard`), Ctrl+Enter – „Zamknij dzień” the way its button goes.
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { namingOf } from '@shared/engine/context'
+import { namedById, type NamingDay } from '@shared/blockName'
 import { feltItemName, type FeltItem } from '@shared/engine/felt'
 import type { OutcomeChange } from '@shared/engine/outcome'
 import type { RitualEffect, RitualRow, RitualValue, RitualView } from '@shared/engine/ritual'
@@ -18,10 +19,10 @@ import { countLabel, durationLabel, logicalClock, plural } from '@shared/format'
 import { MAX_FELT_IDS, type FeltCost } from '@shared/model/events'
 import { categoryName, NO_PERSON_WORD } from '@shared/model/rd'
 import { ASK_CANCEL_TEXT, CARRIED_GONE, carriedWaits, parkedDetail, parkedItems } from '@shared/engine/parked'
-import type { PlanBlock } from '@shared/model/plan'
+import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
-import type { EventIn } from '@shared/api'
+import type { EventIn, RawRecord } from '@shared/api'
 import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
 import { isEditable } from '../../lib/deleteKey'
@@ -29,7 +30,7 @@ import { modalOpen } from '../../lib/escape'
 import { logEvents, useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { openDay, toast, undoToast } from '../../store/ui'
-import { nameById, type Names } from '../plan/blockView'
+import { blockName, nameById, type Names } from '../plan/blockView'
 import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
 import { guardClock, HOLD_MAX_MS, type ReadWaiters, sayRefused, SETTLE_MS, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
@@ -97,6 +98,81 @@ export const closedText = (date: string, idx: number): string => `dzień zamkni�
 
 /** A row still waiting for your choice – `ritualGroups.ts` (the card's groups need it too). */
 export { untouched }
+
+/** How many days a carried block is followed by the moves of its days (`movedTo`) – a chain longer is named „blok”. */
+const CARRIED_HOPS = 7
+
+/** A carried block to name: its day after 04:00 and its id there (`RitualRow.carriedTo`, `carriedBlock`). */
+export const carriedKey = (to: string, block: string): string => `${to}:${block}`
+
+/**
+ * 1.64.0-ZP.5: the carried rows whose block this day cannot name (D1051) – the move at 04:00 took a block of your own out of this day's file, so neither
+ * its plan nor its snapshot names it any more; its new day (`carriedTo`) has it, or the day it was moved on to.
+ */
+export function carriedToName(rows: readonly RitualRow[], naming: NamingDay): Array<{ to: string; block: string }> {
+  const out = new Map<string, { to: string; block: string }>()
+  for (const r of rows) if (r.kind === 'parked' && r.carried && r.carriedTo && r.carriedBlock && namedById(r.block, naming) == null) out.set(carriedKey(r.carriedTo, r.carriedBlock), { to: r.carriedTo, block: r.carriedBlock })
+  return [...out.values()].sort((a, b) => (carriedKey(a.to, a.block) < carriedKey(b.to, b.block) ? -1 : 1))
+}
+
+/**
+ * The block `block` of the day `to` as its file has it – moved on from there (`movedTo`, the same id), on the day it went to; at most `CARRIED_HOPS` days,
+ * never a day twice. `read` – a day's file (null – none, undefined – cannot be read now). Null – nowhere.
+ */
+export async function followCarried(read: (date: string) => Promise<RawRecord | null | undefined>, to: string, block: string): Promise<PlanBlock | null> {
+  const seen = new Set<string>()
+  let day: string | undefined = to
+  while (day && !seen.has(day) && seen.size < CARRIED_HOPS) {
+    seen.add(day)
+    const raw = await read(day)
+    if (raw == null) return null
+    const file = dayFileFrom(raw, day)
+    const b = file.blocks.find((x) => x.id === block)
+    if (b) return b
+    day = file.movedTo[block]
+  }
+  return null
+}
+
+/**
+ * The name of a parked row's block (1.64.0-ZP.5): as everywhere on its day (`nameById`); a carried one this day cannot name – its block where 04:00 carried it
+ * (`carried` – `followCarried` of `carriedToName`, by `carriedKey`), as that day's axis names it; neither – „blok”.
+ */
+export function parkedRowName(r: Extract<RitualRow, { kind: 'parked' }>, naming: NamingDay, names: Names, carried: ReadonlyMap<string, PlanBlock>): string {
+  if (!r.carried || !r.carriedTo || !r.carriedBlock || namedById(r.block, naming) != null) return nameById(r.block, naming, names)
+  const there = carried.get(carriedKey(r.carriedTo, r.carriedBlock))
+  return there ? blockName(there, names) : nameById(r.block, naming, names)
+}
+
+const NO_CARRIED: ReadonlyMap<string, PlanBlock> = new Map()
+
+/** The blocks of `wanted` where they are now (`followCarried` by `window.rd.dayFiles`) – read again with the data (`stamp`). */
+function useCarriedBlocks(wanted: ReadonlyArray<{ to: string; block: string }>): ReadonlyMap<string, PlanBlock> {
+  const stamp = useData((s) => s.stamp)
+  const key = wanted.map((w) => carriedKey(w.to, w.block)).join(',')
+  const [got, setGot] = useState<{ key: string; blocks: ReadonlyMap<string, PlanBlock> } | null>(null)
+  useEffect(() => {
+    if (!key) return
+    let alive = true
+    const read = async (date: string) => {
+      const files = await window.rd.dayFiles([date])
+      return date in files ? (files[date] ?? null) : undefined
+    }
+    void (async () => {
+      const blocks = new Map<string, PlanBlock>()
+      for (const w of wanted) {
+        const b = await followCarried(read, w.to, w.block)
+        if (b) blocks.set(carriedKey(w.to, w.block), b)
+      }
+      if (alive) setGot({ key, blocks })
+    })().catch(() => undefined)
+    return () => {
+      alive = false
+    }
+    // `wanted` by its key: the same blocks read nothing again.
+  }, [key, stamp])
+  return got?.key === key ? got.blocks : NO_CARRIED
+}
 
 /** The day's ritual as the main process counts it, again after every change of the data and every minute. */
 /**
@@ -187,6 +263,10 @@ interface Editing {
 export function RitualPanel({ model, names, onClosed }: { model: DayModel; names: Names; onClosed?: () => void }) {
   const date = model.date
   const [view, reload, failed, read, begun, waiters] = useRitual(date)
+  // A block taken out of the plan after it began (D336) keeps its name – as on the axis, in the CSV and the bar.
+  const naming = useMemo(() => namingOf(model.ctx, model.state.facts), [model.ctx, model.state.facts])
+  // 1.64.0-ZP.5: the blocks 04:00 carried away named from their new day.
+  const carriedBlocks = useCarriedBlocks(useMemo(() => carriedToName(view?.rows ?? [], naming), [view, naming]))
   // D912 (T5115, T5116): what the card wrote and has not read back yet – the ratings shown at once and read by the next key, a ✓ and the
   // close not sent twice.
   const felt = useWrites<FeltCost | null>(read, begun)
@@ -285,8 +365,6 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const t = (idx: number) => logicalClock(logicalMinuteOf(date, atOf(grid, idx)))
   const tm = (ms: number) => logicalClock(logicalMinuteOf(date, ms))
   const instant = (idx: number) => atOf(grid, idx)
-  // A block taken out of the plan after it began (D336) keeps its name – as on the axis, in the CSV and the bar.
-  const naming = namingOf(model.ctx, model.state.facts)
   const name = (id: string) => nameById(id, naming, names)
   const answer = (row: RitualRow, choice: string, value: RitualValue = null, item: string | null = null) => guard.run(row.id, () => answerNow(row, choice, value, item))
   const answerNow = async (row: RitualRow, choice: string, value: RitualValue, item: string | null) => {
@@ -719,7 +797,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         // D1040: every block of the list „Zaparkowane” – „Jutro” (the ✓ and Enter: the move at 04:00 takes it), „Inny dzień” (the window's „Przenieś na…”),
         // „Nie będzie” (off the list); moved the third time – „Odwołać?” (D1046).
         return {
-          text: `${name(r.block)} zaparkowany · ${parkedDetail(r)}${r.askCancel ? ` · ${ASK_CANCEL_TEXT}` : ''}${carried ? ` · ${CARRIED_TEXT}` : ''}`,
+          text: `${parkedRowName(r, naming, names, carriedBlocks)} zaparkowany · ${parkedDetail(r)}${r.askCancel ? ` · ${ASK_CANCEL_TEXT}` : ''}${carried ? ` · ${CARRIED_TEXT}` : ''}`,
           acts: (
             <>
               {!r.answered && (

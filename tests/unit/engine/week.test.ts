@@ -137,7 +137,7 @@ describe('dzień miniony – jak było', () => {
 })
 
 describe('dziś – na żywo', () => {
-  it('biegnący blok do teraz, dalsze według prognozy, zaparkowany osobno; granica „w toku”; nauka do teraz', () => {
+  it('biegnący blok do teraz, dalsze według prognozy, zaparkowany tylko w „Zaparkowane: N”; granica „w toku”; nauka do teraz', () => {
     const date = '2026-11-04'
     const s = new Scenario({
       date,
@@ -153,7 +153,9 @@ describe('dziś – na żywo', () => {
     expect(by.n).toMatchObject({ state: 'running', startMin: lm('10:00'), endMin: lm('12:00') })
     expect(by.m).toMatchObject({ state: 'planned' })
     expect(by.m!.startMin).toBeGreaterThanOrEqual(lm('12:00'))
-    expect(by.p).toMatchObject({ state: 'parked', startMin: lm('15:00') })
+    // D1040, D1047: parked before it began – no tile of the column, it stands in „Zaparkowane: N”.
+    expect(by.p).toBeUndefined()
+    expect(d.parked?.map((x) => x.id)).toEqual(['p'])
     expect(d.studyMin).toBe(90)
     const now = computeDay(s.contextAt(s.at('11:30')))
     expect(d.regen).toEqual({ towardMin: now.regen.towardMinMin, requiredMin: 90, reached: false })
