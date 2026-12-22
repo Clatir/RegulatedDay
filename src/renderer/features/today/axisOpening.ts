@@ -3,7 +3,8 @@
  * its wake – never past the top of a card that asks you something (the morning plan not approved, a late wake, unclosed days, the ritual:
  * \`data-prompt-card\`). Put again at each day chosen, not when the logical day turns over under an open page (\`placed\` – the day it was put for,
  * kept above the view that is mounted anew with each day). Followed while the content over the axis changes (a strip of events, a card that comes
- * late) until you act; the ritual's own scroll ends it (\`stopFollowing\`).
+ * late) until you act. A card brought into view (the ritual, the check-in – \`showCard\`) ends it and is followed in its stead: kept at the top while the
+ * content still changes (a view mounted anew from another screen reads late – the morning plan and the ritual grow after the scroll), until you act.
  */
 import { useCallback, useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 import { contentTop, followAxis, scrollAxis } from '../../lib/axisScroll'
@@ -16,9 +17,18 @@ import { usePpm } from '../../store/density'
  */
 export type PlacedDay = MutableRefObject<{ chosen: string | null; top: number } | undefined>
 
-/** Puts the axis in `box` for `chosen`; returns what ends the following of the content (the ritual's scroll does). */
-export function useAxisOpening(box: RefObject<HTMLElement | null>, chosen: string | null, placed: PlacedDay): () => void {
+/**
+ * What `useAxisOpening` returns: with a card – the axis' following ended, the card's top at the top of the view and kept there while the content changes
+ * (SNT6.3: the browser's scroll anchoring, back once the axis' following ends, kept a strip under the card in place and pushed the card over the view);
+ * without – the following ended, nothing scrolled.
+ */
+export type ShowCard = (card?: HTMLElement | null) => void
+
+/** Puts the axis in `box` for `chosen`; returns what brings a card into view in its stead (`ShowCard`). */
+export function useAxisOpening(box: RefObject<HTMLElement | null>, chosen: string | null, placed: PlacedDay): ShowCard {
   const following = useRef<(() => boolean) | null>(null)
+  // The following of a card brought into view – ended with the next card, another day chosen, or the view taken down.
+  const card = useRef<(() => boolean) | null>(null)
   // The hour's height of this window's axis (D898: the phone's „Gęsta” – 44 px); read when the axis is put, never a reason to put it again.
   const scale = usePpm()
   const ppm = useRef(scale)
@@ -57,5 +67,25 @@ export function useAxisOpening(box: RefObject<HTMLElement | null>, chosen: strin
       if (following.current === stop) following.current = null
     }
   }, [box, chosen, placed])
-  return useCallback(() => void following.current?.(), [])
+  useLayoutEffect(
+    () => () => {
+      card.current?.()
+      card.current = null
+    },
+    [chosen]
+  )
+  return useCallback(
+    (target?: HTMLElement | null) => {
+      following.current?.()
+      card.current?.()
+      card.current = null
+      if (!target) return
+      const put = () => target.scrollIntoView({ block: 'start' })
+      put()
+      const el = box.current
+      const content = el?.firstElementChild
+      if (el && content instanceof HTMLElement) card.current = followAxis(el, content, put)
+    },
+    [box]
+  )
 }

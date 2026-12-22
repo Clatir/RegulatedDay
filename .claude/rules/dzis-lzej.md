@@ -81,7 +81,7 @@ paths:
   pod jej końcem, T4813; wcześniej `absolute` w widoku dnia – zasłaniała kartę planu i linię budżetu).
 - Po przeglądzie (T4498–T4499, T4690–T4698): pole dotyku uchwytu telefonu – w jego własnym pasie (od D898: wiersz daty, pas kreski menu, przycisk w rogu
   nad wskaźnikiem „do domu”; T4901–T4903) – nigdy na linii paska, „Zwiń”, „+”, dniu, pod paskiem stanu; `POOLS_GUTTER` = 44 − 16. Komputer: `MenuFrame`
-  `pr-[22px]` (uchwyt obok menu), `SideFrame` `pl-[11px]` – nic na paskach przewijania. `keep` zatwierdza pole, gdy panel odchodzi; schowana góra zamontowana
+  `pr-[22px]` (uchwyt obok menu), `SideFrame` `pl-[11px]` – nic na paskach przewijania; panel bloku w kolumnie (nie nakładka, nie telefon) stoi w `BlockPanelFrame` z tym samym rowkiem (`SIDE_GUTTER`, `PanelOverlay`) – oś nie zmienia szerokości przy otwarciu bloku (UX1.4, T6315). `keep` zatwierdza pole, gdy panel odchodzi; schowana góra zamontowana
   (`TopFrame away` / `phone-head-kept`: `hidden` + `inert`). Ctrl+\ – `toggleWindowPanels` (nie w `isEditable`; `onView` z `data-day-panel`; fokus z panelu – `focusHandleOf`).
   `PanelHandle` `panel`/`expanded` → `aria-expanded`, `aria-controls` (`panelId`), `useHandleFocus` (klawisz – fokus na uchwyt po drugiej stronie; szyna „Dzień” też), `data-no-axis`
   (`onAxis` je pomija). Rozwinięty pasek telefonu – bez gestu góry. Linia budżetu telefonu: własny wiersz (`day-summary-row`, T4760).
@@ -107,6 +107,6 @@ paths:
 - Okno komputera węższe niż `NARROW_WINDOW_PX` (1000, `components/ui.tsx`; `useNarrowWindow`): panel otwartego bloku to `PanelOverlay` (`block-panel-overlay`, `absolute` nad prawą częścią osi, `z-40`, cień) – oś ma pod spodem całą szerokość
   (bez panelu bocznego „Dzień”, który wraca po zamknięciu bloku). Zamykanie, szkic nowego bloku (`DRAFT_OWN` – `block-editor`) i klik w inny blok obok nakładki – jak w kolumnie. Szersze okno i telefon (arkusz) bez zmian.
   Okno ma minimum 1024 px (`MIN_WINDOW`) – nakładka pojawia się na małym obszarze roboczym.
-- Oś „Dziś” komputera (`Timeline arrowKeys`) to jeden przystanek Tab: `tabIndex` 0 ma kafelek wg `axisKeys.tabStopOf` (zaznaczony, trwający, pierwszy od teraz, pierwszy), reszta −1. Goła ↑ / ↓ na kafelku
+- Oś „Dziś” komputera (`Timeline arrowKeys`) to jeden przystanek Tab: `tabIndex` 0 ma kafelek wg `axisKeys.tabStopOf` (zaznaczony, kafelek z fokusem w środku – `focusedTile` z `onFocus`/`onBlur` osi, po Esc panelu Tab idzie do jego kosztu (1.61.0-DW.3, T6314), trwający, pierwszy od teraz, pierwszy), reszta −1. Goła ↑ / ↓ na kafelku
   (`axisKeyStep`; Ctrl, Alt, Shift, Meta zostają skrótom, Home – „wróć do dziś”) przenosi fokus i `onSelect` na sąsiada w kolejności startu (`arrowTarget`); nie w polu, z oknem (`modalOpen`) ani w trakcie przeciągania. Kafel z fokusem pod przyklejonymi pasami B+ – kafel ma `scroll-margin-top` = ich wysokość (`STICKY_HEAD_MARGIN`, `--sticky-head`, T5850). Enter – klik z klawiatury (panel). Koszt na kafelku (`TileCost tabStop`) jest przystankiem Tab tylko na kafelku-przystanku (Tab: kafelek → jego koszt → poza oś; ↑ / ↓ przenosi oba; koszt „hover” jest widoczny przy najechaniu i fokusie z klawiatury, nie po kliknięciu) – panel bloku nie ma pola kosztu, to jedyna droga z klawiatury do okienka kosztu.
   Testy: `tests/web/axis-keys.test.ts`, `tests/e2e/intuicyjnosc-pc.spec.ts`.

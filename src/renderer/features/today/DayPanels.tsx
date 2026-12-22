@@ -26,15 +26,30 @@ export const POOLS_SHOW = 'Pokaż pule energii'
  */
 export const POOLS_GUTTER = 28
 
+/** The gutter between the axis and the panel beside it on a computer – the panel „Dzień” and the block's panel that replaces it alike (UX1.4). */
+const SIDE_GUTTER = 'pl-[11px]'
+
 /**
  * The panel „Dzień” shown on a computer: its handle in the middle of its left edge – half on the panel's padding, half in a gutter of 11 px between
  * the panel and the axis (T4695: the axis' scrollbar stands at its right edge; a press on it never takes the handle).
  */
 export function SideFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="relative flex shrink-0 pl-[11px]" id={panelId('side')} data-day-panel="side" data-testid="day-side-frame">
+    <div className={`relative flex shrink-0 ${SIDE_GUTTER}`} id={panelId('side')} data-day-panel="side" data-testid="day-side-frame">
       {children}
       <PanelHandle toward="right" onAct={() => setPanelHidden('side', true)} label={SIDE_HIDE} keys={PANELS_KEYS} shape="pc" place="absolute top-1/2 left-0 -translate-y-1/2" testId="day-side-hide" panel="side" expanded />
+    </div>
+  )
+}
+
+/**
+ * The block's panel in the column of a computer (not the narrow window's overlay, not the phone's sheet): the same gutter as the panel „Dzień” (`SideFrame`)
+ * – the axis keeps its width when the block's panel replaces it (UX1.4: both 320 px, the axis 11 px wider with the block's panel before).
+ */
+export function BlockPanelFrame({ children }: { children: ReactNode }) {
+  return (
+    <div className={`flex shrink-0 ${SIDE_GUTTER}`} data-testid="block-panel-frame">
+      {children}
     </div>
   )
 }
