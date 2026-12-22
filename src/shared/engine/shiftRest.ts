@@ -473,11 +473,20 @@ function ontoOf(s: DayState, ids: ReadonlySet<string>, riders: ReadonlySet<strin
   const stays: Array<{ id: string; kind: RestOnto; from: number; to: number; at: number }> = []
   for (const p of s.forecast) {
     const b = p.block
-    if (p.bg || b.bg || ids.has(b.id) || !b.inPlan || (riders.has(b.id) && restStaysKind(b))) continue
+    // D739 p. 2: a block of a kind that stays is one to lie on also behind – a lecture of „Wykład online (nagrywanie)” starts in the background.
+    if (((p.bg || b.bg) && !restStaysKind(b)) || ids.has(b.id) || !b.inPlan || (riders.has(b.id) && restStaysKind(b))) continue
     const kind: RestOnto | null = b.fixed || restStaysKind(b) ? 'fixed' : b.protectedLife || b.rules.protected ? 'protected' : null
     const startedAt = s.facts.blocks.get(b.id)?.startedAt ?? null
     const span = startedAt != null || behind.has(b.id) ? { start: p.from, end: p.to } : plannedSpan(b, byId)
     if (kind && span) stays.push({ id: b.id, kind, from: span.start, to: span.end, at: startedAt ?? span.start })
+  }
+  // D739 p. 2: one of a kind that stays planned behind, not begun – the forecast lays no flexible block behind that is not begun – where its plan has it.
+  for (const b of s.blocks) {
+    if (!b.bg || placed.has(b.id) || ids.has(b.id) || riders.has(b.id) || !b.inPlan || !restStaysKind(b)) continue
+    const f = s.facts.blocks.get(b.id)
+    if (f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)) continue
+    const span = plannedSpan(b, byId)
+    if (span) stays.push({ id: b.id, kind: 'fixed', from: span.start, to: span.end, at: span.start })
   }
   const out = new Map<string, Onto>()
   for (const b of s.blocks) {

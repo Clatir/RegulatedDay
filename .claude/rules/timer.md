@@ -106,9 +106,9 @@ paths:
   potem zaczyna go `besideDue` → `block.start` reguły `BESIDE_START_RULE` (`besideStart`, w tle, „Cofnij” jak start grupy; T5285, T5299) – grupa planu
   (T5303; głowa zaczęta sama dostaje `fact.group` w `foldFacts` od każdego startu w jej grupie (od jego minuty – `groupSince`), a `runGroupOf` liczy ją jako grupę
   już przed nim – reguły grupy jak dla zaczętej razem, T5308, T5311–T5313), nie w przebiegu z decyzją o nim albo o grupie (T5301) ani przed zapisem końca bloku grupy
-  z wcześniejszą chwilą (`endsBy`, T5309), nic przy otwartym „Odcinam się” / prośbie (T5310), cofnięty przez Ciebie nigdy więcej sam (`userUndone`, T5302).
+  z wcześniejszą chwilą (`endsBy`, T5309), nic przy otwartym „Odcinam się” / prośbie (T5310), cofnięty przez Ciebie nigdy więcej sam ani ze startem grupy (`groupStarts` – też wznowienie kliknięciem; `startsTakenBack`, T5302, T6316).
   Stałe jednej grupy z tym samym startem (SD-1): `fixedStartLists` – blok zaczęty już listą tego przebiegu (`groupStart` od innego stałego) nie dostaje
-  własnego startu; stały, którego start grupą cofnąłeś (w jego oknie – `groupStartsTakenBack`), nie zaczyna się sam swoim `fixedStart`.
+  własnego startu; stały, którego start grupą cofnąłeś (w jego oknie – `groupStartsTakenBack` na `startsTakenBack`), nie zaczyna się sam swoim `fixedStart`.
 - `activityOf` bez żadnego komputera = cały czas bez wejścia; w testach dodaj `observe(...)` (DSL) – inaczej blok
   stały „przy komputerze” nie zacznie się (czeka na pierwsze użycie).
 - Otwarty odcinek innego komputera liczy się tylko do jego ostatniego `observe.alive` (`alive` w DSL).
