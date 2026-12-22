@@ -427,6 +427,26 @@ function withBrackets(doc: J): J {
   return walk(doc)
 }
 
+/** The document with every bold and italic written with `*` (no `delimiter`); the same object when none has another. */
+function withoutDelimiters(doc: J): J {
+  let changed = false
+  const walk = (n: J): J => {
+    if (n.type === 'text') {
+      if (!n.marks?.some((m) => m.attrs?.delimiter != null)) return n
+      changed = true
+      return { ...n, marks: n.marks.map((m) => (m.attrs?.delimiter != null ? { ...m, attrs: { ...m.attrs, delimiter: null } } : m)) }
+    }
+    return n.content ? { ...n, content: n.content.map(walk) } : n
+  }
+  const out = walk(doc)
+  return changed ? out : doc
+}
+/** The document as the guard compares it: the way a span is written (`*` or `_`) is not part of what it holds. */
+function sameText(editor: Editor, doc: J): string {
+  const plain = withoutDelimiters(doc)
+  return JSON.stringify(plain === doc ? doc : editor.schema.nodeFromJSON(plain).toJSON())
+}
+
 /**
  * What the guard of the note's Markdown did: notes written with everything escaped, notes with a block that had to be written
  * as plain text (its structure cannot be held by the text), and notes that could not be written to read back at all.
@@ -457,9 +477,10 @@ export function noteMarkdown(editor: Editor, doc = editor.state.doc): string {
   noteGuard.runs++
   const manager = editor.markdown!
   const write = (target: J): { md: string; how: 'plain' | 'escaped' | null } => {
+    const want = sameText(editor, target)
     const reads = (md: string) => {
       try {
-        return JSON.stringify(canonicalNote(editor, manager.parse(md) as J)) === JSON.stringify(target)
+        return sameText(editor, canonicalNote(editor, manager.parse(md) as J)) === want
       } catch {
         return false
       }
@@ -467,9 +488,13 @@ export function noteMarkdown(editor: Editor, doc = editor.state.doc): string {
     const text = withBrackets(target)
     const md = manager.serialize(text as never)
     if (reads(md)) return { md, how: 'plain' }
+    // A span kept with `_` where the reading would not take `_` for its delimiter: written with `*`.
+    const starred = withoutDelimiters(text)
+    const star = starred === text ? md : manager.serialize(starred as never)
+    if (star !== md && reads(star)) return { md: star, how: 'plain' }
     escapeAll = true
     try {
-      const all = manager.serialize(text as never)
+      const all = manager.serialize(starred as never)
       return { md: all, how: reads(all) ? 'escaped' : null }
     } finally {
       escapeAll = false
@@ -701,18 +726,37 @@ const NoteLink = Link.extend({
  * inside the marks is not a space („5 * 6 *” stays text). `delimiter` is as written in a pattern, `c` the character.
  */
 const spanRule = (delimiter: string, c: string, global: boolean): RegExp => new RegExp(`(?:^|\\s)(${delimiter}([^\\s${c}](?:[^${c}]*[^\\s${c}])?)${delimiter})${global ? '' : '$'}`, global ? 'g' : '')
-/** A mark with the input and paste rules of its delimiters (`[delimiter as in a pattern, character]` each). */
+/**
+ * A mark with the input and paste rules of its delimiters (`[delimiter as in a pattern, character]` each); a span made with
+ * `_` keeps it for the writing (see `withDelimiter`).
+ */
 const withSpans = <O, S>(mark: TiptapMark<O, S>, rules: Array<[string, string]>): TiptapMark<O, S> =>
   mark.extend({
     addInputRules() {
-      return rules.map(([d, c]) => markInputRule({ find: spanRule(d, c, false), type: this.type }))
+      return rules.map(([d, c]) => markInputRule({ find: spanRule(d, c, false), type: this.type, ...(c === '_' ? { getAttributes: { delimiter: '_' } } : {}) }))
     },
     addPasteRules() {
-      return rules.map(([d, c]) => markPasteRule({ find: spanRule(d, c, true), type: this.type }))
+      return rules.map(([d, c]) => markPasteRule({ find: spanRule(d, c, true), type: this.type, ...(c === '_' ? { getAttributes: { delimiter: '_' } } : {}) }))
     }
   })
-const NoteBold = withSpans(Bold, [['\\*\\*', '*'], ['__', '_']])
-const NoteItalic = withSpans(Italic, [['\\*', '*'], ['_', '_']])
+/**
+ * Bold and italic remember a span written with `_` (`_x_`, `__x__`) and write it so again: an old note keeps its underscores
+ * after an edit elsewhere (SNT3.2, T661). The attribute is only the way of writing – the guard compares the documents without it
+ * and writes such a span with `*` where `_` would not read back (`_` does nothing inside a word).
+ */
+const withDelimiter = <O, S>(mark: TiptapMark<O, S>, star: string, underscore: string): TiptapMark<O, S> =>
+  mark.extend({
+    addAttributes() {
+      return { ...this.parent?.(), delimiter: { default: null, rendered: false, keepOnSplit: true } }
+    },
+    parseMarkdown: (token, h) => h.applyMark(mark.name, h.parseInline(token.tokens ?? []), String(token.raw ?? '').startsWith('_') ? { delimiter: '_' } : undefined),
+    renderMarkdown: (node, h) => {
+      const d = node.attrs?.delimiter === '_' ? underscore : star
+      return `${d}${h.renderChildren(node)}${d}`
+    }
+  })
+const NoteBold = withSpans(withDelimiter(Bold, '**', '__'), [['\\*\\*', '*'], ['__', '_']])
+const NoteItalic = withSpans(withDelimiter(Italic, '*', '_'), [['\\*', '*'], ['_', '_']])
 const NoteStrike = withSpans(Strike, [['~~', '~']])
 
 /** The meta of a transaction that puts a note into the editor (from the file, from another computer, after Esc). */

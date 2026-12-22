@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { agendaOf } from '@shared/engine/calendarViews'
 import { eventsOn } from '@shared/model/allDay'
 import { settingsOn } from '@shared/model/settings'
-import { threeDays, agendaDates, type DaysView } from '@shared/engine/week'
+import { threeDays, agendaDates, type DaysView, type WeekView } from '@shared/engine/week'
 import { weekStart } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { useCompact } from '../../components/compact'
@@ -255,20 +255,28 @@ export function PhoneScroll({ days, children }: { days: number; children: ReactN
 
 /** „Tydzień”: the month's goals, then the seven columns. */
 function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking, legendSlots }: { week: string; today: string; openCard: string | null; onCardOpened: () => void; opened: MutableRefObject<string | null>; onPicking: (open: boolean) => void; legendSlots: LegendSlots }) {
-  const { view, failed } = useWeekView(week)
+  const read = useWeekView(week)
+  // The last week shown stays while the next is counted, as in „3 dni”: an arrow (PgUp / PgDn) does not blank the page – the page would grow short
+  // and lose its scroll, the axis would come back at its top instead of the hour it stood at (T2005, UX7.2). The grid is replaced when the week comes.
+  const last = useRef<WeekView | null>(null)
+  if (read.view) last.current = read.view
+  const view = read.view ?? last.current
+  const failed = read.failed
+  // What the page draws is the week shown (its goals, chips and card too), not the one an arrow has just asked for.
+  const shown = view?.days[0]?.date ?? week
   const seen = useVisibleDays(view?.days)
-  const { hiddenInRange } = useVisibleAllDayIn(week, addDays(week, 6))
+  const { hiddenInRange } = useVisibleAllDayIn(shown, addDays(shown, 6))
   return (
     <>
       <CalendarChips hiddenCount={seen.hiddenCount + hiddenInRange} />
-      <GoalsPanel month={goalsMonthOfWeek(week, today)} />
+      <GoalsPanel month={goalsMonthOfWeek(shown, today)} />
       {view ? (
         // Keyed by the week: another week is another grid – a window of a new block or a drag never goes with it (D371).
         <>
           {/* Some column shows the strip of energy (D500) – the legend of its shades stands over the columns. */}
           {view.days.some((d) => hasEnergy(d.energy)) && <EnergyStripLegend slots={legendSlots} />}
           <PhoneScroll days={seen.days.length}>
-            <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} openCard={openCard} onCardOpened={onCardOpened} opened={opened} onPicking={onPicking} allDays={view.days} reserveAction={regenDayAction} />
+            <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} openCard={shown === week ? openCard : null} onCardOpened={onCardOpened} opened={opened} onPicking={onPicking} allDays={view.days} reserveAction={regenDayAction} />
           </PhoneScroll>
         </>
       ) : (

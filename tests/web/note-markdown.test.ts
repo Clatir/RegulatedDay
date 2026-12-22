@@ -128,7 +128,6 @@ describe('konstrukcje z D388 – round-trip, drugi przebieg bez zmian (T661c)', 
   }
   it('inne zapisy tych samych konstrukcji schodzą do jednego i dalej są stabilne', () => {
     for (const [from, to] of [
-      ['__a__ _b_', '**a** *b*'],
       ['* a\n* b', '- a\n- b'],
       ['1) a\n2) b', '1. a\n2. b'],
       ['Tekst:\n- a\n- b', 'Tekst:\n\n- a\n- b']
@@ -219,9 +218,9 @@ describe('tekst z gwiazdkami i podkreśleniami pisany jako zwykły (T661d)', () 
   it('wpisane po znaku: *kursywa*, **pogrubienie**, ~~przekreślenie~~ i _kursywa_ dalej działają', () => {
     for (const [text, tag, md] of [
       ['a *b* ', 'em', 'a *b* '],
-      ['a _b_ ', 'em', 'a *b* '],
+      ['a _b_ ', 'em', 'a _b_ '],
       ['a **b** ', 'strong', 'a **b** '],
-      ['a __b__ ', 'strong', 'a **b** '],
+      ['a __b__ ', 'strong', 'a __b__ '],
       ['a ~~b~~ ', 's', 'a ~~b~~ ']
     ] as const) {
       const { written, back } = typed(text)
@@ -294,6 +293,31 @@ describe('poprawki z przeglądu: tekst wraca dokładnie taki, jak wpisany (T661d
     e.view.dispatch(e.state.tr.insertText('X', 1))
     expect(e.getMarkdown()).toBe(`X${OLD}`)
     e.destroy()
+  })
+  it('stara notatka z parą *x* i _x_: drobna edycja gdzie indziej nie zamienia podkreślników na gwiazdki (SNT3.2)', () => {
+    const OLD = '*gwiazdki* i _podkreslniki_ 2*3*4 snake_case_name'
+    expect(typeAtEnd(OLD, ' dopisek')).toBe(`${OLD} dopisek`)
+    expect(typeAtEnd('__mocno__ i **mocno** _a_ *b* c', '!')).toBe('__mocno__ i **mocno** _a_ *b* c!')
+    // Only the way of writing: `__a__ _b_` is the same bold and italic as `**a** *b*` and stays as it was written.
+    expect(through('__a__ _b_')).toBe('__a__ _b_')
+    // Typed inside the `_x_` span it stays one span with its own delimiter.
+    const e = open('x _ab_ y')
+    e.view.dispatch(e.state.tr.insertText('Z', 4))
+    expect(e.getMarkdown()).toBe('x _aZb_ y')
+    e.destroy()
+  })
+  it('kursywa z „_” tam, gdzie „_” nic by nie zaznaczył, zapisuje się gwiazdką i wraca kursywą', () => {
+    const e = open('x _ab_ y')
+    // A letter right after the closing `_`, outside the span (inside a word `_` neither opens nor closes).
+    e.view.dispatch(e.state.tr.insert(5, e.schema.text('q')))
+    noteGuard.escaped = 0
+    const md = e.getMarkdown()
+    expect(md).toBe('x *ab*q y')
+    expect(noteGuard.escaped).toBe(0)
+    e.destroy()
+    const back = open(md)
+    expect(back.getHTML()).toContain('<em>ab</em>q')
+    back.destroy()
   })
   it('ukośnik na końcu wiersza nie jest twardym łamaniem i nie znika', () => {
     expect(through('C:\\Users\\\nnastępny')).toBe('C:\\Users\\\nnastępny')
