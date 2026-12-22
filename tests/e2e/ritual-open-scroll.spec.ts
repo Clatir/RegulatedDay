@@ -2,13 +2,15 @@
  * SNT6.3: „Rytuał” asked for from another screen – Ctrl K → „Rytuał” and the bar's „Rytuał” (`openMain` → `openRitual`) – opens „Dziś” with the
  * ritual's card at the top of the day's view (D318). The view is mounted anew then and the morning plan and the card grow after the scroll; before,
  * the browser's scroll anchoring (back once the axis stopped following the content) kept the strip under the card in place and the card ended
- * over the view (top −31 px). The app's clock at 23:00 (ZT1) – a day without work has its ritual once the plan's last block ended (D1037).
+ * over the view (top −31 px). The app's clock at 23:00 (ZT1) – a day without work has its ritual once the plan's last block ended (D1037) – of the last
+ * Monday: the morning plan's „Strona B tygodnia” (D322, Mondays only) is what grows over the card after the scroll, whatever day the run is on.
  */
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { runDayAt } from '../helpers/testClock'
+import { logicalDayOf, placeLogical } from '../../src/shared/time/day'
+import { addDays, weekday } from '../../src/shared/time/zone'
 import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
@@ -36,7 +38,8 @@ async function cardOffset(page: Page): Promise<number> {
 }
 
 test('„Rytuał” z innego ekranu (Ctrl K, przycisk paska): karta rytuału u góry „Dziś” (SNT6.3)', async () => {
-  const now = runDayAt(23 * 60)
+  const run = logicalDayOf(Date.now())
+  const now = placeLogical(addDays(run, -((weekday(run) + 6) % 7)), 23 * 60)
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-ritual-open-'))
   const { today } = seedAwake(dataDir, [{ id: 'z1', categoryId: 'sprawy', variantId: 'przy-komputerze', startMin: 20 * 60, durationMin: 30, fixed: false, origin: 'user', name: 'Zakupy' }], { at: now })
   const rdFile = join(dataDir, 'rd.json')
