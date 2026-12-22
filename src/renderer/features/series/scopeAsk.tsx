@@ -30,6 +30,13 @@ const useAsk = create<{ ask: Ask | null }>(() => ({ ask: null }))
 /** A question of a series' scope is open now – a small window over the page (the cost of a tile, D501) steps aside for it meanwhile. */
 export const useScopeAsked = (): boolean => useAsk((s) => s.ask != null)
 
+/** The question closed as „Anuluj” (its window failed to draw – `WindowBoundary`, dryf FI #6): nothing of the series changed. */
+export function cancelScopeAsk(): void {
+  const ask = useAsk.getState().ask
+  useAsk.setState({ ask: null })
+  ask?.resolve(null)
+}
+
 /** Shows the question; a question already open is closed first (null). */
 export function askScope(mode: ScopeMode, name: string, rule: string, scopes: readonly SeriesScope[] = SCOPES): Promise<SeriesScope | null> {
   return new Promise((resolve) => {

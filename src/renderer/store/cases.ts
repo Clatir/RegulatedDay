@@ -26,6 +26,7 @@ import { settingsOn } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import { useNow } from '../lib/clock'
 import { UNDO_KEPT } from '../lib/undoStack'
+import { PLAN_CHANGED_TEXT } from './dayUndo'
 import { editOf, isSaved, rawRecord, saveAnswer, trySaveWith, useData, type SaveAnswer, type SendState } from './data'
 import { toast, undoToast, type ToastAction } from './ui'
 
@@ -654,24 +655,36 @@ export function undoCaseStep(undo: readonly CaseUndoFile[]): Promise<CaseResult 
   return undoCase(undo).then((r) => (r.error === DAY_UNREADABLE ? UNDO_KEPT : r))
 }
 
-/** „Cofnij” of the files of one change of the kinds named (a day's file, a record of `kinds`) – each only while it stands as the change left it. */
+/**
+ * „Cofnij” of the files of one change of the kinds named (a day's file, a record of `kinds`) – each only while it stands as the change left it.
+ * A day's file changed since (here or on another computer) holds the whole change (D313, N23): never a record taken back alone while its
+ * block, its steps or its copy stay on the day – nothing is written and `PLAN_CHANGED_TEXT` says why (the rule of `undoGroup`, D607).
+ */
 export function undoFiles(undo: readonly CaseUndoFile[], kinds: readonly string[]): Promise<CaseResult> {
+  let held = false
   return change(async (put) => {
+    held = false
     const dates = undo.flatMap((u) => {
       const c = classify(u.rel)
       return c?.kind === 'day' && c.date ? [c.date] : []
     })
     const days = dates.length ? await daysNow(dates) : {}
     if (!days) return DAY_UNREADABLE
+    const back: Array<{ u: CaseUndoFile; now: RawRecord | null }> = []
     for (const u of undo) {
       const c = classify(u.rel)
       if (!c || c.conflict || !kinds.includes(c.kind)) continue
       const now = c.kind === 'day' ? (days[c.date!] ?? null) : rawRecord(u.rel)
       const stands = now == null ? u.after == null : u.after != null && isRaw(now) && sameContentAs(now, u.after)
-      // Changed since (here or on another computer): never written over.
-      if (stands) put(u.rel, now, u.before, u.owner)
+      // Changed since (here or on another computer): never written over – a day's file holds the rest of the change with it.
+      if (stands) back.push({ u, now })
+      else if (c.kind === 'day') held = true
     }
+    if (!held) for (const { u, now } of back) put(u.rel, now, u.before, u.owner)
     return null
+  }).then((r) => {
+    if (held && r.saved) toast(PLAN_CHANGED_TEXT, 'info', 6000)
+    return r
   })
 }
 

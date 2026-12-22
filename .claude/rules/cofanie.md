@@ -58,6 +58,10 @@ paths:
   linia szablonu – `registerUndo` w `TemplatesPage.saveChange` (ze stosu `undoTemplatePush`: tylko gdy szablon jak po zmianie, inaczej
   `TEMPLATE_CHANGED_TEXT`; szablon z problemem widoku – `TEMPLATE_UNREADABLE_TEXT` z „Cofnij” i `UNDO_KEPT`, D638, T2842); „Skopiuj tydzień do…”
   (N16) – `tell(…, 'week')` z `redo` (`undoDayEdits`). Odpowiedź cofnięcia linii – `GroupAnswer` (słowa, `UNDO_DONE` albo `undoneWith(słowa)`).
+- Dymki nad dniami (CO-5, DZ-1): typ jednego dnia i „Skopiuj ten dzień do…” – `undoDaysToast` (`calendar/dayGroup.ts`, reguła `takeBackDays`: dzień zmieniony od
+  tego czasu zostaje – `keptText`; nieczytelny – nic, `undoUnreadableText`, `UNDO_KEPT`); `tellMoved` – dni pozostałe (`daysLeft`) dają `UNDO_KEPT`, jak `showWeekLine`.
+  Ostateczna odmowa „Cofnij” grupowego „Odwołaj” / „Zaparkuj” (`code: 'clickGone'` z `folder.undoGroupLog` → `GroupUndone.refused`) schodzi ze stosu; odmowa
+  chwilowa (logi dnia nieczytelne – bez kodu) i wyjątek IPC – `UndoNotDone`, zmiana zostaje (CO-3).
 - Cofnięcie działa bez ekranu: zamknięcie trzyma dane zmiany, nie stan komponentu. Część na później (dni nieczytelne) – `UNDO_KEPT`: zostaje
   (bez ponawiania, gdy coś już zapisano); tak samo `notSent` i dzień nieczytelny spraw (`undoCaseStep`; kopia bloku – dymek błędu z „Cofnij”:
   `change(make, retryOf)`).

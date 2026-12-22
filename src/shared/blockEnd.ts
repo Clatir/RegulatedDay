@@ -5,6 +5,7 @@
  */
 import { clock, durationLabel, logicalClock, parseLogicalTime, type Parsed } from './format'
 import { MAX_BLOCK_MIN, MIN_BLOCK_MIN } from './model/plan'
+import { skippedHourOf } from './time/day'
 
 const MINUTES_IN_DAY = 1440
 
@@ -71,14 +72,17 @@ export function endAtWritten(range: Pick<EndAtRange, 'cap' | 'gaps'>, minute: nu
 
 /**
  * The field of „Zakończ o…” (D700): the hour typed („10:15”, „1015”) between the running block's start and now (logical minutes, both ends
- * allowed); anything else – the message the field shows („Wpisz godzinę od 9:00 do 10:40.”).
+ * allowed); anything else – the message the field shows („Wpisz godzinę od 9:00 do 10:40.”). `date` – the block's day: an hour its clock
+ * skips is refused with the message of every field of a day's time (T422, CZ-3).
  */
-export function parseEndAt(text: string, range: Pick<EndAtRange, 'from' | 'to'>): Parsed<number> {
+export function parseEndAt(text: string, range: Pick<EndAtRange, 'from' | 'to'>, date?: string): Parsed<number> {
   const typed = parseLogicalTime(text)
   const span = `Wpisz godzinę od ${clock(range.from % MINUTES_IN_DAY)} do ${clock(range.to % MINUTES_IN_DAY)}.`
   if (!typed.ok) return { ok: false, message: span }
   // A logical minute of the night after (00:00–03:59 is +1440) and one of the day before – as the field's range has it.
   const at = typed.value
   if (at < range.from || at > range.to) return { ok: false, message: span }
+  const skipped = date != null ? skippedHourOf(date, at) : null
+  if (skipped) return { ok: false, message: skipped }
   return { ok: true, value: at }
 }

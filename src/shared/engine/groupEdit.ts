@@ -309,10 +309,16 @@ function planAxisIdx(l: Lookup, id: string): number | null {
   return p == null ? null : idxOfLogical(l.day.state.grid, p)
 }
 
-/** `planAxisIdx` as a logical minute (`plannedStart` itself when no buffer is in its way). */
+/**
+ * `planAxisIdx` as a logical minute – where the axis of the plan draws the start, as the clock numbers it (`axisMinute`): `plannedStart` itself, but a
+ * minute of the hour the clock skips (the spring night, a template's or a series' block at 02:05 – drawn at 03:00) is the minute it stands at (sd-1:
+ * „Przesuń resztę dnia” moves it N from there, D672); the first pass of a doubled hour stays as it is.
+ */
 function planAxisStart(l: Lookup, id: string): number | null {
   const s = behindBuffer(l, id)
-  return s ? axisMinute(l.day.state.grid, s.start) : plannedStartOf(l.plan, id)
+  if (s) return axisMinute(l.day.state.grid, s.start)
+  const p = plannedStartOf(l.plan, id)
+  return p == null ? null : axisMinute(l.day.state.grid, idxOfLogical(l.day.state.grid, p))
 }
 
 /**
@@ -1233,9 +1239,11 @@ type LoggedBlock = AnyEvent & { block: string; rule?: unknown; at?: unknown }
  * group's own blocks back in the plan after it, `kept` – the others of them (begun since, or taken off by another event); what went with
  * them goes back, uncounted. Refused on a frozen day, when the events are not in the log (`gone`) or not the group's (`foreign`). D682: the end
  * („park”) of a begun block parked – running or paused – is the group's own too; it goes back (the block runs, or waits paused, again) only while
- * nothing began since (a block, a request, „Odcinam się” – the block would run beside it), else it stays (`kept`).
+ * nothing began since (a block, a request, „Odcinam się” – the block would run beside it), else it stays (`kept`). D1040 (T5943): such a block whose rest
+ * went to another day since („Przenieś na…” – `restMoved`, the ids of the day's `DayContext.restMoved`) stays too: back, it would run here while its rest
+ * stands on that day (D313).
  */
-export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number): { drafts: TimerDraft[]; kept: string[]; restored: string[] } | string {
+export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number, restMoved: readonly string[] = []): { drafts: TimerDraft[]; kept: string[]; restored: string[] } | string {
   if (state.facts.frozen) return GROUP_UNDO_TEXT.frozen
   const byId = new Map<string, AnyEvent>()
   for (const e of events) if (isKnown(e)) byId.set(e.id, e)
@@ -1247,6 +1255,7 @@ export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: 
   // What begins something after an end of a begun block parked (D682): with it standing, that block back would run beside it.
   const begins = new Set(['block.start', 'block.resume', 'block.restart', 'request.start', 'disconnect.start'])
   const listed = new Set(list.map((e) => e.id))
+  const moved = new Set(restMoved)
   const begunSince = (e: LoggedBlock) => events.some((x) => isKnown(x) && !listed.has(x.id) && !state.facts.undone.has(x.id) && begins.has(x.k) && compareEvents(x, e) > 0)
   const mine = list.filter(own)
   const withIt = (e: LoggedBlock) => (e.k === 'block.park' || e.k === 'block.end') && e.rule === 'workEnd' && mine.some((u) => u.c === e.c && u.at === e.at)
@@ -1256,7 +1265,7 @@ export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: 
   const undone: string[] = []
   for (const e of list) {
     if (state.facts.undone.has(e.id)) continue
-    if ((e.k !== 'block.end' && state.facts.blocks.get(e.block)?.startedAt != null) || (parkedBegun(e) && begunSince(e))) {
+    if ((e.k !== 'block.end' && state.facts.blocks.get(e.block)?.startedAt != null) || (parkedBegun(e) && (begunSince(e) || moved.has(e.block)))) {
       if (own(e)) kept.add(e.block)
       continue
     }

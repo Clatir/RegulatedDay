@@ -79,6 +79,11 @@ export async function startPhoneServer(): Promise<PhoneServer> {
         res.end(`if (/\\[native code\\]/.test(Function.prototype.toString.call(Date.now))) (${shiftDate.toString()})(${Date.now()} - Date.now())`)
         return
       }
+      // The browser's own request (the app has no icon – the iPhone's is the native app's): no answer of 404 in the console the specs read.
+      if (url.pathname === '/favicon.ico') {
+        res.writeHead(204).end()
+        return
+      }
       const rel = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '') || 'index.html'
       const file = join(OUT, rel)
       if (!file.startsWith(OUT)) {
@@ -116,7 +121,12 @@ export async function startPhoneServer(): Promise<PhoneServer> {
     close: () => {
       // A test that failed while holding: its requests answered, else the server never closes.
       letGo()
-      return new Promise<void>((r) => server.close(() => r()))
+      // adapted from FI tests/e2e-mobile/server.ts @ 8ebcf98: the page's connections (keep-alive, a request still coming in while the
+      // phone's schedule asks OneDrive – the page lives on into `afterEach`) would hold `close` until the test times out.
+      return new Promise<void>((r) => {
+        server.close(() => r())
+        server.closeAllConnections()
+      })
     }
   }
 }

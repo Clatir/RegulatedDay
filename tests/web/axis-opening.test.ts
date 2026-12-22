@@ -2,13 +2,13 @@
 /**
  * The axis of „Dziś” put at its hour when the page opens (D563, P6; `useAxisOpening`): „teraz” a third of the way down, never past a card that asks
  * you something – also one that comes late; put for the day chosen, not again when only today turns over; followed while the content over it changes,
- * until the ritual's scroll or your first action ends it. Positions are given to the stubbed `getBoundingClientRect` by `data-top`.
+ * until a card brought into view (the ritual, the check-in) or your first action ends it; the card then followed in its stead (SNT6.3). Positions are given to the stubbed `getBoundingClientRect` by `data-top`.
  */
 import { act, createElement, StrictMode, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CompactContext } from '@renderer/components/compact'
-import { useAxisOpening, type PlacedDay } from '@renderer/features/today/axisOpening'
+import { useAxisOpening, type PlacedDay, type ShowCard } from '@renderer/features/today/axisOpening'
 import { useDensity } from '@renderer/store/density'
 
 type Observer = { cb: () => void; disconnected: boolean }
@@ -29,7 +29,7 @@ let writes: number[] = []
 let top = 0
 let root: Root | null = null
 let host: HTMLElement | null = null
-let stopRitual: (() => void) | null = null
+let stopRitual: ShowCard | null = null
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -167,6 +167,43 @@ describe('oś „Dziś” po otwarciu (D563, P6)', () => {
     expect(observers.at(-1)!.disconnected).toBe(true)
     await act(async () => observers.at(-1)!.cb())
     expect(writes).toHaveLength(n)
+  })
+
+  it('karta przywołana (rytuał, check-in – SNT6.3): u góry widoku i trzymana tam, póki treść nad nią rośnie; Twoje działanie i odmontowanie kończą', async () => {
+    // jsdom has no scrollIntoView: the card's top becomes the page's scroll (`block: 'start'`).
+    const into = vi.fn(function (this: HTMLElement) {
+      top = Number(this.dataset.top)
+      writes.push(top)
+    })
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: into, configurable: true, writable: true })
+    try {
+      await render(null, fresh(), true)
+      const card = host!.querySelector<HTMLElement>('[data-prompt-card]')!
+      stopRitual!(card)
+      expect(into).toHaveBeenCalledWith({ block: 'start' })
+      expect(top).toBe(120)
+      // A view mounted anew from another screen: the morning plan over the card grows after the scroll – the card stays at the top.
+      card.dataset.top = '470'
+      await act(async () => observers.at(-1)!.cb())
+      expect(top).toBe(470)
+      expect(observers.at(-1)!.disconnected).toBe(false)
+      // Your first action ends it: a later change of the content scrolls nothing.
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      expect(observers.at(-1)!.disconnected).toBe(true)
+      card.dataset.top = '900'
+      const n = writes.length
+      await act(async () => observers.at(-1)!.cb())
+      expect(writes).toHaveLength(n)
+      // A card brought in again, then the view taken down: its following ends with it.
+      stopRitual!(card)
+      const following = observers.at(-1)!
+      expect(following.disconnected).toBe(false)
+      act(() => root!.unmount())
+      root = null
+      expect(following.disconnected).toBe(true)
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
   })
 
   it('klik poza przewijanym pudłem (panel bloku, nagłówek, menu) kończy śledzenie', async () => {

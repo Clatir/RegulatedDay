@@ -563,3 +563,24 @@ export const NO_FOLDER_LINE = 'nofolder'
  * place for the main process and the windows.
  */
 export const SEEN_LINE = /^(next|next2|workEnd|return|absence|shutdown|reserve|remind):\d{4}-\d{2}-\d{2}:/
+
+/**
+ * The lines on view and those gathered in „⋯”: in a quiet mode one fits, otherwise two; a routine's line (D328),
+ * „Zadanie zrobione?” (D384) and „Jak poszło?” with its lines after an answer (D911, T5063) in a quiet mode always wait in „⋯” – never in the only
+ * row beside the session's countdown. The lines of a change with its
+ * „Cofnij” (`moved:`, after the day's own – its questions and warnings come first) take one row at most: the newest; the
+ * other waits in „⋯”, its „Cofnij” working there. Only the lines on view count as seen (`seenIds`) – one rule for the bar's
+ * renderer and the main process (a click of the desktop bar, the open icon's panel – OK-1).
+ */
+export function barLines<L extends Pick<BarLine, 'id'>>(lines: readonly L[], quiet: boolean): { shown: L[]; extra: L[] } {
+  const fit = quiet ? 1 : 2
+  const folds = (l: L) => quiet && (l.id.startsWith('routine:') || l.id.startsWith('task:') || /^(felt(Said|Skip)?|dayFelt|dayClosed):/.test(l.id))
+  const moved = lines.filter((l) => l.id.startsWith('moved:') || l.id.startsWith('quick:'))
+  const later = new Set([...lines.filter(folds), ...moved.slice(1)])
+  const front = lines.filter((l) => !later.has(l))
+  return { shown: front.slice(0, fit), extra: [...front.slice(fit), ...lines.filter((l) => later.has(l))] }
+}
+
+/** The ids whose sighting a view on show writes: „Dalej?” and the given lines (those on view – `barLines`), only `SEEN_LINE`. */
+export const seenIds = (question: Pick<BarLine, 'id'> | null | undefined, lines: readonly Pick<BarLine, 'id'>[]): string[] =>
+  [question?.id, ...lines.map((l) => l.id)].filter((x): x is string => !!x && SEEN_LINE.test(x))

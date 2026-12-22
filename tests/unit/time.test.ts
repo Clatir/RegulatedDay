@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayEnd, dayLengthMin, dayStart, logicalDayOf, logicalMinuteOf, placeLogical, resolveLogical, weekStart } from '@shared/time/day'
+import { dayEnd, dayLengthMin, dayStart, logicalDayOf, logicalMinuteOf, ownLogicalMinuteOf, placeLogical, resolveLogical, weekStart } from '@shared/time/day'
 import { HOUR, MINUTE, addDays, instantsOfWall, offsetMin, resolveWall, wallOf, weekday } from '@shared/time/zone'
 
 const utc = (s: string) => Date.parse(s)
@@ -64,6 +64,22 @@ describe('logical day', () => {
   it('shows instants back as logical minutes, +1 after midnight', () => {
     expect(logicalMinuteOf('2026-10-21', utc('2026-10-21T22:30:00Z'))).toBe(1440 + 30)
     expect(logicalMinuteOf('2026-10-21', utc('2026-10-21T15:45:00Z'))).toBe(17 * 60 + 45)
+  })
+
+  it('CZ-1: „now” to compare starts with – the second pass of the doubled hour is 03:00 (its minutes mean the first pass, gone by then)', () => {
+    const D = '2026-10-24'
+    // The first 02:30 (00:30 UTC) and the second (01:30 UTC) show the same minute; the second is „now” at 03:00 (1620), a start of its own number.
+    expect(ownLogicalMinuteOf(D, utc('2026-10-25T00:30:00Z'))).toBe(1440 + 150)
+    expect(logicalMinuteOf(D, utc('2026-10-25T01:30:00Z'))).toBe(1440 + 150)
+    expect(ownLogicalMinuteOf(D, utc('2026-10-25T01:30:00Z'))).toBe(1440 + 180)
+    expect(ownLogicalMinuteOf(D, utc('2026-10-25T01:00:00Z'))).toBe(1440 + 180)
+    expect(ownLogicalMinuteOf(D, utc('2026-10-25T01:59:30Z'))).toBe(1440 + 180)
+    // Outside it – as the clock shows, fractions too; the next day and the spring night (no doubled hour) untouched.
+    expect(ownLogicalMinuteOf(D, utc('2026-10-25T00:59:30Z'))).toBe(1440 + 179.5)
+    expect(ownLogicalMinuteOf(D, utc('2026-10-25T02:10:00Z'))).toBe(1440 + 190)
+    expect(ownLogicalMinuteOf('2027-03-27', utc('2027-03-28T01:10:00Z'))).toBe(1440 + 190)
+    // Every minute of the 25-hour day: the minute's first instant is never before „now”.
+    for (let at = dayStart(D); at < dayEnd(D); at += MINUTE) expect(placeLogical(D, ownLogicalMinuteOf(D, at))).toBeGreaterThanOrEqual(at)
   })
 
   it('weeks start on Monday', () => {

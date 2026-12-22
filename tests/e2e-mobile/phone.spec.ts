@@ -3,7 +3,8 @@
 // found on OneDrive with its computers and confirmed (D811), its first copy, „Dziś” with the day a computer wrote, a change
 // made on the phone going to OneDrive, the phone's presence there (`device: 'phone'`), the banner of versions (D815) and the
 // notices planned for iOS (D806).
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { paths } from '../../src/shared/data/paths'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
@@ -28,7 +29,6 @@ async function prepare(page: Page, opts: { clientId?: string | null; pcVersion?:
     },
     { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', ...(opts.clientId === null ? {} : { clientId: opts.clientId ?? CLIENT }) }
   )
-  page.on('pageerror', (e) => console.error('pageerror', e))
 }
 
 test.afterEach(async () => {
@@ -57,7 +57,8 @@ const driveRequests = () =>
 test('logowanie, wybór folderu, „Dziś” z dniem zapisanym przez komputer, zmiana z telefonu na OneDrive', async ({ page }) => {
   await prepare(page)
   const errors: string[] = []
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  // With the resource's address (WebKit of Playwright ≥ 1.66 asks for /favicon.ico and its text names no address, T6338).
+  page.on('console', (m) => m.type() === 'error' && errors.push(`${m.text()} ${m.location().url}`))
   await connect(page)
   // The computer's block on the phone's axis; the window in one column – no side menu (TEL3).
   await expect(page.getByTestId('block-pcblock')).toContainText('Raport z komputera')

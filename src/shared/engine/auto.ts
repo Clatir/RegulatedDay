@@ -20,7 +20,7 @@ import { blockAt, endShiftOf, foldFacts, isRunning, OPEN, ranMinutes, resumedWit
 import { atOf, idxOf, type Grid } from './grid'
 import { requestAction, requestAutoEnds, requestEndOf, requestLimit, requestQuestionId } from './requests'
 import { planEndOff, SELF_END_RULE, SELF_RULES_FROM, SELF_START_NOTICE_MIN, SELF_START_RULE, stretchFrom } from './selfRun'
-import { awayEndUndo, endTakenByYou, autoEndIds, userUndone, liveReturn, awayStartUndoable, BESIDE_START_RULE, besideDue, DESK_CHAIN_RULE, deskChainPair, endsAtOf, fixedWorkLeft, groupMate, groupRootIn, groupStarts, groupStartsWith, inGroupOf, lastWorkOf, plannedEndOf, REGEN_PLAN_RULE, regenAtDesk, regenPlanUndoable, requestHoldsWork, setsWorkEnd, startCost, startedByItself, timerAction, timerNow, UNRUN_REASON, workEndParking, type TimerDraft, type TimerNow } from './timer'
+import { awayEndUndo, endTakenByYou, autoEndIds, userUndone, liveReturn, awayStartUndoable, BESIDE_START_RULE, besideDue, DESK_CHAIN_RULE, deskChainPair, endsAtOf, fixedWorkLeft, groupMate, groupRootIn, groupStarts, groupStartsWith, inGroupOf, lastWorkOf, plannedEndOf, REGEN_PLAN_RULE, regenAtDesk, regenPlanUndoable, requestHoldsWork, setsWorkEnd, startCost, startedByItself, startsTakenBack, timerAction, timerNow, UNRUN_REASON, workEndParking, type TimerDraft, type TimerNow } from './timer'
 
 const MIN = 60_000
 /** The rules of a request's end without „Koniec” (`requestEndOf`). */
@@ -1043,12 +1043,19 @@ function fixedStartLists(inp: AutoInput, t: TimerNow, shutdowns: Map<string, Shu
   // write: not while the rule 'shutdown' judges it, nor one undone.
   const fgAway = fg && placeOf(fg.info) === 'away' && !shutdowns.has(fg.info.id) ? awayEnd(ctxOf(inp, t), fg.info, fg.fact) : null
   const fgAwayEnd = fgAway && !state.facts.undone.has(awayEndEvent(date, fg!.info.id, fgAway).id) ? fgAway : null
+  // SD-1: one block, one start. The blocks an earlier list of this pass begins (a fixed block of a parallel group the start of another fixed
+  // block of it begins with the group, T1197) get no start of their own beside it; and a fixed block whose start by its group you took back
+  // („Cofnij”, in its window) – the group decided it: its own start does not come back that day, as a fixed start taken back never does.
+  const begunHere = new Set<string>()
+  const takenBack = groupStartsTakenBack(inp)
   for (const b of state.blocks) {
     if (!b.fixed || b.waits || !b.inPlan || disconnected) continue
+    if (begunHere.has(b.id)) continue
     const f = state.facts.blocks.get(b.id)
     if (f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)) continue
     const span = plannedSpan(b, byId)
     if (!span || nowIdx < span.start || nowIdx >= span.end) continue
+    if (takenBack.get(b.id)?.some((m) => m >= span.start && m < span.end)) continue
     let from = at(span.start)
     // Due in „Odcinam się”, it did not start and was „do potwierdzenia”: after „Wracam” it runs from that instant (spec
     // „Odcinam się”); a recorded lecture runs on through it.
@@ -1108,10 +1115,22 @@ function fixedStartLists(inp: AutoInput, t: TimerNow, shutdowns: Map<string, Shu
         ...(root != null ? { group: root } : {})
       })
     )
-    // D499 (T1197): a block of a parallel group begun by itself begins the whole group, as „Zacznij” does.
-    list.push(...groupAutoStarts(inp, b.id, from))
+    // D499 (T1197): a block of a parallel group begun by itself begins the whole group, as „Zacznij” does – but none an earlier list of this pass begins.
+    list.push(...groupAutoStarts(inp, b.id, from).filter((e) => typeof e.block !== 'string' || !begunHere.has(e.block)))
+    // A list `autoActions` will take (none of its events taken back): its blocks are begun in this pass.
+    if (!list.some((e) => state.facts.undone.has(e.id))) for (const e of list) if (e.k === 'block.start' && typeof e.block === 'string') begunHere.add(e.block)
     out.push(list)
   }
+  return out
+}
+
+/**
+ * SD-1: the minutes (grid indexes) the start of each block by its parallel group (`GROUP_START_RULE`) was taken back at by you („Cofnij”) – a fixed
+ * block of the group never starts by itself again in that window (`fixedStartLists`).
+ */
+function groupStartsTakenBack(inp: AutoInput): Map<string, number[]> {
+  const out = new Map<string, number[]>()
+  for (const [block, ats] of startsTakenBack(inp.ctx.events, inp.state.facts.undone, GROUP_START_RULE)) out.set(block, ats.map((at) => idxOf(inp.state.grid, at)))
   return out
 }
 
@@ -1154,6 +1173,7 @@ export function selfStartNotices(state: DayState, nowMs: number, events?: DayCon
     out.set(b.id, { block: b.id, at, skipped: !!b.selfSkipped })
   }
   // Beside a running group: its hour there (`besideDue` – the group's start and its offset).
+  const besideBack = events ? startsTakenBack(events, state.facts.undone, BESIDE_START_RULE) : null
   const t = timerNow(state)
   for (const d of besideDue(state, t, events, true)) if (open(d.info)) add(d.info, d.at)
   // T6019 (review r2 #5): a group that runs – its blocks not begun start by `besideStart` (above, from the group's start), never at their planned hour.
@@ -1170,7 +1190,8 @@ export function selfStartNotices(state: DayState, nowMs: number, events?: DayCon
     if (b.selfSkipped || groupRuns(root)) continue
     const base = start - (root === b.id ? 0 : (b.besideMin ?? 0))
     for (const m of state.blocks) {
-      if (m.id === b.id || (m.id !== root && m.alongside !== root) || m.fixed || m.waits || m.selfStartOff || !open(m)) continue
+      // T5302: a start beside the group you took back – the group's start begins it not (`groupStarts`).
+      if (m.id === b.id || (m.id !== root && m.alongside !== root) || m.fixed || m.waits || m.selfStartOff || !open(m) || besideBack?.has(m.id)) continue
       add(m, atOf(state.grid, Math.max(start, base + (m.besideMin ?? 0))))
     }
   }

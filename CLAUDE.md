@@ -64,7 +64,7 @@ Kompas jest indeksem: bez mapy kodu, kroniki wydań i dziennika commitów.
   kopiuj + dostosuj, na początku pliku `// adapted from FI <ścieżka> @ <hash>`. Nic nie zapisuj w repozytorium FI.
 
 ## Stos i architektura
-- Electron 44, React 19, TypeScript (strict), electron-vite, Tailwind 4; zod, zustand, luxon. Wersje przypięte (T391).
+- Electron 45, React 19, TypeScript (strict), electron-vite, Tailwind 4; zod, zustand, luxon. Wersje przypięte (T391).
   Node 24.21.0 z `.tools\` (T388) – w sesji: `$env:Path = "C:\CC-Projekty\RegulatedDay\.tools\node-v24.21.0-win-x64;$env:Path"`.
 - `src/main/start.ts` ustala tożsamość (produkcyjna / deweloperska / testowa) i dopiero ładuje `index.ts`; start
   importuje tylko electron i Node (sprawdza `scripts/check-code.mjs`).

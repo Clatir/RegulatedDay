@@ -2,7 +2,8 @@
 // To przechodzenie ekranów, nie test regresji: `expect` tylko czeka na stan.
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { PRZEGLAD, mergeRows, shot as baseShot } from '../e2e/przegladShot'
 import { bands, closePhones, foldMorning, go, openPhone } from './przegladPhone'
 

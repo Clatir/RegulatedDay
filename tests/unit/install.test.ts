@@ -168,7 +168,7 @@ describe('instalacja, która nie wystartowała', () => {
     c.updater?.stopAuto()
   })
 
-  it('właściciel trzyma guard.lock wersji X: żadnej drugiej instalacji, jego zadanie nietknięte', () => {
+  it('właściciel trzyma guard.lock wersji X: żadnej drugiej instalacji, jego zadanie nietknięte', async () => {
     const { userData, updateDir, helperDir } = download()
     const calls = { before: 0 }
     const c = new UpdateController({
@@ -189,7 +189,7 @@ describe('instalacja, która nie wystartowała', () => {
       log: () => undefined
     })
     c.init(null, null)
-    expect(c.atAutostart()).toBe(false)
+    expect(await c.atAutostart()).toBe(false)
     expect(calls.before).toBe(0)
     expect(existsSync(join(updateDir, '0.1.1', 'task.json'))).toBe(false)
     c.updater?.stopAuto()
@@ -220,6 +220,44 @@ describe('proces odłączony, który nie wystartował (A5-11, strażnik naprawy 
   })
 })
 
+describe('strażnik jako właściciel zadania – nigdy spod folderu instalacji (AK-6)', () => {
+  it('kopia w update\\<X> jest: właściciel rusza z niej', async () => {
+    const { ownerGuardExe } = await import('../../src/main/update/install')
+    const { updateDir, helperDir } = download()
+    const dir = join(updateDir, '0.1.1')
+    writeFileSync(join(dir, 'rd-guard.exe'), 'kopia')
+    writeFileSync(join(helperDir, 'rd-guard.exe'), 'instalacja')
+    expect(ownerGuardExe(dir, helperDir, () => undefined)).toBe(join(dir, 'rd-guard.exe'))
+  })
+
+  it('brak kopii (antywirus): skopiowana z folderu instalacji, właściciel rusza z update\\<X>, nie spod instalacji', async () => {
+    const { ownerGuardExe } = await import('../../src/main/update/install')
+    const { updateDir, helperDir } = download()
+    const dir = join(updateDir, '0.1.1')
+    writeFileSync(join(helperDir, 'rd-guard.exe'), 'strażnik')
+    writeFileSync(join(helperDir, 'rd-guard.exe.config'), '<configuration/>')
+    const logs: string[] = []
+    expect(ownerGuardExe(dir, helperDir, (_l, m) => void logs.push(m))).toBe(join(dir, 'rd-guard.exe'))
+    expect(readFileSync(join(dir, 'rd-guard.exe'), 'utf8')).toBe('strażnik')
+    expect(readFileSync(join(dir, 'rd-guard.exe.config'), 'utf8')).toBe('<configuration/>')
+    expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([])
+    expect(logs.some((m) => m.startsWith('brak kopii strażnika'))).toBe(true)
+  })
+
+  it('brak programu także w folderze instalacji: żaden właściciel (null)', async () => {
+    const { ownerGuardExe } = await import('../../src/main/update/install')
+    const { updateDir, helperDir } = download()
+    expect(ownerGuardExe(join(updateDir, '0.1.1'), helperDir, () => undefined)).toBeNull()
+  })
+
+  it('start aplikacji (strażnik startu i naprawy) nie uruchamia właściciela („--task”) zapasowym strażnikiem spod instalacji', () => {
+    const src = readFileSync(join(__dirname, '../../src/main/index.ts'), 'utf8')
+    // guardExe falls back to resources\helper (under the installation folder): only the one-line modes may use it.
+    expect(src.match(/guardExe\([^)]*\)\s*,\s*\['--task'/g)).toBeNull()
+    expect(src.match(/ownerGuardExe\(/g)?.length).toBe(2)
+  })
+})
+
 describe('instalacja a sesja i zajęcia (A5-02, A5-03, A5-05)', () => {
   const controller = (o: { userData: string; helperDir: string; sessionOrClass?: () => boolean; before: { n: number }; logs?: string[] }) =>
     new UpdateController({
@@ -240,13 +278,13 @@ describe('instalacja a sesja i zajęcia (A5-02, A5-03, A5-05)', () => {
       log: (_level, msg) => void o.logs?.push(msg)
     })
 
-  it('wyjście i start z Windows w czasie sesji albo zajęć: nic się nie instaluje', () => {
+  it('wyjście i start z Windows w czasie sesji albo zajęć: nic się nie instaluje', async () => {
     const { userData, helperDir } = download()
     const before = { n: 0 }
     const c = controller({ userData, helperDir, sessionOrClass: () => true, before })
     c.init(null, null)
     c.onQuit(false)
-    expect(c.atAutostart()).toBe(false)
+    expect(await c.atAutostart()).toBe(false)
     expect(before.n).toBe(0)
     c.updater?.stopAuto()
   })

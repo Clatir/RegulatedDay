@@ -82,7 +82,8 @@ export default defineConfig(({ mode }) => ({
     // iOS 16 and newer (Object.hasOwn, Array.prototype.at and structuredClone are in its WebKit).
     target: 'safari16',
     chunkSizeWarningLimit: 4000,
-    minify: 'esbuild'
+    // Vite 8 minifies with Oxc (esbuild is no longer its dependency, T6335); CSS – Lightning CSS.
+    minify: 'oxc'
   },
   server: { port: 5174 }
 }))

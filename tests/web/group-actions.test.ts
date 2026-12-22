@@ -18,11 +18,17 @@ import { dayFileFrom, planBlock, templateFrom, type PlanBlock, type Template } f
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
 import { changeDayGroup, spreadDays, SPREAD_CHANGED_TEXT } from '@renderer/features/today/groupActions'
+import { sayGroupDone } from '@renderer/features/plan/groupRun'
+import { useUndoStack } from '@renderer/lib/undoStack'
+import { clearUndo, undoLast, undoSettled } from '@renderer/store/undo'
 import { changeTemplateGroup } from '@renderer/features/templates/templateGroup'
 import { sampleDay, templateDayOf, versionFrom } from '@renderer/features/templates/templateDay'
 import { ATTACHMENTS_UNREAD_TEXT } from '@shared/model/attachment'
-import { useData } from '@renderer/store/data'
+import { reloadData, useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
+import { useGroupLine } from '@renderer/store/groupLine'
+import { useCalendarFilter } from '@renderer/features/calendars/calendarFilter'
+import { clearDaySelection, publishDaySelection } from '@renderer/store/daySelection'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
 // Far ahead of the real clock; the window's clock is 05:00 of „today” – before its blocks. The default day has sessions 08:00–11:00
@@ -49,6 +55,7 @@ afterEach(() => {
 /** The folder as the window sees it: the day files change as the edits apply; the main process's group actions answer as given. */
 function stub(start: Record<string, RawRecord | null>, o: { events?: Record<string, AnyEvent[]>; groupLog?: GroupLogResult; undoGroupLog?: GroupLogUndone } = {}) {
   const files: Record<string, RawRecord | null> = { ...start }
+  const records: Record<string, RawRecord> = {}
   const sent: EditEntry[][] = []
   const logged: EventIn[] = []
   const told: Array<[string, number, boolean | undefined]> = []
@@ -59,6 +66,11 @@ function stub(start: Record<string, RawRecord | null>, o: { events?: Record<stri
     edit: async (entries) => {
       sent.push(entries)
       return entries.map((e) => {
+        // A record that is no day's file (an attachment): kept apart, the view lists them.
+        if (!e.rel.startsWith('days/')) {
+          records[e.rel] = e.edits.reduce<RawRecord>((r, f) => setAt(r, f.path, f.value) as RawRecord, e.create ? {} : (records[e.rel] ?? {}))
+          return { status: 'applied' as const }
+        }
         const date = dateOf(e.rel)
         files[date] = e.edits.reduce<RawRecord>((r, f) => setAt(r, f.path, f.value) as RawRecord, e.create ? {} : (files[date] ?? {}))
         return { status: 'applied' as const }
@@ -72,11 +84,11 @@ function stub(start: Record<string, RawRecord | null>, o: { events?: Record<stri
       clicks.push(click)
       return { ok: true, why: null, confirm: null }
     },
-    dataView: async () => ({ today: TODAY }) as DataView
+    dataView: async () => ({ today: TODAY, ...(Object.keys(records).length ? { rd: null, templates: [], lectures: [], requests: [], routines: [], series: [], seriesDays: {}, attachments: Object.values(records) } : {}) }) as unknown as DataView
   }
   ;(globalThis as unknown as { window: { rd: Partial<RdApi> } }).window = { rd }
   useData.setState({ view: { today: TODAY } as DataView })
-  return { files, sent, logged, told, clicks, rd }
+  return { files, records, sent, logged, told, clicks, rd }
 }
 const rels = (s: { sent: EditEntry[][] }) => s.sent.map((c) => c.map((e) => dateOf(e.rel)))
 
@@ -125,6 +137,30 @@ describe('changeDayGroup – pola i przesunięcie: jedna zmiana pliku dnia', () 
     // „Cofnij” of the move: its blocks back (c stays where „Rozsuń” put it – its own change).
     expect(await r.undo!()).toEqual({ saved: true, restored: 2, kept: 0 })
     expect(startsOf(s.files[TODAY], TODAY)).toEqual({ a: lm('11:00'), b: lm('12:00'), c: lm('13:15') })
+  })
+
+  it('„Rozsuń” przesuwa bloki odznaczonego kalendarza: linia w oknie „Przesunięto 2 bloki (w tym 2 ukryte)” (D428, SNT2.4); blok z otwartym panelem nie jest ukryty (D427)', async () => {
+    useData.setState({ rd: rdFrom({ schema: 1, calendars: [{ id: 'praca', name: 'Praca', color: '#79AFAB' }], categories: { inne: { calendar: 'praca' } } }) })
+    useCalendarFilter.setState({ hidden: ['praca'], revealed: null })
+    try {
+      const plan = [flex('a', '11:00', 60), flex('b', '12:00', 60), flex('n', '13:00', 60, { categoryId: 'nauka' })]
+      for (const shown of [null, 'a']) {
+        // „Dziś” has the panel of „a” open (D427 – drawn in spite of its calendar): the screen publishes it (`publishDaySelection`).
+        publishDaySelection(TODAY, shown ? [shown] : [], shown)
+        const s = stub({ [TODAY]: fileOf(TODAY, plan) })
+        // „Nauka” moved onto 11:00 lies on „a” – „Rozsuń” pushes „a” and „b” (both of the unchecked calendar).
+        const r = await changeDayGroup(TODAY, ['n'], { k: 'shift', minutes: -120 }, { at: AT })
+        expect(r.spread?.flatMap((d) => d.pushed.map((p) => p.id))).toEqual(['a', 'b'])
+        // The spread as the group's line gives it (`groupRun`, `groupDrag`) – no word of the open block in it.
+        expect(await spreadDays('today', r.spread!, AT)).toBeUndefined()
+        expect(startsOf(s.files[TODAY], TODAY).a).toBeGreaterThan(lm('11:00'))
+        // Before: „Przesunięto 2 bloki”. The block whose panel „Dziś” has open is drawn – not hidden.
+        expect(useGroupLine.getState().lines.today?.text).toBe(shown ? 'Przesunięto 2 bloki (w tym 1 ukryty)' : 'Przesunięto 2 bloki (w tym 2 ukryte)')
+      }
+    } finally {
+      clearDaySelection()
+      useCalendarFilter.setState({ hidden: [], revealed: null })
+    }
   })
 
   it('„Przesuń resztę dnia o +30” (N17) od trwającego bloku: 4 elastyczne jednym wpisem, trwający i sesje na miejscu; pasek – wyzwalacz znacznika; „Cofnij” przywraca plik dnia', async () => {
@@ -328,6 +364,23 @@ describe('changeDayGroup – „Usuń”, „Odwołaj”, „Zaparkuj”', () =>
     expect(blocksOf(s.files[TODAY], TODAY).map((b) => b.id).sort()).toEqual(['b', 'run'])
   })
 
+  it('CO-4: usunięty trwający z załącznikiem, „Cofnij”, a blok się nie otwiera (timer odmawia): blok i jego załącznik znowu zdjęte', async () => {
+    const plan = [flex('run', '05:00', 60), flex('b', '12:00', 30)]
+    const events = new Scenario({ date: TODAY, plan }).start('run', '05:00').events
+    const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { events: { [TODAY]: events } })
+    const rel = 'attachments/zal1.json'
+    s.records[rel] = { schema: 1, id: 'zal1', kind: 'link', name: 'Notatki', link: { url: 'https://example.com/a' }, owner: { scope: 'day', date: TODAY, blockId: 'run' }, addedAt: 1, removedAt: null }
+    await reloadData()
+    const r = await changeDayGroup(TODAY, ['run', 'b'], { k: 'remove' }, { at: AT + 10 * 60_000 })
+    expect(r).toMatchObject({ status: 'saved', changed: 2 })
+    expect(s.records[rel]!.removedAt).not.toBeNull()
+    const timer = s.rd.timer!
+    s.rd.timer = async (c) => (c.a === 'undoRemove' ? { ok: false, why: 'po usunięciu zaczął się inny blok', confirm: null } : timer(c))
+    expect(await r.undo!()).toMatchObject({ saved: true, restored: 1, kept: 1 })
+    expect(blocksOf(s.files[TODAY], TODAY).map((b) => b.id)).toEqual(['b'])
+    expect(s.records[rel]!.removedAt).not.toBeNull()
+  })
+
   it('zaparkuj: proces główny dostaje całą grupę naraz; „Cofnij” – jego identyfikatory zdarzeń', async () => {
     const plan = [flex('a', '11:00', 30), flex('b', '12:00', 30)]
     const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { groupLog: { ok: true, why: null, confirm: null, written: ['pca-1', 'pca-2'], taken: ['a', 'b'], skipped: [] }, undoGroupLog: { ok: true, why: null, confirm: null, restored: ['a'], kept: ['b'] } })
@@ -340,6 +393,50 @@ describe('changeDayGroup – „Usuń”, „Odwołaj”, „Zaparkuj”', () =>
     // A second „Cofnij”: the events are undone already – nothing restored (the main process says which blocks it undid).
     vi.mocked(s.rd.undoGroupLog!).mockResolvedValueOnce({ ok: true, why: null, confirm: null, restored: [], kept: [] })
     expect(await r.undo!()).toEqual({ saved: true, restored: 0, kept: 0 })
+  })
+
+  it('CO-3: trwała odmowa „Cofnij” zaparkowania (dzień zamrożony) zdejmuje zmianę ze stosu; błąd wywołania – zmiana zostaje', async () => {
+    const plan = [flex('a', '11:00', 30), flex('b', '12:00', 30)]
+    const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { groupLog: { ok: true, why: null, confirm: null, written: ['pca-1'], taken: ['a'], skipped: [] } })
+    clearUndo()
+    const said = async () => {
+      sayGroupDone('today', { kind: 'park' }, await changeDayGroup(TODAY, ['a'], { k: 'park' }, { at: AT }))
+      expect(useUndoStack.getState().done).toHaveLength(1)
+    }
+    // The call fails (IPC): the change stays to be tried again.
+    await said()
+    vi.mocked(s.rd.undoGroupLog!).mockRejectedValueOnce(new Error('most IPC nie odpowiada'))
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(useUndoStack.getState().done).toHaveLength(1)
+    // The day refuses for good: said once, off the stack – the next Ctrl+Z reaches older changes.
+    vi.mocked(s.rd.undoGroupLog!).mockResolvedValueOnce({ ok: false, why: 'ten dzień jest już zamrożony', confirm: null, restored: [], kept: [], code: 'clickGone' })
+    useUi.setState({ toasts: [] })
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(useUndoStack.getState().done).toHaveLength(0)
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Nie cofnięto: ten dzień jest już zamrożony')
+    clearUndo()
+  })
+
+  it('CO-3 (przegląd r1): 3 zaparkowane, „Cofnij” przy nieczytelnym logu dnia (odmowa bez kodu ostatecznej) – wpis zostaje na stosie, potem się udaje', async () => {
+    const plan = [flex('a', '11:00', 30), flex('b', '12:00', 30), flex('c', '13:00', 30)]
+    const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { groupLog: { ok: true, why: null, confirm: null, written: ['pca-1', 'pca-2', 'pca-3'], taken: ['a', 'b', 'c'], skipped: [] } })
+    clearUndo()
+    sayGroupDone('today', { kind: 'park' }, await changeDayGroup(TODAY, ['a', 'b', 'c'], { k: 'park' }, { at: AT }))
+    expect(useUndoStack.getState().done).toHaveLength(1)
+    vi.mocked(s.rd.undoGroupLog!).mockResolvedValueOnce({ ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę', confirm: null, restored: [], kept: [] })
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(useUndoStack.getState().done).toHaveLength(1)
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Nie cofnięto: nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę')
+    // Readable again: the next Ctrl+Z takes it back.
+    vi.mocked(s.rd.undoGroupLog!).mockResolvedValueOnce({ ok: true, why: null, confirm: null, restored: ['a', 'b', 'c'], kept: [] })
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(s.rd.undoGroupLog).toHaveBeenLastCalledWith(TODAY, ['pca-1', 'pca-2', 'pca-3'])
+    expect(useUndoStack.getState().done).toHaveLength(0)
+    clearUndo()
   })
 
   it('odwołaj w dniu przyszłym – nic (działanie dnia dzisiejszego): „nie dziś”', async () => {

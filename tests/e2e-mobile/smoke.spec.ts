@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { AddressInfo } from 'node:net'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './page-errors'
 
 const OUT = join(process.cwd(), 'out', 'mobile')
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff' }
@@ -16,6 +16,11 @@ let base = ''
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
+    // The browser's own request (the app has no icon): no 404 in the console this test reads (as `server.ts`).
+    if (url.pathname === '/favicon.ico') {
+      res.writeHead(204).end()
+      return
+    }
     const rel = normalize(decodeURIComponent(url.pathname.slice(1)))
     const file = join(OUT, rel === '.' ? 'index.html' : rel)
     if (!file.startsWith(OUT)) {
@@ -38,7 +43,8 @@ test.afterAll(async () => {
 test('the phone starts on its connecting screen, with the content security policy and no console errors', async ({ page }) => {
   const logs: string[] = []
   const errors: string[] = []
-  page.on('console', (m) => (m.type() === 'error' ? errors : logs).push(m.text()))
+  // An error with the resource's address; the browser's own /favicon.ico (WebKit of Playwright ≥ 1.66, T6338) is not the app's.
+  page.on('console', (m) => (m.type() === 'error' ? errors.push(`${m.text()} ${m.location().url}`) : logs.push(m.text())))
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto(`${base}/index.html`)
   await expect(page.getByTestId('phone-connect')).toContainText('Konto Microsoft z OneDrive')
@@ -47,5 +53,5 @@ test('the phone starts on its connecting screen, with the content security polic
   // The page's own version (T4524): the one of rd-web.json – the phone takes its start's signals by it.
   const version = JSON.parse(await readFile(join(OUT, 'rd-web.json'), 'utf8')).version
   expect(await page.locator('meta[name="rd-web-version"]').getAttribute('content')).toBe(version)
-  expect(errors).toEqual([])
+  expect(errors.filter((e) => !/\/favicon\.ico$/.test(e))).toEqual([])
 })

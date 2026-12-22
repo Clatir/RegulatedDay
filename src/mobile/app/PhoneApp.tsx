@@ -7,6 +7,7 @@ import '@fontsource/inter/latin-ext-600.css'
 import './phone.css'
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ErrorBoundary } from '@renderer/app/ErrorBoundary'
 import { usePhone } from '../phone'
 import { FirstSyncScreen, FolderScreen, SignInScreen, Splash, StartFailedScreen } from './Connect'
 import { Shell } from './Shell'
@@ -34,7 +35,11 @@ export function mount(): void {
   document.documentElement.dataset.phone = ''
   createRoot(document.getElementById('root') as HTMLElement).render(
     <StrictMode>
-      <PhoneApp />
+      {/* Dryf FI #3 (FI PhoneApp @ adfd8dd, T707): a rendering error no inner boundary took never leaves a white page (React 19 unmounts
+          the root) – the words and „Spróbuj ponownie”; the window's screens have their own boundaries (`App`, `Shell`). */}
+      <ErrorBoundary>
+        <PhoneApp />
+      </ErrorBoundary>
     </StrictMode>
   )
 }

@@ -10,7 +10,7 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { Preferences } from '@capacitor/preferences'
-import type { PlannedNotice } from '@shared/notifyPlan'
+import { isSigningKey, type PlannedNotice } from '@shared/notifyPlan'
 import type { KeyValue, NoticePermission, Notifications, PhoneNotice } from './host/host'
 import { AUTHORITY, REDIRECT_URI } from './sync/auth'
 import { clientIdFrom, RD_AZURE_CLIENT_ID } from './sync/config'
@@ -48,7 +48,14 @@ export interface Platform {
   secret?: KeyValue
   /** When the app's signature expires (AltStore's profile, D861; ms); null – not known (no profile, the browser). */
   signingExpiry?: () => Promise<number | null>
-  notifications: Notifications & { permission(): Promise<boolean> }
+  notifications: Notifications & {
+    permission(): Promise<boolean>
+    /**
+     * The folder's ones iOS showed already removed from the lock screen and the notification centre (signing out; FI T681) – the
+     * signature's (D861, `signing:`) stays: it is the phone's, kept through signing out (T4738), and never planned again past its moment.
+     */
+    clearDelivered(): Promise<void>
+  }
   openUrl(url: string): Promise<void>
   copyText(text: string): Promise<void>
   /** Graph and the downloads: `fetch` (Graph allows the browser's CORS; the files' links too). */
@@ -165,6 +172,12 @@ function nativePlatform(version: string): Platform {
       const display = (await LocalNotifications.checkPermissions()).display
       return display === 'granted' || display === 'denied' ? display : 'prompt'
     },
+    // adapted from FI src/mobile/platform.ts @ 8ebcf98 (clearDelivered; RD: only the folder's – the signature's notice stays)
+    clearDelivered: async () => {
+      const { notifications: shown } = await LocalNotifications.getDeliveredNotifications()
+      const folder = shown.filter((n) => !isSigningKey((n.extra as { key?: unknown } | undefined)?.key))
+      if (folder.length) await LocalNotifications.removeDeliveredNotifications({ notifications: folder })
+    },
     permission
   }
   return {
@@ -243,7 +256,9 @@ function webPlatform(cfg: PhoneTestConfig, version: string): Platform {
         tap = cb
       },
       permissionState: async () => 'granted',
-      permission: async () => true
+      permission: async () => true,
+      // The browser shows none of its own (`shown` is the tests' record of what was shown).
+      clearDelivered: async () => undefined
     },
     openUrl: async (url) => void window.open(url, '_blank'),
     copyText: (text) => copyText(text).catch(() => undefined),

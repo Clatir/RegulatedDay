@@ -695,3 +695,47 @@ describe('1.23 – ostatnia runda poprawek grupy (T1250–T1263)', () => {
     expect(r.ok).toBe(true)
   })
 })
+
+describe('SD-1: dwa bloki stałe jednej grupy z tym samym startem', () => {
+  // A lecture and a meal beside it, both fixed at 10:00: the first one's start begins the group (T1197) – the meal joins it; no start of its own.
+  const day = () => {
+    const lec = block({ id: 'lec', cat: 'inne', at: '10:00', min: 60, fixed: true })
+    const meal = { ...block({ id: 'meal', cat: 'posilek', at: '10:00', min: 30, fixed: true }), alongside: 'lec' }
+    return new Scenario({ date: DATE, plan: [lec, meal] }).observe('07:00', null)
+  }
+  const startsOf = (out: AutoEvent[], id: string) => out.filter((e) => e.k === 'block.start' && e.block === id)
+  const fronts = (s: Scenario, time: string) => ['lec', 'meal'].filter((id) => s.state(time).facts.blocks.get(id)?.runs.at(-1)?.bg === false && s.state(time).facts.blocks.get(id)?.endedAt == null)
+
+  it('jeden przebieg prowadzącego: każdy blok dokładnie jeden block.start, bez problemów dnia; następny przebieg nic nie dopisuje', () => {
+    const s = day()
+    const out = leader(s, '10:00')
+    expect(startsOf(out, 'lec').map((e) => [e.autoRule, e.bg])).toEqual([['fixedStart', false]])
+    expect(startsOf(out, 'meal').map((e) => [e.autoRule, e.bg])).toEqual([['groupStart', true]])
+    expect(s.state('10:05').facts.problems).toEqual([])
+    expect(leader(s, '10:05').filter((e) => e.k === 'block.start')).toEqual([])
+  })
+
+  it('„Cofnij” startu posiłku: posiłek niezaczęty, jeden przebieg z przodu – także po kolejnym przebiegu prowadzącego', () => {
+    const s = day()
+    leader(s, '10:00')
+    const start = s.state('10:05').facts.autos.find((x) => x.k === 'block.start' && x.block === 'meal')!
+    const r = click(s, '10:05', { a: 'undo', target: start.id })
+    expect(r.ok).toBe(true)
+    expect(s.state('10:06').facts.blocks.get('meal')?.startedAt ?? null).toBeNull()
+    expect(fronts(s, '10:06')).toEqual(['lec'])
+    // Taken back stays back: the meal's own fixed start does not come instead.
+    expect(leader(s, '10:07').filter((e) => e.k === 'block.start')).toEqual([])
+    expect(s.state('10:08').facts.blocks.get('meal')?.startedAt ?? null).toBeNull()
+  })
+
+  it('„Cofnij” startu wykładu: wraca cała grupa (T1255) i żaden blok nie zaczyna się znowu sam', () => {
+    const s = day()
+    const out = leader(s, '10:00')
+    const lead = startsOf(out, 'lec')[0]!
+    const r = click(s, '10:05', { a: 'undo', target: lead.id })
+    expect(r.ok && r.events.length).toBe(2)
+    expect(leader(s, '10:06').filter((e) => e.k === 'block.start')).toEqual([])
+    const after = s.state('10:07').facts.blocks
+    expect([after.get('lec')?.startedAt ?? null, after.get('meal')?.startedAt ?? null]).toEqual([null, null])
+  })
+})

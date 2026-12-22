@@ -1,7 +1,8 @@
 // The data folders on the account's OneDrive (D811): every folder holding `rd.json` with its name, its place and its
 // devices from `.presence/` (forgotten ones marked), the most recently used first; nothing else is a data folder.
-import { describe, expect, it } from 'vitest'
-import { GraphClient, idOf } from '../../src/mobile/sync/graph'
+import { describe, expect, it, vi } from 'vitest'
+import { GraphClient, idOf, isThrottled } from '../../src/mobile/sync/graph'
+import { NetworkError } from '../../src/mobile/sync/http'
 import { findDataFolders } from '../../src/mobile/sync/folders'
 import { FakeDrive } from './fakeGraph'
 
@@ -92,5 +93,79 @@ describe('P-45: wyszukiwanie OneDrive odpowiada 5xx', () => {
     expect((await findDataFolders(graphOf(drive))).map((f) => f.path)).toEqual(['RD'])
     drive.failWhen(/\/search\(/, 500, 99)
     await expect(findDataFolders(graphOf(drive))).rejects.toMatchObject({ status: 500 })
+  })
+})
+
+// adapted from FI tests/mobile/ictj-find.test.ts @ 8ebcf98 (przegląd R1 i przegląd całości telefonu 1.24.0 – `asked`)
+describe('dryf FI #19: trafienie wyszukiwania, którego OneDrive nie da przeczytać albo już bez rd.json', () => {
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+  it('trwała odmowa trafienia (403 – udostępnienie cofnięte, 404, 410, 400, 406, 409, 412) – to trafienie pominięte, poprawny folder dalej na liście', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    for (const status of [403, 404, 410, 400, 406, 409, 412]) {
+      const drive = new FakeDrive()
+      drive.put('Udostępnione/RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.put('Dokumenty/Regulated Day/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('Udostępnione/RD')!.id)}$`), status, 99)
+      expect((await findDataFolders(graphOf(drive))).map((f) => f.path), String(status)).toEqual(['Dokumenty/Regulated Day'])
+    }
+  })
+
+  it('trwała odmowa listy obecności (403, 404, 400) – folder na liście bez urządzeń, nie wyrzucony', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    for (const status of [403, 404, 400]) {
+      const drive = new FakeDrive()
+      drive.put('Zablokowany/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.put('Zablokowany/.presence/pc-a.json', presence('pc-a', 'A', 5))
+      drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('Zablokowany/.presence')!.id)}/children`), status, 99)
+      const found = await findDataFolders(graphOf(drive))
+      expect(found.map((f) => [f.path, f.devices.length]), String(status)).toEqual([
+        ['RD', 0],
+        ['Zablokowany', 0]
+      ])
+    }
+  })
+
+  it('chwilowa awaria listy obecności (503 bez Retry-After, 500, 423, 408) przerywa szukanie – folder w użyciu nie wygląda na nowy', async () => {
+    for (const status of [503, 500, 423, 408]) {
+      const drive = new FakeDrive()
+      drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.put('RD/.presence/pc-a.json', presence('pc-a', 'A', 5))
+      drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('RD/.presence')!.id)}/children`), status, 99)
+      await expect(findDataFolders(graphOf(drive)), String(status)).rejects.toMatchObject({ status })
+    }
+  })
+
+  it('chwilowa awaria OneDrive przy trafieniu (503 bez Retry-After, 500, 423, 408 po ponowieniach) przerywa szukanie – jedyny folder nie znika z listy', async () => {
+    for (const status of [503, 500, 423, 408]) {
+      const drive = new FakeDrive()
+      drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+      drive.failWhen(new RegExp(`^GET /me/drive/items/${escape(drive.find('RD')!.id)}$`), status, 99)
+      await expect(findDataFolders(graphOf(drive)), String(status)).rejects.toMatchObject({ status })
+    }
+  })
+
+  it('rd.json usunięty, a indeks wyszukiwania jeszcze go podaje – folder nie trafia na listę', async () => {
+    const drive = new FakeDrive()
+    drive.put('Stary/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+    drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+    const graph = graphOf(drive)
+    const lagging = await graph.search('rd.json')
+    drive.remove('Stary/rd.json')
+    vi.spyOn(graph, 'search').mockResolvedValue(lagging)
+    expect((await findDataFolders(graph)).map((f) => f.path)).toEqual(['RD'])
+  })
+
+  it('brak sieci i ograniczenie żądań przy trafieniu przerywają szukanie (nie „pusta lista”)', async () => {
+    const drive = new FakeDrive()
+    drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+    const id = escape(drive.find('RD')!.id)
+    drive.failWhen(new RegExp(`^GET /me/drive/items/${id}$`), 429, 99)
+    await expect(findDataFolders(graphOf(drive))).rejects.toSatisfy(isThrottled)
+    const graph = graphOf(new FakeDrive())
+    vi.spyOn(graph, 'search').mockResolvedValue(await graphOf(drive).search('rd.json'))
+    vi.spyOn(graph, 'item').mockRejectedValue(new NetworkError('offline'))
+    await expect(findDataFolders(graph)).rejects.toBeInstanceOf(NetworkError)
   })
 })

@@ -121,6 +121,12 @@ export class TokenSource {
   private tokens: Tokens | null = null
   private renewing: Promise<boolean> | null = null
   private generation = 0
+  // adapted from FI src/mobile/sync/auth.ts @ 8ebcf98 (TokenSource.writing – forget/adopt wait for it)
+  /**
+   * The store's write of a renewed refresh token under way: `forget` and `adopt` wait for it, so the sign-out's removal (or the new
+   * sign-in) is the store's last write – a renewal's keychain write never lands after it.
+   */
+  private writing: Promise<void> | null = null
 
   constructor(
     private readonly http: Http,
@@ -129,9 +135,9 @@ export class TokenSource {
     private readonly now: () => number = Date.now
   ) {}
 
-  /** Signed in now (a code exchanged): kept. */
+  /** Signed in now (a code exchanged): kept – after a renewal's write of the store under way (that one never overwrites it). */
   async adopt(clientId: string, tokens: Tokens, account: string | null, accountId: string | null = null): Promise<void> {
-    this.newGeneration()
+    await this.newGenerationAfterWrite()
     this.tokens = tokens
     await this.store.set({ clientId, refreshToken: tokens.refreshToken, account, accountId })
   }
@@ -171,7 +177,13 @@ export class TokenSource {
         if (replaced()) return current()
         this.tokens = tokens
         if (tokens.refreshToken !== saved.refreshToken) {
-          await this.store.set({ ...saved, refreshToken: tokens.refreshToken })
+          const write = this.store.set({ ...saved, refreshToken: tokens.refreshToken })
+          this.writing = write
+          try {
+            await write
+          } finally {
+            if (this.writing === write) this.writing = null
+          }
           // Signed out (or in) while it was kept: the generation now decides.
           if (replaced()) return current()
         }
@@ -184,14 +196,31 @@ export class TokenSource {
     return this.renewing
   }
 
-  /** Signed out: the token gone, a renewal on its way ignored. */
-  forget(): void {
-    this.newGeneration()
+  /**
+   * Signed out: the token gone, a renewal on its way ignored; done once a renewal's write of the store under way has ended – the
+   * sign-in's removal after this is the store's last write.
+   */
+  async forget(): Promise<void> {
+    this.tokens = null
+    await this.newGenerationAfterWrite()
+    // A renewal begun while the write was waited for may have kept its token: of the earlier generation, gone too.
     this.tokens = null
   }
 
   private newGeneration(): void {
     this.generation++
     this.renewing = null
+  }
+
+  /**
+   * A new generation once no renewal's write of the store is under way: a renewal begun while one was waited for is of the
+   * earlier generation too (its outcome changes nothing, it writes nothing).
+   */
+  private async newGenerationAfterWrite(): Promise<void> {
+    this.newGeneration()
+    while (this.writing) {
+      await this.writing.catch(() => undefined)
+      this.newGeneration()
+    }
   }
 }

@@ -1,7 +1,7 @@
 // D1068, D1069: telefon – plan poranny zaczyna check-in wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸”; zwinięty pasek „Teraz” w oknie
 // przypomnienia (pobudka 04:00, przypomnienie 04:30, linia do 07:30) mówi „Jak się czujesz?” z „jak zwykle” – dotknięcie zapisuje check-in ośmiu „nie”
 // do folderu na OneDrive, bez otwierania pytań; karta traci check-in, pasek pokazuje „Check-in: jak zwykle” z „Cofnij”. „pytania ▸” – karta z pytaniami.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { USUAL_ANSWERS } from '../../src/shared/engine/checkin'
 import { closePhones, openPhone } from './przegladPhone'
 

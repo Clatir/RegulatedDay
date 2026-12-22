@@ -142,6 +142,49 @@ export class AuthError extends Error {
   }
 }
 
+// adapted from FI src/mobile/sync/graph.ts @ 8ebcf98 (Sleeper, SleepCut, RETRY_WAIT_MAX_S, SCREEN_WAIT_MAX_S, maxWaitS, withSleep, resent – T574, T637, T687)
+/** A wait cut short (`Sleeper.halt` – the sync stopped). */
+export class SleepCut extends Error {
+  constructor() {
+    super('Czekanie przerwane – synchronizacja zatrzymana.')
+    this.name = 'SleepCut'
+  }
+}
+
+/**
+ * The waits of one sync's requests (`Retry-After` up to `RETRY_WAIT_MAX_S`, a server's hiccup – TE-2): `halt()` ends each one under way
+ * at once and every new one while halted (`SleepCut` – the request answers as it was refused), `resume()` allows them again. A
+ * stopped sync (the background, another folder, signing out) never waits minutes for its run (`SyncScheduler.stop`).
+ */
+export class Sleeper {
+  private halted = false
+  private readonly cuts = new Set<() => void>()
+
+  readonly sleep = (ms: number): Promise<void> =>
+    new Promise<void>((resolve, reject) => {
+      if (this.halted) return reject(new SleepCut())
+      const cut = (): void => {
+        clearTimeout(timer)
+        this.cuts.delete(cut)
+        reject(new SleepCut())
+      }
+      const timer = setTimeout(() => {
+        this.cuts.delete(cut)
+        resolve()
+      }, ms)
+      this.cuts.add(cut)
+    })
+
+  halt(): void {
+    this.halted = true
+    for (const cut of [...this.cuts]) cut()
+  }
+
+  resume(): void {
+    this.halted = false
+  }
+}
+
 export interface GraphOptions {
   http: Http
   /** A valid access token (renewed by the caller when needed). */
@@ -153,6 +196,12 @@ export interface GraphOptions {
   sleep?: (ms: number) => Promise<void>
   /** Times a throttled or failed request is tried again. */
   retries?: number
+  /**
+   * The most one request waits in all (s – `SCREEN_WAIT_MAX_S`): a wait that would pass it ends the request with the answer as it
+   * came. For a client whose waits nothing cuts short (the folders' screens, the sign-in's probe); none – no limit (a sync's client –
+   * its `Sleeper`, `withSleep`).
+   */
+  maxWaitS?: number
 }
 
 const encodePath = (rel: string) =>
@@ -178,6 +227,20 @@ function errorOf(res: HttpResponse): GraphError {
   return new GraphError(res.status, code, body?.error?.message ?? `OneDrive odpowiedział błędem ${res.status}.`, retryAfterOf(res))
 }
 
+/**
+ * The longest `Retry-After` (s) one request waits for and tries again (T4431, T4710, TE-2): a longer one of 429 / 503 is never
+ * shortened and asked again early – the request ends at once, its `GraphError.retryAfter` makes the scheduler's pause at least that
+ * long (`pause`, `isThrottled`); of another 5xx it is cut to this.
+ */
+export const RETRY_WAIT_MAX_S = 120
+
+/**
+ * The most one request of a client nothing cuts short waits in all (s – its waits summed): choosing the folder, the sign-in's probe
+ * (`GraphOptions.maxWaitS`) – a screen never hangs minutes on a server's `Retry-After` it cannot cancel. The pauses without
+ * `Retry-After` (1 + 2 + 4 + 8 s) fit in it.
+ */
+export const SCREEN_WAIT_MAX_S = 30
+
 export class GraphClient {
   private readonly base: string
   private readonly sleep: (ms: number) => Promise<void>
@@ -189,6 +252,11 @@ export class GraphClient {
     this.retries = o.retries ?? 4
   }
 
+  /** The same client whose waits go through `sleep` (one sync's own – `Sleeper`, which cuts them short: no limit of their sum). */
+  withSleep(sleep: (ms: number) => Promise<void>): GraphClient {
+    return new GraphClient({ ...this.o, sleep, maxWaitS: undefined })
+  }
+
   private url(pathOrUrl: string): string {
     return /^https?:\/\//.test(pathOrUrl) ? pathOrUrl : `${this.base}${pathOrUrl}`
   }
@@ -196,10 +264,16 @@ export class GraphClient {
   /**
    * One request with the token, the waits Graph asks for and one renewal of the token. `content` – a file's content sent (the
    * simple upload's PUT, a part of a session): no answer in time to that HTTP request alone is `UploadBodyTimeout` (P-14) – the
-   * token's or its renewal's is no connection as any (T4720).
+   * token's or its renewal's is no connection as any (T4720). `resent` – the answer is to a request sent again after OneDrive's 5xx:
+   * a gateway's 5xx may come after the request was done (FI T637), so the first sending may have landed and a refusal of the second
+   * (412, 409) proves nothing of it. A 429 is never done (Graph).
    */
-  async request(method: 'GET' | 'PUT' | 'POST' | 'DELETE', pathOrUrl: string, opts: { body?: Uint8Array | string; headers?: Record<string, string>; bytes?: boolean; auth?: boolean; content?: boolean } = {}): Promise<HttpResponse> {
+  async request(method: 'GET' | 'PUT' | 'POST' | 'DELETE', pathOrUrl: string, opts: { body?: Uint8Array | string; headers?: Record<string, string>; bytes?: boolean; auth?: boolean; content?: boolean } = {}): Promise<HttpResponse & { resent?: boolean }> {
     let renewed = false
+    let resent = false
+    // The waits so far (ms) – a client with `maxWaitS` never waits past it in all.
+    let waited = 0
+    const answer = (res: HttpResponse): HttpResponse & { resent?: boolean } => (resent ? { ...res, resent } : res)
     for (let attempt = 0; ; attempt++) {
       const headers: Record<string, string> = { ...(opts.headers ?? {}) }
       if (opts.auth !== false) headers.Authorization = `Bearer ${await this.o.token()}`
@@ -218,11 +292,26 @@ export class GraphClient {
       if (res.status === 401 && opts.auth !== false) throw new AuthError()
       const retryable = res.status === 429 || res.status === 503 || res.status === 502 || res.status === 504 || res.status === 500
       if (retryable && attempt < this.retries) {
-        const after = Number(res.headers['retry-after'])
-        await this.sleep(Number.isFinite(after) && after > 0 ? Math.min(after, 120) * 1000 : Math.min(1000 * 2 ** attempt, 30_000))
+        // `Retry-After` as seconds or an HTTP date (`retryAfterOf`; TE-2 – never read as „none”).
+        const after = retryAfterOf(res)
+        // OneDrive limiting the requests (429 / 503) asks for longer than a request waits (TE-2, FI T687): the answer as it came – the
+        // run fails throttled and its scheduler waits it all (`pause`). Another 5xx's `Retry-After` – cut to `RETRY_WAIT_MAX_S`.
+        if (after != null && after > RETRY_WAIT_MAX_S && (res.status === 429 || res.status === 503)) return answer(res)
+        const wait = after != null && after > 0 ? Math.min(after, RETRY_WAIT_MAX_S) * 1000 : Math.min(1000 * 2 ** attempt, 30_000)
+        // A client nothing cuts short (choosing the folder, the sign-in's probe): past its limit in all, the answer as it came.
+        if (this.o.maxWaitS != null && waited + wait > this.o.maxWaitS * 1000) return answer(res)
+        waited += wait
+        try {
+          await this.sleep(wait)
+        } catch (e) {
+          // The sync stopped while it waited (`Sleeper.halt`): the answer as it came (the run fails with it – throttled, the server's trouble).
+          if (e instanceof SleepCut) return answer(res)
+          throw e
+        }
+        if (res.status !== 429) resent = true
         continue
       }
-      return res
+      return answer(res)
     }
   }
 
@@ -351,13 +440,14 @@ export class GraphClient {
    * (`newOnly` – 409 = a file of the name is there already). Parent folders are made by OneDrive. Over
    * `SIMPLE_UPLOAD_MAX` – an upload session.
    */
-  async upload(folderId: string, rel: string, data: Uint8Array, opts: { ifMatch?: string | null; newOnly?: boolean } = {}): Promise<{ ok: true; item: DriveItem } | { ok: false; status: 412 | 409 | 404 }> {
+  async upload(folderId: string, rel: string, data: Uint8Array, opts: { ifMatch?: string | null; newOnly?: boolean } = {}): Promise<{ ok: true; item: DriveItem } | { ok: false; status: 412 | 409 | 404; resent?: boolean }> {
     if (data.length > SIMPLE_UPLOAD_MAX) return this.uploadInParts(folderId, rel, data, opts)
     const behavior = opts.newOnly ? 'fail' : 'replace'
     const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' }
     if (opts.ifMatch) headers['If-Match'] = opts.ifMatch
     const res = await this.request('PUT', `/me/drive/items/${folderId}:/${encodePath(rel)}:/content?@microsoft.graph.conflictBehavior=${behavior}`, { body: data, headers, content: true })
-    if (res.status === 412 || res.status === 409 || res.status === 404) return { ok: false, status: res.status }
+    // A refusal of the upload sent again after a 5xx (`resent`): the first sending may be the version there (FI T637).
+    if (res.status === 412 || res.status === 409 || res.status === 404) return res.resent ? { ok: false, status: res.status, resent: true } : { ok: false, status: res.status }
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
     return { ok: true, item: normalItem(res.json as DriveItem) }
   }
@@ -367,7 +457,7 @@ export class GraphClient {
    * to the session's pre-authenticated address – no token): the same answers as `upload`. A part sent again after its
    * answer was lost (416) goes on from where the session stands; a session given up is cancelled.
    */
-  private async uploadInParts(folderId: string, rel: string, data: Uint8Array, opts: { ifMatch?: string | null; newOnly?: boolean }): Promise<{ ok: true; item: DriveItem } | { ok: false; status: 412 | 409 | 404 }> {
+  private async uploadInParts(folderId: string, rel: string, data: Uint8Array, opts: { ifMatch?: string | null; newOnly?: boolean }): Promise<{ ok: true; item: DriveItem } | { ok: false; status: 412 | 409 | 404; resent?: boolean }> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (opts.ifMatch) headers['If-Match'] = opts.ifMatch
     const body = JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': opts.newOnly ? 'fail' : 'replace' } })
@@ -391,7 +481,8 @@ export class GraphClient {
           return { ok: true, item: normalItem(part.json as DriveItem) }
         }
         // The version or the name checked again when the last part lands.
-        if (part.status === 412 || part.status === 409) return { ok: false, status: part.status }
+        // The last part sent again after a 5xx (`resent`): its first sending may have made the version there (FI T637).
+        if (part.status === 412 || part.status === 409) return part.resent ? { ok: false, status: part.status, resent: true } : { ok: false, status: part.status }
         // A part taken whose answer was lost (a server's error, sent again by `request`): the session tells what it still
         // expects – on from there (only forward).
         if (part.status === 416) {

@@ -1,0 +1,1 @@
+{ "extends": "../../../../tsconfig.e2e.json", "compilerOptions": { "composite": false, "noEmit": true }, "include": ["./*.ts", "../../../../src/renderer/env.d.ts"] }

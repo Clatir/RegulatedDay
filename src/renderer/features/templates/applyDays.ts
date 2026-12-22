@@ -19,7 +19,7 @@ import { applyTemplate, asksMode, cancelledIn, foregroundRuns, judgeApply, noneL
 import { countLabel, plDate, plural } from '@shared/format'
 import { keptText } from '@shared/groupText'
 import type { Template } from '@shared/model/plan'
-import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
+import { logicalDayOf, ownLogicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { BROKEN_FILE_TEXT, editOf, isSaved, outcomeFate, readDayFiles, trySaveWith, useData, type EditSender, type SendState } from '../../store/data'
 import { plannedDay, type PlannedDay } from '../../store/day'
@@ -40,10 +40,10 @@ export type ApplyChoice = Pick<ApplyTiming, 'hours' | 'past'>
 /** The choice of each opening of the window, and of days after today (where it changes nothing). */
 export const DEFAULT_CHOICE: ApplyChoice = { hours: 'plan', past: 'done' }
 
-/** The choice as the engine takes it at `at`: today and its minute now. */
+/** The choice as the engine takes it at `at`: today and its minute now (the second pass of a doubled hour – 03:00, `ownLogicalMinuteOf`, CZ-1). */
 export function timingAt(choice: ApplyChoice, at: number): ApplyTiming {
   const today = logicalDayOf(at)
-  return { ...choice, today, nowMin: Math.floor(logicalMinuteOf(today, at)) }
+  return { ...choice, today, nowMin: Math.floor(ownLogicalMinuteOf(today, at)), at }
 }
 
 /** The window of today and the days gone by asks (D546): today or a day before it is among the chosen. */

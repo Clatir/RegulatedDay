@@ -3,7 +3,8 @@
 // held and let go – the menu of the right button as a sheet from the bottom; „Zaznacz” there – the pick mode (taps, the bar, „Działania”); „Kopiuj”
 // of a grab (another finger) – a copy. Chromium takes real touches (`Input.dispatchTouchEvent` of the CDP: the browser's own pan, pointer events
 // of `pointerType` „touch”); WebKit (macOS CI) has no CDP – the same pointer events dispatched to the page. `RD_SHOTS=<folder>` saves the states.
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { paths } from '../../src/shared/data/paths'
 import { DEFAULT_SESSIONS } from '../../src/shared/model/settings'
 import { addDays } from '../../src/shared/time/zone'
@@ -31,7 +32,6 @@ async function prepare(page: Page): Promise<void> {
     JSON.stringify({ schema: 1, date: tomorrow, dayType: 'zwykly', wakeMin: 8 * 60, sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])), blocks: [own('a', 14 * 60), own('b', 15 * 60), own('c', 17 * 60)] })
   )
   await page.addInitScript((cfg) => void (window.__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
-  page.on('pageerror', (e) => console.error('pageerror', e))
 }
 
 test.afterEach(async () => {

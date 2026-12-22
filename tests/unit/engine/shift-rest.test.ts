@@ -879,6 +879,26 @@ describe('D736 – reszta dnia przesuwa każdy blok (stały, chroniony, w tle, c
     expect(e.over).toEqual({ kind: 'fixed', n: 1, atMins: [lm('11:00')] })
   })
 
+  it('D739 p. 2 (odbiór 1.47.0-PR.2): wykład kategorii „Wykład online (nagrywanie)” (zaczyna się w tle) – blok reszty na nim: ostrzeżenie jak przy stałym; zwykły blok w tle – bez', () => {
+    const s = (p: PlanBlock[]) => {
+      const sc = scenario(p)
+      const ctx = sc.contextAt(placeLogical(BEFORE, lm('12:00')), { snapshot: { ...sc.snapshot, blocks: [] } })
+      return { ctx, state: computeDay(ctx) } satisfies GroupDay
+    }
+    for (const lec of [flex('wy', '14:00', 60, { categoryId: 'wyklad' }), fixed('wy', '14:00', 60, { categoryId: 'wyklad', origin: 'lecture' })]) {
+      const p = [flex('a', '13:00', 60), lec]
+      const c = shiftedRestDay(s(p), fileOf(DATE, p), ['a'], 45, BEFORE)
+      expect(startsOf(c.raw), lec.origin).toEqual({ a: lm('13:45'), wy: lm('14:00') })
+      expect(c.over, lec.origin).toEqual({ kind: 'fixed', n: 1, atMins: [lm('14:00')] })
+      expect(restOverText(c.over!)).toBe('1 blok nakłada się na stały (14:00)')
+      // Today the same.
+      expect(shiftedRestDay(dayOf(scenario(p), '08:00'), fileOf(DATE, p), ['a'], 45, DATE).over, lec.origin).toEqual({ kind: 'fixed', n: 1, atMins: [lm('14:00')] })
+    }
+    // A flexible block planned in the background moves with the rest and is no block that stays: lying beside it is no overlap (as before).
+    const q = [flex('a', '13:00', 60), flex('b', '15:00', 60), flex('m', '14:00', 60, { background: true })]
+    expect(shiftedRestDay(s(q), fileOf(DATE, q), ['b'], -45, BEFORE).over).toBeNull()
+  })
+
   it('w tle przy granicy „Wcześniej” stoi najwyżej na niej, ale nie trzyma kolejnych za sobą (nie zajmuje pierwszego planu)', () => {
     const p = [flex('run', '09:00', 30), flex('a', '10:00', 60), flex('m', '10:00', 60, { background: true }), flex('b', '11:00', 30)]
     const d = dayOf(scenario(p).start('run', '09:00'), '09:10')

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// adapted from FI scripts/check-code.mjs @ 8ebcf98 (checkPhoneBundle, hasFlagV, openingOf, --mobile – FI T569, T608)
 /**
  * Checks of the code that a type checker cannot do (spec „Widget”, „Powiadomienia i dźwięki”, T381):
  * - the built `out/main/start.js` requires nothing but electron, Node's modules and index.js (run after the build);
@@ -18,10 +19,14 @@
  * - the code the phone runs too (`vite.mobile.config.mts`: `safari16` – the phone bundles `src/renderer`, `src/shared` and parts of
  *   `src/main`, so all of `src`) has no regular expression WebKit of iOS 16.0 cannot read – a lookbehind (16.4) or the flag `v` (17):
  *   the whole module throws a SyntaxError and the phone's app is a white screen (`checkPhoneSyntax`).
+ * - the same in the built web app of the phone (`out/mobile`, after `npm run build:mobile`), the libraries too – esbuild does
+ *   not rewrite them, so an update of a dependency could bring one (`checkPhoneBundle` – minified code, so comments are not
+ *   cut: a text with `//` or `/*` would hide what follows it).
  * - no two files of `src`, `tests` or `scripts` in one folder have names that differ only in letter case, extension aside
  *   (`TileFit.tsx` and `tileFit.ts`): Windows and macOS do not tell them apart, so an import without extension finds the
  *   other file there – Linux builds, the Windows and iPhone builds fail (`checkCaseClash`, T5533).
- * `--self-test` proves each check catches its case.
+ * node scripts/check-code.mjs [--mobile]  – `--mobile`: the phone's built web app must be there (CI after `npm run build:mobile`)
+ * node scripts/check-code.mjs --self-test – each check catches its case
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -41,7 +46,9 @@ function files(dir, ext) {
 /** The bundle of start: its requires. */
 export function checkStart(text) {
   const problems = []
-  for (const m of text.matchAll(/require\(([^)]*)\)/g)) {
+  // Rolldown (Vite 8) calls an imported function indirectly – `(0, node_path.join)(…)`: read it as `node_path.join(…)` (T6337).
+  const plain = text.replace(/\(0,\s*([\w$]+(?:\.[\w$]+)*)\)/g, '$1')
+  for (const m of plain.matchAll(/require\(([^)]*)\)/g)) {
     const arg = m[1].trim()
     const lit = /^["']([^"']+)["']$/.exec(arg)
     if (lit) {
@@ -173,12 +180,44 @@ export function checkHelperCalls(text) {
 }
 
 /**
- * A regular expression with the flag `v`: a literal `/…/v` after what may start an expression (not a closing tag of JSX – `</div>`), or
+ * A regular expression with the flag `v`: a literal `/…/v` after what may start an expression (not a closing tag – `</div>` of JSX,
+ * `</svg>` in a text of minified code, where the rest of the line could close it: pdf.js's `"image/svg+xml"`), or
  * `RegExp(…, '…v…')` – its flags the last argument, on one line. Comments do not count. A text that looks like one after what may start an
  * expression (`<p>a: /b/v</p>`, `':/x/v'`) is caught too (the heuristic does not tell texts) – cut it (`/b/{'v'}`, `'/x/' + 'v'`).
  */
 const FLAG_V =
-  /(?:^|[=(,:!&|?{;[)+<]|=>|\b(?:return|typeof|case))\s*\/(?![*/>])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[dgimsuy]*v[dgimsuy]*(?![\w$>])|RegExp\([^;\n]*,\s*(['"`])[dgimsuy]*v[dgimsuy]*\1\s*\)/m
+  /(?:^|[=(,:!&|?{;[)+]|<(?!\s*\/[A-Za-z][\w:.-]*\s*>)|=>|\b(?:return|typeof|case))\s*\/(?![*/>])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[dgimsuy]*v[dgimsuy]*(?![\w$>])|RegExp\([^;\n]*,\s*(['"`])[dgimsuy]*v[dgimsuy]*\1\s*\)/m
+
+/** The `(` of the `)` at `at` (minified code: a text with a parenthesis may mislead it – a heuristic, as the rest). */
+function openingOf(text, at) {
+  let depth = 0
+  for (let i = at; i >= 0; i--) {
+    if (text[i] === ')') depth++
+    else if (text[i] === '(' && --depth === 0) return i
+  }
+  return -1
+}
+
+/**
+ * `FLAG_V` anywhere, but not a division: after `)` a slash starts an expression only when the parentheses are of `if`,
+ * `while`, `for` or `with` (`if(a)/x/v.test(b)`); else it divides – `Math.ceil((x-b)*v)/v:Math.round(y*v)/v` of a minified
+ * library is no literal (FI T608).
+ */
+function hasFlagV(text) {
+  const re = new RegExp(FLAG_V.source, 'gm')
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    if (m[0][0] !== ')') return true
+    const open = openingOf(text, m.index)
+    if (open >= 0 && /\b(?:if|while|for|with)\s*$/.test(text.slice(Math.max(0, open - 12), open))) return true
+    re.lastIndex = m.index + 1
+  }
+  return false
+}
+
+/** A lookbehind – in a literal or in the text given to RegExp (comments too: the simplest rule). */
+const LOOKBEHIND = /\(\?<[=!]/
+const LOOKBEHIND_TEXT = 'wyrażenie regularne z lookbehind – iOS 16.0–16.3 go nie zna (telefon: SyntaxError, biały ekran)'
+const FLAG_V_TEXT = 'wyrażenie regularne z flagą v – iOS przed 17 jej nie zna (telefon: SyntaxError, biały ekran)'
 
 /** The code without its comments (`//` after a colon is an address – `https://`, kept). */
 const uncommented = (text) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/.*$/gm, '$1')
@@ -186,9 +225,30 @@ const uncommented = (text) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^
 /** Code the phone runs too: no lookbehind (comments too – the simplest rule) and no flag `v` (iOS 16.0 – a SyntaxError, a white screen). */
 export function checkPhoneSyntax(text) {
   const problems = []
-  if (/\(\?<[=!]/.test(text)) problems.push('wyrażenie regularne z lookbehind – iOS 16.0–16.3 go nie zna (telefon: SyntaxError, biały ekran)')
-  if (FLAG_V.test(uncommented(text)))
-    problems.push("wyrażenie regularne z flagą v – iOS przed 17 jej nie zna (telefon: SyntaxError, biały ekran); jeśli to tekst, nie wyrażenie – rozdziel go (`/b/{'v'}`, `'/x/' + 'v'`)")
+  if (LOOKBEHIND.test(text)) problems.push(LOOKBEHIND_TEXT)
+  if (hasFlagV(uncommented(text))) problems.push(`${FLAG_V_TEXT}; jeśli to tekst, nie wyrażenie – rozdziel go (\`/b/{'v'}\`, \`'/x/' + 'v'\`)`)
+  return problems
+}
+
+/**
+ * Lookbehinds a library builds only once it found the engine reads them – never a SyntaxError on iOS 16.0: marked 17 tries
+ * `new RegExp("(?<=1)(?<!1)")` in a `try` and takes `"(?<!`)()"` only when that worked. Exact texts: another version that
+ * changes them fails the check until someone looks again. Oxc (Vite 8) minifies the probe to ``RegExp(`(?<=1)(?<!1)`)`` (T6349).
+ */
+const GUARDED_LOOKBEHIND = ['new RegExp("(?<=1)(?<!1)")', 'RegExp(`(?<=1)(?<!1)`)', '?"(?<!`)()":']
+
+/** A long text of base64 only – data in the code, not code (WebAssembly or a font built into a script): its `+/38/v` is no literal. */
+const BASE64_TEXT = /(["'`])[A-Za-z0-9+/=]{1000,}\1/g
+
+/**
+ * The phone's built web app (minified by esbuild – its comments are gone but legal notes, so nothing is cut), the libraries
+ * too; texts of base64 data are skipped.
+ */
+export function checkPhoneBundle(code) {
+  const text = code.replace(BASE64_TEXT, '""')
+  const problems = []
+  if (LOOKBEHIND.test(GUARDED_LOOKBEHIND.reduce((t, safe) => t.replaceAll(safe, '""'), text))) problems.push(`${LOOKBEHIND_TEXT} – w zbudowanym kodzie (także biblioteki)`)
+  if (hasFlagV(text)) problems.push(`${FLAG_V_TEXT} – w zbudowanym kodzie (także biblioteki)`)
   return problems
 }
 
@@ -218,6 +278,12 @@ function run() {
   for (const f of files(join(root, 'src', 'renderer', 'widget'), ['.tsx', '.ts'])) problems.push(...checkBarComponent(readFileSync(f, 'utf8')).map((p) => `${rel(f)}: ${p}`))
   for (const f of files(join(root, 'src', 'renderer'), ['.tsx', '.ts'])) problems.push(...checkRenderer(readFileSync(f, 'utf8')).map((p) => `${rel(f)}: ${p}`))
   for (const f of files(join(root, 'src'), ['.tsx', '.ts', '.mts', '.mjs', '.js'])) problems.push(...checkPhoneSyntax(readFileSync(f, 'utf8')).map((p) => `${rel(f)}: ${p}`))
+  const bundle = files(join(root, 'out', 'mobile'), ['.js'])
+  for (const f of bundle) problems.push(...checkPhoneBundle(readFileSync(f, 'utf8')).map((p) => `${rel(f)}: ${p}`))
+  if (!bundle.length) {
+    if (process.argv.includes('--mobile')) problems.push('out/mobile: brak zbudowanej aplikacji telefonu (*.js) – uruchom po npm run build:mobile')
+    else console.log('out/mobile nie istnieje (przed npm run build:mobile) – sprawdzenie zbudowanej aplikacji telefonu pominięte')
+  }
   const sources = ['src', 'tests', 'scripts'].flatMap((d) => files(join(root, d), ['.tsx', '.ts', '.mts', '.mjs', '.js', '.cjs'])).map(rel)
   problems.push(...checkCaseClash(sources))
   const openers = {}
@@ -256,6 +322,8 @@ function selfTest() {
   const cases = [
     [checkStart('const x = require("./chunks/shared.js")').length === 1, 'start: chunk'],
     [checkStart('require("electron");require("node:fs");require(node_path.join(__dirname, "index.js"))').length === 0, 'start: ok'],
+    [checkStart('require("electron");require((0, node_path.join)(__dirname, "index.js"))').length === 0, 'start: ok (Rolldown)'],
+    [checkStart('require((0, node_path.join)(__dirname, "chunks/x.js"))').length === 1, 'start: chunk (Rolldown)'],
     [checkBarWindow('this.win.focus()').length === 1, 'pasek: focus'],
     [checkBarWindow('this.win.showInactive(); this.win.setBounds(b)').length === 0, 'pasek: ok'],
     [checkBarWindow('this.win.setAlwaysOnTop(true)').length === 1, 'pasek: setAlwaysOnTop bez wyboru'],
@@ -282,6 +350,22 @@ function selfTest() {
     [checkPhoneSyntax('const re = new RegExp(`(${a})|(b)`, \'v\')').length === 1, 'telefon: flaga v w RegExp z nawiasami w pierwszym argumencie'],
     [checkPhoneSyntax("const u = 'https://x.pl'; const re = /[a-z]/v").length === 1, 'telefon: flaga v za adresem (:// to nie komentarz)'],
     [checkPhoneSyntax('// see: /usr/v\n/* a: /b/v */ const x = 1').length === 0, 'telefon: ok (komentarze)'],
+    [checkPhoneSyntax('const r = k ? Math.ceil((x-b)*v)/v : Math.round(y*v)/v').length === 0, 'telefon: ok (dzielenie przez v za nawiasem)'],
+    [checkPhoneBundle('var a=1,b=/(?<=\\d)x/g;').length === 1, 'zbudowany: lookbehind'],
+    [checkPhoneBundle('function q(e){return/[a-z]/v.test(e)}').length === 1, 'zbudowany: flaga v po return'],
+    [checkPhoneBundle('var u="a//b",r=/[a-z]/v;').length === 1, 'zbudowany: flaga v za tekstem z //'],
+    [checkPhoneBundle('var g="**/*.json",r=/[a-z]/v;var c="*/";').length === 1, 'zbudowany: flaga v za tekstem z /*'],
+    [checkPhoneBundle('var a=(b+c)/d/e,f=/(?<n>x)/u,g=/a/gimsuy;').length === 0, 'zbudowany: ok (dzielenie, grupa nazwana, inne flagi)'],
+    [checkPhoneBundle('M=k?Math.ceil((x-b)*v)/v:Math.round(j.F_()*y*v)/v,N=1').length === 0, 'zbudowany: ok (dzielenie przez v za nawiasem)'],
+    [checkPhoneBundle('while(i--)if(a)/[a-z]/v.test(b)&&c()').length === 1, 'zbudowany: flaga v za if(…)'],
+    [checkPhoneBundle(`wa=Ga("AGFzbQ${'A'.repeat(1000)}+/38/v");`).length === 0, 'zbudowany: ok (dane base64 w tekście)'],
+    [checkPhoneBundle(`wa=Ga("AGFzbQ${'A'.repeat(1000)}");var r=/[a-z]/v;`).length === 1, 'zbudowany: flaga v za danymi base64'],
+    [checkPhoneBundle('var t=\'<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>\',k=i.type==="image/svg+xml";').length === 0, 'zbudowany: ok (</svg> w tekście, dalej „image/svg”)'],
+    [checkPhoneBundle('if(n</[a-z]/v.lastIndex)x()').length === 1, 'zbudowany: flaga v po <'],
+    [checkPhoneBundle('var be=(()=>{try{return!!new RegExp("(?<=1)(?<!1)")}catch{return!1}})(),p=s.replace("precode-",be?"(?<!`)()":"(^^|[^`])");').length === 0, 'zbudowany: ok (lookbehind marked po sprawdzeniu silnika)'],
+    [checkPhoneBundle('var be=1,p=new RegExp("(?<!`)()");').length === 1, 'zbudowany: lookbehind marked bez sprawdzenia silnika'],
+    [checkPhoneBundle('var w1e=(()=>{try{return!!RegExp(`(?<=1)(?<!1)`)}catch{return!1}})(),p=s.replace(`precode-`,w1e?"(?<!`)()":"(^^|[^`])");').length === 0, 'zbudowany: ok (lookbehind marked po sprawdzeniu silnika, Oxc)'],
+    [checkPhoneBundle('var w1e=1,q=RegExp(`(?<=1)x`);').length === 1, 'zbudowany: inny lookbehind w RegExp z szablonem (Oxc)'],
     [checkCaseClash(['src/a/TileFit.tsx', 'src/a/tileFit.ts']).length === 1, 'pliki: nazwy różne tylko wielkością liter'],
     [checkCaseClash(['src/a/TileFit.tsx', 'src/a/tileFitRules.ts', 'src/b/tileFit.ts']).length === 0, 'pliki: ok (inna nazwa, inny folder)'],
     [checkHelperCalls("helper?.send('toastSetting')").length === 1, 'pomocnik: send bez id'],

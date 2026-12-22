@@ -1,6 +1,6 @@
 // The helper of the wholes (D1031) on a plain page of the phone's width: a text that wraps in a `[data-whole]` or `.num` is
 // found, one that stays on a line is not, and a page wider than the window is told. The screens' own check – streams of the views.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { brokenWholes, hasHorizontalScroll } from '../helpers/wholes'
 import { whole } from '../../src/shared/nowrap'
 

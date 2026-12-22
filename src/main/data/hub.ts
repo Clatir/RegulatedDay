@@ -58,9 +58,9 @@ import { seriesFrom } from '@shared/model/series'
 import { templateBlockAlive, templateFrom } from '@shared/model/plan'
 import { BEHIND_QUESTION, type Outcome, type QueuedEdit } from './editQueue'
 import type { DayRead } from './eventLog'
-import { UnknownRecordError, type DataFolder, type EditIn, type StepOutcome, type TimerClick } from './folder'
+import { FILE_UNREAD_TEXT, UnknownRecordError, type DataFolder, type EditIn, type StepOutcome, type TimerClick } from './folder'
 import type { DayRun } from '@shared/engine/templateApply'
-import { nodeFs, type DataFs } from './fsio'
+import { nodeFs, rootGuarded, type DataFs } from './fsio'
 import { HISTORY_AWAY } from './history'
 import { historyKey, type RecordRead } from './records'
 import { seriesAnswer, seriesChange, seriesCreate, seriesEnd, seriesRemove, seriesUndo, type SeriesIo } from './series'
@@ -1792,7 +1792,36 @@ export class DataHub {
         if (isPlain(last?.record)) restoreFrom = last.record
       }
     }
-    await f.queue.resolve(id, choice, restoreFrom)
+    // „Zostaw moje” for a field of a block removed elsewhere (DA-1): your version goes to the record's history, laid on the newest version that
+    // had the block – the history listed here, before the queue's turn (a phone fetches it from OneDrive first, D837, and the fetch's writes
+    // take a turn of the queue: never from inside one). Not fetched, not readable, not written – the question stays and the window says why.
+    // The question as the turn finds it decides: one that became a question about a removed block meanwhile (a run of the queue between this
+    // look and the turn) was answered with no history listed – nothing kept (never a version of your fields alone), listed now, answered again.
+    const goneIn = (x: typeof q) => !!x && x.outcome.status === 'conflict' && choice === 'mine' && x.outcome.fields.some((y) => y.gone)
+    let asked = q
+    for (let listed = false; ; listed = true) {
+      let versions: unknown[] | null = null
+      if (goneIn(asked)) {
+        const c = classify(asked!.edit.rel)
+        versions = []
+        if (c) {
+          const { kind, id: rid } = historyKey(c)
+          if (!(await f.history.fetched(kind, rid))) throw new Error(HISTORY_AWAY)
+          let unread = false
+          versions = (
+            await f.history.list(kind, rid, () => {
+              unread = true
+            })
+          ).map((v) => v.record)
+          if (unread) throw new Error(FILE_UNREAD_TEXT)
+        }
+      }
+      const known = versions
+      if (await f.queue.resolve(id, choice, restoreFrom, (edit, fields) => (known ? f.records.keepGone(edit.rel, fields, known) : Promise.resolve(null)))) break
+      asked = f.queue.questions().find((x) => x.edit.id === id)
+      if (!goneIn(asked)) break
+      if (known || listed) throw new Error(FILE_UNREAD_TEXT)
+    }
     await f.queue.apply(f.records)
     this.changed()
   }
@@ -2056,7 +2085,11 @@ export class DataHub {
    */
   private async markMoved(from: string, to: string, at: number): Promise<void> {
     const marker = { to, rel: relative(from, to), at, by: this.o.computer() }
-    await writeFileAtomic(join(from, MOVED_FILE), `${JSON.stringify(marker, null, 2)}\n`).catch((e) => this.o.log('warn', `znacznik „przeniesiono do …” w ${from} nie zapisał się`, e))
+    // A folder no longer there (OneDrive unlinked, the folder removed – the very reason a backup was restored) is never made again just for
+    // the marker (T515, DA-4): OneDrive would send an empty folder to the other computers.
+    await rootGuarded(nodeFs, from)
+      .writeAtomic(join(from, MOVED_FILE), `${JSON.stringify(marker, null, 2)}\n`)
+      .catch((e) => this.o.log('warn', `znacznik „przeniesiono do …” w ${from} nie zapisał się`, e))
   }
 
   /**

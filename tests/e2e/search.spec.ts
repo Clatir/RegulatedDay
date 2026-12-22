@@ -108,7 +108,9 @@ test('pojęcia i skróty (UX15): Ctrl K znajduje „twardy koniec” i otwiera �
       await page.getByTestId('search-input').fill('twardy koniec')
       const hit = page.locator('[data-testid="search-hit"][data-kind="help"]').first()
       await expect(hit).toContainText('Twardy koniec projektów')
-      await hit.click()
+      // UX15.2: Enter, not a click – the selection starts on the concept, though „Powiadomienia Windows” (keys only) stands above it.
+      await expect(hit).toHaveAttribute('aria-selected', 'true')
+      await page.keyboard.press('Enter')
       await expect(page.getByTestId('help-concepts')).toBeVisible()
       await expect(page.getByTestId('concept-hardEnd')).toHaveAttribute('data-current', 'true')
       await page.keyboard.press('Escape')

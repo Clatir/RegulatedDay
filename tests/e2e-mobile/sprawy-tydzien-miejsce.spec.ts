@@ -1,7 +1,8 @@
 // Telefon, paczka E (D956, D957, D979, D980): miejsce na ekranach „Sprawy” i „Tydzień · 3 dni”. Dane „rich”, „teraz” 9:30, iPhone 13 (390×844, bezpieczne obszary 47/34), „Gęsta”.
 // Pomiary z tolerancją kilku pikseli: w „Sprawach” w widoku listy (bez przewijania) co najmniej 7 całych wierszy, nagłówek dnia „3 dni” ≤ 80 px,
 // niski kafelek ma nazwę (nie liczby kosztu), wysoki – koszt. Uruchom po `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { closePhones, go, openPhone } from './przegladPhone'
 
 test.afterEach(closePhones)

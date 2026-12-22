@@ -9,11 +9,26 @@ import { join } from 'node:path'
 import { GITHUB_API, MANIFEST_ASSET, RELEASES_PAGE, SETUP_ASSET } from '@shared/update'
 import { UPDATES_OFF, type UpdateView } from '@shared/updateView'
 import type { UpdateAction } from '@shared/api'
-import { readTask, type TaskStart, type TaskTrigger } from '@shared/task'
+import { readTask, type TaskRead, type TaskStart, type TaskTrigger } from '@shared/task'
 import { Updater } from './updater'
 import { heldOpen, readSharedSync } from './files'
 import { guardModeAsync, stageInstallAsync, startInstall } from './install'
 import type { FetchLike } from './download'
+
+/** The longest wait at the start of Windows for the guard's answer whether its entry is switched off (its own limit too). */
+export const GUARD_ANSWER_MS = 15_000
+
+/** `p` settled or `ms` gone, whichever comes first; never rejects. */
+function settledOrAfter(p: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms)
+    const done = () => {
+      clearTimeout(t)
+      resolve()
+    }
+    p.then(done, done)
+  })
+}
 
 export interface ControllerDeps {
   enabled: boolean
@@ -41,6 +56,10 @@ export interface ControllerDeps {
 export class UpdateController {
   readonly updater: Updater | null
   private guardDisabled = false
+  /** The guard's answer to „is my entry switched off in Task Manager?”, asked at init in the background; never rejects. */
+  private guardQuery: Promise<void> | null = null
+  /** The last task file that could not be read, logged once until it reads again (the night asks every minute). */
+  private unreadableTask: string | null = null
   private installing = false
 
   constructor(private readonly d: ControllerDeps) {
@@ -87,12 +106,15 @@ export class UpdateController {
     this.updater.banner = banner
     this.updater.whatsNew = whatsNew
     this.updater.init()
-    // The guard's entry switched off in Task Manager: no installation at the start of Windows (read in the background).
+    // The guard's entry switched off in Task Manager: no installation at the start of Windows (read in the background;
+    // atAutostart waits for the answer).
     const guard = join(this.d.helperDir, 'rd-guard.exe')
     if (existsSync(guard))
-      void guardModeAsync(guard, ['--run-entry', 'query']).then((r) => {
-        this.guardDisabled = r.ok === true && r.approved === false
-      })
+      this.guardQuery = guardModeAsync(guard, ['--run-entry', 'query'])
+        .then((r) => {
+          this.guardDisabled = r.ok === true && r.approved === false
+        })
+        .catch((e: unknown) => this.d.log('warn', 'zapytanie strażnika o jego wpis nie udało się', e))
     const delay = Number(process.env.RD_UPDATE_CHECK_DELAY_MS) || 30_000
     this.updater.startAuto(delay)
     // The night of a test (E4a schedules the real one): installs as soon as a download is ready.
@@ -114,6 +136,23 @@ export class UpdateController {
     )
   }
 
+  /**
+   * X's task file; null = it cannot be read now (held longer than 1 s by an antivirus or the indexer, A5-11) – logged,
+   * never thrown: a throw here would cut the way out short (will-quit: no record of closing – the next start a crash).
+   */
+  private task(version: string): TaskRead | null {
+    const path = join(this.updateDir, version, 'task.json')
+    try {
+      const t = readTask(readSharedSync(path))
+      this.unreadableTask = null
+      return t
+    } catch (e) {
+      if (this.unreadableTask !== path) this.d.log('warn', `plik zadania ${version} nieczytelny – bez instalacji automatycznej`, e)
+      this.unreadableTask = path
+      return null
+    }
+  }
+
   /** Installs the ready download now (`trigger`), then quits; false = nothing to install. */
   install(trigger: TaskTrigger, start: TaskStart, url: string | null = null, ready = this.updater?.readyRelease): boolean {
     if (!ready || this.installing) return false
@@ -123,8 +162,10 @@ export class UpdateController {
     if (trigger === 'logon' && this.guardDisabled) return false
     // „nieudane” for X holds its automatic installation on this computer; only a click („Zainstaluj teraz”, „Spróbuj
     // ponownie”) or a newer release resumes it.
-    const t = readTask(readSharedSync(join(this.updateDir, ready.version, 'task.json')))
-    if (trigger !== 'now' && t.kind === 'task' && t.task.state === 'failed') return false
+    const t = this.task(ready.version)
+    // A task file that cannot be read now holds every automatic installation (the next exit or night tries again); a
+    // click goes on – it writes the task anew.
+    if (trigger !== 'now' && (!t || (t.kind === 'task' && t.task.state === 'failed'))) return false
     // An owner works on X right now (a guard of the logon that took the task after this app read it): its task is never
     // written over – it installs and starts the app itself.
     if ((this.d.lockHeld ?? heldOpen)(join(this.updateDir, ready.version, 'guard.lock'))) {
@@ -171,8 +212,8 @@ export class UpdateController {
    */
   private repairRunning(): boolean {
     const version = this.d.version
-    const t = readTask(readSharedSync(join(this.updateDir, version, 'task.json')))
-    if (t.kind !== 'task' || t.task.state !== 'failed') return false
+    const t = this.task(version)
+    if (t?.kind !== 'task' || t.task.state !== 'failed') return false
     const dir = join(this.updateDir, version, 'download')
     if (!existsSync(join(dir, SETUP_ASSET)) || !existsSync(join(dir, MANIFEST_ASSET))) return false
     this.d.log('info', `naprawa instalacji ${version}: jej instalator jeszcze raz`)
@@ -198,13 +239,20 @@ export class UpdateController {
     this.install('exit', 'none')
   }
 
-  /** The app started by the autostart: a ready download is installed by the guard at the start of Windows. */
-  atAutostart(): boolean {
-    const ready = this.updater?.readyRelease
-    if (!ready) return false
-    // Put off by the guard (a session or a class): it waits for the exit or the night, never a loop of starts.
-    const t = readTask(readSharedSync(join(this.updateDir, ready.version, 'task.json')))
-    if (t.kind === 'task' && t.task.state === 'postponed') return false
+  /**
+   * The app started by the autostart: a ready download is installed by the guard at the start of Windows – never while
+   * the guard's entry is switched off in Task Manager (the settings say „tylko przy wyjściu i w nocy”): its answer, asked
+   * at init, is waited for (at most GUARD_ANSWER_MS). `stopped`: the start ended meanwhile (a quit) – nothing is handed over.
+   */
+  async atAutostart(stopped: () => boolean = () => false): Promise<boolean> {
+    if (!this.updater?.readyRelease) return false
+    if (this.guardQuery) await settledOrAfter(this.guardQuery, GUARD_ANSWER_MS)
+    const ready = this.updater.readyRelease
+    if (!ready || stopped()) return false
+    // Put off by the guard (a session or a class): it waits for the exit or the night, never a loop of starts. A task
+    // file that cannot be read now: nothing is handed over either.
+    const t = this.task(ready.version)
+    if (!t || (t.kind === 'task' && t.task.state === 'postponed')) return false
     // A session or a class now or soon by the plan as it stands: nothing is handed over (A5-02).
     if (this.d.sessionOrClass?.()) return false
     return this.install('logon', 'hidden')
@@ -217,8 +265,8 @@ export class UpdateController {
   automaticReady(): string | null {
     const ready = this.updater?.readyRelease
     if (!ready || this.installing || !this.d.helperRunning()) return null
-    const t = readTask(readSharedSync(join(this.updateDir, ready.version, 'task.json')))
-    return t.kind === 'task' && t.task.state === 'failed' ? null : ready.version
+    const t = this.task(ready.version)
+    return !t || (t.kind === 'task' && t.task.state === 'failed') ? null : ready.version
   }
 
   async action(a: UpdateAction): Promise<UpdateView> {

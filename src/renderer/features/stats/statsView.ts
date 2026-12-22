@@ -143,10 +143,16 @@ export const PLAIN_NO_DAYS_TEXT = 'Za mało danych: w tym okresie nie ma jeszcze
 export const plainFewDaysText = (days: number, min: number): string =>
   `Za mało danych: w tym okresie ${countLabel(days, 'dzień liczony', 'dni liczone', 'dni liczonych')}. Statystyki pokazuję od ${min} takich dni – dzień liczy się na stałe sam, najpóźniej w ciągu ${FREEZE_MAX_H / 24} dni po swoim końcu.`
 
+/**
+ * D1001 (TEL-19.1): the phone's too-few screen speaks only in the window's words – its plain text stands alone, without the
+ * computer's note of frozen days and the correction window (`statsNote`). Unreadable days keep the computer's words and note.
+ */
+export const plainTooLittle = (r: Pick<StatsResult, 'enough' | 'unreadable'>, plain: boolean): boolean => plain && !r.enough && r.unreadable === 0
+
 /** Why the screen shows no numbers (too few frozen days), or null. */
 export function tooLittle(r: Pick<StatsResult, 'enough' | 'days' | 'unreadable'>, min: number, plain = false): string | null {
   if (r.enough) return null
-  if (plain && r.unreadable === 0) return r.days === 0 ? PLAIN_NO_DAYS_TEXT : plainFewDaysText(r.days, min)
+  if (plainTooLittle(r, plain)) return r.days === 0 ? PLAIN_NO_DAYS_TEXT : plainFewDaysText(r.days, min)
   // Frozen days there are, but none can be read now: not „no frozen day” (OneDrive may still be bringing the logs).
   if (r.days === 0 && r.unreadable > 0) return `Za mało danych: nie da się teraz odczytać ${countLabel(r.unreadable, 'zamrożonego dnia', 'zamrożonych dni', 'zamrożonych dni')} (np. OneDrive jeszcze je pobiera). Spróbuję przy następnym otwarciu strony.`
   return r.days === 0

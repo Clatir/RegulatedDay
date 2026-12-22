@@ -24,7 +24,7 @@ import { dayPlan } from '@shared/engine/createDay'
 import { besideOpen, NOT_BESIDE, parallelFullText } from '@shared/engine/parallel'
 import type { StepOp } from '@shared/model/steps'
 import { DAY_TYPE_NAMES, RANGES } from '@shared/model/settings'
-import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
+import { logicalDayOf, logicalMinuteOf, ownLogicalMinuteOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { TimeField } from '../../components/fields'
 import { useNarrowWindow } from '../../components/narrow'
@@ -39,7 +39,7 @@ import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { usePeriodKeys } from '../../lib/periodKeys'
 import { dayFilesNow, isSaved, saveAnswer, useData, type SaveAnswer, type SendState } from '../../store/data'
-import { dayUsable, useDay, type DayModel } from '../../store/day'
+import { dayTypeNow, dayUsable, useDay, type DayModel } from '../../store/day'
 import { clearDaySelection, publishDaySelection } from '../../store/daySelection'
 import { useDense } from '../../store/density'
 import { dropSavedDraft, navigate, onLeaveBlockDraft, openDay, patchBlockDraft, setBlockDraft, takePick, toast, useUi } from '../../store/ui'
@@ -123,7 +123,7 @@ import { draftTile, freshPlace, lengthByChoiceOf } from './blockDraft'
 import { useBusy, useHeldBusy } from '../../lib/busy'
 import { escapeDraft, firstSave, useFirstSaveRunning } from './draftSave'
 import { DayMenu } from './DayMenu'
-import { DayRail, POOLS_GUTTER, PoolsGutter, PoolsPanel, SideFrame } from './DayPanels'
+import { BlockPanelFrame, DayRail, POOLS_GUTTER, PoolsGutter, PoolsPanel, SideFrame } from './DayPanels'
 import { useDayPanels } from '../../store/dayPanels'
 import { DayNumbers, DaySummary } from './DayNumbers'
 import { BlockDayNotes } from './DayNotes'
@@ -206,7 +206,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // D410: the attachments of the day's blocks – the 📎 on a tile, a drop of files on it, the panel's section.
   const attachments = useData((s) => s.attachments)
   const templates = useData((s) => s.templates)
-  const dayPlace = useMemo<BlockPlace>(() => placeOfDay(date, model.snapshot.templateId, templates, model.state.dayType), [date, model.snapshot.templateId, templates, model.state.dayType])
+  // SE5: the type of now (a change of type this very minute too – the engine counts the type of the minute, a change from the next one), as the type button shows it.
+  const typeNow = dayTypeNow(model)
+  const dayPlace = useMemo<BlockPlace>(() => placeOfDay(date, model.snapshot.templateId, templates, typeNow), [date, model.snapshot.templateId, templates, typeNow])
   const items = useMemo(() => {
     const byId = new Map(model.ctx.plan.map((b) => [b.id, b]))
     return withAttachCounts(axis.items, (id) => byId.get(id) ?? null, dayPlace, attachments)
@@ -358,7 +360,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // Ctrl+N: a new block in the nearest free place (spec „Tworzenie”) – today from the next quarter, another day an hour
   // after the wake (A6-24); at night it ends at 04:00 at the latest (D1086), never starting before now (D1087). D662 (T3099): a free place as long as the new block will be.
   // D1077: of the subcategory used last (`newBlockStart`), as the window of „Tydzień”.
-  const newHere = () => create((categoryId) => freshPlace(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories, categoryId).startMin, undefined, true, true)
+  const newHere = () => create((categoryId) => freshPlace(model.state, { isToday, nowMin: ownLogicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories, categoryId).startMin, undefined, true, true)
   useNewShortcut(newHere)
   // PgUp / PgDn / Home (D6, P8): the day before, the day after, today – as the arrows and „Dziś” of the heading.
   usePeriodKeys({ prev: () => openDay(addDays(date, -1)), next: () => openDay(addDays(date, 1)), today: () => (isToday ? undefined : openDay(null)) })
@@ -381,7 +383,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }
   // T3079: the nearest free place on the day without the sprawa's own block of before (as „Zaplanuj…” proposes it).
   const planCaseNext = (x: CaseItem) => {
-    const start = caseFreeStart(model, today, [x.record], { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, x.estimateMin)
+    const start = caseFreeStart(model, today, [x.record], { isToday, nowMin: ownLogicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, x.estimateMin)
     // No place counted (T3079): nothing is put on the axis.
     if (start != null) planCaseOne(x.record.id, start)
   }
@@ -449,15 +451,18 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // selects what the axis draws (the checked calendars' blocks and the revealed one), in one list for the order, the line and the menu.
   // D669, D670, D675: today the menu also knows the blocks running – in front and behind, with their names – and the blocks gone by not begun (`blockNow`).
   const menuCtx = useMemo(() => {
+    // A block begun outside the plan („Pracuję”, a break from the bar – N17.9) by the name its tile has (`namedById`, as everywhere).
     const running = new Map<string, string>()
     for (const id of [blockNow.front, ...blockNow.behind]) {
-      const b = id != null ? plan.find((x) => x.id === id) : undefined
-      if (b) running.set(b.id, blockName(b, names))
+      if (id == null) continue
+      const b = plan.find((x) => x.id === id)
+      const name = b ? blockName(b, names) : axisItems.items.find((i) => i.id === id)?.title
+      if (name != null) running.set(id, name)
     }
     // D869: „Start” in the menu for today's blocks the panel offers it for, not begun (a paused one has D714's „Wznów”).
     const startable = new Set(isToday ? plan.filter((b) => canStart(model, b.id) && model.state.facts.blocks.get(b.id)?.startedAt == null).map((b) => b.id) : [])
     return { ...menuCtxOf(names), now: { running, past: blockNow.past, endAt: blockNow.endAt, pausable: blockNow.pausable, resumable: blockNow.resumable, startable } }
-  }, [names, blockNow, plan, isToday, model])
+  }, [names, blockNow, plan, isToday, model, axisItems])
   /** D966: the phone's main action of the block in the panel (the menu's words and conditions) – in the sheet's footer, not in the panel's content. */
   const mainAction = compact && block && !draft ? blockMainAction(menuCtx.now, block.id) : null
   /** D966: the phone's sheet footer of a block of the plan – its main action (the bar's own „Cofnij” after it) and „Przenieś na dzień…”. */
@@ -503,8 +508,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // D1081: the palette (Ctrl K) acts on the block selected here – the screen says which while it is open (the open block is selected too).
   const selectedKey = group.sel.selected.join('\u0000')
   useEffect(() => {
-    publishDaySelection(date, group.sel.selected)
-  }, [date, selectedKey])
+    publishDaySelection(date, group.sel.selected, openId)
+  }, [date, selectedKey, openId])
   useEffect(() => clearDaySelection, [])
   // D707: Ctrl+C – the selected blocks of the plan into the app's clipboard; Ctrl+V – the clipboard's blocks onto this day at their hours (one line, „Cofnij”).
   useBlockClipboard({
@@ -550,7 +555,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const started = blockFact?.startedAt != null
   const begun: 'no' | 'over' | 'open' = !started ? 'no' : isToday && blockFact?.endedAt == null ? 'open' : 'over'
   const byCancel = block != null && !draft && leavesByCancel(block.id, model.snapshot, model.dayFile, { date, plan })
-  const currentType = model.state.facts.snapshots.at(-1)?.dayType ?? model.snapshot.dayType
+  const currentType = typeNow
   const lateWake = useMemo(() => (isToday ? detectLateWake(model.ctx, model.state, model.dayFile) : null), [isToday, model])
   const nowMin = logicalMinuteOf(date, now)
   // „Wstałeś później?” waits for the answer once shown (D337): the window reports it as seen (the first in the log wins) with
@@ -567,11 +572,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     window.addEventListener('focus', report)
     return () => window.removeEventListener('focus', report)
   }, [lateSeenId])
-  // D563 (P6): the axis put at its hour (`axisOpening.ts`); the ritual's own scroll below ends its following of the content.
+  // D563 (P6): the axis put at its hour (`axisOpening.ts`); a card brought into view below (the ritual, the check-in) ends its following of the content.
   const scrollRef = useRef<HTMLDivElement>(null)
   // The bands B+ – the phone's row of a held block asks whether they are on the screen (D1036, T5726).
   const bandsRef = useRef<HTMLDivElement>(null)
-  const stopFollowing = useAxisOpening(scrollRef, useUi((u) => u.day), placed)
+  const showCard = useAxisOpening(scrollRef, useUi((u) => u.day), placed)
   // The ritual (D318): today after the end of work (a day without work: any time), a day before from the ritual's first
   // day while it is not frozen (the morning's „Popraw” opens it, D320).
   const ritualFrom = rd.ritualFrom
@@ -580,17 +585,16 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const ritualRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focus !== 'ritual' || !ritualRef.current) return
-    // The scroll to the ritual is the last word: the axis does not follow the content back over it.
-    stopFollowing()
-    ritualRef.current.scrollIntoView({ block: 'start' })
+    // The scroll to the ritual is the last word: the axis does not follow the content back over it, the card stays at the top while the page
+    // still grows above it (SNT6.3: from another screen the view is mounted anew and the morning plan and the card come late).
+    showCard(ritualRef.current)
     useUi.setState({ focus: null })
   }, [focus, ritual])
   // D1069: the bar's „pytania ▸” – the morning plan's card in view (the card opened itself on the check-in's questions, its effect runs first).
   const morningRef = useRef<HTMLElement>(null)
   useEffect(() => {
     if (focus !== 'checkin' || !morningRef.current) return
-    stopFollowing()
-    morningRef.current.scrollIntoView({ block: 'start' })
+    showCard(morningRef.current)
     useUi.setState({ focus: null })
   }, [focus, isToday])
 
@@ -669,9 +673,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
         ? { title: `Odwołać „${blockName(block, names)}” na ten dzień?`, yes: 'Odwołaj', asked: true, run: () => removeBlock(block) }
         : removeTarget(blockName(block, names), () => removeBlock(block), true)
       : null
-  // D528: two or more selected – one question „Usunąć 4 bloki?” (the focused tile must be one of them).
-  const deleteTarget = group.removeTarget ?? singleTarget
-  useDeleteResolver('block', (id) => (group.removeTarget ? (group.sel.isSelected(id) ? group.removeTarget : null) : singleTarget && block!.id === id ? singleTarget : null))
+  // D528: two or more selected – one question „Usunąć 4 bloki?” (the focused tile must be one of them). D1079 (ZG8): one selected with Ctrl or Shift, no
+  // panel open for it – at once, as „Usuń” of the menu (`group.onlyTarget`).
+  const deleteTarget = group.removeTarget ?? singleTarget ?? group.onlyTarget
+  useDeleteResolver('block', (id) =>
+    group.removeTarget ? (group.sel.isSelected(id) ? group.removeTarget : null) : singleTarget && block!.id === id ? singleTarget : group.onlyTarget && group.sel.isSelected(id) ? group.onlyTarget : null
+  )
   useDeleteSelected(deleteTarget)
   /**
    * D708: what a moved block lies on, counted before the save (the day as it is now): the words of the line and „Rozsuń” – the push apart of
@@ -709,7 +716,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * now or later – it moves there; a begun one leaves its run off the day (`moveBegunBlock`, one „Cofnij” of both).
    */
   const moveAhead = (id: string, startMin: number): false | void => {
-    if (!isToday || !aheadDropOk(startMin, logicalMinuteOf(date, Date.now()))) return false
+    if (!isToday || !aheadDropOk(startMin, ownLogicalMinuteOf(date, Date.now()))) return false
     // A block „po bloku” – its anchor becomes the hour it is put at (D708 p. 3).
     const dragged = dragChange(model, id, { startMin, endMin: startMin }, null, { startMin, endMin: startMin }, pushes)
     if (!dragged) return false
@@ -752,12 +759,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     if (b) void copyDayBlock({ blockId: id, name: blockName(b, names), from: date, to: date, startMin })
   }
   /** Why a copy (Ctrl) of tile `id` may not stand at `startMin` (its ghost says it): a block gone by of today – before now. */
-  const copyDeniedAt = (id: string, startMin: number): string | null => (isToday && axis.items.find((i) => i.id === id)?.ahead && !aheadDropOk(startMin, logicalMinuteOf(date, Date.now())) ? BEFORE_NOW_TEXT : null)
+  const copyDeniedAt = (id: string, startMin: number): string | null => (isToday && axis.items.find((i) => i.id === id)?.ahead && !aheadDropOk(startMin, ownLogicalMinuteOf(date, Date.now())) ? BEFORE_NOW_TEXT : null)
   /**
    * D720: the block `id` grabbed by the right half of its tile and dropped onto block `target` – they swap places (today and later, `daySwap`); null – no
    * swap there (the drag stays a move, D492).
    */
-  const swapOf = (id: string, target: string): DaySwap | null => (pushes ? daySwap(model, axis.items, id, target, logicalMinuteOf(date, Date.now()), (b) => blockName(b, names)) : null)
+  const swapOf = (id: string, target: string): DaySwap | null => (pushes ? daySwap(model, axis.items, id, target, ownLogicalMinuteOf(date, Date.now()), (b) => blockName(b, names)) : null)
   const ontoShown = (id: string) => {
     const i = axis.items.find((x) => x.id === id)
     return i ? { startMin: i.startMin, endMin: i.endMin } : null
@@ -786,7 +793,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const item = axis.items.find((i) => i.id === d.id)
     // D706: a block gone by moved by its body – to now or later; a begun one without its run (the undos of `unrun`).
     if (item?.ahead && !d.edge && !d.copy) {
-      return { key: `a|${at}`, change: () => { if (!aheadDropOk(d.span.startMin, logicalMinuteOf(date, Date.now()))) return null; const c = dragChange(model, d.id, { startMin: d.span.startMin, endMin: d.span.startMin }, null, { startMin: d.span.startMin, endMin: d.span.startMin }, pushes); return c ? aheadTrial(model, planAfter(plan, unanchored(c)), d.id) : null } }
+      return { key: `a|${at}`, change: () => { if (!aheadDropOk(d.span.startMin, ownLogicalMinuteOf(date, Date.now()))) return null; const c = dragChange(model, d.id, { startMin: d.span.startMin, endMin: d.span.startMin }, null, { startMin: d.span.startMin, endMin: d.span.startMin }, pushes); return c ? aheadTrial(model, planAfter(plan, unanchored(c)), d.id) : null } }
     }
     if (item?.movable) {
       return { key: `m|${at}`, change: () => { const c = d.copy ? copyChange(d.id, d.span.startMin) : movableChange(d.id, d.span, d.edge, d.shown); return c ? changeTrial(model, c) : null } }
@@ -833,7 +840,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const there = dayPlan(model.ctx.snapshot, raw ? dayFileFrom(raw, date) : null)
     const max = rd.general.parallelMax
     // D970 (T5295): from the group's place on the axis (the forecast's), never before now – the draft stands where the block will.
-    const at = { base: groupBase(plan, axisItems.items, target), nowMin: isToday ? logicalMinuteOf(date, Date.now()) : null }
+    const at = { base: groupBase(plan, axisItems.items, target), nowMin: isToday ? ownLogicalMinuteOf(date, Date.now()) : null }
     // Review r2–r4: a block saved since the axis was drawn is not on it yet – its end from the plan, where the axis has its group (a full group: the new
     // draft after it, never on it); a block the axis does not draw (parked, cancelled) – no end.
     const d = besideDraft(there, target, max, axisEndOf(there, (x) => forecastEndOf(axis.items, x), (x) => x === fresh || !drawn.has(x), at), offsetMin, at)
@@ -1533,10 +1540,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
 
 /**
  * D1010: the block's panel of a computer's narrow window – over the right part of the axis (the row of the axis and the panel is `relative`), with a shadow on its
- * left edge; above the axis' tiles and bars. Closed as the column was (the panel's „Zamknij”, Esc, a click away of a new block). `on` false – the panel as it is.
+ * left edge; above the axis' tiles and bars. Closed as the column was (the panel's „Zamknij”, Esc, a click away of a new block). `on` false – the panel as it is:
+ * on a computer in the gutter of the panel „Dzień” (UX1.4 – the axis keeps its width), on the phone as the sheet's content.
  */
 function PanelOverlay({ on, children }: { on: boolean; children: ReactNode }) {
-  if (!on) return <>{children}</>
+  const compact = useContext(CompactContext)
+  if (!on) return compact ? <>{children}</> : <BlockPanelFrame>{children}</BlockPanelFrame>
   return (
     <div className="absolute inset-y-0 right-0 z-40 flex border-l border-line" data-testid="block-panel-overlay">
       {children}

@@ -11,12 +11,12 @@ import { blockInfos } from '@shared/engine/blocks'
 import { foldFacts, viewAt } from '@shared/engine/facts'
 import { happenedDrafts } from '@shared/engine/happened'
 import { horizonDay } from '@shared/engine/week'
-import { foregroundRuns, templateDoneDrafts } from '@shared/engine/templateApply'
+import { applyJudged, foregroundRuns, judgeCands, placesOf, templateDoneDrafts, type ApplyDay } from '@shared/engine/templateApply'
 import { POOLS } from '@shared/model/categories'
 import { confirmPastDrafts, pastToConfirm } from '@shared/engine/confirmPast'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy, supposedOf } from '@shared/engine/energy'
-import { idxOf } from '@shared/engine/grid'
+import { atOf, gridOf, idxOf } from '@shared/engine/grid'
 import { ritualActivity, ritualAnswer, ritualRows } from '@shared/engine/ritual'
 import { simEvents } from '@shared/engine/sim'
 import { templateDoneUndo } from '@shared/engine/templateApply'
@@ -24,6 +24,7 @@ import type { Pool } from '@shared/model/categories'
 import { RULES_VERSION } from '@shared/model/events'
 import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
+import { dayEnd, logicalDayOf, ownLogicalMinuteOf, placeLogical, resolveLogical } from '@shared/time/day'
 import { Scenario, block, lm } from './dsl'
 
 const DATE = '2026-11-25'
@@ -512,3 +513,127 @@ describe('D665 – linia zakładana liczy dzień tak, jakby minione bloki były 
 
 /** The energy of the day as it is, without the drawing's assumptions. */
 const countedBy = (ctx: ReturnType<typeof dayAt>['ctx'], state: ReturnType<typeof dayAt>['state']) => computeEnergy(ctx, state, { moduleOn: true })
+
+describe('CZ-4: „Odbyło się” szablonu = „Potwierdź minione” w dniu 23 i 25 h (D1042)', () => {
+  const runOf = (drafts: ReadonlyArray<{ k: string; at?: number }>) => {
+    const s = drafts.find((d) => d.k === 'block.start')!.at!
+    const e = drafts.find((d) => d.k === 'block.end')!.at!
+    return { start: s, min: (e - s) / 60_000 }
+  }
+  for (const [date, label] of [['2026-10-24', '25 h'], ['2027-03-27', '23 h']] as const) {
+    it(`${label}: blok 01:30+1 trwający 120 min – przebieg 120 min jak w silniku, ten sam co „Potwierdź minione”; blok „po bloku” za nim tam, gdzie oś`, () => {
+      const plan = [block({ id: 'x', cat: 'inne', at: '01:30+1', min: 120 }), { ...block({ id: 'y', cat: 'inne', at: '01:30+1', min: 20 }), startMin: null, anchor: 'x' }]
+      const s = new Scenario({ date, plan })
+      const at = dayEnd(date) + 60 * 60_000
+      const ctx = s.contextAt(at)
+      const state = s.stateAt(at)
+      const tpl = templateDoneDrafts(ctx, state, ['x', 'y'], at)
+      expect(tpl.taken).toEqual(['x', 'y'])
+      const x = runOf(tpl.drafts.filter((d) => d.block === 'x') as never)
+      expect(x).toEqual({ start: placeLogical(date, lm('01:30+1')), min: 120 })
+      const c = confirmPastDrafts(ctx, state, ['x'])
+      if (c.taken.length) expect(x).toEqual(runOf(c.drafts as never))
+      // The anchored block begins where the engine plans it: right after x's 120 minutes gone by.
+      const y = runOf(tpl.drafts.filter((d) => d.block === 'y') as never)
+      expect(y).toEqual({ start: x.start + 120 * 60_000, min: 20 })
+    })
+  }
+
+  // Reviews r1, r2 (D547 – one rule for the window and the main process, D1042): A 10:00–11:00 of the template, the day's buffer of decompression after
+  // it (15 min – laid by the day, no block of the template), B of the template anchored to A (60 min), the fixed C ran 12:00–13:00.
+  const r2Blocks = () => {
+    const a = own('a', 'inne', '10:00', 60, { origin: 'template', sourceId: 'a' })
+    const b = { ...own('b', 'inne', '11:00', 60, { origin: 'template', sourceId: 'b' }), startMin: null, anchor: 'a' }
+    const r = { ...own('r', 'regeneracja', '11:00', 15), origin: 'decompress' as const, sourceId: 'a', anchor: 'a', startMin: null, decompress: { cost: 2, untilMin: 11 * 60 + 15 } }
+    const c = own('c', 'analiza', '12:00', 60, { fixed: true })
+    return { a, b, r, c }
+  }
+
+  it('przegląd r1, r2: okno (judgeCands → applyJudged) i proces główny (templateDoneDrafts) biorą te same bloki jako odbyte, w tym samym miejscu – nigdy na fakcie', () => {
+    const { a, b, r, c } = r2Blocks()
+    // The main process: the day after the change (its buffer laid again), judged on the plan the folder holds.
+    const after = scf([a, r, b, c, LATER]).ran('c', '12:00', '13:00')
+    const { ctx, state } = dayAt(after, '23:00')
+    const main = templateDoneDrafts(ctx, state, ['a', 'b'], ctx.now)
+    // The window: the day before it (its plan without buffers – T2458) and the template's blocks.
+    const before = scf([c, LATER]).ran('c', '12:00', '13:00')
+    const d0 = dayAt(before, '23:00')
+    const begun = new Set([...d0.state.facts.blocks].filter(([, f]) => f.startedAt != null).map(([id]) => id))
+    const day: ApplyDay = { date: DATE, plan: d0.ctx.plan, snapshot: d0.ctx.snapshot, raw: null, begun, runs: foregroundRuns(d0.state.facts, DATE, d0.state.blocks) }
+    const applied = applyJudged(day, 'fill', judgeCands([a, b], day, { hours: 'plan', past: 'done', today: DATE, nowMin: lm('23:00') }, false))
+    expect([...applied.done].sort()).toEqual(['a', 'b'])
+    expect([...main.taken].sort()).toEqual([...applied.done].sort())
+    // B where both judged it – right after A (11:00–12:00), not after the buffer over C's run.
+    const run = (id: string) => main.drafts.filter((e) => e.block === id).map((e) => e.at!)
+    expect(run('b')).toEqual([after.at('11:00'), after.at('12:00')])
+    for (const id of main.taken) {
+      const [from, to] = run(id)
+      expect(to! <= after.at('12:00') || from! >= after.at('13:00'), id).toBe(true)
+    }
+  })
+
+  // Review r3 – the day of 25 h (24.10.2026): what meets what and what is gone by – on the grid and at instants, never by minutes of the clock.
+  const AUTUMN = '2026-10-24'
+  /** The window's judgement of the template's blocks `cands` on the day before them (`before` – without them). */
+  const windowOf = (before: Scenario, at: number, cands: PlanBlock[]) => {
+    const ctx = before.contextAt(at)
+    const state = computeDay(ctx)
+    const begun = new Set([...state.facts.blocks].filter(([, f]) => f.startedAt != null).map(([id]) => id))
+    const day: ApplyDay = { date: AUTUMN, plan: ctx.plan, snapshot: ctx.snapshot, raw: null, begun, runs: foregroundRuns(state.facts, AUTUMN, state.blocks) }
+    // As the window's `timingAt` takes now: today, its minute and the instant.
+    const today = logicalDayOf(at)
+    return applyJudged(day, 'fill', judgeCands(cands, day, { hours: 'plan', past: 'done', today, nowMin: Math.floor(ownLogicalMinuteOf(today, at)), at }, false))
+  }
+
+  it('przegląd r3 (1): blok 01:30+1 na 120 min (koniec w drugiej 02:30) nachodzi na bieg 02:35–02:55 pierwszego przejścia – „coś trwało” w oknie i w procesie głównym', () => {
+    const x = own('x', 'inne', '01:30+1', 120, { origin: 'template', sourceId: 'x' })
+    const y = own('y', 'analiza', '02:35+1', 20)
+    const day = (plan: PlanBlock[]) => new Scenario({ date: AUTUMN, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).checkin('06:30', FULL).ran('y', '02:35+1', '02:55+1')
+    const s = day([x, y])
+    const at = dayEnd(AUTUMN) + 60 * 60_000
+    const { ctx, state } = { ctx: s.contextAt(at), state: computeDay(s.contextAt(at)) }
+    // The clock's minutes of x ([1530, 1590]) and y ([1595, 1615]) do not meet; on the grid x runs through y.
+    expect(templateDoneDrafts(ctx, state, ['x'], at).skipped).toEqual([{ id: 'x', why: 'ran' }])
+    const w = windowOf(day([y]), at, [x])
+    expect(w.done).toEqual([])
+    expect(w.left.ran).toBe(1)
+  })
+
+  it('przegląd r3 (2): o drugiej 02:10 blok 02:50+1 (pierwsze przejście) na 30 min kończy się w drugiej 02:20 – jeszcze nie minął (koniec nie w przyszłości)', () => {
+    const b = own('b', 'inne', '02:50+1', 30, { origin: 'template', sourceId: 'b' })
+    const r = resolveLogical(AUTUMN, lm('02:10'))
+    const now = r.ok ? r.other! : 0
+    const day = (plan: PlanBlock[]) => new Scenario({ date: AUTUMN, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).checkin('06:30', FULL)
+    const ctx = day([b]).contextAt(now)
+    const d = templateDoneDrafts(ctx, computeDay(ctx), ['b'], now)
+    expect(d.skipped).toEqual([{ id: 'b', why: 'notPast' }])
+    expect(d.drafts).toEqual([])
+    // The window brings it in as a block to come, not as done.
+    const w = windowOf(day([]), now, [b])
+    expect(w.taken).toEqual(['b'])
+    expect(w.done).toEqual([])
+  })
+
+  it('przegląd r3 (3): blok obok z odstępem 15 min, gdy pierwszy blok grupy startuje w drugim przejściu – 15 min po nim, nie w pierwszym przejściu', () => {
+    const p = own('p', 'inne', '01:30+1', 100)
+    const root = { ...own('r', 'inne', '01:30+1', 30), startMin: null, anchor: 'p' }
+    const beside = { ...own('s', 'inne', '01:30+1', 30), startMin: null, alongside: 'r', besideOf: 'r', besideMin: 15 }
+    const places = placesOf([p, root, beside], AUTUMN, true)
+    const r = places.get('r')!
+    // p 01:30 + 100 min gone by – the second 02:10; its group's block beside it 15 min later (the second 02:25), as `blockInfos` has it.
+    const g = gridOf(AUTUMN)
+    expect(atOf(g, r.start)).toBe(resolveLogical(AUTUMN, lm('02:10')).ok ? (resolveLogical(AUTUMN, lm('02:10')) as { other: number }).other : 0)
+    expect(places.get('s')).toEqual({ start: r.start + 15, end: r.start + 45 })
+  })
+
+  it('druga 02:30 nocy 24/25.10.2026: blok 02:10–02:40 (pierwsze przejście) minął – „Odbyło się” go bierze; 02:50–03:20 też (koniec o drugiej 02:20); 03:00 – jeszcze nie', () => {
+    const date = '2026-10-24'
+    const r = resolveLogical(date, lm('02:30+1'))
+    const now = r.ok ? r.other! : 0
+    const plan = [block({ id: 'a', cat: 'analiza', at: '02:10+1', min: 30, origin: 'template' }), block({ id: 'b', cat: 'analiza', at: '02:50+1', min: 30, origin: 'template' }), block({ id: 'c', cat: 'analiza', at: '03:00+1', min: 30, origin: 'template' })]
+    const state = new Scenario({ date, plan }).stateAt(now)
+    const d = templateDoneDrafts({ date, plan }, state, ['a', 'b', 'c'], now)
+    expect(d.taken).toEqual(['a', 'b'])
+    expect(d.skipped).toEqual([{ id: 'c', why: 'notPast' }])
+  })
+})

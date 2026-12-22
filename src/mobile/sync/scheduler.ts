@@ -8,10 +8,10 @@
  * and the return to the front do not); a sign-in needed stops it until the user signs in again. Graph's errors are told in
  * Polish (`graphErrorText`), the error itself goes to `onError` (the log).
  */
-import { AuthError, GraphError, UPLOAD_TIMEOUT, graphErrorText, isThrottled } from './graph'
+import { AuthError, GraphError, Sleeper, UPLOAD_TIMEOUT, graphErrorText, isThrottled } from './graph'
 import { NetworkError } from './http'
 import { SignInError } from './auth'
-import { RootGoneError, UnkeptPushError, type FailedFile, type LeftRecord, type PullResult, type PushResult, type RunSink, type SyncEngine } from './engine'
+import { PullCutError, RootGoneError, UnkeptPushError, type FailedFile, type LeftRecord, type PullResult, type PushResult, type RunSink, type SyncEngine } from './engine'
 
 /**
  * How often the phone asks OneDrive while the app is in front (D1061, T6083): one delta request – nothing more when nothing changed. A computer's
@@ -55,6 +55,12 @@ export interface SchedulerOptions {
    * it – nothing is sent in that run (the engine's state was never read).
    */
   sendsUnready?: (e: unknown) => boolean
+  /**
+   * The waits of this sync's requests for OneDrive (`Retry-After`, a server's hiccup – the engine's client `withSleep(sleeper.sleep)`):
+   * `stop()` cuts them short, `start()` allows them again (TE-2, FI T574). None – one of its own (an engine waiting otherwise is
+   * waited for as before).
+   */
+  sleeper?: Sleeper
 }
 
 /** The files a run skipped, in one line of the status. */
@@ -100,6 +106,8 @@ export class SyncScheduler {
   private againForced = false
   /** The run asked for meanwhile sends first (`syncNow(true, true)` – the background, P-13). */
   private againPushFirst = false
+  /** The run under way's pull gives way to the push when this aborts (`syncNow(true, true)` – the background, TE-5). */
+  private cut: AbortController | null = null
   private failures = 0
   /** After a failure: no run of the interval or of a change before this time (ms; the retry's timer runs then). */
   private nextAllowedAt = 0
@@ -107,6 +115,7 @@ export class SyncScheduler {
   private readonly intervalMs: number
   private readonly debounceMs: number
   private readonly backoff: number[]
+  private readonly sleeper: Sleeper
 
   constructor(
     private readonly engine: SyncEngine,
@@ -115,6 +124,7 @@ export class SyncScheduler {
     this.intervalMs = o.intervalMs ?? 30_000
     this.debounceMs = o.debounceMs ?? 1500
     this.backoff = o.backoffMs ?? [10_000, 30_000, 60_000, 120_000]
+    this.sleeper = o.sleeper ?? new Sleeper()
   }
 
   private set(patch: Partial<SyncStatus>): void {
@@ -125,6 +135,7 @@ export class SyncScheduler {
   /** Asking OneDrive regularly (the app in front). Done once the first run (in progress: the one after it) ended. */
   start(): Promise<void> {
     this.stopped = false
+    this.sleeper.resume()
     if (!this.interval)
       this.interval = setInterval(() => {
         // A run still under way (a slow connection, many files): this tick is skipped – not queued, or the runs would go back to back (T6083).
@@ -139,6 +150,9 @@ export class SyncScheduler {
    */
   async stop(): Promise<void> {
     this.stopped = true
+    // A run waiting up to minutes for OneDrive (`Retry-After`) ends now – its request answers as it was refused (TE-2). A run asked for
+    // after this one (`forgetMirror`'s last) waits for nothing either, until `start()`.
+    this.sleeper.halt()
     this.again = false
     this.againForced = false
     this.againPushFirst = false
@@ -147,6 +161,28 @@ export class SyncScheduler {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
     while (this.running) await this.running.catch(() => undefined)
+  }
+
+  // adapted from FI src/mobile/sync/scheduler.ts @ 8ebcf98 (syncWithin – FI review R2/R3 of 1.22.0)
+  /**
+   * One run now (as `syncNow`), waited for `ms` at most – signing out and another folder never wait minutes for OneDrive
+   * (`Retry-After`, a server's hiccup – each request's wait up to `RETRY_WAIT_MAX_S`, retried): at the limit the run's waits are cut
+   * (`Sleeper.halt` – its request answers as refused) and this ends; the run ends by itself after. Its sleeper waits again once the run
+   * ended – unless stopped meanwhile (`stop` halts it for good until `start`).
+   */
+  async syncWithin(ms: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        this.sleeper.halt()
+        resolve()
+      }, ms)
+    })
+    const run = this.syncNow().finally(() => {
+      clearTimeout(timer)
+      if (!this.stopped) this.sleeper.resume()
+    })
+    await Promise.race([run, limit])
   }
 
   /** A change made here: up after a moment (several changes at once go together; after a failure – with the retry). */
@@ -175,12 +211,18 @@ export class SyncScheduler {
     if (this.running) {
       this.again = true
       if (force) this.againForced = true
-      if (pushFirst) this.againPushFirst = true
+      if (pushFirst) {
+        this.againPushFirst = true
+        // Going to the background (TE-5): the pull under way gives way – this run's push goes now, not after its downloads or the
+        // pages of a full listing (iOS suspends the app any moment); the run asked for (push first, then the pull) follows.
+        this.cut?.abort()
+      }
       // The run started after this one (in its end, below) – or none (stopped, a pause after a failure).
       return this.running.then(() => this.running ?? undefined)
     }
     this.running = this.run(pushFirst).finally(() => {
       this.running = null
+      this.cut = null
       if (!this.again) return
       const forced = this.againForced
       const first = this.againPushFirst
@@ -198,6 +240,8 @@ export class SyncScheduler {
 
   private async run(pushFirst: boolean): Promise<void> {
     if (this.status.state === 'auth') return
+    const cut = new AbortController()
+    this.cut = cut
     this.set({ state: 'syncing', message: null })
     // What the run's pull and pushes did – told also when the run fails after them (the phone's storage, D834; the records left as
     // copies and their copies come into `sink` as the engine makes them – a pull or push failing after them never loses them).
@@ -237,7 +281,7 @@ export class SyncScheduler {
             earlyFailed = true
             throw e
           })
-        took(await this.engine.pull((done, total) => this.set({ progress: total > 20 ? { done, total } : null }), sink))
+        took(await this.engine.pull((done, total) => this.set({ progress: total > 20 ? { done, total } : null }), sink, cut.signal))
       } catch (e) {
         // The pull failed (a file OneDrive keeps refusing with 5xx, the phone's storage – P-1, D834, P-12): the changes made here
         // go up anyway (`If-Match` keeps OneDrive's newer versions) – not without a connection or a sign-in, nor into a folder
@@ -260,6 +304,14 @@ export class SyncScheduler {
         this.nextAllowedAt = 0
       }
     } catch (e) {
+      if (e instanceof PullCutError) {
+        // The pull gave way to the push (TE-5): no failure, no pause – the run asked for follows (still „syncing”); none follows a
+        // stopped scheduler's run – its changes went up.
+        for (const f of failed) this.o.onError?.(f.error, f.rel)
+        const follows = this.again && !this.stopped
+        this.set({ progress: null, pending: this.engine.pending(), copies, failed, left, ...(follows ? {} : { state: 'idle' as const, message: failedText(failed) }) })
+        return
+      }
       this.o.onError?.(e)
       for (const f of failed) this.o.onError?.(f.error, f.rel)
       const done = { progress: null, pending: this.engine.pending(), copies, failed, left }

@@ -12,6 +12,8 @@ import type { RawRecord, RdApi } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
 import { paths } from '@shared/data/paths'
 import { createDay } from '@shared/engine/createDay'
+import { recordEdit } from '@shared/data/merge'
+import { attachmentRel } from '@shared/model/attachment'
 import { planBlock, type PlanBlock } from '@shared/model/plan'
 import { logicalDayOf, placeLogical } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
@@ -28,6 +30,8 @@ type WakeDay = { snapshot: { wakeMin: number }; keep: ReadonlySet<string> }
 type CopySource = { date: string; plan: readonly PlanBlock[]; dayType: string | null; wakeMin: number | null }
 const { reloadData, useData } = await load<{ reloadData: () => Promise<void>; useData: { getState: () => { view: { status: string } | null }; setState: (s: { lectures: unknown[] }) => void } }>('../../src/renderer/store/data')
 const { useUi } = await load<{ useUi: { getState: () => { toasts: Toast[] }; setState: (s: { toasts: Toast[] }) => void } }>('../../src/renderer/store/ui')
+const { clearUndo, undoLast, undoSettled } = await load<{ clearUndo: () => void; undoLast: () => boolean; undoSettled: () => Promise<void> }>('../../src/renderer/store/undo')
+const { useUndoStack } = await load<{ useUndoStack: { getState: () => { done: unknown[] } } }>('../../src/renderer/lib/undoStack')
 const { copyDayTo, patchDayBlock, removeDayBlock, saveDay, setDayWake, setWakeOnDays, wakeDayOf } = await load<{
   copyDayTo: (s: CopySource, targets: string[], rawOf: (d: string) => RawRecord | null) => Promise<boolean>
   patchDayBlock: (date: string, seen: RawRecord | null, b: PlanBlock, patch: Partial<PlanBlock>) => Promise<unknown>
@@ -169,6 +173,40 @@ describe('zapisy okna liczone od pliku w swojej kolejce', () => {
     expect(fileOf(target)!.blocks).toHaveLength(2)
     expect(await questions()).toEqual([])
   })
+
+  // DZ-1: „Cofnij” of „Skopiuj ten dzień do…” takes back only a day that stands as the copy left it – the rule of „Skopiuj tydzień do…” (D313, T517).
+  const copyUndo = () => useUi.getState().toasts.find((t) => t.text.startsWith('Plan skopiowany do'))!.action!
+  const p1 = () => [planBlock({ id: 'p1', categoryId: 'inne', startMin: 10 * 60, durationMin: 30 })]
+
+  it('kopia dnia, potem blok dodany w dniu docelowym: „Cofnij” zostawia ten dzień cały i mówi o nim (DZ-1)', async () => {
+    const target = addDays(today(), 3)
+    expect(await copyDayTo({ date: today(), plan: p1(), dayType: null, wakeMin: null }, [target], () => null)).toBe(true)
+    const undo = copyUndo()
+    const added = planBlock({ id: 'pozniej', categoryId: 'inne', startMin: 18 * 60, durationMin: 30, origin: 'user' })
+    await patchDayBlock(target, null, added, {})
+    const before = fileOf(target)!.blocks!.map((b) => b.id)
+    expect(before).toContain('pozniej')
+    useUi.setState({ toasts: [] })
+    undo.run()
+    await vi.waitFor(() => expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['1 dzień zmieniony od tego czasu – został']))
+    expect(fileOf(target)!.blocks!.map((b) => b.id)).toEqual(before)
+  })
+
+  it('kopia na dwa dni, jeden zmieniony od tego czasu: „Cofnij” cofa tylko drugi (DZ-1)', async () => {
+    const [a, b] = [addDays(today(), 3), addDays(today(), 4)]
+    await saveDay(b, null, (raw) => ({ ...raw, wakeMin: 7 * 60 }))
+    expect(await copyDayTo({ date: today(), plan: p1(), dayType: null, wakeMin: null }, [a, b], () => null)).toBe(true)
+    const undo = copyUndo()
+    await saveDay(a, null, (raw) => ({ ...raw, wakeMin: 8 * 60 }))
+    useUi.setState({ toasts: [] })
+    undo.run()
+    await vi.waitFor(() => expect(fileOf(b)!.blocks ?? []).toEqual([]))
+    expect(fileOf(b)!.wakeMin).toBe(7 * 60)
+    expect(fileOf(a)!.blocks).toHaveLength(1)
+    expect(fileOf(a)!.wakeMin).toBe(8 * 60)
+    // The toast follows the write's answer – on a slower disk (Windows NTFS in CI) a moment after the files show it (T6350).
+    await vi.waitFor(() => expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['1 dzień zmieniony od tego czasu – został']))
+  })
 })
 
 describe('„Usuń” zaczętego bloku (D336)', () => {
@@ -208,6 +246,29 @@ describe('„Usuń” zaczętego bloku (D336)', () => {
     await vi.waitFor(() => expect(useUi.getState().toasts.some((t) => t.kind === 'error' && t.text.startsWith('Nie cofnięto'))).toBe(true))
     await vi.waitFor(() => expect(fileOf(date)!.blocks!.some((x) => x.id === 'a1')).toBe(false))
     expect((await eventsOf(date)).some((e) => e.k === 'undo')).toBe(false)
+  })
+
+  it('CO-4: Ctrl+Z usunięcia biegnącego z załącznikiem, gdy zaczął się inny blok: plan i załącznik zostają jak po usunięciu, bez „Cofnięto”, zmiana schodzi ze stosu', async () => {
+    const date = today()
+    const a = await startOwn(date, 'a6')
+    const rec = { schema: 1, id: 'zal1', kind: 'link', name: 'Notatki', link: { url: 'https://example.com/a' }, owner: { scope: 'day', date, blockId: 'a6' }, addedAt: 1, removedAt: null }
+    await hub.edit([recordEdit(attachmentRel('zal1'), null, rec)!])
+    await reloadData()
+    const removedAt = () => (JSON.parse(readFileSync(join(dir, attachmentRel('zal1')), 'utf8')) as { removedAt: number | null }).removedAt
+    clearUndo()
+    expect(await removeDayBlock(date, null, a, false, 'A', 'open')).toBe(true)
+    expect(removedAt()).not.toBeNull()
+    const other = planBlock({ id: 'b6', categoryId: 'inne', startMin: 4 * 60 + 5, durationMin: 600, origin: 'user' })
+    await patchDayBlock(date, null, other, {})
+    expect((await hub.timer({ a: 'start', block: 'b6', day: date, confirm: true })).ok).toBe(true)
+    useUi.setState({ toasts: [] })
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(useUi.getState().toasts.some((t) => t.kind === 'error' && t.text.startsWith('Nie cofnięto'))).toBe(true)
+    expect(useUi.getState().toasts.some((t) => t.text.startsWith('Cofnięto'))).toBe(false)
+    expect(fileOf(date)!.blocks!.some((x) => x.id === 'a6')).toBe(false)
+    expect(removedAt()).not.toBeNull()
+    expect(useUndoStack.getState().done).toHaveLength(0)
   })
 
   it('blok skończył się między widokiem a kliknięciem: tylko zdjęty z planu, bez czerwonego komunikatu i bez „undo” przy Cofnij', async () => {

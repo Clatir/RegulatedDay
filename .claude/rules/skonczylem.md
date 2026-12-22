@@ -52,6 +52,7 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   nic z przodu, bez otwartego „Odcinam się”, nie noc; bez bloków przerwanych przez biegnące prośby – `heldByRequests`, to samo w liniach paska
   `engineView`). Słowa `PAUSE_LABEL` / `RESUME_LABEL` w `groupMenu.ts`. Panel: `block-pause` (`pauseBlock` → `widgetAction('pause', id)`), „Wznów” – przycisk
   `block-timer-start` (`startBlockNow`, wspólny z „Start”). Menu: `block-menu-pause` / `block-menu-resume` (`BlockGroupMenu` – `on.pause`, `on.resume`).
+- Kafel osi (1.43.0-PA.1): zaczęty nieskończony – znak `dayItems.runMark` „biegnie” (otwarty przebieg, `isRunning`) albo „pauza” (słowo paska); też blok spoza planu.
 - Silnik: akcja `pause` z `shown` (`main/widget.ts` – `arg`): inny blok z przodu – odmowa jak „Dalej” (`movedOn`).
 - Rytuał: zaczęty i zaparkowany przez wersję < 30 (`block.end` `rule: 'park'`, nie `finished`, `endV` < `PARK_LIST_FROM`) – wiersz `parkedBegun` (`ritual.ts`, ✓ „Zostaw”, `RitualPanel`, `rowAt` – `from`; od 30 – wiersz `parked`, `zaparkowane.md`);
   bez wiersza blok planu zdjęty z planu po starcie: zaczęty z planu (`planned.requests` – `startPlanned`; `startNew` go nie pisze) i już nie

@@ -1,0 +1,276 @@
+{
+  "batch": "RD-pc23",
+  "results": [
+    {
+      "id": "1.38.2-D.6",
+      "verdict": "PRZECHODZI",
+      "how": "d-plan.spec.ts „1.38.2-D.6…”, okno 1366×768: Ctrl+klik 3 spraw na stronie „Sprawy” → prawy klik → „Zaplanuj…” – okienko „Od której?” z mini-osią: 3 cienie 17:00–17:30, 17:30–18:00, 18:00–18:30 (jeden za drugim), podpis „Staną 17:00–18:30”, okienko 520×437 w (423,40) – w całości na ekranie. To samo z panelu „Sprawy” przy „Dziś” (Ctrl+klik 3 spraw, prawy klik): te same cienie i podpis, okienko na ekranie. Od 1.42.0 pasek zastąpiła pionowa mini-oś (D694) – istota bez zmian. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.2-D.6-1-sprawy-trzy-cienie.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.2-D.6-2-panel-trzy-cienie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.2-D.7",
+      "verdict": "PRZECHODZI",
+      "how": "d-plan.spec.ts „1.38.2-D.7…”: sprawa z blokiem jutro 09:00 → „Zaplanuj…” na jutro – stary blok na osi data-gone, tytuł „… – zejdzie z osi”, luka 9:00–9:30 wolna, propozycja 09:00 (cień od 540). Sprawa z blokiem dziś 16:00 (jedyne wolne miejsce przed wieczorem): formularz proponuje 16:00, „Zaplanuj” w panelu przy „Dziś” stawia blok też na 16:00 (stary blok zdjęty). Test web cases-plan-axis zielony. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.2-D.7-1-jutro-stary-zejdzie-propozycja-0900.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.2-D.7-2-dzis-formularz.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.2-D.7-3-panel-zaplanuj.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.2-D.8",
+      "verdict": "PRZECHODZI",
+      "how": "d-plan.spec.ts „1.38.2-D.8…”: blok sprawy 9:00 i blok B „po: Raport (09:00)” zaczęty o 9:30. Na mini-osi zaplanowania na 15:00 stary blok data-gone, B nie. Po „Postaw na osi”: B w pliku z anchor null i startMin 9:30, dalej biegnie (pasek „Po raporcie · praca”, data-current, brak zdarzeń końca), w panelu „o godzinie 09:30” bez „po:”; jeden blok sprawy (15:00), żadnego na 9:00; dymek „Zaplanowano „Raport” na 15:00 · Cofnij”. Cofnięcie (dymek zdążył zniknąć, więc Ctrl+Z na „Sprawach” – to samo cofnięcie) przywraca stary blok 9:00 i B z „po:” (panel „po: …”), B dalej biegnie. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.2-D.8-1-przed-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.2-D.8-2-os-zaczety-nie-przerywany.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.2-D.8-3-po-zapisie-wlasna-godzina.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.2-D.8-4-po-cofnij-po.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "Uwagi",
+      "verdict": "NIE_DO_SPRAWDZENIA",
+      "how": "„Uwagi na później (1.38.2)” to lista znanych ograniczeń i tematów na przyszłość („Nie blokują odbioru”), bez oczekiwanego efektu i bez warunku „nie przechodzi” – nie ma czego odebrać.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-A.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc23/a-source.spec.ts „1.38.1-A.1 A.2 A.5 A.7 A.11…” + „(sesja)”; też tests/e2e/cost-template.spec.ts (zielony). Blok szablonu 02:00 w nocy: „+” → „Zapisz na stałe w szablonie „X”” – dymek „Zapisano koszt na stałe w szablonie „X” od dziś · Cofnij”, przycisk wyłączony, w pliku ten sam zestaw wersji (próg costsFrom do dziś); „Tydzień” jutro 5·0·1·0, wczoraj w „Dziś” 4·0·1·0. Blok własny i blok sesji mają przycisk podkategorii, seria – żaden. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.1-1-dymek-przycisk-wylaczony.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.1-2-tydzien-jutro-nowy-koszt.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.1-3-wczoraj-stary-koszt.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.1-4-sesja-okienko.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-A.2",
+      "verdict": "PRZECHODZI",
+      "how": "a-source.spec.ts (ten sam test): Ctrl+Z po zapisie – plik szablonu jak przed (bez costsFrom), „Tydzień” jutro znów 4·0·1·0; „Cofnij” w dymku – tests/e2e/cost-template.spec.ts (zielony).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.2-1-po-ctrl-z-jutro-dawny.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-A.3",
+      "verdict": "PRZECHODZI",
+      "how": "a-source.spec.ts „1.38.1-A.3…”: „Tydzień”, blok szablonu za 3 dni → koszt +2 → przycisk: dymek „… od 24.12”, próg w pliku do 24.12, dni +1 i +2 dalej 4·0·1·0, dzień +3 6·0·1·0; „Szablony” – notka „Koszt bloku – do 23.12: 4 · 0 · 1 · 0; od 24.12: 6 · 0 · 1 · 0.”; zmiana kosztu w okienku „Szablonów” na tę samą liczbę (− i +) usuwa notkę (zapis idzie w wersję od daty zmian). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.3-1-tydzien-dymek-od-dnia.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.3-2-szablony-notka.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.3-3-szablony-bez-notki.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-A.4",
+      "verdict": "PRZECHODZI",
+      "how": "a-source.spec.ts „1.38.1-A.4…”: dwa uruchomienia na tym samym folderze (zegar dziś i jutro). Po drugim kliknięciu w pliku progi: do dnia 1 – 4, do dnia 2 – 5, od dnia 2 – 7; w „Dziś”: dzień pierwszego kliknięcia 5, dzień przed nim 4, pojutrze 7; bez nowej wersji.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.4-1-pierwszy-zapis.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.4-2-drugi-zapis.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.4-3-wczoraj-pierwszy-koszt.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-A.5",
+      "verdict": "PRZECHODZI",
+      "how": "a-source.spec.ts (test A.1…): „Jak podkategoria”, potem „Zapisz na stałe w szablonie” – blok szablonu costs: null (próg do dziś z dawnym kosztem), kafelek pokazuje koszt podkategorii (−100…).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.5-1-jak-podkategoria-zapisane.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-A.6",
+      "verdict": "PRZECHODZI",
+      "how": "a-source.spec.ts „1.38.1-A.6…”: szablon z progiem (4 do 24.12, potem 6). „Przelicz koszty ×2” (od jutra) – oba koszty ×2 (12 i 8), próg zostaje; „Cofnij” z linii – oba wracają (zostaje tylko pusta, identyczna wersja od jutra). Drugi raz „od dziś”, potem „Zapisz na stałe w szablonie” bloku dziś, potem „Cofnij” przeliczenia – blok zostaje jak po kliknięciu, podkategorie wracają (analiza 9·3·3·0), komunikat „Cofnięto · 5 kosztów zmienionych w międzyczasie – zostało”. Testy jednostkowe cost-scale zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.6-1-podglad.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.6-2-po-przeliczeniu.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.6-3-cofnij-po-kliknieciu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-A.7",
+      "verdict": "PRZECHODZI",
+      "how": "a-source.spec.ts (test A.1…) i tests/e2e/cost-template.spec.ts: analiza −100 i długa nazwa szablonu – „Jak podkategoria (−100·−100·−100·−100)” w 2–3 liniach, przycisk szablonu w 4 liniach, oba w ramce okienka, bez ucięcia (scrollWidth ≤ clientWidth). Zrzut okienka obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.7-1-okienko-zawiniete.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-A.8",
+      "verdict": "PRZECHODZI",
+      "how": "a-source.spec.ts „1.38.1-A.8…” + tests/e2e/cost-template.spec.ts: blok własny → „Zapisz na stałe w podkategorii „Inne obowiązki”” – dymek „… od dziś · Cofnij”, ustawienia od dziś 4·0·1·0 (wczoraj bez zmian), inny blok tej podkategorii od razu 4·0·1·0; Ctrl+Z przywraca. Blok z wariantem „Samotny spacer” – przycisk „… w wariancie „Samotny spacer””, zapis do wariantu (podkategoria nietknięta, wczoraj bez zmian), „Cofnij” przywraca.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.8-1-podkategoria-dymek-inne-bloki.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.8-2-ustawienia-kategorie.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.8-3-wariant-dymek.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-A.9",
+      "verdict": "PRZECHODZI",
+      "how": "a-source.spec.ts „1.38.1-A.9…”: blok rutyny „Poranek” → „+” → „Zapisz na stałe w rutynie „Poranek”” – plik rutyny 5·0·1·0, „Rutyny” pokazują nowy koszt, Ctrl+Z przywraca 4·0·1·0. Zaczęty blok od chwili zmiany i dni minione bez zmian – tests/e2e/cost-routine.spec.ts („z ✎”, zielony) oraz unit routine-cost / cost-routine-change (zielone; koszt ze startu zamrożony dla przeszłości).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.9-1-rutyna-dymek.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.9-2-rutyny-nowy-koszt.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-A.10",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "a-source.spec.ts „1.38.1-A.10…” + tests/e2e/cost-template.spec.ts: przycisk dopiero po zmianie długości, wpisane 30 bez Enter trafia do szablonu, dymek „Zapisano długość na stałe w szablonie „Zwykły” od dziś”, przycisk znika, jutro w „Tygodniu” 30 min, wczoraj 1 h, bez nowej wersji, Ctrl+Z przywraca. Nie zgadza się tylko notka w „Szablonach”: po zapisie „od dziś” jej nie ma (przy zapisie z dnia pojutrze jest: „Długość bloku – do 22.12: 1 h; od 23.12: 45 min.”). Nie sprawdzono „po skróceniu wariantem dnia”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.10-1-dymek-dlugosc.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.10-2-szablony-notka-dlugosci.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.10-3-tydzien-jutro-30-min.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.10-4-szablony-notka-od-pojutrza.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Sprawdź blok szablonu skrócony wariantem dnia (gorszy dzień) – pod „Długość” nie powinno być przycisku.",
+      "bug": {
+        "summary": "Po „Zapisz długość na stałe w szablonie” od dziś „Szablony” nie pokazują notki „Długość bloku – do DD.MM: …”",
+        "steps": "Blok szablonu w „Dziś” (niezaczęty) → panel → Długość 30 → „Zapisz długość na stałe w szablonie „Zwykły”” → Szablony → Zwykły → klik w ten blok.",
+        "expected": "Notka „Długość bloku – do <wczoraj>: 1 h; od <dziś>: 30 min.” nad polami panelu.",
+        "actual": "Brak notki (template-length-before nie ma w DOM). Przy zapisie z dnia przyszłego notka jest. To samo dotyczy notki kosztu po zapisie od dziś.",
+        "suspect": "src/shared/model/plan.ts:318 (durationSteps filtruje s.until > from) + src/renderer/features/templates/TemplatesPage.tsx:256/388 – „Szablony” pokazują wersję od daty zmian (domyślnie jutro), więc próg kończący się dziś odpada. Tak jest od 1.38.1 (T3027) – możliwe, że to zamierzone, a opis punktu jest nieścisły; do decyzji."
+      }
+    },
+    {
+      "id": "1.38.1-A.11",
+      "verdict": "PRZECHODZI",
+      "how": "a-source.spec.ts (test A.1…): seria codzienna, okienko kosztu wystąpienia dziś – bez przycisku „Zapisz na stałe…” (cost-pop-source brak). Unit cost-source „bez przycisku: wystąpienie serii…” zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-A.11-1-seria-bez-przycisku.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-B.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc23/b-energy.spec.ts „1.38.1-B.1 B.2 B.3…”: dzień bez check-inu, 3 bloki z kosztem przed teraz (12:00), nic niezaczęte. Kafelki data-supposed, przerywana ramka, tytuł „zakładany”, nieprzygaszone, na miejscach z planu (odległości zgodne ze skalą, daleko nad linią teraz); głowa 100 → 90 → 84 → 76 od pierwszego bloku, krawędź przerywana (energy-supposed-edge), najechanie w czasie bloków ma „ · zakładane”. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.1-1-zakladane-pasy-kafelki.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-B.2",
+      "verdict": "PRZECHODZI",
+      "how": "Ten sam test: koszt minionego niezaczętego bloku „Pierwszy” podniesiony w okienku kosztu z 10 do 15 – krzywa przed teraz od razu niżej (7:35: 90 → 85, 11:45: 76 → 71).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.2-1-krzywa-po-zmianie-kosztu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-B.3",
+      "verdict": "PRZECHODZI",
+      "how": "Ten sam test: „Start” na zakładanym „Drugi” (08:30) – kafelek przechodzi na „teraz” (12:00, „biegnie”), ramka znika, głowa teraz +6 (koszt nie liczony drugi raz za 8:30–9:30); „Odwołaj” na zakładanym „Trzeci” – „(odwołany)”, ramka znika, głowa +8 (nic nie kosztuje). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.3-1-po-starcie-zakladanego.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.3-2-po-odwolaniu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-B.4",
+      "verdict": "PRZECHODZI",
+      "how": "b-energy.spec.ts „1.38.1-B.4…”: blok zakładany 11:30–12:30, teraz 12:00; „Tydzień” → Ctrl+N w kolumnie dziś proponuje 13:00–14:00 – poza czasem bloku. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.4-1-ctrl-n-tydzien.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-B.5",
+      "verdict": "PRZECHODZI",
+      "how": "b-energy.spec.ts „1.38.1-B.5…”: Ctrl+klik zakładanego (10:00) i przyszłego (13:00), przeciągnięcie za zakładany o 30 min – w pliku dnia 10:30 i 13:30, bez skoku. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.5-1-w-trakcie-chwyt-a.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.5-2-po-przeciagnieciu-chwyt-a.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-B.6",
+      "verdict": "PRZECHODZI",
+      "how": "b-energy.spec.ts „1.38.1-B.6…”: minione niezaczęte ciężkie bloki (90·90·90·90) – pasy w „Dziś” spadają do 10, a kropka dnia w Kalendarzu dla bloku stałego zostaje „ok · najsłabsza głowa 100” (z faktów; kontrola: ten sam blok jako fakt daje „low”). Uwaga: blok elastyczny niezaczęty od D708 (sztywna oś, 1.40) stoi w prognozie od teraz, więc kropka liczy go jako prognozę (T2984 „z faktów i prognozy”) – to nie jest liczenie zakładanego.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.6-1-kropka-dzis-staly.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.6-2-kalendarz-staly.png",
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.6-3-kontrola-fakt.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-B.7",
+      "verdict": "PRZECHODZI",
+      "how": "b-energy.spec.ts „1.38.1-B.7…”: rutyna w tle 06:35–07:30, koszt 5·0·5·5, niezaczęta, teraz 07:45 – kafelek z przerywaną ramką „zakładany”, odcinek przerywany, głowa 95 (nie 100). Liczba zmieniona: punkt mówił „ok. 86” (koszt na godzinę), od D695 koszt to koszt całego bloku, więc 100 − 5 = 95.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.7-1-rutyna-w-tle-zakladana.png"
+      ],
+      "supersededBy": "D695 (1.40.0) – koszt całego bloku: głowa 95 zamiast „ok. 86”",
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-B.8",
+      "verdict": "PRZECHODZI",
+      "how": "b-energy.spec.ts „1.38.1-B.8…”: po pracy 20·20·20·20 pasy 80; praca 5 z regeneracją w tle −15 w tym samym czasie – bodźce i głowa rosną 80 → 90.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.8-1-regeneracja-w-tle-podnosi.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.38.1-B.9",
+      "verdict": "PRZECHODZI",
+      "how": "b-energy.spec.ts „1.38.1-B.9…”: biegnący blok pracy 10·10·10·10 i regeneracja w tle −10 zaczęte o 10:00 (log), teraz 10:30 – wszystkie pule teraz równe wartości z 10:00 (połowa −5 i połowa +5), czyli tło liczone w pełni (połową dałoby −2,5).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc23/1.38.1-B.9-1-tlo-pelny-koszt.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null
+    }
+  ],
+  "notes": "Paczka RD-pc23 sprawdzona na 1.69.2 (Linux, xvfb, zegar aplikacji z RD_TEST_NOW). Skrypty: tests/odbior-maszynowy/pc/RD-pc23/{a-source,b-energy,d-plan}.spec.ts. Zmiany od 1.38.x uwzględnione: D695/D696 (koszt = koszt całego bloku) – liczby w B przeliczone wg nowej reguły; D708 i T2984 – kropka miesiąca liczy blok elastyczny w prognozie od teraz, dlatego B.6 sprawdzono blokiem stałym (zgodnie z opisem punktu: zaplanowany, niezaczęty), a wariant elastyczny opisano w how; D694 – pasek pod „Zaplanuj…” to teraz pionowa mini-oś „Dziś” (plan-axis), istota D.6–D.8 sprawdzona na niej. Jedno odstępstwo: A.10 – po zapisie długości „od dziś” „Szablony” nie pokazują notki z progiem (widać ją przy zapisie z datą przyszłą); możliwe, że tak zostało pomyślane (T3027, „Szablony” pokazują wersję od daty zmian = jutro), ale opis punktu mówi inaczej. Test A.10 kończy się celowo niespełnionym expect(noteToday).toBe(1), żeby zapisać to odstępstwo. Maszyna była obciążona; kilka uruchomień trzeba było powtarzać (timeouty startu), bez wpływu na werdykty."
+}

@@ -26,7 +26,7 @@ pomocniczy), „Kilka komputerów” (przeniesienie folderu); D300, T117, T190. 
   `electron.vite.config.mts`.
 - `engine/csv.ts` – `csvOf` (trzy pliki, BOM, średnik, CRLF). `main/data/hub.ts` – `backups`, `backupRecords`,
   `backupContents`, `restoreRecords` (wynik na rekord), `restoreWhole`, `moveTo` / `switchTo` (T508), `movedTo`
-  (`.moved.json` z `rel` od starego folderu), `csvFilesIn`. Okno: `renderer/features/settings/DataSection.tsx`,
+  (`.moved.json` z `rel` od starego folderu; starego folderu, którego nie ma, znacznik nie tworzy – `rootGuarded`, DA-4), `csvFilesIn`. Okno: `renderer/features/settings/DataSection.tsx`,
   baner w `app/Banners.tsx` z `DataView.moved`; pytania „zastąpić?” i „poza OneDrive” w `index.ts` (D323).
 
 ## Zasady

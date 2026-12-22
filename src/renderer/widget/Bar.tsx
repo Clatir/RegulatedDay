@@ -25,7 +25,7 @@ import { RANGES } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
 import { QUICK_BUTTON_TEXT, QUICK_NAME } from '@shared/quickName'
 import { barBackground, TONE_SETS, type Theme, type WarnStep } from '@shared/theme'
-import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barStepText, cutOffHint, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE } from '@shared/widget'
+import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barLines, barStepText, cutOffHint, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, seenIds, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine, useTheme } from '../store/machine'
 import { CommitField } from '../components/fields'
@@ -52,8 +52,6 @@ const POOLS: Array<[Pool, string]> = [
   ['body', 'ciało']
 ]
 const EXTEND = [15, 30, 60]
-/** The engine's questions (their id: rule:day:block:threshold) count as seen where they are shown – not the bar's proposals. */
-const QUESTION_ID = SEEN_LINE
 
 /** The width of the bar's stripe of its tone (px) by the step of the warning (D225, D1035): the steps 5 and 0 min stand out by it too, with no motion. */
 const STRIPE_PX: Readonly<Record<WarnStep, number>> = { none: 3, warm: 3, five: 4, zero: 6 }
@@ -880,27 +878,34 @@ export function useReportLayout(ref: React.RefObject<HTMLElement | null>, unfold
 
 /**
  * The main window tells which questions it shows while it is in the foreground (the main process checks presence,
- * D231): „Dalej?” and the lines on view – those folded in „⋯” only while it is unfolded. The bar in a top put away (`OnView`, D883 – kept
- * mounted, hidden) shows nothing: it says nothing until it is on view again, and then at once (T4810).
+ * D231), the icon's panel while it shows (the main process checks it is open – T333; at once at each opening and at an
+ * unfolding of „⋯”, never only at the next refresh of the widget – OK-2): „Dalej?” and the lines on view (`barLines`, the
+ * same rule as the main process's `shownQuestions`) – those folded in „⋯” only while it is unfolded. The bar in a top put
+ * away (`OnView`, D883 – kept mounted, hidden) shows nothing: it says nothing until it is on view again, and then at once
+ * (T4810). The desktop bar says nothing itself: its click counts in the main process (`actNow`).
  */
-function useSeen(view: WidgetView, mode: BarMode, lines: readonly BarLine[]): void {
-  const ids = [view.question?.id, ...lines.map((l) => l.id)].filter((x): x is string => !!x && QUESTION_ID.test(x))
+function useSeen(view: WidgetView, mode: BarMode, lines: readonly BarLine[], opening = 0): void {
+  const ids = seenIds(view.question, lines)
   const key = ids.join(',')
   const onView = useOnView()
   useEffect(() => {
-    if (mode !== 'main' || !onView || !ids.length || view.day == null) return
+    if ((mode !== 'main' && mode !== 'panel') || !onView || !ids.length || view.day == null) return
+    // The panel without the focus counts too: Windows may refuse it the focus (a notification's click), and it is open anyway.
     const report = () => {
-      if (document.visibilityState === 'visible' && document.hasFocus()) window.rd.seen(ids)
+      if (document.visibilityState === 'visible' && (mode === 'panel' || document.hasFocus())) window.rd.seen(ids)
     }
     report()
     window.addEventListener('focus', report)
+    // A hidden panel shown again (its window's page stays mounted): said as it comes on view.
+    document.addEventListener('visibilitychange', report)
     const timer = setInterval(report, 15_000)
     return () => {
       window.removeEventListener('focus', report)
+      document.removeEventListener('visibilitychange', report)
       clearInterval(timer)
     }
-    // The ids by their key.
-  }, [key, mode, onView])
+    // The ids by their key; each new opening of the icon's panel says them again.
+  }, [key, mode, onView, opening])
 }
 
 /**
@@ -949,22 +954,6 @@ function usePulse(step: string | null, key: string): string | null {
 
 /** A step beats when it comes: a step of a block (`<block>|<step>`) once – never again when the bar is drawn anew in it. */
 export const beatsNow = (beaten: string | null, id: string | null): boolean => id != null && id !== beaten
-
-/**
- * The lines on view and those gathered in „⋯”: in a quiet mode one fits, otherwise two; a routine's line (D328),
- * „Zadanie zrobione?” (D384) and „Jak poszło?” with its lines after an answer (D911, T5063) in a quiet mode always wait in „⋯” – never in the only
- * row beside the session's countdown. The lines of a change with its
- * „Cofnij” (`moved:`, after the day's own – its questions and warnings come first) take one row at most: the newest; the
- * other waits in „⋯”, its „Cofnij” working there. Only the lines on view count as seen (`useSeen`).
- */
-export function barLines(lines: readonly BarLine[], quiet: boolean): { shown: BarLine[]; extra: BarLine[] } {
-  const fit = quiet ? 1 : 2
-  const folds = (l: BarLine) => quiet && (l.id.startsWith('routine:') || l.id.startsWith('task:') || /^(felt(Said|Skip)?|dayFelt|dayClosed):/.test(l.id))
-  const moved = lines.filter((l) => l.id.startsWith('moved:') || l.id.startsWith('quick:'))
-  const later = new Set([...lines.filter(folds), ...moved.slice(1)])
-  const front = lines.filter((l) => !later.has(l))
-  return { shown: front.slice(0, fit), extra: [...front.slice(fit), ...lines.filter((l) => later.has(l))] }
-}
 
 interface BarProps {
   view: WidgetView
@@ -1196,7 +1185,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
   // The terms of the view (the cost waiting, the note) count from the moment this view reached the window (`Bar`), on its own monotonic clock.
   const holds = (left: number) => termHolds(receivedAt, left, performance.now())
   const pending = view.pending && holds(view.pending.left) ? view.pending : null
-  useSeen(view, mode, unfold === 'more' ? view.lines : shownLines)
+  useSeen(view, mode, unfold === 'more' ? view.lines : shownLines, opening)
   // „Dalej?” answers „Dalej”, „Przedłuż” (and „Koniec pracy” after the last work) itself: the row under it leaves them out (C5) –
   // the cost of „Przedłuż” still stands in the row, in its place.
   const asked = new Set(view.question?.actions.map((a) => a.id) ?? [])

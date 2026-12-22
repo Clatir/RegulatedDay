@@ -1,7 +1,8 @@
 // Paczka E (D957, D958, D973, D977, D978): „Dziś” na telefonie – miejsce nad osią i kafelki osi. iPhone 13 (390×844, bezpieczne obszary 47/34, „Gęsta”),
 // dane „rich” z `przegladPhone.ts` o 9:30, plan poranny zwinięty. Pomiar jak M4 w `przeglad-tel-makiety.spec.ts`.
 // Grupy bloków równoległych (D1020, zastępują paski D977): kafelek `group-<z przodu>` z wierszami `block-<id>` (`data-group-row`), albo kafelek z przodu i pasek `group-strip-<z przodu>` → arkusz `parallel-sheet`.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { PRZEGLAD, shot } from '../e2e/przegladShot'
 import { backgroundBlock, closePhones, foldMorning, openPhone, type OpenOpts } from './przegladPhone'
 

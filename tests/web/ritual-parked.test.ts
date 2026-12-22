@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CARRIED_GONE } from '@shared/engine/parked'
 import type { RitualRow, RitualView } from '@shared/engine/ritual'
-import { RitualPanel } from '@renderer/features/ritual/RitualPanel'
+import { followCarried, RitualPanel } from '@renderer/features/ritual/RitualPanel'
 import { modelOf } from '@renderer/features/week/weekCaseDrop'
 import { moveDayBlock } from '@renderer/features/today/dayActions'
 import { installEscape } from '@renderer/lib/escape'
@@ -29,12 +29,15 @@ const CARRIED = (o: Partial<Extract<RitualRow, { kind: 'parked' }>> = {}): Ritua
 let root: Root | null = null
 let host: HTMLElement | null = null
 let view: RitualView
+// The day files `window.rd.dayFiles` answers (1.64.0-ZP.5 – the new day of a carried block).
+let files: Record<string, Record<string, unknown> | null> = {}
 let off: (() => void) | null = null
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
 beforeEach(() => {
   view = { rows: [ROW()], effects: {}, asWritten: { changes: [], forecast: false }, closed: null, feel: { day: null, items: [] } }
+  files = {}
   off = installEscape()
 })
 afterEach(() => {
@@ -52,7 +55,8 @@ async function mount(compact = false) {
     casesRitual: vi.fn(async () => ({ back: [], questions: [], someday: null })),
     ritualAnswer: vi.fn(async (_day: string, _row: string, ..._rest: unknown[]) => ({ ok: true, why: null, confirm: null })),
     dataView: vi.fn(async () => Promise.reject(new Error('no folder'))),
-    timer: vi.fn()
+    timer: vi.fn(),
+    dayFiles: vi.fn(async (dates: string[]) => Object.fromEntries(dates.filter((d) => d in files).map((d) => [d, files[d]!])))
   }
   ;(window as unknown as { rd: unknown }).rd = rd
   host = document.createElement('div')
@@ -143,6 +147,46 @@ describe('wiersz zaparkowanego bloku w rytuale (D1040)', () => {
     expect(row.textContent).toContain('Spacer zaparkowany · reszta 1 h · Jutro – przeszedł na dziś')
     expect(labels(row)).toEqual(['Inny dzień', 'Nie będzie'])
     expect(q('ritual-left')!.textContent).toBe('wszystko wybrane')
+  })
+
+  it('1.64.0-ZP.5: blok własny, którego 04:00 nie zostawiło w pliku dnia – nazwa z dnia, na który przeszedł (i dalej, gdy go stamtąd przeniesiono); bez tego dnia – „blok”', async () => {
+    view = { ...view, rows: [CARRIED({ id: `ritual:${PARKED_DATE}:parked:czyt`, block: 'czyt', carriedBlock: 'czyt' })] }
+    files = { '2026-11-19': { schema: 1, date: '2026-11-19', blocks: [{ id: 'czyt', categoryId: 'inne', startMin: 600, durationMin: 30, name: 'Czytanie', origin: 'user', moves: 1 }] } }
+    const rd = await mount()
+    expect(rd.dayFiles).toHaveBeenCalledWith(['2026-11-19'])
+    expect(q('ritual-row-parked')!.textContent).toContain('Czytanie zaparkowany · reszta 1 h · Jutro – przeszedł na dziś')
+    act(() => root?.unmount())
+    host?.remove()
+    root = null
+    // Moved on from its new day (dragged from „Zaparkowane” of „Tydzień” onto another day): followed by that day's `movedTo`.
+    files = {
+      '2026-11-19': { schema: 1, date: '2026-11-19', blocks: [], movedTo: { czyt: '2026-11-21' } },
+      '2026-11-21': { schema: 1, date: '2026-11-21', blocks: [{ id: 'czyt', categoryId: 'inne', startMin: 900, durationMin: 30, name: 'Czytanie', origin: 'user', moves: 2, movedFrom: '2026-11-19' }] }
+    }
+    await mount()
+    expect(q('ritual-row-parked')!.textContent).toContain('Czytanie zaparkowany')
+    act(() => root?.unmount())
+    host?.remove()
+    root = null
+    files = {}
+    await mount()
+    expect(q('ritual-row-parked')!.textContent).toContain('blok zaparkowany')
+  })
+
+  it('1.64.0-ZP.5: śledzenie przeniesień kończy się na dniu nieczytelnym i na pętli dni (nigdy dzień dwa razy)', async () => {
+    const [a, b] = ['2026-11-19', '2026-11-20']
+    const loop: Record<string, Record<string, unknown>> = { [a]: { blocks: [], movedTo: { x: b } }, [b]: { blocks: [], movedTo: { x: a } } }
+    const reads: string[] = []
+    expect(await followCarried(async (d) => (reads.push(d), loop[d]), a, 'x')).toBeNull()
+    expect(reads).toEqual([a, b])
+    expect(await followCarried(async () => undefined, a, 'x')).toBeNull()
+  })
+
+  it('1.64.0-ZP.5: blok, który dzień nazywa sam (Spacer z planu) – bez czytania innego dnia', async () => {
+    view = { ...view, rows: [CARRIED()] }
+    const rd = await mount()
+    expect(rd.dayFiles).not.toHaveBeenCalled()
+    expect(q('ritual-row-parked')!.textContent).toContain('Spacer zaparkowany')
   })
 
   it('D1051 „Nie będzie” na wierszu przeniesionym: odpowiedź drop (silnik anuluje blok na nowym dniu); odmowa CARRIED_GONE – szary dymek, wiersz zostaje', async () => {

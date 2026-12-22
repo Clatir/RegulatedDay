@@ -64,7 +64,7 @@ paths:
   (`WakeDay`: w „Dziś” z `model`, dla dziś w Kalendarzu `wakeDayOf`; zaczęte zostają), jeden „Cofnij” (pobudka i bloki tylko, gdy
   stoją jak je zostawiono); reguła „przed pierwszym stałym” jedna z `dayPlan` (`morningBound` – jak w 1.0.3, także z odwołanymi; `wakeShiftedStart`).
   „Usuń” (`leavesByCancel`: blok migawki albo sesja dodana odpowiedzią „tak” – odwołanie, własny – wyjęcie z pliku) zaczętego bloku (`removeDayBlock(…, begun)`, D336; niezaczęty / już skończony – zwykłe usunięcie): biegnący najpierw `removeBegun` (timer; kod `alreadyOver` / `notBegun` – tylko plan), koniec cofany tylko przy ostatecznej odmowie
-  zapisu planu (konflikt zostaje pytaniem); „Cofnij” = najpierw plan, potem `undoRemove` (odmowa – plan wraca do stanu po usunięciu, toast).
+  zapisu planu (konflikt zostaje pytaniem); „Cofnij” = najpierw plan, potem `undoRemove` (odmowa – plan i załączniki jak po usunięciu, toast, bez „Cofnięto” – CO-4).
   „Wstałeś później?” (D337): pierwsze pokazanie karty to `question.seen` w logu (`window.rd.seen`, id `lateWakeMoved:<dzień>:<godzina>:<pobudka>`,
   `lateWakeSeenId`); silnik bierze pierwsze takie `facts.seen` dla tej pobudki dnia (`lateWakeSeenEnd`), inna pobudka / wartość spoza dnia – z planu.
 - `calendar/` (D295, `MonthGrid` wspólna z kreatorem; `cell().events` – wiersz „kropka · pierwsze · +N”, kreator ich nie daje; „Wczytaj PDF zjazdów” D357: `window.rd.zjazdyRead` → podgląd w `ZjazdyPreview` zamiast siatki,
@@ -100,7 +100,7 @@ paths:
   niczego nie zapisuje; klik w pole wyboru – zapis od razu; „Powiększ” = ta sama klasa `fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)]` (telefon: nad klawiaturą), bez przenoszenia DOM;
   `onCommit` zwraca `SaveAnswer` (`store/data.ts`: `saveAnswer`, `storedAnswer`, `SendState` dla wyniku nieznanego po wysłaniu): `false` cofa pokazany tekst, `'asked' – pytanie po
   konflikcie – zostawia go; Esc wraca do najnowszej wartości z zewnątrz) i `noteMarkdown` (rozszerzenia: `\n` = twarde łamanie, puste
-  linie = puste akapity, HTML/tabele/`PS.` jako tekst, własne ucieczki, `bareAddress` – jedna reguła adresu dla odczytu, ucieczki
+  linie = puste akapity, HTML/tabele/`PS.` jako tekst, własne ucieczki, `_x_`/`__x__` wraca z `_` (`delimiter`, SNT3.2), `bareAddress` – jedna reguła adresu dla odczytu, ucieczki
   dwukropka i autolinku; płot bloku kodu i adres linku zapisywane tak, by wracały; `NoteManager` – podklasa, biblioteka bez mutacji).
   Strażnik round-trip (`noteMarkdown`) biegnie tylko przy zapisie; filtr limitu `NOTE_MAX`, licznik i sprawdzenie przy zapisie liczą `noteLength` (= `plainNote`, bez strażnika),
   gdy zapis strażnika przekracza limit, `commit` zapisuje `plainNote` (log `console.warn`). Round-trip `tests/web/note-markdown.test.ts`, `note-property.test.ts` (przy

@@ -52,7 +52,7 @@ class Helper {
   }
 }
 
-test('samotest pomocnika: sesja, powiadomienia, układ SYSTEM_POWER_CAPABILITIES, kultura niezmienna', async () => {
+test('samotest pomocnika: sesja, powiadomienia, układ SYSTEM_POWER_CAPABILITIES, kultura niezmienna, cisza aplikacji w tyknięciach (T318)', async () => {
   const root = mkdtempSync(join(tmpdir(), 'rd-pomocnik-'))
   // A path with Polish letters: the working folder, the logs and the attributes.
   const cwd = join(root, 'Zażółć gęślą jaźń')
@@ -62,6 +62,9 @@ test('samotest pomocnika: sesja, powiadomienia, układ SYSTEM_POWER_CAPABILITIES
   const s = await h.request('selftest')
   expect(s.ok).toBe(true)
   expect(s.powerCapabilities).toEqual({ size: 76, aoAcOffset: 20, batteryScaleOffset: 32, acOnLineWakeOffset: 56 })
+  // The lock of sleep released after 30 ticks every 1 s without a state; a gap over 5 s (a wake) starts the count again
+  // (AppSilence.cs: each case answering otherwise is named).
+  expect(s.silenceWrong).toEqual([])
   expect(s.logonId).toMatch(/^[0-9a-f]{16}$/)
   expect(['notPresent', 'busy', 'd3dFullscreen', 'presentation', 'accepts', 'quietTime', 'app', 'unknown']).toContain(s.notificationState)
   expect(['enabled', 'disabledForApplication', 'disabledForUser', 'disabledByGroupPolicy', 'disabledByManifest', 'unknown']).toContain(s.toastSetting)

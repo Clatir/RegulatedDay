@@ -17,6 +17,7 @@ import { expect, test } from '@playwright/test'
 import { paths } from '../../src/shared/data/paths'
 import { dayFileFrom } from '../../src/shared/model/plan'
 import { addDays } from '../../src/shared/time/zone'
+import { runDayAt } from '../helpers/testClock'
 import { launch, withMainLog, DAY_NUMBER } from './app'
 import { seedAwake } from './seedAwake'
 
@@ -335,6 +336,46 @@ test('„Przesuń resztę dnia o…” (N17, D736): oś jutra – menu jednego b
       await expect.poll(starts, { timeout: 15_000 }).toEqual(REST_BEFORE)
       expect(blocksOf(dataDir, tomorrow)).toEqual(before)
       await expect(page.getByTestId('group-line-today')).toHaveCount(0)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('„Przesuń resztę dnia o…” (N17.9): menu kafla bloku zaczętego poza planem („Pracuję”) – pozycja czynna, „Skończyłem: <nazwa>”; „Później o 15” przesuwa resztę, linia bez „pominięto”', async () => {
+  const at = runDayAt()
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-group-rest-outside-'))
+  const { today } = seedAwake(
+    dataDir,
+    [
+      { id: 'a', categoryId: 'inne', startMin: 16 * 60, durationMin: 30, fixed: false, origin: 'user', name: 'A' },
+      { id: 'b', categoryId: 'inne', startMin: 17 * 60, durationMin: 30, fixed: false, origin: 'user', name: 'B' },
+      { id: 'e', categoryId: 'inne', startMin: 19 * 60, durationMin: 30, fixed: false, origin: 'user', name: 'E' }
+    ],
+    { at }
+  )
+  const starts = () => Object.fromEntries(blocksOf(dataDir, today).map((b) => [b.id, b.startMin]))
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1400, height: 1000 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      expect(await page.evaluate(() => window.rd.timer({ a: 'startNew', block: 'x', categoryId: 'inne', durationMin: 30 }))).toMatchObject({ ok: true })
+      const x = page.getByTestId('block-x')
+      await expect(x).toBeVisible({ timeout: 30_000 })
+      await x.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await x.click({ button: 'right' })
+      await expect(page.getByTestId('block-menu')).toHaveAttribute('aria-label', 'Zmień 1 blok')
+      // Before: no „Skończyłem”, „Przesuń resztę dnia o…” off („Po tych blokach nie ma bloków do przesunięcia…”).
+      await expect(page.getByTestId('block-menu-finish')).toContainText('Skończyłem: ')
+      await expect(page.getByTestId('block-menu-rest')).not.toHaveAttribute('aria-disabled', 'true')
+      await page.getByTestId('block-menu-rest').click()
+      await page.getByTestId('block-menu-rest-later').click()
+      await page.getByTestId('block-menu-rest-later-15').click()
+      await expect.poll(starts, { timeout: 15_000 }).toMatchObject({ a: 16 * 60 + 15, b: 17 * 60 + 15, e: 19 * 60 + 15 })
+      await expect(page.getByTestId('group-line-today')).toContainText('Przesunięto 3 bloki')
+      await expect(page.getByTestId('group-line-today')).not.toContainText('pominięto')
     })
     expect(errors).toEqual([])
   } finally {

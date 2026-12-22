@@ -15,7 +15,8 @@ i przekroczenie**`, `**Czas wolny, regeneracja i projekty**`, `**Przykład (dzie
 
 ## Pliki
 - `time/zone.ts` – przesunięcia stref (Intl, pamięć na godzinę UTC), czas ścienny ↔ chwila, godzina podwójna/nieistniejąca.
-- `time/day.ts` – dzień logiczny 04:00–04:00 Europe/Warsaw; minuty logiczne 240–1679 (00:00–03:59 = +1440).
+- `time/day.ts` – dzień logiczny 04:00–04:00 Europe/Warsaw; minuty logiczne 240–1679 (00:00–03:59 = +1440). „Teraz” do startów i porównań
+  ze startem – `ownLogicalMinuteOf` (druga 02:xx → 03:00, CZ-1; wyświetlanie – `logicalMinuteOf`); godzina przeskoczona wpisana – `skippedHourOf` (`SKIPPED_HOUR`, CZ-3).
 - `calendar/holidays.ts` – NYSE, CME_FX, UK (LSE), PL; reguły + `HOLIDAY_EXCEPTIONS` (każde wydanie może dopisać).
 - `model/categories.ts`, `model/settings.ts` (typy dni, zakresy, oś zmian `settingsOn`), `model/plan.ts` (szablony
   z wersjami, plan wykładów, plik dnia), `model/events.ts` (rodzaje zdarzeń logu, `parseEvent`, `daySnapshotOf`),
@@ -34,7 +35,8 @@ i przekroczenie**`, `**Czas wolny, regeneracja i projekty**`, `**Przykład (dzie
 - `engine/templateApply.ts` (D540–D545, T1900–T1905) – „Zastosuj / Odwołaj szablon w…”: kopia bloków wersji dnia z id `templateBlockId` (jak własny dzień szablonu – `isOfTemplate`), kolizja = nakładanie w czasie bez tła, `asksMode` (pytanie tylko bez bloków szablonu), „Nadpisz” nie rusza zaczętych i `layerKept`; okno – `features/templates/applyDays.ts`, `ApplyTemplate.tsx`, daty – `shared/dateInput.ts`.
   Dziś i dni minione (D546–D552, T1911–T1961): `judgeApply(t, day, ApplyTiming)` na godzinach „jak dzień je ma” (`asTheDayHasThem`) – „od teraz”
   (`movesWithNow`, `moved`), minione (koniec ≤ `nowMin`), powody `left` przed kolizją (`anchoredClosure`), `takeGoneBy` (wspólne z procesem
-  głównym). Plik i fakty jednym krokiem `folder.applyTemplateDays` (`templateDoneDrafts`, `recordWith`, `barDay(…, file)`), „Cofnij” –
+  głównym); miejsca bloków – `placesOf` (siatka dnia, bez buforów; to samo w `templateDoneDrafts` – przegląd r2); kolizje na indeksach siatki (`DayRun` – siatka),
+  „minione” – chwila końca ≤ teraz (`goneByAt`, `ApplyTiming.at`), zegar tylko do zapisu startu bloku obok (r3). Plik i fakty jednym krokiem `folder.applyTemplateDays` (`templateDoneDrafts`, `recordWith`, `barDay(…, file)`), „Cofnij” –
   `judgeTemplateUndo` + `undoTemplateDays` (`templateDoneUndo`, `kept`); najpierw ocena, potem `edit` i fakty wg wyniku kolejki
   (wpisy `whole`, `EditQueue.applyStep` – wycofanie w tej samej turze; czeka na folder – zaliczenia należne `owed.json` / `settleOwed`, D552); `dayRuns` (biegi dla okna); `takeIn` (wspólne z pytaniem kolizji);
   dzień zamrożony – `regrade` / `regradeDue` / `regradeEdit`; przebieg prowadzącego w trakcie – `planWrite` (T1950–T1961).

@@ -1,8 +1,10 @@
 /**
  * Paczka H przeglądu intuicyjności (1.61.0), część komputera:
  * - UX-PC-7 (D1009): „Tydzień” przy 1280 i 860 px – żadna godzina kafelka nie jest ucięta („08:0…”): jest cała albo jej nie ma;
- * - UX-PC-16 (D1010): „Dziś” w oknie węższym niż 1000 px – panel bloku jest nakładką nad osią (oś zostaje na całą szerokość), szersze okno – kolumna jak dotąd;
- * - UX-PC-17 (D1011): oś „Dziś” jest jednym przystankiem Tab, ↑ / ↓ przechodzą między blokami (fokus i zaznaczenie razem), Enter otwiera panel.
+ * - UX-PC-16 (D1010): „Dziś” w oknie węższym niż 1000 px – panel bloku jest nakładką nad osią (oś zostaje na całą szerokość), szersze okno – kolumna jak dotąd
+ *   (UX1.4: oś tej samej szerokości przy panelu bloku i panelu „Dzień”);
+ * - UX-PC-17 (D1011): oś „Dziś” jest jednym przystankiem Tab, ↑ / ↓ przechodzą między blokami (fokus i zaznaczenie razem), Enter otwiera panel; po Esc Tab
+ *   idzie do kosztu bloku z obrysem (1.61.0-DW.3).
  */
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -127,8 +129,16 @@ test('UX-PC-16 (D1010): „Dziś” w oknie węższym niż 1000 px – panel blo
         } else {
           // Szerokie okno: panel jest kolumną, która zabiera osi miejsce.
           expect(axis.x + axis.width).toBeLessThanOrEqual(panel.x + 1)
+          // UX1.4: tyle samo co panel „Dzień” – panel tej samej szerokości, oś (i przewijany dzień) nie zmienia szerokości przy otwarciu i zamknięciu bloku.
+          const dayScroll = async () => (await page.getByTestId('day-scroll').boundingBox())!.width
+          const openScroll = await dayScroll()
+          expect(Math.abs(axis.width - closedAxis.width)).toBeLessThan(1)
           await page.keyboard.press('Escape')
           await expect(editor).toHaveCount(0)
+          const side = (await page.getByTestId('day-side').boundingBox())!
+          expect(Math.abs(side.width - panel.width)).toBeLessThan(1)
+          expect(Math.abs((await dayScroll()) - openScroll)).toBeLessThan(1)
+          expect(Math.abs((await axisBox()).width - closedAxis.width)).toBeLessThan(1)
         }
       })
     } finally {
@@ -203,6 +213,23 @@ test('UX-PC-17 (D1011): oś „Dziś” to jeden przystanek Tab; ↑ / ↓ przec
       await page.keyboard.press('Enter')
       await expect(page.getByTestId('block-a4')).toHaveAttribute('data-selected', 'true')
       await expect(page.getByTestId('block-editor')).toBeVisible()
+      // 1.61.0-DW.3: Esc zamyka panel, obrys zostaje na bloku – następny Tab idzie do jego kosztu (nie do bloku najbliższego „teraz”), kolejny poza oś.
+      // Dwa bloki: przystanek z reguły (trwający / pierwszy od teraz) nie może być oboma.
+      const costFocused = () => page.evaluate(() => (document.activeElement?.hasAttribute('data-cost-of') ? (document.activeElement.closest<HTMLElement>('[data-tile-id]')?.dataset.tileId ?? null) : null))
+      for (const id of ['a4', 'a2']) {
+        if (id !== 'a4') {
+          await page.getByTestId(`block-${id}`).focus()
+          await page.keyboard.press('Enter')
+          await expect(page.getByTestId('block-editor')).toBeVisible()
+        }
+        await page.keyboard.press('Escape')
+        await expect(page.getByTestId('block-editor')).toHaveCount(0)
+        expect(await focused()).toBe(id)
+        await page.keyboard.press('Tab')
+        expect(await costFocused()).toBe(id)
+        await page.keyboard.press('Tab')
+        expect(await inAxis()).toBe(false)
+      }
     })
   } finally {
     await app.close()

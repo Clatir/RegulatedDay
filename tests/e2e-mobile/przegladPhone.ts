@@ -1,6 +1,7 @@
 // Przegląd intuicyjności – wspólny pomocnik specyfikacji telefonu (`przeglad-tel-*.spec.ts`; poza CI, tylko z RD_PRZEGLAD).
 // Otwiera aplikację telefonu na fałszywym OneDrive z bogatymi, zmyślonymi danymi, daje pomiar pasów ekranu i dolne menu.
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect } from './page-errors'
 import { paths } from '../../src/shared/data/paths'
 import { newRequest, newTask } from '../../src/shared/model/requests'
 import { addDays } from '../../src/shared/time/zone'
@@ -113,7 +114,6 @@ export async function openPhone(page: Page, opts: OpenOpts = {}): Promise<{ srv:
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [DENSITY_KEY, density])
   if (opts.lanes) await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [LANES_PREFS[0], LANES_PREFS[1]])
-  page.on('pageerror', (e) => console.error('pageerror', e))
   await page.setViewportSize(viewport)
   // The insets of the notch and the home bar – Chromium only (CDP); WebKit (the iPhone's CI job) measures without them, which only leaves more room.
   if (insets && page.context().browser()?.browserType().name() === 'chromium') {

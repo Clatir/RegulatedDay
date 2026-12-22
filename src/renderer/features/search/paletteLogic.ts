@@ -10,7 +10,7 @@ import { navigate, openDay, openPick, openRitual, type Page } from '../../store/
 
 export type Row =
   | { type: 'head'; label: string }
-  | { type: 'hit'; record: SearchRecord }
+  | { type: 'hit'; record: SearchRecord; title?: boolean }
   | { type: 'more'; group: GroupId; rest: number }
 
 /** The rows of the groups: a group opened (`open`) shows all its results, else five and the count of the rest. */
@@ -19,7 +19,7 @@ export function rowsOf(groups: readonly SearchGroup[], open: ReadonlySet<GroupId
   for (const g of groups) {
     rows.push({ type: 'head', label: g.label })
     const shown = open.has(g.id) ? g.hits : g.hits.slice(0, GROUP_SIZE)
-    for (const h of shown) rows.push({ type: 'hit', record: h.record })
+    for (const h of shown) rows.push({ type: 'hit', record: h.record, title: h.title })
     if (shown.length < g.hits.length) rows.push({ type: 'more', group: g.id, rest: g.hits.length - shown.length })
   }
   return rows
@@ -27,6 +27,19 @@ export function rowsOf(groups: readonly SearchGroup[], open: ReadonlySet<GroupId
 
 /** Rows the keys can stop at (not the headings), as indexes into `rows`. */
 export const selectable = (rows: readonly Row[]): number[] => rows.flatMap((r, i) => (r.type === 'head' ? [] : [i]))
+
+/**
+ * Where the selection starts (UX15.2): the first result whose title answers the query, though its group stands lower – a
+ * phrase found only in the keys of a field above („twardy koniec” in „Powiadomienia Windows”) gives way to the concept of
+ * that name; with no such result (or no query), the first row. The groups keep their order (spec „Wyszukiwarka Ctrl K”).
+ */
+export function firstStop(rows: readonly Row[], stops: readonly number[]): number {
+  const at = stops.findIndex((i) => {
+    const r = rows[i]
+    return r?.type === 'hit' && r.title === true
+  })
+  return Math.max(at, 0)
+}
 
 /** The next place of the selection among `count` rows, wrapping round both ends; nothing to select: −1. */
 export function stepIndex(at: number, count: number, delta: 1 | -1): number {

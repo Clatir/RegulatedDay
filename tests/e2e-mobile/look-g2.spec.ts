@@ -1,7 +1,8 @@
 // Poprawki po przeglądzie rewampu 6a, grupa G2 (T5870–T5876), sprawdzone na prawdziwym CSS zbudowanej aplikacji (`npm run build:mobile:e2e` – ten sam
 // `index.css` co okno komputera): zdania w oknach z klasą `num` się zawijają, a liczba nie; fokus w grupie, która przycina, jest rysowany wewnątrz;
 // wskazanie pozycji menu i wyłączony przycisk główny różnią się od tła w obu trybach. Klasy z komponentów (strukturę pilnują testy web i unit).
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { startPhoneServer, type PhoneServer } from './server'
 
 let srv: PhoneServer | null = null
@@ -14,6 +15,9 @@ test.afterEach(async () => {
 async function stage(page: Page, body: string, theme: 'light' | 'dark' = 'light'): Promise<void> {
   srv = await startPhoneServer()
   await page.goto(srv.url)
+  // The app's screens mounted first (their stylesheets come with the screens' chunk) – a start cut short by `setContent` threw React's #299
+  // (its root gone), a page error the shared fixture fails on (dryf FI #8).
+  await expect(page.getByTestId('phone-connect')).toBeVisible()
   const css = await page.evaluate(async () => {
     const hrefs = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')).map((l) => l.href)
     return (await Promise.all(hrefs.map((h) => fetch(h).then((r) => r.text())))).join('\n')

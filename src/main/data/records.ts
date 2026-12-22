@@ -8,7 +8,7 @@
  */
 import { join } from 'node:path'
 import { BROKEN_WHY, classify, historyKey, isPhoneCopy, paths } from '@shared/data/paths'
-import { deepEqual, merge3, type MergeConflict } from '@shared/data/merge'
+import { deepEqual, intoGoneItem, merge3, setAt, type MergeConflict, type Path } from '@shared/data/merge'
 import { dayRemovals, type RemovalMarks } from '@shared/data/removed'
 import { earlierOnce, laterWins, quietChange } from '@shared/model/rd'
 import { isRootGone, type DataFs } from './fsio'
@@ -35,6 +35,13 @@ export class BrokenRecordError extends Error {
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** `root` with every item `path` goes into made with its id where it is not there (a version kept never holds an item without its id). */
+function withItems(root: unknown, path: Path): unknown {
+  let out = root
+  for (let i = 0; i < path.length - 1; i++) if (path[i]!.startsWith('#') && intoGoneItem(out, path.slice(0, i + 2))) out = setAt(out, path.slice(0, i + 1), { id: path[i]!.slice(1) })
+  return out
+}
 
 export { historyKey }
 
@@ -138,6 +145,30 @@ export class RecordStore {
     await this.drop(rel, before.status === 'ok' ? before.value : null)
   }
 
+  /**
+   * Your change of items removed elsewhere („Zostaw moje” for a block taken off the day on another computer, DA-1): nowhere in the file to
+   * lay it, so it is kept in the record's history – the newest of `versions` (the record's history listed by the caller before the queue's
+   * turn this runs in: listing it may fetch from OneDrive, whose writes take a turn – never from inside one) that still had the items, your
+   * fields laid over it, as a version from a conflict marked kept (`KEPT_MARK` – never pruned with the edits' versions; „Przywróć” in
+   * „Historia” brings it back); none had them – the file now with each item made with its id (never one without it). The paths kept: only
+   * fields whose item is still not in the file (one back meanwhile is laid by the queue as ever); null – not kept now (the file not readable,
+   * the version not written): the question stays.
+   */
+  async keepGone(rel: string, fields: ReadonlyArray<{ path: Path; value: unknown }>, versions: readonly unknown[]): Promise<Path[] | null> {
+    const c = classify(rel)
+    if (!c) return null
+    const cur = await this.read(rel)
+    if (cur.status === 'unreadable') return null
+    const now = cur.status === 'ok' ? cur.value : undefined
+    const still = fields.filter((f) => now === undefined || intoGoneItem(now, f.path))
+    if (!still.length) return []
+    const { kind, id } = historyKey(c)
+    const had = versions.find((v) => isPlain(v) && still.every((f) => !intoGoneItem(v, f.path)))
+    let value: unknown = had ?? now ?? {}
+    for (const f of still) value = setAt(withItems(value, f.path), f.path, f.value)
+    return (await this.o.history.snapshot(kind, id, value, 'conflict', undefined, undefined, true)) ? still.map((f) => f.path) : null
+  }
+
   /** Conflict copies in a folder of the data (relative paths with the file each is a copy of). */
   async conflictCopies(dirRel: string): Promise<Array<{ copy: string; canonical: string }>> {
     const out: Array<{ copy: string; canonical: string }> = []
@@ -170,9 +201,16 @@ export class RecordStore {
       // OneDrive has not brought yet (the copy came first): the copy waits (`waits`), joined once the file is there (T4714) –
       // or kept in the history all the same once its wait is over (`waited`, the folder counts it – T4727; `kept: 'waited'` –
       // that decided, not a record known, T4757).
+      // History that cannot be listed now (held by OneDrive or an antivirus) is unknown, never „no versions” (DA-2): the removal may be
+      // there – the copy waits for the next turn, joined nowhere.
       const c = classify(canonicalRel)
       const key = c ? historyKey(c) : null
-      const last = key ? await this.o.history.lastReason(key.kind, key.id, ['conflict']) : null
+      let unread = false
+      const noteUnread = () => {
+        unread = true
+      }
+      const last = key ? await this.o.history.lastReason(key.kind, key.id, ['conflict'], noteUnread) : null
+      if (unread) return { joined: false, conflicts: [] }
       const removed = last === 'delete'
       const phone = !removed && isPhoneCopy(copyRel)
       const known = this.seen.has(canonicalRel) || last === 'archive'

@@ -53,6 +53,12 @@ export const START_AHEAD_MS = 5 * 60_000
 export const SOUND_AHEAD_MS = 12 * 3_600_000
 
 /** The id of the notice before a block's start (`main/widget.ts` – the grid index of its planned start). */
+/**
+ * The key of the phone's notice of the signature expiring (D861, `signing:<expiry>`): its own – no folder's; it stays through signing out
+ * (T4738, the phone's `clearDelivered` leaves it).
+ */
+export const SIGNING_NOTICE_PREFIX = 'signing:'
+export const isSigningKey = (key: unknown): boolean => typeof key === 'string' && key.startsWith(SIGNING_NOTICE_PREFIX)
 export const start5Key = (day: string, blockId: string, startIdx: number): string => `notice:${day}:start5:${blockId}:${startIdx}`
 
 const clockOf = (at: number): string => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at)

@@ -282,3 +282,23 @@ describe('pliki awarii przy starcie, których nie da się odczytać albo zapisa�
     }
   })
 })
+
+describe('awaria przy plikach niezgodnych z manifestem nie jest awarią wydania (AK-7, T285)', () => {
+  it('poprzedni przebieg tej samej wersji, której pliki start uznał za niezgodne: bez awarii wydania', async () => {
+    const { releaseCrash } = await import('../../src/main/crash/versions')
+    // X runs with the banner „nie dokończyła się” (its files against its manifest) and its previous run crashed.
+    expect(releaseCrash('1.5.0', '1.5.0', '1.5.0')).toBeNull()
+    // A sound installation: the crash counts as before.
+    expect(releaseCrash('1.5.0', '1.5.0', null)).toBe('1.5.0')
+    // Another version's crash: only the running version's files were checked – it counts.
+    expect(releaseCrash('1.4.0', '1.5.0', '1.5.0')).toBe('1.4.0')
+    expect(releaseCrash(null, '1.5.0', '1.5.0')).toBeNull()
+  })
+
+  it('start aplikacji liczy awarię wydania przez tę regułę (nie wprost z werdyktu)', () => {
+    const src = readFileSync(join(__dirname, '../../src/main/index.ts'), 'utf8')
+    expect(src).not.toMatch(/recordRun\(userData, app\.getVersion\(\), verdict/)
+    expect(src).toMatch(/releaseCrash\(crashed, app\.getVersion\(\), unfinished\)/)
+    expect(src).toMatch(/judgePreviousRun\(banner\?\.kind === 'unfinished' \? banner\.version : null\)/)
+  })
+})

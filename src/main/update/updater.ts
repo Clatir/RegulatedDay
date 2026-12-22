@@ -48,6 +48,9 @@ export interface UpdaterDeps {
   nightInstall: () => boolean
 }
 
+/** The windows see the download's percent move at most this often, and only when its whole number changed. */
+export const PROGRESS_EVERY_MS = 250
+
 const NETWORK_ERROR =
   /net::ERR_|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|fetch failed|failed to fetch|terminated|other side closed|socket hang up|aborted/i
 
@@ -213,6 +216,9 @@ export class Updater {
   private async doDownload(): Promise<void> {
     const release = this.latest
     if (!release) return
+    // A download of this version (or a newer one) is ready already: nothing to fetch – as in check(). A try that failed
+    // here would take its ready.json away (FI B122: a failed download keeps the one downloaded before).
+    if (this.ready && compareVersions(this.ready.version, release.version) >= 0) return
     const asset = (n: string) => release.assets.find((a) => a.name === n)!
     const dir = join(this.d.updateDir, release.version, 'download')
     try {
@@ -222,8 +228,11 @@ export class Updater {
       const manifest = asset(MANIFEST_ASSET)
       const setupSha = expectedSha256(setup, sums)
       const manifestSha = expectedSha256(manifest, sums)
-      this.progress = { received: 0, total: setup.size + manifest.size }
+      const total = setup.size + manifest.size
+      this.progress = { received: 0, total }
       this.set('downloading', { error: null })
+      // The banner „Pobieram wersję X: N %” follows the download (FI sent it too): throttled, the phase unchanged.
+      let sent = { at: this.now, percent: 0 }
       for (const [a, sha] of [
         [manifest, manifestSha],
         [setup, setupSha]
@@ -234,7 +243,12 @@ export class Updater {
         await downloadVerified(this.d.fetch, a.url, dest, sha, {
           expectedSize: a.size,
           onProgress: (received) => {
-            this.progress = { received: base + received, total: setup.size + manifest.size }
+            this.progress = { received: base + received, total }
+            const percent = Math.floor((this.progress.received * 100) / Math.max(1, total))
+            const now = this.now
+            if (percent === sent.percent || now - sent.at < PROGRESS_EVERY_MS) return
+            sent = { at: now, percent }
+            this.d.onState(this.view())
           }
         })
       }

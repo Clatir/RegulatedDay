@@ -32,7 +32,7 @@ import { foldFacts, isPassive, lastRunEnd, OPEN, pausedPlaceOf, ranMinutes, type
 import { countedEvents, isFreeDay } from './freeze'
 import { atOf, gridOf } from './grid'
 import { plannedEndOf } from './timer'
-import { parkedItems, type ParkedHow } from './parked'
+import { parkedHow, parkedItems, type ParkedHow } from './parked'
 import { dayEnd, logicalMinuteOf } from '../time/day'
 import { addDays } from '../time/zone'
 
@@ -342,7 +342,9 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
       push(info, named, sw?.from ?? f.startedAt, end, begunState(f, when), false, p.steps, false, back, undefined, p, restFrom)
       continue
     }
-    const gone: HorizonBlockState | null = f?.parkedAt != null ? 'parked' : f?.cancelledAt != null ? 'cancelled' : null
+    // D1040, D1047: a block parked before it began is no tile of the column – it stands in „Zaparkowane: N” (`parked`); cancelled from there – a cancelled one.
+    if (parkedHow(f) === 'unstarted') continue
+    const gone: HorizonBlockState | null = f?.cancelledAt != null ? 'cancelled' : null
     const span = plannedSpan(info, byId)
     const fc = gone == null && nowIdx != null ? placed.get(p.id) : undefined
     const from = fc?.from ?? span?.start
@@ -474,7 +476,8 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
     date: ctx.date,
     when,
     read: 'full',
-    dayType: state.dayType,
+    // SE5: the type of now – a change of type this very minute too (`state.dayType` is the type in force at the minute, from the next one).
+    dayType: state.facts.snapshots.at(-1)?.dayType ?? ctx.snapshot.dayType,
     templateId: ctx.snapshot.templateId,
     frozen: frozen != null,
     // D642: the tiles at their plan's place only beside the strip that counts them there – the day's module on as counted (its own switches too).

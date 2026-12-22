@@ -1,0 +1,267 @@
+{
+  "batch": "RD-pc12",
+  "results": [
+    {
+      "id": "N17.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n17-rest.spec.ts „N17.2”: przykład N17.1 (jutro A–D, stały F) → prawy przycisk na A → „Przesuń resztę dnia o…” → „Resztę później o…” → 30 min, potem Ctrl+Z – plik dnia identyczny jak przed zmianą (wszystkie pola), kafelki F 20:30, B 19:00. Wariant z „Cofnij” w linii – istniejący tests/e2e/group-select.spec.ts („Przesuń resztę dnia o…” oś jutra i „Tydzień”) – przechodzi. Uwaga: od D736 F jedzie z resztą (+30), więc przykład N17.1 daje dziś A 18:30, B 19:30, F 21:00, C 22:00, D 23:30.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N17.2-1-po-przesunieciu.png",
+        "test-results/odbior-maszynowy/RD-pc12/N17.2-2-po-ctrl-z.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N17.3",
+      "verdict": "ZASTAPIONE",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n17-rest.spec.ts „N17.3”: dziś 15:00, blok planu X zaczęty z panelu, prawy przycisk na trwającym X → „Później o 15”: X zostaje (biegnie od 15:00), B 16:00→16:15, C 18:00→18:15, linia „Przesunięto 3 bloki” bez „pominięto”. Stały F 16:30→16:45 – zgodnie z D736 (stałe jadą z resztą), nie jak w opisie. Sesje zostają – tests/unit/engine/shift-rest.test.ts („chronione i w tle jadą…, sesja zostaje”, D736 „zostają: sesja, wykład…”) – przechodzą.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N17.3-1-trwajacy-plus-15.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D736 (1.47.0) – „Przesuń resztę dnia” przesuwa też bloki stałe; zostają sesje, wykłady, zjazdy i bloki zaczęte",
+      "bug": null
+    },
+    {
+      "id": "N17.4",
+      "verdict": "ZASTAPIONE",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n17-rest.spec.ts „N17.4”: dziś 15:00, A 15:20, B 15:50 tuż za nim, Y „po bloku” B, D 16:40; „Resztę wcześniej o… 60” z B: B na 15:00 (nie przed teraz), Y zaraz za B (dostał godzinę), D za Y, A zostaje 15:20 – B leży na A bez blokady (D677/D684 – nakładanie na blok przed resztą dozwolone). „Blok pod stałym” – od D736 jedzie o N razem ze stałym (unit shift-rest „przegląd r3 3.”); „nie przed stałym” zastąpione ostrzeżeniem „nakłada się na stały” (unit „kolejność ostrzeżeń”, „na chroniony”). Wszystkie unit testy przechodzą.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N17.4-1-przed.png",
+        "test-results/odbior-maszynowy/RD-pc12/N17.4-2-wczesniej-60.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D677 (1.39.0, sztywno wcześniej, nakładanie z ostrzeżeniem), D684, D736 (1.47.0, stałe też jadą)",
+      "bug": null
+    },
+    {
+      "id": "N17.5",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n17-rest.spec.ts „N17.5”: „Tydzień” (następny tydzień), Ctrl+klik B wtorku i A środy → prawy przycisk („Zmień 2 bloki”) → „Później o 15”: wtorek od B (A zostaje), środa od A; jedna linia „Przesunięto 5 bloków · ostrzeżenia w 2 dniach”, jedno „Cofnij” przywraca oba dni. „Blok na stałym zapisany tam, gdzie pokazuje kolumna” – unit shift-rest „przegląd r2 3.” (dzień przyszły, o N od planu) przechodzi.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N17.5-1-dwa-dni.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N17.6",
+      "verdict": "ZASTAPIONE",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n17-rest.spec.ts „N17.6”: jutro A 18:00 i ostatni stały F 20:00 – prawy przycisk na F w „Dziś” i w „Tygodniu”: pozycja „Przesuń resztę dnia o…” CZYNNA (od D736 sam stały się przesuwa; z „Tygodnia” +15 przesuwa F na 20:15, „Cofnij” przywraca). W „Szablonach” (szablon „Dzień zwykły”, każdy kafel) pozycji nie ma – ta część punktu nadal obowiązuje i przechodzi. Web: tests/web/group-menu.test.ts („kolumny (D736): sam blok stały na końcu dnia daje „Przesuń resztę dnia o…””).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N17.6-1-dzis-staly-menu.png",
+        "test-results/odbior-maszynowy/RD-pc12/N17.6-2-tydzien-staly-menu.png",
+        "test-results/odbior-maszynowy/RD-pc12/N17.6-3-szablon-menu.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D736 (1.47.0) – stały blok jedzie z resztą, więc ostatni stały ma czynną pozycję",
+      "bug": null
+    },
+    {
+      "id": "N17.7",
+      "verdict": "ZASTAPIONE",
+      "how": "Bufory dekompresji przestały być wstawiane same – D708 p. 5 i D712: aplikacja proponuje „Regeneracja po „X” · Wstaw” (zwykły blok Regeneracji); ustawienie to dziś „Proponuj regenerację po bloku”. Istota (wstawiona regeneracja/bufor idzie za nowym końcem źródła, bez ostrzeżenia o miejscu; „Wcześniej” – następny za buforem) sprawdzona w tests/unit/engine/shift-rest.test.ts: „bufory dekompresji (N7)…”, „+30 od spotkania: bufor idzie za nowym końcem”, „r3-2. wcześniej… trzyma się końca bufora”, „−60 za stałym źródłem z buforem”, „przegląd 1.47.0 r1 7.” (T3713) – wszystkie przechodzą.",
+      "screenshots": [],
+      "windowsRemaining": null,
+      "supersededBy": "D708 p. 5, D711, D712 (1.42.0) – bufor = proponowany blok Regeneracji, nie wstawia się sam",
+      "bug": null
+    },
+    {
+      "id": "N17.8",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n17-rest.spec.ts „N17.8”: jutro X 02:30, Y 03:20, stały F 03:57; „Później o 60” z X: wszystkie trzy zostają w pliku dnia, starty ≤ 03:59, kolejność X<Y≤F, X 03:30, linia „… za końcem doby”, kafelki widoczne na osi. Unit: shift-rest „przegląd r3 1. wykład o 03:59…”, „za końcem doby…”, „doba 25-godzinna” – przechodzą. (Od D736 stały też jedzie, ale najwyżej do 03:59.)",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N17.8-1-koniec-doby.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N17.9",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n17-rest.spec.ts: „N17.9b” (blok planu E 19:00 zaczęty i skończony o ~15:00 → „Później o 15” z jego kafla: A 16:15, B 17:15, E zostaje, linia „Przesunięto 2 bloki” bez „pominięto”) – PRZECHODZI. „N17.9a” (blok zaczęty bez planu – jak „Pracuję”: timer startNew, 30 min „Inne obowiązki”, biegnie od 15:00; plan A 16:00, B 17:00, E 19:00) – prawy przycisk na jego kaflu: „Przesuń resztę dnia o…” WYŁĄCZONA z powodem „Po tych blokach nie ma bloków do przesunięcia…”; całe menu traktuje zaznaczenie jak puste (brak też „Skończyłem: …” z D669). Silnik sam liczy to dobrze (unit shift-rest „przegląd r1 6. blok zaczęty poza planem wyznacza początek reszty (pozycja menu nie jest wyłączona)” przechodzi) – błąd w warstwie menu.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N17.9-0-menu-bez-planu.png",
+        "test-results/odbior-maszynowy/RD-pc12/N17.9-0-menu-skonczony.png",
+        "test-results/odbior-maszynowy/RD-pc12/N17.9-2-skonczony.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": {
+        "summary": "Menu kafla bloku zaczętego poza planem („Pracuję”, przerwa z paska) w „Dziś” nie widzi tego bloku: „Przesuń resztę dnia o…” wyłączona („Po tych blokach nie ma bloków do przesunięcia”), brak „Skończyłem: <nazwa>”, wszystkie pozycje „Żaden z wybranych bloków jej nie przyjmie”.",
+        "steps": "Dziś 15:00, plan: A 16:00, B 17:00, E 19:00 (elastyczne). Zacznij blok spoza planu („Pracuję” / window.rd.timer({a:'startNew', block:'x', categoryId:'inne', durationMin:30})). Prawy przycisk na jego kaflu na osi „Dziś” → „Przesuń resztę dnia o…”.",
+        "expected": "Pozycja czynna; „Później o 15” przesuwa A, B, E o 15 min od miejsca, w którym biegnie blok; linia bez „pominięto” (N17.9, D584, unit „przegląd r1 6.”). Menu ma też „Skończyłem: Inne obowiązki” (D669).",
+        "actual": "Pozycja wyłączona z powodem „Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady, zajęcia i dojazdy zostają)”; menu „Zmień 1 blok” z samymi wyłączonymi pozycjami, bez „Skończyłem”.",
+        "suspect": "src/renderer/features/plan/useAxisGroup.tsx:96-104 – blocksOf zwraca [] dla id, którego nie ma w `plan` (blok zaczęty poza planem nie jest w pliku dnia), więc blockMenu dostaje pustą listę i judge([]) daje rest.take = 0"
+      }
+    },
+    {
+      "id": "N17.10",
+      "verdict": "PRZECHODZI",
+      "how": "tests/unit/engine/shift-rest.test.ts: „przegląd r2 (N17) 5. wcześniej: zaparkowany blok obok pierwszego zostaje na starej godzinie, poza grupą” i „przegląd r1 3. grupa równoległa: zaparkowany blok obok zostaje (bez nowej godziny, poza liczbą)” – przechodzą (silnik, ta sama funkcja shiftedRestDay, której używa menu). Bez własnego e2e – zasiew grupy równoległej z zaparkowanym blokiem w UI pominięty.",
+      "screenshots": [],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N1.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n1-n12-n2.spec.ts „N1.1”: Ustawienia → sekcja „Pytania w ciągu dnia”: przełącznik „Bloki przy komputerze jednym ciągiem” domyślnie „wyłączone” (aria-checked=false); pasek „Zmiany ustawień działają: od jutra / od dziś / od daty”; wybór „od dziś” + klik – „włączone”, w rd.json zmiana deskChain: true od dzisiejszej daty. Unit desk-chain „jest domyślnie wyłączone…” przechodzi.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N1.1-1-wylaczone.png",
+        "test-results/odbior-maszynowy/RD-pc12/N1.1-2-wlaczone-od-dzis.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N1.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n1-chain.spec.ts (Linux/xvfb, bezczynność systemu podstawiona na 0 s = „pracujesz”, ustawienie od dziś): po ustaleniu prowadzącego A (1 min, przy komputerze) dobiega końca – w pasku okna linia „Dalej: Raport · Cofnij”, Raport biegnie, brak „Dalej?”; w logu dokładnie dwa zdarzenia reguły deskChain (koniec A, start B). Teksty dwóch wierszy „Zrobione automatycznie” – unit desk-chain „teksty listy” i „po zmianie następnego… lista” oraz tests/fs/widget.test.ts „o końcu bloku przy aktywności: linia „Dalej: Raport · Cofnij” pierwsza, 10 s” – przechodzą.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N1.2-1-linia-dalej.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N1.3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n1-chain.spec.ts: „Cofnij” linii w ciągu 10 s – A („Inne obowiązki”) biegnie dalej, Raport niezaczęty (dalej „Dalej: Raport”), linia znika, pasek pyta „Dalej?” (Dalej: Raport / Przedłuż), ciąg nie wraca (jedno zdarzenie startu w logu, brak nowej linii). „Także po Przedłuż” – unit desk-chain „cofnięcie końca albo startu… ciąg nie wraca, też po „Przedłuż”” przechodzi (e2e nie czekało 15 min na nowy koniec).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N1.3-1-po-cofnij-dalej-pytanie.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N1.4",
+      "verdict": "PRZECHODZI",
+      "how": "tests/unit/engine/desk-chain.test.ts „bez wejścia od 3 min przed końcem: nic, „Dalej?” jak dotąd” oraz „wejście w ciągu 2 min przed końcem (po przerwie) – aktywny” – przechodzą (wejście czytane z bezczynności systemu, reguła idleMinAt w auto.ts). Bez e2e (wymagałoby 3 min bezczynności po ustaleniu prowadzącego).",
+      "screenshots": [],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N1.5",
+      "verdict": "PRZECHODZI",
+      "how": "tests/unit/engine/desk-chain.test.ts – każdy przypadek osobno, przy każdym „Dalej?” i brak ciągu: B 6 min po końcu („…6 min po – jak dotąd”), B posiłek/bierny („następny poza komputerem albo bierny”), sesja / wykład / blok stały / dojazd w 5 min, trwające okno stałego (T2864), bufor dekompresji po A („wygrywa”), A ostatni blok pracy, B za zatwierdzoną granicą („za granicą…”) – wszystkie przechodzą.",
+      "screenshots": [],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N1.6",
+      "verdict": "CZESCIOWO",
+      "how": "tests/fs/widget.test.ts (opis „„Dalej: <nazwa> · Cofnij” po ciągu przy komputerze (N1…)”): „„Przedłuż” czekające na drugie kliknięcie: prowadzący czeka z ciągiem, po 10 s – ten sam koniec (T2861)”, „czekające „Przedłuż”: „Anuluj” zwalnia prowadzącego od razu”, „„Potwierdź” czekającego „Przedłuż”: prowadzący nie pisze ciągu… – blok przedłużony (T2868)”, „„Potwierdź”: czekanie… nie wygasa w trakcie przedłużania” – przechodzą; unit desk-chain „czekające „Przedłuż” (hold)” i „górna granica 60 s” – przechodzą. Nie klikano prawdziwego paska tuż przed 0:00.",
+      "screenshots": [],
+      "windowsRemaining": "Za granicą, kilka sekund przed końcem bloku A kliknij na pasku „Przedłuż” (pokaże koszt); „Potwierdź” – A przedłużony, B nie startuje; osobno „Anuluj” – B rusza sam w ciągu minuty.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N1.7",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Kolejność okien (D229) – tylko Windows. Logika linii „Dalej: …” sprawdzona w N1.2 (Linux, xvfb); istniejący test Windows tests/e2e/bar-windows.spec.ts „ciąg przy komputerze na pasku pulpitu… pasek dalej pod oknami (N1, D620)” sprawdza to w CI Windows (tu nieuruchamialny – win32).",
+      "screenshots": [],
+      "windowsRemaining": "Połóż okno (np. przeglądarkę) częściowo na pasku pulpitu i poczekaj na koniec bloku przy włączonym ciągu: linia „Dalej: …” ma pojawić się w pasku pod tym oknem, pasek nie wychodzi na wierzch.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N1.8",
+      "verdict": "CZESCIOWO",
+      "how": "Logika dwóch komputerów: unit desk-chain „dwa komputery: wejście na drugim się liczy”, „log drugiego komputera… obie połówki cofnięte (T2865)”, „ten sam zapis w każdym przebiegu” (ciąg raz – deterministyczne id); tests/fs/widget.test.ts „odpowiedź „Dalej” / „Przedłuż” na „Dalej?”, gdy z przodu jest już inny blok: odmowa „Już biegnie: Raport” (T2862)”, „„Przedłuż” z krokiem +15 i „Potwierdź”, gdy z przodu jest już inny blok: odmowa, nic nie przedłużone” i „o końcu bloku… „Cofnij” – Pisanie biegnie dalej” – przechodzą. Dwóch fizycznych komputerów na wspólnym folderze nie da się tu odtworzyć.",
+      "screenshots": [],
+      "windowsRemaining": "Dwa komputery na tym samym folderze OneDrive: drugi prowadzi; na nieprowadzącym kliknij „Przedłuż”, a po starcie ciągu „Potwierdź” – ma być „Już biegnie: B”, B się nie przedłuża; „Cofnij” linii przywraca A.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N1.9",
+      "verdict": "PRZECHODZI",
+      "how": "tests/fs/widget.test.ts: „„Dalej” kliknięte na pasku, który pokazywał jeszcze poprzedni blok: odmowa „Już biegnie: Raport” – nic nie kończy (D621)”, „„Dalej” po bloku skończonym gdzie indziej: linia „Zaczęto: Raport · Cofnij”… (T2869)”; unit desk-chain „pokazany blok zapauzowany gdzie indziej: … odmowa „ten blok jest teraz zapauzowany”” i „pokazany blok skończył się gdzie indziej” – przechodzą (stary pasek nigdy nie trafia w inny blok).",
+      "screenshots": [],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N1.10",
+      "verdict": "CZESCIOWO",
+      "how": "unit desk-chain „górna granica: prowadzący pierwszy raz 60 s po końcu albo później – ciąg już nie rusza, zostaje „Dalej?” (T2863)” i „„Dalej?” czeka na ciąg… najwyżej 60 s” – przechodzą; tests/fs/widget.test.ts „ciąg zobaczony ponad 60 s po nim – bez linii, tylko na liście” – przechodzi. Prawdziwe uśpienie / zajęty prowadzący – poza tą maszyną.",
+      "screenshots": [],
+      "windowsRemaining": "Przy włączonym ciągu uśpij komputer tuż przed końcem bloku A i wybudź > 1 min po – ma być zwykłe „Dalej?”, B nie zaczyna się „po fakcie”.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N12.1",
+      "verdict": "CZESCIOWO",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n1-n12-n2.spec.ts „N12.1–N12.3”: na oknie paska pulpitu (widok bar) „⋯” → „Koszt ▸” rozwija się w samym pasku (liczba okien bez zmian), bez pól; [+] głowy 3→4, [+] z Shift 4→14 (+10), kafelek „Dziś” „*4 · 3 · 3 · 3”, potem „*14 · 3 · 3 · 3”; log: block.cost. Istniejący tests/e2e/bar-cost.spec.ts – przechodzi. Tekst nagłówka „Koszt bloku: Raport” zamiast „Koszt od teraz: Raport” – różnica tylko w napisie. Kolejność okien (pasek pod oknem) – Windows.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N12.1-1-pasek-pulpitu-koszt.png",
+        "test-results/odbior-maszynowy/RD-pc12/N12.1-2-kafelek-dzis.png"
+      ],
+      "windowsRemaining": "Przy oknie leżącym na pasku pulpitu otwórz „⋯” → „Koszt ▸” i kliknij [+] – pasek ma zostać pod tym oknem.",
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N12.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n1-n12-n2.spec.ts: w pasku okna głównego pole „ciało” 5 + Enter – kafelek „*14 · 3 · 3 · 5”, pasek pulpitu pokazuje 5; 500 + Enter – czerwony powód pod polem „Wpisz liczbę od −100 do 100.”, nic nie zapisane (log bez czwartej zmiany, kafelek bez zmian). W panelu ikony (okno panel) to samo pole i ten sam powód; pasek pulpitu nie ma żadnego pola. Web: tests/web/bar-cost.test.ts „pasek pulpitu bez pola…; okno i panel – pole…” przechodzi.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N12.2-1-okno-500-odrzucone.png",
+        "test-results/odbior-maszynowy/RD-pc12/N12.2-2-panel-500.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N12.3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n1-n12-n2.spec.ts: „Jak podkategoria (3·3·3·3)” – kafelek wraca do „3 · 3 · 3 · 3” bez „*”, w logu block.cost = null; po zakończeniu bloku rozwinięcie znika, w „⋯” (okno i pasek pulpitu) nie ma „Koszt ▸”. Prognoza od chwili zmiany: tests/unit/engine/cost-change.test.ts „minione minuty zostają policzone po starym koszcie: stan w chwili zmiany się nie zmienia, zmienia się prognoza”, „przeliczenie od nowa daje to samo”, „null wraca do kosztu kategorii” – przechodzą.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N12.3-1-po-koncu-bloku.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N2.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n1-n12-n2.spec.ts „N2.1”: log wczoraj drugiego komputera – obserwacja 21:00–02:00, wejście do 01:40; plan poranny dziś: pod „Spałem krócej niż zwykle?” dopisek „Wczoraj przy komputerze do 01:40 (pora snu 22:00)”, zaznaczone „tak” (pora snu domyślna 22:00 zamiast 23:00 z przykładu). Godzina to ostatnie wejście, nie wyłączenie (02:00). Istniejący tests/e2e/screens.spec.ts „krótka noc (D571)…” i tests/web/short-night.test.ts – przechodzą.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N2.1-1-dopisek.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    },
+    {
+      "id": "N2.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc12/n1-n12-n2.spec.ts „N2.2”: komputer obserwowany do 02:00 bez wejścia od 22:10 (pora snu 22:00) – rano bez dopisku, „Spałem krócej…” = „nie”. Unit tests/unit/engine/short-night.test.ts „komputer włączony do 02:00 bez wejścia od 23:10 – bez podpowiedzi”, „wybudzenie w nocy bez wejścia… – bez podpowiedzi” (oba warianty wybudzania) – przechodzą.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc12/N2.2-1-bez-dopisku.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": null,
+      "bug": null
+    }
+  ],
+  "notes": "Błąd znaleziony (N17.9): menu prawego przycisku na kaflu bloku zaczętego poza planem („Pracuję”, przerwa z paska) w „Dziś” nie widzi bloku – useAxisGroup.blocksOf bierze tylko bloki z planu, więc „Przesuń resztę dnia o…” jest wyłączona, a menu nie ma nawet „Skończyłem: <nazwa>” (D669); silnik liczy poprawnie (unit przechodzi). Punkty N17 opisują 1.38.0 (D584); D672/D677 (1.39.0, sztywne przesuwanie z nakładaniem i ostrzeżeniem) i D736 (1.47.0, stałe jadą z resztą) zmieniły N17.3, N17.4, N17.6 – oznaczone ZASTAPIONE, istota sprawdzona w nowej formie; N17.7 – bufory dekompresji zastąpione proponowaną regeneracją (D708 p.5, D712). Przykład N17.1 daje dziś F 21:00 i B 19:30 (bez nakładania). Ciąg przy komputerze (N1.2/N1.3) sprawdzony na Linuksie e2e z podstawioną bezczynnością systemu (powerMonitor.getSystemIdleTime = 0) – trwa ok. 4–10 min (ustalanie prowadzącego). Pozostałe N1 – unit desk-chain i tests/fs/widget.test.ts (33 testy N1 przechodzą). Wszystkie uruchomione testy przechodzą: unit shift-rest, rest-shift-anchored, desk-chain, short-night, cost-change, web group-menu/bar-cost/short-night/morning-checkin, e2e group-select (reszta dnia), bar-cost, screens „krótka noc”. Drobne różnice tekstu: nagłówek „Koszt bloku: <nazwa>” zamiast „Koszt od teraz: <nazwa>”; podmenu „Resztę później o…” (D1062). Środowisko stabilne, bez przekroczeń czasu."
+}

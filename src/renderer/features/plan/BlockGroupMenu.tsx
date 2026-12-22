@@ -114,7 +114,7 @@ export function BlockGroupMenu({
                   finishAt: (id: string, text: string) => {
                     const range = ctx.now?.endAt?.get(id)
                     if (!range) return
-                    const p = parseEndAt(text, liveEndAt(where.date, range))
+                    const p = parseEndAt(text, liveEndAt(where.date, range), where.date)
                     if (!p.ok) return p.message
                     void endBlockAt(where.date, id, p.value, range)
                   }

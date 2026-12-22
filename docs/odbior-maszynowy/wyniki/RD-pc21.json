@@ -1,0 +1,322 @@
+{
+  "batch": "RD-pc21",
+  "results": [
+    {
+      "id": "1.42.0-SO.3",
+      "verdict": "PRZECHODZI",
+      "how": "E2E decompress.spec.ts (3) i test unit engine/decompress zielone. Własny so3.spec.ts „1.42.0-SO.3” (zegar 15:00, regeneracja po bloku włączona): po „Skończyłem” drogiego „Spotkanie” nic nie wstawia się samo (2,5 s, plik bez bloku); nad osią „Regeneracja po „Spotkanie” (15 min) · Wstaw”; „Wstaw” wstawia blok Regeneracji i przesuwa następny, linia „Wstawiono regenerację po „Spotkanie” · przesunięto 1 blok · Cofnij”, „Cofnij” przywraca plan. Ze stałym tuż za nim (15:10) – propozycja skrócona do 10 min, wstawiona kończy się przed stałym, stały bez zmian. Nazwa „Bufor po „X”” zmieniona później na „Regeneracja po „X” (N min)” (D711–D712, 1.43.0) – sens punktu bez zmian.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-SO.3-a-1-propozycja.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-SO.3-a-2-wstawiono.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-SO.3-b-2-wstawiono.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.42.0-Z.1",
+      "verdict": "PRZECHODZI",
+      "how": "Testy web cases-plan-axis i E2E cases.spec („Zaplanuj…” – mini-„Dziś”) zielone. Własny z.spec.ts „1.42.0-Z.1” (dziś, zegar 15:00, blok biegnący): pod polami pionowa oś ok. 3 h z nazwami, godzinami, kolorami, lukami i linią „teraz”, przewija się; klik w lukę tuż za krótkim (10 min) blokiem wpisuje 15:55 bez menu, cień staje tam; po wpisaniu 16:15 bloki za nim narysowane przesunięte (stare miejsca kreskowane), „Stanie 16:15–16:45 · przesunie 2 bloki”; przed „Postaw na osi” nic w pliku, po – sprawa 16:15 i bloki przesunięte jak na osi. Przypadek „pod blokiem w tle” – tylko test web.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-Z.1-1-mini-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-Z.1-2-cien-i-przesuniete.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.42.0-Z.2",
+      "verdict": "PRZECHODZI",
+      "how": "Testy web cases-plan-axis, cases-beside i E2E cases.spec („Równolegle” → zapis w grupie) zielone. Własny z.spec.ts „1.42.0-Z.2”: klik w blok przyszły → „Równolegle z „Spotkanie”” → „Postaw na osi” – sprawa alongside bloku, start 16:30, własne 30 min, blok i następny bez zmian, dymek „Zaplanowano „…” równolegle z „…” · Cofnij”; przy biegnącym – obok od 15:00 (teraz), bez block.start; przy minionym – „Równolegle” wyłączone z powodem; „Godzina tutaj” na zaczętym bloku – 15:05, nie godzina z przeszłości. Uwaga (tekst): powód wyłączenia mówi „bufor dekompresji albo blok już minął” – stara nazwa sprzed D712 („Regeneracja po bloku”).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-Z.2-1-rownolegle-cien.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-Z.2-2-obok-biegnacego.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-Z.2-3-miniony-nieaktywne.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-Z.2-4-godzina-tutaj-zaczety.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.42.0-Z.3",
+      "verdict": "PRZECHODZI",
+      "how": "Testy web cases-beside, cases-plan-axis zielone. Własny z.spec.ts „1.42.0-Z.3”: „Najwięcej bloków naraz” 2, 3 sprawy zaznaczone → „Zaplanuj…” (okienko „Od której?”) → klik w blok → „Równolegle”: nota „Najwyżej 2 bloki naraz – zmienisz w Ustawieniach”; po zapisie jedna sprawa obok bloku (09:30), dwie zaraz po grupie 10:30 i 11:00; linia „Zaplanowano 3 sprawy: 1 równolegle z „Spotkanie”, 2 po „Spotkanie” – Najwyżej 2 bloki naraz · Cofnij” – „Cofnij” zdejmuje wszystkie trzy.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-Z.3-1-okienko-grupy-nota.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-Z.3-2-linia-po-zapisie.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.42.0-KO.1",
+      "verdict": "PRZECHODZI",
+      "how": "E2E end-copy.spec („Zakończ o…” w panelu), unit/web end-at zielone. Własny ko.spec.ts „1.42.0-KO.1”: blok biegnący od 14:40 (zegar 15:00): menu kafelka (prawy przycisk) „Zakończ o…” 14:50 i panel „Zakończ o…” 14:45 – block.end z regułą endAt dokładnie o wpisanej godzinie, ✓ na kafelku, linia „Zakończono o HH:MM · Cofnij”, następny blok dalej o 15:45 (luka, pasek „Luka 40 min”), nic nie startuje; „Cofnij” – blok znów biegnie; 14:00 – „Wpisz godzinę od 14:40 do …”, nic nie zapisane; na pasku pulpitu i w „⋯” paska brak „Zakończ o…”. Energię do godziny końca sprawdza unit end-at (zielony); na zrzucie pasy bez skoku.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.1-1-menu-kafelka.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.1-2-zakres.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.1-3-zakonczono-luka.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.1-4-pasek-bez-zakoncz-o.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.1-5-pasek-pulpitu.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.42.0-KO.2",
+      "verdict": "PRZECHODZI",
+      "how": "E2E end-copy.spec (skończony w przyszłość + „Cofnij”) i web move-ahead / move-ahead-week / day-grid, unit end-at zielone. Własny ko.spec.ts „1.42.0-KO.2”: skończony, zaczęty w pauzie (po końcu z planu) i stały miniony mają chwyt, biegnący i zapauzowany przed końcem z planu – nie; (d) w przeszłość – wraca na miejsce ze ✓; (a) skończony na 16:00 – bez ✓, przebieg zdjęty (undo unrun), linia „Przeniesiono: Skończony · przebieg zdjęty z dnia · Cofnij”, „Cofnij” – blok znów skończony na 12:00; (b) w pauzie na „teraz” (15:05) – ta sama linia; (c) stały niezaczęty na 16:10 – dymek „Przeniesiono „Stały” na 16:10 · Cofnij” (bez „przebieg zdjęty”, bo przebiegu nie było – wg przeglądu r1). „Tydzień”: skończony z dziś na jutro – niezaczęty, linia „Przeniesiono: Skończony na wt 22.12 · przebieg zdjęty z dnia · Cofnij”, „Cofnij” – wraca do dziś z przebiegiem. Kopia z Ctrl minionego przed „teraz” – odmowa w web move-ahead.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.2-1-przed.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.2-2-a-przeniesiony.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.2-3-b-na-teraz.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.2-4-c-staly-pozniej.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.2-5-tydzien-jutro.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.2-6-po-cofnij-tydzien.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.42.0-KO.3",
+      "verdict": "PRZECHODZI",
+      "how": "E2E end-copy.spec (Ctrl+C/Ctrl+V na jutro) i web block-paste zielone. Własny ko.spec.ts „1.42.0-KO.3”: Ctrl+klik dwóch bloków (jeden z krokiem odhaczonym) → Ctrl+C – dymek „Skopiowano do schowka: 2 bloki”; „→” jutro, Ctrl+V – kopie 19:00 i 20:00 z nazwą, kategorią, kosztem, notatką, krokami nieodhaczonymi, bez przebiegu i serii; blok jutra 19:15 nie przesunięty, linia „Wklejono 2 bloki · Nakłada się na 1 blok · Cofnij”, „Cofnij” zdejmuje; Ctrl+C w polu nazwy nie kopiuje bloków; „Tydzień”: bloki dwóch dni → kursor nad czwartkiem → Ctrl+V – oba w czwartek w swoich godzinach; Ctrl+przeciągnięcie bloku z wczoraj na jutro – kopia (bez Ctrl blok minionego dnia się nie rusza). Link ze schowka systemu do załączników – tylko test web block-paste (zdarzenie paste z nowszą treścią schowka), nie klikane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.3-1-skopiowano.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.3-2-wklejono-jutro.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.3-3-tydzien-pod-kursorem.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.3-4a-ctrl-w-locie.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.42.0-KO.3-4-ctrl-przeciagniecie-kopia.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.39.0-A.1",
+      "verdict": "PRZECHODZI",
+      "how": "Testy unit finished-now, fs/widget, web/bar-row zielone. Własny a139.spec.ts „1.39.0-A.1” (pasek pulpitu, zegar 15:00), przed i po planowanym końcu: „Skończyłem: Pisanie” kończy blok jako zrobiony (block.end done:true), pasek „Skończono: Pisanie · Cofnij”, następny się nie zaczyna (bez block.start, pasek proponuje „Start: Następny”, linia „Luka 19 min”), plan następnego bez zmian; „Cofnij” przywraca biegnący blok. Po końcu planu pasek pyta „Dalej?”, a „Skończyłem: Pisanie” jest w wierszu.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.1-a-1-pasek.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.1-a-2-skonczono.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.1-b-1-pasek.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.1-b-2-skonczono.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.39.0-A.2",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Na Linuksie (pasek 504 px, skala 1) a139.spec.ts „1.39.0-A.2”: przy długich nazwach wiersz zawija się (3 linie przycisków), „Dalej: Przygotowanie raportu kwartalnego dla zespołu” i „Skończyłem: Przegląd tygodnia i planowanie kolejnych dni” całe, żaden przycisk nie wychodzi poza pasek ani pod „↗/×” (zrzut obejrzany). Skalowanie 100 %/125 % i kolejność okien sprawdza tylko bar-windows.spec.ts w CI na Windows.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.2-1-pasek-dwie-nazwy.png"
+      ],
+      "windowsRemaining": "Przy skalowaniu 100 % spójrz na wiersz paska z „Dalej: <nazwa>” i „Skończyłem: <nazwa>”: obie nazwy czytelne, nic nie ucięte ani pod „↗/×”, pasek nie przykrywa innych okien.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.39.0-A.3",
+      "verdict": "PRZECHODZI",
+      "how": "Test unit finished-now (15 min, bez kropki, nie przy „Dalej?”, nie w nocy) zielony. Własny a139.spec.ts „1.39.0-A.3”: posiłek „Obiad” 14 min po końcu – linii brak; 30 min po końcu – cicha linia „Obiad trwa dłużej niż plan” bez własnego przycisku, bez „Dalej?”, w wierszu „Skończyłem: Obiad”; praca przy komputerze po końcu – pasek pyta „Dalej?”, linii nie ma. Dźwięk i noc – tylko test unit.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.3-14min.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.3-30min.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.3-dalej-bez-linii.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.39.0-A.4",
+      "verdict": "PRZECHODZI",
+      "how": "Testy web block-now, group-menu zielone. Własny a139.spec.ts „1.39.0-A.4”: panel trwającego – „Skończyłem: Pisanie”; menu kafelka – „Skończyłem: Pisanie” na górze grupy akcji, zaraz pod „Dodaj blok równolegle” (ta stoi pierwsza wg późniejszej D967); blok niezaczęty – bez pozycji; „⋯” paska przy bloku w tle – „Skończyłem: Pranie w pralce i suszenie bardzo długa nazwa” (mieści się w pasku), brak „Zakończ teraz”; klik kończy blok w tle (nie biegnący), pasek „Skończono: Pranie…”; „Skończyłem” z panelu kończy biegnący.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.4-1-panel.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.4-2-menu.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.4-3-pasek-wiecej.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.4-4-skonczono-tlo.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.39.0-A.5",
+      "verdict": "PRZECHODZI",
+      "how": "Testy unit finished-now, fs/widget, fs/group-edit zielone. Własny a139.spec.ts „1.39.0-A.5”: panel biegnącego – „Zaparkuj” jednym kliknięciem (block.end done:false rule:park, bez block.pause), pasek „Zaparkowano: Pisanie · Cofnij”, „Cofnij” przywraca biegnący; blok stały biegnący – panel bez „Zaparkuj”, menu: „Zaparkuj” wyłączone z powodem „Blok stały się nie parkuje – „Skończyłem” go kończy”. Sesja i trafienie reszty do rytuału – tylko testy unit.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.5-1-panel-zaparkuj.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.5-2-zaparkowano.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.5-3-staly-odmowa.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.39.0-A.6",
+      "verdict": "PRZECHODZI",
+      "how": "Testy unit happened-planned, web block-now, confirm-past i E2E confirm-past.spec zielone. Własny a139.spec.ts „1.39.0-A.6” (z modułem energii i bez): panel minionego niezaczętego – „Odbył się wg planu”, dymek „Potwierdzono wg planu: 1 blok”; dwa zaznaczone → menu → „Potwierdzono wg planu: 2 bloki · Cofnij” (wpisy w logu); potem „Zaparkuj” i „Odwołaj” wyłączone z powodem, pozycji „Odbył się” już nie ma; „Cofnij” przywraca blok do niezaczętych (pozycja wraca); blok przyszły – bez pozycji. Krzywa energii nie sprawdzana wzrokowo.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.6-e-1-panel.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.6-e-2-menu.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.6-e-3-po-potwierdzeniu-menu.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-A.6-n-2-menu.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.39.0-B.1",
+      "verdict": "CZESCIOWO",
+      "how": "Odłożone w 1.39.0 (D693), wróciło nowym mechanizmem (D699, D705 – koniec pisze komputer z ruchem myszy/klawiatury w ostatnich 5 min). Testy regen-desk-end, regen-desk-writer, regen-desk-rigid, fs/regen-line (99) zielone. Własny b139.spec.ts „1.39.0-B.1” (świeży Xvfb – bezczynność 2 s): regeneracja „Gra, film” kończy się sama o 0:00 (block.end done:true rule:regenPlan), pasek „Skończono: Gra, film · Cofnij” bez „Dalej?”; „Cofnij” – regeneracja biegnie dalej i pasek pyta „Dalej?”. Regeneracja pasywna i komputer bez ruchu – tylko testy unit.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-B.1-1-przed-zerem.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-B.1-2-skonczono.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-B.1-3-po-cofnij-dalej.png"
+      ],
+      "windowsRemaining": "Zacznij regenerację „przy komputerze” (gra) na kilka minut, używając myszy – przy 0:00 koniec i „Skończono · Cofnij”; drugi raz bez ruchu myszy przez ponad 5 min przed zerem – ma zostać „Dalej?”; regeneracja pasywna – „Dalej?”.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.39.0-B.2",
+      "verdict": "PRZECHODZI",
+      "how": "Testy unit block-name i web request-block zielone. Własny b139.spec.ts „1.39.0-B.2”: kafelek „Prośba: Mama – kupić mleko i chleb…” ucięty wielokropkiem do szerokości (nic nie wychodzi poza kafelek), blok dwóch próśb – „Prośby: Mama, Tata”; panel – lista „Prośby”: osoba, pełna długa notatka, „20 min”; przy prośbie bez szacunku – „bez szacunku”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-B.2-1-kafelki.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-B.2-2-panel-jednej.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-B.2-3-panel-dwoch.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.39.0-C.1",
+      "verdict": "ZASTAPIONE",
+      "how": "Testy unit shift-rest i web group-run zielone. Własny c139.spec.ts „1.39.0-C.1” („3 dni”, jutro, „Później o…” 45): a, b, c dokładnie +45, przerwy te same, blok „po bloku” b dostał własną godzinę zaraz po b (16:15), linia „Przesunięto 5 bloków · Cofnij”, „Cofnij” przywraca plan. Wg dzisiejszych reguł blok stały też jedzie o +45 (17:15) i ostrzeżenia o nakładaniu nie ma – punkt opisuje stan sprzed D736.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-C.1-1-po-przesunieciu.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": "D736–D737 i D742 (1.47.0): reszta dnia przesuwa sztywno także bloki stałe i chronione; ostatnie zdanie (oś za stałym, D683) – D708"
+    },
+    {
+      "id": "1.39.0-C.2",
+      "verdict": "ZASTAPIONE",
+      "how": "Test unit shift-rest zielony. Własny c139.spec.ts „1.39.0-C.2” („Dziś”, zegar 15:00, „Wcześniej o…” 45): pierwszy blok (15:20) staje na „teraz” 15:00, nie przed; kolejne dokładnie −45; linia „Przesunięto 4 bloki · Cofnij”, „Cofnij” przywraca plan. Blok stały też przesunięty o −45 – zgodnie z D736, sprzeczne z dawnym „stały bez zmian”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.39.0-C.2-1-wczesniej.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": "D736–D737 (1.47.0): stały przesuwa się razem z resztą dnia"
+    },
+    {
+      "id": "1.38.2-A.1",
+      "verdict": "PRZECHODZI",
+      "how": "koszty-1382.spec.ts „1.38.2-A.1”: w „Dziś” „+” w okienku kosztu daje „*” (klasa text-lamp) z podpowiedzią „Zmieniony – koszt inny niż w podkategorii „Analiza” (…)”, „Jak podkategoria” zdejmuje znak; zmiana długości bloku szablonu w panelu – „Zmieniony – długość inna niż w szablonie „Dzień zwykły” (1 h)”; blok skończony i blok z dnia minionego (Tydzień) bez znaku; w „Tygodniu” i „3 dniach” znak przy własnym koszcie i po zmianie w okienku. Testy web/unit source-diff (seria, bufor bez znaku) zielone. Uwaga: w Tygodniu napis kosztu krótkiego kafelka widać dopiero po najechaniu (razem ze znakiem).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.1-1-dzis-znak-po-zmianie.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.1-2-dzis-dlugosc-szablonu.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.1-3-tydzien-znaki.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.1-4-tydzien-wczoraj-bez-znaku.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.1-5-3dni-znaki.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.38.2-A.2",
+      "verdict": "PRZECHODZI",
+      "how": "koszty-1382.spec.ts „1.38.2-A.2” + E2E cost-template.spec („znak „zmieniony” i „Przywróć z szablonu””): przycisk „Przywróć z szablonu „Dzień zwykły” (4·0·1·0)” pojawia się dopiero po zmianie, wraca koszt szablonu, znak znika, dymek „Przywrócono koszt z szablonu „…” · Cofnij”; „Cofnij” i Ctrl+Z przywracają 5·0·1·0; blok spoza szablonu – brak przycisku, jest „Jak podkategoria”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.2-1-przycisk-przywroc.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.2-2-dymek-przywrocono.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.2-3-blok-wlasny-jak-podkategoria.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.38.2-A.3",
+      "verdict": "PRZECHODZI",
+      "how": "koszty-1382.spec.ts „1.38.2-A.3”: bez zmiany długości przycisku nie ma; po 1 h 30 min „Przywróć długość z szablonu „Dzień zwykły” (1 h)”, klik – długość 1 h w panelu i pliku dnia, przycisk znika, dymek „Przywrócono długość z szablonu …”, „Cofnij” – znów 90 min. Przypadek „wariant dnia” – test web source-diff (templateLengthBack) zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.3-1-przycisk.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.3-2-dymek.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.38.2-A.4",
+      "verdict": "PRZECHODZI",
+      "how": "koszty-1382.spec.ts „1.38.2-A.4 + A.5”: same bloki bez zmiany – pozycja wyłączona z powodem; 2 bloki szablonu + własny + bez zmiany – pozycja zaraz pod „Koszt…”, linia „Zapisano 3 koszty: 2 w szablonie „Dzień zwykły”, 1 w podkategorii „Analiza” · pominięto 1: bez zmiany · Cofnij”, znaki znikają; szablon dostaje koszt od dziś (dni do dziś – stary w costsFrom.steps), podkategoria od dziś, wczoraj bez zmian; jutro w „Tygodniu” blok szablonu z nowym kosztem; w „Tygodniu” to samo dla dwóch bloków jutra („Zapisano 2 koszty…”). E2E cost-template.spec zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.4-1-pozycja-wylaczona.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.4-2-menu.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.4-3-linia-zapisano.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.4-4-tydzien-jutro-nowy-koszt.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.4-5-tydzien-linia.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.38.2-A.5",
+      "verdict": "PRZECHODZI",
+      "how": "koszty-1382.spec.ts: „Cofnij” w linii – szablon i podkategoria wracają do kosztów sprzed, znaki „*” wracają; Ctrl+Z w „Tygodniu” cofa zapis. Rutyna zmieniona w międzyczasie (zostaje, dymek „Cofnięto · 1 koszt zmieniony w międzyczasie – został”) – test fs group-sources.test.ts („zmienione w międzyczasie zostaje (rutyna)”) zielony; w UI tego wariantu nie klikałem.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.5-1-po-cofnij.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.38.2-A.6",
+      "verdict": "PRZECHODZI",
+      "how": "koszty-1382.spec.ts „1.38.2-A.6”: dwa bloki „Analiza” 4·0·0·0 i 6·0·0·0 – pozycja wyłączona, podpowiedź „Bloki jednego źródła mają różne koszty – zapisz je pojedynczo w okienku kosztu”; z blokiem „Nauka” – linia „Zapisano 1 koszt: 1 w podkategorii „Nauka (NotebookLM)” · pominięto 2: różne koszty”, Analiza bez zmian, bez dymka „Bez zmian”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.6-1-wylaczona-rozne-koszty.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.6-2-linia-zapisano-1.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "1.38.2-A.7",
+      "verdict": "PRZECHODZI",
+      "how": "koszty-1382.spec.ts „1.38.2-A.7” + E2E default-length.spec: przy polu napis „od dziś”; „2” odrzucone (aria-invalid, nic nie zapisane); 90 – zapis od dziś („1 h 30 min”); Ctrl+N – 1 h, po wyborze „Analiza” – 1 h 30 min; okienko nowego bloku w „Tygodniu” – po zmianie podkategorii 1 h 30 min; wyczyszczone pole – brak długości domyślnej.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.7-1-2-min-odrzucone.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.7-2-pole-90-od-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.7-3-dzis-nowy-blok-analiza.png",
+        "test-results/odbior-maszynowy/RD-pc21/1.38.2-A.7-4-tydzien-okienko-analiza.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    }
+  ],
+  "notes": "Paczka RD-pc21 (wersja 1.69.2): 24 punkty. Własne specyfikacje w tests/odbior-maszynowy/pc/RD-pc21 (so3, z, ko, a139, b139, c139, koszty-1382) – wszystkie zielone, uruchomione też razem poleceniem paczki; zrzuty w test-results/odbior-maszynowy/RD-pc21. Powiązane testy unit/web/fs (ponad 870) i E2E decompress, end-copy, cases („Zaplanuj”), cost-template, default-length, confirm-past zielone (z własnym --output).\nZastąpione: 1.39.0-C.1 i C.2 – od D736–D737 (1.47.0) „Przesuń resztę dnia” przesuwa też bloki stałe i chronione, więc „stały bez zmian” i ostrzeżenie o nakładaniu już nie obowiązują (sztywne ±45, granica „teraz” i „Cofnij” działają); ostatnie zdanie C.1 (oś za stałym) zastąpiła też D708. 1.42.0-SO.3 – sens bez zmian, ale nazwę „Bufor po „X”” zastąpiło „Regeneracja po „X” (N min) · Wstaw” (D711–D712). 1.39.0-A.4 – w menu kafelka pierwsza pozycja to „Dodaj blok równolegle” (D967), „Skończyłem” stoi zaraz pod nią. 1.39.0-B.1 – odłożone przez D693, wróciło w D699/D705; na Linuksie samoczynny koniec zadziałał (świeży Xvfb liczy się jako ruch w ostatnich 5 min), przypadek bez ruchu – tylko testy unit.\nDrobne (bez wpływu na werdykt): powód wyłączenia „Równolegle z „…”” w mini-„Dziś” mówi „bufor dekompresji albo blok już minął” – stara nazwa sprzed D712 („Regeneracja po bloku”); prawy panel „Sprawy” pokazuje przy prośbie bez szacunku „15 min”, a panel bloku „bez szacunku”.\nNa Windows do sprawdzenia: 1.39.0-A.2 (wiersz paska przy 100 %) i 1.39.0-B.1 (prawdziwa regeneracja przy komputerze z ruchem myszy i bez niego)."
+}

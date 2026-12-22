@@ -2,7 +2,8 @@
 // gdy ta się wysuwa (D954, D962), belka pod „Szukaj”. Klawiatury iOS w przeglądarce nie ma: `visualViewport` jest atrapą (zmiana wysokości
 // = klawiatura; ścieżka zapasowa haka `useKeyboardInset` – część webowa na starej powłoce bez wtyczki, D833), a zdarzenia wtyczki sprawdza
 // `tests/mobile/keyboard-inset.test.ts`. Po `npm run build:mobile:e2e`.
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { addDays } from '../../src/shared/time/zone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
@@ -44,7 +45,6 @@ async function open(page: Page): Promise<void> {
       vv.dispatchEvent(new Event('resize'))
     }
   })
-  page.on('pageerror', (e) => console.error('pageerror', e))
   await page.goto(`${srv.url}/index.html`)
   await page.getByTestId('phone-signin').click()
   await page.getByTestId('phone-folder-connect').click()

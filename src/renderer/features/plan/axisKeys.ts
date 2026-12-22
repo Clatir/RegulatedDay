@@ -21,12 +21,13 @@ export function axisOrder(items: readonly AxisKeyItem[]): string[] {
 }
 
 /**
- * The tile with the tabindex 0: the selected one, else the one running now, else the first from now, else the first. `nowMin` – the logical minute of now (null – another
- * day: no „now”).
+ * The tile with the tabindex 0: the selected one, else the one with the focus in it (`focused` – 1.61.0-DW.3: Esc clears the selection, the focus stays on the tile and
+ * Tab goes on to its cost, not to the block of „now”), else the one running now, else the first from now, else the first. `nowMin` – the logical minute of now (null –
+ * another day: no „now”).
  */
-export function tabStopOf(items: readonly AxisKeyItem[], selected: string | null, nowMin: number | null): string | null {
+export function tabStopOf(items: readonly AxisKeyItem[], selected: string | null, nowMin: number | null, focused: string | null = null): string | null {
   if (items.length === 0) return null
-  if (selected != null && items.some((i) => i.id === selected)) return selected
+  for (const id of [selected, focused]) if (id != null && items.some((i) => i.id === id)) return id
   const ordered = axisOrder(items)
   const byId = new Map(items.map((i) => [i.id, i]))
   const live = ordered.map((id) => byId.get(id)!).filter((i) => !i.dim)

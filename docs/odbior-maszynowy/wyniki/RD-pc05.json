@@ -1,0 +1,276 @@
+{
+  "batch": "RD-pc05",
+  "results": [
+    {
+      "id": "E8n.1",
+      "verdict": "PRZECHODZI",
+      "how": "Własny spec E8n.spec.ts (3 uruchomienia, zegar 14:05→14:45→15:30): start „Sesja NY” z warstwy sesji, „Usuń” – na osi „Sesja NY | 14:05–14:45 · poza planem”, dymek „Usunięty: Sesja NY · Cofnij”; ręczny blok „Sesja tradingowa” po „Usuń” zostaje „Sesja tradingowa”; eksport CSV: „Sesja NY;…;14:05;14:45;40;…zrobiony” i „Sesja tradingowa;…;14:45;15:30;45”. Rytuał i blok rutyny – session-names.test i removed-session.test (zielone).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/E8n.1-00-sesja-ny-z-warstwy.png",
+        "test-results/odbior-maszynowy/RD-pc05/E8n.1-01-os-sesja-ny-poza-planem.png",
+        "test-results/odbior-maszynowy/RD-pc05/E8n.1-02-os-po-obu-usunieciach.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E8n.2",
+      "verdict": "CZESCIOWO",
+      "how": "widget-view.test („twardy koniec”) i fs/widget.test (linia bez kropki i akcji, znika po końcu projektu, powiadomienie raz, w „mniej pytań” i po „Jest lepiej” bez powiadomienia) – zielone. Własna próba w aplikacji (projekt po twardym końcu) nie dała linii, bo w danych testowych minimum regeneracji było już spełnione (aplikacja zamknięta liczy się jak regeneracja) – zgodnie z regułą, linia tylko przy brakującej regeneracji.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Prawdziwy dzień z ledwo mieszczącą się regeneracją: projekt po twardym końcu – linia „Twardy koniec projektów – regeneracja do snu” w pasku pulpitu, jedno powiadomienie Windows; w „mniej pytań” i po „Jest lepiej” bez powiadomienia.",
+      "bug": null
+    },
+    {
+      "id": "E11.1",
+      "verdict": "CZESCIOWO",
+      "how": "Własny spec E11.spec.ts na zmyślonym PDF (fixture zjazdy-pdf): podgląd z sobotą 19H i niedzielą TEAMS, dzień miniony i dzisiejszy szare z opisem („dzień minął – jego plan zostaje”, „dzień już trwa – jego plan zmienisz w „Dziś””), odznaczenie dnia, poprawka +5 min, „Zapisz (1 dzień)”, dymek „Zapisano 1 dzień zjazdów · Cofnij”, bez pytania o analizę (D467); bloki zajęć stałe 09:45/11:30. e2e zjazdy ×4 oraz zjazdy-parse/pdf – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/E11.1-01-podglad-miniony-i-dzis-szare.png",
+        "test-results/odbior-maszynowy/RD-pc05/E11.1-02-kalendarz-po-zapisie.png",
+        "test-results/odbior-maszynowy/RD-pc05/shots/zjazdy-01-podglad.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Wczytanie prawdziwego harmonogramu PDF z uczelni i przejrzenie listy dni (rodzaj, godziny, nazwy przedmiotów).",
+      "bug": null
+    },
+    {
+      "id": "E11.2",
+      "verdict": "PRZECHODZI",
+      "how": "E11.spec.ts: „Cofnij” importu – „Cofnięto import zjazdów”, bloki znikają; ponowny import tego samego pliku – podgląd „zastąpi poprzedni import”, komunikat „2 dni bez zmian (już tak zapisane)”, bloków dalej 2; „Typ z tygodnia” zdejmuje typ zjazdu (dayType null, plan z szablonu soboty). fs/zjazdy.test – zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/E11.2-01-ponowny-import-podglad.png",
+        "test-results/odbior-maszynowy/RD-pc05/E11.2-02-ponowny-import-komunikat.png",
+        "test-results/odbior-maszynowy/RD-pc05/E11.2-03-typ-z-tygodnia.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E11.3",
+      "verdict": "PRZECHODZI",
+      "how": "E11.spec.ts: plan dnia zjazdu stacjonarnego – zajęcia stałe (nieprzesuwalne), bez bloku „Zajęcia” z szablonu, Dojazd 08:45–09:45 i 13:00–14:00, Posiłek zakotwiczony; zjazdy-day/zjazd-blocks.test (w tym zdalny, D359) – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/E11.3-01-plan-dnia-zjazdu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E10.1",
+      "verdict": "PRZECHODZI",
+      "how": "e2e week.spec (D356 tydzień, oś dnia D366, dzień minął) – zielone; week/horizon/week-layout.test (w tym „dzień miniony – jak było”) – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/shots/e10-01-week.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E10.2",
+      "verdict": "PRZECHODZI",
+      "how": "Własny spec E10.spec.ts: wartość 45 przy regeneracji – „Wpisz liczbę od 1 do 31.”; cele 40/20/15 – „0 z 40 h”, „0 z 20 dni”, „0 z 15 sesji”, „przedłużone: 0 · poza planem: 0”, nota „wstępne”, bez czerwieni; drugi komputer (nowy userData, ten sam folder) widzi te same cele. goals/goals-step/week.test (nauka i wykład, dzień bez obecności, sesja 5 min później) – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/E10.2-01-zakres-pola.png",
+        "test-results/odbior-maszynowy/RD-pc05/E10.2-02-cele-postep.png",
+        "test-results/odbior-maszynowy/RD-pc05/E10.2-03-drugi-komputer.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E10.3",
+      "verdict": "PRZECHODZI",
+      "how": "e2e week.spec „Cele na…” ×2: krok w planie porannym po „Stronie B”, przed check-inem; goals-step.test (pominięcie, nieudany zapis) – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/shots/e10-03-step.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E12.1",
+      "verdict": "PRZECHODZI",
+      "how": "Własny spec E12-stats.spec.ts (15 dni z ocenami, 1 bez logu, 2 granice niedotrzymane): nota „dni zamrożone: 14 · 06.12.2026–20.12.2026 · nieczytelne: 1”, dziś się nie liczy; cztery sekcje widoczne, przełączanie 4 tygodnie / 3 miesiące / od początku; podpisy wykresu granic bez nakładania (8 podpisów, 0 kolizji); tekst bez słów oceniających. „brak pomiaru” i „×1,29 · o 29% dłużej / jak w planie” – stats/stats-view.test (zielone); e2e stats ×2 zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/E12.1-01-statystyki-gora.png",
+        "test-results/odbior-maszynowy/RD-pc05/E12.1-02-stats-boundaries.png",
+        "test-results/odbior-maszynowy/RD-pc05/E12.1-02-stats-accuracy.png",
+        "test-results/odbior-maszynowy/RD-pc05/E12.1-02-stats-requests.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E12.2",
+      "verdict": "PRZECHODZI",
+      "how": "Własny spec E12.spec.ts: menu w kolejności Dziś (Ctrl+1)…Historia (Ctrl+9), Ustawienia (Ctrl+,); Ctrl+1…9 i Ctrl+, zaznaczają właściwą pozycję. Zmiana od 1.14.0: „Sprawy” zamiast „Prośby” (Ctrl+5), kolejność wg D362 – tylko nazwa, istota bez zmian.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/E12.2-01-menu.png",
+        "test-results/odbior-maszynowy/RD-pc05/E12.2-02-ctrl-przecinek-ustawienia.png",
+        "test-results/odbior-maszynowy/RD-pc05/E12.2-03-ctrl4-statystyki.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J1.1",
+      "verdict": "PRZECHODZI",
+      "how": "Własny spec J1.spec.ts: dolna krawędź w „Dziś” – podpowiedź „10:00–11:30 · 1 h 30 min”, zapis [600,90]; górna krawędź – [570,120]; klik otwiera panel z „Długość 2 h” bez zmiany; sesja bez krawędzi; w Szablonach „18:00–19:30 · 1 h 30 min”, zapis [1080,90]. resize/day-axis.test – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/J1.1-01-dzis-podpowiedz-dolna-krawedz.png",
+        "test-results/odbior-maszynowy/RD-pc05/J1.1-02-dzis-panel-dlugosc.png",
+        "test-results/odbior-maszynowy/RD-pc05/J1.1-03-szablon-podpowiedz.png",
+        "test-results/odbior-maszynowy/RD-pc05/J1.1-04-szablon-po-zmianie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J1.2",
+      "verdict": "PRZECHODZI",
+      "how": "J1.spec.ts: trwający blok ma tylko dolną krawędź; za granicą podpowiedź „15:00–16:30 · 1 h 30 min · Przedłuż +60: przedłużenie · −45 min puli”; pasek potwierdzenia tuż pod kafelkiem, „Anuluj” go chowa bez zmiany. e2e „trwający blok D365” ×2 – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/J1.2-01-podpowiedz-za-granica.png",
+        "test-results/odbior-maszynowy/RD-pc05/J1.2-02-potwierdz-anuluj.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J2.1",
+      "verdict": "PRZECHODZI",
+      "how": "Istota (nowy blok przeciągnięciem po osi) sprawdzona w nowej formie D461: brak „Dodaj” – blok zapisuje się sam, Enter albo klik obok zapisuje, Esc / „Anuluj” na nietkniętym szkicu nic nie zapisuje. e2e week D366/D461 klik, D371/D461 3 dni; grid-create/week-new-block.test – zielone.",
+      "screenshots": [],
+      "supersededBy": "D461",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J2.2",
+      "verdict": "PRZECHODZI",
+      "how": "Nowa forma D496/D461: sam klik w puste miejsce osi „Dziś” nic nie robi, przeciągnięcie tworzy blok; w Szablonach i Tygodniu klik/kolumna godzin działa jak dotąd. e2e oś dnia D366, D371 „dzień minął”; grid-create.test – zielone.",
+      "screenshots": [],
+      "supersededBy": "D496",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J3.1",
+      "verdict": "ZASTAPIONE",
+      "how": "D708 (1.42, „Sztywna oś”): upuszczenie na zajęte miejsce już nie rozsuwa samo – linia „Nakłada się na N blok · Rozsuń”, „Rozsuń” robi dawne rozsunięcie, „Cofnij” w linii „Dziś”. Nowa forma sprawdzona: e2e screens „rozsuwanie D367/D708” zielone, push-apart/day-push.test zielone.",
+      "screenshots": [],
+      "supersededBy": "D708",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J3.2",
+      "verdict": "PRZECHODZI",
+      "how": "e2e „rozsuwanie w Szablonach” zielone; template-push.test (także tydzień z przesuniętą sesją) zielone.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J3b.1",
+      "verdict": "PRZECHODZI",
+      "how": "e2e week D400 (zakres dni nachodzący na bloki – rozsunięte, jedna linia „Cofnij” w Tygodniu) zielone; week-push.test zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/shots/j3b-01-week-push.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J3b.2",
+      "verdict": "PRZECHODZI",
+      "how": "week-push.test: „Cofnij” przywraca dni stojące jak po zmianie, dzień zmieniony później zostaje z dymkiem, linia żyje po zmianie strony do UNDO_LINE_MS; e2e D400 zielone.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J3b.3",
+      "verdict": "CZESCIOWO",
+      "how": "week-push.test: dzisiaj – tylko wyzwalacz znacznika wariantów, bez drugiej linii „Cofnij” w pasku; dzień minięty – sam blok bez rozsuwania (zielone). Przypadku (2) – wymiana po zatwierdzeniu granicy przy dodaniu z „Tygodnia” – nie znalazłem w testach ani nie odtworzyłem.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "(2) Dodanie bloku pracy na dzisiaj z „Tygodnia” po zatwierdzeniu granicy – okienko wymiany, dzisiejszy blok bez dodatkowego rozsuwania, pozostałe dni zakresu rozsunięte.",
+      "bug": null
+    },
+    {
+      "id": "J4.1",
+      "verdict": "CZESCIOWO",
+      "how": "Własny spec J4.spec.ts: po „Skończyłem” godzinę przed planem – w pasku cicha linia „Luka 1 h · Przesuń resztę wcześniej · Zostaw” bez kropki; „Przesuń” przesuwa następny blok dokładnie o 60 min (liczba z linii), nie przed teraz, posiłek, blok stały i blok za nim bez zmian; linia „Przesunięto 2 bloki · Cofnij”, „Cofnij” przywraca wszystkie godziny, pytanie nie wraca; „Zostaw” zamyka linię, plan bez zmian, przy kolejnej luce nowe pytanie. gaps.test, fs/widget.test, e2e „domykanie luk D368” – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/J4.1-01-pasek-pulpitu-luka.png",
+        "test-results/odbior-maszynowy/RD-pc05/J4.1-02-okno-luka.png",
+        "test-results/odbior-maszynowy/RD-pc05/J4.1-03-przesunieto-cofnij.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Pasek pulpitu po kliknięciu „Przesuń”/„Cofnij” nie wychodzi nad okna innych programów (bar-windows.spec tylko w CI na Windows).",
+      "bug": null
+    },
+    {
+      "id": "J4.2",
+      "verdict": "PRZECHODZI",
+      "how": "e2e screens „domykanie luk (D368)”: usunięty blok między dwoma – „Luka 1 h · … · Zostaw”, „Przesuń” o zwolnioną godzinę, „Cofnij” przywraca, pytanie nie wraca. gaps.test („usunięcie i skrócenie w oknie”: skrócenie, przeniesienie i górna krawędź bez pytania, jutro bez pytania, kotwica, Cofnij usunięcia) i fs/widget.test (zdarzenie plan.freed w logu – po ponownym uruchomieniu i na drugim komputerze) – zielone.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J4.3",
+      "verdict": "PRZECHODZI",
+      "how": "J4.spec.ts: luka 5 min i luka przed blokiem stałym – bez pytania. gaps.test i fs/widget.test (sesja, zajęcia, „Odcinam się”, noc – pytanie dopiero po końcu i o mniejszą lukę; odpowiedź z drugiego komputera zamyka pytanie, także przy różnych zegarach) – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/J4.3-01-przed-stalym-bez-pytania.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "J5.1",
+      "verdict": "CZESCIOWO",
+      "how": "Własny spec J5.spec.ts (dzień z energy-order.test, check-in 07:00): w pasku „⋯” → „Przestaw plan” wariant „Ułóż pod energię – najniższa energia dnia 54 → 60” z listą „Analiza 10:00 → 09:00”, „Leżenie, drzemka 09:00 → 10:00” i „Zostaw plan” (przyciski na pełną szerokość); po „Ułóż” zmieniają się tylko starty tych 2 bloków, długości i blok stały bez zmian, minimum w „Dziś” 60; „Przestawiono: … · Cofnij” w pasku, „Cofnij” przywraca godziny. energy-order unit/web i fs/widget (znacznik, granica D378, „Plan już jest tak ułożony.”) – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/J5.1-01-pasek-przestaw-plan.png",
+        "test-results/odbior-maszynowy/RD-pc05/J5.2-02-po-uloz-pasek-przestawiono.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Pasek pulpitu po kliknięciu w panelu nie wychodzi nad okna innych programów; szerokość przycisków panelu na Windows.",
+      "bug": null
+    },
+    {
+      "id": "J5.2",
+      "verdict": "PRZECHODZI",
+      "how": "J5.spec.ts: po check-inie, w kroku planu nad granicą karta z tą samą etykietą „… 54 → 60” i listą zmian co w „Przestaw plan”; „Ułóż” zmienia tylko starty bloków z listy, karta znika, w pasku „Przestawiono: Ułóż pod energię – … · Cofnij”, „Cofnij” przywraca plan; „Zostaw” chowa kartę, po ponownym uruchomieniu karty nie ma (odpowiedź w pliku dnia w folderze – ta sama dla drugiego komputera), a „Przestaw plan” w pasku dalej ma wariant. energy-order web/fs – zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc05/J5.2-01-karta-uloz-pod-energie.png",
+        "test-results/odbior-maszynowy/RD-pc05/J5.2-02-po-uloz-pasek-przestawiono.png",
+        "test-results/odbior-maszynowy/RD-pc05/J5.2-03-po-zostaw-i-restarcie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    }
+  ],
+  "notes": "Wersja 1.69.2, Linux + xvfb (maszyna współdzielona z 5 agentami). Vitest 28 plików 756/756, istniejące e2e 21/21 (output test-results/odbior-maszynowy/RD-pc05/e2e), własne spece w tests/odbior-maszynowy/pc/RD-pc05/ – wszystkie zielone. Uwagi: (1) w planie porannym tabela „Strony B” ma wiersz „Prośby według osób”, a w menu od 1.14.0 jest „Sprawy” – możliwa niespójność nazwy (D1042), do przejrzenia. (2) Zamknięcie aplikacji w trakcie bloku kończy przebieg jako „przerwany zamknięciem aplikacji” i pasek pyta po starcie („Trwał do teraz” itd.) – zgodnie z obecnym zachowaniem. (3) E8n.2 nie da się łatwo odtworzyć w prawdziwej aplikacji: czas zamkniętej aplikacji liczy się jako regeneracja, więc linia twardego końca pojawia się tylko przy realnym braku regeneracji – zostaje na Windows. (4) J4.1: przy planie bez buforów „Przesuń” zapisał blok za posiłkiem 5 min później (17:30→17:35) – to bufor między kategoriami, z którym blok i tak stał na osi; nie defekt. (5) J5: w poniedziałek karta „Ułóż pod energię” pojawia się dopiero po krokach „Strona B” i „Cele” (krok planu)."
+}

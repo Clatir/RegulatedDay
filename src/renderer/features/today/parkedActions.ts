@@ -2,19 +2,22 @@
  * D1040 – the actions of the list „Zaparkowane” („Dziś”'s side panel, the phone's fold „Dzień”, „Tydzień”, the ritual's „Inny dzień”): „Zacznij” (a block
  * not begun – its start; a begun one goes on, the same block), the drag back onto the axis (a block not begun – its hour in the day's file, then off the list;
  * a begun one – paused at the place of the drop, with its rest), „Przenieś na…” of a begun block's rest (`moveParkedRest` – a block of that day, T5943),
- * „Odwołaj”. Each written action has „Cofnij” in its toast – the undo of what its write answered (`undoParked`, T5945).
+ * „Odwołaj”. Each written action has „Cofnij” in its toast – the undo of what its write answered (`undoParked`, T5945); the move of a rest – of both days
+ * it wrote (`tellMoved`).
  */
 import type { TimerIn, TimerResult } from '@shared/api'
 import { costText } from '@shared/costText'
 import { moveRest, type ParkedItem } from '@shared/engine/parked'
 import { paths } from '@shared/data/paths'
-import { logicalClock, plDateWithWeekday } from '@shared/format'
+import { logicalClock } from '@shared/format'
 import type { PlanBlock } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
 import { dayFilesNow, editOf, isSaved, reloadData, trySaveWith, withOwner } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { UNDO_DONE, UNDO_KEPT } from '../../lib/undoStack'
 import { toast, undoToast } from '../../store/ui'
+import { movedDay, type WeekPushedDay } from '../../store/weekPush'
+import { tellMoved } from '../week/weekActions'
 import { patchDayBlock } from './dayActions'
 
 /** A write of the list that never reached the main process (IPC): our words. */
@@ -25,7 +28,8 @@ export const parkedLine = {
   start: (name: string) => `Zaczęto: ${name} – z „Zaparkowanych”`,
   cancel: (name: string) => `Odwołano: ${name}`,
   drop: (name: string, minute: number) => `${name} wraca na oś o ${logicalClock(minute)}`,
-  moved: (name: string, to: string) => `Przeniesiono: ${name} (reszta) na ${plDateWithWeekday(to)}`
+  /** „Przenieś na…” of a begun block: the name its rest goes by in the words of the move (`tellMoved` – „Przeniesiono: <nazwa> (reszta) na <dzień>”). */
+  restName: (name: string) => `${name} (reszta)`
 } as const
 
 /** A click of the timer for the list on day `date`: a cost asked – the toast's „Potwierdź”; written – the data read again, the toast with „Cofnij”. True – written. */
@@ -99,12 +103,14 @@ export async function dropParked(model: DayModel, item: Pick<ParkedItem, 'id' | 
 
 /**
  * „Przenieś na…” of a begun block of the list (D1040, T5943): its rest as a block of day `to` (a new id – the begun block stays on its day with its runs; one
- * move more), the source marks it gone there (`restMoved`) – one edit of both days, the target first (as `moveDayBlock`). Taken back as any move: the block
- * of the rest moved again or removed there.
+ * move more), the source marks it gone there (`restMoved`) – one edit of both days, the target first (as `moveDayBlock`). Said as every move to another day
+ * („Przeniesiono: <nazwa> (reszta) na <dzień> · Cofnij” – `tellMoved`): its „Cofnij” takes both days back or neither (D417 – `undoWeekPush`; the rest's block
+ * moved or changed there since – both stay).
  */
 export async function moveParkedRest(model: DayModel, item: ParkedItem, to: string, name: string, at?: number): Promise<boolean> {
   const from = model.date
   let rest: PlanBlock | null = null
+  const days: WeekPushedDay[] = []
   const out = await trySaveWith(async () => {
     const now = await dayFilesNow([from, to], (d) => (d === from ? model.data.dayFile : null))
     const before = { source: now[from] ?? null, target: now[to] ?? null }
@@ -112,10 +118,12 @@ export async function moveParkedRest(model: DayModel, item: ParkedItem, to: stri
     rest = r.block
     const bring = editOf(paths.day(to), before.target, r.target)
     const leave = editOf(paths.day(from), before.source, r.source)
+    days.length = 0
+    days.push(...movedDay(from, leave, r.source), ...movedDay(to, bring, r.target))
     return withOwner(bring, leave ? [leave] : [])
   })
   if (!isSaved(out) || !rest) return false
   await reloadData()
-  toast(parkedLine.moved(name, to), 'info', 6000)
+  tellMoved({ days, move: { blockId: (rest as PlanBlock).id, name: parkedLine.restName(name), from, to } })
   return true
 }

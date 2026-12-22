@@ -1,0 +1,242 @@
+{
+  "batch": "RD-pc03",
+  "results": [
+    {
+      "id": "E6d.4",
+      "verdict": "CZESCIOWO",
+      "how": "e6d4.spec.ts (2 testy, zielone): znacznik .moved.json w starym folderze daje baner „przeniesiony” bez kropki, także dopisany w trakcie pracy; „Przejdź” do pustego folderu – komunikat i aplikacja zostaje przy starym, „Nie teraz” chowa do restartu, „Przejdź” do folderu z danymi otwiera nowy.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E6d.4-1-baner.png",
+        "test-results/odbior-maszynowy/RD-pc03/E6d.4-2-przejdz-pusty.png",
+        "test-results/odbior-maszynowy/RD-pc03/E6d.4-3-po-przejsciu.png",
+        "test-results/odbior-maszynowy/RD-pc03/E6d.4-4-znacznik-w-trakcie.png"
+      ],
+      "windowsRemaining": "Prawdziwy OneDrive na laptopie: znacznik przychodzący synchronizacją i folder w innym miejscu OneDrive."
+    },
+    {
+      "id": "E7a.1",
+      "verdict": "ZASTAPIONE",
+      "how": "Aktualizacja do 0.8.0 jest historyczna (bieżąca 1.69.2); CHANGELOG ma 0.8.0 z opisanymi punktami (grep). Gra na ekranach zmieniona przez D322 (0.14.0) – istota sprawdzona w E7c.* i w e2e „gra D322” (zielony).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/shots-e2e/e7-01-room.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D322 (0.14.0) – ekrany gry; ścieżka aktualizacji 0.8.0 historyczna"
+    },
+    {
+      "id": "E7a.2",
+      "verdict": "PRZECHODZI",
+      "how": "e7a2.spec.ts: blok dodany za granicą otwiera okno wymiany, zaznaczony kandydat i „Wymień” – późny blok przeniesiony (block.park, block.exchange w logu), trafia na listę „Zaparkowane”; blok mieszczący się w dniu dodany bez okna wymiany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E7a.2-1-zatwierdzony.png",
+        "test-results/odbior-maszynowy/RD-pc03/E7a.2-2-okno-wymiany.png",
+        "test-results/odbior-maszynowy/RD-pc03/E7a.2-3-po-wymianie.png",
+        "test-results/odbior-maszynowy/RD-pc03/E7a.2-4-blok-miesci-sie.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "E7b.1",
+      "verdict": "ZASTAPIONE",
+      "how": "Aktualizacja do 0.9.0 historyczna (bieżąca 1.69.2), CHANGELOG 0.9.0 sprawdzony grepem; zachowanie gry zastąpione ekranami D322 – sprawdzone w E7c.* i e2e „gra D322”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/shots-e2e/e7-02-celebration.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D322 (0.14.0) – ekrany gry; aktualizacja 0.9.0 historyczna"
+    },
+    {
+      "id": "E7c.1",
+      "verdict": "PRZECHODZI",
+      "how": "e7c.spec.ts: po ustaleniu folderu prowadzący zapisuje gameFrom = jutro w rd.json; Pokój: „Gra liczy dni od 22.12.2026 – dzień instalacji jest poza grą”, nagłówek „Passa 0 · 0 nut”, pasek bez tekstów gry; moduł wyłączony – brak linii gry i ekran „wyłączona”. Data wspólna dla komputerów (jeden rd.json).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E7c.1-1-pokoj-dzien-instalacji.png",
+        "test-results/odbior-maszynowy/RD-pc03/E7c.1-2-naglowek.png",
+        "test-results/odbior-maszynowy/RD-pc03/E7c.1-3-modul-wylaczony.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "E7c.2",
+      "verdict": "CZESCIOWO",
+      "how": "e7c.spec.ts: 7 dotrzymanych dni – nagłówek „Passa 7 · 56 nut”, pasek bez Passy/♪/nut. Animacji „+N ♪” przy przyroście nut nie widziałem na żywo (kod GameLine pokazuje ją 4 s, rd-note-rise).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E7c.2-1-naglowek.png"
+      ],
+      "windowsRemaining": "Rzut oka na „+N ♪” przy przyroście nut po zwykłym dniu."
+    },
+    {
+      "id": "E7c.3",
+      "verdict": "PRZECHODZI",
+      "how": "e7c.spec.ts: Pokój z płytą 1, „Następny: … – jeszcze N nut”, dni „dotrzymany” bez słów wyrzutu, kasety (tydzień 51 „zima”, naklejka ♪); deszcz rain-fall przy włączonych animacjach, „none” przy wyłączonych (lampa też).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E7c.3-1-pokoj.png",
+        "test-results/odbior-maszynowy/RD-pc03/E7c.3-2-kasety.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "E7c.4",
+      "verdict": "PRZECHODZI",
+      "how": "e7c.spec.ts: świętowanie „Passa 7 dni” znika samo w < 7 s, celebrated.json zapisany (nie wraca); tryby ciszy/noc/„Odcinam się” wg kodu calm i e2e „gra D322”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E7c.4-1-swietowanie.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "E7d.1",
+      "verdict": "PRZECHODZI",
+      "how": "e7d.spec.ts: w poniedziałek plan poranny zaczyna się od Strony B (14.12–20.12.2026, „ten tydzień”/„poprzedni”, „wstępna”, „brak pomiaru”, wszystkie wiersze, bez kolorów ocen); „Dalej” zapisuje asked.sideB, drugi komputer i wtorek – bez Strony B. Strzałki i wartości – test web side-b-calibration.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E7d.1-1-strona-b.png",
+        "test-results/odbior-maszynowy/RD-pc03/E7d.1-2-po-dalej.png",
+        "test-results/odbior-maszynowy/RD-pc03/E7d.1-3-wtorek.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "E7d.2",
+      "verdict": "CZESCIOWO",
+      "how": "e7d.spec.ts: w okresie „Okres kalibracji trwa: 5 dni z 14”; po okresie karta „Otwórz przegląd · Nie teraz”, trzecie „Nie teraz” – deferrals 3, następnego dnia bez karty, w Ustawieniach „odłożony 3 razy”. Propozycje „Zatwierdź/Pomiń” z prawdziwymi danymi tylko w testach web.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E7d.2-1-w-okresie.png",
+        "test-results/odbior-maszynowy/RD-pc03/E7d.2-2-karta-rano.png",
+        "test-results/odbior-maszynowy/RD-pc03/E7d.2-3-po-trzecim.png"
+      ],
+      "windowsRemaining": "Przegląd kalibracji z propozycjami na prawdziwych 14 dniach danych."
+    },
+    {
+      "id": "E8a.1",
+      "verdict": "PRZECHODZI",
+      "how": "e8a.spec.ts (2 testy, zielone): po pauzie od razu „Wznów · Zaparkuj”, „Kończę pracę na dziś” w „⋯” (D960), bez „Koniec pracy?”; po 16 min „Koniec pracy?” (Tak/Przerwa/Pracuję), „Tak” – rytuał „Koniec pracy o 15:59” (chwila pauzy); wznowienie po 10 min – bez pytania. „Dalej” na „Dalej?” i blok skończony sam – work-end.test.ts, timer.test.ts (zielone).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E8a.1-1-pasek-po-pauzie.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8a.1-1b-pasek-wielokropek.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8a.1-3-pasek-koniec-pracy-pytanie.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8a.1-4-rytual-koniec-w-chwili-pauzy.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8a.1-5-wznowione.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "E8a.2",
+      "verdict": "PRZECHODZI",
+      "how": "e8a.spec.ts: „Koniec pracy” zaraz po pauzie – linia Wznów znika, bez pytania, „Koniec pracy · Cofnij” w pasku, rytuał „Koniec pracy o <pauza>”, po „Zamknij dzień” nic nie wraca. Zapauzowany blok trafia na „Zaparkowane” (D1048) zamiast zwykłego końca.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E8a.2-1-pasek-po-koniec-pracy.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8a.2-2-rytual.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8a.2-3-po-zamknieciu.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "E8a.3",
+      "verdict": "PRZECHODZI",
+      "how": "Testy jednostkowe zielone: work-end.test.ts („journaling zaczęty po „Wracam” przed granicą jest pracą, a „Odcinam się” tylko przerwą”) i day-rules-e8.test.ts.",
+      "screenshots": [],
+      "windowsRemaining": "Rzut oka przy zwykłej pracy z „Odcinam się”."
+    },
+    {
+      "id": "E8a.4",
+      "verdict": "ZASTAPIONE",
+      "how": "Druga zmiana i sobotnia analiza tygodniowa usunięte w D467 – analiza to zwykły blok, który „Dalej” zaczyna (test „D467: sobotnia analiza … „Dalej” ją zaczyna” zielony).",
+      "screenshots": [],
+      "windowsRemaining": null,
+      "supersededBy": "D467 – bez oznaczeń i drugiej zmiany"
+    },
+    {
+      "id": "E8b.1",
+      "verdict": "PRZECHODZI",
+      "how": "e8b1.spec.ts: folder przemianowany w trakcie – pasek z przyciskami, start działa, dodany blok, linia „2 zmiany zapiszą się po powrocie folderu danych”, nic nie powstaje pod starą nazwą; po powrocie blok w pliku dnia, typ i sesje zachowane, block.start w logu.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E8b.1-1-okno-folder-zniknal.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8b.1-2-pasek-folder-zniknal.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8b.1-3-po-powrocie.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "E8b.2",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Kopia przed aktualizacją: test hub (zielony). Sama aktualizacja instaluje aplikację – tylko CI Windows / ręcznie. config.test „nieudany zapis identyfikatora” pada tu tylko dlatego, że sesja działa jako root (chmod nie blokuje).",
+      "screenshots": [],
+      "windowsRemaining": "Aktualizacja na Windows: kopia w backups/aktualizacje i zachowane ustawienia."
+    },
+    {
+      "id": "E8c.1",
+      "verdict": "CZESCIOWO",
+      "how": "e8c1.spec.ts: start ukryty (--hidden) – okno główne niepokazane, pasek widoczny, panel → „Otwórz okno główne” pokazuje okno. Przywrócenie zmaksymalizowanego: pod xvfb bez menedżera okien isMaximized() = false – niesprawdzalne tu.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E8c.1-1-panel-ikony.png"
+      ],
+      "windowsRemaining": "Start z Windows w zasobniku przy oknie zmaksymalizowanym – pierwsze otwarcie zmaksymalizowane."
+    },
+    {
+      "id": "E8c.2",
+      "verdict": "CZESCIOWO",
+      "how": "smoke.spec „Alt+F4” zielony; parsowanie adresu z powiadomienia – test placement zielony. Kliknięcie powiadomienia (protokół) poza Windows niedostępne.",
+      "screenshots": [],
+      "windowsRemaining": "Kliknięcie powiadomienia Windows otwiera właściwe miejsce."
+    },
+    {
+      "id": "E8c.3",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Punkt tylko do sprawdzenia ręcznie na Windows („Ty”).",
+      "screenshots": [],
+      "windowsRemaining": "Cały punkt na Windows."
+    },
+    {
+      "id": "E8d.1",
+      "verdict": "PRZECHODZI",
+      "how": "e8d1.spec.ts: długość 1 h i „stały” zapisane (60|true) bez banera konfliktu; kolejność kroków rutyny po ↑ zostaje po zmianie ekranu; prośba „Zrobione teraz” z paska ≥ 65 s – licznik „dziś: 1 (1 min)”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E8d.1-1-dlugosc-i-staly.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8d.1-2-rutyna-po-zmianie-ekranu.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8d.1-3-liczniki-prosb.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "E8d.2",
+      "verdict": "PRZECHODZI",
+      "how": "e8d2.spec.ts (2 testy, zielone): po granicy „Przedłuż” → +15 – koszt w miejscu przycisku z −15/+15, +15 → „Przedłuż +30 … · Potwierdź”, potwierdzenie przedłuża o 30 min; podwójne „Dalej” na pasku kończy tylko a1 i zaczyna a2. „Dodaj bez wymiany” – timer.test.ts (zielony).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E8d.2-1-koszt-przedluz-15.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8d.2-2-koszt-przedluz-30.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8d.2-3-po-potwierdzeniu.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8d.2-4-podwojne-dalej.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "E8d.3",
+      "verdict": "ZASTAPIONE",
+      "how": "Sesje przeniesione do szablonów (D511) – test web „przesuwa koniec z zachowaniem długości – sesja nie znika” zielony; część kalendarza w e2e E3 (zielony): komórka bez zmian, „Typ dzisiejszego dnia zmienisz w „Dziś””.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/shots-e2e/e3-04-calendar.png"
+      ],
+      "windowsRemaining": null,
+      "supersededBy": "D511 – sesje w szablonach (sekcja „Sesje” poza Ustawieniami)"
+    },
+    {
+      "id": "E8e.1",
+      "verdict": "CZESCIOWO",
+      "how": "Test fs widget „komunikat rezerwy (D326)” zielony (energia podstawiona). Prawdziwy spadek energii i kliknięcie powiadomienia wymagają Windows.",
+      "screenshots": [],
+      "windowsRemaining": "Komunikat rezerwy przy prawdziwym spadku energii i kliknięcie jego powiadomienia."
+    },
+    {
+      "id": "E8e.2",
+      "verdict": "PRZECHODZI",
+      "how": "e8e2.spec.ts (2 testy): niedostępny folder – pasek „Folder danych jest teraz niedostępny – ponawiam”, bez odliczania i bloku, bez „Próba”, przycisk otwiera okno; bez folderu – „Brak folderu danych”. Napis przycisku to „Otwórz okno główne” (różnica tylko w tekście).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc03/E8e.2-1-pasek-niedostepny.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8e.2-2-okno-niedostepny.png",
+        "test-results/odbior-maszynowy/RD-pc03/E8e.2-3-pasek-brak-folderu.png"
+      ],
+      "windowsRemaining": null
+    }
+  ],
+  "notes": "Testy w tests/odbior-maszynowy/pc/RD-pc03/ (helpers, e6d4, e7a2, e7c, e7d, e8a, e8b1, e8c1, e8d1, e8d2, e8e2); istniejące e2e screens+smoke – 11/11 zielone (zrzuty w shots-e2e). Vitest powiązanych plików: 636/639 w pełnym przebiegu – config.test pada tylko jako root (chmod), timer.test (wydajność 40,2 ms) i window-edits przeszły osobno (obciążenie maszyny). D960 („Kończę pracę na dziś” w „⋯”) i D1048 (zapauzowany blok parkowany przez „Koniec pracy”) zmieniają słowa starszych punktów E8a.*. „Przedłuż” z kosztem stoi w miejscu przycisku (bar-extend-*), nie w osobnym wierszu, gdy przycisk jest widoczny. xvfb nie potwierdza maksymalizacji okna."
+}

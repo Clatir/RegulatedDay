@@ -26,7 +26,7 @@ Reszta telefonu – reguły `telefon.md`.
   pliki jednego urządzenia z `If-Match` znanej wersji (412 → `joinOwn`, T4402), bez znanego elementu – jako nowy plik
   (`newOnly`, 409 → łączenie, nigdy `replace` bez `If-Match` – T4424), rekordy z `If-Match`, `push` – od najstarszej zmiany, własna
   obecność `.presence/` na końcu (po logach, T4045), konflikt → `-IPHONE-<czas>` (T4064; pytanie o nią – `dane.md`, D836), 404 delty = `RootGoneError` (T4065).
-  Logowanie PKCE, `regulatedday://auth`, klient `VITE_RD_CLIENT_ID` (T4066, T4069). Wybór folderu – `sync/folders.ts` (D811, T4067).
+  Logowanie PKCE, `regulatedday://auth`, klient `VITE_RD_CLIENT_ID` (T4066, T4069). Wybór folderu – `sync/folders.ts` (D811, T4067; trafienie liczy się tylko z `rd.json` wciąż w folderze, trwała odmowa – 4xx poza 401/408/423/429, `lasting` – pomija trafienie (`asked`), a przy liście `.presence` daje folder bez urządzeń; 5xx/423/408/sieć/logowanie/dławienie przerywają szukanie; dryf FI #19).
   Pobranie: drzewo folderów tylko z udanym końcem, pliki rozstrzygane po id (T4070–T4072); błąd jednego pliku pominięty i zgłoszony,
   pobranie ponawiane (`retryDownloads`), > 4 MiB – sesja wysyłania (T4073, T4074); własny plik z niewysłaną zmianą – bajty telefonu
   przy zgubionej odpowiedzi, inaczej log łączony liniami (T4086); przeniesienia dwufazowe, cel z niewysłaną zmianą – kopia lub
@@ -42,7 +42,16 @@ Reszta telefonu – reguły `telefon.md`.
   T4432); tło – `syncNow(true, true)` (najpierw `push`, T4416). Stan przebiegu zbiera `copies`, `failed` i `left` z pobrania i wysłań
   (też przy błędzie – `UnkeptPushError.result`, T4423; zbiornik `RunSink` – T4701; pominięte raz na ścieżkę – T4706). Przerwa
   `pause()`: po błędzie, po przebiegu z samymi `uploadTimeout` (T4700), przy ograniczeniu ≥ `Retry-After` (T4710). `onError(e, rel)` →
-  dziennik `syncLog.ts` (D840, T4680).
+  dziennik `syncLog.ts` (D840, T4680). Tło w trakcie przebiegu (TE-5): `syncNow(true, true)` przerywa jego pobieranie (sygnał `cut` →
+  `PullCutError` przy stronach delty i pobraniach – żądania w toku porzucone, nic z pobrania nie zapisane), przebieg wysyła od razu i
+  kończy się bez błędu i przerwy, potem zamówiony; po powrocie w trakcie (`turn`) – zwykłe „teraz”, bez przerywania.
+- Czekanie na OneDrive (TE-2, wzór FI T574/T687): 429/503 z `Retry-After` > `RETRY_WAIT_MAX_S` (120 s, liczby albo data HTTP) – odpowiedź od
+  razu (przerwa harmonogramu ≥ `Retry-After`), inny 5xx – najwyżej 120 s; każdy silnik ma własny `Sleeper` (`graph.withSleep`, opcja
+  `sleeper` harmonogramu): `stop()` przerywa czekanie (`SleepCut` – żądanie oddaje odpowiedź), `start()` wznawia; pierwsza kopia –
+  `firstSleeper`, przerywany w `stopSync`; klient ekranów `c.graph` i sonda logowania – `maxWaitS` = `SCREEN_WAIT_MAX_S` (30 s łącznie).
+  Odmowa (412/409) ponowionego po 5xx PUT (`resent`, FI T637–T638) – skrót zostaje w `sent` do odczytu wersji w `resolveConflict` (brak
+  kopii z samym sobą). `resolveConflict` bez elementu zdejmuje stare id z `byId` (TE-4). `capacitorHttp` (token na iPhonie) – limit jak
+  `fetchHttp` (`connectTimeout`/`readTimeout` + własny zegar, `TimeoutError`; TE-1, FI T685).
 - Pamięć telefonu (P-1, P-3, D834): ścieżka odrzucona przez IndexedDB wraca – we własnej transakcji, z kolejnymi zapisami najwyżej
   `RETRY_WITH_WRITES` razy, potem przy `flushed()` (T4400, T4419); `pull`/`push` zapisują foldery, link i `lastPush` dopiero po
   `flushed()` (T4401); kroki synchronizacji zmieniają najpierw pamięć, błąd bazy ich nie zatrzymuje (`memoryFirst`), znaki wysłania

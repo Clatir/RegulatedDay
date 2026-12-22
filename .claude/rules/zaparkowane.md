@@ -59,7 +59,14 @@ paths:
 ## Okno i pasek
 - IPC `timer` (`dataApi.TIMER_ACTIONS`: `unpark`, `undoParked`; `timerIn` – `place`, `ids` tylko dla `undoParked`). `folder.timerClick` – `wrote.begun`
   liczy `block.restart` bez pauzy w tym samym zapisie.
-- `today/parkedActions.ts` – `startParked`, `cancelParked`, `dropParked`, `moveParkedRest`, `undoParked` (dymek z „Cofnij”).
+- `today/parkedActions.ts` – `startParked`, `cancelParked`, `dropParked`, `moveParkedRest`, `undoParked` (dymek z „Cofnij”). `moveParkedRest` – `tellMoved`
+  („Przeniesiono: <nazwa> (reszta) na <dzień> · Cofnij”, `undoWeekPush` – oba dni albo żaden, CO-2).
+- Reszta przeniesiona (`ctx.restMoved`) to zmiana bloku od tamtej chwili (CO-2): `groupLogUndo` (koniec `park` – `kept`), `clickUndoEvents` / `parkedUndoEvents`
+  (`CLICK_UNDO_TEXT.later`) – `timerAction` i `folder.undoGroupLog` podają `ctx.restMoved`.
+- Oś (1.64.0-ZP.1): niezaczęty zaparkowany nie ma kafla – `parkedHow` 'unstarted' pomijany w `dayAxis` i `week.horizonDay` (kolumny „Tygodnia” / „3 dni”, telefon);
+  odwołany z listy – kafel odwołanego „(odwołany)”; zaczęty zaparkowany – kafel tam, gdzie biegł, „(zaparkowany)” (T5962).
+- Rytuał (1.64.0-ZP.5): wiersz `carried`, którego blok dzień źródła już nie nazywa (własny blok wyjęty z pliku o 04:00) – nazwa z bloku `carriedBlock` w pliku dnia
+  `carriedTo`, a przeniesiony stamtąd – dalej po `movedTo` (`RitualPanel` `carriedToName`, `followCarried` – najwyżej 7 dni, bez powtórzeń; `parkedRowName`); nic – „blok”.
 - Pasek: `BarButtons.park` = `pausableFront` (jak „Pauza”), `bar-park` → `act('park')`; `main/widget.ts` `park` bez `arg` – `shownFront`.
 - Testy: `tests/unit/engine/parked.test.ts`, `ritual.test.ts`, `regen-after.test.ts` (logi v29 – `Scenario` z `v: 29`), `cases.test.ts`,
   `widget-view.test.ts`, `tests/web/bar-row.test.ts`, `tests/fs/parked-carry.test.ts`, `tests/fs/widget.test.ts` („D1040”), E2E `parked.spec.ts`.

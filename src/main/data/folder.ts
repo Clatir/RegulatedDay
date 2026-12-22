@@ -145,6 +145,13 @@ const USER_EVENTS: Record<string, Domain> = {
 }
 /** The journal keeps own events of this many days back (spec: until the day's freeze plus 7 days – freezing is E6). */
 export const JOURNAL_KEEP_DAYS = 14
+/**
+ * How far the numbers of this computer's events go on past the highest known when a new journal opens the folder and one of its own logs
+ * cannot be read then (DA-5): more than this computer could have written – no number of that log is used again.
+ */
+export const OWN_NUMBERS_SKIP = 1_000_000_000
+/** Why a change was not written: its file (or its history) cannot be read now. */
+export const FILE_UNREAD_TEXT = 'plik jest teraz nieczytelny – zmiana nie została zapisana, spróbuj za chwilę'
 const COMPACT_EVERY_MS = 60 * 60_000
 /** Conflict copies of the records are looked for this often (and at the first check). */
 const COPY_SCAN_MS = 60_000
@@ -691,16 +698,33 @@ export class DataFolder {
     // The presence names the last event of each day again (its logs, the journal's events not there yet): after a restart
     // a freeze still waits for this computer's log of a day that has not reached the others (spec „.presence”, A8-06).
     const last: Record<string, number> = {}
+    // A journal with events numbered them past every log of this computer when it began (its first open): its last number covers them.
+    const journalNew = this.clock.last.n < 0
+    let unread: string | null = null
     for (let i = 0; i <= JOURNAL_KEEP_DAYS; i++) {
       const day = addDays(today, -i)
-      const bytes = await this.o.fs.read(join(this.o.dataDir, paths.log(day, this.o.computer))).catch(() => null)
+      const abs = join(this.o.dataDir, paths.log(day, this.o.computer))
+      // A log held now (OneDrive, an antivirus) is read once more; one that still cannot be read is unknown, never a log with no
+      // numbers (DA-5) – `undefined`.
+      const bytes = await this.o.fs
+        .read(abs)
+        .catch(() => this.o.fs.read(abs))
+        .catch(() => undefined)
       for (const e of this.log.ownEvents(day)) last[day] = Math.max(last[day] ?? -1, e.n)
+      if (bytes === undefined) unread ??= day
       if (!bytes) continue
       for (const e of readLogText(bytes.toString('utf8')).events) {
         if (e.c !== this.o.computer) continue
         this.clock.continueAfter(e.n, e.l)
         last[e.day] = Math.max(last[e.day] ?? -1, e.n)
       }
+    }
+    // A new journal (a reinstall, a backup restored into a new folder) and a log of its days that could not be read: the numbers in it are
+    // unknown – they go on far past every one known, so none is used again (T491: an event with an id the log has would never be written
+    // there – `ensure` takes it for written). A gap in the numbers is all it costs.
+    if (journalNew && unread != null) {
+      this.clock.continueAfter(this.clock.last.n + OWN_NUMBERS_SKIP, 0)
+      this.o.log?.('warn', `log ${unread} tego komputera nieczytelny przy otwarciu folderu z nowym dziennikiem – numery zdarzeń od ${this.clock.last.n + 1} (DA-5, T491)`)
     }
     if (Object.keys(last).length) this.presence.update({ lastEvents: { ...last, ...this.presence.own.lastEvents } })
   }
@@ -1420,7 +1444,7 @@ export class DataFolder {
             ? 'ten rekord już jest w folderze (zmienił się w międzyczasie) – zmiana nie została zapisana, spróbuj jeszcze raz'
             : now.status === 'broken'
               ? 'plik jest uszkodzony – przywróć go z Historii; zmiana nie została zapisana'
-              : 'plik jest teraz nieczytelny – zmiana nie została zapisana, spróbuj za chwilę'
+              : FILE_UNREAD_TEXT
         )
     }
     const at = this.clock.now()
@@ -3711,12 +3735,16 @@ export class DataFolder {
     return { ...r, ...made }
   }
 
-  /** „Cofnij” of `groupLog` (D529): an `undo` of each of its events (`groupLogUndo`); `restored` – the blocks undone, `kept` – begun since. */
+  /**
+   * „Cofnij” of `groupLog` (D529): an `undo` of each of its events (`groupLogUndo`); `restored` – the blocks undone, `kept` – begun since (or their rest moved,
+   * D1040). Its refusal carries `code: 'clickGone'` (final – the window lets the change go); a log not read whole – none (try again).
+   */
   async undoGroupLog(day: string, ids: readonly string[]): Promise<DayActionResult & { restored: string[]; kept: string[] }> {
     const made: { restored: string[]; kept: string[] } = { restored: [], kept: [] }
     const r = await this.dayAction(day, (state, now, ctx) => {
-      const u = groupLogUndo(state, ctx.events, ids, now)
-      if (typeof u === 'string') return u
+      const u = groupLogUndo(state, ctx.events, ids, now, ctx.restMoved)
+      // A refusal of the day's log (frozen, the events gone or not the group's) is final – `clickGone`, as „Cofnij” of a click; a log not readable now is not.
+      if (typeof u === 'string') return { why: u, code: 'clickGone' }
       Object.assign(made, { restored: u.restored, kept: u.kept })
       return u.drafts
     })

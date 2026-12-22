@@ -771,13 +771,15 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
   // without – by the rules of then.
   const newRules = Number.isFinite(firstNew)
   const wholeFrom = Math.min(firstNew, Math.max(0, now))
-  const atMinute = day.facts.snapshots.length ? Array.from({ length: end + 1 }, (_, k) => settingsAtMinute(ctx.snapshot, day.facts, k)) : null
-  const settingsBy: RulesSettings[] = atMinute ? atMinute.map((a) => a.settings) : new Array<RulesSettings>(end + 1).fill(ctx.snapshot.settings)
+  // One more minute than the day: the settings in force before k + 1 are those a block's whole reads at k (`wholeSettingsAt`, en-1).
+  const atMinute = day.facts.snapshots.length ? Array.from({ length: end + 2 }, (_, k) => settingsAtMinute(ctx.snapshot, day.facts, k)) : null
+  const settingsBy: RulesSettings[] = atMinute ? atMinute.slice(0, end + 1).map((a) => a.settings) : new Array<RulesSettings>(end + 1).fill(ctx.snapshot.settings)
   // A snapshot an older version wrote (its costs an hour, `hourly` – the day's or a `day.snapshot` in force at the minute): a block of the whole cost
   // takes, for a starting subcategory or way still at its cost of 1.39, the starting cost of the whole block (D697 p. 3) – never the number an hour
-  // as a whole; a block counted an hour keeps the snapshot's (`wholeSettingsAt` – the tiles read the same).
+  // as a whole; a block counted an hour keeps the snapshot's (`wholeSettingsAt` – the tiles read the same). en-1 (D696 p. 2): a change „od dziś” is the
+  // block's whole from its own minute on – as `block.cost` – so what it spent above the new whole comes back in the state of that minute.
   const wholeBy: readonly RulesSettings[] = atMinute
-    ? atMinute.map((a) => (a.hourly ? wholeOfHourly(a.settings) : a.settings))
+    ? atMinute.slice(1).map((a) => (a.hourly ? wholeOfHourly(a.settings) : a.settings))
     : ctx.snapshot.hourly
       ? settingsBy.map(wholeOfHourly)
       : settingsBy

@@ -54,7 +54,7 @@ import { blocksLine, inMonthGrid, useWeekGroup } from '../week/weekSelect'
 import { NEW_BLOCK_WIDTH, popoverPlace } from '../week/weekLayout'
 import { dayWakeMin, freeHourStart, newBlockDay, NO_NEW_DAY_TEXT, type BusySpan } from '../week/weekNew'
 import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
-import { logicalMinuteOf } from '@shared/time/day'
+import { ownLogicalMinuteOf } from '@shared/time/day'
 import { setWakeOnDays } from '../today/dayActions'
 import { useOnView } from '../../lib/onView'
 import { dayTypeSwatch, dayTypeTone, holidayMarks } from './dayTypes'
@@ -62,7 +62,7 @@ import { emptyMonthDay, monthCellView, visibleMonthDay } from './monthCellView'
 import { gridDates, MONTH_NAMES, MonthGrid, monthOf, shiftMonth } from './MonthGrid'
 import { DayPeek, peekOf } from './DayPeek'
 import { questionsText, savedText, skippedLines, undoneText, unchangedText } from './zjazdyDraft'
-import { undoDayEdits } from './dayGroup'
+import { undoDayEdits, undoDaysToast } from './dayGroup'
 import { useApplyFlow } from '../templates/ApplyTemplate'
 import { dayMenu, type MenuDay } from './dayMenu'
 import { weekOrder } from '../plan/groupMenu'
@@ -212,7 +212,7 @@ export function CalendarPage() {
       const own = fileOf(date)
       const wakeMin = dayWakeMin(settingsOn(rd.settings, date), date, { wakeMin: own?.wakeMin ?? null, dayType: own?.dayType ?? null })
       // D662 (T3099): a free place as long as the new block will be.
-      const startMin = freeHourStart(blocks, { isToday: date === today, nowMin: logicalMinuteOf(date, Date.now()), wakeMin, date }, newBlockStart(namesOf(date)).length)
+      const startMin = freeHourStart(blocks, { isToday: date === today, nowMin: ownLogicalMinuteOf(date, Date.now()), wakeMin, date }, newBlockStart(namesOf(date)).length)
       const box = root.current?.getBoundingClientRect()
       const at = root.current?.querySelector(`[data-testid="day-${date}"]`)?.getBoundingClientRect()
       const place = box && at ? popoverPlace({ gridWidth: box.width, colLeft: at.left - box.left, colRight: at.right - box.left, top: at.top - box.top, width: NEW_BLOCK_WIDTH }) : { left: 0, top: 0 }
@@ -314,15 +314,11 @@ export function CalendarPage() {
     selection.clear()
   }
 
-  /** „Cofnij” of the toast of one day's type: what stayed (changed since) is said as the line of a group says it; a write that failed says so. */
-  const undoOneDay = async (days: readonly WeekPushedDay[]) => {
-    try {
-      const kept = await undoDayEdits(days)
-      if (kept) toast(kept, 'info', 6000)
-    } catch {
-      toast('Nie cofnięto – zapis się nie udał.', 'error', 8000)
-    }
-  }
+  /**
+   * „Cofnij” of the toast of one day's type: what stayed (changed since) is said as the line of a group says it; a write that failed says so; a day
+   * that cannot be read now – said, and the change stays on the stack (`UNDO_KEPT`, as the line).
+   */
+  const undoOneDay = (days: readonly WeekPushedDay[]) => undoDaysToast(days, 'Nie cofnięto – zapis się nie udał.')
 
   const setWakeOf = async (v: number | null, from: readonly string[] = selection.selected) => {
     // The blocks you placed move with the wake, once (D334); one „Cofnij” for all the days – the line of the group (D529) for two days or more.

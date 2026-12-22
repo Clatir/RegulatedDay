@@ -50,7 +50,7 @@ function platform(): Platform {
       },
       remove: async (k) => void kv.delete(k)
     },
-    notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true },
+    notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true, clearDelivered: async () => undefined },
     openUrl: async () => undefined,
     copyText: async () => undefined,
     graphHttp: async (req: HttpRequest) => {

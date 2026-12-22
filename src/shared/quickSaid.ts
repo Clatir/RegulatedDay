@@ -3,13 +3,16 @@
  * set, one wording for the main process (`hub.quickAdd`), the window (`createTask`) and the bar – and the line the bar and the
  * window's toast say after a save. Pure and light.
  */
-import { logicalDayOf, logicalMinuteOf } from './time/day'
+import { SKIPPED_HOUR } from './format'
+import { logicalDayOf, logicalMinuteOf, ownLogicalMinuteOf, skippedHourOf } from './time/day'
 import { shortTitle } from './widget'
 
 /** The reasons a „@dzień godzina” was saved without its block (the line says them after „nie postawiono na osi:”). */
 export const NOT_PLACED = {
   dayGone: 'ten dzień już minął',
   hourGone: 'ta godzina już minęła',
+  /** The clock skips the hour that day (spec „Dzień i czas”, T422) – the fields' refusal, as a reason after the colon. */
+  skippedHour: SKIPPED_HOUR.charAt(0).toLowerCase() + SKIPPED_HOUR.slice(1),
   dayUnreadable: 'pliku dnia nie da się teraz odczytać',
   refused: 'nie da się postawić bloku',
   settingsUnreadable: 'ustawień nie da się teraz odczytać',
@@ -17,13 +20,16 @@ export const NOT_PLACED = {
 } as const
 
 /**
- * Why a block cannot stand on `date` at `startMin` (a minute of the logical day) at the moment `at` (D601, D603): the day gone by, or
- * today with the hour already gone (before the current minute – the current one still stands). Null: it can.
+ * Why a block cannot stand on `date` at `startMin` (a minute of the logical day) at the moment `at` (D601, D603): the day gone by, the
+ * hour the clock skips that day (typed – refused, not moved to 03:00 in silence; T422), or today with the hour already gone (before the
+ * current minute – the current one still stands, the whole of it: `at` in its middle too; in the second pass of a doubled hour its minutes – meaning
+ * the first pass – are gone, `ownLogicalMinuteOf`). Null: it can.
  */
 export function notPlacedBefore(date: string, startMin: number, at: number): string | null {
   const today = logicalDayOf(at)
   if (date < today) return NOT_PLACED.dayGone
-  if (date === today && startMin < logicalMinuteOf(today, at)) return NOT_PLACED.hourGone
+  if (skippedHourOf(date, startMin)) return NOT_PLACED.skippedHour
+  if (date === today && startMin < Math.floor(ownLogicalMinuteOf(today, at))) return NOT_PLACED.hourGone
   return null
 }
 

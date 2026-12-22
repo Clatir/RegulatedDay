@@ -60,10 +60,10 @@ import { runStartup, type Banner, type StartupResult } from './update/startup'
 import { cleanUpdateFolders, emptyPlanAtStart, fsDeps, manifestOf, planBlocking, writeLaunched, writePlan } from './update/files'
 import { UpdateController } from './update/controller'
 import { QUIT_DATA_CLOSE_MS, closedByInstaller } from './installerClose'
-import { guardMode, startDetached } from './update/install'
+import { guardMode, ownerGuardExe, startDetached } from './update/install'
 import { LifeKeeper, judge } from './crash/lifeMarker'
 import { sessionAtStart } from './crash/session'
-import { readVersions, recordRun } from './crash/versions'
+import { readVersions, recordRun, releaseCrash } from './crash/versions'
 import { NightInstaller } from './update/night'
 import { marketDay } from '@shared/calendar/holidays'
 import { type DataService } from './data/service'
@@ -1111,6 +1111,7 @@ function handleArgv(argv: readonly string[], firstStart: boolean): void {
   if (!firstStart && !argv.includes(HIDDEN_ARG)) showMainWindow()
 }
 
+/** The guard for its one-line modes (`--kill`, `--run-entry`): its copy in `dir`, else the installation's. An owner – ownerGuardExe. */
 const guardExe = (dir: string): string => (existsSync(join(dir, 'rd-guard.exe')) ? join(dir, 'rd-guard.exe') : join(helperDir, 'rd-guard.exe'))
 
 /** The start sequence of the production app (update/startup.ts): before the lock of one copy, without the helper. */
@@ -1125,9 +1126,15 @@ async function startupGate(): Promise<StartupResult> {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     ...fsDeps(),
     startGuard: (dir) => {
+      // The owner runs from its copy in update\<X>, never from under the installation folder its installer replaces.
+      const exe = ownerGuardExe(dir, helperDir, log)
+      if (!exe) {
+        log('error', 'strażnik nie wystartował: brak jego programu')
+        return null
+      }
       let child: ReturnType<typeof spawn>
       try {
-        child = spawn(guardExe(dir), ['--task', join(dir, 'task.json'), '--hidden'], { cwd: dir, detached: true, stdio: 'ignore' })
+        child = spawn(exe, ['--task', join(dir, 'task.json'), '--hidden'], { cwd: dir, detached: true, stdio: 'ignore' })
       } catch (e) {
         // Node throws at once for some failures (a file that is no program): no guard, never the end of the start.
         log('error', 'strażnik nie wystartował', e)
@@ -1169,8 +1176,11 @@ function whatsNew(): UpdateView['whatsNew'] {
   return { version, notes }
 }
 
-/** The previous run's end from the life marker (a crash or not), then this run's marker. */
-async function judgePreviousRun(): Promise<void> {
+/**
+ * The previous run's end from the life marker (a crash or not), then this run's marker. `unfinished`: the version whose
+ * files the start found disagreeing with its manifest – its crash is no crash of the release.
+ */
+async function judgePreviousRun(unfinished: string | null): Promise<void> {
   // The marker is read once, before any wait (the helper's answer): the same file for the verdict and for „unreadable”.
   const { marker: prev, unreadable } = life.read()
   const close = life.closeRecord()
@@ -1181,7 +1191,10 @@ async function judgePreviousRun(): Promise<void> {
   if (dumps.types.length) log('info', `nowe zrzuty awarii: ${dumps.types.join(', ')}`)
   log(verdict.kind === 'crash' ? 'warn' : 'info', `poprzednie uruchomienie: ${verdict.kind} (${verdict.why})`)
   life.start(runId, app.getVersion())
-  recordRun(userData, app.getVersion(), verdict.kind === 'crash' && verdict.previous ? verdict.previous.version : null, log)
+  const crashed = verdict.kind === 'crash' && verdict.previous ? verdict.previous.version : null
+  const counted = releaseCrash(crashed, app.getVersion(), unfinished)
+  if (crashed && !counted) log('warn', `awaria wersji ${crashed} przy plikach niezgodnych z manifestem – nie liczy się jako awaria wydania`)
+  recordRun(userData, app.getVersion(), counted, log)
 }
 
 async function main(): Promise<void> {
@@ -1235,7 +1248,9 @@ async function main(): Promise<void> {
       log('warn', `wersja niezgodna z manifestem (${m.version}/${m.electron}) – strażnik naprawia instalację`)
       // A guard that cannot start (a broken file, an antivirus) is logged – never the end of the start (A5-11).
       const dir = join(updateDir, app.getVersion())
-      startDetached(guardExe(dir), ['--task', join(dir, 'task.json'), '--hidden'], dir, 'strażnik naprawy', (level, msg) => log(level, msg))
+      const exe = ownerGuardExe(dir, helperDir, (level, msg) => log(level, msg))
+      if (exe) startDetached(exe, ['--task', join(dir, 'task.json'), '--hidden'], dir, 'strażnik naprawy', (level, msg) => log(level, msg))
+      else log('error', 'strażnik naprawy nie wystartował: brak jego programu')
     }
   }
   // Windows' id of this computer is read beside the rest of the start (a slow reg.exe never holds it back).
@@ -1495,7 +1510,7 @@ async function main(): Promise<void> {
   powerMonitor.on('suspend', () => data()?.suspend())
   powerMonitor.on('lock-screen', () => data()?.lock())
 
-  await judgePreviousRun()
+  await judgePreviousRun(banner?.kind === 'unfinished' ? banner.version : null)
   if (quitting) return
   // The folder opens beside the rest of the start (a slow folder never holds the updates or an address back).
   const folderNow = dataFolderNow()
@@ -1508,8 +1523,10 @@ async function main(): Promise<void> {
     const u = config.get().updates
     void config.update({ updates: { ...u, lastRunVersion: app.getVersion(), dataVersion: u.dataVersion ?? u.lastRunVersion } })
   }
-  // Started by the autostart with a downloaded update: the guard installs it at the start of Windows.
-  if (startHidden && updates.atAutostart()) return
+  // Started by the autostart with a downloaded update: the guard installs it at the start of Windows – unless its entry is
+  // switched off in Task Manager (the guard's answer is waited for, at most 15 s).
+  if (startHidden && (await updates.atAutostart(() => quitting))) return
+  if (quitting) return
   handleArgv(process.argv, true)
 }
 
@@ -1551,7 +1568,12 @@ app.on('will-quit', () => {
   const byInstaller = closedByInstaller(closedFromOutside, life.installerMarker(), Date.now(), quitStartedAt)
   if (byInstaller) log('info', 'zamknięte przez instalator')
   // A ready download installs at the full exit (never at the end of the Windows session nor when an installer closed it).
-  updates?.onQuit(sessionEnding, byInstaller)
+  // Whatever fails there is logged: the rest of the way out – the record of closing above all – always runs (A5-11).
+  try {
+    updates?.onQuit(sessionEnding, byInstaller)
+  } catch (e) {
+    log('error', 'instalacja przy wyjściu nie wystartowała', e)
+  }
   power.stop()
   oneDrive.stop()
   widget.stop()

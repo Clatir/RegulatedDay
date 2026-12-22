@@ -132,4 +132,19 @@ describe('„Cofnij” kliknięcia paska (undoClick, D564 P18)', () => {
     expect(click(s, '08:13', { a: 'undoClick', ids: signal }).ok).toBe(true)
     expect(s.energy('08:20').now).toEqual(plain.energy('08:20').now)
   })
+
+  it('CO-2: „Zaparkuj” biegnącego, potem reszta przeniesiona na inny dzień (restMoved) – „Cofnij” kliknięcia odmawia (później), blok nie biegnie znowu', () => {
+    const s = day()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    const park = click(s, '08:20', { a: 'park', block: 'a' })
+    expect(park.ok).toBe(true)
+    const t = s.at('08:30')
+    const r = timerAction(s.contextAt(t, { restMoved: ['a'] }), s.stateAt(t), { a: 'undoClick', ids: park.ids }, t)
+    expect(r).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.later })
+    // The list's „Cofnij” goes by the same rule.
+    const p = timerAction(s.contextAt(t, { restMoved: ['a'] }), s.stateAt(t), { a: 'undoParked', ids: park.ids }, t)
+    expect(p).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.later })
+    // Without the rest moved – taken back.
+    expect(timerAction(s.contextAt(t), s.stateAt(t), { a: 'undoClick', ids: park.ids }, t).ok).toBe(true)
+  })
 })

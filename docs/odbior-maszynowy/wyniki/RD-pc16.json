@@ -1,0 +1,272 @@
+{
+  "batch": "RD-pc16",
+  "results": [
+    {
+      "id": "1.63.1-RD.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/odbior-maszynowy/pc/RD-pc16/ritual.spec.ts (test 1 i 2): dzień bez pracy z blokiem 13:00–13:30 – o 11:00 brak karty i „Rytuał” w pasku okna i pulpitu, o 14:00 karta jest; „Nie było” zostawia kartę (block.cancel raz); w czasie bloku karty nie ma, po jego końcu wraca; dzień pracy – „Kończę pracę na dziś” (akcja endWork) od razu daje rytuał. Unit ritual*.test.ts przechodzą. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.63.1-RD.1-1-rano-bez-rytualu.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.63.1-RD.1-2-po-nie-bylo-karta-zostaje.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.63.1-RD.1-3-w-trakcie-bloku-bez-karty.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.63.1-RD.1-4-konczne-prace-rytual-od-razu.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.63.1-RD.2",
+      "verdict": "PRZECHODZI",
+      "how": "ritual.spec.ts test 1: wiersz „Dzień bez pracy · odpoczynek” bez godziny, ostatni w grupie; „Zaznacz odcinek” 12:00–12:30 → „Zapisz” daje „nie był odpoczynkiem: 12:00–12:30”, bez godziny w wierszu. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.63.1-RD.2-1-wiersz-dzien-bez-pracy.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.63.1-RD.2-2-zaznacz-odcinek.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.63.1-RD.2-3a-po-zapisz.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.63.1-RD.3",
+      "verdict": "PRZECHODZI",
+      "how": "mk.spec.ts „1.63.1-RD.3”: szablon Pn–Śr, blok sesji – dni czw–nd mają opacity 1, przekreślenie, przerywaną ramkę, dymek „Ten szablon nie robi tego dnia”, kontrast tekstu ≥ 4,5:1 w trybie jasnym i ciemnym (Ustawienia → Ciemny); „nie” dnia z szablonu (śr) – ramka ciągła, bez przekreślenia; klik zmienia odpowiedź (yes → ask). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.63.1-RD.3-1-dni-poza-szablonem-light.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.63.1-RD.3-2-dni-poza-szablonem-dark.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.2-NB.1",
+      "verdict": "PRZECHODZI",
+      "how": "night.spec.ts: o 01:30 przy planie zajętym do 04:00 „+ Blok”, Ctrl+N i Ctrl K dają szkic 03:00–04:00 widoczny na osi; Enter zapisuje, kafel stoi w tym samym miejscu (zrzuty obejrzane); o 03:30 – najbliższy kwadrans po „teraz” (03:45, bo zegar aplikacji 03:30:02), o 03:50 – następna pełna minuta (03:51); wieczorem 21:00 – 21:15. Unit night-new-block.test.ts przechodzi.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.2-NB.1-1-szkic-0130.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.2-NB.1-2-zapisany-na-osi.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.2-NB.1-3-szkic-0330.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.2-NB.1-4-szkic-0350.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.2-NB.2",
+      "verdict": "PRZECHODZI",
+      "how": "night.spec.ts: Tydzień, 3 dni i Kalendarz Ctrl+N o 01:30 – okienko „03:00, 1 h”; Sprawy „Zaplanuj” jednej (60 min → 03:00), 30 min → 03:30, grupy → 03:00; Tydzień o 03:30 – nie przed teraz; grupa 2×240 min o 21:00 → 21:15. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.2-NB.2-1-week-ctrl-n.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.2-NB.2-3-zaplanuj-jedna.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.2-NB.2-4-zaplanuj-grupa.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.2-NB.2-6-grupa-wieczorem.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.2-TEL.1",
+      "verdict": "PRZECHODZI",
+      "how": "phone.tel.ts „1.69.2-TEL.1” (aplikacja telefonu w Chromium, iPhone 13, zegar 01:30, plan zajęty do 04:00: stały 23:00–03:00 + elastyczny 03:00–04:00): „+ Blok” – szkic na osi data-start 03:00 / data-end 04:00 (narysowany, 43 px); po „Dodaj” blok w pliku 03:00, 60 min, a jego kafel stoi na osi dokładnie tam, gdzie szkic (to samo przesunięcie i wysokość); 3/3 przebiegi. Istniejące E2E tel4.spec.ts D1086/D1087 (01:30 i 03:20) przechodzą. Zrzuty obejrzane. Uwaga: gdy 03:00–04:00 zajmuje blok STAŁY, nowy blok bywa schowany pod „+1 równolegle – pokaż” (który z dwóch jest kaflem, zależy od identyfikatora) – to zwykłe zwijanie bloków równoległych na telefonie.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.2-TEL.1-1-szkic-0130.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.2-TEL.1-2-po-dodaj.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.1-RJ.1",
+      "verdict": "PRZECHODZI",
+      "how": "ritual.spec.ts „1.69.1-RJ.1”: po końcu pracy przyciski „Lżej/Jak zwykle/Ciężej” mają wysokość 28 px = „Zamknij dzień”, szerokości 68/113/83 px (< 160), w jednym rzędzie z cyframi 1/2/3; klawisz 1 zamyka dzień, na dniu zamkniętym te same rozmiary; w wąskim oknie mieszczą się w karcie. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.1-RJ.1-1-szerokie-okno.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.1-RJ.1-2-dzien-zamkniety.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.1-RJ.1-3-waskie-okno.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.1-TEL.1",
+      "verdict": "PRZECHODZI",
+      "how": "phone.tel.ts „1.69.1-TEL.1” (Gęsta i Zwykła): „Lżej”, „Jak zwykle”, „Ciężej” jeden pod drugim (ta sama lewa krawędź, kolejne y), każdy 332 px szerokości (cała szerokość treści karty) i 44 px wysokości (zwykły przycisk telefonu, D1085); w „Zwykłej” „Zamknij dzień” też 44 px, w „Gęstej” 30 px – przyciski nigdzie nie są niższe od innych. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.1-TEL.1-1-gesta.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.1-TEL.1-2-zwykla.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.0-RD.1",
+      "verdict": "PRZECHODZI",
+      "how": "rest.spec.ts „1.69.0-RD.1”: Nauka 1 08:55, Medytacja 09:55 niezaczęta (ramka dashed), o 10:20 „Resztę później o 60” z Nauka 1 → Medytacja 10:55, Nauka 2 11:15, linia „Przesunięto 3 bloki”, „Cofnij” przywraca plik. Wariant z zaczętą później Nauka 1 – unit rest-shift-anchored.test.ts (przechodzi). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.1-1-przed.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.1-2-po-przesunieciu.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.1-3-po-cofnij.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.0-RD.2",
+      "verdict": "PRZECHODZI",
+      "how": "rest.spec.ts: blok „Obiad sam” (tak) zaczął się sam po ustaleniu prowadzącego (how=auto); z bloku przed nim „Resztę później o 30” – Obiad 15:30, wraca do „niezaczęty” (pasek „Bez bloku”, linia „Przesunięto 3 bloki”); „Cofnij” linii – godziny i start wracają (pasek „Obiad sam”, zostało 27 min); „Resztę wcześniej o 15” nie cofa startu (start 15:00, blok trwa). Blok zaczęty przez Ciebie („Zacznij”) przy „Resztę później o 30” zostaje z startem, reszta jedzie (osobny test). Unit rest-starts/rest-week przechodzą. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.2-1-zaczety-sam.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.2-2-po-przesunieciu-niezaczety.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.2-3-po-cofnij-start-wrocil.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.2-4-wczesniej-start-zostaje.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.2-5-zaczety-przez-ciebie-zostaje.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.0-RD.3",
+      "verdict": "PRZECHODZI",
+      "how": "rest.spec.ts: w „Tygodniu” prawy klik na bloku dzisiejszej kolumny – „Przesuń resztę dnia o…” czynna, później 30 – Obiad (zaczęty sam) jedzie i wraca do niezaczętego; Ctrl+Z – godziny i start wracają, potem Ctrl+Y nic nie zmienia (także po „Cofnij” w „Dziś”); w „3 dniach” pozycja czynna. Przesunięcie bez cofniętych startów: Ctrl+Z, Ctrl+Y ponawia (16:30/17:30). Linia „Nachodzi na „Potem” · Przesuń resztę o 10 min” – klik przesuwa resztę o 10 min, trwający blok zostaje, „Cofnij” wraca. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.3-1-ctrl-y-nic.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.3-2-tydzien-menu.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.3-3-tydzien-po-przesunieciu.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.3-4-3dni-menu.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.3-5-ctrl-y-ponawia.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.3-6-nachodzi-na.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-RD.3-7-po-przesun-reszte.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.0-SS.1",
+      "verdict": "PRZECHODZI",
+      "how": "selfrun.spec.ts „1.69.0-SS.1”: panel bloku „Dziś” – jedno pole „Zaczyna i kończy się sam” (jak podkategoria · tak · nie), sesja – podpowiedź „Jak podkategoria: kończy się sam, zaczyna po „Zacznij””; menu „Zmień 2 bloki” – jedna pozycja z „Jak podkategoria / Tak / Nie”; Ustawienia → Kategorie i okno „Nowa podkategoria” – „domyślnie · tak · nie”; zmiana podkategorii na „tak” widoczna w nowym bloku („Jak podkategoria: tak.”); Szablony, F1 „Jak to działa” i Ctrl K „sam” – jedna nazwa; nigdzie „Kończy się sam”/„Zaczyna się sam”. Istniejące E2E self-run.spec.ts i unit auto-fields*/group-menu-auto przechodzą. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.1-1-panel-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.1-3-menu-grupowe.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.1-4-kategorie.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.1-5-nowa-podkategoria.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.1-8-f1-jak-to-dziala.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.0-SS.2",
+      "verdict": "PRZECHODZI",
+      "how": "selfrun.spec.ts: po ustaleniu prowadzącego blok stały z „nie” nie zaczyna się sam (pasek „Zacznij · Odwołaj”), kontrolny z „tak” zaczyna się sam; blok stały z „nie” zaczęty „Zacznij” o planowanym końcu – pasek „Dalej? · Dalej · Przedłuż · Koniec pracy”, blok trwa, brak block.end (SS.2b); w trwającym bloku przełącznik czynny z podpowiedzią „Blok już się zaczął – zmiana dotyczy tylko końca.”, zmiana zapisana, start nie cofnięty; trwający blok z „nie” przełączony na „tak” skończył się sam dokładnie o planowanym końcu (autoEnd, start+10 min), bez „Dalej?” (SS.2c). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.2-1-staly-nie-czeka.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.2-2-trwajacy-nie.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.2-3-trwajacy-tak.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.2-4-dalej-o-koncu.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.2-5-tak-konczy-sie-sam.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.0-SS.3",
+      "verdict": "PRZECHODZI",
+      "how": "selfrun.spec.ts „1.69.0-SS.3”: pliki z polami 1.64–1.68 – bloki: autoStart true → „tak”, autoStart false → „nie”, autoEnd false → „nie”, samo autoEnd true → „jak podkategoria”; podkategorie: analiza autoStart true → „tak”, nauka autoEnd false → „nie”, journaling autoEnd true → „domyślnie”, projekty autoStart false → „nie”. Lustro dla starych telefonów – unit self-run-mirror.test.ts przechodzi.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.3-1-blok-konczy-nie.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-SS.3-2-kategorie.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.69.0-TEL.1",
+      "verdict": "PRZECHODZI",
+      "how": "phone.tel.ts „1.69.0-TEL.1”: arkusz bloku → „Więcej” – jedno pole „Zaczyna i kończy się sam” (jak podkategoria · tak · nie, podpowiedź „Jak podkategoria: nie.”), bez starych nazw; blok „Obiad sam” zaczęty sam (zdarzenie autoStart) – z „⋯” bloku przed nim „Przesuń resztę dnia o…” → później 30: Obiad 15:30, Potem 16:30, w dzienniku cofnięcie startu, pasek „Bez bloku”; „Cofnij” – godziny wracają, cofnięcie startu jest cofnięte, pasek znów „Obiad sam”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-TEL.1-1-arkusz-jedno-pole.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-TEL.1-2-menu-bloku.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-TEL.1-3-po-przesunieciu.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.69.0-TEL.1-4-po-cofnij.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.68.0-MK.1",
+      "verdict": "PRZECHODZI",
+      "how": "mk.spec.ts „1.68.0-MK.1”: w „3 dniach” po bloku „Analiza” Ctrl+N i klik w pustą oś dają okienko „Analiza”, 45 min (jej długość domyślna); Enter zapisuje blok analiza 20:00, 45 min; w „Tygodniu” ten sam klik – to samo okienko. „Dziś” (Ctrl+N, „+ Blok” z wolnym miejscem tej długości, klik, zakres przeciągnięty zostaje swojej długości) – istniejące E2E default-length.spec.ts (D1077) przechodzi; „Szablony” (ostatnia podkategoria, bez sesji na start) – template-apply.spec.ts (D1077, T6191) przechodzi. Zrzuty obejrzane; podświetlenie klikniętej godziny na osi ma 1 h, choć okienko mówi 45 min – tak samo w „Tygodniu”, kafel po zapisie ma 45 min (tylko wygląd).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.1-1-3dni-ctrl-n.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.1-2-3dni-klik-w-os.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.1-3-3dni-zapisany-45.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.1-4-tydzien-klik-porownanie.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.68.0-MK.2",
+      "verdict": "PRZECHODZI",
+      "how": "Istniejące E2E tests/e2e/series.spec.ts („Powtarzaj (D381)…”, własny --output) przechodzi: po „Tylko to” nagłówek „Zmieniasz: tylko ten dzień · zmień”, nazwa bez pytania, „zmień” pyta od nowa, „Usuń” pyta zawsze; unit tests/web/panel-scope.test.ts (inny blok / zamknięcie panelu kasuje odpowiedź, T6195) przechodzi.",
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.68.0-MK.3",
+      "verdict": "PRZECHODZI",
+      "how": "mk.spec.ts „1.68.0-MK.3”: w „Szablonach” jeden blok + Del – znika od razu bez okna, dymek „Usunięty z szablonu: … · Cofnij” przywraca; blok serii w „Dziś” + Del – pytanie o zakres („Usunąć blok z serii?”); wystąpienie serii w „Tygodniu” (Ctrl+klik) + Del – okno „Usunąć „Seryjny”?”, Esc zostawia. Istniejące E2E delete-key.spec.ts (Dziś: jeden od razu z „Cofnij”, dwa – pytanie; Tydzień; Sprawy – jedna sprawa od razu) i group-select.spec.ts oraz unit week-select/month-block-select przechodzą. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.3-1-szablon-del-cofnij.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.3-2-dzis-seria-del-zakres.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.3-3-tydzien-seria-del-okno.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.68.0-MK.4",
+      "verdict": "PRZECHODZI",
+      "how": "mk.spec.ts „1.68.0-MK.4”: na „Sprawach” pole „zrobione” przy sprawie ze „Skrzynki” – plik list=done, żaden wiersz nie zaznaczony; odznaczenie w „Zrobione” – wraca do „Skrzynki” (nie do „Dziś”); w panelu spraw przy osi „Dziś” pole sprawy „Na dziś” – list=done, znika z panelu. Wariant z „Powtarzaj” i „Odrzuć” oraz powrót z panelu – unit tests/web/phone-cases.test.ts (część „komputer”, T6196) przechodzi (49 testów w 4 plikach). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.4-1-zaznaczone-w-zrobione.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.4-2-odznaczone-wraca-do-skrzynki.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.4-3-panel-przy-osi.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.68.0-MK.5",
+      "verdict": "PRZECHODZI",
+      "how": "mk.spec.ts „1.68.0-MK.5”: w czasie bloku elastycznego na Kalendarzu Ctrl K – „Działania” na górze, „pauz” → „Pauza · Pisanie”, Enter pauzuje i zamyka paletę, działanie nie trafia do „Ostatnio wybrane”; przy bloku stałym „Pauzy” brak, jest „Skończyłem: Stały”. Istniejące E2E search-actions.spec.ts (Skończyłem, Przenieś na jutro z „Cofnij”, Zatwierdź plan) i unit search-actions.test.ts przechodzą. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.5-1-pauz.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.5-2-bez-ostatnio-wybranych.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-MK.5-3-staly-bez-pauzy.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.68.0-TEL.1",
+      "verdict": "PRZECHODZI",
+      "how": "phone.tel.ts: po bloku „Analiza” następny „+ Blok” na telefonie zaczyna od „Analiza”, 1 h (jej długość domyślna); paleta telefonu ma tylko grupę „Polecenia” (bez „Działań”); blok z serii założonej na telefonie – zmiana nazwy pyta o zakres raz („Tylko ten dzień”), nagłówek „Zmieniasz: tylko ten dzień · zmień”, zmiana długości już bez pytania. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-TEL.1-1-nowy-blok-analiza.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-TEL.1-2-paleta-bez-dzialan.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-TEL.1-3-seria-pytanie.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.68.0-TEL.1-4-seria-drugie-pole-bez-pytania.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.67.0-MK.1",
+      "verdict": "PRZECHODZI",
+      "how": "morning.spec.ts: karta check-inu zaczyna się wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸”; „Zapisz” zapisuje energy.checkin z 8 odpowiedziami 0 – identycznie jak 8× „nie” po rozwinięciu; „Coś jest inaczej ▸” pokazuje 8 pytań; po krótkiej nocy (log innego komputera do 01:40) wiersza nie ma, pytania od razu, „tak” przy krótkiej nocy. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.67.0-MK.1-1-jeden-wiersz.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.67.0-MK.1-3-osiem-pytan.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.67.0-MK.1-4-krotka-noc-bez-wiersza.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "1.67.0-MK.2",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Punkt „Tylko Ty” (pasek pulpitu i powiadomienie Windows). Logika sprawdzona: E2E tests/e2e/checkin-bar.spec.ts (D1068/D1069, własny --output) i tests/fs/bar-checkin.test.ts przechodzą.",
+      "windowsRemaining": "Rano w chwili przypomnienia planu porannego, bez check-inu: linia paska pulpitu „Jak się czujesz? · jak zwykle · pytania ▸” (bez kropki); „jak zwykle” zapisuje bez otwierania okna i daje 10 s „Check-in: jak zwykle · Cofnij”; „Cofnij” przywraca linię; „pytania ▸” otwiera okno z rozwiniętymi pytaniami; po krótkiej nocy tylko „pytania ▸”; pasek nie wychodzi nad inne okna."
+    },
+    {
+      "id": "1.67.0-MK.3",
+      "verdict": "PRZECHODZI",
+      "how": "morning.spec.ts „1.67.0-MK.3”: przy „Zatwierdź” opis „Zatwierdź zostawi: święto 25.12 – jak w planie · Terminy – pominięte” (zgodny z kartami); jedno kliknięcie – „Plan zatwierdzony”, bloki dnia bez zmian, sprawa zostaje w „Skrzynce”, w pliku tylko odpowiedzi kart; „Cofnij” przywraca karty i plik. Karta rozstrzygnięta wcześniej – unit morning-approve.test.ts / morning-keep.test.ts przechodzą. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc16/1.67.0-MK.3-1-opis-zatwierdz.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.67.0-MK.3-2-po-zatwierdz-cofnij.png",
+        "test-results/odbior-maszynowy/RD-pc16/1.67.0-MK.3-3-po-cofnij-karty-wrocily.png"
+      ],
+      "windowsRemaining": null
+    }
+  ],
+  "notes": "Przebieg na Linuksie (xvfb, Electron z out/ wersji 1.69.2) – własne testy w tests/odbior-maszynowy/pc/RD-pc16/ (*.spec.ts komputer, phone.tel.ts + tel.config.ts telefon). Punkty telefonu sprawdzone w aplikacji telefonu w Chromium (iPhone 13, deviceScaleFactor 1, udawany OneDrive), nie na prawdziwym iPhonie. Istniejące E2E i testy jednostkowe uruchamiane z własnym --output pod test-results/odbior-maszynowy/RD-pc16/. Testy z „samym” startem i końcem czekają, aż komputer zostanie prowadzącym (do 11 min). Uwagi bez wpływu na werdykty: (1) 1.69.2-TEL.1 – gdy 03:00–04:00 zajmuje blok stały, nowy blok bywa schowany pod „+1 równolegle – pokaż” (który z nich jest kaflem, zależy od identyfikatora); z elastycznym blokiem jak w E2E tel4 kafel jest zawsze na miejscu szkicu. (2) 1.68.0-MK.1 – podświetlenie klikniętej godziny w „3 dniach”/„Tygodniu” ma 1 h, okienko i zapisany blok 45 min (tylko wygląd). (3) 1.69.1-RJ.1 – „Otwórz jutro” ma 24 px, „Zamknij dzień” 28 px (nie jest kryterium). (4) 1.69.0-RD.2/RD.3 – „Resztę później o…” liczy w linii także blok, od którego przesuwasz („Przesunięto 3 bloki”). (5) Pozycja paska „Kończę pracę na dziś” pojawia się dopiero po rozpoczęciu pracy; 03:30 → 03:45 zgodne z D1087. 1.67.0-MK.2 wymaga Windows (pasek pulpitu / powiadomienie)."
+}

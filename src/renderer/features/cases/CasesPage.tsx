@@ -23,7 +23,7 @@ import { settingsOn } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
 import { quickCategories } from '@shared/quickCategories'
 import { quickNowMin } from '@shared/quickSaid'
-import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
+import { logicalDayOf, ownLogicalMinuteOf, skippedHourOf } from '@shared/time/day'
 import { Dialog } from '../../components/Dialog'
 import { FilterBar, useFilters } from '../../components/FilterBar'
 import { GroupLine } from '../../components/GroupLine'
@@ -768,7 +768,7 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
   const slots = useGapSlots([x.record], today, length ?? undefined)
   // T3077: proposed on the day the gaps of the axis and the places are counted on – without the sprawa's own block of before.
   // T3078: no proposal on a day that cannot be read now, nor on the memory of an earlier read (`useDayCount` gives no model then).
-  const proposed = useMemo(() => (model && !failed ? caseFreeStart(model, today, [x.record], { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, long) : null), [model, failed, today, x.record, date, now, long])
+  const proposed = useMemo(() => (model && !failed ? caseFreeStart(model, today, [x.record], { isToday: date === today, nowMin: ownLogicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, long) : null), [model, failed, today, x.record, date, now, long])
   // D694: the block chosen for „Równolegle z „…””; null – none (the hour of the fields counts).
   const [beside, setBeside] = useState<string | null>(null)
   const planAt = start ?? proposed
@@ -807,9 +807,9 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
       <span className="text-muted">Dzień</span>
       <DateField value={date} today={today} onCommit={(d) => (setDate(d), setStart(null), setBeside(null))} shellClassName="w-[130px]" aria-label="Dzień" data-testid="case-plan-date" />
       <span className="text-muted">od</span>
-      <TimeField value={at} onCommit={pickStart} commitSame shellClassName="w-[76px]" aria-label="Początek" data-testid="case-plan-start" />
+      <TimeField value={at} onCommit={pickStart} check={(m) => skippedHourOf(date, m)} commitSame shellClassName="w-[76px]" aria-label="Początek" data-testid="case-plan-start" />
       <span className="text-muted">do</span>
-      {at != null ? <EndField startMin={at} durationMin={long} onCommit={(l) => (beside ? setLength(l) : (setStart(at), setLength(l)))} shellClassName="w-[76px]" aria-label="Koniec" data-testid="case-plan-end" /> : null}
+      {at != null ? <EndField startMin={at} durationMin={long} onCommit={(l) => (beside ? setLength(l) : (setStart(at), setLength(l)))} check={(m) => skippedHourOf(date, m)} shellClassName="w-[76px]" aria-label="Koniec" data-testid="case-plan-end" /> : null}
       <span className="num text-muted" data-testid="case-plan-length">
         {durationLabel(long)}
       </span>
@@ -950,7 +950,10 @@ function Counters({ dense = false }: { dense?: boolean }) {
   )
 }
 
-/** The people of the list: rename, archive (spec „Usunięcie to archiwizacja”), add. */
+/**
+ * The people of the list: rename, archive (spec „Usunięcie to archiwizacja”), add. The fields are 220 px where there is room and give way
+ * on a narrow screen (the phone at 130 %, D1005: nothing cut, no sideways scroll); the buttons keep their words whole.
+ */
 function People() {
   const rd = useData((s) => s.rd)
   const [name, setName] = useState('')
@@ -960,16 +963,16 @@ function People() {
     <div className="flex flex-col gap-1.5" data-testid="people">
       {rd.people.map((p) => (
         <div key={p.id} className="flex items-center gap-2">
-          <TextField value={p.name} onCommit={(n) => setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, name: n } : x)))} required max={60} shellClassName="w-[220px]" aria-label="Osoba" />
-          <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={() => setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, archived: !p.archived } : x)))}>
+          <TextField value={p.name} onCommit={(n) => setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, name: n } : x)))} required max={60} shellClassName="w-[220px] min-w-0" aria-label="Osoba" />
+          <button type="button" className="shrink-0 text-[12px] text-muted hover:text-fg" onClick={() => setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, archived: !p.archived } : x)))}>
             {p.archived ? 'Przywróć' : 'Archiwizuj'}
           </button>
           {p.archived && <span className="text-[12px] text-muted">w archiwum – nie ma jej na liście wyboru</span>}
         </div>
       ))}
       <div className="flex items-center gap-2">
-        <input className="input w-[220px]" value={name} maxLength={60} placeholder="+ dodaj osobę" onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && void addPerson(name).then(() => setName(''))} data-testid="people-new" />
-        <button type="button" className="btn" disabled={!name.trim()} onClick={() => void addPerson(name).then(() => setName(''))}>
+        <input className="input w-[220px] min-w-0" value={name} maxLength={60} placeholder="+ dodaj osobę" onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && void addPerson(name).then(() => setName(''))} data-testid="people-new" />
+        <button type="button" className="btn shrink-0" disabled={!name.trim()} onClick={() => void addPerson(name).then(() => setName(''))}>
           Dodaj
         </button>
       </div>

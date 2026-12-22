@@ -2,9 +2,9 @@
 // changes – one run), one run at a time; without a connection it waits longer each time, a sign-in needed stops it until the
 // user signs in again (Microsoft's passing trouble never does – `auth.test.ts`), a folder gone stops it with its message.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuthError, GraphError, UPLOAD_TIMEOUT, graphErrorText } from '../../src/mobile/sync/graph'
+import { AuthError, GraphError, SleepCut, Sleeper, UPLOAD_TIMEOUT, graphErrorText } from '../../src/mobile/sync/graph'
 import { NetworkError } from '../../src/mobile/sync/http'
-import { RootGoneError, UnkeptPushError, type FailedFile, type SyncEngine } from '../../src/mobile/sync/engine'
+import { PullCutError, RootGoneError, UnkeptPushError, type FailedFile, type SyncEngine } from '../../src/mobile/sync/engine'
 import { SyncScheduler, type SyncStatus } from '../../src/mobile/sync/scheduler'
 
 class StubEngine {
@@ -329,6 +329,114 @@ describe('harmonogram synchronizacji telefonu', () => {
     await running
     await background
     expect(engine.calls).toEqual(['pull', 'push', 'push', 'pull', 'push'])
+  })
+
+  it('TE-5: zejście w tło w trakcie pobierania – pobieranie ustępuje (sygnał cut), wysłanie od razu, bez błędu i przerwy; potem przebieg zamówiony', async () => {
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    engine.calls = []
+    const states0 = states.length
+    const pull = engine.pull.bind(engine)
+    let cuts = 0
+    engine.pull = (async (_progress?: unknown, _sink?: unknown, cut?: AbortSignal) => {
+      if (cuts++ === 0)
+        await new Promise<void>((_, reject) => cut!.addEventListener('abort', () => reject(new PullCutError()), { once: true }))
+      return pull()
+    }) as typeof engine.pull
+    const running = sched.syncNow()
+    await vi.advanceTimersByTimeAsync(0)
+    // A plain „now” meanwhile cuts nothing.
+    void sched.syncNow(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(engine.calls).toEqual([])
+    const background = sched.syncNow(true, true)
+    await running
+    await background
+    expect(engine.calls).toEqual(['push', 'push', 'pull', 'push'])
+    expect(states.slice(states0).map((s) => s.state)).not.toContain('error')
+    expect(sched.status.state).toBe('idle')
+    // No pause: the interval's next run as usual (30 s).
+    engine.calls = []
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(engine.calls).toEqual(['pull', 'push'])
+  })
+
+  it('TE-2: stop() przerywa czekanie przebiegu na Retry-After (Sleeper) – kończy się od razu; start() pozwala czekać znowu', async () => {
+    const sleeper = new Sleeper()
+    const s2 = new SyncScheduler(engine as unknown as SyncEngine, { sleeper })
+    let cut: unknown = null
+    engine.pull = (async () => {
+      engine.calls.push('pull')
+      // The engine's request waits 100 s for OneDrive (`Retry-After`) through the sync's sleeper.
+      await sleeper.sleep(100_000).catch((e: unknown) => {
+        cut = e
+        throw new GraphError(429, 'activityLimitReached', 'limit', 100)
+      })
+      return { changed: [] as string[], copies: [] as string[], failed: [] as FailedFile[], left: [] as Array<{ rel: string; copy: string }> }
+    }) as unknown as typeof engine.pull
+    void s2.start()
+    await vi.advanceTimersByTimeAsync(0)
+    let stopped = false
+    void s2.stop().then(() => (stopped = true))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stopped).toBe(true)
+    expect(cut).toBeInstanceOf(SleepCut)
+    // Stopped: no wait at all; started again – waits as before.
+    await expect(sleeper.sleep(1)).rejects.toBeInstanceOf(SleepCut)
+    void s2.start()
+    const after = sleeper.sleep(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(after).resolves.toBeUndefined()
+    await s2.stop()
+  })
+
+  // adapted from FI tests/mobile/odpornosc-fixes.test.ts @ 8ebcf98 (przegląd R3 pkt 7 – syncWithin)
+  for (const own of [false, true])
+    it(`syncWithin (wylogowanie, inny folder): przebieg czeka 100 s na Retry-After – koniec po terminie, czekanie przerwane; potem czeka znowu${own ? ' (harmonogram bez podanego Sleepera)' : ''}`, async () => {
+      const sleeper = new Sleeper()
+      const s2 = new SyncScheduler(engine as unknown as SyncEngine, own ? {} : { sleeper })
+      let cut: unknown = null
+      let waits = 0
+      let slow = false
+      engine.pull = (async () => {
+        engine.calls.push('pull')
+        if (!slow) return { changed: [] as string[], copies: [] as string[], failed: [] as FailedFile[], left: [] as Array<{ rel: string; copy: string }> }
+        waits++
+        // The engine's request waits 100 s for OneDrive (`Retry-After`) through the sync's sleeper.
+        const sleep = own ? (s2 as unknown as { sleeper: Sleeper }).sleeper.sleep : sleeper.sleep
+        await sleep(100_000).catch((e: unknown) => {
+          cut = e
+          throw new GraphError(429, 'activityLimitReached', 'limit', 100)
+        })
+        return { changed: [] as string[], copies: [] as string[], failed: [] as FailedFile[], left: [] as Array<{ rel: string; copy: string }> }
+      }) as unknown as typeof engine.pull
+      // The folder open, its sync running (its first run went through).
+      void s2.start()
+      await vi.advanceTimersByTimeAsync(0)
+      slow = true
+      let done = false
+      void s2.syncWithin(15_000).then(() => (done = true))
+      await vi.advanceTimersByTimeAsync(14_999)
+      expect(done).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(done).toBe(true)
+      expect(cut).toBeInstanceOf(SleepCut)
+      // The run ended (refused): the sleeper waits again for the next run.
+      if (!own) {
+        const after = sleeper.sleep(1)
+        await vi.advanceTimersByTimeAsync(1)
+        await expect(after).resolves.toBeUndefined()
+      }
+      expect(waits).toBe(1)
+      await s2.stop()
+    })
+
+  it('syncWithin: przebieg krótszy niż termin – koniec z przebiegiem', async () => {
+    let done = false
+    void sched.syncWithin(15_000).then(() => (done = true))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(done).toBe(true)
+    expect(engine.calls).toEqual(['pull', 'push'])
   })
 
   it('P-13: wysłanie przed pobraniem nieudane – bez drugiej próby w tym przebiegu, stan błędu', async () => {

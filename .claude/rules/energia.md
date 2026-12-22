@@ -30,7 +30,7 @@ nagroda „Reakcja na rezerwę” w tabeli „Grywalizacja”. Decyzje T436–T4
 ## Pliki
 - `engine/energy.ts` – `computeEnergy(ctx, day, opts)`: pule, koszty minut (koszt całego bloku – `koszt-calosci.md`), kotwice, zejścia,
   kolor rezerwy, prognoza; `newDescents` (zejścia do zapisu przez prowadzącego), `checkinStates`, `shownOf`.
-- `engine/reserve.ts` – `suggestRegen` (sposób o najniższym koszcie w puli, remis: pierwszy z listy wariantów),
+- `engine/reserve.ts` – `suggestRegen` (najtańszy sposób w puli, bez archiwum – en-2; remis: pierwszy z listy),
   `reserveReaction` (nagroda: stany zejść i werdykt).
 - `engine/energyTrack.ts` – krzywa przy osi (`energyTrack`, próbki co 10 min i w każdej minucie zmiany spadku puli – T2440; „Dziś” i kolumny), odcień najsłabszej puli
   (`shadeOf`, `WATCH_ABOVE_RESERVE`, `onScreen` – jedna reguła paska kolumny i kropki miesiąca, N21, T2600) i `columnEnergy` (D417,

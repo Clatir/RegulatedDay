@@ -10,9 +10,7 @@ import type { HistoryRecord, HistoryVersion } from '@shared/api'
 import { diffRecords } from '@shared/data/merge'
 import { countLabel, plDate, plDateTime } from '@shared/format'
 import { personName } from '@shared/model/rd'
-import { settingsOn } from '@shared/model/settings'
 import { fold } from '@shared/search'
-import { SERIES_MARK } from '@shared/seriesText'
 import { FilterBar, useFilters, type FilterOption } from '../../components/FilterBar'
 import { useCompact } from '../../components/compact'
 import { EmptyState, cx } from '../../components/ui'
@@ -20,8 +18,7 @@ import { fieldText, keyOf, valueText } from '../../lib/recordText'
 import { useBusy } from '../../lib/busy'
 import { rawRecord, reloadData, useData } from '../../store/data'
 import { closeToast, takePick, takeFoundPick, toast, useUi } from '../../store/ui'
-import { blockName } from '../plan/blockView'
-import { seriesBlockOf } from '../series/seriesForm'
+import { seriesTitle } from '../series/seriesForm'
 import { RemovedList, RemovedToggle } from './RemovedList'
 import { REMOVED_ABOUT_TEXT } from './removedText'
 
@@ -156,11 +153,8 @@ function useRecordName(): (r: HistoryRecord) => string {
     if (r.kind === 'settings') return 'Ustawienia wspólne'
     if (r.kind === 'day') return `Plan dnia ${plDate(r.id)}`
     if (r.kind === 'template') return templates.find((t) => t.id === r.id)?.name ?? 'Szablon'
-    if (r.kind === 'series') {
-      const s = series.find((t) => t.id === r.id)
-      // The series by its block's name, as the list in „Szablony” has it.
-      return s ? `${SERIES_MARK} ${blockName(seriesBlockOf(s, today), { rd, settings: settingsOn(rd.settings, today), routines, requests })}` : 'Seria'
-    }
+    // The series by its block's name, as the list in „Szablony” has it.
+    if (r.kind === 'series') return seriesTitle(series.find((t) => t.id === r.id), today, { rd, routines, requests })
     if (r.kind === 'routine') return routines.find((t) => t.id === r.id)?.name ?? 'Rutyna'
     if (r.kind === 'allDay') return allDay.find((t) => t.id === r.id)?.title ?? 'Wydarzenie'
     if (r.kind === 'attachment') return attachments.find((t) => t.id === r.id)?.name ?? 'Załącznik'

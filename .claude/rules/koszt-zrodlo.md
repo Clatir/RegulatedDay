@@ -28,7 +28,7 @@ paths:
   podkategoria, jeden przycisk; bez – seria, bufor, rzecz w archiwum dająca koszt), `Op source`, przycisk `CostSourceButton`; źródło i stan z ustawień dnia bloku,
   przycisk tylko, gdy zapis „od dziś” daje dniu bloku ten koszt (`TileSource.reaches`, T3032). Zapisy: szablon – D640, podkategoria / wariant –
   `saveSettingsFromOutcome` / `saveVariantsOutcome` od dziś i chwili (koszt sprzed czytany w turze; „Cofnij” podkategorii – tą samą chwilą, wariantu – nową chwilą
-  z listą z tury i tylko przy koszcie nadal zapisanym), rutyna – `saveRoutineRecord` (bez osi dat, T3023). Długość tylko szablonu: `durationFrom`
+  z listą z tury, od dnia cofnięcia (`view.today`, jak długość wariantu – CO-6) i tylko przy koszcie nadal zapisanym), rutyna – `saveRoutineRecord` (bez osi dat, T3023). Długość tylko szablonu: `durationFrom`
   (`templateDurationOn` w `templateDayBlocks`, `templateWithDuration`, łatki osi `withTemplateChange` – jedna długość), przycisk `LengthSourceButton` w
   `BlockEditor lengthSource` (`templateLengthOf` – długość zmienił dzień, nie wariant; `afterPanelSave` – zapis panelu tego bloku w toku); `templateJson` nie
   zapisuje martwych podziałów (`withoutDeadSplits`).

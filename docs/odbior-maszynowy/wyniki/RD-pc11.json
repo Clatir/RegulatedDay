@@ -1,0 +1,268 @@
+{
+  "batch": "RD-pc11",
+  "results": [
+    {
+      "id": "SK1.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D568 (przycięcie do ±100 zamiast ±5), D695 (koszt całego bloku)",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc11/sk-cost-scale.spec.ts, test „SK1.1”: okno otwiera się z Ustawień → Kategorie i przez Ctrl+K „Przelicz koszty ×N”. Domyślnie ×2 i zaznaczone wszystkie pule i zakresy. Każdy wiersz podglądu ma cztery liczby „przed → po” i żaden nie jest bez zmiany. Licznik „Zmieni się 27 kosztów · przycięte do ±100: 1”, a przy 60 → 100 jest „przycięte (G)”. ×1,5 bez G i bez szablonów przelicza dobrze, ×1 daje „Nic się nie zmienia.” i nieaktywne „Przelicz”. Esc i „Anuluj” nie zmieniają rd.json. Zrzuty obejrzane. Uwaga: tytuł okna to „Przelicz koszty” (bez ×N), a w wąskiej liście „Własny…” jest ucięty do „Własny.”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/SK1.1-1-domyslnie-x2.png",
+        "test-results/odbior-maszynowy/RD-pc11/SK1.1-2-x1,5-bez-G.png",
+        "test-results/odbior-maszynowy/RD-pc11/SK1.1-3-x1.png",
+        "test-results/odbior-maszynowy/RD-pc11/SK1.1-4-ctrl-k.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "SK1.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "how": "Skrypt sk-cost-scale.spec.ts „SK1.2”, od jutra ×1,5 tylko na G: jeden wpis ustawień od jutra (Analiza 9 → 14), a warianty „jak podkategoria” nie dostają kosztu. Rutyna zmienia się od razu (2 → 3). Szablon dostaje nową wersję od jutra, a wcześniejsza zostaje. Dzień za 3 dni ma 60 → 90; dzień miniony i dzisiejsze bloki zostają bez zmian. Od dziś ×2 na blokach: niezaczęty blok 15:00 zmienia się (4 → 8), a blok zaczęty i minięty stały blok 08:00 nie. Zielone są też fs/cost-scale i unit cost-scale (seria – nowa wersja od daty). Uwaga: minięty, niezaczęty blok ELASTYCZNY liczy się jako jeszcze do zrobienia i jest przeliczany (reguła windowPassed – tylko stałe i czekające).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/SK1.2-1-od-jutra-podglad.png",
+        "test-results/odbior-maszynowy/RD-pc11/SK1.2-2-od-dzis-podglad.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "SK1.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "how": "Skrypt sk-cost-scale.spec.ts „SK1.3”: po „Przelicz” jest linia „Przeliczono 27 kosztów ×2 · Cofnij”. „Cofnij” w linii przywraca podkategorię, rutynę i blok dnia; Ctrl+Z robi to samo. Potem ponowne przeliczenie i ręczna zmiana głowy Analizy na 25. Po „Cofnij” Analiza zostaje na 25, reszta wraca, a dymek mówi „Cofnięto · 1 koszt zmieniony w międzyczasie – został”. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/SK1.3-1-linia.png",
+        "test-results/odbior-maszynowy/RD-pc11/SK1.3-2-cofnij-zostal.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "SK2.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "how": "Skrypt sk-cost-scale.spec.ts „SK2.1”: „Własny…” pokazuje pole z „2”. „1,3” i „1.3” dają ten sam podgląd (9·3·3·0 → 12·4·4·0, 2·1 → 3·1, 60 → 78). „0”, „abc” i „1,,3” dają czerwoną ramkę i „Podaj liczbę większą od 0, np. 1,3.”, napis „Podaj mnożnik, żeby zobaczyć podgląd.”, brak wierszy i nieaktywne „Przelicz”. Powrót do ×2 z listy chowa pole. „Przelicz” z 1,3 daje linię „Przeliczono … ×1,3” i koszty w plikach ×1,3. Zielone są też unit i web cost-scale. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/SK2.1-1-1,3.png",
+        "test-results/odbior-maszynowy/RD-pc11/SK2.1-2-zla-wartosc.png",
+        "test-results/odbior-maszynowy/RD-pc11/SK2.1-3-linia-x1,3.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "EA1.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D1031/D1032 (1.63) – pasy przy osi tylko jako opcja „Pasy energii przy osi”, domyślnie pasy B+ nad osią",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc11/ea-assumed.spec.ts. Domyślnie przed check-inem pasy B+ mają „przyjęte”. Po włączeniu opcji pasów przy osi są cztery pasy G·E·B·C z data-assumed i podpisem „przyjęte”. Liczby przy „teraz” są przygaszone (opacity 0,6), a podpowiedź o 04:00 pokazuje 100·100·100·100. Jutro (PgDn) też „przyjęte”. Wczoraj bez check-inu nie ma pasów ani pasów B+. Po „Pomiń” dalej „przyjęte”, a w logu dnia nie ma żadnego energy.checkin. Po „Czuję się jak zwykle · Zapisz” pasy są od razu pełne (wyższa nieprzezroczystość), bez podpisu, liczby wyraźne. Zrzuty obejrzane. Zielone są też web energy-draw i unit multi-day.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/EA1.1-1-pasy-B+-przed-check-inem.png",
+        "test-results/odbior-maszynowy/RD-pc11/EA1.1-2-pasy-przy-osi-przed-check-inem.png",
+        "test-results/odbior-maszynowy/RD-pc11/EA1.1-3-jutro.png",
+        "test-results/odbior-maszynowy/RD-pc11/EA1.1-4-wczoraj-bez-check-inu.png",
+        "test-results/odbior-maszynowy/RD-pc11/EA1.1-5-po-pomin.png",
+        "test-results/odbior-maszynowy/RD-pc11/EA1.1-6-po-check-inie.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "EA1.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "how": "Skrypt ea-assumed.spec.ts „EA1.2”: przed check-inem pasek dzisiejszej kolumny w „Tygodniu” i „3 dniach” ma data-assumed i podpis „przyjęte”. Jest tak samo jasny jak jutro (opacity 0,15). Po check-inie jest pełny (0,3) i bez podpisu, a jutro zostaje „przyjęte”. Zrzuty obejrzane. Zielony jest też web day-grid.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/EA1.2-1-przed-week.png",
+        "test-results/odbior-maszynowy/RD-pc11/EA1.2-1-przed-3days.png",
+        "test-results/odbior-maszynowy/RD-pc11/EA1.2-2-po-week.png",
+        "test-results/odbior-maszynowy/RD-pc11/EA1.2-2-po-3days.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "KZ1.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D695 (koszt całego bloku zamiast „na godzinę”; zakres −100…100 bez zmian)",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc11/kz-cost-range.spec.ts „KZ1.1”: nagłówek okienka kafelka mówi „koszt całego bloku, od −100 do 100”. Po wpisaniu 40 i Tab napis zmienia się na „*40 · 3 · 3 · 3”, plik dnia też, a pasy B+ się przeliczają. „101” daje czerwoną ramkę i „Wpisz liczbę od −100 do 100.”, „1,5” daje „Tu wpisuje się liczbę całkowitą…”. W obu przypadkach wartość wraca do 40 i nic się nie zapisuje. „-20” i „−25” są przyjęte, a przy 100 [+] jest wyłączony. Dwa bloki zaznaczone Ctrl+klik → „Koszt…” → emocje 55 → „Zastosuj” daje oba bloki z 55 i linię „Zmieniono 2 bloki · Cofnij”. Podkategoria Analiza przyjmuje 80. Zrzuty obejrzane. Uwaga (wygląd): komunikat o złej liczbie nachodzi na pole „emocje” i wystaje poza prawą krawędź okienka. Zielone są też web tile-cost i axis-select.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.1-1-40.png",
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.1-2-odmowa-101.png",
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.1-2-odmowa-1_5.png",
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.1-3-100-plus-wylaczony.png",
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.1-4-koszt-grupowy.png",
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.1-5-zmieniono-2-bloki.png",
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.1-6-podkategoria-80.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "KZ1.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D695/D696 (1.40.0) – koszt całego bloku: koszt 30 obniża pulę o 30, nie o 90; bez limitu sumy równoległych (D696 p.7)",
+      "how": "Skrypt kz-cost-range.spec.ts „KZ1.2”, po check-inie: koszt głowy 30 dla bloku 60 min zmienia „po pracy” głowy ze 100 na 70, czyli o 30 według D695 (nie o 90 i nie jak koszt 5). Przy 100·100·100·100 pasy kończą na 0 i nie schodzą poniżej. Przy −100·−100·−100·−100 napis w „Dziś” jest cały i w kafelku (blok 60 min i 30 min). W „3 dniach” też. W „Tygodniu” napis bloku 30 min jest ucięty wielokropkiem, a pełny jest w podpowiedzi (title), co punkt dopuszcza. Godziny chowają się, napis nie wychodzi poza kafelek ani na sąsiednią kolumnę. Zrzuty obejrzane. Zielony jest też web tile-cost-week (costRoom).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.2-1-koszt-30-pasy.png",
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.2-2-koszt-100.png",
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.2-3-dzis-minus-100.png",
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.2-4-3days-minus-100.png",
+        "test-results/odbior-maszynowy/RD-pc11/KZ1.2-4-week-minus-100.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D711/D712 (1.42–1.43) – „Proponuj regenerację po bloku” zamiast „Bufory dekompresji”, cztery progi G·E·B·C kosztu całego bloku (domyślnie 9) zamiast „3/h”",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc11/n7-regen.spec.ts „N7.1–N7.4, N7.8”: Ustawienia → „Plan dnia”. „Proponuj regenerację po bloku” jest domyślnie wyłączone. Długość bloku to 45 min, a progi „gdy koszt G/E/B/C ≥” mają po 9. Nad sekcją stoi pasek daty „od jutra / od dziś / od daty”. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N7.1-1-ustawienia-plan-dnia.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D712 – zamiast bufora propozycja regeneracji",
+      "how": "Skrypt n7-regen.spec.ts: przy wyłączonym ustawieniu jutro jest blok 90 min z kosztem E 18 (dawne „4/h”). Nie ma propozycji ani bloku Regeneracji, a godziny wszystkich bloków w pliku i na kafelkach są bez zmian. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N7.2-1-wylaczone-brak.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D708 p.5, D712 (1.42) – bufor nie wstawia się sam: linia „Regeneracja po „X” (15 min) · Wstaw” wstawia zwykły blok Regeneracji; propozycje tylko w „Dziś”",
+      "how": "Skrypt n7-regen.spec.ts. Po włączeniu od jutra nic nie wstawia się samo: jest linia „Regeneracja po „Spotkanie” (15 min) · Wstaw”, a plik bez zmian. „Wstaw” daje blok Regeneracji 15 min „po bloku” (20:30, wariant „Samotny spacer”). Elastyczny blok przesuwa się 20:30 → 20:45, a stały F zostaje o 21:30 bez nakładania. W „Tygodniu” widać ten sam układ. Linia „Wstawiono regenerację po „Spotkanie” · Cofnij”. Zrzuty obejrzane. Uwagi: kafel 15 min ma kolor Regeneracji, bez filiżanki. Przez minimalną wysokość kafla regeneracja i następny blok rysują się w dwóch kolumnach (tylko wygląd).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N7.3-1-propozycja.png",
+        "test-results/odbior-maszynowy/RD-pc11/N7.3-2-wstawiona-regeneracja.png",
+        "test-results/odbior-maszynowy/RD-pc11/N7.3-3-tydzien.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.4",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D711 – progi kosztu całego bloku",
+      "how": "Skrypt n7-regen.spec.ts: tego samego dnia są blok 30 min z E 18 (krótki) i blok 90 min z E 6 (tani, poniżej progu 9). Linia propozycji wskazuje tylko „Spotkanie”, choć te dwa bloki kończą się wcześniej. Po „Wstaw” nie zostaje żadna propozycja, więc po krótkim i tanim nie ma regeneracji. Zielone są też unit decompress i regen-after.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N7.3-1-propozycja.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.5",
+      "verdict": "ZASTAPIONE",
+      "supersededBy": "D708 p.5, D712 (1.42) – bufor nigdy nie startuje ani nie wstawia się sam; jest tylko propozycja „Wstaw”",
+      "how": "Skrypt n7-regen.spec.ts „N7.5, N7.6”: dziś jest blok 90 min z E 18, uruchomiony i zakończony „Skończyłem”. Nic nie startuje samo (widget bez bloku), w pliku nie ma bloku Regeneracji, a linia „Regeneracja po „Spotkanie”” czeka na „Wstaw”. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N7.5-1-po-skonczylem.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.6",
+      "verdict": "ZASTAPIONE",
+      "supersededBy": "D695/D696 p.9, D712 – długość z kosztu całego bloku (nie z godzin), regeneracja wstawiana dopiero „Wstaw”",
+      "how": "Skrypt n7-regen.spec.ts: po „Przedłuż” +30 na pasku propozycja dalej mówi „(15 min)”. Koszt całego bloku (18) się nie zmienia, więc 20 min z dawnego opisu nie obowiązuje. Wstawiona regeneracja jest blokiem „po bloku”, więc stoi za nowym końcem.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N7.6-1-po-przedluz.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.7",
+      "verdict": "ZASTAPIONE",
+      "supersededBy": "D712 (zwykły blok Regeneracji zamiast osobnego rodzaju „bufor”), D708 (nakładanie z „Rozsuń” zamiast zabierania)",
+      "how": "Osobnego kafla bufora, który blok mógłby „zabrać”, już nie ma. Wstawiona regeneracja to zwykły blok, więc położenie na nim innego bloku działa według reguł nakładania D708. Istoty punktu nie da się sprawdzić w nowej formie, nie sprawdzano osobno.",
+      "screenshots": [],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.8",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D712 – bufor to zwykły blok Regeneracji",
+      "how": "Skrypt n7-regen.spec.ts: Del na wstawionym bloku Regeneracji usuwa go (w pliku cancelled). Nie wraca sam i propozycja też się nie pojawia ponownie. „Cofnij” w dymku go przywraca. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N7.8-1-usuniety.png",
+        "test-results/odbior-maszynowy/RD-pc11/N7.8-2-cofnij.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.9",
+      "verdict": "ZASTAPIONE",
+      "supersededBy": "D712 – zapisane bufory i wstawione regeneracje to zwykłe bloki; wyłączenie zdejmuje tylko propozycje",
+      "how": "Skrypt n7-regen.spec.ts „N7.9”: przy włączonym ustawieniu propozycje są dziś i jutro. Po wyłączeniu „od dziś” znikają z obu dni. Dawny bufor z wczoraj (origin decompress) dalej stoi jako „16:30 Regeneracja”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N7.9-1-dzis-bez-propozycji.png",
+        "test-results/odbior-maszynowy/RD-pc11/N7.9-2-wczoraj-dawny-bufor.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.10",
+      "verdict": "ZASTAPIONE",
+      "supersededBy": "D712/D713 – wstawiona regeneracja to zwykły blok „po bloku” (komentarz w tests/unit/engine/decompress.test.ts: czekanie bufora na koniec sesji odeszło z buforami planu)",
+      "how": "Skrypt n7-regen.spec.ts „N7.10”: jutro dwa kolejne bloki „Zajęcia zdalne” (tryb zajęć) – 09:00–10:30 z E 18 i 10:30–12:00. Linia mówi „Regeneracja po „Zajęcia 1” (15 min)”. „Wstaw” kładzie regenerację zaraz po pierwszych zajęciach (10:30) i przesuwa „Zajęcia 2” na 10:45–12:15, a kolejny blok na 12:20 („przesunięto 2 bloki”). Według dawnego D583 bufor stałby dopiero po 12:00. Do przejrzenia: propozycję liczy plan, który dalej czeka na koniec zajęć, a „Wstaw” kładzie blok w środku zajęć.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N7.10-1-zajecia-propozycja.png",
+        "test-results/odbior-maszynowy/RD-pc11/N7.10-2-po-wstaw.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.11",
+      "verdict": "ZASTAPIONE",
+      "supersededBy": "D712 (brak osobnego bufora), D708 (nakładanie zamiast zabierania)",
+      "how": "Bufora jako osobnego kafla, który sprawa przeciągnięta z panelu mogłaby zdjąć, już nie ma. Regeneracja to zwykły blok i dotyczą jej zwykłe reguły nakładania. Nie sprawdzano osobno.",
+      "screenshots": [],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.12",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D712 – propozycje zamiast buforów",
+      "how": "Skrypt n7-regen.spec.ts „N7.12”: przy włączonym ustawieniu edytor szablonu z blokiem 90 min E 18 (15:00) i następnym (16:30) nie ma propozycji ani „Dekompresji”, a bloki stoją o 15:00 i 16:30. „Zastosuj do…” na pojutrze daje w pliku dwa bloki o 15:00 i 16:30, bez Regeneracji. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N7.12-1-edytor-szablonu.png",
+        "test-results/odbior-maszynowy/RD-pc11/N7.12-2-po-zastosuj.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.13",
+      "verdict": "ZASTAPIONE",
+      "supersededBy": "D708 p.5, D712 – brak samoczynnego bufora (nic do zniknięcia ani zaparkowania)",
+      "how": "Bufor nie wstawia się sam, więc po końcu kosztownego bloku nic nie przesuwa kolejnych bloków. Nie ma też bufora do zaparkowania. Logikę „Skończyłem” bez samoczynnego bloku sprawdza skrypt N7.5.",
+      "screenshots": [],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.14",
+      "verdict": "ZASTAPIONE",
+      "supersededBy": "D712 – brak bufora jako osobnego rodzaju",
+      "how": "W „Tygodniu” nie ma bufora ani propozycji (propozycje są tylko w „Dziś”, RigidLines). Wstawiona regeneracja to zwykły blok. Nie sprawdzano osobno.",
+      "screenshots": [],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N7.15",
+      "verdict": "ZASTAPIONE",
+      "supersededBy": "D712 (brak kafla „Dekompresja”), D720 (prawa połowa przy chwycie = zamiana miejscami)",
+      "how": "Kafla „Dekompresja” już nie ma: dawne bufory z plików są kaflami Regeneracji (zrzut N7.9-2). Upuszczenie na prawą część innego bloku działa według D720. Nie sprawdzano osobno.",
+      "screenshots": [],
+      "windowsRemaining": null
+    },
+    {
+      "id": "N17.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": "D708 p.2, D736 (1.47.0) – „Przesuń resztę dnia” rusza sztywno także stały F: A 18:30, B 19:30, F 21:00, C 22:00, D 23:30",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc11/n17-rest.spec.ts: jutro prawy przycisk na A → „Przesuń resztę dnia o…” → „Później o…” → 30 min. Wynik: A 18:30, B 19:30, F 21:00, C 22:00, D 23:30, bez nakładania. Linia „Przesunięto 5 bloków · praca kończy się po maksimum (19:00) · Cofnij”, a „Cofnij” przywraca godziny. Zrzut obejrzany. Zielone są też E2E group-select „N17, D736” (Dziś i Tydzień). Uwaga (wygląd): na kafelku F napis kosztu nachodzi na podpis „pora snu”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc11/N17.1-1-menu.png",
+        "test-results/odbior-maszynowy/RD-pc11/N17.1-2-po-przesunieciu.png"
+      ],
+      "windowsRemaining": null
+    }
+  ],
+  "notes": "Paczka bez regresji funkcjonalnych. Wszystkie skrypty w tests/odbior-maszynowy/pc/RD-pc11/ (sk-cost-scale, ea-assumed, kz-cost-range, n7-regen, n17-rest) są zielone. Zielone są też istniejące testy: vitest cost-scale (unit, web, fs), energy-draw, day-grid, multi-day, tile-cost, axis-select, tile-cost-week, decompress, regen-after (336 testów) oraz E2E group-select (N17, „Koszt…”) i decompress. Cały ciąg N7 (bufory dekompresji 1.38) zastąpiły D708 p.5 i D711–D713: bufor nigdy nie wstawia się sam, jest linia „Regeneracja po „X” (N min) · Wstaw”, która wstawia zwykły blok Regeneracji. Punkty, których istota nadal obowiązuje (N7.1–N7.4, N7.8, N7.12), sprawdziłem w nowej formie, resztę oznaczyłem ZASTAPIONE. Do przejrzenia (N7.10): po kosztownym bloku zajęć, za którym są kolejne zajęcia, „Wstaw” kładzie regenerację zaraz po pierwszych zajęciach i przesuwa drugie o 15 min. Plan, z którego powstaje propozycja, dalej czeka na koniec trybu zajęć (afterModes w forecast.ts), więc to niespójność, choć zgodna z komentarzem D713 w testach. Inne zastąpienia: D568 (±100 zamiast ±5), D695/D696 (koszt całego bloku: koszt 30 obniża pulę o 30), D1031/D1032 (pasy przy osi jako opcja, domyślnie pasy B+ – też z „przyjęte”), D736 (stały F przesuwa się z resztą). Drobne wady wyglądu: komunikat „Wpisz liczbę od −100 do 100.” w okienku kosztu nachodzi na pole poniżej i wystaje poza okienko (było już w RD-pc08). Na liście mnożnika „Własny…” jest ucięte do „Własny.”. Na kafelku stałego bloku napis kosztu nachodzi na podpis „pora snu”. Kafel 15-min regeneracji i następny blok rysują się w dwóch kolumnach. Uwaga do SK1.2: minięty, niezaczęty blok elastyczny jest przeliczany „od dziś” (windowPassed obejmuje tylko stałe i czekające) – zgodnie z regułą okna kafelka. Uwaga techniczna: katalog scratchpad jest wspólny z innymi agentami (inny agent nadpisał mój res.py) – używałem podkatalogu pc11."
+}

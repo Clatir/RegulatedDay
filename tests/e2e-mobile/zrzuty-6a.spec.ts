@@ -1,6 +1,7 @@
 // Rewamp 6a (D1030, D1034): zrzuty telefonu w obu trybach systemu – do porównania z makietą. Poza CI, tylko z RD_ZRZUTY=<folder>
 // (pliki `<folder>/<ekran>-<jasny|ciemny>.png`). Dane zmyślone z `przegladPhone.ts`.
-import { test, expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { test, expect } from './page-errors'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { closePhones, foldMorning, go, openPhone } from './przegladPhone'

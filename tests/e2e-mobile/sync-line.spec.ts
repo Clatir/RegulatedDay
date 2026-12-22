@@ -1,6 +1,7 @@
 // P-23 (review X-5, T4462, D849): a long message of the sync (RootGoneError – 133 characters) stays within the screen – no horizontal scroll of
 // the page; the line says the state short, the full text with its action stands under it, „×” closes it (D828, D832).
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'

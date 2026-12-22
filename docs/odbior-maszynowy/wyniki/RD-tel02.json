@@ -1,0 +1,309 @@
+{
+  "batch": "RD-tel02",
+  "results": [
+    {
+      "id": "TEL-8.6",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "tests/mobile/text-size.test.ts i E2E day-panels.spec.ts (100/115/130 %) przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel86.spec.ts „TEL-8.6 …”: wybór 115/130 % działa od razu (szerokość układu 339/300 px, powiększenie 1,15/1,3 bez restartu), „Dziś”, arkusz bloku i ustawienia bez przewijania w bok i bez przycisków poza ekranem; po przeładowaniu pierwszy ekran (splash) już w 130 % – bez błysku, wybór zaznaczony. Błąd: w „Sprawy” → sekcja „Osoby” przy 130 % przycisk „Dodaj” obok pola „+ dodaj osobę” jest ściśnięty do 32 px, napis ucięty prawą krawędzią ekranu, strona przewija się 2 px w bok (przy 100 i 115 % w porządku).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-8.6-sprawy-osoby-130.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-8.6-dzis-130.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-8.6-arkusz-130.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-8.6-po-restarcie-130.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Czytelność 115/130 % na prawdziwym iPhonie.",
+      "bug": {
+        "summary": "Rozmiar tekstu 130 %: w „Sprawy” → „Osoby” przycisk „Dodaj” ucięty prawą krawędzią ekranu (strona przewija się 2 px w bok).",
+        "steps": "Telefon: Więcej → Telefon i synchronizacja → Rozmiar tekstu 130 %; Sprawy; przewiń do sekcji „Osoby”.",
+        "expected": "Pole i przycisk „Dodaj” mieszczą się w ekranie, nic nie jest ucięte, brak przewijania w bok.",
+        "actual": "Pole ma stałe 220 px (218 px po ściśnięciu), przycisk „Dodaj” ściśnięty do 32 px przy napisie 46 px – „Dodaj” ucięte krawędzią ekranu i wychodzi poza ramkę sekcji; page-requests ma scrollWidth 302 przy 300.",
+        "suspect": "src/renderer/features/cases/CasesPage.tsx:971 – input „people-new” ze stałym w-[220px] w wierszu flex bez zawijania (przy szerokości układu 300 px brak miejsca na przycisk)."
+      }
+    },
+    {
+      "id": "TEL-9.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/day-panels.test.ts i tests/e2e/day-panels.spec.ts (2 testy: uchwyty 22 px, szyny 16/34 px, Ctrl+\\, inne ekrany, przeładowanie, uchwyty poza paskami przewijania, klawiatura) przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel91-pc.e2e.ts (Electron, xvfb): każdy uchwyt osobno chowa i pokazuje panel, szyna „Dzień” z liczbą ostrzeżeń 2 (= lista w panelu, etykieta „Pokaż panel „Dzień” – 2 ostrzeżenia”), Ctrl+\\ chowa wszystko, drugie pokazuje, wiersz dnia i karta „Plan poranny” zostają, okno paska pulpitu bez zmian (granice i widoczność), Ctrl+\\ w polu pobudki nic nie robi, po zamknięciu i ponownym uruchomieniu (ten sam profil) panel i menu dalej schowane, „Tydzień” pokazuje wszystko. Kropka rutyny – tests/web/day-panels.test.ts. Kropki synchronizacji dotyczą telefonu (docs/dzis-chowanie-paneli.md).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-9.1-widoczne.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-9.1-szyna-dzien.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-9.1-ctrl-backslash-schowane.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-9.1-po-restarcie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Rzut oka na wygląd i wygodę uchwytów na pulpicie Windows.",
+      "bug": null
+    },
+    {
+      "id": "TEL-9.2",
+      "verdict": "CZESCIOWO",
+      "how": "tests/mobile/day-panels-phone.test.ts i E2E day-panels.spec.ts (8 testów: uchwyty, gest na panelu chowa, na osi nie, poza „Dziś” wszystko widoczne, pola dotyku ≥ 44 pt poza osią, zakładka pul tylko przy osi) przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel9-10.spec.ts „TEL-9.2 TEL-10.1 …” (prawdziwe dotknięcia CDP, wcięcia 47/34): przesunięcie pasa pul w prawo chowa go, zakładka ma 4 kropki; przewijanie osi palcem dalej działa (scrollTop 376→511); schowana góra i pule zostają po przeładowaniu; „Sprawy” pokazuje pasek i menu bez uchwytów; karta „Plan poranny” zostaje przy schowanej górze. Zmienione później: uchwyt pod wycięciem ekranu i pasy z samym uchwytem zastąpiła ikona ⌃/⌄ w wierszu daty i okrągły przycisk menu (D898, TEL-10.1); pas pul G E B C jest domyślnie wyłączony – opcja „Pasy energii przy osi” (D1032), test włącza ją.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-9.2-pule-schowane.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-9.2-po-restarcie.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-9.2-sprawy.png"
+      ],
+      "supersededBy": "D898 (1.49.0) – ikona ⌃/⌄ i okrągły przycisk zamiast uchwytów; D1032 – pas pul domyślnie wyłączony",
+      "windowsRemaining": "Na iPhonie: gest kciukiem na górze, menu i pasie pul (przy włączonych „Pasach energii przy osi”), okrągły przycisk nad wskaźnikiem „do domu”.",
+      "bug": null
+    },
+    {
+      "id": "TEL-9.3",
+      "verdict": "PRZECHODZI",
+      "how": "E2E day-panels.spec.ts „wiersz budżet pracy … („Zwykła”): cała szerokość, nad przyciskami (100, 115, 130 %)” przechodzi; tests/odbior-maszynowy/tel/RD-tel02/tel9-10.spec.ts „TEL-9.3 TEL-10.3 …”: „Zwykła” – linia na całą szerokość wiersza (358 px przy 100 %, 268 px przy 130 %), „Potwierdź minione wg planu (1)” i „▸” pod nią przy prawej; „Gęsta” (domyślna od D898) – krótka linia „1 h 55 z 9 h · regen. 1 h 30 · proj. 4 h” w jednej linii obok „Potwierdź (1)” i „▸”, przy 130 % przyciski zawijają się pod linię; nic poza ekranem, brak przewijania w bok. „?” zastąpiły litery pul G E B C (D978, tylko przy pasach pul). Widok komputera bez zmian (TEL-9.1).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-9.3-budzet-zwykla-100.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-9.3-budzet-zwykla-130.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-9.3-budzet-gesta-130.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "TEL-10.1",
+      "verdict": "CZESCIOWO",
+      "how": "tests/mobile/day-panels-phone.test.ts, tests/web/phone-focus.test.ts, E2E day-panels, sync-line, density (wymiary, pola dotyku, elementFromPoint po wierszu daty) przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel9-10.spec.ts „TEL-9.2 TEL-10.1 …”: ikona ⌃ w wierszu daty obok „⋯”, ⌃ chowa, ⌄ pokazuje jednym dotknięciem; po przewinięciu osi palcem góra znika (D830) i jedno dotknięcie ⌄ ją przywraca; stan „✓ 9:50” w wierszu paska „Teraz”, bez osobnych pasów; przesunięcie menu w dół chowa je, okrągły przycisk 40 px w prawym dolnym rogu nad wcięciem 34 px przywraca; bez sieci z czekającą zmianą – bursztynowa kropka na ⌄ („zmiany czekają na wysłanie”), w pasku „↑ 1”; dotknięcie stanu otwiera „Telefon i synchronizacja”. Różowa kropka (błąd) – test jednostkowy syncDot.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.1-widoczne.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.1-gora-przewinieta.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.1-menu-schowane.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.1-kropka-bez-sieci.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.1-ustawienia-z-synchronizacji.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Kciuk na iPhonie: trafianie w ⌃ i „⋯” bez trafiania w sąsiada, okrągły przycisk nie wchodzi w gest „do domu”, tryb samolotowy – kropka.",
+      "bug": null
+    },
+    {
+      "id": "TEL-10.2",
+      "verdict": "CZESCIOWO",
+      "how": "tests/web/phone-focus.test.ts i E2E day-panels.spec.ts „tryb skupienia (D900)” przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel9-10.spec.ts „TEL-10.2 …” (prawdziwe dotknięcia CDP): dwukrotne dotknięcie pustego miejsca między „›” a ikoną chowa górę i dolne menu naraz, drugie pokazuje oba; skala widoku zostaje 1 (bez powiększenia); pojedyncze dotknięcie daty na innym dniu wraca do dziś, dwukrotne dotknięcie daty skacze tylko raz (zostaje „Dziś”).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.2-skupienie.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.2-po-dacie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Dwukrotne dotknięcie w WebView iOS – czy ekran się nie przybliża.",
+      "bug": null
+    },
+    {
+      "id": "TEL-10.3",
+      "verdict": "CZESCIOWO",
+      "how": "tests/web/phone-density.test.ts, E2E density.spec.ts (pola dotyku ≥ 44, „Potwierdź” i „▸” bez nakładania), screens.spec.ts, tel6.spec.ts (rozciąganie 60 min) przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel9-10.spec.ts: oś 44 px/h (0,733 px/min, 1.48.0 – 66), pole pobudki 34 px, kafelek 45 min (32 px) z całą nazwą bez ucięcia; „TEL-10.3 brzeg bloku 45 min…” – przytrzymanie przy dolnym brzegu i ruch palca pokazuje „12:00–13:15 · 1 h 15 min”, zapis 75 min. Zmienione później: kafelek na telefonie nie pokazuje godziny (mówi ją oś; godziny dopiero od ok. 80 min) – D973.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.3-krotki-kafelek.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.3-rozciaganie-45.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.3-wiersze-nad-osia.png"
+      ],
+      "supersededBy": "D973 – bez godziny na kafelku telefonu (nazwa najpierw)",
+      "windowsRemaining": "Kciukiem na iPhonie: czytelność, trafianie przycisków przy krawędzi, wygoda pola pobudki.",
+      "bug": null
+    },
+    {
+      "id": "TEL-10.4",
+      "verdict": "PRZECHODZI",
+      "how": "tests/mobile/density.test.ts i E2E density.spec.ts (Zwykła = wymiary 1.48.0, pamięć po starcie, pola dotyku „Segmented” 44 px) przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel9-10.spec.ts „TEL-10.4 …”: domyślnie „Gęsta” (data-density=dense, 44 px/h), „Zwykła” – 66 px/h, ikona ⌃ dalej w wierszu daty; po przeładowaniu „Zwykła” zostaje; powrót do „Gęstej” działa; pola przełącznika 61×44 i 69×44.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.4-ustawienie.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.4-zwykla.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-10.4-gesta.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "TEL-11.1",
+      "verdict": "PRZECHODZI",
+      "how": "E2E density-screens.spec.ts (31 testów: wymiary Tygodnia, „3 dni” 48/72 px/h, Agenda, Kalendarz, lista dnia, „?” legendy od pierwszej klatki, oś po zmianie gęstości) przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel11.spec.ts „TEL-11.1 …”: Tydzień/3 dni/Agenda bez ucięć; „?” w wierszu podpowiedzi, legenda otwiera się tuż pod nim, „?” nie skacze; „3 dni” 0,8 px/min (48 px/h); w Kalendarzu lista dnia z blokami przez północ („02:00 +1–03:00 +1”) – nazwy w jednej kolumnie, „Otwórz dzień” obok „×”; po przełączeniu na „Zwykła” i powrocie do „3 dni” (przez dolne menu) widać linię „teraz” i 15:00. Uwaga: dotknięcie już aktywnego „3 dni” w przełączniku widoku przewija oś na samą górę (04:00) zamiast zostawić bieżącą godzinę – poza zakresem punktu, w notes.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.1-tydzien-3days.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.1-legenda.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.1-kalendarz-dzien.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.1-3dni-zwykla.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "TEL-11.2",
+      "verdict": "PRZECHODZI",
+      "how": "E2E density-screens.spec.ts (zwarty wiersz ≤ 76 px, pole „zrobione” 44 px, pola dotyku, przełącznik widoku w wierszu „+ Zadanie”) i tests/web/duration-hint.test.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel11.spec.ts „TEL-11.2 …”: wiersz – tytuł, pod nim szara linia „30 min · termin za 3 dni · P1” / „15 min · P3” / „10 min · termin jutro”, „Zaplanuj” i „…”; długi tytuł zawija się w dwie linie w całości (nic nieucięte); „Listy · Macierz” w jednym wierszu z „+ Zadanie” i „+ Prośba”; dotknięcie tytułu rozwija sprawę (pole szacunku „30 min” w rozwinięciu); pole „zrobione” 44×44 – zaznaczenie zapisuje state=done i nie rozwija wiersza. Zmienione później: bez pola szacunku w wierszu (szacunek w rozwinięciu), wiersz wg D956/D979; podpowiedź szacunku pojawia się tylko przy historii bloków (test jednostkowy).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.2-sprawy.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.2-rozwinieta.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.2-zrobione.png"
+      ],
+      "supersededBy": "D956, D979 – zwarty wiersz sprawy (szacunek w panelu, szara linia pod tytułem)",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "TEL-11.3",
+      "verdict": "PRZECHODZI",
+      "how": "E2E density-more.spec.ts (16 testów: „Więcej” 44–48 px, sekcje „Telefon i synchronizacja”, Ustawienia, Statystyki, Pokój, Historia, Szablony, Rutyny, arkusz – Gęsta i Zwykła) przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel11.spec.ts „TEL-11.3 …”: w obu gęstościach przełącznik „Powiadomienia” to pigułka 32×18, wiersze „Więcej” po 44 px, Statystyki/Szablony/Rutyny/Pokój/Historia/Ustawienia bez przewijania w bok, arkusz bloku z „×” o polu 52×44, treść arkusza nieucięta (zrzuty obejrzane).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.3-telefon-gesta.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.3-wiecej-gesta.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.3-arkusz-gesta.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-11.3-arkusz-zwykla.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "TEL-12.1",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Istota (aktualizacja w AltStore na iPhonie, dane i logowanie po aktualizacji) – poza zasięgiem maszyny. Sprawdzone: GitHub REST – wydanie v1.51.0 ma Regulated-Day-web.zip i phone-web.json (version 1.51.0, minNative 1.51.0, podpis); wydanie „altstore” ma phone-web.json (dziś już 1.69.2, minNative 1.54.0 – kolejne wydania nadpisały 1.51.0, zgodnie z zasadą kanału). Teksty sekcji (linia „Wersja ekranów: X (wbudowana)”, przełącznik, „Ekrany są aktualne.”, komunikat „Ta wersja aplikacji nie aktualizuje jeszcze ekranów sama…” tylko przy kluczu-zaślepce) – tests/mobile/phone-settings-web.test.ts i web-update.test.ts przechodzą. W przeglądarce (E2E) sekcji nie ma z założenia (brak części natywnej).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone: AltStore → My Apps → Update do 1.51.0+ i Więcej → Telefon i synchronizacja → „Wersja ekranów”: linia wersji „(wbudowana)”, przełącznik włączony, po „Sprawdź teraz” stan; dane i logowanie bez zmian.",
+      "bug": null
+    },
+    {
+      "id": "TEL-12.2",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Istota (prawdziwe pobranie nowej wersji ekranów na iPhonie i włączenie przy następnym uruchomieniu) – tylko iPhone; symulator tests/ios/web-update-e2e.sh działa tylko w CI na macOS. tests/mobile/web-update.test.ts przechodzi: wybór paczki (nowsza – pobierz, minNative wyższa – tylko informacja o AltStore, zła wersja – nigdy ponownie, podejrzana – bez „aktualne”), teksty „Wersja ekranów: X (pobrana) / wbudowana Y”, „Wersja X pobrana – włączy się…”, „…jest sprawdzana – na razie działa poprzednia.”, „…nie uruchomiła się… telefon poczeka na następną.”, sygnały startu i powrót do poprzedniej. Wydanie „altstore” podaje dziś phone-web.json 1.69.2 z minNative 1.54.0 (GitHub REST).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone z aplikacją ≥ 1.54: po wydaniu otwórz RD, poczekaj na „Wersja X pobrana – włączy się przy następnym uruchomieniu.”, zamknij z przełącznika aplikacji, otwórz – „Wersja ekranów: X (pobrana) / wbudowana …”, dane i logowanie bez zmian.",
+      "bug": null
+    },
+    {
+      "id": "TEL-12.3",
+      "verdict": "CZESCIOWO",
+      "how": "tests/mobile/phone-settings-web.test.ts („Sprawdź teraz” sprawdza, stan pod spodem) i tests/mobile/web-update.test.ts („Sprawdź teraz” omija limit kilku godzin, bez sieci – „Nie udało się połączyć z GitHubem – spróbuję później.”, odmowa bez decyzji – nigdy „Ekrany są aktualne”) przechodzą. W kodzie WebUpdateSection.tsx przycisk ma disabled={busy || !auto} i stan „Sprawdzanie…” (statusText 'checking'). W przeglądarce (E2E) sekcji nie ma – brak części natywnej, więc przebiegu z prawdziwym GitHubem nie da się tu wykonać.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone: Więcej → Telefon i synchronizacja → „Sprawdź teraz” z siecią (Sprawdzanie… → Ekrany są aktualne / pobieranie) i w trybie samolotowym (komunikat o GitHubie, nie o podpisie).",
+      "bug": null
+    },
+    {
+      "id": "TEL-12.4",
+      "verdict": "CZESCIOWO",
+      "how": "tests/mobile/phone-settings-web.test.ts przechodzi: po wyłączeniu „Aktualizuj automatycznie” zapis w części natywnej (auto false), opis „Wyłączone – telefon nie pobiera nowych wersji ekranów i od następnego uruchomienia używa wersji wbudowanej.”, „Sprawdź teraz” nieaktywne; web-update.test.ts – nieudany zapis przełącznika: przełącznik wraca z komunikatem „Nie udało się zapisać ustawienia…”, włączenie ponownie – sprawdza. Wybór wersji przy starcie (wbudowana vs pobrana) – Swift tests/ios/run.sh, tylko CI na macOS.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone z pobraną wersją: wyłącz przełącznik, uruchom ponownie – „Wersja ekranów: … (wbudowana)”; włącz i uruchom ponownie – znowu pobrana, bez ponownego pobierania; dane bez zmian.",
+      "bug": null
+    },
+    {
+      "id": "TEL-13.1",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Istota (aktualizacja przez AltStore do 1.54.0 z wtyczką klawiatury) – tylko iPhone. Sprawdzone: phone-web.json wydania v1.54.0 ma minNative 1.54.0 (GitHub REST), więc aplikacja 1.51–1.53 według decide() pokazuje tylko „Nowa wersja 1.54.0 wymaga aktualizacji w AltStore (My Apps → Update).” i nic nie pobiera – test „minNative wyższa niż natywna część – tylko informacja o AltStore, bez pobierania” w tests/mobile/web-update.test.ts przechodzi. Obecny kanał altstore: minNative 1.54.0.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone: AltStore → My Apps → Update (≥ 1.54.0), aplikacja startuje, dane, logowanie i folder bez zmian, „Wersja ekranów: … (wbudowana)”.",
+      "bug": null
+    },
+    {
+      "id": "TEL-13.2",
+      "verdict": "PRZECHODZI",
+      "how": "E2E belka-klawiatura.spec.ts „dolne menu (D951)…” (równe pola ±1 px przy 375 i 390 px, ikona „+” wielkości innych, bez koła), density.spec.ts i tel4.spec.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel13-14.spec.ts „TEL-13.2 …”: na „Dziś”, „Tydzień” i „Sprawy” – Dziś · Tydzień · Dodaj · Sprawy · Szukaj · Więcej, sześć pól po 65 px, ikony 20×20 w jednej linii, „+” bez tła i obramowania; dotknięcie „Dodaj” otwiera arkusz „Do Skrzynki”. Zmienione później: „+” jest wyciszony jak pozostałe nieaktywne pozycje, akcent ma tylko pokazany ekran (wygląd 6a, D1030) – punkt mówił „w kolorze akcentu”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.2-belka-dzis.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.2-belka-sprawy.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.2-dodaj-arkusz.png"
+      ],
+      "supersededBy": "D1030 (1.63.0) – wygląd 6a: „+” wyciszony jak inne pozycje, akcent tylko dla pokazanego ekranu",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "TEL-13.3",
+      "verdict": "CZESCIOWO",
+      "how": "tests/mobile/keyboard-inset.test.ts (zdarzenia wtyczki @capacitor/keyboard) i E2E belka-klawiatura.spec.ts „szybki wpis (D954, D962)…” przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel13-14.spec.ts „TEL-13.3 TEL-13.6 …” (udawana klawiatura 336 px przez visualViewport): arkusz „Do Skrzynki” leży dokładnie na krawędzi klawiatury (dół arkusza 328 = 664 − 336, bez pustego pasa), pole i „Dodaj” nad klawiaturą bez przewijania, kafelek osi pod przyciemnieniem nie drgnął; po schowaniu klawiatury arkusz wraca na dół ekranu. Pasek ◀ ▶ ✓ to pasek iOS nad klawiaturą – w przeglądarce go nie ma.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.3-arkusz-klawiatura-100.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.3-arkusz-bez-klawiatury-100.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone z prawdziwą klawiaturą: „Dodaj” → arkusz tuż nad klawiaturą, pasek ◀ ▶ ✓ jest, po ✓ arkusz wraca na dół; zrzut do porównania.",
+      "bug": null
+    },
+    {
+      "id": "TEL-13.4",
+      "verdict": "CZESCIOWO",
+      "how": "E2E belka-klawiatura.spec.ts (arkusz bloku – notatka przewinięta w widok, oś w miejscu; okienko nowego bloku w „Tygodniu” – nazwa nad klawiaturą) przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel13-14.spec.ts „TEL-13.4 TEL-13.6 …” (udawana klawiatura): szkic „+ Blok” – pole „Długość” i notatka nad krawędzią klawiatury, arkusz cały nad nią, oś po otwarciu szkicu nie przesuwa się przy wysuwaniu i chowaniu klawiatury; panel istniejącego bloku – notatka nad klawiaturą, kafelki stoją; „Powiększ” – edytor nad klawiaturą (dół 304 < 328), oś stoi.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.4-szkic-dlugosc-100.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.4-szkic-notatka-100.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.4-notatka-bloku.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.4-notatka-powiekszona.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone z prawdziwą klawiaturą: „+ Blok” → Długość i notatka, notatka istniejącego bloku, „Tydzień” → pusta godzina → nazwa, „Powiększ” – pole z kursorem nad klawiaturą, oś nie podskakuje.",
+      "bug": null
+    },
+    {
+      "id": "TEL-13.5",
+      "verdict": "CZESCIOWO",
+      "how": "E2E belka-klawiatura.spec.ts („inny ekran z polem (D954)”, „menu leży na krawędzi klawiatury – bez pustego pasa przy bezpiecznym obszarze 34 px”) przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel13-14.spec.ts „TEL-13.5 …” (udawana klawiatura): Sprawy → „+ Zadanie” – dolne menu kończy się dokładnie na krawędzi klawiatury (328), pole nad nią; Ustawienia – ostatnie pole na dole strony po wysunięciu klawiatury daje się mieć w widoku nad nią (dół 272 < 328), menu na krawędzi; po schowaniu ekran wraca do pełnej wysokości.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.5-sprawy-klawiatura.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.5-ustawienia-klawiatura.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.5-ustawienia-bez-klawiatury.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone z prawdziwą klawiaturą: pole w „Sprawy” i nisko w Ustawieniach – bez pustego pasa między menu a klawiaturą, po schowaniu pełna wysokość.",
+      "bug": null
+    },
+    {
+      "id": "TEL-13.6",
+      "verdict": "CZESCIOWO",
+      "how": "tests/mobile/keyboard-inset.test.ts (skala strony przy 115/130 %) przechodzi; tests/odbior-maszynowy/tel/RD-tel02/tel13-14.spec.ts przy 130 % (układ 300×511 px strony, udawana klawiatura 258 px strony = 336 pt): arkusz „+” leży na krawędzi klawiatury (dół 253 = 511 − 258), pole i „Dodaj” nad nią; szkic „+ Blok” – „Długość” i notatka nad klawiaturą, oś stoi; jak przy 100 %.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.3-arkusz-klawiatura-130.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.4-szkic-dlugosc-130.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "iPhone: 130 % i prawdziwa klawiatura – arkusz „+” i szkic „+ Blok” na krawędzi klawiatury (nie wyżej, nie pod nią).",
+      "bug": null
+    },
+    {
+      "id": "TEL-13.7",
+      "verdict": "PRZECHODZI",
+      "how": "E2E belka-klawiatura.spec.ts (6 testów „Szukaj”: belka zostaje, „Szukaj” aktywne, lista nad belką i nad klawiaturą, pozycja pokazanego ekranu tylko zamyka szukanie – dzień z „← Tydzień” zostaje, uchwyt belki znika przy szukaniu, „Dodaj” – fokus w polu arkusza) i tests/mobile/day-panels-phone.test.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel13-14.spec.ts „TEL-13.7 …”: Tydzień → czwartek 24.12 („← Tydzień”), „Szukaj”, wpisane „Raport” – belka widoczna, „Szukaj” aktywne, wyniki kończą się nad belką (z klawiaturą – nad klawiaturą); „Dziś” zamyka szukanie i zostaje czwartek z „← Tydzień”; „Szukaj” → „Dodaj” – pisanie trafia w pole arkusza; przesunięcie belki w dół przy otwartym szukaniu jej nie chowa; „Zamknij” zamyka, belka zostaje.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.7-szukaj.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.7-szukaj-klawiatura.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.7-czwartek-zostaje.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-13.7-po-zamknieciu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "TEL-14.1",
+      "verdict": "PRZECHODZI",
+      "how": "E2E axis-offer.spec.ts (dotknięcie pustej osi – „+ Blok 13:00”, szkic, dotknięcie gdzie indziej i przewinięcie chowają; ruch palca przewija bez przycisku) przechodzi; tests/odbior-maszynowy/tel/RD-tel02/tel13-14.spec.ts „TEL-14.1 …”: dotknięcie osi przy 9:15 – „+ Blok 09:15” przy tej godzinie; przewinięcie dnia chowa przycisk, przesunięcie palcem po osi go nie pokazuje; dotknięcie przycisku – szkic od 9:15 (data-start 555), kursor w polu „Nazwa”, arkusz nad udawaną klawiaturą; po wpisaniu nazwy i „×” blok zapisany sam (startMin 555) w pliku dnia.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-14.1-przycisk.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-14.1-szkic-klawiatura.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-14.1-zapisany.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Rzut oka na prawdziwy dotyk na iPhonie.",
+      "bug": null
+    },
+    {
+      "id": "TEL-14.2",
+      "verdict": "PRZECHODZI",
+      "how": "E2E axis-offer.spec.ts „kolumna godzin na zajętej godzinie (D953 b, D963)” i tests/web/beside-draft.test.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel02/tel13-14.spec.ts „TEL-14.2 …”: blok „X” 11:00–12:00, dotknięcie kolumny godzin przy 11:15 – „+ Blok 11:15”, szkic od 11:15, „Dodaj” zapisuje startMin 675, alongside/besideOf „x”, besideMin 15; tel91-pc.e2e.ts „TEL-14.2 komputer…” (Electron): te same dane na komputerze – „Obok X” 11:15–12:15 stoi obok „X”, zaczyna się kwadrans niżej. Zmienione później: na telefonie blok obok nie jest osobnym kafelkiem – obok „X” pasek „+1” z odcinkiem jego czasu, dotknięcie otwiera listę (D1020).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-tel02/TEL-14.2-przycisk.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-14.2-obok.png",
+        "test-results/odbior-maszynowy/RD-tel02/TEL-14.2-komputer.png"
+      ],
+      "supersededBy": "D1020 – bloki równoległe na telefonie: kafelek grupy albo pasek „+N” obok bloku z przodu",
+      "windowsRemaining": null,
+      "bug": null
+    }
+  ],
+  "notes": "Wszystkie wskazane testy automatyczne przechodzą: 11 plików vitest (164 testy: text-size, day-panels, day-panels-phone, phone-focus, phone-density, density, duration-hint, beside-draft, phone-settings-web, web-update, keyboard-inset), E2E telefonu – 83 testy (day-panels, density, density-screens, density-more, sync-line, belka-klawiatura, axis-offer), E2E komputera tests/e2e/day-panels.spec.ts (2). Własne skrypty: tests/odbior-maszynowy/tel/RD-tel02/ (tel86, tel9-10, tel11, tel13-14 – telefon, Chromium 390×664, prawdziwe dotknięcia CDP, udawana klawiatura przez visualViewport; tel91-pc.e2e.ts + pc.config.ts – Electron pod xvfb); w końcowym przebiegu pada tylko TEL-8.6 – na znalezionym błędzie. Jeden błąd: przy „Rozmiar tekstu” 130 % w „Sprawy” → sekcja „Osoby” przycisk „Dodaj” ucięty prawą krawędzią ekranu (pole ma stałe w-[220px], src/renderer/features/cases/CasesPage.tsx:971). Drobne obserwacje poza zakresem punktów: (1) przy „Zwykła” i 130 % data w wierszu dnia skraca się do „Dziś …” (bez daty; przy „Gęsta” jest „Dziś 21.12”); (2) w „Tygodniu” dotknięcie już aktywnego przełącznika „3 dni” przewija oś na samą górę (04:00) zamiast zostawić bieżącą godzinę – przełączanie z innych widoków i powrót przez dolne menu ustawiają ją dobrze. Różnice opisu, które wynikają z późniejszych decyzji: ikona ⌃/⌄ w wierszu daty i okrągły przycisk menu zamiast uchwytów (D898), pas pul G E B C domyślnie wyłączony (D1032), bez godziny na kafelku telefonu (D973), zwarty wiersz sprawy (D956, D979), „+” w belce wyciszony (D1030), blok obok na telefonie jako pasek „+1” (D1020). Część TEL-12/13.1 (AltStore, pobieranie ekranów) to tylko iPhone; wydania na GitHubie sprawdzone przez REST: v1.51.0 i v1.54.0 mają Regulated-Day-web.zip i phone-web.json (minNative 1.51.0 / 1.54.0), kanał altstore – phone-web.json 1.69.2. W przeglądarce sekcji „Wersja ekranów” nie ma z założenia (brak części natywnej). Maszyna obciążona, ale bez przekroczeń czasu przy starcie; testy jednostkowe za pierwszym razem zielone."
+}

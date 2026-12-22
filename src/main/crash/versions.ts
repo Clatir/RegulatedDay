@@ -29,6 +29,17 @@ export function withRun(list: VersionRun[], version: string, crashedVersion: str
   return out.sort((a, b) => b.lastRun - a.lastRun).slice(0, KEPT_VERSIONS)
 }
 
+/**
+ * The version whose crash counts as the release's (versions.json, then the presence: the night installation on the other
+ * computers waits for the next release): the previous run's after a crash – never a run of this version while its files
+ * disagree with its manifest (spec „Instalacja, aktualizacje i log”, T285: a crash on an unfinished installation is no
+ * crash of the release; the log keeps it). `unfinished`: the version whose files this start found disagreeing (its banner
+ * „nie dokończyła się”); only the running version's files are checked, so only its own previous run is let off.
+ */
+export function releaseCrash(crashed: string | null, running: string, unfinished: string | null): string | null {
+  return crashed != null && !(crashed === running && unfinished === running) ? crashed : null
+}
+
 /** The versions recorded on this computer (none, or an unreadable file: an empty list). */
 export function readVersions(userData: string): VersionRun[] {
   try {

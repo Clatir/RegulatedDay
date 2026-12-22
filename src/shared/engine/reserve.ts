@@ -20,12 +20,14 @@ const BEFORE_BED = 10
 
 /**
  * The way of regeneration for a pool: the lowest cost in it, on a tie the first of your list (spec, T121, T167); a way
- * without its own costs has the category's.
+ * without its own costs has the category's. A way you removed (archived – spec „Dane”: it leaves the choice) is never proposed (en-2);
+ * none left – null (the subcategory's cost, no way). One rule for the reserve's message and the bar, N3, the variant at the reserve, D712.
  */
 export function suggestRegen(settings: RulesSettings, pool: Pool): string | null {
   const regen = settings.categories[REGEN_CATEGORY]
   let best: { id: string; cost: number } | null = null
   for (const v of regen?.variants ?? []) {
+    if (v.archived) continue
     const cost = costsOf(regen!, v.id)[pool]
     if (!best || cost < best.cost) best = { id: v.id, cost }
   }

@@ -1,7 +1,8 @@
 // D901 on the phone (1.50-D): the pattern of „Gęsta” (D898, D899) on „Więcej”, „Telefon i synchronizacja”, Statystyki, Szablony, Rutyny, Pokój, Historia, Ustawienia and the sheets:
 // fewer empty strips (paddings, gaps, empty states), nothing disappears; „Zwykła” = the sizes of 1.49.0. Heights and paddings are measured on both densities.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 import { placeLogical } from '../../src/shared/time/day'
 import { addDays } from '../../src/shared/time/zone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
@@ -43,7 +44,6 @@ async function open(page: Page, kept: Dens, frozen = false): Promise<void> {
   }
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [KEY, kept])
-  page.on('pageerror', (e) => console.error('pageerror', e))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${srv.url}/index.html`)
   await page.getByTestId('phone-signin').click()
