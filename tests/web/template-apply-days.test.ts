@@ -200,7 +200,8 @@ describe('runda 2 (T1950–T1955)', () => {
   })
 
   it('„coś trwało” w oknie z dnia, jaki widzi pasek (`dayRuns` – z końcami zamknięcia aplikacji), jak w kroku procesu głównego', async () => {
-    const s = stub({ runs: [{ block: 'x', start: 6 * 60 + 30, end: 6 * 60 + 50 }] })
+    // `dayRuns` answers indexes of the day's grid (review r3): 06:30–06:50 of a day of 24 h.
+    const s = stub({ runs: [{ block: 'x', start: 6 * 60 + 30 - 240, end: 6 * 60 + 50 - 240 }] })
     await applyToDays(training, [THU], 'fill', { hours: 'plan', past: 'done' }, AT)
     expect(s.rd.dayRuns).toHaveBeenCalledWith(THU)
     expect(inPlan(s.files)).toEqual([id('wieczor')])

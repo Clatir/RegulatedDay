@@ -35,7 +35,8 @@ i przekroczenie**`, `**Czas wolny, regeneracja i projekty**`, `**Przykład (dzie
 - `engine/templateApply.ts` (D540–D545, T1900–T1905) – „Zastosuj / Odwołaj szablon w…”: kopia bloków wersji dnia z id `templateBlockId` (jak własny dzień szablonu – `isOfTemplate`), kolizja = nakładanie w czasie bez tła, `asksMode` (pytanie tylko bez bloków szablonu), „Nadpisz” nie rusza zaczętych i `layerKept`; okno – `features/templates/applyDays.ts`, `ApplyTemplate.tsx`, daty – `shared/dateInput.ts`.
   Dziś i dni minione (D546–D552, T1911–T1961): `judgeApply(t, day, ApplyTiming)` na godzinach „jak dzień je ma” (`asTheDayHasThem`) – „od teraz”
   (`movesWithNow`, `moved`), minione (koniec ≤ `nowMin`), powody `left` przed kolizją (`anchoredClosure`), `takeGoneBy` (wspólne z procesem
-  głównym); miejsca bloków – `placesOf` (siatka dnia, bez buforów; to samo w `templateDoneDrafts` – przegląd r2). Plik i fakty jednym krokiem `folder.applyTemplateDays` (`templateDoneDrafts`, `recordWith`, `barDay(…, file)`), „Cofnij” –
+  głównym); miejsca bloków – `placesOf` (siatka dnia, bez buforów; to samo w `templateDoneDrafts` – przegląd r2); kolizje na indeksach siatki (`DayRun` – siatka),
+  „minione” – chwila końca ≤ teraz (`goneByAt`, `ApplyTiming.at`), zegar tylko do zapisu startu bloku obok (r3). Plik i fakty jednym krokiem `folder.applyTemplateDays` (`templateDoneDrafts`, `recordWith`, `barDay(…, file)`), „Cofnij” –
   `judgeTemplateUndo` + `undoTemplateDays` (`templateDoneUndo`, `kept`); najpierw ocena, potem `edit` i fakty wg wyniku kolejki
   (wpisy `whole`, `EditQueue.applyStep` – wycofanie w tej samej turze; czeka na folder – zaliczenia należne `owed.json` / `settleOwed`, D552); `dayRuns` (biegi dla okna); `takeIn` (wspólne z pytaniem kolizji);
   dzień zamrożony – `regrade` / `regradeDue` / `regradeEdit`; przebieg prowadzącego w trakcie – `planWrite` (T1950–T1961).
