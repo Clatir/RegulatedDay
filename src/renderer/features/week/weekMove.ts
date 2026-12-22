@@ -25,7 +25,7 @@ import { pushApart, withBlock } from '@shared/engine/pushApart'
 import { logicalClock, plDateWithWeekday } from '@shared/format'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { logicalDayOf, ownLogicalMinuteOf } from '@shared/time/day'
-import { countedDay, type DayModel } from '../../store/day'
+import { countedDay, dayTypeNow, type DayModel } from '../../store/day'
 import { editOf, isSaved, trySaveWith, useData, withOwner, type SendState, outcomeFate } from '../../store/data'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
@@ -456,7 +456,7 @@ export async function copyDayBlock(m: Pick<WeekMove, 'blockId' | 'name' | 'from'
       const was = source.ctx.plan.find((b) => b.id === m.blockId)
       if (!was) throw new Error(MOVE_GONE_TEXT)
       const fromFile = files[m.from] ?? null
-      return { block: blockNow(dayRaw(fromFile, m.from), m.from, was), place: dayPlace(m.from, source.snapshot.templateId, useData.getState().templates, source.state.dayType), day: target, file: files[m.to] ?? null }
+      return { block: blockNow(dayRaw(fromFile, m.from), m.from, was), place: dayPlace(m.from, source.snapshot.templateId, useData.getState().templates, dayTypeNow(source)), day: target, file: files[m.to] ?? null }
     }
   })
   return r.saved ? 'saved' : statusOf(r.outcomes, r.sent ?? { afterSend: false })

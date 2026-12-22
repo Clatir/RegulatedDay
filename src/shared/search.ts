@@ -193,6 +193,8 @@ export function compareDays(a: string, b: string, today: string): number {
 
 export interface SearchHit {
   record: SearchRecord
+  /** Every typed word begins a word of the title (not only of the note or the keys) – the palette's first choice (UX15.2). */
+  title: boolean
 }
 
 export interface SearchGroup {
@@ -238,7 +240,7 @@ export function searchIndex(index: readonly Indexed[], query: string, today: str
       if (g.id === 'block') return compareDays(a.record.date ?? '', b.record.date ?? '', today) || Number(b.title) - Number(a.title) || a.at - b.at
       return Number(b.title) - Number(a.title) || a.at - b.at
     })
-    out.push({ id: g.id, label: g.label, hits: list.map((x) => ({ record: x.record })) })
+    out.push({ id: g.id, label: g.label, hits: list.map((x) => ({ record: x.record, title: x.title })) })
   }
   return out
 }

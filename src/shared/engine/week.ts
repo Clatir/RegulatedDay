@@ -474,7 +474,8 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
     date: ctx.date,
     when,
     read: 'full',
-    dayType: state.dayType,
+    // SE5: the type of now – a change of type this very minute too (`state.dayType` is the type in force at the minute, from the next one).
+    dayType: state.facts.snapshots.at(-1)?.dayType ?? ctx.snapshot.dayType,
     templateId: ctx.snapshot.templateId,
     frozen: frozen != null,
     // D642: the tiles at their plan's place only beside the strip that counts them there – the day's module on as counted (its own switches too).

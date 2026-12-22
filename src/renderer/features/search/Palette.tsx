@@ -16,7 +16,7 @@ import { useData } from '../../store/data'
 import { PAGE_LABEL, pageKeys } from '../../app/pages'
 import { PaletteActions } from './PaletteActions'
 import type { PaletteAction } from './actionList'
-import { choose, loadRecents, recentRecords, rowsOf, saveRecent, selectable, stepIndex, todayOf, type Row } from './paletteLogic'
+import { choose, firstStop, loadRecents, recentRecords, rowsOf, saveRecent, selectable, stepIndex, todayOf, type Row } from './paletteLogic'
 import { commandsOf, searchRecords } from './records'
 import { closeSearch, useSearch } from './searchStore'
 
@@ -48,7 +48,8 @@ type Days = SearchCorpus | 'loading' | 'failed'
 function PaletteBody() {
   const [query, setQuery] = useState('')
   const [opened, setOpened] = useState<ReadonlySet<GroupId>>(new Set())
-  const [active, setActive] = useState(0)
+  // null: the start of the list (`firstStop`) – until the arrows or the mouse pick a row.
+  const [active, setActive] = useState<number | null>(null)
   const [days, setDays] = useState<Days>('loading')
   // The phone (T4190): the days read again once the older days' logs came („Pobierz”); a computer reads them once.
   const [reads, setReads] = useState(0)
@@ -106,7 +107,7 @@ function PaletteBody() {
     ]
   }, [qw, index, query, today, opened, recents, records, compact, own, ritualDue])
   const stops = useMemo(() => selectable(rows), [rows])
-  const current = Math.min(active, Math.max(stops.length - 1, 0))
+  const current = Math.min(active ?? firstStop(rows, stops), Math.max(stops.length - 1, 0))
   const rowAt = stops[current] ?? -1
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
@@ -155,7 +156,7 @@ function PaletteBody() {
           value={query}
           onChange={(e) => {
             setQuery(e.currentTarget.value)
-            setActive(0)
+            setActive(null)
             setOpened(new Set())
           }}
           onKeyDown={onKey}

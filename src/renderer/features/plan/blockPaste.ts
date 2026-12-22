@@ -21,6 +21,7 @@ import { logicalDayOf } from '@shared/time/day'
 import { copyAttachments } from '../../store/attachments'
 import { change } from '../../store/cases'
 import { rawRecord, useData } from '../../store/data'
+import { dayTypeNow } from '../../store/day'
 import { showGroupLine, type GroupView } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { dayPlace } from '../attachments/attachView'
@@ -81,7 +82,7 @@ export async function pasteBlocks(o: { view: Extract<GroupView, 'today' | 'week'
     const { attachments, templates } = useData.getState()
     const placeOf = (date: string): BlockPlace | null => {
       const day = days.get(date)
-      return day ? dayPlace(date, day.snapshot.templateId, templates, day.state.dayType) : null
+      return day ? dayPlace(date, day.snapshot.templateId, templates, dayTypeNow(day)) : null
     }
     let raw = dayRaw(before, o.to)
     const copies: PlanBlock[] = []

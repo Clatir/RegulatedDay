@@ -39,7 +39,7 @@ import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { usePeriodKeys } from '../../lib/periodKeys'
 import { dayFilesNow, isSaved, saveAnswer, useData, type SaveAnswer, type SendState } from '../../store/data'
-import { dayUsable, useDay, type DayModel } from '../../store/day'
+import { dayTypeNow, dayUsable, useDay, type DayModel } from '../../store/day'
 import { clearDaySelection, publishDaySelection } from '../../store/daySelection'
 import { useDense } from '../../store/density'
 import { dropSavedDraft, navigate, onLeaveBlockDraft, openDay, patchBlockDraft, setBlockDraft, takePick, toast, useUi } from '../../store/ui'
@@ -206,7 +206,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // D410: the attachments of the day's blocks – the 📎 on a tile, a drop of files on it, the panel's section.
   const attachments = useData((s) => s.attachments)
   const templates = useData((s) => s.templates)
-  const dayPlace = useMemo<BlockPlace>(() => placeOfDay(date, model.snapshot.templateId, templates, model.state.dayType), [date, model.snapshot.templateId, templates, model.state.dayType])
+  // SE5: the type of now (a change of type this very minute too – the engine counts the type of the minute, a change from the next one), as the type button shows it.
+  const typeNow = dayTypeNow(model)
+  const dayPlace = useMemo<BlockPlace>(() => placeOfDay(date, model.snapshot.templateId, templates, typeNow), [date, model.snapshot.templateId, templates, typeNow])
   const items = useMemo(() => {
     const byId = new Map(model.ctx.plan.map((b) => [b.id, b]))
     return withAttachCounts(axis.items, (id) => byId.get(id) ?? null, dayPlace, attachments)
@@ -553,7 +555,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const started = blockFact?.startedAt != null
   const begun: 'no' | 'over' | 'open' = !started ? 'no' : isToday && blockFact?.endedAt == null ? 'open' : 'over'
   const byCancel = block != null && !draft && leavesByCancel(block.id, model.snapshot, model.dayFile, { date, plan })
-  const currentType = model.state.facts.snapshots.at(-1)?.dayType ?? model.snapshot.dayType
+  const currentType = typeNow
   const lateWake = useMemo(() => (isToday ? detectLateWake(model.ctx, model.state, model.dayFile) : null), [isToday, model])
   const nowMin = logicalMinuteOf(date, now)
   // „Wstałeś później?” waits for the answer once shown (D337): the window reports it as seen (the first in the log wins) with

@@ -28,7 +28,7 @@ import { copyAttachments, removeAttachments } from '../../store/attachments'
 import { change, DAY_UNREADABLE, type CaseUndoFile } from '../../store/cases'
 import { UNDO_DONE, UNDO_KEPT } from '../../lib/undoStack'
 import { editOf, outcomeFate, rawRecord, readDayFiles, trySaveWith, useData, type SendState } from '../../store/data'
-import { countedDay, type DayModel } from '../../store/day'
+import { countedDay, dayTypeNow, type DayModel } from '../../store/day'
 import { takeBackDays, type DayEdit } from '../../store/dayUndo'
 import { showGroupLine, UNDO_FAILED_TEXT, UndoNotDone, undoneWith, type GroupAnswer, type GroupUndo, type GroupView } from '../../store/groupLine'
 import { toast, undoToast } from '../../store/ui'
@@ -517,7 +517,7 @@ async function copyGroup(o: DayGroupDrag): Promise<GroupDragDone> {
     const { attachments, templates } = useData.getState()
     const placeOf = (date: string): BlockPlace => {
       const day = days.get(date)!
-      return dayPlace(date, day.snapshot.templateId, templates, day.state.dayType)
+      return dayPlace(date, day.snapshot.templateId, templates, dayTypeNow(day))
     }
     made = {
       today,
