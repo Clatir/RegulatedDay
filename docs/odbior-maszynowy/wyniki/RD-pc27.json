@@ -215,7 +215,105 @@
       "id": "CI5",
       "verdict": "PRZECHODZI",
       "how": "tests/unit/body-pool.test.ts przeszedł (w tym odczyt ustawień i migawek bez ciała – T1521, T1532: wbudowane dostają ciało startowe, Twoje – 0, dawne koszty bez zmian). Własny skrypt w Kategoriach: drzemka −3, prysznic −2, spacer 1, „Rutyny…” 3 (po D697), nowa własna podkategoria – ciało 0."
+    },
+    {
+      "id": "SE1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/unit/session-migration.test.ts, tests/unit/engine/template-sessions.test.ts, tests/fs/session-migration.test.ts, tests/web/template-sessions-ui.test.ts, tests/web/session-fields.test.ts (70/70) i tests/e2e/screens.spec.ts „ekrany E3” przeszły. Własny skrypt (tests/odbior-maszynowy/pc/RD-pc27/se.spec.ts, test „SE1 SE6 SE4”): folder w formacie 1.25 (sesje w warstwie ustawień), start 11.01.2027; po ok. 3 min prowadzący zrobił przeniesienie (zmiana „sesje-w-szablonach” raz). „Dzień zwykły” ma Sesję Londyn i Sesję NY, panel NY: „Według czasu: Nowy Jork”, dni pn–pt ✓, sb ✗, nd ✗; „Zjazd zdalny” – „?” każdego dnia; brak kopii „Dzień zwykły” (szablony: zwykly, sobota, sesje-zjazd-zdalny), „Dziś” ma każdą sesję raz.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/SE1-01-dzis-po-przeniesieniu.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE1-02-dzien-zwykly-panel-NY.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE1-03-zjazd-zdalny-pytaj.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SE2",
+      "verdict": "PRZECHODZI",
+      "how": "Testy jednostkowe jak w SE1 przeszły. Skrypt (tests/odbior-maszynowy/pc/RD-pc27/se.spec.ts, „SE2”): w poniedziałek w panelu NY „wt” → „pytaj rano”, „pt” → „nie” (Zmiany od 12.01.2027; wersja od 12.01 ma dni yes/ask/yes/yes/no). Wtorek: plan poranny pyta „Sesja NY dziś? Tak/Nie”, o Londyn nie; czwartek (✓) – bez pytania, NY stoi; piątek – Londyn jest, NY brak, bez pytania. Bloku „po sesji NY” domyślne szablony nie mają – ten przypadek sprawdza tylko test jednostkowy (template-sessions: „blok po sesji NY idzie za sesją… nie zabiera sesję i blok za nią”).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/SE2-01-panel-NY-wt-pytaj-pt-nie.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE2-02-wtorek-pyta-o-NY.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE2-03-czwartek-bez-pytania.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE2-04-piatek-bez-NY.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SE3",
+      "verdict": "PRZECHODZI",
+      "how": "fs/session-migration „przyszły dzień i jego załącznik zostają nietknięte” przeszedł. Skrypt (tests/odbior-maszynowy/pc/RD-pc27/se.spec.ts, „SE3”): folder 1.25 z blokiem szablonu „Analiza” 09:00, w czwartek 14.01 odwołanym, z załącznikiem; załącznik także na Sesji NY tego dnia. Przed i po przeniesieniu (prowadzący po ok. 3 min) czwartek: Analiza dalej odwołana (brak na osi), NY ma 📎1 i w panelu „notatki-NY-czwartek”; plik dnia i rekordy załączników bajt w bajt bez zmian. Załącznika odwołanego bloku nie widać na osi (blok odwołany), ale rekord zostaje nietknięty.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/SE3-01-czwartek-przed-przeniesieniem.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE3-02-czwartek-po-przeniesieniu.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SE4",
+      "verdict": "CZESCIOWO",
+      "how": "tests/unit/session-migration (dwa komputery, rd.json przed szablonami, starsza wersja – wpis jako stały blok) i tests/fs/session-migration (drugi komputer nic nie dopisuje, bez kopii konfliktowych) przeszły. Skrypt (tests/odbior-maszynowy/pc/RD-pc27/se.spec.ts, część „SE4”): drugi komputer (osobne userData) na folderze z rd.json po przeniesieniu i szablonami sprzed niego – „Dziś” ma Londyn i NY po razie; po dojściu szablonów (45 s) dalej po razie, brak kopii plików i drugiej zmiany przeniesienia.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/SE4-01-drugi-komputer-rd-przed-szablonami.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE4-02-drugi-komputer-po-szablonach.png"
+      ],
+      "windowsRemaining": "Na dwóch komputerach z OneDrive: zaktualizuj jeden, drugi włącz zaraz po aktualizacji – w „Dziś” sesje bez podwójnych i bez zgubionych zmian. Na komputerze z 1.25 lub starszym otwórz sobotę typu „zwykły” – sesje jako stałe bloki (starszej wersji nie da się tu uruchomić).",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SE5",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "Testy jednostkowe jak w SE1 przeszły. Skrypt (tests/odbior-maszynowy/pc/RD-pc27/se.spec.ts, „SE7 SE5”): załącznik dodany do NY w „Dzień zwykły” widać na NY w „Dziś” (📎1, „z szablonu”). Po zmianie typu w trakcie dnia na „Zjazd zdalny” panel NY przez resztę bieżącej minuty pokazuje nadal załącznik z „Dzień zwykły”, a dopiero od następnej minuty – załącznik z szablonu zjazdu (sprawdzone dwa razy; przed utworzeniem dnia przez prowadzącego działa od razu). „Usuń z szablonu” przy NY: załącznik dnia zwykłego (czw. 14.01) usunięty, dnia typu zjazd (pt. 15.01) i szablonu zjazdu zostają – zgodnie. Drobny, przejściowy błąd.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/SE5-01-zalacznik-NY-w-szablonie.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE5-02-dzis-NY-z-zalacznikiem.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE5-02b-zjazd-panel-NY-od-razu.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE5-02c-zjazd-panel-NY-po-minucie.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE5-03-usun-z-szablonu.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE5-04-piatek-zjazd-zalaczniki-zostaja.png"
+      ],
+      "windowsRemaining": null,
+      "bug": {
+        "summary": "Po zmianie typu dnia w trakcie dnia sesja pokazuje do końca bieżącej minuty załączniki z szablonu starego typu (zamiast nowego).",
+        "steps": "Dzień zwykły z NY; załącznik w szablonie „Dzień zwykły” (NY) i w szablonie „Zjazd zdalny” (NY). Dzień już utworzony przez prowadzącego (≥3 min po starcie). „Zwykły” → „Zjazd zdalny” → „Zmień typ”, od razu kliknij NY i spójrz na „Załączniki”.",
+        "expected": "Od razu załącznik z szablonu „Zjazd zdalny”.",
+        "actual": "Do końca minuty zmiany: załącznik z „Dzień zwykły”; po przejściu do następnej minuty – poprawnie z „Zjazd zdalny”.",
+        "suspect": "src/renderer/features/today/TodayPage.tsx:209 (placeOfDay z model.state.dayType) – state.dayType to typ obowiązujący w danej minucie (src/shared/engine/day.ts:1087 → settingsAtMinute, day.ts:67 `s.at < k`), więc migawka zmiany liczy się od następnej minuty; przycisk typu (TodayPage.tsx:553) używa facts.snapshots.at(-1)."
+      },
+      "supersededBy": null
+    },
+    {
+      "id": "SE6",
+      "verdict": "PRZECHODZI",
+      "how": "template-sessions „kopia szablonu: wpis z nowym id bloku zostaje tą samą sesją” przeszedł. Skrypt (tests/odbior-maszynowy/pc/RD-pc27/se.spec.ts, „SE1 SE6 SE4”): „Skopiuj szablon” na „Dzień zwykły” – plik kopii ma te same sesje (godziny, strefa, dni pn–pt tak). Kopia trafia do archiwum (oś pusta, jak u każdego zarchiwizowanego szablonu, także kopii „Soboty”); po wyborze „wt” i „Przywróć z archiwum” oś kopii ma Londyn i NY, panel NY: Nowy Jork, pn–pt ✓ (przekreślone poza wt – dni, których kopia nie robi).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/SE6-00-kopia-w-archiwum.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE6-01-kopia-szablonu-NY.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SE7",
+      "verdict": "PRZECHODZI",
+      "how": "template-sessions „zmiana typu: sesja w planie (po id) nie brakuje…” i powrót do typu przeszły. Skrypt (tests/odbior-maszynowy/pc/RD-pc27/se.spec.ts, „SE7 SE5”): szablon zjazdu z NY o 15:00; w dniu zwykłym NY przemianowana na „NY – moja” (14:00); po utworzeniu dnia przez prowadzącego „Zwykły → Zjazd zdalny”: okno bez listy „brakuje” z NY (tylko „Bloki stałe – zostaw/odwołaj”), po zmianie „NY – moja” o 15:00, bez drugiej NY; powrót do „Zwykły” – „NY – moja” o 14:00, nazwa zachowana.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/SE7-01-dialog-zmiana-typu.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE7-02-zjazd-NY-15-zalacznik-zjazdu.png",
+        "test-results/odbior-maszynowy/RD-pc27/SE7-03-powrot-NY-14.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
     }
   ],
-  "notes": ""
+  "notes": "SE1–SE7 (wznowienie): przeniesienie sesji i dzień robi prowadzący dopiero po ustaleniu komputera (min. 3 min po starcie) – skrypty SE czekają do 7 min; zmiana typu w trakcie dnia wymaga dnia utworzonego przez prowadzącego. Błąd SE5: przez resztę minuty zmiany typu panel sesji pokazuje załączniki szablonu starego typu (state.dayType liczy migawkę od następnej minuty) – może dotyczyć też innych miejsc korzystających z model.state.dayType tuż po zmianie typu."
 }

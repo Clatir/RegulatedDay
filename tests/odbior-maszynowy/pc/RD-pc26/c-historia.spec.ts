@@ -1,5 +1,4 @@
-// RD-pc26: UX9.2, UX18.2, UX18.3, UX18.4, UX15.3, UX15.5 – „Zatwierdź” double click, „Historia” of records, the history's filter and search,
-// the error toast with „×”, F1 over a dialog, the room's hints.
+// RD-pc26: UX18.2, UX18.3, UX15.3 – „Historia” of records, the history's filter and search, F1 over a dialog (UX9.2, UX18.4, UX15.5 – d-reszta.spec.ts).
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -24,45 +23,6 @@ const allText = (dir: string): string => {
   walk(dir)
   return out
 }
-
-test('UX9.2 „Zatwierdź” w nagłówku planu porannego – bez przewijania; dwuklik w oba – jedno zatwierdzenie', async () => {
-  const at = runDayAt(15 * 60)
-  const dataDir = tmp('ux92')
-  // A work block later today proposes the boundary; the day not approved – the morning plan asks.
-  seedAwake(dataDir, [{ id: 'w', categoryId: 'analiza', startMin: 17 * 60, durationMin: 60, fixed: false, origin: 'user' }], { at })
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
-  try {
-    await withMainLog(userData, async () => {
-      await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
-      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
-      const plan = page.getByTestId('morning-plan')
-      await expect(plan).toBeVisible({ timeout: 30_000 })
-      const head = page.getByTestId('morning-approve')
-      await expect(head).toBeVisible()
-      // In the card's header (no scrolling of the card): in view at once, above the card's steps.
-      await expect(head).toBeInViewport()
-      const hb = (await head.boundingBox())!
-      const pb = (await plan.boundingBox())!
-      console.log('UX9.2 header approve y', hb.y, 'card y', pb.y, 'card h', pb.height)
-      expect(hb.y - pb.y).toBeLessThan(60)
-      await shot(page, 'UX9.2-01-naglowek')
-      const before = allText(dataDir).split('"boundary.approve"').length - 1
-      // Double click on the header's, and then on the bottom one if it still stands.
-      await head.dblclick()
-      const bottom = page.getByTestId('boundary-approve')
-      if (await bottom.isVisible().catch(() => false)) await bottom.dblclick().catch(() => undefined)
-      await expect(page.getByTestId('boundary')).toContainText('Plan zatwierdzony', { timeout: 15_000 })
-      await page.waitForTimeout(1500)
-      const after = allText(dataDir).split('"boundary.approve"').length - 1
-      console.log('UX9.2 boundary.approve events', before, '->', after)
-      expect(after - before).toBe(1)
-      await shot(page, 'UX9.2-02-zatwierdzony')
-    })
-    expect(errors).toEqual([])
-  } finally {
-    await app.close()
-  }
-})
 
 test('UX18.2 UX18.3 „Historia” sprawy, rutyny, szablonu; rekord bez wersji; filtr i szukanie w Historii', async () => {
   const at = runDayAt(15 * 60)
@@ -165,49 +125,6 @@ test('UX18.2 UX18.3 „Historia” sprawy, rutyny, szablonu; rekord bez wersji; 
   }
 })
 
-test('UX18.4 błąd zapisu stoi do „×”, nie dubluje się; „×” nie zamyka panelu bloku', async () => {
-  const at = runDayAt(15 * 60)
-  const dataDir = tmp('ux184')
-  const { dayFile } = seedAwake(dataDir, [{ id: 'e1', categoryId: 'analiza', startMin: 17 * 60, durationMin: 60, fixed: false, origin: 'user' }], { at })
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
-  try {
-    await withMainLog(userData, async () => {
-      await page.setViewportSize({ width: 1400, height: 950 }).catch(() => undefined)
-      await expect(page.getByTestId('block-e1')).toBeVisible({ timeout: 30_000 })
-      // The day's file made impossible to write (a folder in its place) – a real failure of the save.
-      rmSync(dayFile)
-      mkdirSync(dayFile)
-      await openBlock(page.getByTestId('block-e1'))
-      const dur = page.getByTestId('block-editor').getByTestId('block-duration')
-      await dur.fill('1h30')
-      await dur.press('Enter')
-      const alert = page.getByRole('alert')
-      await expect(alert.first()).toBeVisible({ timeout: 15_000 })
-      const t1 = await alert.allInnerTexts()
-      console.log('UX18.4 alerts:', JSON.stringify(t1))
-      await shot(page, 'UX18.4-01-blad')
-      await page.waitForTimeout(12_000)
-      await expect(alert.first()).toBeVisible()
-      // The same failure again: not doubled.
-      await dur.fill('2h')
-      await dur.press('Enter')
-      await page.waitForTimeout(2000)
-      const t2 = await alert.allInnerTexts()
-      console.log('UX18.4 alerts after 2nd:', JSON.stringify(t2))
-      expect(new Set(t2).size).toBe(t2.length)
-      await shot(page, 'UX18.4-02-po-12s')
-      const close = alert.first().getByRole('button', { name: /×|Zamknij/ })
-      await close.click()
-      await expect(page.getByTestId('block-editor')).toBeVisible()
-      console.log('UX18.4 alerts after ×:', JSON.stringify(await alert.allInnerTexts()))
-      await shot(page, 'UX18.4-03-po-x')
-    })
-    console.log('UX18.4 errors', JSON.stringify(errors))
-  } finally {
-    await app.close()
-  }
-})
-
 test('UX15.3 F1 – lista skrótów; drugi F1 zamyka; przy otwartym oknie dialogowym nic', async () => {
   const at = runDayAt(15 * 60)
   const dataDir = tmp('ux153')
@@ -247,36 +164,6 @@ test('UX15.3 F1 – lista skrótów; drugi F1 zamyka; przy otwartym oknie dialog
       // The settings no longer carry the list.
       await expect(page.getByTestId('settings-toc')).toBeVisible()
       expect(await page.locator('main').getByText('PgUp').count()).toBe(0)
-    })
-    expect(errors).toEqual([])
-  } finally {
-    await app.close()
-  }
-})
-
-test('UX15.5 Pokój: nota o nutach z „?”, podpowiedź statusu dnia', async () => {
-  const at = runDayAt(15 * 60)
-  const dataDir = tmp('ux155')
-  seedAwake(dataDir, [], { at })
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
-  try {
-    await withMainLog(userData, async () => {
-      await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
-      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
-      await page.getByTestId('nav-room').click()
-      const note = page.getByTestId('room-note')
-      await expect(note).toBeVisible({ timeout: 15_000 })
-      console.log('UX15.5 note:', (await note.innerText()).replace(/\n+/g, ' | '))
-      const days = page.locator('[data-testid^="room-day-"]')
-      const n = await days.count()
-      const titles = await days.evaluateAll((els) => els.map((e) => [(e as HTMLElement).dataset.testid, e.getAttribute('title')]))
-      console.log('UX15.5 days:', n, JSON.stringify(titles.slice(0, 4)))
-      for (const [, t] of titles) expect((t ?? '').length).toBeGreaterThan(20)
-      if (n) await days.first().hover()
-      await shot(page, 'UX15.5-01-pokoj')
-      await note.locator('[data-testid^="help-"]').first().click()
-      await expect(page.getByRole('dialog')).toBeVisible()
-      await shot(page, 'UX15.5-02-pomoc')
     })
     expect(errors).toEqual([])
   } finally {
