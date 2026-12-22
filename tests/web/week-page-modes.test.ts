@@ -149,6 +149,37 @@ describe('przełącznik widoków „Tydzień · 3 dni · Agenda” (T936)', () =
     expect([...all('[data-testid^="week-col-"]')].map((c) => c.getAttribute('data-testid'))).toEqual(weekDates('2026-11-30').map((d) => `week-col-${d}`))
   })
 
+  it('„Tydzień”: nieudany odczyt nowego tygodnia nie zostawia siatki poprzedniego pod nowym tytułem', async () => {
+    await mount()
+    expect(all('[data-testid^="week-col-"]')).toHaveLength(7)
+    const counted = (week: string) => ({ view: weekViewOf(week, TODAY, weekDates(week).map((d) => day(d))), failed: false })
+    vi.mocked(useWeekView).mockImplementation((date) => (weekStart(date) === '2026-11-16' ? counted('2026-11-16') : { view: null, failed: true }))
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true })))
+    expect(q('week-title')!.getAttribute('data-week')).toBe('2026-11-23')
+    expect(q('week-grid')).toBeNull()
+    expect(all('[data-testid^="week-col-"]')).toHaveLength(0)
+    expect(q('week-loading')!.textContent).toBe('Nie da się teraz policzyć tego tygodnia.')
+  })
+
+  it('„3 dni”: nieudany odczyt nowych dni nie zostawia siatki poprzednich', async () => {
+    await mount()
+    await click('week-mode-3days')
+    vi.mocked(useDaysView).mockImplementation((dates) => (dates[1] === TODAY ? { view: daysViewOf(dates, TODAY, dates.map((d) => day(d))), failed: false } : { view: null, failed: true }))
+    await click('three-next')
+    expect(q('week-grid')).toBeNull()
+    expect(q('three-loading')!.textContent).toBe('Nie da się teraz policzyć tych dni.')
+  })
+
+  it('„Tydzień”: ostatni odczyt innego folderu danych nie stoi w miejscu tygodnia, który się liczy', async () => {
+    useData.setState({ view: { today: TODAY, allDay: [], computers: [], folder: 'A' } as unknown as DataView })
+    await mount()
+    expect(all('[data-testid^="week-col-"]')).toHaveLength(7)
+    vi.mocked(useWeekView).mockImplementation(() => ({ view: null, failed: false }))
+    await act(async () => useData.setState({ view: { today: TODAY, allDay: [], computers: [], folder: 'B' } as unknown as DataView }))
+    expect(q('week-grid')).toBeNull()
+    expect(q('week-loading')!.textContent).toBe('Liczę tydzień…')
+  })
+
   it('wybór widoku jest zapamiętany na tym komputerze', async () => {
     await mount()
     await click('week-mode-3days')
