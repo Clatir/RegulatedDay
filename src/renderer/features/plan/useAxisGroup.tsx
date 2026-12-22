@@ -9,7 +9,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PlanBlock } from '@shared/model/plan'
 import { useSelection, type SelectionApi } from '../../lib/useSelection'
-import type { DeleteTarget } from '../../lib/deleteKey'
+import { removeTarget as removeOneTarget, type DeleteTarget } from '../../lib/deleteKey'
 import type { GroupView } from '../../store/groupLine'
 import { BlockGroupMenu } from './BlockGroupMenu'
 import { blockSummary, byStart, onAxis, removeBlocksTarget, type BlockMenuOn, type GroupWhere, type MenuBlock, type MenuCtx, type MenuJudge, type MenuState } from './groupMenu'
@@ -21,7 +21,7 @@ import { useCompact } from '../../components/compact'
 import { holdSelect, PickBar, usePickMode } from '../../components/touchBars'
 
 /** What the hook needs of a tile of the axis. */
-export type AxisTile = Pick<TimelineItem, 'id' | 'startMin' | 'endMin' | 'cost' | 'movable' | 'dim'>
+export type AxisTile = Pick<TimelineItem, 'id' | 'startMin' | 'endMin' | 'cost' | 'movable' | 'dim' | 'title' | 'categoryId'>
 
 export interface AxisGroupOptions {
   view: Extract<GroupView, 'today' | 'template'>
@@ -70,6 +70,12 @@ export interface AxisGroup {
   onContext: (id: string, at: { x: number; y: number }) => void
   /** What Del removes when two or more are selected: „Usunąć 4 bloki?”; null – the screen's own. */
   removeTarget: DeleteTarget | null
+  /**
+   * What Del removes when one block of the plan is selected (D1079): at once with „Cofnij”, the very removal of „Usuń” of the menu (a block of a series
+   * asks „Usunąć „…”?” first – this path has no scope question, as „Tydzień”, T6193). The screen's open block answers first (its panel's „Usuń”); this one is
+   * for a block selected with Ctrl or Shift, no panel holding it (ZG8). Null – not one selected, or one the plan does not have.
+   */
+  onlyTarget: DeleteTarget | null
   /** The menu and its windows – rendered once by the screen. */
   overlay: ReactNode
   /** The phone's pick mode („Zaznacz”, TEL6) is on: a tap selects – the screen's own taps of the axis wait (D952's „+ Blok”). */
@@ -87,19 +93,30 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
   const compact = useCompact()
   const pick = usePickMode(o.scope, sel.clear)
   const removeTarget = sel.count >= 2 ? removeBlocksTarget(sel.count, () => runBlockGroup(o.view, [...sel.selected], { kind: 'remove' }, o.where)) : null
+  const only = sel.count === 1 ? sel.selected[0] : undefined
+  const onlyBlock = only !== undefined ? o.plan.find((b) => b.id === only) : undefined
+  const onlyTile = only !== undefined ? tiles.get(only) : undefined
+  const onlyTarget =
+    only !== undefined && onlyBlock && onlyTile ? removeOneTarget(onlyTile.title, () => runBlockGroup(o.view, [only], { kind: 'remove' }, o.where), onlyBlock.origin !== 'series') : null
   // Stable while the screen's inputs are (the menu counts its entries again only when they change).
   const ctx: MenuCtx = useMemo(() => (o.judge ? { ...o.ctx, judge: o.judge } : o.ctx), [o.ctx, o.judge])
   const count = useRef(0)
   count.current = sel.count
-  /** The selected blocks as the menu knows them: what the plan says (category, variant, routine), what the tile says (cost, hour), where they are in the day. */
+  /**
+   * The selected blocks as the menu knows them: what the plan says (category, variant, routine), what the tile says (cost, hour), where they are in the day.
+   * A tile the plan does not have – a block begun outside it („Pracuję”, a break from the bar – N17.9) – by its tile: its category, no variant nor routine.
+   */
   const { plan, stateOf } = o
   const blocksOf = useCallback(
     (ids: readonly string[]): MenuBlock[] =>
       ids.flatMap((id) => {
         const b = plan.find((x) => x.id === id)
         const t = tiles.get(id)
-        if (!b || !t) return []
-        return [{ id, categoryId: b.categoryId, variantId: b.variantId ?? null, routine: b.routine ?? null, autoStart: b.autoStart ?? null, costs: t.cost?.costs ?? null, state: stateOf?.(id, t) ?? 'open', movable: t.movable === true }]
+        if (!t) return []
+        const state = stateOf?.(id, t) ?? 'open'
+        const costs = t.cost?.costs ?? null
+        if (!b) return [{ id, categoryId: t.categoryId, variantId: null, routine: null, autoStart: null, costs, state, movable: t.movable === true }]
+        return [{ id, categoryId: b.categoryId, variantId: b.variantId ?? null, routine: b.routine ?? null, autoStart: b.autoStart ?? null, costs, state, movable: t.movable === true }]
       }),
     [plan, tiles, stateOf]
   )
@@ -144,6 +161,7 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
     // D870: a hold in the pick mode adds the block – the menu is for the whole selection.
     onContext: (id, at) => setMenu({ ids: [...holdSelect(sel, id, pick.picking)], at }),
     removeTarget,
+    onlyTarget,
     picking: pick.picking,
     overlay: (
       <>

@@ -449,15 +449,18 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // selects what the axis draws (the checked calendars' blocks and the revealed one), in one list for the order, the line and the menu.
   // D669, D670, D675: today the menu also knows the blocks running – in front and behind, with their names – and the blocks gone by not begun (`blockNow`).
   const menuCtx = useMemo(() => {
+    // A block begun outside the plan („Pracuję”, a break from the bar – N17.9) by the name its tile has (`namedById`, as everywhere).
     const running = new Map<string, string>()
     for (const id of [blockNow.front, ...blockNow.behind]) {
-      const b = id != null ? plan.find((x) => x.id === id) : undefined
-      if (b) running.set(b.id, blockName(b, names))
+      if (id == null) continue
+      const b = plan.find((x) => x.id === id)
+      const name = b ? blockName(b, names) : axisItems.items.find((i) => i.id === id)?.title
+      if (name != null) running.set(id, name)
     }
     // D869: „Start” in the menu for today's blocks the panel offers it for, not begun (a paused one has D714's „Wznów”).
     const startable = new Set(isToday ? plan.filter((b) => canStart(model, b.id) && model.state.facts.blocks.get(b.id)?.startedAt == null).map((b) => b.id) : [])
     return { ...menuCtxOf(names), now: { running, past: blockNow.past, endAt: blockNow.endAt, pausable: blockNow.pausable, resumable: blockNow.resumable, startable } }
-  }, [names, blockNow, plan, isToday, model])
+  }, [names, blockNow, plan, isToday, model, axisItems])
   /** D966: the phone's main action of the block in the panel (the menu's words and conditions) – in the sheet's footer, not in the panel's content. */
   const mainAction = compact && block && !draft ? blockMainAction(menuCtx.now, block.id) : null
   /** D966: the phone's sheet footer of a block of the plan – its main action (the bar's own „Cofnij” after it) and „Przenieś na dzień…”. */
@@ -668,9 +671,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
         ? { title: `Odwołać „${blockName(block, names)}” na ten dzień?`, yes: 'Odwołaj', asked: true, run: () => removeBlock(block) }
         : removeTarget(blockName(block, names), () => removeBlock(block), true)
       : null
-  // D528: two or more selected – one question „Usunąć 4 bloki?” (the focused tile must be one of them).
-  const deleteTarget = group.removeTarget ?? singleTarget
-  useDeleteResolver('block', (id) => (group.removeTarget ? (group.sel.isSelected(id) ? group.removeTarget : null) : singleTarget && block!.id === id ? singleTarget : null))
+  // D528: two or more selected – one question „Usunąć 4 bloki?” (the focused tile must be one of them). D1079 (ZG8): one selected with Ctrl or Shift, no
+  // panel open for it – at once, as „Usuń” of the menu (`group.onlyTarget`).
+  const deleteTarget = group.removeTarget ?? singleTarget ?? group.onlyTarget
+  useDeleteResolver('block', (id) =>
+    group.removeTarget ? (group.sel.isSelected(id) ? group.removeTarget : null) : singleTarget && block!.id === id ? singleTarget : group.onlyTarget && group.sel.isSelected(id) ? group.onlyTarget : null
+  )
   useDeleteSelected(deleteTarget)
   /**
    * D708: what a moved block lies on, counted before the save (the day as it is now): the words of the line and „Rozsuń” – the push apart of
@@ -684,7 +690,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     if (!text || !overlap.blocks.length) return { text }
     const spread = moveSpread(day, c, also)
     const after = planAfter(plan, c)
-    return { text, ...(spread.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('today', [daySpread(date, after, spread, [c.block.id, ...also])]) } } : {}) }
+    return { text, ...(spread.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('today', [{ ...daySpread(date, after, spread, [c.block.id, ...also]), shown: openId }]) } } : {}) }
   }
   /**
    * D305, D708: a block moved by its body or an edge saved – only it moves; what it lies on said in the line of „Dziś” (`liesOf`). D975: lying on

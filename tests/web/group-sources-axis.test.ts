@@ -33,7 +33,7 @@ const id = templateBlockId(TODAY, 'zwykly', 'b1')
 const dayBlock: PlanBlock = { ...planBlock({ id, categoryId: 'analiza', startMin: 600, durationMin: 60, origin: 'template', sourceId: 'b1' }), costs: C(5) }
 const made: PlanBlock = { ...dayBlock, costs: C(2) }
 const cost: TileCost = { costs: C(5), base: C(3), own: true, edit: true }
-const tiles: AxisTile[] = [{ id, startMin: 600, endMin: 660, cost }]
+const tiles: AxisTile[] = [{ id, startMin: 600, endMin: 660, cost, title: 'Analiza', categoryId: 'analiza' }]
 
 function Harness({ snapshot }: { snapshot?: readonly PlanBlock[] }) {
   const group = useAxisGroup({ view: 'today', tiles, plan: [dayBlock], present: [id], scope: TODAY, today: TODAY, moveFrom: TODAY, energy: true, ctx: menuCtxOf({ rd, settings: { categories: {} } as never, routines: [] }), where: { date: TODAY }, ...(snapshot ? { snapshot } : {}) })

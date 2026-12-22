@@ -104,7 +104,8 @@ paths:
   Esc tylko z fokusem na osi albo bez fokusu, nigdy z panelu obok (`onAxis` = `closest('[data-axis]')`); `onSelect` odpowiada, czy klik ma też otworzyć blok (zwykły – tak),
   `selectOnly(id)` – blok otwarty w panelu (też z Ctrl K, nowy blok) jest jedynym zaznaczonym (`TodayPage.setSelected`, `TemplatesPage.open`); **zaznaczenie jednego idzie za otwartym blokiem
   (D462, T1611)**: zamknięcie panelu, szkic, usunięcie – `release()` zdejmuje je (dzięki temu brak obwódki bez Del i drugi Esc trafia do okna, jak dawniej); grupa ≥ 2 (Ctrl, Shift) zostaje.
-  Kafelki hooka to to, co oś rysuje (`axisItems.items` – także odsłonięty blok ukrytego kalendarza): jedna lista dla kolejności, napisu (`line`) i menu (`plan` + `stateOf`).
+  Kafelki hooka to to, co oś rysuje (`axisItems.items` – także odsłonięty blok ukrytego kalendarza): jedna lista dla kolejności, napisu (`line`) i menu (`plan` + `stateOf`); kafelek spoza planu
+  (blok zaczęty poza nim – „Pracuję”, przerwa z paska) menu zna z kafla (`categoryId`, bez wariantu i rutyny – N17.9), a „Skończyłem: <nazwa>” bierze nazwę z kafla (`TodayPage` `menuCtx.now.running`).
   Napis „Zaznaczone: N · czas · energia …” (`blockSummary`: minuty kafelka, koszt/h z `TimelineItem.cost`) nad osią od 2; Del dla ≥ 2 – `removeBlocksTarget` („Usunąć 4 bloki?”)
   ma pierwszeństwo przed celem jednego bloku (`useDeleteResolver('block')` – fokus musi być na zaznaczonym).
 - „Tydzień” / „3 dni”: `week/weekSelect.tsx` `useWeekGroup` w `DayGrid` (klucz bloku `blockKey(date, id)`; order `weekOrder` – dzień, potem start; `BlockBox`: `marked`, `onPick` – Ctrl/Shift

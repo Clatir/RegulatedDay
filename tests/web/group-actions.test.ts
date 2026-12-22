@@ -26,6 +26,8 @@ import { sampleDay, templateDayOf, versionFrom } from '@renderer/features/templa
 import { ATTACHMENTS_UNREAD_TEXT } from '@shared/model/attachment'
 import { reloadData, useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
+import { useGroupLine } from '@renderer/store/groupLine'
+import { useCalendarFilter } from '@renderer/features/calendars/calendarFilter'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
 // Far ahead of the real clock; the window's clock is 05:00 of „today” – before its blocks. The default day has sessions 08:00–11:00
@@ -134,6 +136,27 @@ describe('changeDayGroup – pola i przesunięcie: jedna zmiana pliku dnia', () 
     // „Cofnij” of the move: its blocks back (c stays where „Rozsuń” put it – its own change).
     expect(await r.undo!()).toEqual({ saved: true, restored: 2, kept: 0 })
     expect(startsOf(s.files[TODAY], TODAY)).toEqual({ a: lm('11:00'), b: lm('12:00'), c: lm('13:15') })
+  })
+
+  it('„Rozsuń” przesuwa bloki odznaczonego kalendarza: linia w oknie „Przesunięto 2 bloki (w tym 2 ukryte)” (D428, SNT2.4); blok z otwartym panelem nie jest ukryty (D427)', async () => {
+    useData.setState({ rd: rdFrom({ schema: 1, calendars: [{ id: 'praca', name: 'Praca', color: '#79AFAB' }], categories: { inne: { calendar: 'praca' } } }) })
+    useCalendarFilter.setState({ hidden: ['praca'], revealed: null })
+    try {
+      const plan = [flex('a', '11:00', 60), flex('b', '12:00', 60), flex('n', '13:00', 60, { categoryId: 'nauka' })]
+      for (const shown of [undefined, 'a']) {
+        const s = stub({ [TODAY]: fileOf(TODAY, plan) })
+        // „Nauka” moved onto 11:00 lies on „a” – „Rozsuń” pushes „a” and „b” (both of the unchecked calendar).
+        const r = await changeDayGroup(TODAY, ['n'], { k: 'shift', minutes: -120 }, { at: AT })
+        expect(r.spread?.flatMap((d) => d.pushed.map((p) => p.id))).toEqual(['a', 'b'])
+        const spread = shown ? r.spread!.map((d) => ({ ...d, shown })) : r.spread!
+        expect(await spreadDays('today', spread, AT)).toBeUndefined()
+        expect(startsOf(s.files[TODAY], TODAY).a).toBeGreaterThan(lm('11:00'))
+        // Before: „Przesunięto 2 bloki”. The block whose panel „Dziś” has open is drawn – not hidden.
+        expect(useGroupLine.getState().lines.today?.text).toBe(shown ? 'Przesunięto 2 bloki (w tym 1 ukryty)' : 'Przesunięto 2 bloki (w tym 2 ukryte)')
+      }
+    } finally {
+      useCalendarFilter.setState({ hidden: [], revealed: null })
+    }
   })
 
   it('„Przesuń resztę dnia o +30” (N17) od trwającego bloku: 4 elastyczne jednym wpisem, trwający i sesje na miejscu; pasek – wyzwalacz znacznika; „Cofnij” przywraca plik dnia', async () => {

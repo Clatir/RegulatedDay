@@ -44,6 +44,7 @@ import {
 } from '@shared/engine/groupEdit'
 import { onlySelected, stayRuleOf } from '@shared/engine/planEdit'
 import { pushedText, type PushedBlock } from '@shared/engine/pushApart'
+import { hiddenBlocksAmong } from '../calendars/calendarFilter'
 import type { Overlap } from '@shared/engine/rigid'
 import { backDrafts } from '@shared/engine/restStarts'
 import { shiftedRestDay, type RestOver } from '@shared/engine/shiftRest'
@@ -182,6 +183,8 @@ export interface DaySpread {
    * not written) – as the day's plan has it.
    */
   moved: ReadonlyArray<{ id: string; startMin: number | null; durationMin: number; inFile: boolean }>
+  /** The block „Dziś” shows in spite of its calendar (its panel open – D427): not counted among the hidden ones of the line (D428). */
+  shown?: string | null
 }
 
 /**
@@ -213,7 +216,7 @@ export function joinedOverlap(list: ReadonlyArray<Overlap | undefined>): Overlap
 export async function spreadDays(view: GroupView, spreads: readonly DaySpread[], at = Date.now()): Promise<string | void> {
   const today = logicalDayOf(at)
   const state: SendState = { afterSend: false }
-  let parts: Array<{ date: string; entry: EditEntry | null; after: RawRecord; undo: FieldsUndo[]; n: number }> = []
+  let parts: Array<{ date: string; entry: EditEntry | null; after: RawRecord; undo: FieldsUndo[]; n: number; hidden: number }> = []
   let moved = false
   const out = await trySaveWith(async () => {
     const files = await window.rd.dayFiles(spreads.map((d) => d.date))
@@ -240,7 +243,12 @@ export async function spreadDays(view: GroupView, spreads: readonly DaySpread[],
         continue
       }
       const after = withPushedStarts(raw, d.date, d.plan, d.pushed).raw
-      parts.push({ date: d.date, entry: dayEntry(d.date, file, after), after, undo: fieldsUndoOf(file, after, d.date, d.plan), n: d.pushed.length })
+      // D428: the blocks of an unchecked calendar pushed too – the window's line says how many (the bar's never does).
+      const hidden = hiddenBlocksAmong(
+        d.pushed.flatMap((p) => byId.get(p.id) ?? []),
+        d.shown ?? null
+      )
+      parts.push({ date: d.date, entry: dayEntry(d.date, file, after), after, undo: fieldsUndoOf(file, after, d.date, d.plan), n: d.pushed.length, hidden })
     }
     return parts.map((p) => p.entry)
   }, state)
@@ -256,7 +264,10 @@ export async function spreadDays(view: GroupView, spreads: readonly DaySpread[],
     null
   )
   showGroupLine(view, {
-    text: pushedText(sum(written, (p) => p.n)),
+    text: pushedText(
+      sum(written, (p) => p.n),
+      sum(written, (p) => p.hidden)
+    ),
     redo: true,
     undo: async () => {
       const r = await undo()
