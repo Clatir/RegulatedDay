@@ -40,10 +40,10 @@ const put = (rel: string, v: unknown) => {
 }
 const read = (rel: string) => JSON.parse(readFileSync(join(dir, rel), 'utf8')) as Record<string, unknown>
 
-/** The folder with the day as this device saw it, then b1 taken off on another computer, and this device's note on b1 queued. */
-async function asked(device: Device = 'pc'): Promise<DataHub> {
+/** The folder (the day as `blocks`) opened by this device. */
+async function opened(device: Device, blocks: unknown[]): Promise<DataHub> {
   put(paths.settings, { schema: 1 })
-  put(REL, { schema: 1, date: DAY, blocks: [b1, b2] })
+  put(REL, { schema: 1, date: DAY, blocks })
   hub = new DataHub({
     userData: join(root, 'appdata'),
     computer: () => (device === 'phone' ? 'iphone-abc123' : 'pca'),
@@ -60,6 +60,12 @@ async function asked(device: Device = 'pc'): Promise<DataHub> {
     onChange: () => undefined
   })
   expect(await hub.open(dir)).toBe(true)
+  return hub
+}
+
+/** The folder with the day as this device saw it, then b1 taken off on another computer, and this device's note on b1 queued. */
+async function asked(device: Device = 'pc'): Promise<DataHub> {
+  hub = await opened(device, [b1, b2])
   // Another computer removed b1 – its write keeps the day before it in the history, as every edit does.
   await hub.service!.folder.records.write(REL, { schema: 1, date: DAY, blocks: [b2] })
   const out = await hub.edit([{ rel: REL, edits: [{ path: ['blocks', '#b1', 'note'], base: undefined, value: 'ważne' }] }])
@@ -84,6 +90,25 @@ describe('pytanie o pole bloku usuniętego na innym komputerze (DA-1)', () => {
     expect(kept.map((v) => (v.record as { blocks: unknown[] }).blocks)).toEqual([[{ ...b1, note: 'ważne' }, b2]])
     // Marked as a version of yours kept: never pushed out by the day's later edits.
     expect(kept[0]!.file).toContain(`_conflict_${KEPT_MARK}`)
+  })
+
+  it('pytanie o pole, a blok znika w przebiegu kolejki tuż przed odpowiedzią: „Zostaw moje” bierze wersję dnia z historii – nigdy blok z samych Twoich pól', async () => {
+    const old = { ...b1, note: 'stara' }
+    const h = await opened('pc', [old, b2])
+    const folder = h.service!.folder
+    // Another computer changed the note (the day before it kept in the history): your change is a question about a field of a block still there.
+    await folder.records.write(REL, { schema: 1, date: DAY, blocks: [{ ...old, note: 'inna' }, b2] })
+    expect((await h.edit([{ rel: REL, edits: [{ path: ['blocks', '#b1', 'note'], base: 'stara', value: 'nowa' }] }]))[0]!.status).toBe('conflict')
+    const [q] = await questions()
+    expect(q!.fields).toEqual([{ path: ['blocks', '#b1', 'note'], mine: 'nowa', theirs: 'inna' }])
+    // Then it removed the block – and a run of the queue already under way finds it gone before your answer's turn.
+    await folder.records.write(REL, { schema: 1, date: DAY, blocks: [b2] })
+    const run = folder.queue.apply(folder.records)
+    await Promise.all([run, h.resolve(q!.id, 'mine')])
+    expect(await questions()).toEqual([])
+    expect(read(REL).blocks).toEqual([b2])
+    const kept = (await h.historyVersions('day', DAY)).filter((v) => v.reason === 'conflict')
+    expect(kept.map((v) => (v.record as { blocks: unknown[] }).blocks)).toEqual([[{ ...b1, note: 'nowa' }, b2]])
   })
 
   it('zachowanie się nie udało (wersja niezapisana): odpowiedź odmówiona z powodem, pytanie zostaje, dzień bez zmian', async () => {

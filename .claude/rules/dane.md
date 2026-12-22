@@ -80,7 +80,8 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
   listy (blok) usuniętego gdzie indziej – pytanie bez względu na bazę (`intoGoneItem`, `gone`), `overlay` go nie kładzie; „moje” – Twoja wersja
   (najnowsza wersja z historii z elementem + Twoje pola; bez niej – plik z elementem z id) do historii jako `conflict` z `KEPT_MARK` (poza limitem
   40 wersji edycji, `prune`; `RecordStore.keepGone`), pole schodzi z wpisu, pytanie się kończy; element wrócił – pole się kładzie. Historię listuje
-  `hub.resolve` przed turą kolejki (telefon – pobranie z OneDrive pisze w turze; nigdy z wnętrza tury); niepobrana – `HISTORY_AWAY`, nieczytelna
+  `hub.resolve` przed turą kolejki (telefon – pobranie z OneDrive pisze w turze; nigdy z wnętrza tury; pytanie, które w międzyczasie
+  stało się pytaniem o usunięty element, bez listy nic nie zachowuje – lista i jedna ponowna odpowiedź); niepobrana – `HISTORY_AWAY`, nieczytelna
   albo wersja niezapisana – odmowa `FILE_UNREAD_TEXT`, pytanie zostaje (DA-1).
 - Czasy modyfikacji porównuj tylko na różność (OneDrive ustawia je zegarem drugiego komputera).
 - Wskazanie innego w obecności prowadzącego to oddanie dopiero po zobaczeniu, że on przyjął prowadzenie (T415).
