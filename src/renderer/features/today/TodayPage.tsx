@@ -123,7 +123,7 @@ import { draftTile, freshPlace, lengthByChoiceOf } from './blockDraft'
 import { useBusy, useHeldBusy } from '../../lib/busy'
 import { escapeDraft, firstSave, useFirstSaveRunning } from './draftSave'
 import { DayMenu } from './DayMenu'
-import { DayRail, POOLS_GUTTER, PoolsGutter, PoolsPanel, SideFrame } from './DayPanels'
+import { BlockPanelFrame, DayRail, POOLS_GUTTER, PoolsGutter, PoolsPanel, SideFrame } from './DayPanels'
 import { useDayPanels } from '../../store/dayPanels'
 import { DayNumbers, DaySummary } from './DayNumbers'
 import { BlockDayNotes } from './DayNotes'
@@ -567,11 +567,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     window.addEventListener('focus', report)
     return () => window.removeEventListener('focus', report)
   }, [lateSeenId])
-  // D563 (P6): the axis put at its hour (`axisOpening.ts`); the ritual's own scroll below ends its following of the content.
+  // D563 (P6): the axis put at its hour (`axisOpening.ts`); a card brought into view below (the ritual, the check-in) ends its following of the content.
   const scrollRef = useRef<HTMLDivElement>(null)
   // The bands B+ – the phone's row of a held block asks whether they are on the screen (D1036, T5726).
   const bandsRef = useRef<HTMLDivElement>(null)
-  const stopFollowing = useAxisOpening(scrollRef, useUi((u) => u.day), placed)
+  const showCard = useAxisOpening(scrollRef, useUi((u) => u.day), placed)
   // The ritual (D318): today after the end of work (a day without work: any time), a day before from the ritual's first
   // day while it is not frozen (the morning's „Popraw” opens it, D320).
   const ritualFrom = rd.ritualFrom
@@ -580,17 +580,16 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const ritualRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focus !== 'ritual' || !ritualRef.current) return
-    // The scroll to the ritual is the last word: the axis does not follow the content back over it.
-    stopFollowing()
-    ritualRef.current.scrollIntoView({ block: 'start' })
+    // The scroll to the ritual is the last word: the axis does not follow the content back over it, the card stays at the top while the page
+    // still grows above it (SNT6.3: from another screen the view is mounted anew and the morning plan and the card come late).
+    showCard(ritualRef.current)
     useUi.setState({ focus: null })
   }, [focus, ritual])
   // D1069: the bar's „pytania ▸” – the morning plan's card in view (the card opened itself on the check-in's questions, its effect runs first).
   const morningRef = useRef<HTMLElement>(null)
   useEffect(() => {
     if (focus !== 'checkin' || !morningRef.current) return
-    stopFollowing()
-    morningRef.current.scrollIntoView({ block: 'start' })
+    showCard(morningRef.current)
     useUi.setState({ focus: null })
   }, [focus, isToday])
 
@@ -1533,10 +1532,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
 
 /**
  * D1010: the block's panel of a computer's narrow window – over the right part of the axis (the row of the axis and the panel is `relative`), with a shadow on its
- * left edge; above the axis' tiles and bars. Closed as the column was (the panel's „Zamknij”, Esc, a click away of a new block). `on` false – the panel as it is.
+ * left edge; above the axis' tiles and bars. Closed as the column was (the panel's „Zamknij”, Esc, a click away of a new block). `on` false – the panel as it is:
+ * on a computer in the gutter of the panel „Dzień” (UX1.4 – the axis keeps its width), on the phone as the sheet's content.
  */
 function PanelOverlay({ on, children }: { on: boolean; children: ReactNode }) {
-  if (!on) return <>{children}</>
+  const compact = useContext(CompactContext)
+  if (!on) return compact ? <>{children}</> : <BlockPanelFrame>{children}</BlockPanelFrame>
   return (
     <div className="absolute inset-y-0 right-0 z-40 flex border-l border-line" data-testid="block-panel-overlay">
       {children}

@@ -14,7 +14,7 @@
  * the right half of its tile (D720, `swapPreview`, `onSwap`; the cursor „⇄” over that half) and dropped onto another block, the two swap places – the
  * target ringed, „⇄ Zamień z „…”” over the dragged one; dropped elsewhere it is the drag of the left half (D492 too).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { isEditable } from '../../lib/deleteKey'
 import { modalOpen, useEscapeLayer } from '../../lib/escape'
 import { STICKY_HEAD_MARGIN } from '../../lib/stickyHead'
@@ -797,8 +797,19 @@ export function Timeline({
   const hi = Math.ceil(Math.max(to, ...span.map((i) => i.endMin), ...markers.map((m) => m.at)) / 60) * 60
   // The line „teraz” of the axis: the lanes stand its numbers on it and draw it in its colour (D500).
   const nowMarker = markers.find((m) => m.now)
-  // D1011: the tile that is the axis' stop of Tab (none without `arrowKeys`: every tile stays one).
-  const stopId = arrowKeys ? tabStopOf(items, selected, nowMarker?.at ?? null) : null
+  // D1011: the tile that is the axis' stop of Tab (none without `arrowKeys`: every tile stays one). 1.61.0-DW.3: while the focus is in a tile (the tile or its cost) it
+  // stays the stop with no selection too (Esc of the panel clears it) – Tab goes on to its cost; the focus out of the tiles – the stop by the rule again.
+  const [focusedTile, setFocusedTile] = useState<string | null>(null)
+  const stopId = arrowKeys ? tabStopOf(items, selected, nowMarker?.at ?? null, focusedTile) : null
+  const tileIdOf = (t: EventTarget | null): string | null => (t instanceof Element ? (t.closest('[data-tile-id]')?.getAttribute('data-tile-id') ?? null) : null)
+  const focusStop = arrowKeys
+    ? {
+        onFocus: (e: ReactFocusEvent<HTMLElement>) => setFocusedTile(tileIdOf(e.target)),
+        onBlur: (e: ReactFocusEvent<HTMLElement>) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusedTile(null)
+        }
+      }
+    : {}
   // D1011: a bare ↑ / ↓ on a focused tile – the neighbour in the order of the start gets the focus and the selection (the panel follows). Not in a field, with a dialog open, while a block is dragged.
   const arrowTo = (e: ReactKeyboardEvent<HTMLElement>, id: string) => {
     const step = axisKeyStep(e)
@@ -1770,7 +1781,7 @@ export function Timeline({
 
   return (
     // T5852: `isolate` – the axis is one layer: what a tile lifts within it (the cost's label z-20, the edges z-30, a dragged tile) stays under the sticky bands B+ and their hint over it.
-    <div ref={press.area} className={cx('flex select-none isolate', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined}>
+    <div ref={press.area} className={cx('flex select-none isolate', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined} {...focusStop}>
       {/* Hours. */}
       <div ref={hoursEl} className="relative w-[46px] shrink-0" style={{ height }} data-testid="timeline-hours" {...gridBind}>
         {hours.map((h) => (

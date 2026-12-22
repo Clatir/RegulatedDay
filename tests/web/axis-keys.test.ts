@@ -32,6 +32,13 @@ describe('przystanek Tab osi (tabindex 0 ma jeden kafelek)', () => {
     expect(tabStopOf(ITEMS, null, 8 * 60 + 30)).toBe('b')
   })
 
+  it('bez zaznaczenia – kafelek z fokusem (Esc panelu czyści zaznaczenie, fokus zostaje – Tab idzie do jego kosztu, 1.61.0-DW.3); zaznaczony ma pierwszeństwo', () => {
+    expect(tabStopOf(ITEMS, null, 10 * 60 + 30, 'd')).toBe('d')
+    expect(tabStopOf(ITEMS, 'c', 10 * 60 + 30, 'd')).toBe('c')
+    // Kafelek z fokusem, którego już nie ma na osi – reguła jak dotąd.
+    expect(tabStopOf(ITEMS, null, 10 * 60 + 30, 'zniknął')).toBe('b')
+  })
+
   it('po ostatnim, bez „teraz” (inny dzień) albo bez nieprzyciemnionych – pierwszy', () => {
     expect(tabStopOf(ITEMS, null, 16 * 60)).toBe('a')
     expect(tabStopOf(ITEMS, null, null)).toBe('a')
