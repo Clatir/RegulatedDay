@@ -120,17 +120,24 @@ wydań. Decyzji D nie zmieniasz bez pytania. Uwaga z przeglądu kodu, która zmi
   jedno źródło.
 - **K8** Symbol, skrót albo zaokrąglenie zamiast nazwy i dokładnej liczby (RD D418 → D429, D655 → D664, D568 → D695,
   P19) → nazwa, dokładnie.
-- **K9** Wygląd i nazwy pytane tekstem (FI D106 (1), potem po makietach D113; RD D694, D1020 – hybrydy) → makiety.
+- **K9** Wygląd i nazwy pytane tekstem (FI D106 (1), potem po makietach D113; RD D694, D1020 – hybrydy) → makiety w podglądzie kwestionariusza.
 - **K10** Definicje dziedziny „z podręcznika” zamiast praktyki użytkownika (ICTTJ „Zmiana paradygmatu”, odbiór fazy 3)
   → pytaj.
 
 ## 5. Pytanie (klasa c)
-- Jedna seria przed startem ciągu, klikalna (AskUserQuestion), tylko pytania klasy (c). Pod nią lista
+- **Forma: interaktywny kwestionariusz w czacie** (AskUserQuestion; decyzja użytkownika 22.12.2026, wszystkie
+  projekty) – nie artefakt i nie seria pytań wypisana tekstem. Do 4 pytań w jednym wywołaniu, przy większej liczbie
+  kolejne wywołania jedno po drugim; każde pytanie samodzielne (kontekst w treści pytania i opisach opcji). Tekst albo
+  artefakt tylko tam, gdzie kwestionariusz jest niedostępny (np. sesja bez AskUserQuestion, wykonawca w tle) – wtedy
+  zapis pytań z rekomendacją w pliku postępu.
+- Jedna seria przed startem ciągu, tylko pytania klasy (c). Pod nią lista
   **„Rozstrzygam sam według profilu”** – jedna linia na sprawę: co · wybór · reguła. Użytkownik może wskazać linię,
   o którą jednak chce być zapytany.
 - Pierwsza opcja to rekomendacja z regułą i jednym zdaniem dlaczego: „(rekomendacja – R8: D946, KC28)”. Rekomendacja
   wbrew profilowi – napisz wprost dlaczego.
-- Wygląd, układ, nazwy: 2–4 makiety albo warianty obok siebie (artefakt), hybryda dozwolona. Nigdy samym tekstem.
+- Wygląd, układ, nazwy: 2–4 makiety albo warianty obok siebie jako podgląd opcji kwestionariusza (pole `preview`
+  AskUserQuestion: szkic ASCII, fragment układu), hybryda dozwolona. Nigdy samym tekstem pytania. Artefakt tylko, gdy
+  podgląd w kwestionariuszu nie wystarcza (prawdziwy wygląd, kolor) i użytkownik o niego prosi.
 - Brak odpowiedzi, „dalej”, „wg rekomendacji” = rekomendacja; praca nie staje na pytaniu.
 - O rzecz rozstrzygniętą nie pytasz drugi raz; dopytujesz tylko o różnicę (RD D409, D450).
 - Nowe pytanie w trakcie: klasa (c) – zadaj (użytkownik nieobecny – rekomendacja i zapis jak w (b)); klasa (b) –
