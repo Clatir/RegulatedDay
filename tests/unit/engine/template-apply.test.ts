@@ -324,7 +324,8 @@ describe('D546–D549 – dziś i dni minione', () => {
   })
 
   it('miniony nachodzący na rzeczywisty bieg innego bloku – pominięty (fakty mają pierwszeństwo), zakotwiczony do niego też', () => {
-    const day = clean(THU, null, [{ block: 'moj', start: at(6, 30), end: at(6, 50) }])
+    // Runs are indexes of the day's grid (review r3) – on a day of 24 h the minute of the clock less 04:00.
+    const day = clean(THU, null, [{ block: 'moj', start: at(6, 30) - 240, end: at(6, 50) - 240 }])
     const { r } = run(training, day, timing({ nowMin: at(10) }))
     expect(r).toMatchObject({ added: 1, done: [], left: { past: 0, ran: 2, outOfDay: 0 } })
     expect(planAfter(day, r.raw).map((b) => b.id)).not.toContain(id(THU, 'rano'))
@@ -337,9 +338,10 @@ describe('D546–D549 – dziś i dni minione', () => {
         ['pierwszy', { runs: [{ from: 150, to: 170, bg: false }, { from: 300, to: Number.POSITIVE_INFINITY, bg: false }] }]
       ])
     } as unknown as Parameters<typeof foregroundRuns>[0]
+    // Indexes of the day's grid (review r3: the places it is judged against are on the grid too).
     expect(foregroundRuns(facts, THU)).toEqual([
-      { block: 'pierwszy', start: at(6, 30), end: at(6, 50) },
-      { block: 'pierwszy', start: at(9), end: Number.POSITIVE_INFINITY }
+      { block: 'pierwszy', start: 150, end: 170 },
+      { block: 'pierwszy', start: 300, end: Number.POSITIVE_INFINITY }
     ])
   })
 
@@ -447,7 +449,7 @@ describe('runda 1 przeglądu (T1922–T1929)', () => {
   it('miniony koliduje z planowanymi godzinami bloków niezaczętych, nie z planowanymi godzinami bloku, który już się odbył (D547)', () => {
     const raw = { schema: 1, date: THU, blocks: [{ id: 'moj', categoryId: 'inne', startMin: at(6), durationMin: 60, fixed: false }] }
     // „moj” zaplanowany 06:00–07:00, odbył się 11:30–12:00: jego planowane godziny nie kolidują, bieg też nie.
-    const begun: ApplyDay = { ...dayOf(THU, raw, ['moj'], [empty, training]), runs: [{ block: 'moj', start: at(11, 30), end: at(12) }] }
+    const begun: ApplyDay = { ...dayOf(THU, raw, ['moj'], [empty, training]), runs: [{ block: 'moj', start: at(11, 30) - 240, end: at(12) - 240 }] }
     const j = judgeApply(training, begun, timing({ nowMin: at(13) }))
     expect(asksMode(j)).toBe(false)
     expect(applyTemplate(training, begun, 'fill', j).done).toContain(id(THU, 'rano'))
@@ -461,7 +463,7 @@ describe('runda 1 przeglądu (T1922–T1929)', () => {
     const wake = wed.snapshot.templateWakeMin + 60
     // Własny dzień szablonu z pobudką o godzinę później i odwołanym „rano”: dzień pokazałby go 07:00–08:00, nie 06:00–07:00.
     const raw = { schema: 1, date: WED, wakeMin: wake, cancelled: { [id(WED, 'rano')]: true } }
-    const day: ApplyDay = { ...dayOf(WED, raw), runs: [{ block: 'x', start: at(6, 30), end: at(6, 50) }] }
+    const day: ApplyDay = { ...dayOf(WED, raw), runs: [{ block: 'x', start: at(6, 30) - 240, end: at(6, 50) - 240 }] }
     const tm = timing({ today: WED, nowMin: at(10) })
     const j = judgeApply(training, day, tm)
     expect(j.missing.find((m) => m.block.id === id(WED, 'rano'))!.block.startMin).toBe(at(7))

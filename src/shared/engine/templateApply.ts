@@ -28,7 +28,7 @@ import { dayBlocks, dayRaw, isRaw, putBlock, setCancelled, setSessionAnswer, typ
 import { compareEvents, isKnown, type AnyEvent, type DaySnapshot } from '../model/events'
 import { dayFileFrom, layerKept, PLAN_MAX, PLAN_MIN, sessionIdOf, templateVersionOn, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
 import { dayAnswer, entryDef, sessionEntries } from '../model/templateSessions'
-import { logicalDayOf, logicalMinuteOf, ownLogicalMinuteOf } from '../time/day'
+import { logicalDayOf, logicalMinuteOf } from '../time/day'
 import { leftOutRun, startPlanned, type BlockInfo } from './blocks'
 import { dayPlan, sessionBlock, sessionBlockId, templateBlockId, templateDayBlocks } from './createDay'
 import type { DayContext, DayState } from './day'
@@ -39,7 +39,10 @@ import { besideOffset, groupRootOf } from './parallel'
 import { DEFAULT_GENERAL } from '../model/rd'
 import type { TimerDraft } from './timer'
 
-/** A run of a block in the foreground on the axis of the plan (logical minutes; a run still going – to infinity). */
+/**
+ * A run of a block in the foreground – indexes of the day's grid (minutes gone by; a run still going – to infinity). Review r3: on the grid, as the places
+ * it is judged against (`placesOf(…, true)`) – minutes of the clock go back in a doubled hour and would miss an overlap.
+ */
 export interface DayRun {
   block: string
   start: number
@@ -70,8 +73,10 @@ export interface ApplyTiming {
   past: 'done' | 'skip'
   /** The logical day of now. */
   today: string
-  /** Now as a minute of today's axis of the plan (logical). */
+  /** Now as a minute of today's axis of the plan (logical): „od teraz” moves the template from it. */
   nowMin: number
+  /** Now as an instant (`timingAt`): a block is gone by when its place ends by it (review r3); left out – by `nowMin` on the grid. */
+  at?: number
 }
 
 /** Why a block of the template stays out before the plan is asked (D547–D549): gone by, over a real run, outside the day once moved. */
@@ -90,7 +95,7 @@ export interface ApplyJudged {
    * The template's blocks not in the day's plan, at the hours the timing gave: each with the day's blocks it overlaps (empty – it fits);
    * `done` – gone by, it goes in as done; `moved` – „od teraz” gave it another hour.
    */
-  missing: Array<{ block: PlanBlock; clash: PlanBlock[]; done: boolean; moved: boolean; span: { start: number; end: number } | null; bg: boolean; doomed?: boolean }>
+  missing: Array<{ block: PlanBlock; clash: PlanBlock[]; done: boolean; moved: boolean; span: { start: number; end: number } | null; place: { start: number; end: number } | null; bg: boolean; doomed?: boolean }>
   /** How many blocks the template's version has for the day (0 – nothing to apply). */
   total: number
   /** The template's blocks left out before the plan is asked, by why (D547–D549). */
@@ -164,8 +169,9 @@ export function spansOf(blocks: readonly PlanBlock[]): Map<string, { start: numb
  * Where „Zastosuj” – the window (`judgeCands`, `takeIn`) and the main process (`templateDoneDrafts`) alike – has each block of `blocks` on the day
  * `date` (review r2: one place for both, D547, D1042): as `spansOf` reads the plan (anchored – after its anchor; beside – its group's start and its
  * offset; no buffer of decompression – the day lays them again after the template, T2458), but on the day's grid: a start of its own number on
- * the clock (`idxOfLogical`), a length in minutes gone by (CZ-4 – a day of 23 or 25 h). `grid` – grid indexes (the facts written); else in minutes
- * of the clock at both ends (`logicalSpan`, as `foregroundRuns` reads the runs and `ApplyTiming.nowMin` now).
+ * the clock (`idxOfLogical`), a length in minutes gone by (CZ-4 – a day of 23 or 25 h). `grid` – grid indexes: what is gone by, what meets what and
+ * the facts written (review r3 – minutes of the clock go back in a doubled hour); else minutes of the clock at both ends (`logicalSpan`) – the hours a
+ * block beside another is written at.
  */
 export function placesOf(blocks: readonly PlanBlock[], date: string, grid = false): Map<string, { start: number; end: number } | null> {
   const g = gridOf(date)
@@ -179,7 +185,9 @@ export function placesOf(blocks: readonly PlanBlock[], date: string, grid = fals
       // D963 (T5286, T5298): its group's start and its offset as minutes of the clock after it.
       const r = place(byId.get(root)!, depth + 1)?.start ?? null
       const off = besideOffset(byId, b.id)
-      start = r == null ? null : off > 0 ? idxOfLogical(g, Math.min(PLAN_MAX, logicalMinuteOf(date, atOf(g, r)) + off)) : r
+      // Never before it (its group's first block in the second pass of a doubled hour) – then the minutes as they are (`blockInfos`, review r3).
+      const clock = r != null && off > 0 ? idxOfLogical(g, Math.min(PLAN_MAX, logicalMinuteOf(date, atOf(g, r)) + off)) : null
+      start = r == null ? null : clock != null && clock > r ? clock : r + off
     } else if (b.startMin != null) start = idxOfLogical(g, b.startMin)
     else if (b.anchor && depth < 20) {
       const a = byId.get(b.anchor)
@@ -192,6 +200,20 @@ export function placesOf(blocks: readonly PlanBlock[], date: string, grid = fals
   for (const b of blocks) place(b, 0)
   if (grid) return memo
   return new Map([...memo].map(([id, p]) => [id, p ? clockSpan(g, p) : null]))
+}
+
+/**
+ * Review r3: whether a place on the grid of today (`date`) has gone by at the timing's now – it ends by the instant (`at`); a timing without one – by its
+ * minute on the grid. Never by minutes of the clock: the second pass of a doubled hour has the same numbers as the first.
+ */
+export function goneByAt(date: string, timing: Pick<ApplyTiming, 'nowMin' | 'at'>): (place: { end: number }) => boolean {
+  const g = gridOf(date)
+  if (timing.at != null) {
+    const at = timing.at
+    return (p) => atOf(g, p.end) <= at
+  }
+  const now = idxOfLogical(g, timing.nowMin)
+  return (p) => p.end <= now
 }
 
 /** A place on the grid as minutes of the clock at both ends (`logicalSpan`). */
@@ -216,9 +238,7 @@ export function foregroundRuns(facts: Pick<DayFacts, 'blocks'>, date: string, bl
     const info = left.get(block)
     for (const r of f.runs) {
       if (r.bg || (info && leftOutRun(info, r))) continue
-      const open = r.to === OPEN
-      const s = logicalSpan(g, r.from, open ? r.from : r.to)
-      out.push({ block, start: s.startMin, end: open ? Number.POSITIVE_INFINITY : s.endMin })
+      out.push({ block, start: r.from, end: r.to === OPEN ? Number.POSITIVE_INFINITY : r.to })
     }
   }
   return out
@@ -371,8 +391,9 @@ function timed(cands: readonly PlanBlock[], missing: readonly PlanBlock[], day: 
     }
   }
   const spans = spansOf([...day.plan, ...blocks])
-  // Gone by and over a run – on the places the main process judges the facts on (`placesOf`, review r2).
-  const places = placesOf([...day.plan, ...blocks], day.date)
+  // Gone by and over a run – on the places the main process judges the facts on (`placesOf` on the grid, reviews r2, r3).
+  const places = placesOf([...day.plan, ...blocks], day.date, true)
+  const gone = goneByAt(day.date, timing)
   const linked = linkedOf(blocks)
   const why = new Map<string, LeftWhy | 'beside'>()
   /** What `ids` leave out leaves out what is anchored to them, for the same reason; the blocks beside them – „obok pominiętego” (T2956). */
@@ -397,7 +418,7 @@ function timed(cands: readonly PlanBlock[], missing: readonly PlanBlock[], day: 
   )
   const goneBy = blocks.flatMap((b): GoneByBlock[] => {
     const s = places.get(b.id)
-    return s && !why.has(b.id) && (!isToday || s.end <= timing.nowMin) ? [{ id: b.id, ...s, bg: inBackground(b, day.snapshot), anchor: b.anchor, group: rootIn(linked, b.id) }] : []
+    return s && !why.has(b.id) && (!isToday || gone(s)) ? [{ id: b.id, ...s, bg: inBackground(b, day.snapshot), anchor: b.anchor, group: rootIn(linked, b.id) }] : []
   })
   const done = new Set<string>()
   if (timing.past === 'skip') leave(goneBy.map((b) => b.id), 'past')
@@ -444,16 +465,18 @@ export function judgeCands(cands: readonly PlanBlock[], day: ApplyDay, timing: A
     timing
   )
   const standing = day.plan.filter((p) => !day.off?.has(p.id))
+  // Collisions on the grid (review r3); the hours of the clock – what a block beside another is written at (`applyJudged`).
+  const places = placesOf([...day.plan, ...missingBlocks], day.date, true)
   const spans = placesOf([...day.plan, ...missingBlocks], day.date)
   const linked = new Map([...day.plan, ...missingBlocks].map((b) => [b.id, b]))
   const missing = missingBlocks.map((block) => {
-    const s = spans.get(block.id)
+    const s = places.get(block.id)
     const asDone = done.has(block.id)
     const group = rootIn(linked, block.id)
-    const x = { block, done: asDone, moved: moved.has(block.id), span: s ?? null, bg: inBackground(block, day.snapshot) }
+    const x = { block, done: asDone, moved: moved.has(block.id), span: spans.get(block.id) ?? null, place: s ?? null, bg: inBackground(block, day.snapshot) }
     if (!s || inBackground(block, day.snapshot)) return { ...x, clash: [] }
     const clash = standing.filter((p) => {
-      const q = spans.get(p.id)
+      const q = places.get(p.id)
       return !!q && !inBackground(p, day.snapshot) && !(asDone && day.begun.has(p.id)) && rootIn(linked, p.id) !== group && q.start < s.end && s.start < q.end
     })
     return { ...x, clash }
@@ -511,7 +534,7 @@ function takeIn(missing: ApplyJudged['missing'], day: ApplyDay, mode: ApplyMode)
   const linked = new Map([...day.plan, ...blocks].map((b) => [b.id, b]))
   const gone = [...missing.filter((x) => !take.has(x.block.id)).map((x) => x.block.id), ...blocks.flatMap((b) => (b.anchor && !byId.has(b.anchor) && !inPlan.has(b.anchor) ? [b.anchor] : []))]
   for (const id of anchoredClosure(blocks, gone)) take.delete(id)
-  const goneBy = missing.flatMap((x): GoneByBlock[] => (x.done && x.span && take.has(x.block.id) ? [{ id: x.block.id, ...x.span, bg: x.bg, anchor: x.block.anchor, group: rootIn(linked, x.block.id) }] : []))
+  const goneBy = missing.flatMap((x): GoneByBlock[] => (x.done && x.place && take.has(x.block.id) ? [{ id: x.block.id, ...x.place, bg: x.bg, anchor: x.block.anchor, group: rootIn(linked, x.block.id) }] : []))
   const ran = new Set<string>()
   for (const id of anchoredClosure(blocks, takeGoneBy(goneBy, day.runs ?? []).ran)) if (take.delete(id)) ran.add(id)
   // Beside a first block that does not come in (T2956): out „obok pominiętego”, with what is anchored to it – unless the group stands in the plan.
@@ -610,9 +633,9 @@ export const DONE_TEXT = {
  * in one step with the file): a block of the plan, not begun nor taken off, gone by (its planned end on the axis of the plan – `dayPlan`, as
  * the window judged it – not after now; every block of a day gone by), taken by `takeGoneBy` against the day's runs in the foreground. As
  * „Odbyło się” of the ritual: `block.start` `how: 'plan'` at its planned start (no sample, no note – T500) and `block.end` done at its
- * planned end. `taken` – the blocks written, `skipped` – the others with why. One place for all of it – the window's (`placesOf`, reviews r1, r2: D547
- * „one rule for the window and the main process”): gone by (its end not after now, as `timingAt` reads now), the runs and blocks it meets (`takeGoneBy`),
- * a buffer's room and the facts written; on the day's grid – its length in minutes gone by (CZ-4: a day of 23 or 25 h never loses or gains an hour).
+ * planned end. `taken` – the blocks written, `skipped` – the others with why. One place for all of it – the window's (`placesOf` on the grid, reviews
+ * r1–r3: D547 „one rule for the window and the main process”): gone by (its place ends by the instant `at`), the runs and blocks it meets (`takeGoneBy`
+ * on the grid), a buffer's room and the facts written; its length in minutes gone by (CZ-4: a day of 23 or 25 h never loses or gains an hour).
  */
 export function templateDoneDrafts(
   ctx: Pick<DayContext, 'date' | 'plan'>,
@@ -621,11 +644,10 @@ export function templateDoneDrafts(
   at: number
 ): { drafts: TimerDraft[]; taken: string[]; skipped: Array<{ id: string; why: DoneSkipWhy }> } {
   const date = ctx.date
-  // Now as the window's `timingAt` has it (`ownLogicalMinuteOf`); a day gone by – every block.
-  const nowMin = date < logicalDayOf(at) ? Number.POSITIVE_INFINITY : Math.floor(ownLogicalMinuteOf(date, at))
-  // The places the window judged on (`placesOf`, review r2): gone by, over a run, a buffer's room and the facts written – one place each.
+  // Gone by: its place ends by the instant now (review r3, as the window – `goneByAt`); a day gone by – every block.
+  const dayGone = date < logicalDayOf(at)
+  // The places the window judged on (`placesOf` on the grid, reviews r2, r3): gone by, over a run, a buffer's room and the facts written – one place each.
   const places = placesOf(ctx.plan, date, true)
-  const clock = placesOf(ctx.plan, date)
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
   const grid = gridOf(date)
   const plan = new Map(ctx.plan.map((b) => [b.id, b]))
@@ -633,9 +655,10 @@ export function templateDoneDrafts(
   const cands: GoneByBlock[] = []
   for (const id of new Set(ids)) {
     const info = infos.get(id)
-    const s = clock.get(id)
+    const s = places.get(id)
     const f = state.facts.blocks.get(id)
-    const why: DoneSkipWhy | null = !info?.inPlan || !s ? 'notInPlan' : f?.startedAt != null || f?.parkedAt != null || f?.cancelledAt != null ? 'begun' : s.end > nowMin ? 'notPast' : null
+    const why: DoneSkipWhy | null =
+      !info?.inPlan || !s ? 'notInPlan' : f?.startedAt != null || f?.parkedAt != null || f?.cancelledAt != null ? 'begun' : !dayGone && atOf(grid, s.end) > at ? 'notPast' : null
     if (why) skipped.push({ id, why })
     else cands.push({ id, ...s!, bg: info!.bg, anchor: plan.get(id)?.anchor ?? null, group: groupRootOf(plan, id) ?? id })
   }

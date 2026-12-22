@@ -43,7 +43,7 @@ export const DEFAULT_CHOICE: ApplyChoice = { hours: 'plan', past: 'done' }
 /** The choice as the engine takes it at `at`: today and its minute now (the second pass of a doubled hour – 03:00, `ownLogicalMinuteOf`, CZ-1). */
 export function timingAt(choice: ApplyChoice, at: number): ApplyTiming {
   const today = logicalDayOf(at)
-  return { ...choice, today, nowMin: Math.floor(ownLogicalMinuteOf(today, at)) }
+  return { ...choice, today, nowMin: Math.floor(ownLogicalMinuteOf(today, at)), at }
 }
 
 /** The window of today and the days gone by asks (D546): today or a day before it is among the chosen. */
