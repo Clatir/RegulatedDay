@@ -950,7 +950,10 @@ function Counters({ dense = false }: { dense?: boolean }) {
   )
 }
 
-/** The people of the list: rename, archive (spec „Usunięcie to archiwizacja”), add. */
+/**
+ * The people of the list: rename, archive (spec „Usunięcie to archiwizacja”), add. The fields are 220 px where there is room and give way
+ * on a narrow screen (the phone at 130 %, D1005: nothing cut, no sideways scroll); the buttons keep their words whole.
+ */
 function People() {
   const rd = useData((s) => s.rd)
   const [name, setName] = useState('')
@@ -960,16 +963,16 @@ function People() {
     <div className="flex flex-col gap-1.5" data-testid="people">
       {rd.people.map((p) => (
         <div key={p.id} className="flex items-center gap-2">
-          <TextField value={p.name} onCommit={(n) => setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, name: n } : x)))} required max={60} shellClassName="w-[220px]" aria-label="Osoba" />
-          <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={() => setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, archived: !p.archived } : x)))}>
+          <TextField value={p.name} onCommit={(n) => setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, name: n } : x)))} required max={60} shellClassName="w-[220px] min-w-0" aria-label="Osoba" />
+          <button type="button" className="shrink-0 text-[12px] text-muted hover:text-fg" onClick={() => setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, archived: !p.archived } : x)))}>
             {p.archived ? 'Przywróć' : 'Archiwizuj'}
           </button>
           {p.archived && <span className="text-[12px] text-muted">w archiwum – nie ma jej na liście wyboru</span>}
         </div>
       ))}
       <div className="flex items-center gap-2">
-        <input className="input w-[220px]" value={name} maxLength={60} placeholder="+ dodaj osobę" onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && void addPerson(name).then(() => setName(''))} data-testid="people-new" />
-        <button type="button" className="btn" disabled={!name.trim()} onClick={() => void addPerson(name).then(() => setName(''))}>
+        <input className="input w-[220px] min-w-0" value={name} maxLength={60} placeholder="+ dodaj osobę" onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && void addPerson(name).then(() => setName(''))} data-testid="people-new" />
+        <button type="button" className="btn shrink-0" disabled={!name.trim()} onClick={() => void addPerson(name).then(() => setName(''))}>
           Dodaj
         </button>
       </div>

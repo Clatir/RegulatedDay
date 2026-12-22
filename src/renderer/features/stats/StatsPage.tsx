@@ -41,6 +41,7 @@ import {
   personBars,
   ratioText,
   SHARE_AXIS,
+  plainTooLittle,
   tooLittle,
   weekdayLong,
   weekdayShort,
@@ -161,7 +162,7 @@ export function StatsPage() {
       {loaded === null && <EmptyState why="Liczę statystyki…" data-testid="stats-loading" />}
       {result && (
         <>
-          <Note testId="stats-days">{statsNote(result)}</Note>
+          {!plainTooLittle(result, compact) && <Note testId="stats-days">{statsNote(result)}</Note>}
           {little ? (
             <EmptyState why={little} data-testid="stats-too-little" />
           ) : (

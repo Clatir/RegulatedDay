@@ -16,7 +16,7 @@ paths:
 
 - **Rozmiar tekstu 115 / 130 %** (D1005): `textSize.ts` ustawia `data-text-scaled` na `<html>`; tylko z nim działa ciaśniejsza reguła. Kafelek osi (`TileFit` + czysta `tileFit` w `tileFitRules.ts`): nazwa pierwsza, godziny tylko gdy
   linia mieści się cała (`data-fit-hours`), słupki kosztu tylko gdy nazwa mieści się obok nich (`data-fit-bars`); CSS w końcowym bloku `phone.css`. Nagłówek dnia (`DayTitle` `shorter`, `dayTitleShorter`) skraca się o formę, dopóki
-  się nie mieści. Nie dopisuj skracania „na stałe” – 100 % i komputer mają zostać jak były. Powiększanie dwoma palcami wyłączone; systemowy rozmiar iOS poza zakresem (natywne).
+  się nie mieści. Nie dopisuj skracania „na stałe” – 100 % i komputer mają zostać jak były. Wiersz pole + przycisk o stałej szerokości pola (`w-[220px]` – „Osoby” w „Sprawach”): pole `min-w-0` (ustępuje przy 300 px układu), przycisk `shrink-0` (słowo całe) – TEL-8.6, E2E `sprawy-tekst-130.spec.ts`. Powiększanie dwoma palcami wyłączone; systemowy rozmiar iOS poza zakresem (natywne).
 - **Kreska chowania menu** (D1006): pole 120 × 20 pt = przycisk 120 px w pasie 7 px + `::after` 13 px w górę (`phone.css`); nigdy nad pozycjami menu (T4902).
 - **Arkusze od dołu** (D1007): `role="dialog"`, `aria-modal`, nazwa, fokus (`lib/useDialogFocus.ts`; `Dialog` ma własny). Nowy arkusz: nazwa (`aria-label` albo `aria-labelledby` nagłówka), `useDialogFocus(ref)`, a gdy to nie
   osobne okno dla reguł wyglądu – `data-bare-dialog` (`BARE_DIALOG`): `IN_DIALOG` i selektory gęstości `phone.css` (`[role='dialog']:not([data-bare-dialog]) *`) go pomijają. Okno nad arkuszem ma własny fokus.
