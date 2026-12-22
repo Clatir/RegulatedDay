@@ -160,6 +160,7 @@ test('UX7.2 oś innego dnia i „3 dni” bez dziś od godziny przed pobudką; w
       const before = await weekAt(page, '[data-testid="week-hour-720"]')
       await page.getByTestId('week-next').click()
       await expect(page.getByTestId(`week-now-${today}`)).toHaveCount(0, { timeout: 30_000 })
+      await expect(page.getByTestId('week-loading')).toHaveCount(0, { timeout: 30_000 })
       await wait(1200)
       const clicked = await weekAt(page, '[data-testid="week-hour-720"]')
       console.log('UX7.2 week arrow click', JSON.stringify({ before, clicked }))
