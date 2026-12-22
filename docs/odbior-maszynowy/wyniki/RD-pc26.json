@@ -1,1 +1,297 @@
-{"batch":"RD-pc26","results":[],"notes":"W toku – wyniki częściowe (UX14.4, UX14.5, UX11.1, UX11.2, UX15.1, UX9.1, UX9.3, UX9.4, UX9.5, UX18.1, UX19.1 sprawdzone, zgodne)."}
+{
+ "batch": "RD-pc26",
+ "results": [
+  {
+   "id": "UX14.4",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/a-ustawienia.spec.ts „UX14.4…”: przy desktopBar=false sekcja paska widoczna, fieldset disabled z opacity 0,6, przełączniki nie dają się kliknąć, jedno wyjaśnienie „Pasek pulpitu jest wyłączony…”; jedna „Wersja”, jeden „Folder danych” (w „Dane” razem z „Kopie zapasowe”), „Tolerancja trafności” w „Trafność planu”. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX14.4-01-pasek-wylaczony.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX14.4-02-dane.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX14.4-03-informacje.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX14.4-04-trafnosc.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX14.5",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/a-ustawienia.spec.ts „UX14.5…”: rezerwa od jutra → wiersz w „Zaplanowane zmiany” → „Wycofaj”: wiersz znika, pole wraca do poprzedniej wartości, rd.json bez zmiany, dymek „Wycofano zaplanowaną zmianę od 22.12.2026.” z „Cofnij”, które przywraca dokładnie jeden wiersz; podkategoria dodana od jutra – „Usuń…(jeszcze nie obowiązuje – znika całkiem)” usuwa ją z pliku. „Wycofaj najpierw ją” – test jednostkowy tests/web/settings-withdraw.test.ts (zielony, z fs i unit).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX14.5-01-zaplanowana.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX14.5-02-wycofano.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX14.5-03-cofnij.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX14.5-04-usun-podkategorie.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX14.5-05-podkategoria-znikla.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX14.6",
+   "verdict": "CZESCIOWO",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/d-reszta.spec.ts „UX14.6…”: dwa „komputery” (osobne userData) na tym samym folderze po kolei – A planuje rezerwę od jutra, B widzi wiersz i „Wycofaj”, A po ponownym starcie: wiersza nie ma, brak okna konfliktu. tests/fs/settings-withdraw.test.ts: zmiana dopisana w tym czasie na innym komputerze zostaje, wycofana już gdzie indziej – bez pytania (zielone).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX14.6-01-wycofano-na-B.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX14.6-02-A-po-synchronizacji.png"
+   ],
+   "windowsRemaining": "Na dwóch komputerach z prawdziwą synchronizacją OneDrive: zmiana od jutra na A, po synchronizacji „Wycofaj” na B, w tym czasie inna zmiana na A – po synchronizacji wiersza nie ma nigdzie, brak pytania o konflikt, inna zmiana zostaje.",
+   "supersededBy": null
+  },
+  {
+   "id": "UX11.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/a-ustawienia.spec.ts „UX11.1 UX11.2…” i tests/odbior-maszynowy/pc/RD-pc26/e-odcinam.spec.ts: po „×” panel ikony ma nad stopką „Pasek pulpitu schowany · Pokaż pasek”, klik pokazuje pasek (okno główne nie przejmuje roli), linia znika; przy „Odcinam się” – „Pokaż po „Wracam””, pasek nie wraca od razu, wraca po „Wracam”. E2E smoke „pasek schowany „×” (UX11…)” i tests/web/bar-roles.test.ts zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX11.1-01-panel-schowany.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX11.1-02-panel-pokazany.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX11.1-03-odcinam-sie.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX11.1-04-po-wracam.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX11.2",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/a-ustawienia.spec.ts: po „×” przełącznik „schowany” (aria-checked=false) z linią „Pasek pulpitu schowany · Pokaż pasek”; dwuklik przełącznika i dwuklik „Pokaż pasek” – pasek widoczny, desktopBar=true (nie wyłącza). E2E smoke (jeden klik przełącznika) i tests/web/bar-switch.test.ts zielone. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX11.2-01-ustawienia-schowany.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX11.2-02-po-dwukliku.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX11.3",
+   "verdict": "CZESCIOWO",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/d-reszta.spec.ts „UX11.3…”: po „×” klik „prawy górny” w makiecie – pasek widoczny po ~0,2 s w nowym miejscu (z x=8,y=952 na x=768,y=8 obszaru roboczego), isAlwaysOnTop=false, przycisk miejsca aria-pressed. E2E smoke (miejsce wybrane w ustawieniach) zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX11.3-01-nowe-miejsce.png"
+   ],
+   "windowsRemaining": "Na Windows: „×” paska, w Ustawieniach kliknij inne miejsce w makiecie przy otwartych oknach innych programów – pasek od razu w nowym miejscu, pod oknami innych aplikacji, bez mignięcia w starym miejscu.",
+   "supersededBy": null
+  },
+  {
+   "id": "UX11.4",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "Prawdziwego menu zasobnika nie da się otworzyć pod xvfb (menu budowane przy prawym kliknięciu). tests/unit/tray.test.ts (zielony): pozycja „Pasek pulpitu” zawsze, checkbox zaznaczony tylko przy włączonym i nieschowanym, klik chowa/pokazuje, przy wyłączonym – „showBar”. src/main/tray.ts:42 i index.ts:733 kierują klik do setBarWant.",
+   "screenshots": [],
+   "windowsRemaining": "Prawy klik ikony w zasobniku: przy pasku widocznym (ptaszek), po „×” (bez ptaszka) i po wyłączeniu paska w Ustawieniach (bez ptaszka) – pozycja „Pasek pulpitu” zawsze jest; klik odpowiednio chowa / pokazuje / włącza pasek.",
+   "supersededBy": null
+  },
+  {
+   "id": "UX9.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/b-dzis.spec.ts „UX9.1 UX9.5…” i „UX9.1 dzień miniony…”: plan 10 h przy budżecie 9 h – ostrzeżenia „Praca kończy się po maksimum (19:00)…” i „Plan przekracza budżet pracy (10 h z 9 h)” w panelu bocznym i w panelu bloku; po zmianie bloku na 11 h tekst od razu „11 h z 9 h”, panel zostaje otwarty; brak ostrzeżeń w karcie planu porannego; na dniu minionym bez rad („Minimum regeneracji nie mieści się przed porą snu.”); panel bloku „Rutyna „Poranna” czeka na kroki”, „Pokaż kartę” odsłania kartę. tests/web/ux9-today.test.ts zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX9.1-01-panel-boczny.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.1-02-panel-bloku.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.1-03-po-zmianie.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.1-04-pokaz-karte.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.1-05-dzien-miniony.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX9.2",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/d-reszta.spec.ts „UX9.2…”: po krokach pytań (Strona B, cele, check-in) „Zatwierdź” stoi w nagłówku karty (11 px od jej góry, w widoku bez przewijania); jednoczesny dwuklik w „Zatwierdź” nagłówka i dołu karty → „Plan zatwierdzony”, w danych dokładnie jedno zdarzenie boundary.approve. tests/web/ux9-today.test.ts (wspólne „zajęte”) zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX9.2-01-naglowek.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.2-02-zatwierdzony.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX9.3",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/b-dzis.spec.ts „UX9.3 UX18.1…”: „+ Blok” – nagłówek „Nowy blok”, „Zapisze się, gdy opuścisz panel · Esc – odrzuć”; wpisana (niezatwierdzona) nazwa – szkic dalej nietknięty, Esc go odrzuca (nic nie zapisane); po zatwierdzeniu pola blok zapisany i bez „Esc – odrzuć”; notatka „Esc – cofnij zmiany”, w „Powiększ” – „Esc – pomniejsz”; „Tydzień” ma linię gestów. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX9.3-01-nowy-blok.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.3-02-wpisana-nazwa.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.3-02b-ruszony.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.3-03-notatka-powieksz.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.3-04-tydzien.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX9.4",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/b-dzis.spec.ts „UX9.4…”: legenda energii zwinięta na starcie (aria-expanded=false), „?” ją rozwija; to samo zdanie o jednostce w legendzie i w okienku kosztu; okienko w całości w oknie (sprawdzone współrzędne); każda liczba „Dzień w liczbach” ma podpowiedź (title). Treść jednostki zmieniona decyzjami: dziś „koszt całego bloku, od −100 do 100; 1 = 1 punkt energii” zamiast „koszt na godzinę, od −5 do 5; 1 = 3 punkty energii”.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX9.4-01-legenda.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.4-02-okienko-kosztu.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX9.4-03-dzien-w-liczbach.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": "D568 (1.37.0) – koszt −100…100, 1 = 1 punkt; D695 (1.42.0) – koszt całego bloku"
+  },
+  {
+   "id": "UX9.5",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/b-dzis.spec.ts „UX9.1 UX9.5…”: rutyna rano – jedna karta rutyny, w panelu bocznym (day-side), nie nad osią; po zaznaczeniu 3 z 5 kroków przycisk „Zakończ rutynę (3 z 5)”. Zrzut obejrzany.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX9.5-01-karta-rutyny.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX18.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/b-dzis.spec.ts „UX9.3 UX18.1…”: zapisany blok zmieniony dwa razy → „Historia” w nagłówku panelu bloku otwiera Historię z wybranym „Plan dnia 21.12.2026” i jego wersją; nowy niezapisany blok nie ma przycisku „Historia”. tests/web/history-ux18.test.ts zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX18.1-01-historia-dnia.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX18.2",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/c-historia.spec.ts „UX18.2 UX18.3…”: „…” → „Historia” przy sprawie wybiera ją; sprawa bez wersji – Historia z dymkiem „Ten rekord nie ma jeszcze wersji w historii.”; „Historia” w edytorze rutyny wybiera rutynę; w edytorze szablonu (bez wersji) – dymek. Seria podzielona „od dziś” (część edytowana) – tests/web/history-ux18.test.ts „seria podzielona…” (zielony), bez skryptu na żywo.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX18.2-01-sprawa.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX18.2-02-bez-wersji.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX18.2-03-rutyna.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX18.2-04-szablon.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX18.3",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/c-historia.spec.ts: licznik „3 z 3”, liczby przy rodzajach; szukanie „lazienka poranna” (bez ogonków, odwrotna kolejność słów) → „1 z 3” z „Poranna łazienka”; data dnia → „Plan dnia”; filtr rodzaju zawęża listę i licznik, „Wyczyść filtry” przywraca. Komunikat błędu odczytu – tests/web/history-ux18.test.ts „odczyt historii zawiódł…” (zielony).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX18.3-01-lista.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX18.3-02-szukanie.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX18.3-03-filtr.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX18.4",
+   "verdict": "CZESCIOWO",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/d-reszta.spec.ts „UX18.4…”: prawdziwy czerwony dymek (zły PDF zjazdów) ma role=alert i „×”, stoi po 12 s, ponowiony błąd się nie dubluje; „×” zamyka tylko dymek – otwarty szkic „Nowy blok” zostaje. Błąd pola („17h” w budżecie) jest pod polem („Najdłużej 16 h.”) bez dymka – zmiana wg D959. „Cofnij” przy nadmiarze dymków: tests/web/history-ux18.test.ts (zielony; jeden „Cofnij” naraz – D976). Błędu zapisu do folderu nie udało się wywołać pod Linuksem (katalog w miejscu pliku dnia – brak dymka, zapis widocznie omija ten plik).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX18.4-01-blad.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX18.4-02-po-12s-szkic.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX18.4-03-po-x.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX18.4-04-blad-pola.png"
+   ],
+   "windowsRemaining": "Na Windows: wywołaj prawdziwy błąd zapisu/folderu (np. folder chwilowo niedostępny) – dymek stoi do „×”, ten sam się nie dubluje, „×” nie zamyka szkicu otwartego bloku.",
+   "supersededBy": "D959 – błąd pola tylko pod polem (bez dymka); D976 – jeden dymek „Cofnij” naraz"
+  },
+  {
+   "id": "UX15.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/a-ustawienia.spec.ts „UX15.1…”: pole „Rezerwa energii” ma zdanie opisu pod nazwą i „?”, który otwiera „Jak to działa” z podświetlonym pojęciem „Rezerwa”; Esc zamyka. tests/web/ux15-hints.test.ts (każde pole ze spisu ma opis, „?” przy rezerwie, buforze, wyjątku, maksimum) i ux15-wizard (te same słowa) zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX15.1-01-energia.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX15.1-02-jak-to-dziala.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX15.2",
+   "verdict": "NIE_PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/d-reszta.spec.ts „UX15.2…”: Ctrl K → „twardy koniec” → Enter otwiera Ustawienia „Powiadomienia Windows” zamiast „Jak to działa”: pierwsza (zaznaczona) pozycja to ustawienie z grupy „Ekrany i ustawienia”, pojęcie „Twardy koniec projektów” jest dopiero w grupie „Pojęcia” pod nim. Reszta zgodna: po ↓ + Enter (i klikiem – E2E search UX15) okno otwiera się na pojęciu (data-current), ma wszystkie pojęcia (pule G·E·B·C, rezerwa, granica, maksimum, pula projektów, twardy koniec, nuty, dzień ochronny, „bez danych”), komenda „Jak to działa” z Ctrl K działa, Esc zamyka, grupa „Pojęcia” jest.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX15.2-01-ctrlk.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX15.2-01b-po-enter.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX15.2-02-twardy-koniec.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX15.2-03-komenda.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": {
+    "summary": "Ctrl K „twardy koniec” + Enter otwiera ustawienie „Powiadomienia Windows”, a nie pojęcie w „Jak to działa”",
+    "steps": "Dziś → Ctrl+K → wpisz „twardy koniec” → Enter.",
+    "expected": "Okno „Jak to działa” otwarte na pojęciu „Twardy koniec projektów” (podświetlone).",
+    "actual": "Zaznaczona jest pierwsza pozycja „Powiadomienia Windows” (Ekrany i ustawienia); Enter otwiera Ustawienia → Powiadomienia i dźwięk.",
+    "suspect": "src/renderer/features/settings/settingsIndex.ts:59 – słowa kluczowe field-notices zawierają „twardy koniec projektów” (dodane w UX13, a6ac4b4a, dzień po UX15); src/shared/search.ts:36 – grupa „Ekrany i ustawienia” przed „Pojęcia”, trafienie po słowach kluczowych nie ustępuje trafieniu w nazwę pojęcia. E2E search klika trafienie zamiast Enter, więc tego nie łapie."
+   }
+  },
+  {
+   "id": "UX15.3",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/c-historia.spec.ts „UX15.3…”: F1 otwiera listę (PgUp, PgDn, Home, F1, Del, Shift…), drugi F1 zamyka; „Skróty” u dołu menu otwiera tę samą listę, Esc zamyka; przy otwartym oknie skali kosztów F1 nic nie otwiera; w Ustawieniach listy nie ma. E2E search (UX15) i tests/web/ux15-help.test.ts zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX15.3-01-skroty.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX15.3-02-f1-nad-dialogiem.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX15.4",
+   "verdict": "PRZECHODZI",
+   "how": "E2E wizard.spec.ts „kreator (UX15, P23)…” (zielony): na kroku folderu brak „Zakończ z domyślnymi”, od kroku 2 – kończy kreator, rd.json i szablony zapisane, „Dziś” otwarte. tests/odbior-maszynowy/pc/RD-pc26/d-reszta.spec.ts „UX15.4…”: przejście do podsumowania, „Zmień · Osoby” → „9 z 14 · Osoby”; kroki mówią „Zajęcia stacjonarne” i „Przypnij w OneDrive”. tests/web/ux15-wizard.test.ts (jeden zapis – przycisk wyłączony w czasie zapisu, linki każdego kroku, te same słowa co Ustawienia) zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX15.4-01-podsumowanie.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX15.4-02-osoby.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX15.5",
+   "verdict": "CZESCIOWO",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/d-reszta.spec.ts „UX15.5…”: Pokój (gra od 10 dni) ma notę o nutach, dniu ochronnym i „bez danych” z trzema „?”; pierwszy otwiera „Jak to działa” na „Nuty”. Lista „Pierwszy dzień” z czterema drogami i „Zamknij” – E2E wizard UX15 i tests/web/ux15-wizard.test.ts (kolejny komputer jej nie dostaje) zielone; podpowiedzi statusu dni – tests/web/ux15-room.test.ts (zielony) – w zasiewie skryptu „Ostatnie dni” były puste (brak zamrożonych dni gry).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX15.5-01-pokoj.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX15.5-02-pomoc.png"
+   ],
+   "windowsRemaining": "Pierwszy start po kreatorze na Windows: lista „Pierwszy dzień” po „Zamknij” nie wraca po ponownym uruchomieniu; w Pokoju z prawdziwymi dniami najedź na dzień „Ostatnich dni” – podpowiedź znaczenia statusu.",
+   "supersededBy": null
+  },
+  {
+   "id": "UX19.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc26/b-dzis.spec.ts „UX19.1…”: Del bloku → dymek „Cofnij”, Ctrl+Z przywraca blok i zamyka dymek; w polu nazwy Ctrl+Z cofa wpis „XYZ”, nie blok; dwie zmiany po kolei – Ctrl+Z cofa nowszą („Drugi”), drugi Ctrl+Z starszą (stos, D976). tests/web/ux19-undo.test.ts (także „okno dialogowe otwarte – nic”) zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX19.1-01-usuniety.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX19.1-02-ctrlz.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX19.1-03-pole.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX19.1-04-dwa-cofnij.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX19.1-05-nowsza-cofnieta.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX19.1-06-druga-ctrlz.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX19.2",
+   "verdict": "PRZECHODZI",
+   "how": "E2E week.spec.ts „Panel „Sprawy” przy „Tygodniu” (UX19…)” (zielony): panel zwinięty, pasmo pod wskaźnikiem z datą i godziną, po puszczeniu blok o tej godzinie i „Cofnij”. tests/odbior-maszynowy/pc/RD-pc26/d-reszta.spec.ts „UX19.2…”: przeciągnięcie na dzień miniony – pasmo odmowy (czerwone), nic nie zapisane, dymek „Dni minionych nie zmieniasz przeciąganiem.”; nad nagłówkiem dnia – brak pasma, nic nie zapisane. Ctrl – kopia: tests/web/ux19-week-cases.test.ts (zielony).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX19.2-01-dzien-miniony.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX19.2-02-naglowek.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  },
+  {
+   "id": "UX19.3",
+   "verdict": "PRZECHODZI",
+   "how": "E2E template-apply.spec.ts „szablon (UX19, P28)…” (zielony). tests/odbior-maszynowy/pc/RD-pc26/d-reszta.spec.ts „UX19.3…”: w Kalendarzu menu dwóch zaznaczonych dni – „Zastosuj szablon ▸” z listą bez zarchiwizowanego szablonu, zapis na obu dniach, zaznaczenie znika; dla dziś najpierw okno godzin (nic nie zapisane przed „Zastosuj”); w „Tygodniu” prawy klik nagłówka dnia – to samo podmenu bez zarchiwizowanego, zapis. tests/web/ux19-apply.test.ts zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc26/UX19.3-01-kalendarz-podmenu.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX19.3-02-dzis-pyta.png",
+    "test-results/odbior-maszynowy/RD-pc26/UX19.3-03-tydzien-menu.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null
+  }
+ ],
+ "notes": "Wznowienie: skrypty poprzedniego agenta (a-ustawienia, b-dzis, c-historia) uruchomione ponownie – zielone; z c usunięto 3 nieudane testy (UX9.2, UX18.4, UX15.5 – kroki pytań planu porannego, brak dymka przy katalogu zamiast pliku, Pokój bez gry) i przepisano je w d-reszta.spec.ts; dopisano e-odcinam.spec.ts. Testy jednostkowe powiązane 198/198 i E2E smoke/week/template-apply/search/wizard (filtr UX11|UX15|UX19) – zielone. Błąd: UX15.2 – Ctrl K „twardy koniec” + Enter otwiera ustawienie „Powiadomienia Windows” (słowa kluczowe dodane w UX13, grupa ustawień nad „Pojęcia”); E2E search tego nie łapie, bo klika trafienie. Uwagi poboczne (nie blokują punktów paczki): w Ustawieniach → Dane opis eksportu CSV mówi „Bloki, prośby i check-iny” (od 1.14.0 „Sprawy”), w Stronie B wiersz „Prośby według osób”, w panelu ikony „Prośba ▸” – możliwa niespójność nazw (prośba jest dziś rodzajem sprawy). Maszyna stabilna, żadnych przekroczeń czasu przy starcie."
+}

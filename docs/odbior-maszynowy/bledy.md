@@ -1,6 +1,6 @@
 # Odbiór maszynowy RD – błędy NIE_PRZECHODZI (T6267)
 
-Stan 22.12.2026, 30 z 32 paczek. Szczegóły i zrzuty: `wyniki/<paczka>.json`; skrypty: `tests/odbior-maszynowy/`.
+Stan 22.12.2026, wszystkie 32 paczki (22 błędów). Szczegóły i zrzuty: `wyniki/<paczka>.json`; skrypty: `tests/odbior-maszynowy/`.
 
 ### SNT6.3 (RD-pc06)
 - Ctrl K → „Rytuał” z innego ekranu niż „Dziś” nie pokazuje rytuału – karta przewinięta tuż nad widoczną częścią kolumny.
@@ -106,6 +106,20 @@ Stan 22.12.2026, 30 z 32 paczek. Szczegóły i zrzuty: `wyniki/<paczka>.json`; s
 - oczekiwane: Po strzałce oś zostaje na tej samej godzinie (przewinięcie bez zmian).
 - jest: Przewinięcie spada do 0 – na górze strony panel celów i oś od 05:00; w 3 dniach też 0 (było 703).
 - podejrzany: src/renderer/features/week/WeekPage.tsx:258-276 (WeekBody: przy zmianie tygodnia `useWeekView` zwraca brak widoku → „week-loading” zastępuje siatkę i strona się skraca, przewinięcie spada do 0); DayGrid.tsx:282-312 ustawia oś tylko raz na otwarcie (ref `opened`), więc nic jej nie przywraca. W „3 dniach” (WeekPage.tsx:301-315, DayGrid z nowym kluczem) skutek ten sam.
+
+### UX15.2 (RD-pc26)
+- Ctrl K „twardy koniec” + Enter otwiera ustawienie „Powiadomienia Windows”, a nie pojęcie w „Jak to działa”
+- kroki: Dziś → Ctrl+K → wpisz „twardy koniec” → Enter.
+- oczekiwane: Okno „Jak to działa” otwarte na pojęciu „Twardy koniec projektów” (podświetlone).
+- jest: Zaznaczona jest pierwsza pozycja „Powiadomienia Windows” (Ekrany i ustawienia); Enter otwiera Ustawienia → Powiadomienia i dźwięk.
+- podejrzany: src/renderer/features/settings/settingsIndex.ts:59 – słowa kluczowe field-notices zawierają „twardy koniec projektów” (dodane w UX13, a6ac4b4a, dzień po UX15); src/shared/search.ts:36 – grupa „Ekrany i ustawienia” przed „Pojęcia”, trafienie po słowach kluczowych nie ustępuje trafieniu w nazwę pojęcia. E2E search klika trafienie zamiast Enter, więc tego nie łapie.
+
+### SE5 (RD-pc27)
+- Po zmianie typu dnia w trakcie dnia sesja pokazuje do końca bieżącej minuty załączniki z szablonu starego typu (zamiast nowego).
+- kroki: Dzień zwykły z NY; załącznik w szablonie „Dzień zwykły” (NY) i w szablonie „Zjazd zdalny” (NY). Dzień już utworzony przez prowadzącego (≥3 min po starcie). „Zwykły” → „Zjazd zdalny” → „Zmień typ”, od razu kliknij NY i spójrz na „Załączniki”.
+- oczekiwane: Od razu załącznik z szablonu „Zjazd zdalny”.
+- jest: Do końca minuty zmiany: załącznik z „Dzień zwykły”; po przejściu do następnej minuty – poprawnie z „Zjazd zdalny”.
+- podejrzany: src/renderer/features/today/TodayPage.tsx:209 (placeOfDay z model.state.dayType) – state.dayType to typ obowiązujący w danej minucie (src/shared/engine/day.ts:1087 → settingsAtMinute, day.ts:67 `s.at < k`), więc migawka zmiany liczy się od następnej minuty; przycisk typu (TodayPage.tsx:553) używa facts.snapshots.at(-1).
 
 ### SNT2.4 (RD-pc29)
 - Po „Rozsuń” przesuwającym bloki ukrytego kalendarza linia w oknie nie mówi „(w tym M ukrytych)” (D428).

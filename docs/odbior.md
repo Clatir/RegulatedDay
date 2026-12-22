@@ -31,6 +31,10 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
   pracy. Gdy coś wygląda inaczej niż „Oczekiwany efekt”, zgłoś to tak samo.
 - **W maszynie wirtualnej** (opcjonalnie): 68 z tych punktów może sprawdzić Cowork na świeżej instalacji, bez Twoich
   danych – `docs/odbior-vm.md`. Jego raport to nie odbiór: `[x]` po Twojej akceptacji.
+- **Odbiór maszynowy (22.12.2026, T6267):** wszystkie 763 punkty sprawdzone skryptami – 527 przechodzi, 36 zastąpionych
+  późniejszą decyzją, 22 błędy (do naprawy, `docs/odbior-maszynowy/bledy.md`), 178 zostaje dla Ciebie (częściowo,
+  tylko Windows, nie do sprawdzenia – lista „co sprawdzić” w `docs/odbior-maszynowy/raport.md`). To też nie odbiór:
+  `[x]` po Twojej akceptacji – zbiorczo dla „przechodzi” i „zastąpione” albo punkt po punkcie.
 
 **Kolejność, która oszczędza czas:**
 
