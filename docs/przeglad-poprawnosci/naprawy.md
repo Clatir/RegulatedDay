@@ -14,10 +14,10 @@ potwierdzone i poprawione; 8 z 8 błędów testów własności poprawione (`.fai
 | Polecenie | Wynik |
 | --- | --- |
 | `npm run typecheck` | ok |
-| `npm test` | 10 753 przeszło, 8 pominiętych, 0 błędów (wynik dla stanu przed rundami 3–4; wynik po nich – w opisie commitu) |
+| `npm test` | końcowy stan: 10 759 przeszło, 9 pominiętych, 1 błąd (`night-new-block.test.ts` nie znał pola `at` z rundy 3 – poprawiona asercja, plik 15/15) |
 | `npm run build`, `npm run lint` | ok |
-| `xvfb-run -a npx playwright test` | 226 przeszło, 49 pominiętych, 1 niestabilny: `cofnij-dymki.spec.ts:187` padł pod obciążeniem (7 agentów naraz), osobno przechodzi 2/2 |
-| `npm run test:e2e-mobile` | zob. opis commitu |
+| `xvfb-run -a npx playwright test` | końcowy stan: 227 przeszło, 49 pominiętych, 0 błędów (wcześniejszy przebieg pod obciążeniem 7 agentów: `cofnij-dymki.spec.ts:187` niestabilny) |
+| `npm run test:e2e-mobile` | końcowy stan: 215 przeszło, 73 pominięte, 0 błędów |
 | `node scripts/check-context.mjs` | ok |
 
 Na stanie wyjściowym (`17b51a83`) jedyny czerwony test to `tests/unit/config.test.ts` (A3-05). Sesja działa jako root, więc

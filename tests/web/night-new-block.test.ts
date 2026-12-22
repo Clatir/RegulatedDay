@@ -142,7 +142,7 @@ describe('CZ-1: noc cofnięcia zegara – druga 02:30 to „teraz” 03:00 dla n
     expect(minuteUp(AUTUMN, now)).toBe(lm('03:00'))
     expect(slotGone({ date: AUTUMN, startMin: lm('02:40') }, AUTUMN, now)).toBe(true)
     expect(slotGone({ date: AUTUMN, startMin: lm('03:00') }, AUTUMN, now)).toBe(false)
-    expect(timingAt({ hours: 'plan', past: 'done' }, now)).toEqual({ hours: 'plan', past: 'done', today: AUTUMN, nowMin: lm('03:00') })
+    expect(timingAt({ hours: 'plan', past: 'done' }, now)).toEqual({ hours: 'plan', past: 'done', today: AUTUMN, nowMin: lm('03:00'), at: now })
     // The first pass: as the clock shows it.
     expect(minuteUp(AUTUMN, placeLogical(AUTUMN, lm('02:30')))).toBe(lm('02:30'))
   })
