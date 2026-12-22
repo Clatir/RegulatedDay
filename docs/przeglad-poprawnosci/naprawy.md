@@ -232,6 +232,9 @@ Skrypty z `tests/odbior-maszynowy` posłużyły do potwierdzenia i sprawdzenia p
 
 T6318, T6319, T6330 i T6334 zostały niewykorzystane.
 
+**Testy po obu porcjach (końcowy stan):** typecheck, build, lint, check-context – ok; `npm test` 10 792 przeszło, 8 pominiętych, 0 błędów;
+E2E komputera 230 przeszło, 0 błędów; E2E telefonu 216 przeszło, 0 błędów.
+
 **Przegląd (`/code-review`):**
 - runda 1 (xhigh, cały diff porcji bez drzewa „zaparkowane” i bez UX15.2/SE5): 2 ważne / 0 drobnych – `WeekBody` rysował stary tydzień przy nieudanym odczycie; „Rozsuń” liczył blok z otwartym panelem jako ukryty na innych drogach. Poprawione.
 - runda 1 osobno dla drzewa „zaparkowane / pauza” (high) i dla UX15.2/SE5 (high): 0 / 0.
