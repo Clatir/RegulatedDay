@@ -233,9 +233,9 @@ export function checkPhoneSyntax(text) {
 /**
  * Lookbehinds a library builds only once it found the engine reads them – never a SyntaxError on iOS 16.0: marked 17 tries
  * `new RegExp("(?<=1)(?<!1)")` in a `try` and takes `"(?<!`)()"` only when that worked. Exact texts: another version that
- * changes them fails the check until someone looks again.
+ * changes them fails the check until someone looks again. Oxc (Vite 8) minifies the probe to ``RegExp(`(?<=1)(?<!1)`)`` (T6349).
  */
-const GUARDED_LOOKBEHIND = ['new RegExp("(?<=1)(?<!1)")', '?"(?<!`)()":']
+const GUARDED_LOOKBEHIND = ['new RegExp("(?<=1)(?<!1)")', 'RegExp(`(?<=1)(?<!1)`)', '?"(?<!`)()":']
 
 /** A long text of base64 only – data in the code, not code (WebAssembly or a font built into a script): its `+/38/v` is no literal. */
 const BASE64_TEXT = /(["'`])[A-Za-z0-9+/=]{1000,}\1/g
@@ -364,6 +364,8 @@ function selfTest() {
     [checkPhoneBundle('if(n</[a-z]/v.lastIndex)x()').length === 1, 'zbudowany: flaga v po <'],
     [checkPhoneBundle('var be=(()=>{try{return!!new RegExp("(?<=1)(?<!1)")}catch{return!1}})(),p=s.replace("precode-",be?"(?<!`)()":"(^^|[^`])");').length === 0, 'zbudowany: ok (lookbehind marked po sprawdzeniu silnika)'],
     [checkPhoneBundle('var be=1,p=new RegExp("(?<!`)()");').length === 1, 'zbudowany: lookbehind marked bez sprawdzenia silnika'],
+    [checkPhoneBundle('var w1e=(()=>{try{return!!RegExp(`(?<=1)(?<!1)`)}catch{return!1}})(),p=s.replace(`precode-`,w1e?"(?<!`)()":"(^^|[^`])");').length === 0, 'zbudowany: ok (lookbehind marked po sprawdzeniu silnika, Oxc)'],
+    [checkPhoneBundle('var w1e=1,q=RegExp(`(?<=1)x`);').length === 1, 'zbudowany: inny lookbehind w RegExp z szablonem (Oxc)'],
     [checkCaseClash(['src/a/TileFit.tsx', 'src/a/tileFit.ts']).length === 1, 'pliki: nazwy różne tylko wielkością liter'],
     [checkCaseClash(['src/a/TileFit.tsx', 'src/a/tileFitRules.ts', 'src/b/tileFit.ts']).length === 0, 'pliki: ok (inna nazwa, inny folder)'],
     [checkHelperCalls("helper?.send('toastSetting')").length === 1, 'pomocnik: send bez id'],

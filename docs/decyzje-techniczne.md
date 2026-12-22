@@ -397,3 +397,4 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6346 | FI #1: `ConfigStore` ponawia odrzucony zapis co 5 s (`writeTimer`, nie pisze póki `loadFailed`); zmiany odłożone nakładane przy każdym `load()`; `flush()` przy zamknięciu. |
 | T6347 | FI #13: atrybut „tylko do odczytu” sprawdzany w `writeFileAtomic` (przed zamianą i po EPERM/EACCES) i po odmowie dopisania do logu – komunikat z pełną ścieżką (D1090). |
 | T6348 | FI #11, #12, #14: `check-code --mobile` (składnia iOS 16 w zbudowanym telefonie, krok w zadaniu `ios`); `forbidOnly` i reporter pustego shardu w 3 konfiguracjach Playwright; check-context wyszukuje zakresy T po nazwie i sprawdza nakładanie. |
+| T6349 | `check-code --mobile` przepuszcza próbę lookbehind marked 17 także w zapisie Oxc (Vite 8: ``RegExp(`(?<=1)(?<!1)`)``) – złożenie T6348 (zapis esbuild) z T6335–T6343 (Oxc) dawało czerwone zadanie iPhone w PR #186; samosprawdzenie z obiema postaciami. |
