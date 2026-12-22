@@ -45,6 +45,12 @@ równorzędnych tiptapa).
   tylko `/favicon.ico` (T6313). WebKit z Playwright 1.66 pyta o `/favicon.ico`, a tekst komunikatu
   („Failed to load resource: … 404”) nie ma już adresu, więc dawny filtr `/favicon/` w `phone.spec.ts` nie działał,
   a `smoke.spec.ts` nie miał żadnego. Aplikacja na iPhonie (Capacitor) ikony nie pobiera – to zachowanie przeglądarki testowej.
+- `tests/e2e-mobile/screens.spec.ts` – dwa testy „Tydzień” (arkusz nowego bloku) dostają rozmiar 390 × 844 przez
+  `test.use({ viewport, screen })` zamiast `page.setViewportSize` po załadowaniu (T6318). WebKit z Playwright 1.66 na macOS
+  (tylko CI iPhone'a) po `setViewportSize` zmienia `innerHeight`, ale układ strony zostaje na wysokości domyślnego viewportu
+  iPhone 13 (664 px; diagnostyka w CI: `scrollingElement.clientHeight` 664 przy `innerHeight` 844) – przyciski arkusza na
+  y = 802 leżały poza obszarem trafień („`<html>` intercepts pointer events”). Chromium i WebKit na Linuksie tego nie mają.
+  Inne testy z `setViewportSize` nie klikają poniżej 664 px i przeszły.
 - `ios/App/CapApp-SPM/Package.swift` – `capacitor-swift-pm` 8.7.1.
 - `tsconfig.json` (konfiguracja zbiorcza z `references`) – usunięte `"baseUrl": "."`: TypeScript 7 go nie ma
   (`TS5102`); `paths` zaczynają się od `./`, więc znaczą to samo. `npm run typecheck` tego pliku nie czyta, ale edytor
@@ -79,6 +85,8 @@ Pomocnik C#, strażnik, instalator (`electron-builder.cjs`, `build-windows.cmd`)
   instalacja z `--omit=optional` zepsułaby `typecheck` (CI i `build-windows.cmd` używają zwykłego `npm ci`).
 - **T6316** Capacitor 8.7.1 i najnowsze wtyczki 8.x; tiptap 3.35.3 – wszystko przypięte dokładnie (jak FI T847).
   Skutek: zmienia się odcisk części natywnej (`nativeFingerprint`, T4507) – patrz „Ryzyka”, pierwszy punkt.
+- **T6318** E2E telefonu: rozmiar wyższy niż domyślny viewport urządzenia, gdy test klika w dolną część ekranu – przez
+  `test.use({ viewport, screen })`, nie `setViewportSize` po załadowaniu (WebKit Playwright ≥ 1.66 na macOS).
 - **T6317** Wyższe wersje główne (`@vitejs/plugin-react` 6, `@types/node` 24+, jsdom 31, marked 18, pdfjs-dist 6, Capacitor 9) –
   poza tą zmianą, osobne decyzje.
 
@@ -91,7 +99,7 @@ Pomocnik C#, strażnik, instalator (`electron-builder.cjs`, `build-windows.cmd`)
 | `npm run build` | ok – `out/main`: `start.js`, `index.js`, `worker.js` |
 | `npm run lint`, `check-code --mobile`, `--self-test` | ok (po T6312) |
 | `npm run build:mobile:e2e`, `npm run cap:sync` | ok |
-| E2E telefonu | 213 + 73 pominięte; 2 błędy (favicon) → po T6313 zielone |
+| E2E telefonu (Chromium) | 213 + 73 pominięte; 2 błędy (favicon) → po T6313 zielone; WebKit lokalnie niedostępny (CDN Playwright zablokowany) – sprawdza CI iPhone'a |
 | E2E komputera (`xvfb-run -a`) | 226 + 49 pominiętych, 1 błąd: `self-run.spec.ts` (samoczynny start „Kolacji” nie nastąpił w 60 s); osobno zielony – niestabilność czasowa pod obciążeniem, nie zmiana zachowania |
 | `node scripts/check-context.mjs` | ok |
 
@@ -100,7 +108,8 @@ proces główny (bez minifikacji) `index.js` 931 → 1090, `start.js` 5,5 → 7,
 `npm audit` – te same znaleziska co na `main` (cross-spawn 7.0.6, minimatch 10.2.6 w narzędziach electron-builder).
 
 ## CI
-Wynik w opisie PR (Linux, Windows, iPhone).
+PR #185. Bieg 1 (`50930013549`): Linux zielony, iPhone czerwony – 2 testy „Tydzień” w WebKit (T6318), reszta przerwana.
+Bieg 2 (`50933647687`): diagnostyka (commit tymczasowy, cofnięty). Wynik końcowy – w opisie PR.
 
 ## Ryzyka i odbiór ręczny
 - **Telefon: następne wydanie wymaga nowego `.ipa` w AltStore (dla sesji głównej).** Wersje `@capacitor/*` i
