@@ -1,0 +1,294 @@
+{
+  "batch": "RD-pc14",
+  "results": [
+    {
+      "id": "N13.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n13-n14-tree.spec.ts, test „N13.1 + N13.2”: Ustawienia → Kategorie, pasek „od jutra”, Ctrl+klik 6 podkategorii z ciałem 0, „Zmień 6 ▾” → „Koszt…”, ciało 2, „Zapisz”. Linia „Zmieniono 6 podkategorii · Cofnij”; od jutra ciało 2 w każdej, głowa/emocje/bodźce identyczne jak przed zmianą; „od dziś” pokazuje wszystkie stare wartości. Zielony też e2e category-tree „zaznaczanie w Kategoriach” i unit category-group (Koszt…, tylko ruszone pule). Zrzuty obejrzane. Uwaga: linia stoi pod drzewem (na końcu sekcji, nad „Kalendarzami”), nie nad nim – miejsce wg T2710 („linia na dawnym miejscu”); różnica tylko w układzie.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N13.1-1-linia-od-jutra.png",
+        "test-results/odbior-maszynowy/RD-pc14/N13.1-2-od-dzis-stare.png"
+      ]
+    },
+    {
+      "id": "N13.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Ten sam test (tests/odbior-maszynowy/pc/RD-pc14/n13-n14-tree.spec.ts): „Cofnij” w linii – ciało wraca do 0 w każdej z 6 podkategorii, wszystkie cztery pule identyczne jak przed zmianą, linia znika. Unit category-group „Cofnij (jak D567 p.4)” – zmieniona w międzyczasie zostaje. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N13.2-1-po-cofnij.png"
+      ]
+    },
+    {
+      "id": "N13.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n13-n14-tree.spec.ts, test „N13.3”: Analiza i Journaling (Ctrl+klik) oraz wariant „Nauka — słuchanie” (otwarta podkategoria Nauka), prawy przycisk na wierszu → menu „Zmień 2 podkategorie i 1 wariant” → „Przenieś do kategorii ▸” → „Wolne”. Obie podkategorie w „Wolne”, linia „Przeniesiono 2 podkategorie · pominięto 1: warianty zostają przy swojej podkategorii · Cofnij”, wariant dalej przy „Nauce”, która nie zmieniła kategorii. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N13.3-1-menu-przenies.png",
+        "test-results/odbior-maszynowy/RD-pc14/N13.3-2-po-przeniesieniu.png"
+      ]
+    },
+    {
+      "id": "N13.4",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n13-n14-tree.spec.ts, test „N13.4”: klik w pierwszą podkategorię drzewa, Shift+klik w piątą – zaznaczone dokładnie pierwsze 5 wierszy w kolejności DOM drzewa, pasek „Zaznaczone: 5”; Esc – zero zaznaczonych. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N13.4-1-zaznaczone-5.png",
+        "test-results/odbior-maszynowy/RD-pc14/N13.4-2-po-esc.png"
+      ]
+    },
+    {
+      "id": "N14.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n13-n14-tree.spec.ts, test „N14.1 + N14.2 + N14.3”: przed dodaniem brak linii (startowe podkategorie z ciałem 0 – Analiza, Sesja itd. – nie są liczone); po dodaniu Alfa, Beta, Gamma w „Praca” nad drzewem „3 podkategorie mają ciało 0 · Uzupełnij · ×”. Zielony też e2e category-tree „Uzupełnij ciało (D623)” (liczy 1, 2, 3) i unit category-group (startowe pominięte). Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N14.1-1-linia.png"
+      ]
+    },
+    {
+      "id": "N14.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Ten sam test: „Uzupełnij” → okno z 3 wierszami, wpisane 1, 2, 3, „Zapisz”. Od daty paska (od jutra) ciało 1/2/3, głowa/emocje/bodźce nowych bez zmian, linia nad drzewem znika, linia „Uzupełniono ciało: 3 podkategorie · Cofnij”. Unit: jeden wpis ustawień od jutra, dziś bez zmiany. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N14.2-1-okno.png",
+        "test-results/odbior-maszynowy/RD-pc14/N14.2-2-po-zapisie.png"
+      ]
+    },
+    {
+      "id": "N14.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Ten sam test: „×” chowa linię, nowa podkategoria Delta (ciało 0) – linia nie wraca. Potem druga instancja aplikacji z innym folderem danych aplikacji (nowy identyfikator komputera) na tym samym folderze danych: Delta i Alfa z ciałem 0, linii nie ma, także po dodaniu Epsilon. Flaga trzymana w rd.json (bodyFillHidden); fs restore.test – przywrócenie starszego rd.json nie przywraca linii. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N14.3-1-po-x-i-nowej.png",
+        "test-results/odbior-maszynowy/RD-pc14/N14.3-2-drugi-komputer.png"
+      ]
+    },
+    {
+      "id": "N5.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n5-gaps.spec.ts, test „N5.1 + N5.2” (zegar 08:00): stały blok do pierwszej luki, luka 30 min, blok 60 min, luka 45 min, blok do maksimum 19:00; na „Dziś” sprawy 30, 45, 30 min. Plan poranny → „Rozłóż w luki”: Pierwsza w luce 30, Druga w luce 45, Trzecia bez bloku; żaden istniejący blok nie zmienił godziny ani długości; żadna sprawa przed teraz ani za 19:00; linia „Zaplanowano 2 sprawy w lukach · 1 się nie zmieściła · Cofnij”. Zielony też e2e cases „Rozłóż w luki (D624)” i unit gap-fill (nie przed teraz, nie za maksimum, siatka 5 min). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N5.1-0-przed.png",
+        "test-results/odbior-maszynowy/RD-pc14/N5.1-1-po-rozlozeniu.png"
+      ]
+    },
+    {
+      "id": "N5.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Ten sam test: „Cofnij” w linii – bloki spraw znikają z pliku dnia, żaden rekord sprawy nie ma bloku, wszystkie 3 dalej na „Dziś”, przycisk „Rozłóż w luki” znów jest. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N5.2-1-po-cofnij.png"
+      ]
+    },
+    {
+      "id": "N5.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n5-gaps.spec.ts, test „N5.3”: stały blok od przed teraz do maksimum 19:00, dwie sprawy na „Dziś”; „Rozłóż w luki” – dymek „Żadna sprawa nie mieści się w lukach dnia”, linii z „Cofnij” brak, plik dnia bajt w bajt bez zmian, rekordy bez bloku. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N5.3-1-dymek.png"
+      ]
+    },
+    {
+      "id": "N6.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n6-hint.spec.ts: (a) tylko 4 bloki „Inne” zakończone „Skończyłem” po 45 min – nowy blok jutro 30 min bez podpowiedzi; (b) 5 bloków – nowy blok jutro, długość ustawiona na 30 min, pod „Długość” „zwykle trwa 45 min · Przyjmij”; „Przyjmij” – pole 45 min, w pliku dnia 45, linia znika. Zielony też e2e duration-hint i unit duration-hint / fs duration-history. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N6.1-0-cztery-bloki-bez-podpowiedzi.png",
+        "test-results/odbior-maszynowy/RD-pc14/N6.1-1-podpowiedz.png",
+        "test-results/odbior-maszynowy/RD-pc14/N6.1-2-po-przyjmij.png"
+      ]
+    },
+    {
+      "id": "N6.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n6-hint.spec.ts: Ustawienia → przełącznik „Podpowiedzi długości z historii” (włączony domyślnie) wyłączony; od razu w „Sprawach” sprawa 30 min nie ma podpowiedzi (miała ją przed chwilą), a panel niezaczętego bloku dziś też bez podpowiedzi. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N6.2-0-ustawienie.png",
+        "test-results/odbior-maszynowy/RD-pc14/N6.2-1-sprawy-bez.png",
+        "test-results/odbior-maszynowy/RD-pc14/N6.2-2-blok-bez.png"
+      ]
+    },
+    {
+      "id": "N6.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n6-hint.spec.ts: zadanie „Inne obowiązki” z szacunkiem 30 min w Skrzynce – pod wierszem „zwykle trwa 45 min · Przyjmij”; „Przyjmij” – estimateMin 45 w rekordzie, tytuł, lista, kategoria, stan i blok bez zmian, podpowiedź znika. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N6.3-1-sprawa-podpowiedz.png",
+        "test-results/odbior-maszynowy/RD-pc14/N6.3-2-po-przyjmij.png"
+      ]
+    },
+    {
+      "id": "N6.4",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n6-hint.spec.ts (zegar 15:00): panel bloku dziś jeszcze niezaczętego ma podpowiedź (kontrola), panel bloku trwającego (block.start 10 min temu, „biegnie”) – bez podpowiedzi; panel bloku wczoraj – bez podpowiedzi. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N6.4-1-trwajacy-bez.png",
+        "test-results/odbior-maszynowy/RD-pc14/N6.4-2-wczoraj-bez.png"
+      ]
+    },
+    {
+      "id": "N24.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n24-removed.spec.ts, test „N24.1 + N24.2 + N24.3”: w „Dziś” usunięty blok „Drugi” 12:00–12:30 (obok Pierwszy 10:00 i Trzeci 12:30). Historia → „Usunięte · 30 dni”: wiersz „Drugi · 21.12.2026 · 12:00–12:30 · usunięto …”. „Przywróć” – blok znów 12:00 / 30 min, Pierwszy i Trzeci bez zmian, wiersz znika; „Cofnij” z dymka usuwa go ponownie (wraca na listę). Zielony też e2e history-removed i fs removed/removed-flows. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N24.1-1-lista.png",
+        "test-results/odbior-maszynowy/RD-pc14/N24.1-2-przywrocony-dymek.png"
+      ]
+    },
+    {
+      "id": "N24.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Ten sam test: zadanie „Raport kwartalny” (lista „W tym tygodniu”, szacunek 40 min) usunięte klawiszem Del w „Sprawach”; na liście jako „Zadanie: Raport kwartalny” (bez id); po „Przywróć” rekord wraca z tym samym tytułem, listą, szacunkiem i kategorią, wiersz znika z usuniętych, w „Sprawach” sprawa na liście „week”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N24.1-1-lista.png",
+        "test-results/odbior-maszynowy/RD-pc14/N24.2-1-sprawa-wrocila.png"
+      ]
+    },
+    {
+      "id": "N24.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Ten sam test: blok „Drugi” z załącznikiem-linkiem „Specyfikacja klienta”; po usunięciu bloku załącznik ma removedAt, po „Przywróć” removedAt = null, panel bloku pokazuje załącznik, kafelek „📎1”. fs removed „runda 2/3” – dokładnie te załączniki, które zdjęło usunięcie. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N24.3-0-blok-z-zalacznikiem.png",
+        "test-results/odbior-maszynowy/RD-pc14/N24.3-1-zalacznik-wrocil.png"
+      ]
+    },
+    {
+      "id": "N24.4",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n24-removed.spec.ts, test „N24.4”: blok usunięty z wczoraj („Przywróć” najpierw aktywne), potem do logu wczoraj dopisane day.freeze (inny komputer) i ponowne uruchomienie: wiersz „Wczorajszy”, „Przywróć” wyłączone, pod nazwą „Dzień zamrożony – nie można zmienić”. fs removed „dzień zamrożony”. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N24.4-1-zamrozony.png"
+      ]
+    },
+    {
+      "id": "N15.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n15-save-as.spec.ts, test „N15.1 + N15.2”: dziś 3 własne bloki (Raport 18:00, Trening 20:00, Kolacja stała 21:00), „⋯” → „Zapisz jako szablon…” (Dzień zwykły, od jutra, „3 bloki”) → „Zapisz”. Linia „Zapisano 3 bloki w szablonie „Dzień zwykły” od 22.12 · Cofnij”; dzień za 2 dni ma te bloki o 18:00/20:00/21:00 z nazwami; plik dziś i plik wczoraj bajt w bajt bez zmian, wczoraj bez bloków szablonu; wcześniejsze wersje szablonu identyczne. Zielony też e2e save-as i unit/fs save-as. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N15.1-1-okno.png",
+        "test-results/odbior-maszynowy/RD-pc14/N15.1-2-linia.png",
+        "test-results/odbior-maszynowy/RD-pc14/N15.1-3-dzien-za-2-dni.png"
+      ]
+    },
+    {
+      "id": "N15.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Ten sam test: zamiast „Cofnij” w linii – Ctrl+Z: wersja od jutra znika z pliku szablonu, wersje szablonu dokładnie jak przed zapisem (inne zmiany nietknięte), dzień za 2 dni bez tych bloków. Wariant z „Cofnij” w linii – e2e save-as (zielony). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N15.2-1-po-ctrl-z.png",
+        "test-results/odbior-maszynowy/RD-pc14/N15.2-2-szablony.png"
+      ]
+    },
+    {
+      "id": "N15.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n15-save-as.spec.ts, test „N15.3”: „Tydzień”, wtorek przyszłego tygodnia, Ctrl+klik 3 bloki w kolejności 20:00, 21:00, 19:00 → prawy przycisk → „Zapisz jako rutynę…”: nazwa „Pierwszy krok” (blok 19:00), kroki Pierwszy 30 min, Drugi 45 min, Trzeci 20 min (kolejność startu); „Zapisz” – linia „Zapisano rutynę „Pierwszy krok” · 3 kroki”, plik rutyny z tymi krokami, plik dnia bajt w bajt bez zmian (bloki bez rutyny). Bloki wtorku i czwartku: „Zapisz jako rutynę…” i „…szablon…” wyłączone (aria-disabled) z podpowiedzią „Szablon i rutynę zapiszesz z bloków jednego dnia”, klik nic nie otwiera. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N15.3-1-okno-rutyny.png",
+        "test-results/odbior-maszynowy/RD-pc14/N15.3-2-linia.png",
+        "test-results/odbior-maszynowy/RD-pc14/N15.3-3-dwa-dni-wylaczone.png"
+      ]
+    },
+    {
+      "id": "N15.4",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n15-save-as.spec.ts, test „N15.4”: dziś pobudka 07:00 (szablon 06:00), poranny elastyczny 07:15 i stały 13:00; zapis jako szablon od jutra – w wersji szablonu poranny 06:15, stały 13:00; dzień za 2 dni z pobudką szablonu pokazuje Poranny 06:15 (raz przesunięty) i Stały 13:00. Uwaga: granicą poranka jest pierwszy stały blok szablonu – sesja Londyn 08:00 (wpis szablonu, także gdy dzień ma sesję na „nie”), więc blok o 08:00 i później nie jest „poranny” – zgodnie z T-regułą w engine/saveAs. Zielone fs save-as „pobudka dziś 09:00” i unit save-as (D617). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N15.4-1-okno.png",
+        "test-results/odbior-maszynowy/RD-pc14/N15.4-2-przyszly-dzien.png"
+      ]
+    },
+    {
+      "id": "N16.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n16-week-copy.spec.ts, test „N16.1”: następny tydzień (pn 12:00 i 19:00, śr 20:00; sesje Londyn/NY z szablonu) → „Skopiuj tydzień do…” → „2 następne tygodnie”: bez pytania, linia „Skopiowano tydzień … na 2 tygodnie: dodano 6 bloków … · Cofnij”; pn → pn i śr → śr w tych samych godzinach i długościach, inne dni puste, w plikach celu tylko kopie własnych bloków (sesje nie kopiowane), docelowa środa typu „Weekend” zostaje „Weekend”, poniedziałek bez wpisanego typu; „Cofnij” przywraca wszystkie dni. Serie i bufory – unit week-copy („co się kopiuje”). Zielony też e2e week-copy. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N16.1-1-menu.png",
+        "test-results/odbior-maszynowy/RD-pc14/N16.1-2-nastepny-tydzien.png"
+      ]
+    },
+    {
+      "id": "N16.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc14/n16-week-copy.spec.ts: (a) kolizja w obu docelowych poniedziałkach – jedno okno „Dni 04.01.2027, 11.01.2027 mają już w tych godzinach inne bloki”, „Nadpisz plan” odwołuje tylko kolidujący „Mój” w obu dniach, kopie dodane, inny blok nietknięty, linia „dodano 4 bloki · odwołano 2”; „Uzupełnij luki” pomija kolidującą kopię – e2e week-copy (zielony). (b) wtorek „Nauka A” z „Obok” obok niego, w celu ta sama „Nauka A” w grupie 3 bloków (= „Najwięcej bloków naraz”): kopia tygodnia bez pytania, linia „… dodano 1 blok · pominięto 1 (grupa pełna) · już w planie: 2”, bloki grupy nieodwołane. Nadpisz nie rusza sesji/zaczętych/bloków własnej grupy – unit week-copy (T2958). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc14/N16.2-1-grupa-pelna.png",
+        "test-results/odbior-maszynowy/RD-pc14/N16.2-2-pytanie.png",
+        "test-results/odbior-maszynowy/RD-pc14/N16.2-3-po-nadpisz.png"
+      ]
+    }
+  ],
+  "notes": "Wszystkie 24 punkty sprawdzone maszynowo i zgodne. Własne skrypty: tests/odbior-maszynowy/pc/RD-pc14/ (16 testów, wszystkie zielone w jednym przebiegu, 1,8 min); zielone także istniejące e2e: category-tree (3), duration-hint, history-removed, save-as, week-copy (2), cases „Rozłóż w luki”, oraz 13 plików unit/fs (235 testów: gap-fill, gap-slots, week-copy, save-as, duration-hint, duration-history, category-group, category-tree, removed, restore, removed-flows, group-edit). Uwagi poboczne (nie blokują punktów): 1) linia „Zmieniono / Uzupełniono / Przeniesiono …” w Kategoriach stoi pod drzewem, a nie nad nim jak w opisie N13.1 (T2710); 2) gdy kopia tygodnia nic nie dodaje, zamiast linii jest dymek „Nic nie skopiowano – bloki ich grupa jest pełna (1) · są już w planie (2)” – zdanie po myślniku jest niezgrabne gramatycznie (kosmetyka tekstu, weekCopy.ts:110); 3) w „Tygodniu” Ctrl+klik w bardzo niski kafelek (blok 20 min obok innego, wysokość ok. 15 px) nie dodał go do zaznaczenia (menu „Zmień 1 blok”) – nie dotyczy żadnego punktu tej paczki, warto sprawdzić ręcznie; 4) na jednym zrzucie (N6.1-1) pasek w oknie pokazywał chwilowo „Brak folderu danych” przy otwartym folderze – przejściowe pod obciążeniem, później poprawnie. Niestabilności nie było (tylko jedno ponowienie z powodu menu zamykanego przewinięciem – poprawka w skrypcie)."
+}

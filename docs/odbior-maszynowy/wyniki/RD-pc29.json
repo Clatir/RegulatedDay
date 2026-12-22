@@ -1,0 +1,195 @@
+{
+ "batch": "RD-pc29",
+ "results": [
+  {
+   "id": "I5",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/I5-U2-U5-nowy-blok.spec.ts („I5 + U2…”, zegar 07:00): goły klik w puste miejsce osi „Dziś” – brak panelu, kafelka szkicu i zapisu w pliku; przeciągnięcie 10:00–11:00 – kafelek z przerywaną ramką „10:00–11:00” i blok po zamknięciu; w „Szablonach” klik w pustą oś dodaje blok i otwiera panel. Uruchomione też tests/e2e/block-autosave.spec.ts (6/6) i tests/web/axis-click.test.ts – zielone. Uwaga: klik w kolumnę godzin „Dziś” pokazuje przycisk „+ Blok HH:MM” (D953 b) – sam nic nie tworzy.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/I5-1-klik-osi-nic.png",
+    "test-results/odbior-maszynowy/RD-pc29/I5-2-przeciagniecie-szkic.png",
+    "test-results/odbior-maszynowy/RD-pc29/I5-3-szablony-klik-dodaje.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "U2",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/I5-U2-U5-nowy-blok.spec.ts: przeciągnięcie, wpis nazwy, klik w tytuł dnia – blok w pliku bez „Dodaj”, dymek „Dodano blok · Cofnij”; klik osi + klik w tytuł – nic; „+ Blok”, 20:00, Enter – zapis przy pierwszym polu, pole zostaje, „Cofnij” zdejmuje blok; „Tydzień” – przeciągnięcie wt→śr, klik obok okienka: 2 bloki i „Dodano 2 bloki · Cofnij”, goły klik siatki + klik obok nic nie zostawia. block-autosave.spec.ts 6/6, block-end (web) zielone. Zmiana (D496): goły klik osi „Dziś” nie otwiera już szkicu; kafelek idzie za początkiem/końcem/długością (D466), nie za niezatwierdzoną nazwą.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/U2-1-zapis-sam-dodano-blok.png",
+    "test-results/odbior-maszynowy/RD-pc29/U2-2-tydzien-dwa-dni-okienko.png",
+    "test-results/odbior-maszynowy/RD-pc29/U2-3-tydzien-dodano-2-bloki.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": "D496 (1.21.0) – klik osi „Dziś” nic nie tworzy; T1045 – nietknięty „+ Blok” zapisuje się przy „Zamknij”"
+  },
+  {
+   "id": "U5",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/I5-U2-U5-nowy-blok.spec.ts („U5…”): blok 22:00, koniec 9:00 → 11 h, „09:00 +1”, „+1 dzień”, początek bez zmian; blok 9:00, koniec 10:30 → 1 h 30 min, długość 45 → koniec 09:45; blok „po bloku” – „ok. HH:MM” bez pola. „Postaw na osi” w Sprawach (koniec zmienia długość, szacunek zostaje) i „Koniec” w wykładach – e2e block-autosave.spec.ts (zielony); tests/unit/block-end, tests/web/block-end (także kreator, „Tydzień”), case-block-length – zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/U5-1-koniec-nastepnej-doby.png",
+    "test-results/odbior-maszynowy/RD-pc29/U5-2-dlugosc-45.png",
+    "test-results/odbior-maszynowy/RD-pc29/U5-3-po-bloku-ok.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "U1",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/U1-U4-U8-panel-bloku.spec.ts (dwa testy U1): wybór rutyny pokazuje jej 3 kroki z nazwami i czasami, „kroki: 45 min…”; długość 30 – „kroki: 45 min z 30 min” i ostrzeżenie, długość zostaje 30; dodany krok z czasem (5 min) i bez – po ponownym otwarciu czas jest. Zmiana (D480): wybór rutyny nie kopiuje kroków – blok bez własnej listy idzie za zmienioną definicją rutyny („Zimny prysznic”), blok ze skopiowaną listą (1.20–1.21) zostaje; wybór rutyny ustawia długość z rutyny. Unit/web steps-time zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/U1-1-kroki-z-rutyny.png",
+    "test-results/odbior-maszynowy/RD-pc29/U1-2-ostrzezenie.png",
+    "test-results/odbior-maszynowy/RD-pc29/U1-3-po-ponownym-otwarciu.png",
+    "test-results/odbior-maszynowy/RD-pc29/U1-4-definicja-zmieniona-blok-bez-kopii.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": "D480 (1.21.0) – wybór rutyny bez kopii kroków (zastępuje kopię z D460)"
+  },
+  {
+   "id": "U6",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/U6-powtarzanie.spec.ts: zadanie „Wykonać” dziś (pn 21.12), „Powtarzaj” co tydzień pn i czw, „Zapisz powtarzanie”; odhaczenie – dymek „Następne: „Podlać kwiaty” – wykonać cz 24.12 · Cofnij”, nowe zadanie z datą 24.12 i krokiem nieodhaczonym; „Cofnij” usuwa następne i przywraca zadanie; ponowne odhaczenie – jedno następne. Drugie zadanie codziennie „po 2 razach” – po drugim odhaczeniu brak trzeciego. Dwa komputery – tests/fs/cases-repeat.test.ts i web (następne już jest – nie pisze się drugi raz) zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/U6-1-powtarzaj-pn-czw.png",
+    "test-results/odbior-maszynowy/RD-pc29/U6-2-nastepne-dymek.png",
+    "test-results/odbior-maszynowy/RD-pc29/U6-3-po-2-razach-brak-nastepnego.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "U3",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/U3-del.spec.ts + tests/e2e/delete-key.spec.ts (5/5) i tests/web/delete-key.test.ts: Del na jednym bloku usuwa od razu z „Cofnij” (D1079), na dwóch pyta „Usunąć 2 bloki?” (Esc zostawia, Enter usuwa); krok – „Usunąć „Drugi krok”?”, Esc nic, Enter usuwa, „Cofnij” przywraca; wydarzenie całodniowe – pytanie, Esc nic, Enter usuwa, linia „Cofnij” przywraca; rutyna – pytanie i „Cofnij”; blok serii – tylko okno zakresu (bez drugiego okna); Del w polu nazwy kasuje literę; klik w blok „Tygodnia” otwiera „Dziś” z blokiem zaznaczonym. Zmiana (D1079): jeden blok/jedna sprawa bez pytania; blok z szablonu – od razu „Odwołaj” z „Cofnij” (kod TodayPage.tsx:665, nie klikane). Okno pytania stoi u góry pośrodku (jak w 1.20.0), nie w pionowym środku – tylko wygląd. Załącznik – tylko test web.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/U3-1-blok-del-od-razu-cofnij.png",
+    "test-results/odbior-maszynowy/RD-pc29/U3-2-krok-pytanie.png",
+    "test-results/odbior-maszynowy/RD-pc29/U3-3-seria-zakres.png",
+    "test-results/odbior-maszynowy/RD-pc29/U3-4-calodniowe-del.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": "D1079 (17.12.2026) – Del przy jednym bloku/sprawie usuwa od razu z „Cofnij”; pytanie przy ≥ 2 blokach i serii"
+  },
+  {
+   "id": "U4",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/U1-U4-U8-panel-bloku.spec.ts („U4…”) + delete-key.spec.ts („+ Nowa…” rutyna – okno na środku, zapis tworzy rutynę z krokami, blok ją dostaje z długością, Esc nic) + tests/web/new-thing.test.ts: „+ Nowa…” w „Wariancie” i „Podkategorii” – okno na środku (sprawdzone współrzędne), po zapisie nowy wariant/podkategoria od razu wybrane w bloku, widoczne w Ustawieniach; Esc nic nie zapisuje (pierwsze Esc w polu z tekstem cofa wpis, drugie zamyka okno – zasada Esc całej aplikacji). Zmiana (D510): lista „Kategoria” to dziś „Podkategoria”.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/U4-1-okno-wariant.png",
+    "test-results/odbior-maszynowy/RD-pc29/U4-2-okno-podkategoria.png",
+    "test-results/odbior-maszynowy/RD-pc29/U4-3-wybrane-w-bloku.png",
+    "test-results/odbior-maszynowy/RD-pc29/U4-4-ustawienia.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": "D510 – drzewo kategorii: „Kategoria” w panelu bloku to „Podkategoria”"
+  },
+  {
+   "id": "U8",
+   "verdict": "CZESCIOWO",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/U1-U4-U8-panel-bloku.spec.ts („U8…”): plik dnia z blokami „tag”: secondShift / weeklyAnalysis i „waitUntilMin” otwiera się bez błędu, panel bloku pracy bez „Oznaczenie”, po zmianie długości stare pola zostają w pliku; przejście kreatora (14 kroków) bez kroku „Druga zmiana”. tests/unit/engine/no-marks-d467.test.ts (wieczorna sesja czeka na „Zacznij” przez kategorię, liczy się do pracy i granicy; wersja reguł rośnie) i wizard.spec.ts – zielone. Grep: brak tekstów „Druga zmiana”/„Oznaczenie” w src.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/U8-1-panel-pracy-bez-oznaczenia.png",
+    "test-results/odbior-maszynowy/RD-pc29/U8-2-wieczorna-sesja.png"
+   ],
+   "windowsRemaining": "Na drugim komputerze ze starszą wersją (sprzed 1.20.0) otwórz ten sam dzień z wieczornym blokiem i zmień coś – dzień nie może się zepsuć (OneDrive, dwie wersje).",
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "SNT2.1",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypty tests/odbior-maszynowy/pc/RD-pc29/SNT2-kalendarze.spec.ts i tests/odbior-maszynowy/pc/RD-pc29/SNT2-limit-rozsuwanie.spec.ts („SNT2.1…”): lista zaczyna się od „Moje” (bez „Usuń”, „zawsze jest”); „Praca” dodana z polem – kolor z palety inny niż „Moje”, pole się czyści, pusta nazwa – „Dodaj” wyłączone; zmiana nazwy i koloru „Praca” i „Moje” zapisuje się; przy 12 kalendarzach pole i „Dodaj” wyłączone z napisem „Najwyżej 12 kalendarzy – usuń któryś, żeby dodać nowy.”; usunięcie „Praca” – toast „Usunięto kalendarz „Praca” – do „Moje” wraca: 1 kategoria i 1 wydarzenie. · Cofnij”, kategoria w „Moje”; „Cofnij” – kalendarz na 2. miejscu z kategorią. tests/web/calendars-settings.test.ts i tests/unit/calendars.test.ts zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.1-1-ustawienia-kalendarze.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.1-2-dwanascie-limit.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.1-3-usuniecie-toast.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.1-4-cofnij-na-miejsce.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "SNT2.2",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/SNT2-kalendarze.spec.ts: przy jednym kalendarzu karta wydarzenia całodniowego bez pola „Kalendarz”; po dodaniu „Praca” w wierszu „Inne obowiązki” wybór „Praca” → „Moje” → „Praca” działa od razu; karta wydarzenia – pole „Kalendarz” domyślnie „Moje”, zapis „Praca” zostaje po ponownym otwarciu (calendarId w pliku); podsumowanie dnia (budżet pracy, minimum regeneracji) identyczne przed i po przypisaniu. Kategoria/wydarzenie z usuniętego kalendarza → „Moje”: tests/unit/calendars, tests/fs/calendars, tests/web/calendars-allday-card i calendars-records – zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.2-1-karta-bez-pola-kalendarz.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.2-2-karta-kalendarz-praca.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "SNT2.3",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/SNT2-kalendarze.spec.ts + tests/e2e/calendars.spec.ts (zielony) + web calendars-chips/views: przy jednym kalendarzu brak żetonów i „ukryte” w „Dziś”, „Tydzień”, „3 dni”, „Agenda” i miesiącu; po dodaniu „Praca” żetony „Moje”, „Praca” w kolejności z kolorem, ten sam stan we wszystkich widokach; odznaczenie chowa blok, blok trwający i wydarzenie z „Dziś” i z kolumny „Tygodnia”, „ukryte: 3”; „Tydzień” liczy cały tydzień („ukryte: 5” z jutrem i pojutrzem); „Agenda” – dzień z samymi ukrytymi pisze „ukryte: 1”, nie „nic”; godziny osi „Dziś” bez zmian; po restarcie okna „Praca” nadal odznaczona, zaznaczenie przywraca blok. Dodatkowo jest przycisk „Pokaż wszystkie (1)” (UX17).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.3-1-zetony-dzis.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.3-2-dzis-praca-ukryta.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.3-3-tydzien-ukryte.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.3-4-agenda.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.3-5-miesiac.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.3-6-po-restarcie-zaznaczona.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": null
+  },
+  {
+   "id": "SNT2.4",
+   "verdict": "NIE_PRZECHODZI",
+   "how": "Skrypty tests/odbior-maszynowy/pc/RD-pc29/SNT2-kalendarze.spec.ts i tests/odbior-maszynowy/pc/RD-pc29/SNT2-limit-rozsuwanie.spec.ts („SNT2.4…”): przy ukryciu „Praca” tekst pasów energii, znaczniki osi (granica, maksimum), podsumowanie dnia i kropka obciążenia w miesiącu bez zmian; dane paska pulpitu (window.rd.widget) dalej mają blok trwający z ukrytego kalendarza, linie paska bez słowa o ukrytych. Rozsuwanie po D708 („nic nie przesuwa się samo”): przeciągnięcie widocznego bloku na miejsce ukrytych daje linię „Nakłada się na 1 blok · Rozsuń · Cofnij”, „Rozsuń” przesuwa oba ukryte bloki (dobrze), ale linia w oknie mówi tylko „Przesunięto 2 bloki” – bez „(w tym 2 ukrytych)”. tests/web/calendars-views (funkcja tekstu) zielony, ale ścieżka „Rozsuń” go nie używa.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.4-1-po-przeciagnieciu.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.4-2-rozsuniete.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.3-2-dzis-praca-ukryta.png"
+   ],
+   "windowsRemaining": "Prawdziwy pasek pulpitu przy ukrytym kalendarzu (blok trwający widoczny, linia bez dopisku) i powiadomienie bloku z ukrytego kalendarza – rzut oka na Windows.",
+   "bug": {
+    "summary": "Po „Rozsuń” przesuwającym bloki ukrytego kalendarza linia w oknie nie mówi „(w tym M ukrytych)” (D428).",
+    "steps": "1. Ustawienia: dodaj kalendarz „Praca”, „Inne obowiązki” → „Praca”. 2. Dziś: bloki „Inne obowiązki” 10:00 i 11:00, „Nauka” 12:00. 3. Odznacz żeton „Praca”. 4. Przeciągnij „Nauka” na 10:00 – linia „Nakłada się na 1 blok · Rozsuń”. 5. Kliknij „Rozsuń”.",
+    "expected": "Linia w oknie „Przesunięto 2 bloki (w tym 2 ukrytych) · Cofnij” (pasek pulpitu bez dopisku).",
+    "actual": "Linia w oknie „Przesunięto 2 bloki · Cofnij” – bez liczby ukrytych (bloki przesunięte poprawnie); wcześniejsza linia „Nakłada się na 1 blok” też nie mówi, że blok jest ukryty.",
+    "suspect": "src/renderer/features/today/groupActions.ts:257 (spreadDays: text: pushedText(sum(...)) bez hiddenBlocksAmong – por. TodayPage.tsx:614, dayActions.ts:194)"
+   },
+   "supersededBy": "D708 – rozsuwanie tylko na kliknięcie „Rozsuń” (istota D428 obowiązuje)"
+  },
+  {
+   "id": "SNT2.5",
+   "verdict": "PRZECHODZI",
+   "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc29/SNT2-kalendarze.spec.ts + calendars.spec.ts (e2e) + web calendars-views: Ctrl K „kwartalne” przy ukrytym „Praca” – panel bloku otwarty, kafelek na osi z data-hidden-calendar=„Praca” i podpisem „z ukrytego kalendarza Praca”, żetony bez zmian, „ukryte: 3” → „ukryte: 2” (wynik się nie liczy), po zamknięciu panelu blok znów ukryty; Ctrl K „Konferencja” – karta i pasek wydarzenia mimo ukrycia; odznaczenie „Praca” przy otwartej karcie wydarzenia z „Praca” zamyka ją, karta wydarzenia z „Moje” zostaje. Uwagi: podpis jest na kafelku (D427), panel go nie ma; klik MYSZĄ w żeton przy otwartej karcie zamyka każdą kartę jako klik obok (D563 P4) – „karta zostaje” sprawdzone przełączeniem żetonu klawiaturą.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.5-1-ctrlk-blok-ukryty.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.5-2-karta-moje-zostaje.png",
+    "test-results/odbior-maszynowy/RD-pc29/SNT2.5-3-ctrlk-wydarzenie-ukryte.png"
+   ],
+   "windowsRemaining": null,
+   "bug": null,
+   "supersededBy": "D563 P4 (21.11) – klik obok karty wydarzenia zapisuje i zamyka (także klik w żeton)"
+  },
+  {
+   "id": "SNT2.6",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "Prawdziwa synchronizacja OneDrive dwóch komputerów poza zasięgiem. Uruchomione tests/fs/calendars.test.ts (dwa komputery dopisały różne kalendarze – oba bez pytania; dwa komputery dodają pierwszy kalendarz do starego pliku – oba; nazwa zmieniona tu, kalendarz usunięty gdzie indziej – pytanie; starsza wersja zmienia inne ustawienie – kalendarze i pole kategorii zostają) i tests/unit/calendars.test.ts (T974 ta sama baza – oba, kolejność po id taka sama; „Moje” zawsze pierwszy) – wszystkie zielone.",
+   "screenshots": [],
+   "windowsRemaining": "Dwa komputery przez OneDrive: A dodaje „Praca”, B w tym czasie „Dom” z innym kolorem; po synchronizacji na obu oba kalendarze w tej samej kolejności, bez pytania. Potem na B wersja sprzed 1.18.0 zmienia inne ustawienie – na obu kalendarze i przypisania kategorii zostają, „Moje” pierwszy.",
+   "bug": null,
+   "supersededBy": null
+  }
+ ],
+ "notes": "Wszystkie wskazane testy automatyczne zielone: 19 plików vitest (237 testów) i 15 testów e2e (block-autosave, delete-key, calendars, wizard). Własne skrypty: 11 testów w tests/odbior-maszynowy/pc/RD-pc29 (zegar przypięty na 07:00/09:00 dnia logicznego). Jeden błąd: SNT2.4 – po „Rozsuń” (D708) linia w oknie nie podaje „(w tym M ukrytych)” dla bloków ukrytego kalendarza (groupActions.ts spreadDays); ta sama ścieżka „Rozsuń” może dotyczyć „Tygodnia” i „3 dni” – nie sprawdzano. Kilka punktów opisuje zachowanie sprzed późniejszych decyzji: D496 (klik osi „Dziś”), D480 (rutyna bez kopii kroków), D1079 (Del jednego bloku bez pytania), D510 (Podkategoria), D563 P4 (klik obok karty całodniowej ją zamyka – także klik w żeton). Okno pytania Del stoi u góry pośrodku (jak od 1.20.0), nie w pionowym środku. Maszyna stabilna – bez powtórek po przekroczeniu czasu."
+}

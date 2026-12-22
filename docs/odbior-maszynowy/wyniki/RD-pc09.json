@@ -1,0 +1,304 @@
+{
+  "batch": "RD-pc09",
+  "results": [
+    {
+      "id": "KS4",
+      "verdict": "PRZECHODZI",
+      "how": "KS-RE-cost.spec.ts (KS4+RE3): koszt własny kafla zmieniony 10→40 – energia przeszła 98 bez zmian, przyszła 91→64 (odczyt z osi). Dodatkowo vitest block-costs/tile-cost oraz e2e cost-routine.spec.ts zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/KS4-01-przed-zmiana.png",
+        "test-results/odbior-maszynowy/RD-pc09/KS4-02-po-zmianie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KS5",
+      "verdict": "PRZECHODZI",
+      "how": "KS-RE-cost.spec.ts (KS5): blok rutyny zmieniony na podkategorię pracy „Analiza” (pole rutyny zostaje) liczy się jak praca – kafel pokazuje „9 · 3 · 3 · 0”, nie koszt rutyny.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/KS5-01-panel-rutyny.png",
+        "test-results/odbior-maszynowy/RD-pc09/KS5-02-po-zmianie-na-prace.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KS6",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Wymaga dwóch komputerów z wersjami 1.24/1.25 na wspólnym folderze – nie da się sprawdzić w tej maszynie; logika dziennika zmian drugiego komputera jest pokryta testami jednostkowymi (zielone).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na komputerze z 1.24 otwórz folder z rutyną z kosztem, edytuj rutynę na 1.25, przejmij folder i sprawdź, że 1.24 proponuje instalację nowej wersji i nie psuje danych.",
+      "bug": null
+    },
+    {
+      "id": "KP1",
+      "verdict": "PRZECHODZI",
+      "how": "KP-copy.spec.ts (KP1): Ctrl+przeciąganie pokazuje przerywany kafel „+ Inne obowiązki 21:00–22:00”, oryginał zostaje o 19:00; kopia ma notatkę i kroki bez odhaczeń (stepsDone tylko oryginału), dymek „Skopiowano: Inne obowiązki” z działającym „Cofnij”. Kursora „+” nie da się zrzucić ekranem.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/KP1-01-w-trakcie.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP1-02-po-kopii-dymek.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP1-03-panel-kopii.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows rzuć okiem, czy kursor przy Ctrl+przeciąganiu ma znak „+”.",
+      "bug": null
+    },
+    {
+      "id": "KP2",
+      "verdict": "ZASTAPIONE",
+      "how": "KP-copy.spec.ts (KP2): w obecnej sztywnej osi kopia ląduje obok „Elastyczny 1”, bloki f1/f2 nie są rozsuwane, dymek „Skopiowano: Źródło · Nakłada się na 1 blok”, jedno „Cofnij” przywraca stan. Rozsuwanie z opisu punktu zastąpiła D708; sedno (oryginał zostaje, jedno Cofnij) przechodzi.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/KP2-01-w-trakcie.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP2-02-po-kopii.png"
+      ],
+      "supersededBy": "D708 (sztywna oś) / D707 – kopia nie rozsuwa bloków, dymek ostrzega o nakładaniu",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KP3",
+      "verdict": "PRZECHODZI",
+      "how": "KP-copy.spec.ts (KP3): w widoku „3 dni” Ctrl+przeciągnięcie na inny dzień tworzy kopię o 19:00, plik dnia źródłowego bajt w bajt bez zmian, brak „Przeniesiono”, dymek „Skopiowano: … na …”. Wariant „Tydzień” – e2e copy.spec.ts zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/KP3-01-w-trakcie.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP3-02-po-kopii.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KP4",
+      "verdict": "PRZECHODZI",
+      "how": "KP-copy.spec.ts (KP4): w Szablonach Ctrl+przeciągnięcie tworzy nowy blok o 13:05, oryginał 11:00 zostaje; „Cofnij” usuwa kopię.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/KP4-01-w-trakcie.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP4-02-po-kopii.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP4-03-po-cofnij.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KP5",
+      "verdict": "PRZECHODZI",
+      "how": "e2e tests/e2e/copy.spec.ts (test Sprawy, własny katalog wyników) zielony: duch „+ Napisać raport” (data-copy=true), nowa sprawa w bloku, oryginał zostaje niezaplanowany na liście, dwa chipy; jedno „Cofnij” – test webowy timeline-copy zielony.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KP6",
+      "verdict": "PRZECHODZI",
+      "how": "KP-copy.spec.ts (KP6): kopia bloku powtarzanego nie ma ↻ (oryginał „↻ codziennie”), żądanie kopii bez repeat i stepsDone; odhaczenie kroku w kopii zapisuje stepsDone tylko kopii; sprawy skopiowane jako nowe.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/KP6-01-po-kopii.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP6-02-krok-w-kopii.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP6-03-sprawy.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KP7",
+      "verdict": "PRZECHODZI",
+      "how": "KP-copy.spec.ts (KP7): kopia ma własny rekord i plik załącznika; „Cofnij” po zmianie dnia kopii daje „Kopii nie cofnięto – plan zmienił się po niej…”, pliki zostają; usunięcie załącznika kopii nie rusza oryginału i odwrotnie. Zmianę w międzyczasie zasymulowano zapisem pliku dnia z zewnątrz.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/KP7-01-cofnij-po-edycji.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP7-02-usuniete.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KP8",
+      "verdict": "PRZECHODZI",
+      "how": "KP-copy.spec.ts (KP8): kopia bloku serii jest blokiem własnym (origin user, bez znaku serii), seria bez zmian (1 wersja).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/KP8-01-kopia-serii.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KP9",
+      "verdict": "PRZECHODZI",
+      "how": "e2e tests/e2e/copy.spec.ts (blok całodniowy) zielony: kopia ma 2 dni długości, oryginał zostaje, karta się nie otwiera, „Cofnij” działa.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "KP10",
+      "verdict": "ZASTAPIONE",
+      "how": "KP-copy.spec.ts (KP10): Ctrl+klik w miesiącu zaznacza dni („Zaznaczone dni: 2”), zwykłe przeciąganie przesuwa blok 21:00→21:30; trwający blok i sesja NY nie dają się skopiować (brak ducha); Agenda Ctrl+klik zaznacza bloki. Miniony niezaczęty blok kopiuje się na przyszłość („Skopiowano: Miniony”) – dopuszczone późniejszą D706/D707; wykładu nie seedowano (wykluczony w kodzie draggableKind).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/KP10-01-run-w-trakcie.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP10-02-run-po.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP10-01-past-w-trakcie.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP10-02-past-po.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP10-03-miesiac-ctrl.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP10-04-agenda.png",
+        "test-results/odbior-maszynowy/RD-pc09/KP10-05-sesja-w-trakcie.png"
+      ],
+      "supersededBy": "D706/D707 (T3350, T3356) – miniony blok da się skopiować na teraz/później; reszta wyjątków przechodzi",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "RE1",
+      "verdict": "PRZECHODZI",
+      "how": "KS-RE-cost.spec.ts (RE1): [+] zmienia tylko tekst okna (5·0·1·0), plik bez zmian; pierwsze Esc zamyka tylko okienko kosztu; „Anuluj” i podwójne Esc nic nie zapisują; „Zapisz” od razu daje kafel 6·0·1·0, „Rutyny” pokazują to samo.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/RE1-01-plus-w-oknie.png",
+        "test-results/odbior-maszynowy/RD-pc09/RE1-02-po-zapisz.png",
+        "test-results/odbior-maszynowy/RD-pc09/RE1-03-rutyny.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "RE2",
+      "verdict": "PRZECHODZI",
+      "how": "KS-RE-cost.spec.ts (RE2): zmiana w „Rutynach” 10→40 – kafel 40, przeszłość 98 bez zmian, przyszłość 91→64; ✎ z powrotem 10 – kafel 10, przeszłość dalej 98; po usunięciu rutyny kafel zostaje 10·0·0·0, przyszłość wraca do 91. Blok skończony – vitest cost-routine-change zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/RE2-01-po-rutynach.png",
+        "test-results/odbior-maszynowy/RD-pc09/RE2-02-po-olowku.png",
+        "test-results/odbior-maszynowy/RD-pc09/RE2-03-po-usunieciu-rutyny.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "RE3",
+      "verdict": "PRZECHODZI",
+      "how": "KS-RE-cost.spec.ts (KS4+RE3): koszt własny 40 zostaje po zmianie rutyny na 20 przez ✎; przycisk „Jak rutyna (20·0·0·0)” przywraca kafel 20.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/RE3-01-okienko-jak-rutyna.png",
+        "test-results/odbior-maszynowy/RD-pc09/RE3-02-po-jak-rutyna.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "RE4",
+      "verdict": "PRZECHODZI",
+      "how": "RE4-scope.spec.ts: ✎ kosztu podkategorii pokazuje „Zmieni 2 bloki od dziś” (bez bloku z rutyną z kosztem i bez bloku z kosztem własnym; szablony 0), ✎ kosztu rutyny – „Zmieni 1 blok od dziś” (bez bloku z kosztem własnym). Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/RE4-01-koszt-podkategorii.png",
+        "test-results/odbior-maszynowy/RD-pc09/RE4-02-koszt-rutyny.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "RE5",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Wymaga drugiego komputera ze starszą wersją na wspólnym folderze; zachowanie dziennika dla drugiego komputera pokrywają testy jednostkowe (zielone).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na 1.25 zmień koszt rutyny przy zaczętym bloku i sprawdź, że komputer z 1.24 proponuje instalację, a jego dane zostają nienaruszone.",
+      "bug": null
+    },
+    {
+      "id": "ZG1",
+      "verdict": "PRZECHODZI",
+      "how": "ZG-select.spec.ts (ZG1): Ctrl A, C, Shift E daje a,c,d,e i linię „Zaznaczone: 4 · 2 h 20 min · energia −12 G · −12 E · −12 B · −12 C”; klik w pole nie gubi zaznaczenia, Ctrl+A tylko w Skrzynce, Esc czyści, Shift między listami tylko w docelowej, zmiana widoku czyści; to samo w panelu przy osi. Vitest selection/cases-select zielone.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/ZG1-01-ACDE.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG1-02-ctrlA.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG1-03-shift-przez-listy.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG1-04-panel.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "ZG2",
+      "verdict": "PRZECHODZI",
+      "how": "ZG-select.spec.ts (ZG2, ponowiony – zielony): menu „Zmień 3 sprawy” z ✓ Skrzynka wyłączoną; linie „Przeniesiono 3 sprawy”, „Zmieniono 2 sprawy · pominięto 1: prośba”, szacunek, „Zrobiono”, „Przywrócono” (do Skrzynki); „Cofnij” zostawia sprawę zmienioną w międzyczasie z komunikatem; prawy klik na niezaznaczonej zaznacza tylko ją, w polu tekstowym brak menu aplikacji. Drobiazg: nagłówek dla jednej sprawy „Zmień 1 sprawa”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/ZG2-01-menu-lista.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG2-02-przeniesiono.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG2-03-zrobione.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG2-04-cofnij-zmienione.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "ZG3",
+      "verdict": "PRZECHODZI",
+      "how": "ZG-select.spec.ts (ZG3): okno „Od której?” z dniem 21.12.2026 i propozycją 10:15; 14:00 Enter tworzy bloki 14:00, 14:30, 14:45 w kolejności listy, blok x odsunięty 14:30→15:15; linia „Zaplanowano 3 sprawy · Cofnij” (w Sprawach, a z panelu – w Dziś); „Cofnij” usuwa bloki i wraca sprawy.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/ZG3-01-od-ktorej.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG3-02-dzis-po-zaplanowaniu.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG3-03-dzis-z-panelu.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG3-04-po-cofnij.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "ZG4",
+      "verdict": "PRZECHODZI",
+      "how": "ZG-select.spec.ts (ZG4): duch „3 sprawy”, bloki 10:00/10:30/10:45 w kolejności listy, linia „Zaplanowano 3 sprawy”; z Ctrl duch „+ 3 sprawy”, „Skopiowano 3 sprawy”, oryginały zostają; niezaznaczona sprawa idzie sama. E2e cases.spec.ts (przeciągnięcie z panelu) zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/ZG4-01-grupa-w-trakcie.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG4-02-po-grupie.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG4-03-kopia-w-trakcie.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG4-04-po-kopii.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG4-05-niezaznaczona-w-trakcie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "ZG5",
+      "verdict": "PRZECHODZI",
+      "how": "ZG-select.spec.ts i ZG5-past.spec.ts: 7 dni zaznaczonych, menu „Zmień 7 dni”, „Zmieniono 7 dni · Cofnij”, „Cofnij” zostawia dzień zmieniony w międzyczasie; Shift+strzałki, Esc, Ctrl+A (31 dni), zaznaczenie przeżywa zmianę miesiąca, wpisanie „Pobudka” 7:30; minione i dzisiejszy pominięte z linią „pominięto 2”. Zwykły klik bez zmiany zaznaczenia – vitest calendar-selection zielony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/ZG5-01-7-dni.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG5-02-menu-typ.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG5-03-cofnij.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG5-04-pobudka.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG5-05-minione-pominiete.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "ZG6",
+      "verdict": "PRZECHODZI",
+      "how": "e2e group-select.spec.ts (11 testów) zielony oraz ZG-select.spec.ts (ZG6): linia „Zaznaczone: 4 · 2 h · energia…”, Shift+F10 otwiera „Zmień 4 bloki” z wyłączonymi pozycjami z podpowiedzią (zrzut obejrzany), Esc zamyka menu zostawiając grupę, Shift+↓, Ctrl+A bez fokusu 5/w polu 0; w Szablonach brak „Przenieś na dzień”, Odwołaj, Zaparkuj.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc09/ZG6-01-ACDE.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG6-02-menu-shift-f10.png",
+        "test-results/odbior-maszynowy/RD-pc09/ZG6-03-szablony-menu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    }
+  ],
+  "notes": "Wszystkie punkty sprawdzone na aplikacji z out/ (bez przebudowy). Vitest: 23 pliki powiązane, 461/461 zielone; e2e (własny katalog wyników): cost-routine 3, copy 4, group-select 11, cases (wybrane) 4 – zielone. Skrypty odbioru: tests/odbior-maszynowy/pc/RD-pc09/. Uwagi: nagłówek menu dla jednej sprawy brzmi „Zmień 1 sprawa” (powinno „sprawę”) – drobiazg językowy; grupowe „Przywróć” wraca do Skrzynki (zgodnie z kodem); kursora „+” nie da się zrzucić; w KP7 zmianę w międzyczasie symulowano zapisem pliku z zewnątrz; wykładu w KP10 nie seedowano. Obciążenie maszyny nie powodowało niestabilności."
+}

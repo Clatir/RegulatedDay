@@ -1,0 +1,314 @@
+{
+ "batch": "RD-pc19",
+ "results": [
+  {
+   "id": "1.55.0-OS.1",
+   "verdict": "PRZECHODZI",
+   "how": "E2E tests/e2e/axis-offer.spec.ts (oba testy) i tests/web/axis-click.test.ts przeszły. Własny skrypt os.spec.ts („1.55.0-OS.1 OS.2 OS.3 OS.5”, zegar 07:00): goły klik w puste miejsce osi – brak przycisku i szkicu; klik w kolumnę godzin przy 13:00 – „+ Blok 13:00”, przy 13:15 – „+ Blok 13:15” (kwadranse); klik obok i przewinięcie kółkiem chowają przycisk; klik przycisku – szkic od 13:15, wpisana nazwa i klik obok – blok zapisany sam w pliku dnia o 13:15. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.1-01-plus-blok-13-00.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.1-02-szkic-13-15.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.55.0-OS.2",
+   "verdict": "PRZECHODZI",
+   "how": "os.spec.ts: „X” 9:00–10:00, klik kolumny godzin przy 9:15 – „+ Blok 09:15”; szkic od 9:15, długość 30, „Zamknij” – w pliku dnia startMin 9:15, 30 min, alongside=x, besideOf=x, besideMin=15; na osi oba bloki obok siebie (pasy 0/2 i 1/2), nowy od 09:15 (nie od 9:00). Prognoza i energia obu naraz – testy jednostkowe parallel-offset.test.ts („prognoza: oba trwają naraz”, „energia: blok obok liczy się od 9:15”) i web beside-draft.test.ts przeszły. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.2-01-plus-blok-09-15-zajeta.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.2-02-blok-obok-09-15.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.55.0-OS.3",
+   "verdict": "NIE_PRZECHODZI",
+   "how": "os.spec.ts: po przeciągnięciu „X” z 9:00 na 11:00 blok obok zostaje o 9:15 i traci grupę (w pliku alongside=null, bez besideOf/besideMin) – dokładnie przypadek „Nie przechodzi, gdy: blok obok zostaje o 9:15”. To samo przy „Przesuń o… → Później o… → 60 min” na samym „X” i przy przeciągnięciu po Ctrl+klik obu bloków. Druga część zgodna: blok obok przeciągnięty sam na 13:00 wychodzi z grupy, „X” zostaje. Kopia dnia z odstępem – tylko testy jednostkowe (parallel-offset „kopia dnia trzyma odstęp”, week-copy T5286) – przeszły. Uwaga: kod przeciągania (dayPush → placePatch) stosuje D497 (każdy przeciągnięty blok grupy, także pierwszy, wychodzi z grupy, reszta zostaje), a D965 i ten punkt mówią, że blok obok jedzie z przesuniętym „X” – sprzeczność do rozstrzygnięcia przez Ciebie; jazdę z „X” daje tylko zapis pliku (putBlock) i „Przesuń o…” całej grupy (test jednostkowy).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.3-01-x-przeciagniety-na-11.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.3-02-x-przesun-o-60.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.3-04-obok-sam-13-00.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": {
+    "summary": "Blok obok z własnym startem nie jedzie z blokiem „X” przy przeciągnięciu ani „Przesuń o…” samego „X” – zostaje o 9:15 i wypada z grupy",
+    "steps": "Dziś: blok „X” 9:00–10:00; klik kolumny godzin przy 9:15 → „+ Blok 09:15” → szkic 30 min → Zamknij. Przeciągnij „X” (lewa część kafla) na 11:00. Alternatywnie prawy przycisk na „X” → Przesuń o… → Później o… → 60 min.",
+    "expected": "Blok obok stoi o 11:15 (trzyma odstęp 15 min od „X”), dalej w grupie z „X” (D965).",
+    "actual": "„X” stoi o 11:00, blok obok zostaje o 9:15 sam (alongside=null, para besideOf/besideMin usunięta z pliku dnia); dymek „Przeniesiono „X” na 11:00”.",
+    "suspect": "src/renderer/features/today/dayPush.ts:71 (placePatch – D497 wyjmuje przeciągany blok z grupy, także pierwszy) i src/shared/engine/parallel.ts placePatch/leaveGroup; shiftPatches dla samego „X” też wyjmuje go z grupy. Możliwa sprzeczność D497 ↔ D965 – do decyzji."
+   }
+  },
+  {
+   "id": "1.55.0-OS.4",
+   "verdict": "NIE_PRZECHODZI",
+   "how": "os4.spec.ts (prawdziwe 17 min, „X” 9:00, blok obok +15): o 9:00 zaczyna się tylko „X”; o 9:15 blok obok zaczyna się sam (autoRule besideStart), w „⋯ → Zrobione automatycznie” „Obok zaczęty o 09:15 (w grupie, o swojej godzinie) · Cofnij”; „Cofnij” cofa start. Ale po „Pauza” i „Wznów” na pasku „X” blok obok zaczyna się znów (block.start y, how=auto, group x, „+1 w tle”) – przypadek „wraca po Cofnij”. Powtórzone skryptem os4b.spec.ts (odstęp 1 min) – ten sam wynik. Linia jest w „⋯”, nie w wierszu paska (miejsce, nie istota). Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.4-00-o-9-00-tylko-x.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.4-02-o-9-15-linia.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.4-12-krotko-linia-9-01.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.4-13-krotko-po-wznowieniu.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": {
+    "summary": "Po „Cofnij” automatycznego startu bloku obok („w grupie, o swojej godzinie”) wznowienie „X” po pauzie zaczyna blok obok ponownie",
+    "steps": "Dziś: „X” 9:00–10:00, blok obok od 9:15 (+15). Zacznij „X” o 9:00, poczekaj do 9:15 (blok obok zaczyna się sam). Pasek → „⋯” → „Zrobione automatycznie” → „Cofnij” przy „Obok zaczęty o 09:15…”. Potem „Pauza” i „Wznów”.",
+    "expected": "Po „Cofnij” blok obok nie zaczyna się sam ponownie – także po pauzie i wznowieniu „X” (T5302).",
+    "actual": "Kliknięcie „Wznów” zapisuje razem z block.resume „X” nowy block.start bloku obok (how=auto, group=x, bez autoRule); pasek pokazuje „+1 w tle”, na osi blok obok biegnie od chwili wznowienia.",
+    "suspect": "src/shared/engine/timer.ts:1050 – przy wznowieniu kliknięciem `groupStarts(ctx, state, info.id, at, 'click', confirmed)` (timer.ts:801) dołącza bloki grupy bez sprawdzenia cofniętego startu besideStart (filtr T5302 jest tylko w `besideDue`, timer.ts:916, ścieżka automatyczna). Test jednostkowy T5302 (parallel-offset.test.ts:544) wznawia surowym zdarzeniem z DSL (`s.resume`), więc tej ścieżki nie obejmuje."
+   }
+  },
+  {
+   "id": "1.55.0-OS.5",
+   "verdict": "PRZECHODZI",
+   "how": "E2E axis-offer.spec.ts („menu bloku…”), tests/web/group-menu.test.ts i context-menu.test.ts przeszły. os.spec.ts: menu „X”: Start, Dodaj blok równolegle, …, na końcu kreska i „Usuń” w kolorze ostrzeżenia (rgb(180,68,30)); pod „Odwołaj” „Blok zniknie z planu dnia – nie odbędzie się”; pod „Zaparkuj” obecnie „Blok czeka w „Zaparkowanych” – weźmiesz go stamtąd dziś albo przejdzie na jutro” (tekst zmieniony przez D1040, 1.64.0 – parking); każda wyszarzona pozycja ma pod sobą powód; „Dodaj blok równolegle” daje szkic od startu bloku. Na minionym bloku (stały 05:00–05:30 o 07:00) pozycja wyszarzona z linijką „Obok tego bloku nic już nie stanie – minął albo jest zdjęty z planu”. W „Tygodniu” i „Szablonach” pozycji brak. Uwaga: niezaczęty blok elastyczny po swojej godzinie nie jest „miniony” (oś stawia go na „teraz”) – pozycja czynna, zgodnie z regułą besidePlan. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.5-01-menu-bloku.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.5-02-menu-minionego.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.5-03-menu-tydzien.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.5-04-menu-szablony.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.55.0-OS.6",
+   "verdict": "CZESCIOWO",
+   "how": "os6.spec.ts: limit grupy 2 (Ustawienia ogólne), „X” + „Z” w grupie (pełna). „Dodaj blok równolegle” na „X” – szkic od 10:30 (zaraz po grupie, koniec najdłuższego) i dymek „Najwyżej 2 bloki naraz – zmienisz w Ustawieniach”; kolumna godzin przy 9:15 – szkic też od 10:30 z tym dymkiem. Zgodność ze starszą wersją (1.54 bez pary) – testy jednostkowe parallel-offset T5296/T5304 i beside-draft przeszły. Dwóch komputerów (1.54 obok 1.55) nie da się tu sprawdzić.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.6-01-pelna-grupa-menu.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.55.0-OS.6-02-pelna-grupa-kolumna.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Tylko Ty: drugi komputer na starszej wersji obok nowej – stara nie prowadzi dnia, a po aktualizacji bloki obok stoją na swoich godzinach (dziś praktycznie nie do odtworzenia – zwykle do odhaczenia przy okazji).",
+   "bug": null
+  },
+  {
+   "id": "1.53.2-DJ.8",
+   "verdict": "PRZECHODZI",
+   "how": "nodefault.spec.ts („1.53.1-DJ.7 1.53.2-DJ.8”): wczoraj 2 bloki odbyte, dzień zamknięty rano „Jak zapisano” bez odpowiedzi dnia; w rytuale tego dnia oceny 2 bloków, przycisk „Zdejmij oceny” → dymek „2 oceny zdjęte · Cofnij”, wiersze bez wyboru, „Cofnij” przywraca. Po „Ciężej” przy „Jak minął dzień?” – przycisk „Wszystkie domyślnie” → „2 bloki wróciły do domyślnej oceny”, wiersze „ciężej · domyślnie”. Testy web ritual-feel / ritual-card-words przeszły. Lista bloków jest dziś pod „Pokaż wszystkie wydarzenia ▸” (D1063) – zmiana miejsca, nie istoty. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.53.2-DJ.8-01-zdejmij-oceny.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.53.2-DJ.8-02-po-zdjeciu.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.53.2-DJ.8-03-wszystkie-domyslnie-ciezej.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.53.1-DJ.7",
+   "verdict": "PRZECHODZI",
+   "how": "nodefault.spec.ts: rano dzisiejszego dnia wczorajszy zamknięty „Jak zapisano”; w „Dziś” wczorajszego dnia panel skończonego bloku bez oceny – „Jak poszło?” bez wciśniętego przycisku i bez „domyślnie”, klik „lżej” zapisuje ocenę (block.felt w logu). Przypadek dnia zamkniętego rytuałem („jak zwykle · domyślnie”) – test web block-felt.test.ts (T5175, komputer i telefon) i felt-default.test.ts przeszły. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.53.1-DJ.7-00-rano-niezamkniety.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.53.1-DJ.7-01-panel-bez-wyboru.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.53.0-DJ.1",
+   "verdict": "PRZECHODZI",
+   "how": "felt.spec.ts („1.52.0-ZD.5 … karta rytuału”, wieczór 20:50, 4 bloki odbyte): po „Kończę pracę na dziś” karta – „Jak zwykle” wybrane bez klikania z dopiskiem „domyślnie”; w „Pokaż wszystkie wydarzenia ▸” / „Rozwiń bloki ▸” bloki bez oceny „jak zwykle · domyślnie”, po „ciężej” dnia – „ciężej · domyślnie”. Pierwszy klik – Twoja odpowiedź (dopisek znika), drugi – wraca domyślne. Od D1063 (1.66.0) pierwszy klik odpowiedzi zamyka dzień z „Cofnij”, a podpowiedź mówi „odpowiedź zamyka dzień” – istota punktu bez zmian. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.1-01-karta-domyslnie.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.1-01-ciezej-zamyka-dzien.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.1-02-drugi-klik-zdejmuje.png"
+   ],
+   "supersededBy": "D1063–D1066 (1.66.0) – krótka karta rytuału: odpowiedź zamyka dzień, lista bloków pod „Pokaż wszystkie wydarzenia ▸”",
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.53.0-DJ.2",
+   "verdict": "PRZECHODZI",
+   "how": "close.spec.ts („1.53.0-DJ.2”): „Zamknij dzień” bez odpowiedzi – dzień zamknięty od razu, bez pytania (zgodnie z D1066), w logu day.felt „jak zwykle” z byDefault razem z ritual.close; karta po zamknięciu nadal „Jak zwykle · domyślnie” („dzień zamknięty – odpowiedź można zmienić”); „Cofnij” w dymku „Zamknięto … · Cofnij” cofa zamknięcie i domyślną odpowiedź (log bez day.felt), podpowiedź wraca do „odpowiedź zamyka dzień”. Dni zamknięte bez znacznika (sprzed 1.53, „Jak zapisano”) bez wybranej odpowiedzi – nodefault.spec.ts (DJ.7/DJ.8) i felt.test „stare dni nie zmieniają znaczenia”; fs close-undo.test.ts przeszedł. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.2-01-przed-zamknieciem.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.2-02-po-zamknieciu.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.2-03-po-cofnij.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.53.0-DJ.3",
+   "verdict": "PRZECHODZI",
+   "how": "felt.spec.ts: po ocenie bloków „Wszystkie domyślnie” (podwójny klik) – jeden dymek „4 bloki wróciły do domyślnej oceny · Cofnij”, wszystkie wiersze z dopiskiem „domyślnie”, notka listy „4 bloki · domyślnie”, przycisk nieaktywny bez własnych ocen; „Cofnij” przywraca oceny. Testy web ritual-feel / ritual-card-words przeszły. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.3-01-wszystkie-domyslnie.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.3-02-po-cofnij.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.53.0-DJ.4",
+   "verdict": "CZESCIOWO",
+   "how": "felt.spec.ts: po „Skończyłem” linia „Jak poszło: Pisanie? lżej · jak zwykle · ciężej · ×” z wyróżnionym „jak zwykle” (data-chosen=default), najechanie nie zdejmuje wyróżnienia (tło rgb(227,239,231)); po „lżej” i „Zmień” wyróżnione „lżej”. Zniknięcie po 10 min bez dymku – test fs bar-felt.test.ts (D930, T5170/T5171) i unit felt-bar przeszły (w aplikacji nie czekano 10 min). Pasek sprawdzony w oknie głównym. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.4-01-pasek-jak-poszlo-domyslnie.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.4-02-po-zmien-lzej.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Pasek pulpitu na Windows: linia „Jak poszło?” nie wychodzi nad inne aplikacje (D229) i znika po ok. 10 min bez kliknięcia.",
+   "bug": null
+  },
+  {
+   "id": "1.53.0-DJ.5",
+   "verdict": "CZESCIOWO",
+   "how": "felt.spec.ts: panel skończonego bloku bez oceny na komputerze – „Jak poszło?” z wybraną „jak zwykle” i dopiskiem „domyślnie”; klik zapisuje ocenę jako Twoją (dopisek znika). Telefon – test web block-felt.test.ts („telefon: ten sam dopisek „domyślnie” w arkuszu bloku”) przeszedł; wyglądu na iPhonie tu nie widać. Zrzut obejrzany.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.5-01-panel-domyslnie.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "iPhone: rzut oka na arkusz bloku – „Jak poszło?” z wybraną domyślną i „domyślnie”, wygląd jak na komputerze (poza rozmiarem).",
+   "bug": null
+  },
+  {
+   "id": "1.53.0-DJ.6",
+   "verdict": "PRZECHODZI",
+   "how": "stats.spec.ts („1.53.0-DJ.6 1.52.0-ZD.8”, dni zamrożone z logami): 3 dni z oceną bloku klikiem + 2 dni z samą domyślną – kolumna „Odpowiedzi” „5 (klikiem 3 · domyślnie 2)”, udział 75% (domyślne ważą połowę), nota „„Domyślnie” – … domyślne liczone w połowie.”; przy 2 klikach – „za mało odpowiedzi klikiem (od 3)”. Kalibracja „(N dni tylko domyślnie – liczone w połowie)” – testy web side-b-calibration i fs game.test.ts (D932/D934) przeszły; przeglądu kalibracji w aplikacji nie otwierano. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.6-01-statystyki-klikiem-domyslnie.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.53.0-DJ.6-02-za-malo-klikiem.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.52.0-ZD.1",
+   "verdict": "PRZECHODZI",
+   "how": "felt.spec.ts: w karcie jedna linia „Jak minął dzień? Lżej · Jak zwykle · Ciężej” (bez wierszy kategorii); po „Ciężej” notka „„ciężej” trafi do bloków bez własnej oceny · 3 z 4 ocenione”; odpowiedź zostaje po zamknięciu i ponownym otwarciu karty; drugi klik ją zdejmuje (wraca domyślne). Różnice z późniejszych decyzji: podpowiedź pod pytaniem to dziś „odpowiedź zamyka dzień” / „dzień zamknięty – odpowiedź można zmienić” zamiast „wobec kosztów w ustawieniach · nieobowiązkowo”, a pierwsza odpowiedź zamyka dzień (D1063); notka bez odpowiedzi – „N z M bloków ocenione z biegu · reszta domyślnie” (D928). Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.1-01-ciezej-zamyka-dzien.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.1-02-drugi-klik-zdejmuje.png"
+   ],
+   "supersededBy": "D1063–D1064 (1.66.0) – odpowiedź zamyka dzień, nowa podpowiedź; D928–D934 (1.53.0) – domyślne „jak zwykle”",
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.52.0-ZD.2",
+   "verdict": "PRZECHODZI",
+   "how": "felt.spec.ts: w rozwiniętej liście każdy blok, który biegł (4), z godzinami, nazwą, kategorią i trzema ocenami; blok oceniony na pasku ma „z paska 20:51”; „K z M bloków ocenione” zgodne; ocena hurtem („Zaznaczone: 2 →”, „lżej”) trafia tylko do zaznaczonych, drugi klik ją zdejmuje; kategoria (3), „Wszystkie” (4), Shift+klik – zakres; Ctrl+A w liście zaznacza wiersze (0 bloków na osi „Dziś”); „Zwiń ▴” chowa listę. Notka „kategoria: … (przed 1.52)” – test web ritual-feel.test.ts przeszedł. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.2-01-rozwiniete-bloki.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.2-02-hurtem-lzej.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.52.0-ZD.3",
+   "verdict": "PRZECHODZI",
+   "how": "tasks.spec.ts („1.52.0-ZD.3”): 3 zadania zaplanowane w blokach, bloki odbyte wg planu; w rytuale linia „Sprawy: Wszystkie zrobione (3)” i 3 pytania „Zadanie zrobione?”. Przy jednym „Wraca na listę” (zadanie bez bloku, nie zrobione), potem „Wszystkie zrobione (2)” – oba pozostałe w „Zrobione”, dymek „2 zadania zrobione · Cofnij”; „Cofnij” przywraca 2 pytania i listy; przy jednym pytaniu przycisku nie ma. Test web ritual-tasks-all.test.ts (też Ctrl+Z) przeszedł. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.3-01-pytania.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.3-02-po-wszystkie-zrobione.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.3-03-po-cofnij.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.52.0-ZD.4",
+   "verdict": "PRZECHODZI",
+   "how": "felt.spec.ts: w rozwiniętej karcie podpowiedź „↑ ↓ wiersz · Enter zgadza się · 1 2 3 ocena i zamknięcie · Ctrl+Enter zamknij”; ↑ ↓ przesuwa obwódkę po wierszach; przytrzymana „1” ocenia raz (1 zapis); Ctrl+1 i Ctrl+K działają poza kartą. Enter = ✓ i „2” = „Jak zwykle” – E2E screens.spec.ts („rytuał”, D907/D910/D912) i web ritual-keys.test.ts przeszły. Zmiana z D1063/D1066: Ctrl+Enter (jak „Zamknij dzień”) zamyka od razu bez pytania o wiersze bez wyboru, a cyfra przy „Jak minął dzień?” zamyka dzień – to decyzje późniejsze, nie błąd. Zrzut obejrzany.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.4-01-ctrl-k.png"
+   ],
+   "supersededBy": "D1066 (1.66.0) – „Zamknij dzień” (i Ctrl+Enter) bez pytania „N wierszy bez wyboru · Wróć”; D1063 – odpowiedź dnia zamyka dzień",
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.52.0-ZD.5",
+   "verdict": "CZESCIOWO",
+   "how": "felt.spec.ts (pasek w oknie głównym): po końcu bloku „Jak poszło: Pisanie? lżej · jak zwykle · ciężej · ×”; po odpowiedzi 10 s „Pisanie: lżej · Zmień”, potem nic (nie wraca); po „×” 10 s „Bez oceny – zapytam w rytuale. · Oceń jednak”, potem nic; przy dwóch końcach pod rząd jedna linia o ostatni blok (Notatki); nieoceniony blok czeka w rytuale. Testy fs bar-felt, unit felt-bar, web bar-felt-line przeszły. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.5-01-pasek-po-odpowiedzi.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.5-02-pasek-po-pomin.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.5-03-dwa-konce-jedna-linia.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Pasek pulpitu na Windows: wysokość paska z nową linią „Jak poszło?” i że nie wychodzi nad inne okna bez „Zawsze na wierzchu” (D229).",
+   "bug": null
+  },
+  {
+   "id": "1.52.0-ZD.6",
+   "verdict": "PRZECHODZI",
+   "how": "felt.spec.ts: panel bloku ocenionego na pasku – „Jak poszło? lżej · jak zwykle · ciężej” z „z paska 20:51” i wybraną oceną; zmiana w panelu widoczna od razu w rytuale; drugi klik zdejmuje ocenę, a pasek o ten blok już nie pyta; w panelu niezaczętego bloku wiersza nie ma. Test web block-felt.test.ts przeszedł. Zrzut obejrzany.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.6-01-panel-z-paska.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.52.0-ZD.7",
+   "verdict": "CZESCIOWO",
+   "how": "Tylko iPhone. Testy web z CompactContext przeszły: block-felt.test.ts (telefon: wiersz w arkuszu bloku, przyciski z polem dotyku, gap-2, dotknięcie zapisuje) i ritual-feel.test.ts (karta bez klawiszy – przyciski bez cyfr i bez podpowiedzi, pole przy wierszu i „Wszystkie” działają; „domyślnie” i „Wszystkie domyślnie” też). Na komputerze ta sama ocena trafia do logu i jest widoczna (felt.spec.ts).",
+   "screenshots": [],
+   "supersededBy": null,
+   "windowsRemaining": "iPhone: „Skończyłem” w panelu bloku nad osią i ocena; wieczorem rytuał – „Jak minął dzień?”, „Rozwiń bloki ▸”, zaznacz dwa, oceń; przyciski łatwe do trafienia, nie nachodzą; oceny widać na komputerze.",
+   "bug": null
+  },
+  {
+   "id": "1.52.0-ZD.8",
+   "verdict": "PRZECHODZI",
+   "how": "stats.spec.ts: Statystyki z dni sprzed 1.52 (odpowiedź kategorii cost.felt) obok dnia z oceną bloku – „Analiza 4 · ciężej 4 · 100%”, stare dni liczone jak dawniej; dni z ocenami bloków liczą się po kategorii bloku (DJ.6). Testy unit felt.test.ts („stare dni nie zmieniają znaczenia”), fs stats.test.ts (D908/D909 – oceny bloków i odpowiedź dnia), fs game.test.ts, unit stats.test.ts przeszły. Przeglądu kalibracji w aplikacji nie otwierano (testy fs). Zrzut obejrzany.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.52.0-ZD.8-01-stare-dni.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.46.0-NS.1",
+   "verdict": "PRZECHODZI",
+   "how": "E2E tests/e2e/on-scale.spec.ts (kafelek „Dziś”: „Tylko ten blok”, „Zapisz 2 wydarzenia”, linia z „Cofnij”) i testy web on-scale-* przeszły. ns.spec.ts: z liczby kosztu kafelka „Dziś” → „Pokaż na skali” – okno „Na skali: Analiza A”, blok na górze w ramce, pod nim wydarzenia puli; wybór „Podkategoria Analiza – wszystkie bloki bez własnego kosztu” zapisuje koszt podkategorii (od jutra – „Zmiana od” jak w Ustawieniach, D735), blok z własnym kosztem nietknięty; „Cofnij” wraca; klik obok okna przy zmianach go nie zamyka, Esc porzuca. Okno otwiera się też z kafelka „Tygodnia” i „Szablonów”. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.46.0-NS.1-01-okno-dzis-zrodlo.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.46.0-NS.1-02-po-zapisie-zrodla.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.46.0-NS.1-03-okno-tydzien.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.46.0-NS.1-04-okno-szablony.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "1.46.0-NS.2",
+   "verdict": "PRZECHODZI",
+   "how": "ns.spec.ts: „Pokaż na skali” jest w wierszu podkategorii i wariantu w Ustawieniach (okno „Na skali: Opłaty, zamówienia, wizyty”), przy koszcie rutyny („Rutyny”) i w oknie ✎ podkategorii z panelu bloku. Z okna edycji: głowa „Inne obowiązki” 3→4 wraca do formularza (okno jej nie zapisuje), drugie wydarzenie („Sesja tradingowa”) zapisane od razu z linią „Zapisano koszty 1 wydarzenia · Cofnij”; „Zapisz” formularza zapisuje „Inne obowiązki” od dziś i nie przykrywa zapisu okna. Ukrywanie innych wariantów przy nowym wariancie – test web on-scale-view (T3575), wariant „jak podkategoria” – on-scale-buttons; przeszły. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc19/1.46.0-NS.2-00-ustawienia-warianty.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.46.0-NS.2-01-okno-wariant.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.46.0-NS.2-02-okno-rutyna.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.46.0-NS.2-03-okno-z-formularza.png",
+    "test-results/odbior-maszynowy/RD-pc19/1.46.0-NS.2-04-po-zapisie-okna.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  }
+ ],
+ "notes": "Paczkę RD-pc19 sprawdzono na 1.69.2 (gotowe out/, bez przebudowy). Własne skrypty: tests/odbior-maszynowy/pc/RD-pc19/ (os, os4, os4b, os6, felt, nodefault, close, tasks, stats, ns). Testy unit/web/fs wskazane w punktach: 27 plików, 578 testów, wszystkie zielone. E2E axis-offer.spec.ts, on-scale.spec.ts i screens.spec.ts -g „rytuał” – zielone.\nDwa błędy (1.55.0): OS.4 – po „Cofnij” automatycznego startu bloku obok wystarczy pauza i „Wznów” na „X”, żeby blok obok zaczął się znowu (ścieżka kliknięcia groupStarts w timer.ts pomija filtr T5302; test jednostkowy wznawia surowym zdarzeniem). OS.3 – przeciągnięcie albo „Przesuń o…” samego „X” wyjmuje go z grupy, a blok obok zostaje o 9:15 bez grupy. Kod robi tu to, co mówi D497, a punkt i D965 mówią, że blok obok jedzie z „X”. Te decyzje są ze sobą sprzeczne – trzeba wybrać, która obowiązuje.\nPunkty rytuału z 1.52–1.53 (ZD.1, ZD.4, DJ.1) częściowo zastąpiły D1063–D1066 (1.66.0): odpowiedź na „Jak minął dzień?” zamyka dzień (z „Cofnij”), „Zamknij dzień” i Ctrl+Enter nie pytają o wiersze bez wyboru, podpowiedź brzmi inaczej, lista bloków jest pod „Pokaż wszystkie wydarzenia ▸”. Istota tych punktów działa, więc werdykt dotyczy istoty. OS.5: tekst pod „Zaparkuj” zmieniony przez D1040.\nZostaje dla Ciebie: pasek pulpitu na Windows (ZD.5, DJ.4 – D229, wysokość, znikanie po 10 min), iPhone (ZD.7, DJ.5), drugi komputer ze starszą wersją (OS.6)."
+}

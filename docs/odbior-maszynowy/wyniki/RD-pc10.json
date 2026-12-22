@@ -1,0 +1,299 @@
+{
+  "batch": "RD-pc10",
+  "results": [
+    {
+      "id": "ZG7",
+      "verdict": "PRZECHODZI",
+      "how": "Testy z linii „Automatycznie” zielone (week-select, day-grid, group-select.spec „Tydzień”, week.spec SNT1/D400). Własny skrypt zg7-week.spec.ts: Ctrl+klik wt i czw nie otwiera dnia, napis „Zaznaczone: 2” nad kolumnami; Shift+klik zaznacza po czasie przez dni (wt 19:00 → czw 10:00 = wt 19, śr 8, śr 20, czw 10, bez wt 9 i czw 19); Ctrl+A cały widok, Esc czyści; prawy przycisk „Zmień 4 bloki” z Odwołaj/Zaparkuj/Przenieś; zmiana tygodnia i trybu „3 dni” czyści zaznaczenie; zwykły klik otwiera dzień z panelem bloku. Przeciąganie i kopia z Ctrl – copy.spec, week.spec (zielone).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/ZG7-1b-napis-zaznaczone.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG7-3-shift-po-czasie.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG7-4-menu.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG7-5-ctrl-a.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG7-6-3dni.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG7-7-klik-otwiera-dzien.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "ZG8",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "Testy z „Automatycznie” zielone (cases-select, axis-select, week-select, delete-key web, delete-key.spec). Własny zg8-del.spec.ts: 3 sprawy → Del → jedno „Usunąć 3 sprawy?”, Esc nic nie usuwa, Enter usuwa, linia „Usunięto 3 sprawy · Cofnij”; Del w polu kasuje literę; 3 bloki na osi → „Usunąć 3 bloki?”, Esc zostawia, Enter usuwa, „Cofnij” wraca. Zgodnie z D1079 jeden blok/sprawa (zwykły klik) usuwa się od razu z „Cofnij” (bez pytania). Błąd: jeden blok zaznaczony Ctrl+klikiem na osi „Dziś” (dziś i inny dzień) – Del nic nie robi (ani pytania, ani usunięcia); w „Tygodniu” ten sam przypadek usuwa od razu.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/ZG8-1-pytanie-3-sprawy.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG8-2-linia-usunieto-3-sprawy.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG8-3-pytanie-3-bloki.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG8-5-jeden-zaznaczony-del.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG8-6-dzis-ctrl-jeden-del.png"
+      ],
+      "windowsRemaining": null,
+      "bug": {
+        "summary": "Del przy jednym bloku zaznaczonym Ctrl+klikiem na osi „Dziś” nic nie robi (D1079: powinien usunąć od razu z „Cofnij”, jak w „Tygodniu”)",
+        "steps": "Dziś → Ctrl+klik jednego bloku (bez otwierania panelu; obwódka zaznaczenia) → Del.",
+        "expected": "Blok usunięty od razu z „Cofnij” (D1079), tak jak w „Tygodniu” po Ctrl+kliku albo po zwykłym kliku na osi.",
+        "actual": "Nic się nie dzieje: brak pytania, blok zostaje w pliku dnia (sprawdzone dla dziś i jutra; fokus na kafelku).",
+        "suspect": "src/renderer/features/today/TodayPage.tsx:674 – resolver „block” zwraca cel tylko dla grupy ≥2 (group.removeTarget) albo bloku z otwartym panelem (singleTarget); kafelek ma data-del, więc deleteKey.ts:found() nie sięga po zaznaczenie ekranu."
+      },
+      "supersededBy": null
+    },
+    {
+      "id": "ZG9",
+      "verdict": "PRZECHODZI",
+      "how": "Testy z „Automatycznie” zielone (group-run, group-days, group-actions, group-edit unit/fs, group-select.spec). Własny zg9-menu.spec.ts w „Dziś” (zegar 12:00): 4 bloki z zaczętym → Podkategoria „Analiza”: „Zmieniono 3 bloki · pominięto 1: zaczęty · Cofnij”, zaczęty bez zmiany; po ręcznej zmianie nazwy „Cofnij” przywraca tylko podkategorię (nazwa zostaje). „Przesuń o +15”, „Przenieś na dzień…” (jutro, te same godziny), „Zaparkuj” + „Cofnij” (wracają na oś), „Zaparkuj” jutra wyłączone z powodem „…tylko dzisiejsze bloki”, „Tydzień”: Wariant w 3 dniach jedną zmianą, jedno „Cofnij”. Zmiana wg D708: kolejne bloki nie rozsuwają się same – linia „Nakłada się na 1 blok · Rozsuń”; tekst przesunięcia to „Zmieniono 2 bloki”, a nie „przesunięto N”. Energia w linii tylko przy znanej energii dnia (check-in). Blok serii i „Koszt…” w Szablonach – tylko testy web/unit.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/ZG9-1-podkategoria-linia.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG9-3-przesun-15.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG9-5-zaparkowane.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG9-6-jutro-zaparkuj-wylaczone.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG9-7-tydzien-wariant.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "ZG10",
+      "verdict": "PRZECHODZI",
+      "how": "Testy z „Automatycznie” zielone (group-drag unit/web, group-select.spec oś jutra +1 h i „Tydzień”, copy.spec, week.spec). Własny zg10-drag.spec.ts: w trakcie drugi zaznaczony stoi na nowym miejscu z przerywaną obwódką; z Ctrl – 2 kafelki kopii, oryginały zostają, „Skopiowano 2 bloki”, „Cofnij” zdejmuje kopie; Esc w trakcie – nic nie zapisane, zaznaczenie zostaje; zaczęty blok w zaznaczeniu zostaje: „Przeniesiono 1 blok · 1 został – już trwa”. Zmiana wg D708: kolejne bloki nie rozsuwają się same (linia „Nakłada się… · Rozsuń”). Szablony – tylko test web.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/ZG10-1-zaczety-zostaje.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG10-2-kopia-w-trakcie.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG10-3-skopiowano.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG10-4-w-trakcie-przerywane.png",
+        "test-results/odbior-maszynowy/RD-pc10/ZG10-5-po-esc.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SZ1",
+      "verdict": "PRZECHODZI",
+      "how": "template-apply (unit) i template-apply.spec (luki, drugi raz bez pytania, Nadpisz, Cofnij) zielone. Własny sz-apply.spec.ts: „Jutro” na dniu z własnym blokiem 19:00 – okno „Bloki „Plan” kolidują z planem” z „Uzupełnij luki” i „Nadpisz plan”; „Nadpisz” – własny odwołany, cały szablon w planie, typ dnia „zwykly” i pobudka 07:00 bez zmian; drugi raz – bez pytania i bez dublowania; linia z „Cofnij” na stronie szablonu. „Sesje i zaczęte nigdy nie znikają” – tylko testy unit (spec. D541).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/SZ1-1-kolizja.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SZ2",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "date-input (unit) i template-apply.spec zielone. Własny sz-apply.spec.ts: „19112026” → „19.11.2026” (format z kropkami wg D565 P24 – zmienia D544, nie błąd), zakres zaznacza się, „Wybrane: 3 dni”; klik/Ctrl/Shift w miesiącu jak w Kalendarzu, pola pokazują pierwszy i ostatni dzień; „31112026” – czerwona ramka, „Zastosuj” wyłączony. Błąd: nieistniejąca data czyści zaznaczenie miesiąca (z 3 dni na 0, licznik wraca do podpowiedzi), a punkt wymaga „zaznaczenie bez zmian”.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/SZ2-1-osiem-cyfr-zakres.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ2-2-ctrl-shift.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ2-3-zla-data.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ2-4-zla-data-po-tab.png"
+      ],
+      "windowsRemaining": null,
+      "bug": {
+        "summary": "Okno dni szablonu: wpisanie nieistniejącej daty w „Od” kasuje zaznaczenie w miesiącu",
+        "steps": "Szablony → szablon → „Zastosuj do…” → „Wybierz dni…”; klik 23.11, Ctrl+klik 25.11, Shift+klik 27.11, Ctrl+klik 25.11 (zostają 23, 26, 27); w polu „Od” zaznacz tekst i wpisz 31112026.",
+        "expected": "Czerwona ramka pola, zaznaczenie w miesiącu bez zmian (23, 26, 27.11; „Wybrane: 3 dni”).",
+        "actual": "Czerwona ramka jest, ale zaznaczenie znika (żaden dzień nie jest wybrany, licznik pokazuje „Kliknij dzień; Ctrl+klik dodaje…”); po Tab nadal puste.",
+        "suspect": "src/renderer/features/calendar/DaysDialog.tsx:148-155 – typed() przy każdym znaku woła chosen(rangeOf(f, t).days), także gdy data jest niepoprawna (pusta lista)."
+      },
+      "supersededBy": null
+    },
+    {
+      "id": "SZ3",
+      "verdict": "PRZECHODZI",
+      "how": "template-apply (unit) i template-apply.spec („Cofnij” w linii przywraca pojutrze, „Odwołaj w…” → „Jutro” zdejmuje blok szablonu, własny zostaje) zielone. Własny sz-apply.spec.ts: „Odwołaj w…” → „Jutro” zdejmuje 4 bloki szablonu; „Cofnij” po „Zastosuj” (dziś) zdejmuje bloki i cofa fakty. Odwołanie we własnym dniu szablonu i liczenie zaczętych w linii – tylko testy unit (template-apply).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/SZ3-1-odwolaj-jutro.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SZ4",
+      "verdict": "PRZECHODZI",
+      "how": "template-apply.spec i template-apply-text zielone. Własny sz-apply.spec.ts: „Dziś” – okno „Zastosuj „Plan” do dziś” z grupami „Godziny dziś” (zaznaczone „Wg planu – godziny szablonu”) i „Minione bloki” (zaznaczone „Dodaj jako zrealizowane”); zmiana wyborów + „Anuluj” – nic nie zapisane, ponowne otwarcie – znów domyślne; „Jutro” – bez okna, od razu pytanie o kolizję; wczoraj + jutro (bez dziś) – okno „… do 2 dni” bez grupy „Godziny dziś”; zakres 16–18.11 (z dziś) – „… do 3 dni” z grupą; „Odwołaj w…” → „Dziś” – bez okna.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/SZ4-1-okno-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ4-2-okno-2-dni-bez-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ4-3-okno-3-dni-z-dzis.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SZ5",
+      "verdict": "PRZECHODZI",
+      "how": "Testy z „Automatycznie” zielone. Własne sz-apply.spec.ts i sz-past.spec.ts (zegar 12:00): wg planu + zrealizowane – 08:00 i 09:00 z ✓ (block.end done), energia spada (93), linia „dodano 4 bloki (w tym 2 zrealizowane)”, wieczorny o 19:00; „Cofnij” zdejmuje bloki i fakty; „Nie dodawaj minionych” – „pominięto 2 (minione)”; Twój bieg 08:00–08:01 (osobne uruchomienie o 08:00) – blok szablonu 08:00 pominięty „pominięto 1 (w tym czasie coś trwało)”, Twój bieg bez zmian. Uwaga: blok trwający wg planu (11:30–12:30) dochodzi niezaczęty, ale stoi na 11:30 (godzina szablonu), nie „od teraz” – zgodne z obecną specyfikacją („dochodzi niezaczęty”) i sztywną osią D708.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/SZ5-1-linia-wg-planu.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ5-2-os-dzis-zrealizowane.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ5-4-bez-minionych.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ5-5-w-tym-czasie-cos-trwalo.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SZ6",
+      "verdict": "PRZECHODZI",
+      "how": "template-apply (unit) i template-apply.spec zielone. Własny sz-past.spec.ts (12:00, „od teraz”): F1 (06:00) → 12:00, F2 (08:00) → 14:00 (odstęp zachowany), stały 15:00 i sesja 15:30 na miejscu, blok 23:00–01:00 pominięty „pominięto 1 (poza dobą)”, miniony stały 09:00 dodany z ✓ wg „Dodaj jako zrealizowane”; szablon od 18:00 przesunięty wcześniej (12:00 i 13:00). Zakotwiczone za kotwicą – tylko test unit.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/SZ6-1-linia-od-teraz.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ6-2-os-od-teraz.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ6-3-wieczor-wczesniej.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SZ7",
+      "verdict": "PRZECHODZI",
+      "how": "template-apply (unit) i template-done (fs) zielone. Własny sz-past.spec.ts: „Wybierz dni…” 12–13.11 (minione) – okno „… do 2 dni” bez „Godziny dziś”; „Nie dodawaj minionych” – dni bez zmian, komunikat w rogu „Nic nie dodano – bloki szablonu już minęły (8)” (inne słowa niż „pominięto N (minione)”, sens ten sam); „Dodaj jako zrealizowane” – po 4 bloki w godzinach szablonu z ✓ (widać w dniu otwartym z Kalendarza), „Cofnij” zdejmuje bloki i fakty w obu dniach.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/SZ7-1-okno-minione.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ7-3-dodaj-zrealizowane.png",
+        "test-results/odbior-maszynowy/RD-pc10/SZ7-5-dzien-miniony.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SZ8",
+      "verdict": "CZESCIOWO",
+      "how": "Testy z „Automatycznie” zielone: template-done (fs) – dzień zamrożony: ocena od nowa, linia „zamknięty”, „Cofnij” znów przelicza; blok poprawiony od tego czasu zostaje; wpis, który spotkał zmianę z innego komputera, nie zapisuje nic; template-apply-days i template-apply-text (web) – teksty „1 dzień był zamknięty – punkty przeliczono”, „1 blok zmieniony od tego czasu – został”, „N bez zaliczenia (powód)”, „<data>: nie zapisano (…) – zastosuj jeszcze raz”. Maszynowo w aplikacji sprawdzone tylko dni minione niezamknięte (SZ7); punktów i oceny dnia w Historii na prawdziwie zamkniętym rytuałem dniu nie sprawdzano.",
+      "screenshots": [],
+      "windowsRemaining": "Historia: zapamiętaj punkty dnia zamkniętego rytuałem → Szablony → „Zastosuj do…” → „Wybierz dni…” ten dzień, „Dodaj jako zrealizowane”: linia ma „1 dzień był zamknięty – punkty przeliczono”, punkty w Historii się zmieniają; „Cofnij” – punkty jak przed. Dziś: zastosuj z blokiem minionym, popraw jego czas w rytuale, „Cofnij” – ten blok zostaje z ✓ i komunikat „1 blok zmieniony od tego czasu – został”.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "SZ9",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "fs: template-done (D552: plik dnia zajęty – wpis w kolejce, zaliczenia dopisują się, gdy wpis wejdzie; „Cofnij” czekającego dnia – wpis wycofany, zaliczeń nie ma) i queue-step zielone, template-apply-days (web) – tekst „czeka na folder”. Próba w aplikacji (sz9-folder.spec.ts): katalog danych przemianowany w trakcie – pasek „Folder danych jest teraz niedostępny.”, ale „Zastosuj” na dzień miniony kończy się „Nie da się teraz odczytać tego dnia · nie odczytano: 12.11.2026” (bez kolejki; na Linuksie nie da się zablokować pliku jak OneDrive/Windows – sesja działa jako root).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/SZ9-1-bez-folderu.png"
+      ],
+      "windowsRemaining": "Wyłącz OneDrive albo zablokuj plik dnia minionego (otwarty w programie, który go blokuje) → Szablony → „Wybierz dni…” ten dzień → „Dodaj jako zrealizowane”: linia „1 dzień czeka na folder – zaliczenia dopiszą się po zapisie”; po przywróceniu i kilkunastu sekundach bloki w dniu z ✓. Drugi raz z „Cofnij” przed przywróceniem – po powrocie dzień bez bloków i bez ✓.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "JC1",
+      "verdict": "CZESCIOWO",
+      "how": "Logika silnika: tests/unit/engine/away-chain.test.ts (40 przypadków, zielone) – wyłączone jak dotąd (posiłek do limitu, spacer do powrotu z pytaniem); włączone: każdy blok kończy się o planowanym końcu, następny od razu, po powrocie bez pytania, starty i końce w „zrobione automatycznie” z „Cofnij”; sprawy domowe/rutyny/prośby też ciągiem. Przełącznik „Bloki poza komputerem jednym ciągiem” w „Pytania w ciągu dnia” – E2E screens.spec „ekrany E3” (zielone): domyślnie wyłączony, zapis do rd.json (folder danych = wspólny dla komputerów), zaplanowana zmiana „od jutra” do wycofania (oś od jutra / od dziś / od daty wg D556). Prawdziwej nieobecności przy komputerze (brak wejścia przez 40+ min) maszyna nie zasymuluje.",
+      "screenshots": [],
+      "windowsRemaining": "Na prawdziwym dniu: włącz „Bloki poza komputerem jednym ciągiem” (od dziś), zaplanuj posiłek 30 min i zaraz spacer; odejdź ≥10 min przed posiłkiem, wróć po końcu spaceru: oba bloki dokładnie w planie, bez pytania „trwał do teraz”, w „zrobione automatycznie” „… (bez komputera, według planu)” i „… (według planu, jednym ciągiem)” z „Cofnij”; na drugim komputerze przełącznik ma tę samą wartość.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "JC2",
+      "verdict": "CZESCIOWO",
+      "how": "Logika silnika: tests/unit/engine/away-chain.test.ts (40 przypadków, zielone) – „powrót w trakcie bloku kończy go przy powrocie, z krótkim pytaniem (D554)”: posiłek kończy się według planu, spacer przy powrocie. Prawdziwego powrotu do komputera maszyna nie zasymuluje.",
+      "screenshots": [],
+      "windowsRemaining": "Jak JC1, ale wróć w połowie spaceru: posiłek skończony wg planu, spacer kończy się w chwili powrotu, pasek cicho pyta „trwał do teraz · skończył się o…”.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "JC3",
+      "verdict": "CZESCIOWO",
+      "how": "Logika silnika: tests/unit/engine/away-chain.test.ts (40 przypadków, zielone) – „Cofnij” końca ciągu: cofa też bloki zaczęte po nim przed powrotem, blok trwa dalej wg zwykłych reguł; odmawia, gdy w czasie ciągu zaczął się blok stały (pozycji „Cofnij” nie ma); Twoje „Cofnij” – zwykłe reguły na stałe; cofnięty limit – blok kończy się przy powrocie, nie zostaje otwarty.",
+      "screenshots": [],
+      "windowsRemaining": "Po JC1 w „zrobione automatycznie” kliknij „Cofnij” przy „Posiłek skończony o … (według planu, jednym ciągiem)”: spacer znika z faktów i nie zaczyna się sam, posiłek kończy się przy powrocie albo o planowanym końcu + 30 min.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "PX1",
+      "verdict": "CZESCIOWO",
+      "how": "tests/web/panel-close.test.ts zielone. Własny tests/odbior-maszynowy/pc/RD-pc10/px-panel-bar.spec.ts: panel otwarty (barAction openPanel, jak klik ikony), „×” w prawym górnym rogu nagłówka nie nachodzi na żaden przycisk; klik „×” – panel znika, okno główne się nie pokazuje, pasek pulpitu widoczny, w main.log „panel zamknięty: ×”; ponowne otwarcie panelu działa.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/PX1-1-panel-z-x.png"
+      ],
+      "windowsRemaining": "Prawdziwy klik ikony w zasobniku przed i po „×” – ikona zostaje, drugi klik otwiera panel.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "PX2",
+      "verdict": "CZESCIOWO",
+      "how": "tests/web/panel-close.test.ts zielone. Własny tests/odbior-maszynowy/pc/RD-pc10/px-panel-bar.spec.ts: Shift+klik „×” panelu – cała aplikacja się kończy (zdarzenie close procesu), w main.log „panel zamknięty: × z Shift – wyjście” i „zamykanie: wyjście z aplikacji”; ponowne uruchomienie na tym samym folderze: „poprzednie uruchomienie: clean (zamknięcie (quit))”, bez pytania o awarię, dzisiejszy blok na osi.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/PX2-1-ponowny-start.png"
+      ],
+      "windowsRemaining": "Na Windows: po Shift+× brak ikony w zasobniku i procesu w Menedżerze zadań.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "PX3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/panel-close.test.ts (wolne pole i tekst – okno; przycisk, przycisk zsunięty, rozwinięte „+”, „Skończył się o…”, koszt – nie) zielone. Własny tests/odbior-maszynowy/pc/RD-pc10/px-panel-bar.spec.ts: klik w nazwę bloku w panelu – okno główne wychodzi, panel znika; wciśnięcie „+ Do Skrzynki”, zsunięcie i puszczenie obok – bez okna; po rozwinięciu „+” klik w wolne miejsce panelu – bez okna. Uwaga: w panelu nie ma 💧 (układ panelu z nagłówkiem i stopką – UX10, D564).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/PX3-1-panel-plus-rozwiniety.png"
+      ],
+      "windowsRemaining": null,
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "PX4",
+      "verdict": "CZESCIOWO",
+      "how": "tests/web/bar-close.test.ts, tests/unit/bar-close.test.ts i E2E smoke „„×” paska pulpitu (D559)” (504 px, chowa, wraca po włączeniu w ustawieniach) zielone. Własny tests/odbior-maszynowy/pc/RD-pc10/px-panel-bar.spec.ts: pasek 504 px, „×” (24×24) w osobnym pasie po prawej, pod „↗” (UX10), nie nachodzi na 💧 ani inne przyciski; klik „×” – pasek schowany, aplikacja działa; „▣ Pasek pulpitu: pokaż” w panelu (to samo działanie co pozycja menu ikony – bar-close unit) przywraca pasek w tym samym miejscu (granice identyczne). Ptaszek pozycji „Pasek pulpitu” (od 1.34.0 zamiast „Pokaż pasek pulpitu”) – tests/unit/tray.test.ts.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/PX4-1-pasek-z-x.png"
+      ],
+      "windowsRemaining": "Prawy przycisk na ikonie przy zegarze → „Pasek pulpitu” (ptaszek): po „×” bez ptaszka, klik przywraca pasek w tym samym miejscu; pasek przy prawej krawędzi ekranu nie wychodzi poza ekran.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "PX5",
+      "verdict": "CZESCIOWO",
+      "how": "tests/web/bar-close.test.ts (Shift – quit) zielone. Własny tests/odbior-maszynowy/pc/RD-pc10/px-panel-bar.spec.ts: Shift+klik „×” paska pulpitu – aplikacja kończy się cała, w main.log „× paska z Shift – wyjście” i „zamykanie: wyjście z aplikacji”; ponowny start: „poprzednie uruchomienie: clean (zamknięcie (quit))”, bez pytania o awarię, pasek pulpitu widoczny.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/PX5-1-ponowny-start.png"
+      ],
+      "windowsRemaining": "Na Windows: po Shift+× paska brak ikony i procesu w Menedżerze zadań.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "PX6",
+      "verdict": "CZESCIOWO",
+      "how": "tests/unit/tray.test.ts (pojedynczy klik – panel, dwuklik – okno) i tests/web/panel-close.test.ts (dwuklik w panelu, też przy rozwiniętym „+” i koszcie; nie na przycisku i polu) zielone. Własny tests/odbior-maszynowy/pc/RD-pc10/px-panel-bar.spec.ts: okno główne schowane, panel, „+” rozwinięte, dwuklik w nazwę bloku – okno główne wychodzi, panel znika.",
+      "screenshots": [],
+      "windowsRemaining": "Prawdziwy dwuklik ikony przy zegarze przy schowanym oknie – okno wychodzi, panel nie zostaje; pojedynczy klik ikony dalej otwiera panel.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "PX7",
+      "verdict": "CZESCIOWO",
+      "how": "tests/web/bar-double.test.ts i E2E smoke (D560) zielone. Własny tests/odbior-maszynowy/pc/RD-pc10/px-panel-bar.spec.ts: okno główne schowane; jedno puszczenie w wolnym miejscu paska – nic; dwuklik 💧 – bez okna głównego; dwa puszczenia na nazwie bloku – okno główne wychodzi. Puszczenia symulowane zdarzeniami (jak w E2E), nie prawdziwą myszą na pulpicie.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc10/PX4-1-pasek-z-x.png"
+      ],
+      "windowsRemaining": "Prawdziwy dwuklik paska na pulpicie (wolne miejsce i nazwa bloku) przy zminimalizowanym oknie; przeciągnięcie za uchwyt nie otwiera okna.",
+      "bug": null,
+      "supersededBy": null
+    },
+    {
+      "id": "PX8",
+      "verdict": "CZESCIOWO",
+      "how": "tests/unit/bar-close.test.ts, tests/unit/settings-fields.test.ts i E2E smoke „pasek schowany „×” wraca z oknem głównym… (D560)” zielone: pasek schowany „×” wraca po zamknięciu okna głównego do zasobnika, przy wyłączonym „Pasek wraca z oknem głównym” zostaje schowany („pasek pulpitu zostaje schowany po zamknięciu okna głównego”). Przełącznik w Ustawieniach (field-bar-back) przy włączonym pasku. Minimalizacja w Xvfb (brak menedżera okien) – w E2E tylko na Windows; zapamiętanie przełącznika po restarcie – maszynowo niesprawdzone.",
+      "screenshots": [],
+      "windowsRemaining": "Na pulpicie: „×” paska, otwórz okno główne, zminimalizuj – pasek wraca w tym samym miejscu; to samo z „×” okna; wyłącz przełącznik, powtórz – pasek zostaje schowany; uruchom ponownie – przełącznik nadal wyłączony.",
+      "bug": null,
+      "supersededBy": null
+    }
+  ],
+  "notes": "Paczka RD-pc10 (v1.69.2, Linux + Xvfb, atrapa pomocnika). Skrypty: tests/odbior-maszynowy/pc/RD-pc10/*.spec.ts; zrzuty: test-results/odbior-maszynowy/RD-pc10/. Testy z „Automatycznie”: 25 plików vitest (608 testów) zielone; E2E group-select, delete-key, copy, template-apply (26), smoke D559/D560/UX11, week D400/SNT1 (5) i screens „ekrany E3” zielone (logi e2e-run1.log, e2e-run2.log). Dwa błędy: ZG8 – Del przy jednym bloku zaznaczonym Ctrl+klik na osi Dziś nic nie robi (TodayPage.tsx ok. 674); SZ2 – nieistniejąca data w polu „Od” okna dni szablonu kasuje zaznaczenie miesiąca (DaysDialog.tsx:148). Zmiany z późniejszych decyzji (nie błędy): format dat DD.MM.RRRR (D565 P24 zamiast D544); Del na jednym bloku bez pytania z „Cofnij” (D1079); blok trwający wg planu dochodzi niezaczęty w godzinie szablonu (sztywna oś D708); komunikat „Nic nie dodano – bloki szablonu już minęły (N)” przy samych dniach minionych. JC1–JC3: prawdziwej nieobecności przy komputerze (powerMonitor.getSystemIdleTime) nie da się zasymulować – sprawdzona logika (away-chain, 40 przypadków) i przełącznik. SZ9: przemianowany katalog na Linuksie daje „Nie da się teraz odczytać tego dnia”, nie kolejkę – „czeka na folder” tylko na Windows/OneDrive. Maszyna wspólna – kilka uruchomień ponawiano po przekroczeniu czasu na starcie (obciążenie)."
+}

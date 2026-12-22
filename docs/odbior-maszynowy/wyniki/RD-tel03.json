@@ -1,0 +1,431 @@
+{
+ "batch": "RD-tel03",
+ "results": [
+  {
+   "id": "TEL-14.3",
+   "verdict": "PRZECHODZI",
+   "how": "tests/web/tel4-today.test.ts i tel6-touch.test.ts przechodzą (vitest, 30 plików paczki – 495 testów zielonych). Skrypt tests/odbior-maszynowy/tel/RD-tel03/tel14-15.spec.ts „TEL-14.3 …” (11:30, dane rich): blok niezaczęty – stopka „Start” + „Przenieś na dzień…”; treść panelu przewija się (1245/634 px), stopka stoi w miejscu, ostatni przycisk „Usuń” kończy się nad stopką i jest trafialny (Usuń tylko w treści); „⋯” w nagłówku otwiera menu o identycznej liście pozycji co przytrzymanie kafelka; po „Start” stopka „Skończyłem: Przygotowanie prezentacji na spotkanie…”; panel innego bloku ma włączony „Start”; po „Pauza” – „Wznów”. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-14.3-niezaczety-gora.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-14.3-niezaczety-przewiniety.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-14.3-menu-z-kropek.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-14.3-biegnacy.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-14.3-inny-blok-po-starcie.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-14.3-zapauzowany.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-14.4",
+   "verdict": "PRZECHODZI",
+   "how": "tests/web/group-menu.test.ts i E2E tel6.spec.ts (12 testów, m.in. „przytrzymanie bez ruchu – menu bloku jako arkusz”) przechodzą. Skrypt tel14-15.spec.ts „TEL-14.4 …” (prawdziwe przytrzymanie przez CDP): kolejność Start → Dodaj blok równolegle → Zaznacz → … → Odwołaj → Zaparkuj → Zapisz jako szablon/rutynę → Usuń (ostatnie, kolor rgb(180,68,30) wobec rgb(30,42,34) zwykłych); pod „Odwołaj” szara linijka „Blok zniknie z planu dnia – nie odbędzie się”, pod „Zaparkuj” „Blok czeka w „Zaparkowanych” – weźmiesz go stamtąd dziś albo przejdzie na jutro” (słowa wg D1040), żadna linijka nie ucięta, ostatnia pozycja mieści się w ekranie po przewinięciu menu. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-14.4-menu-gora.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-14.4-menu-dol.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-15.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/mobile/quick-added.test.ts, phone-quick-undo.test.ts i E2E cofnij-dymki.spec.ts (3 testy) przechodzą. Skrypt tel14-15.spec.ts „TEL-15.1 …”: „Dodaj” → „Test cofania” → dymek „Dodano do Skrzynki: Test cofania · Cofnij”, sprawa w folderze; po 15 s dymek dalej stoi, „Cofnij” zdejmuje sprawę z folderu i z listy „Sprawy”; drugi wpis – dymek znika sam po 19,96 s; „⋯ → Cofnij ostatnią zmianę” zdejmuje sprawę. Przypadku „sprawa usunięta na komputerze” (dwa urządzenia) skrypt nie odtwarzał – logikę obejmuje phone-quick-undo.test.ts.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-15.1-dymek.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-15.1-po-cofnij.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-15.1-cofnij-z-menu.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-15.2",
+   "verdict": "PRZECHODZI",
+   "how": "tests/web/toast-one-undo.test.ts, E2E tel6.spec.ts „przeniesienie palcem (D975, D976)…” i cofnij-dymki.spec.ts przechodzą. Skrypt tel14-15.spec.ts „TEL-15.2 …” (prawdziwe dotknięcia CDP): dwa przeniesienia pod rząd („Film wieczorem” → 21:00, „Projekt: ogród…” → 18:15) – zawsze jeden dymek nad belką, drugi zastępuje pierwszy; przesunięcie dymka palcem w bok o 120 px zamyka go, zmiana zostaje; „⋯ → Cofnij ostatnią zmianę” dwa razy przywraca najpierw 18:00, potem 20:30. „Cofnij” w dymku cofa (tel6). Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-15.2-jeden-dymek.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-15.2-po-przesunieciu.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-15.2-po-dwoch-cofnieciach.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Przesunięcie dymka w bok prawdziwym palcem na iPhonie (gest sprawdzony dotknięciami Chromium).",
+   "bug": null
+  },
+  {
+   "id": "TEL-15.3",
+   "verdict": "PRZECHODZI",
+   "how": "E2E cofnij-dymki.spec.ts „odrzucona wartość pola (D959)…” przechodzi. Skrypt tel14-15.spec.ts „TEL-15.3 …”: „Początek” = 25:99 + Enter – „Nie ma takiej godziny.” dokładnie raz na stronie, pod polem (między polem a „Koniec”), bez dymka nad belką; pole wraca do 11:30 z czerwoną obwódką samego pola (bez outline/cienia), etykieta „Początek” niezasłonięta. Zrzut obejrzany.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-15.3-blad-pola.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-16.1",
+   "verdict": "PRZECHODZI",
+   "how": "E2E dzis-miejsce.spec.ts (pomiar osi, nazwa 30-min bloku bez wielokropka, kafelki 15/45/120 min) i tests/web/phone-axis-strips.test.ts przechodzą. Skrypt tests/odbior-maszynowy/tel/RD-tel03/tel16-17.spec.ts „TEL-16.1 …”: przy zwiniętym planie i widocznej górze 7,79 h osi, po schowaniu góry ⌃ 11,98 h (D1036: wymóg 11 h dotyczy schowanej góry, bo nad osią stoją pasy B+); kafelki zaczynają się od nazwy, bez wielokropka, godziny tylko na 120-min („09:15–11:15”), niskie bez liczb kosztu, wysoki – 4 słupki; przy przeciąganiu pigułka „18:30–20:30”, po puszczeniu znika. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.1-gora-widoczna.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.1-gora-schowana-kafelki.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.1-pigulka.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.1-po-puszczeniu.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-16.2",
+   "verdict": "ZASTAPIONE",
+   "how": "Wąskie paski bloków w tle przy lewej krawędzi (D977) zastąpiła na telefonie grupa równoległa D1020/D1021 (1.62.0): blok z przodu to kafelek, obok pasek 36 px z liczbą, dotknięcie – arkusz bloków. Istota w nowej formie sprawdzona: E2E dzis-miejsce.spec.ts (grupa w „Gęstej” i „Zwykłej”, „2 bloki w tle”) i phone-axis-strips.test.ts przechodzą; skrypt tel16-17.spec.ts „TEL-16.2 …”: przy dwóch blokach w tle pasek „2 bloki w tle – pokaż” stoi na prawo od kafelka z przodu (nie zasłania nazwy), dotknięcie paska otwiera arkusz, wiersz „Zmywarka” – panel bloku w tle (nie bloku z przodu). Linii „w tle: <nazwa> · do HH:MM” na kafelku już nie ma (liczba na pasku).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.2-pasek-dwa-w-tle.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.2-arkusz.png"
+   ],
+   "supersededBy": "D1020, D1021 (1.62.0) – grupa równoległa na telefonie zamiast wąskich pasków",
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-16.3",
+   "verdict": "PRZECHODZI",
+   "how": "E2E dzis-miejsce.spec.ts (wiersz budżetu, litery G E B C, 320 px, „teraz 09:30” w kolumnie godzin, „całodn.”) i density-screens.spec.ts (31 testów) przechodzą. Skrypt tel16-17.spec.ts „TEL-16.3 …”: linia „3 z 9 h · regen. 1 h 30 · proj. 4 h” w jednej linii (≤ 36 px), dotknięcie – pełne zdania „Budżet pracy…”, drugie zamyka; litery G E B C otwierają i zamykają legendę; „teraz 09:30” w kolumnie godzin, nie na kafelku; bez wydarzeń wiersza „całodn.” nie ma, „⋯ → + Wydarzenie całodniowe” go pokazuje. Zmiana z późniejszej decyzji: litery G E B C są tylko przy włączonych „Pasach energii przy osi” (D1032 – domyślnie wyłączone, nad osią stoją pasy B+); sprawdzone z włączoną opcją.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.3-linia-budzetu.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.3-pelne-zdanie.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.3-legenda.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.3-teraz.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.3-calodn-dodawane.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-16.4",
+   "verdict": "PRZECHODZI",
+   "how": "E2E sprawy-tydzien-miejsce.spec.ts (7 wierszy), density-screens.spec.ts (pola dotyku „Zaplanuj”, tytułu, granice między wierszami) i tests/web/phone-cases.test.ts (licznik „Prośby” schowany przy zerach) przechodzą. Skrypt tel16-17.spec.ts „TEL-16.4 …”: „Gęsta” – 7 całych wierszy bez przewijania; wiersz: pole wyboru, „Umówić przegląd roweru”, „…”, szara „10 min · termin za 3 dni”, „Zaplanuj”; trafienie 2 px nad i pod „Zaplanuj” – „Zaplanuj”, górna krawędź tytułu niższego wiersza – jego tytuł; dotknięcie tytułu i szarej linii rozwija sprawę, „Zaplanuj” otwiera arkusz planowania; „Zwykła” – ten sam układ. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.4-sprawy-gesta.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.4-rozwinieta.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.4-rozwinieta-szara-linia.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.4-sprawy-zwykla.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Prawdziwym palcem: dotknięcie tuż nad „Zaplanuj” i tytułu wiersza niżej (trafienia sprawdzone elementFromPoint).",
+   "bug": null
+  },
+  {
+   "id": "TEL-16.5",
+   "verdict": "NIE_PRZECHODZI",
+   "how": "tests/web/week-phone-heading.test.ts i E2E sprawy-tydzien-miejsce.spec.ts (nagłówek ≤ 80 px – sprawdza tylko wysokość) przechodzą. Skrypt tel16-17.spec.ts „TEL-16.5 …” (iPhone 13, 390 px, kolumna 102 px): nagłówki mają 65 px i druk 12 px, dotknięcie otwiera dzień, niski kafelek „Spacer” pokazuje nazwę – ale nagłówek dzisiejszego dnia ma trzy linie („pn 21.12” / „dziś Zwykły” / „granica w toku”), a niedzieli też trzy („nd 20.12” / „Zwykły” / „wolne”); tylko dzień bez linii stanu ma dwie. Kod świadomie przenosi znaczek typu do drugiej linii, gdy się nie mieści (DayGrid.tsx:977), ale punkt wprost mówi „nie przechodzi, gdy nagłówek ma trzy linie” – do decyzji użytkownika (może wystarczy zmienić punkt).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.5-trzy-dni.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.5-naglowek-dzis.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.5-naglowek-wczoraj.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-16.5-po-dotknieciu.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": {
+    "summary": "„Tydzień · 3 dni” na telefonie: nagłówek dnia ma trzy linie zamiast dwóch – znaczek typu dnia („Zwykły”) spada do osobnej linii.",
+    "steps": "Telefon 390 px (iPhone 13), „Gęsta”: Tydzień → 3 dni; spójrz na nagłówek dzisiejszego dnia (ma „granica w toku”) albo niedzieli („wolne”).",
+    "expected": "Dwie linie: data z „dziś” i typem dnia, pod spodem jedna linia stanu (D980).",
+    "actual": "Trzy linie: „pn 21.12” (pigułka), „dziś Zwykły”, „granica w toku”; wysokość 65 px (≤ 80 px), druk 12 px – w porządku.",
+    "suspect": "src/renderer/features/week/DayGrid.tsx:977-1000 – pierwsza linia flex-wrap: przy kolumnie 102 px pigułka daty (6a, TODAY_PILL) + „dziś” + znaczek typu nie mieszczą się, znaczek zawija do nowej linii (zamierzone wg komentarza)."
+   }
+  },
+  {
+   "id": "TEL-17.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/mobile/day-panels-phone.test.ts i E2E screens.spec.ts (oraz density, density-screens – razem 55 testów) przechodzą. Skrypt tel16-17.spec.ts „TEL-17.1 …”: blok pracy zaczęty i zapauzowany – zwinięta linia paska „Teraz” ma przycisk „Kończę pracę na dziś” w całości (148 px, bez ucięcia, w ekranie); dotknięcie kończy pracę (w folderze pojawia się zdarzenie work.end, linia przechodzi na „Bez bloku · Start: Nauka hiszpańskiego”); arkusz „Dodaj” ma nagłówek „Do Skrzynki” (bez „Do skrzynki” i „szybki wpis”). Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-17.1-linia-paska.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-17.1-po-koncu-pracy.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-17.1-arkusz-do-skrzynki.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-18.1",
+   "verdict": "PRZECHODZI",
+   "how": "E2E telefon-reszta-miejsca.spec.ts „Kalendarz: lista dzisiejszego dnia…” i tests/web/phone-calendar.test.ts przechodzą. Skrypt tests/odbior-maszynowy/tel/RD-tel03/tel18-19.spec.ts „TEL-18.1 …”: po wejściu („Więcej” → „Kalendarz”) pod siatką lista dzisiejszego dnia; dotknięcie dnia +2 zmienia listę, nazwa miesiąca stoi w miejscu (±1 px); „×” zamyka listę; po powrocie przez „Więcej” znowu lista dziś. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.1-wejscie.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.1-inny-dzien.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.1-po-zamknieciu.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.1-powrot.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-18.2",
+   "verdict": "PRZECHODZI",
+   "how": "E2E telefon-reszta-miejsca.spec.ts („Więcej” w obu gęstościach i przy 130 %, check-in w obu gęstościach) i tests/web/phone-morning.test.ts przechodzą. Skrypt tel18-19.spec.ts „TEL-18.2 …”: „Więcej” – ostatnia pozycja kończy się dokładnie na górnej krawędzi belki („Gęsta” i „Zwykła”); w planie porannym każde pytanie to jeden wiersz z „nie / trochę / tak” na jednej wysokości, „Zapisz” i „Pomiń” nad belką bez przewijania. Zmiana z późniejszej decyzji: karta zaczyna się wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” (D1068), pytania po „Coś jest inaczej ▸” – sprawdzone po rozwinięciu.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.2-wiecej-dense.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.2-wiecej-normal.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.2-checkin-wiersz-dense.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.2-checkin-pytania-dense.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.2-checkin-pytania-normal.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Zasięg kciuka – ocena na iPhonie.",
+   "bug": null
+  },
+  {
+   "id": "TEL-18.3",
+   "verdict": "ZASTAPIONE",
+   "how": "Liczbę „· N do potwierdzenia” zdjęła D1066 (15.12.2026): przycisk mówi samo „Zamknij dzień”, karta mówi z góry, co zostanie jak zapisano; kartę zwiniętą/rozwiniętą wprowadziła D1063. Istota (przyklejony przycisk) w nowej formie sprawdzona: E2E telefon-reszta-miejsca.spec.ts „Rytuał…” i tests/web/ritual-keys.test.ts przechodzą; skrypt tel18-19.spec.ts „TEL-18.3 …” (22:00, rytuał z dziś): po rozwinięciu karta sięga 678 px pod belkę, „Zamknij dzień” stoi tuż nad belką (dół 742 przy belce 754) i jest trafialny, po przewinięciu dalej nad belką; po „Odbył się” napis bez zmian („Zamknij dzień”).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.3-rytual-zwiniety.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.3-rytual-rozwiniety.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.3-rytual-przewiniety.png"
+   ],
+   "supersededBy": "D1066 (15.12.2026) – „Zamknij dzień” bez „· N do potwierdzenia”",
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-18.4",
+   "verdict": "PRZECHODZI",
+   "how": "E2E telefon-reszta-miejsca.spec.ts („Zaplanuj” – arkusz od dołu; „Przesuń resztę +60 min” w przycisku i na ekranie), tests/web/phone-cases.test.ts i rigid-lines.test.ts przechodzą. Skrypt tel18-19.spec.ts „TEL-18.4 …”: „Zaplanuj” ostatniej sprawy – arkusz od dołu z polem dnia, „od / do”, szybkimi godzinami i mini-osią dnia; „Postaw na osi” w całości nad krawędzią; dotknięcie tła i „Anuluj” zamykają; „Postaw na osi” planuje („Zaplanowano „Zaplanować weekend” na 12:30 · Cofnij”); blok trwający dłużej – przycisk „Przesuń resztę +60 min” w całości w ekranie. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.4-arkusz-zaplanuj.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.4-po-postaw.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.4-przesun-reszte.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-18.5",
+   "verdict": "PRZECHODZI",
+   "how": "E2E telefon-reszta-miejsca.spec.ts („3 dni” 100/130 % – liczby nieucięte, słupki; pasek „Teraz” – krótka i długa nazwa, 130 %) i tests/web/week-cost-bars.test.ts (mały koszt wraca jako liczby) przechodzą. Skrypt tel18-19.spec.ts „TEL-18.5 …”: w „3 dni” żadna etykieta kosztu nieucięta; wąskie kafelki (Analiza z grupą, Film) mają 4 słupki, szersze – liczby „3 · 3 · 3 · 3”; pasek „Teraz”: „Bez bloku ▾” 100 px, „Start: Analiza raportu kwartalnego” 191 px w granicach wiersza z wielokropkiem; dotknięcie pustego miejsca za „Bez bloku” rozwija pasek. Zmiany kosztu jednego bloku skryptem nie robiono – logika w week-cost-bars.test.ts.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.5-trzy-dni.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.5-pasek-teraz.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-18.5-pasek-rozwiniety.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-19.1",
+   "verdict": "NIE_PRZECHODZI",
+   "how": "tests/web/phone-empty-states.test.ts i ux9-today.test.ts przechodzą (sprawdzają same teksty pustych stanów). Skrypt tel18-19.spec.ts „TEL-19.1 …” (czysty folder): „Dziś” przy zwiniętym planie – „Dotknij kolumny godzin albo „+ Blok”, żeby dodać pierwszy blok.” widoczne; „Sprawy” – „…wpiszesz tutaj albo przyciskiem „+” na dole…”, bez skrótów; „Statystyki” – pusty stan „Za mało danych: w tym okresie nie ma jeszcze dnia, który liczy się na stałe…” jest prosty, ALE nad nim stoi notka „dni zamrożone: 0. Liczą się tylko dni zamrożone – potwierdzone dane… Aplikacja zamraża dzień po oknie korekty: 24 h…” – słowa silnika, które D1001 miała usunąć z pustych „Statystyk”.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-19.1-statystyki.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-19.1-dzis.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-19.1-sprawy.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": {
+    "summary": "Puste „Statystyki” na telefonie nadal mówią słowami silnika: notka „dni zamrożone: 0… zamraża dzień po oknie korekty” nad prostym tekstem pustego stanu.",
+    "steps": "Telefon, czysty folder (albo okres bez policzonych dni): „Więcej” → „Statystyki”.",
+    "expected": "Puste „Statystyki” słowami interfejsu, bez „zamrożony” i „okno korekty” (D1001).",
+    "actual": "Pusty stan (stats-too-little) jest prosty, ale notka stats-days nad nim: „dni zamrożone: 0. Liczą się tylko dni zamrożone – potwierdzone dane, bez dnia dzisiejszego. Aplikacja zamraża dzień po oknie korekty: 24 h od otwarcia następnego dnia, najpóźniej 72 h po końcu dnia.”",
+    "suspect": "src/renderer/features/stats/StatsPage.tsx:164 – <Note testId=\"stats-days\">{statsNote(result)}</Note> bez wariantu telefonu (statsView.ts:126, 134); test phone-empty-states.test.ts sprawdza tylko tooLittle()."
+   }
+  },
+  {
+   "id": "TEL-19.2",
+   "verdict": "PRZECHODZI",
+   "how": "tests/mobile/phone-more-concepts.test.ts i tests/web/term-words.test.ts przechodzą. Skrypt tel18-19.spec.ts „TEL-19.2 …”: „Więcej” → „Jak to działa” otwiera słownik pojęć na całą szerokość (390 × 776 px); na „Dziś” dotknięcie „przyjęte” pokazuje notkę „Energia dnia, który jeszcze nie ma Twojego zgłoszenia…” w granicach ekranu (x 114–374), bez panelu bloku i bez „+ Blok”; dotknięcie obok ją zamyka, liczba bloków dnia bez zmian, brak szkicu. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-19.2-jak-to-dziala.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-19.2-notka-przyjete.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-19.2-po-dotknieciu-obok.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-19.3",
+   "verdict": "PRZECHODZI",
+   "how": "tests/unit/no-person.test.ts i tests/web/phone-cases.test.ts przechodzą. Skrypt tel18-19.spec.ts „TEL-19.3 …”: „Sprawy” → „+ Prośba” dodaje prośbę bez osoby; na liście i po filtrze nigdzie „osoba: ?”, prośby bez przedrostka (pusta prośba ma tytuł „bez osoby”), filtr „bez osoby” z liczbą działa. Zrzuty obejrzane.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-19.3-sprawy.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-19.3-filtr-bez-osoby.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-20.1",
+   "verdict": "CZESCIOWO",
+   "how": "tel20-22.spec.ts „TEL-20.1”: tekst 130 % w Więcej → Telefon; Dziś – nazwy całe (najwęższa 40 px, „Spacer”), nagłówek „Dziś 21.12”, inny dzień „wt. 22.12”, bez wielokropka; „Tydzień” bez przewijania w bok; po 100 % znowu „Dziś, pon. 21.12”. telefon-dostepnosc.spec.ts i tile-fit.test.ts zielone. Wada: w „3 dni” przy 130 % kafelek bloku z przodu grupy obok paska „+1” pokazuje nazwę „A.”.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-20.1-dzis-130.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-20.1-jutro-130.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-20.1-tydzien-130.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-20.1-dzis-100.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Rzut oka na iPhonie przy 130 % (Dziś, inny dzień, Tydzień).",
+   "bug": {
+    "summary": "„3 dni” przy tekście 130 %: kafelek bloku z przodu grupy równoległej obok paska „+N” ma nazwę uciętą do jednej litery („A.”).",
+    "steps": "Tekst 130 %; dziś grupa nachodzących bloków, która się nie mieści (Analiza 9:15–11:15 + Pranie w tle 9:15–9:45); „Tydzień” → „3 dni”.",
+    "expected": "Nazwa czytelna (nie jedna litera) – jak w „Dziś”.",
+    "actual": "Kafelek ok. 30 px szerokości obok paska 36 px: „A.” / „A…”.",
+    "suspect": "src/renderer/features/week/WeekGroupTiles.tsx (GroupStrip, GROUP_STRIP_PX) i szerokość kafelka z przodu w DayGrid.tsx – reguła dopasowania nazwy (tile-fit) nie obejmuje kafelka zwężonego przez pasek przy 130 %."
+   }
+  },
+  {
+   "id": "TEL-20.2",
+   "verdict": "PRZECHODZI",
+   "how": "tel20-22.spec.ts „TEL-20.2”: prawdziwe dotknięcia CDP 50 px w bok i 8 px nad kreską (120×7 px) chowają menu z obu stron; górna krawędź pozycji Tydzień/Dodaj/Sprawy trafia w pozycję (hit-test) i otwiera ją, menu zostaje. Test D1006 w telefon-dostepnosc.spec.ts i density.spec.ts zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-20.2-menu-schowane.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-20.2-pozycja-pod-kreska.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Kciukiem na iPhonie: trafienie kreski i pozostałe małe pola (do oceny).",
+   "bug": null
+  },
+  {
+   "id": "TEL-20.3",
+   "verdict": "NIE_PRZECHODZI",
+   "how": "tel20-22.spec.ts „TEL-20.3”: arkusz „+ Blok” ma role=dialog, aria-modal, nazwę „Panel bloku”, fokus w środku, po zamknięciu wraca na „+ Blok”; belka „Menu główne”, „⋯” – „Menu dnia”; testy D1007/D1008 zielone. Wyłączony „Dodaj” różni się od włączonego tylko kryciem 0,91 (te same kolory) – na zrzutach prawie nie do odróżnienia.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-20.3-dodaj-wylaczony.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-20.3-dodaj-wlaczony.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "VoiceOver na iPhonie: czytanie arkusza do końca, powrót fokusu, belka i „⋯”.",
+   "bug": {
+    "summary": "Wyłączony „Dodaj” w arkuszach telefonu wygląda jak włączony: tylko krycie 0,91 (`--disabled-action`), kolory bez zmian; „Dodaj” szkicu bloku z pustą nazwą nie jest wyłączony wcale.",
+    "steps": "Dolne menu „+” (Do Skrzynki) z pustym polem; porównaj z wpisanym tekstem. Także „+ Blok” z pustą nazwą.",
+    "expected": "Wyłączony „Dodaj” czytelny, ale wyraźnie słabszy niż włączony.",
+    "actual": "Tło rgb(227,239,231), tekst rgb(30,42,34) w obu stanach, krycie 0,91 vs 1; szkic bloku – disabled tylko w trakcie zapisu.",
+    "suspect": "src/renderer/widget/QuickApp.tsx:189 i src/renderer/features/plan/BlockEditor.tsx:290 (`disabled:opacity-(--disabled-action)`), src/renderer/styles/index.css:134; T5872 sam podaje 1,24 : 1 do aktywnego i „klasę zdjąć w G3” – niezrobione."
+   }
+  },
+  {
+   "id": "TEL-21.1",
+   "verdict": "PRZECHODZI",
+   "how": "tel20-22.spec.ts „TEL-21.1”, „TEL-21.1b” (Zwykła): kafelek „3 naraz · 09:15–12:30” z 4 wierszami (nazwa do 2 linii, godziny, „z przodu”/„w tle”, pasek), blok z przodu pierwszy; dotknięcie wiersza – panel tego bloku, przytrzymanie i puszczenie – menu, przeciąganie – w trakcie brak wierszy grupy, zapis 11:15 = pigułka 11:15–13:35; „↑ przód” tylko przy bloku grupy biegnącym z tyłu, po dotknięciu przechodzi na drugi. Testy web zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.1-kafelek-grupy.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.1-menu-wiersza.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.1-przeciaganie.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.1-po-upuszczeniu.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.1b-przod-widoczny.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.1b-po-przod.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Palcem na iPhonie: przytrzymanie i przeciąganie wiersza. Uwaga: wiersz bloku „Równolegle z…” bez tła nie ma ani „z przodu”, ani „w tle” (T5611) – także, gdy oba biegną i jeden jest z tyłu.",
+   "bug": null
+  },
+  {
+   "id": "TEL-21.2",
+   "verdict": "PRZECHODZI",
+   "how": "tel20-22.spec.ts „TEL-21.2”: bloki 17:15–17:45 i 17:20–17:40 – kafelek z przodu i pasek 36 px „+1” z odcinkiem; arkusz „Równolegle z „Krótka narada””, wiersze k1, k2 (z przodu pierwszy); dotknięcie wiersza zamyka arkusz i otwiera panel „Herbata”; przytrzymanie wiersza – menu; arkusz nie wraca sam.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.2-kafelek-i-pasek.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.2-arkusz.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.2-menu-z-arkusza.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Palcem na iPhonie: trafienie paska.",
+   "bug": null
+  },
+  {
+   "id": "TEL-21.3",
+   "verdict": "CZESCIOWO",
+   "how": "tel20-22.spec.ts „TEL-21.3”, „21.3b”, „21.3c”: „3 dni” – kafelek grupy z wierszami albo pasek „+1”; dotknięcie górnej części kafelka i paska otwiera arkusz (nie nowy blok); godziny nieucięte; „Tydzień” – „+1” w rogu, dotknięcie – arkusz; „↑ przód” przy bloku z tyłu. Wady: nagłówek „N naraz · od–do” niewidoczny, a słowa „z przodu”/„w tle” przekreśla pasek mini-osi.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.3-trzy-dni-r3.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.3b-trzy-dni-naglowek.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.3b-kafelek-grupy-3dni.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.3b-trzy-dni-arkusz-z-naglowka.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.3b-tydzien-plus.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.3b-tydzien-arkusz.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.3c-trzy-dni-zwykla-biegnace.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Rzut oka na iPhonie po poprawce.",
+   "bug": {
+    "summary": "„3 dni” na telefonie: nagłówek kafelka grupy „2 naraz · 08:00–11:00” schowany pod wierszami; trzecia linia wiersza („z przodu”/„w tle”) ucięta i przekreślona paskiem mini-osi, „↑ przód” zasłania nazwę.",
+    "steps": "Jutro grupa Sesja Londyn 8:00–11:00 + Analiza 9:00–10:30 (albo dziś biegnąca grupa w gęstości Zwykła); „Tydzień” → „3 dni”.",
+    "expected": "Nagłówek „N naraz · od–do” u góry kafelka nad wierszami (jak w „Dziś”); słowa stanu czytelne.",
+    "actual": "Nagłówek 66 px od góry ramki (środek przycisku), pod wierszem j1 – elementFromPoint trafia w wiersz; „z przodu”/„w tle” pod paskiem.",
+    "suspect": "src/renderer/features/week/WeekGroupTiles.tsx:55-73 – GroupHead to <button>, który domyślnie centruje treść w pionie (brak flex/items-start); RowBar (bottom 3 px) i ROW_FRONT na wierszu 44 px nie zostawiają miejsca na trzecią linię."
+   }
+  },
+  {
+   "id": "TEL-21.4",
+   "verdict": "PRZECHODZI",
+   "how": "tel20-22.spec.ts „TEL-21.4”: Start grupy (Notatki + Analiza) – zwinięty pasek „+1 w tle” szarym tekstem; szybkie podwójne dotknięcie CDP otwiera arkusz i nie zamyka go; wiersze z godzinami (z przodu pierwszy); „Na pierwszy plan” zamienia (pasek pokazuje Analizę); wiersz otwiera panel bloku w „Dziś”. phone-bar-parallel.test.ts zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.4-grupa-biegnie.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.4-pasek.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.4-arkusz.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.4-po-na-pierwszy-plan.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.4-wiersz-otwiera-blok.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Na iPhonie: przeciągnięcie uchwytu arkusza w górę nie chowa paska „Teraz”; wiersz po północy otwiera „dzisiaj”.",
+   "bug": null
+  },
+  {
+   "id": "TEL-21.5",
+   "verdict": "PRZECHODZI",
+   "how": "tel20-22.spec.ts „TEL-21.5”: Agenda na telefonie – „równolegle z „Herbata”” / „„Krótka narada”” / „„Pranie w tle”” w osobnej linii pod nazwą; Spacer 16:45–17:15 (styka się z 17:15), Zakupy i Projekt bez dopisku. Komputer (dopisek za nazwą, blok pominięty bez dopisku, „+N”) – agenda-parallel.test.ts zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.5-agenda.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-21.5-agenda-analiza.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Rzut oka na komputerze (Agenda: dopisek za nazwą, podpowiedź).",
+   "bug": null
+  },
+  {
+   "id": "TEL-22.1",
+   "verdict": "PRZECHODZI",
+   "how": "tel20-22.spec.ts „TEL-22.1”: pasy 2×2; dotknięcie „Bodźce” – dymek „Bodźce – przebieg dnia”, drugie dotknięcie i dotknięcie obok zamykają; ⌃ chowa górę z pasami, ⌄ przywraca; aktywna pozycja menu zielona rgb(31,107,74), reszta szara; Dziś, Tydzień, Sprawy, Więcej, Ustawienia – żadna godzina ani liczba nie łamie się, bez przewijania w bok. zawijanie.spec.ts, energy-bands.test.ts zielone; ≥ 11 h osi – TEL-16.1.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.1-dymek.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.1-gora-schowana.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.1-today.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.1-week.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.1-requests.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.1-more.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.1-ustawienia.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Palcem na iPhonie: dymek i ⌃/⌄.",
+   "bug": null
+  },
+  {
+   "id": "TEL-22.2",
+   "verdict": "PRZECHODZI",
+   "how": "tel20-22.spec.ts „TEL-22.2”: przytrzymanie bloku przy widocznych pasach – 4 podpisy „o 09:00: 97/94/94/97”, bez wiersza; puszczenie bez ruchu – menu; po przewinięciu przytrzymanie Projektu – wiersz „koniec 20:00: Głowa 62 · Emocje 84 · Bodźce 76 · Ciało 89” nad osią, nie zasłania bloku; przeciąganie działa (wiersz znika na czas ruchu), po puszczeniu brak wiersza.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.2-pasy-widoczne.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.2-wiersz-pul.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.2-przeciaganie.png",
+    "test-results/odbior-maszynowy/RD-tel03/TEL-22.2-po-puszczeniu.png"
+   ],
+   "supersededBy": null,
+   "windowsRemaining": "Palcem na iPhonie: przytrzymanie i przeciąganie.",
+   "bug": null
+  }
+ ],
+ "notes": "Paczka RD-tel03 (29 punktów, telefon – web app w Chromium 390×844, atrapa OneDrive). Testy automatyczne z punktów: vitest 30 plików – 495/495; e2e-mobile (tel6, cofnij-dymki, dzis-miejsce, sprawy-tydzien-miejsce, telefon-reszta-miejsca, telefon-dostepnosc, zawijanie, density-screens, screens, density) – 120 zielonych, 2 pominięte (zrzuty tylko z RD_PRZEGLAD). Własne skrypty: tests/odbior-maszynowy/tel/RD-tel03/{tel14-15,tel16-17,tel18-19,tel20-22}.spec.ts (prawdziwe dotknięcia CDP, odczyt plików z atrapy dysku); pełny przebieg 33 testów – zielone poza celowymi expect.soft wad (16.5, 19.1, 21.3b); TEL-14.3 raz spadł przez pomiar stopki w trakcie animacji arkusza – poprawiony skrypt, 3/3 zielone. Wady: 16.5 (nagłówek dnia „3 dni” w 3 liniach), 19.1 (pusta „Statystyka” – słowa silnika), 20.3 (wyłączony „Dodaj” tylko krycie 0,91 – wygląda jak włączony; T5872 to zapowiadał na G3), 20.1 częściowo (130 %: w „3 dni” kafelek obok paska „+1” – „A.”), 21.3 częściowo (w „3 dni” nagłówek „N naraz” schowany pod wierszami – <button> centruje treść; „z przodu”/„w tle” pod paskiem mini-osi). Zastąpione: 16.2 (D1020, D1021), 18.3 (D1066). Uwagi poboczne: „Zegar PC-DOM wyprzedza ten telefon o 716 min” w rozwiniętym pasku to artefakt stałego zegara testu; przy włączonych pasach (litery G E B C) okrągły ▸ i „przyjęte” częściowo na literach; po „+ Prośba” fokus zostaje na przycisku (spacja tworzy kolejne prośby); wiersz bloku „Równolegle z…” bez tła nie ma ani „z przodu”, ani „w tle” (T5611), także gdy biegnie z tyłu; przeciąganie przy górnej krawędzi: pigułka 03:25, zapis 04:00 (przycięte do pobudki). Na iPhonie zostają: dotyk palcem, VoiceOver, wygląd przy 130 % i rzut oka po poprawkach."
+}

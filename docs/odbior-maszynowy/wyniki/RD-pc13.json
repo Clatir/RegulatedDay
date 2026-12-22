@@ -1,0 +1,307 @@
+{
+  "batch": "RD-pc13",
+  "results": [
+    {
+      "id": "N2.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc13/n2-n4-morning.spec.ts, test „N2.3”: drugi komputer („seed”) pisał wczoraj do 01:40, pora snu 22:00. Na tym komputerze przy „Spałem krócej niż zwykle?” jest dopisek „Wczoraj przy komputerze do 01:40 (pora snu 22:00)” i wybrane „tak”. Zmiana na „nie”, potem „Tydzień” i powrót: „nie” zostaje. Przed „Zapisz” w logu nie ma check-inu, a po „Zapisz” jest głowa [0, 0]. Zielony jest też e2e screens „krótka noc (D571)” i 25 testów jsdom short-night. Zrzuty obejrzane. Uwaga: od D1068 karta zaczyna się wierszem „Czuję się jak zwykle”, ale po krótkiej nocy od razu pokazuje pytania.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N2.3-1-dopisek-i-tak.png",
+        "test-results/odbior-maszynowy/RD-pc13/N2.3-2-po-powrocie-nie.png"
+      ]
+    },
+    {
+      "id": "N4.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc13/n2-n4-morning.spec.ts, test „N4.1 + N4.2”, godzina 15:00. Minięta rutyna 14:00 (stała), rutyna 16:00 z wersją na gorsze dni i praca 16:30–17:30, więc granica wynosi 17:45. Po kliknięciu „Gorszy dzień” w nagłówku dymek mówi „Gorszy dzień: 1 rutyna na gorsze dni, granica 17:45 → 16:45 · Cofnij”. Tylko rutyna 16:00 dostaje wersję „worse”, minięta zostaje bez zmian. Propozycja granicy to 16:45, a na karcie jest „; gorszy dzień – 1 h wcześniej”. W nagłówku jest znak „Gorszy dzień · Cofnij”. Zielone są też e2e screens „gorszy dzień (D587)” (granica nie przed teraz) oraz unit worse-day (rutyna zaczęta i minięta zostają, podłoga = teraz). Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N4.1-1-przyjety.png"
+      ]
+    },
+    {
+      "id": "N4.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt n2-n4-morning.spec.ts „N4.1 + N4.2”: „Cofnij” przy znaku przywraca rutynę (wpis wersji znika) i granicę 17:45. Dopisek na karcie i znak znikają, wraca przycisk „Gorszy dzień”, dymek mówi „Cofnięto gorszy dzień.”. asked.worseDay=no, więc propozycja nie wraca. Za drugim razem: przyjęcie, potem ręcznie „zwykła” w panelu bloku, potem „Cofnij”. Dymek mówi „Cofnięto gorszy dzień – zostaje: 1 rutyna zmieniona w międzyczasie.”, a rutyna zostaje „normal” (zmiana nie jest nadpisana). Znak znika. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N4.2-1-cofniety.png",
+        "test-results/odbior-maszynowy/RD-pc13/N4.2-2-zostaje.png"
+      ]
+    },
+    {
+      "id": "N4.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt n2-n4-morning.spec.ts „N4.3”: check-in z „tak” w głowie i ciele (wynik 65/65) bez ustawienia – brak propozycji. W Ustawieniach → Plan dnia, przy „od dziś”, włączenie „Proponuj „Gorszy dzień” po check-inie” – w „Dziś” pojawia się linia z „Przyjmij” i „×”. „×” chowa linię i zapisuje asked.worseDay=no, a po zmianie ekranu linia nie wraca. Przypadki „jedna pula” i „samo jedno »trochę« w puli” sprawdzają zielone testy jsdom tests/web/worse-day.test.ts i unit worse-day. Uwaga (tylko tekst): linia brzmi „Gorszy dzień? Check-in: gorzej – głowa, ciało. Rutyny na gorsze dni i wcześniejsza granica. · Przyjmij · ×”, czyli ma dłuższy opis niż w punkcie. Propozycja pojawia się od razu po włączeniu ustawienia, bez ponownego check-inu. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N4.3-1-bez-ustawienia.png",
+        "test-results/odbior-maszynowy/RD-pc13/N4.3-2-ustawienie.png",
+        "test-results/odbior-maszynowy/RD-pc13/N4.3-3-propozycja.png",
+        "test-results/odbior-maszynowy/RD-pc13/N4.3-4-po-x.png"
+      ]
+    },
+    {
+      "id": "N8.1",
+      "verdict": "CZESCIOWO",
+      "supersededBy": null,
+      "bug": null,
+      "windowsRemaining": "Prawdziwą myszą na Windows: Ctrl+kółko nad polem kosztu powiększa okno, a koszt się nie zmienia. Jeden ząbek fizycznego kółka zmienia o 1 – sprawdź też przy skalowaniu ekranu 125/150%.",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc13/n8-wheel.spec.ts. Kółko Playwrighta dociera do aplikacji jak ząbek myszy (wheelDeltaY 120). W okienku kosztu kafelka (jutro) 3 ząbki w górę nad „głowa” dają 3 → 6, a z Shift 6 → 36; zapis w pliku dnia. Bodźce 95 z Shift dochodzą do 100 i dalej nie rosną. 2 ząbki i natychmiast Esc: okienko się zamyka, a 38 jest zapisane. W Ustawieniach → Kategorie przewijanie zaczęte obok pól i prowadzone kursorem nad polem kosztu przesuwa stronę, a rd.json się nie zmienia. Po zatrzymaniu nad polem 1 ząbek daje „Analiza: głowa” 9 → 10 i zapis rd.json, a strona stoi. Ctrl+kółko (syntetyczne) nie zmienia kosztu, ale zoom też się nie zmienił (1 → 1) – syntetyczne zdarzenie CDP nie uruchamia powiększenia, więc tego nie da się tu ocenić. Zielone są też 77 testów jsdom (cost-wheel, energy-live, axis-scroll). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N8.1-1-kafelek-plus3.png",
+        "test-results/odbior-maszynowy/RD-pc13/N8.1-2-kafelek-shift-brzeg.png",
+        "test-results/odbior-maszynowy/RD-pc13/N8.1-3-kategorie-po-przewinieciu.png",
+        "test-results/odbior-maszynowy/RD-pc13/N8.1-4-kategorie-zabek.png"
+      ]
+    },
+    {
+      "id": "N9.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Zielone e2e block-name „N9” (oba): F2, Enter, Esc i puste pole w „Dziś”, dwuklik w „Tygodniu” bez przejścia do „Dziś”, a pojedynczy klik otwiera dzień. Do tego skrypt tests/odbior-maszynowy/pc/RD-pc13/n9-name.spec.ts: F2 „Raport” – nazwa na kafelku i w panelu. Strzałki, Delete i Backspace w polu nie ruszają ani nie usuwają bloku (startMin bez zmian). Esc zamyka tylko pole: panel i zaznaczenie zostają, a F2 dalej nazywa ten blok. Puste pole daje nazwę podkategorii „Inne obowiązki”. Blok serii (codziennie od jutra, „Kurs”) przemianowany na „Kurs – lekcja 1” zmienia się tylko jutro: plik serii zostaje „Kurs”, a w „Tygodniu” pozostałe dni mają „Kurs ↻”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N9.1-1-pole-F2.png",
+        "test-results/odbior-maszynowy/RD-pc13/N9.1-2-raport.png",
+        "test-results/odbior-maszynowy/RD-pc13/N9.1-3-seria-dzis.png",
+        "test-results/odbior-maszynowy/RD-pc13/N9.1-4-tydzien.png"
+      ]
+    },
+    {
+      "id": "N20.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Zielone e2e reserve-cause „N20” (2 testy). Do tego skrypt tests/odbior-maszynowy/pc/RD-pc13/n20-ring.spec.ts: jutro drogi blok (G 90 za całość, D695) i lekki później. Obwódka (data-reserve-cause=head, niebieska w kolorze głowy) jest tylko na drogim bloku – dokładnie 1 na dzień – i tak samo w „Dziś”, „Tydzień” i „3 dni”. Podpowiedź po najechaniu mieści się w oknie we wszystkich trzech widokach. Dzień bez zejścia nie ma obwódki. W trakcie przeciągania innego bloku nad drogi podpowiedź się nie otwiera. Fokus z klawiatury: :focus-visible i widoczna zielona obwódka fokusu, a podpowiedź otwiera się też na fokus. Uwaga (tekst): „Tu głowa schodzi do rezerwy (100 → 10)” zamiast „poniżej rezerwy” – zmiana z D689 (1.40.0). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N20.1-1-dzis-hover.png",
+        "test-results/odbior-maszynowy/RD-pc13/N20.1-2-dzis-fokus.png",
+        "test-results/odbior-maszynowy/RD-pc13/N20.1-3-dzien-bez-zejscia.png",
+        "test-results/odbior-maszynowy/RD-pc13/N20.1-4-tydzien-hover.png",
+        "test-results/odbior-maszynowy/RD-pc13/N20.1-5-3dni-hover.png"
+      ]
+    },
+    {
+      "id": "N19.1",
+      "verdict": "CZESCIOWO",
+      "supersededBy": null,
+      "bug": null,
+      "windowsRemaining": "Na Windows, na oko: przeciąganie bloku w „Tygodniu” (także na inny dzień) jest płynne i się nie zacina.",
+      "how": "Zielone e2e energy-live „N19” i testy jsdom energy-live. Do tego skrypt tests/odbior-maszynowy/pc/RD-pc13/n19-live.spec.ts (dziś 15:00, przyjęte). Ruch „Drugiego” 20:00 → 20:30 nie zmienia najniższej, więc nie ma podpisu; Esc niczego nie zapisuje. Przeciągnięcie tuż za „Pierwszy” pokazuje przed puszczeniem „najniższa energia 70 → 40 (G) · przyjęte”. Po upuszczeniu podpis znika, a „Najniższa prognoza” pokazuje „Głowa 40” – ta sama liczba co w podpisie. Dolna krawędź: blok nachodzi na regenerację, podpis 40 → 55, Esc nic nie zapisuje. [+] na głowie w okienku kosztu: podpis pojawia się przy każdym kliknięciu (40 → 39, 38 → 37…) i znika po echu zapisu (D594). „Tydzień”, ten sam dzień i inny dzień: podpis „70 → 40 (G) · przyjęte” z data-date dnia docelowego, Esc nic nie zapisuje. Najwolniejszy krok ruchu wskaźnika wynosi 34–94 ms przy obciążonej maszynie. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N19.1-1-dzis-podpis.png",
+        "test-results/odbior-maszynowy/RD-pc13/N19.1-2-dzis-po-upuszczeniu.png",
+        "test-results/odbior-maszynowy/RD-pc13/N19.1-3-krawedz.png",
+        "test-results/odbior-maszynowy/RD-pc13/N19.1-4-koszt-plus.png",
+        "test-results/odbior-maszynowy/RD-pc13/N19.1-5-tydzien-ten-dzien.png",
+        "test-results/odbior-maszynowy/RD-pc13/N19.1-6-tydzien-inny-dzien.png"
+      ]
+    },
+    {
+      "id": "N21.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc13/n21-month-dot.spec.ts: jutro z drogimi blokami (bodźce 85). W Kalendarzu kropka month-energy-<jutro> ma kolor puli bodźców: tło rgba(104,59,155,0.5) i obwódkę w pełnym kolorze puli. Podpowiedź: „Energia: najsłabsza bodźce 10 · na rezerwie albo niżej (rezerwa 15) · przyjęte”. Odcień jest identyczny z odcinkiem „bodźce/low” paska tego dnia w „Tygodniu” (fill rgb(104,59,155), opacity 0,5) – sprawdzone asercją. Zielony jest też e2e week „Miesiąc (SNT1…)” i jsdom month-cells (kropka N21). Uwaga (tekst): „na rezerwie albo niżej” zamiast „poniżej rezerwy” – próg z D689 (1.40.0); dzień bez własnego check-inu ma dopisek „przyjęte” (D593/D595). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N21.1-1-tydzien-pasek.png",
+        "test-results/odbior-maszynowy/RD-pc13/N21.1-2-miesiac-kropka.png"
+      ]
+    },
+    {
+      "id": "N21.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Ten sam skrypt: wczoraj, dzień miniony z blokiem i bez check-inu w żadnym logu, nie ma month-energy-<wczoraj> (asercja count 0). Na zrzucie dni 1–20 grudnia nie mają kropki energii, a dni od dziś ją mają. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N21.1-2-miesiac-kropka.png"
+      ]
+    },
+    {
+      "id": "N18.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Zielony e2e group-select „Agenda (N18, D596)”. Do tego skrypt tests/odbior-maszynowy/pc/RD-pc13/n18-select.spec.ts „N18.1”: w Agendzie Ctrl+klik G1, G2 i G3, potem prawy przycisk – menu „Zmień 3 bloki” – i podkategoria Analiza. Linia „Zmieniono 3 bloki · Cofnij”; czwarty blok „Inny” (ten sam dzień co G1, niezaznaczony) zostaje „inne” w pliku i w Agendzie. „Cofnij” przywraca wszystkie trzy. Zwykły klik w G3 otwiera „Dziś” z panelem bloku „G3”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N18.1-1-menu.png",
+        "test-results/odbior-maszynowy/RD-pc13/N18.1-2-linia.png",
+        "test-results/odbior-maszynowy/RD-pc13/N18.1-3-zwykly-klik.png"
+      ]
+    },
+    {
+      "id": "N18.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Zielony e2e group-select „Kalendarz – paski miesiąca (N18, D597)”. Do tego skrypt n18-select.spec.ts „N18.2”: Ctrl+klik dwóch pasków daje menu „Zmień 2 bloki”. Prawy przycisk na niezaznaczonym pasku (M3) daje menu dnia „Zmień 1 dzień” (Typ dnia, Pobudka, Zastosuj szablon), a nie menu bloków. Ctrl+klik w numer dnia czyści zaznaczenie bloków (licznik znika, paski bez data-marked) i zaznacza dzień (aria-pressed). Uwaga: samo otwarcie menu dnia prawym przyciskiem też odznacza bloki. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N18.2-1-menu-blokow.png",
+        "test-results/odbior-maszynowy/RD-pc13/N18.2-2-menu-dnia.png",
+        "test-results/odbior-maszynowy/RD-pc13/N18.2-3-dzien-zaznaczony.png"
+      ]
+    },
+    {
+      "id": "N22.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc13/n22-n3-swap-regen.spec.ts, test „N22.1”. Dziś 07:30, po check-inie „jak zwykle”, plan: drzemka 3 h, Inne, Analiza i stałe Zajęcia; w panelu jest ostrzeżenie „Prognoza energii na poziomie rezerwy”. Linia „Najtańsza zamiana: Drzemka ↔ Analiza – najniższa energia dnia 8 → 38 · Zamień”. „Zamień” przestawia bloki w pliku (stały zostaje). Dymek „Zamieniono: Drzemka ↔ Analiza · Cofnij”, a ostrzeżenie i linia znikają. „Cofnij” przywraca starty i linia wraca. Pasek pulpitu nie dostaje własnej linii („Zamieniono”, „Cofnij”); zmienia się tylko jego „Start:” na nowy pierwszy blok – to zwykłe śledzenie planu, nie linia zamiany (D229). Zgodnie z vitest cheapest-swap (unit i web). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N22.1-1-linia.png",
+        "test-results/odbior-maszynowy/RD-pc13/N22.1-2-zamieniono.png",
+        "test-results/odbior-maszynowy/RD-pc13/N22.1-3-cofnij.png"
+      ]
+    },
+    {
+      "id": "N22.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Test „N22.2”: same bloki pracy przed stałym (zamiana nie zmienia sumy kosztów). Ostrzeżenie energii jest, ale linii „Najtańsza zamiana” nie ma (sprawdzone po czasie na szukanie). Próg poprawy < 5 pokrywa vitest unit cheapest-swap „poprawa mniejsza niż próg”, zielony. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N22.2-1-bez-linii.png"
+      ]
+    },
+    {
+      "id": "N3.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Test „N3.1”, dziś 15:00. Linia „Leżenie, drzemka 15 min przed Inne · głowa 8 → 11”. Klik wstawia regenerację 15 min na starcie „Inne” (18:30), nie przed „teraz”. Stałe Zajęcia zostają, wcześniejsza Analiza też. Dymek „Wstawiono regenerację … · przesunięto 2 bloki · Cofnij”, a „Cofnij” przywraca plik i linię. Różnica w opisie: „Inne” przesuwa się o 20 min (15 + bufor przejścia 5), a dalszy blok z luką tylko o tyle, ile trzeba (5 min) – zwykłe rozsuwanie D367, bez nakładania. „Nie przed teraz” sprawdza też vitest unit regen-here. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N3.1-1-linia.png",
+        "test-results/odbior-maszynowy/RD-pc13/N3.1-2-wstawiono.png",
+        "test-results/odbior-maszynowy/RD-pc13/N3.1-3-cofnij.png"
+      ]
+    },
+    {
+      "id": "N3.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Test „N3.2”: na jednym dniu są obie linie. Kliknięcie „Zamień” i zaraz „Wstaw regenerację tutaj” (jedno po drugim, przed echem zapisu) zapisuje w pliku tylko zamianę – bez bloku regeneracji. Widać dymek „Zamieniono … · Cofnij” i drugi: „Plan zmienił się od tej zmiany – zostaje tak, jak jest teraz.” Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N3.2-1-obie-linie.png",
+        "test-results/odbior-maszynowy/RD-pc13/N3.2-2-plan-zmienil-sie.png"
+      ]
+    },
+    {
+      "id": "N10.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": "Prawdziwy skrót Win+Alt+N, czyli czy okienko wychodzi nad inne aplikacje z fokusem. To sprawdza CI na Windows (quick-windows.spec.ts).",
+      "bug": null,
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc13/n10-n11-quick.spec.ts, test „N10.1 + N10.2”. Okienko „Do Skrzynki” jest pokazane tak, jak pokazuje je skrót. Przed Enter pod polem jest „Wykonać: jutro 15:00 · 1 h · Analiza”. Po Enter sprawa ma tytuł „Raport”, szacunek 60, kategorię analiza i datę jutro, a na jutrze stoi blok 15:00–16:00 Analiza (plik i panel bloku). Pasek mówi „Dodano na oś: Raport – jutro 15:00”. Zielony jest też e2e quick „N10”. Uwaga (tylko tekst): „Sprawy” piszą „zaplanowane 22.12.2026 15:00”, czyli datą, a nie słowem „jutro” – tak jest od L2 (casesLogic, D383/D384). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N10.1-1-podglad-okienka.png",
+        "test-results/odbior-maszynowy/RD-pc13/N10.1-2-blok-jutro.png",
+        "test-results/odbior-maszynowy/RD-pc13/N10.1-3-sprawy.png"
+      ]
+    },
+    {
+      "id": "N10.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt n10-n11-quick.spec.ts „N10.1 + N10.2”: „Coś #xyz” zapisuje sprawę o tytule „Coś #xyz” (#xyz zostaje), bez daty wykonania, w kategorii inne. Sprawa widać w liście Skrzynki w „Sprawach”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N10.2-1-podglad.png",
+        "test-results/odbior-maszynowy/RD-pc13/N10.2-2-skrzynka.png"
+      ]
+    },
+    {
+      "id": "N10.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt n10-n11-quick.spec.ts „N10.3”, zegar aplikacji 16:00: „Telefon @14:00” zapisuje sprawę „Telefon” z datą wykonania dziś i bez bloku. Plik dnia nie ma żadnego bloku. Pasek okna mówi „Zapisano: Telefon – nie postawiono na osi: ta godzina już minęła” i nigdzie nie ma „Nie zapisano”. Sprawa jest też w „Dziś” w panelu Spraw. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N10.3-1-podglad.png",
+        "test-results/odbior-maszynowy/RD-pc13/N10.3-2-pasek.png"
+      ]
+    },
+    {
+      "id": "N10.4",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt n10-n11-quick.spec.ts „N10.4”: w „Sprawach” „+ Zadanie” (case-new) i „Czytanie 45m #anal”. Podgląd pod polem „45 min · Analiza” jest identyczny z podglądem okienka „Do Skrzynki” dla tego samego tekstu (asercja równości). Po Enter sprawa ma tytuł „Czytanie”, szacunek 45 i kategorię analiza. Uwaga: przycisk nazywa się „+ Zadanie”, a nie „Nowe zadanie” (D961 – jedna nazwa; „Nowe zadanie” jest komendą Ctrl+K). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N10.4-1-podglad.png",
+        "test-results/odbior-maszynowy/RD-pc13/N10.4-2-zapisane.png"
+      ]
+    },
+    {
+      "id": "N11.1",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": "Prawdziwy skrót Win+Alt+N – CI na Windows.",
+      "bug": null,
+      "how": "Skrypt n10-n11-quick.spec.ts „N11.1 + N11.2 + N11.3”: 5 linii z punktu trafia do schowka systemowego (Electron), potem prawdziwe Ctrl+V w polu okienka. Pole jest puste, a pod nim „Dodać 5 spraw? · Enter · Esc – jeden tytuł”. Enter tworzy 5 spraw bez znaczników (mleko, chleb, masło, jajka, Raport); „Raport” ma blok jutro 15:00. Okienko zostaje widoczne z „Dodano 5 spraw · Cofnij”. Zielone są też e2e quick „N11” i cases „N11”. Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N11.1-1-pytanie.png",
+        "test-results/odbior-maszynowy/RD-pc13/N11.1-2-dodano.png"
+      ]
+    },
+    {
+      "id": "N11.2",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Ten sam test: „Cofnij” w okienku usuwa wszystkie 5 spraw i blok jutro 15:00 (folder requests i plik dnia jutro są puste), a linia mówi „Cofnięto 5 spraw”. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N11.2-1-cofnieto.png"
+      ]
+    },
+    {
+      "id": "N11.3",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Ten sam test: ponowne Ctrl+V tych samych linii i Esc. W polu jest jeden tytuł „- mleko - chleb - [ ] masło 1. jajka Raport @jutro 15:00” (linie połączone spacją), okienko zostaje widoczne, nic nie dodano. Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N11.3-1-jeden-tytul.png"
+      ]
+    },
+    {
+      "id": "N11.4",
+      "verdict": "PRZECHODZI",
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "how": "Skrypt n10-n11-quick.spec.ts „N11.4”: w pasku okna głównego „+ Do Skrzynki” (od D961 nazwa „Do Skrzynki”, a nie „Skrzynka”), wpisane „Zadzwonić”, potem Ctrl+V 3 linii (schowek systemowy). Pod polem jest pytanie „Dodać 3 sprawy?”, a Enter tworzy 3 sprawy (jeden, dwa, trzy). Pasek ma linię „Dodano 3 sprawy · Cofnij”, a w polu zostaje „Zadzwonić” (D607). Zrzuty obejrzane.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc13/N11.4-1-pytanie.png",
+        "test-results/odbior-maszynowy/RD-pc13/N11.4-2-dodano.png"
+      ]
+    }
+  ],
+  "notes": "Paczka RD-pc13 (1.69.2): 22 punkty przechodzą, 2 częściowo (N8.1 – zoom Ctrl+kółko i fizyczne kółko na Windows; N19.1 – płynność w Tygodniu na oko). Błędów nie znaleziono. Różnice tekstowe wynikają z późniejszych decyzji: próg „na rezerwie albo niżej” (D689), jedna nazwa „Do Skrzynki” (D961), data liczbowa w Sprawach („zaplanowane 22.12.2026 15:00”), rozsuwanie D367 przy N3.1. Ograniczenia środowiska: syntetyczne Ctrl+kółko nie zmienia zoomu w Electronie pod xvfb; prawdziwego skrótu Win+Alt+N nie da się tu nacisnąć. Spostrzeżenie (nie błąd punktu): gdy przerwa między stałymi jest wypełniona co do minuty, przy buforze przejścia 5 min „Najtańsza zamiana” się nie pokazuje, choć dałaby dużo (zamiana się nie mieści z buforami). Sprawdzone w silniku; przy 30 min zapasu linia jest. Własne testy: tests/odbior-maszynowy/pc/RD-pc13/*.spec.ts (wszystkie zielone); zrzuty: test-results/odbior-maszynowy/RD-pc13/."
+}

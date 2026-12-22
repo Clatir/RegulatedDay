@@ -1,0 +1,222 @@
+{
+  "batch": "RD-pc01",
+  "results": [
+    {
+      "id": "E0.15",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Punkt dotyczy zachowania systemu Windows (OBS/nagrywanie, wygaszanie ekranu, usypianie) i w paczce jest oznaczony jako otwarty do decyzji; pod xvfb na Linuksie nie da się go odtworzyć. Logikę blokady usypiania sprawdzają testy jednostkowe power (przeszły).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows sprawdzić ręcznie zachowanie ekranu i usypiania (wygaszanie, uśpienie, nagrywanie OBS) przy biegnącym bloku zgodnie z opisem punktu E0.15.",
+      "bug": null
+    },
+    {
+      "id": "E3.1",
+      "verdict": "PRZECHODZI",
+      "how": "Uruchomiono istniejący tests/e2e/wizard.spec.ts „kreator pierwszego komputera…” (przeszedł): na komputerze bez folderu startuje kreator (krok „1 z 14”, komunikat „Folder jeszcze nie istnieje – powstanie przy „Zakończ””), a przed „Zakończ” w folderze nic nie powstaje. Treść komunikatu różni się słownie od opisu, sens ten sam.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/shots/01-folder.png", "test-results/odbior-maszynowy/RD-pc01/shots/14-computer.png", "test-results/odbior-maszynowy/RD-pc01/shots/20-today.png"],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E3.3",
+      "verdict": "PRZECHODZI",
+      "how": "E3-plan.spec.ts „E3.3…”: na osi jest dokładnie jeden znacznik granicy, dodanie bloku za granicę otwiera okno wymiany z kosztem „po granicy”, „Dodaj bez wymiany” dodaje blok; drugi test – bez kandydatów do wymiany okno ma tylko „Dodaj”. Oba przeszły, zrzuty obejrzane.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E3.3-01-granica-na-osi.png", "test-results/odbior-maszynowy/RD-pc01/E3.3-02-okno-wymiany.png", "test-results/odbior-maszynowy/RD-pc01/E3.3-03-dodany.png", "test-results/odbior-maszynowy/RD-pc01/E3.3-04-tylko-dodaj.png"],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E3.4",
+      "verdict": "PRZECHODZI",
+      "how": "E3-plan.spec.ts „E3.4…”: pobudka 13:00 odrzucona z podpowiedzią „Dozwolone: 04:00–12:00” (plik bez zmian), 07:30 daje „Pobudka 07:30: przesunięto 1 blok · Cofnij” – przesuwa się tylko własny blok, stały i inne zostają; „Cofnij” przywraca pobudkę i blok, nowy blok po zmianie zostaje na swojej godzinie. Test przeszedł, zrzuty obejrzane.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E3.4-01-odmowa-13.png", "test-results/odbior-maszynowy/RD-pc01/E3.4-02-pobudka-730.png", "test-results/odbior-maszynowy/RD-pc01/E3.4-03-po-cofnij.png", "test-results/odbior-maszynowy/RD-pc01/E3.4-04-blok-po-zmianie.png"],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E3.5",
+      "verdict": "PRZECHODZI",
+      "how": "E3-plan.spec.ts „E3.5…”: zmiana typu soboty 26.12 na „Zjazd stacjonarny” w Kalendarzu zapisuje dayType w pliku dnia, pokazuje „Typ dnia 26.12.2026: Zjazd stacjonarny · Cofnij” i odrębny kolor w legendzie; zgodnie z D467 nie ma już pytania o analizę tygodniową – sprawdzono, że żadne okno ani tekst „analiz” się nie pojawia.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E3.5-01-zjazd-w-kalendarzu.png"],
+      "supersededBy": "D467",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E3.7",
+      "verdict": "PRZECHODZI",
+      "how": "E3-plan.spec.ts „E3.7…”: maksimum 17 h odrzucone z „Najdłużej 16 h” pod polem, 7 h zapisane z „od jutra”; dzisiejsze podsumowanie się nie zmienia, a dzień jutrzejszy pokazuje „z 7 h”. Test przeszedł, zrzuty obejrzane.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E3.7-01-odmowa-17h.png", "test-results/odbior-maszynowy/RD-pc01/E3.7-02-zapis-7h-od-jutra.png", "test-results/odbior-maszynowy/RD-pc01/E3.7-03-jutro-7h.png"],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E3.9",
+      "verdict": "CZESCIOWO",
+      "how": "Istniejący tests/e2e/wizard.spec.ts (drugi komputer na tym samym folderze) przeszedł: kreator kolejnego komputera ma 3 kroki i komunikat „W tym folderze są już dane Regulated Day. Ten komputer do nich dołączy…”, plan bierze ustawienia ze wspólnych danych („z 8 h”), a drugi komputer nie zmienia wspólnych plików. tests/sim/two-computers przeszedł.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/shots/30-join.png"],
+      "supersededBy": null,
+      "windowsRemaining": "Dołączenie prawdziwego drugiego komputera (laptop) do folderu na OneDrive – synchronizacja przez OneDrive i widok tych samych danych na obu komputerach.",
+      "bug": null
+    },
+    {
+      "id": "E3.10",
+      "verdict": "CZESCIOWO",
+      "how": "E3-conflict.spec.ts (dwa testy): po zmianie noty prośby obok pliku pojawia się kopia konfliktowa OneDrive „r1-LAPTOP.json” z inną notą; aplikacja pokazuje pasek „Jedna Twoja zmiana spotkała się ze zmianą z innego komputera” → „Pokaż” (tutaj: moja nota / tam: nota z laptopa) → „Zostaw moje” albo „Przyjmij z innego komputera”; plik ma wybraną notę, kopia konfliktowa znika z folderu, pasek gaśnie. Oba przeszły, zrzuty obejrzane.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E3.10-01-pytanie-mine.png", "test-results/odbior-maszynowy/RD-pc01/E3.10-02-pokaz-mine.png", "test-results/odbior-maszynowy/RD-pc01/E3.10-03-po-wyborze-mine.png", "test-results/odbior-maszynowy/RD-pc01/E3.10-02-pokaz-theirs.png", "test-results/odbior-maszynowy/RD-pc01/E3.10-03-po-wyborze-theirs.png"],
+      "supersededBy": null,
+      "windowsRemaining": "Prawdziwy konflikt z OneDrive: wstrzymana synchronizacja na laptopie, zmiana noty tej samej prośby na obu komputerach, wznowienie – czy OneDrive tworzy kopię w oczekiwanej postaci i czy po wyborze oba komputery pokazują tę samą notę.",
+      "bug": null
+    },
+    {
+      "id": "E3.12",
+      "verdict": "CZESCIOWO",
+      "how": "E3-plan.spec.ts „E3.12…”: po pierwszym uruchomieniu w config.json ustawiono wersję danych 1.68.0 i uruchomiono ponownie – w folderze powstała jedna kopia backups/aktualizacje/1.68.0-do-1.69.2.zip zawierająca rd.json, days/ i templates/. Test przeszedł.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Prawdziwa aktualizacja instalatorem na Windows (stara wersja → nowa) i sprawdzenie, że kopia przed aktualizacją powstaje raz w folderze na OneDrive.",
+      "bug": null
+    },
+    {
+      "id": "E3.13",
+      "verdict": "PRZECHODZI",
+      "how": "E3-plan.spec.ts „E3.13…”: blok elastyczny przeciągnięty na osi staje na siatce 5 min (17:35–18:35), kursor grab/grabbing, plik ma ten sam start, edytor się nie otwiera, krótkie kliknięcie otwiera edytor; sesje i blok zakotwiczony nie dają się przeciągać; w szablonie przeciągnięcie zmienia godzinę w pliku szablonu. Bloki minione i zaczęte też dają się przeciągnąć – zgodnie z D706, która to zmieniła.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E3.13-01-w-trakcie.png", "test-results/odbior-maszynowy/RD-pc01/E3.13-02-po-upuszczeniu.png", "test-results/odbior-maszynowy/RD-pc01/E3.13-03-szablon-po-przeciagnieciu.png"],
+      "supersededBy": "D706",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E3.14",
+      "verdict": "PRZECHODZI",
+      "how": "E3-plan.spec.ts „E3.14…”: menu w kolejności Dziś, Kalendarz, Tydzień, Statystyki, Sprawy, Szablony, Rutyny, Pokój, Historia, Ustawienia (bez „Próby” – D286/D327; „Sprawy” zamiast „Prośby”, kolejność D361/D362), skróty Ctrl+1…9 przełączają ekrany po kolei, Ctrl+, otwiera Ustawienia. Test przeszedł, zrzuty obejrzane.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E3.14-01-menu.png", "test-results/odbior-maszynowy/RD-pc01/E3.14-02-ustawienia.png"],
+      "supersededBy": "D361",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E4a.1",
+      "verdict": "PRZECHODZI",
+      "how": "E4a-timer.spec.ts „E4a.1…” (dwa testy): „Start” z paska zaczyna blok elastyczny, odliczanie od pełnej długości, kafelek tylko raz; w ostatnich 5 min pasek ma data-warn „five” i czerwony kolor odliczania. „Dalej?” o 0:00 i dźwięk tylko przy zmianie kroku potwierdzają testy jednostkowe widget-view i timer (przeszły).",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E4a.1-01-przed-startem.png", "test-results/odbior-maszynowy/RD-pc01/E4a.1-02-po-starcie.png", "test-results/odbior-maszynowy/RD-pc01/E4a.1-03-krok-5-min.png"],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E4a.2",
+      "verdict": "PRZECHODZI",
+      "how": "E4a-timer.spec.ts „E4a.2…”: „Pauza” chowa odliczanie i pokazuje „Pauza: Pierwszy · 0 min”, „Wznów” liczy dalej bez czasu pauzy, „Dalej” zaczyna następny elastyczny (pomija niezaczęty stały), po ostatnim – „Bez bloku” i „Skończono: Drugi · Cofnij”. Test przeszedł, zrzuty obejrzane.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E4a.2-01-pauza.png", "test-results/odbior-maszynowy/RD-pc01/E4a.2-02-po-wznowieniu.png", "test-results/odbior-maszynowy/RD-pc01/E4a.2-03-dalej.png", "test-results/odbior-maszynowy/RD-pc01/E4a.2-04-po-ostatnim.png"],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E4a.3",
+      "verdict": "PRZECHODZI",
+      "how": "E4a-timer.spec.ts „E4a.3…”: start bloku po granicy z panelu daje komunikat z kosztem i „Potwierdź” (D339), z paska – „<koszt> · Potwierdź” i „Anuluj” w miejscu przycisku; bez potwierdzenia po ~10 s wraca „Start” i nic się nie zaczyna, potwierdzenie zaczyna blok; blok w granicy startuje od razu bez kosztu. Test przeszedł, zrzuty obejrzane.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E4a.3-00-panel-koszt.png", "test-results/odbior-maszynowy/RD-pc01/E4a.3-01-koszt.png", "test-results/odbior-maszynowy/RD-pc01/E4a.3-02-po-10s.png", "test-results/odbior-maszynowy/RD-pc01/E4a.3-03-po-potwierdzeniu.png", "test-results/odbior-maszynowy/RD-pc01/E4a.3-04-blok-w-granicy-bez-kosztu.png"],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E4a.4",
+      "verdict": "PRZECHODZI",
+      "how": "E4a-timer.spec.ts „E4a.4…” (pierwsze użycie komputera zasymulowane w procesie głównym, bo xvfb nie ma wejścia): blok stały zaczyna się sam o swojej godzinie, jest jedno odliczanie, w „⋯ Zrobione automatycznie” są wiersze „Elastyczny w tle od 15:06 (obok bloku stałego) · Cofnij” i „granica zatwierdzona sama … Cofnij”; „Cofnij” przywraca elastyczny na przód i cofa start stałego. Zgodnie z D701 elastyczny idzie w tło zamiast pauzy; koniec stałego po planowanym końcu – test jednostkowy timer.test (przeszedł).",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E4a.4-01-staly-sam.png", "test-results/odbior-maszynowy/RD-pc01/E4a.4-02-zrobione-automatycznie.png", "test-results/odbior-maszynowy/RD-pc01/E4a.4-03-lista-rozwinieta.png", "test-results/odbior-maszynowy/RD-pc01/E4a.4-04-po-cofnij.png"],
+      "supersededBy": "D701",
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E4a.5",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Blokada usypiania (powercfg /requests) istnieje tylko na Windows; logikę, kto trzyma blokadę, sprawdzają testy jednostkowe power i leader (przeszły).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows przy biegnącym bloku sprawdzić powercfg /requests (wpis Regulated Day) i zniknięcie blokady po końcu bloku zgodnie z punktem E4a.5.",
+      "bug": null
+    },
+    {
+      "id": "E4a.6",
+      "verdict": "CZESCIOWO",
+      "how": "Reguły bezczynności (koniec przy ostatnim wejściu, nie przed planowanym końcem, pytanie „Dalej?” od zobaczenia) sprawdzają testy jednostkowe timer.test i fs/timer (przeszły); xvfb nie daje prawdziwego wejścia ani czasu bezczynności systemu.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Prawdziwa bezczynność na Windows: zostawić komputer bez wejścia przy biegnącym bloku i sprawdzić pytanie oraz godzinę końca opisaną w E4a.6.",
+      "bug": null
+    },
+    {
+      "id": "E4a.7",
+      "verdict": "CZESCIOWO",
+      "how": "Nieobecność (pauza i wznowienie, odpowiedzi zostaw / zakończ / posiłek / regeneracja / prośba, koniec przy wyjściu po planowanym końcu) sprawdzają testy jednostkowe timer.test i fs/timer (przeszły); pod xvfb nie da się odejść od komputera.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows odejść od komputera na dłużej przy biegnącym bloku i sprawdzić pytanie po powrocie i jego odpowiedzi zgodnie z E4a.7.",
+      "bug": null
+    },
+    {
+      "id": "E4a.8",
+      "verdict": "CZESCIOWO",
+      "how": "Pierwsze użycie po przerwie (np. posiłek: przerwa ≥ 2 min, pytanie „Skończył się o”) sprawdzają testy jednostkowe timer.test (przeszły); w E2E pierwsze użycie da się tylko zasymulować w procesie głównym (tak zrobiono w E4a.4).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows prawdziwy powrót do komputera po bloku poza komputerem i pytanie o godzinę końca zgodnie z E4a.8.",
+      "bug": null
+    },
+    {
+      "id": "E4a.9",
+      "verdict": "CZESCIOWO",
+      "how": "Logikę widoczności i pytań w zależności od okna sprawdzają testy jednostkowe widget-view i fs/widget (przeszły); widoczność paska na prawdziwym pulpicie, nad innymi oknami i po zminimalizowaniu sprawdza tylko CI na Windows.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows sprawdzić widoczność paska i okna (inne aplikacje na wierzchu, minimalizacja) zgodnie z E4a.9.",
+      "bug": null
+    },
+    {
+      "id": "E4a.10",
+      "verdict": "PRZECHODZI",
+      "how": "E4a-timer.spec.ts „E4a.10…”: blok zaczęty, aplikacja zamknięta, ponowny start 5 min później – od razu linia „Biegnący – przerwany zamknięciem aplikacji o 15:01: Skończył się przy wyłączeniu · Trwał do teraz · Skończył się o …” bez odliczania; „Trwał do teraz” kończy blok teraz. Godzina zamknięcia 15:00:33 pokazana jako 15:01 – zaokrąglenie do najbliższej minuty (T447), nie błąd.",
+      "screenshots": ["test-results/odbior-maszynowy/RD-pc01/E4a.10-01-po-starcie.png", "test-results/odbior-maszynowy/RD-pc01/E4a.10-02-trwal-do-teraz.png"],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null
+    },
+    {
+      "id": "E4a.11",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Instalacja aktualizacji w nocy działa tylko z instalatorem na Windows; logikę (kiedy instalować, nie przy biegnącym bloku) sprawdza test jednostkowy night-install (przeszedł).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows sprawdzić nocną instalację aktualizacji (pobrana wersja, komputer włączony w nocy, brak biegnącego bloku) zgodnie z E4a.11.",
+      "bug": null
+    },
+    {
+      "id": "E4a.13",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Zamknięcie przez instalator / awaria i powrót aplikacji to zachowanie Windows; testy crash, installer-close i installer-quit przeszły na Linuksie, 8 testów tylko dla Windows (PowerShell) pominiętych.",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows sprawdzić zamknięcie aplikacji przez instalator / awarię przy biegnącym bloku i stan po ponownym starcie zgodnie z E4a.13.",
+      "bug": null
+    },
+    {
+      "id": "E4b.10",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "Słyszalność dźwięku wymaga prawdziwego komputera z głośnikami; logikę (dźwięk tylko przy zmianie kroku, gra jeden komputer) sprawdzają testy jednostkowe widget-view i leader (przeszły).",
+      "screenshots": [],
+      "supersededBy": null,
+      "windowsRemaining": "Na Windows posłuchać dźwięku przy kroku 5 min i 0:00 (raz, na jednym komputerze) zgodnie z E4b.10.",
+      "bug": null
+    }
+  ],
+  "notes": "Specy paczki: tests/odbior-maszynowy/pc/RD-pc01/ (E3-plan, E3-conflict, E4a-timer) – wszystkie przeszły; zrzuty w test-results/odbior-maszynowy/RD-pc01/ (zrzuty istniejących testów e2e w podkatalogu shots/). Uruchomiono też istniejące screens.spec (E3, E4a/E4b), smoke i wizard (4/4 przeszły) oraz testy vitest: timer, widget-view, e3-plan, fs/timer, fs/widget, fs/window-edits, fs/e3-data, web/day-axis, leader, power, night-install, crash, installer-*, sim/two-computers. Uwaga: test fs/window-edits „D336 Cofnij po tym, jak zaczął się inny blok” raz nie przeszedł pod obciążeniem maszyny (pełny zestaw), osobno 23/23 – wygląda na niestabilny przy obciążeniu. Pod xvfb nie ma wejścia: blok stały „przy komputerze” rusza dopiero po pierwszym użyciu (w E4a.4 nadpisano getSystemIdleTime i fokus okna w procesie głównym), a działania automatyczne wymagają ustalenia prowadzącego (≥ 3 min od startu). Konflikt E3.10 zasymulowano kopią konfliktową „<id>-<KOMPUTER>.json”; zapis innej wersji wprost do pliku bez kopii nie daje pytania (aplikacja przyjmuje nowszy plik)."
+}

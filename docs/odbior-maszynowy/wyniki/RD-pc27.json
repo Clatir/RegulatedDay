@@ -1,0 +1,221 @@
+{
+  "batch": "RD-pc27",
+  "results": [
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX19.4-01-pn-pt.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX19.4-02-kazdy-wt.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX19.4-03-cele-zwiniete-inny-tydzien.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "UX19.4",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/ux19-quick.test.ts przeszedł. Własny skrypt ux19.spec.ts w aplikacji: okno dni „Zastosuj do…” przewinięte o 2 miesiące (luty 2027) – „pn–pt tego miesiąca” zaznacza tylko dni robocze lutego, „każdy: wt” tylko wtorki lutego (2, 9, 16, 23); w „Tygodniu” cele zwinięte zostają zwinięte po „›” (dwa tygodnie dalej) i po przejściu do Kalendarza i z powrotem."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX13.1-01-tolerancja-25-od-dzis.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "UX13.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/unit/engine/game.test.ts przeszedł (blok 60/72 min trafny przy 25 % od daty ustawienia, dzień wcześniej liczy 15 %). Własny skrypt ux13.spec.ts: Ustawienia → „od dziś” → Trafność planu → 25 zapisuje w rd.json jedną zmianę z from=dziś (z chwilą at), więc dni wcześniejsze zostają przy 15 %. Pokoju z prawdziwym blokiem 72 min nie odtwarzano (pokrywa test silnika)."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX13.2-00-statystyki-15-przed.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX13.2-01-statystyki-25.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "UX13.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/stats-view.test.ts (nota z 25% i zakres „15–25%” przy dwóch ustawieniach w okresie) i E2E stats.spec.ts (25 %) przeszły. Własny skrypt: folder z 3 zamrożonymi dniami – przed zmianą nota „w granicach 15% planu”, po ustawieniu 25 „od dziś” – „w granicach 25% planu”, bez „15%”. Zakres w okresie z dwoma ustawieniami sprawdzony tylko testem jednostkowym."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX13.3-01-najpierw-checkin-D1069.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX13.3-02-plan-poranny-czeka.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX13.3-03-po-zatwierdzeniu.png"
+      ],
+      "supersededBy": "D1069 (check-in z paska) – przy niezrobionym check-inie przypomnienie to najpierw „Jak się czujesz? · jak zwykle · pytania ▸”; sam check-in nie zdejmuje już linii, gdy granica czeka",
+      "windowsRemaining": "Rano bez zatwierdzonego planu: sprawdzić, że przychodzi dokładnie jedno ciche powiadomienie Windows (bez dźwięku), okno nie wychodzi samo, a kliknięcie powiadomienia otwiera panel na linii.",
+      "bug": null,
+      "id": "UX13.3",
+      "verdict": "CZESCIOWO",
+      "how": "tests/fs/widget.test.ts i tests/unit/engine/reminders.test.ts przeszły (jedno ciche powiadomienie prowadzącego, <audio silent> w notify.ts, raz na dzień, „Otwórz” – okno na „Dziś”). Własny skrypt w aplikacji (zegar 10:00): najpierw linia check-inu (D1069), po „jak zwykle” – „Plan poranny czeka · Otwórz · nie dziś” jako ostatnia linia paska; „Otwórz” z Kalendarza przenosi na „Dziś” z planem porannym; po „Zatwierdź” linia znika."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX13.4-01-linia-rytualu.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX13.4-02-po-zamknieciu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Wieczorem przed porą snu: jedno ciche powiadomienie Windows o rytuale; nie przychodzi w ciszy nocnej ani w trakcie sesji.",
+      "bug": null,
+      "id": "UX13.4",
+      "verdict": "CZESCIOWO",
+      "how": "tests/unit/engine/reminders.test.ts (nie w sesji/dojeździe, nie w nocy, do pory snu) i tests/fs/widget.test.ts przeszły. Własny skrypt (zegar 03:35, pora snu 03:59): linia „Pora snu o 03:59 – rytuał zamknięcia · Rytuał · nie dziś”; „Rytuał” otwiera kartę rytuału, „Zamknij dzień” – linia znika."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX13.5-01-rano-bez-przypomnienia.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX13.5-02-przelacznik.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX13.5-03-wieczor-bez-rytualu.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": "Z wyłączonym przełącznikiem „przypomnienia: plan poranny i rytuał”: rano linia „Plan poranny czeka” jest, ale powiadomienie Windows nie przychodzi.",
+      "bug": null,
+      "id": "UX13.5",
+      "verdict": "CZESCIOWO",
+      "how": "tests/fs/widget.test.ts („przełącznik tego komputera wyłączony: tylko linia, bez powiadomienia”) i reminders.test.ts (0 wyłącza) przeszły. Własny skrypt: przy 0 w obu „Przypomnieniach” rano (plan niezatwierdzony) i wieczorem przed porą snu (rytuał dostępny – „Rytuał” w pasku) nie ma żadnej linii remind:; przełącznik „przypomnienia: plan poranny i rytuał” w Ustawieniach zapisuje notices.reminders=false."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX12.1-01-pasek-pulpitu-wiersz.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.1-02-menu-wiecej.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.1-03-noc-prosba-w-wierszu.png"
+      ],
+      "supersededBy": "D673 (1.39.0) – wiersz z „Dalej: <nazwa>” i „Skończyłem: <nazwa>” może przejść do drugiej linii; D960 – „Koniec pracy” w „⋯” jako „Kończę pracę na dziś”; D1040 – „Zaparkuj” w wierszu; D1070 – sygnały na górze „⋯”, „Ocena puli ▸” zamiast „Sygnały ▸”",
+      "windowsRemaining": "Na swoim ekranie (Twoja skala, np. 125 %) spójrz na pasek pulpitu z biegnącym blokiem: najwyżej dwie linie, nazwy całe, nic pod „↗ / ×”. Test bar-windows (100 % i 125 %) działa tylko w CI na Windows.",
+      "bug": null,
+      "id": "UX12.1",
+      "verdict": "CZESCIOWO",
+      "how": "tests/web/bar-row.test.ts przeszedł. Własny skrypt na prawdziwym pasku pulpitu (504 px, skala 1): blok pracy z następnym – wiersz Dalej: Nauka · Pauza · Zaparkuj · Przedłuż · Skończyłem: Inne obowiązki · + Do Skrzynki · ⋯ w dwóch liniach (dozwolone przez D673, nazwy całe), nic nie wchodzi pod „↗ / ×”; „⋯”: okulary, zatyczki, więcej bujania, drażnią pytania, Odcinam się, Prośba ▸, Ocena puli ▸, Koszt ▸, Kończę pracę na dziś. W nocy (cisza nocna) jedna linia: Dalej · Przedłuż · Koniec pracy · Prośba ▸ · + Do Skrzynki."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX12.2-01-dalej-pytanie.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.2-01b-przedluz-dlugosci.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.2-02-koszt-przedluz.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "UX12.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/bar-row.test.ts („Dalej?” bez dubli) przeszedł. Własny skrypt na pasku pulpitu: blok 1 min mija planowany koniec – „Dalej? · Dalej: Nauka · Przedłuż” w pytaniu, wiersz pod nim: Pauza, Zaparkuj, Skończyłem, + Do Skrzynki, ⋯ (po jednym „Dalej” i „Przedłuż” na całym pasku). Przy granicy „Przedłuż” → +15 daje w wierszu koszt „Przedłuż +15: przedłużenie · −15 min puli · Potwierdź · Anuluj” z ±15 – koszt nie znika. „Koniec pracy” w pytaniu nie występuje przed końcem pracy (D960 – w „⋯”)."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX12.3-01-skonczono-cofnij.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.3-02-po-cofnij.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.3-03-sygnal-cofnij.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "UX12.3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/fs/widget.test.ts i tests/unit/engine/click-undo.test.ts przeszły. Własny skrypt na pasku pulpitu: „Dalej” → linia „Skończono: Inne obowiązki · Cofnij”; „Cofnij” – blok biegnie dalej, w logu brak startu następnego bloku i końca bieżącego (oba cofnięte), „Dalej: Nauka” znów w wierszu. Linia bez klikania znika po 10,4 s. Sygnał „okulary” z „⋯” → „Sygnał: okulary · Cofnij”; „Cofnij” zapisuje cofnięcie sygnału (energia bez niego – test jednostkowy)."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX12.4-01-koszt-cancel.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.4-02-po-anuluj.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.4-03-po-potwierdz.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "UX12.4",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/bar-row.test.ts (koszt z „Potwierdź · Anuluj”) i fs/widget.test.ts przeszły. Własny skrypt na pasku pulpitu: blok biegnie, granica zatwierdzona za 5 min, „Dalej” do bloku za granicą – „Start: przedłużenie · −55 min puli · Potwierdź · Anuluj”. „Anuluj” zdejmuje koszt od razu, blok „Nauka” się nie zaczyna (zostaje „Skończono” z pierwszego kliknięcia – tak w kodzie). „Potwierdź” (ok. 1,5 s po pierwszym kliknięciu) zaczyna blok, linia „Skończono: Inne obowiązki, zaczęto: Nauka · Cofnij”. Uwaga: „Potwierdź” w ciągu 0,5 s od pierwszego kliknięcia jest celowo pomijane jako dwuklik (C8) – koszt dalej czeka."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX12.5-01-uchwyt-bez-najechania.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.5-02-podpowiedz-x.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.5-03-uchwyt-najechany.png"
+      ],
+      "supersededBy": "D982 – podpowiedź słowami stopki panelu: „Schowaj pasek pulpitu (z Shift – zakończ aplikację)”; uchwyt ⠿ stale widoczny w kolorze przygaszonego tekstu",
+      "windowsRemaining": "Prawdziwym kursorem nad „×” paska pulpitu: brak osobnego okienka podpowiedzi Windows, pasek nie skacze; uchwyt ⠿ dobrze widoczny na Twoim tle.",
+      "bug": null,
+      "id": "UX12.5",
+      "verdict": "CZESCIOWO",
+      "how": "tests/web/bar-row.test.ts przeszedł. Własny skrypt na pasku pulpitu: najechanie na „×” rysuje w samym pasku „Schowaj pasek pulpitu (z Shift – zakończ aplikację)” (element strony, „×” bez atrybutu title), wysokość okna paska bez zmian (96 px przed i po). Uchwyt ⠿ widoczny bez najechania (krycie 1, kolor rgb(92,101,94)); po najechaniu kolor się nie zmienia – „jaśniejszy po najechaniu” z opisu nie występuje (wygląd po D982, nie blokuje)."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/UX12.6-01-prosba-menu.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.6-02-prosba-trwa.png",
+        "test-results/odbior-maszynowy/RD-pc27/UX12.6-03-po-koniec.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "UX12.6",
+      "verdict": "PRZECHODZI",
+      "how": "E2E screens.spec.ts „prośby w pasku…” i tests/web/bar-row.test.ts przeszły. Własny skrypt na pasku pulpitu z biegnącym blokiem: „⋯” → „Prośba ▸” → „Zrobione teraz: Mama” – w miejscu bloku „Prośba: Mama · 0:00 · Koniec” (bez „Zrobione teraz”), blok w pauzie z dopiskiem „wróci po „Koniec””; „Koniec” kończy prośbę i blok wraca."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/CI1-01-warianty-regeneracji.png",
+        "test-results/odbior-maszynowy/RD-pc27/CI1-02-nowy-wariant.png",
+        "test-results/odbior-maszynowy/RD-pc27/CI1-03-waskie-okno.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "CI1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/category-tree-screen.test.ts i E2E category-tree.spec.ts przeszły. Własny skrypt (ci.spec.ts): Ustawienia → Kategorie, „Regeneracja” – przed polami „głowa, emocje, bodźce, ciało”; warianty z wyłączonym „koszt jak podkategoria” mają te same cztery nazwy (warianty „jak podkategoria” – bez pól); nowy wariant „Kąpiel” z własnym kosztem – cztery nazwy. Przy oknie 820 px żaden wiersz nie wychodzi poza okno, pola zawijają się w dwie linie (głowa/emocje, bodźce/ciało)."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/CI2-01-dzis-koszt.png",
+        "test-results/odbior-maszynowy/RD-pc27/CI2-02-okienko-cialo-plus.png",
+        "test-results/odbior-maszynowy/RD-pc27/CI2-03-tydzien-koszt.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "CI2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/tile-cost.test.ts, tile-cost-week.test.ts i unit/body-pool.test.ts przeszły. Własny skrypt: kafelek „Dziś” – „9 · 3 · 3 · 0” (Analiza, koszt bloku ×długość – D697), cały, bez ucięcia; klik → okienko z wierszami głowa, emocje, bodźce, ciało; [+] ciała ×3 → kafelek „* 9 · 3 · 3 · 3” (gwiazdka = własny koszt), prognoza pasa „Ciało” po pracy 100 → 98. „Tydzień” – „*9·3·3·3” bez spacji."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/CI3-01-checkin-cialo.png",
+        "test-results/odbior-maszynowy/RD-pc27/CI3-02-pasy-B-plus-po-checkinie.png"
+      ],
+      "supersededBy": null,
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "CI3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/morning-checkin.test.ts i unit/engine/body-energy.test.ts przeszły. Własny skrypt: plan poranny → „Coś jest inaczej ▸” – 8 pytań, dwa ostatnie o ciało; „tak” + „trochę” → „Wynik: … ciało 45”; po „Zapisz” pas „Ciało 45” (data-value 45), pozostałe pule 100; dymek pasa „Ciało – przebieg dnia” 45."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/CI4-00-pasy-przy-osi-najechanie.png",
+        "test-results/odbior-maszynowy/RD-pc27/CI4-01-ocena-puli.png",
+        "test-results/odbior-maszynowy/RD-pc27/CI4-02-po-ocenie-i-bujaniu.png"
+      ],
+      "supersededBy": "D1032 – nad osią pasy B+ (Głowa, Emocje, Bodźce, Ciało); wąskie pasy G·E·B·C przy osi tylko z „Pasy energii przy osi” (domyślnie wyłączone); D1070 – „Ocena puli ▸” w „⋯” paska",
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "CI4",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/energy-draw.test.ts, day-grid.test.ts i bar-signals-body.test.ts przeszły. Własny skrypt: pasy B+ z „Ciało”; po włączeniu pasów przy osi litery G E B C, najechanie „10:00 · głowa 100 · emocje 100 · bodźce 100 · ciało 45”. Pasek: „⋯” – cztery sygnały (okulary, zatyczki, więcej bujania, drażnią pytania), „Ocena puli ▸” ma ciało (gorzej / tak samo / lepiej); „ciało – gorzej” → ciało 45 → 35; „więcej bujania” – ciało 35 bez zmian."
+    },
+    {
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc27/CI5-01-koszty-startowe-ciala.png",
+        "test-results/odbior-maszynowy/RD-pc27/CI5-02-moja-podkategoria-cialo-0.png"
+      ],
+      "supersededBy": "D697 p. 3 – koszty wbudowane przeliczone ×typowa długość bloku: „Rutyny…” ma teraz ciało 3 (1/h × 3 h), regeneracja (20 min) bez zmian",
+      "windowsRemaining": null,
+      "bug": null,
+      "id": "CI5",
+      "verdict": "PRZECHODZI",
+      "how": "tests/unit/body-pool.test.ts przeszedł (w tym odczyt ustawień i migawek bez ciała – T1521, T1532: wbudowane dostają ciało startowe, Twoje – 0, dawne koszty bez zmian). Własny skrypt w Kategoriach: drzemka −3, prysznic −2, spacer 1, „Rutyny…” 3 (po D697), nowa własna podkategoria – ciało 0."
+    }
+  ],
+  "notes": ""
+}

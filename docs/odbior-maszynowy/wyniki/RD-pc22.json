@@ -1,0 +1,299 @@
+{
+ "batch": "RD-pc22",
+ "results": [
+  {
+   "id": "1.38.2-A.8",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/a-length.spec.ts „1.38.2-A.8…”: blok 1 h → „Analiza” (domyślna 90) dostaje 1 h 30 min; blok z ręcznymi 45 min, blok z szablonu dnia (1 h) i zmiana grupowa (Ctrl+klik 2 bloków → prawy przycisk → „Podkategoria” → Analiza) zostają przy swojej długości (sprawdzone w pliku dnia). Zakres przeciągnięty (także po zapisie nazwy + Enter) – istniejący tests/e2e/default-length.spec.ts „zakres przeciągnięty (D662, przegląd 3)” (zielony; na osi jutra, ta sama reguła lengthByChoiceOf).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.8-1-godzina-na-analize-90.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.8-2-szablon-zostaje-1h.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.8-3-grupowo-dlugosc-zostaje.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-A.9",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/a-length.spec.ts „1.38.2-A.9…” + tests/e2e/default-length.spec.ts (zielony): długość 45 → przycisk „Zapisz długość na stałe w podkategorii „Analiza””, dymek „Zapisano długość 45 min na stałe w podkategorii „Analiza” od dziś · Cofnij”, przycisk znika, ustawienia od dziś = 45, Ustawienia → Kategorie pole „45 min”, nowy blok (Ctrl+N, Analiza) 45 min; „Cofnij” przywraca brak długości domyślnej. Wariant „Nauka — słuchanie”: przycisk „… w wariancie …”, zapis 45 i „Cofnij”. Blok skrócony wariantem dnia (byVariant) – bez przycisku. Seria/sesja/wykład bez przycisku – test jednostkowy default-length.test.ts „bez źródła…” (zielony).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.9-1-przycisk-podkategoria.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.9-2-dymek-podkategoria.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.9-3-kategorie-45.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.9-4-dymek-wariant.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.9-5-wariant-dnia-bez-przycisku.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-A.10",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/a-length.spec.ts „1.38.2-A.10…” + tests/e2e/default-length.spec.ts (zielony): rutyna 10+20, długość 45 → „Zapisz długość na stałe w rutynie „Poranek”” → plik rutyny Prysznic 15 / Śniadanie 30 (kolejność i nazwy bez zmian), w „Rutynach” 15 min + 30 min; „Cofnij” – 10+20; długość 1 min → czerwony dymek „Nie zapisano: rutyna ma 2 kroki – najkrócej 2 min.”, kroki bez zmian. Proporcje w pełnych minutach – testy jednostkowe default-length.test.ts.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.10-1-rutyna-15-30.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.10-2-rutyny-po-zapisie.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-A.10-3-odmowa-1-min.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-B.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/b-confirm.spec.ts „1.38.2-B.1 … B.4, B.6” + tests/e2e/confirm-past.spec.ts (zielony): przycisk „Potwierdź minione wg planu (3)” i rozwijacz w linii nad osią, na lewo od „?” legendy, nie na osi; przy „teraz” brak przycisku; kafelki zakładane (data-supposed, przerywana ramka); klik zapisuje wszystkie (start „wg planu” + koniec w logu), ramki znikają, kafelki przygaszone (data-dim), dymek „Potwierdzono wg planu: 3 bloki · Cofnij”, potem przycisku brak (nic zakładanego). Uwaga: rozwijacz ma znak „▾”, nie „▸”; blok „Nie licz do energii” nie ma przerywanej ramki (nie jest zakładany w energii), ale jest na liście i potwierdza się.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B.1-1-przycisk-nad-osia-zakladane.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B.1-2-po-potwierdzeniu-wszystkich.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-B.2",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/b-confirm.spec.ts: rozwijacz → odznaczony „Drugi” → napis „Potwierdź minione wg planu (2 z 3)”; po kliknięciu zapisane tylko 2 bloki, „Drugi” dalej zakładany (data-supposed), dymek „Potwierdzono wg planu: 2 bloki · Cofnij”.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B.2-1-odznaczony-2-z-3.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B.2-2-po-potwierdzeniu-dwoch.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-B.3",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/b-confirm.spec.ts: „Cofnij” w dymku – w logu undo obu faktów każdego bloku, wszystkie wracają do zakładanych, przycisk znów „(3)”; osobno Ctrl+Z po potwierdzeniu wszystkich – też nic nie zostaje odbyte.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B.3-1-po-cofnij-zakladane.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-B.4",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/b-confirm.spec.ts: blok „Nie licz” (noEnergy, Analiza 10:00–10:30) wśród potwierdzanych – zapisany jako odbyty (start wg planu + koniec), na kafelku przekreślona błyskawica; pasy (podpowiedź pasów) – głowa 88 przed i po bloku (09:50 = 10:30), a Analiza liczona (07:00) obniża głowę 100→91, więc koszt bloku „nie licz” nie jest liczony. Rytuał o niego nie pyta – testy jednostkowe confirm-past.test.ts (D655 „Nie licz do energii” po potwierdzeniu) i B.5.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B.1-2-po-potwierdzeniu-wszystkich.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B.6-1-pasy-po.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-B.5",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/b-confirm.spec.ts „1.38.2-B.5…”: 3 minione bloki, 2 potwierdzone przyciskiem (1 odznaczony), potem rytuał „Jak minął dzień?” (rozwinięty): wiersz „pominięty” tylko dla odznaczonego, potwierdzone nie występują.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B.5-1-rytual-tylko-odznaczony.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-B.6",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/b-confirm.spec.ts: bloki 07:00–07:30 i 08:30–09:30 (+ 10:00–10:30) z przerwą; podpowiedź pasów energii w 9 punktach przed „teraz” (07:10…11:40) i liczby przy „teraz” – identyczne przed i po kliknięciu (np. 07:10 głowa 97, 09:10 głowa 89, teraz 88/94/94/97). Część „za teraz krzywa idzie za kafelkami (przesuwa się z nimi)” – test jednostkowy confirm-past.test.ts „od „teraz” prawdziwa prognoza, jak kafelki… po kliknięciu c od 08:00, razem z kafelkiem” (zielony); na ekranie tylko wzrokowo.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B.1-1-przycisk-nad-osia-zakladane.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B.6-1-pasy-po.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-B2.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/b2-icon.spec.ts „1.38.2-B2.1…” + tests/e2e/cost-no-energy.spec.ts (zielony): po „Nie licz do energii” w okienku kosztu na napisie kosztu przed liczbami przekreślona błyskawica z podpowiedzią „Nie liczy się do energii”; nie nachodzi na znak „*” ani na godziny kafelka (prostokąty bez części wspólnej, zbliżenie kafelka obejrzane: „⚡̸ * 10·3·3·0”); „Cofnij” w dymku – ikonka znika, „*” zostaje.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B2.1-1-ikonka-i-gwiazdka.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B2.1-2-kafelek-zblizenie.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B2.1-3-po-cofnij.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-B2.2",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/b2-icon.spec.ts „1.38.2-B2.2…”: podkategoria „Inne” z noEnergyInBackground, blok dziś w tle – ikonka na kafelku w „Tygodniu” i „3 dniach”; po „Zacznij” (panel w „Dziś”) ikonki brak w „Dziś”, „Tygodniu” i „3 dniach”.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B2.2-1-tydzien-ikonka.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B2.2-2-3dni-ikonka.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-B2.2-3-tydzien-po-zacznij.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-C.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/cd-plan.spec.ts „1.38.2-C.1, D.1, D.2, D.5…”: pod polami 3 przyciski („dziś 12:00”, „dziś 13:45”, „jutro 09:00”), podpowiedź z pełną datą i dniem tygodnia oraz „najniższa energia X → Y”; żadne miejsce dziś przed „teraz”; klik każdego ustawia „Dzień” i „od”, cień bez nachodzenia i bez przesuwania (sprawa się mieści); pliki dni i rekord sprawy bez zmian do „Postaw na osi”. Kolejność według szkody dla energii – testy jednostkowe gap-slots.test.ts.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.1-1-miejsca-i-os.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-C.2",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/cd-plan.spec.ts „1.38.2-C.2…”: Ctrl+klik 2 spraw (30 + 45 min) → prawy przycisk → „Zaplanuj…” → „Od której?”: miejsca dziś 12:00, dziś 14:30, jutro 12:00 – luka 30 min (10:30–11:00) pominięta; przy każdym miejscu 2 cienie bez nachodzenia i bez przesunięć; „Zaplanuj” – bloki 12:00 i 12:30 jeden za drugim, bez nakładania z innymi blokami dnia.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.2-1-od-ktorej-miejsca.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.2-2-po-zaplanuj.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-C.3",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/cd-plan.spec.ts „1.38.2-C.3…”: zegar aplikacji 15:03:20, okienko otwarte – przycisk „dziś 15:05”; po minięciu 15:05 (ok. 100 s czekania) przycisk znika, pojawia się następne miejsce dziś (późniejsze). Klik w minione miejsce nic nie wpisuje – kod GapSlotButtons (slotGone) i PlanAxis; nie wymuszony klik w ułamku sekundy.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.3-1-dzis-1505.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.3-2-po-minieciu.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-C.4",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/cd-plan.spec.ts „1.38.2-C.4…”: 7 dni (dziś + 6) zajętych stałym blokiem 04:00–03:59 → szary napis „Brak wolnych miejsc w 7 dniach”, żadnego przycisku miejsca.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.4-1-brak-miejsc.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-C.5",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/c-dates.spec.ts „1.38.2-C.5…” (zegar 18.11.2026): pole „Termin” sprawy – 2111→21.11.2026, 311→03.11.2027 (najbliższy), 211126→21.11.2026, jutro→19.11.2026, pt→20.11.2026, +3→21.11.2026, -3→15.11.2026 (zapis w rekordzie i w polu); 131 i 3102 – „Nie ma takiego dnia.”, abc – „Nie rozumiem tej daty – wpisz np. 21.10.2026, 2110, jutro, pt albo +3.”, termin bez zmian. Wszystkie pola dat to ten sam DateField/parseDate (testy jednostkowe date-words.test.ts); „Przenieś na dzień…” nie klikane osobno.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.5-1-termin-minus-3.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.5-2-131-nie-ma-dnia.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.5-3-abc-przyklady.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-C.6",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/c-dates.spec.ts „1.38.2-C.6…”: „Skopiuj ten dzień do…” – pisanie „2511” znak po znaku: miesiąc „listopad 2026” bez zmian, bez zaznaczenia; po wyjściu z pola „25.11.2026”; „2711” w „Do” bez wychodzenia → przycisk „Skopiuj (3)” → jeden klik kopiuje blok na 25, 26 i 27.11 (28.11 bez pliku); 8 cyfr „25112026” – miesiąc bez skoku, pole „25.11.2026”.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.6-1-w-trakcie-pisania.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.6-2-do-2711-przed-kliknieciem.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.6-3-po-kopii.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-C.7",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/c-dates.spec.ts „1.38.2-C.7…” (środa 18.11.2026): „pt” w „Od” wydarzenia całodniowego → 20.11.2026 (najbliższy piątek od jutra); Ustawienia → Dane → Eksport CSV „Od” = „pt” → 13.11.2026 (ostatni piątek przed dziś).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.7-1-wydarzenie-pt.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.7-2-csv-pt.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-C.8",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/c-dates.spec.ts „1.38.2-C.8…”: „kup 2111 śrub” + Enter w polu „+ Do Skrzynki” paska okna, w okienku „Do Skrzynki” (z paska pulpitu) i w polu nowego zadania w „Sprawach” – za każdym razem zadanie z tytułem „kup 2111 śrub”, bez terminu i daty wykonania, bez podglądu dat.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.8-1-pasek-przed-enter.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-C.8-2-sprawy-trzy-bez-dat.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-D.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/cd-plan.spec.ts „1.38.2-C.1, D.1…” + „1.38.2-D.1b…” + tests/e2e/cases.spec.ts „mini-„Dziś” pod polami (D658, D694)” (zielony): oś pod przyciskami z blokami dnia, luki (morskie) tylko od teraz, linia „teraz” i przyciemniona przeszłość (bg-cutoff), cień w godzinie z pola „od”, podpis „Stanie 12:00–12:30”; formularz i oś w oknie także przy 1000×700. Zmiana formy: zamiast poziomego paska – pionowy mini-„Dziś” (D694).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-D.1-1-os-dzis.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-D.1-2-male-okno.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": "D694 (1.41.0) – pionowy mini-„Dziś” zamiast poziomego paska; istota sprawdzona w nowej formie",
+   "bug": null
+  },
+  {
+   "id": "1.38.2-D.2",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/cd-plan.spec.ts: klik w środek luki 13:45–… → „od” = kliknięty punkt na siatce 5 min (±1 krok), cień tam; nic nie zapisane do „Postaw na osi” (potem zapis na tę godzinę). Klik w blok otwiera menu („Godzina tutaj · Równolegle z…”) i godziny nie zmienia; klik w minioną część osi (08:00) – nic. Od D694 klik w blok daje menu zamiast nic – godzina zmienia się tylko po „Godzina tutaj”.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-D.2-1-klik-w-luke.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": "D694 (1.41.0) – klik w blok otwiera menu „Godzina tutaj · Równolegle z…”",
+   "bug": null
+  },
+  {
+   "id": "1.38.2-D.3",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/cd-plan.spec.ts „1.38.2-D.3, D.4…” + tests/e2e/cases.spec.ts (D658) zielony: jutro, „od” 09:30 w miejscu elastycznego „Y” → Y i Z na nowych miejscach, stare przerywane, „Stanie 09:30–10:00 · przesunie 2 bloki”; po „Postaw na osi” plik dnia = dokładnie miejsca z podglądu, w pasku „Przesunięto 2 bloki · Cofnij”, „Dziś” jutra i „Tydzień” pokazują bloki tam. Uwaga: godzina w środku bloku elastycznego (09:45, po jego początku) go nie przesuwa – cień z „nachodzi na „Elastyczny Y”” (D367: przesuwane są bloki po nowym).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-D.3-0-wewnatrz-elastycznego-0945.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-D.3-1-podglad-przesuniecia.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-D.3-2-po-zapisie-przesunieto.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-D.3-3-dzis-jutra.png",
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-D.3-4-tydzien.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-D.4",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/cd-plan.spec.ts: druga sprawa jutro 14:15 na stałym „Stały S” (14:00–15:00) → cień różowy (border-rose, data-clash) z podpowiedzią i podpisem „nachodzi na „Stały S””, „Postaw na osi” aktywny i zapisuje (14:15), stały blok zostaje 14:00.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-D.4-1-rozowy-cien-staly.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "1.38.2-D.5",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc22/cd-plan.spec.ts: klik „jutro 09:00” → oś przechodzi na jutro (data-date), cień na 09:00, „Dzień” i „od” ustawione; miejsca z przycisków tego dnia zaznaczone kreską (plan-axis-slot). Kreska jest wąska (3 px) – na zrzucie ledwo widoczna.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc22/1.38.2-D.5-1-przycisk-jutro-os.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  }
+ ],
+ "notes": "Wszystkie 24 punkty sprawdzone maszynowo (skrypty w tests/odbior-maszynowy/pc/RD-pc22: a-length, b-confirm, b2-icon, cd-plan, c-dates; 17 testów) oraz istniejące testy e2e: default-length.spec.ts (5), confirm-past.spec.ts, cost-no-energy.spec.ts, cases.spec.ts „Zaplanuj…” (2) i 12 plików jednostkowych (216 testów) – wszystkie zielone. Brak błędów. Drobne różnice bez wpływu: rozwijacz listy „Potwierdź minione” ma znak „▾” zamiast „▸”; blok „Nie licz do energii” nie ma przerywanej ramki (nie jest zakładany w energii), choć jest na liście potwierdzanych; godzina wpisana w środek bloku elastycznego nie przesuwa go (tylko bloki po nowym – D367), daje „nachodzi na „…””. D.1 i D.2 – forma zmieniona przez D694 (pionowy mini-„Dziś” i menu bloku), istota zgodna. Zegar aplikacji przez RD_TEST_NOW; C.5–C.7 przy 18.11.2026 jak w przykładach punktów. Maszyna mało obciążona, bez niestabilności (C.3 czeka ok. 100 s realnego czasu)."
+}

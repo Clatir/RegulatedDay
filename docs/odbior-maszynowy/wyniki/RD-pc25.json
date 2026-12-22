@@ -1,0 +1,266 @@
+{
+  "batch": "RD-pc25",
+  "results": [
+    {
+      "id": "UX7.2",
+      "verdict": "NIE_PRZECHODZI",
+      "how": "Skrypt tests/odbior-maszynowy/pc/RD-pc25/ux7-os.spec.ts › UX7.2 (zegar 15:00). Zgodne: „‹” (wczoraj, pobudka 08:00) – linia pobudki dokładnie 66 px (1 h) pod górą, oś od 07:00; dzień z pobudką 05:00 (oś zaczyna się godzinę przed) – bez przewinięcia, karty nad osią widoczne (T2000); „3 dni” bez dziś otwarte ponownie – oś od 08:00 (godzina przed najwcześniejszą pobudką 09:00); Tydzień z dziś – „teraz” na ~1/3, po przewinięciu ręką, „Agendzie” i powrocie znów na „teraz” (scrollTop 534 = 534). Niezgodne: strzałki „›”/„‹” w „Tygodniu” i w „3 dniach” przewijają widok na samą górę strony (scrollTop 534/703 → 0).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX7.2-01-wczoraj-od-7.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX7.2-02b-wczesna-pobudka-gora.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX7.2-03-3dni-bez-dzis-od-8.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX7.2-03a-3dni-po-strzalkach.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX7.2-04-tydzien-po-agendzie.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX7.2-05-tydzien-nastepny.png"
+      ],
+      "bug": {
+        "summary": "Strzałki okresu w „Tygodniu” i „3 dniach” gubią położenie osi – widok skacze na górę strony (cele, 05:00), zamiast zostać tam, gdzie był (T2005: „strzałki tygodni nie przewijają”).",
+        "steps": "Tydzień (oś ustawiona na „teraz”, np. 11:00–23:00 widoczne) → kliknij „›” (albo „‹”); analogicznie „3 dni” → „›” dwa razy.",
+        "expected": "Po strzałce oś zostaje na tej samej godzinie (przewinięcie bez zmian).",
+        "actual": "Przewinięcie spada do 0 – na górze strony panel celów i oś od 05:00; w 3 dniach też 0 (było 703).",
+        "suspect": "src/renderer/features/week/WeekPage.tsx:258-276 (WeekBody: przy zmianie tygodnia `useWeekView` zwraca brak widoku → „week-loading” zastępuje siatkę i strona się skraca, przewinięcie spada do 0); DayGrid.tsx:282-312 ustawia oś tylko raz na otwarcie (ref `opened`), więc nic jej nie przywraca. W „3 dniach” (WeekPage.tsx:301-315, DayGrid z nowym kluczem) skutek ten sam."
+      },
+      "windowsRemaining": "Wygląd przewinięcia na Twoim ekranie (punkt „Tylko Ty”)."
+    },
+    {
+      "id": "UX7.3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/day-axis.test.ts (znaczniki granicy i maksimum – 5 testów) zielone. Skrypt ux7-os.spec.ts › UX7.3: blok pracy do 18:50 → jedna linia „propozycja · maksimum 19:00” (jeden napis z „maksimum”, znacznik `marker-maksimum` tylko jako drugi identyfikator); po „Zatwierdź” planu porannego – „granica · maksimum 19:00”, propozycja znika. Zrzut obejrzany – napisy nie nachodzą.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX7.3-01-propozycja-maksimum.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX7.3-02-granica-maksimum.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX7.4",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/month-cells.test.ts i tests/unit/engine/multi-day.test.ts zielone. Skrypt ux7-os.spec.ts › UX7.4: w Kalendarzu dzień z 5 blokami – 3 paski i „+2 bloki”, z 4 – „+1 blok”, 4 bloki + 2 sesje – „+3 pozycje” z podpowiedzią (title) „2 sesje, 1 blok”; inne dni „+2 sesje”, „+1 blok”. Liczba zgadza się z tym, czego nie widać. Podpowiedź to natywny title (nie widać jej na zrzucie).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX7.4-01-miesiac-plus-n.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX16.1",
+      "verdict": "PRZECHODZI",
+      "how": "Testy tests/unit/ux16-formats.test.ts, tests/unit/date-input.test.ts, tests/web/ux16-screens.test.ts zielone. Skrypt ux16-daty.spec.ts › UX16.1 (Szablony → „Zastosuj do…” → „Wybierz dni…”): „3.01”, „03012027”, „3-01-2027”, „3/01/2027” – każda postać ważna i zaznacza w siatce 03.01.2027 („Wybrane: 1 dzień”); osiem cyfr zamienia się od razu na „03.01.2027”, pozostałe postacie zostają w polu tak, jak je wpisano (od D660 normalizują się tylko same cyfry) – data z siatki pokazuje się jako DD.MM.RRRR. „Do” = „05.0” – czerwona ramka, aria-invalid, zero zaznaczonych dni, „Zastosuj” wyłączony. Nagłówki siatki „pn wt śr cz pt sb nd”. Uwaga: same cyfry w połowie („0501”) są czerwone i bez zaznaczenia, ale przycisk jest włączony i liczy dni z cyfr – świadomie wg D660 (pierwsze kliknięcie nie ginie), nie zatwierdza starego zaznaczenia.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX16.1-01-od-3.01.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX16.1-01-od-3-01-2027.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX16.1-02-do-w-polowie.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX16.2",
+      "verdict": "CZESCIOWO",
+      "how": "tests/unit/ux16-formats.test.ts („21.11.2026 14:30”, skróty dni) i ux16-screens „krótka data z zerem” (dayWord, rangeText, nagłówek Agendy) zielone. Skrypt ux16-daty.spec.ts › UX16.2: Historia – lista „1 wersja · 21.12.2026 15:00”, porównanie wersji „21.12.2026 15:00”, bez „21 gru”; nagłówek „Tygodnia” „21–27.12.2026”. Pokój w świeżym folderze nie ma jeszcze dni („Gra zacznie liczyć dni od jutra.”) – „Ostatnie dni” i kasety nie do sprawdzenia na sztucznych danych.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX16.2-01-historia-lista.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX16.2-02-historia-wersje.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX16.2-03-pokoj.png"
+      ],
+      "windowsRemaining": "Pokój z prawdziwymi danymi: „Ostatnie dni” i kaseta tygodnia – krótkie daty z zerem („26.10–01.11”), bez „1.11” obok „01.11”."
+    },
+    {
+      "id": "UX16.3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/unit/ux16-formats.test.ts i tests/web/ux16-screens.test.ts zielone. Skrypt ux16-daty.spec.ts › UX16.3: blok z 3 krokami (1 odhaczony) – w panelu bloku „Kroki ✓ 1 z 3”, na kafelku „✓ 1/3”; plan poranny „Dziś: Konferencja (2 z 3)” dla wydarzenia trzydniowego; menu boczne „Szukaj Ctrl+K” (bez „Ctrl K”). Zrzut obejrzany.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX16.3-01-kafelek-i-plan.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX16.3-02-panel-bloku.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX16.4",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/ux16-screens.test.ts (puste stany F9, routineUses – także część serii od przyszłego miesiąca) zielone. Skrypt ux16-daty.spec.ts › UX16.4: bez serii – lista „Serie” z „Nie ma jeszcze serii. Serię zakładasz w panelu bloku, w polu „Powtarzaj”.”, zdanie „Szablon to…” najwyżej raz; z rutyną w szablonie „Dzień zwykły” i w serii z dwóch części (rutyna tylko w części od 01.01) – rutyna mówi „Używana w szablonach: „Dzień zwykły” · w seriach: „Spacer””, seria raz, na liście „Serie” jedna pozycja.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX16.4-01-szablony-bez-serii.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX16.4-01b-szablony-z-seria.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX16.4-02-rutyna-uzywana.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX16.5",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/ux16-screens.test.ts (okno dni F6, przegląd 1) i E2E screens „ekrany E3” (kopia dnia na wczoraj – ostrzeżenie) zielone. Skrypt ux16-daty.spec.ts › UX16.5: „⋯” → „Skopiuj ten dzień do…” – okno z polami Od/Do i siatką; zakres dziś−2…dziś+2: „Skopiuj (4)” (dzień kopiowany się nie liczy), „Wybrane: 4 dni (już trwały: 2)”, ostrzeżenie wymienia te same 2 dni (19.12, 20.12); zakres 400 dni – „Zakres dłuższy niż 366 dni – wybierz krótszy.”, przycisk wyłączony.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX16.5-01-od-do.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX16.5-02-ostrzezenie.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX16.5-03-ponad-366.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX10.1",
+      "verdict": "TYLKO_WINDOWS",
+      "how": "tests/web/bar-roles.test.ts („↗” w pasie 24 px nad „×”, jedno puszczenie otwiera okno) i E2E smoke „role powierzchni” zielone. Skrypt ux10-pasek.spec.ts › UX10.1…: „↗” (24×24) stoi dokładnie nad „×” w prawym pasie, nie nachodzi na żaden przycisk; okno główne schowane – jedno kliknięcie „↗” pokazuje je; okno paska ma isAlwaysOnTop = false przed i po. Kolejności okien nad innymi aplikacjami ta maszyna (xvfb) nie oceni.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX10.1-01-pasek-pulpitu.png"
+      ],
+      "windowsRemaining": "Okno główne w zasobniku → jedno kliknięcie „↗” na pasku pulpitu: okno główne na wierzchu, pasek dalej pod innymi oknami (CI Windows: tests/e2e/bar-windows.spec.ts); wygląd na Twoim pulpicie."
+    },
+    {
+      "id": "UX10.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/bar-roles.test.ts (panel ikony – nagłówek i stopka, chybienie obok przycisku, „Odcinam się”) i E2E smoke „role powierzchni” zielone. Skrypt ux10-pasek.spec.ts: nagłówek „Regulated Day ×”, stopka dokładnie „↗ Otwórz okno główne · ▣ Pasek pulpitu: schowaj · ⏻ Zakończ aplikację”; kliknięcia w oba „·”, koniec stopki i tytuł nagłówka przy schowanym oknie głównym – okno się nie otwiera. Menu ikony (src/main/tray.ts:41-45) ma „Otwórz okno główne” i „Zakończ aplikację” – sprawdzone w kodzie (menu zasobnika niedostępne pod xvfb). Stopka przy „Odcinam się” – test web.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX10.2-01-panel.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX10.3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/bar-roles.test.ts, tests/unit/bar-close.test.ts i E2E smoke „role powierzchni” zielone. Skrypt ux10-pasek.spec.ts: „schowaj” chowa pasek, napis od razu „▣ Pasek pulpitu: pokaż”; „pokaż” go przywraca („schowaj”); dwuklik w „schowaj” – pasek schowany raz (po 1,5 s dalej schowany, napis „pokaż”); pasek wyłączony w ustawieniach (desktopBar: false) – napis „pokaż”, klik włącza go na tym komputerze i pokazuje.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX10.3-01-panel-pokaz.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX10.4",
+      "verdict": "CZESCIOWO",
+      "how": "E2E quick „„+ Do Skrzynki” w pasku okna głównego…” zielone. Skrypt ux10-pasek.spec.ts › UX10.4: „+ Do Skrzynki” paska pulpitu otwiera okienko „Do Skrzynki” (nie panel), kursor w polu, Enter zapisuje zadanie do Skrzynki (list: inbox) i chowa okienko; drugi raz Esc chowa (visible/onTop false); w panelu „+ Do Skrzynki” rozwija pole w pasku. Nazwa przycisku od D961 „+ Do Skrzynki” (było „+ Skrzynka”).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX10.4-01-okienko-do-skrzynki.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX10.4-02-panel-pole.png"
+      ],
+      "windowsRemaining": "Na Windows: okienko po kliknięciu „+ Do Skrzynki” ma rzeczywisty fokus klawiatury (piszesz od razu) i po Esc nie zostaje nad innymi oknami (CI: bar-windows)."
+    },
+    {
+      "id": "UX10.5",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/bar-roles.test.ts (dwuklik C8, „Skończył się o…” i −5, ponowne otwarcie, powiadomienie przy otwartym panelu nie czyści tekstu) i tests/unit/panel-open.test.ts zielone. Skrypt ux10-pasek.spec.ts › UX10.5 (blok w toku): dwuklik „Dalej” w panelu – Alfa→Beta (po 1,5 s dalej Beta, nie Gamma); dwuklik na pasku pulpitu – Beta→Gamma (nie Delta); rozwinięte „⋯”/„Prośba ▸”, panel schowany Esc i otwarty ponownie – nic nie rozwinięte. Dwuklik w „Skończył się o…” i kliknięcie powiadomienia – tylko test web (linii „Skończył się o…” nie da się łatwo wywołać w E2E).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX10.5-01-panel-po-dwukliku.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX10.5-02-pasek-po-dwukliku.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX10.5-03-panel-ponownie.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX8.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/ux8-pages.test.ts, ux8-keys-new.test.ts (skąd otwarty dzień, Ctrl K) i E2E week „Pamięć okresu i klawisze” zielone. Skrypt ux8-okresy.spec.ts › UX8.1: Tydzień → „›” → klik bloku środy następnego tygodnia → „Dziś” z „← Tydzień”; na tym dniu Ctrl K → „Jutro” (plan na jutro) – przycisk zostaje; „← Tydzień” wraca na ten sam następny tydzień (data-week); Kalendarz → następny miesiąc → dzień → „← Kalendarz” wraca na ten miesiąc; „Dziś” z menu bocznego – bez przycisku. Uwaga: przy zaznaczonym bloku pierwszym wynikiem Ctrl K „jutro” jest działanie „Przenieś … na jutro” (zgodnie z listą skrótów), więc Enter przenosi blok – „Jutro” trzeba wybrać.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX8.1-01-dzien-z-tygodnia.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX8.1-02-powrot-na-nastepny-tydzien.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX8.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/ux8-pages.test.ts, ux8-keys-new.test.ts, ux8-calendar.test.ts i E2E week „Pamięć okresu i klawisze” (Dziś, Tydzień) zielone. Skrypt ux8-okresy.spec.ts › UX8.2: „3 dni” PgDn/PgUp o dzień, Home – dziś; Agenda PgUp nie przed dziś, PgDn o 7 dni; Kalendarz PgDn o miesiąc, Home – bieżący; w polu Ctrl K PgDn nic nie zmienia; przy otwartym okienku nowego bloku (Ctrl+N w Kalendarzu) PgDn nie zmienia miesiąca; lista skrótów (F1/„Skróty”) ma „PgUp / PgDn” i „Home”. Klawisz jest przejmowany (preventDefault – test web), strona się nie przewija.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX8.2-01-agenda-po-pgdn.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX8.2-02-kalendarz-okienko-pgdn.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX8.2-03-lista-skrotow.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX8.3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/ux8-calendar.test.ts i ux8-keys-new.test.ts (także bloki ukrytych kalendarzy zajmują miejsce) zielone. Skrypt ux8-okresy.spec.ts › UX8.3 (15:00, blok 15:15–16:15): Ctrl+N w „Tygodniu”, „3 dniach” i Kalendarzu – okienko „Nowy blok · poniedziałek 16:15–17:15” dziś, przy kolumnie dnia (nie w rogu); w minionym tygodniu – dymek „W tym widoku nie ma dnia od dziś – wróć do bieżącego okresu (Home).”, okienko się nie otwiera. Ukryty kalendarz – tylko test web.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX8.3-01-tydzien-ctrl-n.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX8.3-02-kalendarz-ctrl-n.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX8.3-03-miniony-dymek.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX8.4",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/ux8-pages.test.ts („Agenda”: przycisk „Dziś”, pusty dzień) zielone. Skrypt ux8-okresy.spec.ts › UX8.2 UX8.4: przycisk „dziś” widoczny i wyłączony w bieżącym okresie w Tygodniu, „3 dniach”, Agendzie i Kalendarzu, włączony po zmianie okresu (Dziś i Tydzień – E2E week); „+ Blok” pustego dnia Agendy (30.12) otwiera ten dzień z panelem „Nowy blok” 08:00–09:00. Wygląd – na zrzutach.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX8.4-01-plus-blok-agendy.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX17.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/cases-ux17.test.ts (wiersz P25, menu „…”, rozwinięcie po przeniesieniu) i E2E cases „Sprawy (UX17, P25, F8)” zielone. Skrypt ux17-sprawy.spec.ts › UX17.1: wiersz zadania jednej linii (wys. < 48 px): ▸, tytuł, „45 min”, „Termin za 3 dni”, „P1”, „Zaplanuj…”, „…”; „…” otwiera menu, Esc je zamyka; „▸” pokazuje resztę; zmieniona, niezapisana reguła „Powtarzaj” + „…” → „Przenieś na listę ▸” → „W tym tygodniu” – pytanie „Zapisać zmianę powtarzania?”, „Zapisz” zapisuje regułę i przenosi, wiersz zostaje rozwinięty; to samo z prawego przycisku (menu „Zmień 1 sprawa” → „Przenieś na listę”) – pytanie, „Odrzuć” przenosi bez reguły. Drobiazg: nagłówek menu „Zmień 1 sprawa” (poprawnie „Zmień 1 sprawę”).",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX17.1-01-wiersz.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX17.1-02-rozwiniety.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX17.1-03-pytanie-powtarzania.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX17.1-04-pytanie-prawy-przycisk.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX17.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/cases-ux17.test.ts (Macierz: Tab, strzałki w swoją stronę i do pól, Enter/spacja, prawy przycisk, przeciągnięcie wycofane), tests/unit/engine/cases-priority.test.ts i E2E cases UX17 zielone. Skrypt ux17-sprawy.spec.ts › UX17.2: → do sąsiedniej karty, ← wraca w lewo; fokus widoczny (zielona obwódka box-shadow – na zrzucie); przeciągnięcie karty na inne pole i z powrotem na miejsce – Macierz zostaje, wiersz się nie otwiera; prawy przycisk – „Priorytet ▸”; klik – Listy, wiersz rozwinięty, fokus na tytule.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX17.2-01-fokus-karty.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX17.2-02-prawy-przycisk.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX17.2-03-otwarty-wiersz.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX17.3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/calendars-chips.test.ts („Pokaż wszystkie”, pamięć na komputerze) i E2E calendars zielone. Skrypt ux17-sprawy.spec.ts › UX17.3: drugi kalendarz „Praca” z podkategorią bloku; bez odznaczenia przycisku nie ma; odznaczony „Praca” – blok znika, „Pokaż wszystkie (1)”; klik – blok wraca, przycisk znika; ponowne uruchomienie aplikacji (ten sam userData) – blok widoczny, bez „ukryte” i bez przycisku.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX17.3-01-ukryty-kalendarz.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX17.3-02-pokaz-wszystkie.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX17.3-03-po-restarcie.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX17.4",
+      "verdict": "ZASTAPIONE",
+      "supersededBy": "D1079 (17.12.2026) – Del przy jednym bloku usuwa od razu z „Cofnij”, bez pytania (pytanie tylko przy ≥ 2 blokach i bloku serii)",
+      "how": "tests/web/week-select.test.ts (Del przy jednym – bez pytania; blok serii – pytanie; ≥ 2 – jedno pytanie) i E2E group-select „Tydzień: Ctrl+klik…” zielone. Istota sprawdzona w nowej formie – skrypt ux17-sprawy.spec.ts › UX17.4: w „Tygodniu” Ctrl+klik jednego bloku, Del – bez okna, usunięty tylko ten blok (drugi zostaje), linia „Usunięto 1 blok · Cofnij”; „Cofnij” przywraca oba. Okno „Usunąć „<nazwa>”?” z opisu punktu już nie występuje dla zwykłego bloku.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX17.4-01-po-del.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX17.4-02-cofniete.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX14.1",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/settings-layout.test.ts i settings-page.test.ts (spis, grupy, jedno kliknięcie) oraz E2E screens „ekrany E3…” zielone. Skrypt ux14-ustawienia.spec.ts › UX14.1: sześć grup w kolejności Dzień i energia · Kategorie i kalendarze · Sprawy i szablony · Pasek i powiadomienia · Dane i kopie · O aplikacji; każda z 22 pozycji spisu jednym kliknięciem pokazuje swoją sekcję w oknie (brak nieosiągalnych); okno 760 px – spis nad sekcjami (dół spisu 252 px, „Moduły” od 312 px), nic nie zasłania.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX14.1-01-spis.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX14.1-02-waskie-okno.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX14.2",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/settings-planned.test.ts, settings-page.test.ts (E2) i E2E screens zielone. Skrypt ux14-ustawienia.spec.ts › UX14.2: jeden pasek „Zmiany ustawień działają: od jutra / od dziś / od daty” pod „Moduły”, nad „Typy dni”; przy „Dane” paska nie ma (nie nachodzi na sekcję); „od razu” przy „Moduły”, „Pasek pulpitu”, „Ten komputer”, brak przy „Energia”; budżet „Zwykły” 7 h → „Zaplanowane zmiany: od 22.12.2026 · Zwykły: budżet pracy: 7 h · Wycofaj”; przełączenie modułu działa od razu, bez nowej pozycji na liście.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX14.2-01-zaplanowane.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX14.2-02-moduly-od-razu.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX14.2-03-dane-bez-paska.png"
+      ],
+      "windowsRemaining": null
+    },
+    {
+      "id": "UX14.3",
+      "verdict": "PRZECHODZI",
+      "how": "tests/web/settings-index.test.ts, settings-page.test.ts (szukanie, Ctrl K, obwódka) oraz E2E search „Ctrl K: dwa słowa…” i screens zielone. Skrypt ux14-ustawienia.spec.ts › UX14.3: „rezerwa” w „Szukaj w ustawieniach” → wynik „Rezerwa energii”, klik – pole w sekcji „Energia” na środku przewijanego obszaru (środek pola na 50% wysokości), zielona obwódka (zrzut), znika po ok. 2,3 s; to samo z Ctrl K z „Dziś” (wynik typu ustawienie) – Ustawienia, pole na środku, obwódka, potem znika.",
+      "screenshots": [
+        "test-results/odbior-maszynowy/RD-pc25/UX14.3-01-obwodka.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX14.3-02-bez-obwodki.png",
+        "test-results/odbior-maszynowy/RD-pc25/UX14.3-03-ctrl-k.png"
+      ],
+      "windowsRemaining": null
+    }
+  ],
+  "notes": "Paczka RD-pc25: 24 punkty, skrypty w tests/odbior-maszynowy/pc/RD-pc25/ (ux7-os, ux16-daty, ux10-pasek, ux8-okresy, ux17-sprawy, ux14-ustawienia), zrzuty w test-results/odbior-maszynowy/RD-pc25/. Jeden błąd: UX7.2 – strzałki ‹ › w „Tydzień” i „3 dni” gubią położenie osi (scrollTop wraca do 0, np. 534 → 0, 703 → 0); reszta UX7.2 (oś wczoraj, wczesna pobudka, 3 dni bez dziś, powrót z Agendy) działa. UX17.4 zastąpione przez D1079: Del przy jednym bloku usuwa od razu z „Cofnij”, bez pytania – sprawdzone w nowej formie. Wszystkie powiązane testy Vitest (20 plików, 336 testów) i istniejące E2E (calendars, cases, quick, smoke, week, search, group-select, screens) zielone. Drobiazgi tekstowe (nie blokują): nagłówek menu prawego przycisku w Sprawach „Zmień 1 sprawa” (powinno być „sprawę”). Uwagi dla skryptów: Enter w Ctrl K przy zaznaczonym bloku wybiera najpierw akcję („Przenieś … na jutro”), dlatego UX8.1 klika wynik „Jutro”; świeży folder nie ma rutyn ani danych Pokoju, więc UX16.4 zasiewa rutynę, a UX16.2 (Pokój) jest częściowy. Wspólny scratchpad z innymi agentami – pliki pomocnicze w podfolderze pc25/."
+}

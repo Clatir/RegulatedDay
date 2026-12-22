@@ -1,0 +1,274 @@
+{
+ "batch": "RD-pc28",
+ "results": [
+  {
+   "id": "SE8",
+   "verdict": "PRZECHODZI",
+   "how": "tests/odbior-maszynowy/pc/RD-pc28/SE8-SE9-typ.spec.ts (SE8): wt 17.11 10:00, dzień zrobiony przez lidera (ok. 3 min po starcie), notatka wpisana w panelu NY (14:00), „Typ dnia” → Weekend → „Zmień typ”: NY zostaje o 14:00, w panelu i w pliku dnia z notatką. Do tego unit template-sessions.test.ts i web session-fields.test.ts – zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/SE8-01-notatka-rano.png",
+    "test-results/odbior-maszynowy/RD-pc28/SE8-03-po-zmianie-na-weekend.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "SE9",
+   "verdict": "PRZECHODZI",
+   "how": "SE8-SE9-typ.spec.ts (SE9): szablon zjazdu stacjonarnego z NY o 08:00, o 10:00 zmiana typu Zwykły → Zjazd stacjonarny: NY zostaje o 14:00 (nie skacze na minioną 08:00), plik dnia bez przeniesionej sesji; koniec pracy (prognoza) 17:00 – po NY, maksimum zmienia się tylko z typem (19:00 → 20:00, okno to pokazuje). Unit template-sessions („nowe miejsce sesji już minęło”) zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/SE9-01-przed.png",
+    "test-results/odbior-maszynowy/RD-pc28/SE9-02-okno-zmiany.png",
+    "test-results/odbior-maszynowy/RD-pc28/SE9-03-po-zmianie.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "SE10",
+   "verdict": "PRZECHODZI",
+   "how": "SE13-SE10-kreator-szablony.spec.ts: po kreatorze „Szablony” → Dzień zwykły, „Zmiany od” 27.10.2026: kafelek NY 14:00 → 13:00 (13:00–16:00), pobudka na osi 06:00 → 05:00; kafelki całe w osi (wysokość >40 px, w szerokości osi), klik otwiera panel wpisu (strefa Nowy Jork). Unit/web template-sessions i E2E screens.spec.ts (E3) zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/SE10-01-szablon-zwykly-tydzien-normalny.png",
+    "test-results/odbior-maszynowy/RD-pc28/SE10-02-tydzien-zmiany-czasu.png",
+    "test-results/odbior-maszynowy/RD-pc28/SE10-03-klik-kafelka.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "SE11",
+   "verdict": "CZESCIOWO",
+   "how": "SE13-SE10-kreator-szablony.spec.ts (część SE11): czwartek 22.10 ustawiony jako zjazd zdalny ma Sesję NY i Londyn z szablonu „Zjazd zdalny”; po „Usuń” szablonu dzień nie ma żadnej sesji (budżet 0 min). Drugi komputer – tylko testy unit/fs session-migration (zielone), bez prawdziwej synchronizacji.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/SE11-01-zjazd-zdalny-przed.png",
+    "test-results/odbior-maszynowy/RD-pc28/SE11-02-szablon-usuniety.png",
+    "test-results/odbior-maszynowy/RD-pc28/SE11-03-zjazd-zdalny-po.png"
+   ],
+   "windowsRemaining": "Na drugim komputerze (po synchronizacji OneDrive, najpóźniej po 3 dniach) otwórz dzień zjazdu zdalnego i sprawdź, że nie ma sesji."
+  },
+  {
+   "id": "SE12",
+   "verdict": "PRZECHODZI",
+   "how": "SE12-I2-I4-ekrany.spec.ts: w Ustawieniach brak sekcji settings-sessions i pozycji „Sesje” w spisie; Ctrl K „sesje” – „Nic nie pasuje do „sesje””, żadnego wyniku z Ustawień. E2E screens.spec.ts (E3) i web session-fields zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/SE12-01-ustawienia.png",
+    "test-results/odbior-maszynowy/RD-pc28/SE12-02-ctrlk-sesje.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "SE13",
+   "verdict": "PRZECHODZI",
+   "how": "SE13-SE10-kreator-szablony.spec.ts: kreator na pustym folderze (zegar 20.10.2026), krok „Sesje” 6 z 14 – strefy Nowy Jork / Londyn / Polska, wybrana strefa Londyn dla sesji Londyn; po „Zakończ” templates/zwykly.json ma wpisy londyn (Europe/London) i ny, powstaje też szablon „Zjazd zdalny”; dzisiejszy dzień (wtorek) ma Sesję NY 14:00 i Sesję Londyn na osi.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/SE13-01-krok-sesje.png",
+    "test-results/odbior-maszynowy/RD-pc28/SE13-02-podsumowanie.png",
+    "test-results/odbior-maszynowy/RD-pc28/SE13-03-dzis-z-sesjami.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "R1",
+   "verdict": "ZASTAPIONE",
+   "how": "R-rownolegle.spec.ts (R1) i E2E screens.spec.ts „bloki równoległe (D476, D492, D708)” – zielone. Istota działa: B chwycony z lewej i upuszczony na prawą część A – dymek „Równolegle z A”, B w prawej połowie A, po puszczeniu A i B od 13:00 (pasy 0/2 i 1/2), „Cofnij” przywraca B na 16:00. Zmieniło się: C nie czeka do końca B (stoi o 14:00, linia „Równolegle z A · Nakłada się na 1 blok · Rozsuń · Cofnij”), a chwyt za prawą połowę kafelka to teraz zamiana „⇄ Zamień z „A””.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/R1-01-chwyt-prawa-zamiana-D720.png",
+    "test-results/odbior-maszynowy/RD-pc28/R1-02-podglad-rownolegle.png",
+    "test-results/odbior-maszynowy/RD-pc28/R1-03-po-upuszczeniu.png",
+    "test-results/odbior-maszynowy/RD-pc28/R1-04-cofnij.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": "D708 (sztywna oś – nic nie przesuwa się samo, „Nakłada się · Rozsuń”) i D720 (chwyt w prawej połowie = zamiana)"
+  },
+  {
+   "id": "R2",
+   "verdict": "PRZECHODZI",
+   "how": "E2E screens.spec.ts „bez przesunięcia” zielony (dymek „Równolegle z … · Cofnij” cofa, B odciągnięty za nazwę na 18:00 stoi sam) + R-rownolegle.spec.ts (R2): grupa A+B+D, A odciągnięte na 16:00 – B i D zostają razem o 13:00 (pasy x/2), nowy „Początek” 15:00 w panelu D wyjmuje go z grupy (alongside null). Unit parallel.test.ts zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/R2-01-dymek-rownolegle-cofnij.png",
+    "test-results/odbior-maszynowy/RD-pc28/R2-02-trzy-razem.png",
+    "test-results/odbior-maszynowy/RD-pc28/R2-03-po-odciagnieciu-A.png",
+    "test-results/odbior-maszynowy/RD-pc28/R2-04-poczatek-wyjmuje.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "R3",
+   "verdict": "PRZECHODZI",
+   "how": "R-rownolegle.spec.ts (R3): Ustawienia → Plan dnia → „Najwięcej bloków naraz” 2; E upuszczony na grupę A+B: podgląd i dymek „Najwyżej 2 bloki naraz – zmienisz w Ustawieniach”, po puszczeniu E stoi sam o 14:00 (zaraz po grupie), nic nie odrzucone. Unit settings-fields i web parallel-drop zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/R3-01-ustawienie.png",
+    "test-results/odbior-maszynowy/RD-pc28/R3-02-podglad-limit.png",
+    "test-results/odbior-maszynowy/RD-pc28/R3-03-po-grupie-sam.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "R4",
+   "verdict": "PRZECHODZI",
+   "how": "E2E week.spec.ts „Bloki równoległe w „Tygodniu”” zielony + R-rownolegle.spec.ts (R4) w „3 dniach”: pasmo „Równolegle z PA”, PB obok PA we wtorek, PW ze środy przechodzi na wtorek obok PA (środa pusta), linia „Przeniesiono: PW na wt 24.11 · Cofnij”.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/R4-01-3dni-podglad.png",
+    "test-results/odbior-maszynowy/RD-pc28/R4-02-3dni-obok.png",
+    "test-results/odbior-maszynowy/RD-pc28/R4-03-3dni-z-innego-dnia.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "R5",
+   "verdict": "PRZECHODZI",
+   "how": "R-rownolegle.spec.ts (R5): w „Dziś” pranie w tle i blok X dzielą oś po równo (324/324 px, pasy 0/2 i 1/2), grupa G1+G2 tak samo, trzy naraz – po 215 px, bez godzin na kafelku; blok sam – pełna szerokość (652 px), bez wąskiej kolumny tła. W „Szablonach” blok w tle, zwykły i sesja Londyn – trzy równe pasy. Web parallel-drop zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/R5-01-dzis-tlo-i-grupa.png",
+    "test-results/odbior-maszynowy/RD-pc28/R5-02-dzis-trzy-naraz.png",
+    "test-results/odbior-maszynowy/RD-pc28/R5-03-szablon-tlo.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "1.23-B.1",
+   "verdict": "PRZECHODZI",
+   "how": "B123-grupa-timer.spec.ts (1.23-B.1): grupa A+B+C, „Zacznij” na B – pasek „B praca” z czasem i „+2 w tle”; klik w dopisek – lista „A do 11:00”, „C do 10:30” z „Na pierwszy plan”, wybór A zmienia blok w pasku; „Dalej” na bloku z przodu kończy tylko A („Skończono: A · Cofnij”), pasek pokazuje B z „+1 w tle”, następny blok planu (E 12:00) się nie zaczyna. Unit parallel-timer, web bar-parallel zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/1.23-B.1-01-start-grupy.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.23-B.1-02-lista-w-tle.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.23-B.1-03-a-z-przodu.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.23-B.1-04-po-dalej.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "1.23-B.2",
+   "verdict": "PRZECHODZI",
+   "how": "B123-grupa-timer.spec.ts (1.23-B.2): grupa A+B+C (C 5 min) biegnie; „Zacznij” na D spoza grupy – pauzują wszystkie trzy (block.pause A, B, C z miejscem 12:00 = godzina D), pasek „D” bez „w tle”, grupa na osi o 12:00; „Zacznij” na B – biegnie cała grupa, B z przodu, „+2 w tle”; C kończy się sam (autoRule groupPlan) – w „⋯” paska „Zrobione automatycznie”: „C skończony o 10:05 (według planu, w tle grupy)” z jednym „Cofnij”, B biegnie dalej (+1 w tle). Unit parallel-timer zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/1.23-B.2-01-grupa-pauzuje.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.23-B.2-02-powrot-grupy.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.23-B.2-03-krotszy-skonczony.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.23-B.2-04-wiersz-z-cofnij.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "KR1",
+   "verdict": "PRZECHODZI",
+   "how": "KR-kroki.spec.ts (KR1): blok rutyny z szablonu bez własnych kroków – w panelu kroki rutyny z czasem, licznik ✓ 0/N; na drugim bloku „Kroki ▸” → „gorsze dni” przełącza od razu panel i kartę (routineSteps.version = worse, panel i karta: „Leki 5 min”); po dopisaniu „Kawa” w „Rutynach” blok dzisiejszy z odhaczonym krokiem ma dawną listę (2), jutrzejszy – 3 kroki. E2E routine-steps, steps-screens, delete-key, screens (karta i „Kroki ▸”) i 9 plików unit/web/fs zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/KR1-01-pasek-gorsze-dni.png",
+    "test-results/odbior-maszynowy/RD-pc28/KR1-02-panel-gorsze-dni.png",
+    "test-results/odbior-maszynowy/RD-pc28/KR1-03-rutyny-nowy-krok.png",
+    "test-results/odbior-maszynowy/RD-pc28/KR1-04-dzis-stara-lista.png",
+    "test-results/odbior-maszynowy/RD-pc28/KR1-05-jutro-nowa-lista.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "KR2",
+   "verdict": "PRZECHODZI",
+   "how": "KR-kroki.spec.ts (KR2): niezaczęty blok z własnymi krokami – odhaczenie obu: brak dymka, brak startu i końca; niezaczęta rutyna – „Zapisano: Poranek (zwykła) – 2 z 2 · Cofnij”, karta znika, bez startu; biegnąca rutyna „✓ Wszystkie” na karcie – „Skończono: Poranek · Cofnij”, koniec w logu, ✓ 2/2; „Cofnij” – karta wraca, ✓ 0/2, blok biegnie dalej. Panel i pasek z „Cofnij”: E2E routine-steps.spec.ts i steps.spec.ts zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/KR2-01-niezaczety-bez-rutyny.png",
+    "test-results/odbior-maszynowy/RD-pc28/KR2-02-niezaczeta-rutyna-zapisano.png",
+    "test-results/odbior-maszynowy/RD-pc28/KR2-03-wszystkie-skonczono.png",
+    "test-results/odbior-maszynowy/RD-pc28/KR2-04-cofnij-karta-wraca.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "KR3",
+   "verdict": "CZESCIOWO",
+   "how": "KR-kroki.spec.ts (KR3): S skończony „Skończyłem”, blok stały F skończony „Dalej” – oba przygaszone z ✓ bez przekreślenia; P zaczęty, zapauzowany i zaparkowany (koniec rule=park) – „P (zaparkowany)” bez ✓; Q przerwany zamknięciem aplikacji – po ponownym otwarciu koniec rule=shutdown, kafelek przygaszony bez ✓, pasek pyta „Q – przerwany zamknięciem aplikacji o 10:00”. Web routine-steps-axis (także bezczynność i nieobecność) zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/KR3-01-os-skonczone.png",
+    "test-results/odbior-maszynowy/RD-pc28/KR3-02-po-zamknieciu-aplikacji.png"
+   ],
+   "windowsRemaining": "Blok skończony przez aplikację po odejściu od komputera (nieobecność, bezczynność) – bez ✓ na osi; pod xvfb nie da się zasymulować powrotu do komputera."
+  },
+  {
+   "id": "1.22-B.1",
+   "verdict": "PRZECHODZI",
+   "how": "B122-1-zamiana.spec.ts: A zaczęty 09:00, po ok. minucie „Zacznij” na C (11:00) – C biegnie od teraz, A pauzuje z miejscem 11:00: kafelek „11:00 A, 11:00–11:59”, bez „biegnie”; na pasku brak kropki i linii „Wznów: A”, jest „Dalej: A”; „Dalej” kończy C i wznawia A (block.resume). Unit timer-1-22, web swap-axis zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.1-01-a-o-11-c-biegnie.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.1-02-dalej-wznawia-a.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "1.22-B.2",
+   "verdict": "CZESCIOWO",
+   "how": "B122-bez-komputera.spec.ts (1.22-B.2): pod xvfb brak wejścia od startu (gap input w logu), posiłek 10:00 – o 10:10 lider zapisuje start o 10:00 (autoRule awayStart, how auto); w „⋯” paska „Zrobione automatycznie”: „Posiłek zaczęty o 10:00 (bez komputera, według planu) · Cofnij”; „Cofnij” (zdarzenie undo) – pasek „Bez bloku”, kafelek znów niezaczęty, przez 90 s kolejnych sprawdzeń lidera brak drugiego startu. Unit timer-1-22 (D475: przy komputerze się nie zaczyna, koniec w chwili powrotu, „Cofnij” zabiera start i koniec) zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.2-01-posilek-zaczety-sam.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.2-02-po-cofnij.png"
+   ],
+   "windowsRemaining": "Prawdziwe odejście od komputera i powrót: koniec posiłku w chwili powrotu; przy pracy przy komputerze posiłek się nie zaczyna."
+  },
+  {
+   "id": "1.22-B.3",
+   "verdict": "CZESCIOWO",
+   "how": "B122-bez-komputera.spec.ts (1.22-B.3): bez wejścia od startu (xvfb), dojazd (wariant „Dojazd”) 10:00–10:12, potem „Zajęcia” 10:12: start dojazdu o 10:00 (awayStart), koniec o planowanym końcu 10:12 (awayPlan); w „Zrobione automatycznie” „Dojazd skończony o 10:12 (według planu) · Cofnij” i „Dojazd zaczęty o 10:00 (bez komputera, według planu) · Cofnij”; na osi „✓ Dojazd” przygaszony; „Zajęcia” po minucie dalej niezaczęte („Start: Zajęcia”). Unit timer-1-22 (D486, T1142), web routine-steps-axis zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.3-01-dojazd-skonczony-wg-planu.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.3-02-zajecia-niezaczete.png"
+   ],
+   "windowsRemaining": "Powrót do komputera przed planowanym końcem – dojazd kończy się w chwili powrotu; przy pracującym komputerze dojazd się nie zaczyna."
+  },
+  {
+   "id": "1.22-B.4",
+   "verdict": "CZESCIOWO",
+   "how": "B122-4-pozniej.spec.ts: szablon zwykły z rutyną „Poranna” 07:05, śniadaniem 08:00 i stałym 10:00; bez wejścia (xvfb) rutyna zaczęła się sama („Poranna zaczęty o 07:05 (bez komputera, według planu) · Cofnij”) – karty brak; „Cofnij”, potem rutyna przesunięta (pole początku w panelu) na 07:20 – karty brak; na 07:35 – „Wstałeś później? Poranna stoi o 07:35, 30 min później niż w planie.” z „Tak”/„Nie”; „Tak” – „Śniadanie: 08:00 → 08:30”; „Zastosuj” – śniadanie o 08:30 w pliku dnia, karta znika. Unit timer-1-22, e3-plan (D337 – raz pokazana czeka na odpowiedź), day-rules-e8 zielone (107 testów).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.4-01-rutyna-zaczeta-sama.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.4-02-15-min-bez-karty.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.4-03-karta.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.4-05-propozycja.png",
+    "test-results/odbior-maszynowy/RD-pc28/1.22-B.4-06-po-zastosuj.png"
+   ],
+   "windowsRemaining": "Karta zostaje po przesunięciu rutyny z powrotem przed odpowiedzią (D337) – „zobaczono” zapisuje się tylko przy obecności przy komputerze, pod xvfb jej nie ma; śniadanie zaczęte samo przed pobudką – na liście z „start zostanie cofnięty”, po „Zastosuj” niezaczęte na nowej godzinie; przeciąganie rutyny na osi myszą."
+  },
+  {
+   "id": "I1",
+   "verdict": "PRZECHODZI",
+   "how": "I1-I3.spec.ts (I1): rano „Niezamknięte dni” z 15.11 i 16.11; „Wolne” przy 16.11 – dymek „Zamknięto poniedziałek 16.11.2026: wolny · Cofnij”, dzień znika; „Cofnij” – wraca na listę (15.11 bez zmian); „Nie pamiętam” – znika i nie wraca także po ponownym uruchomieniu. fs close-undo, web unclosed-undo zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/I1-01-niezamkniete.png",
+    "test-results/odbior-maszynowy/RD-pc28/I1-02-dymek-wolny.png",
+    "test-results/odbior-maszynowy/RD-pc28/I1-03-po-cofnij.png",
+    "test-results/odbior-maszynowy/RD-pc28/I1-04-nie-pamietam.png",
+    "test-results/odbior-maszynowy/RD-pc28/I1-05-po-ponownym-uruchomieniu.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "I2",
+   "verdict": "PRZECHODZI",
+   "how": "SE12-I2-I4-ekrany.spec.ts (I2): u dołu menu „Szukaj Ctrl+K” – klik otwiera tę samą paletę (pole w fokusie) co Ctrl K; kolejność ekranów bez zmian, Ctrl+1…9 przełącza kolejne ekrany menu. Web side-menu-search zielony.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/I2-01-menu.png",
+    "test-results/odbior-maszynowy/RD-pc28/I2-02-szukaj-z-menu.png"
+   ],
+   "windowsRemaining": null
+  },
+  {
+   "id": "I3",
+   "verdict": "CZESCIOWO",
+   "how": "I1-I3.spec.ts (I3): w pasku okna „+ Do Skrzynki”, „Kupić mleko !jutro”, Enter – pasek „Dodano do Skrzynki: Kupić mleko” kolorem tekstu (text-fg, nie czerwony), zadanie „Kupić mleko” w Skrzynce z terminem jutro. E2E quick.spec.ts (okienko „Do Skrzynki”, „!jutro”) i fs widget (D470) zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/I3-01-pasek-dodano.png",
+    "test-results/odbior-maszynowy/RD-pc28/I3-02-skrzynka.png"
+   ],
+   "windowsRemaining": "Skrót globalny szybkiego zapisu (Win+Alt+N) – potwierdzenie na pasku pulpitu po zapisie z okienka."
+  },
+  {
+   "id": "I4",
+   "verdict": "PRZECHODZI",
+   "how": "SE12-I2-I4-ekrany.spec.ts (I4): Gra wyłączona w „Moduły”, „Pokój” – „Gra jest wyłączona…” z „Otwórz Ustawienia”, klik otwiera Ustawienia z sekcją „Moduły” w widoku; „Statystyki” – nota „…Aplikacja zamraża dzień po oknie korekty: 24 h od otwarcia następnego dnia, najpóźniej 72 h po końcu dnia.” Web room-off i stats-view zielone.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-pc28/I4-01-pokoj-wylaczony.png",
+    "test-results/odbior-maszynowy/RD-pc28/I4-02-statystyki.png",
+    "test-results/odbior-maszynowy/RD-pc28/I4-03-ustawienia-moduly.png"
+   ],
+   "windowsRemaining": null
+  }
+ ],
+ "notes": "Wszystkie 24 punkty sprawdzone. Własne specy w tests/odbior-maszynowy/pc/RD-pc28 (zielone, po kilku poprawkach skryptów – nie aplikacji); powiązane unit/web/fs (28 plików, 782 testy; osobno e3-plan, timer-1-22, day-rules-e8 – 107) i E2E (screens, week, routine-steps, steps, steps-screens, delete-key, quick) zielone. Obserwacje: dzień powstaje (day.create) i lider działa dopiero ok. 3 min po starcie (settle), więc testy auto-akcji trwają 5–25 min; pod xvfb nie ma wejścia systemowego – aplikacja widzi nieobecność od startu (to pozwoliło sprawdzić starty „bez komputera”), ale powrotu do komputera ani obecności (zapis „zobaczono” karty „Wstałeś później?”) nie da się odtworzyć – te części na Windows. R1 zastąpione przez D708/D720 (istota sprawdzona). „Zrobione automatycznie” stoi w „⋯” paska (D564). Brak błędów aplikacji."
+}

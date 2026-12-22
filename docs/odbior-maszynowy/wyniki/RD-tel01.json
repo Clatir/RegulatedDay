@@ -1,0 +1,302 @@
+{
+ "batch": "RD-tel01",
+ "results": [
+  {
+   "id": "TEL-1.1",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "tests/odbior-maszynowy/tel/RD-tel01/tel1.spec.ts (TEL-1.1/1.2/1.3): pierwszy ekran to „Krok 1 z 2 · Konto Microsoft z OneDrive” z „Zaloguj w Microsoft”, bez tekstu „…rejestracji w Azure” przy ustawionym identyfikatorze (wariant bez identyfikatora – phone.spec.ts „bez rejestracji Azure” przechodzi). Przez REST GitHub: wydanie v1.69.2 ma Regulated-Day.ipa, SHA256SUMS-ipa.txt oraz Setup.exe, manifest i SHA256SUMS.txt komputera; wydanie „altstore” ma altstore.json (wersja 1.69.2, app.regulatedday.ios).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-1.1-krok1.png"
+   ],
+   "windowsRemaining": "AltStore na iPhonie: dodaj źródło altstore.json, zainstaluj „Free”, sprawdź ikonę i że po dotknięciu otwiera się „Krok 1 z 2”; na komputerze – że aktualizacja RD nadal się pobiera.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-1.2",
+   "verdict": "CZESCIOWO",
+   "how": "tests/odbior-maszynowy/tel/RD-tel01/tel1.spec.ts: po „Zaloguj w Microsoft” (atrapa logowania) widać „Krok 2 z 2 · Folder danych na OneDrive” i na dole „Konto: konto@example.com · wyloguj”; po zamknięciu i otwarciu (reload) aplikacja startuje od „Dziś” bez ponownego logowania. Testy auth/phone-auth-storage przechodzą.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-1.2-krok2-lista.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-1.3-bez-sieci.png"
+   ],
+   "windowsRemaining": "Prawdziwe logowanie kontem Microsoft na iPhonie: zgoda, pytanie iOS o otwarcie RD (regulatedday://auth), brak błędu AADSTS; konto zapamiętane po zamknięciu aplikacji.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-1.3",
+   "verdict": "CZESCIOWO",
+   "how": "tests/mobile/folders.test.ts i phone.spec.ts (część funkcjonalna) przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel1.spec.ts: przy dwóch folderach z rd.json – „Znalazłem kilka folderów…”, karty z nazwą, ścieżką i komputerem („PC-DOM (1.48.0)”, drugi „Bez komputerów”), „Pierwsza kopia folderu” z paskiem postępu, potem „Dziś” z blokami komputera; po zamknięciu i otwarciu bez sieci „Dziś” z planem i „Bez sieci” w pasku. Uwaga: test phone.spec.ts „logowanie, wybór folderu…” pada tylko na końcowym sprawdzeniu konsoli – błąd 404 favicon.ico serwera testowego (tekst komunikatu Chromium bez adresu, filtr /favicon/ go nie łapie) – to artefakt środowiska testu, nie aplikacji.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-1.2-krok2-lista.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-1.3-pierwsza-kopia.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-1.3-dzis.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-1.3-bez-sieci.png"
+   ],
+   "windowsRemaining": "Prawdziwy OneDrive na iPhonie: folder z komputera znaleziony (nazwa, komputery), pobranie z postępem, „Dziś” z Twoim planem; potem tryb samolotowy, zamknij i otwórz – „Dziś” nadal widać.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-1.4",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "Istota (odnowienie podpisu przez AltServer po 7 dniach) jest poza zasięgiem maszyny. Logika aplikacji: testy host-signing, phone-settings-signing (linia „Podpis ważny do…”, przypomnienie dobę przed) i phone-auth-storage przechodzą.",
+   "screenshots": [],
+   "windowsRemaining": "Z AltServerem w tej samej sieci: AltStore → My Apps → „Refresh All” (albo poczekaj na termin), potem otwórz RD – podpis „7 dni”, aplikacja ma logowanie, folder i dane.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-2.1",
+   "verdict": "CZESCIOWO",
+   "how": "tel4.spec.ts (29 testów, m.in. dolne menu, zwinięty „Dzień”, pasek „Teraz”, 375/390 px) i tests/web/tel4-today.test.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel2.spec.ts TEL-2.1 (zegar 9:50, wcięcia iPhone'a 47/34 px): oś z blokami komputera w tych samych godzinach, „Dzień” zwinięty z podsumowaniem „bez ostrzeżeń”, „Start” z arkusza uruchamia odliczanie w pasku na całą szerokość (59:55→59:53), po ukryciu i powrocie (visibilitychange) blok nadal biegnie, „Skończyłem” kończy (block.start/end na OneDrive). Dolne menu nad paskiem gestów, pozycje ≥ 44×44. Zmiany wg późniejszych decyzji: menu ma 6 pozycji „Dziś · Tydzień · Dodaj · Sprawy · Szukaj · Więcej” (D823), a ‹ › ⋯ w wierszu daty mają pole 44×39 px w gęstości „Gęsta” (D898/D904; „Zwykła” – 44).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-2.1-os.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-2.1-dzien-zwiniety.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-2.1-dzien-rozwiniety.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-2.1-timer.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-2.1-po-zakonczeniu.png"
+   ],
+   "windowsRemaining": "Na iPhonie: porównaj liczby (koszty, godziny) na kafelkach z komputerem w tym samym dniu; uruchom blok, zgaś ekran na minutę i wróć – timer liczy dalej; trafianie kciukiem w nagłówek i menu.",
+   "supersededBy": "D823 (6 pozycji menu), D898/D904 (pola 44×39 w wierszu daty przy „Gęsta”)",
+   "bug": null
+  },
+  {
+   "id": "TEL-2.2",
+   "verdict": "CZESCIOWO",
+   "how": "tel4.spec.ts (arkusz od dołu, „×”, tło, uchwyt w dół; „+ Blok”: nietknięty szkic odrzucany, zmieniony zapisywany) przechodzi; tests/odbior-maszynowy/tel/RD-tel01/tel2.spec.ts TEL-2.2: zmiana nazwy w arkuszu trafia na kafelek i do pliku dnia na OneDrive, oś pod arkuszem nie przewija się przy otwarciu, pole ma 16 px (bez powiększenia w iOS), „×”, tło i uchwyt zamykają; szkic „+ Blok” z wpisaną nazwą po „×” zapisany. Zmiana wg D845: zamiast pytania przy zamknięciu ruszony szkic jest zapisywany (istota – nic nie ginie – spełniona).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-2.2-arkusz.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-2.2-szkic.png"
+   ],
+   "windowsRemaining": "Na iPhonie: dotknij pola w arkuszu – klawiatura nie zasłania edytowanego pola, ekran się nie powiększa; gest uchwytu palcem.",
+   "supersededBy": "D845 (3.12) – szkic „+ Blok”: zmieniony zapisuje się przy „×”/tle zamiast pytania",
+   "bug": null
+  },
+  {
+   "id": "TEL-2.3",
+   "verdict": "PRZECHODZI",
+   "how": "tel4.spec.ts (arkusz „+”, Enter/„Dodaj”, dymek nad menu, powiadomienie nie zamyka arkusza z tekstem) i cofnij-dymki.spec.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel2.spec.ts TEL-2.3: arkusz z dołu, dwa wpisy (bez terminu i „!jutro” → dueDate jutro) zapisane raz każdy w Skrzynce (list inbox) na OneDrive, dymek „Dodano do Skrzynki: … · Cofnij”, wpisy w „Sprawy”; zamknięcie „×” bez zapisu nie tworzy wpisu.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-2.3-arkusz.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-2.3-dymek.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-2.3-sprawy.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-3.1",
+   "verdict": "PRZECHODZI",
+   "how": "screens.spec.ts i tests/web/phone-screens.test.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel3.spec.ts TEL-3.1: sprawy z OneDrive (3 z 3) z priorytetami P1/P3, przełączenie Listy/Macierz, odhaczenie zapisuje state=done na OneDrive, rozwinięcie sprawy i zmiana priorytetu (pole wyboru) zapisuje p1; brak poziomego przewijania strony, długi tytuł zawinięty bez ucinania.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.1-sprawy-listy.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.1-sprawy-macierz.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.1-sprawa-otwarta.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-3.2",
+   "verdict": "PRZECHODZI",
+   "how": "screens.spec.ts („3 dni” najpierw, przewijanie w bok, arkusz z „Dodaj”) i tel6.spec.ts („3 dni”: przeniesienie bloku) przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel3.spec.ts TEL-3.2: start w „3 dni”, „Tydzień” przewija się własnym przewijaniem (strona nie), nowy blok z arkusza „Dodaj” zapisany w pliku dnia na OneDrive, dotknięcie nagłówka dnia otwiera ten dzień w „Dziś” z „← Tydzień”, które wraca do Tygodnia.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.2-3dni.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.2-tydzien-przewiniety.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.2-nowy-blok.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.2-dzien-z-tygodnia.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-3.3",
+   "verdict": "PRZECHODZI",
+   "how": "screens.spec.ts „Ustawienia…” i tests/web/phone-screens.test.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel3.spec.ts TEL-3.3: brak sekcji paska, Danych, Aktualizacji, Informacji i autostartu, jedna linia „Na komputerze: pasek, autostart, skrót „Do Skrzynki”, skala, kopie, aktualizacje.”; zmiana budżetu typu dnia zapisana na OneDrive (budgetMin 390); „Telefon i synchronizacja” ma konto, folder, synchronizację, przełącznik powiadomień i „Regulated Day 1.48.0 · iPhone”; „Wyloguj” (z potwierdzeniem) – pliki OneDrive bez zmian, localStorage bez konta/folderu, baza rd-phone pusta.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.3-ustawienia.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.3-telefon.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.3-telefon-dol.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-3.3-po-wylogowaniu.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-4.1",
+   "verdict": "CZESCIOWO",
+   "how": "tests/mobile/sync.test.ts i phone.spec.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel4.spec.ts TEL-4.1: zmiana nazwy bloku, nowa sprawa oraz start i koniec bloku na telefonie trafiły na (atrapę) OneDrive po ok. 2, 2 i 4 s; brak kopii -IPHONE-; po kolejnej synchronizacji zmiana nie wraca.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-4.1-po-synchronizacji.png"
+   ],
+   "windowsRemaining": "Prawdziwy OneDrive: zmiana na telefonie – zanotuj, po jakim czasie widać ją w „Dziś”/„Sprawach” komputera bez restartu; brak kopii -IPHONE- bez równoczesnej edycji.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-4.2",
+   "verdict": "CZESCIOWO",
+   "how": "tests/mobile/sync.test.ts przechodzi; tests/odbior-maszynowy/tel/RD-tel01/tel4.spec.ts TEL-4.2: zmiana bloku, nowa sprawa i block.start zapisane „przez komputer” w plikach OneDrive pojawiły się na otwartym telefonie po ok. 8,5 s (blok biegnie w pasku telefonu), sprawa w „Sprawach”; po zejściu w tło i powrocie zmiana widoczna po 0,6 s.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-4.2-zmiana-z-komputera.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-4.2-po-powrocie-z-tla.png"
+   ],
+   "windowsRemaining": "Prawdziwy OneDrive: zmiana i start bloku na komputerze – telefon otwarty widzi je do ~30 s (plus czas wysłania przez OneDrive komputera), po powrocie z tła od razu.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-4.3",
+   "verdict": "CZESCIOWO",
+   "how": "tests/mobile/scheduler.test.ts, tests/fs/copy-questions.test.ts (pytanie na komputerze, kopie -IPHONE-) przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel4.spec.ts TEL-4.3: bez sieci zmiany zapisują się w kopii, pasek „Bez sieci · ↑ 3” („3 zmiany czekają na telefonie”), po zamknięciu i otwarciu zmiana jest, a zmiany dalej czekają; po powrocie sieci wszystkie wyszły na OneDrive i licznik spadł do 0. Konflikt tej samej rzeczy – patrz TEL-8.1.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-4.3-bez-sieci.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-4.3-po-ponownym-otwarciu.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-4.3-po-powrocie-sieci.png"
+   ],
+   "windowsRemaining": "Tryb samolotowy na iPhonie + zmiana tego samego bloku na komputerze: po wyłączeniu trybu komputer pyta o konflikt, wersja telefonu leży obok (-IPHONE-), nic nie przepada.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-5.1",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "Dźwięk i baner iOS – tylko iPhone. Logika: host.test.ts, leader-phone.test.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel5.spec.ts: (a) bez obecnego komputera plan iOS ma „Sesja Londyn o 10:00 · Za 5 min – „Zacznij” czeka w pasku.” z dźwiękiem (silent=false), dalsze niż 12 h – ciche, klucze bez powtórzeń; (b) przy obecnym komputerze ten sam „za 5 min” cichy; wyłączenie przełącznika czyści plan (0 pozycji).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-5.1-telefon-powiadomienia.png"
+   ],
+   "windowsRemaining": "Na iPhonie: (a) komputer wyłączony – powiadomienie „… o HH:MM – Za 5 min.” z dźwiękiem; (b) komputer obecny – na telefonie bez dźwięku, dźwięk tylko na PC; brak podwójnych; po wyłączeniu przełącznika nic nie przychodzi.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-5.2",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "Istota (komputer wyłączony na dłużej, poranek, włączenie komputera) – tylko Ty. Logika: leader-phone.test.ts (prowadzi tylko na pierwszym planie bez obecnego PC, w tle nikt, PC przejmuje), presence-device.test.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel5.spec.ts TEL-5.2: telefon na pierwszym planie bez obecnego komputera po ustaleniu stanu (180 s) zapisał day.create dnia z szablonu w swoim logu; równolegle telefon przy obecnym komputerze przez ten sam czas – bez day.create.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-5.2-dzien-z-telefonu.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-5.2-przy-obecnym-komputerze.png"
+   ],
+   "windowsRemaining": "Komputer wyłączony; rano otwórz telefon i trzymaj na pierwszym planie przez koniec bloku – blok kończy się sam; potem włącz komputer – ten sam stan, bez drugiego dnia ani zdublowanych bloków.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-6.1",
+   "verdict": "CZESCIOWO",
+   "how": "tel6.spec.ts (Chromium, prawdziwy dotyk CDP) przechodzi: przytrzymanie bez ruchu – menu bloku jako arkusz od dołu, tło i uchwyt zamykają; „Zaznacz”, dotknięcie drugiego bloku, „Działania → Przesuń o… 15 min”, „Gotowe”; tryb „Zaznacz” – przytrzymanie dokłada blok (D870), „Więcej” kończy tryb (D871); „Cofnij” linii przywraca blok; zwykłe dotknięcie otwiera arkusz (tel4/tel2). Zrzuty z RD_SHOTS (zmniejszone do 1×).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-6.1-menu-bloku.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-6.1-zaznaczanie.png"
+   ],
+   "windowsRemaining": "Na iPhonie palcem: przytrzymanie bloku nie otwiera lupy ani zaznaczania tekstu iOS, tylko menu bloku; zaznaczanie grupowe da się zakończyć „Gotowe”.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-6.2",
+   "verdict": "CZESCIOWO",
+   "how": "tel6.spec.ts przechodzi: przytrzymanie i przeciągnięcie zapisuje nowy start na OneDrive, przy dolnej krawędzi oś przewija się w trakcie chwytu, rozciągnięcie dolnej krawędzi zmienia długość, ruch palca bez przytrzymania przewija oś i nie rusza bloku, przeciągnięcie na zajęte miejsce daje „Nakłada się…” z „Cofnij”, w „3 dni” blok przenosi się na następny dzień.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-6.2-chwyt.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-6.2-tydzien-chwyt.png"
+   ],
+   "windowsRemaining": "Na iPhonie palcem: przeciągnięcie i rozciągnięcie bloku – blok idzie za palcem, ląduje tam, gdzie puszczasz; przewijanie osi poza blokiem działa; zmiana widoczna na komputerze.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-6.3",
+   "verdict": "CZESCIOWO",
+   "how": "tests/mobile/preview.test.ts, host-attachments.test.ts, screens.spec.ts (tekst, PDF na płótnie, „Otwórz wszystko”) przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel6.spec.ts TEL-6.3: blok z 4 załącznikami komputera – obraz PNG (naturalWidth 300), PDF (canvas) i tekst w nakładce, po „Zamknij” wraca panel bloku; bez sieci niepobrany plik – czytelny dymek „Plik jest tylko na OneDrive – połącz się z internetem, żeby go pobrać.”, pobrany wcześniej otwiera się bez sieci; brak „Dodaj plik” i „Pokaż w folderze” (zamiast nich „Dodawanie plików – na komputerze.”).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-6.3-lista-zalacznikow.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-6.3-obraz.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-6.3-pdf.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-6.3-podglad.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-6.3-bez-sieci.png"
+   ],
+   "windowsRemaining": "Na iPhonie: otwórz prawdziwe załączniki z Twojego folderu (zdjęcie, PDF, tekst) – wyświetlają się, po zamknięciu wraca blok.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-7.1",
+   "verdict": "PRZECHODZI",
+   "how": "tests/unit/phone-version.test.ts i phone.spec.ts (komputer 1.47.0 – baner „old”, zapis działa; D815) przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel78.spec.ts TEL-7.1: obecny komputer 1.70.0, telefon 1.48.0 – baner „Na urządzeniu „PC-DOM” działa nowsza wersja… Zaktualizuj telefon w AltStore – zapisywanie działa dalej.” stoi po 45 s, zmiana bloku zapisuje się na OneDrive; po zrównaniu wersji baner znika. Zmiana wg D826: baner ma „×” (zamknięcie ręką pamiętane dla tej pary wersji) – sam nie znika.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-7.1-baner.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-7.1-rowne-wersje.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": "D826 – baner wersji z „×”",
+   "bug": null
+  },
+  {
+   "id": "TEL-8.1",
+   "verdict": "CZESCIOWO",
+   "how": "tests/mobile/conflict-copy.test.ts, sync-moved.test.ts (b – rekord przeniesiony na komputerze), tests/fs/copy-questions.test.ts (komputer: „tutaj”/„tam”) i conflict.spec.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel78.spec.ts TEL-8.1: zmiana sprawy offline na telefonie i na „komputerze” – w folderze kopia requests/…-IPHONE-20261221T090004.json, baner „Jedna Twoja zmiana spotkała się z inną zmianą”, okno „Zmiany do rozstrzygnięcia”: „ten telefon: …” i „PC-DOM: …”, przyciski „Zostaw: ten telefon” / „Przyjmij: PC-DOM”; po odpowiedzi plik ma wersję telefonu, kopia znika, baner pytań znika. Nazwy przycisków zmienione z „Zostaw moje” wg D884/T4654 (istota bez zmian).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-8.1-baner-pytan.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-8.1-pytanie.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-8.1-po-odpowiedzi.png"
+   ],
+   "windowsRemaining": "Dwa urządzenia na prawdziwym OneDrive: (a) odpowiedź na jednym – pytanie znika też na drugim; na komputerze „tutaj” = komputer, „tam” = telefon; (b) przenieś plik rekordu poza folder na komputerze w trakcie zmiany na telefonie – rekord nie wraca, zmiana w Historii.",
+   "supersededBy": "D884, T4654 – przyciski nazwane stronami („Zostaw: ten telefon”)",
+   "bug": null
+  },
+  {
+   "id": "TEL-8.2",
+   "verdict": "TYLKO_WINDOWS",
+   "how": "Pytanie iOS o zgodę i Ustawienia iOS – tylko iPhone (atrapa przeglądarki zawsze zwraca „granted”, karta się nie pokazuje). Logika: tests/mobile/notice-card.test.ts, notice-permission.test.ts (D892: pyta tylko karta, „denied” – zdanie z drogą, plan pusty) i host.test.ts przechodzą.",
+   "screenshots": [],
+   "windowsRemaining": "Świeża instalacja: Więcej → Telefon i synchronizacja – iOS nie pyta sam; „Włącz powiadomienia” wywołuje pytanie; odmów – pod przełącznikiem droga (Ustawienia iOS → Powiadomienia → Regulated Day); zezwól w Ustawieniach – „za 5 min” przychodzą.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-8.3",
+   "verdict": "PRZECHODZI",
+   "how": "tests/mobile/phone-signout-folder.test.ts, phone-signout-screens.test.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel78.spec.ts TEL-8.3: offline zmiana bloku (licznik 2), „Wyloguj” → „Wyloguj – 2 zmiany przepadną” + „Anuluj” (liczba ≥ licznika linii); „Anuluj” wraca – konto, folder i 2 czekające zmiany zostają; drugie dotknięcie wylogowuje, OneDrive bez zmian; ponowne logowanie pobiera folder od nowa. Na ekranie folderu bez kopii „wyloguj” działa jednym dotknięciem – zgodnie z D835 (bez kopii nie ma czego stracić).",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-8.3-pytanie.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-8.3-wylogowany.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-8.3-ekran-folderu.png"
+   ],
+   "windowsRemaining": null,
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-8.4",
+   "verdict": "CZESCIOWO",
+   "how": "tests/mobile/phone-start-failed.test.ts, relogin-one-button.test.ts, phone-first-copy.test.ts przechodzą (b – przyczyna, „Spróbuj ponownie” bez kasowania, od drugiej próby „Inny folder”/„Wyloguj” z pytaniem); tests/odbior-maszynowy/tel/RD-tel01/tel78.spec.ts TEL-8.4 (a): zamknięcie w trakcie pierwszej kopii – po otwarciu wraca „Pierwsza kopia folderu” (nie pusty „Dziś”), kopia kończy się przed „Dziś” z planem; bez sieci – „Pobieranie przerwane” z przyczyną, „Spróbuj ponownie” i „Inny folder”; po powrocie sieci i do aplikacji pobieranie wznawia się samo.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-8.4-ekran-pobierania-po-otwarciu.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-8.4-po-wznowieniu.png",
+    "test-results/odbior-maszynowy/RD-tel01/TEL-8.4-bez-sieci.png"
+   ],
+   "windowsRemaining": "(b) tylko gdy kiedyś trafi się prawdziwy błąd odczytu pamięci na iPhonie: ekran „Nie udało się wczytać kopii folderu” – przyczyna, po drugiej próbie „Inny folder” i „Wyloguj” pytają.",
+   "supersededBy": null,
+   "bug": null
+  },
+  {
+   "id": "TEL-8.5",
+   "verdict": "CZESCIOWO",
+   "how": "tests/mobile/sync-log.test.ts i sync-log-screen.test.ts przechodzą; tests/odbior-maszynowy/tel/RD-tel01/tel78.spec.ts TEL-8.5: bez sieci „Synchronizuj teraz” (2×) – sekcja „Dziennik synchronizacji (1)” zwinięta, po rozwinięciu wpis z datą i godziną „… brak połączenia – … (×2)” (powtórzenia scalane); „Kopiuj” – „skopiowano”, schowek (Chromium) ma nagłówek wersji i wpis, bez tokenów i treści notatek/bloków.",
+   "screenshots": [
+    "test-results/odbior-maszynowy/RD-tel01/TEL-8.5-dziennik.png"
+   ],
+   "windowsRemaining": "Na iPhonie: „Kopiuj” i wklej w Notatkach – tekst dziennika, bez tokenów.",
+   "supersededBy": null,
+   "bug": null
+  }
+ ],
+ "notes": "Wszystkie wskazane testy automatyczne przechodzą (unit/fs: 23 pliki, 319 testów; E2E telefonu: phone, tel4, screens, tel6, conflict, sync-line, cofnij-dymki). Jedyny czerwony: tests/e2e-mobile/phone.spec.ts „logowanie, wybór folderu…” pada wyłącznie na końcowym sprawdzeniu konsoli – Chromium zgłasza „Failed to load resource: 404” dla /favicon.ico serwera testowego bez adresu w tekście, więc filtr /favicon/ go nie odsiewa; zachowanie aplikacji zgodne (artefakt środowiska testu, do poprawy filtra w teście). Pod obciążeniem (load ~20 na 4 rdzeniach) kilka testów vitest (host, phone-first-copy, phone-start-failed) padało na vi.waitFor (domyślny 1 s) – przy ponowieniu wszystkie przeszły (niestabilność czasowa testów). Żadnej regresji aplikacji nie znaleziono. Różnice opisu wynikające z późniejszych decyzji: 6 pozycji dolnego menu (D823), pola 44×39 w wierszu daty przy „Gęsta” (D898/D904), zapis zmienionego szkicu „+ Blok” przy „×” (D845), przyciski pytań nazwami urządzeń (D884/T4654), „×” na banerze wersji (D826). Telefon zakłada dzień (day.create) dopiero po ustaleniu stanu – ok. 3 min od startu (settle). Własne skrypty: tests/odbior-maszynowy/tel/RD-tel01/ (tel1–tel6, tel78, helpers.ts); zrzuty 390×664 przy deviceScaleFactor 1."
+}
