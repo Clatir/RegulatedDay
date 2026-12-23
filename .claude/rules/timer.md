@@ -9,7 +9,6 @@ paths:
   - "src/main/power.ts"
   - "src/main/onedrive.ts"
   - "src/main/update/night.ts"
-  - "src/renderer/features/timer/**"
   - "tests/unit/engine/timer.test.ts"
   - "tests/fs/timer.test.ts"
 ---

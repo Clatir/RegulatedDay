@@ -14,8 +14,8 @@ brak odpowiedzi = rekomendacja, praca nie staje. Co pytać, a co rozstrzygać sa
    reguła). Sprawy techniczne rozstrzygnij sam jako T-decyzję. Na początku paczki: lista „Do przejrzenia” z poprzedniej
    (pozycje bez odpowiedzi → „zostaw”, `.claude/profil-projektu.md` „Zapis”).
 3. **Co przygotować** – sprzęt, programy, uprawnienia, czas na ręczne sprawdzenia.
-4. **Model i thinking** – główna sesja Opus 5.5 · high (D351); test i poprawkę pisze wykonawca z kolumny „Wykonawca”
-   w `docs/plan.md` (agenty globalne `~/.claude/agents/` + `.claude/wykonawca.md`, D349); szacunek z planu, a po etapie czas faktyczny w postępie.
+4. **Model i thinking** – główna sesja Opus · high (D351); test i poprawkę pisze wykonawca z kolumny „Wykonawca”
+   w `docs/plan.md` (agenty globalne `~/.claude/agents/` + `.claude/wykonawca.md`, D349; brak `~/.claude/agents/`, np. w chmurze – `general-purpose` z `model` i `effort` z `.claude/wykonawca.md`, sekcja „Który wykonawca”, i poleceniem przeczytania tego pliku); szacunek z planu, a po etapie czas faktyczny w postępie.
    W ciągu (D317) „Przed etapem” tylko na jego początku – pytania o wygląd całego ciągu z góry.
 
 ## Po etapie
@@ -62,7 +62,7 @@ brak odpowiedzi = rekomendacja, praca nie staje. Co pytać, a co rozstrzygać sa
   wykonawca (SendMessage – jego kontekst zostaje).
 - **Co poprawiamy:** critical i high zawsze, z testem; medium – gdy da się napisać test, który bez poprawki pada
   (w dokumentach: oczywisty błąd). Reszta (low, nit, medium bez testu) → „Uwagi na później” we wpisie w postępie.
-  Z przeglądu nie wchodzi zmiana zachowania widocznego dla użytkownika bez pytania. Fable 5.1 tylko jako druga opinia
+  Z przeglądu nie wchodzi zmiana zachowania widocznego dla użytkownika bez pytania. Fable tylko jako druga opinia
   przy znalezisku critical.
 - Dobór modelu (relatywnie: Fable 5.1 ≈ 2,5× Opus 5.5 ≈ 5× Sonnet 5.5; Haiku 5.5 ≈ 1/40 Opus). Model zmieniaj tylko
   na granicy etapu razem z `/clear` – pamięć podręczna promptu jest osobna dla każdego modelu, stan przenosi

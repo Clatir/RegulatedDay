@@ -10,8 +10,8 @@ pierwszeństwo. Powstał z projektowych treści dawnych `.claude/agents/wykonawc
   `docs/archiwum/plan-ciag-F.md`.
 - Decyzje, które zadanie wymienia (D…, T…): tylko Grep po numerze. `docs/decyzje.md` – D od D500; D1–D499 –
   `docs/archiwum/decyzje-D1-D399.md`, `-D400-D499.md`; T5650 i nowsze – `docs/decyzje-techniczne.md`, starsze T w
-  `docs/decyzje-techniczne-T<od>-T<do>.md` (spis w `CLAUDE.md`, sekcja Dokumenty). Nie zmieniasz D bez pytania.
-- Specyfikacja `docs/specyfikacja.md` (~420 KB): nigdy w całości – Grep po nagłówku `##` albo identyfikatorze, potem
+  `docs/decyzje-techniczne-T<od>-T<do>.md` (zakres w nazwie pliku). Nie zmieniasz D bez pytania.
+- Specyfikacja `docs/specyfikacja.md` (~740 KB): nigdy w całości – Grep po nagłówku `##` albo identyfikatorze, potem
   Read z offset/limit. Reguły modułu: `.claude/rules/*.md` (ładują się po `paths:`) – popraw je, gdy zmieniasz regułę,
   którą opisują.
 - Gdy przyczyna okazuje się inna niż w `przyczyny.md` albo coś wymaga nowej decyzji – zatrzymaj się i opisz w raporcie.
@@ -46,11 +46,11 @@ pierwszeństwo. Powstał z projektowych treści dawnych `.claude/agents/wykonawc
 - Edycji plików tekstowych przez PowerShell (kodowanie) – używaj Edit/Write.
 
 ## Który wykonawca do czego (D349, D354)
-- `wykonawca-opus` (Opus 5.5 · xhigh; `max` ten sam wykonawca z effort max w wywołaniu): trudne zadania – silnik dnia,
+- `wykonawca-opus` (Opus · xhigh; `max` ten sam wykonawca z effort max w wywołaniu): trudne zadania – silnik dnia,
   folder danych, migracje formatu, synchronizacja, pasek pulpitu, instalator, aktualizacje (G1–G5).
-- `wykonawca-sonnet` (Sonnet 5.5 · high): jasna, lokalna przyczyna – plan, pasek, ekrany, autostart (H1–H3); ekrany
+- `wykonawca-sonnet` (Sonnet · high): jasna, lokalna przyczyna – plan, pasek, ekrany, autostart (H1–H3); ekrany
   na gotowej logice.
-- `wykonawca-haiku` (Haiku 5.5 · high): proste zadania – opisy odbioru i drobne zmiany w logach (F1, F2); Haiku nie
+- `wykonawca-haiku` (Haiku · high): proste zadania – opisy odbioru i drobne zmiany w logach (F1, F2); Haiku nie
   pisze logiki domenowej.
 - Wybór na zadanie wskazuje kolumna „Wykonawca” w `docs/plan.md`; poziom przeglądu `/code-review` według ryzyka robi sesja główna.
 

@@ -19,7 +19,7 @@ paths:
 Ctrl+C / Ctrl+V bloków (D707) – ta sama kopia (`blockCopy`) wklejona w godziny planu; w „Tygodniu” / „3 dniach” Ctrl chwyta każdy blok planu, także dnia
 minionego (`copyDayBlock` – cel od dziś): `zakoncz-kopiuj.md`.
 
-Źródło prawdy: D513, specyfikacja „Konwencje interfejsu” (Kopia Ctrl + przeciągnięciem). Rozsuwanie – D367 (reguły `interfejs.md`, `widoki.md`).
+Źródło prawdy: D513, specyfikacja „Konwencje interfejsu” (Kopia Ctrl + przeciągnięciem). Rozsuwanie – D367 (reguły `os-dnia.md`, `widoki.md`).
 
 ## Jedno miejsce kopii (czyste)
 - `engine/planEdit.ts`: `asCopy` (wspólne z `copiedDay`: nowe id, `origin: 'user'`, bez `sourceId`, `moves`, `movedFrom`, `byVariant`,

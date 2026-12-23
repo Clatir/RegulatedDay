@@ -16,7 +16,7 @@ Kompas jest indeksem: bez mapy kodu, kroniki wydań i dziennika commitów.
 - PR-y otwieraj i scalaj bez pytania, gdy CI jest zielone i nic nie czeka na decyzję (D285, D333). Do `main` pisze
   naraz jedna sesja; po scaleniu sprawdź, że zadanie Windows w CI opublikowało wydanie. Wydanie po paczce 2–3 zadań
   (D413): zadanie – testy lokalne i `/code-review`, scalenie do gałęzi paczki bez CI; paczka – jeden PR z pełnym CI.
-- Plan napraw (D349, D351): główna sesja na Opus 5.5 · high zleca test i poprawkę każdego zadania wykonawcy
+- Plan napraw (D349, D351): główna sesja na Opus · high zleca test i poprawkę każdego zadania wykonawcy
   z agentów globalnych `~/.claude/agents/` (projektowe szczegóły: `.claude/wykonawca.md`) według kolumny „Wykonawca” w `docs/plan.md`, a sama sprawdza, robi `/code-review`, PR i scalanie.
 - **Tokeny (D351):** `/code-review` według ryzyka (xhigh – silnik dnia, folder danych, pasek i okna, instalator;
   high – reszta kodu; medium – dokumenty), najwyżej trzy rundy (D551; druga i trzecia tylko na poprawkach), medium tylko z testem,
@@ -43,11 +43,11 @@ Kompas jest indeksem: bez mapy kodu, kroniki wydań i dziennika commitów.
   ikony, telefon, rytuał, menu, skróty, szablony, specyfikacja, CHANGELOG). To samo słowo = to samo działanie wszędzie; plan etapu wymienia te miejsca.
 
 ## Dokumenty
-- `docs/specyfikacja.md` – aktualne reguły (v30), ~420 KB. **Nie czytaj w całości:** Grep po nagłówku `##` albo
+- `docs/specyfikacja.md` – aktualne reguły, ~740 KB. **Nie czytaj w całości:** Grep po nagłówku `##` albo
   identyfikatorze, potem `Read` z `offset`/`limit`. Rozdziały: Model dnia, Model energii, Bloki, Zakres 1.0, Timer,
   Grywalizacja, Wygląd, Dane i ustawienia, Konwencje interfejsu, Jakość i protokół, Plan budowy.
 - `docs/decyzje.md` – decyzje D (użytkownik), `docs/decyzje-techniczne.md` – T5650 i nowsze, starsze T –
-  `docs/decyzje-techniczne-T1-T399.md`, `-T400-T499.md`, `-T500-T599.md`, `-T600-T699.md`, `-T700-T999.md`, `-T1000-T1099.md`, `-T1100-T1999.md`, `-T1997-T2999.md`, `-T3000-T3999.md`, `-T4000-T4899.md`, `-T4900-T5649.md` (D308, T535, T840, T857, T935, T1210, T1967, T1997, T3412, T4390, T4899, T5729);
+  `docs/decyzje-techniczne-T<od>-T<do>.md` (zakres w nazwie pliku; Grep po `docs/decyzje-techniczne*.md`);
   D1–D399 i D400–D499 – `docs/archiwum/decyzje-D1-D399.md`, `-D400-D499.md`; czytaj Grepem po numerze. Nie zmieniaj D bez pytania; nowa decyzja wskazuje, którą zastępuje.
 - `docs/plan.md` – tylko praca do zrobienia: ciągi, rodzaj, model, szacunek, „gotowe, gdy” (D317, D349).
   `docs/postep.md` – stan bieżący i kolejka (≤ 20 KB; zakończone wpisy → `docs/archiwum/postep-*.md`).
