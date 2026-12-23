@@ -22,7 +22,7 @@ paths:
 
 Źródło prawdy: D417, D418, D422, D424, specyfikacja „Widoki wielodniowe” (rozdział „Konwencje interfejsu”); decyzje T900–T918 i
 T950–T955, T960–T969, T980–T986 (część A; D426), T936–T939 (ekrany).
-„Tydzień” (D356, D366, D371, D400) – reguły `interfejs.md`.
+„Tydzień” (D356, D366, D371, D400) – reguły `tydzien.md`, `os-dnia.md`.
 
 ## Dane (część A)
 - Dzień kolumny = `HorizonDay` (`engine/week.ts`, jedno przeliczenie dnia w procesie pomocniczym, pamięć w `folder.horizonDay`):
