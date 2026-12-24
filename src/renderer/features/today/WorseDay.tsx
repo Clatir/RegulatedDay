@@ -6,8 +6,10 @@
  * `busy` (T2546; own only where none is given).
  */
 import { worseDayActive } from '@shared/model/worseDay'
+import { withoutAway } from '../../lib/awayWords'
 import { useBusy } from '../../lib/busy'
 import type { DayModel } from '../../store/day'
+import { useFeatures } from '../../store/features'
 import { acceptWorseDay, undoWorseDay } from './worseDayActions'
 
 /** The busy state of the card's writes (`useBusy`): one for every button of the card that writes. */
@@ -16,6 +18,7 @@ type Busy = ReturnType<typeof useBusy>
 /** The header's part: „Gorszy dzień” (accept) – or, accepted, the mark „Gorszy dzień” with „Cofnij”. */
 export function WorseDayHead({ model, busy: shared }: { model: DayModel; busy?: Busy }) {
   const own = useBusy()
+  const on = useFeatures()
   const [busy, run] = shared ?? own
   const seen = model.data.dayFile
   if (worseDayActive(model.dayFile?.worseDay))
@@ -28,7 +31,7 @@ export function WorseDayHead({ model, busy: shared }: { model: DayModel; busy?: 
       </span>
     )
   return (
-    <button type="button" className="btn" disabled={busy} title="Rutyny dnia w wersji na gorsze dni i wcześniejsza granica pracy – jedno „Cofnij”." onClick={() => void run(() => acceptWorseDay(model.date, seen))} data-testid="worse-day">
+    <button type="button" className="btn" disabled={busy} title={withoutAway('Rutyny dnia w wersji na gorsze dni i wcześniejsza granica pracy – jedno „Cofnij”.', on)} onClick={() => void run(() => acceptWorseDay(model.date, seen))} data-testid="worse-day">
       Gorszy dzień
     </button>
   )

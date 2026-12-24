@@ -20,6 +20,8 @@ import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
 import { costSteps, freeWeekday, idAfter, planBlock, templateClashes, templateFrom, templateUnused, templateDurationOn, withOwnTemplateCosts, withOwnTemplateDuration, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
+import { featureOn } from '@shared/model/features'
+import { ownSteps } from '@shared/model/routineSteps'
 import { currentSeries } from '@shared/model/series'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn } from '@shared/model/settings'
 import { SERIES_MARK, seriesText } from '@shared/seriesText'
@@ -31,7 +33,9 @@ import { useCompact } from '../../components/compact'
 import { PhonePanel } from '../../components/sheet'
 import { EmptyState, Field, Segmented, cx } from '../../components/ui'
 import { isSaved, saveRecord, storedAnswer, tryUpdateRecord, updateRecord, useData, type SaveAnswer, type SendState } from '../../store/data'
+import { useFeatures } from '../../store/features'
 import { useBusy } from '../../lib/busy'
+import { withoutAway } from '../../lib/awayWords'
 import { THING_KINDS_HINT } from '../../lib/thingKinds'
 import { useNewShortcut } from '../../lib/escape'
 import { removeTarget, useDeleteResolver, useDeleteSelected } from '../../lib/deleteKey'
@@ -116,6 +120,7 @@ export function TemplatesPage() {
     setLeaving(null)
     go()
   }
+  const features = useFeatures()
   const listed = useMemo(() => currentSeries(series, today), [series, today])
   const [showArchivedState, setShowArchived] = useState(false)
   // A copy starts in the archive: the one selected is shown even then.
@@ -242,7 +247,7 @@ export function TemplatesPage() {
         ) : current ? (
           <Editor key={current.id} template={current} today={today} openBlock={openBlock} onBlockOpened={() => setOpenBlock(null)} onCopied={setSelected} onRemoved={() => setSelected(null)} />
         ) : (
-          <EmptyState why={templates.length ? 'Wybierz szablon z listy.' : `Nie ma jeszcze szablonów. ${THING_KINDS_HINT}`} action={{ label: '+ Szablon', run: () => void create() }} />
+          <EmptyState why={templates.length ? 'Wybierz szablon z listy.' : `Nie ma jeszcze szablonów. ${withoutAway(THING_KINDS_HINT, features)}`} action={{ label: '+ Szablon', run: () => void create() }} />
         )}
       </div>
       {leaving && <UnsavedRuleDialog title="Zapisać zmianę serii?" busy={leavingBusy} onSave={() => void answerLeaving(true)} onDiscard={() => void answerLeaving(false)} onClose={() => !leavingBusy && setLeaving(null)} />}
@@ -728,7 +733,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           }}
           session={<SessionFields block={block} blocks={version.blocks} kind={settings.categories[block.categoryId]?.kind} weekdays={template.weekdays} onChange={(patch) => void patchBlock(block.id, patch)} />}
           // D440: the list without boxes – every day made from the template starts with none ticked.
-          steps={<StepsEditor steps={block.steps} lengthMin={shownBlock(block).durationMin} ticks={false} onOp={async (op) => stepsAnswer(op, await changeTemplateSteps(template.id, from, block.id, op))} />}
+          steps={<StepsEditor steps={ownSteps(block, routines, !featureOn(rd, 'routines'))} lengthMin={shownBlock(block).durationMin} ticks={false} onOp={async (op) => stepsAnswer(op, await changeTemplateSteps(template.id, from, block.id, op))} />}
           onClose={() => open(null)}
           actions={
             // D415: out of the version from the date shown, with its attachments when no later version keeps it; „Cofnij”.

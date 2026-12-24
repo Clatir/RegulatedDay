@@ -9,6 +9,7 @@ import { blockName, type Names } from '../blockName'
 import { marketDay } from '../calendar/holidays'
 import type { ParsedData } from '../data/parsedView'
 import { logicalClock, monthName, plDayMonth } from '../format'
+import { featureOn } from '../model/features'
 import { monthOfDate, type MonthGoals } from '../model/goals'
 import { dayFileFrom, type PlanBlock } from '../model/plan'
 import { categoryName, personName } from '../model/rd'
@@ -148,9 +149,11 @@ export function morningBase(p: MorningParts): MorningListInput {
       due: dueBadge(x.record, p.casesToday)?.text.replace(/^Termin /, '').toLowerCase() ?? null
     })),
     order: null,
-    sideB: sideBShown(date, asked[SIDE_B_ASKED] != null) ? `${plDayMonth(addDays(date, -7))}–${plDayMonth(addDays(date, -1))}` : null,
-    goals: goalsStepOpen(names.rd.goals[month], asked[GOALS_ASKED] != null, approvedByYouOf(model)) ? { month, name: monthName(month) } : null,
-    boundary: null
+    // D1130: a row put away in „Czego nie używasz?” is no row here, so neither the window nor the bar's „Zatwierdź” writes anything for it.
+    sideB: featureOn(names.rd, 'sideB') && sideBShown(date, asked[SIDE_B_ASKED] != null) ? `${plDayMonth(addDays(date, -7))}–${plDayMonth(addDays(date, -1))}` : null,
+    goals: featureOn(names.rd, 'goals') && goalsStepOpen(names.rd.goals[month], asked[GOALS_ASKED] != null, approvedByYouOf(model)) ? { month, name: monthName(month) } : null,
+    boundary: null,
+    ...(featureOn(names.rd, 'routines') ? {} : { noRoutines: true as const })
   }
 }
 

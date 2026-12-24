@@ -13,6 +13,7 @@ import { listWhole, routineSaved, undoAfterSteps, type RoutineSave, type StepsUn
 import { ROUTINE_VERSION_NAMES, type RoutineVersion } from '@shared/model/routines'
 import type { PlanBlock } from '@shared/model/plan'
 import { finishedLineText } from '@shared/widget'
+import { featureNow } from '../../store/features'
 import { saveRoutineSteps, tickTaskStep, undoSteps } from '../../store/steps'
 import { toast, undoToast } from '../../store/ui'
 
@@ -38,10 +39,10 @@ async function undoWith(u: StepsUndoOf): Promise<void> {
 
 /**
  * The last step of `block` (of `date`) was just ticked off: its routine saved with the list's version (`routine` – null: a
- * block without a routine) and the block ended now, done (D474).
+ * block without a routine) and the block ended now, done (D474). „Rutyny” put away (D1130): only the end – nothing is saved or said of the routine.
  */
 export async function finishBySteps(date: string, block: Pick<PlanBlock, 'id' | 'routine'>, name: string, routine: RoutineSave | null): Promise<void> {
-  const r = await listWhole(timerClick, date, block.id, routine && block.routine ? routine : null)
+  const r = await listWhole(timerClick, date, block.id, routine && block.routine && featureNow('routines') ? routine : null)
   for (const why of r.said) toast(why, 'info')
   if (r.ended) undoToast(finishedText(name), () => undoWith({ day: date, block: block.id, end: true, routine: false }))
   else if (r.saved && routine) undoToast(routineSavedText(name, routine.version, routine.steps.length, routine.steps.length), () => undoWith({ day: date, block: block.id, end: false, routine: true }))

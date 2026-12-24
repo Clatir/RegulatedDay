@@ -7,6 +7,7 @@
  * cost); a form's numbers go back to the form (`onPick`), only the others are written.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFeature } from '../../store/features'
 import { useCompact } from '../../components/compact'
 import { DEFAULT_SCALE, hintValue } from '@shared/engine/costWizard'
 import { onScaleCount, onScalePlan, targetRow, type BlockChoice } from '@shared/engine/onScale'
@@ -33,6 +34,7 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
   const { target, onPick } = open
   const compact = useCompact()
   const items = useWizardItems()
+  const routinesOn = useFeature('routines')
   const { scale: stored, hint } = useWizardStored()
   const scale = stored ?? DEFAULT_SCALE
   const felt = useFeltCosts()
@@ -94,7 +96,7 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
       hint: hintValue(hint, it.key, pool, items),
       // T3616: the target's mark is the one of the item it takes its cost from (a block's source, a form's edited item).
       felt: feltFor == null ? null : feltMark(felt, feltFor, pool),
-      view: scaleRowView(row, values, it, pool, draft, follow),
+      view: scaleRowView(row, values, it, pool, draft, follow, routinesOn),
       plain: true,
       target: isTarget,
       active: it.key === active,

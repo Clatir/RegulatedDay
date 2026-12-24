@@ -107,10 +107,11 @@ export const sameCosts = (a: Costs, b: Costs): boolean => a.head === b.head && a
 
 /**
  * The button that gives the block's own cost up (D510, D512): back to its routine's, its variant's own cost, else to its subcategory's –
- * with the numbers („Jak podkategoria (3·1·1·0)”). One label for the tile's window (`TileCost`) and the bar's „Koszt ▸” (D585).
+ * with the numbers („Jak podkategoria (3·1·1·0)”). One label for the tile's window (`TileCost`) and the bar's „Koszt ▸” (D585). `routinesOn` false –
+ * „Rutyny” are put away (D1130): the cost still comes from the routine, only its word does not stand here.
  */
-export function resetLabel(cost: Pick<BlockCosts, 'base' | 'baseFrom'>): string {
-  const from = cost.baseFrom === 'routine' ? 'Jak rutyna' : cost.baseFrom === 'variant' ? 'Jak wariant' : 'Jak podkategoria'
+export function resetLabel(cost: Pick<BlockCosts, 'base' | 'baseFrom'>, routinesOn = true): string {
+  const from = cost.baseFrom === 'routine' ? (routinesOn ? 'Jak rutyna' : 'Bez własnego kosztu') : cost.baseFrom === 'variant' ? 'Jak wariant' : 'Jak podkategoria'
   return `${from} (${costsText(cost.base, true)})`
 }
 

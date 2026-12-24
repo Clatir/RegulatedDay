@@ -7,6 +7,7 @@
  * The change itself is not here: every pick of the menu goes to `runBlockGroup(view, ids, action, where)` (`groupRun.ts`) – the one place the logic
  * of the group changes (Z4-A) is joined to the screens.
  */
+import { featureOn } from '@shared/model/features'
 import type { CategoryKind, Costs } from '@shared/model/categories'
 import { END_AT_LABEL, type EndAtRange } from '@shared/blockEnd'
 import { clock, parseDuration } from '@shared/format'
@@ -95,6 +96,8 @@ export interface MenuCtx {
   /** The kind of a subcategory (a routine is chosen for the blocks of the kind „rutyna” only). */
   kindOf: (categoryId: string) => CategoryKind | undefined
   routines: ReadonlyArray<{ id: string; name: string; minutes: number }>
+  /** „Rutyny” are put away (D1130): neither „Rutyna” nor „Zapisz jako rutynę…”. */
+  noRoutines?: true
   /** A template's block: no day actions (cancel, park, move to a day). */
   template?: boolean
   /** The engine's judgement of the selection (see `MenuJudge`); left out – the states of the blocks. */
@@ -418,7 +421,7 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
     variantEntry,
     costWhy ? { label: 'Koszt…', disabled: costWhy, testId: 'block-menu-cost' } : { label: 'Koszt…', onPick: on.cost, testId: 'block-menu-cost' },
     ...(sources ? [sources.why ? { label: SOURCES_LABEL, disabled: sources.why, testId: 'block-menu-cost-sources' } : { label: SOURCES_LABEL, onPick: sources.run, testId: 'block-menu-cost-sources' }] : []),
-    routineEntry,
+    ...(ctx.noRoutines ? [] : [routineEntry]),
     autoEntry,
     ...repeatEntry(on.repeat),
     { kind: 'separator' },
@@ -446,7 +449,7 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
   const save = on.saveAs
   if (save) {
     const entry = (kind: 'template' | 'routine', label: string, testId: string): MenuEntry => (save.why ? { label, disabled: save.why, testId } : { label, onPick: () => save.pick(kind), testId })
-    entries.push({ kind: 'separator' }, entry('template', 'Zapisz jako szablon…', 'block-menu-save-template'), entry('routine', 'Zapisz jako rutynę…', 'block-menu-save-routine'))
+    entries.push({ kind: 'separator' }, entry('template', 'Zapisz jako szablon…', 'block-menu-save-template'), ...(ctx.noRoutines ? [] : [entry('routine', 'Zapisz jako rutynę…', 'block-menu-save-routine')]))
   }
   // D869 (T4645) – at the top: „Start” of a block alone not begun (today's „Dziś”), reached without a scroll (the phone's sheet of the menu), right under it
   // D953 a's „Dodaj blok równolegle” (on top without „Start”); then the phone's „Zaznacz”, then what the moment asks. D967 (T5290): „Usuń” – the last entry,
@@ -515,6 +518,7 @@ export function menuCtxOf(names: Pick<Names, 'rd' | 'settings' | 'routines'>, te
     variantsOf: (categoryId) => (names.settings.categories[categoryId]?.variants ?? []).filter((v) => !v.archived).map((v) => ({ id: v.id, name: v.name })),
     kindOf: (categoryId) => names.settings.categories[categoryId]?.kind,
     routines: names.routines.filter((r) => !r.archived).map((r) => ({ id: r.id, name: r.name, minutes: routineMinutes(r) })),
+    ...(featureOn(names.rd, 'routines') ? {} : { noRoutines: true as const }),
     template
   }
 }

@@ -192,9 +192,11 @@ export function sourceDiff(b: SourceFields | null | undefined, cost: Pick<TileCo
 
 /**
  * The words of the mark (its `title` and `aria-label`, T3080, T3084): „Zmieniony – koszt inny niż w podkategorii „Analiza” (3 · 1 · 1 · 0)”; the template changed
- * after the day was made – „Zmieniony – koszt w szablonie „X” zmieniony po utworzeniu dnia (teraz 2 · 1 · 1 · 0)” (the day did not change it).
+ * after the day was made – „Zmieniony – koszt w szablonie „X” zmieniony po utworzeniu dnia (teraz 2 · 1 · 1 · 0)” (the day did not change it). `routinesOn`
+ * false – „Rutyny” are put away (D1130): the mark stays, its words name no routine.
  */
-export function sourceDiffText(d: SourceDiff): string {
+export function sourceDiffText(d: SourceDiff, routinesOn = true): string {
+  if (d.source.kind === 'routine' && !routinesOn && d.cost) return `Zmieniony – własny koszt bloku (bez niego ${costsText(d.cost)})`
   const where = `${SOURCE_WHERE[d.source.kind]} „${d.source.name}”`
   const cost = d.cost ? [d.costLater ? `koszt w ${where} zmieniony po utworzeniu dnia (teraz ${costsText(d.cost)})` : `koszt inny niż w ${where} (${costsText(d.cost)})`] : []
   const at = d.cost ? 'nim' : where
@@ -203,7 +205,7 @@ export function sourceDiffText(d: SourceDiff): string {
 }
 
 /** Why a block of the selection gives nothing to its source (D657, T3087) – the words of the line („pominięto 2: bez zmiany, różne koszty”). */
-export type SourceSkipWhy = 'bez źródła' | 'bez zmiany' | 'bez zmiany w dniu' | 'bez własnego kosztu' | 'bez kosztu' | 'różne koszty' | 'późniejsza zmiana' | 'miniony' | 'skończony' | 'zdjęty' | 'nie do zmiany'
+export type SourceSkipWhy = 'bez źródła' | 'z ukrytej rutyny' | 'bez zmiany' | 'bez zmiany w dniu' | 'bez własnego kosztu' | 'bez kosztu' | 'różne koszty' | 'późniejsza zmiana' | 'miniony' | 'skończony' | 'zdjęty' | 'nie do zmiany'
 
 /** A block of the selection for „Zapisz koszty na stałe w źródłach” (D657): its key in the view, its day, its fields, the tile's cost and where it is in its day. */
 export interface SourceBlock {
@@ -277,6 +279,8 @@ export type SourceSavesFrom = Omit<SourceLookup, 'categories' | 'index'> & {
   settings: readonly SettingsChange[]
   today: string
   at: number
+  /** „Rutyny” are put away (D1130). */
+  noRoutines?: true
 }
 
 /**
@@ -311,6 +315,11 @@ export function planSourceSaves(blocks: readonly SourceBlock[], o: SourceSavesFr
     const gone = source?.kind === 'category' ? !rules : source?.kind === 'variant' ? !rules?.variants.some((v) => v.id === source.variantId) : false
     if (!source || gone) {
       skipped.push({ key: x.key, why: 'bez źródła' })
+      continue
+    }
+    // „Rutyny” put away (D1130): nothing is written to a routine you do not see – the source is there, and the reason says so.
+    if (source.kind === 'routine' && o.noRoutines) {
+      skipped.push({ key: x.key, why: 'z ukrytej rutyny' })
       continue
     }
     // The source as the records are now (a write made since the menu opened – nothing to write, przegląd 2).

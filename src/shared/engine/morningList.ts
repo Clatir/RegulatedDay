@@ -72,6 +72,8 @@ export interface MorningListInput {
   goals: { month: string; name: string } | null
   /** The boundary „Zatwierdź” approves, as the clock shows it; null – nothing to approve (no work, or approved). */
   boundary: string | null
+  /** „Rutyny” are put away (D1130): no word of them. */
+  noRoutines?: true
 }
 
 /** Your answers so far. */
@@ -207,7 +209,7 @@ export function morningRows(i: MorningListInput): MorningRow[] {
       { id: 'ask', label: CHECKIN_QUESTIONS_LABEL, opens: true }
     )
   for (const d of i.days) rows.push(dayRowOf(d, i.date))
-  if (i.worse) add(WORSE_ROW, 'worse', null, 'Gorszy dzień?', `check-in: gorzej – ${i.worse.map((p) => POOL_WORDS[p]).join(', ')}`, 'no', { id: 'no', label: 'nie' }, { id: 'yes', label: 'przyjmij', title: 'Rutyny na gorsze dni i wcześniejsza granica' })
+  if (i.worse) add(WORSE_ROW, 'worse', null, 'Gorszy dzień?', `check-in: gorzej – ${i.worse.map((p) => POOL_WORDS[p]).join(', ')}`, 'no', { id: 'no', label: 'nie' }, { id: 'yes', label: 'przyjmij', title: i.noRoutines ? 'Wcześniejsza granica' : 'Rutyny na gorsze dni i wcześniejsza granica' })
   for (const b of i.behind)
     add(behindRow(b.day, b.block), 'behind', b.block, behindText(b.name, b.from, b.behind), null, 'keep', { id: 'keep', label: 'biegnie dalej' }, { id: 'finish', label: `skończyłem o ${logicalClock(b.end)}`, title: 'Skończyłem o planowanym końcu' })
   for (const s of i.sessions) add(sessionRow(s.id), 'session', s.id, `Sesja ${s.name} dziś?`, null, 'yes', { id: 'yes', label: 'tak' }, { id: 'no', label: 'nie' })

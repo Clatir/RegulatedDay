@@ -4,8 +4,8 @@
  * side panel; the panel of a block has no „Zakończ rutynę” nor „✓ Wszystkie”, so the block's own routine is said too).
  */
 import { routinesDue } from '@shared/engine/routineCheck'
-import { useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
+import { useDueRoutines } from '../../store/features'
 import type { Names } from '../plan/blockView'
 import { CheapestSwapLine } from './CheapestSwap'
 import { RegenHereLine } from './RegenHere'
@@ -15,7 +15,7 @@ import { useReserveKey } from './useProposal'
 
 /** `openId` – the block whose panel this is (shown in spite of an unchecked calendar, D427). */
 export function BlockDayNotes({ model, names, today, onShow, openId = null }: { model: DayModel; names: Names; today: string; onShow: () => void; openId?: string | null }) {
-  const routines = useData((s) => s.routines)
+  const routines = useDueRoutines()
   const past = model.date < today
   // The day's key once for both proposals by the warning (T2636).
   const dayKey = useReserveKey(model, past)

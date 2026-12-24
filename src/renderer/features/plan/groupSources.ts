@@ -18,6 +18,7 @@ import { sameCosts } from '@shared/model/blockCosts'
 import type { CategoryRules, Costs, Variant } from '@shared/model/categories'
 import { changeVariant, type VariantEntry } from '@shared/model/categoryTree'
 import { templateJson } from '@shared/model/defaults'
+import { featureOn } from '@shared/model/features'
 import { sameOwnCosts, templateFrom, type Template } from '@shared/model/plan'
 import { settingsOn, type DayTypeId } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
@@ -33,7 +34,7 @@ export function sourcesFrom(at = Date.now()): SourceSavesFrom {
   const today = s.view?.today ?? logicalDayOf(at)
   const days = new Map<string, Readonly<Record<string, CategoryRules | undefined>>>()
   const categoriesOn = (date: string) => days.get(date) ?? days.set(date, settingsOn(s.rd.settings, date, date === today ? at : null).categories).get(date)!
-  return { templates: s.templates, routines: s.routines, rd: s.rd, settings: s.rd.settings, today, at, categoriesOn }
+  return { templates: s.templates, routines: s.routines, rd: s.rd, settings: s.rd.settings, today, at, categoriesOn, ...(featureOn(s.rd, 'routines') ? {} : { noRoutines: true as const }) }
 }
 
 /** Why the entry is off – nothing of the selection to write (D72: the reason in its tooltip), by the reasons of the blocks left (T3094). */
@@ -42,6 +43,7 @@ export function sourcesWhy(skipped: ReadonlyArray<{ why: SourceSkipWhy }>): stri
   if (whys.every((w) => w === 'bez zmiany' || w === 'bez zmiany w dniu')) return 'Żaden z zaznaczonych bloków nie ma kosztu zmienionego w swoim dniu'
   if (whys.every((w) => w === 'miniony' || w === 'skończony' || w === 'zdjęty' || w === 'nie do zmiany')) return 'Kosztu tych bloków już nie zmienisz (minione, skończone albo zdjęte z planu)'
   if (whys.length === 1 && whys[0] === 'bez źródła') return 'Te bloki nie mają źródła kosztu (seria, bufor, blok poza planem albo rzecz w archiwum)'
+  if (whys.length === 1 && whys[0] === 'z ukrytej rutyny') return 'Koszt tych bloków daje rutyna, a „Rutyny” są ukryte – włączysz je w Ustawieniach → Moduły'
   if (whys.length === 1 && whys[0] === 'różne koszty') return 'Bloki jednego źródła mają różne koszty – zapisz je pojedynczo w okienku kosztu'
   if (whys.length === 1 && whys[0] === 'bez własnego kosztu') return 'Te bloki szablonu mają w dniu koszt „Jak …” – zapis grupowy bierze tylko własny koszt bloku (zapiszesz go w okienku kosztu)'
   return `Żaden z zaznaczonych bloków nie ma kosztu do zapisania (${whys.join(', ')})`

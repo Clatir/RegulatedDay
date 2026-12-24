@@ -8,6 +8,7 @@ import { countLabel, durationLabel, logicalClock, plDate, plDateTime } from '@sh
 import { ALL_DAY_COLOR_NAMES, type AllDayColor } from '@shared/model/allDay'
 import { DEFAULT_CALENDAR_ID, DEFAULT_CALENDAR_NAME } from '@shared/model/calendars'
 import { OTHER_GROUP } from '@shared/model/categoryTree'
+import { FEATURE_INFO, type FeatureId } from '@shared/model/features'
 import { fieldByKey, settingLabelOf, settingValueText, unitFieldAt } from '@shared/model/fields'
 import { CASE_LIST_NAMES, isPriority, PRIORITY_NAMES, type CaseList } from '@shared/model/requests'
 import { categoryName, MODULE_NAMES, personName, type ModuleId, type RdFile } from '@shared/model/rd'
@@ -192,6 +193,8 @@ export function fieldText(rel: string, path: readonly string[], n: TextNames, va
       return `${named ? `kalendarz ${named}` : 'kalendarz'}${rest[0] === 'name' ? ': nazwa' : rest[0] === 'color' ? ': kolor' : rest[0] === 'order' ? ': kolejność' : ''}`
     }
     if (a === 'general') {
+      // D1130: its values are „tak” / „nie”, so the field asks „używasz” – the list's own title („Czego nie używasz?”) would turn them round.
+      if (b === 'features') return rest[0] ? `używasz: ${FEATURE_INFO[rest[0] as FeatureId]?.name ?? 'inna funkcja'}` : 'używane funkcje'
       if (b === 'modules') return rest[0] ? `moduł ${MODULE_NAMES[rest[0] as ModuleId] ?? ''}`.trim() : 'moduły'
       return settingLabelOf(b ?? '') ?? 'ustawienie'
     }

@@ -78,7 +78,8 @@ afterEach(() => {
 describe('E3: każde pole Ustawień ma opis', () => {
   it('każde pole ze spisu ma na stronie opis dłuższy niż jego nazwa', async () => {
     await mount()
-    const bare = SETTING_FIELDS.filter((f) => describedBy(f.id).length < 20).map((f) => f.id)
+    // „Czego nie używasz?” (D1130) says in the few words of its accepted picture what goes away („strona w menu”): longer than the name is enough there.
+    const bare = SETTING_FIELDS.filter((f) => describedBy(f.id).length < (f.id.startsWith('field-feature-') ? f.title.length + 1 : 20)).map((f) => f.id)
     expect(bare).toEqual([])
   })
 

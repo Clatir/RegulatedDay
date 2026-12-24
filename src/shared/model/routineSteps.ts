@@ -83,12 +83,36 @@ export function routineStepsOf(
   return { routineId: b.routine, routine, version: 'normal', steps: withDone(routineList(routine, 'normal'), done), kept: false }
 }
 
-/** The steps `b` shows on its day (D440, D473): its own list (with the day's ticks, `dayPlan`), else its routine's. */
+/** A block with a list of its own – of a day, a template, a series (no id, no task). */
+type OwnList = { id?: string; routine?: string | null; task?: string | null; steps: Step[] }
+
+/**
+ * `b`'s own list without the steps of its routine – all it shows while „Rutyny” are put away (D1130). A list of its own that began as the routine's (T1102)
+ * holds the routine's steps by their ids, which every copy of the block keeps: those of the routine as it is now, in both versions, and those of the list its
+ * day keeps (`entries`). Only a view: what is written is always the whole list, so everything is there again once „Rutyny” come back.
+ */
+export function stepsBesideRoutine(b: OwnList, routines: readonly Routine[], entries?: Readonly<Record<string, RoutineStepsEntry>> | undefined): Step[] {
+  if (!b.routine || b.task || !b.steps.length) return b.steps
+  const r = routines.find((x) => x.id === b.routine)
+  const kept = b.id ? entries?.[b.id] : undefined
+  const ids = new Set([...(r?.normal ?? []), ...(r?.worse ?? []), ...(kept?.routine === b.routine ? kept.steps : [])].map((s) => s.id))
+  return b.steps.some((s) => ids.has(s.id)) ? b.steps.filter((s) => !ids.has(s.id)) : b.steps
+}
+
+/** A block's own list as the places without a day show it (a template, a series, a tile of „Tydzień”, the search): whole – while „Rutyny” are put away, beside the routine's. */
+export const ownSteps = (b: OwnList, routines: readonly Routine[], away: boolean): Step[] => (away ? stepsBesideRoutine(b, routines) : b.steps)
+
+/**
+ * The steps `b` shows on its day (D440, D473): its own list (with the day's ticks, `dayPlan`), else its routine's. `away` – „Rutyny” are put away (D1130):
+ * only its own steps beside the routine's.
+ */
 export function shownSteps(
   b: Pick<PlanBlock, 'id' | 'routine' | 'task' | 'steps'>,
   routines: readonly Routine[] | undefined,
-  day: { routineSteps?: Readonly<Record<string, RoutineStepsEntry>>; stepsDone?: Readonly<Record<string, readonly string[]>> } | null | undefined
+  day: { routineSteps?: Readonly<Record<string, RoutineStepsEntry>>; stepsDone?: Readonly<Record<string, readonly string[]>> } | null | undefined,
+  away = false
 ): Step[] {
+  if (away) return stepsBesideRoutine(b, routines ?? [], day?.routineSteps)
   if (b.steps.length || !b.routine) return b.steps
   return routineStepsOf(b, routines ?? [], day?.routineSteps, new Set(day?.stepsDone?.[b.id] ?? []))?.steps ?? b.steps
 }

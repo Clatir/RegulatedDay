@@ -11,9 +11,10 @@
  */
 import type { RawRecord, SeriesScope } from '@shared/api'
 import type { PlanBlock } from '@shared/model/plan'
-import { seriesOfBlock, type Series } from '@shared/model/series'
+import { seriesOfBlock, seriesVersionOn, type Series } from '@shared/model/series'
 import { applyStepOp, type StepOp } from '@shared/model/steps'
-import type { SaveAnswer } from '../../store/data'
+import { useData, type SaveAnswer } from '../../store/data'
+import { featureNow } from '../../store/features'
 import { changeBlockSteps, changeSeriesSteps } from '../../store/steps'
 import { blockName, type Names } from '../plan/blockView'
 import { askScope } from '../series/scopeAsk'
@@ -25,7 +26,19 @@ import { stepsAnswer } from './stepsUi'
  * panel) – `StepsEditor.removeAsks`: Del then asks no question of its own (D462). A new block's draft never asks.
  */
 export function stepsAskScope(o: { date: string; series: readonly Series[]; scope: { current: SeriesScope | null } }, b: PlanBlock, isDraft: boolean, routineList = false): boolean {
-  return !isDraft && !routineList && o.scope.current == null && seriesOfBlock(o.series, b, o.date) != null
+  return !isDraft && !routineList && o.scope.current == null && seriesOfBlock(o.series, b, o.date) != null && !seriesOnHiddenRoutine(o.series, b, o.date)
+}
+
+/**
+ * „Rutyny” put away (D1130) and the series of `b` takes its steps from its routine (it has no list of its own): a change of the day's list is the day's own
+ * then, never asked about – a list written into the series would take the routine's steps off its other days, and you would not see it. Shown, the question
+ * comes as ever.
+ */
+function seriesOnHiddenRoutine(list: readonly Series[], b: PlanBlock, date: string): boolean {
+  if (featureNow('routines')) return false
+  const s = seriesOfBlock(list, b, date)
+  const of = s ? seriesVersionOn(s, b.movedFrom ?? date)?.block : undefined
+  return !!of?.routine && !of.steps.length && useData.getState().routines.some((r) => r.id === of.routine && r.normal.length > 0)
 }
 
 /**
@@ -45,7 +58,7 @@ export async function saveBlockSteps(
     o.patchDraft(next.steps)
     return true
   }
-  if (routineList) return stepsAnswer(op, await changeBlockSteps(o.date, b, op, o.raw))
+  if (routineList || seriesOnHiddenRoutine(o.series, b, o.date)) return stepsAnswer(op, await changeBlockSteps(o.date, b, op, o.raw))
   const of = seriesOfBlock(o.series, b, o.date)
   const scope = of ? (o.scope.current ?? (await askScope('change', blockName(b, o.names), occurrenceRuleText(of, o.date, o.today)))) : 'only'
   if (!scope) return false

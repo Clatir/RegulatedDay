@@ -15,6 +15,7 @@ import { personName, type RdFile } from '@shared/model/rd'
 import { CASE_LIST_NAMES, CASE_LISTS, PRIORITY_NAMES, type RequestRecord } from '@shared/model/requests'
 import { isDone, listOf } from '@shared/engine/cases'
 import { shortDay } from '@shared/quickDates'
+import { ownSteps } from '@shared/model/routineSteps'
 import type { Routine } from '@shared/model/routines'
 import { currentSeries, seriesVersionOn, type SeriesPlan } from '@shared/model/series'
 import { occurrenceBlock } from '@shared/engine/series'
@@ -23,6 +24,7 @@ import { settingsOn } from '@shared/model/settings'
 import { textWithSteps } from '@shared/model/steps'
 import type { SearchRecord } from '@shared/search'
 import { addDays, weekday } from '@shared/time/zone'
+import { pageShown } from '../../store/features'
 import { PAGES, type Page } from '../../store/ui'
 import { glossaryRecords } from '../help/glossary'
 import { SECTION_KEYS, settingRecords } from '../settings/settingsIndex'
@@ -84,11 +86,13 @@ export const dayHint = (date: string, today: string): string => `${date === toda
 
 export function searchRecords(i: RecordsInput): SearchRecord[] {
   const out: SearchRecord[] = commandsOf(i.phone === true)
-  for (const p of PAGES) out.push({ kind: 'screen', id: p, title: i.pageLabel[p], ...(i.pageKeys(p) ? { hint: i.pageKeys(p)! } : {}) })
+  // A function put away (D1130): its screen and its records are not found – its field of the settings is, so it can be found and brought back.
+  const on = i.rd.general.features
+  for (const p of PAGES) if (pageShown(p, on)) out.push({ kind: 'screen', id: p, title: i.pageLabel[p], ...(i.pageKeys(p) ? { hint: i.pageKeys(p)! } : {}) })
   // The sections of the settings and their fields by the labels (UX14): Enter scrolls to the field.
-  out.push(...settingRecords(true, i.phone === true))
+  out.push(...settingRecords(true, i.phone === true, on))
   // The concepts of „Jak to działa” (UX15, E3): Enter opens the window at the concept.
-  out.push(...glossaryRecords())
+  out.push(...glossaryRecords(on))
   // The tree of „Kategorie” (D510): categories, subcategories (the category in the hint) and variants – Enter opens it in the settings.
   const groupName = new Map(i.rd.categoryGroups.map((g) => [g.id, g.name]))
   for (const g of i.rd.categoryGroups) out.push({ kind: 'category', id: `${GROUP_PICK}${g.id}`, title: g.name, hint: g.archived ? 'kategoria w archiwum' : 'kategoria w ustawieniach' })
@@ -110,7 +114,7 @@ export function searchRecords(i: RecordsInput): SearchRecord[] {
     const hint = t.archived ? 'w archiwum' : undefined
     out.push({ kind: 'template', id: t.id, title: t.name, ...(hint ? { hint } : {}) })
     for (const b of templateVersionOn(t, addDays(i.today, 1))?.blocks ?? []) {
-      out.push({ kind: 'templateBlock', id: b.id, parent: t.id, title: blockName(b, names), text: textWithSteps(b.note, b.steps), hint: `szablon: ${t.name}` })
+      out.push({ kind: 'templateBlock', id: b.id, parent: t.id, title: blockName(b, names), text: textWithSteps(b.note, ownSteps(b, i.routines, !on.routines)), hint: `szablon: ${t.name}` })
     }
   }
 
@@ -121,7 +125,7 @@ export function searchRecords(i: RecordsInput): SearchRecord[] {
     // Ended by its date or its count (`SeriesPlan.last`), as the list of „Szablony” says it.
     const last = lastOf.get(s.id) ?? s.until
     const ended = last != null && last < i.today
-    out.push({ kind: 'series', id: s.id, title: blockName(occurrenceBlock(s, v.block, i.today), names), text: textWithSteps(seriesText(s, i.today), v.block.steps), hint: ended ? 'seria zakończona' : 'seria' })
+    out.push({ kind: 'series', id: s.id, title: blockName(occurrenceBlock(s, v.block, i.today), names), text: textWithSteps(seriesText(s, i.today), ownSteps(v.block, i.routines, !on.routines)), hint: ended ? 'seria zakończona' : 'seria' })
   }
 
   // „Sprawy” (D383, SNT6): in the order of the lists, the newest first; the hint says what it is and where it lies. The
@@ -136,7 +140,7 @@ export function searchRecords(i: RecordsInput): SearchRecord[] {
     const priority = r.priority && !isDone(r) ? ` · ${PRIORITY_NAMES[r.priority].name.toLowerCase()}` : ''
     out.push({ kind: 'request', id: r.id, title, text: textWithSteps(r.note, r.steps), hint: `${r.kind === 'task' ? 'zadanie' : 'prośba'} · ${CASE_LIST_NAMES[list]}${r.state === 'dropped' ? ' · porzucone' : ''}${due}${priority}` })
   }
-  for (const r of [...i.routines].sort((a, b) => a.name.localeCompare(b.name, 'pl'))) {
+  for (const r of on.routines ? [...i.routines].sort((a, b) => a.name.localeCompare(b.name, 'pl')) : []) {
     out.push({ kind: 'routine', id: r.id, title: r.name, text: [...r.normal, ...r.worse].map((s) => s.name).filter(Boolean).join(' · '), ...(r.archived ? { hint: 'w archiwum' } : {}) })
   }
   // „Wydarzenie”: its dates are the hint („18–20.11”); Enter opens its card in „Tydzień” (D405).

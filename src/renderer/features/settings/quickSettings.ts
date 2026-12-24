@@ -4,6 +4,7 @@
  * for them. Pure: the values come in, the writes are `quickApply.ts`. A row of a change is an action of its own (`kind: 'action'`) – Enter on
  * the setting itself still opens it. A value out of the field's range, or one the setting has, gives a row that only leads to the field.
  */
+import { FEATURES, FEATURE_INFO, type FeatureId } from '@shared/model/features'
 import { NUMBER_FIELDS, TOGGLE_FIELDS, parseField, settingValueText, shownField, type NumberField } from '@shared/model/fields'
 import { MODULES, MODULE_NAMES, type GeneralSettings, type ModuleId } from '@shared/model/rd'
 import type { RulesSettings } from '@shared/model/settings'
@@ -19,6 +20,7 @@ export type QuickWrite =
   | { kind: 'dated'; path: readonly string[] }
   | { kind: 'general'; key: string }
   | { kind: 'module'; module: ModuleId }
+  | { kind: 'feature'; feature: FeatureId }
   | { kind: 'pref'; patch: (on: boolean, prefs: MachinePrefs) => Partial<MachinePrefs> }
   | { kind: 'autostart' }
   | { kind: 'nightInstall' }
@@ -103,6 +105,8 @@ export function quickSettings(scope: QuickScope): QuickSetting[] {
     ? []
     : [
         ...MODULES.map((m): QuickSetting => ({ key: `module.${m}`, field: `field-module-${m}`, title: MODULE_NAMES[m], keys: m === 'water' ? 'moduł woda' : 'moduł', write: { kind: 'module', module: m }, say: [`Włącz moduł „${MODULE_NAMES[m]}”`, `Wyłącz moduł „${MODULE_NAMES[m]}”`] })),
+        // D1130: a function of „Czego nie używasz?” – „ukryj macierz” says the same as „wyłącz macierz”.
+        ...FEATURES.map((id): QuickSetting => ({ key: `feature.${id}`, field: `field-feature-${id}`, title: FEATURE_INFO[id].name, write: { kind: 'feature', feature: id }, words: { on: ['pokaż'], off: ['ukryj'] } })),
         ...NUMBER_FIELDS.filter((f) => f.group !== 'dayTypes' && shownField(f)).map((f): QuickSetting => ({ key: f.key, field: `field-${f.key}`, title: f.label, number: f, write: datedOrGeneral(f.scope, f.path) })),
         ...TOGGLE_FIELDS.map((f): QuickSetting => ({ key: f.key, field: `field-${f.key}`, title: f.label, write: datedOrGeneral(f.scope, f.path) }))
       ]
@@ -142,6 +146,8 @@ export function quickValue(s: QuickSetting, v: QuickValues, day: 'today' | 'tomo
       return atPath(v.general, [w.key])
     case 'module':
       return v.general.modules[w.module]
+    case 'feature':
+      return v.general.features[w.feature]
     case 'pref': {
       // The bar hidden by its „×” is not on the screen: switching it on brings it back (as its switch of the settings).
       if (s.key === BAR_KEY) return barChosen(v.prefs.desktopBar, v.barClosed)

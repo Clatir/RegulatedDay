@@ -12,6 +12,7 @@ import { OldLogsLine } from '../../components/OldLogsLine'
 import { EmptyState, cx } from '../../components/ui'
 import { onModal, useEscapeLayer } from '../../lib/escape'
 import { DIALOG_BACKDROP } from '../../lib/outside'
+import { withoutAway } from '../../lib/awayWords'
 import { useData } from '../../store/data'
 import { PAGE_LABEL, pageKeys } from '../../app/pages'
 import { PaletteActions } from './PaletteActions'
@@ -171,7 +172,7 @@ function PaletteBody() {
           aria-controls="search-list"
           aria-activedescendant={rowAt >= 0 ? `search-row-${rowAt}` : undefined}
           aria-label="Szukaj"
-          placeholder={compact ? 'Szukaj bloków, notatek, szablonów…' : 'Szukaj bloków, notatek, wydarzeń, szablonów, próśb, rutyn, ustawień…'}
+          placeholder={compact ? 'Szukaj bloków, notatek, szablonów…' : withoutAway('Szukaj bloków, notatek, wydarzeń, szablonów, próśb, rutyn, ustawień…', rd.general.features)}
           className={cx('input w-full shrink-0 rounded-none border-x-0 border-t-0 px-4 text-[14px]', compact ? 'min-w-0 flex-1 border-b-0' : 'h-[42px]')}
           data-testid="search-input"
         />

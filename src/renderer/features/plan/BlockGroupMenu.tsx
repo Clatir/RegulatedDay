@@ -27,6 +27,7 @@ import { saveGroupSources, sourcesFrom, sourcesWhy } from './groupSources'
 import { useBusy } from '../../lib/busy'
 import { parseEndAt } from '@shared/blockEnd'
 import { endBlockAt, finishBlock, happenedByPlan, liveEndAt, pauseBlock, startBlockNow } from '../today/blockNow'
+import { featureNow } from '../../store/features'
 import { useTheme } from '../../store/machine'
 import { ruleText } from '@shared/seriesText'
 import { createSeries } from '../series/seriesActions'
@@ -36,6 +37,8 @@ type Window = { kind: 'cost' | 'move' | 'weeks'; ids: string[] } | { kind: 'save
 
 /** Why the blocks of a selection cannot be saved as a template or a routine (N15): they are of several days. */
 export const SAVE_AS_DAYS_WHY = 'Szablon i rutynę zapiszesz z bloków jednego dnia'
+/** The same while „Rutyny” are put away (D1130). */
+const SAVE_TEMPLATE_DAYS_WHY = 'Szablon zapiszesz z bloków jednego dnia'
 
 /**
  * The day and the blocks of a selection for „Zapisz jako…” (N15): the day of „Dziś” (`where.date`) and the ids, or the keys of the columns by their
@@ -45,7 +48,7 @@ export function saveAsSource(view: GroupView, ids: readonly string[], where?: Gr
   if (view === 'today' && where && 'date' in where) return { date: where.date, ids: [...ids] }
   const keys = ids.map(parseBlockKey)
   const dates = new Set(keys.map((k) => k.date))
-  return dates.size === 1 ? { date: keys[0]!.date, ids: keys.map((k) => k.id) } : { why: SAVE_AS_DAYS_WHY }
+  return dates.size === 1 ? { date: keys[0]!.date, ids: keys.map((k) => k.id) } : { why: featureNow('routines') ? SAVE_AS_DAYS_WHY : SAVE_TEMPLATE_DAYS_WHY }
 }
 
 export function BlockGroupMenu({

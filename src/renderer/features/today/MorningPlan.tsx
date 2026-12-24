@@ -7,6 +7,7 @@
  * dzień” (D587) – its button in the header always. Nothing is blocked: a row left alone stays, the day goes on without the card.
  */
 import { useEffect, useRef, useState } from 'react'
+import { featureOn } from '@shared/model/features'
 import { dueBadge } from '@shared/engine/caseDates'
 import { morningMinutes } from '@shared/engine/cases'
 import { dayPlan } from '@shared/engine/createDay'
@@ -265,6 +266,7 @@ function UnclosedNotes({ list, today, disabled }: { list: MorningList; today: st
 function Notes({ model, names, list }: { model: DayModel; names: Names; list: MorningList }) {
   const { cases } = list.queue
   const yesterday = fromYesterday(model.ctx.plan, model.date)
+  const matrixOn = featureOn(names.rd, 'matrix')
   const priorityLine = morningPriorityLine(cases.items, names.rd.general.modules.requests, model.ctx.plan, cases.today)
   const { shift } = list
   return (
@@ -286,8 +288,8 @@ function Notes({ model, names, list }: { model: DayModel; names: Names; list: Mo
           <span className="flex-1" data-testid="priority-line-text">
             {priorityLine}
           </span>
-          {/* The matrix puts them all under „Ważne i pilne”, whichever list they stand on – the page opens on it. */}
-          <button type="button" className="btn" onClick={() => (rememberCasesView('matrix'), rememberMatrixFilter('all'), navigate('requests'))} data-testid="priority-line-open">
+          {/* The matrix puts them all under „Ważne i pilne”, whichever list they stand on – the page opens on it (put away, D1130: on the lists). */}
+          <button type="button" className="btn" onClick={() => (matrixOn && (rememberCasesView('matrix'), rememberMatrixFilter('all')), navigate('requests'))} data-testid="priority-line-open">
             Pokaż w „Sprawach”
           </button>
         </Card>
