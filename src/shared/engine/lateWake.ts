@@ -142,11 +142,13 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
   const shifts: LateWake['shifts'] = []
   for (const b of [...ctx.plan].sort((x, y) => (x.startMin ?? 0) - (y.startMin ?? 0))) {
     const rules = state.settings.categories[b.categoryId]
-    if (b.id === first.id || !rules || b.fixed || b.anchor || b.startMin == null) continue
+    const fact = state.facts.blocks.get(b.id)
+    // One called off or parked is not in the morning any more: `lateWakeChange` moves no such block.
+    if (b.id === first.id || !rules || b.fixed || b.anchor || b.startMin == null || fact?.cancelledAt != null || fact?.parkedAt != null) continue
     const from = planned.get(b.id) ?? b.startMin
     if (from >= firstFixed) continue
     let undo: string | undefined
-    if (state.facts.blocks.get(b.id)?.startedAt != null) {
+    if (fact?.startedAt != null) {
       // Begun by itself and touched by nothing but the app since (`appCourse` – also sent behind by a fixed start, D701); begun by you – it stays.
       // T6017: one begun by „Zaczyna i kończy się sam” away from the computer too (at the computer it begins only after your first use – no sleep).
       const a = awayStartOf(state, b.id, placeOf(rules, b.variantId) === 'away')

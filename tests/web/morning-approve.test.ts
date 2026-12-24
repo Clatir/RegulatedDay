@@ -173,6 +173,28 @@ describe('jeden klik zapisuje cały poranek', () => {
     expect(m.events(m.yesterday, 'ritual.close')).toEqual([])
   })
 
+  it('jeden z plików tego samego zapisu nie wszedł (sprawa „na dziś”): odpowiedzi dnia liczą się jako zapisane i „Cofnij” je cofa, zatwierdzenie czeka', async () => {
+    const edit = m.rd.edit!
+    m.rd.edit = async (entries) => {
+      const own = entries.filter((e) => e.rel.startsWith('days/'))
+      const out = await edit(own)
+      return entries.map((e) => (own.includes(e) ? out[own.indexOf(e)]! : ({ status: 'broken' } as EditOutcome)))
+    }
+    await click('ask-session-ny-no')
+    await click('deadline-today')
+    await click('morning-approve')
+    await saved()
+    expect(toasts()).toContain('Zapisano 3 z 4 odpowiedzi – reszta czeka')
+    expect(sessions().ny).toBe('no')
+    expect(m.sprawa('umowa').list).toBe('inbox')
+    expect(m.events(m.today, 'boundary.approve')).toEqual([])
+    m.rd.edit = edit
+    await undoLast()
+    expect(sessions().ny).toBeUndefined()
+    expect(m.events(m.today, 'energy.checkin')).toEqual([])
+    expect(m.events(m.yesterday, 'ritual.close')).toEqual([])
+  })
+
   it('„Cofnij”, gdy folder nie odpowiada: zostaje do powtórzenia i dokańcza to, czego nie cofnęło', async () => {
     await click('morning-approve')
     await saved()

@@ -173,13 +173,28 @@ describe('„Zastosuj” karty „Wstałeś później?” (D1113)', () => {
     expect(file()).toEqual(raw)
   })
 
+  it.each(['cancel', 'park'] as const)('blok poranka zdjęty z planu (%s): karta go nie wypisuje, a „Zastosuj” przesuwa resztę', async (a) => {
+    const t = await asked()
+    // The second breakfast: its start by itself taken back, then taken off the plan.
+    const start = (await t.events()).find((e) => e.k === 'block.start' && (e as { block?: string }).block === t.id.sp)!
+    expect((await t.folder.timerClick({ a: 'undo', target: start.id })).ok).toBe(true)
+    expect((await t.folder.timerClick({ a, block: t.id.sp })).ok).toBe(true)
+    const shown = lateWakeShown((await t.card())!)
+    expect(shown.moves.map((m) => m.id)).toEqual([t.id.sn, t.id.an])
+    const r = await t.folder.lateWake(DAY, shown)
+    if (!r.ok) throw new Error(r.why)
+    expect(await t.hours()).toMatchObject({ sn: [525, 30], sp: [420, 30], an: [585, 120] })
+  })
+
   it('nieudany log: plik wraca, nic się nie parkuje; nieudany log przy „Cofnij”: zmiana stoi i da się ją cofnąć', async () => {
     const t = await asked()
     const [hours, begun, raw] = [await t.hours(), await t.begun(), file()]
     const shown = { ...lateWakeShown((await t.card())!), parks: [t.id.na] }
     const writeOn = vi.spyOn(t.folder as unknown as { writeOn: () => Promise<unknown> }, 'writeOn').mockRejectedValueOnce(new Error('dysk zajęty'))
     await expect(t.folder.lateWake(DAY, shown)).rejects.toThrow('dysk zajęty')
-    expect(file()).toEqual(raw)
+    // The answer taken out leaf by leaf (`LEAF_MAPS`) may leave its map empty – the same as none.
+    const { asked: left = {}, ...rest } = file()
+    expect([rest, left]).toEqual([raw, {}])
     expect(await t.parked()).toEqual([])
     const r = await t.folder.lateWake(DAY, shown)
     if (!r.ok) throw new Error(r.why)

@@ -21,7 +21,7 @@ import { CLOSE_UNDO } from '@shared/engine/ritual'
 import { GOAL_AREAS, type GoalsPatch } from '@shared/model/goals'
 import { UNDO_DONE, UNDO_KEPT } from '../../lib/undoStack'
 import { DAY_UNREADABLE, planMorning, undoFiles, undoStands, type MorningResult } from '../../store/cases'
-import { dayFilesNow, editOf, isSaved, logEvents, rawRecord, recordsNow, reloadData, trySaveGoals, trySaveWith, useData } from '../../store/data'
+import { dayFilesNow, editOf, isSaved, logEvents, outcomeFate, rawRecord, recordsNow, reloadData, trySaveGoals, trySaveWith, useData } from '../../store/data'
 import { readDay, type DayModel } from '../../store/day'
 import { UndoNotDone } from '../../store/groupLine'
 import { keptMorning, returnMorning, spendMorning, toast, UNDO_MS, undoToast, type MorningKept } from '../../store/ui'
@@ -233,12 +233,15 @@ async function approveAll(model: DayModel, names: Names, write: MorningWrite, qu
         }
         return sent.files.map((f) => f.entry)
       })
-      if (!isSaved(out)) throw new Stopped()
-      for (const r of sent.rows) written.add(r)
+      // The files of one save stand or fall each on its own: what went in has its „Cofnij” also when a neighbour did not (as on the bar).
+      const laid = sent.files.filter((_, i) => out != null && outcomeFate(out[i]) === 'saved')
+      const waits = new Set(sent.files.filter((f) => !laid.includes(f)).flatMap((f) => f.rows))
+      for (const r of sent.rows) if (!waits.has(r)) written.add(r)
       for (const r of sent.gone) gone.add(r)
       // Today's file goes back with the sprawy of the click (all or none); a holiday's file is a day of its own.
-      const own = sent.files.filter((f) => dateOfFile(f.rel) == null || f.rel === paths.day(date))
-      for (const group of [...sent.files.filter((f) => !own.includes(f)).map((f) => [f]), own]) if (group.length) step(group.flatMap((f) => f.rows), () => answersBack(group))
+      const own = laid.filter((f) => dateOfFile(f.rel) == null || f.rel === paths.day(date))
+      for (const group of [...laid.filter((f) => !own.includes(f)).map((f) => [f]), own]) if (group.length) step(group.flatMap((f) => f.rows), () => answersBack(group))
+      if (!isSaved(out)) throw new Stopped()
     }
     if (write.goals) {
       const { row, month, patch } = write.goals
