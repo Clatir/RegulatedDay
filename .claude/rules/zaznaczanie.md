@@ -88,7 +88,7 @@ paths:
   (kreator, kopia dnia – bez zmian) albo `selection` + `onContext` (Kalendarz). **Zwykły klik tylko otwiera dzień** (D295, T1585) i nie rusza zaznaczenia; zaznaczanie zaczyna się
   od Ctrl+klik albo przeciągnięcia (zakres zaczyna się po wejściu w inny dzień, powrót na dzień startowy zwija go, puszczenie tam nie otwiera dnia), potem Shift+klik. `order` hooka
   to dni po dacie od początku siatki do końca, rozszerzone o zaznaczone dni spoza niej (`daysBetween`, `reach`) – zakres i Shift+strzałki idą przez miesiące.
-- Liczba „Zaznaczone dni: N” zostaje tylko w pasku działań (T1586; `daysSummary` jest w `shared`, Kalendarz go nie używa). Menu „Zmień N dni” (`dayMenu.ts`, czyste): „Typ dnia”
+- Liczba „Zaznaczone dni: N” zostaje tylko w pasku działań (T1586; `daysSummary` jest w `shared`, Kalendarz go nie używa). Menu „Zmień N dni”, jednego dnia „Dzień DD.MM.RRRR” (`dayMenu.ts`, `menu-dnia.md`): „Typ dnia”
   (podmenu z ✓/„—”, „Typ z tygodnia”), „Pobudka” (pole z Enter, `parseField` jak `TimeField`) i „Pobudka z typu”; stany ✓/„—” z plików zaznaczonych dni, także spoza siatki
   (`readDayFiles` przed otwarciem); wyłączone z powodem, gdy żaden dzień nie pasuje (typ – od jutra, pobudka – od dziś), w trakcie zapisu – „Zapisuję…”.
 - Linia `GroupLine view="calendar"` po zmianie ≥ 2 dni (jeden dzień – bez linii, `undoToast` „Typ dnia 14.12.2026: Wolne · Cofnij” → `undoOneDay` = `undoDayEdits`, D563 B2; „Cofnij” przywraca typ i zajęcia zjazdu zdjęte zmianą typu): typ – `saveDays` zbiera `WeekPushedDay` (`movedDay`), `undoDayEdits` (`dayGroup.ts`);

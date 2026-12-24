@@ -13,13 +13,14 @@ import { paths } from '@shared/data/paths'
 import { movableBlock, plannedSpan } from '@shared/engine/blocks'
 import { aheadDropOk, isAhead, movedAheadText, unanchored, withoutRun } from '@shared/engine/moveAhead'
 import { UndoNotDone, undoneWith } from '../../store/groupLine'
-import { toast } from '../../store/ui'
+import { toast, type AlsoAction } from '../../store/ui'
 import { dayAsked, MOVE_ASKED_TEXT, moveAskedText, moveFate, moveFateSaid, PLAN_CHANGED_TEXT, unrunAfter } from '../today/dayActions'
 import { pushedText } from '@shared/engine/pushApart'
 import { stayedText } from './weekText'
 import { undoWeekPush } from './weekActions'
 import { mayMoveBetween } from '@shared/engine/calendarViews'
 import { dayPlan } from '@shared/engine/createDay'
+import { restBeside } from '@shared/engine/dragRest'
 import { moveBetweenDays, movedBlock, onlySelected, stayRuleOf } from '@shared/engine/planEdit'
 import { pushApart, withBlock } from '@shared/engine/pushApart'
 import { logicalClock, plDateWithWeekday } from '@shared/format'
@@ -32,9 +33,10 @@ import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type We
 import { blockNow, movedText, putChange, withPushed, type PushedStart } from '../today/dayActions'
 import { axisEndOf, dragChange, moveOverlap, moveSpread, onUnsettled, parallelChange, planAfter, pushedStarts } from '../today/dayPush'
 import { overlapAfter, overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
-import { daySpread, spreadDays, type DaySpread } from '../today/groupActions'
+import { daySpread, energyOptions, spreadDays, type DaySpread } from '../today/groupActions'
 import { blockName } from '../plan/blockView'
 import { copyBlockTo } from '../plan/blockCopy'
+import { restAlso } from '../plan/restDrag'
 import { dayPlace } from '../attachments/attachView'
 import { dayHeading } from './weekText'
 import { weekday } from '@shared/time/zone'
@@ -49,6 +51,8 @@ export interface WeekMove {
   to: string
   /** Logical minutes of the target day (the 5-min grid of the drag). */
   startMin: number
+  /** D1117: where its tile stood (the minutes of „Resztę też o ±N min” are counted from there); left out – no such button. */
+  shownMin?: number
   /** The names of the source day (D424: a block anchored to it that stays is named in the line); none – „blok”. */
   names?: Names
   /**
@@ -92,7 +96,7 @@ export interface WeekMoved {
    * nothing pushed, nothing under it; never a begun one: the message with „Cofnij” says it („Przeniesiono „X” na 09:15” / „… na wt 06.01 09:15”) and
    * `push` is what its „Cofnij” takes back (`tellMoved`). Otherwise null – the line (`push`) is all there is, as before.
    */
-  said?: { text: string; push: WeekPush }
+  said?: { text: string; push: WeekPush; also?: AlsoAction }
   /** D706: the block moved had begun (its run is still in the day – `unrunMoved` takes it off). */
   begun?: true
   /** The days written (for a „Cofnij” of a move with no line of its own – D706). */
@@ -203,6 +207,9 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
   let lies: { text: string; spread?: DaySpread } | null = null
   let text: string | null = null
   let same = false
+  // D1117: the minutes from where its tile stood, and how far each block of the rest really goes by them (none – nothing to move).
+  let by = 0
+  let beside: number[] = []
   const state: SendState = { afterSend: false }
   const out = await trySaveWith(async () => {
     const files = await window.rd.dayFiles([m.from])
@@ -227,6 +234,11 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
       return []
     }
     if (onto) text = onto.text
+    else if (m.shownMin != null && !begun) {
+      by = m.startMin - m.shownMin
+      // Counted as the click counts it: from the tiles as the axis draws them with the module on (D642).
+      beside = restBeside({ ...source, energy: { enabled: energyOptions().moduleOn === true } }, file, [m.blockId], by, today)
+    }
     // D706: a block „po bloku” gone by – its anchor becomes the hour it is put at (D708 p. 3).
     const dragged = dragChange(source, m.blockId, span, null, span, true)!
     const c = onto ?? (m.ahead ? unanchored(dragged) : dragged)
@@ -268,10 +280,11 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
   const said = text
   const l = lies as { text: string; spread?: DaySpread } | null
   const parallel = status === 'saved' && d && said != null ? { parallel: { text: said, undo: d.moved === 0 && !l ? { date: d.date, entry: d.entry, made: d.made } : null } } : {}
+  const also = d && beside.length ? { also: restAlso('week', [{ date: m.from, ids: [m.blockId] }], by, [d], beside) } : {}
   // D708: nothing pushed, but it lies on others – the line with „Rozsuń” and the move's „Cofnij”.
-  if (status === 'saved' && d && d.moved === 0 && l) return { status, push: { days: [d], ...liesOf(l) }, pushed: 0, lies: l.text, ...parallel }
+  if (status === 'saved' && d && d.moved === 0 && l) return { status, push: { days: [d], ...liesOf(l), ...also, within: said ?? movedText(m.name, m.startMin) }, pushed: 0, lies: l.text, ...parallel }
   // D975: a plain move (nothing pushed, nothing under it, no drop onto a block) – the message with „Cofnij”, no line.
-  if (status === 'saved' && d && d.moved === 0 && said == null) return { status, push: null, pushed: 0, said: { text: movedText(m.name, m.startMin), push: { days: [d] } } }
+  if (status === 'saved' && d && d.moved === 0 && said == null) return { status, push: null, pushed: 0, said: { text: movedText(m.name, m.startMin), push: { days: [d] }, ...also } }
   if (status !== 'saved' || !d || d.moved === 0) return { status, push: null, pushed: 0, ...parallel }
   await tellBar(d, today)
   return { status, push: { days: [d] }, pushed: d.moved, ...parallel }
@@ -373,10 +386,10 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
   }
 }
 
-/** The words of the line and its „Rozsuń” (D708) for a week's line. */
+/** The words of the line and its „Rozsuń” (D708) for a week's line; the button answers true once written (`AlsoAction`). */
 function liesOf(l: { text: string; spread?: DaySpread }): Pick<WeekPush, 'lies' | 'act'> {
   const spread = l.spread
-  return { lies: l.text, ...(spread?.pushed.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('week', [spread]) } } : {}) }
+  return { lies: l.text, ...(spread?.pushed.length ? { act: { label: SPREAD_LABEL, run: async () => (await spreadDays('week', [spread])) ?? true } } : {}) }
 }
 
 /**

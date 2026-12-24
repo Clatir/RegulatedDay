@@ -9,6 +9,7 @@ import type { CloseOptions, RitualValue } from '@shared/engine/ritual'
 import { ROUTINE_VERSIONS, MAX_STEPS } from '@shared/model/routines'
 import type { EditEntry, EventIn, RdApi, TimerIn } from '@shared/api'
 import { lateWakeShownFrom, lateWakeUndoFrom } from '@shared/engine/lateWakeApply'
+import { pastActFrom, pastUndoFrom } from '@shared/engine/pastFix'
 import { wokeNowUndoFrom } from '@shared/engine/wokeNow'
 import type { DataHub } from './hub'
 
@@ -39,6 +40,8 @@ export const DATA_CHANNELS = [
   'undoWokeNow',
   'lateWake',
   'undoLateWake',
+  'pastChange',
+  'undoPastChange',
   'undoTypeChange',
   'applyTemplateDays',
   'judgeTemplateUndo',
@@ -202,6 +205,8 @@ export function dataApi(deps: DataApiDeps): DataApi {
     undoWokeNow: (undo: unknown) => hub().undoWokeNow(wokeNowUndoFrom(undo)),
     lateWake: (day: unknown, shown: unknown) => hub().lateWake(String(day), lateWakeShownFrom(shown)),
     undoLateWake: (undo: unknown) => hub().undoLateWake(lateWakeUndoFrom(undo)),
+    pastChange: (day: unknown, act: unknown) => hub().pastChange(String(day), pastActFrom(act)),
+    undoPastChange: (undo: unknown) => hub().undoPastChange(pastUndoFrom(undo)),
     undoRestStarts: (day: unknown, ids: unknown, keep: unknown) => hub().undoRestStarts(String(day), strings(ids), strings(keep)),
     undoTypeChange: (day: unknown, ids: unknown) => hub().undoTypeChange(String(day), strings(ids)),
     // D547, D550: „Zastosuj szablon” – the days' files and the facts of its blocks gone by in one step, and its „Cofnij”.

@@ -28,6 +28,7 @@ import { foldFacts, isRunning, isRunningRequest, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
 import { dayOutcome, outcomeChanges, type DayOutcome, type OutcomeChange } from './outcome'
 import { ASK_CANCEL_MOVES, parkedHow, parkedItems, type ParkedHow } from './parked'
+import { endedAtDrafts, pastEndDrafts } from './pastFix'
 import { simEvents } from './sim'
 import { templateDoneUndo } from './templateApply'
 import { closePausedEnds, fixedWorkLeft, heldByRequests, lastWorkStop, plannedEndOf, requestHoldsWork, setsWorkEnd, timerNow, workEndParking, workEndReaches, type TimerDraft } from './timer'
@@ -368,9 +369,12 @@ function explainAnswer(state: DayState, x: Explain | null, choice: string, at: n
 /**
  * The end of a block corrected: an automatic end goes („Cofnij”) and yours is written; your own end gets a „korekta”.
  * Null outside the block's start and now (later would paint work into the future, earlier a block of no length).
+ * With the day's log (`ctx`) – by the rule of its edges on the axis (D1114, `pastEndDrafts`): also before its last pause.
  */
-function endAt(state: DayState, b: BlockFact, at: number, end: number): TimerDraft[] | null {
+function endAt(state: DayState, b: BlockFact, at: number, end: number, ctx?: DayContext): TimerDraft[] | null {
   if (b.startedAt == null || end <= atOf(state.grid, b.startedAt) || end > atOf(state.grid, state.now)) return null
+  const drafts = ctx ? pastEndDrafts(ctx, state, b.id, end, at) : null
+  if (drafts) return drafts
   if (b.endId && state.facts.autos.some((a) => a.id === b.endId)) return [{ k: 'undo', at, target: b.endId, reason: 'ritual' }, { k: 'block.end', block: b.id, at: end, done: true, rule: null }]
   return [{ k: 'block.fix', block: b.id, at, start: null, end }]
 }
@@ -380,7 +384,7 @@ function endAt(state: DayState, b: BlockFact, at: number, end: number): TimerDra
  * instant (ms) for „skończył się o …”, „Pracowałem do …”, a person, a stretch for „zaznacz odcinek”. `plan` – the day's plan: a
  * start the answer writes („odbył się”, a meal after an absence) carries what names the block (T1024).
  */
-export function ritualAnswer(state: DayState, row: RitualRow, choice: string, at: number, value: RitualValue = null, item: string | null = null, plan: readonly PlanBlock[] = []): TimerDraft[] | null {
+export function ritualAnswer(state: DayState, row: RitualRow, choice: string, at: number, value: RitualValue = null, item: string | null = null, plan: readonly PlanBlock[] = [], ctx?: DayContext): TimerDraft[] | null {
   const g = state.grid
   const f = state.facts
   const ms = typeof value === 'number' ? value : null
@@ -405,7 +409,7 @@ export function ritualAnswer(state: DayState, row: RitualRow, choice: string, at
       if (choice === 'ok') return [...row.items.flatMap((x) => (x.explain ? explainCheck(x.explain, at) : [])), mark]
       const x = row.items.find((i) => i.block === item)
       if (!x) return null
-      if (choice === 'endedAt' && ms != null) return endAt(state, f.blocks.get(x.block)!, at, ms)
+      if (choice === 'endedAt' && ms != null) return endAt(state, f.blocks.get(x.block)!, at, ms, ctx)
       return explainAnswer(state, x.explain, choice, at, ms)
     }
     case 'absence': {
@@ -424,12 +428,15 @@ export function ritualAnswer(state: DayState, row: RitualRow, choice: string, at
       const asked = row.kind === 'away' ? row.end : row.at
       const q = question(state, row.question, row.kind === 'away' ? 'return' : 'shutdown', row.block, asked)
       if (choice === 'ok') return [...(answerEvents(state, q, 'keep', at, null, plan) ?? []), mark]
-      if (choice === 'endedAt' && ms != null) return answerEvents(state, q, 'endedAt', at, ms, plan)
+      if (choice === 'endedAt' && ms != null) {
+        const drafts = answerEvents(state, q, 'endedAt', at, ms, plan)
+        return ctx ? endedAtDrafts(ctx, state, row.block, ms, at, drafts) : drafts
+      }
       return null
     }
     case 'fixedMinutes':
       if (choice === 'ok') return [mark]
-      if (choice === 'endedAt' && ms != null) return endAt(state, f.blocks.get(row.block)!, at, ms)
+      if (choice === 'endedAt' && ms != null) return endAt(state, f.blocks.get(row.block)!, at, ms, ctx)
       return null
     case 'skipped': {
       if (choice === 'cancel') return [{ k: 'block.cancel', block: row.block, at, rule: 'ritual' }]

@@ -13,6 +13,8 @@ import type { DayFacts } from '@shared/engine/facts'
 import { stayHowOf, type StayHow } from '@shared/engine/planEdit'
 import type { PlanBlock } from '@shared/model/plan'
 import { UNDO_LINE_MS } from '@shared/widget'
+import { mergedUndo } from '../lib/undoStack'
+import { ranAlso, type AlsoAction } from './ui'
 
 /** What „Dodaj” did to one day of the range: the one edit of its file, the file it created, how many blocks it pushed apart. */
 export interface WeekPushedDay {
@@ -38,10 +40,14 @@ export interface WeekPush {
   move?: { blockId: string; name: string; from: string; to: string; stayed?: Stayed[] }
   /**
    * D708 p. 2: the moved block lies on others there – the words („Nakłada się na 2 bloki”, „nakłada się na stały (12:30)”) and „Rozsuń” (the push
-   * apart of before on a click). Absent – nothing under it.
+   * apart of before on a click). Absent – nothing under it, or it was pushed apart.
    */
   lies?: string
-  act?: { label: string; run: () => Promise<string | void> }
+  act?: AlsoAction
+  /** The words of a move within its day („Przeniesiono „X” na 13:30”) – the line's, once nothing lies under it any more. */
+  within?: string
+  /** D1117: „Resztę też o ±N min” after a move within its day – the line stays until it is written. */
+  also?: AlsoAction
 }
 
 /** A block anchored to the moved one that stayed on its day: its name and why (D424, D426, T965). */
@@ -73,6 +79,8 @@ export interface WeekPushLine {
   until: number
   /** Its change on the window's stack of „Cofnij” (N23, `showWeekLine`): the button runs it by the stack. */
   undoId?: number
+  /** „Rozsuń” or „Resztę też…” is being written: the buttons and Ctrl+Z are off, the line stands whatever the time. */
+  going?: true
 }
 
 export const useWeekPush = create<{ line: WeekPushLine | null }>(() => ({ line: null }))
@@ -83,10 +91,50 @@ let ending: ReturnType<typeof setTimeout> | null = null
 /** The line of a „Dodaj” that pushed blocks apart, from `now`; it ends by itself after `UNDO_LINE_MS`. Returns which line it is. */
 export function showWeekPush(push: WeekPush, now = Date.now(), undoId?: number): number {
   const which = ++seq
-  if (ending) clearTimeout(ending)
-  ending = setTimeout(() => clearWeekPush(which), UNDO_LINE_MS)
+  arm(which, UNDO_LINE_MS)
   useWeekPush.setState({ line: { seq: which, push, until: now + UNDO_LINE_MS, ...(undoId != null ? { undoId } : {}) } })
   return which
+}
+
+/** The end of the line `which` in `ms` – never under a button being written (`pressWeekPush` ends it, or gives it a new term). */
+function arm(which: number, ms: number): void {
+  if (ending) clearTimeout(ending)
+  ending = setTimeout(() => {
+    if (!weekPushGoing(which)) clearWeekPush(which)
+  }, ms)
+}
+
+/** „Rozsuń” or „Resztę też…” of the line `which` is being written. */
+export const weekPushGoing = (which: number): boolean => {
+  const { line } = useWeekPush.getState()
+  return line?.seq === which && line.going === true
+}
+
+/**
+ * The button `kind` of the line `which`, once at a time: „Rozsuń” (`act`, D708), „Resztę też o ±N min” (`also`, D1117). Written: „Rozsuń” – the line stays
+ * with the move's „Cofnij” alone (nothing lies under the block any more; the rest counted from here would move those blocks twice); „Resztę też” – the line
+ * goes and its change leaves the stack (the new line's „Cofnij” takes back both). Not written – the line as it was, for a new term when its own has passed.
+ */
+export async function pressWeekPush(which: number, kind: 'act' | 'also'): Promise<void> {
+  const line = useWeekPush.getState().line
+  const action = line?.seq === which && !line.going ? line.push[kind] : undefined
+  if (!line || !action) return
+  const put = (patch: (l: WeekPushLine) => WeekPushLine) => useWeekPush.setState((s) => (s.line?.seq === which ? { line: patch(s.line) } : s))
+  put((l) => ({ ...l, going: true }))
+  const done = await ranAlso(action)
+  if (done && kind === 'also') {
+    mergedUndo(line.undoId)
+    return clearWeekPush(which)
+  }
+  const now = Date.now()
+  put(({ going: _going, ...l }) => {
+    const until = l.until > now ? l.until : now + UNDO_LINE_MS
+    if (!done) return { ...l, until }
+    const { act: _act, also: _also, lies: _lies, ...push } = l.push
+    return { ...l, until, push }
+  })
+  const left = weekPushLeft(useWeekPush.getState().line, now)
+  if (useWeekPush.getState().line?.seq === which) arm(which, left)
 }
 
 /** How long the line still stands (ms; 0 and less – it is over, or none). */

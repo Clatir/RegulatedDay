@@ -33,7 +33,9 @@ import type { DaySnapshot } from '@shared/model/events'
 import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
 import { dayFilesNow, editOf, isSaved, outcomeFate, reloadData, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { countedDay, dayUsable, type DayModel } from '../../store/day'
-import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
+import { skipCheckin, toast, undoToast, useUi, type AlsoAction } from '../../store/ui'
+import { pastToast, takePastAdd, undoPast } from '../../store/past'
+import { ADDED_DONE_TEXT } from '@shared/pastText'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer, type GroupView } from '../../store/groupLine'
 import { runOffText } from '@shared/engine/moveAhead'
 import { checkinSkipId } from '@shared/engine/reminders'
@@ -66,7 +68,13 @@ export function saveDay(date: string, seen: RawRecord | null, next: (raw: RawRec
 export function newBlocksToast(added: ReadonlyArray<{ date: string; id: string }>): void {
   const n = added.length
   if (!n) return
-  undoToast(n === 1 ? 'Dodano blok' : `Dodano ${n} ${plural(n, 'blok', 'bloki', 'bloków')}`, () => Promise.all(added.map((a) => saveDay(a.date, null, (raw) => takeBlock(raw, a.id)))), { redo: true })
+  const text = n === 1 ? 'Dodano blok' : `Dodano ${n} ${plural(n, 'blok', 'bloki', 'bloków')}`
+  // D1114: a block put in at hours gone by is done too – taken back with its facts, in the main process.
+  const past = new Map(added.flatMap((a) => { const u = takePastAdd(a.date, a.id); return u ? [[a.id, u] as const] : [] }))
+  const plain = added.filter((a) => !past.has(a.id))
+  const take = () => Promise.all(plain.map((a) => saveDay(a.date, null, (raw) => takeBlock(raw, a.id))))
+  if (past.size) pastToast(n === 1 ? ADDED_DONE_TEXT : text, [...past.values()].map((u) => () => undoPast(u)), plain.length ? take : undefined)
+  else undoToast(text, take, { redo: true })
 }
 
 // The block as the day's file holds it, and its fields changed over it – pure, in `dayEdits` (the group's changes use them too, D528).
@@ -236,10 +244,10 @@ export interface MoveLies {
 
 /**
  * The line of „Dziś” after a move of one block that left it on others (D708 p. 2): `text` („Nakłada się na 2 bloki”), „Rozsuń” (`act`) and
- * „Cofnij” – the move taken back while the file stands as it left it (`undoEditAnswer`).
+ * „Cofnij” – the move taken back while the file stands as it left it (`undoEditAnswer`). `also` – „Resztę też o ±N min” (D1117).
  */
-export function showMoveLine(date: string, entry: EditEntry, made: RawRecord | null, text: string, act?: GroupAct): void {
-  showGroupLine('today', { text, undo: () => undoEditAnswer(date, entry, made), redo: true, ...(act ? { act } : {}) })
+export function showMoveLine(date: string, entry: EditEntry, made: RawRecord | null, text: string, act?: GroupAct, also?: AlsoAction): void {
+  showGroupLine('today', { text, undo: () => undoEditAnswer(date, entry, made), redo: true, ...(act ? { act } : {}), ...(also ? { also } : {}) })
 }
 
 /**
@@ -261,7 +269,7 @@ export async function undoEditAnswer(date: string, entry: EditEntry, made: RawRe
  * A saved edit of a day said for 10 s with „Cofnij” (D492): the edit taken back in its turn while the file stands as it left it
  * (`editStands`, `inverseEdit` – a field changed since is a question); changed since – it stays, and the toast says so.
  */
-export function undoEditToast(date: string, entry: EditEntry, made: RawRecord | null, text: string, onUndone?: () => void): void {
+export function undoEditToast(date: string, entry: EditEntry, made: RawRecord | null, text: string, onUndone?: () => void, also?: AlsoAction): void {
   undoToast(text, () => {
     let stood = true
     void trySaveWith(async () => {
@@ -273,7 +281,7 @@ export function undoEditToast(date: string, entry: EditEntry, made: RawRecord | 
       // `onUndone` – the edit taken back (the cheapest swap's proposal comes back at once, T2643).
       else if (isSaved(o)) onUndone?.()
     })
-  }, { redo: true })
+  }, { redo: true, ...(also ? { also } : {}) })
 }
 
 /**

@@ -18,6 +18,7 @@ import { atOf, logicalSpan } from '@shared/engine/grid'
 import { reserveCauses } from '@shared/engine/reserveCause'
 import { isRunning, pausedPlaceOf, type BlockFact } from '@shared/engine/facts'
 import { selfStartNotices } from '@shared/engine/auto'
+import { pastEdges, pastGaps, type PastHours } from '@shared/engine/pastFix'
 import { runningEdges } from '@shared/engine/resize'
 import { plannedEndOf } from '@shared/engine/timer'
 import { durationLabel, logicalClock } from '@shared/format'
@@ -52,6 +53,8 @@ export interface DayAxis {
   energy: EnergyTrack | null
   /** D710: the spans of „Odcinam się” (`cutoffSpans`), logical minutes. */
   cutoffs: ReadonlyArray<{ from: number; to: number }>
+  /** D1114: the empty stretches gone by that ask „co tu było?” (`pastGaps`), logical minutes – a day's window only. */
+  gaps: PastHours[]
   from: number
   to: number
 }
@@ -131,6 +134,8 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
     // wizard's axes (`today` null) count their own lists only, as their panels show them (T1103).
     const counter = stepsCounter(today != null ? shownSteps(p, names.routines, model.dayFile) : p.steps)
     const kind = blockKind(p, names)
+    // D1114: gone by and drawn where it was (what it ran, or its plan's place) – its edges give the hours it really had.
+    const past = today != null && (f?.endedAt != null || passed || assumedAt) ? pastEdges(state, p.id) : null
     items.push({
       id: p.id,
       // As long as it lasts, also across the doubled hour of a 25-hour day (`logicalSpan` – the preview of a push the same).
@@ -176,6 +181,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
           ? { cost: { ...blockCosts(info, wholeCategories, info.rules), edit: true } }
           : {}),
       ...(edge ? { resize: 'end' as const } : {}),
+      ...(past ? { past } : {}),
       // D305: a block not begun nor gone, with its own hour (`ownHourBlock`: not after another block, not a session, a lecture,
       // nor a class imported from the PDF of „zjazdy” – D357), not passed – the one rule of
       // `movableBlock`, also for the columns of „Tydzień” and „3 dni” (D417).
@@ -199,6 +205,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
     // Named as everywhere (`namedById`); with its own name its category beside its hours, as „Tydzień” has it (`BlockBox`).
     const named = namedById(info.id, naming)
     const kind = named ? blockKind(named, names) : null
+    const past = today != null && f.endedAt != null ? pastEdges(state, info.id) : null
     items.push({
       id: info.id,
       ...logicalSpan(g, from, Math.max(to, from + 1)),
@@ -210,6 +217,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       background: false,
       dim: f.endedAt != null,
       ...(finishedBlock(f) ? { finished: true } : {}),
+      ...(past ? { past } : {}),
       // D501: begun outside the plan – its cost as the engine counts it now; changed from now on until it ends.
       ...(today != null ? { cost: { ...begunCosts(ctx, state, info, changes), edit: costEditable(f, model.date < today, false) } } : {}),
       waits: false
@@ -244,7 +252,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
     const cause = causes.get(i.id)
     if (cause) i.reserve = cause
   }
-  return { items, markers, energy, cutoffs, from: Math.min(lm(state.wake) - 30, 6 * 60), to: Math.max(lm(state.bedtime.forecast) + 30, 22 * 60) }
+  return { items, markers, energy, cutoffs, gaps: today != null ? pastGaps(state, items, model.date === today) : [], from: Math.min(lm(state.wake) - 30, 6 * 60), to: Math.max(lm(state.bedtime.forecast) + 30, 22 * 60) }
 }
 
 /**

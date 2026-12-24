@@ -10,7 +10,7 @@ import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
 import type { SearchKind, SearchRecord } from '@shared/search'
 import { commitActiveField } from '../lib/commit'
-import { registerUndo, UNDO_DONE, UNDO_KEPT, undoRunning } from '../lib/undoStack'
+import { mergedUndo, registerUndo, UNDO_DONE, UNDO_KEPT, undoRunning } from '../lib/undoStack'
 
 export type Page = 'today' | 'calendar' | 'week' | 'stats' | 'requests' | 'templates' | 'routines' | 'room' | 'history' | 'settings'
 
@@ -50,11 +50,24 @@ export interface ToastAction {
   stack?: number
 }
 
+/**
+ * D1117: a button beside „Cofnij” that goes on with the change it tells („Resztę też o +30 min”). `run`: true – written as one change with the one told (its
+ * own line has the „Cofnij” of both); a text – why nothing was written; nothing – the save said it. The message, the line and their „Cofnij” stay until it
+ * is written.
+ */
+export interface AlsoAction {
+  label: string
+  run: () => Promise<boolean | string | void>
+}
+
 export interface Toast {
   id: number
   text: string
   kind: 'info' | 'error' | 'success'
   action?: ToastAction
+  /** D1117: the button before „Cofnij” (a change's message only); `going` – it runs: both buttons are off. */
+  also?: AlsoAction
+  going?: true
   /** The change of the window's stack its „Cofnij” is (the button runs it by the stack – `runUndo`). */
   undoId?: number
   /** How long it stays (ms); 0 – until it is closed (an error, UX18). */
@@ -346,9 +359,9 @@ function replacedBy(add: { action?: Toast['action']; kind: Toast['kind'] }, t: T
  * ordinary messages without an action: past it the oldest of them goes; an error that stays and a message with an action are never dropped
  * (the stack is longer then, for a while).
  */
-export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, action?: Toast['action']): number {
+export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, action?: Toast['action'], also?: AlsoAction): number {
   if (kind === 'error') traceError(text)
-  return showToast(text, kind, ms, action)
+  return showToast(text, kind, ms, action, false, also)
 }
 
 /**
@@ -371,7 +384,7 @@ export function goneFieldToast(text: string, ms = 6000): number {
 }
 
 /** `toast` without its trace. `timed` – a red message without a button that has its time anyway (`goneFieldToast`). */
-function showToast(text: string, kind: Toast['kind'], ms: number, action?: Toast['action'], timed = false): number {
+function showToast(text: string, kind: Toast['kind'], ms: number, action?: Toast['action'], timed = false, also?: AlsoAction): number {
   const same = action ? undefined : useUi.getState().toasts.find((t) => t.text === text && t.kind === kind && !t.action)
   const keeps = (kind === 'error' && !action && !timed) || (same != null && pinned(same))
   const id = same?.id ?? nextToast++
@@ -413,7 +426,7 @@ function showToast(text: string, kind: Toast['kind'], ms: number, action?: Toast
       clearTimeout(timers.get(gone!.id))
       timers.delete(gone!.id)
     }
-    useUi.setState({ toasts: [...all, { id, text, kind, ms: time, at: now, action, ...(undoId != null ? { undoId } : {}) }] })
+    useUi.setState({ toasts: [...all, { id, text, kind, ms: time, at: now, action, ...(also ? { also } : {}), ...(undoId != null ? { undoId } : {}) }] })
   }
   if (!keeps)
     timers.set(
@@ -433,6 +446,8 @@ function undoOf(id: number, text: string, action: ToastAction): number {
     text,
     redo: action.redo,
     undo: async () => {
+      // D1117: its other button is writing – the change goes into the one it makes.
+      if (useUi.getState().toasts.some((t) => t.id === id && t.going)) return UNDO_KEPT
       closeToast(id)
       const answer = await action.run()
       return answer === UNDO_KEPT || answer === UNDO_DONE ? answer : undefined
@@ -448,8 +463,40 @@ export const onPhone = (): boolean => typeof document !== 'undefined' && documen
 
 /**
  * A deletion done: its message with „Cofnij” for 10 s – and the change on the window's stack (Ctrl+Z, N23). `redo` – its undo writes only edits
- * of the window's queue, started at once (or returns its promise): once taken back, Ctrl+Y can do it again.
+ * of the window's queue, started at once (or returns its promise): once taken back, Ctrl+Y can do it again. `also` – the button before „Cofnij” (D1117).
  */
-export function undoToast(text: string, undo: () => unknown, opts: { redo?: boolean } = {}): number {
-  return toast(text, 'info', UNDO_MS, { label: 'Cofnij', run: undo, ...(opts.redo ? { redo: true } : {}) })
+export function undoToast(text: string, undo: () => unknown, opts: { redo?: boolean; also?: AlsoAction } = {}): number {
+  return toast(text, 'info', UNDO_MS, { label: 'Cofnij', run: undo, ...(opts.redo ? { redo: true } : {}) }, opts.also)
+}
+
+/** The text said when the second button of a message or a line fails (it threw). */
+export const ACT_FAILED_TEXT = 'Nie udało się zapisać zmiany'
+
+/** D1117: `also` run, what it did not write said; true – written: what told the change before gives way to the line of both. */
+export async function ranAlso(also: AlsoAction): Promise<boolean> {
+  try {
+    const r = await also.run()
+    if (typeof r === 'string') toast(r)
+    return r === true
+  } catch {
+    toast(ACT_FAILED_TEXT, 'error')
+    return false
+  }
+}
+
+/** The button before „Cofnij” of the message `id` pressed (D1117): written – the message and its change of the stack go; not – both stay for a whole term. */
+export async function alsoToast(id: number): Promise<void> {
+  const t = useUi.getState().toasts.find((x) => x.id === id)
+  if (!t?.also || t.going) return
+  const put = (going: boolean) => useUi.setState((s) => ({ toasts: s.toasts.map((x) => (x.id === id ? { ...x, going: going ? true : undefined } : x)) }))
+  clearTimeout(timers.get(id))
+  timers.delete(id)
+  put(true)
+  const done = await ranAlso(t.also)
+  if (done) {
+    mergedUndo(t.undoId)
+    return closeToast(id)
+  }
+  put(false)
+  if (useUi.getState().toasts.some((x) => x.id === id)) timers.set(id, setTimeout(() => closeToast(id), t.ms))
 }

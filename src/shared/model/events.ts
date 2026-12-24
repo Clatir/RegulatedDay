@@ -303,6 +303,8 @@ export type TimerEvent =
        * the group's – it costs no energy, and the foreground falls to it when the block in front ends (T1190).
        */
       group?: string
+      /** D1114: a block put into the plan after its hours had passed – with `how: 'plan'`: its plan is what happened, their hours change together. */
+      past?: true
     })
   /**
    * The cost of a begun block changed in the window of its tile (D501) or by the bar's „Koszt bloku” (D585): from the minute of `at` the

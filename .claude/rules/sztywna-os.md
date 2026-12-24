@@ -57,7 +57,7 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
   `dragChange`). Wstawianie (`addChange`, sprawy, regeneracja, „Rozłóż w luki”) – jak dotąd; na stałym – `moveOverlap(…).fixedAt` i
   `fixedOverlapText` po zapisie: „Dodaj” (dymek), „Zaplanuj…” jednej sprawy (`planningOf` `fixedAt`, także „obok” D694 – w jednym dymku z „Zaplanowano…” / „Równolegle z …”, D698), grupy (`planningOfGroup` `fixedAt`,
   linia `showCasesLine`), „Dodaj” w „Tygodniu” (`addWeekBlocks`, jeden dymek; zapisany więcej niż jeden dzień – z datą).
-- „Tydzień” pojedynczo (`weekMove.ts`): bez `pushedOn`; `WeekMoved.lies`, `WeekPush.lies` / `act` („Rozsuń” w `WeekPushLine`).
+- „Tydzień” pojedynczo (`weekMove.ts`): bez `pushedOn`; `WeekMoved.lies`, `WeekPush.lies` / `act` („Rozsuń” w `WeekPushLine`; zapisane – linia bez obu przycisków, z `within` i „Cofnij” ruchu).
 - „Rozsuń” = `groupActions.ts` `spreadDays(view, [daySpread(date, plan, pushed, ruszone)])`: zapis startów policzonych przy ruchu, tylko gdy
   przesuwane stoją nadal na `fromMin`, a ruszone (`DaySpread.moved` – id, start i długość z planu po ruchu) stoją tam, gdzie je postawił ruch, tak
   samo długie, według pliku dnia: zapisany ruchem (`inFile`, z `daySpread(…, fileAfter)`; pominięte – jeden blok, zapisany) i nieobecny w pliku –

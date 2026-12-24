@@ -10,6 +10,7 @@ import { clipText } from '@shared/engine/blockPaste'
 import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
 import { clipCopiedText, COPY_BEFORE_NOW_TEXT, pasteBlocks } from '../plan/blockPaste'
 import { proposeExchange, type ExchangeProposal } from '@shared/engine/exchange'
+import { addedPast, isPastAdd, pastEdges } from '@shared/engine/pastFix'
 import { freedByEdit } from '@shared/engine/gaps'
 import { detectLateWake, lateWakeSeenId } from '@shared/engine/lateWake'
 import { leavesByCancel, newUserBlock } from '@shared/engine/planEdit'
@@ -24,7 +25,7 @@ import { dayPlan } from '@shared/engine/createDay'
 import { besideOpen, NOT_BESIDE, parallelFullText } from '@shared/engine/parallel'
 import type { StepOp } from '@shared/model/steps'
 import { DAY_TYPE_NAMES, RANGES } from '@shared/model/settings'
-import { logicalDayOf, logicalMinuteOf, ownLogicalMinuteOf } from '@shared/time/day'
+import { logicalDayOf, logicalMinuteOf, ownLogicalMinuteOf, skippedHourOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { TimeField } from '../../components/fields'
 import { useNarrowWindow } from '../../components/narrow'
@@ -74,12 +75,13 @@ import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
 import { blockMainAction, menuCtxOf, onAxis, PARALLEL_OFF_TEXT, RESUME_LABEL, TOMORROW_LABEL, type MenuState } from '../plan/groupMenu'
 import { useAxisGroup, type AxisTile } from '../plan/useAxisGroup'
-import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { renameInfo, useTileRename } from '../plan/tileRename'
 import { judgeBlocks } from '../plan/groupRun'
 import { newBlockStart, rememberNewBlockCategory } from '../plan/lastCategory'
 import { edgeSummary, resizeAnswer, resizeAsked, resizeToSend } from '../plan/edgeEdit'
 import { resizePreview, runningEdges, type ResizePreview } from '@shared/engine/resize'
+import { PastButtons, PastFields, usePastEdit } from '../plan/pastEdit'
+import { addPast, pastAddsSeen, pastToast, removePastAdds, wasPastAdd } from '../../store/past'
 import { Timeline, type BlockSpan, type DragEdge, type EdgeLimits, type TimelineTrial, type TrialDrag } from '../plan/Timeline'
 import { changeTrial, type Trial } from '../plan/trialEnergy'
 import { aheadTrial, costTrial, resizeTrial } from '@shared/engine/trialEnergy'
@@ -94,7 +96,7 @@ import { NowStrip, nowStripOf } from './NowStrip'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill, categoryStrong } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
-import { clickResize, movedText, moveBegunBlock, newBlocksToast, skipSelfStart, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
+import { clickResize, movedText, moveBegunBlock, newBlocksToast, skipSelfStart, patchDayBlock, pushDayBlocks, putChange, removalWord, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
 import { copyDayBlock } from '../week/weekMove'
 import { addChange, daySwap, daySwapTrial, dragChange, moveOverlap, moveSpread, panelChange, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, type DayChange, type DaySwap } from './dayPush'
@@ -123,6 +125,8 @@ import { draftTile, freshPlace, lengthByChoiceOf } from './blockDraft'
 import { useBusy, useHeldBusy } from '../../lib/busy'
 import { escapeDraft, firstSave, useFirstSaveRunning } from './draftSave'
 import { DayMenu } from './DayMenu'
+import { menuBind } from '../../components/ContextMenu'
+import { useDayMenu } from '../calendar/useDayMenu'
 import { BlockPanelFrame, DayRail, POOLS_GUTTER, PoolsGutter, PoolsPanel, SideFrame } from './DayPanels'
 import { useDayPanels } from '../../store/dayPanels'
 import { DayNumbers, DaySummary } from './DayNumbers'
@@ -134,7 +138,7 @@ import { useReserveKey } from './useProposal'
 import { ExchangeDialog } from './ExchangeDialog'
 import { LateWakeCard } from './LateWakeCard'
 import { MorningPlan } from './MorningPlan'
-import { CopyDayDialog, moveBlockTo, MoveDialog, tomorrowFor } from './MoveDialogs'
+import { moveBlockTo, MoveDialog, tomorrowFor } from './MoveDialogs'
 import { RoutineCards } from './RoutineCard'
 import { TypeChangeDialog } from './TypeChangeDialog'
 import { WokeNowButton } from './WokeNow'
@@ -151,12 +155,16 @@ import { CalendarChips } from '../calendars/CalendarChips'
 import { axisWithRevealed, useVisibleAllDayIn } from '../calendars/visibleViews'
 import { UnclosedDays } from '../ritual/UnclosedDays'
 import { dragPreview } from '@shared/engine/groupDrag'
+import { restDragPreview, restGrabs } from '@shared/engine/dragRest'
 import { dragDayGroup } from '../plan/groupDrag'
+import { dropRest, restAlsoOf } from '../plan/restDrag'
 import { PHONE_ROW_BUTTON, PhoneDayRow } from './PhoneDayRow'
 
 const WEEKDAY_NAMES = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela']
 /** What belongs to the new block on the screen: a press there is no click elsewhere (D461) – its panel and its tile on the axis. */
 const DRAFT_OWN = '[data-testid="block-editor"], [data-draft-tile], [data-phone-sheet]'
+/** The test ids of the day's menu: what was in the „⋯” keeps its own (`day-copy`, …); `day-type` and `day-wake` are the controls of the day's bar. */
+const dayEntryId = (key: string): string => (['copy', 'save-template', 'save-routine', 'add-type'].includes(key) ? `day-${key}` : `day-menu-${key}`)
 
 export function TodayPage() {
   const view = useData((s) => s.view)
@@ -296,7 +304,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const [adding, runAdd] = useBusy()
   // The exchange asked for a block of another day is no longer asked.
   useEffect(() => setExchange(null), [date])
-  const [dialog, setDialog] = useState<null | 'type' | 'copy' | { move: PlanBlock } | 'addType' | { save: SaveAsOpen }>(null)
+  const [dialog, setDialog] = useState<null | 'type' | { move: PlanBlock }>(null)
+  // D1118: the one menu of a day – the „⋯” and the right button on the day's bar, with its windows.
+  const ofDay = useDayMenu('today', { testId: 'day-context', entryId: dayEntryId })
   // D365: the bottom edge of a running block dropped past the boundary – its cost waits for „Potwierdź” or „Anuluj” for 10 s,
   // nothing is written meanwhile; the confirmation is the same click again (`confirm`) to the same instant.
   const [pending, setPending] = useState<{ id: string; to: number; endMin: number; text: string; seq: number } | null>(null)
@@ -514,6 +524,40 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     snapshot: model.snapshot.blocks,
     parallel: parallelOn
   })
+  // D1114: the past corrected here – the edges of the blocks gone by, the gaps „co tu było?”, the panel's hours; on the phone a tap picks a block gone by
+  // (its handles and the bar), another opens it – nothing of it while blocks are selected by taps.
+  const openHere = (id: string) =>
+    void leaveDraft().then((left) => {
+      if (!left) return
+      setDraft(null)
+      setSelected(id)
+    })
+  const pastEdit = usePastEdit({
+    view: 'today',
+    day: date,
+    tiles: items,
+    gaps: axis.gaps,
+    names,
+    onPick: (id) =>
+      void leaveDraft().then((left) => {
+        if (!left) return
+        setDraft(null)
+        setSelected(null)
+        pastEdit.pick(id)
+      }),
+    onOpen: (id) => (plan.some((b) => b.id === id) ? () => openHere(id) : undefined),
+    off: group.picking
+  })
+  useEffect(() => {
+    if (openId) pastEdit.pick(null)
+  }, [openId])
+  const blockPast = block && !draft ? pastEdges(model.state, block.id) : null
+  // Put in after the fact: its plan is what happened. Until the day read again has its run, the window that put it in knows it.
+  useEffect(() => pastAddsSeen(date, model.state.facts.blocks.keys()), [date, model.state])
+  const isAddedPast = (id: string): boolean => {
+    const f = model.state.facts.blocks.get(id)
+    return f ? addedPast(f) : wasPastAdd(date, id)
+  }
   // D1081: the palette (Ctrl K) acts on the block selected here – the screen says which while it is open (the open block is selected too).
   const selectedKey = group.sel.selected.join('\u0000')
   useEffect(() => {
@@ -634,7 +678,15 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * Fields of the block changed in its panel (D368: „Długość” shorter today – the bar may ask about the gap). The answer
    * is the note editor’s (T670): saved, refused, or asked after the send.
    */
-  const saveFields = async (b: PlanBlock, patch: Partial<PlanBlock>) => {
+  const saveFields = async (b: PlanBlock, patch: Partial<PlanBlock>): Promise<SaveAnswer> => {
+    // D1114: a block put in after the fact – its plan is what happened, so its hours in the plan are the hours it had: both together.
+    if (isAddedPast(b.id) && b.startMin != null && patch.startMin !== null && (patch.startMin !== undefined || patch.durationMin !== undefined)) {
+      const { startMin = b.startMin, durationMin = b.durationMin, ...rest } = patch
+      if (!(await pastEdit.acts.hours(b.id, { startMin, endMin: startMin + durationMin }))) return false
+      // „o godzinie” chosen with the hour it stood at: nothing else is asked.
+      if (!Object.keys(rest).some((k) => (rest as Record<string, unknown>)[k] !== (b as unknown as Record<string, unknown>)[k])) return true
+      patch = rest
+    }
     // D401: a change of a block of a series in the panel asks its scope; „Tylko to” is the day's own edit (below, as any block's).
     // T3386: a begun occurrence – its „Regeneracja po bloku” alone is the day's own (no question).
     const first = await seriesFirst({ series, block: b, date, today, name: blockName(b, names), patch, remember: stepsScope.of(b.id), begun: model.state.facts.blocks.get(b.id)?.startedAt != null })
@@ -653,7 +705,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }
   /**
    * „Usuń” of a block of a series asks its scope (D401); „Tylko to” and any other block – the day's own removal (a begun one:
-   * D336). „To i następne” and „Cała seria” end the series (the occurrences that stood changed go with it, T708).
+   * D336). „To i następne” and „Cała seria” end the series (the occurrences that stood changed go with it, T708). One put in after the fact (D1114) goes
+   * with what it ran – it was only ever there with it.
    */
   const removeBlock = async (b: PlanBlock) => {
     const of = seriesOfBlock(series, b, date)
@@ -661,6 +714,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const scope = of ? await askScope('remove', name, occurrenceRuleText(of, date, today)) : 'only'
     if (!scope) return
     setSelected(null)
+    if (scope === 'only' && isAddedPast(b.id)) {
+      const undo = await removePastAdds(date, [b.id])
+      if (undo) pastToast(`${removalWord(false, 'over')}: ${name}`, [undo])
+      return
+    }
     if (scope === 'only') {
       // D368: a block not begun removed today frees its place and that of the blocks anchored to it, which leave with it
       // – the bar may ask about the gap (a begun one: its end in the log).
@@ -706,17 +764,21 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   /**
    * D305, D708: a block moved by its body or an edge saved – only it moves; what it lies on said in the line of „Dziś” (`liesOf`). D975: lying on
    * nothing – one message with „Cofnij” (`undoEditToast`: „Przeniesiono „X” na 09:15”, `edge` – „Zmieniono długość „X”: 09:15–10:45”); the line
-   * alone when it lies on others (no second message).
+   * alone when it lies on others (no second message). D1117: a move by the body – „Resztę też o ±N min” beside „Cofnij” of either, when the rest of the
+   * day has something to move (the minutes from where its tile stood).
    */
   const saveMove = async (c: DayChange, edge = false) => {
     const lies = liesOf(c)
+    const tile = axis.items.find((i) => i.id === c.block.id)
+    const by = edge || !tile || c.block.startMin == null ? 0 : c.block.startMin - tile.startMin
     const sent: { entry: EditEntry | null; made: RawRecord | null } = { entry: null, made: null }
     const r = await saveChange(c, sent)
     if (!isSaved(r.out) || !sent.entry) return r
-    if (lies.text) showMoveLine(date, sent.entry, sent.made, lies.text, lies.act)
+    const also = by !== 0 ? restAlsoOf('today', model, raw, [c.block.id], by, today, { date, entry: sent.entry, made: sent.made }) : undefined
+    if (lies.text) showMoveLine(date, sent.entry, sent.made, lies.text, lies.act, also)
     else {
       const name = blockName(c.block, names)
-      undoEditToast(date, sent.entry, sent.made, edge ? resizedText(name, c.block.startMin ?? undefined, c.block.durationMin) : movedText(name, c.block.startMin ?? 0))
+      undoEditToast(date, sent.entry, sent.made, edge ? resizedText(name, c.block.startMin ?? undefined, c.block.durationMin) : movedText(name, c.block.startMin ?? 0), undefined, also)
     }
     return r
   }
@@ -738,6 +800,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const lies = liesOf(c, { ctx: model.ctx, state: withoutRun(model.state, id) })
     void moveBegunBlock({ date, id, name: blockName(c.block, names), save: (sent) => saveChange(c, sent), lies })
   }
+  /** D1117: the blocks a drag of tile `id` with Shift starts the rest of the day from – the selection it is in, or itself. */
+  const restIds = (id: string): readonly string[] => (group.sel.count >= 2 && group.sel.isSelected(id) ? group.sel.selected : [id])
   /** A block of the plan that may be dragged (D305): what its drag to `span` changes and pushes apart (D367). */
   const movableChange = (id: string, span: BlockSpan, edge: DragEdge | null, shown: BlockSpan): DayChange | null => (axis.items.find((i) => i.id === id)?.movable ? dragChange(model, id, span, edge, shown, pushes) : null)
   /**
@@ -780,15 +844,23 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }
   /**
    * N19: the lowest energy before and with the change a drag in progress would write – the same change the preview draws and the drop saves (the
-   * plan after `dragChange` / `parallelChange` / `copyChange`, a group's `dragPreview`, the events of a running block's edge), counted on trial
+   * plan after `dragChange` / `parallelChange` / `copyChange`, a group's `dragPreview`, the rest of the day's `restDragPreview`, the events of a running block's edge), counted on trial
    * off the pointer's path (`useTrialLowest`); a day gone by is history – nothing to say. The key holds all the change depends on.
    */
   const trialOfDrag = (d: TrialDrag): Trial | null => {
     const at = `${d.id}|${d.edge ?? ''}|${d.span.startMin}|${d.span.endMin}|${d.shown.startMin}|${d.shown.endMin}|${d.copy}`
-    if (d.group) {
+    if (d.group && !d.rest) {
       const ids = group.sel.selected
       const via = isToday ? 'forecast' : 'plan'
       return { key: `g|${d.id}|${d.minutes}|${d.copy}|${ids.join(',')}`, change: () => { const plan = dragPreview(model, ids, d.minutes, today, { copy: d.copy, axis: via })?.plan; return plan ? { plan } : null } }
+    }
+    // D1117: held with Shift – the rest of the day with it (as `restDrag.drop` writes it).
+    if (d.rest) {
+      const change = () => {
+        const p = restDragPreview(model, restIds(d.id), d.minutes, today, isToday ? 'forecast' : 'plan')
+        return p?.plan ? { plan: p.plan, ...(p.events.length ? { events: p.events } : {}) } : null
+      }
+      return { key: `rest|${d.id}|${d.minutes}|${restIds(d.id).join(',')}`, change }
     }
     // D720: a swap – the plan with both blocks at their new places.
     if (d.swap) {
@@ -866,6 +938,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }
   /** Puts `b` into the day: a work block added today after the approval gets the exchange first (spec „Wymiana”); `quiet` – no dialog now. */
   const add = async (b: PlanBlock, quiet: boolean): Promise<'saved' | 'pushed' | 'asked' | 'failed'> => {
+    // D1114: at hours gone by it happened – in the plan and done at once; nothing yields to it, nothing moves.
+    if (isPastAdd(model.ctx, model.state, b)) {
+      if (!(await addPast(date, { k: 'add', block: b }))) return 'failed'
+      rememberNewBlockCategory(b.categoryId)
+      return 'saved'
+    }
     if (isToday) {
       const p = proposeExchange(model.ctx, model.state, b)
       if (p.needed) {
@@ -1097,13 +1175,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       items={[
         // D958: the phone's day has no empty strip of all-day events – the new one is added here.
         ...(compact ? [{ label: '+ Wydarzenie całodniowe', onPick: () => askAllDay(date), testId: 'day-allday-add' }] : []),
-        { label: 'Skopiuj ten dzień do…', onPick: () => setDialog('copy'), testId: 'day-copy' },
-        // N15 (D615): the whole plan of the day as a template's version from a date, or as a new routine.
-        { label: 'Zapisz jako szablon…', onPick: () => setDialog({ save: { kind: 'template', date, ids: null } }), testId: 'day-save-template' },
-        { label: 'Zapisz jako rutynę…', onPick: () => setDialog({ save: { kind: 'routine', date, ids: null } }), testId: 'day-save-routine' },
-        ...(isToday && model.state.facts.snapshots.some((s) => s.reason === 'type')
-          ? [{ label: `Dodaj bloki typu ${DAY_TYPE_NAMES[currentType].toLowerCase()}…`, onPick: () => setDialog('addType'), testId: 'day-add-type' }]
-          : [])
+        // D1118: the same entries as the right button on the day in every view (N15, D615: also „Zapisz jako szablon / rutynę…”).
+        ...ofDay.entriesOf(model)
       ]}
     />
   )
@@ -1133,7 +1206,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       {compact ? (
         <PhoneDayRow menu={dayMenu}>{dayNav}</PhoneDayRow>
       ) : (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2" data-testid="day-head">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2" onContextMenu={menuBind((at) => ofDay.open([date], at)).onContextMenu} data-testid="day-head">
           {dayNav}
           {/* One rule of „dziś” on every screen of periods (D6): always there, off where you already are. */}
           <button type="button" className="btn h-[26px]" disabled={isToday} onClick={() => openDay(null)} data-testid="day-today">
@@ -1292,11 +1365,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                 // D527: Ctrl and Shift only select (the panel stays as it is); a plain click opens the block.
                 if (!group.onSelect(id, mods)) return
                 // A new block not saved yet is saved first (D461: another block opens in the panel).
-                void leaveDraft().then((left) => {
-                  if (!left) return
-                  setDraft(null)
-                  setSelected(id)
-                })
+                openHere(id)
               }}
               onCreate={create}
               // D496: a bare click on the axis makes no draft – only a drag over it does.
@@ -1313,6 +1382,21 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                       has: (id) => group.sel.count >= 2 && group.sel.isSelected(id),
                       preview: (_id, minutes, copy) => dragPreview(model, group.sel.selected, minutes, today, { copy, axis: isToday ? 'forecast' : 'plan' }),
                       drop: (_id, minutes, copy) => void dragDayGroup({ view: 'today', keys: group.sel.selected.map((id) => ({ date, id })), delta: { days: 0, minutes }, copy })
+                    }
+                  : undefined
+              }
+              // D1117: Shift held – the rest of the day goes with the block (or the selection) by the same minutes, as „Przesuń resztę dnia o…”.
+              restDrag={
+                date >= today
+                  ? {
+                      has: (id) => restGrabs(model, restIds(id), today),
+                      preview: (id, minutes) => restDragPreview(model, restIds(id), minutes, today, isToday ? 'forecast' : 'plan'),
+                      drop: (id, minutes) => {
+                        // D706: a block gone by – to now or later only, as its own move.
+                        const tile = axis.items.find((i) => i.id === id)
+                        if (tile?.ahead && !aheadDropOk(tile.startMin + minutes, ownLogicalMinuteOf(date, Date.now()))) return false
+                        void dropRest('today', [{ date, ids: restIds(id) }], minutes)
+                      }
                     }
                   : undefined
               }
@@ -1421,6 +1505,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               current={isToday ? blockNow.front : null}
               // D1031 (T5715–T5718): the mouse over the axis, a finger held on a tile – the bands show that moment; the dashed line where it is.
               cursor={course ? { onMove: setAxisCursor, line: (y) => <AxisCursorLine y={y} items={axis.items} /> } : undefined}
+              past={pastEdit.axis}
               // D973, D978, D1020: the phone's tiles – the name first, the groups of blocks at once, „teraz” in the hours' column.
               phone={compact}
               // D1020, D1025: what runs now – „trwa” in a group's row, „Na pierwszy plan” for a block running in the background of the group in front.
@@ -1449,6 +1534,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             onChange={(patch) => notePanelSave(panelSave, block.id, changeBlock(block, patch, draft != null)) as Promise<SaveAnswer>}
             // N6 (T2933): a block begun (running, paused, over) has no hint of its length from the history.
             begun={started}
+            past={blockPast ? <PastFields past={blockPast} skipped={(m) => skippedHourOf(date, m)} onHours={(h) => void pastEdit.acts.hours(block.id, h)} /> : undefined}
             // D1078: the scope of the series held for the panel – „Zmieniasz: tylko ten dzień · zmień”.
             scopeNote={!draft && block.origin === 'series' ? <PanelScopeLine scope={stepsScope.shown} onChange={() => (stepsScope.of(block.id).current = null)} /> : undefined}
             // D3, D8, D563 P10: what the side panel says of the day stands in the panel of the block, which replaces it – the warnings and a routine waiting.
@@ -1495,6 +1581,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                   <BlockFelt model={model} id={block.id} date={date} />
                   {/* D666, D670: „Skończyłem: <nazwa>” of the block in front, „Odbył się wg planu” of one gone by not begun (today only). */}
                   <BlockNowActions now={blockNow} id={block.id} name={blockName(block, names)} date={date} noFinish={mainAction?.kind === 'finish'} />
+                  {blockPast && <PastButtons onOff={() => void pastEdit.acts.off(block.id)} onElse={(at) => pastEdit.askInstead(block.id, blockPast, at)} />}
                   {/* D966: on the phone the sheet's footer has „Start” / „Wznów” when the menu would (a paused one the bar would not resume keeps it here). */}
                   {isToday && canStart(model, block.id) && !mainAction && (
                     <button type="button" className="btn btn-accent" onClick={() => void startBlock(model, block)} data-testid="block-timer-start">
@@ -1544,11 +1631,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
         />
       )}
       {dialog === 'type' && <TypeChangeDialog model={model} names={names} isToday={isToday} onClose={() => setDialog(null)} />}
-      {dialog === 'addType' && <TypeChangeDialog model={model} names={names} isToday onlyAdd onClose={() => setDialog(null)} />}
-      {dialog === 'copy' && <CopyDayDialog model={model} today={today} onClose={() => setDialog(null)} />}
-      {dialog && typeof dialog === 'object' && 'save' in dialog && <SaveAsWindow open={dialog.save} view="today" onClose={() => setDialog(null)} />}
-      {dialog && typeof dialog === 'object' && 'move' in dialog && <MoveDialog model={model} block={dialog.move} names={names} today={today} onClose={() => setDialog(null)} />}
+      {ofDay.node}
+      {dialog && typeof dialog === 'object' && <MoveDialog model={model} block={dialog.move} names={names} today={today} onClose={() => setDialog(null)} />}
       {group.overlay}
+      {pastEdit.overlay}
     </div>
   )
 }

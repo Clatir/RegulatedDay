@@ -253,12 +253,12 @@ describe('menu prawego przycisku i Del na paskach (D597)', () => {
   it('prawy przycisk na pasku niezaznaczonego bloku i na komórce – menu dnia jak dotąd (nic się nie zmienia dla kogoś, kto bloków nie zaznacza)', async () => {
     await mount()
     await rightClick(bar(D20, 'm1'))
-    expect(q('calendar-menu')!.getAttribute('aria-label')).toBe('Zmień 1 dzień')
+    expect(q('calendar-menu')!.getAttribute('aria-label')).toBe('Dzień 20.11.2026')
     expect(q('block-menu')).toBeNull()
     expect(days()).toEqual([D20])
     key(document.body, 'Escape')
     await rightClick(cell(D21))
-    expect(q('calendar-menu')!.getAttribute('aria-label')).toBe('Zmień 1 dzień')
+    expect(q('calendar-menu')!.getAttribute('aria-label')).toBe('Dzień 21.11.2026')
     expect(days()).toEqual([D21])
   })
 

@@ -134,6 +134,9 @@ export function copyTargets(sel: ReadonlySet<string>, source: string, today: str
   return { targets, began: targets.filter((d) => d <= today), ahead: targets.filter((d) => d > today) }
 }
 
+/** What a copy of the day takes with it (`copyDayTo`): its plan as counted, its own type and wake. */
+export const copySource = (model: DayModel): { date: string; plan: readonly PlanBlock[]; dayType: string | null; wakeMin: number | null } => ({ date: model.date, plan: model.ctx.plan, dayType: model.dayFile?.dayType ?? null, wakeMin: model.dayFile?.wakeMin ?? null })
+
 export function CopyDayDialog({ model, today, onClose }: { model: DayModel; today: string; onClose: () => void }) {
   // The window of days of the templates (`DaysDialog`, F6): the fields „Od” and „Do”, the month; the day copied from is marked and never a target.
   const [days, setDays] = useState<string[]>([])
@@ -145,7 +148,7 @@ export function CopyDayDialog({ model, today, onClose }: { model: DayModel; toda
   const copy = (dates: readonly string[]) =>
     run(async () => {
       if (!dates.length) return
-      if (await copyDayTo({ date: model.date, plan: model.ctx.plan, dayType: model.dayFile?.dayType ?? null, wakeMin: model.dayFile?.wakeMin ?? null }, [...dates], () => null)) onClose()
+      if (await copyDayTo(copySource(model), [...dates], () => null)) onClose()
     })
   return (
     <DaysDialog

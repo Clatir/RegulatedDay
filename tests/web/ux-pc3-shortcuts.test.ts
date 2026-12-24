@@ -15,16 +15,24 @@ describe('lista skrótów F1 – mysz i brakujące klawisze (UX-PC-3, D998)', ()
     expect(row('Ctrl+V')).toContain('wkleja')
   })
 
-  it('część „Mysz” ma sześć gestów (pięć z listy raportu i „Zaparkowane”, D1042)', () => {
+  it('część „Mysz” ma osiem gestów (pięć z listy raportu, „Zaparkowane”, D1042, „co tu było?”, D1114, i menu dnia, D1118)', () => {
     const mouse = SHORTCUTS.filter(([k]) => k.startsWith('Mysz') || k === 'Ctrl+klik')
     expect(mouse.map(([k]) => k)).toEqual([
       'Mysz – przeciągnięcie po pustej osi',
       'Mysz – przeciągnięcie bloku z „Zaparkowanych”',
       'Mysz – prawy przycisk na bloku',
+      'Mysz – prawy przycisk na dniu',
       'Ctrl+klik',
       'Mysz – dwuklik w nazwę bloku',
-      'Mysz – przeciągnięcie krawędzi bloku'
+      'Mysz – przeciągnięcie krawędzi bloku',
+      'Mysz – klik w „co tu było?”'
     ])
+  })
+
+  it('Shift+przeciągnięcie (D1117) stoi przy Ctrl+przeciągnięciu i mówi o przycisku w dymku', () => {
+    const keys = SHORTCUTS.map(([k]) => k)
+    expect(keys.indexOf('Shift+przeciągnięcie')).toBe(keys.indexOf('Ctrl+przeciągnięcie') + 1)
+    expect(row('Shift+przeciągnięcie')).toMatch(/resztę dnia.*„Resztę też o…”/)
   })
 
   it('żadnego gestu bez działania: nie ma podpowiedzi o osi poza listą (D953)', () => {

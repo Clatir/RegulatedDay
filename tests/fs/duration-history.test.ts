@@ -159,6 +159,21 @@ describe('długość z historii z folderu', () => {
     expect((await folder.durationHistory()).byCategory).toEqual({ regeneracja: [25] })
   })
 
+  it('ile bloków skończyłeś (`done`, D1114): też dopisane wstecz i skończone przez aplikację, bez próbki czasu; z nich uczą się odpowiedzi luki; bufor dekompresji ani blok w toku nie', async () => {
+    const back = (id: string, category: string, from: number): Block => ({ id, category, from, to: from + 35, how: 'plan' })
+    writeDay(addDays(TODAY, -2), [back('g1', 'hobby', 9 * 60), back('g2', 'hobby', 11 * 60), { id: 'own', category: 'posilek', from: 13 * 60, to: 13 * 60 + 25 }])
+    writeDay(addDays(TODAY, -3), [
+      back('g3', 'hobby', 9 * 60),
+      { id: 'auto', category: 'nauka', from: 10 * 60, to: 11 * 60, end: { rule: 'plan', auto: true } },
+      { id: 'buffer', category: 'regeneracja', from: 12 * 60, to: 12 * 60 + 15, decompress: true },
+      { id: 'running', category: 'rozrywka', from: 14 * 60, to: 0, end: 'none' }
+    ])
+    const { folder } = await make()
+    const h = await folder.durationHistory()
+    expect(h.done).toEqual({ hobby: 3, posilek: 1, nauka: 1 })
+    expect(h.byCategory).toEqual({ posilek: [25] })
+  })
+
   it('liczenie w toku dla innego dnia logicznego nie jest dzielone (okno nowego dnia)', async () => {
     writeDay(addDays(TODAY, -1), [{ id: 'b', from: 9 * 60, to: 9 * 60 + 45 }])
     writeDay(TODAY, [{ id: 'c', from: 9 * 60, to: 9 * 60 + 50 }])

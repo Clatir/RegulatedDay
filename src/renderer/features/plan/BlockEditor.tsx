@@ -132,7 +132,8 @@ export function BlockEditor({
   lengthSource,
   lengthByChoice = false,
   historyOf,
-  begun
+  begun,
+  past
 }: {
   block: PlanBlock
   plan: readonly PlanBlock[]
@@ -208,6 +209,8 @@ export function BlockEditor({
   historyOf?: string
   /** The block has begun (a day's panel: running, paused or over) – its length is a measure now, no hint from the history (T2933). */
   begun?: boolean
+  /** D1114: „Zaczął się · Skończył się” of a block gone by (`PastFields`), over the hours of its plan; left out – none. */
+  past?: ReactNode
 }) {
   useEscapeLayer(true, onEscape ?? onClose)
   const owner = place ? ownerToAdd(block, place) : null
@@ -345,6 +348,7 @@ export function BlockEditor({
           </div>
         </Field>
       )}
+      {past}
       <Field label="Początek" labelWidth={92}>
         <div className="flex flex-col gap-1.5">
           <Segmented
