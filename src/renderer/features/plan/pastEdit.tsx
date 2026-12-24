@@ -10,6 +10,7 @@ import { logicalClock } from '@shared/format'
 import { EDGE_STEP_MIN, PAST_TEXT, type PastEdges, type PastHours } from '@shared/engine/pastFix'
 import { newUserBlock } from '@shared/engine/planEdit'
 import { pickTree } from '@shared/model/categoryTree'
+import type { PlanBlock } from '@shared/model/plan'
 import { categoryName } from '@shared/model/rd'
 import {
   ENDED_LABEL,
@@ -63,6 +64,8 @@ export function pastNotes(tiles: readonly PastTile[], id: string, hours: PastHou
 export interface PastActs {
   /** The hours of a block gone by. */
   hours: (id: string, hours: PastHours) => Promise<boolean>
+  /** Fields of a block put in after the fact, changed in its panel (its hours too): what it ran goes with them (T6667). `name` – as it is called with them. */
+  fields: (id: string, fields: Partial<PlanBlock>, name: string) => Promise<boolean>
   /** „Nie odbył się”. */
   off: (id: string) => Promise<boolean>
   /** A subcategory for a gap, or what was in the place of a block. */
@@ -82,6 +85,7 @@ export function pastActsOf(o: { view: GroupView; day: string; tiles: readonly Pa
   const said = (text: string, id: string, now: PastHours): string => [text, overlapText(newOverlaps(o.tiles, id, now, o.tiles.find((t) => t.id === id) ?? null))].filter(Boolean).join(' · ')
   return {
     hours: (id, hours) => changePast(o.view, o.day, { k: 'hours', block: id, ...hours }, (h) => said(pastText(title(id), h), id, h)),
+    fields: (id, fields, name) => changePast(o.view, o.day, { k: 'fields', block: id, fields }, (h) => said(pastText(name, h), id, h)),
     off: (id) => changePast(o.view, o.day, { k: 'off', block: id }, () => `${title(id)} – nie odbył się`),
     fill: (ask, categoryId) => {
       const block = newUserBlock(categoryId, ask.startMin, ask.endMin - ask.startMin, o.names.settings.categories[categoryId])

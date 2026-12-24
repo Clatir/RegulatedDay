@@ -10,7 +10,7 @@ import { clipText } from '@shared/engine/blockPaste'
 import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
 import { clipCopiedText, COPY_BEFORE_NOW_TEXT, pasteBlocks } from '../plan/blockPaste'
 import { proposeExchange, type ExchangeProposal } from '@shared/engine/exchange'
-import { addedPast, isPastAdd, pastEdges } from '@shared/engine/pastFix'
+import { addedFields, addedPast, carriedPatch, isPastAdd, pastEdges } from '@shared/engine/pastFix'
 import { freedByEdit } from '@shared/engine/gaps'
 import { detectLateWake, lateWakeSeenId } from '@shared/engine/lateWake'
 import { leavesByCancel, newUserBlock } from '@shared/engine/planEdit'
@@ -705,13 +705,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * is the note editor’s (T670): saved, refused, or asked after the send.
    */
   const saveFields = async (b: PlanBlock, patch: Partial<PlanBlock>): Promise<SaveAnswer> => {
-    // D1114: a block put in after the fact – its plan is what happened, so its hours in the plan are the hours it had: both together.
-    if (isAddedPast(b.id) && b.startMin != null && patch.startMin !== null && (patch.startMin !== undefined || patch.durationMin !== undefined)) {
-      const { startMin = b.startMin, durationMin = b.durationMin, ...rest } = patch
-      if (!(await pastEdit.acts.hours(b.id, { startMin, endMin: startMin + durationMin }))) return false
-      // „o godzinie” chosen with the hour it stood at: nothing else is asked.
-      if (!Object.keys(rest).some((k) => (rest as Record<string, unknown>)[k] !== (b as unknown as Record<string, unknown>)[k])) return true
-      patch = rest
+    // D1114, T6667: a block put in after the fact – its plan is what happened, so whatever its run carries of it (the hours, the subcategory, the name…)
+    // changes in both at once, with one „Cofnij”.
+    if (carriedPatch(patch) && isAddedPast(b.id) && !seriesOfBlock(series, b, date)) {
+      const fields = addedFields(patch)
+      return pastEdit.acts.fields(b.id, fields, blockName({ ...b, ...fields }, names))
     }
     // D401: a change of a block of a series in the panel asks its scope; „Tylko to” is the day's own edit (below, as any block's).
     // T3386: a begun occurrence – its „Regeneracja po bloku” alone is the day's own (no question).

@@ -13,9 +13,10 @@ import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { rdFrom } from '@shared/model/rd'
 import { CompactContext } from '@renderer/components/compact'
 import { dayAxis } from '@renderer/features/plan/dayItems'
-import { gapChoices, pastNotes, pastRefusal } from '@renderer/features/plan/pastEdit'
+import { gapChoices, pastActsOf, pastNotes, pastRefusal } from '@renderer/features/plan/pastEdit'
 import { Timeline, type TimelineItem, type TimelinePast } from '@renderer/features/plan/Timeline'
 import type { DayModel } from '@renderer/store/day'
+import { useGroupLine } from '@renderer/store/groupLine'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
 const DATE = '2026-10-21'
@@ -86,6 +87,30 @@ describe('odpowiedzi luki i słowa', () => {
     ]
     expect(pastNotes(tiles, 'a', { startMin: 540, endMin: 630 })).toEqual([])
     expect(pastNotes(tiles, 'a', { startMin: 530, endMin: 630 })).toEqual(['plan 09:00–10:30', 'nakłada się na „Poczta”'])
+  })
+})
+
+describe('pola bloku dopisanego wstecz (T6667)', () => {
+  const tiles = [{ id: 'z', title: 'Inne obowiązki', startMin: 660, endMin: 720 }]
+  const send = (r: unknown) => {
+    const pastChange = vi.fn(async () => r)
+    ;(window as unknown as { rd: object }).rd = { pastChange, dataView: async () => null }
+    return pastChange
+  }
+  const line = () => useGroupLine.getState().lines.today?.text
+  afterEach(() => {
+    delete (window as { rd?: unknown }).rd
+    useGroupLine.setState({ lines: {} })
+  })
+  it('jedna zmiana dla procesu głównego i linia „Cofnij” pod nazwą, którą blok ma po niej; odmowa – bez linii', async () => {
+    const acts = pastActsOf({ view: 'today', day: DATE, tiles, names: { rd, settings: DEFAULT_SETTINGS, routines: [], requests: [] } })
+    send({ ok: false, why: PAST_TEXT.gone })
+    expect(await acts.fields('z', { categoryId: 'posilek' }, 'Posiłek')).toBe(false)
+    expect(line()).toBeUndefined()
+    const sent = send({ ok: true, hours: { startMin: 660, endMin: 720 }, undo: { day: DATE, written: ['e1'], blocks: ['z'], added: [] } })
+    expect(await acts.fields('z', { categoryId: 'posilek' }, 'Posiłek')).toBe(true)
+    expect(sent.mock.calls).toEqual([[DATE, { k: 'fields', block: 'z', fields: { categoryId: 'posilek' } }]])
+    expect(line()).toBe('Posiłek 11:00–12:00')
   })
 })
 
