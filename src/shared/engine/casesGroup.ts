@@ -8,7 +8,7 @@
 import { REQUEST_CATEGORY, type Costs, type CategoryRules } from '../model/categories'
 import { deepEqual, sameContentAs, BOOKKEEPING } from '../data/merge'
 import type { Raw } from '../data/dayEdits'
-import { DEFAULT_TASK_CATEGORY, requestFrom, type CaseList, type RequestRecord } from '../model/requests'
+import { DEFAULT_TASK_CATEGORY, requestFrom, type CaseList, type Priority, type RequestRecord } from '../model/requests'
 import { logicalDayOf } from '../time/day'
 import { addDays } from '../time/zone'
 import { estimateOf, isDone, listedRaw, listOf, onTodayOf, patchedRaw, type CaseItem, type CasePatch } from './cases'
@@ -91,6 +91,25 @@ export function tomorrowStep(raw: Raw, date: string, at: number): GroupStep {
   if (onTodayOf(r, date) !== date) return { skip: SKIP.notToday }
   if (r.doDate != null && r.doDate > date) return { skip: SKIP.later }
   return patchedStep(raw, { doDate: addDays(date, 1) }, at)
+}
+
+/** „Priorytet ▸” of the menu (D1123): a done sprawa has none to set; the one it has – left out as `SKIP.same`. */
+export function priorityStep(raw: Raw, priority: Priority | null, at: number): GroupStep {
+  const r = requestFrom(raw)
+  if (!r) return { skip: SKIP.gone }
+  if (listOf(r, logicalDayOf(at)) === 'done') return { skip: SKIP.done }
+  return (r.priority ?? null) === priority ? { skip: SKIP.same } : patchedStep(raw, { priority }, at)
+}
+
+/**
+ * „Termin ▸” and „Wykonać ▸” of the menu (D1123), null – cleared: the date as the sprawa's own form writes it (`patchedRaw` – a date of
+ * „Wykonać” ahead takes it off „Dziś”, D454). A done one is left out; one with that date already – `SKIP.same`.
+ */
+export function dateStep(raw: Raw, field: 'dueDate' | 'doDate', date: string | null, at: number): GroupStep {
+  const r = requestFrom(raw)
+  if (!r) return { skip: SKIP.gone }
+  if (listOf(r, logicalDayOf(at)) === 'done') return { skip: SKIP.done }
+  return r[field] === date ? { skip: SKIP.same } : patchedStep(raw, { [field]: date }, at)
 }
 
 /** The category of a task (a request has none – left out as `SKIP.request`); the same one – left out as `SKIP.same`. */

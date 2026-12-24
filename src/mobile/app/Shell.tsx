@@ -56,7 +56,7 @@ import { useScrollAway } from './scrollAway'
 
 /** `main` – the window („Dziś” and the other screens); `more` – the list of „Więcej”; `phone` – the phone's own settings. */
 export type PhoneTab = 'main' | 'more' | 'phone'
-export const usePhoneTab = create<{ tab: PhoneTab; quick: boolean; /** The quick entry's text – it survives the sheet's closing, as on the computers (D847, T4470). */ quickText: string }>(() => ({ tab: 'main', quick: false, quickText: '' }))
+export const usePhoneTab = create<{ tab: PhoneTab; quick: boolean; /** The quick entry's text – it survives the sheet's closing, as on the computers (D847, T4470). */ quickText: string; /** That text is a request's without a name in it („bez osoby”, D1122) – it goes with the text. */ quickAsRequest: boolean }>(() => ({ tab: 'main', quick: false, quickText: '', quickAsRequest: false }))
 
 // D871 (T4647): the window left for „Więcej” or the phone's settings – the screens' pick mode ends and their selection goes (the window stays
 // mounted, hidden: its bar of the selection would stand over the other tab).
@@ -118,7 +118,8 @@ function openQuickFromNav(): void {
 
 export const openQuick = (): void => {
   commitActiveField()
-  usePhoneTab.setState({ quick: true })
+  // An empty field starts as a task, as on the computers.
+  usePhoneTab.setState((s) => ({ quick: true, quickAsRequest: s.quickAsRequest && !!s.quickText.trim() }))
 }
 export const closeQuick = (): void => usePhoneTab.setState({ quick: false })
 
@@ -619,6 +620,7 @@ export function QuickSheet() {
 }
 
 function QuickSheetBody({ text }: { text: string }) {
+  const asRequest = usePhoneTab((s) => s.quickAsRequest)
   // D1007 (UX-TEL-14): a named modal dialog for a screen reader – the focus comes in, circles in it and goes back to the „Dodaj” of the menu.
   const box = useRef<HTMLDivElement>(null)
   useDialogFocus(box)
@@ -639,11 +641,13 @@ function QuickSheetBody({ text }: { text: string }) {
             <QuickApp
               text={text}
               onText={(quickText) => usePhoneTab.setState({ quickText })}
+              asRequest={asRequest}
+              onAsRequest={(quickAsRequest) => usePhoneTab.setState({ quickAsRequest })}
               onDone={closeQuick}
-              onSaved={(title) => {
+              onSaved={(title, request) => {
                 closeQuick()
-                // D975: „Dodano do Skrzynki: X · Cofnij” – one „Cofnij” standing at a time (D976).
-                quickAddedToast(title, takeQuickBatch())
+                // D975: „Dodano do Skrzynki: X · Cofnij” („Dodano prośbę: …”, D1122) – one „Cofnij” standing at a time (D976).
+                quickAddedToast(title, takeQuickBatch(), request)
               }}
             />
           </CompactContext.Provider>

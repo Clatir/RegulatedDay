@@ -263,6 +263,8 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   const [fresh, setFresh] = useState<string | null>(null)
   // D1077 (T6191): the block made by the last click of the axis while it stays the selected one – the subcategory chosen for it counts as „used last”.
   const made = useRef<string | null>(null)
+  // D1120: that block came from a range dragged out – its length is yours, a suggestion keeps it.
+  const madeRanged = useRef(false)
   // The block the search picked (only one of the version shown – the one in force from tomorrow).
   useEffect(() => {
     if (!openBlock) return
@@ -687,6 +689,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
                 if (!saved) return
                 rememberNewBlockCategory(b.categoryId)
                 made.current = b.id
+                madeRanged.current = durationMin != null
                 setFresh(b.id)
                 open(b.id)
               })
@@ -713,6 +716,8 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           sessions={settings.sessions}
           place={attachPlace}
           focusName={fresh === block.id}
+          // D1120: the block just made on the axis – the ones added before are offered under „Nazwa”.
+          suggest={made.current === block.id && block.name == null ? { lengthYours: madeRanged.current, noSession: true } : undefined}
           // D640, D649, D1119: the cost, the length and the hour of the version's days before a date inside it („Zapisz na stałe w szablonie” of a day) – said, not edited here.
           dayNotes={
             (costNote || lengthNote || placeNote) && (

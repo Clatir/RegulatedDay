@@ -27,6 +27,7 @@ import type { Pool } from '@shared/model/categories'
 import type { Answer } from '@shared/model/events'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { CATEGORY_COLORS, rdFrom } from '@shared/model/rd'
+import { pastBlockSamples } from '@shared/similar'
 import { useCalendarFilter } from '@renderer/features/calendars/calendarFilter'
 import { BlockDayNotes } from '@renderer/features/today/DayNotes'
 import { SidePanel } from '@renderer/features/today/TodayPage'
@@ -200,6 +201,8 @@ describe('„Wstaw regenerację tutaj” w oknie (N3)', () => {
     ]))
     const put = dayFileFrom(applied(FILE, entry), DATE).blocks.find((b) => b.id === id)!
     expect(put).toMatchObject({ categoryId: 'regeneracja', variantId: 'drzemka', startMin: lm('14:00'), durationMin: 15, fixed: false, origin: 'user' })
+    // D1120: the app proposed it – no block added by hand for the suggestions of a new one.
+    expect(pastBlockSamples(dayFileFrom(applied(FILE, entry), DATE)).map((x) => x.categoryId)).not.toContain('regeneracja')
     // One „Cofnij” – the window's: the bar only checks the marker (D367 trigger), no line of its own.
     await vi.waitFor(() => expect(bar).toHaveBeenCalledTimes(1))
     expect(bar).toHaveBeenCalledWith(DATE, 2, entry, null, false)

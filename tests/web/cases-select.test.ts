@@ -182,12 +182,13 @@ describe('menu pod prawym przyciskiem i zmiana grupowa (D528, D529)', () => {
     const menu = q('context-menu')!
     expect(menu.getAttribute('aria-label')).toBe('Zmień 3 sprawy')
     expect(selectedIds()).toEqual(['a', 'b', 'c'])
-    expect(labels(menu)).toEqual(['Przenieś na listę', 'Kategoria', 'Zrobione', 'Zaplanuj…', 'Usuń'])
+    expect(labels(menu)).toEqual(['Przenieś na listę', 'Priorytet', 'Termin', 'Wykonać', 'Kategoria', 'Zrobione', 'Zaplanuj…', 'Usuń'])
     await key(menu, 'Escape')
     expect(q('context-menu')).toBeNull()
     await rightClick(row('e'))
     expect(selectedIds()).toEqual(['e'])
-    expect(q('context-menu')!.getAttribute('aria-label')).toBe('Zmień 1 sprawa')
+    // One sprawa has its own menu, the one of its „…” (D1123).
+    expect(q('context-menu')!.getAttribute('aria-label')).toBe('Sprawa')
     await key(q('context-menu')!, 'Escape')
     const field = q('case-title', row('a'))!
     await rightClick(field)
@@ -271,11 +272,11 @@ describe('menu pod prawym przyciskiem i zmiana grupowa (D528, D529)', () => {
   it('„Zrobione” albo „Przywróć” – ta, która ma sens; obie przy mieszanym zaznaczeniu', () => {
     const open = caseItems([task('a', 1)].map((r) => requestFrom(r)!), TODAY, () => undefined)
     const done = caseItems([task('d', 2, { list: 'done' })].map((r) => requestFrom(r)!), TODAY, () => undefined)
-    const on = { list: () => undefined, category: () => undefined, estimate: () => undefined, done: () => undefined, restore: () => undefined, plan: () => undefined, remove: () => undefined }
+    const on = { list: () => undefined, priority: () => undefined, date: () => undefined, category: () => undefined, estimate: () => undefined, done: () => undefined, restore: () => undefined, plan: () => undefined, remove: () => undefined }
     const names = (items: typeof open) => casesMenu(items, [], on).flatMap((e) => (e.kind === 'separator' || e.kind === 'field' ? [] : [e.label]))
-    expect(names(open)).toEqual(['Przenieś na listę', 'Kategoria', 'Zrobione', 'Zaplanuj…', 'Usuń'])
-    expect(names(done)).toEqual(['Przenieś na listę', 'Kategoria', 'Przywróć', 'Zaplanuj…', 'Usuń'])
-    expect(names([...open, ...done])).toEqual(['Przenieś na listę', 'Kategoria', 'Zrobione', 'Przywróć', 'Zaplanuj…', 'Usuń'])
+    expect(names(open)).toEqual(['Przenieś na listę', 'Priorytet', 'Termin', 'Wykonać', 'Kategoria', 'Zrobione', 'Zaplanuj…', 'Usuń'])
+    expect(names(done)).toEqual(['Przenieś na listę', 'Priorytet', 'Termin', 'Wykonać', 'Kategoria', 'Przywróć', 'Zaplanuj…', 'Usuń'])
+    expect(names([...open, ...done])).toEqual(['Przenieś na listę', 'Priorytet', 'Termin', 'Wykonać', 'Kategoria', 'Zrobione', 'Przywróć', 'Zaplanuj…', 'Usuń'])
     const planItem = casesMenu(done, [], on).find((e) => e.kind !== 'separator' && e.kind !== 'field' && e.label === 'Zaplanuj…')
     expect(planItem).toMatchObject({ disabled: expect.stringContaining('Zrobione') })
   })

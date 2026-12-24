@@ -16,7 +16,7 @@ import { newUserBlock } from '@shared/engine/planEdit'
 import { pushedText } from '@shared/engine/pushApart'
 import { regenHere, type RegenHere, type RegenOptions } from '@shared/engine/regenHere'
 import { REGEN_CATEGORY } from '@shared/model/categories'
-import { newId } from '@shared/model/ids'
+import { madeId } from '@shared/model/ids'
 import { type PlanBlock } from '@shared/model/plan'
 import type { SettingsChange } from '@shared/model/settings'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
@@ -37,12 +37,12 @@ export const regenSignature = (r: Pick<RegenHere, 'pool' | 'beforeId' | 'variant
 const changesNow = (): readonly SettingsChange[] => useData.getState().rd.settings
 
 /**
- * What the window adds to the engine's count of a day (T2872, T2877): an id of the block's own (written with it), the buffer of
+ * What the window adds to the engine's count of a day (T2872, T2877): an id of the block's own (written with it; `madeId` – the app made it, D1120), the buffer of
  * decompression the block stands on (`bufferTakenBy`, D582 – as „Dodaj”), and the plan of the file after the change with the buffers
  * laid again (`replanned` by your settings – D583: the day counted as the next count after the write has it).
  */
 export const regenOptionsOf = (_m: Pick<ProposalDay, 'ctx' | 'state' | 'dayFile'>, _changes: readonly SettingsChange[] = changesNow()): RegenOptions => ({
-  id: newId()
+  id: madeId()
 })
 
 /** The proposal's start is past by the live clock (`now` – tests): the window has not counted it again since (T2879, T2925). */

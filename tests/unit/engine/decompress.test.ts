@@ -9,12 +9,14 @@
  */
 import { describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
+import { putBlock } from '@shared/data/dayEdits'
 import { activityOf } from '@shared/engine/activity'
 import { autoActions, type AutoEvent } from '@shared/engine/auto'
 import { dayContextOf, type PlanInputs } from '@shared/engine/context'
 import { dayPlan } from '@shared/engine/createDay'
 import { computeDay, type DayContext, type DayState } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
+import { moveBetweenDays } from '@shared/engine/planEdit'
 import { timerAction, timerNow } from '@shared/engine/timer'
 import { engineView } from '@shared/engineView'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
@@ -25,6 +27,7 @@ import { bufferProposalText } from '@shared/engine/rigid'
 import { fieldByKey, TOGGLE_FIELDS } from '@shared/model/fields'
 import { DEFAULT_SETTINGS, settingsFrom, type SettingsChange } from '@shared/model/settings'
 import { suggestRegen } from '@shared/engine/reserve'
+import { pastBlockSamples } from '@shared/similar'
 import { block, hhmm, lm, Scenario, type BlockSpec } from './dsl'
 
 /** A Saturday (a weekend day: no sessions, wake 08:00, bedtime 24:00). */
@@ -474,6 +477,12 @@ describe('D708 p. 5 – bufor nigdy nie wstawia się sam: propozycja i „Wstaw�
     expect(buffersOf(ctx2)).toEqual([])
     expect(bufferProposals(ctx2, after.changes, after.file)).toEqual([])
     expect(placed(computeDay(ctx2), r.buffer.id)).toBe('11:30–11:45')
+    // D1120: the app chose it – no block added by hand for the suggestions of a new one, also once moved to another day.
+    const file = putBlock(putBlock({ schema: 1, date: SAT }, own({ id: 'pranie', cat: 'inne', at: '08:30', min: 20 })), r.buffer)
+    expect(pastBlockSamples(dayFileFrom(file, SAT)).map((x) => x.categoryId)).not.toContain('regeneracja')
+    const { target } = moveBetweenDays(file, null, r.buffer, dayFileFrom(file, SAT).blocks, SAT, SUN, true, { startMin: lm('12:00') })
+    expect(dayFileFrom(target, SUN).blocks).toHaveLength(1)
+    expect(pastBlockSamples(dayFileFrom(target, SUN))).toEqual([])
   })
 
   it('wyłączone – bez propozycji', () => {

@@ -48,7 +48,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-async function make(o: { batterySaver?: boolean; oneDrive?: boolean; backupFailed?: boolean; taken?: () => boolean; present?: () => boolean; refuse?: () => boolean; logs?: string[]; from?: number; during?: () => void; fs?: DataFs; hardEndNotice?: boolean; remindersNotice?: boolean; opened?: string[]; modePrefs?: () => { sessionMode: boolean; classMode: boolean }; quickAdd?: (title: string) => Promise<{ ok: boolean; error: string | null; title: string | null }>; quickUndo?: (batch: string) => Promise<{ ok: boolean; error: string | null; undone: number; kept: number }>; openQuick?: () => void; cost?: (c: BarCostClick) => Promise<BarCostResult>; folderAhead?: number; timerHook?: (c: { a: string; probe?: boolean }) => Promise<{ ok: boolean; why: string | null; confirm: null } | TimerResult> | null; check?: () => void } = {}) {
+async function make(o: { batterySaver?: boolean; oneDrive?: boolean; backupFailed?: boolean; taken?: () => boolean; present?: () => boolean; refuse?: () => boolean; logs?: string[]; from?: number; during?: () => void; fs?: DataFs; hardEndNotice?: boolean; remindersNotice?: boolean; opened?: string[]; modePrefs?: () => { sessionMode: boolean; classMode: boolean }; quickAdd?: (title: string, like?: unknown) => Promise<{ ok: boolean; error: string | null; title: string | null }>; quickUndo?: (batch: string) => Promise<{ ok: boolean; error: string | null; undone: number; kept: number }>; openQuick?: () => void; cost?: (c: BarCostClick) => Promise<BarCostResult>; folderAhead?: number; timerHook?: (c: { a: string; probe?: boolean }) => Promise<{ ok: boolean; why: string | null; confirm: null } | TimerResult> | null; check?: () => void } = {}) {
   // `now` is the wall clock; setting it moves the monotonic one by the same step (time passes), `jump` moves the wall clock
   // alone (Windows sets the time back or forward – the monotonic clock goes on).
   const clock = {
@@ -2799,6 +2799,25 @@ describe('szybki zapis „+” – potwierdzenie w pasku (D470)', () => {
     clock.now += 7_000
     await w.refresh()
     expect(w.current().note).toBeNull()
+  })
+
+  it('D1121: przyjęta podpowiedź („quickLike”) idzie z tytułem wysłanym zaraz po niej i tylko z nim', async () => {
+    const saved: Array<[string, unknown]> = []
+    const { w, clock } = await make({
+      quickAdd: async (t: string, like?: unknown) => {
+        saved.push([t, like])
+        return { ok: true, error: null, title: t }
+      }
+    })
+    await w.refresh()
+    await w.act('quickLike', '15|analiza', 'main')
+    await w.act('quickAdd', 'Kupić baterie', 'main')
+    clock.now += 1_000
+    await w.act('quickAdd', 'Kupić mleko', 'main')
+    expect(saved).toEqual([
+      ['Kupić baterie', { categoryId: 'analiza', estimateMin: 15 }],
+      ['Kupić mleko', undefined]
+    ])
   })
 
   it('długi tytuł jest skrócony do 40 znaków z wielokropkiem; krótki zostaje cały', async () => {

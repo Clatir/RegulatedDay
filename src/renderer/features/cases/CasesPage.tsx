@@ -8,7 +8,7 @@
  * HKU3 (D450): the switch „Listy · Macierz” on top (remembered by the window – `casesView.ts`), the quarter of a sprawa chosen in its row
  * (its stripe on the left), the matrix of Eisenhower (`CasesMatrix`) in place of the lists.
  * UX17 (D565 P25): the row of a sprawa is one line – title (a request: person and note), estimate, the badges of the due date and the priority, „Zaplanuj…”, „…”;
- * the rest under „▸” and in the menu „…” (`rowMenu.ts`); a click on a card of the matrix opens its row here (`openRow`).
+ * the rest under „▸” and in the menu „…” (the same menu as the right button, D1123 – `casesMenu`); a click on a card of the matrix opens its row here (`openRow`).
  */
 import { Fragment, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import type { RequestCounters } from '@shared/api'
@@ -37,12 +37,14 @@ import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { DEL_RING, deleteMark, removeTarget, useDeleteResolver, useDeleteSelected, type DeleteTarget } from '../../lib/deleteKey'
 import { doneFromOf, movedNoting } from './doneFrom'
+import { pastTasksOf } from '@shared/similar'
+import { useTaskLike } from './TaskLikeHint'
 import { caseAnswer, changeCase, createRequest, createTask, moveCase, removeCase, undoCaseStep, useCases } from '../../store/cases'
 import { addPerson, saveRd, useData } from '../../store/data'
 import { useDayCount } from '../../store/day'
 import { changeTaskSteps } from '../../store/steps'
 import { tickCaseStep } from '../steps/stepsFinish'
-import { openHistoryOf, takeFoundPick, takePick, undoToast, useUi } from '../../store/ui'
+import { takeFoundPick, takePick, undoToast, useUi } from '../../store/ui'
 import { groupedCategoryOptions } from '../plan/blockView'
 import { DurationHintLine } from '../plan/DurationHint'
 import { useDurationHint } from '../../store/durationHistory'
@@ -54,9 +56,8 @@ import { countersLine } from './requestCounts'
 import { CaseMenuButton } from './CaseMenuButton'
 import { DueMark } from './DueMark'
 import { PriorityMark } from './PriorityMark'
-import { caseRowMenu } from './rowMenu'
 import { submitTitle } from './casesUi'
-import { useCasesGroup, type CasesGroup } from './useCasesGroup'
+import { useCasesGroup, type CasesGroup, type RowForms } from './useCasesGroup'
 import { planOnAxis } from './planOnAxis'
 import { GapSlotButtons } from './GapSlotButtons'
 import { PlanAxis } from './PlanAxis'
@@ -217,7 +218,7 @@ export function CasesPage() {
         </p>
       )}
       {all.length === 0 && !adding && <EmptyState why={compact ? CASES_EMPTY_WHY_PHONE : CASES_EMPTY_WHY} action={{ label: '+ Zadanie', run: () => setAdding(true) }} />}
-      {all.length > 0 && view === 'matrix' && <CasesMatrix items={all} today={today} onOpen={(id) => {
+      {all.length > 0 && view === 'matrix' && <CasesMatrix items={all} today={today} menuOf={group.menuOf} onOpen={(id) => {
             const x = all.find((r) => r.record.id === id)
             if (x) openRow(x)
           }} />}
@@ -285,8 +286,15 @@ export function NewTask({ onClose }: { onClose: () => void }) {
   const rd = useData((s) => s.rd)
   const categories = useMemo(() => quickCategories(rd, today), [rd, today])
   const preview = quickPreview(title, today, categories, quickNowMin(today, now))
+  // D1121: „Zakupy · 15 min” of a similar task beside the field – taken with Tab or a tap; the words of the title win.
+  const requests = useData((s) => s.requests)
+  const past = useMemo(() => pastTasksOf(requests, new Set(categories.map((c) => c.id))), [requests, categories])
+  const suggest = useTaskLike({ text: title, past, today, categories, nowMin: quickNowMin(today, now) })
   // Once: the field is cleared at once and a second Enter (or „Dodaj”) while it saves does nothing; a save that did not happen gives the title back.
-  const add = () => submitTitle(run, title, { set: setTitle, save: async (t) => caseAnswer(await createTask({ title: t })), done: onClose })
+  const add = () => {
+    const like = suggest.like
+    return submitTitle(run, title, { set: setTitle, save: async (t) => caseAnswer(await createTask({ title: t, ...like })), done: onClose })
+  }
   const input = useRef<HTMLInputElement>(null)
   // D607: what was typed before the paste stays – the form stays open with it; an empty field closes, as after a title – while it is still empty.
   // One save at a time (a ref: a second Enter before the next render must meet it).
@@ -334,7 +342,7 @@ export function NewTask({ onClose }: { onClose: () => void }) {
           onChange={(e) => setTitle(e.currentTarget.value)}
           onPaste={paste.onPaste}
           onKeyDown={(e) => {
-            if (paste.onKeyDown(e)) return
+            if (paste.onKeyDown(e) || suggest.onKey(e, !paste.question)) return
             if (e.key === 'Enter') void add()
             if (e.key === 'Escape') {
               e.stopPropagation()
@@ -352,9 +360,10 @@ export function NewTask({ onClose }: { onClose: () => void }) {
       </div>
       {paste.question ? (
         <PasteAnswer paste={paste} testId="case-add-paste" />
-      ) : preview ? (
-        <span className="text-[12px] text-muted" data-testid="case-add-preview">
-          {preview}
+      ) : suggest.hint || preview ? (
+        <span className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+          {suggest.hint}
+          {preview && <span data-testid="case-add-preview">{preview}</span>}
         </span>
       ) : (
         // D979: the hint of the words at the end of a title stands here on the phone (a grey line under the open field), until the field says what its words set.
@@ -383,8 +392,8 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const rule = useRef<RuleGuard | null>(null)
   const [asking, setAsking] = useState(false)
   const [askBusy, setAskBusy] = useState(false)
-  // The list the sprawa is going to when the question stands because of that (a move would unmount the form and lose its rule); null – the question is of closing the form.
-  const [moveAfter, setMoveAfter] = useState<{ list: CaseList; note: boolean } | null>(null)
+  // The change waiting for the answer when the question stands because of it (a move to another list would unmount the form and lose its rule); null – the question is of closing the form.
+  const [moveAfter, setMoveAfter] = useState<{ run: () => void } | null>(null)
   // D440: a task's steps open under its row (as the note of a request is read there); the counter stays in the row.
   const [stepsOpen, setStepsOpen] = useState(false)
   const counter = isTask ? stepsProgress(r.steps) : null
@@ -412,39 +421,37 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   // the subcategory of a task, the list, the priority, „Zrobione”, „Terminy”, „Kroki”, „Powtarzaj”, „Usuń” – under „▸” and in the menu „…” (the same states).
   const toggleRepeat = () => (repeating && rule.current?.unsaved() ? (setMoveAfter(null), setAsking(true)) : setRepeating(!repeating))
   // D563 P5: a move to another list (or „Zrobione”) takes the row to another section – a rule not saved yet would be lost with its form, so it is asked first.
-  // The list the sprawa is on is no move (nothing to ask, nothing to write). `ask` – a move that is asked about first (true: taken over, it goes on after the answer).
-  // `note` goes with the move (T6196): whether the list the sprawa leaves is remembered (D886, D1080 – the phone's moves and the box „zrobione”).
-  const ask = (list: CaseList, note = compact): boolean => {
+  // The list the sprawa is on is no move (nothing to ask, nothing to write). `ask` – a change that is asked about first (true: taken over, it runs after the answer).
+  const ask = (run: () => void): boolean => {
     if (!repeating || !rule.current?.unsaved()) return false
-    setMoveAfter({ list, note })
+    setMoveAfter({ run })
     setAsking(true)
     return true
   }
-  // `note`: the list before „Zrobione” is remembered – the phone's moves (D886) and the box „zrobione” of a computer's row too (D1080, T6190).
+  // `note`: the list the sprawa leaves is remembered (D886, D1080 – the phone's moves and the box „zrobione” of a computer's row too, T6190, T6196).
   const moveTo = (list: CaseList, note = compact) => {
-    if (list === x.list || ask(list, note)) return
+    if (list === x.list) return
     // The phone (D886): the list before „Zrobione” is remembered, the box unchecked there takes the sprawa back to it (and lets it go, T4619).
-    void (note ? movedNoting([{ id: r.id, list: x.list }], list, () => moveCase(r.id, list)) : moveCase(r.id, list))
+    const run = () => void (note ? movedNoting([{ id: r.id, list: x.list }], list, () => moveCase(r.id, list)) : moveCase(r.id, list))
+    if (!ask(run)) run()
   }
-  // The menu of the right button moves a sprawa through the group (`useCasesGroup`): this row takes the move over when there is something to ask.
-  const guard = useRef(ask)
-  guard.current = ask
-  const { guardMove } = group
-  useEffect(() => {
-    guardMove(r.id, (list) => guard.current(list))
-    return () => guardMove(r.id, null)
-  }, [guardMove, r.id])
-  const menu = caseRowMenu(x, {
-    list: (l) => moveTo(l),
-    priority: (v) => set({ priority: priorityFrom(v) }),
-    done: () => moveTo('done'),
+  // What the menu of this sprawa does through its row (D1123) – the same menu under „…” and under the right button (`useCasesGroup`).
+  const forms: RowForms = {
     // The menu only opens the forms (a second pick must not close what is open and being typed in); the buttons under „▸” toggle.
     dates: () => setDating(true),
     steps: () => setStepsOpen(true),
     repeat: () => setRepeating(true),
-    history: () => openHistoryOf(paths.record('request', r.id)),
-    remove: () => void remove()
-  })
+    plan: () => setPlanning(true),
+    remove: () => void remove(),
+    ask
+  }
+  const row = useRef(forms)
+  row.current = forms
+  const { registerRow } = group
+  useEffect(() => {
+    registerRow(r.id, row)
+    return () => registerRow(r.id, null)
+  }, [registerRow, r.id])
   const expandButton = (
     <button type="button" className="h-[24px] w-[22px] shrink-0 text-muted hover:text-fg" aria-expanded={expanded} aria-label={expanded ? 'Zwiń sprawę' : 'Rozwiń sprawę'} title={expanded ? 'Zwiń' : 'Rozwiń: notatka, lista, priorytet, terminy…'} onClick={() => onExpand(!expanded)} data-testid="case-expand">
       {expanded ? '▾' : '▸'}
@@ -499,7 +506,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
       {compact ? 'Zaplanuj' : 'Zaplanuj…'}
     </button>
   )
-  const menuButton = <CaseMenuButton items={menu} />
+  const menuButton = <CaseMenuButton items={() => group.menuOf(x, row.current)} />
   // D956, D979: the grey line of the phone's closed row – the estimate (a request that has none says nothing), the due date, the priority and where the sprawa stands (the words of the badges as in
   // the computer's row, the due date with a small first letter: „termin za 3 dni”, „po terminie”), cut with „…” when they do not fit.
   const metaParts: Array<{ key: string; node: ReactNode }> = []
@@ -608,32 +615,27 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
             title="Zapisać zmianę powtarzania?"
             busy={askBusy}
             onSave={() => {
-              const target = moveAfter
+              const after = moveAfter
               setAskBusy(true)
               void (rule.current?.save() ?? Promise.resolve(false))
                 .catch(() => false)
                 .then((ok) => {
-                  // Saved: the form closes (and the move goes on); a save that did not go through stays on the form with its rule, the sprawa where it was.
+                  // Saved: the form closes (and the change goes on); a save that did not go through stays on the form with its rule, the sprawa where it was.
                   setAskBusy(false)
                   setAsking(false)
                   setMoveAfter(null)
                   if (ok) {
                     setRepeating(false)
-                    if (target) {
-                      // The move asked about first (D886, T4619, D1080): the memory of the list before „Zrobione” as for any move (`note` as it was asked).
-                      void (target.note ? movedNoting([{ id: r.id, list: x.list }], target.list, () => moveCase(r.id, target.list)) : moveCase(r.id, target.list))
-                    }
+                    after?.run()
                   }
                 })
             }}
             onDiscard={() => {
-              const target = moveAfter
+              const after = moveAfter
               setAsking(false)
               setMoveAfter(null)
               setRepeating(false)
-              if (target) {
-                void (target.note ? movedNoting([{ id: r.id, list: x.list }], target.list, () => moveCase(r.id, target.list)) : moveCase(r.id, target.list))
-              }
+              after?.run()
             }}
             onClose={() => !askBusy && (setAsking(false), setMoveAfter(null))}
           />

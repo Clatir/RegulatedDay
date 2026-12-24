@@ -51,9 +51,9 @@ export interface ToastAction {
 }
 
 /**
- * D1117: a button beside „Cofnij” that goes on with the change it tells („Resztę też o +30 min”). `run`: true – written as one change with the one told (its
- * own line has the „Cofnij” of both); a text – why nothing was written; nothing – the save said it. The message, the line and their „Cofnij” stay until it
- * is written.
+ * D1117: a button beside „Cofnij” that goes on with the change it tells („Resztę też o +30 min”; „Od dziś” of a setting changed from Ctrl K, D1124).
+ * `run`: true – written as one change with the one told (its own line has the „Cofnij” of both); a text – why nothing was written; nothing – the save
+ * said it. The message, the line and their „Cofnij” stay until it is written.
  */
 export interface AlsoAction {
   label: string

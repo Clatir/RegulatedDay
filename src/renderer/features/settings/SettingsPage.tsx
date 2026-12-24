@@ -10,6 +10,7 @@ import type { AppInfo } from '@shared/api'
 import type { UpdateView } from '@shared/updateView'
 import { useCompact } from '../../components/compact'
 import { useData } from '../../store/data'
+import { useShellChanges } from '../../store/machine'
 import { Field, Section, Toggle } from '../../components/ui'
 import { phaseText, updateAction } from '../../store/update'
 import { takeFoundPick, takePick, toast, useUi } from '../../store/ui'
@@ -171,9 +172,10 @@ export function SettingsPage() {
   // The phone (TEL5, D812, T4256): what only a computer sets is not shown – one line says where it is.
   const phone = useCompact()
   const [info, setInfo] = useState<AppInfo | null>(null)
+  const changed = useShellChanges((s) => s.n)
   useEffect(() => {
     void window.rd.appInfo().then(setInfo)
-  }, [])
+  }, [changed])
   // „Od dziś” / „od daty” lasts only for this visit and this day: then „od jutra” again (T513, A7-13).
   const today = useData((s) => s.view?.today ?? '')
   const [visitDay] = useState(today)

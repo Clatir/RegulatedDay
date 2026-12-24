@@ -37,8 +37,8 @@ export async function undoQuickAdd(batch: string): Promise<typeof UNDO_DONE | ty
 }
 
 /** The message after a quick entry saved: with „Cofnij” when there is a batch to take back, else the plain one as before. */
-export function quickAddedToast(title: string, batch: string | null): void {
-  const text = quickSavedText(title)
+export function quickAddedToast(title: string, batch: string | null, request = false): void {
+  const text = quickSavedText(title, { request })
   if (batch) undoToast(text, () => undoQuickAdd(batch))
   else toast(text, 'info', 3500)
 }
