@@ -35,7 +35,7 @@ paths:
 - Rutyna jako źródło: nazwy, koszty, długości i dane idą dalej pełną listą (`names`, silnik). Przyciski „Zapisz na stałe w …” (`tileSource`, `blockLengthSource`, `planSourceSaves` `noRoutines`) znikają przy źródle
   „rutyna” – bez podkategorii w zastępstwie, bo koszt nie stamtąd pochodzi; powód pozycji grupowej `'z ukrytej rutyny'` (T6845). Kreator kosztów nie ma ich wierszy, a liczby rutyn ze szkicu albo z podpowiedzi
   przechodzą do nowej podpowiedzi (`hintOf`, T6846).
-- „Ocena puli”: `WidgetView.noAssess` (pasek nie zna `rd`); sygnały zostają. „Pokój”: `Celebration` pomija `kind: 'room'` bez oznaczania – przyjdzie po włączeniu; nuty i passa należą do modułu „Gra”.
+- „Ocena puli”: `WidgetView.noAssess` (pasek nie zna `rd`), pytany raz w `barRules().assess` – pasek i arkusz „Teraz” telefonu (D1127); sygnały zostają. Menu dnia (D1118): `dayMenu(…, { noRoutines })`. „Co poprawić” (D1129): `useWeekFixes` i `morning.ts` pytają `featureOn(rd, 'sideB')`, zanim przeczytają tydzień. „Pokój”: `Celebration` pomija `kind: 'room'` bez oznaczania – przyjdzie po włączeniu; nuty i passa należą do modułu „Gra”.
 - Teksty, które mówią o funkcji obok innych rzeczy (opisy pól, słowniczek, lista skrótów, podpowiedzi): `withoutAway(tekst, on)` z tabeli `AWAY_WORDS`; fraza zmieniona w źródle bez zmiany tabeli – pada
   `tests/web/features-texts.test.ts`.
 - Ctrl K: pole listy (`field-feature-…`) jest wynikiem zawsze, schowane mówi „ukryte · włączysz w ustawieniach · Moduły”; „włącz / wyłącz / pokaż / ukryj <nazwa>” – D1124 (`quickSettings.ts`, `write.kind 'feature'`).
