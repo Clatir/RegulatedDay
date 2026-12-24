@@ -202,6 +202,14 @@ describe('regeneracja przy komputerze kończy się sama o planowanym końcu (D66
     expect(asksNext(s, '15:21')).toBe(true)
   })
 
+  it('D1100: to samo spóźnione „Przedłuż +15” paska liczy się od teraz – nowe zero 15:35 w przyszłości, koniec sam o nim (D687)', () => {
+    const { s, ms } = resumedLate()
+    expect(click(s, '15:20', { a: 'extend', minutes: 15, fromNow: true }).ok).toBe(true)
+    expect(asksNext(s, '15:21')).toBe(false)
+    expect(regenEnds(leaderAt(s, ms('15:35', 5)))).toEqual([])
+    expect(regenEnds(leaderAt(s, ms('15:35', 10)))).toMatchObject([{ block: 'r', at: ms('15:35', 10) }])
+  })
+
   it('„Przedłuż” z `hold` przy zerze, potwierdzone później niż jego minuty (14:50, koniec 14:45): bez końca wstecz – „Dalej?” (T3216)', () => {
     const s = day()
     expect(regenEnds(leader(s, '14:30', { hold: new Set(['r']) }))).toEqual([])

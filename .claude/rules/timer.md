@@ -53,7 +53,7 @@ paths:
 
 ## Pułapki
 - „Cofnij” kliknięcia paska (D564 P18, UX12): `timerClick` odpowiada `wrote` (`{ day, ids }` zapisanych zdarzeń; `TimerResult.wrote`,
-  sygnał – `energySignal` → `{ day, id }`), akcja `undoClick` (`ids` tylko z procesu głównego – nie ma jej w `TIMER_ACTIONS` okna) →
+  sygnał – `energySignal` → `{ day, id }`; „Przedłuż +15” też, D1100), akcja `undoClick` (`ids` tylko z procesu głównego – nie ma jej w `TIMER_ACTIONS` okna) →
   `clickUndoEvents` (`engine/clickUndo.ts`): `undo` każdego żywego zdarzenia; odmowa – dzień zamrożony, zdarzenia nie w logu albo nie
   z kliknięcia (`CLICK_KINDS`), już cofnięte, a dla timera – późniejsze (`compareEvents`) zdarzenie z `DEPENDS` (start, wznowienie, koniec
   prośby i „Odcinam się”), `work.end` albo zdarzenie bloku tego kliknięcia (`CLICK_UNDO_TEXT.later`); każda odmowa ma `code: 'clickGone'`
@@ -92,6 +92,7 @@ paths:
   T465 (T2865): `gap.open` drugiego komputera może przyjść po jego `alive` – brak wejścia w 2 min przed końcem cofa obie połówki, póki `alive`.
   Kliknięcie paska `next` / `extend` z `shown` – inny blok z przodu: `MOVED_ON`, `code: 'moved'`, `front` (blok z przodu); nic z przodu (T2869) –
   `next` zaczyna następny, `extend` – `ALREADY_OVER` (`alreadyOver`), ale tylko po `endedAt` pokazanego; zapauzowany – `SHOWN_PAUSED` (`moved`).
+  `extend` z `fromNow` (każde „Przedłuż” paska i `answer`, D1100, T6369): po minionym planowanym końcu minuty od teraz (`extendBy`), `confirm.add` – na drugie kliknięcie.
 - Bufor dekompresji, który zaczynał się sam (D403, D581, T2456, T2462) – usunięty w 1.42 (D711, D712; T3374, T3375): nic nie zaczyna się samo, regeneracja
   po bloku to propozycja z „Wstaw” (reguły `dekompresja.md`). Stare zdarzenia z `autoRule: 'decompress'` czytają dalej `decompress.ts` (`DECOMPRESS_RULE` –
   cofnięty start) i `autoText` (słowa listy „Zrobione automatycznie”); „Koniec pracy” parkuje bloki przez `workEndParking` (`timer.ts`).

@@ -21,7 +21,7 @@ import { parkedHow, restMinOf } from '@shared/engine/parked'
 import { NO_FOLDER_LINE, noFolderView, type BarCostClick, type BarCostResult, type WidgetView } from '@shared/widget'
 import { DataFolder } from '../../src/main/data/folder'
 import { nodeFs, type DataFs } from '../../src/main/data/fsio'
-import { arrangedIn, begunOf, NO_DAY_CLICK_TEXT, planArrangedIpc, planPushedIpc, pushedIn, WidgetEngine, type NotifyIn } from '../../src/main/widget'
+import { arrangedIn, begunOf, CLICK_LINE_OLD, NO_DAY_CLICK_TEXT, planArrangedIpc, planPushedIpc, pushedIn, WidgetEngine, type NotifyIn } from '../../src/main/widget'
 import { recordEdit } from '@shared/data/merge'
 import { putBlock } from '@shared/data/dayEdits'
 import { dayFileFrom } from '@shared/model/plan'
@@ -1682,7 +1682,9 @@ describe('widget w procesie głównym', () => {
     expect(w.current().pending!.text).toMatch(/^Przedłuż \+30: /)
     clock.now += 1_000
     await w.act('confirm', undefined, 'bar')
-    expect((await folder.readDay(DAY)).events.filter((e) => e.k === 'block.extend').map((e) => [(e as { block?: string }).block, (e as { minutes?: number }).minutes])).toEqual([['f', 30]])
+    expect((await folder.readDay(DAY)).events.filter((e) => e.k === 'block.extend').map((e) => [(e as { block?: string }).block, (e as { minutes?: number }).minutes])).toEqual([['f', 40]])
+    // D1100: +30 from the click at 11:11 (to 5 min) – the end gone by at 11:00 counts no more.
+    expect(w.current().lines.find((l) => l.id.startsWith('clickUndo:extend:'))?.text).toBe('Przedłużono do 11:40')
   })
 
   it('koszt „Przedłuż” bloku w tle stoi w miejscu jego przycisku', async () => {
@@ -3114,6 +3116,305 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     const relative = events.find((e) => e.k === 'energy.relative')!
     expect(events.filter((e) => e.k === 'undo').map((e) => (e as unknown as { target: string }).target)).toEqual([relative.id])
     expect(undoLine(w)).toBeNull()
+  })
+
+  it('D1098: po sygnale i po ocenie puli „gorzej” „Mniej pytań” stoi w linii obok „Cofnij”; klik włącza tryb od razu, jak „⋯”; po „lepiej” i w trybie już włączonym – samo „Cofnij”', async () => {
+    const { w, folder, clock } = await make()
+    await w.refresh()
+    const both = [{ id: 'undo', label: 'Cofnij' }, { id: 'fewer', label: 'Mniej pytań' }]
+    for (const [action, arg, text] of [['signal', 'glasses', 'Sygnał: okulary'], ['signal', 'questions', 'Sygnał: drażnią pytania'], ['relative', 'emotions|-10', 'Emocje: gorzej']] as const) {
+      await w.act(action, arg, 'panel')
+      expect(undoLine(w)).toMatchObject({ text, actions: both })
+      clock.now += 1_000
+    }
+    await w.act('relative', 'emotions|10', 'panel')
+    expect(undoLine(w)).toMatchObject({ text: 'Emocje: lepiej', actions: [{ id: 'undo', label: 'Cofnij' }] })
+    clock.now += 1_000
+    await w.act('signal', 'earplugs', 'bar')
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|fewer`, 'bar')
+    expect(w.current().fewer).toBe(true)
+    expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:fewer:/), text: 'Włączono „Mniej pytań”', actions: [{ id: 'undo', label: 'Cofnij' }] })
+    // The signal stays – only the mode was switched on, once.
+    const events = (await folder.readDay(DAY)).events
+    expect([events.filter((e) => e.k === 'undo').length, events.filter((e) => e.k === 'fewer.start').length]).toEqual([0, 1])
+    clock.now += 1_000
+    await w.act('signal', 'rocking', 'bar')
+    expect(undoLine(w)).toMatchObject({ text: 'Sygnał: więcej bujania', actions: [{ id: 'undo', label: 'Cofnij' }] })
+  })
+
+  it('D1100: „Przedłuż +15” działa od razu – „Przedłużono do 11:15 · +15 · +30 · Cofnij”; „+15” i „+30” dokładają w tej samej linii, „Cofnij” cofa całe przedłużenie', async () => {
+    twoBlocks()
+    const { w, folder, at, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 30)
+    await w.refresh()
+    const endOf = async () => (await folder.timer(DAY)).fg?.plannedEnd
+    const planned = await endOf()
+    await w.act('extend', '15', 'bar')
+    expect(w.current().pending).toBeNull()
+    expect(await endOf()).toBe(planned! + 15)
+    const line = undoLine(w)!
+    expect(line).toEqual({
+      id: expect.stringMatching(/^clickUndo:extend:\d+$/),
+      text: 'Przedłużono do 11:15',
+      actions: [
+        { id: 'add15', label: '+15' },
+        { id: 'add30', label: '+30' },
+        { id: 'undo', label: 'Cofnij' }
+      ],
+      dot: false
+    })
+    clock.now += 8_000
+    await w.act('line', `${line.id}|add15`, 'bar')
+    expect(undoLine(w)).toMatchObject({ id: line.id, text: 'Przedłużono do 11:30' })
+    // Its 10 s count anew from each addition.
+    clock.now += 8_000
+    await w.act('line', `${line.id}|add30`, 'bar')
+    expect(undoLine(w)).toMatchObject({ id: line.id, text: 'Przedłużono do 12:00' })
+    // The row's button while the line stands – the same extension.
+    clock.now += 1_000
+    await w.act('extend', '15', 'main')
+    expect(undoLine(w)).toMatchObject({ id: line.id, text: 'Przedłużono do 12:15' })
+    clock.now += 1_000
+    await w.act('line', `${line.id}|undo`, 'bar')
+    expect(await endOf()).toBe(planned)
+    expect(undoLine(w)).toBeNull()
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('a')
+    // Over: „+15” of the line gone writes nothing.
+    clock.now += 1_000
+    await w.act('line', `${line.id}|add15`, 'bar')
+    expect(w.current().note?.text).toBe(CLICK_LINE_OLD)
+    expect(await endOf()).toBe(planned)
+  })
+
+  it('D1100: za granicą dnia dalej „Potwierdź” (D86) – także „+15” z linii; potwierdzone dochodzi do tej samej linii, „Cofnij” zdejmuje też czekający koszt', async () => {
+    twoBlocks()
+    const { w, folder, at, clock } = await make()
+    await folder.userEvents([{ k: 'boundary.approve', day: DAY, at: placeLogical(DAY, 9 * 60), boundary: placeLogical(DAY, 11 * 60 + 15), auto: false }])
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 30)
+    const minutes = async () => (await folder.readDay(DAY)).events.filter((e) => e.k === 'block.extend').map((e) => (e as { minutes?: number }).minutes)
+    await w.act('extend', '15', 'bar')
+    expect(await minutes()).toEqual([15])
+    const id = undoLine(w)!.id
+    clock.now += 9_000
+    await w.act('line', `${id}|add15`, 'bar')
+    expect(await minutes()).toEqual([15])
+    expect(w.current().pending).toMatchObject({ steps: true })
+    expect(w.current().pending!.text).toMatch(/^Przedłuż \+15: .*−15 min puli/)
+    // The line stands as long as its cost waits.
+    clock.now += 9_000
+    await w.act('confirm', undefined, 'bar')
+    expect(await minutes()).toEqual([15, 15])
+    expect(undoLine(w)).toMatchObject({ id, text: 'Przedłużono do 11:30' })
+    clock.now += 1_000
+    await w.act('line', `${id}|add30`, 'bar')
+    expect(w.current().pending).not.toBeNull()
+    clock.now += 1_000
+    await w.act('line', `${id}|undo`, 'bar')
+    expect(w.current().pending).toBeNull()
+    expect((await folder.readDay(DAY)).events.filter((e) => e.k === 'undo')).toHaveLength(2)
+    expect(undoLine(w)).toBeNull()
+    // Past the boundary from the first click: the row's own „Potwierdź”, then the same line.
+    at(11 * 60 + 1)
+    await w.refresh()
+    await w.act('extend', '30', 'bar')
+    expect(w.current().pending).toMatchObject({ button: 'extend' })
+    expect(undoLine(w)).toBeNull()
+    clock.now += 1_000
+    await w.act('confirm', undefined, 'bar')
+    expect(undoLine(w)).toMatchObject({ text: 'Przedłużono do 11:30', actions: [{ id: 'add15' }, { id: 'add30' }, { id: 'undo' }] })
+  })
+
+  it('D1100: „Dalej?”, blok w tle i „nie przedłużono” – ta sama linia; „Cofnij” oddaje pytanie, godzinę bloku w tle i koniec według planu', async () => {
+    twoBlocks([
+      { id: 'tlo', categoryId: 'inne', name: 'Pranie', startMin: 10 * 60, durationMin: 90, fixed: false, background: true, origin: 'user' },
+      { id: 'f', categoryId: 'inne', name: 'Spotkanie', startMin: 13 * 60, durationMin: 60, fixed: true, origin: 'user' }
+    ])
+    const { w, folder, at, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    await folder.timerClick({ a: 'start', block: 'tlo' })
+    at(11 * 60 + 1)
+    await w.refresh()
+    const ask = w.current().question!
+    expect(ask.actions.map((a) => a.label)).toEqual(['Dalej: Raport', 'Przedłuż +15'])
+    await w.act('line', `${ask.id}|extend`, 'panel')
+    expect(w.current().question).toBeNull()
+    expect(undoLine(w)?.text).toBe('Przedłużono do 11:15')
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|undo`, 'panel')
+    expect(w.current().question?.text).toBe('Dalej?')
+    // Behind: by its name.
+    clock.now += 1_000
+    await w.act('bgExtend', 'tlo|15', 'panel')
+    expect(undoLine(w)?.text).toBe('Przedłużono „Pranie” do 11:45')
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|undo`, 'panel')
+    const t = await folder.timer(DAY)
+    expect(t.bg.find((b) => b.info.id === 'tlo')!.plannedEnd - t.fg!.plannedEnd).toBe(30)
+    // A fixed block ended by its plan: extended – it runs on; „Cofnij” – its end by the plan stands again.
+    await w.act('finished', undefined, 'bar')
+    await folder.timerClick({ a: 'finish', block: 'tlo' })
+    at(13 * 60)
+    await folder.check()
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('f')
+    at(14 * 60 + 11)
+    await folder.check()
+    await w.refresh()
+    const over = w.current().lines.find((l) => l.id === 'notExtended:f')!
+    expect(over.actions).toEqual([{ id: 'extend', label: 'Przedłuż +15' }])
+    await w.act('line', 'notExtended:f|extend', 'bar')
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('f')
+    expect(undoLine(w)?.text).toBe('Przedłużono do 14:25')
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|undo`, 'bar')
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    expect(w.current().lines.some((l) => l.id === 'notExtended:f')).toBe(true)
+  })
+
+  it('D1100: po planowanym końcu „Przedłuż +15” liczy się od teraz (do 5 min) – nowy koniec zawsze w przyszłości, „Dalej?” znika; „Cofnij” oddaje koniec z planu', async () => {
+    twoBlocks()
+    const { w, folder, at, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    const planned = (await folder.timer(DAY)).fg!.plannedEnd
+    for (const [min, to, end] of [[11 * 60 + 14, '11:30', 30], [11 * 60 + 20, '11:35', 35], [11 * 60 + 28, '11:45', 45]] as const) {
+      at(min)
+      await w.refresh()
+      const ask = w.current().question!
+      expect(ask.text).toMatch(/^Dalej\?/)
+      await w.act('line', `${ask.id}|extend`, 'panel')
+      expect(undoLine(w)?.text).toBe(`Przedłużono do ${to}`)
+      expect((await folder.timer(DAY)).fg!.plannedEnd - planned).toBe(end)
+      expect(w.current().question).toBeNull()
+      // More of it – from the new end, ahead.
+      clock.now += 1_000
+      await w.act('line', `${undoLine(w)!.id}|add30`, 'panel')
+      expect((await folder.timer(DAY)).fg!.plannedEnd - planned).toBe(end + 30)
+      clock.now += 1_000
+      await w.act('line', `${undoLine(w)!.id}|undo`, 'panel')
+      expect((await folder.timer(DAY)).fg!.plannedEnd).toBe(planned)
+      expect(w.current().question).not.toBeNull()
+    }
+  })
+
+  it('D1100: „nie przedłużono” 27 min po końcu bloku stałego – blok biegnie od teraz jeszcze 15 min (prowadzący go nie kończy znowu), linia ma godzinę, „Cofnij” działa', async () => {
+    twoBlocks([{ id: 'f', categoryId: 'inne', name: 'Spotkanie', startMin: 13 * 60, durationMin: 60, fixed: true, origin: 'user' }])
+    const { w, folder, at, clock } = await make()
+    at(13 * 60)
+    await folder.check()
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('f')
+    at(14 * 60 + 11)
+    await folder.check()
+    at(14 * 60 + 27)
+    await folder.check()
+    await w.refresh()
+    await w.act('line', 'notExtended:f|extend', 'bar')
+    // The leader's pass after the click, as the hub makes it.
+    await folder.check()
+    await w.refresh()
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('f')
+    expect(undoLine(w)?.text).toBe('Przedłużono do 14:40')
+    expect(w.current().lines.some((l) => l.id === 'notExtended:f')).toBe(false)
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|undo`, 'bar')
+    expect(w.current().note).toBeNull()
+    expect(undoLine(w)).toBeNull()
+    expect((await folder.timer(DAY)).fg).toBeNull()
+  })
+
+  it('D1100: po końcu i za granicą – „Potwierdź” zapisuje minuty policzone przy pierwszym kliknięciu, choć zegar przeszedł do następnych 5 min', async () => {
+    twoBlocks()
+    const { w, folder, at, clock } = await make()
+    await folder.userEvents([{ k: 'boundary.approve', day: DAY, at: placeLogical(DAY, 9 * 60), boundary: placeLogical(DAY, 11 * 60), auto: false }])
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(11 * 60 + 22)
+    clock.now += 25_000
+    await w.refresh()
+    await w.act('extend', '15', 'bar')
+    // 11:22 + 15 → 11:35: 13 min past the click.
+    expect(w.current().pending!.text).toMatch(/^Przedłuż \+15: .*−13 min puli/)
+    clock.now += 9_000
+    await w.act('confirm', undefined, 'bar')
+    expect((await folder.readDay(DAY)).events.filter((e) => e.k === 'block.extend').map((e) => (e as { minutes?: number }).minutes)).toEqual([35])
+    expect(undoLine(w)?.text).toBe('Przedłużono do 11:35')
+  })
+
+  it('D1100: 10 s linii mija w trakcie zapisu „+15” albo następnego „Przedłuż +15” – linia zostaje z „Cofnij” całości', async () => {
+    twoBlocks()
+    let slow: (() => Promise<void>) | null = null
+    const { w, folder, at, clock } = await make({
+      timerHook: (c) => {
+        const before = slow
+        if (c.a !== 'extend' || !before) return null
+        slow = null
+        return (async () => {
+          const r = await folder.timerClick(c as never)
+          // Written; the bar counts the day again before the click hears of it.
+          await before()
+          return { ok: r.ok, why: null, confirm: null, ...(r.ok && r.wrote ? { wrote: r.wrote } : {}) } as TimerResult
+        })()
+      }
+    })
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 30)
+    await w.refresh()
+    const planned = (await folder.timer(DAY)).fg!.plannedEnd
+    await w.act('extend', '15', 'bar')
+    const { id } = undoLine(w)!
+    for (const more of [() => w.act('line', `${id}|add15`, 'bar'), () => w.act('extend', '15', 'main')]) {
+      clock.now += 9_950
+      slow = async () => {
+        clock.now += 100
+        await w.refresh()
+        expect(undoLine(w)?.id).toBe(id)
+      }
+      await more()
+      expect(slow).toBeNull()
+      expect(undoLine(w)?.id).toBe(id)
+    }
+    expect(undoLine(w)?.text).toBe('Przedłużono do 11:45')
+    clock.now += 1_000
+    await w.act('line', `${id}|undo`, 'bar')
+    expect((await folder.timer(DAY)).fg!.plannedEnd).toBe(planned)
+    // Without a write its 10 s end it as ever.
+    clock.now += 1_000
+    await w.act('extend', '15', 'bar')
+    clock.now += 10_000
+    await w.refresh()
+    expect(undoLine(w)).toBeNull()
+  })
+
+  it('D1100: linia stoi tak długo, jak czeka koszt tego bloku – „Przedłuż +15” z wiersza i krok ±15; „Potwierdź” dochodzi do niej, „Cofnij” cofa wszystko', async () => {
+    twoBlocks()
+    const { w, folder, at, clock } = await make()
+    await folder.userEvents([{ k: 'boundary.approve', day: DAY, at: placeLogical(DAY, 9 * 60), boundary: placeLogical(DAY, 11 * 60 + 15), auto: false }])
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 30)
+    const planned = (await folder.timer(DAY)).fg!.plannedEnd
+    await w.act('extend', '15', 'bar')
+    const { id } = undoLine(w)!
+    clock.now += 8_000
+    await w.act('extend', '15', 'bar')
+    expect(w.current().pending).toMatchObject({ steps: true })
+    clock.now += 6_000
+    await w.act('extendStep', '15', 'bar')
+    expect(undoLine(w)).toMatchObject({ id, text: 'Przedłużono do 11:15' })
+    clock.now += 6_000
+    await w.refresh()
+    expect(undoLine(w)?.id).toBe(id)
+    await w.act('confirm', undefined, 'bar')
+    expect(undoLine(w)).toMatchObject({ id, text: 'Przedłużono do 11:45' })
+    clock.now += 1_000
+    await w.act('line', `${id}|undo`, 'bar')
+    expect((await folder.timer(DAY)).fg!.plannedEnd).toBe(planned)
   })
 
   it('„Cofnij”, którego już nie da się zrobić, mówi dlaczego', async () => {

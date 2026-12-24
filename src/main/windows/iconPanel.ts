@@ -185,7 +185,7 @@ export class IconPanel {
     this.close('zmiana okna na pierwszym planie')
   }
 
-  /** A move or a key in the panel; `unfolded`: variants or „Przedłuż” are open. */
+  /** A move or a key in the panel; `unfolded`: a group or the variants are open. */
   touch(unfolded?: boolean): void {
     this.touchedAt = Date.now()
     if (unfolded !== undefined) this.unfolded = unfolded

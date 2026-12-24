@@ -94,7 +94,7 @@ paths:
   dnia po zmianie i ze zmienionym startem (`pushedInto`, `planOf`), `planCase` → `moved` (T764, T770). Dzień starego bloku
   nieczytelny albo (od dziś) z niepełnym logiem – `DAY_UNREADABLE`; dzień miniony nigdy nie jest przepisywany (T769).
 - Skrót: `quickKey` + `quickOn` (wyłączenie zostawia Twój klucz); zajęty – ponawiany (ustawienia, `quickShortcut`, co 60 s – T759).
-- „Zadanie zrobione?”: odpowiedź to rekord (T754) – nie `question.answer`; linia `task:<dzień>:<blok>`, cicha, 3 h.
+- „Zadanie zrobione?” (nie po „Skończyłem”, D1095 – `skonczylem.md`): odpowiedź to rekord (T754); linia `task:<dzień>:<blok>`, cicha, 3 h.
 - Powtarzanie zadań (D465, T1036–T1042): `model/taskRepeat.ts` (`TaskRepeat { rule, until, count, n }`, `taskRepeatFrom`,
   `taskRepeatJson`, `repeatPatched` – tygodniowa bez `anchor` liczy tygodnie od daty zadania, z tym samym „co ile” – swoje),
   `RequestRecord.repeat` (tylko zadanie), `CasePatch.repeat` w `patchedRaw`; `engine/caseRepeat.ts` – `nextTaskRaw(before, after, at,

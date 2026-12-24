@@ -101,7 +101,7 @@ describe('D960: „Koniec pracy” w „⋯” jako „Kończę pracę na dziś�
   })
 
   it('„Dalej?” z „Koniec pracy” – odpowiedź pytania; „⋯” jej nie powtarza (C5)', async () => {
-    const question: BarLine = { id: 'next:2026-11-21:a:0', text: 'Dalej?', dot: true, actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }, { id: 'workEnd', label: 'Koniec pracy' }] }
+    const question: BarLine = { id: 'next:2026-11-21:a:0', text: 'Dalej?', dot: true, actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż +15' }, { id: 'workEnd', label: 'Koniec pracy' }] }
     await bar(work({ question }))
     expect(rowIds()).toEqual(['bar-pause', 'bar-park', 'bar-finished', 'bar-quick', 'bar-group-more'])
     click(q('bar-group-more')!)

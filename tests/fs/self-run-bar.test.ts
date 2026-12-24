@@ -85,7 +85,7 @@ describe('D1044 – „Dalej?” bloku w tle w pasku', () => {
     clock.now += 1_000
     await w.refresh()
     const line = w.current().lines.find((l) => l.id.startsWith(`next:${DAY}:L:`))
-    expect(line).toMatchObject({ text: 'Wykład – Dalej?', actions: [{ id: 'finish', label: 'Skończyłem' }, { id: 'extend', label: 'Przedłuż' }], dot: true })
+    expect(line).toMatchObject({ text: 'Wykład – Dalej?', actions: [{ id: 'finish', label: 'Skończyłem' }, { id: 'extend', label: 'Przedłuż +15' }], dot: true })
     // The bar's own „Dalej?” stays the one of the block in front (none yet – its planned end is ahead).
     expect(w.current().question).toBeNull()
     await w.act('line', `${line!.id}|finish`, 'bar')

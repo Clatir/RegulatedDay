@@ -36,11 +36,11 @@ paths:
   `barNote` (pomocnik, nieudane położenie) i linia „schowany” nigdy razem – notka tylko bez „×”.
 - Dwuklik paska pulpitu (D560, T1976): `barDouble.ts` – dwa puszczenia (nie `dblclick`: wciśnięcie często nie dochodzi, T1500) ≤ 500 ms i ≤ 4 px na `freeSpot` → `showMain`. Powrót paska: `barBackWithMain` przy `minimize`/`hide` okna głównego, pref `barBackWithMain` (domyślnie true).
 - Wiersz przycisków (UX12, D564 P17–P20, D960): `bar-buttons` – „Dalej: <nazwa>” (`buttons.nextName`, `nextLabel`; też odpowiedź „Dalej?”), Pauza,
-  Zaparkuj (D1040: `buttons.park` – reguła „Pauzy”, `bar-park` → `act('park')`, reguły `zaparkowane.md`), Przedłuż, „Skończyłem: <nazwa>”, „+ Do Skrzynki”, „⋯” – bez „Koniec pracy” (`rowWorkEnd` tylko w nocy, bez „⋯”); sygnały, Odcinam się, „Prośba ▸”, „Ocena puli ▸” – `bar-more-actions` w „⋯” (noc: „Prośba ▸” i „Koniec pracy” w wierszu); przy
+  Zaparkuj (D1040: `buttons.park` – reguła „Pauzy”, `bar-park` → `act('park')`, reguły `zaparkowane.md`), „Przedłuż +15” (`EXTEND_LABEL`, niżej), „Skończyłem: <nazwa>”, „+ Do Skrzynki”, „⋯” – bez „Koniec pracy” (`rowWorkEnd` tylko w nocy, bez „⋯”); sygnały, Odcinam się, „Prośba ▸”, „Ocena puli ▸” – `bar-more-actions` w „⋯” (noc: „Prośba ▸” i „Koniec pracy” w wierszu); przy
   „Dalej?” wiersz bez jego odpowiedzi (C5); `BarButton fit` – nazwa się tnie (jeden wiersz przy 100 %; z dwiema nazwami `fit="wrap"` – może być druga linia, D673); koszt z „Anuluj” (`cancelPending`);
   linia `clickUndo:<rodzaj>:<n>` „<akcja> · Cofnij” – pierwsza, `CLICK_UNDO_MS` 10 s; znika po udanym albo `clickGone` (`undoClick` – `timer.md`).
 - „⋯” (D960, D984, T5362, T5365): `bar-more-actions` – na samej górze (D1070, T6130; przy `view.signals`) rząd `bar-signals`: szare `SIGNAL_LABEL`
-  „Sygnał:” i `bar-signal-<id>` → `act('signal', id)` + `setUnfold(null)` (zwija „⋯”; linia „Sygnał: … · Cofnij” – `clickUndo`); pod nim kolumna
+  „Sygnał:” i `bar-signal-<id>` → `act('signal', id)` + `setUnfold(null)` (zwija „⋯”; linia „Sygnał: … · Cofnij · Mniej pytań” – `clickUndo`, D1098); pod nim kolumna
   „Odcinam się” + szara linia `bar-cut-off-hint` (`cutOffHint(nazwa)` – część o pauzie
   przy `buttons.pause && block`), pod nimi „Prośba ▸”, `bar-group-assess` „Ocena puli ▸” (`ASSESS_GROUP_TEXT`; rozwinięcie `bar-assess` – tylko
   `bar-assess-<pula>-<−10|0|10>` → `act('relative')` i zwija), „Koszt ▸”; dalej bloki w tle, ostatni wiersz: `bar-end-work` „Kończę pracę na dziś”
@@ -48,6 +48,16 @@ paths:
   jedną drogą (D987, T5372, T5376): kropla wiersza `bar-drop` przy `view.drop`, inaczej `bar-water` ostatni w ostatnim wierszu „⋯” – miejsce stoi
   niewidoczne przy kropli (nic się nie przesuwa), tylko przy `view.waterOn`. Telefon: `PhoneMain.whole` – stałe słowa bez `fit` (T5374).
   Rozwinięcie z „⋯” (`outOfMore`: `request`, `assess`, `cost`) ma na górze `bar-more-back` „‹ Wstecz” → `setUnfold('more')`; „⋯” wciśnięte (`fromMore`).
+- „Przedłuż +15” od razu (D1100, T6362–T6366): wiersz `bar-extend`, odpowiedź „Dalej?” `bar-q-extend`, `bar-bg-extend-<id>` i linie z `extend` wysyłają 15 min bez
+  rozwijania długości; słowa i długości – `EXTEND_*`, `extendLabel`, `extendedLineText` (`shared/widget.ts`). `extending` (zapis) → `extendedLine` – linia `clickUndo:extend:<n>`
+  „Przedłużono do HH:MM · +15 · +30 · Cofnij” (koniec z `timerNow` przy każdym odświeżeniu, blok w tle z nazwą); `add15` / `add30` (`extendMore`) i kolejne
+  „Przedłuż +15” tego bloku dokładają `ids` do tej samej linii (10 s od nowa) – jedno „Cofnij” cofa wszystkie (`CLICK_KINDS` z `block.extend` i `undo` z `reason: 'extend'`).
+  Za granicą (`confirm`) – `wait` z „Potwierdź · Anuluj” i ±15 jak dotąd (D86, T289), po nim ta sama linia; „Cofnij” linii zdejmuje też czekający koszt tego bloku.
+  Od teraz (T6369, T6370): każde kliknięcie paska wysyła `fromNow` – `timer.ts` `extendBy` (planowany koniec minął: od teraz do siatki 5 min, nigdy mniej niż N);
+  `confirm.add` – minuty z pierwszego kliknięcia, które pisze drugie (`secondClick`). `resize` i silnik bez `fromNow` – od planowanego końca, jak dotąd.
+  Linia nie mija w trakcie zapisu (`adding`, `undoing`; T6371), a nowy koszt tego samego przedłużenia ją odnawia (`setPending`, T6372).
+- „Mniej pytań” po sygnale (D1098, T6360, T6361): `clickUndo:signal:<n>` ma akcję `fewer`, gdy `offerFewer` (sygnał albo pula „gorzej”) i `view.fewer === false`;
+  `actNow` zamienia ją na akcję `fewer` (też ze starszej linii) – dalej jak przycisk „⋯”. Osobnej propozycji „Włączyć mniej pytań?” (`fewerOffer:`) nie ma.
 - „Mniej pytań” · „Cofnij” (D984, T5364, T5368): kliknięcie ocenia świeży widok (`refreshed()` – tryb już taki albo inny dzień: nic, bez linii);
   `actNow` – `toggled` → `ClickUndo` `fewer`/`better`, tekst `FEWER_LINE_TEXT`; „Cofnij” = `undoToggle` (kliknięcie
   odwrotne po świeżym odświeżeniu, tylko gdy dzień i `view.fewer` jak po kliknięciu; inaczej `CLICK_UNDO_TEXT.later`). Testy `tests/fs/widget.test.ts`.

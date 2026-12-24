@@ -12,7 +12,7 @@ import { blockName, nameById } from '@shared/blockName'
 import { namingOf } from '@shared/engine/context'
 import { costText } from '@shared/costText'
 import { dayRaw, putBlock } from '@shared/data/dayEdits'
-import { editStands, inverseEdit, recordEdit } from '@shared/data/merge'
+import { editStands, inverseEdit, recordEdit, setAt } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { engineView, feltChoice, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines, type EngineInput } from '@shared/engineView'
 import { plannedSpan, type BlockInfo } from '@shared/engine/blocks'
@@ -30,7 +30,7 @@ import { WIDE_COST_FROM } from '@shared/model/blockCosts'
 import { olderComputers } from '@shared/model/note'
 import { pushedText } from '@shared/engine/pushApart'
 import { energyOrderVariant } from '@shared/engine/energyOrder'
-import { casesFrom, isDone, taskAnswerRaw } from '@shared/engine/cases'
+import { casesFrom, isDone, TASK_BACK_LABEL, taskAnswerRaw, taskOfBlock, taskQuestionId } from '@shared/engine/cases'
 import { nextTaskRaw } from '@shared/engine/caseRepeat'
 import { marketDay } from '@shared/calendar/holidays'
 import { routineSaveEdits, routineStepsNow, routineVersionEdits, tickEdits, type BlockStepsEdit } from '@shared/engine/steps'
@@ -52,7 +52,7 @@ import { batteryLine, NO_SYNC, syncLines } from '@shared/sync/syncLines'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { QUICK_NAME } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
-import { ASSESS_TEXT, barCostOp, barLines, CLICK_UNDO_MS, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, dayClosedText, feltChosenAria, FELT_TEXT, FELT_CHANGE_LABEL, FEWER_LINE_TEXT, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, feltSaidText, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarFeltClick, type BarAction, type BarFeltResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
+import { ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, barLines, type BarPending, type BarRoutine, CLICK_UNDO_MS, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, noFolderView, parkedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, UNDO_LINE_MS, type WidgetView, TICKED_TASK_CHANGED } from '@shared/widget'
 import { clickedDayFelt, DEFAULT_FELT, feltItems, ownFelts } from '@shared/engine/felt'
 import { FeltMemory } from './feltMemory'
 import type { DayContext, DayState } from '@shared/engine/day'
@@ -65,10 +65,15 @@ export const DESK_LINE_LATE_MS = 60_000
 /** Two clicks within this count as one (spec „Potwierdzenie przedłużenia”). */
 export const DOUBLE_MS = 500
 const REFRESH_MS = 15_000
+const clockOf = (ms: number): string => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
 /** The line of OneDrive not reached (`syncLines`): the phone's has „×” (D868). */
 const ONEDRIVE_LINE = 'sync:onedrive'
 /** A refused or failed click says why in the bar this long. */
 const NOTE_MS = 6_000
+/** The second click of the cost of `c`: the same click confirmed – an extension by the minutes its first click counted (`add`), whatever the minute now. */
+const secondClick = (c: TimerIn, cost: NonNullable<TimerResult['confirm']>): TimerIn => ({ ...c, ...(cost.add != null ? { minutes: cost.add, fromNow: false } : {}), confirm: true })
+/** What an edit answers when it is written (or waits for a folder that is away) – anything else is a question or a refusal. */
+const isWritten = (o: EditOutcome | undefined): boolean => o?.status === 'applied' || o?.status === 'waiting'
 const MIN = 60_000
 
 export interface NotifyIn {
@@ -172,14 +177,18 @@ export const NO_FOLDER_CLICK_TEXT = { none: 'Folder danych nie jest otwarty – 
 
 /** What the bar says of „Cofnij” on a line no longer in force (a newer click replaced it): nothing is taken back. */
 export const CLICK_LINE_GONE = 'Ta linia jest już nieaktualna – nic nie cofnięto.'
+/** … and of its other buttons („+15”, „+30”, „Wraca na listę” – D1095, D1100): nothing is written. */
+export const CLICK_LINE_OLD = 'Ta linia jest już nieaktualna – nic nie zapisano.'
+/** Its „Cofnij” brought the block back, the task's record could not be written: it stays done. */
+export const TICKED_TASK_LEFT = 'Blok wrócił, ale zadanie zostało zrobione – cofnij je w „Sprawach”.'
 
 /**
- * The bar's line after a click it can take back (D564 P18, B7): „Dalej”, „Skończyłem” (also of a block behind, D680), „Koniec pracy”, a signal or a
- * pool's assessment („⋯”, „Ocena puli ▸” – D1070) – its words, the day it wrote to and the events its „Cofnij” takes back (`undoClick`); „Mniej pytań” and „Jest
- * lepiej” of „⋯” (D984: `fewer` / `better`) – its „Cofnij” is the opposite switch (`undoToggle`).
+ * The bar's line after a click it can take back (D564 P18, B7): „Dalej”, „Skończyłem” (also of a block behind, D680), „Koniec pracy”, „Przedłuż +15” (D1100), a
+ * signal or a pool's assessment („⋯”, „Ocena puli ▸” – D1070) – its words, the day it wrote to and the events its „Cofnij” takes back (`undoClick`); „Mniej pytań”
+ * and „Jest lepiej” of „⋯” (D984: `fewer` / `better`) – its „Cofnij” is the opposite switch (`undoToggle`).
  */
 interface ClickUndo {
-  kind: 'next' | 'finished' | 'park' | 'workEnd' | 'bgEnd' | 'signal' | 'fewer' | 'better'
+  kind: 'next' | 'finished' | 'park' | 'workEnd' | 'bgEnd' | 'extend' | 'signal' | 'fewer' | 'better'
   /** Its token in the line's id (`clickUndo:<kind>:<seq>`): „Cofnij” on an older line is no „Cofnij” of this one. */
   seq: number
   text: string
@@ -190,17 +199,41 @@ interface ClickUndo {
   begun?: string
   /** „Dalej”: the block it was clicked toward (`nextBlock` at the click) – its start, whenever written, names the line. */
   aimed?: string
+  /** „Skończyłem” of a block of a task (D1095): the task it ticked off – „Wraca na listę” beside „Cofnij”, which takes it back too. */
+  task?: TaskTick
+  /** „Przedłuż +15” (D1100): the block extended and its planned end as last seen – the line's words; „+15” and „+30” of the line add to it. */
+  extended?: { block: string; end: number | null }
+  /** A signal, or a pool assessed „gorzej” (D1098): „Mniej pytań” beside „Cofnij” while the mode is off. */
+  offerFewer?: true
   /** Its „Cofnij” is being written: the line says so, more clicks of it do nothing. */
   undoing?: boolean
+  /** More of the click („+15”, another „Przedłuż +15”, „Wraca na listę”) is being written: the line stands, „Cofnij” waits for it and takes it back too. */
+  adding?: Promise<void>
+  /** Its „Cofnij” was refused for good, the task it ticked off stays done (D1095): the line goes on with „Wraca na listę” alone. */
+  gone?: true
+}
+
+/** What a click of the bar gives its line besides the words and the events. */
+type ClickMore = Pick<ClickUndo, 'begun' | 'aimed' | 'task' | 'offerFewer'>
+
+/** The task ticked off by „Skończyłem” (D1095). */
+interface TaskTick {
+  /** The block ended, as the line names it. */
+  name: string
+  /** The task's record and what stands written of the click: the record, then (a task that repeats, D465) its next task. */
+  rel: string
+  edits: Array<{ entry: EditEntry; made: RawRecord | null }>
+  /** „Wraca na listę” clicked: the task is no longer done nor planned. */
+  back?: true
 }
 
 /** `until` here is on the monotonic clock (`WidgetEngine.mono`); the view gets what is left of it (`left`). */
 interface Pending extends Omit<BarPending, 'left'> {
   until: number
   redo: () => Promise<TimerResult>
-  /** The cost of the start after „Dalej” (D564 P18): its start joins that click's „Cofnij”. */
+  /** The cost of the start after „Dalej” (D564 P18): its start joins that click's „Cofnij” (an extension joins its own line – `extending`). */
   undoOf?: ClickUndo
-  /** „Przedłuż”: the length waiting for the second click (changed in steps of 15 min – T289), and its block (none: the one in front). */
+  /** „Przedłuż +15” past the boundary: the length waiting for the second click (changed in steps of 15 min – T289), and its block (none: the one in front). */
   minutes?: number
   block?: string
   /** „Przedłuż” of the block in front: the block the bar showed in front at the first click (D621, T2862) – its confirmation carries it. */
@@ -382,6 +415,8 @@ export class WidgetEngine {
   private stepsUndo: StepsUndo | null = null
   /** „<akcja> · Cofnij” of the bar's last click it can take back (D564 P18): one at a time – a newer click replaces it. */
   private clickUndo: ClickUndo | null = null
+  /** D1095: the questions (`taskQuestionId`) of the tasks „Skończyłem” is ticking off right now – never shown between the end of the block and the tick. */
+  private ticking = new Set<string>()
   /** „Dodano 5 spraw · Cofnij” after a list pasted into the field of the window or the panel (N11, D606): one at a time, for `UNDO_LINE_MS`. */
   private quickLine: { batch: string; text: string; until: number; seq: number; undoing: boolean } | null = null
   private clickSeq = 0
@@ -562,6 +597,7 @@ export class WidgetEngine {
         note: this.note ? { text: this.note.text, left: this.note.until - mono, ...(this.note.ok ? { ok: true as const } : {}) } : null
       }
       this.names = names
+      if (this.ticking.size) this.view.lines = this.view.lines.filter((l) => !this.ticking.has(l.id))
       this.gapView(m, now, modes)
       this.variantsView(m, now, mono, modes)
       this.clickUndoView(mono)
@@ -762,14 +798,31 @@ export class WidgetEngine {
   private clickUndoView(mono: number): void {
     const v = this.view!
     const u = this.clickUndo
-    if (u && u.until <= mono) this.clickUndo = null
+    // Never under a write of its own: what is being written would be left without its „Cofnij”.
+    if (u && u.until <= mono && !u.undoing && !u.adding) this.clickUndo = null
     else if (u && !v.hidden) v.lines = [this.clickLine(u), ...v.lines]
   }
 
-  /** The line of a click it can take back: „Skończono: A, zaczęto: B · Cofnij” – „Cofam…” while its „Cofnij” is written. */
+  /**
+   * The line of a click it can take back: „Skończono: A, zaczęto: B · Cofnij” – „Cofam…” while its „Cofnij” is written; „Skończono: A · zadanie zrobione · Wraca
+   * na listę · Cofnij” (D1095), „Przedłużono do 11:30 · +15 · +30 · Cofnij” (D1100 – the end as the day has it now), „Sygnał: okulary · Cofnij · Mniej pytań” (D1098).
+   */
   private clickLine(u: ClickUndo): WidgetView['lines'][number] {
     const begun = u.begun ? this.blockNameOf(u.begun) : null
-    return { id: `clickUndo:${u.kind}:${u.seq}`, text: begun ? `${u.text}, zaczęto: ${begun}` : u.text, actions: [{ id: 'undo', label: u.undoing ? 'Cofam…' : 'Cofnij' }], dot: false }
+    const undo = { id: 'undo', label: u.undoing ? 'Cofam…' : 'Cofnij' }
+    const line = { id: `clickUndo:${u.kind}:${u.seq}`, dot: false }
+    if (u.extended) {
+      const m = this.model
+      const t = m ? timerNow(m.state) : null
+      const x = t ? [t.fg, ...t.bg].find((b) => b?.info.id === u.extended!.block) : null
+      if (m && x) u.extended.end = atOf(m.state.grid, x.plannedEnd)
+      const name = t?.fg?.info.id === u.extended.block ? null : this.blockNameOf(u.extended.block)
+      return { ...line, text: extendedLineText(u.extended.end == null ? null : clockOf(u.extended.end), name), actions: [...EXTEND_MORE.map(({ id, label }) => ({ id, label })), undo] }
+    }
+    if (u.task) return { ...line, text: finishedTaskText(u.task.name, u.task.back), actions: [...(u.task.back ? [] : [{ id: 'back', label: TASK_BACK_LABEL }]), ...(u.gone ? [] : [undo])] }
+    const text = begun ? `${u.text}, zaczęto: ${begun}` : u.text
+    if (u.offerFewer && this.view?.fewer === false) return { ...line, text, actions: [undo, { id: 'fewer', label: FEWER_LABEL }] }
+    return { ...line, text, actions: [undo] }
   }
 
   /**
@@ -1248,7 +1301,7 @@ export class WidgetEngine {
         if (!span) continue
         const start = atOf(state.grid, span.start)
         if (now < start - 5 * MIN || now >= start) continue
-        const clock = new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(start)
+        const clock = clockOf(start)
         const p = m.ctx.plan.find((x) => x.id === b.id)
         out.push({ id: `notice:${date}:start5:${b.id}:${span.start}`, title: `${p ? name(p) : b.categoryId} o ${clock}`, body: b.waits ? 'Za 5 min – „Zacznij” czeka w pasku.' : 'Za 5 min.', line: `wait:${b.id}`, day: date })
       }
@@ -1455,6 +1508,8 @@ export class WidgetEngine {
   /** `report` – what the click made (`act`'s result): said once its timer answered, or why nothing was asked (no day counted now). */
   private async actNow(action: string, arg: string | undefined, from: ViewKind, report: (r: WidgetActResult) => void = () => undefined): Promise<void> {
     const v = this.current()
+    // D1098: „Mniej pytań” beside „Cofnij” of a signal's line is the switch of „⋯” itself – also once a newer line took its place.
+    if (action === 'line' && /^clickUndo:signal:\d+\|fewer$/.test(arg ?? '')) [action, arg] = ['fewer', undefined]
     // A step of „Przedłuż” before its second click: a new cost and new 10 s – no reaction and no click of the widget (T289).
     if (action === 'extendStep') return this.extendStep(arg === '-15' ? -15 : 15)
     if (from === 'bar') {
@@ -1501,8 +1556,9 @@ export class WidgetEngine {
         click = { a: 'pause', ...(arg ? { shown: arg } : {}) }
         break
       case 'extend':
-        click = { a: 'extend', minutes: num(arg) ?? 15, shown: this.shownFront() }
-        label = `Przedłuż +${num(arg) ?? 15}`
+        // D1100: „Przedłuż +15” acts at once; past the boundary it waits for „Potwierdź” (D86).
+        click = { a: 'extend', minutes: num(arg) ?? EXTEND_MIN, fromNow: true, shown: this.shownFront() }
+        label = extendLabel(num(arg) ?? EXTEND_MIN)
         break
       case 'endWork':
         click = { a: 'workEnd' }
@@ -1552,8 +1608,8 @@ export class WidgetEngine {
         break
       case 'bgExtend': {
         const [block, min] = (arg ?? '').split('|')
-        if (block) click = { a: 'extend', block, minutes: num(min) ?? 15 }
-        label = `Przedłuż +${num(min) ?? 15}`
+        if (block) click = { a: 'extend', block, minutes: num(min) ?? EXTEND_MIN, fromNow: true }
+        label = extendLabel(num(min) ?? EXTEND_MIN)
         button = `bgExtend:${block}`
         break
       }
@@ -1567,8 +1623,8 @@ export class WidgetEngine {
         const [a, b] = arg.split('|')
         const delta = (num(b) ?? 0) as -10 | 0 | 10
         const w = await f.energySignal(action === 'signal' ? { signal: a as 'glasses' } : { pool: a as 'head', delta })
-        // „Sygnał: okulary · Cofnij”, „Głowa: gorzej · Cofnij” (D564 P18).
-        this.clickDone('signal', action === 'signal' ? `Sygnał: ${SIGNAL_TEXT[a as keyof typeof SIGNAL_TEXT] ?? a}` : `${POOL_TEXT[a as Pool] ?? a}: ${ASSESS_TEXT[String(delta) as keyof typeof ASSESS_TEXT] ?? delta}`, { day: w.day, ids: [w.id] })
+        // „Sygnał: okulary · Cofnij · Mniej pytań”, „Głowa: gorzej · Cofnij · Mniej pytań” (D564 P18, D1098 – a pool the same or better: „Cofnij” alone).
+        this.clickDone('signal', action === 'signal' ? `Sygnał: ${SIGNAL_TEXT[a as keyof typeof SIGNAL_TEXT] ?? a}` : `${POOL_TEXT[a as Pool] ?? a}: ${ASSESS_TEXT[String(delta) as keyof typeof ASSESS_TEXT] ?? delta}`, { day: w.day, ids: [w.id] }, action === 'signal' || delta < 0 ? { offerFewer: true } : {})
         return this.refresh()
       }
       case 'confirm': {
@@ -1577,7 +1633,8 @@ export class WidgetEngine {
         this.setPending(null, true)
         if (p?.minutes != null) this.d.folder()?.holdDeskChain(p.block ?? p.shown ?? null, CONFIRM_MS)
         try {
-          if (p && p.until > this.mono) r = await p.redo()
+          // An extension past the boundary (D1100): the line „Przedłużono do … · +15 · +30 · Cofnij”, as at once – joined with the one it was added from.
+          if (p && p.until > this.mono) r = p.minutes != null ? await this.extending(p.block ?? p.shown, p.redo) : await p.redo()
         } finally {
           this.releaseHold(p)
           // Refused (or not written): the chain may go now – the leader's pass at once (an extension written – the click's own pass).
@@ -1588,7 +1645,7 @@ export class WidgetEngine {
         // The start after „Dalej” that waited for its cost: the same click – its „Cofnij” takes both back (D564 P18).
         const u = p?.undoOf
         // Its line names the block the start wrote (named with the view – a plan changed just before the click too).
-        if (r?.ok && r.wrote && u && this.clickUndo === u && r.wrote.day === u.day) this.clickDone(u.kind, u.text, { day: u.day, ids: [...u.ids, ...r.wrote.ids] }, begunOf(u.aimed, r.wrote.begun), u.aimed)
+        if (r?.ok && r.wrote && u && this.clickUndo === u && r.wrote.day === u.day) this.clickDone(u.kind, u.text, { day: u.day, ids: [...u.ids, ...r.wrote.ids] }, { begun: begunOf(u.aimed, r.wrote.begun), aimed: u.aimed })
         return this.refresh()
       }
       case 'cancelPending':
@@ -1671,7 +1728,12 @@ export class WidgetEngine {
         if (kind === 'quick') return act === 'undo' ? this.undoQuickList(id) : undefined
         if (kind === 'moved') return act === 'undo' ? this.undoMoved(id === 'push' ? 'push' : 'variant') : undefined
         // „<akcja> · Cofnij” of the bar's last click (D564 P18).
-        if (kind === 'clickUndo') return act === 'undo' ? this.undoClickLine(id) : undefined
+        if (kind === 'clickUndo') {
+          if (act === 'undo') return this.undoClickLine(id)
+          if (act === 'back') return this.finishedTaskBack(id)
+          const more = EXTEND_MORE.find((x) => x.id === act)
+          return more ? this.extendMore(id, more.minutes, button) : undefined
+        }
         // „Dalej: <nazwa> · Cofnij” after a chain at the computer (D620).
         if (kind === 'deskChain') return act === 'undo' ? this.undoDeskChain(id, day) : undefined
         // „Skończono: <nazwa> · Cofnij” after a regeneration at the computer ended by itself (D667).
@@ -1708,8 +1770,8 @@ export class WidgetEngine {
         else if (kind === 'anchor') click = act === 'start' ? { a: 'start', block: id } : act === 'park' ? { a: 'park', block: id } : { a: 'workEnd' }
         else if (kind === 'fixedLeft') click = { a: 'cancel', block: id }
         else if (kind === 'notExtended') {
-          click = { a: 'extend', block: id, minutes: num(value) ?? 15 }
-          label = `Przedłuż +${click.minutes}`
+          click = { a: 'extend', block: id, minutes: num(value) ?? EXTEND_MIN, fromNow: true }
+          label = extendLabel(num(value) ?? EXTEND_MIN)
         }
         else if (kind === 'workedUntil') click = { a: 'workedUntil', explain: id }
         // A routine (D328): „✓ Wszystkie” – every step of the version the day picked for the block (D479; the usual one until
@@ -1727,10 +1789,7 @@ export class WidgetEngine {
           if (act === 'close') return this.closeGapNow(line, day)
           return act === 'leave' ? this.leaveGap(line, day) : undefined
         } else if (kind === 'paused') click = act === 'start' ? { a: 'start', block: id } : { a: 'park', block: id }
-        else if (kind === 'fewerOffer') {
-          await this.d.timer({ a: 'mark', question: line, answer: act, day })
-          if (act === 'yes') click = { a: 'fewer' }
-        } else if (kind === 'reserve') {
+        else if (kind === 'reserve') {
           // „Zacznij” – the regeneration by the way cheapest in the pool, from now, the boundary moved by it; „nie dziś” –
           // the line hides until the day ends.
           if (act !== 'start') await this.d.timer({ a: 'mark', question: line, answer: act, day })
@@ -1752,10 +1811,10 @@ export class WidgetEngine {
             click = { a: 'finish', block }
             action = 'bgEnd'
           } else {
-            click = { a: 'extend', block, minutes: num(value) ?? 15 }
-            label = `Przedłuż +${click.minutes}`
+            click = { a: 'extend', block, minutes: num(value) ?? EXTEND_MIN, fromNow: true }
+            label = extendLabel(num(value) ?? EXTEND_MIN)
           }
-        } else if (act === 'extend') click = { a: 'extend', minutes: num(value) ?? 15, shown: this.askedOf(kind, line) }
+        } else if (act === 'extend') click = { a: 'extend', minutes: num(value) ?? EXTEND_MIN, fromNow: true, shown: this.askedOf(kind, line) }
         else if (act === 'next') {
           click = { a: 'next', shown: this.askedOf(kind, line) }
           action = 'next'
@@ -1771,7 +1830,7 @@ export class WidgetEngine {
           } else if (!r.ok && r.why) this.say(r.why)
           return this.refresh()
         }
-        label = act === 'start' ? 'Zacznij' : act === 'extend' && !label ? `Przedłuż +${num(value) ?? 15}` : label
+        label = act === 'start' ? 'Zacznij' : act === 'extend' && !label ? extendLabel(num(value) ?? EXTEND_MIN) : label
         break
       }
       default:
@@ -1786,15 +1845,25 @@ export class WidgetEngine {
     const undoKind = action === 'next' ? 'next' : action === 'finished' ? 'finished' : action === 'park' ? 'park' : action === 'bgEnd' ? 'bgEnd' : c.a === 'workEnd' ? 'workEnd' : toggled
     const ended = undoKind === 'next' || undoKind === 'finished' || undoKind === 'park' || undoKind === 'bgEnd' ? (this.endingName(undoKind, c.a === 'finish' || c.a === 'park' ? c.block : undefined) ?? 'blok') : null
     const aimed = undoKind === 'next' ? (this.nextBlock ?? undefined) : undefined
-    r = await this.d.timer(c)
-    // What the window hears (1.43.0): a cost waiting for its „Potwierdź” is the bar's – nothing refused.
-    report(r.ok || r.confirm ? { ok: true, why: null } : { ok: false, why: r.code === 'moved' ? this.movedText(r) : (r.why ?? null) })
+    // D1095: „Skończyłem” of a block of a task ticks its task off in the same click – its question never shows in between.
+    const task = c.a === 'finish' && c.block ? await this.taskToTick(c.block) : null
+    let tick: TaskTick | null = null
+    if (task) this.ticking.add(task.question)
+    try {
+      // An extension: its line „Przedłużono do … · +15 · +30 · Cofnij” (D1100).
+      r = c.a === 'extend' ? await this.extending(c.block ?? c.shown, () => this.d.timer(c)) : await this.d.timer(c)
+      // What the window hears (1.43.0): a cost waiting for its „Potwierdź” is the bar's – nothing refused.
+      report(r.ok || r.confirm ? { ok: true, why: null } : { ok: false, why: r.code === 'moved' ? this.movedText(r) : (r.why ?? null) })
+      if (task && r.ok) tick = await this.tickTask(task.id, task.block, ended ?? 'blok')
+    } finally {
+      if (task) this.ticking.delete(task.question)
+    }
     // The block „Dalej” began: the one it was clicked toward, when its click wrote its start – else the first it wrote (the plan changed).
     const begun = undoKind === 'next' && !r.confirm ? begunOf(aimed, r.wrote?.begun) : undefined
     // „Dalej” after the shown block ended elsewhere (T2869): it wrote only the start – „Zaczęto: <nazwa>”, no „Skończono”.
     const onlyStart = undoKind === 'next' && r.ok && !!r.wrote && r.wrote.ids.length === (r.wrote.begun?.length ?? 0) && begun != null
     const text = toggled ? FEWER_LINE_TEXT[toggled] : undoKind === 'workEnd' ? 'Koniec pracy' : onlyStart ? `Zaczęto: ${this.blockNameOf(begun!) ?? 'blok'}` : undoKind === 'park' ? parkedLineText(ended ?? 'blok') : finishedLineText(ended ?? 'blok')
-    const undo = r.ok && undoKind ? this.clickDone(undoKind, text, r.wrote, onlyStart ? undefined : begun, aimed) : null
+    const undo = r.ok && undoKind ? this.clickDone(undoKind, text, r.wrote, { ...(onlyStart ? {} : { begun }), aimed, ...(tick ? { task: tick } : {}) }) : null
     if (r.confirm) {
       const cost = r.confirm
       // „Dalej”: its first click ended the running block; the cost belongs to starting the next one – shown at „Start”.
@@ -1803,8 +1872,8 @@ export class WidgetEngine {
         // Its start joins this click's „Cofnij” (`confirm`).
         if (undo && this.pending) this.pending.undoOf = undo
       }
-      // „Przedłuż” – of the block in front, in the background or from a line – keeps its length's steps (T289).
-      else this.wait(button, label || 'Start', cost, () => this.d.timer({ ...c, confirm: true }), c.a === 'extend' ? c.minutes : undefined, c.a === 'extend' ? c.block : undefined, c.a === 'extend' ? c.shown : undefined)
+      // „Przedłuż +15” – of the block in front, in the background or from a line – keeps its length's steps (T289).
+      else this.wait(button, label || 'Start', cost, () => this.d.timer(secondClick(c, cost)), c.a === 'extend' ? c.minutes : undefined, c.a === 'extend' ? c.block : undefined, c.a === 'extend' ? c.shown : undefined)
     } else {
       this.setPending(null)
       if (!r.ok && r.code === 'moved') return this.sayMoved(r)
@@ -1885,16 +1954,117 @@ export class WidgetEngine {
       this.say('To pytanie ma już odpowiedź.')
       return this.refresh()
     }
+    const edits = await this.taskEdits(folder, rel, before, answer)
+    const res = edits.length ? await this.d.edit(edits.map((x) => x.entry)) : []
+    if (res.some((o) => o.status !== 'applied' && o.status !== 'waiting')) this.say('Odpowiedź spotkała się ze zmianą z innego komputera – odpowiedz na pytanie w oknie głównym.')
+    return this.refresh()
+  }
+
+  /** The edits of an answer about a task: its record and – done, a task that repeats (D465) – its next task, unless this computer sees it already. */
+  private async taskEdits(folder: DataFolder, rel: string, before: RawRecord, answer: 'done' | 'back'): Promise<TaskTick['edits']> {
     const at = this.now
-    const after = taskAnswerRaw(before, answer, at)
+    const after = taskAnswerRaw(before, answer, at) as RawRecord
     const entry = recordEdit(rel, before, after)
+    if (!entry) return []
     const next = nextTaskRaw(before, after, at, marketDay)
     const nextRel = next ? paths.record('request', next.id) : null
     // Not readable now: written as new – the folder refuses the whole answer then (a file it cannot read is never taken as missing).
     const made = next && nextRel && (await folder.recordView(nextRel).catch(() => undefined)) === undefined ? recordEdit(nextRel, null, next.raw) : null
     // The next one goes with the answer (T923): a question about the answer keeps it waiting, „ich” takes it out with it.
-    const res = entry ? await this.d.edit(made ? [entry, { ...made, after: [0] }] : [entry]) : []
-    if (res.some((o) => o.status !== 'applied' && o.status !== 'waiting')) this.say('Odpowiedź spotkała się ze zmianą z innego komputera – odpowiedz na pytanie w oknie głównym.')
+    return [{ entry, made: after }, ...(made ? [{ entry: { ...made, after: [0] }, made: next!.raw as RawRecord }] : [])]
+  }
+
+  /** D1095: the task the end of `block` ticks off (`taskOfBlock` on the bar's day), with the line its question would be; null – none. */
+  private async taskToTick(block: string): Promise<{ id: string; block: string; question: string } | null> {
+    const folder = this.d.folder()
+    const m = this.model
+    if (!folder || !m) return null
+    // The records not readable now never hold the end of the block back: the question stays then.
+    const r = taskOfBlock(m.ctx.plan, casesFrom(await folder.collection('request').catch(() => [])), block)
+    return r?.block ? { id: r.id, block: r.block, question: taskQuestionId(m.state.grid.date, r.block) } : null
+  }
+
+  /**
+   * D1095: the task ticked off right after its block ended by „Skończyłem” – also with steps not ticked; the record read again first (answered elsewhere
+   * meanwhile – nothing written). Null – not ticked (a conflict, a failed write: the bar says it and „Zadanie zrobione?” stands as before).
+   */
+  private async tickTask(id: string, block: string, name: string): Promise<TaskTick | null> {
+    const folder = this.d.folder()
+    if (!folder) return null
+    try {
+      const rel = paths.record('request', id)
+      const before = ((await folder.recordView(rel)) as RawRecord | undefined) ?? null
+      const r = before ? requestFrom(before) : null
+      if (!before || !r || r.kind !== 'task' || isDone(r) || r.block !== block) return null
+      const edits = await this.taskEdits(folder, rel, before, 'done')
+      const res = edits.length ? await this.d.edit(edits.map((x) => x.entry)) : []
+      if (edits.length && res.every(isWritten)) return { name, rel, edits }
+      if (edits.length) this.say('Zadanie spotkało się ze zmianą z innego komputera – odpowiedz na pytanie w oknie głównym.')
+    } catch (e) {
+      this.say(`Zadanie nie zostało odhaczone: ${e instanceof Error ? e.message : String(e)}`)
+      this.d.log('warn', 'pasek: odhaczenie zadania po „Skończyłem”', e)
+    }
+    return null
+  }
+
+  /** The edits taken back of a ticked task (each file while it stands as the click left it); `changed` – the task's own record does not. */
+  private async tickInverse(folder: DataFolder, task: TaskTick): Promise<{ back: EditEntry[]; changed: boolean }> {
+    const back: EditEntry[] = []
+    let changed = false
+    for (const x of task.edits) {
+      const now = ((await folder.recordView(x.entry.rel)) as RawRecord | undefined) ?? null
+      const inv = editStands(x.entry, now, x.made) ? inverseEdit(x.entry, now, x.made) : null
+      // The next task goes only once the task itself is back (T923).
+      if (inv) back.push(x.entry.rel === task.rel ? inv : { ...inv, after: [0] })
+      else if (x.entry.rel === task.rel) changed = true
+    }
+    // The task's record changed since: nothing of it is taken back – its next one stays too.
+    return changed ? { back: [], changed } : { back, changed }
+  }
+
+  /** „Cofnij” of „Skończono: … · zadanie zrobione” (D1095), after the end is taken back: the task as before the click, its next one gone. */
+  private async untickTask(task: TaskTick): Promise<void> {
+    const folder = this.d.folder()
+    if (!folder) return
+    try {
+      const { back, changed } = await this.tickInverse(folder, task)
+      const res = back.length ? await this.d.edit(back) : []
+      if (changed || !res.every(isWritten)) this.say(TICKED_TASK_CHANGED)
+    } catch (e) {
+      this.say(TICKED_TASK_LEFT)
+      this.d.log('warn', 'pasek: cofnięcie odhaczenia zadania', e)
+    }
+  }
+
+  /**
+   * „Wraca na listę” of „Skończono: … · zadanie zrobione” (D1095): the block stays ended, the task goes back to its list (`taskAnswerRaw` – as the same answer
+   * of „Zadanie zrobione?”), its next one gone; the line stays with „Cofnij” alone, which takes the whole click back.
+   */
+  private async finishedTaskBack(id: string): Promise<void> {
+    const u = this.clickUndo
+    if (!u?.task || `${u.kind}:${u.seq}` !== id) {
+      this.say(CLICK_LINE_OLD)
+      return this.refresh()
+    }
+    if (u.undoing || u.adding || u.task.back) return
+    const task = u.task
+    await this.adding(u, async () => {
+      const folder = this.d.folder()
+      if (!folder) return
+      const { back, changed } = await this.tickInverse(folder, task)
+      const own = back.find((x) => x.rel === task.rel)
+      const now = own ? (((await folder.recordView(task.rel)) as RawRecord | undefined) ?? null) : null
+      if (changed || !own || !now) return this.say(TICKED_TASK_CHANGED)
+      // The record as it was before the tick, with what changed in its other fields since; its next one is taken away with this edit.
+      const before = own.edits.reduce<unknown>((r, x) => setAt(r, x.path, x.value), now) as RawRecord
+      const after = taskAnswerRaw(before, 'back', this.now) as RawRecord
+      const entry = recordEdit(task.rel, now, after)
+      const res = entry ? await this.d.edit([entry, ...back.filter((x) => x !== own)]) : []
+      if (!isWritten(res[0])) return this.say(TICKED_TASK_CHANGED)
+      const undo = recordEdit(task.rel, before, after)
+      u.task = { ...task, edits: undo ? [{ entry: undo, made: after }] : [], back: true }
+      this.renew(u)
+    })
     return this.refresh()
   }
 
@@ -2068,12 +2238,78 @@ export class WidgetEngine {
   }
 
   /** A click of the bar it can take back (D564 P18): its line for `CLICK_UNDO_MS`, in place of the line of an older click. */
-  private clickDone(kind: ClickUndo['kind'], text: string, w: TimerResult['wrote'], begun?: string, aimed?: string): ClickUndo | null {
+  private clickDone(kind: ClickUndo['kind'], text: string, w: TimerResult['wrote'], more: ClickMore = {}): ClickUndo | null {
     if (!w?.ids.length) return null
-    const u: ClickUndo = { kind, seq: ++this.clickSeq, text, day: w.day, ids: [...w.ids], until: this.mono + CLICK_UNDO_MS, ...(begun ? { begun } : {}), ...(aimed ? { aimed } : {}) }
+    const u: ClickUndo = { kind, seq: ++this.clickSeq, text, day: w.day, ids: [...w.ids], until: 0, ...more }
     this.clickUndo = u
-    setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+    this.renew(u)
     return u
+  }
+
+  /** The line's `CLICK_UNDO_MS` from now. */
+  private renew(u: ClickUndo): void {
+    u.until = this.mono + CLICK_UNDO_MS
+    setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+  }
+
+  /**
+   * More of the click `u` written: its line stands meanwhile whatever its 10 s (a refresh never takes it away under the write), and its „Cofnij” waits for
+   * the write and takes it back too (`undoClickLine`). `null` – no line to hold.
+   */
+  private async adding<T>(u: ClickUndo | null, write: () => Promise<T>): Promise<T> {
+    if (!u) return write()
+    const run = write()
+    const all: Promise<void> = Promise.allSettled([u.adding, run]).then(() => {
+      if (u.adding === all) u.adding = undefined
+    })
+    u.adding = all
+    return run
+  }
+
+  /** The line of an extension of `block` that more of it joins (D1100): standing, or held by a write; not one being taken back. */
+  private extendedLine(block: string | null | undefined): ClickUndo | null {
+    const u = this.clickUndo
+    return u?.extended && u.extended.block === block && (u.adding != null || (!u.undoing && u.until > this.mono)) ? u : null
+  }
+
+  /**
+   * An extension of `block` (`write`, D1100) and its line „Przedłużono do HH:MM · +15 · +30 · Cofnij”. While the line of an extension of the same block stands,
+   * more of it („+15”, „+30”, another „Przedłuż +15”) joins it – its „Cofnij” takes back all of them, the line keeps its place and gets its 10 s anew.
+   */
+  private extending(block: string | null | undefined, write: () => Promise<TimerResult>): Promise<TimerResult> {
+    const line = this.extendedLine(block)
+    return this.adding(line, async () => {
+      const r = await write()
+      if (!r.ok || !block || !r.wrote?.ids.length) return r
+      if (line && this.clickUndo === line && line.day === r.wrote.day) {
+        line.ids.push(...r.wrote.ids)
+        this.renew(line)
+      } else {
+        const u = this.clickDone('extend', '', r.wrote)
+        if (u) u.extended = { block, end: null }
+      }
+      return r
+    })
+  }
+
+  /** „+15” / „+30” of „Przedłużono do …” (D1100): the same block longer still; past the boundary it waits for „Potwierdź” under the buttons (D86). */
+  private async extendMore(id: string, minutes: number, button: string): Promise<void> {
+    const u = this.clickUndo
+    if (!u?.extended || `${u.kind}:${u.seq}` !== id) {
+      this.say(CLICK_LINE_OLD)
+      return this.refresh()
+    }
+    if (u.undoing || u.adding) return
+    const { block } = u.extended
+    const c: TimerIn = { a: 'extend', block, minutes, fromNow: true, day: u.day }
+    const r = await this.extending(block, () => this.d.timer(c))
+    const cost = r.confirm
+    if (cost) this.wait(button, extendLabel(minutes), cost, () => this.d.timer(secondClick(c, cost)), minutes, block)
+    else {
+      this.setPending(null)
+      if (!r.ok && r.why) this.say(r.why)
+    }
+    return this.refresh()
   }
 
   /**
@@ -2112,12 +2348,22 @@ export class WidgetEngine {
     if (u.undoing) return
     if (u.kind === 'fewer' || u.kind === 'better') return this.undoToggle(u)
     u.undoing = true
-    const held = this.pending?.undoOf === u
+    // „+15” or „Wraca na listę” of the line still being written: taken back with the rest.
+    if (u.adding) await u.adding.catch(() => undefined)
+    const p = this.pending
+    // The cost its „Dalej” left waiting, or one of the same extension („+15” past the boundary, D1100), goes with it.
+    const held = !!p && (p.undoOf === u || (u.extended != null && p.minutes != null && (p.block ?? p.shown) === u.extended.block))
     if (held) this.setPending(null)
     this.markUndoing(u, held)
     try {
       const r = await this.d.timer({ a: 'undoClick', ids: u.ids, day: u.day })
-      if ((r.ok || r.code === 'clickGone') && this.clickUndo === u) this.clickUndo = null
+      // Refused for good with a task ticked off (D1095): it stays done, so the line stays too – „Wraca na listę” needs no end taken back.
+      if (r.code === 'clickGone' && u.task && !u.task.back) {
+        u.gone = true
+        this.renew(u)
+      } else if ((r.ok || r.code === 'clickGone') && this.clickUndo === u) this.clickUndo = null
+      // D1095: the end taken back – the task too (refused – nothing more is taken back, D482).
+      if (r.ok && u.task) await this.untickTask(u.task)
       if (!r.ok && r.why) this.say(r.why)
     } catch (e) {
       this.say(`Nie cofnięto: ${e instanceof Error ? e.message : String(e)}`)
@@ -2211,6 +2457,9 @@ export class WidgetEngine {
     const freed = !!was && was !== next && !keep && was.minutes != null
     if (freed) this.releaseHold(was)
     this.holdPending()
+    // The line of the same extension stands as long as its cost waits (D1100): „Potwierdź” joins it, one „Cofnij” takes back both.
+    const line = next?.minutes != null ? this.extendedLine(next.block ?? next.shown) : null
+    if (line) this.renew(line)
     // The hold went (cancelled, expired, refused, replaced by another cost): the leader's pass at once – after the new hold, if any.
     if (freed && next?.minutes == null) this.d.check?.()
   }
@@ -2304,13 +2553,14 @@ export class WidgetEngine {
     if (minutes === p.minutes) return
     const day = this.current().day ?? undefined
     // The block shown at the first click goes with every step (D621, T2862).
-    const c: TimerIn = { a: 'extend', minutes, day, ...(p.block ? { block: p.block } : {}), ...(p.shown !== undefined ? { shown: p.shown } : {}) }
+    const c: TimerIn = { a: 'extend', minutes, fromNow: true, day, ...(p.block ? { block: p.block } : {}), ...(p.shown !== undefined ? { shown: p.shown } : {}) }
     const r = await this.d.timer({ ...c, probe: true })
     // Cancelled, confirmed or replaced while the step was judged (T2868): the step brings nothing back.
     if (this.pending !== p) return this.refresh()
-    if (r.confirm) this.wait(p.button, `Przedłuż +${minutes}`, r.confirm, () => this.d.timer({ ...c, confirm: true }), minutes, p.block, p.shown)
+    const cost = r.confirm
+    if (cost) this.wait(p.button, extendLabel(minutes), cost, () => this.d.timer(secondClick(c, cost)), minutes, p.block, p.shown)
     else if (r.ok) {
-      this.setPending({ button: p.button, text: `Przedłuż +${minutes}: bez kosztu`, until: this.mono + CONFIRM_MS, redo: () => this.d.timer(c), minutes, ...(p.block ? { block: p.block } : {}), ...(p.shown !== undefined ? { shown: p.shown } : {}) })
+      this.setPending({ button: p.button, text: `${extendLabel(minutes)}: bez kosztu`, until: this.mono + CONFIRM_MS, redo: () => this.d.timer(c), minutes, ...(p.block ? { block: p.block } : {}), ...(p.shown !== undefined ? { shown: p.shown } : {}) })
       setTimeout(() => void this.refresh(), CONFIRM_MS + 50).unref?.()
     } else {
       this.setPending(null)

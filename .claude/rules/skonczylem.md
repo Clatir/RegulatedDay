@@ -5,6 +5,8 @@ paths:
   - "src/main/widget.ts"
   - "src/renderer/widget/Bar.tsx"
   - "src/renderer/features/today/blockNow.tsx"
+  - "src/shared/engine/cases.ts"
+  - "tests/fs/finished-task.test.ts"
   - "src/renderer/features/plan/groupMenu.ts"
   - "src/renderer/features/plan/BlockGroupMenu.tsx"
   - "tests/unit/engine/finished-now.test.ts"
@@ -28,7 +30,7 @@ paths:
 Źródło prawdy: specyfikacja „Timer” (punkty „Skończyłem: <nazwa>” i „Zaparkuj” biegnącego), „Regeneracja przy komputerze (D667)”, „Rytuał
 zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), „Zaznaczanie wielu” (menu).
 
-- Pasek: `buttons.finished` = blok na pierwszym planie i nie noc; w wierszu po „Przedłuż” („Koniec pracy” w „⋯” – D960, `pasek-wiersz.md`), napis `finishedLabel(view.block.name)`
+- Pasek: `buttons.finished` = blok na pierwszym planie i nie noc; w wierszu po „Przedłuż +15” („Koniec pracy” w „⋯” – D960, `pasek-wiersz.md`), napis `finishedLabel(view.block.name)`
   (`shared/widget.ts`). Z „Dalej: <nazwa>” w wierszu oba `fit="wrap"` (D673, T3182: podstawa = szerokość napisu, `max-w-full`, bez rośnięcia – wiersz
   łamie się po napisach, nazwy całe; wysokość paska pulpitu z treści – `useReportLayout` → `barLayout` → `layoutBar`, T3183); sam – `fit` jak „Dalej”.
   Blok w tle w „⋯”: `bar-bg-finish-<id>` „Skończyłem: <nazwa>” (D680; `fit="wrap"` – raczej nowa linia niż cięcie obok „W tle: …”, cięcie tylko do szerokości linii, T3196, T3199; akcja `bgEnd`, linia „Skończono: …”). E2E `bar-windows.spec.ts` – tylko CI Windows.
@@ -45,6 +47,19 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   `potwierdz-minione.md`). 1.43.0: `barAction` czeka na wynik (`WidgetEngine.act` → `WidgetActResult` przez IPC, `report` w `actNow` – po `timer` albo
   przy braku dnia, T3198): odmowa – dymek w oknie słowami paska (`BAR_ACT_FAILED_TEXT`, gdy IPC padło), zapis – `reloadData()`; linia „… · Cofnij”
   dalej w pasku. Po zapisie timera z okna (`endBlockAt`, `undoEndAt`, `startBlockNow`, `timerClick` w `dayActions`/`groupActions`) – `reloadData()`. Menu: `MenuCtx.now` (`running` – z przodu i w tle z nazwami, D675; `past`) + `on.finish` / `on.happened` (`zaznaczanie.md`).
+
+## D1095 – „Skończyłem” odhacza zadanie (T6354–T6359, T6368, T6373, T6374)
+- Które zadanie: `cases.taskOfBlock` (ta sama reguła bloku co `taskQuestions` – `taskBlockIn`, z resztą bloku D1040; zadanie wskazujące inny blok albo zrobione – null).
+  Pasek (`actNow`): każdy `finish` z `block` (wiersz, panel, menu kafelka, paleta, telefon, `bgEnd`, „<nazwa> – Dalej? · Skończyłem”) → `taskToTick` przed
+  zapisem, `tickTask` po udanym (rekord czytany od nowa, `taskEdits` – te same wpisy co odpowiedź „Tak”, z następnym terminem `after: [0]`, T923). Pytanie
+  `task:` ukryte w trakcie (`ticking`); konflikt albo błąd zapisu – notka, zwykła linia i pytanie jak dotąd; blok jest już skończony.
+- Linia `clickUndo:finished|bgEnd:<n>` – `finishedTaskText`, akcje `back` (`TASK_BACK_LABEL`) i `undo`. „Cofnij”: najpierw `undoClick`, dopiero po udanym
+  `untickTask` (`editStands` / `inverseEdit`; odmowa końca `clickGone` – zadanie zostaje, D482, linia na nowe 10 s z samym „Wraca na listę” (`gone`); rekord zmieniony od kliknięcia – `TICKED_TASK_CHANGED`, nic z niego).
+  „Wraca na listę” (`finishedTaskBack`): rekord = odwrotność odhaczenia + `taskAnswerRaw('back')`, linia na nowe 10 s z samym „Cofnij” (cofa całość).
+- Dwa odhaczenia tej samej sprawy przed synchronizacją: `earlierTick` (`model/requests.ts`; `doneAt`, `listSetDay`) – wcześniejsze, bez pytania, w `joinCopy` i `EditQueue`
+  (tu tylko, gdy pole zmieniło się od bazy); jedna strona niezrobiona – pytanie jak dotąd.
+- Karta „Skończyłem o planowanym końcu” (`MorningPlan`): `endBlockAt(…, { task })` → `answerTask(…, quiet)` (bez dymka „Następne: …” – jedno „Cofnij”) i `endedTaskLine` (linia okna z `act`; odmowa końca – `TICKED_TASK_KEPT`). „Zakończ o…”, „Dalej”,
+  „Koniec pracy”, ostatni krok i końce same z siebie nie odhaczają – `taskQuestions` pyta. Testy: `tests/fs/finished-task.test.ts`, `tests/web/behind-before.test.ts`.
 
 ## D714 – „Pauza” / „Wznów” w panelu i menu (1.43.0, T3389–T3392)
 - Jedna reguła: `modes.ts` `pausableFront(fg, night)` (blok z przodu, nie stały, nie sesja, nie noc – `nightAt`) – pasek (`engineView` `buttons.pause`) i

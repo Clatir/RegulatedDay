@@ -11,7 +11,7 @@ import { blockEvidence } from '@shared/engine/game'
 import { viewAt } from '@shared/engine/facts'
 import { requestAction } from '@shared/engine/requests'
 import { computeDay } from '@shared/engine/day'
-import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
+import { extendBy, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { variantTriggers } from '@shared/engine/variants'
 import { planBlockFrom } from '@shared/model/plan'
 import { block, hhmm, lm, Scenario } from './dsl'
@@ -216,6 +216,21 @@ describe('działania automatyczne prowadzącego', () => {
     // … but 15 more minutes past its planned end (13:30–13:45) are after the boundary and nobody confirmed them.
     expect(click(s, '13:20', { a: 'extend', minutes: 15 })).toMatchObject({ ok: false, confirm: { block: 'x', minutes: 15 } })
     expect(click(s, '13:20', { a: 'extend', minutes: 15, confirm: true }).ok).toBe(true)
+  })
+
+  it('D1100: „Przedłuż +15” paska (`fromNow`) – do planowanego końca, a gdy minął, od teraz do 5 min, nigdy mniej niż 15', () => {
+    // [the click's minute, the minutes added to the end at 60].
+    expect([50, 60, 61, 62, 63, 74, 80, 88, 120].map((m) => [m, extendBy(60, m, 15)])).toEqual([[50, 15], [60, 15], [61, 15], [62, 15], [63, 20], [74, 30], [80, 35], [88, 45], [120, 75]])
+    // An end off the 5 min (a block begun at 10:46): the new one on them, once the old one is gone by.
+    expect([extendBy(61, 62, 15), extendBy(61, 66, 15)]).toEqual([15, 19])
+    expect(extendBy(0, 1430, 60)).toBe(24 * 60)
+    const s = day().observe('07:00', null).approve('09:15', '07:30')
+    click(s, '08:00', { a: 'start', block: 'a' })
+    const t = s.at('09:12')
+    // Past the boundary: its cost – the minutes after it up to the new end; the second click – `add`.
+    expect(timerAction(s.contextAt(t), s.stateAt(t), { a: 'extend', minutes: 15, fromNow: true }, t)).toMatchObject({ ok: false, confirm: { minutes: 10, add: 25 } })
+    expect(click(s, '09:12', { a: 'extend', minutes: 15, fromNow: true, confirm: true })).toMatchObject({ ok: true, events: [{ k: 'block.extend', minutes: 25 }] })
+    expect(hhmm(s.state('09:13'), timerNow(s.state('09:13')).fg!.plannedEnd)).toBe('09:25')
   })
 
   it('sesja kończy się o planowanym końcu, także gdy dalej używasz komputera', () => {

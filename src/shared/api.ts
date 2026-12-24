@@ -349,7 +349,7 @@ export interface AutostartState {
 export interface BarLayout {
   /** The content's height in CSS px (the main process multiplies by the zoom). */
   height: number
-  /** A group, the variants or „Przedłuż” is unfolded: the panel's 60 s do not run, the bar grows within the work area. */
+  /** A group or the variants are unfolded: the panel's 60 s do not run, the bar grows within the work area. */
   unfolded: boolean
 }
 
@@ -641,8 +641,10 @@ export interface TimerIn {
   confirm?: boolean
   /** Only judged (its cost or refusal), never written. */
   probe?: boolean
-  /** „Dalej” and „Przedłuż” of the bar (D621): the block it showed in front (null – none); another one there now – refused (`moved`). */
+  /** „Dalej” and „Przedłuż +15” of the bar (D621): the block it showed in front (null – none); another one there now – refused (`moved`). */
   shown?: string | null
+  /** „Przedłuż +15” of the bar (D1100): with the planned end gone by, `minutes` count from now (`extendBy`). */
+  fromNow?: boolean
   categoryId?: string
   durationMin?: number
   variantId?: string | null
@@ -676,7 +678,8 @@ export interface TimerIn {
 export interface TimerResult {
   ok: boolean
   why: string | null
-  confirm: { block: string; minutes: number; overrun: boolean; bedtime: boolean } | null
+  /** `add` – an extension counted from now (`fromNow`): the minutes its second click writes. */
+  confirm: { block: string; minutes: number; overrun: boolean; bedtime: boolean; add?: number } | null
   /**
    * What it wrote (a click that did something): its day and the ids of its events – the bar's „Cofnij” of the click (D564 P18) – and
    * the blocks it began or resumed, in front or behind (`begun`, in order; its line „…, zaczęto: <nazwa>”).

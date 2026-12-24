@@ -18,6 +18,7 @@ import { isBoundaryWork, plannedSpan, startPlanned, type BlockInfo } from './blo
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { blockAt, endShiftOf, foldFacts, isRunning, OPEN, ranMinutes, resumedWith, runShift, sameClick, type AutoAction, type BlockFact, type DayFacts } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
+import { EXTEND_LABEL } from '../widget'
 import { requestAction, requestAutoEnds, requestEndOf, requestLimit, requestQuestionId } from './requests'
 import { planEndOff, SELF_END_RULE, SELF_RULES_FROM, SELF_START_NOTICE_MIN, SELF_START_RULE, stretchFrom } from './selfRun'
 import { awayEndUndo, endTakenByYou, autoEndIds, userUndone, liveReturn, awayStartUndoable, BESIDE_START_RULE, besideDue, DESK_CHAIN_RULE, deskChainPair, endsAtOf, fixedWorkLeft, groupMate, groupRootIn, groupStarts, groupStartsWith, inGroupOf, lastWorkOf, plannedEndOf, REGEN_PLAN_RULE, regenAtDesk, regenPlanUndoable, requestHoldsWork, setsWorkEnd, startCost, startedByItself, startsTakenBack, timerAction, timerNow, UNRUN_REASON, workEndParking, type TimerDraft, type TimerNow } from './timer'
@@ -1663,7 +1664,7 @@ export function questionsOf(inp: Omit<AutoInput, 'gate'> & { setsWorkEnd?: (id: 
   if (q && !(desk && inp.now < desk.at + DESK_HOLD_MS)) {
     const last = isLastWork(state, q.block)
     const late = q.q1.seen != null && q.q1.seen - at(q.plannedEnd) >= LATE_SEEN_MIN * MIN
-    const answers: Answer[] = [{ id: 'next', label: 'Dalej' }, { id: 'extend', label: 'Przedłuż' }]
+    const answers: Answer[] = [{ id: 'next', label: 'Dalej' }, { id: 'extend', label: EXTEND_LABEL }]
     if (last) answers.push({ id: 'workEnd', label: 'Koniec pracy' })
     if (late) answers.push({ id: 'endedAt', label: `Skończył się o ${clock(at(q.plannedEnd))}` })
     const second = q.q2 != null
@@ -1672,7 +1673,7 @@ export function questionsOf(inp: Omit<AutoInput, 'gate'> & { setsWorkEnd?: (id: 
   // D1044 (T5996): „Dalej?” of a block behind whose end by the plan you took back (or that is set not to end by itself) – it ends after two asks.
   for (const b of behindQuestions(state, t, inp.ctx.events)) {
     const second = b.q2 != null
-    const answers: Answer[] = [{ id: 'finish', label: 'Skończyłem' }, { id: 'extend', label: 'Przedłuż' }]
+    const answers: Answer[] = [{ id: 'finish', label: 'Skończyłem' }, { id: 'extend', label: EXTEND_LABEL }]
     out.push({ id: second ? b.q2!.id : b.q1.id, kind: second ? 'next2' : 'next', block: b.block.id, askedAt: second ? b.q2!.at : b.q1.at, seenAt: second ? b.q2!.seen : b.q1.seen, text: 'Dalej?', answers, dot: true, silent: second, behind: true })
   }
 

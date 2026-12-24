@@ -1,7 +1,7 @@
 /**
  * U6 (D465) in the data folder, two computers: a task that repeats ticked off on both (or on one with a view not fresh) gives
  * one next task – its id derived from the task's, its content the same on both, so the second write is laid without a
- * question; the same file made on both before OneDrive synced (a conflict copy `-PCB`) joins at once; the bar's „Tak” of
+ * question, and the task keeps the earlier tick (D1095); the same file made on both before OneDrive synced (a conflict copy `-PCB`) joins at once; the bar's „Tak” of
  * „Zadanie zrobione?” makes the next one too (`WidgetEngine`) – laid only after the answer (T923: an answer that meets a move
  * of the task elsewhere keeps it waiting, „ich” takes it out); a version before „Powtarzaj” keeps the field.
  */
@@ -71,14 +71,11 @@ describe('zadanie powtarzane na dwóch komputerach (D465)', () => {
       // B ticks off the same task from the file as it saw it before A's tick, later on the same day.
       clock.now = placeLogical(DAY, 18 * 60)
       const outcomes = await b.edit(asEdits(tickEntries(task, clock.now)))
-      // The task itself: the moment of „Zrobione” differs – the question it always was; the next one waits with it.
-      expect(outcomes.map((o) => o.status)).toEqual(['conflict', 'waiting'])
-      expect(b.queue.questions().map((q) => q.edit.rel)).toEqual([rel('t1')])
-      // „Moje”: B's moment, and its next one – the same file A made – laid with no question of its own.
-      await b.queue.resolve(b.queue.questions()[0]!.edit.id, 'mine')
-      await b.check()
+      // The task itself: done twice is one thing (D1095) – the earlier moment stays, no question; its next one – the same file A made – laid with it.
+      expect(outcomes.map((o) => o.status)).toEqual(['applied', 'applied'])
       expect(b.queue.questions()).toEqual([])
-      expect(requestFrom(read(rel('t1')))).toMatchObject({ doneAt: placeLogical(DAY, 18 * 60) })
+      expect(b.queue.pending).toEqual([])
+      expect(requestFrom(read(rel('t1')))).toMatchObject({ state: 'done', doneAt: placeLogical(DAY, 9 * 60) })
       expect(requestFiles()).toEqual([`${nextTaskId('t1')}.json`, 't1.json'].sort())
       const { updatedAt: _a, updatedBy: _b, ...content } = read(rel(nextTaskId('t1')))
       const { updatedAt: _c, updatedBy: _d, ...first } = made

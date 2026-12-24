@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * D715 (2) in the morning plan: a flexible block of the day before left running behind with no end – the card „„X” biegnie w tle od wczoraj HH:MM ·
- * Skończyłem o planowanym końcu · Zostaw”. „Skończyłem…” – „Zakończ o…” with the block's day at its planned end; „Zostaw” – the answer in today's
- * `asked`, nothing of the block written.
+ * Skończyłem o planowanym końcu · Zostaw”. „Skończyłem…” – „Zakończ o…” with the block's day at its planned end – and the block's task ticked off
+ * (D1095); „Zostaw” – the answer in today's `asked`, nothing of the block written.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -16,6 +16,9 @@ import { guardClock, guardPointer, SETTLE_MS } from '@renderer/features/ritual/a
 import { BehindBefore } from '@renderer/features/today/MorningPlan'
 import { useData } from '@renderer/store/data'
 import { clearDayReads, type DayModel } from '@renderer/store/day'
+import { actGroupLine, clearGroupLine, undoGroupLine, useGroupLine } from '@renderer/store/groupLine'
+import { newTask, requestFrom } from '@shared/model/requests'
+import { nextTaskId } from '@shared/engine/caseRepeat'
 import { useUi } from '@renderer/store/ui'
 
 const Y = '2026-11-30'
@@ -330,5 +333,99 @@ describe('T5227: dwie karty – po nowym odczycie wczoraj pod kursorem wskakuje 
       finishOf('v').click()
     })
     expect(again.ended()).toEqual(['w', 'v'])
+  })
+})
+
+describe('D1095: „Skończyłem o planowanym końcu” bloku zadania odhacza też zadanie', () => {
+  const TASK = { ...newTask('t1', placeLogical(Y, 9 * 60), Y, { title: 'Pranie' })!, state: 'planned', day: Y, block: 'w', list: 'today', listDay: Y } as unknown as RawRecord
+  const line = () => useGroupLine.getState().lines.today ?? null
+
+  /** The window over a folder with the task `t1` planned in yesterday's block: an edit changes its record (or its next one's), the view is sent again. */
+  async function withTask(more: Record<string, unknown> = {}, undoFinish: TimerResult = { ok: true, why: null, confirm: null }) {
+    clearGroupLine('today', line()?.seq ?? -1)
+    clearDayReads()
+    let record: RawRecord = { ...TASK, ...more }
+    let next: RawRecord | null = null
+    const calls: string[] = []
+    const view = (): DataView => ({ status: 'open', rd: null, templates: [], lectures: [], requests: next ? [record, next] : [record], routines: [], series: [], seriesDays: {}, computers: [] }) as unknown as DataView
+    const show = () => useData.setState({ view: view(), rd: rdFrom({}), requests: [record, ...(next ? [next] : [])].map((x) => requestFrom(x)!) })
+    const file: RawRecord = { ...yFile, blocks: [{ ...(yFile.blocks as object[])[0], task: 't1' }] }
+    const rd: Partial<RdApi> = {
+      dayData: async (date) => ({ date, dayFile: date === Y ? file : null, nextFile: null, prevFile: null, events: date === Y ? [started] : [], complete: true, unknown: false, away: false }),
+      dayFiles: async (dates) => Object.fromEntries(dates.map((d) => [d, null])),
+      edit: vi.fn(async (entries: EditEntry[]) => {
+        for (const e of entries) {
+          if (e.rel === `requests/${nextTaskId('t1')}.json`) {
+            next = e.remove ? null : (Object.fromEntries(e.edits.map((x) => [String(x.path[0]), x.value])) as RawRecord)
+            calls.push(next ? 'next' : 'next gone')
+            continue
+          }
+          expect(e.rel).toBe('requests/t1.json')
+          const now = { ...record } as Record<string, unknown>
+          for (const x of e.edits) {
+            if (x.value === undefined) delete now[String(x.path[0])]
+            else now[String(x.path[0])] = x.value
+          }
+          record = now as RawRecord
+          calls.push(`task:${String(now.state)}`)
+        }
+        show()
+        return entries.map(() => ({ status: 'applied' as const }))
+      }),
+      timer: vi.fn(async (c) => (calls.push(c.a), c.a === 'undoFinishAt' ? undoFinish : { ok: true, why: null, confirm: null })),
+      dataView: async () => view()
+    }
+    ;(window as unknown as { rd: Partial<RdApi> }).rd = rd
+    show()
+    const model = { date: T, dayFile: dayFileFrom({ schema: 1, date: T }, T), data: { dayFile: null }, state: { facts: { blocks: new Map() } } } as unknown as DayModel
+    const names = { rd: rdFrom({}), settings: rdFrom({}).settings, routines: [], requests: [] } as never
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    await act(async () => root!.render(createElement(BehindBefore, { model, names })))
+    await act(async () => undefined)
+    await act(async () => void q('ask-behind-finish')!.click())
+    return { calls, task: () => record }
+  }
+
+  it('linia „Zakończono o 19:30 · zadanie zrobione” z „Wraca na listę”; „Cofnij” cofa koniec i zadanie', async () => {
+    const { calls, task } = await withTask()
+    expect(calls).toEqual(['finishAt', 'task:done'])
+    expect(line()).toMatchObject({ text: 'Zakończono o 19:30 · zadanie zrobione', act: { label: 'Wraca na listę' } })
+    await act(async () => void (await undoGroupLine('today')))
+    expect(calls).toEqual(['finishAt', 'task:done', 'undoFinishAt', 'task:planned'])
+    expect(requestFrom(task())).toMatchObject({ block: 'w', list: 'today', doneAt: null })
+    expect(line()).toBeNull()
+  })
+
+  it('„Wraca na listę” – blok zostaje skończony, zadanie bez bloku; linia z samym „Cofnij” cofa oba', async () => {
+    const { calls, task } = await withTask()
+    await act(async () => void (await actGroupLine('today')))
+    expect(calls.filter((c) => c !== 'task:planned')).toEqual(['finishAt', 'task:done', 'task:queued'])
+    expect(requestFrom(task())).toMatchObject({ block: null, doneAt: null })
+    expect(line()?.text).toBe('Zakończono o 19:30 · zadanie wraca na listę')
+    expect(line()?.act).toBeUndefined()
+    await act(async () => void (await undoGroupLine('today')))
+    expect(calls.at(-2)).toBe('undoFinishAt')
+    expect(requestFrom(task())).toMatchObject({ block: 'w', state: 'planned' })
+  })
+
+  it('zadanie powtarzane: jedno „Cofnij” – linii, bez drugiego w dymku „Następne: …”; cofa też następny termin', async () => {
+    const { calls, task } = await withTask({ repeat: { rule: { kind: 'daily', every: 1, anchor: Y }, until: null, count: null, n: 1 } })
+    expect(calls).toEqual(['finishAt', 'task:done', 'next'])
+    expect(line()).toMatchObject({ text: 'Zakończono o 19:30 · zadanie zrobione' })
+    expect(useUi.getState().toasts).toEqual([])
+    await act(async () => void (await undoGroupLine('today')))
+    expect(calls.slice(3)).toEqual(['undoFinishAt', 'task:planned', 'next gone'])
+    expect(requestFrom(task())).toMatchObject({ block: 'w', doneAt: null })
+    expect(useUi.getState().toasts).toEqual([])
+  })
+
+  it('końca nie da się już cofnąć – zadanie zostaje zrobione i komunikat to mówi', async () => {
+    const { calls, task } = await withTask({}, { ok: false, why: 'po tym końcu coś już się zaczęło', confirm: null })
+    await act(async () => void (await undoGroupLine('today')))
+    expect(calls).toEqual(['finishAt', 'task:done', 'undoFinishAt'])
+    expect(requestFrom(task())).toMatchObject({ state: 'done' })
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Nie cofnięto: po tym końcu coś już się zaczęło · zadanie zostaje zrobione'])
   })
 })

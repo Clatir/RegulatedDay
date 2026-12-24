@@ -282,6 +282,44 @@ describe('rekordy, historia i kolejka edycji', () => {
     expect(existsSync(join(dataDir, 'templates/gone.json'))).toBe(false)
   })
 
+  it('D1095: ta sama sprawa odhaczona tu i na drugim urządzeniu (kolejka i kopia konfliktowa) – wcześniejsze odhaczenie bez pytania, także z dwóch dni; Twoja późniejsza zmiana godziny nie ginie', async () => {
+    const REL = 'requests/r1.json'
+    const COPY = 'requests/r1-LAPTOP.json'
+    const { records } = make()
+    const open = { id: 'r1', kind: 'task', title: 'Raport', state: 'planned', list: 'today', doneAt: null, listSetDay: '2026-10-20' }
+    const done = (doneAt: number, listSetDay: string) => ({ ...open, state: 'done', list: 'done', doneAt, listSetDay })
+    const [early, late] = [done(1_000, '2026-10-21'), done(2_000, '2026-10-22')]
+    const file = async () => {
+      const { updatedAt: _a, updatedBy: _b, ...rest } = ((await records.read(REL)) as { value: Record<string, unknown> }).value
+      return rest
+    }
+    const edit = (id: string, from: Record<string, unknown>, to: Record<string, unknown>) => ({ id, at: 1, schema: 1, rel: REL, edits: recordEdit(REL, from, to)!.edits })
+    let n = 0
+    for (const [theirs, mine] of [[early, late], [late, early]]) {
+      // The queue: the edit made over the open task meets the tick of the other device.
+      await records.write(REL, theirs!)
+      const q = new EditQueue({ stateDir, computer: 'pca' })
+      q.add(edit(`e${++n}`, open, mine!))
+      expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied'])
+      expect(q.pending).toEqual([])
+      expect(await file()).toEqual(early)
+      // The copy OneDrive (or the phone) put beside the file.
+      await records.write(REL, theirs!)
+      writeFileSync(join(dataDir, COPY), JSON.stringify(mine))
+      expect(await records.joinCopy(COPY, REL)).toEqual({ joined: true, conflicts: [] })
+      expect(await file()).toEqual(early)
+    }
+    // Nobody changed it elsewhere: your own edit of the moment is laid as it is (an older version brought back).
+    const q = new EditQueue({ stateDir, computer: 'pca' })
+    q.add(edit('own', early, late))
+    expect((await q.apply(records)).map((o) => o.status)).toEqual(['applied'])
+    expect(await file()).toEqual(late)
+    // Taken back there – not the same thing: a question.
+    await records.write(REL, { ...open, list: 'week', state: 'queued', listSetDay: '2026-10-21' })
+    q.add(edit('back', { ...open, listSetDay: '2026-10-19' }, early))
+    expect((await q.apply(records)).map((o) => o.status)).toEqual(['conflict'])
+  })
+
   it('DA-1: edycja nowego pola bloku usuniętego gdzie indziej – pytanie, nigdy element bez id; „Zostaw moje” kończy pytanie, zmiana – w historii dnia', async () => {
     const { records, history } = make()
     const REL = 'days/2026/2026-10-21.json'
