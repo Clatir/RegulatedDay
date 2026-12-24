@@ -1,5 +1,5 @@
 {
-  "etap": "1.71.0 – „Mniej klikania 2”: krótkie skróty (D1094–D1107)",
+  "etap": "1.71.0 – „Mniej klikania 2”: krótkie skróty (D1094–D1107, D1126)",
   "items": [
     {"id": "D1094", "opis": "„Przerwa?” nie pyta, gdy regeneracja stoi w planie w ciągu 15 min", "test": null, "passes": false},
     {"id": "D1095", "opis": "„Skończyłem” przy bloku zadania odhacza zadanie, z „Wraca na listę” i „Cofnij”; pytanie zostaje po samoczynnym końcu", "test": null, "passes": false},
@@ -14,6 +14,7 @@
     {"id": "D1104", "opis": "Karta po zjeździe z „Zmień na regeneracyjny · Zostaw”, nie w drugim dniu zjazdu", "test": null, "passes": false},
     {"id": "D1105", "opis": "„Skopiuj” podkategorii i wykładu", "test": null, "passes": false},
     {"id": "D1106", "opis": "Jedna linia „Koniec pracy?” i „Jak minął dzień?” z „jeszcze pracuję ▸”", "test": null, "passes": false},
-    {"id": "D1107", "opis": "„Przyjmij nowsze” w linii konfliktu", "test": null, "passes": false}
+    {"id": "D1107", "opis": "„Przyjmij nowsze” w linii konfliktu", "test": null, "passes": false},
+    {"id": "D1126", "opis": "Telefon: jedno pytanie naraz pod zwiniętą linią „Teraz”, po odpowiedzi 10 s „Cofnij”", "test": null, "passes": false}
   ]
 }

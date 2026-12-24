@@ -6,19 +6,20 @@ z 1–3.11 – `docs/archiwum/postep-ciag-E.md`, ciągi A–D – `docs/archiwum
 archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
-- **24.12 – „Mniej klikania, runda 2”:** wybór użytkownika z raportu (`docs/przeglad-klikania-2/raport.html`) wpisany jako D1094–D1131; plan sześciu paczek
-  1.71.0–1.76.0 na początku `docs/plan.md`, ciąg bez pauz. W toku: paczka 1 (1.71.0, gałąź `claude/project-thread-q9e91g`). Następne numery: D1132, T6351.
-- **22.12 – v1.70.0 wydana** (PR #186, merge cb966c5, CI zielone z Windows, wydanie 06:05 UTC; wpis „Paczka 1.70.0” niżej): naprawy przeglądu poprawności (T6268),
+- **24.12 – „Mniej klikania, runda 2”:** wybór użytkownika z raportu (`docs/przeglad-klikania-2/raport.html`) = D1094–D1131; plan sześciu paczek 1.71.0–1.76.0 na początku
+  `docs/plan.md`, ciąg bez pauz. **Teraz: paczka 1 (1.71.0)** – PR z gałęzi `claude/project-thread-q9e91g`; po zielonym CI scalić i sprawdzić wydanie, potem paczka 2 (D1108–D1113).
+  Opisy zadań dla wykonawców: `docs/przeglad-klikania-2/raport.html` i wiersze D. Następne numery: D1138, T6490.
+- **22.12 – v1.70.0 wydana** (PR #186, merge cb966c5, CI zielone z Windows, wydanie 06:05 UTC; wpis – `docs/archiwum/postep-paczka-1.70.0.md`): naprawy przeglądu poprawności (T6268),
   testów własności, rozjazdów z FI, odbioru maszynowego (T6267) i zależności (Electron 45, Vite 8, TS 7, Capacitor 8.7.1); telefon – nowe `.ipa` przez AltStore (T6341).
   Po wydaniu: 563 punkty odbioru maszynowego („przechodzi”, „zastąpione”) odebrane zbiorczo za zgodą użytkownika (D1093) – opisy w archiwum.
-  **Dalej:** odpowiedzi na pytania klasy c paczki 1.70.0 i „Do przejrzenia” (D1088–D1092; D1091 – jawna odpowiedź). 
+  17 pytań klasy c tej paczki z rekomendacjami – `docs/archiwum/postep-paczka-1.70.0.md` (brak odpowiedzi = rekomendacja); D1091 czeka na jawną odpowiedź.
 - **Stan 19.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
   (D1087), plus poprawka paska T6255; bez wersji scalone: ZT1 – zegar testowy Electrona (T6259–T6263, PR #182) i ZT2 – cały zestaw E2E o innej godzinie i dniu (T6264,
   PR #183, merge 7fc2ddc, CI zielone z Windows) z T6265 (klawisze dnia słyszane od razu – wejdzie do następnego wydania). 
 - **Użytkownik poza komputerem 18.12 ok. 23:00 – 20.12 ok. 17:00 UTC (40 h, wiadomość powtórzona 19.12 ok. 01:10):** decyzje według domniemanej woli, inaczej według
   rekomendacji (profil D1084 – klasa (c) bez pytania, zapis jak (b) w „Do przejrzenia”). Tylko praca techniczna (klasa a) z „Uwag na później”; nic nowego widocznego,
   żadnych liczb ze znaczeniem (strefy 4, 8, 13) – te czekają na powrót. Kolejka stoi na „dalej” (K).
-- **Czeka na Ciebie:** odbiór 1.69.2 (NB.1–2, TEL.1), 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
+- **Czeka na Ciebie:** odbiór 1.71.0 (PA.1–3, DN.1–3, ME.1–3, US.1–2, KO.1, TEL.1–2), 1.70.0, 1.69.2 (NB.1–2, TEL.1), 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; ryzyko D706 (przeciąganie zaparkowanego);
   stare drzewa w `.claude/worktrees/` (1.18–1.48) do usunięcia.
@@ -40,30 +41,15 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Do przejrzenia (profil decyzji, D1084)
 Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → „zostaw” (zapis według
 `.claude/profil-projektu.md` „Zapis”, pozycja znika stąd). Zmiana pozycji = nowa decyzja D i wpis w dzienniku korekt (`.claude/profil-projektu.md`).
-1. Ciąg N (D573, 24.11): D580–D639 – bufory dekompresji, „Przesuń resztę dnia”, szybki zapis, „Ostatnio usunięte”,
-   bloki przy komputerze jednym ciągiem, „Skopiuj tydzień”, „Ponów” (tabela „Ciąg N” w `docs/plan.md`).
-2. Paczka 1.38.2: D658–D661 – oś dnia w „Zaplanuj…”, najbliższe wolne miejsca, krótkie zapisy dat, znak „nie liczy się
-   do energii”.
-3. Telefon: D814–D816 (D814 zastąpiona przez D822), D896–D897 – ostrzeżenie o starszym PC, stały baner przy niedostępnej
-   pamięci, zmiana z telefonu do Historii rekordu.
-4. „Jak poszło?” i oceny (noc 4→5.12): D913–D927, D933–D939 (D913 zastąpiona przez D930) – „×” paska, ocena kategorii,
-   domyślne „jak zwykle”, ranking od 3 odpowiedzi.
-5. Paczki C–H przeglądu intuicyjności (D974, 5–6.12): D975–D1011 – jedna reguła „Cofnij”, jeden dymek, telefon „Więcej”,
-   „Niezamknięte dni”, prośba bez osoby, klawiatura na osi.
-6. Rewamp: D1032–D1036 – pasy energii przy osi jako opcja, pasy B+ na telefonie, nazwy bez zmian.
-7. Tryb „jednym ciągiem”: D1056 (samoczynny koniec bloku poza komputerem jak koniec ciągu) i T6074–T6076 (przeglądy).
-8. 1.69.1 (D1085, telefon – wg profilu R4: D1042, D1063): na telefonie „Lżej · Jak zwykle · Ciężej” rytuału mają wysokość zwykłego przycisku
-   telefonu (44 pt) zamiast 52 px, dalej jeden pod drugim na całą szerokość. Alternatywa: zostawić 52 px. Cofnięcie: `h-[52px]` przy `compact`
-   w `DayClose.tsx` (jedna zmiana, bez danych).
-9. D1086 (wg profilu R4: D1042, KC29): propozycja godziny „Zaplanuj…” (sprawa, grupa, „Zaplanuj” w panelach) w nocy bez miejsca do 04:00 – jak nowy blok,
-   koniec najpóźniej 04:00, nie przed „teraz” (D1087). Alternatywa: zostawić „03:58 +1”. Cofnięcie: osobna funkcja dla `caseFreeStart` bez ograniczenia (jedna zmiana, bez danych).
-
-10. 1.70.0 – D1088: seria w pytaniach i banerach „↻ <nazwa bloku>” (było „Rekord”). Alternatywa „Seria bloków”. Cofnięcie: gałąź `recordTitle`.
-11. 1.70.0 – D1089: „Cofnij” kopii dnia zostawia dzień zmieniony po kopii (jak kopia tygodnia, N16). Alternatywa: cofać same skopiowane bloki. Cofnięcie: `copyDayTo`.
-12. 1.70.0 – D1090: komunikat „Plik … ma atrybut „tylko do odczytu” – zdejmij go we właściwościach pliku.” (FI). Alternatywa: przycisk „Zdejmij blokadę” jak FI. Cofnięcie: `readOnlyOr`.
-13. 1.70.0 – **D1091 (jawna odpowiedź, strefa 4):** ekran błędu widoku „Ten widok napotkał błąd” z „Spróbuj ponownie”, „Wróć do „Dziś””, „Otwórz logi” (FI T707) zamiast pustego okna.
-    Alternatywa: makiety do wyboru. Cofnięcie: zdjęcie `ErrorBoundary`/`WindowBoundary` (jedno wydanie).
-14. 1.70.0 – D1092: kafel zapauzowanego bloku „· pauza” (słowo paska). Alternatywa „zapauzowany” jak w „Tygodniu”. Cofnięcie: `runMark`.
+Pozycje sprzed paczki 1.71.0 – bez odpowiedzi, więc „zostawione 24.12.2026” (T6481); zostaje jedna, która wymaga jawnej odpowiedzi.
+1. 1.70.0 – **D1091 (jawna odpowiedź, strefa 4):** ekran błędu widoku „Ten widok napotkał błąd” z „Spróbuj ponownie”, „Wróć do „Dziś””, „Otwórz logi” (FI T707) zamiast pustego okna.
+   Alternatywa: makiety do wyboru. Cofnięcie: zdjęcie `ErrorBoundary`/`WindowBoundary` (jedno wydanie).
+2. 1.71.0 – D1132: „Przedłuż +15” kliknięte po planowanym końcu liczy 15 min od teraz (dotąd od planowanego końca). Alternatywa: jak dotąd – nowy koniec mógł wypaść w przeszłości. Cofnięcie: `fromNow` w `extendBy`.
+3. 1.71.0 – D1133: „Dzień zamknięty · Cofnij” i „Niezrobione z „Dziś”” stoją 10 s na widoku także w trybach cichych. Alternatywa: w „⋯” jak w D1067. Cofnięcie: `barLines`.
+4. 1.71.0 – D1134: to samo zadanie odhaczone na dwóch urządzeniach łączy się na wcześniejszą godzinę bez pytania. Alternatywa: pytanie jak dotąd. Cofnięcie: `earlierTick`.
+5. 1.71.0 – D1135: blok zadania albo prośby wklejony do szablonu dostaje ich nazwę jako własną. Alternatywa: blok bez nazwy. Cofnięcie: `nameWithoutCases`.
+6. 1.71.0 – D1136: także „+ Wykład” (nie tylko kopia) bierze daty semestru z poprzedniego wykładu. Alternatywa: tylko kopia. Cofnięcie: `LecturesSection.tsx`.
+7. 1.71.0 – D1137: Ustawienia → „Co nowego” pokazują 5 wydań i „Starsze wydania (N)”. Alternatywa: cała lista. Cofnięcie: `ReleasesSection.tsx`.
 
 ## Stan bieżący (rejestry i zasady)
 - Rejestry decyzji (D308, T535, T840, T857, T935): `docs/decyzje.md` – D; `docs/decyzje-techniczne.md` – T3000 i nowsze, `docs/decyzje-techniczne-T1997-T2999.md` – T1997–T2999 (T3412), `docs/decyzje-techniczne-T1100-T1999.md` – T1100–T1996 (T1997), `docs/decyzje-techniczne-T1000-T1099.md` – T1000–T1099 (T1967), `docs/decyzje-techniczne-T700-T999.md` – T700–T999 (T1210),
@@ -94,38 +80,8 @@ Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → �
 6. Blok 3 (D416) i blok 4 (HKU) zamknięte: 1.13.0–1.19.0 (PR #78–#87); wpisy – `docs/archiwum/postep-SNT.md`, `docs/archiwum/postep-HKU.md`.
 7. **1.20.0 (uwagi po 1.19.0, D460–D467):** wydane 14.11 08:48 (PR #88, #89); wpis, tabela i uwagi na później – `docs/archiwum/postep-uwagi-1.20.md`; czeka na odbiór (U1–U8).
 8.–40. **1.21.0–1.69.2, ZT1, ZT2** (14.11–19.12): wydane / scalone; pozycje kolejki – `docs/archiwum/postep-kolejka-1.21-1.69.md`.
-41. **Paczka 1.70.0 – autonomia 21–22.12 (przegląd poprawności, testy własności, rozjazdy z FI, odbiór maszynowy, zależności): PRZYGOTOWANA** na `claude/paczka-autonomia-rd` (bez PR – PR, CI i wydanie robi sesja główna). Wpis niżej.
-
-## Paczka 1.70.0 (21–22.12, autonomia; gałąź `claude/paczka-autonomia-rd`)
-- **Zakres:** 32 potwierdzone znaleziska przeglądu poprawności (CZ-1 i DA-2 częściowo; AK-6, TE-5 potwierdzone i poprawione), 8 błędów testów
-  własności, 20 rozjazdów z FI (granice błędów okien i telefonu, limit czasu tokenu, przerywalne Retry-After, `forbidOnly`…), 22 błędy odbioru
-  maszynowego (16 poprawionych, 6 bez zmian z uzasadnieniem), zależności z PR #185 (T6335–T6343, przenumerowane z T6310–T6318). Szczegóły, tabele
-  id → test → T, rundy przeglądu: `docs/przeglad-poprawnosci/naprawy.md`; zależności: `docs/zaleznosci-raport.md`.
-- **Decyzje:** T6267–T6268, T6270–T6317, T6320–T6329, T6331–T6348 (`docs/decyzje-techniczne.md`); D1088–D1092 „do przejrzenia” (wyżej, 10–14).
-- **Przegląd:** przegląd poprawności – 4 rundy (6 → 7 → 6 → 0 ważnych; czwarta wg D551 po regresjach doby 25 h); odbiór maszynowy – 2 rundy (2 → 0).
-- **Testy paczki (22.12, po `npm ci` na Electron 45 / Vite 8 / TS 7 / Capacitor 8.7.1):** typecheck, build, lint, check-context, `check-code --mobile` – ok;
-  `npm test` 10 792 (8 pominiętych), E2E komputera 230, E2E telefonu (Chromium) 216 – zero błędów. WebKit i Windows – CI.
-- **Telefon:** zmiana `@capacitor/*` zmienia odcisk natywny – nowe `.ipa` przez AltStore (T6341); CHANGELOG to mówi.
-- **Uwagi na później:** `docs/przeglad-poprawnosci/naprawy.md` („Uwagi na później”, dwie sekcje) – m.in. bufor kotwicy w `placesOf`, `folders.ts` przy stale
-  zablokowanym `.presence`, zapis list starych notatek (`* a` → `- a`), martwy `HorizonBlockState` 'parked'.
-- **Pytania (klasa c, rekomendacja pierwsza; brak odpowiedzi = rekomendacja):**
-  1. Druga 02:xx w modelu planu – pole `startPick` i wybór „pierwsza / druga”? **Nie** (jedna godzina w roku; wystarczy „teraz”, D1087).
-  2. Minuta kalibracji „felt” po en-1 (31/29 → 30/30, T6307)? **Zostawić** (D1042).
-  3. Zwykłe kopie konfliktowe bez pliku czekają jak `-IPHONE-` (DA-2)? **Tak, osobnym zadaniem.**
-  4. Po „Zostaw moje” przy bloku usuniętym gdzie indziej – dymek „<dzień>: tego bloku już nie ma (usunięty na innym komputerze) – Twoja zmiana jest w Historii.” z „Historia”? **Tak.**
-  5. Telefon przy dławieniu czeka do końca Retry-After po powrocie na pierwszy plan (FI `throttledUntil`)? **Tak, tylko 429/503** (zmienia T4089/T4092).
-  6. „Removed elsewhere” przy zajętej historii – pytanie „Nie mogę teraz odczytać historii tego rekordu – spróbuj za chwilę.”? **Tak.**
-  7. Ustawienia → Aktualizacje „pobieram… N %” jak baner? **Tak.**
-  8. SNT3.2 – kursywa par `*x*`/`_x_` w edytorze starej notatki (plik co do znaku)? **Zostawić** (Markdown, D388).
-  9. SZ2 – niepoprawna data w „Od” czyści zaznaczenie (T2204)? **Zostawić** (opis odbioru poprawiony).
-  10. „Zaparkuj” w panelu niezaczętego i zapauzowanego bloku? **Dodać** (D1040, ta sama akcja co menu).
-  11. OS.3 – przeciągnięty „X” zabiera bloki obok z odstępem (D965) czy wychodzi z grupy (D497)? **D497** (D970 go powołuje); opis odbioru OS.3 czeka na odpowiedź.
-  12. A.10 – notka „Szablonów” także z progiem sprzed „Zmiany od”? **Nie** (T2975/T3027; opis poprawiony).
-  13. Linia „Nakłada się na 1 blok · Rozsuń” mówi, że blok jest ukryty? **Nie** (D428 – linia po przesunięciu).
-  14. TEL-16.5 – dwie linie nagłówka „3 dni” na 390 px? **Zostawić T5423** (≤ 80 px; opis poprawiony); alternatywy: typ kolorem, skróty.
-  15. Wyłączony przycisk główny arkuszy i ekranów telefonu jak wyłączony `.btn-accent` (T5872)? **Tak.**
-  16. „Dodaj” szkicu bloku z pustą nazwą wyłączony? **Nie** (nazwa opcjonalna).
-  17. Słownik „prośba/prośby” (D383, D999)? **Nie zmieniać**; specyfikacja l. 1840 „ekran Prośby” – poprawić w dokumencie.
+41. **Paczka 1.70.0** (22.12): wydana (PR #186); wpis i 17 pytań klasy c z rekomendacjami – `docs/archiwum/postep-paczka-1.70.0.md`.
+42. **„Mniej klikania 2”, 1.71.0–1.76.0** (D1094–D1131): w toku, tabela na początku `docs/plan.md`; wpis „Paczka 1.71.0” niżej.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
