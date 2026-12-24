@@ -39,7 +39,7 @@ import { guardClock, HOLD_MAX_MS, type ReadWaiters, sayRefused, SETTLE_MS, useKe
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
 import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep, takesOff } from './ritualCard'
-import { offerUndo } from './UnclosedDays'
+import { offerUndo } from './dayTitle'
 import { useWrites } from './useWrites'
 import { bulkChoice, bulkLabel, changesOutcome, GROUP_ORDER, GROUP_TITLE, groupOf, foldedLine, happenedLabel, happenedRows, untouched, type RitualGroup } from './ritualGroups'
 import { confirmedText, undoConfirmPast } from '../today/ConfirmPast'

@@ -31,14 +31,14 @@ export const GLOSSARY: readonly Term[] = [
   {
     id: 'assumed',
     title: 'Przyjęte',
-    text: 'Energia dnia, który jeszcze nie ma Twojego zgłoszenia (check-in) albo jest przed nim: liczona od przyjętego zgłoszenia – „nie” na każde pytanie, od początku dnia (4:00). Pasy są wtedy jaśniejsze. Gdy zapiszesz zgłoszenie, liczy się od niego.',
+    text: 'Energia dnia, który jeszcze nie ma Twojego zgłoszenia (check-in) albo jest przed nim: liczona od przyjętego zgłoszenia – „nie” na każde pytanie, od początku dnia (4:00). Pasy są wtedy jaśniejsze. Gdy zapiszesz zgłoszenie, liczy się od niego. Z przełącznikiem „Check-in „jak zwykle” przyjmuje się sam” (Ustawienia, „Plan dnia”) zgłoszenie bez odpowiedzi zapisuje się przy starcie pierwszego bloku pracy – pasek mówi „Check-in przyjęty: jak zwykle · Zmień”.',
     keys: 'check-in zgłoszenie energia założenie domyślne'
   },
   {
     id: 'effect',
     title: 'Co się zmieni',
-    // D1000 (r3): the four sentences under the buttons, verbatim (one source: `CHOICE_EFFECTS`).
-    text: `Jedno zdanie pod każdym wyborem: co zrobi z planem dnia, ocenami i passą, zanim klikniesz. ${Object.values(CHOICE_EFFECTS).join(' ')}`,
+    // D1000 (r3): the four sentences of the answers, verbatim (one source: `CHOICE_EFFECTS`).
+    text: `Jedno zdanie o każdym wyborze: co zrobi z planem dnia, ocenami i passą, zanim klikniesz. ${Object.values(CHOICE_EFFECTS).join(' ')}`,
     keys: 'skutek wybór rytuał jak zapisano popraw wolne nie pamiętam'
   },
   {

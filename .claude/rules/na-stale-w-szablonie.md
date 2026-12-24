@@ -26,7 +26,7 @@ paths:
 - `versionCopy` gubi bloki z `until` ≤ początku i kroki, które się skończyły (`blockFromDate`). `after` inne niż miejsce bloku = podział martwy (zmiana starszą wersją) – `withoutDeadSplits`,
   nie czytany, przy zapisie znika. Godzina zmieniona w „Szablonach” (panel, oś, grupa) – `patchedPlace` / `withOwnTemplatePlace`: jedna na całą wersję. Kopie bloku (`asCopy`) – bez pól z datą,
   kopia szablonu – z id kopii (`copiedPlaces`).
-- `RULES_VERSION` 32: starsza wersja pól nie zna i założyłaby dzień z odwołanym blokiem albo o innej godzinie – ustępuje prowadzenia (T6625).
+- `RULES_VERSION` 33: starsza wersja pól nie zna i założyłaby dzień z odwołanym blokiem albo o innej godzinie – ustępuje prowadzenia (T6625).
 
 ## Reguły (`engine/templatePermanent.ts`)
 - `judgePermanent` – jedna odpowiedź panelu i menu: `hour` (blok szablonu, `moved` z `movedOfTemplate` – plik dnia stawia go gdzie indziej niż migawka z pobudką dnia), `add` (Twój blok, też blok

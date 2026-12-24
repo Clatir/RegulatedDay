@@ -1,62 +1,82 @@
 // @vitest-environment jsdom
 /**
- * The first check-in of the morning plan (D521): eight questions, two per pool – the body's („Ciało jest ciężkie, bolą mięśnie?”,
- * „Spałem niespokojnie?”) after those of the senses – each no / a little / yes; what is saved has the four pools. D1068: the card starts with one
- * row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – its „Zapisz” writes what „Zapisz” of the questions writes at eight „nie”.
+ * The first check-in in the morning plan's list (D521, D1068, D1108): one row „Jak się czujesz? · jak zwykle · krótko spałem · pytania ▸” with „jak zwykle”
+ * chosen; „pytania ▸” unfolds the eight questions in place, two per pool – the body's („Ciało jest ciężkie, bolą mięśnie?”, „Spałem niespokojnie?”) after those
+ * of the senses – each no / a little / yes. „Zatwierdź” saves the answers as they stand (no „Zapisz” of the check-in): the row „jak zwykle” writes what the
+ * questions write at eight „nie”. „Pomiń pytania dziś” leaves it out at once.
  */
-import { act, createElement } from 'react'
+import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Checkin } from '@renderer/features/today/MorningPlan'
-import { checkinOpen } from '@renderer/features/today/checkinLogic'
-import { logEvents } from '@renderer/store/data'
-import type { DayModel } from '@renderer/store/day'
-import { setCheckinSaved, skipCheckin, useUi } from '@renderer/store/ui'
-import { skipCheckinDay } from '@renderer/features/today/dayActions'
-import { checkinSkipId } from '@shared/engine/reminders'
-import { checkinEvent, USUAL_ANSWERS } from '@shared/engine/checkin'
-import type { ShortNight } from '@shared/engine/shortNight'
 import type { RdApi, TimerIn, TimerResult } from '@shared/api'
+import { checkinPools, USUAL_ANSWERS } from '@shared/engine/checkin'
+import { checkinSkipId } from '@shared/engine/reminders'
+import { checkinOpen } from '@renderer/features/today/checkinLogic'
+import { skipCheckinDay } from '@renderer/features/today/dayActions'
+import { skipCheckin, useUi } from '@renderer/store/ui'
+import { block, Scenario } from '../unit/engine/dsl'
+import { chosen, morningCard, morningModel, stubMorning } from './morningCard'
 
-vi.mock('@renderer/store/data', async (orig) => ({ ...(await orig<typeof import('@renderer/store/data')>()), logEvents: vi.fn(async () => true) }))
-
+const DAY = '2026-11-18'
+const NEXT = '2026-11-19'
 let root: Root | null = null
 let host: HTMLElement | null = null
+/** The check-ins the window sent: the day and its answers by pools. */
+let sent: unknown[][] = []
+/** The clicks of the timer's API („Pomiń”, „mniej pytań”). */
+let clicks: TimerIn[] = []
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
+const stub = (o: Partial<RdApi> = {}) =>
+  stubMorning(DAY, {
+    checkin: async (day, answers) => (sent.push([day, answers]), { ok: true, why: null, written: ['pcw-1'] }),
+    timer: async (c: TimerIn) => (clicks.push(c), { ok: true, why: null, confirm: null }),
+    ...o
+  } as Partial<RdApi>)
 beforeEach(() => {
-  vi.mocked(logEvents).mockClear().mockResolvedValue(true)
-  useUi.setState({ checkinAnswers: null, checkinSaved: null, checkinSkipped: null, checkinUnfolded: null })
+  sent = []
+  clicks = []
+  stub()
 })
 afterEach(() => {
   act(() => root?.unmount())
   host?.remove()
   root = host = null
 })
-/** The check-in of `date`; `unfolded` – its questions shown („Coś jest inaczej ▸” clicked before, D1068), else as it starts. */
-async function show(date = '2026-11-18', unfolded = true, hint: ShortNight | null = null) {
-  if (unfolded) useUi.setState({ checkinUnfolded: date })
+const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+/** The card of `date` with its check-in to do (`checkinAt` – done); `unfolded` – „pytania ▸” clicked. */
+async function show(date = DAY, unfolded = true, checkinAt: number | null = null) {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  await act(async () => root!.render(createElement(Checkin, { model: { date } as DayModel, onSkip: () => skipCheckin(date), hint })))
+  await draw(date, checkinAt)
+  if (unfolded && q('checkin-unfold')?.getAttribute('aria-pressed') !== 'true') await act(async () => q('checkin-unfold')!.click())
+}
+const draw = async (date: string, checkinAt: number | null) => {
+  const s = new Scenario({ date, plan: [block({ id: 'a', cat: 'analiza', at: '08:00', min: 60 })] })
+  await act(async () => root!.render(morningCard(morningModel(s, date, '07:00', { checkinAt }))))
 }
 /** The screen left (another page) and come back. */
-async function leaveAndBack(date = '2026-11-18', unfolded = true) {
+async function leaveAndBack(date = DAY, unfolded = false, checkinAt: number | null = null) {
   act(() => root!.unmount())
   host!.remove()
-  await show(date, unfolded)
+  await show(date, unfolded, checkinAt)
 }
-const picked = () => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => q(`checkin-${i}`)!.querySelector('[aria-checked="true"]')!.textContent)
 const q = (id: string) => host!.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+const questions = () => [...(q('checkin-questions')?.querySelectorAll('[role="radiogroup"]') ?? [])]
+const picked = () => questions().map((g) => g.querySelector('[aria-checked="true"]')!.textContent)
 const pick = (i: number, label: string) => act(async () => [...q(`checkin-${i}`)!.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent === label)!.click())
+const click = (id: string) => act(async () => q(id)!.click())
+const approve = async () => {
+  await click('morning-approve')
+  await settle()
+}
 
 describe('check-in o ciało (D521)', () => {
   it('osiem pytań, dwa ostatnie o ciało – po pytaniach o bodźce', async () => {
     await show()
-    const texts = [...host!.querySelectorAll('[role="radiogroup"]')].map((g) => g.getAttribute('aria-label'))
-    expect(texts).toEqual([
+    expect(questions().map((g) => g.getAttribute('aria-label'))).toEqual([
       'Trudno zebrać myśli?',
       'Spałem krócej niż zwykle?',
       'Drażnią mnie pytania i rozmowy?',
@@ -70,14 +90,15 @@ describe('check-in o ciało (D521)', () => {
     expect(q('checkin-8')).toBeNull()
   })
 
-  it('odpowiedzi o ciało idą do zdarzenia jako pula „body”, pozostałe pule bez zmian', async () => {
+  it('odpowiedzi o ciało idą do check-inu jako pula „body”, pozostałe pule bez zmian', async () => {
     await show()
     await pick(6, 'tak')
     await pick(7, 'trochę')
     await pick(1, 'trochę')
-    await act(async () => q('checkin-save')!.click())
-    expect(logEvents).toHaveBeenCalledTimes(1)
-    expect(logEvents).toHaveBeenCalledWith([{ k: 'energy.checkin', day: '2026-11-18', answers: { head: [0, 1], emotions: [0, 0], senses: [0, 0], body: [2, 1] } }])
+    expect(sent).toEqual([])
+    expect(q('morning-words')!.textContent).toContain('check-in z pytań')
+    await approve()
+    expect(sent).toEqual([[DAY, { head: [0, 1], emotions: [0, 0], senses: [0, 0], body: [2, 1] }]])
   })
 
   it('wynik na żywo mówi też o ciele', async () => {
@@ -85,70 +106,72 @@ describe('check-in o ciało (D521)', () => {
     expect(host!.textContent).toMatch(/Wynik: głowa \d+ · emocje \d+ · bodźce \d+ · ciało \d+/)
   })
 
-  it('„mniej pytań” nadal tylko przy „Drażnią mnie pytania” (trzecie pytanie), nie przy pytaniach o ciało', async () => {
+  it('„mniej pytań” nadal tylko przy „Drażnią mnie pytania” (trzecie pytanie); zaznaczone włącza się z „Zatwierdź”', async () => {
     await show()
     await pick(6, 'tak')
-    expect(q('checkin-save-fewer')).toBeNull()
+    expect(q('checkin-fewer')).toBeNull()
     await pick(2, 'tak')
-    expect(q('checkin-save-fewer')).not.toBeNull()
+    expect(q('checkin-fewer')!.getAttribute('aria-pressed')).toBe('false')
+    await click('checkin-fewer')
+    expect(q('checkin-fewer')!.getAttribute('aria-pressed')).toBe('true')
+    expect(clicks).toEqual([])
+    await approve()
+    expect(clicks).toEqual([{ a: 'fewer', day: DAY }])
   })
 })
 
-describe('wiersz „Czuję się jak zwykle” (D1068)', () => {
-  it('karta zaczyna się wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – bez pytań i bez „Pomiń”', async () => {
-    await show('2026-11-18', false)
-    expect(q('checkin')!.textContent).toBe('Czuję się jak zwykleZapiszCoś jest inaczej ▸')
-    expect(host!.querySelectorAll('[role="radiogroup"]')).toHaveLength(0)
+describe('wiersz „Jak się czujesz?” (D1068, D1108)', () => {
+  it('stoi z zaznaczonym „jak zwykle”, bez pytań, bez własnego „Zapisz”', async () => {
+    await show(DAY, false)
+    expect(q('checkin')!.textContent).toBe('Jak się czujesz?jak zwyklekrótko spałempytania ▸')
+    expect(['checkin-usual', 'checkin-short', 'checkin-unfold'].map((id) => q(id)!.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false'])
+    expect(questions()).toHaveLength(0)
     expect(q('checkin-save')).toBeNull()
     expect(q('checkin-skip')).toBeNull()
   })
 
-  it('„Zapisz” wiersza pisze check-in ośmiu „nie” – to samo zdarzenie, co „Zapisz” pytań przy ośmiu „nie”', async () => {
-    await show('2026-11-18', false)
-    await act(async () => q('checkin-usual-save')!.click())
-    expect(logEvents).toHaveBeenCalledTimes(1)
-    const row = vi.mocked(logEvents).mock.calls[0]![0]
-    expect(row).toEqual([checkinEvent('2026-11-18', USUAL_ANSWERS)])
-    // Saved: the row stays with its buttons off (no questions flash in) until the day has its check-in.
-    expect((q('checkin-usual-save') as HTMLButtonElement).disabled).toBe(true)
-    expect((q('checkin-unfold') as HTMLButtonElement).disabled).toBe(true)
-    expect(host!.querySelectorAll('[role="radiogroup"]')).toHaveLength(0)
-    // The questions' „Zapisz” at eight „nie” (another day, the same form): the same event.
-    act(() => root!.unmount())
-    host!.remove()
-    await show('2026-11-19')
-    await act(async () => q('checkin-save')!.click())
-    expect(vi.mocked(logEvents).mock.calls[1]![0]).toEqual([checkinEvent('2026-11-19', USUAL_ANSWERS)])
+  it('„Zatwierdź” bez zmian pisze ośmiu „nie” – to samo, co pytania przy ośmiu „nie”', async () => {
+    await show(DAY, false)
+    await approve()
+    expect(sent).toEqual([[DAY, USUAL_ANSWERS]])
+    await leaveAndBack(NEXT, true)
+    await approve()
+    expect(sent[1]).toEqual([NEXT, checkinPools([0, 0, 0, 0, 0, 0, 0, 0])])
+    expect(sent[1]![1]).toEqual(USUAL_ANSWERS)
   })
 
-  it('„Coś jest inaczej ▸” rozwija osiem pytań z ich „Zapisz” i „Pomiń”; zostaje rozwinięte po powrocie na ekran tego dnia', async () => {
-    await show('2026-11-18', false)
-    await act(async () => q('checkin-unfold')!.click())
-    expect(useUi.getState().checkinUnfolded).toBe('2026-11-18')
-    expect(host!.querySelectorAll('[role="radiogroup"]')).toHaveLength(8)
-    expect(q('checkin-save')).not.toBeNull()
-    expect(q('checkin-skip')).not.toBeNull()
-    expect(q('checkin-usual-save')).toBeNull()
-    await leaveAndBack('2026-11-18', false)
-    expect(host!.querySelectorAll('[role="radiogroup"]')).toHaveLength(8)
+  it('„krótko spałem” – „tak” przy „Spałem krócej niż zwykle?”, reszta „nie”', async () => {
+    await show(DAY, false)
+    await click('checkin-short')
+    expect(sent).toEqual([])
+    await approve()
+    expect(sent).toEqual([[DAY, { head: [0, 2], emotions: [0, 0], senses: [0, 0], body: [0, 0] }]])
+  })
+
+  it('„pytania ▸” rozwija osiem pytań w wierszu z „Pomiń pytania dziś”; zostaje rozwinięte po powrocie na ekran tego dnia', async () => {
+    await show(DAY, false)
+    await click('checkin-unfold')
+    expect(chosen(DAY)).toEqual({ checkin: 'ask' })
+    expect(questions()).toHaveLength(8)
+    expect(q('checkin-skip')!.textContent).toBe('Pomiń pytania dziś')
+    await leaveAndBack()
+    expect(questions()).toHaveLength(8)
     // Another day starts with the row.
-    await leaveAndBack('2026-11-19', false)
-    expect(q('checkin-usual-save')).not.toBeNull()
+    await leaveAndBack(NEXT)
+    expect(questions()).toHaveLength(0)
+    expect(q('checkin-usual')!.getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('po podpowiedzi krótkiej nocy (D571) bez wiersza: od razu pytania, „tak” przy „Spałem krócej niż zwykle?”', async () => {
-    await show('2026-11-18', false, { lastInput: Date.UTC(2026, 10, 18, 0, 40), bedtime: Date.UTC(2026, 10, 17, 21, 0) })
-    expect(q('checkin-usual-save')).toBeNull()
-    expect(picked()).toEqual(['nie', 'tak', 'nie', 'nie', 'nie', 'nie', 'nie', 'nie'])
-  })
-
-  it('odpowiedź już zaznaczona (ten dzień) – pytania zostają, bez wiersza', async () => {
+  it('wróć do „jak zwykle” po pytaniach: pytania znikają, a „Zatwierdź” pisze „jak zwykle” (zaznaczenia pytań zostają do ponownego „pytania ▸”)', async () => {
     await show()
     await pick(0, 'tak')
-    useUi.setState({ checkinUnfolded: null })
-    await leaveAndBack('2026-11-18', false)
-    expect(q('checkin-usual-save')).toBeNull()
+    await click('checkin-usual')
+    expect(questions()).toHaveLength(0)
+    await click('checkin-unfold')
     expect(picked()[0]).toBe('tak')
+    await click('checkin-usual')
+    await approve()
+    expect(sent).toEqual([[DAY, USUAL_ANSWERS]])
   })
 })
 
@@ -164,18 +187,19 @@ describe('check-in przy zmianie ekranu (B5, D563)', () => {
   it('inny dzień zaczyna od czysta', async () => {
     await show()
     await pick(0, 'tak')
-    await leaveAndBack('2026-11-19')
+    await leaveAndBack(NEXT, true)
     expect(picked()).toEqual(Array(8).fill('nie'))
   })
 
-  it('po zapisie odpowiedzi nie wracają (następny check-in zaczyna od zer)', async () => {
+  it('gdy dzień ma już check-in, odpowiedzi nie wracają (następny – po „Cofnij” albo jutro – zaczyna od wiersza)', async () => {
     await show()
     await pick(0, 'tak')
-    await act(async () => q('checkin-save')!.click())
+    await draw(DAY, 1)
+    expect(q('checkin')).toBeNull()
     expect(useUi.getState().checkinAnswers).toBeNull()
-    // The day has its check-in (the morning plan clears what it saved, T2526): a check-in shown again later starts clean.
-    setCheckinSaved('2026-11-18', null)
     await leaveAndBack()
+    expect(questions()).toHaveLength(0)
+    await click('checkin-unfold')
     expect(picked()).toEqual(Array(8).fill('nie'))
   })
 
@@ -189,44 +213,37 @@ describe('check-in przy zmianie ekranu (B5, D563)', () => {
   })
 
   describe('„Pomiń” w logu dnia (UX13)', () => {
-    let clicks: TimerIn[] = []
     let answer: TimerResult | Error = { ok: true, why: null, confirm: null }
     beforeEach(() => {
-      clicks = []
       answer = { ok: true, why: null, confirm: null }
-      useUi.setState({ toasts: [] })
-      vi.stubGlobal('rd', {
+      stub({
         timer: async (click: TimerIn) => {
           clicks.push(click)
           if (answer instanceof Error) throw answer
           return answer
         }
-      } satisfies Partial<RdApi>)
+      })
     })
-    afterEach(() => vi.unstubAllGlobals())
 
     const mark = (date: string): TimerIn => ({ a: 'mark', question: checkinSkipId(date), answer: 'skip', day: date })
 
-    it('„Pomiń” karty woła `skipCheckinDay`: karta pomija check-in od razu (D72), `mark` z `checkinSkipId` idzie w tle', async () => {
+    it('„Pomiń pytania dziś” woła `skipCheckinDay`: wiersz znika od razu (D72), `mark` z `checkinSkipId` idzie w tle, check-in się nie zapisuje', async () => {
       let release: (r: TimerResult) => void = () => undefined
-      vi.stubGlobal('rd', {
+      stub({
         timer: (click: TimerIn) => {
           clicks.push(click)
           return new Promise<TimerResult>((ok) => (release = ok))
         }
-      } satisfies Partial<RdApi>)
-      useUi.setState({ checkinUnfolded: '2026-11-18' })
-      await act(async () => {
-        host = document.createElement('div')
-        document.body.append(host)
-        root = createRoot(host)
-        root.render(createElement(Checkin, { model: { date: '2026-11-18' } as DayModel }))
       })
-      await act(async () => q('checkin-skip')!.click())
+      await show()
+      await click('checkin-skip')
       // Skipped before the log answers.
-      expect(useUi.getState().checkinSkipped).toBe('2026-11-18')
-      expect(clicks).toEqual([mark('2026-11-18')])
+      expect(useUi.getState().checkinSkipped).toBe(DAY)
+      expect(q('checkin')).toBeNull()
+      expect(clicks).toEqual([mark(DAY)])
       await act(async () => release({ ok: true, why: null, confirm: null }))
+      await approve()
+      expect(sent).toEqual([])
     })
 
     it('zapisane: dymek „Pominięto pytania o objawy.” z „Cofnij” – `unmark` w logu i check-in znów w oknie', async () => {
@@ -261,27 +278,19 @@ describe('check-in przy zmianie ekranu (B5, D563)', () => {
       expect(checkinOpen(true, null, '2026-11-18', false)).toBe(true)
     })
 
-    it('„Pomiń” i „Zapisz” jednym `useBusy`: w czasie zapisu „Pomiń” jest nieczynne', async () => {
-      let saved: (v: boolean) => void = () => undefined
-      vi.mocked(logEvents).mockImplementation(() => new Promise<boolean>((ok) => (saved = ok)))
+    it('w czasie zapisu „Zatwierdź” odpowiedzi i „Pomiń pytania dziś” są nieczynne; odmowa – znów czynne', async () => {
+      let saved: (v: { ok: boolean; why: string | null; written: string[] }) => void = () => undefined
+      stub({ timer: async (c: TimerIn) => (clicks.push(c), { ok: true, why: null, confirm: null }), checkin: () => new Promise((ok) => (saved = ok as typeof saved)) } as Partial<RdApi>)
       await show()
-      await act(async () => q('checkin-save')!.click())
-      expect((q('checkin-skip') as HTMLButtonElement).disabled).toBe(true)
-      await act(async () => q('checkin-skip')!.click())
+      await click('morning-approve')
+      const all = () => [q('checkin-skip'), q('checkin-usual'), q('morning-approve'), ...questions()[0]!.querySelectorAll('button')].map((b) => (b as HTMLButtonElement).disabled)
+      expect(all()).toEqual([true, true, true, true, true, true])
+      await click('checkin-skip')
       expect(clicks).toEqual([])
-      // A save refused: the form is yours again (a save made freezes it until the check-in goes – `short-night.test.ts`).
-      await act(async () => saved(false))
-      expect((q('checkin-skip') as HTMLButtonElement).disabled).toBe(false)
-    })
-
-    it('po udanym „Zapisz” (zanim check-in zniknie) „Pomiń”, „Zapisz” i „Zapisz i włącz „mniej pytań”” są nieczynne', async () => {
-      await show()
-      await pick(2, 'tak')
-      await act(async () => q('checkin-save')!.click())
-      expect(logEvents).toHaveBeenCalledTimes(1)
-      for (const id of ['checkin-save', 'checkin-save-fewer', 'checkin-skip']) expect((q(id) as HTMLButtonElement).disabled).toBe(true)
-      await act(async () => q('checkin-skip')!.click())
-      expect(clicks).toEqual([])
+      await act(async () => saved({ ok: false, why: 'folder nie odpowiada', written: [] }))
+      await settle()
+      expect(all()).toEqual([false, false, false, false, false, false])
+      expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Nie zapisano: folder nie odpowiada'])
     })
   })
 })

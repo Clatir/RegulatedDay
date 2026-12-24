@@ -165,8 +165,9 @@ export interface ActionCost {
 /**
  * Why a click found nothing to do, for a caller that must tell it from another refusal (D336) – never read from the text; the
  * ends of a list of steps say these by no word (D474, D328 – `quietRefusal`, T1109); `answered` – a `mark` given before (the morning's
- * „Pomiń” on another computer, UX13); `clickGone`: the bar's click cannot be taken back any more (`clickUndoEvents` – frozen, gone,
- * undone, not a click's, depended on; D564 P18); `moved`: the bar showed another block in front than the one there now (D621 – the bar says
+ * „Pomiń” on another computer, UX13); `clickGone`: the click cannot be taken back any more (`clickUndoEvents` – frozen, gone,
+ * undone, not a click's, depended on; D564 P18; „Zakończ o…” with something begun since, an approval already open – D1108): told from a log not read
+ * whole now, which has no code and is worth another try; `moved`: the bar showed another block in front than the one there now (D621 – the bar says
  * „już biegnie: <nazwa>”). An action of a day (`dayAction`, T5200): `gone` – what it answers is not there any more (a row of the ritual, blocks
  * „Potwierdź minione” no longer offers – a second click, another device), `itemGone` – the row is there, its item answered is not (a block of
  * „Bez odpowiedzi na »Dalej?«” settled meanwhile, D945), `closed` – the day is closed already; never an error in the window: a row of the
@@ -1304,9 +1305,9 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
     case 'undoFinishAt': {
       // Its „Cofnij”: the end taken back – the block runs on from where it was – while nothing has begun since (as „Cofnij” of a removal).
       const f = state.facts.blocks.get(act.block)
-      if (!f?.endId || f.endRule !== END_AT_RULE || f.endedAt == null) return no('ten blok nie skończył się przez „Zakończ o…”')
+      if (!f?.endId || f.endRule !== END_AT_RULE || f.endedAt == null) return no('ten blok nie skończył się przez „Zakończ o…”', null, 'clickGone')
       // Since the click (the log's order – the end's own instant lies in the past, before what ran meanwhile beside it).
-      if (begunSinceEnd(state, f, true)) return no('tego już nie cofniesz – po zakończeniu zaczął się inny blok, prośba albo „Odcinam się”')
+      if (begunSinceEnd(state, f, true)) return no('tego już nie cofniesz – po zakończeniu zaczął się inny blok, prośba albo „Odcinam się”', null, 'clickGone')
       return yes([{ k: 'undo', at, target: f.endId, reason: 'user' }])
     }
     case 'unrun': {
@@ -1433,7 +1434,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       // The boundary opens again from now on: the approvals stay written, so the minutes before keep the boundary they
       // had (the past of the day never changes); after it the proposal decides and the day never approves itself again
       // (A6-11 review). An approval in force is needed – the button is shown only then.
-      if (state.boundary.approved == null) return no('granica nie jest zatwierdzona')
+      if (state.boundary.approved == null) return no('granica nie jest zatwierdzona', null, 'clickGone')
       return yes([{ k: 'boundary.undo', at }])
     }
     case 'cutOff': {

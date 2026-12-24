@@ -13,7 +13,7 @@
  * routine still „na gorsze dni” and untouched since (the same exclusions) back to its list before; the mark's period ends (`undoneAt` – the
  * minutes of the period stay as judged); the boundary moves back only while the acceptance's own approval is in force by the order of the log
  * (`undoApprovalCase`) – to the one before it; any approval made after the acceptance stays and is named (`stays`); the proposal does not come
- * again that day (`asked`).
+ * again that day (`asked`) – but after „Cofnij” of the whole morning's click (`asksAgain`, D1108).
  */
 import { dayRaw, isRaw, setAsked, setRoutineSteps, type Raw } from '../data/dayEdits'
 import { logicalClock, plural } from '../format'
@@ -161,6 +161,26 @@ export function worseDayAccept(i: WorseAcceptInput): WorseAccept | { error: stri
   return { raw: { ...day, [WORSE_DAY_KEY]: mark }, routines: Object.keys(before), boundary: shown == null ? null : { from: shown, to: to! }, approve }
 }
 
+/**
+ * `raw` – a day's file as another change of it left it (or before it) – with „Gorszy dzień” of the file `now`: its mark and the answer to its question
+ * (D1108). „Cofnij” of that change judges and writes the rest of the file only: the ended period of a worse day accepted with it, or after it, stays (T2543).
+ */
+export function withWorseOf(now: Raw | null, raw: Raw | null, date: string): Raw | null {
+  const mark = now?.[WORSE_DAY_KEY]
+  const nowAsked = isRaw(now?.asked) ? now.asked : null
+  const answer = nowAsked?.[WORSE_DAY_ASKED]
+  if (!raw && mark == null && answer == null) return null
+  const out: Raw = dayRaw(raw, date)
+  const { [WORSE_DAY_ASKED]: _was, ...asked } = isRaw(out.asked) ? out.asked : {}
+  if (mark == null) delete out[WORSE_DAY_KEY]
+  else out[WORSE_DAY_KEY] = mark
+  if (answer != null) asked[WORSE_DAY_ASKED] = answer
+  // An empty `asked` is none: as the file has it now.
+  if (Object.keys(asked).length || (nowAsked && !Object.keys(nowAsked).length)) out.asked = asked
+  else delete out.asked
+  return out
+}
+
 /** The day's file with the id of the approval the acceptance wrote put into its mark (T2533; the window writes it right after the approval). */
 export function withApprovalId(raw: Raw, id: string): Raw {
   const mark = raw[WORSE_DAY_KEY]
@@ -223,10 +243,12 @@ export interface WorseUndoInput {
   plan: readonly PlanBlock[]
   /** Now (ms UTC): the end of the mark's period. */
   at: number
+  /** „Cofnij” of the whole morning's click (D1108): the check-in and the list go back with it, so its question is asked again. */
+  asksAgain?: boolean
 }
 
 export interface WorseUndo {
-  /** The day's file after it: the routines back, the mark's period ended, the proposal not asked again. */
+  /** The day's file after it: the routines back, the mark's period ended, the proposal not asked again (but with `asksAgain`). */
   raw: Raw
   restored: string[]
   /** Routines changed or begun, parked, cancelled or saved since the acceptance – they stay. */
@@ -276,8 +298,8 @@ export function worseDayUndo(i: WorseUndoInput): WorseUndo | { error: string } {
   }
   // The mark stays, its period ended (T2543); what it switched is no longer its to take back.
   day = { ...day, [WORSE_DAY_KEY]: { at: mark.at, earlierMin: mark.earlierMin, undoneAt: i.at, ...(mark.past.length ? { past: mark.past } : {}) } }
-  // Not proposed again today: you took it back (T2539).
-  day = setAsked(day, WORSE_DAY_ASKED, 'no')
+  // Not proposed again today: you took it back (T2539) – the whole morning taken back (D1108) leaves its question as it was.
+  if (!i.asksAgain) day = setAsked(day, WORSE_DAY_ASKED, 'no')
   return { raw: day, restored, kept, ...approvalBack(i, mark, c) }
 }
 

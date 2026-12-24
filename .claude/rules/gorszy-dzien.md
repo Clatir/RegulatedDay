@@ -27,7 +27,7 @@ Decyzje T2530–T2548. `RULES_VERSION` 21 – N4 (i N1 z A1, to samo wydanie 1.3
   (pierwszy check-in dnia), `worseDayProposal` (ustawienie, ≥ `WORSE_POOLS_MIN`, bez znaku w mocy i bez `asked.worseDay`), `worseDayAccept`,
   `withApprovalId`, `approvalInForce` (jak silnik: granica i rodzaj z `state.boundary`, zdarzenie – ostatnie z `at ≤ now`, niecofnięte
   `undoneAt ≤ now`; brak – samo, niezapisane, `id` null),
-  `undoApprovalCase` (`ours` / `missing` / `later` / `same` / `none`), `worseDayUndo`, `worseDayText`, `worseUndoText` (oba z `ApprovalNote`:
+  `undoApprovalCase` (`ours` / `missing` / `later` / `same` / `none`), `worseDayUndo`, `withWorseOf(now, raw)` (znak i odpowiedź z pliku teraz w stanie sprzed / po innej zmiany – `undoRegenDay`, T6511), `worseDayText`, `worseUndoText` (oba z `ApprovalNote`:
   `failed` / `waiting` / `unlinked`).
 - Okno: `WorseDay.tsx` – `WorseDayHead` w `MorningHeader`, `WorseDayProposal` na górze kroku planu – oba ze wspólnym `busy` karty (jak
   „Zatwierdź” i `Boundary`); znak + „Cofnij” bez `undoMark` (jak „Cofnij zatwierdzenie”); `worseDayActions.ts` – `acceptWorseDay`, `undoWorseDay`, `dismissWorseDay`.
@@ -44,12 +44,13 @@ Decyzje T2530–T2548. `RULES_VERSION` 21 – N4 (i N1 z A1, to samo wydanie 1.3
 - Rutyny (przyjęcie i „Cofnij” – te same wykluczenia, `routineStays`): blok planu z rutyną bez własnych kroków, niezaczęty, niezaparkowany,
   nieodwołany, bez `routine.done`; przy przyjęciu też planowany koniec po teraz, rutyna z `worse`, dzień nie trzyma jej już. Wpis sprzed – w znaku.
 - „Cofnij”: rutyna nadal `worse` i nietknięta – wpis sprzed (null – bez wpisu), inna – `kept`; znak zostaje z `undoneAt` (nowe przyjęcie tego
-  dnia – nowy znak, okres cofnięty w `past`); `asked.worseDay = 'no'` – propozycja nie wraca. Granica (`undoApprovalCase`, T2533, D588) zmienia
+  dnia – nowy znak, okres cofnięty w `past`); `asked.worseDay = 'no'` – propozycja nie wraca; „Cofnij” całego poranka (`asksAgain`, D1108, T6506) tej odpowiedzi nie pisze – pytanie wraca
+  z check-inem, okres znaku zostaje. `undoWorseDay` → `WorseBack`: true / false (nie da się już) / `UNDO_KEPT` (teraz nie). Granica (`undoApprovalCase`, T2533, D588) zmienia
   się tylko w `ours` – ostatnie niecofnięte zatwierdzenie w kolejności logu (bez względu na `at`) ma id `approvalId` → `approvalBefore` z jego `auto`
   i planem TEGO zatwierdzenia (null – nic); `missing` (`approvalId` bez zdarzenia w logu dnia) – bez odmowy: rutyny i znak cofnięte, granica
   zostaje, `logMissing` („granicę cofniesz ręcznie…”); `same` (T2548) – zatwierdzenie w mocy według silnika ma id `approvalBefore.id` (oba
   niezapisane – ta sama granica) – nic; każde inne – `later`: zostaje, `stays` i słowa „zostaje: granica HH:MM – zmienisz ją w karcie granicy”.
   Znane: przy `approvalBefore` niezapisanym (samo) przywrócenie jest zapisanym `auto` – prowadzący już go nie dopisze; prowadzący bez logu
   przyjęcia może dopisać swoje zatwierdzenie z wcześniejszym `at` i późniejszym `l` (`auto.ts`) – wtedy „Cofnij” je nazywa.
-- „×” = `asked.worseDay = 'no'` (`saveDay`), jak inne pytania planu porannego. Nic nie blokuje (D72).
+- „nie” wiersza „Gorszy dzień?” (z „Zatwierdź”, D1108; liczy też check-in dopiero zaznaczony) = `asked.worseDay = 'no'`, jak inne pytania planu porannego (`plan-poranny.md`). Nic nie blokuje (D72).
 - Znane: migawka starszej wersji bez `worseDay` w ustawieniach – domyślne (propozycja wyłączona, 60 min).

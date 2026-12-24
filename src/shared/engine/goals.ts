@@ -57,8 +57,7 @@ export function goalsProgress(month: string, goals: MonthGoals, days: readonly H
 
 /**
  * The morning plan shows „Cele na <miesiąc>” (D360) at every morning plan of the month (`goals` – the month of the day's
- * date), while none of its goals is set and the step was not skipped. Its place: after „Strona B tygodnia”, before the
- * questions about symptoms (T555).
+ * date), while none of its goals is set and the month's are not skipped. Its place: the last row of the list „do decyzji” (D1108).
  */
 export function goalsStepShown(goals: MonthGoals | null | undefined): boolean {
   return !hasGoals(goals) && goals?.skipped !== true

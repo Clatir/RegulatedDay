@@ -103,7 +103,9 @@ describe('„Zakończ o…” (D700): koniec biegnącego bloku o godzinie z prze
     click(t, '10:00', { a: 'start', block: 'a' })
     click(t, '10:40', { a: 'finishAt', block: 'a', to: t.at('10:15') })
     click(t, '10:45', { a: 'start', block: 'b' })
-    expect(click(t, '10:46', { a: 'undoFinishAt', block: 'a' }).ok).toBe(false)
+    // Final (`clickGone`): „Cofnij” leaves the stack; a refusal without the code (the log not read) stays for another try.
+    expect(click(t, '10:46', { a: 'undoFinishAt', block: 'a' })).toMatchObject({ ok: false, code: 'clickGone' })
+    expect(click(t, '10:47', { a: 'undoFinishAt', block: 'b' })).toMatchObject({ ok: false, code: 'clickGone' })
   })
 
   it('energia: blok kończy się w wybranej minucie – reszta kosztu całości schodkiem w niej, fakty przed „teraz” się zmieniają', () => {

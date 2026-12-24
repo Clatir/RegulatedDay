@@ -27,7 +27,8 @@ import { LIST_MAX, quickUndoPartialText } from '@shared/quickList'
 import { NOT_PLACED, notPlacedBefore, quickNowMin } from '@shared/quickSaid'
 import { logicalClock } from '@shared/format'
 import { settingsOn } from '@shared/model/settings'
-import type { CloseHow, FeltCost } from '@shared/model/events'
+import type { Answer, CloseHow, FeltCost } from '@shared/model/events'
+import type { LoggedPools } from '@shared/model/categories'
 import { deepEqual, diffRecords, editStands, inverseEdit, recordEdit } from '@shared/data/merge'
 import { isRaw } from '@shared/data/dayEdits'
 import { hasZjazdImport, sameDayFile, ZJAZD_SKIP_TEXT, zjazdDayRaw, zjazdSkipOf } from '@shared/import/zjazdDay'
@@ -66,6 +67,7 @@ import type { DayRun } from '@shared/engine/templateApply'
 import { nodeFs, rootGuarded, type DataFs } from './fsio'
 import { HISTORY_AWAY } from './history'
 import { historyKey, type RecordRead } from './records'
+import { BarMorningPlan } from './morning'
 import { seriesAnswer, seriesChange, seriesCreate, seriesEnd, seriesRemove, seriesUndo, type SeriesIo } from './series'
 import { DataService, STOP_TIMEOUT_MS, type ServiceOptions } from './service'
 
@@ -324,6 +326,9 @@ export class DataHub {
   private lastOpenError: string | null = null
   /** The waiting move of a restored backup was looked for (once, at the first folder opened). */
   private pendingLoaded = false
+
+  /** D1109: „Zatwierdź” of the morning plan on the bar – what it writes, the click and its „Cofnij”. */
+  readonly morning = new BarMorningPlan(this, () => this.service?.folder?.clock.now() ?? Date.now())
 
   constructor(private readonly o: HubOptions) {}
 
@@ -1537,8 +1542,21 @@ export class DataHub {
     return r
   }
 
+  /** D1108 (T6493): the check-in of the morning plan's „Zatwierdź”, with its answers (`folder.checkin`) – the windows and the leader hear it as the bar's. */
+  async checkin(day: string, answers: LoggedPools<[Answer, Answer]>): Promise<CheckinWriteResult> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty', written: [] }
+    const r = await f.checkin(day, answers)
+    if (r.ok) {
+      this.changed()
+      void this.service?.tick()
+    }
+    this.refused('checkin', day, 'plan poranny', r)
+    return r
+  }
+
   /** „Cofnij” of the bar's „Check-in: jak zwykle” (D1069): the check-in it wrote taken back (`barCheckinUndo`). */
-  async undoBarCheckin(day: string, ids: string[]): Promise<{ ok: boolean; why: string | null }> {
+  async undoBarCheckin(day: string, ids: string[]): Promise<{ ok: boolean; why: string | null; code?: ResultCode }> {
     const f = this.service?.folder
     if (!f) return { ok: false, why: 'folder danych nie jest otwarty' }
     const r = await f.barCheckinUndo(day, ids)

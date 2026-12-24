@@ -85,7 +85,7 @@ D160, D170, D176, D200, D241, D244, D269, D272, D275, D301. Decyzje T492–T496.
 - Ekrany (0.14.0): `renderer/features/game/` – `GameLine` (nagłówek „Dziś”, „+N ♪”), `RoomPage` + `RoomArt` (SVG,
   ruch tylko z „Animacjami”), `Celebration` (nakładka, T510), `gameText` (słowa – testy `tests/web/game-text.test.ts`);
   `store/game.ts` (`useGameFeed` w `App`). IPC `game` (widok + `due`), `celebrated`; pamięć świąt – `celebrated.json`.
-- Ekrany (0.15.0, T511): `features/today/SideBStep.tsx` + `sideBRows.ts` (poniedziałek, przed check-inem, `asked.sideB`),
+- Ekrany (0.15.0, T511): `features/today/SideBStep.tsx` + `sideBRows.ts` (poniedziałek, wiersz listy planu porannego rozwijany w miejscu, `asked.sideB` – `plan-poranny.md`),
   `features/calibration/` – `CalibrationReview` (propozycje pojedynczo), `CalibrationEntry` (karta rano, sekcja w
   Ustawieniach), `apply.ts` (wersja szablonu i zmiana ustawień od dziś, `calibrationReview` w rd.json), `calibrationText`.
   IPC `sideB`, `calibration` (z `prompt`, `felt`). Odczuwany koszt tylko obok propozycji (bez zmiany wyliczenia).

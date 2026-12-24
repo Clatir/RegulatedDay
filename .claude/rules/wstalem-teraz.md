@@ -37,7 +37,8 @@ paths:
   od tamtej pory = odmowa (nie wróciłaby z pobudką). `takenElsewhere` cofa też `undo` tych samych startów z innego urządzenia (T6565), a `behindSince` stawia przywrócony, jeszcze
   biegnący blok w tle za tym, co zaczęło się od tamtej pory (T6566).
 - Pasek: `wokeNow` w `⋯` (`bar-woke-now` + słowa skutku), linia `wokeNow:<dzień>` w `CHANGE_LINE` (z `moved:` i `quick:` jeden wiersz, `UNDO_LINE_MS`; telefon – `said`).
-- Telefon: przycisk stoi w `day-controls` w osobnym wierszu pod typem, pobudką i „+ Blok” (ten wiersz się nie zmienia, D898); 30 px + zasięg 44 px, `pb-px` – pod nim karta z własnym zasięgiem.
+- Telefon: przycisk stoi w `day-controls` w jednym wierszu z typem, pobudką i „+ Blok” (D898), na miejscu słowa „pobudka” (`useWokeNow`, T6573) – osobny wiersz zabierał osi godzinę co rano;
+  notki (seria) idą wtedy pod wiersz. 30 px + zasięg 44 px, `pb-px` – pod nim karta z własnym zasięgiem.
 
 ## „Wstałeś później?” – jeden krok (T6554)
 - Karta pokazuje od razu listę i „Zastosuj · Nie” (bez zmian: „OK”). „Zastosuj” wysyła to, co pokazano (`lateWakeShown`: przesunięcia, skrócenia, zaparkowane), a `lateWakeChange`

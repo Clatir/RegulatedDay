@@ -107,32 +107,39 @@ test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, hi
         })
         .toBe(true)
       await shot(page, 'e3-01-today')
-      // On Monday „Strona B tygodnia” comes first (spec „Plan poranny”): its table, then „Dalej”.
+      // On Monday „Strona B tygodnia” is a row of the list (D1108): „pokaż ▸” unfolds its table in place.
       if (new Date(`${logicalToday()}T12:00:00Z`).getUTCDay() === 1) {
+        await page.getByTestId('side-b-show').click()
         await expect(page.getByTestId('side-b')).toContainText('Dotrzymane granice')
         await shot(page, 'e7-03-side-b')
-        await page.getByTestId('side-b-done').click()
+        await page.getByTestId('side-b-skip').click()
       }
-      // „Cele na <miesiąc>” (D360) comes before the questions about symptoms until skipped.
-      await page.getByTestId('goals-skip').click()
-      // D1068: the card starts with the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – „Pomiń” is among the questions.
+      // D1108: the check-in is the first row of the list – „Pomiń pytania dziś” is among its questions.
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
+      // The sprawy are a folded row; folded again, none of them goes into the plan with „Zatwierdź”.
+      await expect(page.getByTestId('queue-pick')).toContainText('Sprawy do planu: 1')
+      await page.getByTestId('queue-open').click()
       await expect(page.getByTestId('queue-pick')).toContainText('Mama')
-      // D8 (UX9): „Zatwierdź” stands in the card's header – the plan is approved without scrolling its steps; the warnings are not in the card (P10).
+      await page.getByTestId('queue-later').click()
+      await expect(page.getByTestId('queue-item')).toHaveCount(0)
+      // D1108: one „Zatwierdź”, at the end of the list; the warnings are not in the card (P10).
       await expect(page.getByTestId('morning-plan').getByTestId('day-warnings')).toHaveCount(0)
+      await expect(page.getByTestId('morning-approve')).toHaveCount(1)
       await page.getByTestId('morning-approve').click()
+      // Written, the card folds and says „zatwierdzony”; unfolded, it has no „Zatwierdź” any more.
+      await expect(page.getByTestId('morning-steps')).toHaveCount(0)
+      await expect(page.getByTestId('morning-state')).toContainText('zatwierdzony')
+      await page.getByTestId('morning-toggle').click()
       await expect(page.getByTestId('boundary')).toContainText('Plan zatwierdzony')
       await expect(page.getByTestId('morning-approve')).toHaveCount(0)
       await shot(page, 'e3-02-approved')
-      // „Cofnij zatwierdzenie” (A6-11): the card says „do zrobienia” again and offers the approval; approved once more.
+      // „Cofnij zatwierdzenie” (A6-11): the card says „do zatwierdzenia” again and offers the approval; approved once more.
       await page.getByTestId('boundary-undo').click()
-      await expect(page.getByTestId('boundary-approve')).toBeVisible()
       await expect(page.getByTestId('morning-approve')).toBeVisible()
-      await expect(page.getByTestId('morning-plan')).toContainText('do zrobienia')
-      await page.getByTestId('boundary-approve').click()
-      await expect(page.getByTestId('boundary')).toContainText('Plan zatwierdzony')
-      await expect(page.getByTestId('morning-plan')).toContainText('zatwierdzony')
+      await expect(page.getByTestId('morning-state')).toHaveText('do zatwierdzenia')
+      await page.getByTestId('morning-approve').click()
+      await expect(page.getByTestId('morning-state')).toHaveText('zatwierdzony')
       // A work block added after the approval, beyond the boundary: the exchange, „Dodaj bez wymiany”.
       // UX1 (A3): the „⋯” menu closes with Esc; (D9) the side panel and the block's panel are one width.
       await page.getByTestId('day-menu').click()
@@ -1299,9 +1306,7 @@ test('kalibracja (D119): po okresie karta w planie porannym – „Nie teraz” 
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
-      if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
-      // D1068: the card starts with the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – „Pomiń” is among the questions.
+      // D1108: the check-in is the first row of the list – „Pomiń pytania dziś” is among its questions.
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 30_000 })
@@ -1347,16 +1352,17 @@ test('krótka noc (D571): wczoraj pisanie na drugim komputerze do 01:40 – dopi
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
-      if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
-      await expect(page.getByTestId('checkin-short-night')).toHaveText(/^Wczoraj przy komputerze do 01:40 \(pora snu (22|21):00\)$/, { timeout: 30_000 })
+      // The note on the row and „krótko spałem” chosen (D1108); its questions unfold with „tak” there.
+      await expect(page.getByTestId('checkin')).toContainText(/Wczoraj przy komputerze do 01:40 \(pora snu (22|21):00\)/, { timeout: 30_000 })
+      await expect(page.getByTestId('checkin-short')).toHaveAttribute('aria-pressed', 'true')
+      await page.getByTestId('checkin-unfold').click()
       const answer = (i: number, label: string) => page.getByTestId(`checkin-${i}`).getByRole('radio', { name: label })
       await expect(answer(1, 'tak')).toHaveAttribute('aria-checked', 'true')
       await expect(answer(0, 'nie')).toHaveAttribute('aria-checked', 'true')
       await shot(page, 'n2-short-night')
       await answer(1, 'nie').click()
       await expect(answer(1, 'nie')).toHaveAttribute('aria-checked', 'true')
-      // Nothing written before „Zapisz”: the day's logs have no check-in.
+      // Nothing written before „Zatwierdź”: the day's logs have no check-in.
       const computer = (await page.evaluate(() => window.rd.dataView())).computer
       const ownLog = () => readFileSync(join(dataDir, 'log', today.slice(0, 4), today, `${computer}.jsonl`), 'utf8')
       const checkins = () => {
@@ -1370,9 +1376,9 @@ test('krótka noc (D571): wczoraj pisanie na drugim komputerze do 01:40 – dopi
         }
       }
       expect(checkins()).toEqual([])
-      await page.getByTestId('checkin-save').click()
+      await page.getByTestId('morning-approve').click()
       await expect.poll(checkins, { timeout: 15_000 }).toEqual([[0, 0]])
-      await expect(page.getByTestId('checkin-short-night')).toHaveCount(0)
+      await expect(page.getByTestId('checkin')).toHaveCount(0)
     })
     expect(errors).toEqual([])
   } finally {
@@ -1444,9 +1450,7 @@ test('gorszy dzień (D587): przycisk w planie porannym – rutyna na gorsze dni 
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
-      if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
-      // D1068: the card starts with the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – „Pomiń” is among the questions.
+      // D1108: the check-in is the first row of the list – „Pomiń pytania dziś” is among its questions.
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       // The work block at 03:00 of the night after: the proposal is the maximum of an ordinary day (19:00).

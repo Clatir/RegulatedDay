@@ -9,11 +9,13 @@ import { useEffect, useMemo, useState } from 'react'
 import type { BarShortcuts, CaseDays, EditOutcome, QuickShortcut, RawRecord } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
 import { isRaw, putBlock } from '@shared/data/dayEdits'
+import { followedCaseDays, itemsOfDays, readersOf } from '@shared/engine/caseDays'
 import { nextTaskRaw } from '@shared/engine/caseRepeat'
 import { copiedCase } from '@shared/engine/copy'
+import { DAY_UNREADABLE } from '@shared/data/filesBack'
 import { sameContentAs } from '@shared/data/merge'
 import { classify, paths } from '@shared/data/paths'
-import { caseDaysToFollow, caseDayToRead, caseItems, casePlan, listedRaw, morningPlan, patchedRaw, scheduledDays, taskAnswerRaw, todayMinutes, type CaseItem, type CasePatch, type GoneOf } from '@shared/engine/cases'
+import { caseDayToRead, casePlan, listedRaw, morningPlan, patchedRaw, scheduledDays, taskAnswerRaw, todayMinutes, type CaseItem, type CasePatch, type GoneOf } from '@shared/engine/cases'
 import type { BesideSpec } from '@shared/engine/parallel'
 import { dayWord, parseQuickWords } from '@shared/quickDates'
 import { quickCategories } from '@shared/quickCategories'
@@ -30,10 +32,12 @@ import { PLAN_CHANGED_TEXT } from './dayUndo'
 import { editOf, isSaved, rawRecord, saveAnswer, trySaveWith, useData, type SaveAnswer, type SendState } from './data'
 import { toast, undoToast, type ToastAction } from './ui'
 
+// The days the lists follow (T6050): shared with the main process (D1109).
+export { followedCaseDays }
+
 const relOf = (id: string): string => paths.record('request', id)
 
-/** Why nothing is written when a day's file cannot be read now (never taken for a day without a file). */
-export const DAY_UNREADABLE = 'Pliku dnia nie da się teraz odczytać – nic nie zapisano, spróbuj za chwilę.'
+export { DAY_UNREADABLE }
 
 /**
  * Why nothing is written when the block chosen for „Równolegle z „…”” (D694) has no place beside it in the turn of the write: it left the
@@ -91,39 +95,6 @@ function readCaseDays(key: string, dates: readonly string[], records: readonly R
   return read
 }
 
-/** How many times the days of „zaplanowane” follow a move to another day (each turn – one read of the days found). */
-const CASE_DAYS_HOPS = 8
-
-/**
- * The days of „zaplanowane” (`dates` – `scheduledDays`) and then, turn by turn, the days their blocks went to (`movedTo`) or the rests of their begun blocks
- * (`restMoved`, D1040) – `caseDaysToFollow`, T6050 – so a sprawa followed to another day has its hour there and its block parked there is seen. A day that
- * cannot be read stays out (the sprawa – as far as it is known).
- */
-export async function followedCaseDays(read: (dates: string[]) => Promise<CaseDays>, records: readonly RequestRecord[], dates: readonly string[]): Promise<CaseDays> {
-  const out = await read([...dates])
-  const asked = new Set(dates)
-  for (let hop = 0; hop < CASE_DAYS_HOPS; hop++) {
-    const more = caseDaysToFollow(records, out.files).filter((d) => !asked.has(d))
-    if (!more.length) break
-    for (const d of more) asked.add(d)
-    const next = await read(more)
-    Object.assign(out.files, next.files)
-    Object.assign(out.gone, next.gone)
-    Object.assign(out.begun, next.begun)
-    if (next.started) out.started = { ...out.started, ...next.started }
-    if (next.broken?.length) out.broken = [...(out.broken ?? []), ...next.broken]
-  }
-  return out
-}
-
-/** The days' files and the blocks gone in their logs as `scheduledOf` reads them; unknown where not read. */
-function readersOf(days: CaseDays | null): { fileOf: (date: string) => ReturnType<typeof dayFileFrom> | null | undefined; goneOf: GoneOf } {
-  return {
-    fileOf: (d) => (days == null || !(d in days.files) ? undefined : days.files[d] ? dayFileFrom(days.files[d], d) : null),
-    goneOf: (d) => (days?.gone[d] ? new Set(days.gone[d]) : undefined)
-  }
-}
-
 /**
  * The sprawy as the lists show them now: each with its list (the 04:00 of „Dziś” counted from the date), whether it is
  * „zaplanowane” – its block still in its day (not parked nor cancelled before it began), with the hour – its estimate, its
@@ -153,8 +124,7 @@ export function useCases(): CasesView {
     }
   }, [key])
   return useMemo(() => {
-    const { fileOf, goneOf } = readersOf(days?.read ?? null)
-    const items = caseItems(requests, today, fileOf, goneOf)
+    const items = itemsOfDays(requests, today, days?.read ?? null)
     return { today, items, todayMinutes: todayMinutes(items), ready: days != null && days.dates === dates.join(',') }
   }, [requests, today, days, dates])
 }

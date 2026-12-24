@@ -53,7 +53,7 @@ export interface ToggleField {
 
 /**
  * „Bloki poza komputerem jednym ciągiem” (D553–D556), „… przy komputerze …” (D570), „Bufory dekompresji” (D569) and the proposal
- * „Gorszy dzień” (D570): off by default; „Podpowiedzi długości z historii” (N6, D569, D625): on by default, at once.
+ * „Gorszy dzień” (D570) and „Check-in „jak zwykle” przyjmuje się sam” (D1111 – at once): off by default; „Podpowiedzi długości z historii” (N6, D569, D625): on by default, at once.
  */
 export const TOGGLE_FIELDS: readonly ToggleField[] = [
   {
@@ -84,7 +84,16 @@ export const TOGGLE_FIELDS: readonly ToggleField[] = [
     key: 'worseDay.propose',
     path: ['worseDay', 'propose'],
     label: 'Proponuj „Gorszy dzień” po check-inie',
-    hint: 'Gdy check-in pokaże gorzej w co najmniej dwóch pulach (wynik puli 65 albo niżej – jedno „tak” albo dwa razy „trochę”), plan poranny zaproponuje „Gorszy dzień” – rutyny w wersji na gorsze dni i wcześniejszą granicę. Przycisk „Gorszy dzień” w planie porannym działa zawsze.',
+    hint: 'Gdy check-in pokaże gorzej w co najmniej dwóch pulach (wynik puli 65 albo niżej – jedno „tak” albo dwa razy „trochę”), plan poranny zapyta „Gorszy dzień?” – „przyjmij” daje rutyny w wersji na gorsze dni i wcześniejszą granicę. Przycisk „Gorszy dzień” w planie porannym działa zawsze.',
+    group: 'plan'
+  },
+  // D1111: off by default – the exception of „nic nie zapisuje się bez Ciebie” (D41, D61, D73, D155, D593) only once you switch it on.
+  {
+    key: 'checkinAuto',
+    scope: 'general',
+    path: ['checkinAuto'],
+    label: 'Check-in „jak zwykle” przyjmuje się sam',
+    hint: 'Bez Twojej odpowiedzi do startu pierwszego bloku pracy zapisuje się „jak zwykle”, a pasek i plan poranny mówią „Check-in przyjęty: jak zwykle · Zmień”. Po krótkiej nocy pyta dalej. Taki dzień nie uczy kosztów, nie daje nagrody „Reakcja na rezerwę” i nie wchodzi do statystyk check-inów. Twoja odpowiedź, także późniejsza, zastępuje przyjętą.',
     group: 'plan'
   },
   // „Podpowiedzi długości z historii” (N6, D569, D625): on by default, beside its thresholds; only a hint of the window – at once.

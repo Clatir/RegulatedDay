@@ -45,10 +45,12 @@ function seed(dir: string, o: { previousGoals?: GoalsFile[string] } = {}): void 
 
 const goalsOf = (dir: string): GoalsFile => (JSON.parse(readFileSync(join(dir, 'rd.json'), 'utf8')) as { goals?: GoalsFile }).goals ?? {}
 
-/** Monday's „Strona B” comes first in the morning plan: closed, so the step after it shows. */
-async function pastSideB(page: Page, today: string): Promise<void> {
+/** The row „Cele na <miesiąc>” of the morning plan's list (D1108). */
+async function goalsRow(page: Page) {
   await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
-  if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
+  const row = page.getByTestId('goals-row')
+  await expect(row).toContainText('Cele na')
+  return row
 }
 
 test('Tydzień (D356): siedem kolumn, strzałki tygodni, cel miesięczny z postępem „x z y”, zakres pola, kliknięcie dnia otwiera plan', async () => {
@@ -162,7 +164,7 @@ test('Tydzień (P13, P42): ramka kolumny leży w jej wnętrzu (overflow-hidden j
   }
 })
 
-test('krok „Cele na <miesiąc>” (D360): liczby z poprzedniego miesiąca, „Zapisz” je zachowuje; krok nie wraca', async () => {
+test('wiersz „Cele na <miesiąc>” (D360, D1108): „ustaw ▸” z liczbami z poprzedniego miesiąca, „Zatwierdź” je zachowuje; wiersz nie wraca', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-goals-save-'))
   seed(dataDir, { previousGoals: { study: 30, regen: 10, trading: 5 } })
   const today = logicalToday()
@@ -170,7 +172,9 @@ test('krok „Cele na <miesiąc>” (D360): liczby z poprzedniego miesiąca, „
   const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
   try {
     await withMainLog(userData, async () => {
-      await pastSideB(page, today)
+      const row = await goalsRow(page)
+      await expect(page.getByTestId('goals-later')).toHaveAttribute('aria-pressed', 'true')
+      await page.getByTestId('goals-set').click()
       await expect(page.getByTestId('goals-step')).toBeVisible()
       await expect(page.getByTestId('goals-step-previous')).toBeVisible({ timeout: 15_000 })
       await shot(page, 'e10-03-step')
@@ -178,11 +182,9 @@ test('krok „Cele na <miesiąc>” (D360): liczby z poprzedniego miesiąca, „
       await expect(page.getByTestId('goals-step-regen')).toHaveValue('10')
       await page.getByTestId('goals-step-regen').fill('12')
       await page.getByTestId('goals-step-regen').press('Enter')
-      await page.getByTestId('goals-step-save').click()
+      await page.getByTestId('morning-approve').click()
       await expect.poll(() => goalsOf(dataDir)[month], { timeout: 15_000 }).toMatchObject({ study: 30, regen: 12, trading: 5 })
-      // Next the questions about symptoms; the step is gone.
-      await expect(page.getByTestId('checkin')).toBeVisible()
-      await expect(page.getByTestId('goals-step')).toHaveCount(0)
+      await expect(row).toHaveCount(0)
       // The progress waits on „Tydzień”.
       await page.getByTestId('nav-week').click()
       await expect(page.getByTestId('goal-study-text')).toHaveText('0 z 30 h')
@@ -194,7 +196,7 @@ test('krok „Cele na <miesiąc>” (D360): liczby z poprzedniego miesiąca, „
   }
 })
 
-test('krok „Cele na <miesiąc>” (D360): „Pomiń” chowa go na cały miesiąc, cele zostają do ustawienia w „Tydzień”', async () => {
+test('wiersz „Cele na <miesiąc>” (D360, D1108): „pomiń w tym miesiącu” chowa go na cały miesiąc, cele zostają do ustawienia w „Tydzień”', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-goals-skip-'))
   seed(dataDir)
   const today = logicalToday()
@@ -202,11 +204,10 @@ test('krok „Cele na <miesiąc>” (D360): „Pomiń” chowa go na cały miesi
   const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
   try {
     await withMainLog(userData, async () => {
-      await pastSideB(page, today)
-      await expect(page.getByTestId('goals-step')).toContainText('Cele na')
+      const row = await goalsRow(page)
       await page.getByTestId('goals-skip').click()
-      await expect(page.getByTestId('goals-step')).toHaveCount(0)
-      await expect(page.getByTestId('checkin')).toBeVisible()
+      await page.getByTestId('morning-approve').click()
+      await expect(row).toHaveCount(0)
       await expect.poll(() => goalsOf(dataDir)[month]?.skipped, { timeout: 15_000 }).toBe(true)
       // Skipped is no goal: „Tydzień” still offers them.
       await page.getByTestId('nav-week').click()

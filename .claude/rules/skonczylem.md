@@ -59,7 +59,7 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   „Wraca na listę” (`finishedTaskBack`): rekord = odwrotność odhaczenia + `taskAnswerRaw('back')`, linia na nowe 10 s z samym „Cofnij” (cofa całość).
 - Dwa odhaczenia tej samej sprawy przed synchronizacją: `earlierTick` (`model/requests.ts`; `doneAt`, `listSetDay`) – wcześniejsze, bez pytania, w `joinCopy` i `EditQueue`
   (tu tylko, gdy pole zmieniło się od bazy); jedna strona niezrobiona – pytanie jak dotąd.
-- Karta „Skończyłem o planowanym końcu” (`MorningPlan`): `endBlockAt(…, { task })` → `answerTask(…, quiet)` (bez dymka „Następne: …” – jedno „Cofnij”) i `endedTaskLine` (linia okna z `act`; odmowa końca – `TICKED_TASK_KEPT`). „Zakończ o…”, „Dalej”,
+- „skończyłem o HH:MM” listy planu porannego (D1108): `endBlockQuiet(…)` → `answerTask(…, quiet)` (bez dymka „Następne: …”); cofa jedno „Cofnij” listy (`plan-poranny.md`), bez „Wraca na listę”; odmowa końca – `TICKED_TASK_KEPT`. „Zakończ o…”, „Dalej”,
   „Koniec pracy”, ostatni krok i końce same z siebie nie odhaczają – `taskQuestions` pyta. Testy: `tests/fs/finished-task.test.ts`, `tests/web/behind-before.test.ts`.
 
 ## D714 – „Pauza” / „Wznów” w panelu i menu (1.43.0, T3389–T3392)

@@ -13,12 +13,13 @@ import { sayWokeNow } from './morningChange'
 /** What „Wstałem teraz” would do on the day as counted now; null – not offered. */
 export const wokeNowOf = (model: DayModel): WokeNow | null => wokeNow(model.ctx, model.state, model.dayFile)
 
-export function WokeNowButton({ model }: { model: DayModel }) {
-  const w = useMemo(() => wokeNowOf(model), [model])
+/** The same for the page of the day: asked once, because on the phone the row of controls makes room for the button (T6573). */
+export const useWokeNow = (model: DayModel, isToday: boolean): WokeNow | null => useMemo(() => (isToday ? wokeNowOf(model) : null), [model, isToday])
+
+export function WokeNowButton({ model, offer }: { model: DayModel; offer: WokeNow }) {
   const [busy, run] = useBusy()
-  if (!w) return null
   return (
-    <button type="button" className="btn h-[26px]" disabled={busy} title={wokeNowHint(w)} onClick={() => void run(() => sayWokeNow(model.date))} data-testid="day-woke-now">
+    <button type="button" className="btn h-[26px]" disabled={busy} title={wokeNowHint(offer)} onClick={() => void run(() => sayWokeNow(model.date))} data-testid="day-woke-now">
       {WOKE_NOW_LABEL}
     </button>
   )

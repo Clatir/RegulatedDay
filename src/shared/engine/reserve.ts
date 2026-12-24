@@ -90,6 +90,8 @@ export function reserveReaction(inp: ReactionInput): Reaction {
   const none = (why: string): Reaction => ({ verdict: 'none', why, descents: [] })
   if (!energy.known) return none('energia nieznana')
   if (energy.offToday) return none('energia wyłączona tego dnia')
+  // D1111: a check-in accepted by itself is no answer of yours – such a day gives no reward (nor takes one).
+  if (energy.accepted) return none('check-in przyjęty sam')
   // Only with the first check-in before the first block of work (begun before the first use: that use counts).
   const work = day.firstWorkStart != null && firstUse != null && day.firstWorkStart < firstUse ? firstUse : day.firstWorkStart
   if (work != null && energy.checkinAt! > work) return none('check-in po pierwszym bloku pracy')

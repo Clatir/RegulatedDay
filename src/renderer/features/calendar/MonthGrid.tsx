@@ -24,7 +24,7 @@ import type { SelectionApi } from '../../lib/useSelection'
 import { monthLabel } from '../allday/allDayText'
 import type { MonthCellView } from './monthCellView'
 
-export const MONTH_NAMES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
+export { MONTH_NAMES } from '@shared/format'
 /** The dot of the load in three shades of one colour (D418): the more of the budget, the fuller its fill; its edge is always whole. */
 const LOAD_FILL = { low: 0.3, mid: 0.65, high: 1 } as const
 /** The load's colour – the accent of the mode – at `alpha`. */

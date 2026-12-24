@@ -1,62 +1,42 @@
 /**
- * „Strona B tygodnia” – the Monday step of the morning plan before the questions about symptoms (spec „Plan poranny”,
- * D322): the table of the week that ended beside the week before; preliminary until its Sunday is frozen. „Dalej” (or
- * „Pomiń”, also while the table is being counted) closes it for the day on every computer – here at once, whatever the
- * day's file does (OneDrive may still be bringing it, A6-15).
+ * „Strona B tygodnia” – the Monday row of the morning plan (spec „Plan poranny”, D322, D1108): „pokaż ▸” unfolds the table of the week that ended beside the
+ * week before; preliminary until its Sunday is frozen. Seen or left out, „Zatwierdź” writes it into the day's `asked` – it does not come back that day on
+ * any computer.
  */
 import { useEffect, useState } from 'react'
 import type { SideB } from '@shared/engine/sideB'
 import { plDate } from '@shared/format'
-import { setAsked } from '@shared/data/dayEdits'
-import { addDays, weekday } from '@shared/time/zone'
+import { addDays } from '@shared/time/zone'
 import { useData } from '../../store/data'
-import { closeSideB } from '../../store/ui'
-import type { DayModel } from '../../store/day'
-import { saveDay } from './dayActions'
 import { sideBRows } from './sideBRows'
 
-/** The Monday step shows: Monday, not answered in the day's file, not closed in this window. */
-export function sideBShown(date: string, asked: boolean, closedHere: string | null): boolean {
-  return weekday(date) === 1 && !asked && closedHere !== date
-}
+// When the Monday row stands: shared with the bar's „Zatwierdź” (D1109).
+export { sideBShown } from '@shared/engine/morningInput'
 
-export function SideBStep({ model }: { model: DayModel }) {
+export function SideBStep({ date }: { date: string }) {
   const rd = useData((s) => s.rd)
   const [b, setB] = useState<SideB | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
+    let alive = true
     void window.rd
       .sideB()
-      .then(setB)
-      .catch(() => setFailed(true))
-  }, [model.date])
-  const done = () => {
-    closeSideB(model.date)
-    void saveDay(model.date, model.data.dayFile, (r) => setAsked(r, 'sideB', 'seen'))
-  }
-  if (failed)
-    return (
-      <div className="flex items-center gap-2 text-[12.5px]" data-testid="side-b">
-        <span className="flex-1 text-muted">„Strony B” nie da się teraz policzyć.</span>
-        <button type="button" className="btn" onClick={done}>
-          Pomiń
-        </button>
-      </div>
-    )
+      .then((x) => alive && setB(x))
+      .catch(() => alive && setFailed(true))
+    return () => {
+      alive = false
+    }
+  }, [date])
   if (!b)
     return (
-      <div className="flex items-center gap-2 text-[12.5px]" data-testid="side-b">
-        <span className="flex-1 text-muted">Liczę „Stronę B”…</span>
-        <button type="button" className="btn" onClick={done} data-testid="side-b-skip">
-          Pomiń
-        </button>
-      </div>
+      <span className="text-[12.5px] text-muted" data-testid="side-b-wait">
+        {failed ? '„Strony B” nie da się teraz policzyć.' : 'Liczę „Stronę B”…'}
+      </span>
     )
   const rows = sideBRows(b.totals, b.previous, rd)
   return (
-    <div className="flex flex-col gap-2" data-testid="side-b">
+    <div className="flex flex-col gap-2" data-testid="side-b-table">
       <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-[13px] font-medium">Strona B tygodnia</span>
         <span className="text-[12px] text-muted">
           {plDate(b.week)}–{plDate(addDays(b.week, 6))}
           {b.preliminary ? ' · wstępna – niedziela nie jest jeszcze zamrożona' : ''}
@@ -84,11 +64,6 @@ export function SideBStep({ model }: { model: DayModel }) {
           ))}
         </tbody>
       </table>
-      <div className="flex gap-2">
-        <button type="button" className="btn btn-accent" onClick={done} data-testid="side-b-done">
-          Dalej
-        </button>
-      </div>
     </div>
   )
 }

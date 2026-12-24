@@ -24,14 +24,17 @@ const own = (id: string, label: string, action: WidgetAction, arg?: string): Pho
 /**
  * D1126: what the bar asks – its „Dalej?” and the lines that wait for an answer of yours: a block waiting for its start or anchored to one that ended, „Dalej?”
  * of a block behind, „Koniec pracy?” (also as „Jak minął dzień?”, D1106), the questions after a request, a return, an absence or a closed app, „Przerwa?”,
- * „chwila samotności?”, the reserve, a gap, a routine to tick off, „Zadanie zrobione?”, „Jak poszło?” and the check-in – and the block in front running into the next one (D1115). Not here – the unfolded bar has them as before: what only
- * says something, with or without a button („… zacznie się sam”, „nie przedłużono”, the computers' lines, a pasted list), a paused block (the line itself names
- * it), and the reminders that only open a card.
+ * „chwila samotności?”, the reserve, a gap, a routine to tick off, „Zadanie zrobione?”, „Jak poszło?”, the check-in – also „Check-in przyjęty · Zmień” (D1111,
+ * the last of all) – the block in front running into the next one (D1115) and the morning plan with its „Zatwierdź” (D1109).
+ * Not here – the unfolded bar has them as before: what only says something, with or without a button („… zacznie się sam”, „nie przedłużono”, the computers'
+ * lines, a pasted list), a paused block (the line itself names it), and the reminders that only open a card (the plan's too while it has no „Zatwierdź”).
  */
-const ASKS = /^(wait|anchor|next2?|workEnd|return|absence|shutdown|request|break|solitude|reserve|gap|overlap|routine|task|dayFelt|dayPlan|felt):|^remind:.+:checkin$/
+const ASKS = /^(wait|anchor|next2?|workEnd|return|absence|shutdown|request|break|solitude|reserve|gap|overlap|routine|task|dayFelt|dayPlan|felt|checkinAuto):|^remind:.+:checkin$/
 const CHECKIN = /^remind:.+:checkin$/
+/** D1109: the morning plan's line that can be approved here (or is being written) – with what „Zatwierdź” writes. */
+const isPlan = (l: BarLine): boolean => /^remind:.+:morning$/.test(l.id) && l.actions.some((a) => a.id === 'approve' || a.id === 'writing')
 /** The lines after a click that stand their 10 s in the bar anyway; one that stands longer there is a result only while it says when (`BarLine.said`). */
-const RESULT = /^(clickUndo|dayClosed|dayCases|feltSaid|feltSkip|checkinDone):/
+const RESULT = /^(clickUndo|dayClosed|dayCases|feltSaid|feltSkip|checkinDone|morningDone):/
 
 /** The day's line with blocks „bez zapisu”: its answer writes them too (D1097). */
 const withBlocks = (l: BarLine): boolean => l.id.startsWith('dayPlan:') || (l.id.startsWith('dayFelt:') && l.actions.some((a) => a.id === 'byPlan'))
@@ -41,15 +44,16 @@ const kept = (view: WidgetView, l: BarLine): boolean => !view.quiet || !foldsInQ
 
 /**
  * T6450: the row holds one question where the bar has room for two, so what stands for hours and has no „×” lets the others go first: a routine to tick off,
- * „Zadanie zrobione?” (3 h after their block), „Nachodzi na „X”” (D1115 – as long as the block runs) and „Jak minął dzień?” alone (until the day is closed). Else a routine nobody ticked off hides „Jak poszło?”
- * for good (it stands 10 min), the morning's check-in (D1069) and the day's line with blocks „bez zapisu” (T6396). Within both groups – the bar's order.
+ * „Zadanie zrobione?” (3 h after their block), „Nachodzi na „X”” (D1115 – as long as the block runs), „Check-in przyjęty” (an hour, D1111) and „Jak minął
+ * dzień?” alone (until the day is closed). Else a routine nobody ticked off hides „Jak poszło?” for good (it stands 10 min), the morning's check-in (D1069) and
+ * the day's line with blocks „bez zapisu” (T6396). Within both groups – the bar's order.
  */
-const lasting = (l: BarLine): boolean => /^(overlap|routine|task):/.test(l.id) || (l.id.startsWith('dayFelt:') && !l.asks && !withBlocks(l))
+const lasting = (l: BarLine): boolean => /^(overlap|routine|task|checkinAuto):/.test(l.id) || (l.id.startsWith('dayFelt:') && !l.asks && !withBlocks(l))
 
 /** The questions open now, in their order: „Dalej?” (its fixed place at the start, D564), then the bar's lines (`linesLast` – all of them, T6396: not only the two rows of the unfolded bar), those that stand for hours last (`lasting`). */
 export function phoneQuestions(view: WidgetView): BarLine[] {
   if (view.hidden || view.day == null) return []
-  const lines = view.lines.filter((l) => ASKS.test(l.id) && l.actions.length > 0 && kept(view, l))
+  const lines = view.lines.filter((l) => (ASKS.test(l.id) || isPlan(l)) && l.actions.length > 0 && kept(view, l))
   return [...(view.question ? [view.question] : []), ...lines.filter((l) => !lasting(l)), ...lines.filter(lasting)]
 }
 
@@ -63,20 +67,22 @@ export interface PhoneRow {
 /**
  * D1126: the row under the folded bar – always one thing at a time. First the newest result (10 s: `BarLine.said`), then the first question open (`phoneQuestions`); null – none,
  * the folded bar is one row again. While the line itself asks (its button answers „Dalej?”, the check-in, a cost waiting for „Potwierdź”) the row asks
- * nothing: the next question waits for that answer.
+ * nothing: the next question waits for that answer – but the morning plan's „Zatwierdź” stands under the check-in the line asks (D1109: it answers both).
  */
 export function phoneRow(view: WidgetView, pending: BarPending | null): PhoneRow | null {
   if (view.hidden || view.day == null) return null
   const results = view.lines.filter((l) => (RESULT.test(l.id) || l.said != null) && kept(view, l)).sort((a, b) => (b.said ?? 0) - (a.said ?? 0))
   const newest = results[0]
   if (newest) return { kind: 'result', lines: DAY_DONE_LINE.test(newest.id) ? view.lines.filter((l) => DAY_DONE_LINE.test(l.id)) : [newest] }
-  const first = phoneQuestions(view)[0]
-  if (!first || pending || lineAsks(phoneMain(view, pending))) return null
-  return { kind: 'question', lines: [first] }
+  if (pending) return null
+  const asked = phoneQuestions(view)
+  const inLine = lineAsks(phoneMain(view, pending))
+  const first = !inLine ? asked[0] : inLine === 'checkin' ? asked.find(isPlan) : undefined
+  return first ? { kind: 'question', lines: [first] } : null
 }
 
-/** The line's button is itself an answer to a question („Dalej?” – `q:…`, the check-in – `checkin:…`). */
-const lineAsks = (main: PhoneMain | null): boolean => main?.kind === 'act' && /^(q|checkin):/.test(main.id)
+/** The question the line's button is itself an answer to („Dalej?” – `q:…`, the check-in – `checkin:…`); null – none. */
+const lineAsks = (main: PhoneMain | null): 'q' | 'checkin' | null => (main?.kind === 'act' ? ((/^(q|checkin):/.exec(main.id)?.[1] as 'q' | 'checkin' | undefined) ?? null) : null)
 
 /** The icon's dot (D240) in the folded line: something waits for a click that neither the line nor the row under it shows. */
 export function phoneDot(view: WidgetView, row: PhoneRow | null): boolean {

@@ -1,259 +1,251 @@
 // @vitest-environment jsdom
 /**
- * D1076: the morning plan's „Zatwierdź” (the header's and the card's) says beforehand what stays as it is – „Zatwierdź zostawi: Sesja NY – jak w planie ·
- * Terminy – pominięte” – and with one click writes the answer „bez zmian” of every card not answered (one save of the day's files), then approves the
- * boundary; one „Cofnij” of its toast takes back all that click wrote. A day without a boundary to approve: the cards' answers alone. A bare
- * approval – as before (no toast, „Cofnij zatwierdzenie” of the card).
+ * D1108, D1110: „Zatwierdź” of the morning plan over the real data folder – one click writes the check-in, the days closed, the answers in the days' files, the
+ * sprawy and the approval; one „Cofnij” of its toast takes them all back, also after the leader's own writes. What fails is said and stops the rest; an answer
+ * given meanwhile elsewhere stays as it is.
  */
-import { act, createElement, Fragment } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DataView, EditEntry, EditOutcome, RawRecord, RdApi, TimerIn } from '@shared/api'
-import { paths } from '@shared/data/paths'
-import { morningKeep, type MorningKeepInput } from '@shared/engine/morningKeep'
-import { dayRaw, setSessionAnswer } from '@shared/data/dayEdits'
-import { setAt } from '@shared/data/merge'
-import { deadlineSkippedRaw } from '@shared/engine/caseDates'
-import { seriesAnswerRaw } from '@shared/engine/series'
-import { DEFAULT_SETTINGS } from '@shared/model/settings'
-import { rdFrom } from '@shared/model/rd'
-import { CompactContext } from '@renderer/components/compact'
-import { sessionQuestions } from '@shared/engine/morning'
-import { Boundary, MorningHeader, MorningPlan } from '@renderer/features/today/MorningPlan'
-import { approvedText } from '@renderer/features/today/morningApprove'
-import { useBusy } from '@renderer/lib/busy'
-import { installEscape } from '@renderer/lib/escape'
-import { logEvents, useData } from '@renderer/store/data'
-import type { DayModel } from '@renderer/store/day'
-import { NO_MEMORY, useUi } from '@renderer/store/ui'
-import { block as dslBlock, Scenario } from '../unit/engine/dsl'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { EditOutcome } from '@shared/api'
+import { USUAL_ANSWERS } from '@shared/engine/checkin'
+import { CLOSE_END_CHANGED } from '@shared/engine/ritual'
+import { CHECKIN_SKIPPED_TEXT } from '@renderer/features/today/dayActions'
+import { MORNING_PART_BACK } from '@renderer/features/today/morningApprove'
+import { UNDO_KEPT } from '@renderer/lib/undoStack'
+import { click, openMorning, q, rows, toasts, undoLast, until, type Morning } from './morningFolder'
 
-vi.mock('@shared/engine/morning', async (orig) => ({ ...(await orig<typeof import('@shared/engine/morning')>()), sessionQuestions: vi.fn(() => []) }))
-vi.mock('@renderer/store/data', async (orig) => ({ ...(await orig<typeof import('@renderer/store/data')>()), logEvents: vi.fn(async () => true) }))
+let m: Morning
+const ready = () => until(() => rows().length >= 5, 'wiersze poranka')
+const saved = () => until(() => toasts().some((t) => t.startsWith('Zapisano') || t.startsWith('Plan zatwierdzony')), 'dymek zapisu')
+const sessions = () => (m.day(m.today).sessions ?? {}) as Record<string, string>
+const asked = () => (m.day(m.today).asked ?? {}) as Record<string, string>
 
-const DATE = '2026-10-21'
-const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
-const NONE: MorningKeepInput = { date: DATE, worseDay: false, behind: [], sessions: [], holidays: [], series: [], lighter: false, deadlines: [], energyOrder: false }
-const KEEP = morningKeep({ ...NONE, sessions: [{ id: 'ny', name: 'NY' }], deadlines: ['t1'] })
-
-let root: Root | null = null
-let host: HTMLElement | null = null
-let order: string[] = []
-let sent: EditEntry[][] = []
-let clicks: TimerIn[] = []
-let files: Record<string, RawRecord | null> = {}
-let outcome: EditOutcome['status'] = 'applied'
-beforeAll(() => {
-  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  installEscape()
-  Element.prototype.scrollIntoView ??= () => undefined
-})
-beforeEach(() => {
-  order = []
-  sent = []
-  clicks = []
-  files = {}
-  outcome = 'applied'
-  vi.mocked(sessionQuestions).mockReturnValue([])
-  vi.mocked(logEvents)
-    .mockClear()
-    .mockImplementation(async (e) => (order.push(`log:${e.map((x) => x.k).join(',')}`), true))
-  const rd: Partial<RdApi> = {
-    dayFiles: async (dates) => Object.fromEntries(dates.map((d) => [d, files[d] ?? null])),
-    dayData: async (date: string) => ({ date, dayFile: null, nextFile: null, prevFile: null, events: [], complete: true, unknown: false, away: false }),
-    caseDays: async () => ({ files: {}, gone: {}, begun: {} }),
-    edit: async (entries) => (order.push('edit'), sent.push(entries), entries.map(() => ({ status: outcome }) as EditOutcome)),
-    timer: async (c) => (order.push(`timer:${c.a}`), clicks.push(c), { ok: true, why: null, confirm: null })
-  }
-  // The plan's step asks the window of more (the calibration, …): nothing to say.
-  ;(window as unknown as { rd: unknown }).rd = new Proxy(rd as Record<string, unknown>, { get: (t, k: string) => t[k] ?? (async () => null) })
-  useData.setState({ view: { today: DATE, allDay: [], computers: [] } as unknown as DataView, allDay: [] })
-  // „Cele na październik” closed: the card's step is the plan.
-  useUi.setState({ page: 'today', day: null, pick: null, toasts: [], from: null, memory: NO_MEMORY, focus: null, checkinUnfolded: null, goalsClosed: '2026-10' })
-})
-afterEach(() => {
-  act(() => root?.unmount())
-  host?.remove()
-  root = host = null
+afterEach(async () => {
+  await m.close()
   document.body.innerHTML = ''
 })
 
-async function render(node: Parameters<Root['render']>[0]): Promise<void> {
-  host = document.createElement('div')
-  document.body.append(host)
-  root = createRoot(host)
-  await act(async () => root!.render(node))
-}
-const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
-const click = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
-const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
-/** A file as the folder leaves it after one sent entry (its fields' edits laid over it). */
-const applyEdit = (raw: RawRecord, e: EditEntry): RawRecord => e.edits.reduce<RawRecord>((r, f) => setAt(r, f.path, f.value) as RawRecord, raw)
-
-/** A day with work: the boundary proposed, not approved. */
-function proposed(): DayModel {
-  const s = new Scenario({ date: DATE, plan: [dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 })] })
-  return { date: DATE, state: s.state('07:00'), ctx: s.contextAt(s.at('07:00')), snapshot: { dayType: 'zwykly' }, dayFile: null, data: { dayFile: null }, energy: { checkinAt: 1, warnings: [] } } as unknown as DayModel
-}
-/** A day without work: no boundary to approve. */
-function noWork(): DayModel {
-  const s = new Scenario({ date: DATE, plan: [] })
-  return { date: DATE, state: s.state('07:00'), ctx: s.contextAt(s.at('07:00')), snapshot: { dayType: 'zwykly' }, dayFile: null, data: { dayFile: null }, energy: { checkinAt: 1, warnings: [] } } as unknown as DayModel
-}
-function both(model: DayModel, keep: typeof KEEP | null) {
-  const Both = () => {
-    const busy = useBusy()
-    return createElement(Fragment, null, createElement(MorningHeader, { model, open: true, plan: true, onToggle: () => undefined, busy, keep }), createElement(Boundary, { model, lm: () => '17:00', approved: model.state.boundary.approved, proposal: model.state.boundary.proposal, busy, keep }))
-  }
-  return render(createElement(Both))
-}
-
-describe('„Zatwierdź” mówi z góry, co zostaje bez zmian (D1076)', () => {
-  it('dół karty: „Zatwierdź zostawi: …”; nagłówek – te same słowa w podpowiedzi przycisku', async () => {
-    const model = proposed()
-    expect(model.state.boundary.proposal).not.toBeNull()
-    await both(model, KEEP)
-    expect(q('morning-keep')!.textContent).toBe('Zatwierdź zostawi: Sesja NY – jak w planie · Terminy – pominięte')
-    expect(q('morning-approve')!.getAttribute('title')).toBe('Zatwierdź zostawi: Sesja NY – jak w planie · Terminy – pominięte')
+describe('jeden klik zapisuje cały poranek', () => {
+  beforeEach(async () => {
+    m = await openMorning()
+    await ready()
   })
 
-  it('jeden klik: najpierw odpowiedzi kart jedną edycją pliku dnia, potem zatwierdzenie; dymek „Plan zatwierdzony · 2 karty bez zmian · Cofnij”', async () => {
-    await both(proposed(), KEEP)
-    await click(q('boundary-approve')!)
-    await settle()
-    expect(order).toEqual(['edit', 'log:boundary.approve'])
-    expect(sent).toHaveLength(1)
-    expect(sent[0]!.map((e) => e.rel)).toEqual([paths.day(DATE)])
-    expect(logEvents).toHaveBeenCalledWith([expect.objectContaining({ k: 'boundary.approve', day: DATE, auto: false, plan: ['a'] })])
-    const toasts = useUi.getState().toasts
-    expect(toasts.map((t) => [t.text, t.action?.label])).toEqual([[approvedText(2, true), 'Cofnij']])
-    expect(approvedText(2, true)).toBe('Plan zatwierdzony · 2 karty bez zmian')
+  it('zaznaczone „bez zmian”; „Zatwierdź” zapisuje check-in, wczoraj, sesję, termin i granicę; dzień z niejasnym końcem zostaje', async () => {
+    expect(rows()).toEqual(['checkin=usual', `day:${m.before}=`, `day:${m.yesterday}=asWritten`, 'session:ny=yes', 'deadline:umowa=skip'])
+    expect(q('morning-words')!.textContent).toBe('Zapisze: check-in jak zwykle, wczoraj jak zapisano, granica 17:45, sesja NY jak w planie, termin pominięty')
+    await click('morning-approve')
+    await saved()
+    expect(toasts()).toEqual(['Zapisano 4 odpowiedzi'])
+    expect(m.events(m.today, 'energy.checkin').map((e) => e.answers)).toEqual([USUAL_ANSWERS])
+    expect(m.events(m.yesterday, 'ritual.close').map((e) => e.how)).toEqual(['asWritten'])
+    expect(m.events(m.before, 'ritual.close')).toEqual([])
+    expect(m.events(m.today, 'boundary.approve').map((e) => e.auto)).toEqual([false])
+    expect(sessions().ny).toBe('yes')
+    expect(asked()['deadline:umowa']).toBe('skip')
+    expect(m.sprawa('umowa').list).toBe('inbox')
+    await until(() => rows().length === 0 || q('morning-steps') == null, 'karta zwinięta')
   })
 
-  it('„Cofnij” dymka cofa wszystko, co klik zapisał: zatwierdzenie (undoApproval) i odpowiedzi kart', async () => {
-    await both(proposed(), KEEP)
-    await click(q('morning-approve')!)
-    await settle()
-    // The day's file now as the click left it (the folder answers it).
-    files[DATE] = KEEP.files[0]!.edit(null).raw
-    await act(async () => void (await useUi.getState().toasts[0]!.action!.run()))
-    await settle()
-    expect(order).toEqual(['edit', 'log:boundary.approve', 'timer:undoApproval', 'edit'])
-    expect(clicks).toEqual([{ a: 'undoApproval', day: DATE }])
-    expect(sent[1]!.map((e) => e.rel)).toEqual([paths.day(DATE)])
+  it('„Cofnij” cofa wszystko – także po własnych zapisach prowadzącego zaraz po kliknięciu', async () => {
+    const file = m.day(m.today)
+    await click('morning-approve')
+    await saved()
+    // The leader's passes right after the click (the snapshot of the day, the segments, the forecasts of the closed day).
+    await m.hub.service!.tick()
+    await m.hub.service!.tick()
+    await undoLast()
+    expect(m.events(m.today, 'energy.checkin')).toEqual([])
+    expect(m.events(m.yesterday, 'ritual.close')).toEqual([])
+    expect(m.events(m.today, 'boundary.undo')).toHaveLength(1)
+    expect(sessions()).toEqual(file.sessions)
+    expect(asked()['deadline:umowa']).toBeUndefined()
+    // The whole list asks again.
+    await until(() => rows().length === 5, 'lista wróciła')
   })
 
-  it('karta odpowiedziana po zbudowaniu opisu (widok stary): „Nie” sesji i „Odwołaj” serii zostają – zapis i dymek tylko dla reszty, „Cofnij” ich nie rusza', async () => {
-    const keep = morningKeep({ ...NONE, sessions: [{ id: 'ny', name: 'NY' }], series: [{ blockId: 's1', name: 'Angielski' }], deadlines: ['t1'] })
-    await both(proposed(), keep)
-    expect(q('morning-keep')!.textContent).toBe('Zatwierdź zostawi: Sesja NY – jak w planie · Angielski – jak w planie · Terminy – pominięte')
-    // Meanwhile the session's „Nie” and the series' „Odwołaj” are written (the view still the old one).
-    files[DATE] = seriesAnswerRaw(setSessionAnswer(dayRaw(null, DATE), 'ny', 'no'), DATE, 's1', false)
-    const answered = files[DATE]!
-    await click(q('boundary-approve')!)
-    await settle()
-    expect(order).toEqual(['edit', 'log:boundary.approve'])
-    const after = applyEdit(answered, sent[0]![0]!)
-    expect(after.sessions).toEqual({ ny: 'no' })
-    expect((after.asked as Record<string, string>)['series:s1']).toBe('no')
-    expect(after.cancelled).toEqual(answered.cancelled)
-    expect((after.asked as Record<string, string>)['deadline:t1']).toBe('skip')
-    expect(useUi.getState().toasts.map((t) => [t.text, t.action?.label])).toEqual([['Plan zatwierdzony · 1 karta bez zmian', 'Cofnij']])
-    // „Cofnij”: only the sprawa's skip goes – the session's and the series' answers stay as you gave them.
-    files[DATE] = after
-    await act(async () => void (await useUi.getState().toasts[0]!.action!.run()))
-    await settle()
-    expect(applyEdit(after, sent[1]![0]!)).toEqual(answered)
+  it('niezamknięte dni czyta raz, po całym kliknięciu – nie po każdym jego zapisie (liczenie dni blokowałoby następny zapis)', async () => {
+    const read = m.rd.unclosedDays!
+    const at: number[] = []
+    m.rd.unclosedDays = () => (at.push(m.events(m.today, 'boundary.approve').length), read())
+    await click('morning-approve')
+    await saved()
+    await until(() => at.length > 0 && q('morning-state')!.textContent === 'zatwierdzony · do decyzji 1', 'lista po kliknięciu')
+    expect(at).toEqual([1])
   })
 
-  it('wszystkie karty odpowiedziane w międzyczasie: samo zatwierdzenie – bez edycji pliku i bez dymka', async () => {
-    files[DATE] = deadlineSkippedRaw(setSessionAnswer(dayRaw(null, DATE), 'ny', 'no'), DATE, 't1')
-    await both(proposed(), KEEP)
-    await click(q('boundary-approve')!)
-    await settle()
-    expect(order).toEqual(['log:boundary.approve'])
-    expect(useUi.getState().toasts).toEqual([])
+  it('odpowiedzi wybrane kliknięciem: sesja „nie”, termin „na dziś”, dzień z niejasnym końcem „nie pamiętam” – w zapisie i w „Cofnij”', async () => {
+    await click('ask-session-ny-no')
+    await click('deadline-today')
+    await click(`unclosed-unknown-${m.before}`)
+    // The day counted beforehand without the session: the boundary the click approves.
+    const words = q('morning-words')!.textContent!
+    expect(words).toContain('sesja NY odwołana')
+    expect(words).toContain('Umowa – na dziś')
+    expect(words).toContain('nie pamiętam')
+    expect(q('morning-waits')).toBeNull()
+    await click('morning-approve')
+    await saved()
+    expect(toasts()).toEqual(['Zapisano 5 odpowiedzi'])
+    expect(sessions().ny).toBe('no')
+    expect(m.sprawa('umowa').list).toBe('today')
+    expect(m.events(m.before, 'ritual.close').map((e) => e.how)).toEqual(['unknown'])
+    await undoLast()
+    expect(sessions().ny).toBeUndefined()
+    expect(m.sprawa('umowa').list).toBe('inbox')
+    expect(m.events(m.before, 'ritual.close')).toEqual([])
+    // Your answers stay chosen on the list for another „Zatwierdź”.
+    await until(() => rows().length === 5, 'lista wróciła')
+    expect(rows()).toEqual(['checkin=usual', `day:${m.before}=unknown`, `day:${m.yesterday}=asWritten`, 'session:ny=no', 'deadline:umowa=today'])
   })
 
-  it('odpowiedzi kart niezapisane (odmowa) – bez zatwierdzenia i bez dymka „Cofnij”', async () => {
-    outcome = 'broken'
-    await both(proposed(), KEEP)
-    await click(q('boundary-approve')!)
-    await settle()
-    expect(order).toEqual(['edit'])
-    expect(logEvents).not.toHaveBeenCalled()
-    expect(useUi.getState().toasts.some((t) => t.action?.label === 'Cofnij')).toBe(false)
+  it('odznaczone „jak zapisano” zostawia wczoraj otwarte (D72)', async () => {
+    await click(`unclosed-aswritten-${m.yesterday}`)
+    expect(rows()).toContain(`day:${m.yesterday}=`)
+    await click('morning-approve')
+    await saved()
+    expect(m.events(m.yesterday, 'ritual.close')).toEqual([])
+    expect(m.events(m.today, 'boundary.approve')).toHaveLength(1)
   })
 
-  it('samo zatwierdzenie (żadnej karty): jak dotąd – bez edycji pliku, bez dymka', async () => {
-    await both(proposed(), morningKeep(NONE))
-    expect(q('morning-keep')).toBeNull()
-    expect(q('morning-approve')!.getAttribute('title')).toBeNull()
-    await click(q('morning-approve')!)
-    await settle()
-    expect(order).toEqual(['log:boundary.approve'])
-    expect(useUi.getState().toasts).toEqual([])
+  it('sesja odpowiedziana w międzyczasie na innym urządzeniu: jej „nie” zostaje, nie liczy się i „Cofnij” jej nie rusza', async () => {
+    // The other device's answer reaches the folder between the card's words and the click's write.
+    const edit = m.rd.edit!
+    let once = true
+    const files = m.rd.dayFiles!
+    m.rd.dayFiles = async (dates) => {
+      if (once && dates.length === 1 && dates[0] === m.today) {
+        once = false
+        await edit([{ rel: `days/${m.today.slice(0, 4)}/${m.today}.json`, edits: [{ path: ['sessions', 'ny'], base: undefined, value: 'no' }] }])
+      }
+      return files(dates)
+    }
+    await click('morning-approve')
+    await saved()
+    expect(once).toBe(false)
+    expect(sessions().ny).toBe('no')
+    expect(toasts()).toEqual(['Zapisano 3 odpowiedzi'])
+    await undoLast()
+    expect(sessions().ny).toBe('no')
+    expect(asked()['deadline:umowa']).toBeUndefined()
   })
 
-  it('dzień bez propozycji granicy, z kartami: „Zatwierdź” odpowiada na karty bez zatwierdzania („2 karty bez zmian · Cofnij”)', async () => {
-    const model = noWork()
-    expect(model.state.boundary.proposal).toBeNull()
-    await both(model, KEEP)
-    expect(q('morning-approve')).not.toBeNull()
-    expect(q('boundary')!.textContent).toContain('Dzień bez pracy')
-    expect(q('morning-keep')!.textContent).toBe('Zatwierdź zostawi: Sesja NY – jak w planie · Terminy – pominięte')
-    await click(q('boundary-approve')!)
-    await settle()
-    expect(order).toEqual(['edit'])
-    expect(useUi.getState().toasts.map((t) => [t.text, t.action?.label])).toEqual([['2 karty bez zmian', 'Cofnij']])
-    // Nothing to answer either – no button.
-    act(() => root!.unmount())
-    await both(model, morningKeep(NONE))
-    expect(q('morning-approve')).toBeNull()
-    expect(q('boundary-approve')).toBeNull()
+  it('to samo „Zatwierdź” na drugim urządzeniu, zanim jego zapis tu dotarł: te same odpowiedzi nie dają pytania o konflikt, a różne zostają obie', async () => {
+    // The phone's click, made from the same file as this one's: the same answers, and one more of its own.
+    const edit = m.rd.edit!
+    let once = true
+    m.rd.edit = async (entries) => {
+      if (once) {
+        once = false
+        const rel = `days/${m.today.slice(0, 4)}/${m.today}.json`
+        const own = entries.find((e) => e.rel === rel)!
+        expect(await edit([{ ...own, edits: [...own.edits, { path: ['asked', 'energyOrder'], base: undefined, value: 'leave' }] }])).toEqual([{ status: 'applied' }])
+      }
+      return edit(entries)
+    }
+    await click('morning-approve')
+    await saved()
+    expect(once).toBe(false)
+    expect(toasts()).toEqual(['Zapisano 4 odpowiedzi'])
+    expect((await m.rd.dataView!()).questions).toEqual([])
+    expect(asked()).toMatchObject({ 'deadline:umowa': 'skip', energyOrder: 'leave' })
+    expect(sessions().ny).toBe('yes')
   })
 
-  it('plan zatwierdzony: bez „Zatwierdź”, choćby karty czekały', async () => {
-    const s = new Scenario({ date: DATE, plan: [dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 })] }).approve('09:30', '07:00')
-    const model = { ...proposed(), state: s.state('07:30'), ctx: s.contextAt(s.at('07:30')) } as DayModel
-    await both(model, KEEP)
-    expect(q('morning-approve')).toBeNull()
-    expect(q('boundary-approve')).toBeNull()
+  it('koniec pracy wczoraj zmieniony od pokazania karty: dzień się nie zamyka i karta to mówi, reszta poranka wchodzi', async () => {
+    const close = m.rd.closeDay!
+    m.rd.closeDay = async (day, how, o) => close(day, how, { ...o, end: (o?.end ?? 0) + 30 })
+    await click('morning-approve')
+    await saved()
+    expect(toasts().some((t) => t.includes(CLOSE_END_CHANGED))).toBe(true)
+    expect(m.events(m.yesterday, 'ritual.close')).toEqual([])
+    expect(m.events(m.today, 'boundary.approve')).toHaveLength(1)
+  })
+
+  it('pliku dnia nie da się zapisać: bez zatwierdzenia; dymek mówi, ile wyszło, a „Cofnij” cofa tę część', async () => {
+    m.rd.edit = async (entries) => entries.map(() => ({ status: 'broken' }) as EditOutcome)
+    await click('morning-approve')
+    await until(() => toasts().some((t) => t.startsWith('Zapisano')), 'dymek części')
+    expect(toasts()).toContain('Zapisano 2 z 4 odpowiedzi – reszta czeka')
+    expect(m.events(m.today, 'boundary.approve')).toEqual([])
+    expect(sessions().ny).toBeUndefined()
+    await undoLast()
+    expect(m.events(m.today, 'energy.checkin')).toEqual([])
+    expect(m.events(m.yesterday, 'ritual.close')).toEqual([])
+  })
+
+  it('jeden z plików tego samego zapisu nie wszedł (sprawa „na dziś”): odpowiedzi dnia liczą się jako zapisane i „Cofnij” je cofa, zatwierdzenie czeka', async () => {
+    const edit = m.rd.edit!
+    m.rd.edit = async (entries) => {
+      const own = entries.filter((e) => e.rel.startsWith('days/'))
+      const out = await edit(own)
+      return entries.map((e) => (own.includes(e) ? out[own.indexOf(e)]! : ({ status: 'broken' } as EditOutcome)))
+    }
+    await click('ask-session-ny-no')
+    await click('deadline-today')
+    await click('morning-approve')
+    await saved()
+    expect(toasts()).toContain('Zapisano 3 z 4 odpowiedzi – reszta czeka')
+    expect(sessions().ny).toBe('no')
+    expect(m.sprawa('umowa').list).toBe('inbox')
+    expect(m.events(m.today, 'boundary.approve')).toEqual([])
+    m.rd.edit = edit
+    await undoLast()
+    expect(sessions().ny).toBeUndefined()
+    expect(m.events(m.today, 'energy.checkin')).toEqual([])
+    expect(m.events(m.yesterday, 'ritual.close')).toEqual([])
+  })
+
+  it('„Cofnij”, gdy folder nie odpowiada: zostaje do powtórzenia i dokańcza to, czego nie cofnęło', async () => {
+    await click('morning-approve')
+    await saved()
+    const undoClose = m.rd.undoClose!
+    m.rd.undoClose = async () => Promise.reject(new Error('EBUSY'))
+    expect(await undoLast()).toBe(UNDO_KEPT)
+    // The approval and the answers are back, the day and the check-in wait for another try.
+    expect(m.events(m.yesterday, 'ritual.close')).toHaveLength(1)
+    expect(m.events(m.today, 'energy.checkin')).toHaveLength(1)
+    m.rd.undoClose = undoClose
+    await undoLast()
+    expect(m.events(m.yesterday, 'ritual.close')).toEqual([])
+    expect(m.events(m.today, 'energy.checkin')).toEqual([])
+  })
+
+  it('odpowiedź zmieniona po „Zatwierdź” zostaje: „Cofnij” cofa resztę i mówi, że część zostaje', async () => {
+    await click('morning-approve')
+    await saved()
+    await m.rd.edit!([{ rel: `days/${m.today.slice(0, 4)}/${m.today}.json`, edits: [{ path: ['sessions', 'ny'], base: 'yes', value: 'no' }] }])
+    await undoLast()
+    expect(sessions().ny).toBe('no')
+    expect(asked()['deadline:umowa']).toBe('skip')
+    expect(toasts()).toContain(MORNING_PART_BACK)
+    expect(m.events(m.today, 'energy.checkin')).toEqual([])
+    expect(m.events(m.yesterday, 'ritual.close')).toEqual([])
   })
 })
 
-describe('karta planu porannego liczy, co „Zatwierdź” zostawi (D1076)', () => {
-  const card = (compact: boolean, m: DayModel) => createElement(CompactContext.Provider, { value: compact }, createElement(MorningPlan, { model: m, names }))
-
-  it('sesja pytana: opis przy „Zatwierdź” na dole karty (komputer); zwinięta karta – pod nagłówkiem', async () => {
-    vi.mocked(sessionQuestions).mockReturnValue([{ id: 'ny', name: 'NY' }] as never)
-    await render(card(false, proposed()))
-    await settle()
-    expect(q('boundary')!.querySelector('[data-testid="morning-keep"]')!.textContent).toBe('Zatwierdź zostawi: Sesja NY – jak w planie')
-    await click(q('morning-toggle')!)
-    await settle()
-    expect(q('morning-steps')).toBeNull()
-    expect(q('morning-keep')!.textContent).toBe('Zatwierdź zostawi: Sesja NY – jak w planie')
-    // One click of the header's „Zatwierdź”: the session's „Tak” in the day's file, then the approval.
-    await click(q('morning-approve')!)
-    await settle()
-    expect(order).toEqual(['edit', 'log:boundary.approve'])
-    expect(JSON.stringify(sent[0]![0])).toContain('"ny"')
+describe('poranek bez części spraw', () => {
+  it('samo zatwierdzenie: dymek z godziną granicy i jedno „Cofnij”', async () => {
+    m = await openMorning({ sessions: false, days: false, due: false })
+    await until(() => rows().length === 1, 'sam check-in')
+    await click('checkin-unfold')
+    await click('checkin-skip')
+    await until(() => toasts().includes(CHECKIN_SKIPPED_TEXT) && rows().length === 0, 'bez wierszy')
+    expect(q('morning-state')!.textContent).toBe('do zatwierdzenia')
+    await click('morning-approve')
+    await until(() => toasts().some((t) => t.startsWith('Plan zatwierdzony · granica ')), 'dymek zatwierdzenia')
+    await undoLast()
+    expect(m.events(m.today, 'boundary.undo')).toHaveLength(1)
   })
 
-  it('telefon: ta sama karta i te same słowa (zwinięta – pod nagłówkiem)', async () => {
-    vi.mocked(sessionQuestions).mockReturnValue([{ id: 'ny', name: 'NY' }] as never)
-    await render(card(true, proposed()))
-    await settle()
-    await click(q('morning-toggle')!)
-    await settle()
-    expect(q('morning-keep')!.textContent).toBe('Zatwierdź zostawi: Sesja NY – jak w planie')
-  })
-
-  it('nic nie czeka: bez opisu', async () => {
-    await render(card(false, proposed()))
-    await settle()
-    expect(q('morning-keep')).toBeNull()
-    expect(q('boundary-approve')).not.toBeNull()
+  it('dzień bez bloków pracy: „Zatwierdź” zapisuje same odpowiedzi', async () => {
+    m = await openMorning({ sessions: false, days: false, blocks: [] })
+    await until(() => rows().length === 2, 'check-in i termin')
+    expect(q('boundary')!.textContent).toContain('Dzień bez pracy')
+    expect(q('morning-words')!.textContent).toBe('Zapisze: check-in jak zwykle, termin pominięty')
+    await click('morning-approve')
+    await saved()
+    expect(toasts()).toEqual(['Zapisano 2 odpowiedzi'])
+    expect(m.events(m.today, 'boundary.approve')).toEqual([])
+    await until(() => q('morning-approve') == null, 'nic do zapisania')
   })
 })

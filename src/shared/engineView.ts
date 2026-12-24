@@ -26,8 +26,8 @@ import { NO_PERSON_WORD } from './model/rd'
 import { isRunningRequest, lastRunEnd, OPEN, ranMinutes, pausedPlaceOf, workSince, type AutoAction, type BlockFact, type RequestFact } from './engine/facts'
 import { atOf, type Grid } from './engine/grid'
 import { ritualDue } from './engine/ritual'
-import { reminderWords, remindersDue } from './engine/reminders'
-import { checkinActions } from './engine/checkin'
+import { checkinAcceptedStands, reminderWords, remindersDue } from './engine/reminders'
+import { CHECKIN_ACCEPTED_TEXT, CHECKIN_CHANGE_LABEL, checkinAcceptedLineId, checkinActions } from './engine/checkin'
 import { ROUTINE_LINE_MIN, routinesDue } from './engine/routineCheck'
 import { TASK_ANSWERS, TASK_LINE_MIN, taskLineText, taskQuestions } from './engine/cases'
 import { logicalDayOf } from './time/day'
@@ -653,6 +653,9 @@ export function engineView(i: EngineInput): WidgetView {
     const actions = r.checkin ? checkinActions(i.shortNight === true) : [{ id: 'open', label: w.open }, { id: 'notToday', label: 'nie dziś' }]
     lines.push({ id: r.line, text: w.text, actions, dot: false })
   }
+  // D1111: the check-in accepted by itself is said, with the way to answer it after all.
+  if (checkinAcceptedStands({ ctx: i.ctx, state, now, modes, energyOn: i.energy?.enabled ?? false }))
+    lines.push({ id: checkinAcceptedLineId(state.grid.date), text: CHECKIN_ACCEPTED_TEXT, actions: [{ id: 'change', label: CHECKIN_CHANGE_LABEL }, { id: 'close', label: '×', aria: 'Zamknij – zostaje „jak zwykle”' }], dot: false })
 
   const water = waterDue(events, state, t, now, i.care, { night: modes.night, disconnect: hidden })
   const session = !!fg && fg.info.rules.kind === 'session'
