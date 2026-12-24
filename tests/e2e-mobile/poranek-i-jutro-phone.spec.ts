@@ -15,23 +15,30 @@ const SHOTS = 'test-results/mobile-poranek-jutro'
 type Srv = Awaited<ReturnType<typeof openPhone>>['srv']
 const dayOf = (srv: Srv, date: string) => JSON.parse(srv.drive.read(`${FOLDER}/${paths.day(date)}`)!) as { wakeMin?: number; dayType?: string; asked?: Record<string, string>; blocks: Array<{ id: string; startMin: number }> }
 
-/** The place of a tap of the element: 44 px high around its middle, and nothing of it past the screen. */
+/**
+ * The place of a tap of the element: 44 px high around its middle, and nothing of it past the screen. Scrolled and measured until it holds: right after
+ * „Dziś” opens its cards still grow above the element (WebKit keeps no scroll anchor) and the page puts itself at its place (`followAxis`) – a single
+ * scroll of the test may be moved before the measure.
+ */
 async function tapped(page: Page, l: Locator): Promise<void> {
-  // In the middle: the card's bar of closing sticks at the foot of the screen.
-  await l.evaluate((e) => e.scrollIntoView({ block: 'center' }))
-  const hit = await l.evaluate((e) => {
-    const r = e.getBoundingClientRect()
-    const el = e.closest('button, label') ?? e
-    const at = (dy: number) => el.contains((document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy) as HTMLElement | null)?.closest('button, label') ?? null)
-    // The words themselves (a button's reach, its `::after`, is wider than a narrow button); a field scrolls its text.
-    const words = document.createRange()
-    words.selectNodeContents(e)
-    const cut = e instanceof HTMLInputElement ? e.scrollWidth > e.clientWidth + 1 : words.getBoundingClientRect().width > r.width
-    return { at: [at(-21), at(0), at(21)], left: r.x, right: r.right, width: window.innerWidth, cut }
-  })
-  expect(hit).toMatchObject({ at: [true, true, true], cut: false })
-  expect(hit.left).toBeGreaterThanOrEqual(0)
-  expect(hit.right).toBeLessThanOrEqual(hit.width)
+  await expect(async () => {
+    // In the middle: the card's bar of closing sticks at the foot of the screen.
+    await l.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    const hit = await l.evaluate((e) => {
+      const r = e.getBoundingClientRect()
+      const el = e.closest('button, label') ?? e
+      const at = (dy: number) => el.contains((document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy) as HTMLElement | null)?.closest('button, label') ?? null)
+      // The words themselves (a button's reach, its `::after`, is wider than a narrow button); a field scrolls its text.
+      const words = document.createRange()
+      words.selectNodeContents(e)
+      const cut = e instanceof HTMLInputElement ? e.scrollWidth > e.clientWidth + 1 : words.getBoundingClientRect().width > r.width
+      return { at: [at(-21), at(0), at(21)], left: r.x, right: r.right, width: window.innerWidth, cut }
+    })
+    expect(hit).toMatchObject({ at: [true, true, true], cut: false })
+    expect(hit.left).toBeGreaterThanOrEqual(0)
+    expect(hit.right).toBeLessThanOrEqual(hit.width)
+  }).toPass({ timeout: 10_000 })
 }
 async function textSize(page: Page, label: string): Promise<void> {
   await go(page, 'more')
