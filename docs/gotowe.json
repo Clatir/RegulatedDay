@@ -1,4 +1,19 @@
 {
-  "etap": "",
-  "items": []
+  "etap": "1.71.0 – „Mniej klikania 2”: krótkie skróty (D1094–D1107)",
+  "items": [
+    {"id": "D1094", "opis": "„Przerwa?” nie pyta, gdy regeneracja stoi w planie w ciągu 15 min", "test": null, "passes": false},
+    {"id": "D1095", "opis": "„Skończyłem” przy bloku zadania odhacza zadanie, z „Wraca na listę” i „Cofnij”; pytanie zostaje po samoczynnym końcu", "test": null, "passes": false},
+    {"id": "D1096", "opis": "Rytuał i „Dzień zamknięty”: „Niezrobione z „Dziś”: N · Wszystkie jutro (N)” z „Cofnij”", "test": null, "passes": false},
+    {"id": "D1097", "opis": "„Zamknij dzień · N według planu” i „Zamknij bez nich” w rytuale, na pasku i telefonie, jedno „Cofnij”", "test": null, "passes": false},
+    {"id": "D1098", "opis": "Po sygnale „Mniej pytań” w linii obok „Cofnij”", "test": null, "passes": false},
+    {"id": "D1099", "opis": "„Co nowego” jako zwinięta linia z „×” na komputerze i telefonie, opisy w Ustawieniach", "test": null, "passes": false},
+    {"id": "D1100", "opis": "„Przedłuż +15” od razu, linia „Przedłużono do … · +15 · +30 · Cofnij”; za granicą „Potwierdź”", "test": null, "passes": false},
+    {"id": "D1101", "opis": "„Na jutro” w menu bloku i w stopce bloku telefonu", "test": null, "passes": false},
+    {"id": "D1102", "opis": "„Powtarzaj” w menu bloku, „Cofnij” cofa całą serię", "test": null, "passes": false},
+    {"id": "D1103", "opis": "Ctrl+C / Ctrl+V bloku w „Szablonach”", "test": null, "passes": false},
+    {"id": "D1104", "opis": "Karta po zjeździe z „Zmień na regeneracyjny · Zostaw”, nie w drugim dniu zjazdu", "test": null, "passes": false},
+    {"id": "D1105", "opis": "„Skopiuj” podkategorii i wykładu", "test": null, "passes": false},
+    {"id": "D1106", "opis": "Jedna linia „Koniec pracy?” i „Jak minął dzień?” z „jeszcze pracuję ▸”", "test": null, "passes": false},
+    {"id": "D1107", "opis": "„Przyjmij nowsze” w linii konfliktu", "test": null, "passes": false}
+  ]
 }
