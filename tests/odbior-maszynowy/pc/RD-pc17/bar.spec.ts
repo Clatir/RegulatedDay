@@ -87,7 +87,7 @@ test('1.67.0-MK.4 MK.6: „⋯” – sygnały na górze z „Sygnał:”, klik 
   }
 })
 
-test('1.64.0-ZP.7: „Zaparkuj” na pasku pulpitu – lista z resztą, pasek nie zmienia miejsca; „Zadanie zrobione?” dopiero po końcu reszty', async () => {
+test('1.64.0-ZP.7: „Zaparkuj” na pasku pulpitu – lista z resztą, pasek nie zmienia miejsca; zadanie zrobione dopiero ze „Skończyłem” reszty', async () => {
   const at = runDayAt()
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-pc17-zp7-'))
   const start = Math.floor((TEST_MINUTE - 5) / 5) * 5
@@ -126,14 +126,16 @@ test('1.64.0-ZP.7: „Zaparkuj” na pasku pulpitu – lista z resztą, pasek ni
       await page.screenshot({ path: `${S}/1.64.0-ZP.7-03-lista.png` })
       const recNow = JSON.parse(readFileSync(rec, 'utf8'))
       expect(recNow.state).not.toBe('done')
-      // Resumed – the same block; its end asks „Zadanie zrobione?”.
+      // Resumed – the same block; „Skończyłem” ticks the task off itself, with no question (D1095).
       await side.getByRole('button', { name: 'Zacznij', exact: true }).click()
       await expect(side.getByText('Zaparkowane', { exact: true })).toHaveCount(0, { timeout: 15_000 })
       await expect(page.getByTestId('block-p')).toHaveCount(1)
       await pause(1500)
       await openBlock(page.getByTestId('block-p'))
       await page.getByTestId('block-finish').click()
-      await expect(bar.getByText(/Zadanie zrobione\? „Napisać raport”/)).toBeVisible({ timeout: 20_000 })
+      await expect(bar.locator('[data-testid^="bar-line-clickUndo:finished:"]')).toContainText('zadanie zrobione', { timeout: 20_000 })
+      await expect(bar.getByText(/Zadanie zrobione\?/)).toHaveCount(0)
+      expect(JSON.parse(readFileSync(rec, 'utf8')).state).toBe('done')
       await bar.screenshot({ path: `${S}/1.64.0-ZP.7-04-pytanie-po-koncu.png` })
     })
     expect(errors).toEqual([])

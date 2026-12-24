@@ -36,7 +36,7 @@ const PENDING: BarPending = { button: 'next', text: 'Koszt: −12 G', left: 10_0
 describe('phoneMain – jeden przycisk (D827, D831)', () => {
   it('blok trwa z przodu: „Skończyłem” (samo słowo, pełna nazwa w aria-label), nie „Dalej: <nazwa>” – także przy „Dalej?”', () => {
     expect(phoneMain(work(), null)).toEqual({ kind: 'act', id: 'finished', label: 'Skończyłem', aria: 'Skończyłem: Pisanie', action: 'finished', accent: false })
-    const question = { id: 'next:2026-11-21:a:1', text: 'Dalej?', actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }], dot: true, at: END }
+    const question = { id: 'next:2026-11-21:a:1', text: 'Dalej?', actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż +15' }], dot: true, at: END }
     expect(phoneMain(work({ question }), null)).toMatchObject({ id: 'finished', label: 'Skończyłem' })
   })
 
@@ -47,7 +47,7 @@ describe('phoneMain – jeden przycisk (D827, D831)', () => {
     expect(phoneMain(night({ next: false, pause: false }), null)).toMatchObject({ id: 'workEnd', label: 'Kończę pracę na dziś', action: 'endWork' })
   })
 
-  it('„Przedłuż” nie jest głównym (jego klik rozwija długości – w pełnym pasku)', () => {
+  it('„Przedłuż +15” nie jest głównym (D1100: linia z „+15 · +30 · Cofnij” stoi w pełnym pasku)', () => {
     expect(phoneMain(work({ buttons: { ...ALL_BUTTONS, next: false, pause: false, workEnd: false, finished: false } }), null)).toBeNull()
   })
 
@@ -61,10 +61,10 @@ describe('phoneMain – jeden przycisk (D827, D831)', () => {
   })
 
   it('„Dalej?” bez „Skończyłem” (noc): jego pierwsza odpowiedź (bez „Przedłuż”) – ta sama akcja linii co w pełnym pasku; „Skończył się o…” z chwilą', () => {
-    const question = { id: 'next:2026-11-21:a:1', text: 'Dalej?', actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }], dot: true, at: END }
+    const question = { id: 'next:2026-11-21:a:1', text: 'Dalej?', actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż +15' }], dot: true, at: END }
     const night = { night: true, buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: false } }
     expect(phoneMain(work({ ...night, question }), null)).toEqual({ kind: 'act', id: 'q:next', label: 'Dalej: Nauka', action: 'line', arg: 'next:2026-11-21:a:1|next', accent: true })
-    const late = { ...question, actions: [{ id: 'extend', label: 'Przedłuż' }, { id: 'endedAt', label: 'Skończył się o 11:00' }] }
+    const late = { ...question, actions: [{ id: 'extend', label: 'Przedłuż +15' }, { id: 'endedAt', label: 'Skończył się o 11:00' }] }
     expect(phoneMain(work({ ...night, question: late }), null)).toMatchObject({ id: 'q:endedAt', arg: `next:2026-11-21:a:1|endedAt|${END}` })
   })
 

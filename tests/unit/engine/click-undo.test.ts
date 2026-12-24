@@ -1,9 +1,11 @@
 /**
- * „Cofnij” of a click of the bar (D564 P18, UX12): „Dalej”, „Skończyłem” (also of a block behind – it was „Zakończ teraz”, D680), „Koniec pracy” and a signal or a
+ * „Cofnij” of a click of the bar (D564 P18, UX12): „Dalej”, „Skończyłem” (also of a block behind – it was „Zakończ teraz”, D680), „Przedłuż +15” (D1100), „Koniec pracy” and a signal or a
  * pool's assessment („⋯”, „Ocena puli ▸” – D1070) – the action `undoClick` takes back exactly the events that click wrote, while nothing has
  * happened since that depends on them.
  */
 import { describe, expect, it } from 'vitest'
+import { activityOf } from '@shared/engine/activity'
+import { autoActions } from '@shared/engine/auto'
 import { requestAction, type RequestAction } from '@shared/engine/requests'
 import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { CLICK_UNDO_TEXT } from '@shared/engine/clickUndo'
@@ -131,6 +133,44 @@ describe('„Cofnij” kliknięcia paska (undoClick, D564 P18)', () => {
     click(plain, '08:12', { a: 'start', block: 'a' })
     expect(click(s, '08:13', { a: 'undoClick', ids: signal }).ok).toBe(true)
     expect(s.energy('08:20').now).toEqual(plain.energy('08:20').now)
+  })
+
+  it('D1100: „Przedłuż +15” cofnięte – planowany koniec jak przed kliknięciem, także po kilku dołożeniach; blok zmieniony po nim – odmowa', () => {
+    const s = day()
+    const end = (time: string) => timerNow(s.state(time)).fg!.plannedEnd
+    click(s, '08:00', { a: 'start', block: 'a' })
+    const planned = end('08:30')
+    const first = click(s, '08:30', { a: 'extend', minutes: 15 })
+    const more = click(s, '08:31', { a: 'extend', block: 'a', minutes: 30 })
+    expect(end('08:32')).toBe(planned + 45)
+    expect(click(s, '08:32', { a: 'undoClick', ids: [...first.ids, ...more.ids] }).ok).toBe(true)
+    expect(end('08:33')).toBe(planned)
+    expect(s.state('08:33').forecast.find((p) => p.block.id === 'b')!.from).toBe(planned)
+    const again = click(s, '08:40', { a: 'extend', minutes: 15 })
+    click(s, '08:41', { a: 'pause' })
+    expect(click(s, '08:42', { a: 'undoClick', ids: again.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.later })
+    // A shortening dragged on the axis is no click of the bar (its own „Cofnij” is the window's).
+    click(s, '08:43', { a: 'start', block: 'a' })
+    const t = s.at('08:44')
+    const shorter = click(s, '08:44', { a: 'resize', block: 'a', to: t + 10 * 60_000 })
+    expect(shorter.ids).toHaveLength(1)
+    expect(click(s, '08:45', { a: 'undoClick', ids: shorter.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.foreign })
+  })
+
+  it('D1100: „Przedłuż +15” bloku stałego, który skończył się według planu – „Cofnij” oddaje ten koniec', () => {
+    const s = day([block({ id: 'f', cat: 'inne', at: '08:00', min: 60, fixed: true })])
+    click(s, '08:00', { a: 'start', block: 'f' })
+    const t = s.at('09:10')
+    const ctx = s.contextAt(t)
+    const st = s.stateAt(t)
+    s.write(autoActions({ ctx, state: st, activity: activityOf(ctx.events, st.grid.start, t, 'pca'), now: t, gate: t }), t)
+    expect(s.state('09:10').facts.blocks.get('f')).toMatchObject({ endRule: 'fixedNoReaction', endedAt: 300 })
+    const ext = click(s, '09:12', { a: 'extend', block: 'f', minutes: 15 })
+    expect(ext.ids).toHaveLength(2)
+    expect(fgId(s, '09:13')).toBe('f')
+    expect(click(s, '09:13', { a: 'undoClick', ids: ext.ids }).ok).toBe(true)
+    expect(fgId(s, '09:14')).toBeNull()
+    expect(s.state('09:14').facts.blocks.get('f')).toMatchObject({ endRule: 'fixedNoReaction', endedAt: 300 })
   })
 
   it('CO-2: „Zaparkuj” biegnącego, potem reszta przeniesiona na inny dzień (restMoved) – „Cofnij” kliknięcia odmawia (później), blok nie biegnie znowu', () => {

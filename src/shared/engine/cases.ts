@@ -814,7 +814,26 @@ export interface TaskQuestion {
 }
 
 /**
- * „Zadanie zrobione?” of a day (D384, T754): a task planned in a block of the day's plan (moved there too) that has run and
+ * The block of a day's plan (`plan`) a task runs in: the one its record names, or – D1040 (T5956, T5957) – the rest of that begun block moved to this day
+ * from another (`restBlockOf` – its own id, `isRestOf`; a block of this task merely moved or planned again is no rest: the record still names the begun
+ * block). Null – none of this day.
+ */
+function taskBlockIn(plan: DayContext['plan'], inPlan: ReadonlySet<string>, r: RequestRecord): string | null {
+  if (!r.block) return null
+  return inPlan.has(r.block) ? r.block : (plan.find((b) => b.task === r.id && isRestOf(b, r.block, r.day))?.id ?? null)
+}
+
+/**
+ * D1095: the task „Skończyłem” of the block `block` ticks off – the one „Zadanie zrobione?” would ask of after that block (`taskQuestions`: planned in it,
+ * not done); null – none (a block of no task, of a task done already, or another block of a task whose record names a later one).
+ */
+export function taskOfBlock(plan: DayContext['plan'], records: readonly RequestRecord[], block: string): RequestRecord | null {
+  const inPlan = new Set(plan.map((b) => b.id))
+  return records.find((r) => r.kind === 'task' && !isDone(r) && taskBlockIn(plan, inPlan, r) === block) ?? null
+}
+
+/**
+ * „Zadanie zrobione?” of a day (D384, T754; D1095 – „Skończyłem” ticks the task off itself, so only after a block that ended another way): a task planned in a block of the day's plan (moved there too) that has run and
  * ended (not cancelled), and the task is neither done nor taken back to its list – the answer is the record itself (done,
  * or no block), so every computer asks the same one question and none asks after it was answered on another.
  */
@@ -825,9 +844,8 @@ export function taskQuestions(ctx: Pick<DayContext, 'plan'>, state: Pick<DayStat
   for (const r of records) {
     // By its block (the record keeps the day it was put in; a block moved to another day keeps its id there).
     if (r.kind !== 'task' || isDone(r) || !r.block) continue
-    // D1040 (T5956, T5957): the rest of the begun block moved to this day from another (`restBlockOf` – its own id, `isRestOf`; a block of this task merely moved
-    // or planned again is no rest): the record still names the begun block – asked by the rest's block.
-    const block = inPlan.has(r.block) ? r.block : ctx.plan.find((b) => b.task === r.id && isRestOf(b, r.block, r.day))?.id
+    // The rest of the begun block moved to this day (D1040): asked by the rest's block.
+    const block = taskBlockIn(ctx.plan, inPlan, r)
     if (!block) continue
     const f = state.facts.blocks.get(block)
     // D1040: a begun block parked waits on the list „Zaparkowane” – not ended for good, nothing to ask yet.
@@ -840,9 +858,11 @@ export function taskQuestions(ctx: Pick<DayContext, 'plan'>, state: Pick<DayStat
 
 /** The bar's line of a question (quiet: no dot – D384). */
 export const taskLineText = (title: string): string => `Zadanie zrobione? „${title}”`
+/** The answer that takes the task off the day – also beside „Cofnij” after „Skończyłem” ticked it off (D1095). */
+export const TASK_BACK_LABEL = 'Wraca na listę'
 export const TASK_ANSWERS = [
   { id: 'done', label: 'Tak' },
-  { id: 'back', label: 'Wraca na listę' }
+  { id: 'back', label: TASK_BACK_LABEL }
 ] as const
 
 /** An answer to „Zadanie zrobione?” (the bar, the ritual): „Tak” – Zrobione; „Wraca na listę” – no longer planned. */

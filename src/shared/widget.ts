@@ -45,7 +45,7 @@ export interface BarLine {
   at?: number | null
 }
 
-/** Which of the bar's own buttons stand now (spec „Cisza”: Dalej, Pauza, Przedłuż, Koniec pracy, Odcinam się; „Skończyłem: <nazwa>”, D666). */
+/** Which of the bar's own buttons stand now (spec „Cisza”: Dalej, Pauza, Przedłuż +15, Koniec pracy, Odcinam się; „Skończyłem: <nazwa>”, D666). */
 export interface BarButtons {
   next: boolean
   /** The block „Dalej” begins now (D564 P20: „Dalej: <nazwa>”), null – it begins nothing (the last of the plan, its group goes on). */
@@ -69,7 +69,7 @@ export interface BarPending {
   text: string
   /** How long it still waits (ms) at the instant the view was made – the window counts it on its own monotonic clock, never against a wall clock set meanwhile. */
   left: number
-  /** A length of „Przedłuż”: steps of ±15 min stand beside it before the second click (T289). */
+  /** A length of „Przedłuż +15” past the boundary: steps of ±15 min stand beside it before the second click (T289). */
   steps?: boolean
 }
 
@@ -378,6 +378,33 @@ export const finishedLabel = (name: string | null): string => (name ? `Skończy�
  */
 export const finishedLineText = (name: string): string => `Skończono: ${name}`
 
+/**
+ * D1095: „Skończyłem” of a block of a task ticks its task off too – the line's words: „Skończono: <zadanie> · zadanie zrobione” with „Wraca na listę”
+ * and „Cofnij”; after „Wraca na listę” (`back`) – „… · zadanie wraca na listę” with „Cofnij” alone.
+ */
+export const finishedTaskText = (name: string, back = false): string => `${finishedLineText(name)} · ${taskTickText(back)}`
+/** What „Skończyłem” did with the task (D1095) – the bar's line and the one of „Dziś” after „Skończyłem o planowanym końcu”. */
+export const taskTickText = (back = false): string => (back ? 'zadanie wraca na listę' : 'zadanie zrobione')
+
+/** The task „Skończyłem” ticked off changed since (D1095): its „Cofnij” or „Wraca na listę” leaves it as it is now. */
+export const TICKED_TASK_CHANGED = 'Zadanie zmieniło się w międzyczasie – zostaje, jak jest.'
+/** … and in the window, when the block's end could not be taken back (D1095): the task it ticked off stays done too. */
+export const TICKED_TASK_KEPT = 'zadanie zostaje zrobione'
+
+/** One click of „Przedłuż +15” (minutes, D1100): it extends at once. */
+export const EXTEND_MIN = 15
+/** An extension by its length – the button's label and the cost past the boundary („Przedłuż +30: … · Potwierdź”). */
+export const extendLabel = (minutes: number): string => `Przedłuż +${minutes}`
+/** „Przedłuż +15” (D1100) – one label everywhere: the row, „Dalej?”, a block behind in „⋯”, „nie przedłużono”. */
+export const EXTEND_LABEL = extendLabel(EXTEND_MIN)
+/** The buttons of the line after it that add to the same extension (D1100): `add15`, `add30`. */
+export const EXTEND_MORE = [
+  { id: 'add15', label: '+15', minutes: 15 },
+  { id: 'add30', label: '+30', minutes: 30 }
+] as const
+/** The line after „Przedłuż +15” (D1100): „Przedłużono do 11:30” – a block behind by its name; its end not known any more – the word alone. */
+export const extendedLineText = (to: string | null, name: string | null = null): string => `Przedłużono${name ? ` „${name}”` : ''}${to ? ` do ${to}` : ''}`
+
 /** The words of the bar's line after a running block parked from the window (D682): „Zaparkowano: <nazwa>” (with „· Cofnij”). */
 export const parkedLineText = (name: string): string => `Zaparkowano: ${name}`
 
@@ -483,7 +510,9 @@ export function cutOffHint(pausing: string | null): string {
   return `Pasek znika, bez pytań, powiadomień i dźwięków${pausing ? `; „${pausing}” pauzuje` : ''} – do „Wracam”, najdłużej do 04:00`
 }
 
-/** D984: the line of „Mniej pytań” switched in „⋯” (with its „Cofnij”, `CLICK_UNDO_MS`): on – „Mniej pytań”, off – „Jest lepiej”. */
+/** The switch of the quiet mode – its button in „⋯” and, after a signal, in the signal's line beside „Cofnij” (D1098). */
+export const FEWER_LABEL = 'Mniej pytań'
+/** D984: the line of „Mniej pytań” switched in „⋯” or after a signal (with its „Cofnij”, `CLICK_UNDO_MS`): on – „Mniej pytań”, off – „Jest lepiej”. */
 export const FEWER_LINE_TEXT = { fewer: 'Włączono „Mniej pytań”', better: 'Wyłączono „Mniej pytań”' } as const
 
 export const BAR_NOTE_HELPER = 'Pasek pulpitu ukryty: pomocnik nie działa'

@@ -81,7 +81,8 @@ export type TimerAction =
    * `deskChain`) refuses it (`code: 'moved'`); left out – as before (the window, an older caller).
    */
   | { a: 'next'; done?: boolean; confirm?: boolean; shown?: string | null }
-  | { a: 'extend'; block?: string; minutes: number; confirm?: boolean; shown?: string | null }
+  /** `fromNow` (D1100, the bar's „Przedłuż +15”): once the planned end is gone by, `minutes` count from now (`extendBy`); without it – from that end. */
+  | { a: 'extend'; block?: string; minutes: number; fromNow?: boolean; confirm?: boolean; shown?: string | null }
   /**
    * The end of a running block of its own hour dragged on the axis to `to` (ms, D365): later – „Przedłuż” by the difference
    * (its cost and second click); earlier – `block.shorten`, never before now; the end it has – nothing.
@@ -157,6 +158,8 @@ export interface ActionCost {
   overrun: boolean
   /** The pool of projects is empty: they move the bedtime. */
   bedtime: boolean
+  /** „Przedłuż +15” from now (`fromNow`): the minutes it adds to the planned end – its second click writes these, whatever the minute then. */
+  add?: number
 }
 
 /**
@@ -177,6 +180,16 @@ export type ActionResult =
 
 /** Fixed by the plan (a session too): never paused, ends by its plan. */
 const isFixedLike = (b: BlockInfo) => b.fixed || b.rules.kind === 'session'
+
+/**
+ * The minutes „Przedłuż +N” of the bar (`minutes`, D1100) adds to the planned end `end`, clicked at `m`: N; with that end gone by – as many as leave N more
+ * from now, to the clock's 5 min (never fewer than N), so the new end is ahead and „Dalej?” is answered.
+ */
+export function extendBy(end: number, m: number, minutes: number): number {
+  if (m <= end) return minutes
+  const to = Math.round((m + minutes) / DRAG_STEP_MIN) * DRAG_STEP_MIN
+  return Math.min(MAX_BLOCK_MIN, Math.max(minutes, to - end))
+}
 
 /** The planned end (index) of a started block now. */
 export function plannedEndOf(state: DayState, info: BlockInfo, f: BlockFact, now = state.now): number {
@@ -1195,26 +1208,30 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         return t.fg ? movedOn(t) : act.shown != null && state.facts.blocks.get(act.shown)?.endedAt == null ? no(SHOWN_PAUSED, null, 'moved') : no(ALREADY_OVER, null, 'alreadyOver')
       const target = act.block ? [t.fg, ...t.bg].find((x) => x?.info.id === act.block) ?? null : t.fg
       const ended = act.block ? state.facts.blocks.get(act.block) : null
+      const addTo = (end: number) => (act.fromNow ? extendBy(end, m, act.minutes) : act.minutes)
+      const asks = (cost: ActionCost, add: number) => no('koszt do potwierdzenia', act.fromNow ? { ...cost, add } : cost)
       if (!target) {
         // A fixed block ended by its plan may still be extended within 30 min of its planned end (D227).
         const info = act.block ? byId.get(act.block) : undefined
         if (info?.fixed && ended?.endedAt != null && ended.endId && (ended.endRule === 'plan' || ended.endRule === 'fixedNoReaction')) {
           const end = plannedEndOf(state, info, ended)
           if (m > end + FIXED_EXTEND_WINDOW_MIN) return no('po 30 min od planowanego końca blok stały się nie przedłuża')
-          const cost = workCost(state, info, Math.max(end, m), end + act.minutes, true)
-          if (cost && !act.confirm) return no('koszt do potwierdzenia', cost)
+          const add = addTo(end)
+          const cost = workCost(state, info, Math.max(end, m), end + add, true)
+          if (cost && !act.confirm) return asks(cost, add)
           return yes([
             { k: 'undo', at, target: ended.endId, reason: 'extend' },
-            { k: 'block.extend', block: info.id, at, minutes: act.minutes }
+            { k: 'block.extend', block: info.id, at, minutes: add }
           ])
         }
         return no('nie ma biegnącego bloku do przedłużenia')
       }
-      if (target.info.fixed && m > target.plannedEnd + FIXED_EXTEND_WINDOW_MIN && !runsPastPlan(state, ctx.events, target)) return no('po 30 min od planowanego końca blok stały się nie przedłuża')
-      const from = Math.max(target.plannedEnd, m)
-      const cost = workCost(state, target.info, from, from + act.minutes - Math.max(0, m - target.plannedEnd), true)
-      if (cost && !act.confirm) return no('koszt do potwierdzenia', cost)
-      return yes([{ k: 'block.extend', block: target.info.id, at, minutes: act.minutes }])
+      const end = target.plannedEnd
+      if (target.info.fixed && m > end + FIXED_EXTEND_WINDOW_MIN && !runsPastPlan(state, ctx.events, target)) return no('po 30 min od planowanego końca blok stały się nie przedłuża')
+      const add = addTo(end)
+      const cost = workCost(state, target.info, Math.max(end, m), end + add, true)
+      if (cost && !act.confirm) return asks(cost, add)
+      return yes([{ k: 'block.extend', block: target.info.id, at, minutes: add }])
     }
     case 'resize': {
       // D365: later is „Przedłuż” itself – the same cost, the same second click (up to the boundary none: at once), the same

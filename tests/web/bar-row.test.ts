@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The row of the bar's buttons (UX12, D564 P17–P20, C4–C7, B7): a block of work has „Dalej: <nazwa>”, Pauza, Przedłuż,
+ * The row of the bar's buttons (UX12, D564 P17–P20, C4–C7, B7): a block of work has „Dalej: <nazwa>”, Pauza, „Przedłuż +15”,
  * „+ Do Skrzynki” and „⋯” – the signals (D1070), Odcinam się, „Prośba ▸”, „Ocena puli ▸” and „Kończę pracę na dziś” (D960) wait in „⋯” (in the night's quiet, without „⋯”,
  * „Koniec pracy” and „Prośba ▸” stand in the row); under „Dalej?” the row never repeats its answers; a cost waiting for its second click has „Anuluj”; the
  * handle ⠿ is always seen (D982); the desktop bar's „×” draws its hint (Shift+×) in the bar; a running request says
@@ -121,7 +121,7 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     act(() => root?.unmount())
     host?.remove()
     // Under „Dalej?” (its „Dalej” not in the row) the name takes the room the row has left, as „Dalej: <nazwa>” alone does.
-    await bar(work({ buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true }, question: { id: 'next:2026-11-21:a:0', text: 'Dalej?', dot: true, actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }] } }))
+    await bar(work({ buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true }, question: { id: 'next:2026-11-21:a:0', text: 'Dalej?', dot: true, actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż +15' }] } }))
     expect(rowIds()).toEqual(['bar-pause', 'bar-park', 'bar-finished', 'bar-quick', 'bar-group-more'])
     expect(q('bar-finished')!.className).toContain('flex-[1_1_0%]')
     expect(q('bar-finished')!.className).toContain('min-w-[4.5rem]')
@@ -176,7 +176,7 @@ describe('„Dalej?” bez dubli w wierszu (C5)', () => {
     id: 'next:2026-11-21:a:0',
     text: 'Dalej?',
     dot: true,
-    actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }, ...(withWorkEnd ? [{ id: 'workEnd', label: 'Koniec pracy' }] : [])]
+    actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż +15' }, ...(withWorkEnd ? [{ id: 'workEnd', label: 'Koniec pracy' }] : [])]
   })
 
   it('odpowiedzi pytania nie stoją drugi raz w wierszu; „Kończę pracę na dziś” w „⋯” zostaje, gdy pytanie nie ma „Koniec pracy” (D960)', async () => {
@@ -194,7 +194,7 @@ describe('„Dalej?” bez dubli w wierszu (C5)', () => {
   })
 
   it('długa nazwa w „Dalej: <nazwa>” pytania się tnie – „Przedłuż” i „Koniec pracy” zostają w pasku (pytanie może się zwęzić)', async () => {
-    const long: BarLine = { ...question(true), actions: [{ id: 'next', label: 'Dalej: Przegląd tygodnia i planowanie kolejnych dni' }, { id: 'extend', label: 'Przedłuż' }, { id: 'workEnd', label: 'Koniec pracy' }] }
+    const long: BarLine = { ...question(true), actions: [{ id: 'next', label: 'Dalej: Przegląd tygodnia i planowanie kolejnych dni' }, { id: 'extend', label: 'Przedłuż +15' }, { id: 'workEnd', label: 'Koniec pracy' }] }
     await bar(work({ question: long }), 'desktop')
     const box = q('bar-question')!
     expect(box.className).toContain('min-w-0')
@@ -203,6 +203,38 @@ describe('„Dalej?” bez dubli w wierszu (C5)', () => {
     expect(next.className).toContain('min-w-[4.5rem]')
     expect(next.querySelector('span')!.className).toContain('truncate')
     expect(q('bar-q-workEnd')!.className).toContain('shrink-0')
+  })
+
+  it('D1100: „Przedłuż +15” działa od razu – w wierszu i w „Dalej?”; nic się nie rozwija, wysyła „extend” z 15 min', async () => {
+    for (const mode of ['main', 'panel', 'desktop'] as const) {
+      await bar(work(), mode)
+      const extend = q('bar-extend')!
+      expect(extend.textContent, mode).toBe('Przedłuż +15')
+      // The desktop bar acts on the button's release.
+      act(() => void extend.dispatchEvent(new MouseEvent(mode === 'desktop' ? 'pointerup' : 'click', { bubbles: true, cancelable: true, button: 0, detail: 1 })))
+      expect(acts(), mode).toEqual(['extend|15'])
+      expect(host!.querySelector('[data-testid^="bar-unfold"]'), mode).toBeNull()
+      act(() => root?.unmount())
+      host?.remove()
+      widgetAction.mockClear()
+    }
+    await bar(work({ question: question(false) }))
+    expect(q('bar-q-extend')!.textContent).toBe('Przedłuż +15')
+    click(q('bar-q-extend')!)
+    expect(acts()).toEqual(['extend|15'])
+    expect(host!.querySelector('[data-testid^="bar-unfold"]')).toBeNull()
+  })
+
+  it('D1100, D1098, D1095: przyciski linii po kliknięciu wysyłają odpowiedź tej linii („+15”, „+30”, „Mniej pytań”, „Wraca na listę”, „Cofnij”)', async () => {
+    const lines: BarLine[] = [
+      { id: 'clickUndo:extend:3', text: 'Przedłużono do 11:30', dot: false, actions: [{ id: 'add15', label: '+15' }, { id: 'add30', label: '+30' }, { id: 'undo', label: 'Cofnij' }] },
+      { id: 'clickUndo:signal:4', text: 'Sygnał: okulary', dot: false, actions: [{ id: 'undo', label: 'Cofnij' }, { id: 'fewer', label: 'Mniej pytań' }] }
+    ]
+    await bar(work({ lines }))
+    expect([...q('bar-line-clickUndo:extend:3')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['+15', '+30', 'Cofnij'])
+    click(q('bar-act-clickUndo-add30')!)
+    click(q('bar-act-clickUndo-fewer')!)
+    expect(acts()).toEqual(['line|clickUndo:extend:3|add30', 'line|clickUndo:signal:4|fewer'])
   })
 
   it('koszt „Przedłuż” z pytania stoi w wierszu w miejscu przycisku, z ±15 i „Anuluj”', async () => {

@@ -4,9 +4,9 @@
  * request), then with a block running in front „Skończyłem” (D831 – the word alone, the block's name stands beside it; „Dalej: <nazwa>”
  * waits in the unfolded bar); otherwise in the full bar's own order: the answer of „Dalej?” (its fixed place at the start, D564), then the
  * morning's „Jak się czujesz?” with nothing in front (D1069: „jak zwykle”, after a short night „pytania ▸”; then „Cofnij” of „Check-in: jak zwykle” – the line's
- * words name it), then the row – Dalej · Pauza · „Kończę pracę na dziś” (D987) · Start/Wznów · Rytuał (D564 P17). A click that only unfolds something in the full bar („Przedłuż” – its
- * lengths, „Prośba ▸”, „+ Do Skrzynki”, „⋯”) is never the line's: the line has no room for an unfold. Pure – the labels are the bar's
- * (`nextLabel`, `finishedLabel`), the actions the same `widgetAction`s.
+ * words name it), then the row – Dalej · Pauza · „Kończę pracę na dziś” (D987) · Start/Wznów · Rytuał (D564 P17). A click that only unfolds something in the full bar („Prośba ▸”,
+ * „+ Do Skrzynki”, „⋯”) is never the line's – the line has no room for an unfold –, nor is „Przedłuż +15” (D1100): what adds to it and takes it back stands in the
+ * full bar. Pure – the labels are the bar's (`nextLabel`, `finishedLabel`), the actions the same `widgetAction`s.
  */
 import type { WidgetAction } from '@shared/api'
 import { END_WORK_TODAY_TEXT, finishedLabel, nextLabel, type BarPending, type WidgetView } from '@shared/widget'

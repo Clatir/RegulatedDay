@@ -382,8 +382,9 @@ export function changeOne(put: PutFile, id: string, at: number, step: (raw: RawR
  * repeats taken to „Zrobione” by it (D465) gets its next task in the same edit – unless the window has that one already: the next one is
  * never written twice; „Cofnij” then for both. The next one goes with the tick (T923, `owner`): a tick that meets a change elsewhere keeps
  * it waiting, „ich” takes it out – never an open task and its next one side by side; its „Cofnij” removes the next one only after the task is back.
+ * `quiet` – no toast of the next task: the caller's own line has the „Cofnij” of all of it (D1095 – never two for one click).
  */
-async function changeRecord(id: string, fn: (raw: RawRecord, at: number) => { raw: RawRecord } | { error: string }): Promise<CaseResult> {
+async function changeRecord(id: string, fn: (raw: RawRecord, at: number) => { raw: RawRecord } | { error: string }, quiet = false): Promise<CaseResult> {
   // The next task this change made (written in the callback – its last run counts).
   const made: { raw: RawRecord | null } = { raw: null }
   const r = await change((put) => {
@@ -395,7 +396,7 @@ async function changeRecord(id: string, fn: (raw: RawRecord, at: number) => { ra
     return null
   })
   const next = r.saved ? made.raw : null
-  if (next) undoToast(nextTaskText(next, logicalDayOf(Date.now())), () => undoCaseStep(r.undo), { redo: true })
+  if (next && !quiet) undoToast(nextTaskText(next, logicalDayOf(Date.now())), () => undoCaseStep(r.undo), { redo: true })
   return { ...r, next: next ? String(next.id) : null }
 }
 
@@ -409,9 +410,9 @@ export function moveCase(id: string, list: CaseList): Promise<CaseResult> {
   return changeRecord(id, (raw, at) => ({ raw: listedRaw(raw, list, at) }))
 }
 
-/** „Zadanie zrobione?” answered in the window (the ritual, the lists): „Tak” – Zrobione, „Wraca na listę” – no block. */
-export function answerTask(id: string, answer: 'done' | 'back'): Promise<CaseResult> {
-  return changeRecord(id, (raw, at) => ({ raw: taskAnswerRaw(raw, answer, at) }))
+/** „Zadanie zrobione?” answered in the window (the ritual, the lists): „Tak” – Zrobione, „Wraca na listę” – no block. `quiet` – see `changeRecord`. */
+export function answerTask(id: string, answer: 'done' | 'back', quiet = false): Promise<CaseResult> {
+  return changeRecord(id, (raw, at) => ({ raw: taskAnswerRaw(raw, answer, at) }), quiet)
 }
 
 /**

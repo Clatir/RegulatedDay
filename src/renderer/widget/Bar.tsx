@@ -2,14 +2,14 @@
  * The bar (spec „Widget”, „Cisza”): the same content at the top of the main window, in the icon's panel and on the
  * desktop bar – the engine's view from the main process (one neutral line without a data folder, D327). „Dalej?” has its fixed
  * place at the start, and the row under it never repeats its answers (C5); the row of a block of work is „Dalej: <nazwa>”, Pauza,
- * Przedłuż, „Skończyłem: <nazwa>” (D666), „+ Do Skrzynki” (D961) and „⋯” (D564 P17 – one line of the desktop bar at 100%),
+ * „Przedłuż +15” (D1100 – at once), „Skończyłem: <nazwa>” (D666), „+ Do Skrzynki” (D961) and „⋯” (D564 P17 – one line of the desktop bar at 100%),
  * and „⋯” holds the four signals at its top (D1070 – a click writes one and folds „⋯”), Odcinam się with a grey line of what it does (D984), „Prośba ▸”,
  * „Ocena puli ▸” (D1070), „Koszt ▸” (D585) – each of them with „‹ Wstecz” to „⋯” –,
  * „Kończę pracę na dziś” (D960 – „Koniec pracy” out of the row; in the night's quiet, without „⋯”, „Koniec pracy” and „Prośba ▸” stand in the row,
  * D346); the other questions and lines at the end, and what does not fit gathers in „⋯” with a count. Everything is chosen by a
- * click inside the bar – groups, the lengths of „Przedłuż”, the steps of „Skończył się o …” unfold within the bar itself,
- * never as a separate window (D229). A first click with a cost shows it in place of its button; the second within 10 s
- * does it, „Anuluj” drops it (C6). After a click it can take back the main process gives a line „<akcja> · Cofnij” (D564 P18).
+ * click inside the bar – groups, the steps of „Skończył się o …” unfold within the bar itself, never as a separate window
+ * (D229). A first click with a cost shows it in place of its button; the second within 10 s does it, „Anuluj” drops it (C6). After a click it can take
+ * back the main process gives a line „<akcja> · Cofnij” (D564 P18).
  * The second click of a double click on a button never acts again (C8). On the desktop bar the buttons act on the
  * mouse button's release and there are no tooltips – the buttons without words say what they do over the bar's first line (D982); its „↗” opens the
  * main window with one click (D564 P12), and so does a double click on a free spot of it (D560).
@@ -25,7 +25,7 @@ import { RANGES } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
 import { QUICK_BUTTON_TEXT, QUICK_NAME } from '@shared/quickName'
 import { barBackground, TONE_SETS, type Theme, type WarnStep } from '@shared/theme'
-import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barLines, barStepText, cutOffHint, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, seenIds, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE } from '@shared/widget'
+import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barLines, barStepText, cutOffHint, END_WORK_TODAY_TEXT, EXTEND_LABEL, EXTEND_MIN, FEWER_LABEL, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, seenIds, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine, useTheme } from '../store/machine'
 import { CommitField } from '../components/fields'
@@ -42,7 +42,7 @@ import { freeSpot, secondRelease, type BarRelease } from './barDouble'
 import { phoneMain } from './phoneLine'
 
 export type BarMode = 'main' | 'panel' | 'desktop'
-type Unfold = 'request' | 'assess' | 'more' | 'extend' | 'variants' | 'routine' | 'quick' | 'parallel' | 'cost' | null
+type Unfold = 'request' | 'assess' | 'more' | 'variants' | 'routine' | 'quick' | 'parallel' | 'cost' | null
 
 const SIGNALS = Object.entries(SIGNAL_TEXT)
 const POOLS: Array<[Pool, string]> = [
@@ -51,7 +51,6 @@ const POOLS: Array<[Pool, string]> = [
   ['senses', 'bodźce'],
   ['body', 'ciało']
 ]
-const EXTEND = [15, 30, 60]
 
 /** The width of the bar's stripe of its tone (px) by the step of the warning (D225, D1035): the steps 5 and 0 min stand out by it too, with no motion. */
 const STRIPE_PX: Readonly<Record<WarnStep, number>> = { none: 3, warm: 3, five: 4, zero: 6 }
@@ -1186,8 +1185,8 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
   const holds = (left: number) => termHolds(receivedAt, left, performance.now())
   const pending = view.pending && holds(view.pending.left) ? view.pending : null
   useSeen(view, mode, unfold === 'more' ? view.lines : shownLines, opening)
-  // „Dalej?” answers „Dalej”, „Przedłuż” (and „Koniec pracy” after the last work) itself: the row under it leaves them out (C5) –
-  // the cost of „Przedłuż” still stands in the row, in its place.
+  // „Dalej?” answers „Dalej”, „Przedłuż +15” (and „Koniec pracy” after the last work) itself: the row under it leaves them out (C5) –
+  // the cost of „Przedłuż +15” (past the boundary, D86) still stands in the row, in its place.
   const asked = new Set(view.question?.actions.map((a) => a.id) ?? [])
   const rowNext = view.buttons.next && !asked.has('next')
   const rowExtend = view.buttons.extend && (!asked.has('extend') || pending?.button === 'extend')
@@ -1400,7 +1399,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
               <BarButton mode={mode} testId={`bar-bg-finish-${b.id}`} fit="wrap" onAct={() => act('bgEnd', b.id)}>
                 {finishedLabel(b.name)}
               </BarButton>
-              {own(`bgExtend:${b.id}`, 'Przedłuż +15', 'bgExtend', `bar-bg-extend-${b.id}`, `${b.id}|15`)}
+              {own(`bgExtend:${b.id}`, EXTEND_LABEL, 'bgExtend', `bar-bg-extend-${b.id}`, `${b.id}|${EXTEND_MIN}`)}
             </div>
           ))}
           <div className="flex flex-wrap gap-1.5">
@@ -1411,7 +1410,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
               </BarButton>
             )}
             <BarButton mode={mode} testId="bar-fewer" onAct={() => act(view.fewer ? 'better' : 'fewer')}>
-              {view.fewer ? 'Jest lepiej' : 'Mniej pytań'}
+              {view.fewer ? 'Jest lepiej' : FEWER_LABEL}
             </BarButton>
             <BarButton mode={mode} testId="bar-replan" onAct={() => toggle('variants')}>
               Przestaw plan
@@ -1430,15 +1429,6 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
           <AutosList autos={view.autos} mode={mode} open={groupOpen} onToggle={(id) => setGroupOpen((x) => (x === id ? null : id))} />
           {extra.map((l) => (
             <Line key={`${l.id}|${opening ?? 0}`} line={inMore(l)} mode={mode} onSteps={openRoutine} />
-          ))}
-        </div>
-      )}
-      {unfold === 'extend' && (
-        <div className="flex flex-wrap gap-1.5">
-          {EXTEND.map((m) => (
-            <BarButton key={m} mode={mode} testId={`bar-extend-${m}`} onAct={() => (act('extend', String(m)), setUnfold(null))}>
-              +{m} min
-            </BarButton>
           ))}
         </div>
       )}
@@ -1571,7 +1561,8 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
               <span className="shrink-0 font-medium text-fg">{view.question.text}</span>
               {view.question.actions.map((a) =>
                 a.id === 'extend' ? (
-                  <BarButton key={a.id} mode={mode} accent pressed={unfold === 'extend'} onAct={() => toggle('extend')}>
+                  // D1100: at once, as the row's „Przedłuż +15” (whose place it takes) – the line after it adds more or takes it back.
+                  <BarButton key={a.id} mode={mode} accent testId="bar-q-extend" onAct={() => act('extend', String(EXTEND_MIN))}>
                     {a.label}
                   </BarButton>
                 ) : (
@@ -1653,7 +1644,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
           )}
           {rowExtend &&
             (pending?.button === 'extend' ? (
-              // Before the second click the length goes by 15 min, each step with its own cost (T289).
+              // Past the boundary (D86): before the second click the length goes by 15 min, each step with its own cost (T289).
               <span key="extend" className="inline-flex items-center gap-1">
                 <BarButton mode={mode} testId="bar-extend-less" onAct={() => act('extendStep', '-15')}>
                   −15
@@ -1664,8 +1655,9 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
                 </BarButton>
               </span>
             ) : (
-              <BarButton mode={mode} testId="bar-extend" pressed={unfold === 'extend'} onAct={() => toggle('extend')}>
-                Przedłuż
+              // D1100: at once – „Przedłużono do … · +15 · +30 · Cofnij” stands under the row.
+              <BarButton mode={mode} testId="bar-extend" onAct={() => act('extend', String(EXTEND_MIN))}>
+                {EXTEND_LABEL}
               </BarButton>
             ))}
           {rowWorkEnd && (
