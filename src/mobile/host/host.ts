@@ -445,10 +445,10 @@ export class PhoneHost {
         undoCheckin: (day, ids) => this.needHub().undoBarCheckin(day, ids),
         // D1109: „Zatwierdź” of the morning plan.
         morning: () => this.hub?.morning ?? null,
-        // D1113: „Wstałem teraz” of the unfolded bar's „⋯” and the „Cofnij” of its line.
+        // D1113: „Wstałem teraz” of the sheet „Teraz” (D1127) and the „Cofnij” of its line.
         wokeNow: (day) => this.needHub().wokeNow(day),
         undoWokeNow: (undo) => this.needHub().undoWokeNow(undo),
-        // D1115: „Przesuń resztę o N min” of the row under the folded bar and of the unfolded bar.
+        // D1115: „Przesuń resztę o N min” of the row under the folded bar and of the sheet „Teraz”.
         shiftRest: (day, shown) => this.needHub().shiftRest(day, shown),
         undoShiftRest: (undo) => this.needHub().undoShiftRest(undo),
         answer: (id, a, value) => this.needHub().answer(id, a, value),

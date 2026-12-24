@@ -84,6 +84,8 @@ export interface BarButtons {
   cutOff: boolean
   /** „Start: …” or „Wznów: …” when nothing runs (the label). */
   start: string | null
+  /** The block `start` names (D1127 – the phone's sheet begins this very one, also when the plan changed since); absent – no `start`. */
+  startBlock?: string
 }
 
 /** The cost a first click shows in place of its button: the second click within 10 s does it (spec „Przedłużenie”). */
@@ -425,6 +427,9 @@ export const EXTEND_MIN = 15
 export const extendLabel = (minutes: number): string => `Przedłuż +${minutes}`
 /** „Przedłuż +15” (D1100) – one label everywhere: the row, „Dalej?”, a block behind in „⋯”, „nie przedłużono”. */
 export const EXTEND_LABEL = extendLabel(EXTEND_MIN)
+/** D1127: „Przedłuż” at once in the phone's sheet „Teraz” – under the caption `EXTEND_CAPTION` the minutes alone („+30”). */
+export const EXTEND_SHEET = [EXTEND_MIN, 30, 60] as const
+export const EXTEND_CAPTION = 'Przedłuż'
 /** The buttons of the line after it that add to the same extension (D1100): `add15`, `add30`. */
 export const EXTEND_MORE = [
   { id: 'add15', label: '+15', minutes: 15 },
@@ -441,6 +446,11 @@ export const cancelledLineText = (name: string): string => `Odwołano: ${name}`
 /** D1116: … and, after a global shortcut, that resumed a block or ended a request. */
 export const resumedLineText = (name: string): string => `Wznowiono: ${name}`
 export const requestEndedText = (person: string): string => `Skończono: prośba (${person})`
+/** D1127: … and on the phone after the clicks a computer's bar leaves without a line: a pause, „Na pierwszy plan”, a request begun, „wypite”. */
+export const pausedLineText = (name: string): string => `Pauza: ${name}`
+export const frontLineText = (name: string): string => `Na pierwszym planie: ${name}`
+export const requestStartedText = (person: string): string => `Zaczęto: prośba (${person})`
+export const WATER_LINE_TEXT = 'Zapisano: wypite'
 /** … and of the answer about a task: „„<tytuł>” – zadanie zrobione” (`taskTickText`). */
 export const answeredTaskText = (title: string, back: boolean): string => `„${title}” – ${taskTickText(back)}`
 /**

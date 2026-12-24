@@ -1,4 +1,4 @@
-// D1113: telefon – „Wstałem teraz” przy polu „pobudka” (i w „⋯” rozwiniętego paska): jedno dotknięcie przesuwa poranek, wynik z „Cofnij” w dymku i w wierszu
+// D1113: telefon – „Wstałem teraz” przy polu „pobudka” (i w arkuszu „Teraz”): jedno dotknięcie przesuwa poranek, wynik z „Cofnij” w dymku i w wierszu
 // pod zwiniętą linią. D1112: jutro w trzech wierszach karty rytuału – typ i pobudka zmieniane na miejscu, z „Cofnij”; na 390 i 320 px i z tekstem 130 %
 // nic nie jest ucięte, a pola dotyku mają ≥ 44 pt.
 import { expect, test } from './page-errors'
@@ -78,13 +78,13 @@ test('„Wstałem teraz” przy pobudce: jedno dotknięcie, „Cofnij” w wiers
   expect(dayOf(srv, today).wakeMin).toBe(was.wakeMin)
   await expect(button).toBeVisible()
 
-  // The same in „⋯” of the unfolded bar; its result in the row under the folded line.
+  // The same in the sheet „Teraz” (D1127); its result in the row under the line.
   await page.getByTestId('bar-phone-open').tap()
-  await page.getByTestId('bar-group-more').first().tap()
   const inBar = page.getByTestId('bar-woke-now')
   await tapped(page, inBar)
   await page.screenshot({ path: `${SHOTS}/wstalem-pasek.png` })
   await inBar.tap()
+  await expect(page.getByTestId('phone-now')).toHaveCount(0)
   await expect.poll(() => dayOf(srv, today).asked?.lateWake, { timeout: 30_000 }).toBe('now')
   await page.screenshot({ path: `${SHOTS}/wstalem-pasek-po.png` })
   await page.getByRole('button', { name: 'Cofnij', exact: true }).first().tap()
@@ -107,7 +107,6 @@ test('blok zaczęty we śnie po pierwszym stałym też wraca do planu; słowa pr
   await go(page, 'today')
   await page.setViewportSize({ width: 320, height: 693 })
   await page.getByTestId('bar-phone-open').tap()
-  await page.getByTestId('bar-group-more').first().tap()
   const hint = page.getByTestId('bar-woke-now-hint')
   await expect(hint).toHaveText(/^Pobudka \d\d:\d\d, poranne bloki \d+ min później, 1 blok wraca do planu; stałe zostają$/)
   const whole = (l: Locator) => l.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= window.innerWidth)
@@ -115,7 +114,7 @@ test('blok zaczęty we śnie po pierwszym stałym też wraca do planu; słowa pr
   expect(await whole(hint)).toBe(true)
   await page.screenshot({ path: `${SHOTS}/wraca-pasek-320.png` })
   await page.getByTestId('bar-woke-now').tap()
-  // The line of the result in the unfolded bar and – after „Zwiń” – in the row under the folded one: all its words and „Cofnij” on the screen.
+  // The sheet is gone; the line of the result in the row under the bar's line: all its words and „Cofnij” on the screen.
   const line = page.getByTestId(`bar-line-wokeNow:${today}`)
   const said = async (shot: string) => {
     await expect(line).toContainText(/Przesunięto 1 blok o \d+ min · 1 blok wraca do planu/, { timeout: 30_000 })
@@ -123,8 +122,7 @@ test('blok zaczęty we śnie po pierwszym stałym też wraca do planu; słowa pr
     await tapped(page, line.getByRole('button', { name: 'Cofnij', exact: true }))
     await page.screenshot({ path: `${SHOTS}/${shot}.png` })
   }
-  await said('wraca-rozwiniety-320')
-  await page.getByTestId('bar-phone-close').tap()
+  await expect(page.getByTestId('phone-now')).toHaveCount(0)
   await expect(page.getByTestId('bar-phone-row')).toContainText('1 blok wraca do planu')
   await said('wraca-wiersz-320')
   await expect.poll(() => dayOf(srv, today).asked?.lateWake, { timeout: 30_000 }).toBe('now')

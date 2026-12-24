@@ -25,7 +25,7 @@ const syncNow = async (page: Page) => {
   await go(page, 'today')
 }
 
-test('1.67.0-TEL.1: rano bez check-inu – linia „Jak się czujesz? · jak zwykle · pytania ▸”, zapis z paska, „Zatwierdź” z „bez zmian”, sygnały na górze „⋯”', async ({ page }) => {
+test('1.67.0-TEL.1: rano bez check-inu – linia „Jak się czujesz? · jak zwykle · pytania ▸”, zapis z paska, „Zatwierdź” z „bez zmian”, sygnały w arkuszu „Teraz”', async ({ page }) => {
   const { srv, today } = await openPhone(page, { hour: 5, seed: 'empty' })
   await expect(page.getByTestId('bar-phone-text')).toHaveText('Jak się czujesz?')
   await expect(page.getByTestId('bar-phone-main')).toHaveText('jak zwykle')
@@ -33,8 +33,9 @@ test('1.67.0-TEL.1: rano bez check-inu – linia „Jak się czujesz? · jak zwy
   console.log('TEL.1 linia paska:', bar)
   await page.screenshot({ path: `${S}/1.67.0-TEL.1-01-linia-rano.png` })
   await page.getByTestId('bar-phone-main').click()
-  await expect(page.getByTestId('bar-phone-text')).toHaveText('Check-in: jak zwykle')
-  await expect(page.getByTestId('bar-phone-main')).toHaveText('Cofnij')
+  // The result stands in the row under the line (D1126).
+  await expect(page.getByTestId('bar-phone-row')).toContainText('Check-in: jak zwykle')
+  await expect(page.getByTestId('bar-phone-row').getByRole('button', { name: 'Cofnij' })).toBeVisible()
   await expect(page.getByTestId('checkin')).toHaveCount(0)
   await expect.poll(() => events(srv, today).filter((e) => e.k === 'energy.checkin').length, { timeout: 30_000 }).toBe(1)
   await page.screenshot({ path: `${S}/1.67.0-TEL.1-02-po-jak-zwykle.png` })
@@ -51,15 +52,12 @@ test('1.67.0-TEL.1: rano bez check-inu – linia „Jak się czujesz? · jak zwy
     console.log('TEL.1 zdarzenia po „Zatwierdź”:', events(srv, today).map((e) => e.k))
   } else console.log('TEL.1 „Zatwierdź” nie stoi (plan nie czeka)')
 
-  // „⋯” of the unfolded bar: the signals at its top.
+  // The sheet „Teraz” (D1127 – it took the place of „⋯” of the unfolded bar): the signals at once, over the rest.
   await page.getByTestId('bar-phone-open').click()
-  await page.waitForTimeout(500)
-  const more = page.getByTestId('bar-group-more')
-  if (await more.count()) await more.first().click()
   await expect(page.getByTestId('bar-signals')).toBeVisible({ timeout: 10_000 })
-  const first = await page.getByTestId('bar-more-actions').evaluate((el) => (el.firstElementChild as HTMLElement | null)?.getAttribute('data-testid'))
-  console.log('TEL.1 pierwszy rząd „⋯”:', first, '|', (await page.getByTestId('bar-signals').innerText()).replace(/\s+/g, ' '))
-  expect(first).toBe('bar-signals')
+  const y = (id: string) => page.getByTestId(id).evaluate((el) => el.getBoundingClientRect().top)
+  console.log('TEL.1 sygnały w arkuszu:', (await page.getByTestId('bar-signals').innerText()).replace(/\s+/g, ' '))
+  expect(await y('bar-signals')).toBeLessThan(await y('phone-now-rest'))
   await page.screenshot({ path: `${S}/1.67.0-TEL.1-04-wiecej-sygnaly.png` })
 })
 
@@ -102,11 +100,10 @@ test('1.66.0-TEL.1: rytuał na telefonie – krótka karta, trzy duże odpowiedz
   expect(close).not.toMatch(/do potwierdzenia/)
   // The bar: „Jak minął dzień?” – its answer closes the day.
   console.log('TEL.1(1.66) zwinięty pasek:', await page.getByTestId('bar-phone-text').innerText(), '|', await page.getByTestId('bar-phone-main').innerText().catch(() => ''))
-  // Folded, the bar's one line is the next start; „Jak minął dzień?” is a line of the unfolded bar (as on the computer under more lines, RD.4).
-  await page.getByTestId('bar-phone-open').click()
+  // The bar's one line is the next start; „Jak minął dzień?” stands in the row under it (D1126).
   const felt = page.getByTestId(`bar-line-dayFelt:${today}`)
   await expect(felt).toBeVisible({ timeout: 10_000 })
-  console.log('TEL.1(1.66) rozwinięty pasek:', (await felt.innerText()).replace(/\s+/g, ' '))
+  console.log('TEL.1(1.66) wiersz pod linią:', (await felt.innerText()).replace(/\s+/g, ' '))
   await page.screenshot({ path: `${S}/1.66.0-TEL.1-02-pasek.png` })
   await felt.getByRole('button', { name: 'jak zwykle' }).click()
   await expect.poll(() => events(srv, today).filter((e) => e.k === 'ritual.close').length, { timeout: 30_000 }).toBe(1)

@@ -78,9 +78,11 @@ for (const o of [{ width: 390 }, { width: 320 }, { width: 390, text: '1.3' }, { 
     await row(page).getByRole('button', { name: 'Cofnij' }).tap()
     await expect(row(page)).toContainText(asked)
     await expect.poll(starts, { timeout: 30_000 }).toEqual(before)
-    // The unfolded bar has the same line with the same button.
+    // The sheet „Teraz” (D1127) does not say it again: the row under the line keeps it.
     await page.getByTestId('bar-phone-open').click()
-    await expect(page.getByTestId('bar-line-overlap:ob').getByRole('button')).toHaveText('Przesuń resztę o 20 min')
+    await expect(page.getByTestId('phone-now')).toBeVisible()
+    await expect(page.getByTestId('phone-now').getByTestId('bar-line-overlap:ob')).toHaveCount(0)
+    await expect(row(page).getByTestId('bar-line-overlap:ob').getByRole('button')).toHaveText('Przesuń resztę o 20 min')
     await shot('3-rozwiniety')
   })
 }

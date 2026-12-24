@@ -84,8 +84,11 @@ export function SheetGrabBar({ grip, onClose, testId }: { grip: Record<string, u
 
 /** The dark layer's part above a sheet that must stay: a touch there closes it, and the status bar's strip is never the only place (P-25, D846). */
 export const SHEET_TOP_BACKDROP_PX = 44
+const SHEET_MAX = `calc(100% - ${SHEET_TOP_BACKDROP_PX}px - env(safe-area-inset-top, 0px))`
+/** The least height a sheet with `top` keeps (its grip, its title and a field over the keyboard) before it covers what stands above it. */
+const SHEET_ROOM = '22rem'
 
-export function Sheet({ title, children, actions, full, boxRef, onClose, ...rest }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; /** The whole screen (the search, a long form). */ full?: boolean; boxRef?: React.Ref<HTMLDivElement>; /** D846: the sheet has the grip and „×”, and keeps 44 pt of the backdrop above it. */ onClose?: () => void; 'data-testid'?: string; 'aria-label'?: string }) {
+export function Sheet({ title, children, actions, full, boxRef, onClose, top = 0, ...rest }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; /** The whole screen (the search, a long form). */ full?: boolean; boxRef?: React.Ref<HTMLDivElement>; /** D846: the sheet has the grip and „×”, and keeps 44 pt of the backdrop above it. */ onClose?: () => void; /** What it leaves on view above it (px from the top of the screen), as long as it has `SHEET_ROOM` itself. */ top?: number; 'data-testid'?: string; 'aria-label'?: string }) {
   const drag = useSheetDrag(() => onClose?.())
   // D1007: the sheet is a named dialog – by its own label, else by its heading.
   const titleId = useId()
@@ -100,7 +103,7 @@ export function Sheet({ title, children, actions, full, boxRef, onClose, ...rest
       data-testid={rest['data-testid']}
       data-sheet={full ? 'full' : 'sheet'}
       className={cx('flex w-full animate-slide-up flex-col border border-b-0 border-line-strong bg-panel outline-none', full ? 'h-full' : onClose ? 'rounded-t-xl' : 'max-h-[92%] rounded-t-xl')}
-      style={onClose ? { ...drag.style, maxHeight: `calc(100% - ${SHEET_TOP_BACKDROP_PX}px - env(safe-area-inset-top, 0px))` } : undefined}
+      style={onClose ? { ...drag.style, maxHeight: top > 0 ? `max(calc(100% - ${top}px), min(${SHEET_MAX}, ${SHEET_ROOM}))` : SHEET_MAX } : undefined}
     >
       {onClose && <SheetGrabBar grip={drag.grip} onClose={onClose} testId="sheet" />}
       {title != null && <h2 id={titleId} className="shrink-0 border-b border-line px-4 py-3 text-[15px] font-medium">{title}</h2>}

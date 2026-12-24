@@ -42,16 +42,15 @@ test('1.64.0-SS.10 – telefon: dopisek „zacznie się sam”, „Nie zaczynaj�
     // The phone's bar line (if any) – the same words as the computer's.
     console.log('phone header:', (await page.getByTestId('phone-header').innerText().catch(() => '')).replace(/\s+/g, ' '))
     await page.screenshot({ path: `${SHOTS}/1.64.0-SS.10-01-tel-dopisek.png` })
-    // The bar unfolded: the line of the start by itself, as the computer's bar.
+    // The line of the start by itself, as the computer's bar: in the row under the bar's line (D1126) or in the sheet „Teraz” (D1127).
     await page.getByTestId('bar-phone-open').click()
     const barLine = page.locator(`[data-testid="bar-line-autoStart:${today}:z"]`)
     await expect(barLine).toContainText(`Kolacja – zacznie się sam o`)
     await expect(barLine.getByRole('button', { name: 'Nie zaczynaj' })).toBeVisible()
     console.log('phone bar line:', (await barLine.innerText()).replace(/\s+/g, ' '))
     await page.screenshot({ path: `${SHOTS}/1.64.0-SS.10-01b-tel-pasek-rozwiniety.png` })
-    await page.keyboard.press('Escape')
-    await page.getByTestId('bar-phone-close').click().catch(() => undefined)
-    await expect(barLine).toHaveCount(0)
+    await page.getByTestId('sheet-close').click()
+    await expect(page.getByTestId('phone-now')).toHaveCount(0)
 
     // A tap on the note = „Nie zaczynaj”: no sheet, the note says it, the toast has „Cofnij”; the mark goes to the folder.
     await note.click()

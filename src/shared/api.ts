@@ -403,6 +403,8 @@ export interface BarLayout {
 export interface WidgetActResult {
   ok: boolean
   why: string | null
+  /** The phone only (D1127): a cost waits for „Potwierdź” after this click – the sheet „Teraz” shows it instead of closing. */
+  waits?: true
 }
 
 export type WidgetAction =

@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { activityOf } from '@shared/engine/activity'
 import { autoActions } from '@shared/engine/auto'
+import { lastDrink } from '@shared/engine/care'
 import { requestAction, type RequestAction } from '@shared/engine/requests'
 import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { CLICK_UNDO_TEXT } from '@shared/engine/clickUndo'
@@ -154,9 +155,26 @@ describe('„Cofnij” kliknięcia paska (undoClick, D564 P18)', () => {
     click(s, '08:00', { a: 'start', block: 'a' })
     expect(click(s, '08:10', { a: 'undoClick', ids: ['nie-ma'] })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.gone })
     expect(click(s, '08:10', { a: 'undoClick', ids: [] })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.gone })
-    const water = click(s, '08:15', { a: 'drink' })
-    expect(click(s, '08:16', { a: 'undoClick', ids: water.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.foreign })
+    const fewer = click(s, '08:15', { a: 'fewer' })
+    expect(click(s, '08:16', { a: 'undoClick', ids: fewer.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.foreign })
     expect(fgId(s, '08:17')).toBe('a')
+  })
+
+  it('„wypite” cofnięte (D1127, telefon): woda liczy się znowu od poprzedniego; późniejsze kliknięcia tego nie blokują, a „wypite” – innych', () => {
+    const s = day()
+    const last = (time: string) => lastDrink(s.events, s.state(time))
+    click(s, '08:00', { a: 'start', block: 'a' })
+    const first = click(s, '08:05', { a: 'drink' })
+    const before = last('08:09')
+    const drunk = click(s, '08:10', { a: 'drink' })
+    expect(last('08:11')).toBe(before + 5 * 60_000)
+    const pause = click(s, '08:12', { a: 'pause' })
+    expect(click(s, '08:13', { a: 'undoClick', ids: drunk.ids }).ok).toBe(true)
+    expect(last('08:14')).toBe(before)
+    click(s, '08:14', { a: 'drink' })
+    expect(click(s, '08:15', { a: 'undoClick', ids: pause.ids }).ok).toBe(true)
+    expect(fgId(s, '08:16')).toBe('a')
+    expect(click(s, '08:16', { a: 'undoClick', ids: first.ids }).ok).toBe(true)
   })
 
   it('sygnał i ocena puli cofnięte: energia jak bez nich (także po późniejszych kliknięciach)', () => {

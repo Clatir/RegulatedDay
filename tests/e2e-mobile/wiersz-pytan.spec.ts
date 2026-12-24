@@ -96,7 +96,7 @@ for (const o of [{ width: 320 }, { width: 360 }, { width: 390 }, { width: 430 },
   })
 }
 
-test('rutyna: „✓ Wszystkie” i „Kroki ▸” w wierszu – „Kroki ▸” rozwija pasek na krokach, po zwinięciu wiersz pyta dalej', async ({ page }) => {
+test('rutyna: „✓ Wszystkie” i „Kroki ▸” w wierszu – „Kroki ▸” otwiera arkusz „Teraz” na krokach (D1127), po zamknięciu wiersz pyta dalej', async ({ page }) => {
   await meeting(page, { width: 360, routine: true })
   // The bar asks of a routine from the start of its block to 3 h after its end – here with nothing else to ask; the line's button is still „Skończyłem”.
   await expect(row(page)).toContainText('Porządki po pracy')
@@ -104,10 +104,12 @@ test('rutyna: „✓ Wszystkie” i „Kroki ▸” w wierszu – „Kroki ▸�
   await whole(page)
   await page.screenshot({ path: `${SHOTS}/rutyna.png` })
   await row(page).getByRole('button', { name: 'Kroki ▸' }).tap()
-  await expect(page.getByTestId('bar-routine-steps')).toContainText('zmywarka')
-  await expect(row(page)).toHaveCount(0)
+  await expect(page.getByTestId('phone-now').getByTestId('bar-routine-steps')).toContainText('zmywarka')
+  // The line and the row stay over it (D1126).
+  await expect(row(page)).toContainText('Porządki po pracy')
   await page.screenshot({ path: `${SHOTS}/rutyna-kroki.png` })
-  await page.getByTestId('bar-phone-close').tap()
+  await page.getByTestId('sheet-close').tap()
+  await expect(page.getByTestId('phone-now')).toHaveCount(0)
   await row(page).getByRole('button', { name: '✓ Wszystkie' }).tap()
   await expect(row(page).getByRole('button', { name: 'Cofnij' })).toBeVisible()
   await whole(page)

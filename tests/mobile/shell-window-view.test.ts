@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // The phone's window kept mounted under „Więcej” and the phone's settings (`hidden`, the window's state kept – TEL4): not on view there
-// (`OnView`, T4810, T4811 – przegląd scalenia r2, T4825). The unfolded bar's question („Dalej?”, D231) is not reported as seen while
+// (`OnView`, T4810, T4811 – przegląd scalenia r2, T4825). The question in the row under the bar's line („Dalej?”, D231, D1126) is not reported as seen while
 // another tab covers the window – neither at once, nor at the window's focus, nor every 15 s – and is at once when the window is back;
-// its Esc layers let the key through. The real shell; the window stands in for its top with the real bar.
+// the sheet „Teraz” (D1127) never stays open behind another tab. The real shell; the window stands in for its top with the real bar.
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +25,9 @@ const asking = (): WidgetView => ({
   day: '2026-10-21',
   lines: [],
   requests: { people: [], running: null, interrupted: null },
+  // The block in front: the line's button is its „Skończyłem”, the row under the line asks.
+  block: { id: 'a', name: 'Pisanie', className: 'praca', endsAt: null },
+  buttons: { ...noFolderView().buttons, finished: true },
   question: { id: QUESTION, text: 'Dalej?', actions: [{ id: 'next', label: 'Dalej' }], dot: true }
 })
 
@@ -72,8 +75,7 @@ beforeEach(() => {
   useDayPanels.setState({ hidden: [] })
   useUi.setState({ page: 'today', day: null })
   usePhoneTab.setState({ tab: 'main', quick: false })
-  // The bar unfolded (the folded line says no question as seen – `useSeen` is the full bar's).
-  usePhoneChrome.setState({ barOpen: true, hidden: false })
+  usePhoneChrome.setState({ now: null, hidden: false, quickText: '', quickAsRequest: false })
   usePhone.setState({ phase: 'ready', message: null, busy: false, expired: false, sync: { ...SYNC, state: 'idle' } })
   useWidget.setState({ view: asking() })
   el = document.createElement('div')
@@ -94,6 +96,8 @@ const render = () =>
     root.render(createElement(Shell))
   })
 const byId = (id: string) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+/** The sheet is a portal: it stands in the body. */
+const inSheet = (id: string) => document.querySelector<HTMLElement>(`[data-testid="phone-now"] [data-testid="${id}"]`)
 const tab = (t: 'main' | 'more' | 'phone') => act(() => usePhoneTab.setState({ tab: t }))
 
 describe('okno schowane pod „Więcej” i ustawieniami telefonu nie jest na widoku (przegląd scalenia r2, T4825)', () => {
@@ -105,7 +109,7 @@ describe('okno schowane pod „Więcej” i ustawieniami telefonu nie jest na wi
       tab(other)
       // The window kept, hidden under the other tab.
       expect(el.querySelector('[data-phone-window]')!.classList.contains('hidden')).toBe(true)
-      expect(byId('bar-quick')).not.toBeNull()
+      expect(byId('bar-phone-row')).not.toBeNull()
       act(() => void window.dispatchEvent(new Event('focus')))
       act(() => void vi.advanceTimersByTime(15_000))
       expect(seen).not.toHaveBeenCalled()
@@ -113,21 +117,26 @@ describe('okno schowane pod „Więcej” i ustawieniami telefonu nie jest na wi
       expect(seen).toHaveBeenCalledWith([QUESTION])
     })
 
-  it('Esc pod „Więcej” nie zwija pola „Do skrzynki” w schowanym oknie – idzie dalej; po powrocie pole z tekstem stoi', () => {
+  it('arkusz „Teraz” (D1127) zamyka się z wyjściem z okna: pod „Więcej” go nie ma, Esc idzie dalej; po powrocie sam się nie otwiera, a tekst wpisany w polu czeka', () => {
     render()
     const lower = vi.fn()
     const off = onEscapeLayer(lower)
-    act(() => byId('bar-quick')!.click())
-    const input = byId('bar-quick-title') as HTMLInputElement
+    act(() => byId('bar-phone-open')!.click())
+    expect(document.querySelector('[data-testid="phone-now"]')).not.toBeNull()
+    act(() => inSheet('bar-quick')!.click())
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Mleko')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(inSheet('bar-quick-title'), 'Mleko')
+      inSheet('bar-quick-title')!.dispatchEvent(new Event('input', { bubbles: true }))
     })
     tab('more')
+    expect(document.querySelector('[data-testid="phone-now"]')).toBeNull()
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     expect(lower).toHaveBeenCalledTimes(1)
     tab('main')
-    expect((byId('bar-quick-title') as HTMLInputElement).value).toBe('Mleko')
+    expect(document.querySelector('[data-testid="phone-now"]')).toBeNull()
+    act(() => byId('bar-phone-open')!.click())
+    act(() => inSheet('bar-quick')!.click())
+    expect((inSheet('bar-quick-title') as HTMLInputElement).value).toBe('Mleko')
     off()
   })
 })

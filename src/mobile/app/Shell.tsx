@@ -39,7 +39,7 @@ import { QuickApp } from '@renderer/widget/QuickApp'
 import { ScrollAway } from '@renderer/components/ScrollAway'
 import { useHandleFocus, useSwipe } from '@renderer/components/PanelHandle'
 import { PhoneSlotsContext, type PhoneSlots } from '@renderer/components/phoneSlots'
-import { leaveWindow, usePhoneChrome } from '@renderer/store/phoneChrome'
+import { closeNow, leaveWindow, usePhoneChrome } from '@renderer/store/phoneChrome'
 import { openConcepts } from '@renderer/store/help'
 import { focusHandleOf, panelId, setPanelHidden, usePanelAway } from '@renderer/store/dayPanels'
 import { dismissMessage, dismissNotes, dismissStorage, dismissSyncMessage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
@@ -117,6 +117,8 @@ function openQuickFromNav(): void {
 
 export const openQuick = (): void => {
   commitActiveField()
+  // One sheet at a time (D1127): opened from outside the window (a link) over the sheet „Teraz” – that one closes.
+  closeNow()
   // An empty field starts as a task, as on the computers.
   usePhoneTab.setState((s) => ({ quick: true, quickAsRequest: s.quickAsRequest && !!s.quickText.trim(), quickImportant: s.quickImportant && !!s.quickText.trim() }))
 }
@@ -388,8 +390,8 @@ function Chevron({ up }: { up: boolean }) {
  */
 export function PhoneTopToggle() {
   const put = usePanelAway('top', true)
-  // Scrolled away (D830 – the unfolded bar never is): for the icon the top is away too – ⌄, and its tap brings it back at once.
-  const scrolled = usePhoneChrome((s) => s.hidden && !s.barOpen)
+  // Scrolled away (D830): for the icon the top is away too – ⌄, and its tap brings it back at once.
+  const scrolled = usePhoneChrome((s) => s.hidden)
   const away = put || scrolled
   const sync = usePhone((s) => s.sync)
   const expired = usePhone((s) => s.expired)

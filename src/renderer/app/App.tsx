@@ -13,7 +13,7 @@ import { RITUAL_CASES_PAGE } from '@shared/engine/cases'
 import { CHECKIN_PAGE } from '@shared/engine/checkin'
 import { useWidget } from '../store/widget'
 import { tellMorningHeld } from '../store/morningHeld'
-import { setBarOpen, setChromeHidden, usePhoneChrome } from '../store/phoneChrome'
+import { closeNow, openNow, setChromeHidden, usePhoneChrome } from '../store/phoneChrome'
 import { panelId, setPanelHidden, usePanelAway } from '../store/dayPanels'
 import { ScrollAway } from '../components/ScrollAway'
 import { OnView } from '../lib/onView'
@@ -24,7 +24,8 @@ import { modalOpen } from '../lib/escape'
 import { isEditable, useDeleteKey } from '../lib/deleteKey'
 import { useUndoKey } from '../lib/undoKey'
 import { DeleteDialog } from '../components/DeleteDialog'
-import { Bar } from '../widget/Bar'
+import { Bar, useReceivedAt } from '../widget/Bar'
+import { PhoneNow, TapShield } from './PhoneNow'
 import { PhoneParallel } from './PhoneParallel'
 import { OnScaleHost } from '../features/costWizard/OnScaleDialog'
 import { Palette } from '../features/search/Palette'
@@ -36,7 +37,7 @@ import { DIGIT_PAGES } from './pages'
 import { SideMenu } from './SideMenu'
 import { MenuAway, MenuFrame, toggleWindowPanels, TopAway, TopFrame } from './DayPanels'
 import { Toasts } from '../components/Toasts'
-import { cx, EmptyState } from '../components/ui'
+import { EmptyState } from '../components/ui'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { TodayPage } from '../features/today/TodayPage'
 import { CalendarPage } from '../features/calendar/CalendarPage'
@@ -116,52 +117,53 @@ export function showPhoneTop(): void {
 export const PHONE_TOP_HIDE = 'Schowaj górę ekranu'
 
 /**
- * The phone's top of the window (TEL4, D813, D898): no name – one row of 40 px, the bar „Teraz” and after it the sync's short state (the shell's
- * `PhoneSlot`, D898 – no line of the sync above); the bar folded to one line at every start (D827 – the unfolded state is `usePhoneChrome`'s,
- * memory only; unfolded, the sync's state stands in a line above the full bar), and away while the content scrolls down (D830, `ScrollAway`). On
- * „Dziś” (D883) the top goes away by the icon ⌃ in the day's row (`TodayPage` – the shell's `topToggle`) or a swipe of the folded top up, until
+ * The phone's top of the window (TEL4, D813, D898): no name – one row of 40 px, the bar „Teraz” as one line (D827) and after it the sync's short state (the shell's
+ * `PhoneSlot`, D898 – no line of the sync above), and away while the content scrolls down (D830, `ScrollAway`). A tap of the line opens the sheet „Teraz” from the bottom
+ * (D1127, `PhoneNow` – `usePhoneChrome.now`, memory only); the line, its button and the row under it stay as they are. On
+ * „Dziś” (D883) the top goes away by the icon ⌃ in the day's row (`TodayPage` – the shell's `topToggle`) or a swipe of it up, until
  * the icon ⌄ brings it back – no row of a handle under it nor under the notch (D898). Away it stays mounted, hidden and inert (T4691): the bar
- * keeps what it holds – not on view (`OnView`, T4810, T4811: no Esc of its own, no question seen); nor is the folded one scrolled away: its row asks a question
- * (D1126 – one row under the line, over the whole width). Unfolded, the bar is the finger's (it may scroll) – the swipe of the top is off (T4696).
+ * keeps what it holds – not on view (`OnView`, T4810, T4811: no Esc of its own, no question seen); nor is the one scrolled away: its row asks a question
+ * (D1126 – one row under the line, over the whole width).
  */
 function PhoneHead({ view }: { view: WidgetView | null }) {
-  const open = usePhoneChrome((s) => s.barOpen)
+  const now = usePhoneChrome((s) => s.now)
   const hidden = usePhoneChrome((s) => s.hidden)
   const today = useUi((s) => s.page === 'today')
+  const place = useUi((s) => `${s.page}|${s.day ?? ''}`)
   const away = usePanelAway('top', today)
   const swipe = useSwipe('up', () => setPanelHidden('top', true), true)
-  const swipes = today && !open
-  // D1024: the sheet of the group opened by „+K w tle” of the folded line (`PhoneParallel`) – it goes when the bar unfolds or nothing is behind any more.
+  const receivedAt = useReceivedAt(view)
+  // D1024: the sheet of the group opened by „+K w tle” of the line (`PhoneParallel`) – one sheet at a time: closed for good when „Teraz” opens (or its view is gone), it never comes back by itself.
   const [group, setGroup] = useState(false)
   const closeGroup = useCallback(() => setGroup(false), [])
-  // The bar unfolded or its view gone: the sheet is closed for good – folded again, it never comes back by itself.
+  const open = useCallback((steps?: string) => openNow(steps ?? null), [])
+  const isOpen = now != null
   const noView = view == null
   useEffect(() => {
-    if (open || noView) setGroup(false)
-  }, [open, noView])
-  const sheet = group && !open
+    if (isOpen || noView) setGroup(false)
+    if (noView) closeNow()
+  }, [isOpen, noView])
+  // Another screen or day shown under „Teraz” – the sheet goes with the one it was opened over.
+  useEffect(() => closeNow, [place])
   return (
     <>
       <div className="shrink-0" hidden={away} inert={away} data-testid="phone-head-kept">
-        <OnView when={!away && (open || !hidden)}>
-          <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
-            <div {...(swipes ? swipe.handlers : {})} className={swipes ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
-              <header className={cx('flex shrink-0 border-b border-line bg-bg px-2 py-1', open ? 'flex-col' : 'flex-wrap items-center gap-1.5')} data-testid="phone-header">
-                {open && (
-                  <div className="flex justify-end">
-                    <PhoneSlot name="sync" />
-                  </div>
-                )}
-                {/* Folded, the bar's line and the row under it (D1126) are items of this row: the row under takes the whole width, the sync's state stands beside the line. */}
-                <div className={open ? 'min-w-0 flex-1' : 'contents'}>{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen, parallel: () => setGroup(true) }} />}</div>
-                {!open && <PhoneSlot name="sync" />}
+        <OnView when={!away && !hidden}>
+          <ScrollAway hidden={hidden} data-testid="phone-header-away">
+            <div {...(today ? swipe.handlers : {})} className={today ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
+              {/* The bar's line and the row under it (D1126) are items of this row: the row under takes the whole width, the sync's state stands beside the line. */}
+              <header className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-bg px-2 py-1" data-testid="phone-header">
+                {view && <Bar view={view} mode="main" grows="down" fold={{ opened: isOpen, open, parallel: () => setGroup(true) }} />}
+                <PhoneSlot name="sync" />
               </header>
             </div>
           </ScrollAway>
         </OnView>
       </div>
-      {/* Outside the swipe's div and `OnView`: the sheet's events bubble through the React tree – a drag of its grip would swipe the top away. */}
-      {sheet && view && <PhoneParallel view={view} onClose={closeGroup} />}
+      {/* Outside the swipe's div and `OnView`: the sheets' events bubble through the React tree – a drag of a grip would swipe the top away. */}
+      {group && !isOpen && view && <PhoneParallel view={view} onClose={closeGroup} />}
+      <WindowBoundary {...WINDOW_GUARDS.now}>{now && view && <PhoneNow view={view} receivedAt={receivedAt} steps={now.steps} onClose={closeNow} />}</WindowBoundary>
+      <TapShield on={isOpen} />
     </>
   )
 }
@@ -225,7 +227,8 @@ export function App() {
   // D1109: the answers chosen on the card „Plan poranny”, not written yet – the bar's „Zatwierdź” waits for them.
   useEffect(tellMorningHeld, [])
   // D1069: the bar's „pytania ▸” – „Dziś” with the check-in's questions (`CHECKIN_PAGE`); D1096: „Pokaż ▸” of the sprawy left – the ritual on them.
-  useEffect(() => window.rd.onNavigate((p) => (p === 'ritual' ? openRitual() : p === RITUAL_CASES_PAGE ? openRitualCases() : p === CHECKIN_PAGE ? openCheckin() : (PAGES as string[]).includes(p) && navigate(p as Page))), [])
+  // D1127: what the app shows you (a tapped notification) never stands under the phone's sheet „Teraz” – also when the window is on that screen already.
+  useEffect(() => window.rd.onNavigate((p) => (closeNow(), p === 'ritual' ? openRitual() : p === RITUAL_CASES_PAGE ? openRitualCases() : p === CHECKIN_PAGE ? openCheckin() : (PAGES as string[]).includes(p) && navigate(p as Page))), [])
   return (
     // Below 1024×700 (a small work area, the scale 150 %) the whole window scrolls vertically.
     <div className={compact ? 'flex h-full min-h-0 flex-col overflow-y-auto' : 'flex h-full min-h-[460px] flex-col overflow-y-auto'} data-testid="main-window" data-compact={compact ? 'true' : undefined}>

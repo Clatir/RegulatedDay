@@ -166,11 +166,13 @@ test('telefon 390 px: „Do Skrzynki” i „Sprawy” – podpowiedź przyjęta
   await page.getByTestId('case-add-save').click()
   await expect.poll(() => task('Analiza wykresów ropy'), { timeout: 30_000 }).toEqual([['analiza', 15]])
 
-  // The bar „Teraz” unfolded: its own field.
+  // The sheet „Teraz” (D1127): the bar's own field.
   await page.getByTestId('bar-phone-open').click()
   await page.getByTestId('bar-quick').click()
   await page.getByTestId('bar-quick-title').fill('Analiza wykresów gazu')
   await expect(page.getByTestId('task-like-offer')).toContainText('Analiza · 15 min')
+  // The sheet's buttons take no tap for a moment after they changed.
+  await expect(page.getByTestId('phone-now-body')).not.toHaveAttribute('data-held', 'on')
   await fits(page, page.getByTestId('task-like-offer'))
   await shot(page, 'pasek-oferta-390')
   await page.getByTestId('task-like-offer').click()

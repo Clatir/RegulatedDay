@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { PHONE_NAV_VAR } from '@renderer/components/touchBars'
 import { DAY_PANELS_KEY, panelId, setPanelHidden, useDayPanels } from '@renderer/store/dayPanels'
-import { usePhoneChrome } from '@renderer/store/phoneChrome'
+import { openNow, usePhoneChrome } from '@renderer/store/phoneChrome'
 import { useSearch } from '@renderer/features/search/searchStore'
 import { useUi } from '@renderer/store/ui'
 import type { PhoneHost } from '../../src/mobile/host/host'
@@ -39,7 +39,7 @@ beforeEach(() => {
   useUi.setState({ page: 'today', day: null })
   usePhoneTab.setState({ tab: 'main', quick: false })
   useSearch.setState({ open: false })
-  usePhoneChrome.setState({ barOpen: false, hidden: false })
+  usePhoneChrome.setState({ now: null, hidden: false })
   usePhone.setState({ message: null, busy: false, expired: false, sync: { ...SYNC, state: 'idle' } })
   el = document.createElement('div')
   document.body.appendChild(el)
@@ -207,7 +207,7 @@ describe('ikona góry w wierszu daty (D898)', () => {
     expect(byId('phone-top-dot')).toBeNull()
   })
 
-  it('góra schowana przewinięciem (D830) to dla ikony góra schowana: ⌄ z kropką, jedno dotknięcie ją pokazuje; rozwinięty pasek – ⌃', () => {
+  it('góra schowana przewinięciem (D830) to dla ikony góra schowana: ⌄ z kropką, jedno dotknięcie ją pokazuje; arkusz „Teraz” otwiera się z górą na widoku – ⌃', () => {
     setSync({ pending: 2 })
     render(PhoneTopToggle)
     act(() => usePhoneChrome.setState({ hidden: true }))
@@ -220,8 +220,10 @@ describe('ikona góry w wierszu daty (D898)', () => {
     expect(usePhoneChrome.getState().hidden).toBe(false)
     expect(hidden()).toEqual([])
     expect(byId('phone-top-hide')!.getAttribute('aria-expanded')).toBe('true')
-    // The unfolded bar never scrolls away (D830): on view – ⌃.
-    act(() => usePhoneChrome.setState({ hidden: true, barOpen: true }))
+    // The sheet „Teraz” opens with its line on view (D1127): ⌃.
+    act(() => usePhoneChrome.setState({ hidden: true }))
+    expect(byId('phone-top-hide')).toBeNull()
+    act(() => openNow())
     expect(byId('phone-top-hide')).not.toBeNull()
   })
 

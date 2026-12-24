@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The one row under the phone's folded bar (D1126): one question at a time in the bar's own order (what stands for hours last, T6450) with the bar's answers, the result of a click with its „Cofnij” in
- * the same place, nothing while the line itself asks; a routine's „Kroki ▸” unfolds the bar on its steps; the finger is held off for a moment when the row comes or goes.
+ * the same place, nothing while the line itself asks; a routine's „Kroki ▸” opens the sheet „Teraz” on its steps (D1127); the finger is held off for a moment when the row comes or goes.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -38,13 +38,13 @@ let root: Root | null = null
 let host: HTMLElement | null = null
 let widgetAction: ReturnType<typeof vi.fn<RdApi['widgetAction']>>
 let seen: ReturnType<typeof vi.fn<RdApi['seen']>>
-let toggle: ReturnType<typeof vi.fn<(open: boolean) => void>>
+let open: ReturnType<typeof vi.fn<(steps?: string) => void>>
 beforeEach(() => {
   widgetAction = vi.fn<RdApi['widgetAction']>(() => Promise.resolve())
   seen = vi.fn<RdApi['seen']>()
   const api: Partial<RdApi> = { widgetAction, seen, showMain: vi.fn(), barAction: vi.fn(() => Promise.resolve()), barLayout: vi.fn(), barDrag: () => undefined, onBarDragOver: () => () => undefined, panelTouch: () => undefined, quickToday: () => Promise.resolve({ today: DAY, nowMin: null }) }
   ;(window as unknown as { rd: Partial<RdApi> }).rd = api
-  toggle = vi.fn<(open: boolean) => void>()
+  open = vi.fn<(steps?: string) => void>()
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
 })
 afterEach(() => {
@@ -55,13 +55,14 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
-async function render(v: WidgetView, open = false) {
+/** `full` – the computer's bar of the same view (the phone's line has none of it). */
+async function render(v: WidgetView, full = false) {
   if (!host) {
     host = document.createElement('div')
     document.body.append(host)
     root = createRoot(host)
   }
-  await act(async () => root!.render(createElement(Bar, { view: v, mode: 'main', fold: { open, toggle } })))
+  await act(async () => root!.render(createElement(Bar, { view: v, mode: 'main', ...(full ? {} : { fold: { opened: false, open } }) })))
 }
 const q = (id: string) => host!.querySelector<HTMLElement>(`[data-testid="${id}"]`)
 const tap = (id: string) => act(async () => q(id)!.click())
@@ -116,7 +117,7 @@ describe('co stoi w wierszu (phoneRow)', () => {
     expect(phoneRow(running([FELT]), { button: 'start', text: 'koszt −31', left: 5_000 })).toBeNull()
   })
 
-  it('„Plan poranny czeka” z „Zatwierdź” (D1109) stoi pod linią, która pyta o check-in – kliknięcie zapisuje oba; bez „Zatwierdź” zostaje w rozwiniętym pasku', () => {
+  it('„Plan poranny czeka” z „Zatwierdź” (D1109) stoi pod linią, która pyta o check-in – kliknięcie zapisuje oba; bez „Zatwierdź” zostaje w arkuszu „Teraz”', () => {
     const checkin = l(`remind:${DAY}:checkin`, { text: 'Jak się czujesz?', actions: [{ id: 'usual', label: 'jak zwykle' }, { id: 'questions', label: 'pytania ▸' }] })
     expect(phoneMain(view([checkin, PLAN]), null)).toMatchObject({ id: 'checkin:usual' })
     expect(ids(phoneRow(view([checkin, PLAN]), null))).toEqual(['question', PLAN.id])
@@ -134,13 +135,13 @@ describe('co stoi w wierszu (phoneRow)', () => {
     expect(ids(phoneRow(view([checkin, done]), null))).toEqual(['result', done.id])
   })
 
-  it('linie, które tylko mówią, i te o komputerach zostają w rozwiniętym pasku', () => {
+  it('linie, które tylko mówią, i te o komputerach zostają w arkuszu „Teraz”', () => {
     for (const id of ['restart:a', 'paused:a', 'autoStart:a', 'overrun:a', 'fixedLeft:a', 'notExtended:a', 'hardEnd:a', 'moved:push', 'quick:1', 'deskChain:a', 'sync:onedrive', `remind:${DAY}:morning`, 'regenPlan:a'])
       expect(phoneRow(running([l(id)]), null), id).toBeNull()
     expect(phoneRow(running([{ ...FELT, actions: [] }]), null)).toBeNull()
   })
 
-  it('wynik przed pytaniami i tylko najnowszy; po zamknięciu dnia obie jego linie; bez „said” linia rozwiniętego paska wierszem nie jest', () => {
+  it('wynik przed pytaniami i tylko najnowszy; po zamknięciu dnia obie jego linie; bez „said” linia pełnego paska wierszem nie jest', () => {
     const [older, newer] = [said('clickUndo:finished:1', 1_000), said(`feltSaid:${DAY}:a`, 4_000)]
     expect(ids(phoneRow(running([older, FELT, newer]), null))).toEqual(['result', newer.id])
     const closed = [said(`dayClosed:${DAY}`, 5_000), said(`dayCases:${DAY}`, 5_000)]
@@ -181,7 +182,7 @@ describe('plan poranny w wierszu i w pasku (D1109)', () => {
     expect(sent()).toEqual([['line', `${PLAN.id}|approve`]])
   })
 
-  it('rozwinięty pasek ma tę samą listę pod linią, bez podpowiedzi (D229: byłaby osobnym oknem)', async () => {
+  it('pełny pasek ma tę samą listę pod linią, bez podpowiedzi (D229: byłaby osobnym oknem)', async () => {
     await render(view([PLAN]), true)
     expect(q('bar-detail-remind')!.textContent).toBe(PLAN.detail)
     expect(q('bar-detail-remind')!.hasAttribute('title')).toBe(false)
@@ -199,7 +200,7 @@ describe('słowa wyniku (answeredText)', () => {
 })
 
 describe('wiersz na ekranie', () => {
-  it('„Jak poszło?”: słowa z „×” w osobnym rzędzie, trzy odpowiedzi równej szerokości pod nimi; dotknięcie wysyła to co pasek i niczego nie rozwija', async () => {
+  it('„Jak poszło?”: słowa z „×” w osobnym rzędzie, trzy odpowiedzi równej szerokości pod nimi; dotknięcie wysyła to co pasek i nie otwiera arkusza', async () => {
     await render(running([FELT, ROUTINE]))
     expect(host!.querySelectorAll('[data-testid^="bar-line-"]')).toHaveLength(1)
     expect(q('bar-phone-row')!.dataset.kind).toBe('question')
@@ -212,7 +213,7 @@ describe('wiersz na ekranie', () => {
     expect(q('bar-act-felt-skip')!.getAttribute('aria-label')).toBe('Pomiń')
     await tap('bar-act-felt-heavier')
     expect(sent()).toEqual([['line', `${FELT.id}|heavier`]])
-    expect(toggle).not.toHaveBeenCalled()
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('wynik: słowa i „Cofnij” w tym samym miejscu; potem wiersza nie ma', async () => {
@@ -234,19 +235,16 @@ describe('wiersz na ekranie', () => {
     expect(new Set(seen.mock.calls.flatMap((c) => c[0]))).toEqual(new Set([NEXT.id]))
   })
 
-  it('rutyna: „✓ Wszystkie” z wiersza, „Kroki ▸” rozwija pasek na jej krokach; złożony pasek nic po tym nie trzyma', async () => {
+  it('rutyna: „✓ Wszystkie” z wiersza, „Kroki ▸” otwiera arkusz „Teraz” na jej krokach – linia i wiersz stoją dalej (D1127)', async () => {
     const v = running([ROUTINE], { routines: [{ line: ROUTINE.id, block: 'p', name: 'Poranek', normal: [{ id: 's1', name: 'woda', min: 5 }], worse: [] }] })
     await render(v)
     await tap('bar-act-routine-all')
     expect(sent()).toEqual([['line', `${ROUTINE.id}|all`]])
     await tap('bar-act-routine-steps')
-    expect(toggle).toHaveBeenLastCalledWith(true)
+    expect(open).toHaveBeenLastCalledWith(ROUTINE.id)
     expect(widgetAction).toHaveBeenCalledTimes(1)
-    await render(v, true)
-    expect(q('bar-routine-steps')!.textContent).toContain('woda')
-    await render(v)
-    await render(v, true)
     expect(q('bar-routine-steps')).toBeNull()
+    expect(q('bar-phone-row')!.textContent).toContain('Poranek: 1 z 3')
   })
 
   it('gdy wiersz się pojawia, zmienia albo znika, palec przez chwilę niczego nie trafia; pierwsze narysowanie i nowa treść tego samego wiersza – bez tego', async () => {
@@ -265,7 +263,7 @@ describe('wiersz na ekranie', () => {
     expect(held()).toBe(false)
     await render(running([said('clickUndo:answer:3', 1)]))
     expect(held()).toBe(true)
-    // Unfolded at once – nothing is held in the full bar.
+    // The full bar (the computer's) holds nothing.
     await render(running([said('clickUndo:answer:3', 1)]), true)
     expect(held()).toBe(false)
   })

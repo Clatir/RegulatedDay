@@ -413,7 +413,7 @@ test('sekcja „Dzień” pod osią: zwinięta z podsumowaniem w jednej linii, r
   await expect(page.getByTestId('day-side')).toHaveCount(1)
 })
 
-test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotknięcie linii rozwija pełny pasek, „Zwiń” zwija', async ({ page }) => {
+test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotknięcie linii otwiera od dołu arkusz „Teraz” (D1127), linia stoi dalej', async ({ page }) => {
   await prepare(page)
   await connect(page)
   const line = page.getByTestId('bar-phone-line')
@@ -431,17 +431,24 @@ test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotk
   const open = page.getByTestId('bar-phone-open')
   await expect(open).toHaveAttribute('aria-expanded', 'false')
   await open.click()
-  await expect(page.getByTestId('bar-buttons')).toBeVisible()
-  const fold = page.getByTestId('bar-phone-close')
-  await expect(fold).toHaveAttribute('aria-expanded', 'true')
-  expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await shot(page, 'bar-open')
-  // Unfolded it stays through another screen (memory of the phone), „Zwiń” folds it.
-  await page.getByTestId('phone-nav-week').click()
-  await expect(page.getByTestId('bar-buttons')).toBeVisible()
-  await fold.click()
-  await expect(line).toBeVisible()
+  const sheet = page.getByTestId('phone-now')
+  await expect(sheet.getByTestId('bar-quick')).toBeVisible()
+  await expect(open).toHaveAttribute('aria-expanded', 'true')
+  // The line, its button and the place they stand in – as before.
+  expect((await line.boundingBox())!).toEqual(box)
   await expect(page.getByTestId('bar-main')).toHaveCount(0)
+  const close = sheet.getByTestId('sheet-close')
+  expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await shot(page, 'bar-open')
+  await close.click()
+  await expect(sheet).toHaveCount(0)
+  await expect(line).toBeVisible()
+  // Another screen has the same line; the sheet opens there too.
+  await page.getByTestId('phone-nav-week').click()
+  await open.click()
+  await expect(sheet.getByTestId('bar-quick')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
 })
 
 test('przewinięcie osi palcem w dół chowa linię synchronizacji i pasek, w górę – wracają (D830); oś zyskuje miejsce bez skoku', async ({ page }) => {
@@ -489,11 +496,12 @@ test('przewinięcie osi palcem w dół chowa linię synchronizacji i pasek, w g�
     })
     .toBe('off')
   await expect(head).toHaveAttribute('data-away', 'off')
-  // The bar unfolded never goes away.
+  // Under the sheet „Teraz” (D1127) nothing goes away.
   await page.getByTestId('bar-phone-open').click()
+  await expect(page.getByTestId('phone-now')).toBeVisible()
   await pan(300)
   await expect(head).toHaveAttribute('data-away', 'off')
-  await page.getByTestId('bar-phone-close').click()
+  await page.getByTestId('sheet-close').click()
   await expect(sync).toHaveAttribute('data-away', 'off')
   // D831: the momentum after the lift counts too – a short pan of the finger, then the axis goes on without it, a frame a step.
   await scroll.evaluate(async (el) => {

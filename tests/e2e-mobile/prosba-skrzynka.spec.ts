@@ -86,16 +86,16 @@ async function sheet(page: Page, size: string): Promise<void> {
   await expect.poll(requests, { timeout: 30_000 }).toEqual([])
 }
 
-/** „+ Prośba do kolejki” of the bar „Teraz” unfolded: the bar's field with the buttons, the bar's line with „Cofnij”. */
+/** „+ Prośba do kolejki” of the sheet „Teraz” (D1127): the bar's field with the buttons, the result under the line with „Cofnij”. */
 async function bar(page: Page, size: string): Promise<void> {
   await page.getByTestId('bar-phone-open').click()
-  await page.getByTestId('bar-group-more').click()
-  await page.getByTestId('bar-group-request').click()
   await page.getByTestId('bar-request-queue').click()
   const field = page.getByTestId('bar-quick-title')
   await expect(field).toBeVisible()
   await expect(page.getByTestId('bar-quick-preview')).toHaveText('Prośba: bez osoby')
   await field.fill('klucze')
+  // The buttons just changed under the finger take no tap for a moment.
+  await expect(page.getByTestId('phone-now-body')).not.toHaveAttribute('data-held', 'on')
   await fits(page, page.getByTestId('quick-people').locator('button'))
   await page.getByTestId('quick-person-ola').click()
   await expect(field).toHaveValue('Ola: klucze')
@@ -103,18 +103,15 @@ async function bar(page: Page, size: string): Promise<void> {
   await shot(page, `pasek-${size}`)
   await field.press('Enter')
   await expect.poll(requests, { timeout: 30_000 }).toEqual([['request', 'ola', 'klucze']])
-  const line = page.getByText('Dodano prośbę: Ola – klucze')
-  await expect(line.first()).toBeVisible()
-  await shot(page, `pasek-po-${size}`)
-  // Folded: the row under the line has it too, with its „Cofnij” (10 s).
-  await page.getByTestId('bar-phone-close').click()
+  // Saved, the sheet is gone; the row under the line says it, with its „Cofnij” (10 s).
+  await expect(page.getByTestId('phone-now')).toHaveCount(0)
   const row = page.getByTestId('bar-phone-row')
   await expect(row).toContainText('Dodano prośbę: Ola – klucze')
   await fits(page, row.getByRole('button', { name: 'Cofnij' }))
   await shot(page, `wiersz-${size}`)
 }
 
-test('telefon 390 px: „Imię: treść” w „Do Skrzynki” z „Cofnij”; „+ Prośba do kolejki” – pole paska z przyciskami osób', async ({ page }) => {
+test('telefon 390 px: „Imię: treść” w „Do Skrzynki” z „Cofnij”; „+ Prośba do kolejki” – pole arkusza „Teraz” z przyciskami osób', async ({ page }) => {
   await open(page)
   await sheet(page, '390')
   await bar(page, '390')

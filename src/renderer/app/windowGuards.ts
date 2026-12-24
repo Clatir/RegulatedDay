@@ -10,11 +10,14 @@ import { closeSearch } from '../features/search/searchStore'
 import { cancelScopeAsk } from '../features/series/scopeAsk'
 import { cancelDeleteAsk } from '../lib/deleteKey'
 import { closeHelp } from '../store/help'
+import { closeNow } from '../store/phoneChrome'
 import { closeToast, useUi } from '../store/ui'
 import type { WindowGuard } from './WindowBoundary'
 
 export const WINDOW_GUARDS = {
   head: { closed: 'Pasek „Teraz” u góry okna ukryty' },
+  // The phone's sheet (D1127): the line it was opened from stays.
+  now: { closed: 'Arkusz „Teraz” zamknięty', onClose: closeNow },
   banners: { closed: 'Paski komunikatów nad ekranem ukryte' },
   palette: { closed: 'Wyszukiwarka zamknięta', onClose: closeSearch },
   help: { closed: 'Pomoc zamknięta', onClose: closeHelp },
