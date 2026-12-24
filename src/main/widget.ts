@@ -1381,9 +1381,12 @@ export class WidgetEngine {
     }
   }
 
-  /** D1109: an answer of yours chosen on the card waits there – for a row this morning still asks (one answered meanwhile elsewhere waits for nothing). */
+  /**
+   * D1109: an answer of yours chosen on the card waits there – for a row this morning still asks (one answered meanwhile elsewhere waits for nothing). A row with a
+   * button of its own there (`why` – „Strona B” with the fixes of the week, D1129) holds none: its table unfolded is no answer.
+   */
   private ownWaits({ date, write }: BarMorning): boolean {
-    return this.morningCard?.date === date && this.morningCard.own.some((r) => r === QUEUE_ROW || write.rows.includes(r) || write.waits.some((x) => x.row === r))
+    return this.morningCard?.date === date && this.morningCard.own.some((r) => r === QUEUE_ROW || write.rows.includes(r) || write.waits.some((x) => x.row === r && x.why == null))
   }
 
   /** The IPC `morningCard`: what the card holds now – known to the next click at once. */

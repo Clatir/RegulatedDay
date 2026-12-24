@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { calibrationPeriod, costEvidence, costProposals, inCalibration, reviewPrompt, timeProposals, timeSamples, type CalibrationDay, type CostEvidence } from '@shared/engine/calibration'
 import type { Pool } from '@shared/model/categories'
 import type { Answer } from '@shared/model/events'
+import { templateWithDuration } from '@shared/engine/templateCost'
 import { planBlock, type Template } from '@shared/model/plan'
 import { DEFAULT_SETTINGS, type RulesSettings } from '@shared/model/settings'
 import { modulesOfDay } from '@shared/engine/sideB'
@@ -129,6 +130,30 @@ describe('propozycje przeglądu', () => {
       { template: 't', block: 'y', fromMin: 25, toMin: 35 }
     ])
     expect(timeProposals([s(80), s(85), s(84), s(90)], [template], '2026-11-20')).toEqual([])
+  })
+
+  it('długość bloku ta sama co „zwykle trwa …”; ustawiona po początku pomiaru („Co poprawić”, „Na stałe w szablonie”) nie wraca (D1129)', () => {
+    const s = { category: 'analiza', plannedMin: 60, realMin: 84 }
+    const samples = [s, s, s, s, s]
+    // 60 × 1.4 = 85 by the multiplier; the hint's 75 – the same change, its number. Of „y” (25 → 35) the hint says something else: the review keeps its own.
+    const usual = (_c: string, minutes: number) => (minutes === 60 ? 75 : 60)
+    expect(timeProposals(samples, [template], '2026-11-20', { usual })[0]!.blocks.map((b) => [b.block, b.fromMin, b.toMin])).toEqual([['x', 60, 75], ['y', 25, 35]])
+    // As planned by the multiplier – no proposal, whatever the hint of the whole subcategory says of a shorter block.
+    const same = { ...s, realMin: 60 }
+    expect(timeProposals([same, same, same, same, same], [template], '2026-11-20', { usual })[0]!.blocks).toEqual([])
+    const set = (blocks: string[], date: string): Template =>
+      blocks.reduce((t, blockId) => {
+        const r = templateWithDuration(t, { date, blockId, today: date }, 75)
+        if (typeof r === 'string') throw new Error(r)
+        return r.template
+      }, template)
+    const left = (t: Template) => timeProposals(samples, [t], '2026-11-20', { since: '2026-11-02' })
+    // Accepted for tomorrow: today still has 60 min, the review leaves the block alone all the same.
+    expect(left(set(['x'], '2026-11-21'))[0]!.blocks.map((b) => b.block)).toEqual(['y'])
+    expect(left(set(['x'], '2026-11-10'))[0]!.blocks.map((b) => b.block)).toEqual(['y'])
+    // Set before the measuring began: measured with it – a proposal as any.
+    expect(left(set(['x'], '2026-10-20'))[0]!.blocks.map((b) => b.block)).toEqual(['x', 'y'])
+    expect(left(set(['x', 'y'], '2026-11-10'))).toEqual([])
   })
 
   it('koszty: z co najmniej 5 dni z kategorią – zmiana kosztu bloku (całości, D695), która przewidziałaby sygnały, w zakresie −100…100 (D568)', () => {

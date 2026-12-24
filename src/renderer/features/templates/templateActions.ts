@@ -55,13 +55,12 @@ async function makesDays(templateId: string, dates: readonly string[]): Promise<
  * The template's edit (the first entry) and the soft removal of the attachments the change takes (`templateRemovalIds`
  * over the template before and after it), each going with the template's edit; what their „Cofnij” needs. A removed
  * template the move of sessions made (D511, T1412): rd.json says it is gone (`movedLayer.gone`), with the template's edit
- * too – its type's days are never made from the layer as „not come yet”.
+ * too – its type's days are never made from the layer as „not come yet”. `at` – the instant written into them (D1129: one two devices write alike).
  */
-export async function withAttachments(edit: EditEntry, templateId: string, before: Template | null, after: Template | null): Promise<{ entries: EditEntry[]; undo: AttachmentUndo | null }> {
+export async function withAttachments(edit: EditEntry, templateId: string, before: Template | null, after: Template | null, at = Date.now()): Promise<{ entries: EditEntry[]; undo: AttachmentUndo | null }> {
   const tomorrow = tomorrowOf()
   const makes = await makesDays(templateId, sessionAttachmentDates(useData.getState().attachments, before, tomorrow))
   const { view, attachments } = useData.getState()
-  const at = Date.now()
   const removed = removalEdits(view?.attachments ?? [], templateRemovalIds(attachments, templateId, before, after, tomorrow, makes), at)
   const gone = after ? null : goneEdit(templateId, at)
   return { entries: withOwner(edit, gone ? [...removed, gone] : removed), undo: attachmentUndoOf(removed, at) }

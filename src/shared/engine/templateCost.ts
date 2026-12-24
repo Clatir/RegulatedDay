@@ -105,7 +105,7 @@ export interface TemplateCostChange {
  * those set by hand stay); the same template – nothing changes for any day (the button is off); a string – why not (the block or the template gone
  * meanwhile). `from` – the day the change takes effect from (a version that starts later – its start).
  */
-function templateWithField<T>(f: BlockField<T>, t: Template, at: { date: string; blockId: string; today: string }, value: T): TemplateCostChange | string {
+export function templateWithField<T>(f: BlockField<T>, t: Template, at: { date: string; blockId: string; today: string }, value: T): TemplateCostChange | string {
   if (t.archived) return templateCostArchivedText(t.name)
   const from = at.date < at.today ? at.today : at.date
   const version = versionForDay(t, from)

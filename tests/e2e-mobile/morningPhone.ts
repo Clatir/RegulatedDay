@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
+import { addDays } from '../../src/shared/time/zone'
 import { seedMorning, type MorningSeed } from '../e2e/morningSeed'
 import { pinClock } from './clock'
 import { closePhones } from './przegladPhone'
@@ -18,11 +19,15 @@ export async function closeMorningPhones(): Promise<void> {
   await closePhones()
 }
 
-/** The phone signed in on a folder with the heavier morning (`seedMorning`), its clock at the morning's hour; `prepare` – more files before it opens. */
-export async function openMorning(page: Page, viewport: { width: number; height: number }, o: Parameters<typeof seedMorning>[1] & { prepare?: (dir: string, seed: MorningSeed) => void } = {}): Promise<{ srv: PhoneServer; seed: MorningSeed }> {
-  const { prepare, ...seedOf } = o
+/**
+ * The phone signed in on a folder with the heavier morning (`seedMorning`), its clock at the morning's hour; `prepare` – more files before it opens; `fill` –
+ * another folder than that morning's (a week lived, D1129).
+ */
+export async function openMorning(page: Page, viewport: { width: number; height: number }, o: Parameters<typeof seedMorning>[1] & { prepare?: (dir: string, seed: MorningSeed) => void; fill?: (dir: string) => Promise<Pick<MorningSeed, 'today' | 'at'>> } = {}): Promise<{ srv: PhoneServer; seed: MorningSeed }> {
+  const { prepare, fill, ...seedOf } = o
   const dir = mkdtempSync(join(tmpdir(), 'rd-e2e-tel-poranek-'))
-  const seed = seedMorning(dir, seedOf)
+  const filled = await fill?.(dir)
+  const seed: MorningSeed = filled ? { yesterday: addDays(filled.today, -1), before: addDays(filled.today, -2), ...filled } : seedMorning(dir, seedOf)
   prepare?.(dir, seed)
   const srv = await startPhoneServer()
   servers.push(srv)

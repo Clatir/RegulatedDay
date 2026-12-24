@@ -6,5 +6,5 @@
     "jsx": "react-jsx",
     "types": []
   },
-  "include": ["src/renderer/**/*", "src/shared/**/*", "tests/web/**/*", "tests/unit/engine/dsl.ts", "tests/e2e/morningSeed.ts", "tests/e2e/seedAwake.ts"]
+  "include": ["src/renderer/**/*", "src/shared/**/*", "tests/web/**/*", "tests/unit/engine/dsl.ts", "tests/e2e/morningSeed.ts", "tests/e2e/seedAwake.ts", "tests/e2e/weekSeed.ts"]
 }

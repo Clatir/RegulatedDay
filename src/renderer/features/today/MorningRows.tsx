@@ -1,7 +1,7 @@
 /**
  * The rows of the morning plan's list „do decyzji” (D1108, D1110): the matter on the left, its answers on the right as chips – the chosen one lit (on the phone the
  * chips stand under the matter). A click only chooses; „Zatwierdź” writes. What needs more than a chip unfolds under its row in place: the questions of the
- * check-in, the time of „pracowałem do …”, the table of „Strona B”, the fields of the goals.
+ * check-in, the time of „pracowałem do …”, the table of „Strona B” with its „Co poprawić” (D1129 – a list with buttons of its own), the fields of the goals.
  */
 import type { ReactNode } from 'react'
 import type { UnclosedDay } from '@shared/api'
@@ -24,6 +24,7 @@ import { GoalsStep } from './GoalsStep'
 import { SideBStep } from './SideBStep'
 import type { MorningList } from './useMorningList'
 import { morningDayOf } from './useMorningList'
+import { WeekFixes } from './WeekFixes'
 
 const POOL_NAMES: Record<Pool, string> = { head: 'głowa', emotions: 'emocje', senses: 'bodźce', body: 'ciało' }
 
@@ -67,12 +68,12 @@ export function Choice({ on, choice, onPick, disabled, testId }: { on: boolean; 
   )
 }
 
-/** A matter and its answers in one line; the phone – the answers under it. */
-export function RowLine({ label, note, children, group, labelId }: { label: ReactNode; note?: ReactNode; children: ReactNode; group: string; labelId?: string }) {
+/** A matter and its answers in one line; the phone – the answers under it, or (`beside` – a row of one button) beside it while both fit. */
+export function RowLine({ label, note, children, group, labelId, beside = false }: { label: ReactNode; note?: ReactNode; children: ReactNode; group: string; labelId?: string; beside?: boolean }) {
   const compact = useCompact()
   return (
-    <div className={cx('flex', compact ? 'flex-col items-start gap-1.5' : 'items-center justify-between gap-x-4')}>
-      <span className="min-w-0 flex-1 text-[13px] [overflow-wrap:anywhere]" data-testid={labelId}>
+    <div className={cx('flex', !compact ? 'items-center justify-between gap-x-4' : beside ? 'flex-wrap items-center justify-between gap-x-2 gap-y-1.5' : 'flex-col items-start gap-1.5')}>
+      <span className={cx('min-w-0 text-[13px] [overflow-wrap:anywhere]', !(compact && beside) && 'flex-1')} data-testid={labelId}>
         {label}
         {note != null && <span className="text-[12px] text-muted"> {note}</span>}
       </span>
@@ -185,16 +186,17 @@ function Row({ date, row, list, disabled }: { date: string; row: MorningRow; lis
   const now = answerOf(row, picks)
   const ids = idsOf(row)
   const day = row.kind === 'day' ? list.unclosed.open.find((d) => d.date === row.ref) : undefined
-  // A day not closed: its chosen answer clicked again – none (the day stays open); „Zmień” of an accepted check-in – folded again, nothing changes.
+  // A day not closed: its chosen answer clicked again – none (the day stays open); „Zmień” of an accepted check-in, „Cała tabela ▸”
+  // over the fixes of „Strona B” (D1129) – folded again, nothing changes.
   // Back as the day's row had it (D1109, T6542): no answer of yours any more – the bar's „Zatwierdź” would wait for it.
   const choose = (id: string) => chooseMorning(date, row.id, row.kind === 'day' && id === (row.preset ?? NO_ANSWER) ? null : id)
-  const pick = (id: string) => choose(now === id && (row.kind === 'day' || row.info) ? NO_ANSWER : id)
+  const pick = (id: string) => (now === id && row.kind === 'sideB' && row.preset == null ? chooseMorning(date, row.id, null) : choose(now === id && (row.kind === 'day' || row.info) ? NO_ANSWER : id))
   const title = (c: MorningChoice) => (day && c.id in CHOICE_EFFECTS ? CHOICE_EFFECTS[c.id as keyof typeof CHOICE_EFFECTS] : c.title)
   const chip = (c: MorningChoice) => <Choice key={c.id} choice={{ ...c, title: title(c) }} on={now === c.id} disabled={disabled} onPick={() => pick(c.id)} testId={ids.choice(c.id)} />
   const cut = day ? row.choices.findIndex((c) => c.id === 'free') : row.choices.length
   return (
     <div className="flex flex-col gap-1.5 py-2 first:pt-0" data-morning-row={row.id} data-answer={now ?? ''} data-testid={ids.row} data-case={row.kind === 'deadline' ? (row.ref ?? undefined) : undefined}>
-      <RowLine label={row.label} note={row.note} group={row.label} labelId={row.kind === 'order' ? 'energy-order-label' : row.kind === 'worse' ? 'worse-day-proposal-text' : undefined}>
+      <RowLine label={row.label} note={row.note} group={row.label} beside={row.choices.length === 1 && row.kind === 'sideB'} labelId={row.kind === 'order' ? 'energy-order-label' : row.kind === 'worse' ? 'worse-day-proposal-text' : undefined}>
         {row.choices.slice(0, cut).map(chip)}
         {/* „popraw” goes to that day's ritual (its own „Zamknij dzień”) – no answer of this list. */}
         {day && (
@@ -214,6 +216,7 @@ function Row({ date, row, list, disabled }: { date: string; row: MorningRow; lis
           ))}
         </ul>
       ) : null}
+      {row.kind === 'sideB' && list.fixes.length > 0 && <WeekFixes date={date} list={list} disabled={disabled} />}
       {row.kind === 'sideB' && now === 'show' && <SideBStep date={date} />}
       {row.kind === 'goals' && now === 'set' && <GoalsFields date={date} month={row.ref!} />}
     </div>

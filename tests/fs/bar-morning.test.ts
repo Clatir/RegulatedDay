@@ -7,15 +7,17 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
 import { paths } from '@shared/data/paths'
-import { MORNING_OWN_TEXT } from '@shared/engine/morningList'
+import { MORNING_OWN_TEXT, ownRows, SIDE_B_ROW } from '@shared/engine/morningList'
 import { placeLogical } from '@shared/time/day'
+import { addDays } from '@shared/time/zone'
 import { CLICK_UNDO_MS, type BarLine } from '@shared/widget'
 import { DataHub } from '../../src/main/data/hub'
 import { morningCardIn, WidgetEngine } from '../../src/main/widget'
 import { dayJson, logged, seedMorning, type MorningSeed } from '../e2e/morningSeed'
+import { forgetWeeks, seedWeek } from '../e2e/weekSeed'
 
 let top: string
 let dir: string
@@ -32,6 +34,7 @@ afterEach(async () => {
   vi.useRealTimers()
   rmSync(top, { recursive: true, force: true })
 })
+afterAll(forgetWeeks)
 
 const morningId = () => `remind:${seed.today}:morning`
 const checkinId = () => `remind:${seed.today}:checkin`
@@ -206,6 +209,21 @@ describe('„Zatwierdź” planu porannego w pasku (D1109)', () => {
     expect(morningCardIn({ date: 'x', own: [], skipDays: false })).toBeNull()
     expect(morningCardIn(null)).toBeNull()
   })
+
+  it('tabela „Strony B” rozwinięta na karcie nad poprawkami tygodnia (D1129) to nie odpowiedź: „Zatwierdź” zostaje, a listy nie zamyka', async () => {
+    const week = await seedWeek(dir)
+    seed = { today: week.today, yesterday: addDays(week.today, -1), before: addDays(week.today, -2), at: week.at }
+    vi.useFakeTimers({ toFake: ['Date'], now: seed.at })
+    const t = await computer()
+    // What the card tells of its table unfolded – also before the week was counted (`ownRows`).
+    const own = ownRows({ choice: { [SIDE_B_ROW]: 'show' } }, null)
+    expect(own).toEqual([SIDE_B_ROW])
+    await t.w.morningCardSays({ date: seed.today, own, skipDays: false })
+    expect(t.labels(morningId())).toEqual(['Zatwierdź', 'Otwórz'])
+    expect(t.line(morningId())!.detail).toMatch(/Bez odpowiedzi zostaje: 3 poprawki szablonu/)
+    await t.click(morningId(), 'approve')
+    expect(state()).toMatchObject({ approved: true, checkin: true, asked: {} })
+  }, 90_000)
 
   it('odpowiedź dana w ostatniej chwili na karcie: kliknięcie paska nic nie pisze i mówi, że czeka na karcie', async () => {
     start()

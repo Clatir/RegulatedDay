@@ -12,7 +12,7 @@
 import { compareEvents, isKnown, type AnyEvent, type LogEvent } from '../model/events'
 import { MINUTE } from '../time/zone'
 import { REQUEST_CATEGORY } from '../model/categories'
-import { foldFacts, ranMinutes } from './facts'
+import { foldFacts, ranMinutes, type DayFacts } from './facts'
 import { gridOf } from './grid'
 
 /** How many days back from today (today not in it) the history looks. */
@@ -45,8 +45,10 @@ export interface DurationHistory {
 }
 
 /** The blocks finished on one day (its whole log: a correction made after the freeze is the better measure – T2905). */
-export function blockDurations(date: string, events: readonly AnyEvent[]): DurationSample[] {
-  const facts = foldFacts(gridOf(date), events)
+export const blockDurations = (date: string, events: readonly AnyEvent[]): DurationSample[] => measuredBlocks(date, events).map((m) => m.sample)
+
+/** The same measures by their blocks (D1129: „Co poprawić” of the week asks for the days of one block of a template) – one rule of what is a measure. */
+export function measuredBlocks(date: string, events: readonly AnyEvent[], facts: DayFacts = foldFacts(gridOf(date), events)): Array<{ block: string; sample: DurationSample }> {
   // The start each block's facts stand on: the first one not undone (as `blockEvidence` reads it).
   const starts = new Map<string, Extract<LogEvent, { k: 'block.start' }>>()
   for (const e of events) {
@@ -62,7 +64,7 @@ export function blockDurations(date: string, events: readonly AnyEvent[]): Durat
     if (e.k === 'block.end') ends.set(e.id, e)
     else if (e.k === 'block.fix' && e.end != null) endFixed.add(e.block)
   }
-  const out: DurationSample[] = []
+  const out: Array<{ block: string; sample: DurationSample }> = []
   for (const f of facts.blocks.values()) {
     if (!f.finished || f.startedAt == null || f.endedAt == null || !f.planned) continue
     const end = f.endId ? ends.get(f.endId) : undefined
@@ -79,7 +81,7 @@ export function blockDurations(date: string, events: readonly AnyEvent[]): Durat
     if (minutes <= 0) continue
     const sample: DurationSample = { category: f.planned.categoryId, minutes }
     if (f.planned.categoryId === REQUEST_CATEGORY && f.planned.requests?.length === 1) sample.oneRequest = true
-    out.push(sample)
+    out.push({ block: f.id, sample })
   }
   return out
 }

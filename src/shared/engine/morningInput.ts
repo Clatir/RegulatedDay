@@ -4,12 +4,14 @@
  * (`useMorningList` – with your answers, each part memoized) and for the bar's „Zatwierdź” in the main process (`main/data/morning.ts` – without any): the
  * same data give the same rows, the same words and the same write.
  */
-import type { EventIn, RawRecord, UnclosedDay } from '../api'
+import type { DayData, EventIn, RawRecord, UnclosedDay } from '../api'
 import { blockName, type Names } from '../blockName'
 import { marketDay } from '../calendar/holidays'
 import type { ParsedData } from '../data/parsedView'
+import { hintRulesOf } from '../durationHint'
 import { logicalClock, monthName, plDayMonth } from '../format'
 import { monthOfDate, type MonthGoals } from '../model/goals'
+import type { AnyEvent } from '../model/events'
 import { dayFileFrom, type PlanBlock } from '../model/plan'
 import { categoryName, personName } from '../model/rd'
 import type { DayTypeId } from '../model/settings'
@@ -20,6 +22,7 @@ import { caseName, morningCases, taskOfBlock, type CaseItem } from './cases'
 import { checkinEvent } from './checkin'
 import type { PlanInputs } from './context'
 import { countDay, type DayModel } from './dayModel'
+import type { DurationHistory } from './durationHistory'
 import { goalsStepShown } from './goals'
 import { atOf, gridOf } from './grid'
 import { behindQuestions, holidayQuestions, lighterDay, sessionQuestions, shiftNotice, type MorningInputs } from './morning'
@@ -27,10 +30,11 @@ import { answerOf, GOALS_ASKED, LIGHTER_ROW, morningRows, morningWrite, ORDER_RO
 import { seriesQuestions } from './series'
 import { simEvents } from './sim'
 import type { Variant } from './variants'
+import { habitDates, habitDay, needsHistory, weekFixes, type HabitDay, type WeekFix } from './weekFixes'
 import { worseDayProposal } from './worseDay'
 
 /** The records the morning is counted with (the window's store, or `parsedView` of the main process's view). */
-export type MorningWorld = Pick<ParsedData, 'rd' | 'templates' | 'lectures' | 'series' | 'seriesPlans' | 'routines' | 'requests'> & {
+export type MorningWorld = Pick<ParsedData, 'rd' | 'templates' | 'lectures' | 'series' | 'seriesPlans' | 'routines' | 'requests' | 'allDay'> & {
   /** The calibration period (reactions of energy only inform). */
   calibration: boolean
 }
@@ -78,6 +82,40 @@ export function sideBShown(date: string, asked: boolean): boolean {
   return weekday(date) === 1 && !asked
 }
 
+/** The first day the fixes of „Co poprawić” take (D1129): tomorrow – today is made from its template already and keeps its plan. */
+export const fixesFrom = (date: string): string => addDays(date, 1)
+
+/**
+ * The week that ended as its logs have it (D1129, `habitDay`): `days` – the days of `habitDates` read. Null – one of them cannot be read whole now: the week is not
+ * known, so nothing of it is counted (a list without that day would say „0 z 4 dni” of a block that took place on it) and „Zatwierdź” leaves the row waiting.
+ */
+export function morningHabits(date: string, days: Readonly<Record<string, DayData | null>>, w: MorningWorld, at: number): HabitDay[] | null {
+  const inputs = planInputsOf(w)
+  const file = (raw: RawRecord | null, on: string) => (raw ? dayFileFrom(raw, on) : null)
+  const out: HabitDay[] = []
+  for (const d of habitDates(date)) {
+    const data = days[d]
+    if (!data || data.unknown || !(data.complete || data.away)) return null
+    out.push(habitDay({ date: d, events: data.events as AnyEvent[], dayFile: file(data.dayFile, d), nextFile: file(data.nextFile, addDays(d, 1)) }, inputs, marketDay, at, w.allDay))
+  }
+  return out
+}
+
+/** Whether „Co poprawić” has lengths to count – then it needs the history of 90 days, the one the hint „zwykle trwa …” reads (switched off in the settings – no lengths). */
+export const fixesNeedHistory = (habits: readonly HabitDay[] | null, w: Pick<MorningWorld, 'rd'>): boolean => habits != null && hintRulesOf(w.rd.general) != null && needsHistory(habits)
+
+/** A history with a day read in it or remembered: a count that read none of them (the data folder away) is as none. */
+const historyRead = (h: DurationHistory | null): boolean => h != null && (h.days > 0 || h.missing < h.unreadable)
+
+/**
+ * „Co poprawić” of Monday `date` against the templates as they are now; null – not known: the week (`morningHabits`) or the history its lengths need (not read yet, or
+ * not readable now) – never a list that has lost its lengths without a word.
+ */
+export function morningFixes(date: string, habits: readonly HabitDay[] | null, w: Pick<MorningWorld, 'rd' | 'templates'>, names: Names, history: DurationHistory | null): WeekFix[] | null {
+  if (!habits || (fixesNeedHistory(habits, w) && !historyRead(history))) return null
+  return weekFixes({ days: habits, templates: w.templates, history, rules: hintRulesOf(w.rd.general), from: fixesFrom(date), nameOf: (b) => blockName(b, names) })
+}
+
 /** What the morning offers to put into the plan (`morningCases`), the module of requests off – the tasks alone (T763). */
 export const morningOffered = (items: readonly CaseItem[], requestsOn: boolean): ReturnType<typeof morningCases> => {
   const o = morningCases(items)
@@ -109,6 +147,8 @@ export interface MorningParts {
   deadlines: readonly CaseItem[]
   /** The day the sprawy are read on. */
   casesToday: string
+  /** „Co poprawić” of Monday (D1129, `morningFixes`); null – not counted yet, or the week not readable now. */
+  fixes?: readonly WeekFix[] | null
 }
 
 /** Everything but what depends on the answers: „Gorszy dzień?”, „Ułóż pod energię” and the boundary (`morningCounted`). */
@@ -149,6 +189,7 @@ export function morningBase(p: MorningParts): MorningListInput {
     })),
     order: null,
     sideB: sideBShown(date, asked[SIDE_B_ASKED] != null) ? `${plDayMonth(addDays(date, -7))}–${plDayMonth(addDays(date, -1))}` : null,
+    ...(p.fixes !== undefined ? { fixes: p.fixes } : {}),
     goals: goalsStepOpen(names.rd.goals[month], asked[GOALS_ASKED] != null, approvedByYouOf(model)) ? { month, name: monthName(month) } : null,
     boundary: null
   }
