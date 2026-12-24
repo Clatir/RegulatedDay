@@ -127,7 +127,7 @@ export function templateBlocksFor(t: Template, version: TemplateVersion, day: Pi
   const sessions = new Map<string, string>()
   for (const b of day.plan) if (b.origin === 'session' && b.sourceId) sessions.set(b.sourceId, b.id)
   const year = Number(date.slice(0, 4))
-  for (const e of sessionEntries(version)) {
+  for (const e of sessionEntries(version, date)) {
     const answer = dayAnswer(e, date)
     if (answer === 'no') continue
     const block = sessionBlock(entryDef(e, year, answer === 'ask'), date, day.snapshot.holidays)

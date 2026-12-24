@@ -79,6 +79,10 @@ describe('sesje w szablonach – okno (D511, D515)', () => {
       ['d2', 'ny'],
       ['d5', 'gpw-sesja']
     ])
+    // An entry called off for good (D1119) is no block of the axis of a later day (T6662); the axis has the version of its day without it.
+    const off = version.map((b) => (b.id === 'ny' ? { ...b, until: '2026-10-22' } : b))
+    expect([...axisSources(plan, off, '2026-10-22')].map(([, id]) => id)).toEqual(['an', 'gpw-sesja'])
+    expect([...axisSources(plan, off, '2026-10-21')].map(([, id]) => id)).toEqual(['an', 'ny', 'gpw-sesja'])
   })
 
   it('oś „Szablonów” pokazuje każdy wpis w całości – także z „nie” i w dzień skrócony; w tygodniu zmiany czasu z przesunięciem pobudki (D372)', () => {

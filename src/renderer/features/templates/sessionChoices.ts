@@ -6,10 +6,10 @@
  * entry on its day).
  */
 import { sessionWindow } from '@shared/engine/createDay'
-import { isSessionEntry, sessionIdOf, type PlanBlock, type TemplateVersion } from '@shared/model/plan'
+import { isSessionEntry, sessionIdOf, templateBlockFor, type PlanBlock, type TemplateVersion } from '@shared/model/plan'
 import { isPlain, type SessionChoice, type SettingsChange } from '@shared/model/settings'
 import { PL_ZONE } from '@shared/time/zone'
-import { blockSessionFor, entryDef, marketsOfZone, zoneChoices } from '@shared/model/templateSessions'
+import { blockSessionFor, entryDef, marketsOfZone, sessionEntries, zoneChoices } from '@shared/model/templateSessions'
 
 /** „Według czasu” of a block that is no session: an ordinary block of its category. */
 export const NO_ZONE = '-'
@@ -43,12 +43,11 @@ export function dayPatch(b: Pick<PlanBlock, 'session'>, i: number): Partial<Plan
 
 /**
  * The template's block of each block of the day the axis shows (by the day's id): one of origin „template” by its source, a
- * session by its entry – the session's id is its entry's (`sessionIdOf`).
+ * session by its entry – the session's id is its entry's (`sessionIdOf`). `date` – the day of the axis (the entries it has, T6662).
  */
-export function axisSources(plan: readonly Pick<PlanBlock, 'id' | 'origin' | 'sourceId'>[], version: readonly PlanBlock[]): Map<string, string> {
+export function axisSources(plan: readonly Pick<PlanBlock, 'id' | 'origin' | 'sourceId'>[], version: readonly PlanBlock[], date?: string): Map<string, string> {
   // The first entry of a session's id (T1416) – the one the day has.
-  const entries = new Map<string, string>()
-  for (const b of version) if (isSessionEntry(b) && !entries.has(sessionIdOf(b))) entries.set(sessionIdOf(b), b.id)
+  const entries = new Map(sessionEntries({ blocks: [...version] }, date).map((b) => [sessionIdOf(b), b.id]))
   const out = new Map<string, string>()
   for (const b of plan) {
     if (!b.sourceId) continue
@@ -72,7 +71,9 @@ export function axisVersion(v: TemplateVersion, date: string): TemplateVersion {
     ...v,
     blocks: v.blocks.map((b) => {
       if (!isSessionEntry(b)) return b
-      const zone = sessionWindow(entryDef(b, year), date) ? b.session.zone : PL_ZONE
+      // D1119 (T6662): at the hour the entry has that day (none on it – as it is written).
+      const own = templateBlockFor(b, date)
+      const zone = sessionWindow(entryDef(own && isSessionEntry(own) ? own : b, year), date) ? b.session.zone : PL_ZONE
       return { ...b, session: { ...b.session, zone, markets: [], days: b.session.days.map((c) => (c === 'no' ? 'yes' : c)) } }
     })
   }

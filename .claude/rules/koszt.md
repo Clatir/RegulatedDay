@@ -131,7 +131,7 @@ T1360–T1374, T1395–T1399, T1430–T1437, T1440–T1447.
   warianty z własnym kosztem składają jeden `settingsPatch` z ustawień w mocy od daty i chwili zmiany (warianty zmienionej podkategorii
   zapisywane pełną listą); rutyny – jeden koszt bez dat; szablony i serie – `versionsFrom` (nowa wersja od daty zmiany, dla serii od
   `max(from, start)` i bez zakończonych przed `from`; wersje późniejsze przeliczają bloki z dawnym kosztem z `from` i nowe, ręcznie
-  zmienione zostają); dni – tylko `date >= max(from, today)` i bloki z własnym kosztem spoza `keep`.
+  zmienione zostają; okres bez dnia bloku – `has`, T6661 – bez pozycji); dni – tylko `date >= max(from, today)` i bloki z własnym kosztem spoza `keep`.
 - Odczyt i jeden zapis w `features/settings/costScale.ts`: `window.rd.dayDatesFrom(from)` (`DataHub.dayDatesFrom` → `DataFolder.dayDatesFrom`,
   z uwzględnieniem kolejki zapisów); przy „od dziś” dzień dzisiejszy zawsze czytany przez `plannedDay` (`keep`: bloki zaczęte, zaparkowane,
   odwołane i minięte zegarem `windowPassed`). `applyCostScale` liczy plan w turze `trySaveWith` (T517) i wysyła jedno `edit`

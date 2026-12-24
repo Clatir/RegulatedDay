@@ -357,7 +357,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   // D512: the cost on every tile (`planCosts`), its window only on the template's own blocks.
   const axis = useMemo(() => dayAxis(model, names, null, null, true), [model, names])
   // Template blocks have the day's derived ids: the block of the version is found by its source (a session by its entry, D511).
-  const byPlanId = useMemo(() => axisSources(model.ctx.plan, version.blocks), [model, version.blocks])
+  const byPlanId = useMemo(() => axisSources(model.ctx.plan, version.blocks, model.ctx.date), [model, version.blocks])
   // The day's id of each block of the version (the judgement of the menu counts on the day, T1720).
   const dayIdOf = useMemo(() => new Map([...byPlanId].map(([dayId, of]) => [of, dayId])), [byPlanId])
   // D410: the attachments of the version's blocks (those of the template, by the block's id in it) – 📎N on the tile, a drop of files on it.

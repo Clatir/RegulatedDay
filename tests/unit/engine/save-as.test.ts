@@ -168,6 +168,21 @@ describe('bloki szablonu z bloków dnia', () => {
     ])
   })
 
+  it('„Dołóż”: kotwica do bloku albo sesji, których szablon od jakiejś daty nie ma (D1119) – godzina z planu, nie „po bloku”: w dniach bez niego blok zostaje (T6663)', () => {
+    const plan = [ofTpl('x', h(9)), ofTpl('y', h(17)), blk('b', null, { anchor: templateBlockId(DATE, TPL, 'x'), durationMin: 30 }), blk('d', null, { anchor: templateBlockId(DATE, TPL, 'y'), durationMin: 30 })]
+    const version = template([{ ...blk('x', h(9)), until: '2026-12-10' }, { ...blk('y', h(17)), since: '2026-12-01' }, session]).versions[0]!
+    const r = templateBlocksOf(plan, plan, { date: DATE, templateId: TPL, version, mode: 'add', newId: seq })
+    expect(r.inTemplate).toBe(2)
+    expect(r.blocks.map((b) => [b.anchor, b.startMin])).toEqual([
+      [null, h(10)],
+      [null, h(18)]
+    ])
+    const ny = blk('ny', h(15, 30), { origin: 'session', sourceId: 'ny', durationMin: 90 })
+    const after = (s: PlanBlock) => templateBlocksOf([blk('e', null, { anchor: 'ny' })], [ny, blk('e', null, { anchor: 'ny' })], { date: DATE, templateId: TPL, version: template([s]).versions[0]!, mode: 'replace', newId: seq }).blocks[0]!
+    expect(after(session)).toMatchObject({ anchor: 'session:ny', startMin: null })
+    expect(after({ ...session, until: '2026-12-10' })).toMatchObject({ anchor: null, startMin: h(17) })
+  })
+
   it('nowe id nigdy nie powtarza id wersji (sesji – także przy „Zastąp”)', () => {
     const ids = ['ny', 'x', 'fresh']
     const plan = [blk('a', h(9))]
