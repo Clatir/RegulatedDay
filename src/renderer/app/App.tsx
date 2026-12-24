@@ -12,6 +12,7 @@ import { navigate, openCheckin, openRitual, openRitualCases, PAGES, useUi, type 
 import { RITUAL_CASES_PAGE } from '@shared/engine/cases'
 import { CHECKIN_PAGE } from '@shared/engine/checkin'
 import { useWidget } from '../store/widget'
+import { tellMorningHeld } from '../store/morningHeld'
 import { setBarOpen, setChromeHidden, usePhoneChrome } from '../store/phoneChrome'
 import { panelId, setPanelHidden, usePanelAway } from '../store/dayPanels'
 import { ScrollAway } from '../components/ScrollAway'
@@ -221,6 +222,8 @@ export function App() {
   useDeleteKey()
   useUndoKey()
   useGameFeed()
+  // D1109: the answers chosen on the card „Plan poranny”, not written yet – the bar's „Zatwierdź” waits for them.
+  useEffect(tellMorningHeld, [])
   // D1069: the bar's „pytania ▸” – „Dziś” with the check-in's questions (`CHECKIN_PAGE`); D1096: „Pokaż ▸” of the sprawy left – the ritual on them.
   useEffect(() => window.rd.onNavigate((p) => (p === 'ritual' ? openRitual() : p === RITUAL_CASES_PAGE ? openRitualCases() : p === CHECKIN_PAGE ? openCheckin() : (PAGES as string[]).includes(p) && navigate(p as Page))), [])
   return (

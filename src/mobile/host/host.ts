@@ -33,7 +33,7 @@ import type { DataFolder } from '../../main/data/folder'
 import type { HistoryRemote } from '../../main/data/history'
 import { ATTACH_MAX, GONE_TEXT, nodeAttachmentFiles, openAttachment } from '../../main/data/attachments'
 import { DataHub, type HubOptions } from '../../main/data/hub'
-import { planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
+import { morningCardIpc, planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
 import { FetchesEndedError, LOG_WINDOW_DAYS, MIRROR } from '../sync/engine'
 import { GraphError, isItemError } from '../sync/graph'
 import { NO_PREVIEW_TEXT, PREVIEW_MAX_BYTES, previewOf, tooBigText, type PreviewFile } from './preview'
@@ -441,6 +441,11 @@ export class PhoneHost {
         // D1069: „jak zwykle” of „Jak się czujesz?” and its „Cofnij”.
         checkin: (day) => this.needHub().barCheckin(day),
         undoCheckin: (day, ids) => this.needHub().undoBarCheckin(day, ids),
+        // D1109: „Zatwierdź” of the morning plan.
+        morning: () => this.hub?.morning ?? null,
+        // D1113: „Wstałem teraz” of the unfolded bar's „⋯” and the „Cofnij” of its line.
+        wokeNow: (day) => this.needHub().wokeNow(day),
+        undoWokeNow: (undo) => this.needHub().undoWokeNow(undo),
         answer: (id, a, value) => this.needHub().answer(id, a, value),
         check: () => void this.hub?.service?.tick(),
         seen: (ids, how) => this.hub?.seen(ids, how) ?? Promise.resolve(0),
@@ -1340,6 +1345,9 @@ export class PhoneHost {
       onData: (cb) => this.dataChanged.on(cb),
       planPushed: call((day: string, count: number, entry, made, line?: boolean) => {
         if (this.widget) planPushedIpc(this.widget, this.log, day, count, entry, made, line)
+      }),
+      morningCard: call((card: unknown) => {
+        if (this.widget) morningCardIpc(this.widget, this.log, card)
       }),
       planArranged: call((day: string, label: string, entry, made) => {
         if (this.widget) planArrangedIpc(this.widget, this.log, day, label, entry, made)

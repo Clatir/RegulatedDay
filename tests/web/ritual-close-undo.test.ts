@@ -13,7 +13,7 @@ import type { RitualRow, RitualView } from '@shared/engine/ritual'
 import { rdFrom } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { RitualPanel } from '@renderer/features/ritual/RitualPanel'
-import { closedToastText } from '@renderer/features/ritual/UnclosedDays'
+import { closedToastText } from '@renderer/features/ritual/dayTitle'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
 
@@ -140,7 +140,7 @@ describe('jedno słowo zatwierdzenia granicy (F4 cz. 1)', () => {
     await mount({ ok: true, why: null, confirm: null }, [{ ...base, id: 'b1', kind: 'boundary', proposal: 900, approved: null } as unknown as RitualRow])
     expect(el('ritual-boundary-approve')!.textContent).toBe('Zatwierdź')
     const morning = readFileSync('src/renderer/features/today/MorningPlan.tsx', 'utf8')
-    const at = morning.indexOf('data-testid="boundary-approve"')
+    const at = morning.indexOf('data-testid="morning-approve"')
     expect(morning.slice(at, at + 120).replace(/\s+/g, ' ')).toMatch(/> Zatwierdź </)
   })
 })

@@ -5,7 +5,7 @@
 import { create } from 'zustand'
 import { classify, historyKey } from '@shared/data/paths'
 import { errorToastMessage } from '@shared/errorToast'
-import type { ShortNight } from '@shared/engine/shortNight'
+import { CHECKIN_ROW, picksBack, picksWithout, QUEUE_ROW, type MorningPicks } from '@shared/engine/morningList'
 import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
 import type { SearchKind, SearchRecord } from '@shared/search'
@@ -72,25 +72,21 @@ interface UiState {
   focus: 'ritual' | 'ritualCases' | 'checkin' | null
   /** The move whose banner „Nie teraz” hid (D321): until the window starts again. */
   movedLater: string | null
-  /** The day whose „Strona B” step „Dalej” or „Pomiń” closed here – at once, whatever its file does (A6-15). */
-  sideBClosed: string | null
-  /** The month whose morning step „Cele” „Pomiń” closed here – at once, whatever the save does (D72, as „Strona B”, A6-15). */
-  goalsClosed: string | null
+  /**
+   * D1108: your answers on the morning plan's list, with their day – written by „Zatwierdź” (`morningWrite`). They survive another screen and a fold of the
+   * card; those written are gone (`spendMorning`), „Cofnij” brings them back (`returnMorning`); another day starts clean. `queue` – the open list „Sprawy do
+   * planu”: what you changed against its own choice (D408); null – closed. `backAt` – when „Cofnij” brought answers back (`clearCheckin`).
+   */
+  morning: { date: string; picks: MorningPicks; queue: string[] | null; backAt?: number } | null
   /** The day whose first check-in „Pomiń” skipped here (B5, D563): until the day changes – it does not come back with a change of screen. */
   checkinSkipped: string | null
   /**
-   * The check-in's answers not saved yet, with their day (B5, D563): they survive another screen; another day starts clean, a save clears them.
+   * The answers of the check-in's questions not saved yet, with their day (B5, D563): they survive another screen; another day starts clean, a save clears them
+   * (its „Cofnij” brings them back, D1108).
    * Null at a question you have not answered (D571: the form shows its answer beforehand there – „tak” after a short night).
    */
   checkinAnswers: { date: string; answers: ReadonlyArray<Answer | null> } | null
-  /**
-   * The check-in of the day saved here, as it was saved (T2526): the form stays so – a fold of the card or another screen and back
-   * too – until the day has its check-in (`checkinAt`), and a second „Zapisz” writes nothing.
-   */
-  checkinSaved: { date: string; answers: readonly Answer[]; hint: ShortNight | null } | null
-  /** The day whose check-in shows its questions (D1068: „Coś jest inaczej ▸” of the card's row, the bar's „pytania ▸” – D1069): until the day changes. */
-  checkinUnfolded: string | null
-  /** The day whose morning list of days not closed „Pomiń” hid here (B5, D563): until the day changes. */
+  /** The day whose morning rows of days not closed „Pomiń” hid here (B5, D563): until the day changes. */
   unclosedSkipped: string | null
   /** The new block not saved yet, with its day (D461: saved at its first committed field or when you leave it; Esc throws it away while untouched – `touched`: a field or a step changed, T1080) – it also survives going to another screen when the exchange for it is not answered (spec „Szkice”, A6-17). `ranged` – made from a range dragged over the axis: its length is yours (D662, T3098 – a change of its choice keeps it). */
   /** `plus` – made by „+ Blok” / Ctrl+N: on the phone it goes untouched when left (D845, T4641); a draft of „Więcej” of „Tydzień” or the month is saved. */
@@ -103,14 +99,54 @@ interface UiState {
   memory: ViewMemory
 }
 
-export const useUi = create<UiState>(() => ({ page: 'today', toasts: [], day: null, focus: null, movedLater: null, sideBClosed: null, goalsClosed: null, checkinSkipped: null, checkinAnswers: null, checkinSaved: null, checkinUnfolded: null, unclosedSkipped: null, blockDraft: null, pick: null, from: null, memory: NO_MEMORY }))
+export const useUi = create<UiState>(() => ({ page: 'today', toasts: [], day: null, focus: null, movedLater: null, morning: null, checkinSkipped: null, checkinAnswers: null, unclosedSkipped: null, blockDraft: null, pick: null, from: null, memory: NO_MEMORY }))
 
-export function closeSideB(date: string): void {
-  useUi.setState({ sideBClosed: date })
+type Morning = NonNullable<UiState['morning']>
+
+/** Your answers on the morning plan's list of `date` (D1108) – none kept for that day: none yet. */
+export const morningOf = (kept: UiState['morning'], date: string): Omit<Morning, 'date'> => (kept?.date === date ? kept : NO_MORNING)
+const NO_MORNING: Omit<Morning, 'date'> = { picks: {}, queue: null }
+
+const setMorning = (date: string, change: (now: Omit<Morning, 'date'>) => Partial<Morning>): void => {
+  const now = morningOf(useUi.getState().morning, date)
+  useUi.setState({ morning: { ...now, date, ...change(now) } })
 }
 
-export function closeGoals(month: string): void {
-  useUi.setState({ goalsClosed: month })
+/** An answer of the list changed – kept until the day changes, or it is written. */
+export const setMorningPicks = (date: string, change: Partial<MorningPicks>): void => setMorning(date, ({ picks }) => ({ picks: { ...picks, ...change } }))
+
+/** The answer of one row (D1108); null – as the card had it, no answer of yours. */
+export const chooseMorning = (date: string, row: string, choice: string | null): void =>
+  setMorning(date, ({ picks }) => {
+    const { [row]: _was, ...rest } = picks.choice ?? {}
+    return { picks: { ...picks, choice: choice == null ? rest : { ...rest, [row]: choice } } }
+  })
+
+/** The open list „Sprawy do planu” of `date` (null – closed). */
+export const setMorningQueue = (date: string, queue: string[] | null): void => setMorning(date, () => ({ queue }))
+
+/** Your answers on the list as they stand at the click „Zatwierdź” – what its „Cofnij” brings back (`returnMorning`). */
+export interface MorningKept {
+  picks: MorningPicks
+  queue: string[] | null
+  answers: ReadonlyArray<Answer | null> | null
+}
+export function keptMorning(date: string): MorningKept {
+  const { morning, checkinAnswers } = useUi.getState()
+  const { picks, queue } = morningOf(morning, date)
+  return { picks, queue, answers: checkinAnswers?.date === date ? checkinAnswers.answers : null }
+}
+
+/** The answers of `rows` are written: a question that comes back that day has „bez zmian” chosen – never your answer of before (D1108). */
+export function spendMorning(date: string, rows: readonly string[]): void {
+  if (rows.includes(CHECKIN_ROW)) setCheckinAnswers(date, null)
+  setMorning(date, ({ picks, queue }) => ({ picks: picksWithout(picks, rows), queue: rows.includes(QUEUE_ROW) ? null : queue }))
+}
+
+/** „Cofnij” took `rows` back: they stand on the list again with your answers of the click (`kept`); an answer you gave since stays. */
+export function returnMorning(date: string, rows: readonly string[], kept: MorningKept): void {
+  if (rows.includes(CHECKIN_ROW) && kept.answers && useUi.getState().checkinAnswers?.date !== date) setCheckinAnswers(date, kept.answers)
+  setMorning(date, ({ picks, queue }) => ({ picks: picksBack(picks, kept.picks, rows), queue: queue ?? (rows.includes(QUEUE_ROW) ? kept.queue : null), backAt: Date.now() }))
 }
 
 /** „Pomiń” of the first check-in of `date` (B5, D563). */
@@ -124,18 +160,18 @@ export function setCheckinAnswers(date: string, answers: ReadonlyArray<Answer | 
   else if (useUi.getState().checkinAnswers?.date === date) useUi.setState({ checkinAnswers: null })
 }
 
-/** The check-in of `date` saved, as saved (null: the day has its check-in now – the form is gone, or comes clean if it ever comes back). */
-export function setCheckinSaved(date: string, saved: { answers: readonly Answer[]; hint: ShortNight | null } | null): void {
-  if (saved) useUi.setState({ checkinSaved: { date, ...saved } })
-  else if (useUi.getState().checkinSaved?.date === date) useUi.setState({ checkinSaved: null })
+/**
+ * The day has its check-in, made `at` (the bar's, another device's): its answers here are done with – were it ever back (a check-in undone), its row comes
+ * clean. But not those „Cofnij” brought back after it (`returnMorning`): the day read before that „Cofnij” may still show the check-in it took back.
+ */
+export function clearCheckin(date: string, at: number): void {
+  const { picks, backAt } = morningOf(useUi.getState().morning, date)
+  if (backAt != null && at <= backAt) return
+  setCheckinAnswers(date, null)
+  if (picks.choice?.[CHECKIN_ROW] != null || picks.fewer) setMorningPicks(date, picksWithout(picks, [CHECKIN_ROW]))
 }
 
-/** The check-in of `date` unfolded to its eight questions (D1068). */
-export function unfoldCheckin(date: string): void {
-  useUi.setState({ checkinUnfolded: date })
-}
-
-/** „Pomiń” of the morning list of days not closed, on `date` – the logical day it is today (B5, D563). */
+/** „Pomiń” of the morning rows of days not closed, on `date` – the logical day it is today (B5, D563). */
 export function skipUnclosed(date: string): void {
   useUi.setState({ unclosedSkipped: date })
 }

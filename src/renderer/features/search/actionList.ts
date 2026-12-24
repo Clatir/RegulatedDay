@@ -1,6 +1,6 @@
 /**
  * D1081: the actions of the palette (Ctrl K) on the block running or selected – „Skończyłem: X”, „Pauza”, „Dalej: Y”, „Zaparkuj X”, „Przenieś X na jutro”,
- * „Zatwierdź plan”, „Rytuał”. Not a new way of writing: each one is the very action the same words have in the window (D1042) – the panel's
+ * „Zatwierdź plan”, „Wstałem teraz” (D1113), „Rytuał”. Not a new way of writing: each one is the very action the same words have in the window (D1042) – the panel's
  * `finishBlock` / `pauseBlock` / `parkBlock`, the bar's „Dalej”, the menu's „Zaparkuj” and „Przenieś na dzień…” (`runBlockGroup`, its line with „Cofnij”),
  * the morning plan's `approveMorning`, the bar's „Rytuał”. Which of them stand now is counted by the rules of those places (`blockNowOf`, the engine's verdicts of
  * the menu, `useWidget`'s buttons) – a pure function of the day and what it is given; the window's own writes are the `run` of each (`ActionHandlers`).
@@ -8,14 +8,17 @@
  */
 import { blockName, type Names } from '@shared/blockName'
 import type { RuleVerdict } from '@shared/engine/groupEdit'
-import { keepText, type MorningKeep } from '@shared/engine/morningKeep'
-import { finishedLabel, nextLabel, shortTitle, type WidgetView } from '@shared/widget'
+import type { MorningWrite } from '@shared/engine/morningList'
+import { wokeNowHint } from '@shared/engine/wokeNow'
+import { finishedLabel, nextLabel, shortTitle, WOKE_NOW_LABEL, type WidgetView } from '@shared/widget'
 import type { SearchRecord } from '@shared/search'
 import { PAUSE_LABEL } from '../plan/groupMenu'
 import { judgeBlocks, runBlockGroup } from '../plan/groupRun'
-import { approveMorning } from '../today/morningApprove'
+import { approveMorning, type MorningQueue } from '../today/morningApprove'
 import { blockNowOf, finishBlock, nextBlock, parkBlock, pauseBlock, type BlockNow } from '../today/blockNow'
 import { moveShortcuts } from '../today/MoveDialogs'
+import { sayWokeNow } from '../today/morningChange'
+import { wokeNowOf } from '../today/WokeNow'
 import type { DayModel } from '../../store/day'
 import { openRitual } from '../../store/ui'
 
@@ -36,7 +39,9 @@ export interface ActionHandlers {
   parkOpen: (date: string, id: string) => unknown
   /** The menu's „Przenieś na dzień…” – to `to`. */
   move: (date: string, id: string, to: string) => unknown
-  approve: (model: DayModel, keep: MorningKeep) => unknown
+  /** „Wstałem teraz” beside „pobudka” of today (D1113). */
+  wokeNow: (date: string) => unknown
+  approve: (m: MorningApproval) => unknown
   ritual: () => unknown
 }
 
@@ -47,15 +52,18 @@ export const WINDOW_HANDLERS: ActionHandlers = {
   parkRunning: parkBlock,
   parkOpen: (date, id) => runBlockGroup('today', [id], { kind: 'park' }, { date }),
   move: (date, id, to) => runBlockGroup('today', [id], { kind: 'moveTo', date: to }, { date }),
-  approve: approveMorning,
+  wokeNow: sayWokeNow,
+  approve: (m) => approveMorning(m.model, m.names, m.write, m.queue),
   ritual: openRitual
 }
 
-/** The plan's „Zatwierdź” as the palette knows it: the day of today, what the button would answer and whether the card stands on the plan's step. */
+/** The plan's „Zatwierdź” as the palette knows it (D1108): the day of today, what the button writes with the answers chosen on the card, the sprawy ticked there. */
 export interface MorningApproval {
   model: DayModel
-  keep: MorningKeep
-  /** The boundary to approve or cards to answer (`approveShown`) and the card on its plan's step (`useMorningStep` – the check-in, „Strona B” and „Cele” come first). */
+  names: Names
+  write: MorningWrite
+  queue: MorningQueue | null
+  /** The boundary to approve or answers to write (`approveShown`). */
   shown: boolean
 }
 
@@ -80,7 +88,7 @@ const row = (id: string, title: string, o: Partial<SearchRecord> = {}): SearchRe
 /** A rule of the menu takes the block (the engine's verdict of the very block). */
 const takes = (v: RuleVerdict | undefined): boolean => v != null && v.take > 0
 
-/** The actions standing now, in the order of the palette: what runs, what comes next, what is done with a block, the plan, the ritual. */
+/** The actions standing now, in the order of the palette: what runs, what comes next, what is done with a block, the plan, the wake, the ritual. */
 export function paletteActions(i: ActionsInput): PaletteAction[] {
   const on = i.on ?? WINDOW_HANDLERS
   const out: PaletteAction[] = []
@@ -135,9 +143,12 @@ export function paletteActions(i: ActionsInput): PaletteAction[] {
     }
   }
 
-  // „Zatwierdź plan” (D1076): the button of the plan's card – its words beforehand (what stays „bez zmian”) are the hint.
+  // „Zatwierdź plan” (D1108): the button of the morning's list – its words beforehand („Zapisze: …”) are the hint.
   const m = i.morning
-  if (m?.shown) add(row('approve', 'Zatwierdź plan', { ...(m.keep.parts.length ? { hint: keepText(m.keep) } : {}), keys: 'poranny granica' }), () => void on.approve(m.model, m.keep))
+  if (m?.shown) add(row('approve', 'Zatwierdź plan', { ...(m.write.words.length ? { hint: `zapisze: ${m.write.words.join(', ')}` } : {}), keys: 'poranny granica' }), () => void on.approve(m))
+  // „Wstałem teraz” (D1113): while the button stands beside „pobudka” – the engine's own rule, what it would do is the hint.
+  const woke = i.model ? wokeNowOf(i.model) : null
+  if (woke) add(row('wokeNow', WOKE_NOW_LABEL, { hint: wokeNowHint(woke), keys: 'pobudka później zaspałem' }), () => void on.wokeNow(i.today))
   // „Rytuał”: the bar's button (the ritual is due and not closed); it is the static command's place – the palette leaves that one out while this stands.
   if (bar?.ritual) add(row('ritual', 'Rytuał', { hint: 'rytuał dzisiejszego dnia', keys: 'wieczór podsumowanie' }), () => void on.ritual())
   return out

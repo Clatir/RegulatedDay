@@ -1,6 +1,6 @@
 /**
  * The axis of „Dziś” put at its hour when the page opens (D563, P6): today's „teraz” a third of the way down, another day from an hour before
- * its wake – never past the top of a card that asks you something (the morning plan not approved, a late wake, unclosed days, the ritual:
+ * its wake – never past the top of a card that asks you something (the morning plan not approved, a late wake, the ritual:
  * \`data-prompt-card\`). Put again at each day chosen, not when the logical day turns over under an open page (\`placed\` – the day it was put for,
  * kept above the view that is mounted anew with each day). Followed while the content over the axis changes (a strip of events, a card that comes
  * late) until you act. A card brought into view (the ritual, the check-in – \`showCard\`) ends it and is followed in its stead: kept at the top while the

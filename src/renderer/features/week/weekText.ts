@@ -7,10 +7,9 @@ import type { GoalsProgress } from '@shared/engine/goals'
 import type { StayHow } from '@shared/engine/planEdit'
 import { pushedText } from '@shared/engine/pushApart'
 import type { HorizonBlockState, HorizonDay } from '@shared/engine/week'
-import { countLabel, durationLabel, formatNumber, ofLabel, plDayMonth, WEEKDAY_NAMES, WEEKDAY_SHORT } from '@shared/format'
+import { countLabel, durationLabel, formatNumber, MONTH_NAMES, monthName, ofLabel, plDayMonth, WEEKDAY_NAMES, WEEKDAY_SHORT } from '@shared/format'
 import type { GoalArea } from '@shared/model/goals'
 import { addDays, weekday } from '@shared/time/zone'
-import { MONTH_NAMES } from '../calendar/MonthGrid'
 import type { WeekPush } from '../../store/weekPush'
 
 export const WEEKDAY_FULL = WEEKDAY_NAMES
@@ -35,8 +34,7 @@ export const columnLabel = (index: number, blocks: number): string => `${WEEKDAY
 /** A month's name for a heading: „listopad 2026”. */
 export const monthLabel = (m: string): string => `${MONTH_NAMES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
 
-/** The month's name alone („Cele na listopad”; the names are the same in the nominative and the accusative). */
-export const monthName = (m: string): string => MONTH_NAMES[Number(m.slice(5, 7)) - 1]!
+export { monthName }
 
 /** How a line of a column is toned: `ok` / `bad` – the accent colours, `muted` – no data or nothing yet, `plain`. */
 export type Tone = 'ok' | 'bad' | 'muted' | 'plain'

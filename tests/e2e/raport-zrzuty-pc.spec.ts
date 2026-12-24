@@ -136,15 +136,15 @@ test('G: Sprawy – „Prośby – dziś” i prośba bez osoby', async () => {
   }
 })
 
-test('G: „Niezamknięte dni” – co się zmieni pod przyciskami', async () => {
+test('G: niezamknięty dzień w planie porannym – co się zmieni pod wierszem, skutek odpowiedzi w podpowiedzi', async () => {
   const { dir } = seedG()
   const { app, page } = await launch({ env: { RD_DATA_DIR: dir }, args: ['--force-device-scale-factor=2'] })
   try {
     await page.setViewportSize({ width: 1280, height: 800 }).catch(() => undefined)
-    const card = page.getByTestId('unclosed-days')
+    const card = page.locator('[data-morning-row^="day:"]').first()
     await expect(card).toBeVisible({ timeout: 30_000 })
-    await expect(card).toContainText('Jak zapisano –')
-    await expect(card).toContainText('Nie pamiętam –')
+    await expect(card.getByRole('button', { name: 'jak zapisano' })).toHaveAttribute('title', /^Jak zapisano –/)
+    await expect(card.getByRole('button', { name: 'nie pamiętam' })).toHaveAttribute('title', /^Nie pamiętam –/)
     await page.evaluate(() => document.fonts.ready)
     await shotEl(card, 'G-niezamkniete-po')
   } finally {

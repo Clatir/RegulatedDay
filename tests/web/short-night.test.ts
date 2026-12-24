@@ -1,27 +1,29 @@
 // @vitest-environment jsdom
 /**
  * The hint of a short night in the check-in (D571, N2): yesterday's logs (read the way the window reads every day – `dayData`)
- * with input until 01:40 past the bedtime 22:00 – at „Spałem krócej niż zwykle?” the line „Wczoraj przy komputerze do 01:40
- * (pora snu 22:00)” and „tak” chosen beforehand; your answer wins; nothing is written before „Zapisz”; the hint taken once for the
- * showing (a read of yesterday that cannot be used now or says otherwise does not take „tak” back by itself).
+ * with input until 01:40 past the bedtime 22:00 – on the check-in's row of the morning plan (D1108) the line „Wczoraj przy komputerze
+ * do 01:40 (pora snu 22:00)” and „krótko spałem” chosen beforehand (in „pytania ▸” – „tak” at „Spałem krócej niż zwykle?”); your answer
+ * wins; nothing is written before „Zatwierdź”; the hint taken once for the showing (a read of yesterday that cannot be used now or says
+ * otherwise does not take it back by itself).
  */
-import { act, createElement, Fragment, useState } from 'react'
+import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Checkin } from '@renderer/features/today/MorningPlan'
-import { checkinAnswersOf, shownAnswers, shortNightNote } from '@renderer/features/today/checkinLogic'
-import { nightDataKey, nightKept, nightOf, useCheckinHint, useShortNight } from '@renderer/features/today/shortNight'
-import { logEvents, useData } from '@renderer/store/data'
-import { useDayData, type DayModel } from '@renderer/store/day'
+import { checkinAnswersOf, shortNightNote } from '@renderer/features/today/checkinLogic'
+import { nightDataKey, nightKept, nightOf, useShortNight } from '@renderer/features/today/shortNight'
+import { useData } from '@renderer/store/data'
+import { useDayData } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
-import type { DataView, DayData, RdApi } from '@shared/api'
+import type { DayData } from '@shared/api'
 import { computeDay } from '@shared/engine/day'
+import { checkinAnswersFor } from '@shared/engine/morningList'
 import { RULES_VERSION } from '@shared/model/events'
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { block, Scenario } from '../unit/engine/dsl'
+import { chosen, morningCard, morningModel, stubMorning } from './morningCard'
 
-vi.mock('@renderer/store/data', async (orig) => ({ ...(await orig<typeof import('@renderer/store/data')>()), logEvents: vi.fn(async () => true) }))
 vi.mock('@shared/engine/day', async (orig) => {
   const m = await orig<typeof import('@shared/engine/day')>()
   return { ...m, computeDay: vi.fn(m.computeDay) }
@@ -53,34 +55,26 @@ let stamp = 1
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
+/** The check-ins „Zatwierdź” sent: the day and the answers by pools. */
+let sent: unknown[][] = []
 beforeEach(() => {
-  vi.mocked(logEvents).mockClear().mockResolvedValue(true)
-  useUi.setState({ checkinAnswers: null, checkinSaved: null, checkinSkipped: null, checkinUnfolded: null })
-  useData.setState({ rd: rdFrom({}), templates: [], lectures: [], seriesPlans: [], routines: [], stamp: stamp++, view: { status: 'open', computers: [] } as unknown as DataView })
   days = {}
   asked = []
-  vi.stubGlobal('rd', {
-    dayData: async (d: string) => (asked.push(d), days[d] ?? dataOf(d, []))
-  } satisfies Partial<RdApi>)
+  sent = []
+  stubMorning('2026-11-18', {
+    dayData: async (d: string) => (asked.push(d), days[d] ?? dataOf(d, [])),
+    checkin: async (day, answers) => (sent.push([day, answers]), { ok: true, why: null, written: ['pcw-1'] })
+  })
+  useData.setState({ templates: [], lectures: [], seriesPlans: [], routines: [], stamp: stamp++ })
 })
 afterEach(() => {
   act(() => root?.unmount())
   host?.remove()
   root = host = null
-  vi.unstubAllGlobals()
 })
 
-/**
- * The check-in step as the morning plan gives it: the short night from `useShortNight`, the hint of the showing from `useCheckinHint`
- * (kept above the card's fold – `morning-toggle` here folds it as the card's header does), the check-in with it.
- */
-function Step({ date }: { date: string }) {
-  const night = useShortNight(date, true)
-  const answered = checkinAnswersOf(useUi((u) => u.checkinAnswers), date)[1] != null
-  const hint = useCheckinHint(date, night, answered)
-  const [open, setOpen] = useState(true)
-  return createElement(Fragment, null, createElement('button', { 'data-testid': 'morning-toggle', onClick: () => setOpen(!open) }), open ? createElement(Checkin, { model: { date } as DayModel, hint }) : null)
-}
+/** The morning plan of `date` with its check-in to do. */
+const card = (date: string) => morningCard(morningModel(new Scenario({ date, plan: [block({ id: 'a', cat: 'inne', at: '20:00', min: 30 })] }), date, '07:00', { checkinAt: null }))
 
 /** The check-in of `date` with yesterday's log given (a fresh date per test: the window keeps the days it read). */
 async function show(date: string, yesterday: DayData | null) {
@@ -88,8 +82,8 @@ async function show(date: string, yesterday: DayData | null) {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  await act(async () => root!.render(createElement(Step, { date })))
-  await act(async () => undefined)
+  await act(async () => root!.render(card(date)))
+  await act(async () => void (await new Promise((r) => setTimeout(r, 0))))
 }
 /** The screen left and come back (the window keeps what it read). */
 async function leaveAndBack(date: string) {
@@ -101,12 +95,18 @@ async function leaveAndBack(date: string) {
 async function reread(yesterday: DayData) {
   days[yesterday.date] = yesterday
   await act(async () => useData.setState({ stamp: stamp++ }))
-  await act(async () => undefined)
+  await act(async () => void (await new Promise((r) => setTimeout(r, 0))))
 }
 const q = (id: string) => host!.querySelector<HTMLElement>(`[data-testid="${id}"]`)
-/** D1068: without a hint the card starts with the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – no questions; „Coś jest inaczej ▸” shows them. */
-const row = () => q('checkin-usual-save') != null && host!.querySelectorAll('[role="radiogroup"]').length === 0
+/** The answer chosen on the check-in's row: `usual` – no hint, `short` – beforehand after a short night (D571), `ask` – the questions. */
+const answer = () => q('checkin')!.dataset.answer
+const note = () => /Wczoraj przy komputerze do \d\d:\d\d \(pora snu \d\d:\d\d\)/.exec(q('checkin')!.textContent ?? '')?.[0] ?? null
 const unfold = () => act(async () => q('checkin-unfold')!.click())
+const approve = async () => {
+  await act(async () => q('morning-approve')!.click())
+  await act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+}
+const NOTE = 'Wczoraj przy komputerze do 01:40 (pora snu 22:00)'
 const picked = () => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => q(`checkin-${i}`)!.querySelector('[aria-checked="true"]')!.textContent)
 const pick = (i: number, label: string) => act(async () => [...q(`checkin-${i}`)!.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent === label)!.click())
 const lateOf = (y: string, o: Partial<DayData> = {}) => dataOf(y, logOf(y, placeLogical(y, 25 * 60 + 40)), o)
@@ -115,94 +115,84 @@ const late = (date: string) => lateOf(addDays(date, -1))
 const quietOf = (y: string) => dataOf(y, logOf(y, placeLogical(y, 22 * 60 + 10), 'pcq'))
 
 describe('podpowiedź krótkiej nocy w check-inie (D571)', () => {
-  it('pisanie do 01:40 (pora snu 22:00): dopisek przy „Spałem krócej niż zwykle?” i „tak” wybrane wstępnie – nic nie zapisane', async () => {
+  it('pisanie do 01:40 (pora snu 22:00): dopisek przy „Jak się czujesz?” i „krótko spałem” zaznaczone wstępnie – nic nie zapisane', async () => {
     await show('2026-11-18', late('2026-11-18'))
     expect(asked).toContain('2026-11-17')
-    expect(q('checkin-short-night')?.textContent).toBe('Wczoraj przy komputerze do 01:40 (pora snu 22:00)')
-    // The line stands at the question it is about.
-    expect(q('checkin-1')!.closest('[data-checkin-row]')!.contains(q('checkin-short-night'))).toBe(true)
+    expect(note()).toBe(NOTE)
+    expect(answer()).toBe('short')
+    expect(q('checkin-short')!.getAttribute('aria-pressed')).toBe('true')
+    // The words say it before the click; nothing in the log, nothing kept as your answer.
+    expect(q('morning-words')!.textContent).toContain('check-in: krótko spałem')
+    expect(sent).toEqual([])
+    expect(chosen('2026-11-18')).toEqual({})
+    // The questions unfolded: „tak” at „Spałem krócej niż zwykle?” beforehand.
+    await unfold()
     expect(picked()).toEqual(['nie', 'tak', 'nie', 'nie', 'nie', 'nie', 'nie', 'nie'])
-    // „tak” beforehand is the form's state: nothing in the log, nothing kept as your answer.
-    expect(logEvents).not.toHaveBeenCalled()
     expect(useUi.getState().checkinAnswers).toBeNull()
   })
 
-  it('„Zapisz” bez zmiany zapisuje „tak” z podpowiedzi (głowa [0, 2])', async () => {
+  it('„Zatwierdź” bez zmiany zapisuje „tak” z podpowiedzi (głowa [0, 2]) – z wiersza i z pytań tak samo', async () => {
     await show('2026-11-19', late('2026-11-19'))
-    await act(async () => q('checkin-save')!.click())
-    expect(logEvents).toHaveBeenCalledWith([{ k: 'energy.checkin', day: '2026-11-19', answers: { head: [0, 2], emotions: [0, 0], senses: [0, 0], body: [0, 0] } }])
+    await approve()
+    await leaveAndBack('2026-11-19')
+    await unfold()
+    await approve()
+    const short = ['2026-11-19', { head: [0, 2], emotions: [0, 0], senses: [0, 0], body: [0, 0] }]
+    expect(sent).toEqual([short, short])
   })
 
-  it('Twoja odpowiedź wygrywa: „nie” zostaje „nie” i tak się zapisuje; inna odpowiedź nie zdejmuje wstępnego „tak”', async () => {
+  it('Twoja odpowiedź wygrywa: „jak zwykle” zostaje „jak zwykle”; w pytaniach „nie” zostaje „nie”, a inna odpowiedź nie zdejmuje wstępnego „tak”', async () => {
     await show('2026-11-20', late('2026-11-20'))
     expect(asked).toContain('2026-11-19')
+    await act(async () => q('checkin-usual')!.click())
+    expect(answer()).toBe('usual')
+    // The line stays: it is what the logs say, not a choice.
+    expect(note()).toBe(NOTE)
+    await approve()
+    await unfold()
     expect(picked()[1]).toBe('tak')
     await pick(0, 'tak')
     expect(picked().slice(0, 2)).toEqual(['tak', 'tak'])
     await pick(1, 'nie')
     expect(picked().slice(0, 2)).toEqual(['tak', 'nie'])
-    // The line stays: it is what the logs say, not a choice.
-    expect(q('checkin-short-night')).not.toBeNull()
-    await act(async () => q('checkin-save')!.click())
-    expect(logEvents).toHaveBeenCalledWith([{ k: 'energy.checkin', day: '2026-11-20', answers: { head: [2, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] } }])
+    expect(note()).toBe(NOTE)
+    await approve()
+    const none = { emotions: [0, 0], senses: [0, 0], body: [0, 0] }
+    expect(sent).toEqual([
+      ['2026-11-20', { head: [0, 0], ...none }],
+      ['2026-11-20', { head: [2, 0], ...none }]
+    ])
   })
 
-  it('odpowiedź dana wcześniej w tym check-inie (inny ekran i powrót) – bez wstępnego „tak” i bez dopisku (r2: podpowiedź nie przychodzi do danej odpowiedzi)', async () => {
+  it('odpowiedź dana wcześniej (inny ekran i powrót) – bez wstępnego „tak” i bez dopisku (r2: podpowiedź nie przychodzi do danej odpowiedzi)', async () => {
     await show('2026-11-21', late('2026-11-21'))
+    await unfold()
     await pick(1, 'trochę')
     // In the same showing the line stays at your answer.
-    expect(q('checkin-short-night')?.textContent).toBe('Wczoraj przy komputerze do 01:40 (pora snu 22:00)')
+    expect(note()).toBe(NOTE)
     asked = []
     await leaveAndBack('2026-11-21')
     expect(asked).toContain('2026-11-20')
     expect(picked()[1]).toBe('trochę')
-    expect(q('checkin-short-night')).toBeNull()
+    expect(note()).toBeNull()
   })
 
   it('zwinięcie i rozwinięcie karty planu porannego to nie powrót: dopisek zostaje przy danej odpowiedzi', async () => {
     await show('2026-11-25', late('2026-11-25'))
+    await unfold()
     await pick(1, 'trochę')
     await act(async () => q('morning-toggle')!.click())
     expect(q('checkin')).toBeNull()
     await act(async () => q('morning-toggle')!.click())
     expect(picked()[1]).toBe('trochę')
-    expect(q('checkin-short-night')?.textContent).toBe('Wczoraj przy komputerze do 01:40 (pora snu 22:00)')
+    expect(note()).toBe(NOTE)
   })
 
-  it('po „Zapisz” formularz zostaje jak zapisany do zniknięcia check-inu: bez powrotu wstępnego „tak”, drugie „Zapisz” nic nie zapisuje', async () => {
-    await show('2026-11-24', late('2026-11-24'))
-    await pick(1, 'nie')
-    await act(async () => q('checkin-save')!.click())
-    expect(logEvents).toHaveBeenCalledTimes(1)
-    expect(useUi.getState().checkinAnswers).toBeNull()
-    await act(async () => undefined)
-    expect(picked()[1]).toBe('nie')
-    await act(async () => q('checkin-save')!.click())
-    expect(logEvents).toHaveBeenCalledTimes(1)
-  })
-
-  it('po „Zapisz”, zanim dzień ma check-in: zwinięcie i rozwinięcie karty oraz inny ekran i powrót – formularz dalej zamrożony, drugie „Zapisz” nic nie pisze', async () => {
-    await show('2026-11-26', late('2026-11-26'))
-    await pick(1, 'nie')
-    await act(async () => q('checkin-save')!.click())
-    expect(logEvents).toHaveBeenCalledTimes(1)
-    await act(async () => q('morning-toggle')!.click())
-    await act(async () => q('morning-toggle')!.click())
-    expect(picked()[1]).toBe('nie')
-    expect((q('checkin-save') as HTMLButtonElement).disabled).toBe(true)
-    await act(async () => q('checkin-save')!.click())
-    await leaveAndBack('2026-11-26')
-    expect(picked()[1]).toBe('nie')
-    expect((q('checkin-skip') as HTMLButtonElement).disabled).toBe(true)
-    await act(async () => q('checkin-save')!.click())
-    expect(logEvents).toHaveBeenCalledTimes(1)
-  })
-
-  it('komputer włączony do 02:00 bez wejścia od 22:10 (pora snu 22:00) – bez dopisku, wszystko „nie” (wczoraj przeczytane)', async () => {
+  it('komputer włączony do 02:00 bez wejścia od 22:10 (pora snu 22:00) – bez dopisku, „jak zwykle”, w pytaniach wszystko „nie” (wczoraj przeczytane)', async () => {
     await show('2026-11-22', quietOf('2026-11-21'))
     expect(asked).toContain('2026-11-21')
-    expect(q('checkin-short-night')).toBeNull()
-    expect(row()).toBe(true)
+    expect(note()).toBeNull()
+    expect(answer()).toBe('usual')
     await unfold()
     expect(picked()).toEqual(Array(8).fill('nie'))
   })
@@ -210,43 +200,41 @@ describe('podpowiedź krótkiej nocy w check-inie (D571)', () => {
   it('wczoraj nieczytelne – bez podpowiedzi (nigdy błąd)', async () => {
     await show('2026-11-23', lateOf('2026-11-22', { unknown: true, complete: false }))
     expect(asked).toContain('2026-11-22')
-    expect(q('checkin-short-night')).toBeNull()
-    expect(row()).toBe(true)
+    expect(note()).toBeNull()
+    expect(answer()).toBe('usual')
   })
 })
 
 describe('podpowiedź przyjęta raz na pokazanie check-inu (T2525, T2526)', () => {
-  it('ponowny odczyt wczoraj z `complete: false` (synchronizacja logu) – „tak” i dopisek zostają', async () => {
+  it('ponowny odczyt wczoraj z `complete: false` (synchronizacja logu) – „krótko spałem” i dopisek zostają', async () => {
     await show('2026-12-01', late('2026-12-01'))
-    expect(picked()[1]).toBe('tak')
+    expect(answer()).toBe('short')
     await reread(lateOf('2026-11-30', { complete: false }))
-    expect(picked()[1]).toBe('tak')
-    expect(q('checkin-short-night')).not.toBeNull()
+    expect(answer()).toBe('short')
+    expect(note()).not.toBeNull()
   })
 
   it('odczyt niepełny po powrocie na ekran – podpowiedź z ostatniego pewnego odczytu', async () => {
     await show('2026-12-02', late('2026-12-02'))
     days['2026-12-01'] = lateOf('2026-12-01', { complete: false })
     await leaveAndBack('2026-12-02')
-    expect(picked()[1]).toBe('tak')
-    expect(q('checkin-short-night')).not.toBeNull()
+    expect(answer()).toBe('short')
+    expect(note()).not.toBeNull()
   })
 
-  it('nowy pewny odczyt bez krótkiej nocy nie zdejmuje „tak” sam z ekranu', async () => {
+  it('nowy pewny odczyt bez krótkiej nocy nie zdejmuje „krótko spałem” sam z ekranu', async () => {
     await show('2026-12-03', late('2026-12-03'))
     await reread(quietOf('2026-12-02'))
-    expect(picked()[1]).toBe('tak')
+    expect(answer()).toBe('short')
   })
 
   it('podpowiedź z późniejszego pewnego odczytu dochodzi, póki nie odpowiedziałeś', async () => {
     await show('2026-12-04', lateOf('2026-12-03', { complete: false }))
-    expect(row()).toBe(true)
-    expect(q('checkin-short-night')).toBeNull()
+    expect(answer()).toBe('usual')
+    expect(note()).toBeNull()
     await reread(lateOf('2026-12-03'))
-    // D1068: the hint come – no row, the questions with „tak” beforehand.
-    expect(row()).toBe(false)
-    expect(picked()[1]).toBe('tak')
-    expect(q('checkin-short-night')).not.toBeNull()
+    expect(answer()).toBe('short')
+    expect(note()).not.toBeNull()
   })
 
   it('po Twojej odpowiedzi późniejszy pewny odczyt podpowiedzi już nie dodaje', async () => {
@@ -255,20 +243,35 @@ describe('podpowiedź przyjęta raz na pokazanie check-inu (T2525, T2526)', () =
     await pick(1, 'nie')
     await reread(lateOf('2026-12-04'))
     expect(picked()[1]).toBe('nie')
-    expect(q('checkin-short-night')).toBeNull()
+    expect(note()).toBeNull()
   })
 
   it('powrót na ekran: podpowiedź z poprzedniego pokazania nie wraca przed odczytem, pewny odczyt bez krótkiej nocy – bez niej', async () => {
     await show('2026-12-07', late('2026-12-07'))
-    expect(picked()[1]).toBe('tak')
+    expect(answer()).toBe('short')
     days['2026-12-06'] = quietOf('2026-12-06')
     await leaveAndBack('2026-12-07')
-    expect(row()).toBe(true)
-    expect(q('checkin-short-night')).toBeNull()
+    expect(answer()).toBe('usual')
+    expect(note()).toBeNull()
+  })
+
+  it('po kliknięciu „jak zwykle” też: późniejszy pewny odczyt nie zmienia Twojej odpowiedzi', async () => {
+    await show('2026-12-08', lateOf('2026-12-07', { complete: false }))
+    await act(async () => q('checkin-usual')!.click())
+    await reread(lateOf('2026-12-07'))
+    expect(answer()).toBe('usual')
+    expect(note()).toBeNull()
   })
 
   it('odczyt co 30 s z tą samą treścią nie liczy wczoraj od nowa (T2527)', async () => {
-    await show('2026-12-06', late('2026-12-06'))
+    // The short night alone (the card counts other days beside it).
+    days['2026-12-05'] = late('2026-12-06')
+    const Night = () => (useShortNight('2026-12-06', true), null)
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    await act(async () => root!.render(createElement(Night)))
+    await act(async () => void (await new Promise((r) => setTimeout(r, 0))))
     const counted = vi.mocked(computeDay).mock.calls.length
     await reread(late('2026-12-06'))
     await reread(late('2026-12-06'))
@@ -299,24 +302,25 @@ describe('podpowiedź idzie za świeżymi danymi, póki nie odpowiedziałeś (T2
   it('stary odczyt wczoraj w pamięci okna (z krótką nocą) i świeży bez niej – bez podpowiedzi: liczą się tylko odczyty zrobione dla check-inu', async () => {
     await readEarlier(lateOf('2026-12-09'))
     await show('2026-12-10', quietOf('2026-12-09'))
-    expect(row()).toBe(true)
-    expect(q('checkin-short-night')).toBeNull()
+    expect(answer()).toBe('usual')
+    expect(note()).toBeNull()
   })
 
-  it('zmiana pobudki dziś przed Twoją odpowiedzią: pora snu w dopisku idzie za danymi (22:00 → 21:00), „tak” zostaje', async () => {
+  it('zmiana pobudki dziś przed Twoją odpowiedzią: pora snu w dopisku idzie za danymi (22:00 → 21:00), „krótko spałem” zostaje', async () => {
     await show('2026-12-11', late('2026-12-11'))
-    expect(q('checkin-short-night')?.textContent).toBe('Wczoraj przy komputerze do 01:40 (pora snu 22:00)')
+    expect(note()).toBe('Wczoraj przy komputerze do 01:40 (pora snu 22:00)')
     // Today's wake 05:00: yesterday's bedtime 05:00 − 8 h = 21:00.
     await reread(lateOf('2026-12-10', { nextFile: { schema: 1, date: '2026-12-11', wakeMin: 5 * 60 } }))
-    expect(q('checkin-short-night')?.textContent).toBe('Wczoraj przy komputerze do 01:40 (pora snu 21:00)')
-    expect(picked()[1]).toBe('tak')
+    expect(note()).toBe('Wczoraj przy komputerze do 01:40 (pora snu 21:00)')
+    expect(answer()).toBe('short')
   })
 
   it('po Twojej odpowiedzi podpowiedź się nie zmienia', async () => {
     await show('2026-12-12', late('2026-12-12'))
+    await unfold()
     await pick(1, 'trochę')
     await reread(lateOf('2026-12-11', { nextFile: { schema: 1, date: '2026-12-12', wakeMin: 5 * 60 } }))
-    expect(q('checkin-short-night')?.textContent).toBe('Wczoraj przy komputerze do 01:40 (pora snu 22:00)')
+    expect(note()).toBe('Wczoraj przy komputerze do 01:40 (pora snu 22:00)')
     expect(picked()[1]).toBe('trochę')
   })
 
@@ -327,7 +331,7 @@ describe('podpowiedź idzie za świeżymi danymi, póki nie odpowiedziałeś (T2
     await reread(lateOf('2026-12-12'))
     await leaveAndBack('2026-12-13')
     expect(picked()[1]).toBe('nie')
-    expect(q('checkin-short-night')).toBeNull()
+    expect(note()).toBeNull()
   })
 })
 
@@ -372,8 +376,10 @@ describe('liczenie z danych dnia (`nightOf`, `nightKept`, `checkinLogic`)', () =
   it('odpowiedzi: Twoje wygrywają, brak odpowiedzi – wstępne', () => {
     const own = checkinAnswersOf(null, y)
     expect(own).toEqual(Array(8).fill(null))
-    expect(shownAnswers(own, [0, 2, 0, 0, 0, 0, 0, 0])).toEqual([0, 2, 0, 0, 0, 0, 0, 0])
-    expect(shownAnswers([1, 0, null, null, null, null, null, null], [0, 2, 0, 0, 0, 0, 0, 0])).toEqual([1, 0, 0, 0, 0, 0, 0, 0])
+    expect(checkinAnswersFor('ask', true, own)).toEqual([0, 2, 0, 0, 0, 0, 0, 0])
+    expect(checkinAnswersFor('ask', true, [1, 0, null, null, null, null, null, null])).toEqual([1, 0, 0, 0, 0, 0, 0, 0])
+    // „jak zwykle” and „krótko spałem” do not read the questions.
+    expect(checkinAnswersFor('usual', true, [1, 0, null, null, null, null, null, null])).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
     expect(checkinAnswersOf({ date: '2026-11-16', answers: [2, 2, 2, 2, 2, 2, 2, 2] }, y)).toEqual(Array(8).fill(null))
   })
 })

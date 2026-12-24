@@ -5,5 +5,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["electron.vite.config.mts", "vitest.config.mts", "src/main/**/*", "src/shared/**/*", "tests/unit/**/*", "tests/fs/**/*", "tests/sim/**/*", "tests/scale/**/*", "tests/fixtures/**/*", "tests/playwright-nonempty.ts", "scripts/**/*"]
+  "include": ["electron.vite.config.mts", "vitest.config.mts", "src/main/**/*", "src/shared/**/*", "tests/unit/**/*", "tests/fs/**/*", "tests/sim/**/*", "tests/scale/**/*", "tests/fixtures/**/*", "tests/playwright-nonempty.ts", "tests/e2e/morningSeed.ts", "tests/e2e/seedAwake.ts", "scripts/**/*"]
 }

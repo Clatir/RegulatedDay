@@ -24,7 +24,7 @@ const load = <T,>(rel: string): Promise<T> => import(/* @vite-ignore */ rel) as 
 interface Toast {
   text: string
   kind?: string
-  action?: { run: () => void }
+  action?: { label?: string; run: () => void }
 }
 type WakeDay = { snapshot: { wakeMin: number }; keep: ReadonlySet<string> }
 type CopySource = { date: string; plan: readonly PlanBlock[]; dayType: string | null; wakeMin: number | null }
@@ -512,11 +512,16 @@ describe('pobudka przesuwa bloki ręczne (D334)', () => {
     expect(fileOf(date)!.wakeMin).toBe(7 * 60)
   })
 
-  it('bez bloków ręcznych do przesunięcia zapisuje samą pobudkę i nic nie ogłasza', async () => {
+  it('bez bloków ręcznych do przesunięcia zapisuje samą pobudkę; od D1112 też z „Cofnij” (przesuwa bloki szablonu i porę snu dnia wcześniej), a ta sama pobudka drugi raz nic nie ogłasza', async () => {
     const date = addDays(today(), 2)
     expect(await setDayWake([date], () => null, 7 * 60)).toBe(true)
     expect(fileOf(date)!.wakeMin).toBe(7 * 60)
-    expect(useUi.getState().toasts.some((t) => t.text.startsWith('Pobudka'))).toBe(false)
+    const line = useUi.getState().toasts.filter((t) => t.text.startsWith('Pobudka'))
+    expect(line.map((t) => [t.text, t.action?.label])).toEqual([['Pobudka 07:00', 'Cofnij']])
+    expect(await setDayWake([date], () => null, 7 * 60)).toBe(true)
+    expect(useUi.getState().toasts.filter((t) => t.text.startsWith('Pobudka'))).toHaveLength(1)
+    line[0]!.action!.run()
+    await vi.waitFor(() => expect(fileOf(date)?.wakeMin).toBeUndefined())
   })
 })
 

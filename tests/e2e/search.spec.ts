@@ -47,8 +47,8 @@ test('Ctrl K: dwa słowa z notatki minionego dnia, Enter otwiera ten dzień z pa
       await page.keyboard.press('Control+k')
       await expect(page.getByTestId('search')).toBeVisible()
       await expect(page.getByTestId('search-input')).toBeFocused()
-      // Nothing typed: the commands.
-      await expect(page.getByTestId('search-hit').first()).toContainText('Nowy blok')
+      // Nothing typed: the commands (above them only the actions that stand now – the waiting morning's „Zatwierdź plan”, D1081, D1108).
+      await expect(page.locator('[data-testid="search-hit"][data-kind="command"]').first()).toContainText('Nowy blok')
       // Esc closes it, the screen stays.
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('search')).toHaveCount(0)

@@ -46,4 +46,4 @@ export function undoUnreadableText(dates: readonly string[]): string {
 }
 
 /** The words of a „Cofnij” that came too late (the day's plan changed since the edit). */
-export const PLAN_CHANGED_TEXT = 'Plan zmienił się od tej zmiany – zostaje tak, jak jest teraz.'
+export { PLAN_CHANGED_TEXT } from '@shared/data/filesBack'

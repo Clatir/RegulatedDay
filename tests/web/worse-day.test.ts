@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 /**
- * „Gorszy dzień” in the morning plan (D570, D587, N4): the button in the card's header always (also in the check-in's step, without the
- * setting); accepted – the mark with „Cofnij” instead (one taken back – the button again). The proposal „Gorszy dzień? · Przyjmij · ×” only
- * with the setting on and after a check-in worse (≤ 65) in two pools or more; „×” – not today (`asked`). „Przyjmij” writes one edit of the
+ * „Gorszy dzień” in the morning plan (D570, D587, N4): the button in the card's header always (also with the check-in to do, without the
+ * setting); accepted – the mark with „Cofnij” instead (one taken back – the button again). The proposal – a row of the list „Gorszy
+ * dzień? · nie · przyjmij” (D1108, „nie” chosen beforehand) – only with the setting on and with a check-in worse (≤ 65) in two pools or more (also
+ * the one just answered on the list); „nie” – not today (`asked`). Accepting writes one edit of the
  * day's file (the routine's version, the mark) and – with an approved boundary – its approval in the same turn of the window's writes;
  * says „Gorszy dzień: … · Cofnij” (an approval not written – that the boundary stays); „Cofnij” takes it back. The card's buttons share one
  * busy state; the boundary's card says how much earlier the proposal is.
  */
-import { act, createElement, Fragment } from 'react'
+import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DataView, DayData, EditEntry, EditOutcome, EventIn, RawRecord, RdApi } from '@shared/api'
@@ -20,12 +21,11 @@ import { rdFrom } from '@shared/model/rd'
 import type { Routine } from '@shared/model/routines'
 import { worsePeriodsOf } from '@shared/model/worseDay'
 import { Boundary, MorningHeader } from '@renderer/features/today/MorningPlan'
-import { WorseDayProposal } from '@renderer/features/today/WorseDay'
-import { useBusy } from '@renderer/lib/busy'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
 import { block, Scenario } from '../unit/engine/dsl'
+import { morningCard, stubMorning } from './morningCard'
 
 const DATE = '2026-10-21'
 const NONE: Record<Pool, [Answer, Answer]> = { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] }
@@ -100,8 +100,9 @@ function stub(o: { file?: RawRecord | null; events?: unknown[]; log?: () => Prom
     },
     dataView: async () => (order.push('view'), { today: DATE }) as DataView
   }
-  ;(window as unknown as { rd: Partial<RdApi> }).rd = rd
-  return { sent, logged, state, order }
+  const { checkin } = stubMorning(DATE, rd)
+  useData.setState({ templates: [], lectures: [], seriesPlans: [], routines: ROUTINES })
+  return { sent, logged, state, order, checkin }
 }
 
 /** The day as the window counts it at 09:00: the setting „Proponuj…” (`propose`), the check-in's answers, the file (its mark in the context). */
@@ -113,7 +114,8 @@ function model(o: { propose?: boolean; checkin?: Partial<Record<Pool, [Answer, A
   const file = dayFileFrom(raw, DATE)
   const extra = file.worseDay ? { worseDays: worsePeriodsOf(file.worseDay) } : {}
   const ctx = s.contextAt(s.at('09:00'), extra)
-  return { date: DATE, ctx, state: s.state('09:00', extra), dayFile: file, data: { dayFile: raw }, events: ctx.events } as unknown as DayModel
+  const data = { date: DATE, dayFile: raw, nextFile: null, prevFile: null, events: s.events, complete: true, unknown: false, away: false }
+  return { date: DATE, ctx, state: s.state('09:00', extra), snapshot: s.snapshot, dayFile: file, data, events: ctx.events, energy: { checkinAt: o.checkin === null ? null : 1, warnings: [] } } as unknown as DayModel
 }
 
 async function render(node: Parameters<Root['render']>[0]): Promise<void> {
@@ -124,13 +126,21 @@ async function render(node: Parameters<Root['render']>[0]): Promise<void> {
 }
 const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
 const click = async (id: string) => act(async () => void q(id)!.click())
-const header = (m: DayModel, plan = true) => render(createElement(MorningHeader, { model: m, open: true, plan, onToggle: () => undefined }))
+/** The card's header alone: its writes go one at a time by the card's `busy` (here – the last test's own). */
+const header = (m: DayModel) => render(createElement(MorningHeader, { model: m, rows: 0, open: true, onToggle: () => undefined, busy: [false, async (f) => f()], approve: null }))
+const card = async (m: DayModel) => {
+  await render(morningCard(m))
+  await settle()
+}
+const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+/** The row „Gorszy dzień?” with its chosen answer; null – none. */
+const proposal = () => q('worse-day-proposal')?.dataset.answer ?? null
 const lastToast = () => useUi.getState().toasts.at(-1)!
 
 describe('przycisk „Gorszy dzień” w nagłówku planu porannego (D570: zawsze)', () => {
-  it('jest bez ustawienia, bez check-inu i w kroku check-inu', async () => {
+  it('jest bez ustawienia i przed check-inem', async () => {
     stub()
-    await header(model({ propose: false, checkin: null }), false)
+    await header(model({ propose: false, checkin: null }))
     expect(q('worse-day')!.textContent).toBe('Gorszy dzień')
     expect(q('worse-day-mark')).toBeNull()
   })
@@ -263,71 +273,87 @@ describe('przycisk „Gorszy dzień” w nagłówku planu porannego (D570: zawsz
     await vi.waitFor(() => expect(useUi.getState().toasts.some((t) => t.text === 'Gorszy dzień: 1 rutyna na gorsze dni, granica 15:45 bez zmian – nie zapisano zatwierdzenia')).toBe(true))
   })
 
-  it('wspólne „busy” karty: w czasie przyjęcia „Zatwierdź” w nagłówku i „Przyjmij” są wyłączone', async () => {
+  it('wspólne „busy” karty: w czasie przyjęcia „Zatwierdź” i odpowiedzi listy są wyłączone, drugi klik nic nie pisze', async () => {
     let release = () => undefined as void
     const hold = new Promise<void>((r) => (release = r))
-    stub({ hold })
-    const m = model()
-    const Both = () => {
-      const busy = useBusy()
-      return createElement(Fragment, null, createElement(MorningHeader, { model: m, open: true, plan: true, onToggle: () => undefined, busy }), createElement(WorseDayProposal, { model: m, busy }))
-    }
-    await render(createElement(Both))
-    expect((q('morning-approve') as HTMLButtonElement).disabled).toBe(false)
+    const { sent } = stub({ hold })
+    await card(model())
+    const off = (id: string) => (q(id) as HTMLButtonElement).disabled
+    expect([off('morning-approve'), off('worse-day-accept')]).toEqual([false, false])
     await click('worse-day')
-    expect((q('morning-approve') as HTMLButtonElement).disabled).toBe(true)
-    expect((q('worse-day-accept') as HTMLButtonElement).disabled).toBe(true)
+    expect([off('worse-day'), off('morning-approve'), off('worse-day-accept')]).toEqual([true, true, true])
+    await click('worse-day')
+    await click('morning-approve')
     await act(async () => release())
-    await vi.waitFor(() => expect((q('morning-approve') as HTMLButtonElement).disabled).toBe(false))
+    await vi.waitFor(() => expect(off('morning-approve')).toBe(false))
+    expect(sent).toHaveLength(1)
   })
 })
 
-describe('propozycja „Gorszy dzień?” po check-inie (D570: tylko z ustawieniem)', () => {
-  it('ustawienie i ≥ 2 pule gorzej (≤ 65) – linia z pulami, „Przyjmij” i „×”', async () => {
+describe('propozycja „Gorszy dzień?” – wiersz listy po check-inie (D570: tylko z ustawieniem; D1108)', () => {
+  it('ustawienie i ≥ 2 pule gorzej (≤ 65) – wiersz z pulami, „nie” zaznaczone, „przyjmij” obok', async () => {
     stub()
-    await render(createElement(WorseDayProposal, { model: model() }))
-    expect(q('worse-day-proposal-text')!.textContent).toContain('gorzej – głowa, bodźce')
-    expect(q('worse-day-accept')!.textContent).toBe('Przyjmij')
-    expect(q('worse-day-dismiss')!.textContent).toBe('×')
+    await card(model())
+    expect(q('worse-day-proposal-text')!.textContent).toBe('Gorszy dzień? check-in: gorzej – głowa, bodźce')
+    expect(proposal()).toBe('no')
+    expect([q('worse-day-dismiss')!.textContent, q('worse-day-accept')!.textContent]).toEqual(['nie', 'przyjmij'])
   })
 
   it('bez ustawienia (domyślnie wyłączone) – brak propozycji', async () => {
     stub()
-    await render(createElement(WorseDayProposal, { model: model({ propose: false }) }))
-    expect(q('worse-day-proposal')).toBeNull()
+    await card(model({ propose: false }))
+    expect(proposal()).toBeNull()
   })
 
-  it('jedna pula gorzej, dwie po jednym „trochę” (85), bez check-inu, po „×” albo po przyjęciu – brak', async () => {
-    stub()
+  it('jedna pula gorzej, dwie po jednym „trochę” (85), bez check-inu, po „nie” albo po przyjęciu – brak', async () => {
     for (const m of [model({ checkin: { head: [2, 2] } }), model({ checkin: { head: [1, 0], senses: [0, 1] } }), model({ checkin: null }), model({ file: { ...FILE, asked: { worseDay: 'no' } } }), model({ file: { ...FILE, worseDay: MARK } })]) {
-      await render(createElement(WorseDayProposal, { model: m }))
-      expect(q('worse-day-proposal')).toBeNull()
+      stub()
+      await card(m)
+      expect(proposal()).toBeNull()
       act(() => root!.unmount())
       host!.remove()
     }
     root = host = null
   })
 
-  it('„×” – nie dziś: odpowiedź w pliku dnia (`asked.worseDay`), nic więcej', async () => {
+  it('odpowiedzi pytań właśnie zaznaczone na liście liczą się od razu: „tak” w dwóch pulach pokazuje wiersz, zanim check-in się zapisze', async () => {
+    const { checkin } = stub()
+    await card(model({ checkin: null }))
+    await click('checkin-unfold')
+    const pick = (i: number) => act(async () => [...q(`checkin-${i}`)!.querySelectorAll<HTMLElement>('[role="radio"]')].at(-1)!.click())
+    await pick(0)
+    expect(proposal()).toBeNull()
+    await pick(4)
+    expect(q('worse-day-proposal-text')!.textContent).toBe('Gorszy dzień? check-in: gorzej – głowa, bodźce')
+    expect(checkin).not.toHaveBeenCalled()
+  })
+
+  it('„nie” z „Zatwierdź” – nie dziś: odpowiedź w pliku dnia (`asked.worseDay`), nic więcej z gorszego dnia', async () => {
     const { state } = stub()
-    await render(createElement(WorseDayProposal, { model: model() }))
-    await click('worse-day-dismiss')
+    await card(model())
+    await click('morning-approve')
+    await vi.waitFor(() => expect(lastToast()?.text).toBe('Zapisano 1 odpowiedź'))
     const file = dayFileFrom(state.file, DATE)
     expect(file.asked.worseDay).toBe('no')
     expect(file.worseDay).toBeUndefined()
     expect(file.routineSteps).toEqual({})
   })
 
-  it('„Przyjmij” – to samo przyjęcie co przycisk w nagłówku', async () => {
-    const { state } = stub()
-    await render(createElement(WorseDayProposal, { model: model() }))
+  it('„przyjmij” z „Zatwierdź” – to samo przyjęcie co przycisk w nagłówku, a zatwierdzona granica jest już wcześniejsza', async () => {
+    const { state, logged } = stub({ events: new Scenario({ date: DATE, plan: PLAN }).events })
+    await card(model())
     await click('worse-day-accept')
+    expect(dayFileFrom(state.file, DATE).worseDay).toBeUndefined()
+    expect(q('morning-words')!.textContent).toBe('Zapisze: granica po tych zmianach, gorszy dzień')
+    await click('morning-approve')
+    await vi.waitFor(() => expect(lastToast()?.text).toBe('Zapisano 1 odpowiedź'))
     expect(dayFileFrom(state.file, DATE).worseDay).toMatchObject({ earlierMin: 60, routines: ['rut'] })
+    expect(logged).toEqual([[expect.objectContaining({ k: 'boundary.approve', boundary: new Scenario({ date: DATE, plan: PLAN }).at('14:45'), auto: false })]])
   })
 })
 
 describe('karta granicy w gorszy dzień', () => {
-  const boundary = (m: DayModel) => render(createElement(Boundary, { model: m, lm: () => '14:45', approved: null, proposal: m.state.boundary.proposal }))
+  const boundary = (m: DayModel) => render(createElement(Boundary, { model: m, busy: [false, async (f) => f()] }))
 
   it('dopisek mówi, o ile faktycznie wcześniej; bez przesunięcia (np. 0 min) – bez dopisku', async () => {
     stub()

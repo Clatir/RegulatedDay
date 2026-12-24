@@ -39,7 +39,7 @@ function seeded(at: number, today: string) {
   return dataDir
 }
 
-test('dzień po zjeździe (D1104): „Zmień na regeneracyjny” zmienia typ dnia jednym kliknięciem, „Cofnij” go przywraca', async () => {
+test('dzień po zjeździe (D1104, D1108): zaznaczone „zmień na regeneracyjny” i „Zatwierdź” zmieniają typ dnia, „Cofnij” go przywraca', async () => {
   const at = runDayAt(8 * 60)
   const today = logicalDayOf(at)
   const dataDir = seeded(at, today)
@@ -49,17 +49,20 @@ test('dzień po zjeździe (D1104): „Zmień na regeneracyjny” zmienia typ dni
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
       await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
-      if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       const card = page.getByTestId('ask-lighter')
       await expect(card).toContainText('Wczoraj był zjazd stacjonarny – może lżejszy dzień?', { timeout: 30_000 })
-      await expect(card.getByRole('button')).toHaveText(['Zmień na regeneracyjny', 'Zostaw'])
+      await expect(card.getByRole('button')).toHaveText(['zostaw', 'zmień na regeneracyjny'])
+      // „Bez zmian” is chosen beforehand: nothing changes the day without a click.
+      await expect(card.getByTestId('ask-lighter-keep')).toHaveAttribute('aria-pressed', 'true')
       const type = page.getByTestId('day-type')
       await expect(type).toContainText(/zwyk/i)
 
       await card.getByTestId('ask-lighter-change').click()
+      await expect(page.getByTestId('morning-words')).toContainText('dzień regeneracyjny')
+      expect(stored()).toBe('zwykly')
+      await page.getByTestId('morning-approve').click()
       await expect(card).toHaveCount(0, { timeout: 30_000 })
       await expect(type).toContainText(/regeneracyjn/i)
       await expect.poll(stored, { timeout: 15_000 }).toBe('regeneracyjny')
@@ -103,12 +106,11 @@ test('dzień po zjeździe (D1104), dzień już założony ze wstrzymanym blokiem
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
       await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
-      if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       const card = page.getByTestId('ask-lighter')
       await card.getByTestId('ask-lighter-change').click({ timeout: 30_000 })
+      await page.getByTestId('morning-approve').click()
       const type = page.getByTestId('day-type')
       await expect(type).toContainText(/regeneracyjn/i, { timeout: 30_000 })
       await expect.poll(request, { timeout: 15_000 }).toEqual(['queued', null, null])

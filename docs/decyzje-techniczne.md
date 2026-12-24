@@ -477,3 +477,65 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6483 | Blokada 0,4 s po zmianie wiersza (`html[data-row-fresh]`) nie dotyczy arkusza ani okna w `main` (`pointer-events: auto`); wiersz i oś obok nich dalej stoją – inaczej dotknięcie „Odrzuć” w arkuszu nowego bloku trafiało w `main` i zapisywało szkic. |
 | T6484 | `clickUndoEvents`: odpowiedź, która cofnęła zdarzenia bloku (`undo.target`), jest odmawiana do cofnięcia, gdy po niej sam zmieniłeś ten blok; koniec zapisany samoczynnie (`autoRule`) i zdarzenia bierne (`isPassive`) nie liczą się. |
 | T6485 | Testy PDF zjazdów: ładowanie pdfjs (ok. 3 MB modułów) ma własny limit 120 s (`beforeAll`), a odczyty zostają przy 30 s. Na obciążonym Windows w CI samo ładowanie przekroczyło 30 s i padał pierwszy test (odtworzone opóźnionym `load` modułu). |
+| T6490 | Wiersze planu porannego i to, co zapisze „Zatwierdź”, liczy jeden czysty plik `shared/engine/morningList.ts`; `morningWrite(input)` bez wyborów to „reszta bez zmian” – dla karty, palety i procesu głównego. |
+| T6491 | Karta i paleta Ctrl K biorą dane z jednego haka `useMorningList`; wybory trzyma `useUi.morning` pod kluczem dzisiejszej daty, do zapisu albo do końca dnia. |
+| T6492 | „Gorszy dzień?”, „Ułóż” i granica w słowach są liczone na kopii dnia z zaznaczonym check-inem, bez zapisu; po cięższych wyborach stoi „granica po tych zmianach”. |
+| T6493 | Check-in z karty zapisuje `folder.checkin` w procesie głównym, który odmawia, gdy dzień już go ma – nigdy drugiego check-inu. |
+| T6494 | „pracowałem do …” i „projekt do …” idą w `CloseOptions.until`, w tym samym zapisie co zamknięcie dnia, a `closeUndoEvents` cofa też tę odpowiedź. |
+| T6495 | Zamknięcie niesie `CloseOptions.end` – koniec pracy pokazany na karcie; gdy w chwili zapisu jest inny, zapis jest odmówiony (`CLOSE_END_CHANGED`), a wiersz pokazuje nową godzinę. |
+| T6496 | Jasny koniec dnia (`dayEndOf`): potwierdzony klikiem albo dzień bez pracy, bez czasu do wyjaśnienia po zatwierdzonej granicy i bez pracy, która biegnie albo czeka po prośbie; `asWritten` jest zaznaczone tylko z Twoją obecnością. |
+| T6497 | Jeden klik zapisuje kolejno check-in, zakończenia bloków, zamknięcia od najstarszego, pliki dni i sprawy jednym zapisem, cele, zmiany planu i na końcu zatwierdzenie z dnia odczytanego od nowa; błąd zatrzymuje resztę. |
+| T6498 | „Cofnij” idzie krokami od końca, każdy ze swoimi wierszami: `back`, `stays` (nie da się już cofnąć, reszta idzie dalej; liczone przez wszystkie próby) albo `again` (teraz nie – dymek z własnym „Cofnij” próbuje od tego kroku). |
+| T6499 | `files[].edit` dostaje świeży plik i pisze tylko odpowiedzi, których w nim nie ma; odpowiedziane gdzie indziej nie liczą się do dymku ani do „Cofnij”. |
+| T6500 | Cele „nie teraz” to `asked.goals = later` w pliku dnia (pole addytywne), a „Strona B” – `asked.sideB`; RULES_VERSION bez zmian, bo silnik ich nie czyta. |
+| T6501 | Kolejka „Sprawy do planu” wchodzi z „Zatwierdź” tylko przy otwartej liście i nie liczy się do „do decyzji”. |
+| T6502 | Pusty wybór (`NO_ANSWER`) mogą mieć tylko wiersze dni – klik zaznaczonej odpowiedzi zostawia dzień otwarty. |
+| T6503 | Karta zwija się po udanym „Zatwierdź”; sama otwiera się na komputerze, póki plan czeka, a na telefonie przy pytaniu do człowieka; ręczne zwinięcie wygrywa. |
+| T6504 | Po zapisie wybory zapisanych wierszy znikają (`spendMorning`), a „Cofnij” oddaje je razem z cofniętymi wierszami (`returnMorning`); `backAt` chroni je, póki okno widzi jeszcze cofnięty check-in. |
+| T6505 | Dzień, którego blok skończył ten sam klik, zamyka się bez `end`, gdy wiersz nie miał godziny; gdy bloku nie dało się zakończyć, „jak zapisano” tego dnia czeka. |
+| T6506 | „Cofnij” całego poranka nie zapisuje `asked.worseDay = no` (`asksAgain`), więc pytanie wraca z check-inem; zakończony okres znaku „Gorszy dzień” zostaje w pliku (D587, T2543). |
+| T6507 | `asked` i `sessions` pliku dnia zapisują się liść po liściu (`LEAF_MAPS`), więc to samo „Zatwierdź” na dwóch urządzeniach nie daje konfliktu; `cancelled` celowo poza tym, bo po „Cofnij” zostawał pusty obiekt. |
+| T6508 | `holdDays` – lista niezamkniętych dni jest liczona raz po całym kliku i raz po „Cofnij”, a nie po każdym zapisie. |
+| T6509 | Zwinięta karta na telefonie zostaje jednym wierszem 36 px (D978) bez słów „Zapisze: …”; póki czeka pytanie do Ciebie, „Zatwierdź” jest tylko w rozwiniętej liście. |
+| T6510 | Na telefonie pytania check-inu są bez zdania wstępu, a wynik stoi obok „Pomiń pytania dziś” – wiersz z pytaniami mieści się nad przyklejonym „Zatwierdź” (D991). |
+| T6511 | Cofnięcie zmiany na dzień regeneracyjny porównuje i zapisuje plik dnia bez patrzenia na znak i pytanie „Gorszy dzień” (`withWorseOf`). |
+| T6512 | Ostateczna odmowa cofnięcia ma kod `clickGone`, teraz także przy `undoFinishAt` i `undoApproval`; odmowa bez kodu znaczy „teraz nie” i zostawia „Cofnij” do kolejnej próby – także w linii „Zakończono o …”. |
+| T6513 | Paleta Ctrl K czyta listę poranka przy każdym otwarciu i pokazuje „Zatwierdź plan” na warunku karty, a nie na własnym. |
+| T6514 | Na czas zapisu karta pokazuje listę z chwili kliknięcia, a przycisk jest nieczynny do następnego odczytu dnia (lista dni memoizowana w `useUnclosedDays`). |
+| T6520 | Listę planu porannego dla karty i paska liczy jeden kod (shared/engine/morningInput.ts), więc nowe pytanie poranka dodane tam dostają oba miejsca. |
+| T6521 | „Zatwierdź” paska (BarMorningPlan w main/data/morning.ts) woła te same zapisy co karta i w tej samej kolejności, a zatwierdzenie idzie na końcu z dnia odczytanego od nowa; zgodność pilnuje tests/web/morning-bar.test.ts. |
+| T6522 | „Cofnij” paska cofa kroki od ostatniego, nie pyta o własne zapisy prowadzącego, a linia z „Cofnij” znika dopiero po udanym cofnięciu; nieudany krok zostaje do powtórzenia. |
+| T6523 | „nie dziś” w linii planu pojawia się dopiero, gdy nie stoi nad nią linia check-inu, bo zamyka obie. |
+| T6524 | Okno mówi paskowi (kanał morningCard) o zaznaczonych, niezapisanych odpowiedziach innych niż „bez zmian” i o „Pomiń dni”; wtedy pasek nie zapisuje za kartę. |
+| T6525 | Lista w pasku pokazuje do pięciu rzeczy, dłuższa cztery pierwsze „i jeszcze N bez zmian”; pełna treść jest w etykiecie dostępności przycisku, bez dymka „title” (D229). |
+| T6535 | Przyjęty check-in to osobne zdarzenie energy.checkinAuto o identyfikatorze wyliczanym z dnia i liczby wcześniejszych cofniętych, pisane tylko przez prowadzącego po czasie na „Cofnij” startu; RULES_VERSION 32. |
+| T6536 | Przyjęty check-in nie jest odpowiedzią: kalibracja, Statystyki, CSV i „Gorszy dzień” czytają tylko energy.checkin, a Twój check-in zdejmuje przyjęty w całości. |
+| T6537 | Linia „Check-in przyjęty” stoi 60 minut od przyjęcia, a po sesji, zajęciach albo dojeździe w tym czasie 60 minut od ich końca. |
+| T6538 | W karcie przyjęty check-in jest wierszem informacyjnym, poza liczbą „do decyzji”. |
+| T6539 | „krótko spałem” zaznaczone na karcie przed przyjęciem zamienia się w otwarte „Zmień” z odpowiedzią „Spałem krócej…” = tak, żeby wybór nie zginął. |
+| T6540 | Przyjęty check-in liczy się tylko, gdy dzień ma zaczętą pracę, i od jej startu, także poprawionego na późniejszy (acceptedCheckin – jedno źródło dla energii, linii i karty); po cofnięciu startu prowadzący dopisuje undo przyjętego, a następny start przyjmuje od nowa tylko przy włączonym ustawieniu. |
+| T6541 | 60 minut linii „Check-in przyjęty” liczy się od zapisu zdarzenia, nie od startu pracy, bo prowadzący może je zapisać długo po starcie; energia dalej liczy się od startu. |
+| T6542 | Wybór w wierszu dnia równy zaznaczeniu sprzed kliknięcia usuwa zapamiętaną odpowiedź (chooseMorning z null), więc nie wstrzymuje „Zatwierdź” na pasku. |
+| T6550 | „Wstałem teraz” ma jedną regułę `wokeNow(ctx, state, dayFile)` dla okna, paska, telefonu i Ctrl K, a proces główny liczy ją jeszcze raz na dniu z chwili kliknięcia. |
+| T6551 | Pobudka zaokrągla się w dół do 5 min, więc dwa urządzenia kliknięte w tym samym odcinku zapisują tę samą wartość. |
+| T6552 | Plik dnia i zdarzenia „Wstałem teraz” to jeden `dayStep`; gdy log odmówi zapisu, plik wraca. |
+| T6553 | „Cofnij” porównuje planowaną godzinę każdego ruszonego bloku (także bloku szablonu, a jego kopia dopisana do pliku dnia to zmiana), cofa najpierw to, co aplikacja sama zrobiła od tamtej pory, i odmawia w całości przy ręcznym starcie, zmianie, zaparkowaniu albo odwołaniu. |
+| T6554 | „Zastosuj” karty „Wstałeś później?” wysyła dokładnie pokazaną listę (`LateWakeShown`); jeżeli dzień zmienił się od pokazania, nie robi nic i karta liczy się od nowa. |
+| T6555 | Cofnięcie startu ma powód `rest`, więc blok może zacząć się sam o nowej godzinie. |
+| T6556 | Linia jutra w rytuale liczy dzień przez `useDay`, tak jak „Dziś”, a przy nieczytelnym jutrze nie pokazuje żadnych liczb. |
+| T6557 | Typ dnia, który się nie zaczął, zapisuje jedna funkcja `setDayType`, a typ zgodny z dniem tygodnia oznacza brak wpisu. |
+| T6558 | `setDayWake` daje „Cofnij” przy każdej zmianie pobudki i umie nazwać dzień („jutro”). |
+| T6559 | Enter w polu pobudki jutra oddaje fokus karcie, żeby Ctrl+Enter dalej zamykał dzień. |
+| T6560 | `asked.lateWake = 'now'` (`LATE_WAKE_NOW`) oznacza poranek przesunięty przyciskiem; karta wtedy nie pyta, a przycisk nie przesuwa drugi raz. |
+| T6561 | Wynik na pasku to linia `wokeNow:<dzień>` w `CHANGE_LINE`, w jednym wierszu z innymi zmianami, przez 15 min. |
+| T6562 | Na telefonie przycisk stoi w osobnym wierszu pod typem, pobudką i „+ Blok”, z zasięgiem 44 px i 1 px odstępu od karty niżej. |
+| T6563 | RULES_VERSION bez zmian, bo wyniki dla starych logów się nie zmieniają. |
+| T6564 | „ruszała go tylko aplikacja” ocenia `appCourse` (każde zdarzenie przebiegu ma regułę aplikacji spoza Twoich odpowiedzi), a `courseBack` cofa cały przebieg; `untouched` zostaje dla D1082. |
+| T6565 | „Cofnij” obejmuje też cofnięcia tych samych startów zapisane przez drugie urządzenie (`takenElsewhere`). |
+| T6566 | Przywrócony, jeszcze biegnący blok staje w tle za tym, co zaczęło się od tamtej pory, a po swoim planowanym końcu jest wstrzymany (`behindSince`). |
+| T6567 | Po „Wstałem teraz” elastyczny blok o przespanej godzinie nie zaczyna się sam wstecz (`DayContext.sleptFrom`, `sleptThrough` w `awayStarts` i `selfStartLists`). |
+| T6568 | Samoczynne starty elastycznych bloków po pierwszym stałym, sprzed nowej pobudki, też wracają do planu, bez zmiany godziny, a wynik i podpowiedź to mówią. |
+| T6570 | Zapis odpowiedzi poranka z karty liczy każdy plik osobno, jak pasek: co weszło, ma „Cofnij” także wtedy, gdy sąsiedni plik się nie zapisał; zatwierdzenie czeka. |
+| T6571 | `detectLateWake` pomija bloki odwołane i zaparkowane, bo `lateWakeChange` ich nie rusza – karta i „Zastosuj” mówią to samo. |
+| T6572 | Pozycje D1132–D1138 „do przejrzenia” bez odpowiedzi do startu paczki 1.72.0 → „zostawione 24.12.2026”; D1091 czeka na jawną odpowiedź. |
+| T6573 | Telefon: „Wstałem teraz” wchodzi do wiersza typu, pobudki i „+ Blok” na miejsce słowa „pobudka” (pole ma nadal swoją nazwę dla czytnika), bo osobny wiersz zabierał osi ok. godziny (strażnik `dzis-miejsce.spec.ts`: 6,77 zamiast 7,79 h; po poprawce 7,77 h). |

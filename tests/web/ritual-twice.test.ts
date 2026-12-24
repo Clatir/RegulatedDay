@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * „Tego wiersza już nie ma” (D946, D947, D942, T5202): a second click on what the first one already did – a double click, an impatient repeat,
- * the same done on another device – is no error. The ritual and the morning's list of days not closed take one click at a time for a row (a
- * day): a click on it is skipped quietly until the list is read again, the row looks as ever (D946); a refusal of a row gone (`gone`) says
+ * the same done on another device – is no error. The ritual takes one click at a time for a row (the days not closed answer in the morning
+ * plan's list – `morning-days.test.ts`): a click on it is skipped quietly until the list is read again, the row looks as ever (D946); a refusal of a row gone (`gone`) says
  * nothing – the list is read again (D947); a day closed (`closed`) is said in a grey toast that goes by itself, never the red one that stays
  * (D72 – nothing for you to put right).
  */
@@ -15,7 +15,6 @@ import { rdFrom } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { guardClock, guardPointer, HOLD_MAX_MS, SETTLE_MS } from '@renderer/features/ritual/answerGuard'
 import { RitualPanel } from '@renderer/features/ritual/RitualPanel'
-import { UnclosedDays } from '@renderer/features/ritual/UnclosedDays'
 import type { DayModel } from '@renderer/store/day'
 import { useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
@@ -269,98 +268,6 @@ describe('rytuał: drugie kliknięcie w to samo (D946, D947, D942)', () => {
   })
 })
 
-describe('niezamknięte dni rano: drugie kliknięcie w ten sam dzień (D946, D947, D942)', () => {
-  const work = { id: `ritual:${DAY}:workEnd`, kind: 'workEnd', end: 600, confirmed: false, explain: null, afterClose: false } as unknown as RitualRow
-  const day: UnclosedDay = { date: DAY, presence: true, closed: false, ritual: view([work]) }
-
-  async function list() {
-    let open = [day]
-    const rd = {
-      unclosedDays: vi.fn(async () => open),
-      closeDay: vi.fn(async (): Promise<CloseResult> => {
-        if (!open.length) return { ok: false, why: 'ten dzień jest już zamknięty', confirm: null, code: 'closed', written: [] } as CloseResult
-        open = []
-        return { ok: true, why: null, confirm: null, written: ['pca-7'] }
-      }),
-      ritualAnswer: vi.fn(async (): Promise<TimerResult> => ROW_GONE_REFUSAL),
-      undoClose: vi.fn(async (): Promise<TimerResult> => ({ ok: true, why: null, confirm: null }))
-    }
-    ;(window as unknown as { rd: unknown }).rd = rd
-    await render(createElement(UnclosedDays))
-    return rd
-  }
-
-  it('„Wolne” dwa razy szybko: jedno zamknięcie, bez czerwonego dymka', async () => {
-    const rd = await list()
-    const free = el(`unclosed-free-${DAY}`)!
-    await act(async () => {
-      free.click()
-      free.click()
-    })
-    await flush()
-    expect(rd.closeDay).toHaveBeenCalledTimes(1)
-    expect(toasts().filter((t) => t.kind === 'error')).toEqual([])
-  })
-
-  it('dzień w czasie zapisu wygląda jak zawsze (D946) – „Wolne” po „Jak zapisano” tego dnia pominięte po cichu, aż lista się odczyta', async () => {
-    const rd = await list()
-    const read = deferred<UnclosedDay[]>()
-    rd.unclosedDays.mockImplementationOnce(() => read.promise)
-    await act(async () => void el(`unclosed-aswritten-${DAY}`)!.click())
-    await flush()
-    const box = el(`unclosed-${DAY}`)!
-    expect(box.getAttribute('aria-busy')).toBe('true')
-    expect(box.className).not.toMatch(/opacity-60|pointer-events-none/)
-    await act(async () => void el(`unclosed-free-${DAY}`)!.click())
-    expect(rd.closeDay).toHaveBeenCalledTimes(1)
-    await act(async () => read.resolve([]))
-    await flush()
-    expect(el(`unclosed-${DAY}`)).toBeNull()
-  })
-
-  it('odmowy: dzień już zamknięty (closed) – szary dymek; wiersz, którego nie ma (gone, D947) – żadnego dymka, lista czytana od nowa', async () => {
-    const rd = await list()
-    rd.closeDay.mockResolvedValueOnce({ ok: false, why: 'ten dzień jest już zamknięty', confirm: null, code: 'closed', written: [] } as CloseResult)
-    await act(async () => void el(`unclosed-unknown-${DAY}`)!.click())
-    await flush()
-    expect(toasts()).toEqual([{ kind: 'info', text: DAY_CLOSED }])
-    useUi.setState({ toasts: [] })
-    const reads = rd.unclosedDays.mock.calls.length
-    await act(async () => void el(`unclosed-workend-${DAY}`)!.click())
-    await flush()
-    expect(rd.ritualAnswer).toHaveBeenCalledTimes(1)
-    expect(toasts()).toEqual([])
-    expect(rd.unclosedDays.mock.calls.length).toBe(reads + 1)
-  })
-
-  it('„Wolne” wtorku, lista się odświeża, środa wskakuje pod kursor: natychmiastowy klik nic nie zapisuje; po chwili – tak (T5206)', async () => {
-    const NEXT = '2026-11-14'
-    let open: UnclosedDay[] = [day, { ...day, date: NEXT }]
-    const rd = {
-      unclosedDays: vi.fn(async () => open),
-      closeDay: vi.fn(async (date: string): Promise<CloseResult> => {
-        open = open.filter((d) => d.date !== date)
-        return { ok: true, why: null, confirm: null, written: [`pca-${date}`] }
-      }),
-      ritualAnswer: vi.fn(async (): Promise<TimerResult> => ROW_GONE_REFUSAL),
-      undoClose: vi.fn(async (): Promise<TimerResult> => ({ ok: true, why: null, confirm: null }))
-    }
-    ;(window as unknown as { rd: unknown }).rd = rd
-    await render(createElement(UnclosedDays))
-    await pressAt(`unclosed-free-${DAY}`, 240, 180)
-    await flush()
-    // The list is new: Tuesday gone, Wednesday in its place – the repeated click in the same spot is no choice for Wednesday.
-    expect(el(`unclosed-${DAY}`)).toBeNull()
-    await pressAt(`unclosed-free-${NEXT}`, 240, 180)
-    await flush()
-    expect(rd.closeDay.mock.calls.map((c) => c[0])).toEqual([DAY])
-    later()
-    await pressAt(`unclosed-free-${NEXT}`, 240, 180)
-    await flush()
-    expect(rd.closeDay.mock.calls.map((c) => c[0])).toEqual([DAY, NEXT])
-  })
-})
-
 describe('rytuał: okno 400 ms od nowej listy (T5206)', () => {
   const second = { ...skipped, id: `ritual:${DAY}:skipped:z2`, block: 'z2', from: 420, to: 450 } as unknown as RitualRow
 
@@ -429,25 +336,6 @@ describe('godzina „Pracowałem do …”: „Zapisz” staje w miejscu otwiera
     await pressAt('ritual-time-save-workedUntil', 300, 400)
     await flush()
     expect(rd.ritualAnswer.mock.calls.map((c) => (c as unknown[])[2])).toEqual(['workedUntil'])
-  })
-
-  it('niezamknięte dni: to samo dla „Zapisz” przy „Pracowałem do …”', async () => {
-    const rd = {
-      unclosedDays: vi.fn(async () => [{ date: DAY, presence: true, closed: false, ritual: view([work]) }] as UnclosedDay[]),
-      ritualAnswer: vi.fn(async (): Promise<TimerResult> => ({ ok: true, why: null, confirm: null }))
-    }
-    ;(window as unknown as { rd: unknown }).rd = rd
-    await render(createElement(UnclosedDays))
-    const save = () => [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Zapisz')!
-    await pressAt(`unclosed-workedUntil-${DAY}`, 300, 400)
-    await pressOn(save, 300, 400)
-    expect(rd.ritualAnswer).not.toHaveBeenCalled()
-    later(450)
-    await pressOn(save, 300, 400, 2)
-    expect(rd.ritualAnswer).not.toHaveBeenCalled()
-    await pressOn(save, 300, 400)
-    await flush()
-    expect(rd.ritualAnswer.mock.calls.map((c) => c.slice(0, 3))).toEqual([[DAY, work.id, 'workedUntil']])
   })
 })
 

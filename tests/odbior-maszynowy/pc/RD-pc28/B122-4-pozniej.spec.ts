@@ -1,6 +1,6 @@
 // 1.22-B.4 (D488–D490): the morning routine started by itself (nobody at the computer – under xvfb no real input reaches X), its start taken back
 // („Cofnij” in „Zrobione automatycznie”) and the routine moved later: 15 min – no card; 30 min – „Wstałeś później? <rutyna> stoi o HH:MM, 30 min
-// później niż w planie”; „Tak” – the meal before the first fixed block moved by 30 min; „Zastosuj” moves it.
+// później niż w planie” with the meal before the first fixed block listed 30 min later (D1113 – one question); „Zastosuj” moves it.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -86,7 +86,7 @@ test('1.22-B.4 „Wstałeś później?” po cofnięciu startu rutyny i przesuni
     // Moved back before the answer the card stays (D337) only once the window reported it as seen – which the main process hears only
     // with presence (input in the last 2 min); under xvfb there is no input, so that step is left to Windows (unit e3-plan D337).
     console.log('1.22-B.4 „zobaczono” w logu:', JSON.stringify(logOf(dir, TODAY).filter((e) => e.k === 'question.seen').map((e) => e.question)))
-    await card.getByTestId('late-wake-yes').click()
+    // D1113: one step – the card lists at once what „Zastosuj” does.
     const proposal = await card.innerText()
     console.log('1.22-B.4 propozycja:', JSON.stringify(proposal))
     expect(proposal).toMatch(/Śniadanie[^\n]*08:30/)

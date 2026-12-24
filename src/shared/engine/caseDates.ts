@@ -47,11 +47,11 @@ export function doText(r: RequestRecord, today: string): string | null {
 
 // ------------------------------------------------------------------ the morning plan
 
-/** The answer „Pomiń” of the morning's card of due dates in the day's `asked` (T855) – one key per sprawa. */
+/** The answer „pomiń” of a due sprawa in the morning plan, in the day's `asked` (T855) – one key per sprawa. */
 export const DEADLINE_SKIP = 'skip'
 export const deadlineAskKey = (id: string): string => `deadline:${id}`
 
-/** „Pomiń” of a sprawa on the morning's card of due dates: kept in the day's file to the day's end, on every computer. */
+/** „pomiń” of a due sprawa in the morning plan's list: kept in the day's file to the day's end, on every computer. */
 export function deadlineSkippedRaw(raw: Raw | null, date: string, id: string): Raw {
   return setAsked(dayRaw(raw, date), deadlineAskKey(id), DEADLINE_SKIP)
 }

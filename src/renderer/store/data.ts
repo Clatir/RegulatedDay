@@ -6,39 +6,17 @@
  */
 import { create } from 'zustand'
 import type { DataView, EditEntry, EditOutcome, EventIn, RawRecord } from '@shared/api'
-import { marketDay } from '@shared/calendar/holidays'
 import { recordEdit } from '@shared/data/merge'
+import { parsedView, type ParsedData } from '@shared/data/parsedView'
 import { BROKEN_WHY, classify } from '@shared/data/paths'
-import { allDayFrom, type AllDayEvent } from '@shared/model/allDay'
-import { attachmentFrom, type Attachment } from '@shared/model/attachment'
 import { treeEdit } from '@shared/model/categoryTree'
 import type { GoalsPatch } from '@shared/model/goals'
 import { newId } from '@shared/model/ids'
-import { lectureFrom, templateFrom, type LectureSeries, type Template } from '@shared/model/plan'
-import { rdFrom, type RdFile } from '@shared/model/rd'
-import { requestFrom, type RequestRecord } from '@shared/model/requests'
-import { routineFrom, type Routine } from '@shared/model/routines'
-import { seriesFrom, seriesPlans, typeOfDays, type Series, type SeriesPlan } from '@shared/model/series'
-import { isDayTypeId } from '@shared/model/settings'
+import { rdFrom } from '@shared/model/rd'
 import { toast } from './ui'
 
-interface DataState {
+interface DataState extends ParsedData {
   view: DataView | null
-  rd: RdFile
-  templates: Template[]
-  lectures: LectureSeries[]
-  requests: RequestRecord[]
-  routines: Routine[]
-  /** The series (D381) – also the ended and removed ones (`archived`): their days gone by keep their occurrences. */
-  series: Series[]
-  /** The series as days are made from them (`PlanInputs.series`: their last days by the same files as the main process). */
-  seriesPlans: SeriesPlan[]
-  /** All-day events (D405), in no order (`eventsOn`, `eventsInRange` sort them). */
-  allDay: AllDayEvent[]
-  /** Attachments of blocks (D410) – also the removed ones (`attachmentsOfBlock` leaves them out), in no order. */
-  attachments: Attachment[]
-  /** Attachments whose file is not on this computer yet (`DataView.attachmentsMissing`). */
-  attachmentsMissing: ReadonlySet<string>
   /** Grows with every read (the day views read their day again). */
   stamp: number
 }
@@ -46,8 +24,6 @@ interface DataState {
 const empty = rdFrom(undefined)
 
 export const useData = create<DataState>(() => ({ view: null, rd: empty, templates: [], lectures: [], requests: [], routines: [], series: [], seriesPlans: [], allDay: [], attachments: [], attachmentsMissing: new Set(), stamp: 0 }))
-
-const isDefined = <T>(v: T | null): v is T => v != null
 
 let lastJson = ''
 
@@ -57,26 +33,7 @@ function apply(view: DataView, news: boolean): void {
   const json = JSON.stringify(view)
   if (json === lastJson && !news) return
   lastJson = json
-  const rd = rdFrom(view.rd ?? undefined)
-  const series = view.series.map(seriesFrom).filter(isDefined)
-  const ownType = (d: string) => {
-    const t = view.seriesDays[d]
-    return isDayTypeId(t) ? t : null
-  }
-  useData.setState((s) => ({
-    view,
-    rd,
-    templates: view.templates.map(templateFrom).filter(isDefined),
-    lectures: view.lectures.map(lectureFrom).filter(isDefined),
-    requests: view.requests.map(requestFrom).filter(isDefined),
-    routines: view.routines.map(routineFrom).filter(isDefined),
-    series,
-    seriesPlans: seriesPlans(series, typeOfDays(rd.settings, ownType), marketDay),
-    allDay: (view.allDay ?? []).map(allDayFrom).filter(isDefined),
-    attachments: (view.attachments ?? []).map(attachmentFrom).filter(isDefined),
-    attachmentsMissing: new Set(view.attachmentsMissing ?? []),
-    stamp: s.stamp + 1
-  }))
+  useData.setState((s) => ({ view, ...parsedView(view), stamp: s.stamp + 1 }))
 }
 
 let reading: Promise<void> | null = null

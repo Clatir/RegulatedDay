@@ -57,7 +57,7 @@ dnia – `RULES_VERSION` bez zmian); koniec bloku z nieodhaczonymi o nic nie pyt
   (T786): plik dnia `stepsDone` (blok → krok → true; `DayFile.stepsDone`), zadanie – `stepsDone` w rekordzie (krok → true).
   `dayPlan` kładzie odhaczenia dnia na bloki planu (`done`); odhaczenie nigdy nie zapisuje bloku – blok szablonu i serii
   zostaje „jak ze źródła” (wystąpienie się nie odłącza: `sameOccurrence` porównuje listę bez odhaczeń).
-- `stepsDone` to `LEAF_MAPS` w `recordEdit` (T788; per rodzaj rekordu – dzień, sprawa): zapis liść po liściu także w nowej mapie – pierwsze odhaczenie na dwóch
+- `stepsDone` to `LEAF_MAPS` w `recordEdit` (T788; per rodzaj rekordu – dzień (też jego odpowiedzi `asked`, `sessions`, T6507), sprawa): zapis liść po liściu także w nowej mapie – pierwsze odhaczenie na dwóch
   komputerach to dwa pola bez pytania; kopia konfliktowa łączy mapy sumą (odhaczony wygrywa).
 - Zmiana listy w dniu = blok w pliku dnia (`putBlock`, jak każda zmiana bloku tego dnia; usunięty krok traci odhaczenie);
   seria: „Tylko to” – edycja dnia, „To i następne” / „Cała seria” i lista w „Szablonach” – `seriesChange` z operacją

@@ -1,7 +1,7 @@
 /**
  * The closing ritual (spec „Rytuał zamknięcia”, D318, D907, D912): the day's rows as one list by the time of day – each with
  * its choices and what its ✓ changes for the day – then the felt cost („Jak minął dzień?” and the day's blocks, `FeltCard`), the blocks
- * not done, tomorrow's sketch and „Zamknij dzień”. Rows left without a choice stay as written – but for the blocks „bez zapisu” (D1097): the main button
+ * not done, tomorrow's line (D1112) and „Zamknij dzień”. Rows left without a choice stay as written – but for the blocks „bez zapisu” (D1097): the main button
  * („Zamknij dzień · 9 według planu”, Ctrl+Enter) and the day's answer take them as done by their plan in the same write; „Zamknij bez nich” leaves them too.
  * The main process counts the ritual (its helper process) and writes every answer to the day's log.
  *
@@ -39,11 +39,12 @@ import { guardClock, HOLD_MAX_MS, type ReadWaiters, sayRefused, SETTLE_MS, useKe
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
 import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep, takesOff } from './ritualCard'
-import { offerUndo } from './UnclosedDays'
+import { offerUndo } from './dayTitle'
 import { useWrites } from './useWrites'
 import { bulkChoice, bulkLabel, changesOutcome, GROUP_ORDER, GROUP_TITLE, groupOf, foldedLine, happenedLabel, happenedRows, untouched, type RitualGroup } from './ritualGroups'
 import { confirmedText, undoConfirmPast } from '../today/ConfirmPast'
 import { DayClose } from './DayClose'
+import { TomorrowLine } from './TomorrowLine'
 import { MoveDialog } from '../today/MoveDialogs'
 import { modelOf } from '../week/weekCaseDrop'
 import { parkedMoveBlock } from '../today/ParkedList'
@@ -896,6 +897,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   // The rows the folded card does not show and the close takes as written (D1063) – without the blocks „bez zapisu”, said beside them (D1097).
   const hidden = view.rows.filter((r) => untouched(r) && !seen.has(r.id) && !happened.includes(r)).length
   const tomorrow = addDays(date, 1)
+  // D1112: the line of tomorrow – while that day is still to come (the ritual of today, also after midnight).
+  const ahead = tomorrow > logicalDayOf(Date.now())
   // D912: the key of the close at its button (the computer only).
   const closeKey = !compact && <span className="kbd">Ctrl+Enter</span>
 
@@ -1082,28 +1085,36 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
           <CasesLeftLine date={date} onShow={() => (setToCases(true), setAll(true))} />
         </>
       )}
-      <div className={cx('flex flex-wrap items-center gap-2 border-t border-line pt-2', compact && !view.closed && 'sticky bottom-0 z-10 -mx-3 -mb-3 rounded-b-md bg-panel px-3 pb-3')} data-testid="ritual-close-bar">
-        <span className="text-[12.5px] text-muted">Szkic jutra:</span>
-        <Act onClick={() => openDay(tomorrow)} testId="ritual-tomorrow">
-          Otwórz jutro
-        </Act>
-        {!view.closed && (
-          // D1063: with „Jak minął dzień?” its answer closes the day – this button closes it without one (the default counts, D928), so it is not the accent then.
-          // D1097: with blocks „bez zapisu” it is the main one – the accent, with their number; „Zamknij bez nich” beside it (where the row has no room for
-          // both they go to the next one together). The phone: the main one in a row of its own, last – full width, by the thumb.
-          <div className={compact ? 'contents' : 'ml-auto flex flex-wrap items-center gap-2'}>
-            <button type="button" className={cx('btn', (!feelShown || gone.length > 0) && 'btn-accent', compact && (gone.length > 0 ? 'order-last w-full justify-center' : 'ml-auto'))} onClick={() => closeAsked()} data-ritual-close="ask" data-testid="ritual-close">
-              {closeDayLabel(gone.length)}
-              {closeKey}
-            </button>
-            {gone.length > 0 && (
-              <button type="button" className={cx('btn', compact && 'ml-auto')} onClick={() => closeAsked(true)} data-testid="ritual-close-without">
-                {CLOSE_WITHOUT_TEXT}
+      {ahead && <TomorrowLine date={tomorrow} today={date} />}
+      {(!view.closed || !ahead) && (
+        <div
+          className={cx('flex flex-wrap items-center gap-2', (!ahead || compact) && 'border-t border-line pt-2', compact && !view.closed && 'sticky bottom-0 z-10 -mx-3 -mb-3 rounded-b-md bg-panel px-3 pb-3')}
+          data-testid="ritual-close-bar"
+        >
+          {/* A past day: the day after it is today, or gone – nothing of it is planned here. */}
+          {!ahead && (
+            <Act onClick={() => openDay(tomorrow)} testId="ritual-tomorrow">
+              Otwórz jutro
+            </Act>
+          )}
+          {!view.closed && (
+            // D1063: with „Jak minął dzień?” its answer closes the day – this button closes it without one (the default counts, D928), so it is not the accent then.
+            // D1097: with blocks „bez zapisu” it is the main one – the accent, with their number; „Zamknij bez nich” beside it (where the row has no room for
+            // both they go to the next one together). The phone: the main one in a row of its own, last – full width, by the thumb.
+            <div className={compact ? 'contents' : 'ml-auto flex flex-wrap items-center gap-2'}>
+              <button type="button" className={cx('btn', (!feelShown || gone.length > 0) && 'btn-accent', compact && (gone.length > 0 ? 'order-last w-full justify-center' : 'ml-auto'))} onClick={() => closeAsked()} data-ritual-close="ask" data-testid="ritual-close">
+                {closeDayLabel(gone.length)}
+                {closeKey}
               </button>
-            )}
-          </div>
-        )}
-      </div>
+              {gone.length > 0 && (
+                <button type="button" className={cx('btn', compact && 'ml-auto')} onClick={() => closeAsked(true)} data-testid="ritual-close-without">
+                  {CLOSE_WITHOUT_TEXT}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {moving && <MoveDialog model={moving.model} block={moving.block} names={names} today={logicalDayOf(Date.now())} onClose={() => setMoving(null)} {...(moving.moved ? { onMoved: moving.moved } : {})} />}
     </section>
   )

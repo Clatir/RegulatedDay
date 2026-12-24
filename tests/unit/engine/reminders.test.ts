@@ -92,7 +92,7 @@ describe('przypomnienie o planie porannym – kiedy jest', () => {
     approved.approve('17:00', '06:20')
     expect(due(approved, '06:30')).toEqual([])
     expect(due(day().approve('17:00', '06:20'), '06:30', { energyOn: false })).toEqual([])
-    // Approved by the first work block's start: none – the card still says „do zrobienia” (it names only your approval).
+    // Approved by the first work block's start: none – the card says „zatwierdzony sam” with the rows still to decide.
     const auto = day([block({ id: 'a', cat: 'inne', at: '06:20', min: 60 })]).start('a', '06:20')
     expect(auto.stateAt(auto.at('06:30')).boundary).toMatchObject({ auto: true })
     expect(due(auto, '06:30', { energyOn: false })).toEqual([])
@@ -263,7 +263,7 @@ describe('linie paska', () => {
 
   it('powiadomienie planu porannego: „Plan dnia czeka…” przy granicy do zatwierdzenia, „Jak się czujesz?” przy check-inie do zrobienia (D1069)', () => {
     const s = day()
-    expect(reminderWords(due(s, '06:30', { energyOn: false })[0]!, s.stateAt(s.at('06:30')))).toMatchObject({ title: 'Plan poranny', body: 'Plan dnia czeka w oknie głównym.' })
+    expect(reminderWords(due(s, '06:30', { energyOn: false })[0]!, s.stateAt(s.at('06:30')))).toMatchObject({ title: 'Plan poranny', body: 'Plan dnia czeka w pasku i w oknie głównym.' })
     expect(reminderWords(due(s, '06:30')[0]!, s.stateAt(s.at('06:30')))).toMatchObject({ title: 'Jak się czujesz?', body: 'Check-in czeka w pasku – „jak zwykle” albo pytania o objawy.' })
     const free = day([block({ id: 'm', cat: 'posilek', at: '09:00', min: 30 })])
     expect(reminderWords(due(free, '06:30')[0]!, free.stateAt(free.at('06:30')))).toMatchObject({ title: 'Jak się czujesz?' })

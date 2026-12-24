@@ -514,14 +514,14 @@ test('M9: „Więcej” – lista przy dolnym menu', async ({ page }) => {
 test('M10: check-in planu porannego – jedno pytanie = jeden wiersz', async ({ page }) => {
   await openPhone(page, { hour: 10.5 })
   await expect(page.getByTestId('checkin')).toBeVisible()
-  // D1068: the card starts with the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” – the questions after it.
+  // D1108: „pytania ▸” unfolds the questions under the row of the check-in.
   await page.getByTestId('checkin-unfold').click()
   await settle(page)
   const m = () =>
     page.evaluate(() => {
       const nav = document.querySelector('[data-testid="phone-nav-panel"]')!.getBoundingClientRect()
       const ci = document.querySelector('[data-testid="checkin"]')!.getBoundingClientRect()
-      const save = document.querySelector('[data-testid="checkin-save"]')!.getBoundingClientRect()
+      const save = document.querySelector('[data-testid="morning-foot"]')!.getBoundingClientRect()
       const skip = document.querySelector('[data-testid="checkin-skip"]')!.getBoundingClientRect()
       const rows = [...document.querySelectorAll('[data-testid^="checkin-"]')].filter((e) => /^checkin-\d+$/.test(e.getAttribute('data-testid')!)).map((e) => e.getBoundingClientRect().height)
       return {
@@ -552,7 +552,7 @@ test('M10: check-in planu porannego – jedno pytanie = jeden wiersz', async ({ 
     ci.style.gap = '6px'
   })
   await settle(page)
-  await shot(page, G, 'm10-po', 'Check-in po zmianie: pytanie po lewej, „nie / trochę / tak” w jednym rzędzie po prawej (przyciski 32 px zamiast 44 px, bez zawijania); wszystkie pytania, wynik i „Zapisz / Pomiń” na jednym ekranie.', { ...(await m()), ...(await bands(page)) })
+  await shot(page, G, 'm10-po', 'Check-in po zmianie: pytanie po lewej, „nie / trochę / tak” w jednym rzędzie po prawej (przyciski 32 px zamiast 44 px, bez zawijania); wszystkie pytania i wynik na jednym ekranie.', { ...(await m()), ...(await bands(page)) })
 })
 
 // ---------------------------------------------------------------- M11 pasek „Teraz”

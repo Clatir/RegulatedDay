@@ -6,17 +6,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { DayData, RawRecord } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
-import { dayContextOf, snapshotOf, type PlanInputs } from '@shared/engine/context'
-import { computeDay, type DayContext, type DayState } from '@shared/engine/day'
-import { computeEnergy, type EnergyState } from '@shared/engine/energy'
+import { dayContextOf } from '@shared/engine/context'
+import type { DayContext } from '@shared/engine/day'
+import { countDay, type DayModel } from '@shared/engine/dayModel'
 import { foldFacts, type DayFacts } from '@shared/engine/facts'
 import { gridOf } from '@shared/engine/grid'
-import type { AnyEvent, DaySnapshot } from '@shared/model/events'
-import { dayFileFrom, type DayFile } from '@shared/model/plan'
+import type { AnyEvent } from '@shared/model/events'
+import { dayFileFrom } from '@shared/model/plan'
 import type { DayTypeId } from '@shared/model/settings'
 import { addDays } from '@shared/time/zone'
 import { useNow } from '../lib/clock'
 import { useData } from './data'
+
+// The count itself is shared with the main process (the bar's „Zatwierdź” – D1109).
+export { countDay, type DayModel }
 
 const cache = new Map<string, DayData>()
 
@@ -138,19 +141,6 @@ export function filesFor(read: { key: string; files: Record<string, RawRecord | 
   return read && (!fresh || read.key === key) ? read.files : null
 }
 
-export interface DayModel {
-  date: string
-  data: DayData
-  dayFile: DayFile | null
-  snapshot: DaySnapshot
-  /** The snapshot is the day's own (the leader made the day); otherwise computed now from the files. */
-  fromLog: boolean
-  ctx: DayContext
-  state: DayState
-  energy: EnergyState
-  events: AnyEvent[]
-}
-
 /** The day's type now: its last snapshot's (a change of type during the day), or the day's own; a change „od dziś” keeps it. */
 export function dayTypeNow(model: DayModel | null): DayTypeId {
   return (model?.state.facts.snapshots.at(-1)?.dayType ?? model?.snapshot.dayType ?? 'zwykly') as DayTypeId
@@ -201,22 +191,6 @@ export async function readDay(date: string, at = Date.now()): Promise<DayModel |
   } catch {
     return null
   }
-}
-
-/**
- * The day from its data and the plan's inputs at `at` (also for previews: the wizard counts a day it has not written);
- * `calibration` – the calibration period (reactions of energy only inform).
- */
-export function countDay(date: string, data: DayData, inputs: PlanInputs, at: number, energyOn = true, calibration = false): DayModel {
-  const events = data.events as AnyEvent[]
-  const dayFile = data.dayFile ? dayFileFrom(data.dayFile, date) : null
-  const nextFile = data.nextFile ? dayFileFrom(data.nextFile, addDays(date, 1)) : null
-  const src = { date, events, dayFile, nextFile }
-  const { snapshot, fromLog } = snapshotOf(inputs, src, marketDay, at)
-  const ctx = dayContextOf(inputs, src, marketDay, at)
-  const state = computeDay(ctx)
-  const energy = computeEnergy(ctx, state, { moduleOn: energyOn, calibration })
-  return { date, data, dayFile, snapshot, fromLog, ctx, state, energy, events }
 }
 
 /** A day read for an edit made in its turn without counting it (`plannedDay`): its plan, the facts of its log and its file. */

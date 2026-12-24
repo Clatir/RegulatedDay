@@ -17,7 +17,7 @@ import { idleMinAt, lastInputAt, firstUseFrom, lastOutsideBefore, type Activity,
 import { isBoundaryWork, plannedSpan, startPlanned, type BlockInfo } from './blocks'
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { blockAt, endShiftOf, foldFacts, isRunning, OPEN, ranMinutes, resumedWith, runShift, sameClick, type AutoAction, type BlockFact, type DayFacts } from './facts'
-import { atOf, idxOf, type Grid } from './grid'
+import { atOf, idxOf, idxOfLogical, type Grid } from './grid'
 import { EXTEND_LABEL } from '../widget'
 import { requestAction, requestAutoEnds, requestEndOf, requestLimit, requestQuestionId } from './requests'
 import { planEndOff, SELF_END_RULE, SELF_RULES_FROM, SELF_START_NOTICE_MIN, SELF_START_RULE, stretchFrom } from './selfRun'
@@ -822,6 +822,12 @@ const awayOwnHour = (b: BlockInfo): boolean =>
   !b.fixed && !b.waits && !b.autoStart && !b.selfStartOff && !b.selfSkipped && b.inPlan && !b.bg && b.anchor == null && b.start != null && (b.rules.kind !== 'commute' || b.variantId === 'dojazd') && placeOf(b) === 'away'
 
 /**
+ * D1113 (T6567): an hour (index) you slept through (`DayContext.sleptFrom`, up to the wake): a flexible block of it does not begin by itself – one that did
+ * before the click went back to the plan with it.
+ */
+const sleptThrough = (ctx: DayContext, g: Grid, start: number): boolean => ctx.sleptFrom != null && start >= idxOfLogical(g, ctx.sleptFrom) && start < idxOfLogical(g, ctx.wakeMin)
+
+/**
  * D475 (T1133, T1134): such a block (`awayOwnHour`), not begun, parked nor cancelled, begins by itself once you are away
  * from the computer within its planned time – at its hour when nothing runs in the foreground and no computer has input,
  * else when input stops (a stretch without input on every computer of at least `AWAY_START_MIN`, from its beginning) or
@@ -841,7 +847,7 @@ function awayStarts(inp: AutoInput, t: TimerNow, fixedFgAt: number): AutoEvent[]
   const freed = freeSince(state, Number.POSITIVE_INFINITY, (idx) => chainOn(inp.ctx, state, idx))
   const free = freed.at
   const bedtime = at(state.bedtime.effective)
-  const candidates = state.blocks.filter(awayOwnHour).sort((a, b) => a.start! - b.start! || (a.id < b.id ? -1 : 1))
+  const candidates = state.blocks.filter((b) => awayOwnHour(b) && !sleptThrough(inp.ctx, state.grid, b.start!)).sort((a, b) => a.start! - b.start! || (a.id < b.id ? -1 : 1))
   for (const b of candidates) {
     const f = state.facts.blocks.get(b.id)
     if (f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)) continue
@@ -1226,7 +1232,7 @@ function selfStartLists(inp: AutoInput, t: TimerNow, shutdowns: Map<string, Shut
     // Beside a group that runs: `besideStart` begins it at its offset (D970) – or the group's start did.
     if (b.alongside != null && running.some((x) => x.info.id === b.alongside || x.info.alongside === b.alongside)) continue
     const start = selfStartIdx(state, b, byId)
-    if (start == null || state.now < start || state.now >= start + b.durationMin) continue
+    if (start == null || sleptThrough(inp.ctx, state.grid, start) || state.now < start || state.now >= start + b.durationMin) continue
     let from = at(start)
     // T6011 (review r1 #10): after „Wracam” or a request's end from that instant – one inside a request that is over begins at its end.
     for (const d of [...state.facts.disconnect, ...state.facts.requests].sort((x, y) => x.from - y.from)) if (d.to !== OPEN && at(d.from) <= from && at(d.to) > from) from = at(d.to)

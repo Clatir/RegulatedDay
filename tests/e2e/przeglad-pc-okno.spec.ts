@@ -182,17 +182,16 @@ test('pc-okno 1: Dziś – plan poranny, oś, panel bloku, błędy pól, menu', 
     await withMainLog(userData, async () => {
       await ready(page)
       await expect(page.getByTestId('morning-plan')).toBeVisible()
-      await shot(page, 'dzis-start', 'Okno główne zaraz po starcie, bez kliknięcia: „Dziś” z kartą „Plan poranny” (krok „Cele na grudzień”) nad osią.')
-      await page.getByTestId('goals-skip').click()
-      await expect(page.getByTestId('checkin-usual-save')).toBeVisible()
-      await shot(page, 'dzis-plan-poranny-checkin', 'Po „Pomiń” przy celach miesiąca: karta Planu porannego pyta o samopoczucie wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” (D1068).')
+      await shot(page, 'dzis-start', 'Okno główne zaraz po starcie, bez kliknięcia: „Dziś” z kartą „Plan poranny” (lista „do decyzji”, D1108) nad osią.')
+      await expect(page.getByTestId('checkin-usual')).toBeVisible()
       await page.getByTestId('checkin-unfold').click()
+      await shot(page, 'dzis-plan-poranny-checkin', 'Plan poranny po „pytania ▸” w wierszu „Jak się czujesz?”: osiem pytań o objawy w miejscu, pod wierszem.')
       await page.getByTestId('checkin-skip').click()
       await expect(page.getByTestId('morning-approve')).toBeVisible()
-      await shot(page, 'dzis-plan-poranny-zatwierdz', 'Po pominięciu celów i check-inu: karta Planu porannego z przyciskiem „Zatwierdź”, granica dnia, propozycje.')
+      await shot(page, 'dzis-plan-poranny-zatwierdz', 'Po pominięciu check-inu: lista Planu porannego z jednym „Zatwierdź” i zdaniem „Zapisze: …”, granica dnia.')
       await page.getByTestId('morning-approve').click()
-      await expect(page.getByTestId('boundary')).toContainText('Plan zatwierdzony')
-      await shot(page, 'dzis-plan-zatwierdzony', 'Po „Zatwierdź” w Planie porannym: karta pokazuje „Plan zatwierdzony”, jest „Cofnij zatwierdzenie”.')
+      await expect(page.getByTestId('morning-state')).toContainText('zatwierdzony')
+      await shot(page, 'dzis-plan-zatwierdzony', 'Po „Zatwierdź” w Planie porannym: karta zwinięta z „zatwierdzony”, dymek z jednym „Cofnij”.')
 
       await show(page, 'raport')
       await shot(page, 'dzis-os-rano', 'Oś dnia przewinięta do bloków „Raport tygodniowy” 9:00–11:00 (2 h), „Spacer” 15 min, „Obiad” (stały), po prawej panel „Dzień”/Sprawy.')
@@ -254,20 +253,15 @@ test('pc-okno 1: Dziś – plan poranny, oś, panel bloku, błędy pól, menu', 
   }
 })
 
-/** Przechodzi Plan poranny drogą bez check-inu (pomiń cele, „Coś jest inaczej ▸” i „Pomiń” check-inu – D1068, zatwierdź); w poniedziałek najpierw „Strona B”. */
+/** Przechodzi Plan poranny drogą bez check-inu („pytania ▸”, „Pomiń pytania dziś”, „Zatwierdź” – reszta listy bez zmian, D1108). */
 async function approvePlan(page: Page): Promise<number> {
   let clicks = 0
   await expect(page.getByTestId('morning-plan')).toBeVisible()
-  if (await page.getByTestId('side-b-done').isVisible().catch(() => false)) {
-    await page.getByTestId('side-b-done').click()
-    clicks++
-  }
-  await page.getByTestId('goals-skip').click()
   await page.getByTestId('checkin-unfold').click()
   await page.getByTestId('checkin-skip').click()
   await page.getByTestId('morning-approve').click()
-  clicks += 4
-  await expect(page.getByTestId('boundary')).toContainText('Plan zatwierdzony')
+  clicks += 3
+  await expect(page.getByTestId('morning-state')).toContainText('zatwierdzony')
   return clicks
 }
 
@@ -445,17 +439,17 @@ test('pc-okno 4: rytuał zamknięcia dnia i poranna lista niezamkniętych dni', 
   try {
     await withMainLog(userData, async () => {
       await ready(page)
-      const unclosed = page.getByTestId('unclosed-days')
+      const unclosed = page.locator('[data-morning-row^="day:"]').first()
       const hasList = await unclosed.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false)
       await shot(page, 'rano-start', 'Start aplikacji z rytuałem od przedwczoraj: czy poranek pokazuje listę niezamkniętych dni (wczoraj, przedwczoraj).', { listaNiezamknietych: hasList })
       if (hasList) {
         await unclosed.scrollIntoViewIfNeeded()
-        await shot(page, 'rano-niezamkniete-dni', 'Karta z niezamkniętymi dniami: wiersze dni z „Jak zapisano”, „Popraw”, „Wolne”, „Nie pamiętam” i „Pomiń”.')
+        await shot(page, 'rano-niezamkniete-dni', 'Niezamknięte dni w liście planu porannego: koniec pracy i „jak zapisano · popraw · wolne · nie pamiętam” (D1110).')
       }
       if (hasList) {
         const skip = page.getByTestId('unclosed-skip')
         if (await skip.isVisible().catch(() => false)) await skip.click()
-        await shot(page, 'rano-po-pominieciu', 'Po „Pomiń” przy liście niezamkniętych dni: co zostaje na ekranie, czy da się do niej wrócić.')
+        await shot(page, 'rano-po-pominieciu', 'Po „Pomiń dni”: niezamknięte dni wracają jutro, reszta listy zostaje.')
       }
       await approvePlan(page)
       // Prośba zrobiona przed chwilą (10 min), żeby rytuał miał co oceniać.
@@ -499,7 +493,6 @@ test('pc-okno 9: Dziś – dodatkowe stany (gorszy dzień, pobudka, minione, men
       await ready(page)
       await expect(page.getByTestId('morning-plan')).toBeVisible()
       // Plan poranny: „Gorszy dzień”.
-      await page.getByTestId('goals-skip').click()
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       await expect(page.getByTestId('worse-day')).toBeVisible()
@@ -508,9 +501,9 @@ test('pc-okno 9: Dziś – dodatkowe stany (gorszy dzień, pobudka, minione, men
       await page.getByTestId('worse-day-undo').click({ timeout: 3000 }).catch(() => undefined)
       const ulozBtn = page.getByTestId('energy-order-apply')
       const ulozWidoczny = await ulozBtn.isVisible().catch(() => false)
-      await shot(page, 'plan-poranny-uloz', 'Plan poranny po cofnięciu „Gorszy dzień”: czy jest karta z „Ułóż” (kolejność wg energii).', { ulozWidoczny })
+      await shot(page, 'plan-poranny-uloz', 'Plan poranny po cofnięciu „Gorszy dzień”: czy jest wiersz z „ułóż” (kolejność wg energii).', { ulozWidoczny })
       await page.getByTestId('morning-approve').click()
-      await expect(page.getByTestId('boundary')).toContainText('Plan zatwierdzony')
+      await expect(page.getByTestId('morning-state')).toContainText('zatwierdzony')
 
       // Pobudka późniejsza niż planowana.
       await page.getByTestId('day-wake').fill('08:20')

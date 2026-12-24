@@ -280,7 +280,7 @@ test('Sprawy: „Zaplanuj…” – mini-„Dziś” (D694): klik w blok → „
   }
 })
 
-test('plan poranny: krok próśb obejmuje zadania z „Dziś” – wybrane zadanie to osobny blok, prośby jednym', async () => {
+test('plan poranny: „Sprawy do planu” obejmują zadania z „Dziś” – wybrane zadanie to osobny blok, prośby jednym', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-cases-morning-'))
   const { today } = seedAwake(dataDir, [])
   const t = newTask('t1', Date.now(), today, { title: 'Wymienić filtr', list: 'today', estimateMin: 45 })!
@@ -291,13 +291,13 @@ test('plan poranny: krok próśb obejmuje zadania z „Dziś” – wybrane zada
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
-      // On Monday „Strona B tygodnia” comes first, then „Cele na <miesiąc>” and the first check-in – each skipped.
-      if (await page.getByTestId('side-b').isVisible()) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       const pick = page.getByTestId('queue-pick')
-      await expect(pick).toBeVisible()
+      await expect(pick).toContainText('Sprawy do planu: 2')
+      // D1108: closed – nothing goes in; „wybierz ▸” unfolds the list.
+      await expect(pick.getByTestId('queue-item')).toHaveCount(0)
+      await pick.getByTestId('queue-open').click()
       // The task of „Dziś” and the request – not the task of „Skrzynka”.
       await expect(pick.getByTestId('queue-item')).toHaveCount(2)
       await expect(pick).toContainText('Wymienić filtr')
@@ -308,8 +308,8 @@ test('plan poranny: krok próśb obejmuje zadania z „Dziś” – wybrane zada
       await pick.getByTestId('queue-add').click()
       await expect.poll(() => blocksOf(dataDir, today).map((b) => [b.task, b.durationMin, b.categoryId])).toEqual([['t1', 45, 'inne']])
       await expect.poll(() => records(dataDir).find((r) => r.id === 't1')!.block).toBe(blocksOf(dataDir, today)[0]!.id)
-      // The request stays in the step; the task is planned and gone from it.
-      await expect(pick.getByTestId('queue-item')).toHaveCount(1)
+      // The request stays on the list; the task is planned and gone from it.
+      await expect(pick).toContainText('Sprawy do planu: 1')
     })
     expect(errors).toEqual([])
   } finally {
@@ -335,11 +335,10 @@ test('plan poranny: „Rozłóż w luki” (D624) – trzy sprawy „Dziś” w 
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
-      if (await page.getByTestId('side-b').isVisible()) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       const pick = page.getByTestId('queue-pick')
+      await pick.getByTestId('queue-open').click()
       await pick.getByTestId('queue-gaps').click()
       // One edit: the two blocks in the gaps, the blocks of the day where they were, the third sprawa without a block.
       await expect.poll(() => blocksOf(dataDir, today).filter((b) => b.task).map((b) => [b.task, b.startMin, b.durationMin]), { timeout: 15_000 }).toEqual([
@@ -573,28 +572,28 @@ test('plan poranny: karta „Terminy” – sprawy po terminie i z terminem w pr
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
-      if (await page.getByTestId('side-b').isVisible()) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
-      const card = page.getByTestId('deadline-card')
-      await expect(card).toBeVisible()
+      const items = page.getByTestId('deadline-item')
       // The one past its date and the one due tomorrow (the threshold is 2 days) – not the one in 5 days.
-      await expect(card.getByTestId('deadline-item')).toHaveCount(2)
-      await expect(card).not.toContainText('Daleki termin')
-      await expect(card.getByTestId('deadline-item').first()).toContainText('Zapłacić podatek')
-      await expect(card.getByTestId('deadline-item').first().getByTestId('case-due')).toHaveText('Po terminie')
-      // „Pomiń”: gone from the card, kept in the day's file (every computer), the sprawa itself untouched.
-      await card.getByTestId('deadline-item').filter({ hasText: 'Wysłać faktury' }).getByTestId('deadline-skip').click()
-      await expect(card.getByTestId('deadline-item')).toHaveCount(1)
+      await expect(items).toHaveCount(2)
+      await expect(page.getByTestId('morning-rows')).not.toContainText('Daleki termin')
+      await expect(items.first()).toContainText('Termin: Zapłacić podatek')
+      await expect(items.first()).toContainText(/po terminie/i)
+      // D1108: „pomiń” is chosen on each beforehand; „na dziś” chosen on one, „Zatwierdź” writes both.
+      await expect(items.filter({ hasText: 'Wysłać faktury' }).getByTestId('deadline-skip')).toHaveAttribute('aria-pressed', 'true')
+      await items.filter({ hasText: 'Zapłacić podatek' }).getByTestId('deadline-today').click()
+      await page.getByTestId('morning-approve').click()
+      // „pomiń”: gone from the list, kept in the day's file (every computer), the sprawa itself untouched.
       await expect.poll(() => (readJson(join(dataDir, paths.day(today)))?.asked as Record<string, string> | undefined)?.['deadline:b']).toBe('skip')
       expect(records(dataDir).find((r) => r.id === 'b')!.list).toBe('inbox')
-      // „Na Dziś”: the list changes, the card is gone (nothing is left on it), the step of tasks offers the sprawa.
-      await card.getByTestId('deadline-today').click()
+      // „na dziś”: the list changes, the rows are gone, „Sprawy do planu” offers the sprawa.
       await expect.poll(() => records(dataDir).find((r) => r.id === 'a')!.list).toBe('today')
-      await expect(page.getByTestId('deadline-card')).toHaveCount(0)
+      await expect(items).toHaveCount(0)
+      if (!(await page.getByTestId('morning-steps').isVisible())) await page.getByTestId('morning-toggle').click()
+      await page.getByTestId('queue-open').click()
       await expect(page.getByTestId('queue-pick')).toContainText('Zapłacić podatek')
-      // D454: in the step the sprawa has the badge of its due date (the card no longer says it).
+      // D454: there the sprawa has the badge of its due date.
       await expect(page.getByTestId('queue-item').filter({ hasText: 'Zapłacić podatek' }).getByTestId('case-due')).toHaveText('Po terminie')
     })
     expect(errors).toEqual([])
@@ -760,14 +759,13 @@ test('plan poranny: linia „N spraw ważnych i pilnych bez miejsca w planie” 
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
-      if (await page.getByTestId('side-b').isVisible()) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       // „Dziś” and „W tym tygodniu” – not „Kiedyś / Może”, not the P2 one.
       await expect(page.getByTestId('priority-line-text')).toHaveText('2 sprawy ważne i pilne bez miejsca w planie')
-      // The tasks of „Dziś” get their blocks (the step chose them at once): one of the sprawy „Ważne i pilne” has a place – no line,
+      // The tasks of „Dziś” get their blocks (the opened list has them ticked): one of the sprawy „Ważne i pilne” has a place – no line,
       // though the one of the week still has none (the line speaks only when none of them has a place).
+      await page.getByTestId('queue-open').click()
       await page.getByTestId('queue-pick').getByTestId('queue-add').click()
       await expect.poll(() => blocksOf(dataDir, today).map((b) => b.task).sort()).toEqual(['a', 'd'])
       await expect(page.getByTestId('priority-line')).toHaveCount(0)
@@ -784,8 +782,6 @@ test('plan poranny: „Pokaż w „Sprawach”” z linii o priorytecie otwiera 
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
-      if (await page.getByTestId('side-b').isVisible()) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       await expect(page.getByTestId('priority-line-text')).toHaveText('2 sprawy ważne i pilne bez miejsca w planie')
@@ -812,10 +808,9 @@ test('plan poranny: bez spraw „Ważne i pilne” nie ma linii o priorytecie', 
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
-      if (await page.getByTestId('side-b').isVisible()) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
+      await page.getByTestId('queue-open').click()
       await expect(page.getByTestId('queue-pick')).toContainText('Zwykłe zadanie')
       await expect(page.getByTestId('priority-line')).toHaveCount(0)
     })

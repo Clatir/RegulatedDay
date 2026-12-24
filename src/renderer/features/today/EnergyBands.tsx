@@ -8,6 +8,7 @@
  * 15”, and the line „Kursor na osi: …” / „Przytrzymany blok: …”. Everything is read from `dayCourse` (the one curve of the lanes – T5690); only a view.
  */
 import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { CHECKIN_ACCEPTED_SHORT } from '@shared/engine/checkin'
 import { courseAt, type CourseMoment, type CourseValue, type DayCourse } from '@shared/engine/dayCourse'
 import { logicalClock } from '@shared/format'
 import type { Pool } from '@shared/model/categories'
@@ -65,7 +66,7 @@ export interface TipRow {
 export function tipRows(course: DayCourse, pool: Pool): TipRow[] {
   const pc = course.pools[pool]
   const marks: Array<[CourseMoment | null, string | null]> = [
-    [pc.checkIn, 'check-in'],
+    [pc.checkIn, course.accepted ? CHECKIN_ACCEPTED_SHORT : 'check-in'],
     [pc.noon, null],
     [pc.now, null],
     [pc.min, 'najniższa'],

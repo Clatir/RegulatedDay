@@ -56,6 +56,11 @@ export interface BarLine {
    */
   asks?: string
   /**
+   * D1109: what the line's button writes, said under its words („Zapisze: wczoraj jak zapisano, granica 17:45.”) – small and muted, the first things only
+   * („… i jeszcze 3 bez zmian” – all of it for a reader in the button's `aria`, for the eye on the card).
+   */
+  detail?: string
+  /**
    * D1126, the phone only: the line answers a click – when that click was, on the main process's monotonic clock (ms), for its `CLICK_UNDO_MS`: the row under
    * the folded bar shows the newest one (`phoneRow`). A line that stands longer in the bar („Zapisano: … · Cofnij”) has it for those 10 s only.
    */
@@ -154,6 +159,8 @@ export interface WidgetView {
   drop: boolean
   /** The water's reminder on (D81 – `care.waterOn`): „Wypite” of „⋯” stands only then (D987); off – no drop and no „Wypite”. */
   waterOn: boolean
+  /** D1113: „Wstałem teraz” of „⋯” – what it would do now („Pobudka 08:10, poranne bloki …”); absent – not offered. */
+  wokeNow?: string
   /** `lengthMs` – how long the block runs from its start to `endsAt` with no pause (the line of progress: `1 − left / lengthMs`, P37); absent – from `startsAt`. */
   /** `id`, `categoryId`, `startsAt` (ms) – the phone's sheet of the group (D1024) opens the block, colours its row and says its hours by them; absent (a view made elsewhere) – no opening, the class's colour. */
   block: { id?: string; categoryId?: string; startsAt?: number; name: string; className: string; endsAt: number | null; lengthMs?: number } | null
@@ -474,6 +481,10 @@ export const dayClosedText = (feel: FeltCost | null, byPlan = 0): string => ['Dz
 export const DAY_LINE = /^(dayFelt|dayPlan|dayClosed|dayCases):/
 /** Of them the ones that answer the close just clicked (its „Cofnij”, „Wszystkie jutro”) – on view for as long as they stand (`barLines`). */
 export const DAY_DONE_LINE = /^(dayClosed|dayCases):/
+/** D1113: the button of a morning later than planned – the same words in the window, „⋯” of every bar and Ctrl K. */
+export const WOKE_NOW_LABEL = 'Wstałem teraz'
+/** The lines of a change of the plan with their „Cofnij”: a push, a variant (`moved:` – D367, D313), „Wstałem teraz” (D1113), a pasted list (N11) – one row at most (`barLines`). */
+export const CHANGE_LINE = /^(moved|wokeNow|quick):/
 /** The bar's question after a block ended (D911): „Jak poszło: <nazwa>?” – its buttons `FELT_TEXT` and „×” (`FELT_SKIP_LABEL`). */
 export const feltAskText = (name: string): string => `Jak poszło: ${name}?`
 /** The name of the question's „×” (D911): it rates nothing – the ritual asks of the block. */
@@ -648,7 +659,7 @@ export const NO_FOLDER_LINE = 'nofolder'
 export const SEEN_LINE = /^(next|next2|workEnd|return|absence|shutdown|reserve|remind):\d{4}-\d{2}-\d{2}:/
 
 /** A line that in a quiet mode always waits in „⋯” (`barLines`; the phone's row under the folded bar – `phoneRow`). */
-export const foldsInQuiet = (l: Pick<BarLine, 'id' | 'asks'>): boolean => l.id.startsWith('routine:') || l.id.startsWith('task:') || /^felt(Said|Skip)?:/.test(l.id) || (DAY_LINE.test(l.id) && !l.asks)
+export const foldsInQuiet = (l: Pick<BarLine, 'id' | 'asks'>): boolean => /^(routine|task|checkinAuto):/.test(l.id) || /^felt(Said|Skip)?:/.test(l.id) || (DAY_LINE.test(l.id) && !l.asks)
 
 /**
  * The lines on view and those gathered in „⋯”: in a quiet mode one fits, otherwise two; a routine's line (D328),
@@ -666,7 +677,7 @@ export function barLines<L extends Pick<BarLine, 'id' | 'asks'>>(lines: readonly
   const done = lines.filter((l) => DAY_DONE_LINE.test(l.id))
   const first = done.length ? [...lines.filter((l) => l.id.startsWith('clickUndo:')), ...done] : []
   const folds = (l: L) => quiet && foldsInQuiet(l)
-  const moved = lines.filter((l) => l.id.startsWith('moved:') || l.id.startsWith('quick:'))
+  const moved = lines.filter((l) => CHANGE_LINE.test(l.id))
   const later = new Set([...lines.filter(folds), ...moved.slice(1)].filter((l) => !first.includes(l)))
   const front = [...first, ...lines.filter((l) => !later.has(l) && !first.includes(l))]
   const n = Math.max(fit, first.length)
