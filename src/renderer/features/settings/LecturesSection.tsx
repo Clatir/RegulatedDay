@@ -1,9 +1,9 @@
 /**
  * Plan wykładów (spec „Plan wykładów to cykliczne bloki stałe”): a weekday, an hour, the dates of the semester, the
  * dates without the lecture and the computer that records it. Each series is a record (schedule/<id>.json); removing
- * one has „Cofnij” for 10 s.
+ * one has „Cofnij” for 10 s. D1105: „Skopiuj wykład” – all of one but its name; a new one takes the semester's dates of the one before.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { paths } from '@shared/data/paths'
 import { plDate } from '@shared/format'
 import { lectureJson } from '@shared/model/defaults'
@@ -18,20 +18,38 @@ import { useBusy } from '../../lib/busy'
 
 const WEEKDAY_NAMES = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela']
 
+/** D1105: the semester a new lecture takes – of the one that ends last and has not ended yet; none – today alone. */
+export function semesterOf(lectures: readonly LectureSeries[], today: string): { from: string; to: string } {
+  const last = lectures.filter((l) => !l.archived && l.to >= today).sort((a, b) => (a.to < b.to ? 1 : -1))[0]
+  return last ? { from: last.from, to: last.to } : { from: today, to: today }
+}
+
 export function LecturesSection() {
   const lectures = useData((s) => s.lectures)
   const today = useData((s) => s.view?.today ?? '')
   const [busy, run] = useBusy()
+  // D1105: a copy just made – the cursor in its name (once its row is there).
+  const [naming, setNaming] = useState<string | null>(null)
+  useEffect(() => {
+    if (!naming) return
+    const field = document.querySelector<HTMLInputElement>(`[data-lecture="${CSS.escape(naming)}"] input[aria-label="Nazwa wykładu"]`)
+    if (!field) return
+    field.scrollIntoView({ block: 'center' })
+    field.focus({ preventScroll: true })
+    setNaming(null)
+  }, [naming, lectures])
   // One new lecture per click, however quick the second one (A7-14).
-  const add = () =>
+  const make = (l: Omit<LectureSeries, 'id'>) =>
     void run(async () => {
       const id = newId()
-      await saveRecord(paths.record('schedule', id), null, lectureJson({ id, name: '', categoryId: 'wyklad', variantId: null, weekday: 1, startMin: 18 * 60, durationMin: 90, from: today, to: today, exceptions: [], recorder: null, background: null, archived: false }))
+      await saveRecord(paths.record('schedule', id), null, lectureJson({ ...l, id }))
+      setNaming(id)
     })
+  const add = () => make({ name: '', categoryId: 'wyklad', variantId: null, weekday: 1, startMin: 18 * 60, durationMin: 90, ...semesterOf(lectures, today), exceptions: [], recorder: null, background: null, archived: false })
   return (
     <Section title="Plan wykładów" data-testid="settings-lectures">
       {lectures.filter((l) => !l.archived).map((l) => (
-        <Lecture key={l.id} l={l} today={today} />
+        <Lecture key={l.id} l={l} today={today} busy={busy} onCopy={() => make({ ...l, name: '' })} />
       ))}
       <button type="button" className="btn self-start" disabled={busy} onClick={add} data-testid="lecture-new">
         + Wykład
@@ -40,7 +58,7 @@ export function LecturesSection() {
   )
 }
 
-function Lecture({ l, today }: { l: LectureSeries; today: string }) {
+function Lecture({ l, today, busy, onCopy }: { l: LectureSeries; today: string; busy: boolean; onCopy: () => void }) {
   const view = useData((s) => s.view)
   const computers = view?.computers ?? []
   const rel = paths.record('schedule', l.id)
@@ -52,7 +70,7 @@ function Lecture({ l, today }: { l: LectureSeries; today: string }) {
     if (saved) undoToast(`Usunięty wykład: ${l.name || 'bez nazwy'}`, () => saveRecord(rel, null, before), { redo: true })
   }
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-line p-2.5" data-testid="lecture-row">
+    <div className="flex flex-col gap-2 rounded-lg border border-line p-2.5" data-testid="lecture-row" data-lecture={l.id}>
       <div className="flex flex-wrap items-center gap-2">
         <TextField value={l.name} onCommit={(name) => set({ name })} placeholder="nazwa" shellClassName="w-[200px]" aria-label="Nazwa wykładu" />
         <Choice
@@ -68,6 +86,9 @@ function Lecture({ l, today }: { l: LectureSeries; today: string }) {
         {/* D816: no phone to choose (one chosen before stays shown). */}
         <Choice value={l.recorder ?? '-'} options={[{ value: '-', label: 'nagrywa: nie wskazano' }, ...recorderChoices(computers, l.recorder ?? null).map((c) => ({ value: c.id, label: `nagrywa: ${c.name}` }))]} onChange={(v) => set({ recorder: v === '-' ? null : v })} className="w-[200px]" aria-label="Komputer nagrywający" />
         <span className="flex-1" />
+        <button type="button" className="btn text-[12px]" disabled={busy} onClick={onCopy} data-testid="lecture-copy">
+          Skopiuj wykład
+        </button>
         <button type="button" className="text-[12px] text-muted hover:text-rose" onClick={() => void remove()}>
           Usuń
         </button>

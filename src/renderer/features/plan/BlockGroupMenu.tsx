@@ -16,7 +16,7 @@ import { DateField } from '../../components/fields'
 import type { GroupView } from '../../store/groupLine'
 import { CostInput, WideCostWarning } from './CostInput'
 import { poolColor, POOL_NAME } from './energyDraw'
-import { blockMenu, blockMenuTitle, parseBlockKey, type BlockMenuOn, type GroupWhere, type MenuBlock, type MenuCtx } from './groupMenu'
+import { blockMenu, blockMenuTitle, parseBlockKey, REPEAT_OFF_TEXT, REPEAT_ONE_TEXT, TOMORROW_THERE_TEXT, type BlockMenuOn, type GroupWhere, type MenuBlock, type MenuCtx } from './groupMenu'
 import { runBlockGroup } from './groupRun'
 import { nextWeeks } from '../calendar/dayQuick'
 import { copyFromKeys, sourceWeekOf } from '../week/weekCopy'
@@ -28,6 +28,9 @@ import { useBusy } from '../../lib/busy'
 import { parseEndAt } from '@shared/blockEnd'
 import { endBlockAt, finishBlock, happenedByPlan, liveEndAt, pauseBlock, startBlockNow } from '../today/blockNow'
 import { useTheme } from '../../store/machine'
+import { ruleText } from '@shared/seriesText'
+import { createSeries } from '../series/seriesActions'
+import { createInput, newDraft, type SeriesDraft } from '../series/seriesForm'
 
 type Window = { kind: 'cost' | 'move' | 'weeks'; ids: string[] } | { kind: 'save'; open: SaveAsOpen }
 
@@ -101,6 +104,11 @@ export function BlockGroupMenu({
             action: (a) => void runBlockGroup(view, menu.ids, a, where),
             cost: () => setWindow({ kind: 'cost', ids: [...menu.ids] }),
             moveTo: () => setWindow({ kind: 'move', ids: [...menu.ids] }),
+            ...(view !== 'template' ? { repeat: repeatOf(menu.ids, blocksOf(menu.ids), where) } : {}),
+            tomorrow: {
+              run: () => void runBlockGroup(view, menu.ids, { kind: 'moveTo', date: addDays(today, 1) }, where),
+              ...(dayOfBlocks(menu.ids, where).every((d) => d === addDays(today, 1)) ? { why: TOMORROW_THERE_TEXT } : {})
+            },
             // D669, D670: today's blocks of „Dziś” – „Skończyłem: <nazwa>” (the bar's action, its „Cofnij” in the bar), „Odbył się wg planu”.
             ...(view === 'today' && where && 'date' in where && ctx.now
               ? {
@@ -136,7 +144,7 @@ export function BlockGroupMenu({
           })
         : [],
     // `where` by its value (`whereKey`): a screen may make the object anew at a render.
-    [menu, view, whereKey, ctx, blocksOf, saveAs, copyWeeks, sources, savingSources, onPickMode, parallel]
+    [menu, view, whereKey, ctx, blocksOf, today, saveAs, copyWeeks, sources, savingSources, onPickMode, parallel]
   )
   return (
     <>
@@ -190,6 +198,38 @@ export function BlockGroupMenu({
     </>
   )
 }
+
+/**
+ * D1102: „Powtarzaj” of the block alone – the rules as the panel's field would start them on its day (`newDraft`): weekly on its
+ * weekday (every week or every other), monthly on its day of the month or its weekday of the month; „Seria ustawiona: …” with „Cofnij”
+ * of the whole series.
+ */
+function repeatOf(ids: readonly string[], blocks: readonly MenuBlock[], where?: GroupWhere): NonNullable<BlockMenuOn['repeat']> {
+  const b = blocks.length === 1 ? blocks[0]! : null
+  const why = !b ? REPEAT_ONE_TEXT : (b.notSeries ?? (b.state === 'off' ? REPEAT_OFF_TEXT : undefined))
+  if (why) return { choices: [], why }
+  const { date, id } = where && 'date' in where ? { date: where.date, id: ids[0]! } : parseBlockKey(ids[0]!)
+  const draft = newDraft(date)
+  const drafts: Array<[string, SeriesDraft]> = [
+    ['daily', { ...draft, kind: 'daily' }],
+    ['workdays', { ...draft, kind: 'workdays' }],
+    ['weekly', { ...draft, kind: 'weekly' }],
+    ['biweekly', { ...draft, kind: 'weekly', every: 2 }],
+    ['monthDay', { ...draft, kind: 'monthDay' }],
+    ['monthWeekday', { ...draft, kind: 'monthWeekday' }]
+  ]
+  return {
+    choices: drafts.flatMap(([kind, d]) => {
+      const input = createInput(date, id, d)
+      if (!input) return []
+      const label = ruleText(input.rule)
+      return [{ kind, label, run: () => void createSeries(input, `Seria ustawiona: ${label}`) }]
+    })
+  }
+}
+
+/** The days the selected blocks are on: the day of the axis, or those of the keys of the columns. */
+const dayOfBlocks = (ids: readonly string[], where?: GroupWhere): string[] => (where && 'date' in where ? [where.date] : ids.map((id) => parseBlockKey(id).date))
 
 /** What the entry says while a write of the sources is on its way (D657). */
 export const SOURCES_SAVING_TEXT = 'Zapisuję…'

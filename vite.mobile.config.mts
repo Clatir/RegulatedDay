@@ -13,7 +13,7 @@ import { versionNotes } from './src/shared/changelogNotes'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const version = (JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { version: string }).version
-// „Co nowego” (D829): only this version's section goes into the app (the whole changelog is over 100 KB).
+// „Co nowego” (D829): the banner's text is only this version's section; the whole changelog is a chunk of its own, read by Ustawienia (D1099).
 const notes = versionNotes(readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8'), version)
 
 /**

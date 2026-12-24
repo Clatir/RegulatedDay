@@ -39,6 +39,8 @@ export interface ControllerDeps {
   helperRunning: () => boolean
   autostartOn: () => boolean
   nightInstall: () => boolean
+  /** „×” of „Co nowego” – not shown again for this version (D1099). */
+  notesClosed?: () => void
   /** Before the installer or the install helper starts: the record of closing, the writes waited for. */
   beforeInstall: () => void
   /** The installation did not start after beforeInstall: the app goes on (its life marker beats again). */
@@ -278,6 +280,7 @@ export class UpdateController {
     }
     if (a === 'dismissNotes') {
       this.updater.whatsNew = null
+      this.d.notesClosed?.()
       return this.view()
     }
     if (a === 'installNow' || a === 'retry') {

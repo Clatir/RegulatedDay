@@ -34,6 +34,8 @@ export interface MachineConfig {
      * that backup until a session of it opens the folder (null: written before 0.17.0 – `lastRunVersion` stands in).
      */
     dataVersion: string | null
+    /** The last version whose „Co nowego” was closed here – the line stays until „×” (D1099); null: written before (`lastRunVersion` stands in). */
+    notesSeen: string | null
     /** Automatic installation at night (on by default, spec „Aktualizacja instaluje się”). */
     nightInstall: boolean
   }
@@ -46,7 +48,7 @@ export const DEFAULT_CONFIG: MachineConfig = {
   prefs: DEFAULT_MACHINE_PREFS,
   autostart: { enabled: false },
   dataFolder: null,
-  updates: { lastRunVersion: null, dataVersion: null, nightInstall: true }
+  updates: { lastRunVersion: null, dataVersion: null, notesSeen: null, nightInstall: true }
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -74,6 +76,7 @@ export function configFrom(raw: unknown): MachineConfig {
     updates: {
       lastRunVersion: typeof updates.lastRunVersion === 'string' ? updates.lastRunVersion : null,
       dataVersion: typeof updates.dataVersion === 'string' ? updates.dataVersion : null,
+      notesSeen: typeof updates.notesSeen === 'string' ? updates.notesSeen : null,
       nightInstall: typeof updates.nightInstall === 'boolean' ? updates.nightInstall : DEFAULT_CONFIG.updates.nightInstall
     }
   }

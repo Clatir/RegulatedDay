@@ -44,7 +44,7 @@ afterEach(() => {
 })
 
 /** A controller of 0.1.0 with a ready download of 0.1.1 and the guard's program beside it. */
-function controller(o: { before?: { n: number }; logs?: string[] } = {}) {
+function controller(o: { before?: { n: number }; logs?: string[]; notesClosed?: () => void } = {}) {
   const userData = join(root, 'data')
   const dl = join(userData, 'update', '0.1.1', 'download')
   const helperDir = join(root, 'helper')
@@ -63,6 +63,7 @@ function controller(o: { before?: { n: number }; logs?: string[] } = {}) {
     helperRunning: () => true,
     autostartOn: () => true,
     nightInstall: () => false,
+    ...(o.notesClosed ? { notesClosed: o.notesClosed } : {}),
     beforeInstall: () => void (o.before && o.before.n++),
     installFailed: () => undefined,
     lockHeld: () => false,
@@ -153,5 +154,16 @@ describe('task.json, którego nie da się teraz odczytać (AK-4)', () => {
     // Readable again: the night may install it.
     busy.clear()
     expect(c.automaticReady()).toBe('0.1.1')
+  })
+})
+
+describe('„×” linii „Co nowego” (D1099)', () => {
+  it('zdejmuje linię i zapisuje zamknięcie na tym komputerze', async () => {
+    const closed = vi.fn()
+    const { c } = controller({ notesClosed: closed })
+    c.updater!.whatsNew = { version: '0.1.0', notes: 'x' }
+    await c.action('dismissNotes')
+    expect(c.updater!.whatsNew).toBeNull()
+    expect(closed).toHaveBeenCalledOnce()
   })
 })

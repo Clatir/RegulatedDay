@@ -3,6 +3,7 @@
 declare module 'node:fs' {
   export function readFileSync(path: string, encoding: 'utf8'): string
   export function readdirSync(path: string): string[]
+  export function writeFileSync(path: string, text: string): void
   export function statSync(path: string): { isDirectory(): boolean }
   export function mkdirSync(path: string, o?: { recursive?: boolean }): void
   export function mkdtempSync(prefix: string): string
@@ -13,4 +14,5 @@ declare module 'node:os' {
 }
 declare module 'node:path' {
   export function join(...parts: string[]): string
+  export function dirname(path: string): string
 }

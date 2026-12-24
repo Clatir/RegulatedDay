@@ -103,9 +103,12 @@ export function morningWarnings(state: DayState): MorningWarning[] {
   return out
 }
 
-/** Yesterday was a stationary „zjazd”: a lighter day is proposed (spec „propozycja lżejszego dnia po zjeździe”). */
+/**
+ * Yesterday was a stationary „zjazd”: a lighter day is proposed (spec „propozycja lżejszego dnia po zjeździe”) – not on the zjazd's next
+ * day of classes (D1104).
+ */
 export function lighterDay(inp: MorningInputs, todayType: DayTypeId): boolean {
-  if (todayType === 'regeneracyjny' || todayType === 'wolne') return false
+  if (todayType === 'regeneracyjny' || todayType === 'wolne' || todayType === 'zjazd-stacjonarny' || todayType === 'zjazd-zdalny') return false
   if (inp.files(inp.date)?.asked.lighterDay) return false
   return snapshotFor(inp, addDays(inp.date, -1)).dayType === 'zjazd-stacjonarny'
 }

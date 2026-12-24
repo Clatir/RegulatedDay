@@ -92,6 +92,7 @@ const api: RdApi = {
   undoConfirmPast: (day, ids) => ipcRenderer.invoke(CH.undoConfirmPast, day, ids),
   restStarts: (day, ids) => ipcRenderer.invoke(CH.restStarts, day, ids),
   undoRestStarts: (day, ids, keep) => ipcRenderer.invoke(CH.undoRestStarts, day, ids, keep),
+  undoTypeChange: (day, ids) => ipcRenderer.invoke(CH.undoTypeChange, day, ids),
   applyTemplateDays: (entries, asks) => ipcRenderer.invoke(CH.applyTemplateDays, entries, asks),
   judgeTemplateUndo: (asks) => ipcRenderer.invoke(CH.judgeTemplateUndo, asks),
   undoTemplateDays: (entries, asks, kept) => ipcRenderer.invoke(CH.undoTemplateDays, entries, asks, kept),

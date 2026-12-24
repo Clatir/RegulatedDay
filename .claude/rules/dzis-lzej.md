@@ -44,6 +44,12 @@ paths:
   `morning-keep`, `title` nagłówka) ma swój zapis – tylko gdy świeży plik nie ma jeszcze odpowiedzi tej karty (`files[].edit` → `{ raw, cards }`; odpowiedziana w międzyczasie zostaje, poza dymkiem i „Cofnij”); nowa karta z odpowiedzią „bez zmian” = część + zapis w `morningKeep` (bez niej – poza „Zatwierdź”:
   kalibracja, zapowiedzi, kolejka, check-in). Kolejność: odpowiedzi jednym `trySaveWith` (dziś + pliki świąt) → `approveEvents`; odmowa – bez zatwierdzenia.
   Dymek z „Cofnij” tylko, gdy coś odpowiedziano (`approvedText`); cofnięcie: `undoApproval` + `inverseEdit` tylko pliku, który stoi (`editStands`).
+  D1104: karta po zjeździe (`lighterDay` – nie, gdy dziś też zjazd) – `regenDay.ts` `toRegenDay`: dzień założony (`fromLog`) przez
+  `planTypeChange` z domyślnymi wyborami i `typeChangeSave.ts` (wspólne z `TypeChangeDialog`), niezałożony – sam `dayType` w pliku;
+  „Cofnij” dnia założonego: `daysStand` (plik zmieniony – nic), potem `undoTypeChange` (proces główny, `typeChangeUndo` – `undo` nie jest na liście
+  `USER_EVENTS`), potem `undoFiles` (day, request); niezałożonego – dzień założony od tamtej pory jako regeneracyjny zostaje (dymek).
+  `block.end` z okna tylko `rule: 'type'`, `done: false`; `saveTypeChange` cofa pliki, gdy zdarzeń nie zapisano.
+  Testy: `tests/web/regen-after-classes.test.ts` (prawdziwy folder danych), `lighter-day.test.ts`, E2E.
   Paleta Ctrl K (P5) woła to samo `approveMorning`. Testy: `morning-approve.test.ts`, `morning-keep.test.ts`.
   D1068: `Checkin` zaczyna się wierszem `checkin-usual` / `checkin-usual-save` / `checkin-unfold` (bez wiersza: podpowiedź krótkiej nocy, `checkinUnfolded`
   dnia w `ui.ts`, własna odpowiedź, zapisany check-in z czymś poza „nie”); „Zapisz” wiersza = `save(false, NO_SYMPTOMS)` – to samo `checkinEvent`.

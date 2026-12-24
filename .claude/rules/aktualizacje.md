@@ -126,3 +126,7 @@ między dwoma odczytami w odstępie 6 s; zawieszony = plik zajęty i licznik sto
   „Phone web package” po dołączeniu `.ipa` podpisuje ją sekretem `RD_PHONE_WEB_SIGNING_KEY` i dołącza do `v<wersja>` zip, potem
   `phone-web.json`, potem kopię `phone-web.json` w `altstore` (tylko nowszą). Brak sekretu / klucz-zaślepka = `::notice::`, zielono, nic;
   klucz nie do pary albo paczka, której telefon nie przyjmie = czerwono (po `.ipa`). Zasobów PC i `.ipa` nie rusza. Szczegóły: `telefon-aktualizacje.md`.
+- „Co nowego” (D1099): zwinięta linia w `app/Banners.tsx` do „×” (jak `NotesBanner` telefonu); `whatsNew()` w main pokazuje ją, póki wersja
+  jest nowsza niż `config.updates.notesSeen` (`notesDue`/`notesSeenAt` z `shared/changelogNotes.ts`; przy starcie zapisywane razem z
+  `lastRunVersion`, „×” – `notesClosed` kontrolera). Pełne opisy – Ustawienia → `ReleasesSection` (`releases`, CHANGELOG ładowany osobno,
+  `?raw`); pogrubienia rysuje `components/ReleaseText.tsx`. Testy: `tests/web/whats-new.test.ts`, `tests/unit/changelog-notes.test.ts`.

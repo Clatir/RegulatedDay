@@ -13,6 +13,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, ty
 import { create } from 'zustand'
 import { App, PHONE_TOP_HIDE, showPhoneTop } from '@renderer/app/App'
 import { PAGE_LABEL, SEARCH_LABEL } from '@renderer/app/pages'
+import { ReleaseText } from '@renderer/components/ReleaseText'
 import { CompactContext } from '@renderer/components/compact'
 import { Toasts } from '@renderer/components/Toasts'
 import { ErrorBoundary } from '@renderer/app/ErrorBoundary'
@@ -237,9 +238,7 @@ export function NotesBanner() {
         <DismissButton onClick={dismissNotes} testId="phone-whats-new-dismiss" />
       </div>
       {open && (
-        <div className="max-h-[40vh] overflow-y-auto px-3 pb-2.5 leading-relaxed whitespace-pre-wrap text-fg" data-testid="phone-whats-new-notes">
-          {notes.text || WHATS_NEW_EMPTY}
-        </div>
+        <ReleaseText text={notes.text || WHATS_NEW_EMPTY} className="max-h-[40vh] overflow-y-auto px-3 pb-2.5" data-testid="phone-whats-new-notes" />
       )}
     </div>
   )

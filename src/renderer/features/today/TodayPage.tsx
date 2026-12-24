@@ -72,7 +72,7 @@ import { blockScale } from '../plan/blockScale'
 import { sourceDiff, sourceDiffText, templateIndexOn } from '@shared/engine/costSource'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
-import { blockMainAction, menuCtxOf, onAxis, PARALLEL_OFF_TEXT, RESUME_LABEL, type MenuState } from '../plan/groupMenu'
+import { blockMainAction, menuCtxOf, onAxis, PARALLEL_OFF_TEXT, RESUME_LABEL, TOMORROW_LABEL, type MenuState } from '../plan/groupMenu'
 import { useAxisGroup, type AxisTile } from '../plan/useAxisGroup'
 import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { renameInfo, useTileRename } from '../plan/tileRename'
@@ -134,7 +134,7 @@ import { useReserveKey } from './useProposal'
 import { ExchangeDialog } from './ExchangeDialog'
 import { LateWakeCard } from './LateWakeCard'
 import { MorningPlan } from './MorningPlan'
-import { CopyDayDialog, MoveDialog } from './MoveDialogs'
+import { CopyDayDialog, moveBlockTo, MoveDialog, tomorrowFor } from './MoveDialogs'
 import { RoutineCards } from './RoutineCard'
 import { TypeChangeDialog } from './TypeChangeDialog'
 import { ritualDue } from '@shared/engine/ritual'
@@ -465,10 +465,18 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }, [names, blockNow, plan, isToday, model, axisItems])
   /** D966: the phone's main action of the block in the panel (the menu's words and conditions) – in the sheet's footer, not in the panel's content. */
   const mainAction = compact && block && !draft ? blockMainAction(menuCtx.now, block.id) : null
-  /** D966: the phone's sheet footer of a block of the plan – its main action (the bar's own „Cofnij” after it) and „Przenieś na dzień…”. */
+  /** D966: the phone's sheet footer of a block of the plan – its main action (the bar's own „Cofnij” after it), „Na jutro” (D1101) and „Przenieś na dzień…”. */
+  const tomorrow = compact && block && !draft ? tomorrowFor(model, block, today) : null
   const sheetFooter =
     compact && block && !draft ? (
-      <SheetFooter block={block.id} main={mainAction} seen={[model.data]} onMain={() => (mainAction?.kind === 'finish' ? finishBlock(block.id) : startBlock(model, block))} onMove={() => setDialog({ move: block })} />
+      <SheetFooter
+        block={block.id}
+        main={mainAction}
+        seen={[model.data]}
+        onMain={() => (mainAction?.kind === 'finish' ? finishBlock(block.id) : startBlock(model, block))}
+        onTomorrow={tomorrow ? () => moveBlockTo(model, block, names, tomorrow) : undefined}
+        onMove={() => setDialog({ move: block })}
+      />
     ) : undefined
   // Stable while the day's model is: the menu opened counts its entries again when the day or its data change (T1720), not at every render.
   const stateOf = useCallback((id: string, tile: AxisTile): MenuState => {
@@ -1559,6 +1567,8 @@ interface SheetFooterProps {
   main: { kind: 'finish' | 'resume' | 'start'; label: string } | null
   seen: readonly unknown[]
   onMain: () => Promise<boolean>
+  /** D1101: „Na jutro” – left out when the block cannot go there. */
+  onTomorrow?: () => Promise<boolean>
   onMove: () => void
 }
 
@@ -1569,7 +1579,7 @@ interface SheetFooterProps {
  * T5307, T5315 (review r3, r4): the hold is the block's (`useHeldBusy(seen, block)`) – the sheet of another block (the same read of the day) is free,
  * back on the held one – held still; one footer for every block (no new one per block: the hold would go with it).
  */
-export function SheetFooter({ block, main, seen, onMain, onMove }: SheetFooterProps) {
+export function SheetFooter({ block, main, seen, onMain, onTomorrow, onMove }: SheetFooterProps) {
   const [busy, run] = useHeldBusy(seen, block)
   return (
     <>
@@ -1585,8 +1595,14 @@ export function SheetFooter({ block, main, seen, onMain, onMove }: SheetFooterPr
           {main.label}
         </button>
       )}
-      <button type="button" className={cx('btn shrink-0', !main && 'ml-auto')} onClick={onMove} data-testid="block-move">
-        Przenieś na dzień…
+      {onTomorrow && (
+        <button type="button" className={cx('btn shrink-0', !main && 'ml-auto')} disabled={busy} onClick={() => void run(onTomorrow)} data-testid="block-tomorrow">
+          {TOMORROW_LABEL}
+        </button>
+      )}
+      {/* Beside „Na jutro” the shorter words: three buttons in a phone's row. */}
+      <button type="button" className={cx('btn shrink-0', !main && !onTomorrow && 'ml-auto')} title="Przenieś na dzień…" onClick={onMove} data-testid="block-move">
+        {onTomorrow ? 'Inny dzień…' : 'Przenieś na dzień…'}
       </button>
     </>
   )

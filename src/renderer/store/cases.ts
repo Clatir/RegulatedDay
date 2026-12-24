@@ -661,6 +661,22 @@ export function undoCaseStep(undo: readonly CaseUndoFile[]): Promise<CaseResult 
  * A day's file changed since (here or on another computer) holds the whole change (D313, N23): never a record taken back alone while its
  * block, its steps or its copy stay on the day – nothing is written and `PLAN_CHANGED_TEXT` says why (the rule of `undoGroup`, D607).
  */
+/** Whether a file of an undo still stands as its change left it (`days` – the days' files now). */
+function standsAs(u: CaseUndoFile, now: RawRecord | null): boolean {
+  return now == null ? u.after == null : u.after != null && isRaw(now) && sameContentAs(now, u.after)
+}
+
+/** Whether every day's file of an undo stands as its change left it; null – one cannot be read now. */
+export async function daysStand(undo: readonly CaseUndoFile[]): Promise<boolean | null> {
+  const dayOf = (u: CaseUndoFile) => {
+    const c = classify(u.rel)
+    return c?.kind === 'day' && c.date ? c.date : null
+  }
+  const dates = undo.flatMap((u) => dayOf(u) ?? [])
+  const days = dates.length ? await daysNow(dates) : {}
+  return days && undo.every((u) => dayOf(u) == null || standsAs(u, days[dayOf(u)!] ?? null))
+}
+
 export function undoFiles(undo: readonly CaseUndoFile[], kinds: readonly string[]): Promise<CaseResult> {
   let held = false
   return change(async (put) => {
@@ -676,9 +692,8 @@ export function undoFiles(undo: readonly CaseUndoFile[], kinds: readonly string[
       const c = classify(u.rel)
       if (!c || c.conflict || !kinds.includes(c.kind)) continue
       const now = c.kind === 'day' ? (days[c.date!] ?? null) : rawRecord(u.rel)
-      const stands = now == null ? u.after == null : u.after != null && isRaw(now) && sameContentAs(now, u.after)
       // Changed since (here or on another computer): never written over – a day's file holds the rest of the change with it.
-      if (stands) back.push({ u, now })
+      if (standsAs(u, now)) back.push({ u, now })
       else if (c.kind === 'day') held = true
     }
     if (!held) for (const { u, now } of back) put(u.rel, now, u.before, u.owner)

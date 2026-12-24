@@ -34,7 +34,7 @@ import { BAR_SPOTS, patchMachinePrefs } from '@shared/machine'
 import { displayAt, type DisplayInfo, type Rect } from '@shared/bounds'
 import { barRect, barWidth, draggedBounds, dragHolds, panelDisplay, panelRect, placementAfterDrag, spotPlacement } from '@shared/placement'
 import { urlFromArgv, type PanelTarget } from '@shared/protocol'
-import { compareVersions } from '@shared/update'
+import { notesDue, notesSeenAt, versionNotes } from '@shared/changelogNotes'
 import { systemSettingsUrl } from '@shared/systemSettings'
 import { safeLinkUrl } from '@shared/noteLink'
 import { fetchPageMeta, type Fetcher } from './data/linkFetch'
@@ -1154,22 +1154,14 @@ async function startupGate(): Promise<StartupResult> {
   })
 }
 
-/** „Co nowego” after an update: this version's section of CHANGELOG (bundled), shown at the first opening of the window. */
+/** „Co nowego” after an update: this version's section of CHANGELOG (bundled), one line in the window until „×” (D1099). */
 function whatsNew(): UpdateView['whatsNew'] {
-  const last = config.get().updates.lastRunVersion
   const version = app.getVersion()
-  if (!last || last === version) return null
-  try {
-    if (compareVersions(version, last) <= 0) return null
-  } catch {
-    return null
-  }
+  if (!notesDue(config.get().updates, version)) return null
   const file = join(app.getAppPath(), 'CHANGELOG.md')
   let notes = ''
   try {
-    const text = readFileSync(file, 'utf8')
-    const at = text.indexOf(`## ${version}`)
-    if (at >= 0) notes = text.slice(text.indexOf('\n', at) + 1).split(/\n## /)[0]!.trim()
+    notes = versionNotes(readFileSync(file, 'utf8'), version)
   } catch {
     notes = ''
   }
@@ -1268,7 +1260,7 @@ async function main(): Promise<void> {
       if (hub && dir && thisComputer && hub.status === 'failed' && hub.folder === null) void hub.open(dir)
       else if (!dir) hub?.noFolder()
       if (thisComputer && c.computerId !== thisComputer) void config.update({ computerId: thisComputer }).catch(() => undefined)
-      if (c.updates.lastRunVersion !== app.getVersion()) void config.update({ updates: { ...c.updates, lastRunVersion: app.getVersion(), dataVersion: c.updates.dataVersion ?? c.updates.lastRunVersion } }).catch(() => undefined)
+      if (c.updates.lastRunVersion !== app.getVersion()) void config.update({ updates: { ...c.updates, lastRunVersion: app.getVersion(), dataVersion: c.updates.dataVersion ?? c.updates.lastRunVersion, notesSeen: notesSeenAt(c.updates, app.getVersion()) } }).catch(() => undefined)
       for (const w of appWindows()) w.setZoomFactor(c.prefs.zoom)
       if (setThemeSource(c.prefs.theme)) recolorWindows()
       broadcast(CH.onPrefs, c.prefs)
@@ -1353,6 +1345,7 @@ async function main(): Promise<void> {
     helperRunning: () => !!helper?.running,
     autostartOn: () => config.get().autostart.enabled,
     nightInstall: () => config.get().updates.nightInstall,
+    notesClosed: () => void config.update({ updates: { ...config.get().updates, notesSeen: app.getVersion() } }).catch((e: unknown) => log('warn', 'nie zapisano zamknięcia „Co nowego”', e)),
     beforeInstall: () => life.close('update'),
     installFailed: () => life.resume(),
     sessionOrClass: () => planBlocking(userData),
@@ -1521,7 +1514,7 @@ async function main(): Promise<void> {
   // The version before this one stays the folder's until the backup before the update is there (A3-17).
   if (config.get().updates.lastRunVersion !== app.getVersion() && !config.loadFailed) {
     const u = config.get().updates
-    void config.update({ updates: { ...u, lastRunVersion: app.getVersion(), dataVersion: u.dataVersion ?? u.lastRunVersion } })
+    void config.update({ updates: { ...u, lastRunVersion: app.getVersion(), dataVersion: u.dataVersion ?? u.lastRunVersion, notesSeen: notesSeenAt(u, app.getVersion()) } })
   }
   // Started by the autostart with a downloaded update: the guard installs it at the start of Windows – unless its entry is
   // switched off in Task Manager (the guard's answer is waited for, at most 15 s).
