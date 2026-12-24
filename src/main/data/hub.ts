@@ -1554,6 +1554,15 @@ export class DataHub {
     return r.ok ? { ok: true, why: null, confirm: null } : { ok: false, why: r.why, confirm: null, ...codeOf(r) }
   }
 
+  /** „Cofnij” of a change of type (D1104): its events undone. */
+  async undoTypeChange(day: string, ids: string[]): Promise<TimerResult> {
+    const r = await this.need().undoTypeChange(day, ids)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('undoTypeChange', day, `zdarzenia=${idList(ids)}`, r)
+    return r.ok ? { ok: true, why: null, confirm: null } : { ok: false, why: r.why, confirm: null, ...codeOf(r) }
+  }
+
   /** „Odwołaj” / „Zaparkuj” of a group of today's blocks (D528), with the ids of its events for „Cofnij”. */
   async groupLog(day: string, kind: 'cancel' | 'park', ids: string[]): Promise<GroupLogResult> {
     const r = await this.need().groupLog(day, kind, ids)

@@ -2,7 +2,7 @@
  * What the morning plan's „Zatwierdź” writes (D1076): the answer „bez zmian” to every card of the plan not answered yet, then the boundary's approval.
  * „Bez zmian” is the plan as its template made it – nothing added, nothing taken away without a click: the session asked of stays („Tak”), the
  * holiday's sessions and lectures stay („Tak, zostaw”), the occurrence of a series stays („Zostaw”), yesterday's block left behind runs on („Zostaw”),
- * the day's type stays („Rozumiem”), the sprawy of „Terminy” are left out today („Pomiń”), the order of the blocks stays („Zostaw” of „Ułóż pod
+ * the day's type stays („Zostaw” of the day after a „zjazd”), the sprawy of „Terminy” are left out today („Pomiń”), the order of the blocks stays („Zostaw” of „Ułóż pod
  * energię”), no „Gorszy dzień” („×” – „Nie dziś”). Each card answered another way first is gone from the plan – and from here; one answered
  * after these words were made (its write going, the view not refreshed yet) is left alone at the click – the file as it is then says (`files`). A card with no such
  * answer (the calibration – its „Później” counts a deferral, D568; the notices; the queue's choice) is not „Zatwierdź”'s, nor the check-in.

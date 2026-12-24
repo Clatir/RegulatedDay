@@ -1,6 +1,6 @@
 /**
  * D1076: what the morning plan's „Zatwierdź” writes – the answer „bez zmian” of each card not answered yet (each the very write of the card's own
- * button: „Tak” of a session, „Tak, zostaw” of a holiday, „Zostaw” of a series, of yesterday's block and of „Ułóż pod energię”, „Rozumiem” of the
+ * button: „Tak” of a session, „Tak, zostaw” of a holiday, „Zostaw” of a series, of yesterday's block and of „Ułóż pod energię”, „Zostaw” of the
  * lighter day, „Pomiń” of „Terminy”, „×” of „Gorszy dzień?”), and its words beforehand in the cards' order.
  */
 import { describe, expect, it } from 'vitest'

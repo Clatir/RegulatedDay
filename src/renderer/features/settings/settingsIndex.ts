@@ -34,6 +34,7 @@ export const SECTION_KEYS: Readonly<Record<string, string>> = {
   'settings-bar': 'widget pulpit',
   'settings-notices': 'dźwięk',
   'settings-machine': 'autostart skala jasność animacje nagrania',
+  'settings-releases': 'wersje wydania zmiany changelog',
   'settings-info': 'wersja'
 }
 

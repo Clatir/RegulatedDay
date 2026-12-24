@@ -80,6 +80,21 @@ export function CategoriesSection() {
   // shows with the archive – brought into view once.
   const pick = useUi((x) => x.pick)
   const [brought, setBrought] = useState<string | null>(null)
+  // D1105: a copy just made – opened, its name selected to type over (once its row is there).
+  const [naming, setNaming] = useState<string | null>(null)
+  const copied = (id: string) => {
+    setOpen(id)
+    setNaming(id)
+  }
+  useEffect(() => {
+    if (!naming) return
+    const field = document.querySelector<HTMLInputElement>(`${byData('category', naming)} input[aria-label="Nazwa podkategorii"]`)
+    if (!field) return
+    field.scrollIntoView({ block: 'center' })
+    field.focus({ preventScroll: true })
+    field.select()
+    setNaming(null)
+  }, [naming, s.categories, rd.categories])
   useEffect(() => {
     const p = takeFoundPick(
       (x) => x.kind === 'category',
@@ -193,6 +208,7 @@ export function CategoriesSection() {
           busy={busy}
           onRemove={() => askRemove(g)}
           rows={select.rowProps}
+          onCopied={copied}
         />
       ))}
       <div className="flex items-center gap-2">
@@ -278,7 +294,8 @@ function GroupBox({
   showArchived,
   busy,
   onRemove,
-  rows
+  rows,
+  onCopied
 }: {
   group: CategoryGroup
   ids: readonly string[]
@@ -292,6 +309,7 @@ function GroupBox({
   busy: boolean
   onRemove: () => void
   rows: TreeRowsOf
+  onCopied: (id: string) => void
 }) {
   const [name, setName] = useState('')
   const [adding, run] = useBusy()
@@ -327,7 +345,7 @@ function GroupBox({
       </div>
       {ids.map((id) => {
         const c = s.categories[id]
-        return c ? <CategoryRow key={id} id={id} rules={c} rd={rd} settings={s} groups={groups} open={open === id} onToggle={() => onOpen(id)} save={save} showArchived={showArchived} rows={rows} /> : null
+        return c ? <CategoryRow key={id} id={id} rules={c} rd={rd} settings={s} groups={groups} open={open === id} onToggle={() => onOpen(id)} save={save} showArchived={showArchived} rows={rows} onCopied={onCopied} /> : null
       })}
       {!g.archived && (
         <div className="flex items-center gap-2">

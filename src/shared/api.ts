@@ -92,6 +92,7 @@ export const CH = {
   undoConfirmPast: 'rd:undoConfirmPast',
   restStarts: 'rd:restStarts',
   undoRestStarts: 'rd:undoRestStarts',
+  undoTypeChange: 'rd:undoTypeChange',
   applyTemplateDays: 'rd:applyTemplateDays',
   judgeTemplateUndo: 'rd:judgeTemplateUndo',
   undoTemplateDays: 'rd:undoTemplateDays',
@@ -1127,6 +1128,8 @@ export interface RdApi {
   restStarts(day: string, ids: string[]): Promise<ConfirmPastResult>
   /** „Cofnij” of `restStarts` (D1082): the starts given again – a block begun since, or one in `keep` (its hours stay as changed since), stays (`kept`). */
   undoRestStarts(day: string, ids: string[], keep: string[]): Promise<GroupLogUndone>
+  /** „Cofnij” of the change of type made by the card after a „zjazd” (D1104): an `undo` of each of its events (`ids` – what `logEvents` answered). */
+  undoTypeChange(day: string, ids: string[]): Promise<TimerResult>
   /**
    * „Zastosuj szablon” (D540–D550) in one step of the main process: the facts of the blocks gone by added as done (`asks`, judged on the day
    * as the bar shows it with the entry laid over it) and the edit of the days' files – a day whose entry does not go in keeps no facts.

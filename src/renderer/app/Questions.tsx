@@ -67,10 +67,40 @@ export function PhoneKeptNotice() {
   return null
 }
 
+/** A field question about a block of a day or a template – the banner then offers „Przyjmij nowsze” at once (D1107). */
+const blockConflict = (q: EditQuestion): boolean => q.kind === 'conflict' && q.fields.some((f) => f.path.includes('blocks'))
+
+/**
+ * „Przyjmij nowsze” (the banner's and the window's): every answer is tried; `onDone` only when all went through (a failure
+ * says so – A6-05).
+ */
+function useTakeNewer(questions: readonly EditQuestion[], onDone?: () => void) {
+  const [busy, run] = useBusy()
+  const take = () =>
+    run(async () => {
+      const failed: string[] = []
+      const said = new Set<string>()
+      for (const { id, choice } of newerChoices(questions)) {
+        try {
+          const s = await window.rd.resolve(id, choice)
+          if (s) said.add(s)
+        } catch (e) {
+          failed.push(e instanceof Error ? e.message : String(e))
+        }
+      }
+      await reloadData()
+      for (const s of said) toast(s, 'info', 8000)
+      if (failed.length) toast(`Nie udało się odpowiedzieć na ${countLabel(failed.length, 'pytanie', 'pytania', 'pytań')}: ${failed[0]}`, 'error', 8000)
+      else onDone?.()
+    })
+  return { busy, take: () => void take() }
+}
+
 export function QuestionsBanner() {
   const questions = useData((s) => s.view?.questions ?? NONE)
   const [open, setOpen] = useState(false)
   const phone = useCompact()
+  const newer = useTakeNewer(questions)
   if (!questions.length) return null
   return (
     <>
@@ -79,6 +109,11 @@ export function QuestionsBanner() {
         <button type="button" className="btn" onClick={() => setOpen(true)} data-testid="questions-open">
           Pokaż
         </button>
+        {questions.some(blockConflict) && (
+          <button type="button" className="btn" disabled={newer.busy} onClick={newer.take} data-testid="banner-newer">
+            Przyjmij nowsze
+          </button>
+        )}
       </div>
       {open && <QuestionsDialog questions={questions} onClose={() => setOpen(false)} />}
     </>
@@ -97,25 +132,8 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
       toast(`Nie udało się: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
   }
-  const [busy, run] = useBusy()
-  // Every answer is tried; the window closes only when all went through (a failure says so and stays open – A6-05).
-  const newer = () =>
-    run(async () => {
-      const failed: string[] = []
-      const said = new Set<string>()
-      for (const { id, choice } of newerChoices(questions)) {
-        try {
-          const s = await window.rd.resolve(id, choice)
-          if (s) said.add(s)
-        } catch (e) {
-          failed.push(e instanceof Error ? e.message : String(e))
-        }
-      }
-      await reloadData()
-      for (const s of said) toast(s, 'info', 8000)
-      if (failed.length) toast(`Nie udało się odpowiedzieć na ${countLabel(failed.length, 'pytanie', 'pytania', 'pytań')}: ${failed[0]}`, 'error', 8000)
-      else onClose()
-    })
+  // The window closes only when every answer went through (A6-05).
+  const newer = useTakeNewer(questions, onClose)
   const names = { rd, blockName: () => null }
   const phone = useCompact()
   return (
@@ -129,7 +147,7 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
           <button type="button" className="btn" onClick={onClose}>
             Zamknij
           </button>
-          <button type="button" className="btn btn-accent" disabled={busy || !newerChoices(questions).length} onClick={() => void newer()} data-testid="questions-newer">
+          <button type="button" className="btn btn-accent" disabled={newer.busy || !newerChoices(questions).length} onClick={newer.take} data-testid="questions-newer">
             Przyjmij nowsze
           </button>
         </>

@@ -159,9 +159,9 @@ export class SeriesEditError extends Error {
 }
 
 /** Why a block cannot be made a series (D401: any block of yours, flexible or fixed; not a session, a lecture, a class). */
-export function blockNotSeries(b: PlanBlock): SeriesEditError | null {
+export function blockNotSeries(b: Pick<PlanBlock, 'requests'> & Partial<Pick<PlanBlock, 'origin' | 'task'>>): SeriesEditError | null {
   if (b.origin === 'series') return new SeriesEditError('series', 'Ten blok już należy do serii.')
-  if (layerKept(b)) return new SeriesEditError('kind', 'Blok sesji, wykładu ani zajęć zjazdu nie powtarza się w serii.')
+  if (layerKept({ origin: b.origin ?? 'user' })) return new SeriesEditError('kind', 'Blok sesji, wykładu ani zajęć zjazdu nie powtarza się w serii.')
   if (b.requests.length) return new SeriesEditError('requests', 'Blok próśb należy do jednego dnia – nie powtarza się w serii.')
   // D408: a block made from a task of „Sprawy” belongs to its day too – the task is done once.
   if (b.task) return new SeriesEditError('task', 'Blok zadania należy do jednego dnia – zadanie nie powtarza się w serii.')

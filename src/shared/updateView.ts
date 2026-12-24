@@ -13,7 +13,7 @@ export interface UpdateView {
   note: string | null
   /** „Aktualizacja do X nie udała się / nie dokończyła się · Spróbuj ponownie · Pobierz”. */
   banner: { kind: 'failed' | 'unfinished'; version: string } | null
-  /** „Co nowego” after an update, until the main window is opened (D229). */
+  /** „Co nowego” after an update: a line in the main window until „×” (D1099; never a window of its own, D229). */
   whatsNew: { version: string; notes: string } | null
   nightInstall: boolean
 }

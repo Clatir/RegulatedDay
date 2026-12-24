@@ -58,6 +58,7 @@ import { blockName, type Names } from '../plan/blockView'
 import { answerSeries } from '../series/seriesActions'
 import { endBlockAt } from './blockNow'
 import { arrangeDayBlocks, energyOrderCached, energyOrderKey, leaveEnergyOrder, saveDay, skipCheckinDay, skipDeadline, variantStarts } from './dayActions'
+import { toRegenDay } from './regenDay'
 import { approveEvents, approveMorning, approveShown } from './morningApprove'
 
 /**
@@ -472,6 +473,7 @@ function OwnPlan({ model, names, busy }: { model: DayModel; names: Names; busy: 
 
 function Plan({ model, names, busy: approving, asks, keep = null }: { model: DayModel; names: Names; busy: Busy; asks: PlanAsks; keep?: MorningKeep | null }) {
   const rd = useData((d) => d.rd)
+  const templates = useData((d) => d.templates)
   const date = model.date
   const s = model.state
   const g = s.grid
@@ -582,11 +584,15 @@ function Plan({ model, names, busy: approving, asks, keep = null }: { model: Day
           </Card>
         )
       })}
+      {/* D1104: the day changed here in one click („Cofnij” – the whole day back), or left as it is. */}
       {lighter && (
-        <Card>
-          <span className="flex-1">Wczoraj był zjazd stacjonarny – może lżejszy dzień? Typ dnia (np. regeneracyjny) zmienisz przyciskiem typu u góry.</span>
-          <button type="button" className="btn" onClick={() => void saveDay(date, raw, (r) => setAsked(r, 'lighterDay', 'seen'))}>
-            Rozumiem
+        <Card data-testid="ask-lighter">
+          <span className="flex-1">Wczoraj był zjazd stacjonarny – może lżejszy dzień?</span>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => toRegenDay(model, rd, templates))} data-testid="ask-lighter-change">
+            Zmień na regeneracyjny
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={() => void saveDay(date, raw, (r) => setAsked(r, 'lighterDay', 'seen'))} data-testid="ask-lighter-keep">
+            Zostaw
           </button>
         </Card>
       )}

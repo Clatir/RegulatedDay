@@ -1,12 +1,13 @@
 /**
  * The quiet banners of the main window (spec „Instalacja”): a downloaded version waits („Zainstaluj teraz”, outside the
  * quiet modes), an installation that failed or did not finish („Spróbuj ponownie · Pobierz”), and „Co nowego” after an
- * update, shown at the first opening of the window (D229).
+ * update – one folded line that waits for „×” (D1099), as on the phone; the notes of every release are in Ustawienia.
  */
 import { useState } from 'react'
 import type { MovedTo } from '@shared/api'
 import { formatNumber, plDate } from '@shared/format'
 import { unsyncedText } from '@shared/sync/syncLines'
+import { ReleaseText } from '../components/ReleaseText'
 import { useData } from '../store/data'
 import { useFirstDay } from '../store/firstDay'
 import { openConcepts, toggleShortcuts } from '../store/help'
@@ -133,7 +134,7 @@ export function Banners() {
 function UpdateBanners() {
   const view = useUpdate((s) => s.view)
   const quiet = useWidget((s) => s.view?.quiet ?? false)
-  const [notesOpen, setNotesOpen] = useState(true)
+  const [notesClosed, setNotesClosed] = useState(false)
   if (!view) return null
   return (
     <>
@@ -163,25 +164,33 @@ function UpdateBanners() {
           Pobieram wersję {view.available?.version}: {formatNumber(Math.round((view.progress.received / Math.max(1, view.progress.total)) * 100))} %
         </div>
       )}
-      {view.whatsNew && notesOpen && (
-        <div className="flex flex-col gap-1.5 border-b border-line bg-panel px-4 py-2.5" data-testid="whats-new">
-          <div className="flex items-center gap-2">
-            <span className="font-medium text-lamp">Co nowego w wersji {view.whatsNew.version}</span>
-            <span className="flex-1" />
-            <button
-              type="button"
-              className="text-[12px] text-muted hover:text-fg"
-              onClick={() => {
-                setNotesOpen(false)
-                void updateAction('dismissNotes')
-              }}
-            >
-              Zamknij
-            </button>
-          </div>
-          <div className="text-[12.5px] leading-relaxed whitespace-pre-wrap text-fg">{view.whatsNew.notes || 'Poprawki i drobne zmiany.'}</div>
-        </div>
+      {view.whatsNew && !notesClosed && (
+        <WhatsNew
+          notes={view.whatsNew}
+          onClose={() => {
+            setNotesClosed(true)
+            void updateAction('dismissNotes')
+          }}
+        />
       )}
     </>
+  )
+}
+
+/** „Co nowego w wersji X ▸” (D1099): one line, a click opens the notes, „×” closes it for this version. */
+function WhatsNew({ notes, onClose }: { notes: { version: string; notes: string }; onClose: () => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="border-b border-line bg-panel text-[12.5px]" data-testid="whats-new">
+      <div className="flex items-center gap-2 px-4">
+        <button type="button" className="min-w-0 flex-1 py-2 text-left font-medium text-lamp" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="whats-new-toggle">
+          {`Co nowego w wersji ${notes.version} ${open ? '▾' : '▸'}`}
+        </button>
+        <button type="button" className="px-1 text-[18px] leading-none text-muted hover:text-fg" aria-label="Zamknij" title="Zamknij" onClick={onClose} data-testid="whats-new-close">
+          ×
+        </button>
+      </div>
+      {open && <ReleaseText text={notes.notes || 'Poprawki i drobne zmiany.'} className="max-h-[40vh] overflow-y-auto px-4 pb-2.5" data-testid="whats-new-notes" />}
+    </div>
   )
 }

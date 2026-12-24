@@ -3,7 +3,7 @@
  * the box „Szukaj w ustawieniach” (the fields by their labels). The sections follow `settingsLayout`: the shared settings with a
  * date under one bar „od jutra / od dziś / od daty” (with the changes that wait for their date), those that work at once marked
  * „od razu”, the categories, calendars and the plan of lectures, the bar, the notifications and this computer's own, the data
- * with its backups, and the updates and the information (the list of shortcuts is under F1 and „Skróty” in the menu, UX15).
+ * with its backups, the releases’ notes („Co nowego”, D1099), and the updates and the information (the list of shortcuts is under F1 and „Skróty” in the menu, UX15).
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AppInfo } from '@shared/api'
@@ -25,6 +25,7 @@ import { ComputersSection } from './ComputersSection'
 import { DataSection } from './DataSection'
 import { BarSection, MachineSection, NoticesSection } from './MachineSections'
 import { PlannedChanges, WithdrawAction } from './PlannedList'
+import { ReleasesSection } from './ReleasesSection'
 import { SettingsSearch, SettingsToc } from './SettingsNav'
 import { datedRange, PC_ONLY_LINE, settingsItems, type SettingsItem } from './settingsLayout'
 import { needsDataFolder } from './settingsIndex'
@@ -154,6 +155,8 @@ function sectionElement(id: string, info: AppInfo | null, setInfo: (i: AppInfo) 
       return <DataSection />
     case 'settings-computers':
       return <ComputersSection />
+    case 'settings-releases':
+      return <ReleasesSection />
     case 'settings-updates':
       return <UpdatesSection info={info} setInfo={setInfo} />
     case 'settings-info':

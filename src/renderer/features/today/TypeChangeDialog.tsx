@@ -6,25 +6,23 @@
  * with its cost. Nothing changes until „Zmień typ”; closing the window changes nothing.
  */
 import { useMemo, useState } from 'react'
-import { dayRaw, putBlock, setDayField, setSessionAnswer, takeBlock } from '@shared/data/dayEdits'
-import { paths } from '@shared/data/paths'
+import { setDayField } from '@shared/data/dayEdits'
 import { addTypeBlocks, applyTypeChange, planTypeChange, type TypeChangeInput } from '@shared/engine/typeChange'
 import { durationLabel, logicalClock } from '@shared/format'
 import { POOLS } from '@shared/model/categories'
-import { dayFileFrom } from '@shared/model/plan'
 import { DAY_TYPES, DAY_TYPE_NAMES, settingsOn, type DayTypeId } from '@shared/model/settings'
-import { daySettings } from '@shared/model/templateSessions'
 import { atOf } from '@shared/engine/grid'
 import { logicalMinuteOf } from '@shared/time/day'
 import { weekday } from '@shared/time/zone'
 import { Dialog } from '../../components/Dialog'
 import { Segmented, cx } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
-import { dayFilesNow, editOf, isSaved, logEvents, rawRecord, trySaveWith, useData } from '../../store/data'
+import { logEvents, useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { toast } from '../../store/ui'
 import { blockName, type Names } from '../plan/blockView'
 import { saveDay } from './dayActions'
+import { saveTypeChange, typeChangeInput } from './typeChangeSave'
 
 const POOL_NAMES = { head: 'głowa', emotions: 'emocje', senses: 'bodźce', body: 'ciało' } as const
 
@@ -88,12 +86,7 @@ function DuringDay({ model, names, to, onlyAdd, onClose }: { model: DayModel; na
   const { rd, templates } = useData()
   const date = model.date
   const raw = model.data.dayFile
-  const inp: TypeChangeInput = useMemo(
-    // The settings with the sessions of the new type's template (D511).
-    // The day's file: a session a change of type put there leaves it when the new type has none (T1415).
-    () => ({ ctx: model.ctx, state: model.state, energyNow: model.energy.known ? model.energy.now : null, to, settings: daySettings(settingsOn(rd.settings, date, model.ctx.now), templates, to, date), withAdd: onlyAdd, dayFile: raw ? dayFileFrom(raw, date) : null }),
-    [model, to, rd.settings, templates, date, onlyAdd, raw]
-  )
+  const inp: TypeChangeInput = useMemo(() => typeChangeInput(model, rd, templates, to, onlyAdd), [model, to, rd.settings, templates, date, onlyAdd, raw])
   const plan = useMemo(() => planTypeChange(inp), [inp])
   const [park, setPark] = useState<string[]>(plan.park.map((b) => b.id))
   const [cancel, setCancel] = useState<string[]>([])
@@ -106,24 +99,7 @@ function DuringDay({ model, names, to, onlyAdd, onClose }: { model: DayModel; na
   const apply = () =>
     run(async () => {
       const r = onlyAdd ? addTypeBlocks(inp, plan, add) : applyTypeChange(inp, plan, { park, cancel, returnRequests: ret, add })
-      const out = await trySaveWith(async () => {
-        const before = (await dayFilesNow([date], () => raw))[date] ?? null
-        let next = dayRaw(before, date)
-        for (const id of r.drop) next = takeBlock(next, id)
-        for (const b of r.blocks) next = putBlock(next, b)
-        for (const s of r.sessionsYes) next = setSessionAnswer(next, s, 'yes')
-        for (const b of r.requestBlocks) next = takeBlock(next, b.id)
-        const reqEdits = r.requestBlocks.flatMap((b) =>
-          b.requests.map((id) => {
-            const rel = paths.record('request', id)
-            const was = rawRecord(rel)
-            return was ? editOf(rel, was, { ...was, state: 'queued', day: null, block: null }) : null
-          })
-        )
-        return [editOf(paths.day(date), before, next), ...reqEdits]
-      })
-      if (!isSaved(out)) return
-      if (r.events.length && !(await logEvents(r.events.map((e) => ({ ...e, day: date }) as { k: string; day: string })))) return
+      if (!(await saveTypeChange(date, raw, r))) return
       if (r.boundary) toast(`Granica ${lm(r.boundary.before)} → ${lm(r.boundary.after)}`, 'info', 10_000, { label: 'Cofnij', run: () => void logEvents([{ k: 'boundary.approve', day: date, boundary: atOf(model.state.grid, r.boundary!.before), auto: false }]) })
       onClose()
     })

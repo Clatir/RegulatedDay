@@ -13,9 +13,10 @@
 import { deepEqual } from '../data/merge'
 import { derivedId } from '../model/ids'
 import type { PoolValues } from '../model/categories'
-import { RULES_VERSION, type AnyEvent } from '../model/events'
+import { compareEvents, isKnown, RULES_VERSION, type AnyEvent } from '../model/events'
 import type { DayFile, PlanBlock } from '../model/plan'
 import type { DayTypeId, RulesSettings } from '../model/settings'
+import { logicalDayOf } from '../time/day'
 import { weekday } from '../time/zone'
 import { isBoundaryWork } from './blocks'
 import { sessionBlock } from './createDay'
@@ -23,6 +24,7 @@ import { computeDay, settingsAtMinute, type DayContext, type DayState } from './
 import { exchangeCost } from './exchange'
 import { isRunning, lastRunEnd } from './facts'
 import { atOf, idxOfLogical } from './grid'
+import type { TimerDraft } from './timer'
 
 export interface TypeChangeInput {
   ctx: DayContext
@@ -395,4 +397,47 @@ function morningBoundary(state: DayState, to: DayTypeId, morningType: DayTypeId)
   let found: number | null = null
   for (const a of state.facts.approvals) if (a.at < firstSwitch) found = a.boundary
   return found
+}
+
+/** Why the „Cofnij” of a change of type is refused (the day said otherwise). */
+export const TYPE_UNDO_TEXT = {
+  frozen: 'ten dzień jest już zamrożony',
+  past: 'ten dzień już minął – jego typ nie zmienia się wstecz',
+  gone: 'tych zmian nie ma już w logu dnia',
+  foreign: 'to nie są zdarzenia zmiany typu dnia',
+  later: 'typ albo ustawienia dnia zmieniły się od tamtej pory'
+} as const
+
+type TypeLogged = AnyEvent & { k: string; rule?: unknown; reason?: unknown; block?: unknown }
+
+/** The kinds a change of type writes (`applyTypeChange`) – only these are taken back by its „Cofnij”. */
+function ofTypeChange(e: TypeLogged): boolean {
+  if (e.k === 'block.park' || e.k === 'block.cancel' || e.k === 'block.end') return e.rule === 'type'
+  if (e.k === 'day.snapshot') return e.reason === 'type'
+  return e.k === 'boundary.approve' || e.k === 'work.end'
+}
+
+/**
+ * „Cofnij” of a change of type (D1104): an „undo” of each event it wrote (`ids`, of this computer), judged on the day as it stands – refused
+ * on a frozen day or one gone by, and once a later snapshot (another type, settings „od dziś”) stands on it. Undone already – nothing to
+ * write. The end of a paused block that was begun again since stays.
+ */
+export function typeChangeUndo(state: DayState, events: readonly AnyEvent[], ids: readonly string[], computer: string, at: number): TimerDraft[] | string {
+  if (state.facts.frozen) return TYPE_UNDO_TEXT.frozen
+  const byId = new Map<string, TypeLogged>()
+  for (const e of events) if (isKnown(e)) byId.set(e.id, e as TypeLogged)
+  const found = [...new Set(ids)].map((id) => byId.get(id))
+  if (!found.length || found.some((e) => !e)) return TYPE_UNDO_TEXT.gone
+  const list = found as TypeLogged[]
+  const snapshot = list.find((e) => e.k === 'day.snapshot')
+  if (!snapshot || !list.every((e) => e.c === computer && ofTypeChange(e))) return TYPE_UNDO_TEXT.foreign
+  const left = list.filter((e) => !state.facts.undone.has(e.id))
+  if (!left.length) return []
+  if (state.grid.date !== logicalDayOf(at)) return TYPE_UNDO_TEXT.past
+  const listed = new Set(list.map((e) => e.id))
+  const since = (e: TypeLogged, x: AnyEvent) => isKnown(x) && !listed.has(x.id) && !state.facts.undone.has(x.id) && compareEvents(x, e) > 0
+  if (events.some((x) => x.k === 'day.snapshot' && since(snapshot, x))) return TYPE_UNDO_TEXT.later
+  const begins = new Set(['block.start', 'block.resume', 'block.restart', 'request.start'])
+  const begunAgain = (e: TypeLogged) => e.k === 'block.end' && events.some((x) => begins.has(x.k) && (x as TypeLogged).block === e.block && since(e, x))
+  return left.filter((e) => !begunAgain(e)).map((e): TimerDraft => ({ k: 'undo', at, target: e.id, reason: 'user' }))
 }

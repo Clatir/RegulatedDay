@@ -68,6 +68,7 @@ import { feltAskFact, feltEndAt, feltRated } from '@shared/engine/feltAsk'
 import { feltHistoryFrom, feltHistoryOf, type FeltHistory } from '@shared/engine/feltLearn'
 import { barCostBasis, barCostOf, COST_DAY_GONE_TEXT } from '@shared/engine/costChange'
 import { CLICK_UNDO_TEXT, clickUndoEvents } from '@shared/engine/clickUndo'
+import { typeChangeUndo } from '@shared/engine/typeChange'
 import { shortNightOf, type ShortNight } from '@shared/engine/shortNight'
 import { CHECKIN_DONE_TEXT, CHECKIN_GONE_TEXT, CHECKIN_SKIPPED_DAY_TEXT, checkedIn, checkinDue, checkinEvent, USUAL_ANSWERS, type CheckinWriteResult } from '@shared/engine/checkin'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
@@ -3657,6 +3658,17 @@ export class DataFolder {
   }
 
   /**
+   * „Cofnij” of a change of type made by the card after a „zjazd” (D1104): an `undo` of each event it wrote (`ids` – what `userEvents`
+   * answered), judged on the day as you see it now (`dayAction`, `typeChangeUndo`). Its refusal is final (`clickGone`); a log not read whole – none.
+   */
+  undoTypeChange(day: string, ids: readonly string[]): Promise<DayActionResult> {
+    return this.dayAction(day, (state, now, ctx) => {
+      const u = typeChangeUndo(state, ctx.events, ids, this.o.computer, now)
+      return typeof u === 'string' ? { why: u, code: 'clickGone' } : u
+    })
+  }
+
+  /**
    * „Odwołaj” / „Zaparkuj” of a group of today's blocks (D528): each as the timer's click of it alone, judged on the day as you see
    * it now (`dayAction`, `groupLogDrafts`), written at once; `written` – the ids for its „Cofnij”, `taken` / `skipped` – the blocks
    * it took and those it left out (D529). Only today: the timer's actions.
@@ -4393,7 +4405,8 @@ export class DataFolder {
     const ready: EventDraft[] = []
     for (const d of drafts) {
       const k = String(d.k ?? '')
-      const dom = USER_EVENTS[k]
+      // The end of a paused work block a switch to a regeneration day writes (`applyTypeChange`) – of no other rule, never as done.
+      const dom = k === 'block.end' && d.rule === 'type' && d.done === false ? 'timer' : USER_EVENTS[k]
       if (!dom) throw new Error(`zdarzenie ${k} nie pochodzi z okna`)
       if (typeof d.day !== 'string' || !isIsoDate(d.day)) throw new Error(`zdarzenie ${k}: dzień`)
       const at = typeof d.at === 'number' && Number.isFinite(d.at) ? d.at : now

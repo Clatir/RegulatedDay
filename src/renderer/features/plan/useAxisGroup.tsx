@@ -12,7 +12,8 @@ import { useSelection, type SelectionApi } from '../../lib/useSelection'
 import { removeTarget as removeOneTarget, type DeleteTarget } from '../../lib/deleteKey'
 import type { GroupView } from '../../store/groupLine'
 import { BlockGroupMenu } from './BlockGroupMenu'
-import { blockSummary, byStart, onAxis, removeBlocksTarget, type BlockMenuOn, type GroupWhere, type MenuBlock, type MenuCtx, type MenuJudge, type MenuState } from './groupMenu'
+import { blockNotSeries } from '@shared/engine/series'
+import { blockSummary, byStart, onAxis, removeBlocksTarget, REPEAT_OUTSIDE_TEXT, type BlockMenuOn, type GroupWhere, type MenuBlock, type MenuCtx, type MenuJudge, type MenuState } from './groupMenu'
 import { runBlockGroup } from './groupRun'
 import type { TimelineItem } from './Timeline'
 import type { SourceBlock } from '@shared/engine/costSource'
@@ -115,8 +116,9 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
         if (!t) return []
         const state = stateOf?.(id, t) ?? 'open'
         const costs = t.cost?.costs ?? null
-        if (!b) return [{ id, categoryId: t.categoryId, variantId: null, routine: null, autoStart: null, costs, state, movable: t.movable === true }]
-        return [{ id, categoryId: b.categoryId, variantId: b.variantId ?? null, routine: b.routine ?? null, autoStart: b.autoStart ?? null, costs, state, movable: t.movable === true }]
+        if (!b) return [{ id, categoryId: t.categoryId, variantId: null, routine: null, autoStart: null, costs, state, movable: t.movable === true, notSeries: REPEAT_OUTSIDE_TEXT }]
+        const notSeries = blockNotSeries(b)?.message
+        return [{ id, categoryId: b.categoryId, variantId: b.variantId ?? null, routine: b.routine ?? null, autoStart: b.autoStart ?? null, costs, state, movable: t.movable === true, ...(notSeries ? { notSeries } : {}) }]
       }),
     [plan, tiles, stateOf]
   )
