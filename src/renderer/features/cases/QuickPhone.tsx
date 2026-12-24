@@ -116,7 +116,8 @@ function sayAnswer(text: string, before: ReadonlySet<string>): void {
   let off: () => void = () => undefined
   const follow = (view: WidgetView | null) => {
     if (shown) {
-      if (view?.lines.some((l) => l.id === shown!.line)) return
+      // A view that could not count the day says nothing of the line: it comes back with the next one.
+      if (!view || view.day == null || view.lines.some((l) => l.id === shown!.line)) return
       closeToast(shown.toast)
       return off()
     }

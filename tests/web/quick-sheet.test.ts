@@ -350,6 +350,9 @@ describe('arkusz „Dodaj” (D1125)', () => {
       await tap('quick-now-ola')
       await act(async () => view([ANSWER]))
       expect(toasts()).toEqual(['Zaczęto: prośba (Ola)'])
+      // The day not counted for a moment: the line comes back, the message stays.
+      await act(async () => useWidget.setState({ view: { day: null, lines: [] } as unknown as WidgetView }))
+      expect(toasts()).toEqual(['Zaczęto: prośba (Ola)'])
       await act(async () => view([OLD]))
       expect(toasts()).toEqual([])
       const line = document.createElement('div')
