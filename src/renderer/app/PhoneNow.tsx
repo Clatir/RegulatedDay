@@ -126,8 +126,9 @@ export function PhoneNow({ view, receivedAt, steps, onClose }: { view: WidgetVie
   const resultBefore = useRef(result)
   const act = useCallback<SheetAct>(
     async (action, arg) => {
-      // What goes with the title of the field comes in a call of its own right before it (`QuickField`).
-      if (action === 'quickLike' || action === 'quickAsRequest') return (void window.rd.widgetAction(action, arg), true)
+      // What goes with the title of the field comes in a call of its own right before it (`QuickField`) – not while a write runs: the title itself
+      // is dropped then, and what was sent for it would wait for the next one (T6806).
+      if (action === 'quickLike' || action === 'quickAsRequest') return writing.current ? false : (void window.rd.widgetAction(action, arg), true)
       const stepping = STEPPING.has(action)
       // „Enter” of the field is no tap of a finger: a title written is saved at any moment.
       if ((held.current && action !== 'quickAdd') || (!stepping && writing.current)) return false

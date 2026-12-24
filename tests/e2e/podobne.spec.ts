@@ -3,7 +3,7 @@
  * letters, Enter without a choice as before), a new task the subcategory and length of a similar one (Tab takes it; a word in the title wins) –
  * the same in „Dziś”, „Szablony”, „Tydzień”, „Sprawy”, „Do Skrzynki” and the icon's panel. `RD_E2E_SHOTS=<folder>` keeps the screens in both modes.
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
@@ -123,6 +123,18 @@ test('nowy blok: sześć najczęstszych przed pisaniem, lista po dwóch literach
       await small.getByTestId('block-suggestion').filter({ hasText: 'Analiza rynku' }).click()
       await expect(small).toBeHidden()
       await expect.poll(() => blocksOn(dataDir, date).map((b) => [b.name, b.categoryId, b.durationMin])).toEqual([['Analiza rynku', 'analiza', 45]])
+
+      // T6771: the first click on a button under the list works also right after typing – the list stands till the mouse is released.
+      const next = page.locator('[data-testid^="week-col-"]').nth(6)
+      const n = (await next.boundingBox())!
+      await page.mouse.click(n.x + n.width / 2, (Math.max(n.y, 120) + Math.min(n.y + n.height, view.height)) / 2)
+      await expect(small).toBeVisible()
+      const other = (await small.getAttribute('data-date'))!
+      await small.getByTestId('week-new-name').pressSequentially('sp')
+      await expect(small.getByTestId('block-suggestions')).toHaveAttribute('data-mode', 'list')
+      await small.getByTestId('week-new-cancel').click()
+      await expect(small).toBeHidden()
+      expect(existsSync(join(dataDir, paths.day(other))) ? blocksOn(dataDir, other) : []).toEqual([])
     })
     expect(errors).toEqual([])
   } finally {

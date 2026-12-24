@@ -48,6 +48,8 @@ export interface ToastAction {
   undoId?: number
   /** The change of the stack the button acts on („Ponów”, „Ponowiono · Cofnij”): off while a step runs (`useUndoOff`). */
   stack?: number
+  /** „Cofnij” of a line of the bar (its own click, with its own time): no change of the window's stack, and no longer than `ms` on the phone either (T6807). */
+  bar?: true
 }
 
 /**
@@ -425,7 +427,7 @@ function showToast(text: string, kind: Toast['kind'], ms: number, action?: Toast
   const keeps = (kind === 'error' && !action && !timed) || (same != null && pinned(same))
   const id = same?.id ?? nextToast++
   // The phone keeps a „Cofnij” longer (D862, T4600): a finger needs more time than a mouse.
-  if (action?.label === 'Cofnij' && ms > 0 && onPhone()) ms = Math.max(ms, UNDO_PHONE_MS)
+  if (action?.label === 'Cofnij' && !action.bar && ms > 0 && onPhone()) ms = Math.max(ms, UNDO_PHONE_MS)
   const time = keeps ? 0 : ms
   clearTimeout(timers.get(id))
   timers.delete(id)
@@ -444,7 +446,7 @@ function showToast(text: string, kind: Toast['kind'], ms: number, action?: Toast
   } else {
     // An error with „Cofnij” (an undo that could not read a file – „Spróbuj za chwilę”) is the change of the step that shows it, never a new one –
     // also outside a step (T2820, T2847): its button runs the change the stack keeps, or nothing.
-    const undoId = action?.label === 'Cofnij' ? (action.undoId ?? (kind === 'error' ? (undoRunning() ?? undefined) : undoOf(id, text, action))) : undefined
+    const undoId = action?.label === 'Cofnij' && !action.bar ? (action.undoId ?? (kind === 'error' ? (undoRunning() ?? undefined) : undoOf(id, text, action))) : undefined
     // D976: one message at a time. A new „Cofnij” takes the place of the „Cofnij” standing (its change stays on the window's stack: Ctrl+Z, „⋯ → Cofnij
     // ostatnią zmianę”); on the phone a new „Cofnij” or a new ordinary message (no button, not red) takes the ordinary messages without a button too –
     // but those younger than `SAME_ACTION_MS` stay (they are of the same action: the warning D701 said just before the „Cofnij”). A red error that

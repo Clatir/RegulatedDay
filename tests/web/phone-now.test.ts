@@ -417,6 +417,24 @@ describe('jeszcze jeden krok – w arkuszu, zamknięcie po nim', () => {
     expect(sent()).toEqual(['quickAdd Mleko'])
   })
 
+  it('T6806: drugi „Enter” w trakcie zapisu prośby niczego nie zostawia dla następnego zadania', async () => {
+    let done: (r: WidgetActResult) => void = () => undefined
+    answer = (action) => (action === 'quickAdd' ? new Promise((r) => (done = r)) : { ok: true, why: null })
+    await open(front())
+    await tap('bar-request-queue')
+    await type('Umowa')
+    await enter()
+    await enter()
+    expect(sent()).toEqual(['quickAsRequest', 'quickAdd Umowa'])
+    await act(async () => done({ ok: true, why: null }))
+    expect(isOpen()).toBe(false)
+    await open(front())
+    await tap('bar-quick')
+    await type('Mleko')
+    await enter()
+    expect(sent().slice(2)).toEqual(['quickAdd Mleko'])
+  })
+
   it('arkusz zamknięty w trakcie zapisu tytułu: zapisany znika z pola, odmówiony zostaje; wpisanego w międzyczasie nic nie zabiera', async () => {
     let done: (r: WidgetActResult) => void = () => undefined
     answer = () => new Promise((r) => (done = r))

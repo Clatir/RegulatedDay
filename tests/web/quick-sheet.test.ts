@@ -6,12 +6,14 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { QuickAddResult } from '@shared/api'
+import type { QuickAddResult, WidgetActResult } from '@shared/api'
 import { parseQuickWords, setQuickWord } from '@shared/quickDates'
 import { DEFAULT_TASK_CATEGORY } from '@shared/model/requests'
 import type { PastTask } from '@shared/similar'
 import type { WidgetView } from '@shared/widget'
 import { CompactContext } from '@renderer/components/compact'
+import { usePhoneChrome } from '@renderer/store/phoneChrome'
+import { closeToast, useUi } from '@renderer/store/ui'
 import { useWidget } from '@renderer/store/widget'
 import { QuickApp } from '@renderer/widget/QuickApp'
 
@@ -67,7 +69,7 @@ describe('słowo w tytule i przycisk to jedno ustawienie (D1125)', () => {
 let root: Root | null = null
 let el: HTMLElement | null = null
 const quickAdd = vi.fn(async (): Promise<QuickAddResult> => ({ ok: true, error: null, id: 'r1', title: 'Kupić baterie' }))
-const widgetAction = vi.fn(async () => undefined)
+const widgetAction = vi.fn(async (_action: string, _arg?: string): Promise<WidgetActResult | null> => ({ ok: true, why: null }))
 let past: PastTask[] = []
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -77,7 +79,11 @@ afterEach(() => {
   el?.remove()
   root = el = null
   quickAdd.mockClear()
-  widgetAction.mockClear()
+  widgetAction.mockReset()
+  widgetAction.mockResolvedValue({ ok: true, why: null })
+  for (const t of useUi.getState().toasts) closeToast(t.id)
+  usePhoneChrome.setState({ now: null })
+  document.querySelector('[data-now-line]')?.remove()
   past = []
   vi.useRealTimers()
   useWidget.setState({ view: null })
@@ -285,6 +291,79 @@ describe('arkusz „Dodaj” (D1125)', () => {
     await type('x')
     expect(q('quick-now')).toBeNull()
     expect(q('quick-block')).toBeNull()
+  })
+
+  describe('T6807: „Prośba teraz” mówi, co się stało', () => {
+    const view = (lines: unknown[] = []) => useWidget.setState({ view: { day: TODAY, quiet: false, hidden: false, lines, requests: { people: [{ id: 'ola', name: 'Ola' }], running: null, interrupted: null } } as unknown as WidgetView })
+    const ANSWER = { id: 'clickUndo:request:7', text: 'Zaczęto: prośba (Ola)', actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }
+    const toasts = () => useUi.getState().toasts.map((t) => t.text)
+
+    it('odmowa i błąd: arkusz zostaje z powodem, drugie dotknięcie próbuje znowu', async () => {
+      view()
+      const done = vi.fn()
+      await mount({ onDone: done })
+      widgetAction.mockResolvedValueOnce({ ok: false, why: 'Nie zapisano: brak folderu' })
+      await tap('quick-now-ola')
+      expect(q('quick-error')!.textContent).toBe('Nie zapisano: brak folderu')
+      widgetAction.mockRejectedValueOnce(new Error('x'))
+      await tap('quick-now-ola')
+      expect(q('quick-error')!.textContent).toBe('Nie zapisano – sprawdź oś.')
+      expect(done).not.toHaveBeenCalled()
+      await tap('quick-now-ola')
+      expect(done).toHaveBeenCalledTimes(1)
+      expect(q('quick-error')).toBeNull()
+    })
+
+    it('w trakcie zapisu drugie dotknięcie nic nie robi, a arkusz zamyka się dopiero po nim; cudzy koszt czekający na „Potwierdź” nie otwiera arkusza „Teraz” nad „Sprawami”', async () => {
+      view()
+      const done = vi.fn()
+      await mount({ onDone: done })
+      let answer: (r: WidgetActResult) => void = () => undefined
+      widgetAction.mockImplementationOnce(() => new Promise((r) => (answer = r)))
+      await tap('quick-now-ola')
+      await tap('quick-now-ola')
+      expect(widgetAction).toHaveBeenCalledTimes(1)
+      expect(done).not.toHaveBeenCalled()
+      await act(async () => answer({ ok: true, why: null, waits: true }))
+      expect(done).toHaveBeenCalledTimes(1)
+      widgetAction.mockResolvedValueOnce({ ok: true, why: null, waits: true })
+      await tap('quick-now-other')
+      expect(done).toHaveBeenCalledTimes(2)
+      expect(usePhoneChrome.getState().now).toBeNull()
+    })
+
+    it('linii paska nie widać („Więcej”, góra schowana) – dymek z „Cofnij”; linia na widoku – bez dymka', async () => {
+      const OLD = { ...ANSWER, id: 'clickUndo:finished:6', text: 'Skończono: Pisanie' }
+      view([OLD])
+      await mount()
+      await tap('quick-now-ola')
+      // The bar's view comes after the click: an older answer is not this one's.
+      expect(toasts()).toEqual([])
+      await act(async () => view([ANSWER, OLD]))
+      expect(toasts()).toEqual(['Zaczęto: prośba (Ola)'])
+      await act(async () => void useUi.getState().toasts[0]!.action!.run())
+      expect(widgetAction).toHaveBeenLastCalledWith('line', 'clickUndo:request:7|undo')
+      // The bar's own undo: no step of the window's stack, and gone with its line (it takes nothing back later).
+      expect(useUi.getState().toasts[0]!.undoId).toBeUndefined()
+      for (const t of useUi.getState().toasts) closeToast(t.id)
+      view()
+      await tap('quick-now-ola')
+      await act(async () => view([ANSWER]))
+      expect(toasts()).toEqual(['Zaczęto: prośba (Ola)'])
+      // The day not counted for a moment: the line comes back, the message stays.
+      await act(async () => useWidget.setState({ view: { day: null, lines: [] } as unknown as WidgetView }))
+      expect(toasts()).toEqual(['Zaczęto: prośba (Ola)'])
+      await act(async () => view([OLD]))
+      expect(toasts()).toEqual([])
+      const line = document.createElement('div')
+      line.setAttribute('data-now-line', '')
+      line.getClientRects = () => [{}] as unknown as DOMRectList
+      document.body.append(line)
+      view()
+      await tap('quick-now-ola')
+      await act(async () => view([ANSWER]))
+      expect(toasts()).toEqual([])
+    })
   })
 
   it('w ciszy „inna…” to „osoba: ?”, bez okna (jak „Zrobione teraz” paska)', async () => {

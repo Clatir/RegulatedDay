@@ -32,6 +32,9 @@ paths:
 - Lista bloków: chipy i wiersze `tabIndex=-1`, `onMouseDown` z `preventDefault` (kursor zostaje w „Nazwie” – inaczej
   wpisane litery zapisałyby się jako nazwa; w „Dziś” to od razu zapis bloku, D461). Wybór: `handle.drop()` przed
   `onPick`. Nic nie jest zaznaczone samo – Enter bez ↓ idzie starą drogą.
+- Mysz wciśnięta poza listą zabiera kursor z „Nazwy” i lista by znikła przed puszczeniem – przycisk pod nią odskoczyłby
+  spod myszy. Dlatego `held` trzyma ją do puszczenia (`mouseup`, ruch bez przycisku, klawisz; T6771) –
+  poza `<select>`, który swoją listę otwiera już przy wciśnięciu.
 - Długość (`takesLength`): podpowiedź zmienia ją tylko, gdy nie jest „Twoja” (`lengthYours` – zakres przeciągnięty, wpisana
   w okienku) i jest domyślną tego, co blok ma teraz (D662), albo tą z poprzedniej podpowiedzi (`given`).
 - `taken` chowa podpowiedzi po wyborze tylko do następnej litery (`onType`) – szkic na telefonie i okienko zostają otwarte.
