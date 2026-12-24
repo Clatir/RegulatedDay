@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ BrowserWindow: class {}, shell: {} }))
 
-const { barBackWithMain, barCloseOf, barFromPanel, barWant, switchesBarOn, unclosesBar } = await import('../../src/main/windows/desktopBar')
+const { barBackWithMain, barCloseOf, barFromPanel, barHiddenAgain, barWant, switchesBarOn, unclosesBar } = await import('../../src/main/windows/desktopBar')
 
 describe('„×” paska pulpitu', () => {
   it('„×” chowa pasek, z Shift kończy aplikację', () => {
@@ -57,6 +57,14 @@ describe('„▣ Pasek pulpitu: pokaż / schowaj” w stopce panelu (D564 P13)',
         expect(r.why).toContain('odmowa')
       }
     expect(barFromPanel('hideBar', 'panel', { closed: false, desktopBar: true }).ok).toBe(true)
+  })
+})
+
+describe('„Cofnij” paska pokazanego z Ctrl K (D1124)', () => {
+  it('schowany znowu jak po „×”, ustawienie bez zmian; tylko z okna głównego', () => {
+    expect(barHiddenAgain('main', { closed: false, desktopBar: true })).toEqual({ ok: true, closed: true, switchOn: false, why: 'pasek pulpitu schowany przez „Cofnij” w oknie' })
+    expect(barHiddenAgain('main', { closed: false, desktopBar: false })).toMatchObject({ closed: false, switchOn: false })
+    for (const from of ['bar', 'panel', 'quick', 'sound']) expect(barHiddenAgain(from, { closed: false, desktopBar: true }), from).toMatchObject({ ok: false, closed: false, switchOn: false })
   })
 })
 

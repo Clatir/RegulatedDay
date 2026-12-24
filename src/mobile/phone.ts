@@ -21,6 +21,8 @@ import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode,
 import { clientIdReady } from './sync/config'
 import { findDataFolders, type FoundFolder } from './sync/folders'
 import type { KeyValue, PhoneHost } from './host/host'
+import { linkEmpty, linkSaved } from './app/quickAdded'
+import { quickLinks, type QuickLinks } from './quickLinks'
 import { authStore as keptAuth, settleSecret, type PhoneAuthStore } from './authStore'
 import { changesLost } from './changeText'
 import { SyncShow } from './syncShow'
@@ -96,6 +98,10 @@ export const GIVE_UP_CLOSE_MS = 5_000
 export const SIGN_OUT_WAIT_MS = 15_000
 /** Signing out waits this long at most for iOS to remove the notices it showed (a plugin that never answers never holds it). */
 export const CLEAR_DELIVERED_MS = 5_000
+/** A link that may put a block on the axis waits this long at most for the first run after the start or the return to the front (D1128). */
+export const LINK_RUN_WAIT_MS = 5_000
+/** The app leaving the front waits this long at most for the links' save (D1128) – the changes still have to go up. */
+export const LINK_LEAVE_MS = 1_000
 /** The copy in memory alone (T4733) – said, never silent. */
 export const MEMORY_ONLY_TEXT = 'Pamięć aplikacji jest niedostępna – kopia folderu jest tymczasowa: zmiany niewysłane na OneDrive przepadną po zamknięciu aplikacji.'
 /**
@@ -309,9 +315,53 @@ function showStorage(c: Ctx, sync: SyncStatus, ended: boolean): void {
 /** The start: the mirror, the account and the folder as they were; the folder opens from the mirror at once (also offline). */
 export async function startPhone(host: PhoneHost, platform: Platform): Promise<void> {
   boot = { host, platform }
+  // D1128: before anything that may wait or fail – the link the app was started with is kept from its first moment.
+  listenForLinks(host, platform)
   await start(host, platform)
   // Started: the failed starts' count goes (D890).
   await platform.kv.remove(START_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych startów nie wyczyścił się', e))
+}
+
+/**
+ * D1128: the app's link „add to Skrzynka”. Saved once the folder is open and the app in front – till then (the connecting screens, a folder not
+ * opened yet) it waits, and goes when that changes.
+ */
+let links: QuickLinks | null = null
+/**
+ * The first run after the start or the return to the front is under way (its number; null – over): the mirror may lack a computer's change
+ * of a day's file, and a block written into the old one would part with it into a copy (`-IPHONE-`, D1061). Only a link that may name an
+ * hour („@…”) waits for it, `LINK_RUN_WAIT_MS` at most; any other makes a file of its own.
+ */
+let linkRun: number | null = null
+let linkRuns = 0
+
+function linksAwait(run: Promise<unknown>): void {
+  const n = ++linkRuns
+  linkRun = n
+  void within(run.catch(() => undefined), LINK_RUN_WAIT_MS).then(() => {
+    if (linkRun !== n) return
+    linkRun = null
+    void links?.flush()
+  })
+}
+
+function listenForLinks(host: PhoneHost, platform: Platform): void {
+  if (!platform.onLink) return
+  const queue = quickLinks({
+    kv: platform.kv,
+    ready: (link) => usePhone.getState().phase === 'ready' && !usePhone.getState().busy && host.canAddFromLink() && (linkRun == null || !link.text.includes('@')),
+    save: (link) => host.addFromLink(link),
+    stands: (id) => host.linkStands(id),
+    saved: linkSaved,
+    empty: linkEmpty
+  })
+  links = queue
+  platform.onLink((url) => void queue.receive(url))
+  usePhone.subscribe((s, was) => {
+    if (s.phase !== was.phase || s.busy !== was.busy) void queue.flush()
+  })
+  // A folder opened later by the hub's own retry.
+  host.openedOut.on(() => void queue.flush())
 }
 
 /** The copy's read gave no answer in `LOAD_WAIT_MS` (T4821): a copy maybe only slow – its failed start is not counted (D890). */
@@ -514,7 +564,8 @@ export async function giveUpCopy(how: 'folder' | 'signout'): Promise<boolean> {
     await (ctx ? ctx.log.clear() : kv.remove(SYNC_LOG_KEY))
       .catch((e: unknown) => console.warn('dziennik synchronizacji nie zniknął', e))
       .finally(() => useSyncLog.setState({ entries: [] }))
-    // The notices shown go with the sign-in, as `signOut`'s.
+    // The links' texts and the notices shown go with the sign-in, as `signOut`'s.
+    await links?.clear()
     await clearDelivered(b.platform)
   }
   // Given up: the count of failed starts goes with the copy (a failure here only shows the screen's later buttons a start sooner).
@@ -566,12 +617,24 @@ async function foreground(front: boolean): Promise<void> {
     if (first) {
       const n = show.back()
       void first.catch(() => undefined).finally(() => show.backDone(n))
+      linksAwait(first)
     }
     void c.host.check()
     searchAgain()
     // A first copy broken off goes on (D855).
     resumeFirstSync()
+    // A link that came just before the app was in front, or whose save failed (D1128).
+    void links?.flush()
     return
+  }
+  // A link still waiting for the first run goes in before the app leaves: the next return may be hours away (D1128).
+  if (linkRun != null) {
+    linkRun = null
+    if (links?.waiting()) {
+      await within(links.flush(), LINK_LEAVE_MS)
+      // Back in front meanwhile: nothing to leave.
+      if (turn !== c.turn) return
+    }
   }
   // Going to the background: idle and the presence written, the mirror stored, the changes sent while iOS still lets the app run.
   const scheduler = c.scheduler
@@ -696,12 +759,12 @@ async function startSync(folder: PhoneFolder): Promise<void> {
   // T4063: a day's logs older than the mirror's window, fetched before the day is read.
   c.host.fetchDayLogs = (dir) => engine.fetchDir(dir)
   // What the screens show goes through `show` (D881, T4808): the next short run holds this, never an older state.
-  void init().then(
+  const first = init().then(
     () => {
       // Replaced meanwhile (another folder, signed out): this one never starts.
       if (c.scheduler !== scheduler) return
       show.feed({ ...scheduler.status, pending: engine.pending() })
-      if (c.host.foreground) void scheduler.start()
+      if (c.host.foreground) return scheduler.start()
     },
     (e: unknown) => {
       if (c.scheduler !== scheduler) return
@@ -710,9 +773,10 @@ async function startSync(folder: PhoneFolder): Promise<void> {
       if (storageLost(e)) c.storage = 'lost'
       // Said, never „zsynchronizowano”; the first run reads it again (`beforeRun`) – its failure retried after a pause.
       show.note({ ...usePhone.getState().sync, state: 'error', progress: null, message: e instanceof Error ? e.message : String(e) })
-      if (c.host.foreground) void scheduler.start()
+      if (c.host.foreground) return scheduler.start()
     }
   )
+  linksAwait(first)
 }
 
 /** The folder in the mirror opened as this phone's (the window's data), the sync started. */
@@ -830,7 +894,7 @@ export async function signIn(): Promise<boolean> {
     if (kept && before?.accountId && me?.id && me.id !== before.accountId) {
       set({
         busy: false,
-        message: `Zalogowano kontem ${account ?? 'innym'}, a folder „${kept.name}” jest na koncie ${before.account ?? 'poprzednim'}. Zaloguj się tamtym kontem – albo wyloguj (${lostText(pendingChanges())}).`
+        message: `Zalogowano kontem ${account ?? 'innym'}, a folder „${kept.name}” jest na koncie ${before.account ?? 'poprzednim'}. Zaloguj się tamtym kontem – albo wyloguj (${lostText(pendingChanges() + linksWaiting())}).`
       })
       return false
     }
@@ -1058,8 +1122,11 @@ export function pendingChanges(): number {
   return (c.engine?.pending() ?? 0) + c.host.unsentHere()
 }
 
+/** The links' texts not saved yet (D1128): signing out loses them beside `pendingChanges` – another folder takes them, another account must not. */
+export const linksWaiting = (): number => links?.waiting() ?? 0
+
 /**
- * Signed out: the account, the folder, the copy and the sync's log (T4806) gone from the phone; the app starts afresh. `lose` – the changes the question
+ * Signed out: the account, the folder, the copy, the sync's log (T4806) and the links (D1128) gone from the phone; the app starts afresh. `lose` – the changes the question
  * said would be lost (D835): the whole run asked for now goes first, and more left after it – nothing signed out, their number
  * back to ask again (as `chooseFolder`).
  */
@@ -1067,7 +1134,7 @@ export async function signOut(opts: { lose?: number } = {}): Promise<number | nu
   const c = need()
   if (opts.lose != null && c.scheduler) {
     await syncBeforeLeaving()
-    const pending = pendingChanges()
+    const pending = pendingChanges() + linksWaiting()
     if (pending > opts.lose) return pending
   }
   await forgetMirror()
@@ -1076,6 +1143,8 @@ export async function signOut(opts: { lose?: number } = {}): Promise<number | nu
   await c.platform.kv.remove(FOLDER_KEY)
   // The sync's log names the account's files (T4806): it goes with the sign-in – another folder keeps it.
   await c.log.clear().catch((e: unknown) => console.warn('dziennik synchronizacji nie zniknął', e))
+  // The links' texts too (D1128): never saved into the next account's folder.
+  await links?.clear()
   await clearDelivered(c.platform)
   location.reload()
   return null

@@ -13,6 +13,7 @@ import { signingLine } from '../host/host'
 import { phoneHost } from '../hostRef'
 import { changeFolder, syncNow, usePhone } from '../phone'
 import { setTextSize, TEXT_SIZES, useTextSize } from '../textSize'
+import { ShortcutSection } from './ShortcutSection'
 import { SignOutButton } from './SignOut'
 import { SyncLogSection } from './SyncLogSection'
 import { WebUpdateSection } from './WebUpdateSection'
@@ -209,6 +210,8 @@ export function PhoneSettings() {
           Przypomnienia „za 5 min” przed sesją, zajęciami i dojazdem na najbliższy tydzień. Gdy komputer jest obecny, dźwięk gra na nim – telefon pokazuje je cicho.
         </p>
       </section>
+      {/* D1128: the iPhone's shortcut „Do Skrzynki”. */}
+      <ShortcutSection />
       <section className={SECTION} data-testid="phone-text-size">
         <h2 className="mb-2 text-[14px] font-medium text-fg-strong">Rozmiar tekstu</h2>
         {/* D863: the whole screen grows with the text – the controls too, nothing wider than the screen. */}

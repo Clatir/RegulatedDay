@@ -76,6 +76,15 @@ export function barFromPanel(want: BarWant, from: string, s: { closed: boolean; 
 }
 
 /**
+ * „Cofnij” of the bar shown from Ctrl K while only its „×” hid it (D1124): hidden as before – the setting was on and stays on. Only from the
+ * main window (its message); another one changes nothing (and the log says so).
+ */
+export function barHiddenAgain(from: string, s: { closed: boolean; desktopBar: boolean; hidden?: boolean; onScreen?: boolean }): { ok: boolean; closed: boolean; switchOn: boolean; why: string } {
+  if (from !== 'main') return { ok: false, closed: s.closed, switchOn: false, why: `pasek pulpitu z „Cofnij” – odmowa (okno ${from})` }
+  return { ok: true, ...barWant('hideBar', s, 'przez „Cofnij” w oknie') }
+}
+
+/**
  * The settings switch the bar on (D564 P16, C3): `desktopBar: true` in the change – also when it already was on, so one hidden by
  * its „×” shows with one click (the switch says „schowany”); any other change leaves it hidden.
  */

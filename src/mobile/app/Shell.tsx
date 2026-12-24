@@ -33,9 +33,8 @@ import { loadData } from '@renderer/store/data'
 import { loadMachinePrefs } from '@renderer/store/machine'
 import { loadUpdate } from '@renderer/store/update'
 import { loadWidget } from '@renderer/store/widget'
-import { navigate, openDay, toast, useUi, type Page } from '@renderer/store/ui'
+import { navigate, openDay, openPick, toast, useUi, type Page } from '@renderer/store/ui'
 import { versionWarningKey } from '@shared/phoneVersion'
-import { QUICK_NAME } from '@shared/quickName'
 import { QuickApp } from '@renderer/widget/QuickApp'
 import { ScrollAway } from '@renderer/components/ScrollAway'
 import { useHandleFocus, useSwipe } from '@renderer/components/PanelHandle'
@@ -56,7 +55,7 @@ import { useScrollAway } from './scrollAway'
 
 /** `main` – the window („Dziś” and the other screens); `more` – the list of „Więcej”; `phone` – the phone's own settings. */
 export type PhoneTab = 'main' | 'more' | 'phone'
-export const usePhoneTab = create<{ tab: PhoneTab; quick: boolean; /** The quick entry's text – it survives the sheet's closing, as on the computers (D847, T4470). */ quickText: string }>(() => ({ tab: 'main', quick: false, quickText: '' }))
+export const usePhoneTab = create<{ tab: PhoneTab; quick: boolean; /** The quick entry's text – it survives the sheet's closing, as on the computers (D847, T4470). */ quickText: string; /** That text is a request's without a name in it („bez osoby”, D1122) – it goes with the text. */ quickAsRequest: boolean; /** „Ważne” chosen for that text (D1125) – it goes with the text. */ quickImportant: boolean }>(() => ({ tab: 'main', quick: false, quickText: '', quickAsRequest: false, quickImportant: false }))
 
 // D871 (T4647): the window left for „Więcej” or the phone's settings – the screens' pick mode ends and their selection goes (the window stays
 // mounted, hidden: its bar of the selection would stand over the other tab).
@@ -118,9 +117,22 @@ function openQuickFromNav(): void {
 
 export const openQuick = (): void => {
   commitActiveField()
-  usePhoneTab.setState({ quick: true })
+  // An empty field starts as a task, as on the computers.
+  usePhoneTab.setState((s) => ({ quick: true, quickAsRequest: s.quickAsRequest && !!s.quickText.trim(), quickImportant: s.quickImportant && !!s.quickText.trim() }))
 }
 export const closeQuick = (): void => usePhoneTab.setState({ quick: false })
+
+/** The head of the sheet (D1125): more than „Do Skrzynki” stands in it – as the menu's „Dodaj” that opens it. */
+export const QUICK_SHEET_TITLE = 'Dodaj'
+
+/** „+ Blok” of the sheet (D1125): a new block of today on „Dziś” (as „Nowy blok” of the search) – after the sheet is gone, so its draft keeps the focus. */
+function newBlockFromQuick(): void {
+  closeQuick()
+  requestAnimationFrame(() => {
+    setPhoneTab('main')
+    openPick({ page: 'today', day: null }, { kind: 'command', id: 'newBlock' }, false)
+  })
+}
 
 let booted = false
 
@@ -619,6 +631,8 @@ export function QuickSheet() {
 }
 
 function QuickSheetBody({ text }: { text: string }) {
+  const asRequest = usePhoneTab((s) => s.quickAsRequest)
+  const important = usePhoneTab((s) => s.quickImportant)
   // D1007 (UX-TEL-14): a named modal dialog for a screen reader – the focus comes in, circles in it and goes back to the „Dodaj” of the menu.
   const box = useRef<HTMLDivElement>(null)
   useDialogFocus(box)
@@ -626,24 +640,32 @@ function QuickSheetBody({ text }: { text: string }) {
   return (
     <div className="fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-40 flex flex-col justify-end" data-testid="phone-quick-sheet">
       <div className="absolute inset-0 scrim" onClick={closeQuick} data-testid="phone-quick-backdrop" />
-      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} {...{ [BARE_DIALOG]: '' }} className="relative animate-slide-up rounded-t-lg border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] outline-none">
-        <div className="flex items-center justify-between pl-4">
-          <h2 id={titleId} className="text-[14px] font-medium">{QUICK_NAME}</h2>
+      {/* D1125: never taller than the screen over the keyboard – the rows scroll, the saves stay at the bottom. */}
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} {...{ [BARE_DIALOG]: '' }} className="relative flex max-h-[calc(100%-env(safe-area-inset-top))] flex-col animate-slide-up rounded-t-lg border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] outline-none">
+        <div className="flex shrink-0 items-center justify-between pl-4">
+          <h2 id={titleId} className="text-[14px] font-medium">{QUICK_SHEET_TITLE}</h2>
           <button className="flex h-[44px] w-[52px] items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onClick={closeQuick} data-testid="phone-quick-close">
             ×
           </button>
         </div>
-        <div className="min-h-[104px] px-3 pb-3">
+        {/* One height for an empty field and a title's rows – the first letter never moves the field. The height is the content's, not the scroll's: over a high keyboard the scroll gets
+            lower and the saves still stand above it. The space at the bottom is the field's (`QuickApp`). */}
+        <div className="flex min-h-0 flex-col overflow-y-auto px-3 pt-1 [&>*]:min-h-[216px] [&>*]:shrink-0 [&>*]:grow">
           {/* The sheet stands outside the window's `CompactContext`: the phone's quick entry (D847) is its own. */}
           <CompactContext.Provider value>
             <QuickApp
               text={text}
               onText={(quickText) => usePhoneTab.setState({ quickText })}
+              asRequest={asRequest}
+              onAsRequest={(quickAsRequest) => usePhoneTab.setState({ quickAsRequest })}
+              important={important}
+              onImportant={(quickImportant) => usePhoneTab.setState({ quickImportant })}
               onDone={closeQuick}
-              onSaved={(title) => {
+              onNewBlock={newBlockFromQuick}
+              onSaved={(title, request, placement) => {
                 closeQuick()
-                // D975: „Dodano do Skrzynki: X · Cofnij” – one „Cofnij” standing at a time (D976).
-                quickAddedToast(title, takeQuickBatch())
+                // D975: „Dodano do Skrzynki: X · Cofnij” („Dodano prośbę: …”, D1122; „Dodano na oś: …”, D1125) – one „Cofnij” standing at a time (D976).
+                quickAddedToast(title, takeQuickBatch(), request, placement)
               }}
             />
           </CompactContext.Provider>
@@ -656,7 +678,7 @@ function QuickSheetBody({ text }: { text: string }) {
 /** The shell's own global parts in their boundaries (dryf FI #6; FI T707 – as the window's `WINDOW_GUARDS`). */
 const PHONE_GUARDS = {
   banners: WINDOW_GUARDS.banners,
-  quick: { closed: `Okno „${QUICK_NAME}” zamknięte`, onClose: () => closeQuick() },
+  quick: { closed: `Arkusz „${QUICK_SHEET_TITLE}” zamknięty`, onClose: () => closeQuick() },
   left: { closed: 'Komunikat o kopiach z OneDrive ukryty' },
   toasts: WINDOW_GUARDS.toasts
 } satisfies Record<string, WindowGuard>

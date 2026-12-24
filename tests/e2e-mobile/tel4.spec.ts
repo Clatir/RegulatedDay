@@ -268,7 +268,7 @@ test('szybki wpis: „+” otwiera arkusz, Enter zapisuje sprawę w Skrzynce i z
   await expect(sheet).toHaveCount(0)
 })
 
-test('szybki wpis: „Dodaj” przy polu zapisuje, klawisz „Wyślij”, podpowiedź bez Enter i Esc; tekst zostaje po zamknięciu arkusza (P-26, D847)', async ({ page }) => {
+test('szybki wpis: „Do Skrzynki” zapisuje, klawisz „Wyślij”, podpowiedź bez Enter i Esc; tekst zostaje po zamknięciu arkusza (P-26, D847, D1125)', async ({ page }) => {
   await prepare(page)
   await connect(page)
   await page.getByTestId('phone-nav-quick').click()
@@ -276,7 +276,7 @@ test('szybki wpis: „Dodaj” przy polu zapisuje, klawisz „Wyślij”, podpow
   const title = page.getByTestId('quick-title')
   await expect(title).toHaveAttribute('enterkeyhint', 'send')
   expect(await title.getAttribute('placeholder')).not.toMatch(/Enter|Esc/)
-  await expect(page.getByTestId('quick-save')).toBeDisabled()
+  await expect(page.getByTestId('quick-save')).toHaveCount(0)
   // The text survives „×” – and the backdrop.
   await title.fill('Niedokończona myśl')
   await page.getByTestId('phone-quick-close').click()
@@ -288,7 +288,7 @@ test('szybki wpis: „Dodaj” przy polu zapisuje, klawisz „Wyślij”, podpow
   await page.getByTestId('phone-nav-quick').click()
   await expect(page.getByTestId('quick-title')).toHaveValue('Niedokończona myśl')
   expect((await page.getByTestId('quick-save').boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  // „Dodaj” saves, closes the sheet and clears the text.
+  // „Do Skrzynki” saves, closes the sheet and clears the text.
   await page.getByTestId('quick-save').click()
   await expect(sheet).toHaveCount(0)
   await expect(page.getByText('Dodano do Skrzynki: Niedokończona myśl')).toBeVisible()

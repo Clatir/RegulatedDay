@@ -4,7 +4,7 @@
  * „!pt”, „!20.11” set the due date, „@…” – the date of doing (with an hour right after it – „@jutro 15:00”, or alone –
  * „@15:00” – the place on that day's axis), „1h30” – the estimate, „#anal” – the subcategory; the words recognised leave the title.
  */
-import { durationLabel, logicalClock, parseDate, plDayMonth, WEEKDAY_SHORT } from './format'
+import { clock, durationLabel, logicalClock, parseDate, plDayMonth, WEEKDAY_SHORT } from './format'
 import { ESTIMATE_RANGE } from './model/requests'
 import { addDays, weekday } from './time/zone'
 import { WEEKDAY_WORDS } from './weekdayWords'
@@ -46,8 +46,8 @@ export interface QuickCategory {
   name: string
 }
 
-/** A text as the words compare it: lower case, without the Polish letters („Źródła” → „zrodla”). */
-function plain(s: string): string {
+/** A text as the words compare it: lower case, without the Polish letters („Źródła” → „zrodla”) – the names of people too (D1122). */
+export function plain(s: string): string {
   return s
     .toLowerCase()
     .replace(/ł/g, 'l')
@@ -177,4 +177,55 @@ export const parseQuickWords = (text: string, today: string, categories: readonl
 export function parseQuickDates(text: string, today: string): QuickDates {
   const { title, dueDate, doDate, preview } = scan(text, today, [], false, null)
   return { title, dueDate, doDate, preview }
+}
+
+/** What a button of the phone's sheet „Dodaj” sets (D1125): the date of doing („Dziś”, „Jutro”) or the estimate; null – taken off. */
+export type QuickWordSet = { kind: 'do'; day: 'dziś' | 'jutro' | null } | { kind: 'length'; minutes: number | null }
+
+/** The words at the end of a title, each with its kind – also a second one of a kind, which `scan` leaves in the title. */
+function tailWords(text: string, today: string, categories: readonly QuickCategory[]): { head: string; tail: Array<{ kind: 'do' | 'due' | 'length' | 'cat'; text: string }> } {
+  let head = text.trimEnd()
+  const tail: Array<{ kind: 'do' | 'due' | 'length' | 'cat'; text: string }> = []
+  for (;;) {
+    const m = /(^|\s)(\S+)$/.exec(head)
+    if (!m) break
+    const word = m[2]!
+    const sign = word[0]
+    let cut = m.index
+    let found: { kind: 'do' | 'due' | 'length' | 'cat'; text: string } | null = null
+    if (sign === '!') found = dayOfWord(word.slice(1), today) ? { kind: 'due', text: word } : null
+    else if (sign === '@') found = timeOfWord(word.slice(1)) != null || dayOfWord(word.slice(1), today) ? { kind: 'do', text: word } : null
+    else if (sign === '#') found = categoryOfWord(word.slice(1), categories) ? { kind: 'cat', text: word } : null
+    else if (timeOfWord(word) != null) {
+      const day = /(^|\s)@(\S+)$/.exec(head.slice(0, m.index).trimEnd())
+      if (day && dayOfWord(day[2]!, today)) {
+        found = { kind: 'do', text: `@${day[2]} ${word}` }
+        cut = day.index
+      }
+    } else if (durationOfWord(word) != null) found = { kind: 'length', text: word }
+    if (!found) break
+    tail.unshift(found)
+    head = head.slice(0, cut).trimEnd()
+  }
+  return { head, tail }
+}
+
+/**
+ * A button and a word of the title are one setting (D1125): the title with every word of that kind at its end replaced by the button's
+ * („@jutro”, „15m”), so the last choice wins. An hour typed with the day stays with the new day; the day taken off takes its hour along.
+ * `at` – the cursor: it stays in the title, before the words (typed after a word, the next letters would turn it into plain text). With a space
+ * before it (the iPhone's keyboard writes one after every word) that space is kept: the next letters begin a new word, never lengthen the last one.
+ */
+export function setQuickWord(text: string, at: number, set: QuickWordSet, today: string, categories: readonly QuickCategory[] = [], nowMin: number | null = null): { text: string; at: number } {
+  const { head, tail } = tailWords(text, today, categories)
+  let word: string | null = null
+  if (set.kind === 'length') word = set.minutes == null ? null : `${set.minutes}m`
+  else if (set.day != null) {
+    const { startMin } = parseQuickWords(text, today, categories, nowMin)
+    // The hour as it is typed: „+1” of the night after the date (`logicalClock`) is no word of the title.
+    word = startMin == null ? `@${set.day}` : `@${set.day} ${clock(startMin % 1440)}`
+  }
+  const words = [...tail.filter((t) => t.kind !== set.kind).map((t) => t.text), word].filter(Boolean).join(' ')
+  const title = head && at > head.length && /\s/.test(text[at - 1] ?? '') ? `${head} ` : head
+  return { text: words ? `${title} ${words}` : title, at: Math.min(at, title.length) }
 }

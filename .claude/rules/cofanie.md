@@ -26,7 +26,8 @@ paths:
 - `lib/undoStack.ts` – czysty stos i store okna `useUndoStack` (`done` – do cofnięcia, `undone` – do ponowienia): `pushChange` (nowa zmiana
   czyści `undone`, `UNDO_MAX` 20), `takeDone` / `takeUndone`, `putDone` (po nieudanym – na miejsce po `at`), `putUndone`, `putRedone`, `undoLabel`
   (do pierwszego „ · ”), `entryBack` (odwrotność jednego wysłanego wpisu; undefined – konflikt), `stepBack` (zapisy kroku od ostatniego, w zapisie
-  wpisy od ostatniego, każdy po swoich właścicielach `after` – `backOrder`), `registerUndo` (podbija `undoGeneration`), `UNDO_KEPT`, `UNDO_DONE`, `undoRunning`;
+  wpisy od ostatniego, każdy po swoich właścicielach `after` – `backOrder`), `registerUndo` (podbija `undoGeneration`), `UNDO_KEPT`, `UNDO_DONE`, `undoRunning`,
+  `dropChange` (zmiana przejęta w całości przez następną – „Od dziś” po „od jutra” z Ctrl K, D1124 – schodzi ze stosu);
   blokada `useUndoLock` (`busy` – krok trwa, `since` – pierwsze id otwartego folderu), `useUndoOff(id)` dla przycisków.
 - `store/undo.ts` – `undoLast` / `redoLast` (klawisze), `runUndo(id)` (przycisk; true – zrobione albo nic do zrobienia; false – stos go nie ma,
   przycisk robi swoje jak dawniej), `runRedo(id)`, `canUndo` / `canRedo`, `clearUndo` (inny `view.folder`: epoka +1, stos, dymki i linie okna

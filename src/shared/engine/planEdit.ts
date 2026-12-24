@@ -6,7 +6,7 @@
  */
 import { isRegenAfterIn, plannedSpan, type BlockInfo } from './blocks'
 import { defaultMinOf, REQUEST_CATEGORY, type CategoryRules } from '../model/categories'
-import { newId } from '../model/ids'
+import { madeId, newId } from '../model/ids'
 import { blockJson, clearCarried, dayBlocks, dayRaw, isRaw, moveRoutineSteps, putBlock, putRawBlock, setMovedTo, setRoutineSteps, setStepsDone, stepsDoneIn, takeBlock, type Raw } from '../data/dayEdits'
 import type { DaySnapshot } from '../model/events'
 import { besideAt, besideMinOf, dayFileFrom, layerKept, MAX_BLOCK_MIN, PLAN_MAX, PLAN_MIN, planBlock, sessionIdOf, type DayFile, type PlanBlock, type Template } from '../model/plan'
@@ -345,11 +345,12 @@ function asCopy(b: PlanBlock, id: string): PlanBlock {
  * A day copied to another (spec „Skopiuj ten dzień do…”): your blocks and the template's, with new ids (anchors follow
  * them), as yours; sessions and lectures come from that day's own layer and plan of lectures, so they are not copied.
  * The target's own template blocks are cancelled – its plan becomes the copied one. The copy of a week (N16, T2942) takes the same blocks
- * with its own filter (`take` – not taken off the plan, the ones selected) and the ids of its targets (`idOf`).
+ * with its own filter (`take` – not taken off the plan, the ones selected) and the ids of its targets (`idOf`). The ids say the app made the copies
+ * (`madeId`, D1120): a day copied does not count as its blocks added again by hand.
  */
 export function copiedDay(plan: readonly PlanBlock[], o: { take?: (b: PlanBlock) => boolean; idOf?: (b: PlanBlock) => string } = {}): PlanBlock[] {
   const take = plan.filter((b) => (b.origin === 'user' || b.origin === 'template') && (o.take?.(b) ?? true))
-  const ids = new Map(take.map((b) => [b.id, o.idOf?.(b) ?? newId()]))
+  const ids = new Map(take.map((b) => [b.id, o.idOf?.(b) ?? madeId()]))
   const planMap = new Map(plan.map((b) => [b.id, b]))
   const out: PlanBlock[] = []
   for (const b of take) {

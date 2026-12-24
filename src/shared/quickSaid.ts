@@ -44,18 +44,21 @@ export function quickNowMin(today: string, at: number): number | null {
 
 /** The longest title the bar repeats after a quick capture (D470): the bar has a line, not a field. */
 export const QUICK_SAID_MAX = 40
+/** Nothing to make a sprawa of – no text, or words of dates alone (another try of the same text would add nothing either). */
+export const QUICK_NOTHING_TEXT = 'Wpisz, co zapisać.'
 
 /**
  * What the bar and the window say after a quick capture (D470): the title as the folder saved it, cut when long. D601: put on the axis
  * („Dodano na oś: Raport – jutro 15:00”), or saved though „@dzień godzina” was asked for – and why not put („Zapisano: Raport – nie
  * postawiono na osi: ten dzień już minął”; no word of „Skrzynka” – the date of doing may have put it on another list).
  */
-export function quickSavedText(saved: string, o: { placed?: string; notPlaced?: string; asked?: boolean } = {}): string {
-  const title = shortTitle(saved, QUICK_SAID_MAX)
+export function quickSavedText(saved: string, o: { placed?: string; notPlaced?: string; asked?: boolean; request?: boolean } = {}): string {
+  // D1122: a request made from the field – „saved” is its person and note („Ola – sprawdzić umowę”).
+  const title = `${o.request ? 'Prośba: ' : ''}${shortTitle(saved, QUICK_SAID_MAX)}`
   // D601: the queue asks about an entry (the day's file, the sprawa – a change on another computer) – saved and waiting for the answer;
   // „Dodano na oś” would be said too soon (the answer „ich wersja” takes the sprawa with its block).
   if (o.asked) return `Zapisano: ${title} – czeka na odpowiedź o zmianie z innego komputera`
   if (o.placed) return `Dodano na oś: ${title} – ${o.placed}`
   if (o.notPlaced) return `Zapisano: ${title} – nie postawiono na osi: ${o.notPlaced}`
-  return `Dodano do Skrzynki: ${title}`
+  return o.request ? `Dodano prośbę: ${shortTitle(saved, QUICK_SAID_MAX)}` : `Dodano do Skrzynki: ${title}`
 }

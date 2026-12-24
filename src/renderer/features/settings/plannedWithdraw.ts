@@ -45,7 +45,7 @@ function refusalText(r: WithdrawRefused): string {
 }
 
 /** Today for the rule: the later of the view's day and the logical day of the clock (the view reads a new day a moment after 04:00). */
-function todayNow(): string {
+export function todayNow(): string {
   const clock = logicalDayOf(Date.now())
   const view = useData.getState().view?.today
   return view && view > clock ? view : clock

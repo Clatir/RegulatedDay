@@ -14,7 +14,7 @@ import { THEME_PREF_LABEL, THEME_PREFS } from '@shared/theme'
 import { useCompact } from '../../components/compact'
 import { Field, NowTag, Section, Segmented, Toggle, cx } from '../../components/ui'
 import { STATIONARY } from '../../lib/sameWords'
-import { setMachinePrefs, useMachine, useTheme } from '../../store/machine'
+import { setMachinePrefs, useMachine, useShellChanges, useTheme } from '../../store/machine'
 import { useWidget } from '../../store/widget'
 import { BarPlaceMap } from './BarPlaceMap'
 import { BarSwitch } from './BarSwitch'
@@ -127,9 +127,10 @@ export function NoticesSection() {
 function ComputerFields() {
   const prefs = useMachine((s) => s.prefs)
   const [auto, setAuto] = useState<AutostartState | null>(null)
+  const changed = useShellChanges((s) => s.n)
   useEffect(() => {
     void window.rd.autostart().then(setAuto)
-  }, [])
+  }, [changed])
   return (
     <>
       <Field
