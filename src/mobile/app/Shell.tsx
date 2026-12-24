@@ -30,6 +30,7 @@ import { BARE_DIALOG } from '@renderer/lib/outside'
 import { nativeKeyboard } from '../keyboard'
 import { closeSearch, openSearch, useSearch } from '@renderer/features/search/searchStore'
 import { loadData } from '@renderer/store/data'
+import { pageShown, useFeatures } from '@renderer/store/features'
 import { loadMachinePrefs } from '@renderer/store/machine'
 import { loadUpdate } from '@renderer/store/update'
 import { loadWidget } from '@renderer/store/widget'
@@ -606,14 +607,16 @@ export function openConceptsFromMore(): void {
 /** „Więcej”: the screens that are not in the menu and the phone's settings (the search has its own place, D823).
  * D990: the title stays at the top, the list is pushed to the bottom, just above the bar (the thumb's reach: `mt-auto` in a column – with a list longer than
  * the screen (a larger text) the margin is 0 and the page scrolls from the top as any, nothing is cut). */
-function MoreScreen() {
+export function MoreScreen() {
+  // D1130: without the screens put away in „Czego nie używasz?”.
+  const on = useFeatures()
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-testid="phone-more">
       <h2 className="shrink-0 px-4 pt-1.5 pb-1 text-[12.5px] font-medium text-muted" data-testid="more-title">
         Więcej
       </h2>
       <div className="mt-auto shrink-0" data-testid="more-list">
-        {MORE_PAGES.map((p) => (
+        {MORE_PAGES.filter((p) => pageShown(p, on)).map((p) => (
           <MoreItem key={p} onClick={() => goPage(p)} label={PAGE_LABEL[p]} testId={`phone-more-${p}`} />
         ))}
         <MoreItem onClick={openConceptsFromMore} label={MORE_CONCEPTS_LABEL} testId="phone-more-concepts" />

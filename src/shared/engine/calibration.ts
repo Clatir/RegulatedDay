@@ -10,7 +10,7 @@
 import { COST_MAX, COST_MIN } from '../model/blockCosts'
 import { POOLS, type Costs, type Pool } from '../model/categories'
 import { compareEvents, isKnown, wholeRulesDay, type AnyEvent, type CloseHow, type EnergyEvent, type FeltCost } from '../model/events'
-import { templateBlockIn, templateDurationOn, templateVersionOn, type Template } from '../model/plan'
+import { durationSteps, templateBlockIn, templateDurationOn, templateVersionOn, type Template } from '../model/plan'
 import type { RulesSettings } from '../model/settings'
 import { addDays } from '../time/zone'
 import { dayEnd } from '../time/day'
@@ -22,6 +22,7 @@ import { fixedEndOf } from './forecast'
 import { endShiftOf, OPEN, ranMinutes } from './facts'
 import { blockEvidence } from './game'
 import { idxOf } from './grid'
+import { WEEK_FIX } from './weekFixes'
 import { liveEnergyEvent } from './clickUndo'
 import { byDefaultOnly, DEFAULT_FELT_WEIGHT, feltWeight, type FeltMinutes } from './felt'
 
@@ -365,8 +366,22 @@ const median = (xs: readonly number[]): number => {
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2
 }
 
+/** Two lengths that say the same change: as near as a day of „Co poprawić” is to its length. */
+const sameLength = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(WEEK_FIX.lengthBandMin, (b * WEEK_FIX.lengthBandPct) / 100)
+
+/** What else speaks of the templates' lengths (D1129) – the review never says another number, nor the same change twice. */
+export interface TimeOptions {
+  /** The first day measured: a block whose length was set from a day after it (a fix of „Co poprawić”, „Na stałe w szablonie”) is no proposal any more. */
+  since?: string
+  /**
+   * The length the hint „zwykle trwa …” says for a block of the category (D625): the review proposes that very number where both measures say the same change (near
+   * the multiplier's length – `WEEK_FIX`); null, or another change – the multiplier's.
+   */
+  usual?: (category: string, minutes: number) => number | null
+}
+
 /** The proposals for time: every category with at least 5 samples, with its multiplier and the blocks it changes. */
-export function timeProposals(samples: readonly TimeSample[], templates: readonly Template[], date: string): TimeProposal[] {
+export function timeProposals(samples: readonly TimeSample[], templates: readonly Template[], date: string, o: TimeOptions = {}): TimeProposal[] {
   const by = new Map<string, number[]>()
   for (const s of samples) if (s.plannedMin > 0) by.set(s.category, [...(by.get(s.category) ?? []), s.realMin / s.plannedMin])
   const out: TimeProposal[] = []
@@ -374,18 +389,27 @@ export function timeProposals(samples: readonly TimeSample[], templates: readonl
     if (ratios.length < MIN_SAMPLES) continue
     const multiplier = Math.round(median(ratios) * 100) / 100
     const blocks: TimeProposal['blocks'] = []
+    let set = false
     for (const t of templates) {
       if (t.archived) continue
       for (const b of templateVersionOn(t, date)?.blocks ?? []) {
         // D1119: one the version does not have on the day of the review yet, or any more – no block of it.
         if (b.categoryId !== category || b.fixed || !templateBlockIn(b, date)) continue
         // D649: the block's length on the day of the review (a length from a date inside its version – `templateDurationOn`).
+        if (o.since != null && durationSteps(b, o.since).length) {
+          set = true
+          continue
+        }
         const fromMin = templateDurationOn(b, date)
-        const toMin = Math.max(5, Math.round((fromMin * multiplier) / 5) * 5)
-        if (toMin !== fromMin) blocks.push({ template: t.id, block: b.id, fromMin, toMin })
+        const measured = Math.max(5, Math.round((fromMin * multiplier) / 5) * 5)
+        if (measured === fromMin) continue
+        const usual = o.usual?.(category, fromMin)
+        const toMin = usual != null && sameLength(usual, measured) ? usual : measured
+        blocks.push({ template: t.id, block: b.id, fromMin, toMin })
       }
     }
-    out.push({ category, samples: ratios.length, multiplier, blocks })
+    // Everything it would change was set since: nothing left to ask.
+    if (blocks.length || !set) out.push({ category, samples: ratios.length, multiplier, blocks })
   }
   return out
 }

@@ -16,6 +16,7 @@ import { Segmented } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
+import { useDueRoutines } from '../../store/features'
 import { pickRoutineVersion, tickBlockStep } from '../../store/steps'
 import { blockName, type Names } from '../plan/blockView'
 import { finishBySteps, saveRoutine } from '../steps/stepsFinish'
@@ -24,7 +25,7 @@ import { finishBySteps, saveRoutine } from '../steps/stepsFinish'
 export { undoRoutine } from '../steps/stepsFinish'
 
 export function RoutineCards({ model, names }: { model: DayModel; names: Names }) {
-  const routines = useData((s) => s.routines)
+  const routines = useDueRoutines()
   const due = routinesDue(model.ctx, model.state, routines, model.dayFile)
   if (!due.length) return null
   return (

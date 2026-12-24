@@ -7,6 +7,7 @@
  */
 import { create } from 'zustand'
 import type { RawRecord } from '@shared/api'
+import { featureOn, type FeatureId } from '@shared/model/features'
 import { newId } from '@shared/model/ids'
 import { DEFAULT_GENERAL, type ModuleId } from '@shared/model/rd'
 import type { DayTypeId } from '@shared/model/settings'
@@ -153,4 +154,19 @@ export async function setModule(m: ModuleId, on: boolean): Promise<boolean> {
   // The day's log notes only a change that was saved (A7-12).
   if (today && isSaved(out)) await logEvents([m === 'energy' ? { k: 'energy.module', day: today, on, was } : { k: 'module.set', day: today, module: m, on, was }])
   return isSaved(out)
+}
+
+/**
+ * A function of „Czego nie używasz?” shown or put away (D1130): at once, on every device – no event of the log (nothing of the day reads it), its
+ * data untouched. False – it is so already, or it was not saved.
+ */
+export async function setFeature(id: FeatureId, on: boolean): Promise<boolean> {
+  if (featureOn(useData.getState().rd, id) === on) return false
+  return isSaved(
+    await trySaveRd((raw) => {
+      const g = raw.general && typeof raw.general === 'object' ? (raw.general as Record<string, unknown>) : {}
+      const features = g.features && typeof g.features === 'object' ? (g.features as Record<string, unknown>) : {}
+      return { ...raw, general: { ...g, features: { ...features, [id]: on } } }
+    })
+  )
 }

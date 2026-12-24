@@ -13,6 +13,7 @@ import { approvedByYouOf, morningAhead, morningBase, morningCounted, morningDate
 import { CHECKIN_ROW, type MorningPicks, type MorningRow, type MorningWrite } from '@shared/engine/morningList'
 import type { ShortNight } from '@shared/engine/shortNight'
 import type { Variant } from '@shared/engine/variants'
+import type { WeekFix } from '@shared/engine/weekFixes'
 import { monthOfDate } from '@shared/model/goals'
 import { addDays } from '@shared/time/zone'
 import { useCases, type CasesView, type MorningResult } from '../../store/cases'
@@ -27,11 +28,14 @@ import { energyOrderCached } from './dayActions'
 import { stepPatch, suggestedGoalsOf } from './goalsStepLogic'
 import type { MorningQueue } from './morningApprove'
 import { useCheckinHint, useShortNight } from './shortNight'
+import { useWeekFixes } from './useWeekFixes'
 
 export { morningDayOf } from '@shared/engine/morningInput'
 
 /** The place of „Spałem krócej niż zwykle?” among the questions. */
 const SLEEP_Q = CHECKIN_QUESTIONS.findIndex((q) => q.shortSleep)
+
+const NO_FIXES: readonly WeekFix[] = []
 
 /** The window's records as the shared count of the morning reads them. */
 const worldNow = (): MorningWorld => {
@@ -81,6 +85,10 @@ export interface MorningList {
   /** „Ułóż pod energię” – its changes, listed on the row. */
   variant: Variant | null
   shift: ReturnType<typeof usePlanAsks>['shift']
+  /** „Co poprawić” of Monday's „Strona B” (D1129) – none, or still counted: empty. */
+  fixes: readonly WeekFix[]
+  /** Today as the card has it read (another object with every read). */
+  data: DayModel['data']
   queue: MorningQueueView
   /** The ticked sprawy as „Zatwierdź” takes them; null – none. */
   queueGo: (said: (r: MorningResult) => void) => MorningQueue | null
@@ -123,7 +131,8 @@ export function useMorningList(model: DayModel, names: Names): MorningList {
   const offered = useMemo(() => morningOffered(cases.items, requestsOn), [cases.items, requestsOn])
   const deadlines = useMemo(() => morningDeadlines(cases.items, requestsOn, model.ctx.plan, cases.today, rd.general.deadlineDays, asked, offered), [cases.items, requestsOn, model.ctx.plan, cases.today, rd.general.deadlineDays, asked, offered])
 
-  const base = morningBase({ model, names, requests, series, checkin: checkin ? { shortNight: hint && !accepted ? shortNightNote(hint) : null, ...(accepted ? { accepted: true as const } : {}) } : null, unclosed: unclosed.open, before, ahead: { holidays, lighter }, deadlines, casesToday: cases.today })
+  const fixes = useWeekFixes(date, asked, names, worldNow)
+  const base = morningBase({ model, names, requests, series, checkin: checkin ? { shortNight: hint && !accepted ? shortNightNote(hint) : null, ...(accepted ? { accepted: true as const } : {}) } : null, unclosed: unclosed.open, before, ahead: { holidays, lighter }, deadlines, casesToday: cases.today, ...(fixes !== undefined ? { fixes } : {}) })
   // The day with the check-in and the sessions or occurrences called off – counted once per change of the day or of those answers.
   const need = previewNeed(base, picks)
   const preview = useMemo(() => previewDay(model, need, worldNow(), (e) => console.warn('plan poranny: dzień z odpowiedziami nie policzony', e)), [model, need.key])
@@ -138,5 +147,5 @@ export function useMorningList(model: DayModel, names: Names): MorningList {
     const tasks = offered.tasks.filter((x) => queueIds.tasks.includes(x.record.id))
     return { ...queueIds, minutes: morningMinutes(reqs.map((x) => x.record), tasks.map((x) => x.record)), said }
   }
-  return { rows, picks, write, approvedByYou, checkin, accepted: checkin && accepted, hint, unclosed, boundary, variant, shift, queue: { cases, offered, toggled, chosen: queueIds }, queueGo }
+  return { rows, picks, write, approvedByYou, checkin, accepted: checkin && accepted, hint, unclosed, boundary, variant, shift, fixes: fixes ?? NO_FIXES, data: model.data, queue: { cases, offered, toggled, chosen: queueIds }, queueGo }
 }

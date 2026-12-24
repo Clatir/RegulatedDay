@@ -40,6 +40,8 @@ export interface DayMenuLook {
   todayMade?: boolean
   /** Today changed its type in the day: „Dodaj bloki typu …” of that type. */
   addType?: DayTypeId | null
+  /** „Rutyny” put away in „Czego nie używasz?” (D1130): no „Zapisz jako rutynę…”. */
+  noRoutines?: boolean
 }
 
 export const BUSY_WHY = 'Zapisuję…'
@@ -102,6 +104,6 @@ export function dayMenu(ids: readonly string[], days: ReadonlyMap<string, MenuDa
     { kind: 'separator' },
     // N15 (D615): the whole plan of the day as a template's version from a date, or as a new routine.
     { label: 'Zapisz jako szablon…', disabled: oneWhy, onPick: () => act.saveAs('template', one!), testId: id('save-template') },
-    { label: 'Zapisz jako rutynę…', disabled: oneWhy, onPick: () => act.saveAs('routine', one!), testId: id('save-routine') }
+    ...(look.noRoutines ? [] : [{ label: 'Zapisz jako rutynę…', disabled: oneWhy, onPick: () => act.saveAs('routine', one!), testId: id('save-routine') }])
   ]
 }

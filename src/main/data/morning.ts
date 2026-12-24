@@ -16,10 +16,13 @@ import { followedCaseDays, itemsOfDays } from '@shared/engine/caseDays'
 import { scheduledDays } from '@shared/engine/cases'
 import { checkinDue, type CheckinWriteResult } from '@shared/engine/checkin'
 import { countDay, type DayModel } from '@shared/engine/dayModel'
+import type { DurationHistory } from '@shared/engine/durationHistory'
 import { energyOrderMemo } from '@shared/engine/energyOrderAsk'
-import { approveEvents, boundaryClock, morningAhead, morningBase, morningCounted, morningDates, morningDeadlines, morningInputsOf, morningOffered, NO_ASKED, planInputsOf, previewDay, previewNeed, typeNowOf, type MorningWorld } from '@shared/engine/morningInput'
-import { CHECKIN_ROW, MORNING_MET, morningSavedText, type MorningWrite } from '@shared/engine/morningList'
+import { approveEvents, boundaryClock, fixesNeedHistory, morningAhead, morningBase, morningCounted, morningDates, morningDeadlines, morningFixes, morningHabits, morningInputsOf, morningOffered, NO_ASKED, planInputsOf, previewDay, previewNeed, sideBShown, typeNowOf, type MorningWorld } from '@shared/engine/morningInput'
+import { CHECKIN_ROW, MORNING_MET, morningSavedText, SIDE_B_ASKED, type MorningWrite } from '@shared/engine/morningList'
 import { CLOSE_UNDO, type CloseOptions } from '@shared/engine/ritual'
+import { habitDates, type WeekFix } from '@shared/engine/weekFixes'
+import { featureOn } from '@shared/model/features'
 import type { ResultCode } from '@shared/engine/timer'
 import type { LoggedPools } from '@shared/model/categories'
 import type { Answer, CloseHow } from '@shared/model/events'
@@ -33,6 +36,7 @@ export interface MorningData {
   dayFiles: (dates: string[]) => Promise<Record<string, RawRecord | null>>
   caseDays: (dates: string[]) => Promise<CaseDays>
   unclosedDays: () => Promise<UnclosedDay[]>
+  durationHistory: () => Promise<DurationHistory>
   edit: (entries: EditEntry[]) => Promise<EditOutcome[]>
   events: (drafts: EventIn[]) => Promise<string[]>
   checkin: (day: string, answers: LoggedPools<[Answer, Answer]>) => Promise<CheckinWriteResult>
@@ -113,7 +117,7 @@ export class BarMorningPlan {
       Promise.all(Array.from({ length: DAYS_BACK - 1 }, (_, i) => this.d.day(addDays(date, -2 - i))))
     ])
     if (!usable(data)) return null
-    const records = [view.rd, view.templates, view.lectures, view.requests, view.routines, view.series, view.seriesDays, view.calibration]
+    const records = [view.rd, view.templates, view.lectures, view.requests, view.routines, view.series, view.seriesDays, view.calibration, view.allDay ?? []]
     const days = JSON.stringify([date, records, [before, ...older].map(dayKey)])
     const key = JSON.stringify([days, dayKey(data), files, skipDays])
     if (this.memo?.key === key && at >= this.memo.at && at - this.memo.at < HOLD_MS) return this.memo.value
@@ -150,12 +154,29 @@ export class BarMorningPlan {
       before: yesterday,
       ahead: morningAhead(morningInputsOf(model, files, world), typeNowOf(model)),
       deadlines,
-      casesToday: today
+      casesToday: today,
+      fixes: await this.fixes(model, names, world)
     })
     const preview = previewDay(model, previewNeed(base), world)
     if (!preview) return null
     const { write } = morningCounted({ base, model, preview, order: this.order.of(preview, names) })
     return { date, model, write }
+  }
+
+  /**
+   * „Co poprawić” of Monday's „Strona B” (D1129) – counted as the card counts it, so that „Zatwierdź” here never takes nor closes a list that waits on the card.
+   * The week or its history not readable now – null: the row waits, as on the card.
+   */
+  private async fixes(model: DayModel, names: Names, world: MorningWorld): Promise<WeekFix[] | null | undefined> {
+    const { date } = model
+    if (!featureOn(names.rd, 'sideB') || !sideBShown(date, model.dayFile?.asked[SIDE_B_ASKED] != null)) return undefined
+    try {
+      const days = Object.fromEntries(await Promise.all(habitDates(date).map(async (d) => [d, await this.d.day(d)] as const)))
+      const habits = morningHabits(date, days, world, model.ctx.now)
+      return morningFixes(date, habits, world, names, fixesNeedHistory(habits, world) ? await this.d.durationHistory().catch(() => null) : null)
+    } catch {
+      return null
+    }
   }
 
   /**

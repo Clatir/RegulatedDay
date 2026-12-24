@@ -12,6 +12,7 @@ import { vi } from 'vitest'
 import type { RdApi } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
+import { addDays } from '@shared/time/zone'
 import { CompactContext } from '@renderer/components/compact'
 import { MorningPlan } from '@renderer/features/today/MorningPlan'
 import type { Names } from '@renderer/features/plan/blockView'
@@ -24,7 +25,7 @@ import { caseJson, dayJson, logged, seedMorning, type MorningSeed } from '../e2e
 interface Hub {
   open(dir: string): Promise<boolean>
   close(why: string): Promise<void>
-  service: { tick(): Promise<void>; folder: { userEvents(d: ReadonlyArray<Record<string, unknown>>): Promise<string[]> } } | null
+  service: { tick(): Promise<void>; folder: { check(): Promise<unknown>; userEvents(d: ReadonlyArray<Record<string, unknown>>): Promise<string[]> } } | null
 }
 const HUB = '../../src/main/data/hub'
 const API = '../../src/main/data/dataApi'
@@ -46,15 +47,19 @@ export interface Morning extends MorningSeed {
 let root: Root | null = null
 let host: HTMLElement | null = null
 
-/** The folder opened and the card of today drawn over it; `compact` – the phone's; `prepare` – more files before it opens, `wrap` – the API changed before the first read. */
-export async function openMorning(o: Parameters<typeof seedMorning>[1] & { compact?: boolean; extra?: () => ReactNode; prepare?: (dir: string, seed: MorningSeed) => void; wrap?: (rd: Partial<RdApi>) => void } = {}): Promise<Morning> {
+/**
+ * The folder opened and the card of today drawn over it; `compact` – the phone's; `prepare` – more files before it opens, `wrap` – the API changed before the first
+ * read; `fill` – another folder than the heavier morning's (a week lived, D1129).
+ */
+export async function openMorning(o: Parameters<typeof seedMorning>[1] & { compact?: boolean; extra?: () => ReactNode; prepare?: (dir: string, seed: MorningSeed) => void; wrap?: (rd: Partial<RdApi>) => void; fill?: (dir: string) => Promise<Pick<MorningSeed, 'today' | 'at'>> } = {}): Promise<Morning> {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
   Element.prototype.scrollIntoView ??= () => undefined
-  const { compact = false, extra, prepare, wrap, ...seedOf } = o
+  const { compact = false, extra, prepare, wrap, fill, ...seedOf } = o
   const top = mkdtempSync(join(tmpdir(), 'rd-poranek-'))
   const dir = join(top, 'data')
   mkdirSync(dir, { recursive: true })
-  const seed = seedMorning(dir, seedOf)
+  const filled = await fill?.(dir)
+  const seed: MorningSeed = filled ? { yesterday: addDays(filled.today, -1), before: addDays(filled.today, -2), ...filled } : seedMorning(dir, seedOf)
   prepare?.(dir, seed)
   vi.useFakeTimers({ toFake: ['Date'], now: seed.at })
   clearDayReads()

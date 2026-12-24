@@ -59,3 +59,4 @@ ustawień”. Część E9 tylko dla czasu; koszty – po przeglądzie K.
   bez `durationHistory` to cichy błąd odczytu (bez podpowiedzi); między testami `resetDurationHistory()`.
 - Koniec bloku, który nie jest „zakończony” (D484), pisze `fin: false` – `finishedEnd` bez `fin` bierze `done: true` za zakończony.
   Nowy koniec automatyczny o planowanym końcu musi iść przez `auto()` (`autoRule`) – inaczej wejdzie do mediany.
+- Druga publiczność tej samej liczby (D1129): „Co poprawić” w poniedziałek (`weekFixes` – `durationHint` tej historii, gdy potwierdza ją tydzień: `measuredBlocks`, `poprawki-tygodnia.md`) i przegląd kalibracji (`kalibracja-przeglad.md`).

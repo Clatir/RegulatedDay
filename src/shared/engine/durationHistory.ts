@@ -13,7 +13,7 @@
 import { compareEvents, isKnown, type AnyEvent, type LogEvent } from '../model/events'
 import { MINUTE } from '../time/zone'
 import { REQUEST_CATEGORY } from '../model/categories'
-import { foldFacts, ranMinutes, type BlockFact } from './facts'
+import { foldFacts, ranMinutes, type BlockFact, type DayFacts } from './facts'
 import { gridOf } from './grid'
 
 /** How many days back from today (today not in it) the history looks. */
@@ -50,8 +50,12 @@ export interface DurationHistory {
 }
 
 /** The blocks finished on one day (its whole log: a correction made after the freeze is the better measure – T2905). */
-export function blockDurations(date: string, events: readonly AnyEvent[]): DurationSample[] {
-  const facts = foldFacts(gridOf(date), events)
+export const blockDurations = (date: string, events: readonly AnyEvent[]): DurationSample[] => finishedBlocks(date, events).map((m) => m.sample)
+
+/** Its measures of the time by their blocks (D1129: „Co poprawić” of the week asks for the days of one block of a template) – one rule of what is a measure. */
+export const measuredBlocks = (date: string, events: readonly AnyEvent[], facts?: DayFacts): Array<{ block: string; sample: DurationSample }> => finishedBlocks(date, events, facts).filter((m) => !m.sample.unmeasured)
+
+function finishedBlocks(date: string, events: readonly AnyEvent[], facts: DayFacts = foldFacts(gridOf(date), events)): Array<{ block: string; sample: DurationSample }> {
   // The start each block's facts stand on: the first one not undone (as `blockEvidence` reads it).
   const starts = new Map<string, Extract<LogEvent, { k: 'block.start' }>>()
   for (const e of events) {
@@ -80,19 +84,19 @@ export function blockDurations(date: string, events: readonly AnyEvent[]): Durat
     // „odbył się” of the ritual – the plan's times.
     return starts.get(f.id)?.how !== 'plan'
   }
-  const out: DurationSample[] = []
+  const out: Array<{ block: string; sample: DurationSample }> = []
   for (const f of facts.blocks.values()) {
     // A buffer of decompression (D386, T2913) – a length the plan set, laid by the app: neither a measure nor something you chose to do.
     if (!f.finished || f.startedAt == null || f.endedAt == null || !f.planned || f.planned.decompress) continue
     const minutes = ranMinutes(f, f.endedAt)
     if (minutes <= 0) continue
     if (!measured(f)) {
-      out.push({ category: f.planned.categoryId, minutes, unmeasured: true })
+      out.push({ block: f.id, sample: { category: f.planned.categoryId, minutes, unmeasured: true } })
       continue
     }
     const sample: DurationSample = { category: f.planned.categoryId, minutes }
     if (f.planned.categoryId === REQUEST_CATEGORY && f.planned.requests?.length === 1) sample.oneRequest = true
-    out.push(sample)
+    out.push({ block: f.id, sample })
   }
   return out
 }

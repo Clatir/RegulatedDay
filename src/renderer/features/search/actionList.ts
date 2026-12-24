@@ -8,7 +8,7 @@
  */
 import { blockName, type Names } from '@shared/blockName'
 import type { RuleVerdict } from '@shared/engine/groupEdit'
-import type { MorningWrite } from '@shared/engine/morningList'
+import { fixesLeft, type MorningWrite } from '@shared/engine/morningList'
 import { wokeNowHint } from '@shared/engine/wokeNow'
 import { finishedLabel, nextLabel, shortTitle, WOKE_NOW_LABEL, type WidgetView } from '@shared/widget'
 import type { SearchRecord } from '@shared/search'
@@ -143,9 +143,11 @@ export function paletteActions(i: ActionsInput): PaletteAction[] {
     }
   }
 
-  // „Zatwierdź plan” (D1108): the button of the morning's list – its words beforehand („Zapisze: …”) are the hint.
+  // „Zatwierdź plan” (D1108): the button of the morning's list – its words beforehand („Zapisze: …”) are the hint, with the fixes of the week it does not take (D1129).
   const m = i.morning
-  if (m?.shown) add(row('approve', 'Zatwierdź plan', { ...(m.write.words.length ? { hint: `zapisze: ${m.write.words.join(', ')}` } : {}), keys: 'poranny granica' }), () => void on.approve(m))
+  const left = m && fixesLeft(m.write)
+  const hint = m && [m.write.words.length && `zapisze: ${m.write.words.join(', ')}`, left && `bez odpowiedzi zostaje: ${left}`].filter(Boolean).join(' · ')
+  if (m?.shown) add(row('approve', 'Zatwierdź plan', { ...(hint ? { hint } : {}), keys: 'poranny granica' }), () => void on.approve(m))
   // „Wstałem teraz” (D1113): while the button stands beside „pobudka” – the engine's own rule, what it would do is the hint.
   const woke = i.model ? wokeNowOf(i.model) : null
   if (woke) add(row('wokeNow', WOKE_NOW_LABEL, { hint: wokeNowHint(woke), keys: 'pobudka później zaspałem' }), () => void on.wokeNow(i.today))

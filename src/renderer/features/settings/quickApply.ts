@@ -3,6 +3,7 @@
  * od jutra”, whatever the bar of the settings' page holds): its message has „Od dziś” and „Cofnij”. The others work at once: their message has
  * „Cofnij”. „Cofnij” takes the change back only while the setting still stands as it left it.
  */
+import { featureOn } from '@shared/model/features'
 import { rdFrom } from '@shared/model/rd'
 import { settingsOn, type DayTypeId } from '@shared/model/settings'
 import type { RawRecord } from '@shared/api'
@@ -14,7 +15,7 @@ import { toast, undoToast, UNDO_MS } from '../../store/ui'
 import { useWidget } from '../../store/widget'
 import { inForceText, todayNow, WITHDRAW_GONE_TEXT } from './plannedWithdraw'
 import { atPath, BAR_KEY, quickValueText, type QuickSetting, type QuickValue, type QuickValues } from './quickSettings'
-import { setModule, todayTypeNow, TODAY_UNREAD_TEXT, withSettingsChange } from './settingsStore'
+import { setFeature, setModule, todayTypeNow, TODAY_UNREAD_TEXT, withSettingsChange } from './settingsStore'
 
 export const FROM_TODAY_LABEL = 'Od dziś'
 /** What a „Cofnij” says when the setting was changed again since (D313: that change stays). */
@@ -167,6 +168,14 @@ export async function applyQuick(s: QuickSetting, value: QuickValue, values: Qui
       return void undoToast(said(s, value, ''), async () => {
         const now = rawRecord('rd.json')
         if (now && rdFrom(now).general.modules[w.module] === value) await setModule(w.module, !value)
+        else keptSince()
+      })
+    }
+    case 'feature': {
+      if (!(await setFeature(w.feature, value as boolean))) return
+      return void undoToast(said(s, value, ''), async () => {
+        const now = rawRecord('rd.json')
+        if (now && featureOn(rdFrom(now), w.feature) === value) await setFeature(w.feature, !value)
         else keptSince()
       })
     }

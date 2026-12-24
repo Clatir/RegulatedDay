@@ -149,6 +149,9 @@ describe('D1081: działania palety dla stanów dnia', () => {
     // Nothing to answer – the approval alone: its hour; the boundary not known and nothing else – no hint.
     expect(list(m, { morning: approval(m, { write: morningWrite({ ...NOTHING, boundary: '17:45' }) }) }).out[0]!.record.hint).toBe('zapisze: granica 17:45')
     expect(list(m, { morning: approval(m, { write: morningWrite(NOTHING) }) }).out[0]!.record.hint).toBeUndefined()
+    // D1129: the fixes of the week stay – only their own button takes them.
+    const fixes = ['a', 'b'].map((id) => ({ id, kind: 'start' as const, template: 't', templateName: 'Roboczy', block: id, name: id, text: id, was: 780, to: 840, preset: true }))
+    expect(list(m, { morning: approval(m, { write: morningWrite({ ...NOTHING, boundary: '17:45', sideB: '12.10–18.10', fixes }) }) }).out[0]!.record.hint).toBe('zapisze: granica 17:45 · bez odpowiedzi zostaje: 2 poprawki szablonu')
   })
 
   it('„Rytuał” gdy pasek go ma (rytuał do zrobienia); otwiera rytuał', () => {

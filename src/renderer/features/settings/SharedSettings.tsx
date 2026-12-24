@@ -8,6 +8,7 @@
  */
 import { useMemo } from 'react'
 import { DAY_TYPE_FIELDS, FIELD_GROUP_NAMES, NUMBER_FIELDS, TOGGLE_FIELDS, shownField, type FieldGroup } from '@shared/model/fields'
+import { FEATURES, FEATURES_NOTE, FEATURES_TITLE, FEATURE_INFO, featureLabel } from '@shared/model/features'
 import { newId } from '@shared/model/ids'
 import { MODULES, MODULE_NAMES } from '@shared/model/rd'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn, type DayTypeId, type RulesSettings } from '@shared/model/settings'
@@ -17,6 +18,7 @@ import { useCompact } from '../../components/compact'
 import { Choice, DateField, TextField } from '../../components/fields'
 import { HelpMark } from '../../components/HelpMark'
 import { moduleToggleLabel } from '../../lib/sameWords'
+import { withoutAway } from '../../lib/awayWords'
 import { FIELD_HINTS } from '../../lib/fieldHints'
 import { FIELD_TERMS } from '../help/glossary'
 import { Field, NowTag, Section, Segmented, Toggle } from '../../components/ui'
@@ -25,7 +27,7 @@ import { countDay } from '../../store/day'
 import { toast } from '../../store/ui'
 import { SettingNumber } from './SettingNumber'
 import { fieldGroupWhen } from './settingsLayout'
-import { saveGeneral, saveSettings, setFromDate, setModule, useSettingsFrom, type FromMode } from './settingsStore'
+import { saveGeneral, saveSettings, setFeature, setFromDate, setModule, useSettingsFrom, type FromMode } from './settingsStore'
 
 const WEEKDAY_NAMES = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela']
 
@@ -86,11 +88,36 @@ export function ModulesSection() {
     <Section title="Moduły" data-testid="settings-modules" tag={<NowTag />} rows>
       <p className="text-[12px] text-muted">Plan, timer, granica, czas wolny i rytuał działają zawsze. Włączenie albo wyłączenie modułu działa od razu, a jego nagrody z dnia zmiany nie liczą się w żadną stronę.</p>
       {MODULES.map((m) => (
-        <Field key={m} label={MODULE_NAMES[m]} data-testid={`field-module-${m}`} labelWidth={200}>
+        <Field key={m} label={MODULE_NAMES[m]} hint={withoutAway(FIELD_HINTS[`field-module-${m}`] ?? '', g.features) || undefined} data-testid={`field-module-${m}`} labelWidth={200}>
           <Toggle checked={g.modules[m]} onChange={(v) => void setModule(m, v)} label={moduleToggleLabel(g.modules[m])} aria-label={MODULE_NAMES[m]} data-testid={`module-${m}`} />
         </Field>
       ))}
+      <FeatureList />
     </Section>
+  )
+}
+
+/** „Czego nie używasz?” (D1130): a tick is a function you see, taken off – it is gone from every place (`featureOn`). At once, on every device. */
+function FeatureList() {
+  const on = useData((x) => x.rd.general.features)
+  return (
+    <div role="group" aria-label={FEATURES_TITLE} data-testid="settings-features">
+      <h3 className="text-[13px] font-medium text-fg">{FEATURES_TITLE}</h3>
+      <div className="mt-1.5 flex flex-col gap-2 phone:gap-0">
+        {FEATURES.map((id) => (
+          <label key={id} className="flex w-fit items-start gap-2 phone:w-full phone:min-h-[44px] phone:gap-1" data-testid={`field-feature-${id}`}>
+            <input type="checkbox" className="mt-[3px] phone:mt-0" checked={on[id]} onChange={(e) => void setFeature(id, e.target.checked)} aria-label={featureLabel(id)} aria-describedby={`feature-gone-${id}`} data-testid={`feature-${id}`} />
+            <span className="min-w-0 phone:py-1.5">
+              <span className="block text-[13px] leading-snug">{featureLabel(id)}</span>
+              <span id={`feature-gone-${id}`} className="block text-[12px] leading-snug text-muted" data-hint="">
+                {FEATURE_INFO[id].gone}
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="mt-2 text-[12px] text-muted">{FEATURES_NOTE}</p>
+    </div>
   )
 }
 
@@ -185,12 +212,14 @@ export function FieldsSection({ group }: { group: FieldGroup }) {
   const { s, save } = useShared()
   const general = useData((x) => x.rd.general)
   const fields = NUMBER_FIELDS.filter((f) => f.group === group && shownField(f))
+  // D1130: no word of a function put away.
+  const hintOf = (hint: string | undefined) => (hint ? withoutAway(hint, general.features) : undefined)
   return (
     <Section title={FIELD_GROUP_NAMES[group]} tag={fieldGroupWhen(group) === 'now' ? <NowTag /> : undefined} data-testid={`settings-${group}`} rows>
       {fields.map((f) => {
         const value = (f.scope === 'dated' ? f.path.reduce<unknown>((v, k) => (v as Record<string, unknown>)[k], s) : general[f.path[0] as keyof typeof general]) as number
         return (
-          <Field key={f.key} label={f.label} hint={f.hint} labelWidth={260} data-testid={`field-${f.key}`}>
+          <Field key={f.key} label={f.label} hint={hintOf(f.hint)} labelWidth={260} data-testid={`field-${f.key}`}>
             <SettingNumber
               field={f}
               value={value}
@@ -206,7 +235,7 @@ export function FieldsSection({ group }: { group: FieldGroup }) {
         const on = (atOnce ? (general as unknown as Record<string, unknown>)[f.path[0]!] : f.path.reduce<unknown>((v, k) => (v as Record<string, unknown>)[k], s)) === true
         const change = (v: boolean) => void (atOnce ? saveGeneral({ [f.path[0]!]: v }) : save(f.path.reduceRight<unknown>((inner, k) => ({ [k]: inner }), v) as Record<string, unknown>))
         return (
-          <Field key={f.key} label={f.label} hint={f.hint} labelWidth={260} data-testid={`field-${f.key}`}>
+          <Field key={f.key} label={f.label} hint={hintOf(f.hint)} labelWidth={260} data-testid={`field-${f.key}`}>
             <Toggle checked={on} onChange={change} label={on ? 'włączone' : 'wyłączone'} data-testid={`setting-${f.key}`} />
           </Field>
         )

@@ -24,6 +24,7 @@ import { atOf, gridOf } from './grid'
 import { behindAskKey, behindText } from './morning'
 import type { CloseOptions, DayEnd } from './ritual'
 import { seriesAnswerRaw, seriesAskKey } from './series'
+import type { WeekFix } from './weekFixes'
 import { WORSE_DAY_ASKED } from './worseDay'
 
 /** The keys of today's `asked` the list writes besides those of the questions themselves: „Zostaw” of „Ułóż pod energię” (D377), „Strona B” seen, „Cele” – not now (D1108). */
@@ -68,10 +69,17 @@ export interface MorningListInput {
   order: string | null
   /** „Strona B tygodnia” of Monday – the week's words; null – none. */
   sideB: string | null
+  /**
+   * D1129: „Co poprawić” of that week under „Strona B” – the hours and lengths of the templates (`weekFixes`). Empty or left out – none: the row is the table alone;
+   * null – not counted (yet, or the week cannot be read now): nothing is written of the row („Zatwierdź” never closes a list you have not seen).
+   */
+  fixes?: readonly WeekFix[] | null
   /** „Cele na <miesiąc>” not set (D360). */
   goals: { month: string; name: string } | null
   /** The boundary „Zatwierdź” approves, as the clock shows it; null – nothing to approve (no work, or approved). */
   boundary: string | null
+  /** „Rutyny” are put away (D1130): no word of them. */
+  noRoutines?: true
 }
 
 /** Your answers so far. */
@@ -86,6 +94,8 @@ export interface MorningPicks {
   until?: Readonly<Record<string, number | { refused: string }>>
   /** The goals typed (or taken from the month before). */
   goals?: GoalsPatch
+  /** The fixes of „Co poprawić” you ticked or unticked, by their ids (D1129) – no answer of the list: only „Przyjmij zaznaczone” reads them. */
+  fixes?: Readonly<Record<string, boolean>>
 }
 
 export type MorningKind = 'checkin' | 'day' | 'worse' | 'behind' | 'session' | 'holiday' | 'series' | 'lighter' | 'deadline' | 'order' | 'sideB' | 'goals'
@@ -207,7 +217,7 @@ export function morningRows(i: MorningListInput): MorningRow[] {
       { id: 'ask', label: CHECKIN_QUESTIONS_LABEL, opens: true }
     )
   for (const d of i.days) rows.push(dayRowOf(d, i.date))
-  if (i.worse) add(WORSE_ROW, 'worse', null, 'Gorszy dzień?', `check-in: gorzej – ${i.worse.map((p) => POOL_WORDS[p]).join(', ')}`, 'no', { id: 'no', label: 'nie' }, { id: 'yes', label: 'przyjmij', title: 'Rutyny na gorsze dni i wcześniejsza granica' })
+  if (i.worse) add(WORSE_ROW, 'worse', null, 'Gorszy dzień?', `check-in: gorzej – ${i.worse.map((p) => POOL_WORDS[p]).join(', ')}`, 'no', { id: 'no', label: 'nie' }, { id: 'yes', label: 'przyjmij', title: i.noRoutines ? 'Wcześniejsza granica' : 'Rutyny na gorsze dni i wcześniejsza granica' })
   for (const b of i.behind)
     add(behindRow(b.day, b.block), 'behind', b.block, behindText(b.name, b.from, b.behind), null, 'keep', { id: 'keep', label: 'biegnie dalej' }, { id: 'finish', label: `skończyłem o ${logicalClock(b.end)}`, title: 'Skończyłem o planowanym końcu' })
   for (const s of i.sessions) add(sessionRow(s.id), 'session', s.id, `Sesja ${s.name} dziś?`, null, 'yes', { id: 'yes', label: 'tak' }, { id: 'no', label: 'nie' })
@@ -216,7 +226,12 @@ export function morningRows(i: MorningListInput): MorningRow[] {
   if (i.lighter) add(LIGHTER_ROW, 'lighter', null, 'Wczoraj był zjazd stacjonarny – może lżejszy dzień?', null, 'keep', { id: 'keep', label: 'zostaw' }, { id: 'change', label: 'zmień na regeneracyjny' })
   for (const d of i.deadlines) add(deadlineRow(d.id), 'deadline', d.id, `Termin: ${d.title}`, d.due, 'skip', { id: 'skip', label: 'pomiń', title: 'Dziś nie wraca' }, { id: 'today', label: 'na dziś', title: 'Na listę „Dziś”' })
   if (i.order) add(ORDER_ROW, 'order', null, i.order, null, 'leave', { id: 'leave', label: 'zostaw' }, { id: 'apply', label: 'ułóż' })
-  if (i.sideB) add(SIDE_B_ROW, 'sideB', null, 'Strona B tygodnia', i.sideB, 'skip', { id: 'skip', label: 'pomiń' }, { id: 'show', label: 'pokaż ▸', opens: true })
+  if (i.sideB) {
+    // D1129: with fixes under it, or while they are not known, the row waits for their own button – the table only unfolds („pomiń” would close a list not seen).
+    const waits = fixesWait(i) != null
+    const table: MorningChoice = { id: 'show', label: i.fixes?.length ? 'Cała tabela ▸' : 'pokaż ▸', opens: true }
+    rows.push({ id: SIDE_B_ROW, kind: 'sideB', ref: null, label: 'Strona B tygodnia', note: i.sideB, choices: waits ? [table] : [{ id: 'skip', label: 'pomiń' }, table], preset: waits ? null : 'skip' })
+  }
   if (i.goals)
     add(
       GOALS_ROW,
@@ -287,6 +302,23 @@ export function checkinAnswersFor(how: string, shortNight: boolean, own: Readonl
   return checkinPreset(shortNight).map((p, i) => own[i] ?? p)
 }
 
+/**
+ * The words of „Strona B” left waiting (D1129): its fixes go in only by their own button – „Zatwierdź” of the card, of the bar and of the palette says so and leaves
+ * the list standing; not counted yet, it waits too. Null – no fixes: the row is written as any other.
+ */
+export function fixesWait(i: Pick<MorningListInput, 'fixes'>): { label: string; why: string } | null {
+  if (i.fixes === null) return { label: 'Strona B tygodnia', why: 'poprawki szablonu nie są jeszcze policzone' }
+  const n = i.fixes?.length ?? 0
+  return n ? { label: `${n} ${plural(n, 'poprawka', 'poprawki', 'poprawek')} szablonu`, why: `${n === 1 ? 'przyjmuje ją' : 'przyjmuje je'} tylko „Przyjmij zaznaczone”` } : null
+}
+
+/** „3 poprawki szablonu” – what „Zatwierdź” leaves of the week's list, for a place that says only what it writes (the palette's hint); null – nothing. */
+export const fixesLeft = (w: Pick<MorningWrite, 'waits'>): string | null => w.waits.find((x) => x.row === SIDE_B_ROW)?.label ?? null
+
+/** „Przyjmij zaznaczone” and „Nie teraz” of the fixes (D1129) – the row answered in today's file: always the same value, so two devices never meet over it. */
+export const sideBSeenRaw = (raw: Raw): Raw => setAsked(raw, SIDE_B_ASKED, 'seen')
+export const sideBAnswered = (raw: Raw | null): boolean => raw != null && askedOf(raw)[SIDE_B_ASKED] != null
+
 const askedOf = (raw: Raw): Raw => (isRaw(raw.asked) ? raw.asked : {})
 /** No answer to `key` in the day's `asked` yet. */
 const unasked = (key: string) => (raw: Raw) => askedOf(raw)[key] == null
@@ -315,6 +347,11 @@ export function morningWrite(i: MorningListInput, picks: MorningPicks = {}): Mor
   for (const row of morningRows(i)) {
     const a = answerOf(row, picks)
     const wait = (why: string | null) => out.waits.push({ row: row.id, label: row.label, why })
+    const fixes = row.kind === 'sideB' ? fixesWait(i) : null
+    if (fixes) {
+      out.waits.push({ row: row.id, ...fixes })
+      continue
+    }
     if (a == null) {
       if (!row.info) wait(null)
       continue
@@ -493,7 +530,8 @@ const cut = (list: readonly string[], max: number, join: string, rest: (n: numbe
  * rows left without an answer; `text` – cut to a line or two („… i jeszcze 3 bez zmian”), `whole` – all of it (for a reader of the screen).
  */
 export function morningBarDetail(w: Pick<MorningWrite, 'words' | 'waits'>): { text: string; whole: string } {
-  const waits = w.waits.map((x) => x.label)
+  // D1129: why a row waits though nothing was chosen on it – the fixes of the week have a button of their own on the card.
+  const waits = w.waits.map((x) => (x.why ? `${x.label} (${x.why})` : x.label))
   const say = (words: string, left: string) => [words && `Zapisze: ${words}.`, left && `Bez odpowiedzi zostaje: ${left}`].filter(Boolean).join(' ')
   return {
     text: say(cut(w.words, BAR_WORDS_MAX, ', ', (n) => `i jeszcze ${n} bez zmian`), cut(waits, BAR_WAITS_MAX, ' · ', (n) => `i jeszcze ${n}`)),

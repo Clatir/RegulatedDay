@@ -23,6 +23,7 @@ import { useCompact } from '../../components/compact'
 import { useDense } from '../../store/density'
 import { useOnView } from '../../lib/onView'
 import { useData } from '../../store/data'
+import { useFeature } from '../../store/features'
 import { useDaysView, useWeekView } from '../../store/horizon'
 import { useDeleteSelected } from '../../lib/deleteKey'
 import { usePeriodKeys } from '../../lib/periodKeys'
@@ -273,6 +274,7 @@ function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking, lege
   // and lose its scroll, the axis would come back at its top instead of the hour it stood at (T2005, UX7.2). The grid is replaced when the week comes.
   const view = useShownWhileCounted(read)
   const failed = read.failed
+  const goalsOn = useFeature('goals')
   // What the page draws is the week shown (its goals, chips and card too), not the one an arrow has just asked for.
   const shown = view?.days[0]?.date ?? week
   const seen = useVisibleDays(view?.days)
@@ -280,7 +282,7 @@ function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking, lege
   return (
     <>
       <CalendarChips hiddenCount={seen.hiddenCount + hiddenInRange} />
-      <GoalsPanel month={goalsMonthOfWeek(shown, today)} />
+      {goalsOn && <GoalsPanel month={goalsMonthOfWeek(shown, today)} />}
       {view ? (
         // Keyed by the week: another week is another grid – a window of a new block or a drag never goes with it (D371).
         <>

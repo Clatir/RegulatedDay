@@ -42,7 +42,7 @@ paths:
 - Zapis czyta dzień i szablon w swojej turze (`plannedDay`, `templateNow`); widok podaje tylko blok, dzień, `today` i `blockId` bloku szablonu. Godzina i nowy blok – `saveTemplateChange` (wspólne z kosztem).
 - `cancelBlock`: jedna edycja, właścicielem szablon (`withOwner`): plik dnia (dziś zawsze `cancelled` – migawka ma już blok; dzień przyszły tylko, gdy jego plik trzyma blok) i załączniki dnia i szablonu – całość
   albo nic, „Cofnij” też (`undoCancel`; cudze późniejsze zmiany zostają). Dzień bez bloku (odwołany na drugim komputerze) – i tak zdejmuje z szablonu. Dymek tylko po `isSaved`.
-- `daysAfterBlock` (T6635): dni następne z pliku (`dayDatesFrom`), w których blok stoi po odwołanym albo obok niego, a plik samego odwołanego nie trzyma, dostają godzinę w tej samej edycji;
+- `daysAfterBlocks` (T6635; kilka bloków naraz – D1129): dni następne z pliku (`dayDatesFrom`), w których blok stoi po odwołanym albo obok niego, a plik samego odwołanego nie trzyma, dostają godzinę w tej samej edycji;
   dnia albo folderu nie da się odczytać – nic nie zapisane, powód z datą.
 
 ## Ekrany
@@ -52,3 +52,4 @@ paths:
   380 px: długa nazwa szablonu się zawija.
 - „Szablony”: oś pokazuje dzień próbki, reszta słowami – `placeBeforeNote` (`template-place-before`), `datedBlocks` (`template-dated-blocks`; lista „po bloku” ich pomija). Pytania i historia – nazwy pól w `lib/recordText.ts`.
 - Dymek ma jedną akcję (D1003), więc „na stałe” nie stoi w dymku zmiany dnia. Paleta Ctrl K (`szukanie.md`) tych działań nie ma.
+- „Co poprawić” z tygodnia (D1129, `poprawki-tygodnia.md`) zapisuje tymi samymi zmianami: `templateWithStart` (godzina bez dnia, z którego się ją bierze), `templateWithDuration`, `templateWithoutBlock`.

@@ -8,8 +8,9 @@ import { dayRaw, setAsked, setSessionAnswer } from '@shared/data/dayEdits'
 import { deadlineAskKey, deadlineSkippedRaw } from '@shared/engine/caseDates'
 import { checkinPools, USUAL_ANSWERS } from '@shared/engine/checkin'
 import { behindAskKey } from '@shared/engine/morning'
-import { answerOf, ENERGY_ORDER_ASKED, GOALS_ASKED, morningHeadText, morningRows, morningSavedText, morningWrite, NO_ANSWER, picksBack, picksWithout, SIDE_B_ASKED, type MorningDay, type MorningListInput, type MorningPicks } from '@shared/engine/morningList'
+import { answerOf, ENERGY_ORDER_ASKED, fixesLeft, GOALS_ASKED, morningBarDetail, morningHeadText, morningRows, morningSavedText, morningWrite, NO_ANSWER, ownRows, picksBack, picksWithout, SIDE_B_ASKED, type MorningDay, type MorningListInput, type MorningPicks } from '@shared/engine/morningList'
 import { seriesAnswerRaw } from '@shared/engine/series'
+import type { WeekFix } from '@shared/engine/weekFixes'
 import { WORSE_DAY_ASKED } from '@shared/engine/worseDay'
 import { placeLogical } from '@shared/time/day'
 import type { Answer } from '@shared/model/events'
@@ -262,5 +263,45 @@ describe('słowa karty', () => {
     expect(morningSavedText({ written: 1, of: 1, approved: true, boundary: '17:45' })).toBe('Zapisano 1 odpowiedź')
     expect(morningSavedText({ written: 2, of: 5, approved: false, boundary: null })).toBe('Zapisano 2 z 5 odpowiedzi – reszta czeka')
     expect(morningSavedText({ written: 0, of: 0, approved: true, boundary: '17:45' })).toBe('Plan zatwierdzony · granica 17:45')
+  })
+})
+
+describe('„Co poprawić” pod „Stroną B” (D1129): „Zatwierdź” go nie przyjmuje i nie zamyka', () => {
+  const fix = (id: string): WeekFix => ({ id, kind: 'start', template: 't', templateName: 'Roboczy', block: id, name: id, text: id, was: 780, to: 840, preset: true })
+  const only = (fixes: MorningListInput['fixes']): MorningListInput => ({ ...NONE, sideB: '12.10–18.10', fixes, boundary: '17:45' })
+  it('z poprawkami wiersz ma tylko „Cała tabela ▸” i czeka: nie zapisuje go żadna odpowiedź', () => {
+    const i = only([fix('a'), fix('b'), fix('c')])
+    expect(labels(i, 'sideB')).toEqual(['Cała tabela ▸'])
+    expect(row(i, 'sideB').preset).toBeNull()
+    for (const choice of [undefined, 'skip', 'show']) {
+      const w = morningWrite(i, choice ? { choice: { sideB: choice } } : {})
+      expect(w.rows).toEqual([])
+      expect(w.files).toEqual([])
+      expect(w.words).toEqual(['granica 17:45'])
+      expect(w.waits).toEqual([{ row: 'sideB', label: '3 poprawki szablonu', why: 'przyjmuje je tylko „Przyjmij zaznaczone”' }])
+      expect(fixesLeft(w)).toBe('3 poprawki szablonu')
+    }
+    expect(morningBarDetail(morningWrite(i)).text).toBe('Zapisze: granica 17:45. Bez odpowiedzi zostaje: 3 poprawki szablonu (przyjmuje je tylko „Przyjmij zaznaczone”)')
+    expect(morningWrite(only([fix('a')])).waits[0]).toMatchObject({ label: '1 poprawka szablonu', why: 'przyjmuje ją tylko „Przyjmij zaznaczone”' })
+  })
+  it('nie policzone (albo tygodnia nie da się odczytać) – nic wiersza nie zamyka i nie ma „pomiń”; bez poprawek – sama tabela, jak dotąd', () => {
+    expect(labels(only(null), 'sideB')).toEqual(['pokaż ▸'])
+    expect(row(only(null), 'sideB').preset).toBeNull()
+    expect(morningWrite(only(null)).rows).toEqual([])
+    expect(morningWrite(only(null)).waits).toHaveLength(1)
+    for (const none of [[], undefined]) {
+      const w = morningWrite(only(none))
+      expect(labels(only(none), 'sideB')).toEqual(['pomiń', 'pokaż ▸'])
+      expect(w.rows).toEqual(['sideB'])
+      expect(w.files[0]!.edit(dayRaw(null, DATE)).raw).toMatchObject({ asked: { [SIDE_B_ASKED]: 'seen' } })
+      expect(fixesLeft(w)).toBeNull()
+    }
+  })
+  it('tabela rozwinięta przed policzeniem listy zostaje rozwinięta z nią i bez niej – to jeden wybór', () => {
+    const open: MorningPicks = { choice: { sideB: 'show' } }
+    for (const fixes of [null, [fix('a')], []]) expect(answerOf(row(only(fixes), 'sideB'), open)).toBe('show')
+  })
+  it('zaznaczenia poprawek to nie odpowiedź: pasek dalej zatwierdza resztę', () => {
+    expect(ownRows({ fixes: { a: false } }, null)).toEqual([])
   })
 })

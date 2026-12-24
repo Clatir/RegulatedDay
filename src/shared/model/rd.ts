@@ -12,6 +12,7 @@ import { BLOCK_COLORS } from '../theme'
 import { calendarsFrom, categoryCalendarFrom, type Calendar } from './calendars'
 import { DEFAULT_CATEGORIES } from './categories'
 import { categoryGroupsFrom, type CategoryGroup } from './categoryTree'
+import { ALL_FEATURES, featuresFrom, type Features } from './features'
 import { goalsFrom, type MonthGoals } from './goals'
 import { changeFrom, changeOrder, type SettingsChange } from './settings'
 import { isIsoDate } from '../time/zone'
@@ -32,6 +33,8 @@ export const MODULE_NAMES: Record<ModuleId, string> = {
 /** Shared settings without a date: they work from the moment you change them (spec „Macierz ustawień”). */
 export interface GeneralSettings {
   modules: Record<ModuleId, boolean>
+  /** „Czego nie używasz?” (D1130, `model/features.ts`): the functions shown – only the views read them, never the engine. */
+  features: Features
   /** The water reminder every this many minutes (at a transition after 2/3 of it). */
   waterEveryMin: number
   /** The break proposal after this much continuous work (0 = off), and the break's length. */
@@ -70,6 +73,7 @@ export const GENERAL_RANGES = {
 
 export const DEFAULT_GENERAL: GeneralSettings = {
   modules: { energy: true, requests: true, projects: true, game: true, water: true },
+  features: ALL_FEATURES,
   waterEveryMin: 45,
   breakAfterMin: 90,
   breakMin: 15,
@@ -226,6 +230,7 @@ export function generalFrom(v: unknown): GeneralSettings {
   const modules = Object.fromEntries(MODULES.map((id) => [id, typeof m[id] === 'boolean' ? (m[id] as boolean) : DEFAULT_GENERAL.modules[id]])) as Record<ModuleId, boolean>
   return {
     modules,
+    features: featuresFrom(r.features),
     waterEveryMin: intIn(r.waterEveryMin, GENERAL_RANGES.waterEveryMin, DEFAULT_GENERAL.waterEveryMin),
     breakAfterMin: intOrOff(r.breakAfterMin, GENERAL_RANGES.breakAfterMin, DEFAULT_GENERAL.breakAfterMin),
     breakMin: intIn(r.breakMin, GENERAL_RANGES.breakMin, DEFAULT_GENERAL.breakMin),

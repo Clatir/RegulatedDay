@@ -46,6 +46,7 @@ import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest } from './trialEnergy'
 import { useNow } from '../../lib/clock'
 import { useData } from '../../store/data'
+import { useFeature } from '../../store/features'
 import { useTheme } from '../../store/machine'
 
 /** What the window shows: four costs and whether they are the block's own; `mixed` – saved, but not one cost on all the version's days (D640). */
@@ -250,6 +251,7 @@ export function TileCost({
   tabStop?: boolean
 }) {
   const theme = useTheme()
+  const routinesOn = useFeature('routines')
   // The phone (TEL6): a tap on a tile's cost is the tap of the tile (its sheet has the cost) – the label on a tile only says; off a tile (a routine) it opens.
   const compact = useCompact()
   const editable = cost.edit && onChange != null && !(compact && at != null)
@@ -613,7 +615,7 @@ export function TileCost({
               </p>
             )}
             <button type="button" className={POP_BUTTON} aria-pressed={!shown.own} onClick={() => push({ k: 'reset', ask: ask.current })} data-testid="cost-pop-reset">
-              {resetLabel(cost)}
+              {resetLabel(cost, routinesOn)}
             </button>
             {restore && src && <CostRestoreButton name={src.name} label={restore.label} done={restoring} onClick={() => push({ k: 'restore', costs: restore.costs, name: src.name, ask: ask.current })} />}
             {src && (src.reaches?.(intent.own ? intent.costs : null) ?? true) && <CostSourceButton kind={src.kind} name={src.name} label={src.label} holds={holds} onClick={toSource} />}

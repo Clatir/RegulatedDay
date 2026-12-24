@@ -31,6 +31,7 @@ import { DESK_CHAIN_RULE, deskChainPair, MOVED_ON, REGEN_PLAN_RULE, regenPlanUnd
 import { wokeNow, wokeNowHint, type WokeNowUndo } from '@shared/engine/wokeNow'
 import type { RestLateShown, RestLateUndo } from '@shared/engine/restLate'
 import { WIDE_COST_FROM } from '@shared/model/blockCosts'
+import { featureOn } from '@shared/model/features'
 import { olderComputers } from '@shared/model/note'
 import { pushedText } from '@shared/engine/pushApart'
 import { energyOrderVariant } from '@shared/engine/energyOrder'
@@ -357,6 +358,8 @@ interface DayBlockAt {
   taskRel: string | null
   taskBefore: RawRecord | null
   routines: Routine[]
+  /** „Rutyny” are put away (D1130): their steps are neither shown nor ticked, a list written still has them. */
+  away: boolean
 }
 
 /**
@@ -693,7 +696,10 @@ export class WidgetEngine {
         person: (id) => personName(rd, id),
         carried: m.carried,
         ritualFrom,
+        // D1130: a function put away in „Czego nie używasz?” has nothing on any bar (the names and the costs of its blocks stay – `names`, the model).
         routines,
+        noRoutines: !featureOn(rd, 'routines'),
+        noAssess: !featureOn(rd, 'assess'),
         // The day's file the model was counted from (D473: the routine's list it keeps, its ticks – read once, T1115).
         dayFile: m.dayFile,
         cases: requests,
@@ -1389,9 +1395,12 @@ export class WidgetEngine {
     }
   }
 
-  /** D1109: an answer of yours chosen on the card waits there – for a row this morning still asks (one answered meanwhile elsewhere waits for nothing). */
+  /**
+   * D1109: an answer of yours chosen on the card waits there – for a row this morning still asks (one answered meanwhile elsewhere waits for nothing). A row with a
+   * button of its own there (`why` – „Strona B” with the fixes of the week, D1129) holds none: its table unfolded is no answer.
+   */
   private ownWaits({ date, write }: BarMorning): boolean {
-    return this.morningCard?.date === date && this.morningCard.own.some((r) => r === QUEUE_ROW || write.rows.includes(r) || write.waits.some((x) => x.row === r))
+    return this.morningCard?.date === date && this.morningCard.own.some((r) => r === QUEUE_ROW || write.rows.includes(r) || write.waits.some((x) => x.row === r && x.why == null))
   }
 
   /** The IPC `morningCard`: what the card holds now – known to the next click at once. */
@@ -2752,7 +2761,7 @@ export class WidgetEngine {
   private async tickStep(day: string | undefined, blockId: string, stepId: string): Promise<void> {
     const at = await this.dayBlock(day, blockId)
     if (!at) return this.refresh()
-    const out = tickEdits({ date: at.day, day: at.before, block: at.block, stepId, done: true, task: at.taskBefore, routines: at.routines })
+    const out = tickEdits({ date: at.day, day: at.before, block: at.block, stepId, done: true, task: at.taskBefore, routines: at.routines, away: at.away })
     if ('error' in out) {
       this.say(out.error)
       return this.refresh()
@@ -2783,7 +2792,7 @@ export class WidgetEngine {
     const taskRel = block.task ? paths.record('request', block.task) : null
     const taskBefore = taskRel ? (((await folder.recordView(taskRel)) as RawRecord | undefined) ?? null) : null
     const routines = (await folder.collection('routine').catch(() => [])).map(routineFrom).filter((x): x is Routine => !!x)
-    return { day, rel, before, block, taskRel, taskBefore, routines }
+    return { day, rel, before, block, taskRel, taskBefore, routines, away: !featureOn(m.rd, 'routines') }
   }
 
   /** The day's file and the task's record as a change of the steps leaves them: one edit of the queue (and what it made). */
@@ -2803,7 +2812,7 @@ export class WidgetEngine {
   private async pickRoutineVersion(day: string | undefined, blockId: string, version: RoutineVersion): Promise<void> {
     const at = await this.dayBlock(day, blockId)
     if (!at) return this.refresh()
-    const out = routineVersionEdits({ date: at.day, day: at.before, block: at.block, version, routines: at.routines })
+    const out = routineVersionEdits({ date: at.day, day: at.before, block: at.block, version, routines: at.away ? [] : at.routines })
     if ('error' in out) {
       this.say(out.error)
       return this.refresh()
@@ -2823,7 +2832,7 @@ export class WidgetEngine {
     const name = this.names ? blockName(at.block, this.names) : 'blok'
     const version = routineStepsNow(out.day, at.day, at.block, at.routines)?.version ?? 'normal'
     const ids = out.steps.map((s) => s.id)
-    const r = await listWhole(this.d.timer, at.day, at.block.id, at.block.routine ? { version, steps: ids } : null)
+    const r = await listWhole(this.d.timer, at.day, at.block.id, at.block.routine && !at.away ? { version, steps: ids } : null)
     for (const why of r.said) this.say(why)
     const until = this.mono + ROUTINE_UNDO_MS
     if (r.ended) this.stepsUndo = { kind: 'stepsFinished', block: at.block.id, day: at.day, text: finishedLineText(name), until, end: true, routine: false, edits: [] }
@@ -2854,7 +2863,7 @@ export class WidgetEngine {
         { version, steps },
         async () => {
           const at = await this.dayBlock(day, routine.block)
-          const out = at ? routineSaveEdits({ date: day, day: at.before, block: at.block, version, done: add, undone: remove, task: at.taskBefore, routines: at.routines }) : null
+          const out = at ? routineSaveEdits({ date: day, day: at.before, block: at.block, version, done: add, undone: remove, task: at.taskBefore, routines: at.away ? [] : at.routines }) : null
           if (!at || !out) return { ok: false, finished: false }
           if ('error' in out) {
             this.say(out.error)

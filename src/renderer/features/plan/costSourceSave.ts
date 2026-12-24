@@ -16,6 +16,7 @@ import { plDayMonth } from '@shared/format'
 import { sameCosts } from '@shared/model/blockCosts'
 import type { Costs, Variant } from '@shared/model/categories'
 import { changeVariant } from '@shared/model/categoryTree'
+import { featureOn } from '@shared/model/features'
 import { sameOwnCosts, type PlanBlock, type Template } from '@shared/model/plan'
 import { rdFrom, type RdFile } from '@shared/model/rd'
 import { deepEqual } from '@shared/data/merge'
@@ -73,7 +74,8 @@ export function tileSource(b: Pick<PlanBlock, 'id' | 'origin' | 'sourceId' | 'ca
   const now = settingsOn(o.rd.settings, today, Date.now()).categories
   const categories = date === today ? now : settingsOn(o.rd.settings, date).categories
   const s = costSourceOf(b, date, { templates: o.templates, routines: o.routines, categories, rd: o.rd })
-  if (!s) return undefined
+  // „Rutyny” put away (D1130): no button to a routine – nor to the subcategory in its place, which is not where the cost comes from.
+  if (!s || (s.kind === 'routine' && !featureOn(o.rd, 'routines'))) return undefined
   if (s.kind === 'category' || s.kind === 'variant') {
     // A subcategory or a variant not there today (one that comes from a later date) – a write „od dziś” has nothing to write to; one whose cost a later
     // dated entry writes from the block's day or before – the write would not reach the block: no button (T3032).

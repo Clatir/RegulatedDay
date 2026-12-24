@@ -13,8 +13,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { HorizonBlock, HorizonDay } from '@shared/engine/week'
 import type { PastHours } from '@shared/engine/pastFix'
 import type { Costs } from '@shared/model/categories'
+import { featureOn } from '@shared/model/features'
 import type { PlanBlock } from '@shared/model/plan'
 import { logicalClock } from '@shared/format'
+import { ownSteps } from '@shared/model/routineSteps'
 import { whole } from '@shared/nowrap'
 import type { DragKey } from '@shared/engine/groupDrag'
 import type { GroupDay } from '@shared/engine/groupEdit'
@@ -1223,7 +1225,7 @@ function DayColumn({
     for (const b of day.blocks) {
       if (b.outsidePlan) continue
       const d = sourceDiff(horizonSource(b), b.cost, day.date, o)
-      if (d) out.set(b.id, sourceDiffText(d))
+      if (d) out.set(b.id, sourceDiffText(d, featureOn(names.rd, 'routines')))
     }
     return out
   }, [day.blocks, day.date, templates, names.routines, names.settings, names.rd, today])
@@ -1428,7 +1430,7 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
   // D430: a block with its own name says its category beside its hours.
   const kind = blockKind(b.named, names)
   // D440: the counter of the steps „✓ 3/4” (none – nothing).
-  const counter = stepsCounter(b.steps)
+  const counter = b.steps ? stepsCounter(ownSteps({ routine: b.named.routine, task: b.named.task ?? null, steps: b.steps }, names.routines, !featureOn(names.rd, 'routines'))) : null
   // D501: the cost in the tile's bottom right; a low tile has it at the end of the name's row, one beside another shows it only while the pointer is over it.
   // D957 (the phone): a low tile (under 30 px – the name's row is all it has) says its name, not the label of the cost – it stays on a taller tile (a corner under the name, in the seven columns too) and in the block's panel.
   const costAt = !b.cost || row ? null : lanes > 1 ? 'hover' : height >= 30 ? 'corner' : compact ? null : 'row'
@@ -1439,7 +1441,7 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
   // D526: a tile beside another has its label without spaces („1·1·1·1”) also in „3 dni”, so most of its top row still drags the block.
   // D713: „Regeneracja po bloku” in the window of the cost – a block of the plan, not a regeneration (its own, else its routine's, variant's, subcategory's).
   const rules = names.settings.categories[b.categoryId]
-  const regen = !b.outsidePlan && rules && rules.kind !== 'regen' ? regenAfterOfBlock({ regenAfter: b.regenAfter, routine: b.named.routine, variantId: b.named.variantId }, rules, names.routines) : undefined
+  const regen = !b.outsidePlan && rules && rules.kind !== 'regen' ? regenAfterOfBlock({ regenAfter: b.regenAfter, routine: b.named.routine, variantId: b.named.variantId }, rules, names.routines, featureOn(names.rd, 'routines')) : undefined
   const costLabel = (className: string) => b.cost && <TileCost cost={b.cost} id={`week:${date}:${b.id}`} testId={`week-block-${date}-${b.id}-cost`} tight={tight || costAt === 'hover'} className={className} place={costAt ?? undefined} changed={changed} trial={trial} source={onCosts ? source : undefined} scale={onCosts && !b.outsidePlan ? () => blockScale({ where: 'day', ref: date, version: null, block: { id: b.id, durationMin: b.durationMin }, named: b.named, names }) : undefined} onNoEnergy={onCosts ? onNoEnergy : undefined} regenAfter={regen} onRegenAfter={onCosts && regen ? onRegenAfter : undefined} onChange={onCosts} />
   const title = `${name} · ${logicalClock(b.startMin)}–${logicalClock(b.endMin)} · ${blockStateText(b.state, b.outsidePlan)}${b.supposed ? ` · ${SUPPOSED_TILE_TEXT}` : ''}${b.background ? ' · w tle' : ''}${attach ? ` · ${attachBadgeTitle(attach)}` : ''}`
   const nameContent = (

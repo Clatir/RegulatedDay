@@ -196,4 +196,13 @@ describe('arkusz „Teraz” ma wszystko, co pełny pasek (D1127, D1042)', () =>
       expect([...bar].filter((c) => ofStep.test(c) && !phone.has(c))).toEqual([])
       if (view.day != null) expect(bar.size).toBeGreaterThan(1)
     }, 60_000)
+
+  // D1130: the other way round too – what the bar has put away the phone does not have.
+  it('„Ocena puli” schowana w „Czego nie używasz?”: nie da się jej wysłać ani z paska, ani z telefonu', async () => {
+    const view: WidgetView = { ...Object.values(STATES)[0]!, noAssess: true }
+    const all = [...(await sendable('bar', view)), ...(await sendable('sheet', view))]
+    closeNow()
+    expect(all.length).toBeGreaterThan(2)
+    expect(all.filter((c) => c.startsWith('relative'))).toEqual([])
+  }, 60_000)
 })

@@ -27,6 +27,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { durationLabel, logicalClock } from '@shared/format'
 import { skippedHourOf } from '@shared/time/day'
 import { groupOfCategory } from '@shared/model/categoryTree'
+import { featureOn } from '@shared/model/features'
 import { BLOCK_NAME_MAX, isSessionEntry, type PlanBlock } from '@shared/model/plan'
 import { routineMinutes, type Routine } from '@shared/model/routines'
 import { chosenLength } from '@shared/engine/planEdit'
@@ -237,8 +238,10 @@ export function BlockEditor({
     noSession: suggest?.noSession === true,
     onPick: (patch) => void set(patch)
   })
+  // D1130: „Rutyny” put away – no field of them, no word of theirs (the block's routine stays in its record).
+  const routinesOn = featureOn(names.rd, 'routines')
   // D711: where the block's „Regeneracja po bloku” comes from when it has none of its own.
-  const regen = regenAfterOfBlock(block, rules, names.routines)
+  const regen = regenAfterOfBlock(block, rules, names.routines, routinesOn)
   // D461: a new block saves itself at its first committed field – also one typed with the value it showed already (the start of a
   // draft put by „+ Blok” at the very hour you type).
   const commitSame = newBlock != null
@@ -249,7 +252,7 @@ export function BlockEditor({
         ...(sessions ?? []).map((s) => ({ value: `${SESSION_ANCHOR}${s.id}`, label: `po sesji ${s.name}` })),
         ...anchorCandidates(plan, block.id).map((b) => ({ value: b.id, label: `po: ${blockName(b, names)}${b.startMin != null ? ` (${logicalClock(b.startMin)})` : ''}` }))
       ]
-  const routine = block.routine ? names.routines.find((r) => r.id === block.routine) : undefined
+  const routine = routinesOn && block.routine ? names.routines.find((r) => r.id === block.routine) : undefined
   const [making, setMaking] = useState<'routine' | 'variant' | 'category' | null>(null)
   const compact = useCompact()
   const today = useData((s) => s.view?.today ?? '')
@@ -439,7 +442,7 @@ export function BlockEditor({
           <RegenAfterChoice value={regen.mode} onChange={(regenAfter) => void set({ regenAfter })} testId="block-regen-after" disabled={readOnly} />
         </Field>
       )}
-      {rules?.kind === 'routine' && (
+      {rules?.kind === 'routine' && routinesOn && (
         <Field label="Rutyna" labelWidth={92}>
           <div className="flex items-center gap-1.5">
             <Choice

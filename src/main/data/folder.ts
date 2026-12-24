@@ -53,6 +53,7 @@ import { gameView, regenWaysOf, ROOM_ITEMS, storedWays, type Celebration, type G
 import { sideBOf, storedModules, type DayMeasure, type MeasureModules, type SideB } from '@shared/engine/sideB'
 import type { DaySummary } from '@shared/engine/daySummary'
 import { periodFrom, statsOf, type DayStats, type StatsPeriod, type StatsResult } from '@shared/engine/stats'
+import { blockSamples, durationHint, hintRulesOf } from '@shared/durationHint'
 import { blockDurations, DURATION_HISTORY_DAYS, durationHistoryOf, type DurationHistory, type DurationSample } from '@shared/engine/durationHistory'
 import { PAST_BLOCK_DAYS, pastBlocksOf, pastBlockSamples, type PastBlock } from '@shared/similar'
 import { calibrationPeriod, costProposals, feltCosts, feltCountsOf, feltDays, inCalibration, timeProposals, type CalibrationDay, type CalibrationPeriod, type CostEvidence, type CostProposal, type FeltCounts, type FeltEstimate, type TimeProposal, type TimeSample } from '@shared/engine/calibration'
@@ -78,6 +79,8 @@ import { shortNightOf, type ShortNight } from '@shared/engine/shortNight'
 import { acceptCheckinAt, acceptedCheckinEvent, CHECKIN_DONE_TEXT, CHECKIN_GONE_TEXT, CHECKIN_SKIPPED_DAY_TEXT, checkedIn, checkinEvent, checkinOpen, strandedCheckin, USUAL_ANSWERS, type CheckinWriteResult } from '@shared/engine/checkin'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
+import { featureOn } from '@shared/model/features'
+import { ownSteps } from '@shared/model/routineSteps'
 import { routineCostsOf, routineFrom, routinesRegenAfterOf, type Routine } from '@shared/model/routines'
 import { countDatesToRead, ruleDates, seriesFrom, seriesLast, seriesPlans, typeOfDays, type Series, type SeriesPlan } from '@shared/model/series'
 import type { CsvDay } from '@shared/engine/csv'
@@ -1279,7 +1282,12 @@ export class DataFolder {
       }
       const names = namesOn(date)
       // An occurrence of a series is found as its series (one record, D401), never once per day.
-      return plan.filter((b) => b.origin !== 'series').map((b) => ({ date, id: b.id, title: blockName(b, names), note: b.note, ...(b.steps.length ? { steps: b.steps.map((x) => ({ title: x.title })) } : {}) }))
+      return plan
+        .filter((b) => b.origin !== 'series')
+        .map((b) => {
+          const steps = ownSteps(b, routines, !featureOn(rd, 'routines'))
+          return { date, id: b.id, title: blockName(b, names), note: b.note, ...(steps.length ? { steps: steps.map((x) => ({ title: x.title })) } : {}) }
+        })
     })
     return { blocks: per.flat(), complete }
   }
@@ -2459,7 +2467,11 @@ export class DataFolder {
     // The proposals go against the values the window changes – its own view, with your edits still in the queue.
     const inp = await this.inputs(true)
     const settings = settingsOn(inp.changes, today, at)
-    const out = { period, time: timeProposals(samples, inp.templates, today), costs: costProposals(evidence, settings), felt }
+    // D1129: the lengths „zwykle trwa …” says are the review's too, and one set since the measuring began is not proposed again.
+    const rules = samples.length ? hintRulesOf(rdFrom(await this.recordView(paths.settings)).general) : null
+    const history = rules && (await this.durationHistory(at).catch(() => null))
+    const usual = (category: string, minutes: number) => durationHint(blockSamples(history, category), minutes, rules)?.minutes ?? null
+    const out = { period, time: timeProposals(samples, inp.templates, today, { since: period.from, usual }), costs: costProposals(evidence, settings), felt }
     if (!o.felt) return out
     // T3566: the days of the felt costs – while the period runs, its own (counted above, once); after it, the recent qualifying ones.
     const days = feltDays(all, today)

@@ -1557,6 +1557,60 @@ describe('widget w procesie głównym', () => {
     expect(w.current().lines.some((l) => l.id.startsWith('routineSaved:'))).toBe(false)
   })
 
+  it('„Rutyny” i „Ocena puli” schowane (D1130): bez linii, kroków i „Ocena puli ▸”; blok rutyny zaczyna się i kończy jak zwykły, własne kroki zostają, włączone wracają', async () => {
+    mkdirSync(join(dataDir, 'routines'), { recursive: true })
+    writeFileSync(join(dataDir, paths.record('routine', 'r')), JSON.stringify({ schema: 1, id: 'r', name: 'Poranna', normal: [{ id: 'woda', name: 'woda', min: 2 }, { id: 'kot', name: 'kot', min: 8 }], worse: [], costs: { head: 4, emotions: 1, senses: 1, body: 0 } }))
+    const blocks = [
+      { id: 'rut', categoryId: 'rutyny', startMin: 8 * 60, durationMin: 10, fixed: false, origin: 'user', routine: 'r' },
+      { id: 'rut2', categoryId: 'rutyny', startMin: 10 * 60, durationMin: 30, fixed: false, origin: 'user', routine: 'r' },
+      { id: 'own', categoryId: 'rutyny', startMin: 11 * 60, durationMin: 30, fixed: false, origin: 'user', routine: 'r', steps: [{ id: 'woda', title: 'woda', order: 0 }, { id: 'k', title: 'swój krok', order: 1 }] }
+    ]
+    writeFileSync(join(dataDir, paths.day(DAY)), JSON.stringify({ schema: 1, date: DAY, blocks }))
+    const rdFile = join(dataDir, 'rd.json')
+    const plain = existsSync(rdFile) ? (JSON.parse(readFileSync(rdFile, 'utf8')) as Record<string, unknown>) : { schema: 1 }
+    const { w, folder, at, clock } = await make()
+    const show = async (on: boolean) => {
+      const raw = (await folder.recordView('rd.json')) as Record<string, unknown> | null
+      const next = { ...(raw ?? plain), general: { features: { routines: on, assess: on } } }
+      const entry = recordEdit('rd.json', raw ?? null, next)
+      if (entry) await folder.edit([{ ...entry, edits: entry.edits.map((x) => ({ ...x, path: x.path.map(String) })) }])
+      await w.refresh()
+    }
+    const routineLines = () => w.current().lines.filter((l) => l.id.startsWith('routine:')).map((l) => l.id)
+    await show(false)
+    expect(routineLines()).toEqual([])
+    expect(w.current()).toMatchObject({ routines: [], noAssess: true })
+    // A click of a line drawn a moment before writes nothing.
+    await w.act('line', `routine:${DAY}:rut|all`, 'bar')
+    expect((await folder.readDay(DAY)).events.filter((e) => e.k === 'routine.done')).toEqual([])
+    at(10 * 60)
+    await folder.timerClick({ a: 'start', block: 'rut2' })
+    await w.refresh()
+    expect(w.current().block?.name).toBe('Poranna')
+    // Its cost is the routine's as before – „Koszt ▸” only names no routine.
+    expect(w.current().cost).toMatchObject({ costs: { head: 4 }, baseFrom: 'routine', noRoutine: true })
+    expect(w.current().steps).toBeNull()
+    clock.now += 60_000
+    await w.refresh()
+    await w.act('finished', undefined, 'bar')
+    expect((await folder.readDay(DAY)).events.filter((e) => e.k === 'block.end').map((e) => (e as { block?: string }).block)).toEqual(['rut2'])
+    expect(routineLines()).toEqual([])
+    at(11 * 60)
+    await folder.timerClick({ a: 'start', block: 'own' })
+    await w.refresh()
+    // A list made of the routine's (T1102): only the step beside it, and ticked off it ends the block – the routine's still wait.
+    expect(w.current().steps).toEqual({ block: 'own', step: { id: 'k', title: 'swój krok', n: 1 }, total: 1 })
+    clock.now += 60_000
+    await w.act('step', 'own|k', 'bar')
+    const after = (await folder.readDay(DAY)).events
+    expect(after.filter((e) => e.k === 'block.end').map((e) => (e as { block?: string }).block)).toEqual(['rut2', 'own'])
+    expect(after.filter((e) => e.k === 'routine.done')).toEqual([])
+    await w.refresh()
+    await show(true)
+    expect(routineLines()).toEqual(expect.arrayContaining([`routine:${DAY}:rut`, `routine:${DAY}:rut2`]))
+    expect(w.current().noAssess).toBeUndefined()
+  })
+
   it('nieudana kopia – cicha linia od razu; folder niedostępny – „N zmian zapisze się po powrocie folderu danych” (A3-06, A3-07)', async () => {
     const { w, folder, at } = await make({ backupFailed: true })
     await folder.check()

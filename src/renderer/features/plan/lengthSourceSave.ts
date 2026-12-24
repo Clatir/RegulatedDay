@@ -14,6 +14,7 @@ import { durationLabel } from '@shared/format'
 import { defaultMinOf, type CategoryRules } from '@shared/model/categories'
 import { changeVariant } from '@shared/model/categoryTree'
 import { deepEqual } from '@shared/data/merge'
+import { featureOn } from '@shared/model/features'
 import type { PlanBlock, Template } from '@shared/model/plan'
 import { rdFrom, type RdFile } from '@shared/model/rd'
 import { routineFrom, routineMinutes, routineSteps, scaleSteps, type Routine, type RoutineVersion } from '@shared/model/routines'
@@ -38,7 +39,7 @@ export interface LengthSource {
 
 /**
  * D662, D663 (T3097): the length's source of the block `b` of the day `date` other than a template – null: a template's block (its button is D649's), no
- * source (a series, a buffer, a layer, a thing in the archive), a length a variant set (D313, as D649), the source gives this length already, or a write „od
+ * source (a series, a buffer, a layer, a thing in the archive; a routine while „Rutyny” are put away, D1130), a length a variant set (D313, as D649), the source gives this length already, or a write „od
  * dziś” would not reach the block's day (a later dated entry writes over it – `lengthReaches`, przegląd 3). One basis: `categories` – the settings of the
  * block's day (what it got, also for `chosenLength` of the panel). `version` – the routine's version the day counts (`routineStepsOf`); `today` – the day the
  * change of the settings is from; `at` – the instant of the write (now).
@@ -51,7 +52,7 @@ export function blockLengthSource(
 ): LengthSource | null {
   if (b.byVariant) return null
   const s = lengthSourceOf(b, date, o)
-  if (!s || s.kind === 'template') return null
+  if (!s || s.kind === 'template' || (s.kind === 'routine' && !featureOn(o.rd, 'routines'))) return null
   const version = o.version ?? 'normal'
   const minutes = s.kind === 'routine' ? routineMinutes(s.routine, version) : defaultMinOf(o.categories[s.categoryId], s.kind === 'variant' ? s.variantId : null)
   if (minutes === b.durationMin) return null
