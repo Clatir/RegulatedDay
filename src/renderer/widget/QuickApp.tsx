@@ -3,7 +3,10 @@
  * saves a task of your own with this title into „Skrzynka” – „✓ W Skrzynce” under the field for the half second before the main process hides
  * the window (D985, `QuickWindow.afterSave`; the field read-only meanwhile – no keys taken) –, Esc hides it; the text stays while
  * it is hidden for another reason (a click elsewhere) and is gone once saved. A refusal (no folder, no title) is said
- * under the field. Prośby are added as before – this makes only tasks. The words of dates at the end of the title (`!jutro`,
+ * under the field. „Imię: treść” of a known person makes a request instead (D1122): said under the field before Enter with the people's buttons
+ * and „bez osoby”, and after it „Dodano prośbę: … · Cofnij” keeps the window open, as a pasted list does; „+ Prośba do kolejki” of the desktop bar
+ * opens the field as a request's (the computers' window grows by the row of buttons) – it stays one while the window does, after a save too; on the phone
+ * that is the sheet's as the text is (`asRequest` / `onAsRequest`). The words of dates at the end of the title (`!jutro`,
  * `@pt` – D409) are told under the field before Enter, in the place of the refusal (the window's height stays) – with a length, an hour and a subcategory (`#anal`, D600–D602);
  * with nothing to say there the grey line names the words it reads (D985, `QUICK_WORDS_HINT` – the computers' window only).
  * A list of lines pasted into the field (N11, D605, D606) is asked about under it first („Dodać 5 spraw? · Enter · Esc – jeden tytuł”); Enter saves the
@@ -12,9 +15,9 @@
  * D847 (T4470): there it has „Dodaj” beside the field and „Wyślij” on the keyboard, no word of Enter or Esc, buttons in the pasted list's question; the text
  * is the sheet's (`text` / `onText`: it survives the sheet's closing, as it stays in the computers' hidden window).
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { TITLE_MAX } from '@shared/model/requests'
-import { quickPreview } from '@shared/quickDates'
+import { pickPerson, quickEntry, quickEntryPreview, type QuickPerson } from '@shared/quickRequest'
 import { QUICK_UNDO_ASKED, quickListSavedText, quickUndoText } from '@shared/quickList'
 import { QUICK_NAME, QUICK_SAVED_MARK, QUICK_SAVED_MS, QUICK_SAVED_SPARE_MS, QUICK_WORDS_HINT } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
@@ -25,8 +28,10 @@ import { setWindowEscape } from '../lib/escape'
 import { useQuickToday } from './quickToday'
 import { PasteAnswer } from './PasteAnswer'
 import { usePasteList } from './usePasteList'
+import { useTaskLike } from '../features/cases/TaskLikeHint'
+import { EntryPreview, PersonChips } from '../features/cases/QuickRequest'
 
-export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () => void; onSaved?: (title: string) => void; text?: string; onText?: (text: string) => void }) {
+export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldRequest, onAsRequest }: { onDone?: () => void; onSaved?: (title: string, request?: true) => void; text?: string; onText?: (text: string) => void; asRequest?: boolean; onAsRequest?: (v: boolean) => void }) {
   const compact = useCompact()
   const [own, setOwn] = useState('')
   const text = held ?? own
@@ -42,11 +47,30 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
   // field is read-only meanwhile – keys typed for the program below („ok”, Enter) and a paste save nothing and stay nowhere.
   const [saved, setSaved] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const { today, nowMin, categories, reload } = useQuickToday(text)
-  const preview = quickPreview(text, today, categories, nowMin)
+  const { today, nowMin, categories, past, people, reload } = useQuickToday(text)
+  // D1122: the field as a request's – „+ Prośba do kolejki” or „bez osoby”; a person is the name at the start of the text.
+  const [ownRequest, setOwnRequest] = useState(false)
+  const asRequest = heldRequest ?? ownRequest
+  const setAsRequest = onAsRequest ?? setOwnRequest
+  // The draft of a task „+ Prośba do kolejki” found in the field: untouched, it is a task's again at the shortcut's next showing.
+  const draft = useRef<string | null>(null)
+  const entryOf = (t: string) => (today == null ? null : quickEntry(t, { today, categories, nowMin, people, asRequest }))
+  const entry = entryOf(text)
+  const preview = entry && quickEntryPreview(entry)
+  const request = asRequest || !!entry?.request
+  // D1121: „Zakupy · 15 min” of a similar task – taken with Tab or a tap; a request takes none.
+  const suggest = useTaskLike({ text: request ? '' : text, past, today, categories, nowMin })
+  const typed = useRef({ text, asRequest })
+  typed.current = { text, asRequest }
   useEffect(() => {
     setWindowEscape(() => (onDone ? onDone() : window.rd.quickClose()))
-    const off = window.rd.onQuickShown(() => {
+    const off = window.rd.onQuickShown((shownAsRequest) => {
+      // The text left from before keeps what it was; an empty field starts as a task.
+      const was = typed.current
+      if (shownAsRequest) {
+        if (!was.asRequest) draft.current = was.text
+        setAsRequest(true)
+      } else if (!was.text.trim() || was.text === draft.current) setAsRequest(false)
       setError(null)
       setAsked(null)
       setListLine(null)
@@ -80,15 +104,26 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
     if (busy) return
     setBusy(true)
     try {
-      const r = await window.rd.quickAdd(text)
-      if (r.ok) setText('')
-      setListLine(null)
-      if (r.ok && !r.asked) onSaved?.(r.title ?? '')
+      const r = asRequest ? await window.rd.quickAdd(text, undefined, true) : suggest.like ? await window.rd.quickAdd(text, suggest.like) : await window.rd.quickAdd(text)
+      if (r.ok) {
+        setText('')
+        draft.current = null
+        // The computers' window stays with the request's „Cofnij” – and stays a request's for the next one; the phone's sheet closes.
+        if (compact && !r.asked) setAsRequest(false)
+        suggest.reset()
+      }
+      // A request of the computers' window stays with its „Cofnij” (D1122).
+      const undoable = r.ok && r.request && !r.asked && !compact && r.batch ? { text: quickSavedText(r.title ?? '', r), batch: r.batch, until: Date.now() + UNDO_LINE_MS } : null
+      setListLine(undoable)
+      if (r.ok && !r.asked) {
+        if (r.request) onSaved?.(r.title ?? '', true)
+        else onSaved?.(r.title ?? '')
+      }
       // The phone's sheet closes at once (`onSaved`, D847) – the mark is the computers' window's; only while it has the focus: a window hidden
       // before the answer came (Esc, a click elsewhere – its blur is past) would keep it until shown again (T5375).
-      setSaved(r.ok && !r.asked && !compact && document.hasFocus())
+      setSaved(r.ok && !r.asked && !undoable && !compact && document.hasFocus())
       setError(r.ok ? null : r.error)
-      setAsked(r.ok && r.asked ? quickSavedText(r.title ?? '', { asked: true }) : null)
+      setAsked(r.ok && r.asked ? quickSavedText(r.title ?? '', { asked: true, request: r.request }) : null)
     } catch (e) {
       setError(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
@@ -107,7 +142,7 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
     saving.current = true
     setBusy(true)
     try {
-      const r = await window.rd.quickAddMany(lines)
+      const r = asRequest ? await window.rd.quickAddMany(lines, true) : await window.rd.quickAddMany(lines)
       setSaved(false)
       setError(r.ok ? null : r.error)
       setAsked(r.ok && r.asked ? quickListSavedText(r.count, { asked: true }) : null)
@@ -141,13 +176,38 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
       setBusy(false)
     }
   }
-  const paste = usePasteList({ value: text, setValue: setText, input, save: (lines) => (busy || saving.current ? false : (void saveList(lines), true)) })
+  const paste = usePasteList({ value: text, setValue: setText, input, save: (lines) => (busy || saving.current ? false : (void saveList(lines), true)), requests: (lines) => lines.filter((l) => entryOf(l)?.request).length })
+  // The offer (D1121) gives way to whatever the line under the field has to say – and Tab with it.
+  const offers = !paste.question && !error && !asked && !listLine && !saved
+  const chips = request && !paste.question && !listLine && !saved
+  const pick = (person: QuickPerson | null) => {
+    const next = pickPerson(text, people.people, { picked: person, selected: entry?.request?.person?.id ?? null, asRequest })
+    draft.current = null
+    setText(next.text)
+    setAsRequest(next.asRequest)
+    setError(null)
+    setAsked(null)
+    input.current?.focus()
+  }
+  // D1122: the computers' window grows by the row of buttons, and back.
+  const row = useRef<HTMLDivElement>(null)
+  const grown = useRef(0)
+  useLayoutEffect(() => {
+    const extra = !compact && row.current ? row.current.offsetHeight + 4 : 0
+    if (extra === grown.current) return
+    grown.current = extra
+    window.rd.quickGrow?.(extra)
+  })
   return (
     <div className={cx('flex flex-col justify-center gap-1 border bg-panel px-3 py-2', compact ? 'min-h-full border-line' : 'h-full')} style={compact ? undefined : { borderColor: WINDOW_EDGE }} data-testid="quick">
       {!compact && (
-        <label className="text-[12px] text-muted" htmlFor="quick-title">
-          {QUICK_NAME}
-        </label>
+        // The computers' window has room for one line under the field: the offer stands beside the name, what the words set – under the field, both whole.
+        <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+          <label className="shrink-0 text-[12px] text-muted" htmlFor="quick-title">
+            {QUICK_NAME}
+          </label>
+          {offers && suggest.hint}
+        </div>
       )}
       <div className="flex items-center gap-2">
         <input
@@ -177,7 +237,7 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
               if (e.key === 'Enter') e.preventDefault()
               return
             }
-            if (paste.onKeyDown(e)) return
+            if (paste.onKeyDown(e) || suggest.onKey(e, offers)) return
             if (e.key === 'Enter') {
               e.preventDefault()
               void save()
@@ -214,9 +274,10 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
         <span className="text-[12px] text-fg" data-testid="quick-saved">
           {QUICK_SAVED_MARK}
         </span>
-      ) : preview ? (
-        <span className="text-[12px] text-muted" data-testid="quick-preview">
-          {preview}
+      ) : preview || (compact && suggest.hint) ? (
+        <span className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+          {compact && suggest.hint}
+          {preview && <EntryPreview preview={preview} testId="quick-preview" />}
         </span>
       ) : (
         !compact && (
@@ -224,6 +285,11 @@ export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () 
             {QUICK_WORDS_HINT}
           </span>
         )
+      )}
+      {chips && (
+        <div ref={row} className={compact ? 'pt-1' : 'max-h-[100px] shrink-0 overflow-y-auto'}>
+          <PersonChips people={people.people} selected={entry?.request?.person?.id ?? null} onPick={pick} />
+        </div>
       )}
     </div>
   )

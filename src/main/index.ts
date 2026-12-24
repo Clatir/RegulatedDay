@@ -28,6 +28,7 @@ import {
 } from '@shared/api'
 import type { BarSpot, MachinePrefs } from '@shared/machine'
 import { quickListSavedText } from '@shared/quickList'
+import { likeFrom } from '@shared/similar'
 import { quitNotice } from '@shared/sync/syncLines'
 import { peerVersionsOf } from '@shared/nightInstall'
 import { BAR_SPOTS, patchMachinePrefs } from '@shared/machine'
@@ -239,15 +240,16 @@ const widget = new WidgetEngine({
   log,
   batterySaver: () => batterySaverOn && inOneDriveNow(),
   backup: () => hub?.service?.backup ?? null,
-  quickAdd: (title) => quickAdd(title),
+  quickAdd: (title, like, asRequest) => quickAdd(title, like, asRequest),
   quickUndo: (batch) => (hub ? hub.quickUndo(batch) : Promise.resolve({ ok: false, error: 'Aplikacja jeszcze się uruchamia – nic nie cofnięto.', undone: 0, kept: 0 })),
   // „+ Do Skrzynki” of the desktop bar (D564 P15): the bar takes no keys (D229) – the window „Do Skrzynki”, as by its shortcut.
-  openQuick: () => quick?.openFromBar()
+  openQuick: () => quick?.openFromBar(),
+  quickAsRequest: () => quick?.openAsRequest()
 })
 
 /** The quick capture (D385): a task into „Skrzynka” – the window „Do Skrzynki” and the bar's field. */
-function quickAdd(title: unknown): Promise<QuickAddResult> {
-  return hub ? hub.quickAdd(title) : Promise.resolve({ ok: false, error: 'Aplikacja jeszcze się uruchamia – nic nie zapisano.', id: null, title: null })
+function quickAdd(title: unknown, like?: unknown, asRequest?: unknown): Promise<QuickAddResult> {
+  return hub ? hub.quickAdd(title, { like: likeFrom(like), asRequest: asRequest === true }) : Promise.resolve({ ok: false, error: 'Aplikacja jeszcze się uruchamia – nic nie zapisano.', id: null, title: null })
 }
 
 function widgetView(): WidgetView {
@@ -1023,21 +1025,22 @@ function registerIpc(): void {
   })
   // „Sprawy” (D383–D385, D402): the quick capture – saved from „Do Skrzynki”, the window hides half a second later („✓ W Skrzynce”, D985); its
   // shortcut for the settings.
-  handle(CH.quickAdd, async (e, title: unknown) => {
-    const r = await quickAdd(typeof title === 'string' ? title.slice(0, 1000) : '')
+  handle(CH.quickAdd, async (e, title: unknown, like?: unknown, asRequest?: unknown) => {
+    const r = await quickAdd(typeof title === 'string' ? title.slice(0, 1000) : '', like, asRequest)
     if (viewOf(e.sender) === 'quick') {
       // D601: the queue asks about the day's file – the window stays and says it under the field (the bar says it too), never a silent success;
       // a refusal stays too – also when an earlier save's hiding waits (D985, `afterSave`).
-      quick?.afterSave(r, 'title')
-      // D470: the bar says where it went – the quick window is gone already.
+      // D1122: a request stays with its „Cofnij” under the field, as a pasted list does.
+      quick?.afterSave(r, r.request ? 'list' : 'title')
+      // D470: the bar says where it went – a task's quick window is gone already.
       if (r.ok) void widget.quickSaid(r.title ?? '', r)
     }
     return r
   })
   // A pasted list (N11, D605, D606): saved at once as one edit. The window „Do Skrzynki” stays open (its „Cofnij” is under its field) and the bar
   // only says it; the main window's bar and the panel's say it as a line with its own „Cofnij” (`quickUndo`).
-  handle(CH.quickAddMany, async (e, lines: unknown) => {
-    const r = hub ? await hub.quickAddMany(Array.isArray(lines) ? lines.map((x) => (typeof x === 'string' ? x.slice(0, 1000) : '')).slice(0, 500) : []) : ({ ok: false, error: 'Aplikacja jeszcze się uruchamia – nic nie zapisano.', count: 0, notPlaced: 0, batch: null } satisfies QuickAddManyResult)
+  handle(CH.quickAddMany, async (e, lines: unknown, asRequest?: unknown) => {
+    const r = hub ? await hub.quickAddMany(Array.isArray(lines) ? lines.map((x) => (typeof x === 'string' ? x.slice(0, 1000) : '')).slice(0, 500) : [], asRequest === true) : ({ ok: false, error: 'Aplikacja jeszcze się uruchamia – nic nie zapisano.', count: 0, notPlaced: 0, batch: null } satisfies QuickAddManyResult)
     // The window's list stays with its „Cofnij” under the field: a hiding an earlier title's save started waits no more (D985).
     if (viewOf(e.sender) === 'quick') quick?.afterSave(r, 'list')
     if (r.ok) {
@@ -1047,6 +1050,9 @@ function registerIpc(): void {
     return r
   })
   ipcMain.on(CH.quickClose, () => quick?.close('Esc'))
+  ipcMain.on(CH.quickGrow, (e, extra: unknown) => {
+    if (viewOf(e.sender) === 'quick') quick?.grow(Number(extra))
+  })
   // The settings ask for its state (opened, T759): one Windows refused is tried again first.
   handle(CH.quickShortcut, () => quick?.retry() ?? { key: shortcutOf(prefs()), state: 'off' })
   ipcMain.on(CH.seen, (e, ids: unknown) => {

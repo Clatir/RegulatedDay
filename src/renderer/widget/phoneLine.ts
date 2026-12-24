@@ -63,10 +63,10 @@ export interface PhoneRow {
 /**
  * D1126: the row under the folded bar – always one thing at a time. First the newest result (10 s: `BarLine.said`), then the first question open (`phoneQuestions`); null – none,
  * the folded bar is one row again. While the line itself asks (its button answers „Dalej?”, the check-in, a cost waiting for „Potwierdź”) the row asks
- * nothing: the next question waits for that answer.
+ * nothing: the next question waits for that answer. „Odcinam się” asks nothing (`phoneQuestions`) – its only result is a request just added (D1122).
  */
 export function phoneRow(view: WidgetView, pending: BarPending | null): PhoneRow | null {
-  if (view.hidden || view.day == null) return null
+  if (view.day == null) return null
   const results = view.lines.filter((l) => (RESULT.test(l.id) || l.said != null) && kept(view, l)).sort((a, b) => (b.said ?? 0) - (a.said ?? 0))
   const newest = results[0]
   if (newest) return { kind: 'result', lines: DAY_DONE_LINE.test(newest.id) ? view.lines.filter((l) => DAY_DONE_LINE.test(l.id)) : [newest] }

@@ -37,6 +37,8 @@ import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { DEL_RING, deleteMark, removeTarget, useDeleteResolver, useDeleteSelected, type DeleteTarget } from '../../lib/deleteKey'
 import { doneFromOf, movedNoting } from './doneFrom'
+import { pastTasksOf } from '@shared/similar'
+import { useTaskLike } from './TaskLikeHint'
 import { caseAnswer, changeCase, createRequest, createTask, moveCase, removeCase, undoCaseStep, useCases } from '../../store/cases'
 import { addPerson, saveRd, useData } from '../../store/data'
 import { useDayCount } from '../../store/day'
@@ -285,8 +287,15 @@ export function NewTask({ onClose }: { onClose: () => void }) {
   const rd = useData((s) => s.rd)
   const categories = useMemo(() => quickCategories(rd, today), [rd, today])
   const preview = quickPreview(title, today, categories, quickNowMin(today, now))
+  // D1121: „Zakupy · 15 min” of a similar task beside the field – taken with Tab or a tap; the words of the title win.
+  const requests = useData((s) => s.requests)
+  const past = useMemo(() => pastTasksOf(requests, new Set(categories.map((c) => c.id))), [requests, categories])
+  const suggest = useTaskLike({ text: title, past, today, categories, nowMin: quickNowMin(today, now) })
   // Once: the field is cleared at once and a second Enter (or „Dodaj”) while it saves does nothing; a save that did not happen gives the title back.
-  const add = () => submitTitle(run, title, { set: setTitle, save: async (t) => caseAnswer(await createTask({ title: t })), done: onClose })
+  const add = () => {
+    const like = suggest.like
+    return submitTitle(run, title, { set: setTitle, save: async (t) => caseAnswer(await createTask({ title: t, ...like })), done: onClose })
+  }
   const input = useRef<HTMLInputElement>(null)
   // D607: what was typed before the paste stays – the form stays open with it; an empty field closes, as after a title – while it is still empty.
   // One save at a time (a ref: a second Enter before the next render must meet it).
@@ -334,7 +343,7 @@ export function NewTask({ onClose }: { onClose: () => void }) {
           onChange={(e) => setTitle(e.currentTarget.value)}
           onPaste={paste.onPaste}
           onKeyDown={(e) => {
-            if (paste.onKeyDown(e)) return
+            if (paste.onKeyDown(e) || suggest.onKey(e, !paste.question)) return
             if (e.key === 'Enter') void add()
             if (e.key === 'Escape') {
               e.stopPropagation()
@@ -352,9 +361,10 @@ export function NewTask({ onClose }: { onClose: () => void }) {
       </div>
       {paste.question ? (
         <PasteAnswer paste={paste} testId="case-add-paste" />
-      ) : preview ? (
-        <span className="text-[12px] text-muted" data-testid="case-add-preview">
-          {preview}
+      ) : suggest.hint || preview ? (
+        <span className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+          {suggest.hint}
+          {preview && <span data-testid="case-add-preview">{preview}</span>}
         </span>
       ) : (
         // D979: the hint of the words at the end of a title stands here on the phone (a grey line under the open field), until the field says what its words set.

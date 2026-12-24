@@ -52,9 +52,11 @@ const sprawy = (n: number): string => (n === 1 ? '1 sprawę' : countLabel(n, 'sp
 const skippedLines = (n: number): string => `${n === 1 ? '1 linię' : countLabel(n, 'linia', 'linie', 'linii')} pominięto`
 
 /** The question under the field: „Dodać 5 spraw? · Enter · Esc – jeden tytuł”, past the limit „Dodać 50 spraw? (12 linii pominięto) · …”. */
-export function pasteQuestion(p: PastedList, phone = false): string {
+export function pasteQuestion(p: PastedList, phone = false, requests = 0): string {
+  // D1122: the lines that will be requests are said before the save.
+  const asked = requests ? ` w tym ${countLabel(requests, 'prośbę', 'prośby', 'próśb')}` : ''
   // D847 (T4470): the phone has no Enter and no Esc – the answers are buttons beside the question.
-  return `Dodać ${countLabel(p.lines.length, 'sprawę', 'sprawy', 'spraw')}?${p.skipped ? ` (${skippedLines(p.skipped)})` : ''}${phone ? '' : ' · Enter · Esc – jeden tytuł'}`
+  return `Dodać ${countLabel(p.lines.length, 'sprawę', 'sprawy', 'spraw')}${asked && `,${asked}`}?${p.skipped ? ` (${skippedLines(p.skipped)})` : ''}${phone ? '' : ' · Enter · Esc – jeden tytuł'}`
 }
 
 /**

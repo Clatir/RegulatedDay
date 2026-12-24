@@ -8,6 +8,7 @@ import type { EnergyState } from '@shared/engine/energy'
 import { applyVariant, markerCause, planCause, planWith, variantCauses, variantsFor } from '@shared/engine/variants'
 import { dayFileFrom } from '@shared/model/plan'
 import { computeDay } from '@shared/engine/day'
+import { pastBlockSamples } from '@shared/similar'
 import { block, Scenario } from './dsl'
 
 // A pass-through spy: how many times a variant counts the day again.
@@ -335,6 +336,8 @@ describe('warianty przy rezerwie energii', () => {
     expect(today.blocks.find((b) => b.id === 'a')!.durationMin).toBe(30)
     expect(today.blocks.some((b) => b.id === 'b')).toBe(false)
     expect(today.blocks.find((b) => b.id === r.start)).toMatchObject({ categoryId: 'regeneracja', variantId: 'cisza', startMin: 720 })
+    // D1120: the variant put it in – no block added by hand for the suggestions of a new one.
+    expect(pastBlockSamples(today).map((x) => x.categoryId)).not.toContain('regeneracja')
     const moved = dayFileFrom(r.tomorrow, '2026-10-29').blocks.find((b) => b.id === 'b')!
     expect(moved).toMatchObject({ movedFrom: DATE, moves: 0 })
   })

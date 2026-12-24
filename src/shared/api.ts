@@ -7,12 +7,14 @@ import type { Celebration, GameView } from './engine/progress'
 import type { SideB } from './engine/sideB'
 import type { StatsPeriod, StatsResult } from './engine/stats'
 import type { DurationHistory } from './engine/durationHistory'
+import type { PastBlock, PastTask, TaskLike } from './similar'
 import type { GoalsView } from './engine/goals'
 import type { DaysView, WeekView } from './engine/week'
 import type { MonthView } from './engine/calendarViews'
 import type { GoalsPatch } from './model/goals'
 import type { CloseOptions, RitualValue, RitualView } from './engine/ritual'
 import type { CasesRitual } from './engine/cases'
+import type { QuickPeople } from './quickRequest'
 import type { QuickCategory } from './quickDates'
 import type { ResultCode } from './engine/timer'
 import type { GroupSkip } from './engine/groupEdit'
@@ -119,6 +121,8 @@ export const CH = {
   setGoals: 'rd:setGoals',
   stats: 'rd:stats',
   durationHistory: 'rd:durationHistory',
+  pastBlocks: 'rd:pastBlocks',
+  pastTasks: 'rd:pastTasks',
   planPushed: 'rd:planPushed',
   planArranged: 'rd:planArranged',
   searchDays: 'rd:searchDays',
@@ -137,9 +141,11 @@ export const CH = {
   openAttachments: 'rd:openAttachments',
   showAttachment: 'rd:showAttachment',
   quickAdd: 'rd:quickAdd',
+  quickPeople: 'rd:quickPeople',
   quickAddMany: 'rd:quickAddMany',
   quickUndo: 'rd:quickUndo',
   quickClose: 'rd:quickClose',
+  quickGrow: 'rd:quickGrow',
   quickToday: 'rd:quickToday',
   quickCategories: 'rd:quickCategories',
   onQuickShown: 'rd:onQuickShown',
@@ -179,8 +185,10 @@ export interface QuickAddResult {
   asked?: true
   /** D601: „@jutro 15:00” asked for, but the block was not put (saved in „Skrzynka” with its date) – why („ten dzień już minął”). */
   notPlaced?: string
-  /** D975: the id of its „Cofnij” (`quickUndo`) – only the phone's quick entry asks for it. */
+  /** D975: the id of its „Cofnij” (`quickUndo`) – the phone's quick entry asks for it, and every request has one (D1122). */
   batch?: string
+  /** D1122: a request was made, not a task – `title` is its person and note. */
+  request?: true
 }
 
 /**
@@ -393,6 +401,10 @@ export type WidgetAction =
   | 'extendStep'
   /** The bar's field of the quick capture (D385): its title into „Skrzynka”. */
   | 'quickAdd'
+  /** The suggestion of a similar task accepted in that field (D1121), sent right before its `quickAdd`: `<estimate or empty>|<subcategory or empty>`. */
+  | 'quickLike'
+  /** The bar's field was opened as a request („+ Prośba do kolejki”, D1122), sent right before its `quickAdd`. */
+  | 'quickAsRequest'
   /** „+ Do Skrzynki” of the desktop bar (D564 P15): the window „Do Skrzynki” as the shortcut shows it – only from the desktop bar. */
   | 'quickOpen'
   /** The tick of the bar's step line (D440): `<block>|<step>` ticked off on the bar's day. */
@@ -1188,6 +1200,10 @@ export interface RdApi {
   durationHistory(): Promise<DurationHistory>
   /** The blocks of all days with files, past and coming, for the global search (Ctrl K); read when the palette opens. */
   searchDays(): Promise<SearchCorpus>
+  /** The blocks you added by hand before (D1120), read once when the field of a new block opens. */
+  pastBlocks(): Promise<PastBlock[]>
+  /** The tasks a new one can take its subcategory and estimate from (D1121) – for the bar and the window „Do Skrzynki”. */
+  pastTasks(): Promise<PastTask[]>
   /** Only the phone (T4190; a computer has none): the older days whose logs are not on it. */
   oldLogs?(): Promise<OldLogs>
   /** Only the phone: those logs fetched now (the user's „Pobierz”); the state once done. */
@@ -1277,20 +1293,24 @@ export interface RdApi {
   openAttachments(ids: string[]): Promise<AttachmentOpen[]>
   /** „Pokaż w folderze” of a file attachment. */
   showAttachment(id: string): Promise<AttachmentOpen>
-  /** The quick capture (D385): a task of your own with this title into „Skrzynka” (the window „Do Skrzynki”). */
-  quickAdd(title: string): Promise<QuickAddResult>
+  /** The quick capture (D385): a task of your own with this title into „Skrzynka” (the window „Do Skrzynki”) – or a request, „Imię: treść” (D1122; `asRequest` – the field was opened as one). */
+  quickAdd(title: string, like?: TaskLike, asRequest?: boolean): Promise<QuickAddResult>
   /** A pasted list (N11, D605): each line as the quick capture takes a title, at most 50, in one edit; its „Cofnij” is `quickUndo(batch)`. */
-  quickAddMany(lines: string[]): Promise<QuickAddManyResult>
+  quickAddMany(lines: string[], asRequest?: boolean): Promise<QuickAddManyResult>
+  /** The people „Imię: …” of the quick capture may name (D1122). */
+  quickPeople(): Promise<QuickPeople>
   /** „Cofnij” of a pasted list saved by `quickAddMany` (D606): its sprawy and blocks taken away – except what changed since. */
   quickUndo(batch: string): Promise<QuickUndoResult>
   /** The window „Do Skrzynki” closes (Esc, after Enter saved). */
   quickClose(): void
+  /** The window „Do Skrzynki” needs `extra` CSS px over its usual height (the people's buttons, D1122). */
+  quickGrow(extra: number): void
   /** The logical day by the main process's clock – the one the quick capture saves with; the preview of its words counts from it (D454). */
   quickToday(): Promise<QuickClock>
   /** The subcategories „#…” of the quick capture may name, in the order of the tree of „Kategorie” (D600) – the preview names the one chosen. */
   quickCategories(): Promise<QuickCategory[]>
-  /** The window „Do Skrzynki” was shown by the shortcut: its field takes the keys. */
-  onQuickShown(cb: () => void): () => void
+  /** The window „Do Skrzynki” was shown by the shortcut: its field takes the keys. `asRequest` – by „+ Prośba do kolejki” of the desktop bar (D1122). */
+  onQuickShown(cb: (asRequest?: boolean) => void): () => void
   /** The global shortcut of the quick capture on this computer, for the settings (D402: „Skrót zajęty przez inny program”). */
   quickShortcut(): Promise<QuickShortcut>
   onQuickShortcut(cb: (s: QuickShortcut) => void): () => void

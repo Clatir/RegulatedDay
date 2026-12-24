@@ -46,6 +46,7 @@ import { closingCommit } from '../../lib/closing'
 import { useEscapeLayer } from '../../lib/escape'
 import { useData, type SaveAnswer } from '../../store/data'
 import { useDurationHint } from '../../store/durationHistory'
+import { useBlockSuggest } from './BlockSuggestions'
 import { DurationHintLine } from './DurationHint'
 import { AutoFields } from './AutoFields'
 import { REGEN_AFTER_NAME, RegenAfterChoice, regenAfterOfBlock } from './RegenAfterField'
@@ -131,6 +132,7 @@ export function BlockEditor({
   dayNotes,
   lengthSource,
   lengthByChoice = false,
+  suggest,
   historyOf,
   begun
 }: {
@@ -204,6 +206,11 @@ export function BlockEditor({
    * gives it the new choice's default length while its length is the one its choice before gave it (`chosenLength`). Left out – the length stays.
    */
   lengthByChoice?: boolean
+  /**
+   * D1120: a new block (the draft of „Dziś”, the one just made on the axis of „Szablony”) – the blocks added before are offered under „Nazwa”;
+   * `lengthYours` – its length came from a range dragged, `noSession` – „Szablony”. Left out – no suggestions.
+   */
+  suggest?: { lengthYours: boolean; noSession?: boolean }
   /** The file of the record „Historia” opens when the place does not say it (a series: the part edited – `series/<id>.json`, UX18); a day's block has its day's plan. */
   historyOf?: string
   /** The block has begun (a day's panel: running, paused or over) – its length is a measure now, no hint from the history (T2933). */
@@ -215,6 +222,15 @@ export function BlockEditor({
   const rules = names.settings.categories[block.categoryId]
   const variants = (rules?.variants ?? []).filter((v) => !v.archived || v.id === block.variantId)
   const set = (patch: Partial<PlanBlock>): void | Promise<SaveAnswer> => (readOnly ? undefined : onChange(patch))
+  const suggestions = useBlockSuggest({
+    on: suggest != null && !readOnly,
+    names,
+    name: block.name ?? '',
+    now: block,
+    lengthYours: suggest?.lengthYours === true,
+    noSession: suggest?.noSession === true,
+    onPick: (patch) => void set(patch)
+  })
   // D711: where the block's „Regeneracja po bloku” comes from when it has none of its own.
   const regen = regenAfterOfBlock(block, rules, names.routines)
   // D461: a new block saves itself at its first committed field – also one typed with the value it showed already (the start of a
@@ -314,8 +330,10 @@ export function BlockEditor({
           sayWhenGone={sayRefusals}
           aria-label="Nazwa bloku"
           data-testid="block-name"
+          {...suggestions.field}
         />
       </Field>
+      {suggestions.list}
       <Field label="Podkategoria" labelWidth={92}>
         <div className="flex items-center gap-1.5">
           <Choice

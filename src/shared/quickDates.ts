@@ -46,8 +46,8 @@ export interface QuickCategory {
   name: string
 }
 
-/** A text as the words compare it: lower case, without the Polish letters („Źródła” → „zrodla”). */
-function plain(s: string): string {
+/** A text as the words compare it: lower case, without the Polish letters („Źródła” → „zrodla”) – the names of people too (D1122). */
+export function plain(s: string): string {
   return s
     .toLowerCase()
     .replace(/ł/g, 'l')

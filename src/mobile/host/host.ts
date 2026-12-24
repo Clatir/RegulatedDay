@@ -23,6 +23,7 @@ import { safeLinkUrl } from '@shared/noteLink'
 import { dayNotices, plannedNotices, PLAN_DAYS, SIGNING_NOTICE_PREFIX, type NoticeCandidate, type PlannedNotice } from '@shared/notifyPlan'
 import { phoneVersionWarning, type PhoneVersionWarning } from '@shared/phoneVersion'
 import { quickListSavedText } from '@shared/quickList'
+import { likeFrom, type TaskLike } from '@shared/similar'
 import { logicalDayOf, weekStart } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
 import { UPDATES_OFF } from '@shared/updateView'
@@ -459,7 +460,7 @@ export class PhoneHost {
         log: this.log,
         now: this.now,
         backup: () => null,
-        quickAdd: (title) => this.needHub().quickAdd(title),
+        quickAdd: (title, like, asRequest) => this.needHub().quickAdd(title, { like, asRequest }),
         quickUndo: (batch) => this.needHub().quickUndo(batch),
         phone: true
       })
@@ -1368,18 +1369,19 @@ export class PhoneHost {
       pathForFile: () => '',
       attachPick: call(() => ({ ids: [], failed: [] })),
       // D975: the phone's quick entry says it with „Cofnij” – `batch` for `quickUndo`.
-      quickAdd: call(async (title: string): Promise<QuickAddResult> => {
-        const r = await this.needHub().quickAdd(typeof title === 'string' ? title.slice(0, 1000) : '', { undo: true })
+      quickAdd: call(async (title: string, like?: TaskLike, asRequest?: boolean): Promise<QuickAddResult> => {
+        const r = await this.needHub().quickAdd(typeof title === 'string' ? title.slice(0, 1000) : '', { undo: true, like: likeFrom(like), asRequest: asRequest === true })
         rememberQuickBatch(r.ok ? r.batch : undefined)
         return r
       }),
       quickUndo: call((batch: string): Promise<QuickUndoResult> => this.needHub().quickUndo(typeof batch === 'string' ? batch : '')),
-      quickAddMany: call(async (lines: string[]): Promise<QuickAddManyResult> => {
-        const r = await this.needHub().quickAddMany(Array.isArray(lines) ? lines.map((x) => (typeof x === 'string' ? x.slice(0, 1000) : '')).slice(0, 500) : [])
+      quickAddMany: call(async (lines: string[], asRequest?: boolean): Promise<QuickAddManyResult> => {
+        const r = await this.needHub().quickAddMany(Array.isArray(lines) ? lines.map((x) => (typeof x === 'string' ? x.slice(0, 1000) : '')).slice(0, 500) : [], asRequest === true)
         if (r.ok) void this.widget?.quickListSaid(quickListSavedText(r.count, { notPlaced: r.notPlaced, ...(r.asked ? { asked: true } : {}) }), r.batch)
         return r
       }),
       quickClose: () => undefined,
+      quickGrow: () => undefined,
       onQuickShown: NONE,
       quickShortcut: call(() => shortcut),
       onQuickShortcut: NONE

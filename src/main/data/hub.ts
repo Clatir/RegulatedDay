@@ -17,9 +17,11 @@ import type { CloseOptions, RitualValue, RitualView } from '@shared/engine/ritua
 import type { ResultCode } from '@shared/engine/timer'
 import { blockFactsOf, casePlan, type CasesRitual } from '@shared/engine/cases'
 import { newId } from '@shared/model/ids'
-import { newTask } from '@shared/model/requests'
-import { dayWord, parseQuickWords, type QuickCategory } from '@shared/quickDates'
+import { CASE_NOTE_MAX, DEFAULT_ESTIMATE_MIN, newRequest, newTask, requestFrom, type RequestRecord } from '@shared/model/requests'
+import { pastTasksOf, type PastBlock, type PastTask, type TaskLike } from '@shared/similar'
+import { dayWord, type QuickCategory } from '@shared/quickDates'
 import { quickCategories } from '@shared/quickCategories'
+import { NO_PERSON_NAME, quickEntry, quickPeopleOf, type QuickPeople } from '@shared/quickRequest'
 import { LIST_MAX, quickUndoPartialText } from '@shared/quickList'
 import { NOT_PLACED, notPlacedBefore, quickNowMin } from '@shared/quickSaid'
 import { logicalClock } from '@shared/format'
@@ -269,6 +271,8 @@ const outcomeOut = (o: StepOutcome): EditOutcome => ({ status: o.status, ...(o.s
 interface QuickLine {
   id: string
   title: string
+  /** D1122: a request – `title` is its person and note. */
+  request: boolean
   record: RawRecord
   /** The day whose axis holds its block; null – none. */
   date: string | null
@@ -1249,22 +1253,24 @@ export class DataHub {
 
   /**
    * The quick capture (D385, D402): a task of your own – only its title – into „Skrzynka”, from the window „Do Skrzynki”
-   * and the bar's field; the words at the title's end (`parseQuickWords`: „!jutro”, „@pt”, „!20.11” – D409; a length „1h30”,
+   * and the bar's field, or a request of a person (D1122: „Imię: treść”, or `asRequest` – the field opened by „+ Prośba do kolejki”); the words at the title's end (`parseQuickWords`: „!jutro”, „@pt”, „!20.11” – D409; a length „1h30”,
    * „#anal” – its subcategory, D600, D602) set its due date, its date of doing, its estimate and its subcategory and leave
    * the title. „@jutro 15:00” (D601): the task is put on that day's axis at once, as „Zaplanuj” of one sprawa does (`casePlan`,
    * nothing pushed apart) – a day gone by, a file of the day or the settings that cannot be read now: saved without a block,
    * `notPlaced` says why. Without an open folder, or without a title – not saved, with why; a folder away – it waits in the
    * queue as every new record (saved). `undo` – the phone's quick entry (D975): the result has `batch`, the id of its „Cofnij” (`quickUndo`).
+   * `like` – the subcategory and the estimate of a similar task you accepted beside the field (D1121): the words of the title win over it, and a
+   * subcategory gone or archived meanwhile is left out.
    */
-  async quickAdd(title: unknown, o: { undo?: boolean } = {}): Promise<QuickAddResult> {
+  async quickAdd(title: unknown, o: { undo?: boolean; like?: TaskLike; asRequest?: boolean } = {}): Promise<QuickAddResult> {
     const f = this.service?.folder
     if (!f) return { ok: false, error: 'Folder danych nie jest otwarty – nic nie zapisano.', id: null, title: null }
-    const draft = await this.quickDraft(f, [typeof title === 'string' ? title : ''], f.clock.now())
+    const draft = await this.quickDraft(f, [typeof title === 'string' ? title : ''], f.clock.now(), o.like, o.asRequest)
     const line = draft.lines[0]
     if (!line) return { ok: false, error: 'Wpisz, co zapisać.', id: null, title: null }
-    // `undo` (the phone's sheet, D975): the write is kept for `quickUndo` – its `batch` comes back.
-    const w = await this.quickWrite(draft, o.undo === true)
-    return { ok: w.ok, error: w.ok ? null : 'Nie zapisano – spróbuj jeszcze raz.', id: w.ok ? line.id : null, title: w.ok ? line.title : null, ...(w.ok && line.placed && !w.asked ? { placed: line.placed } : {}), ...(w.ok && w.asked ? { asked: true as const } : {}), ...(w.ok && line.notPlaced ? { notPlaced: line.notPlaced } : {}), ...(w.batch ? { batch: w.batch } : {}) }
+    // `undo` (the phone's sheet, D975): the write is kept for `quickUndo` – its `batch` comes back. A request always has its „Cofnij” (D1122).
+    const w = await this.quickWrite(draft, o.undo === true || line.request)
+    return { ok: w.ok, error: w.ok ? null : 'Nie zapisano – spróbuj jeszcze raz.', id: w.ok ? line.id : null, title: w.ok ? line.title : null, ...(w.ok && line.request ? { request: true as const } : {}), ...(w.ok && line.placed && !w.asked ? { placed: line.placed } : {}), ...(w.ok && w.asked ? { asked: true as const } : {}), ...(w.ok && line.notPlaced ? { notPlaced: line.notPlaced } : {}), ...(w.batch ? { batch: w.batch } : {}) }
   }
 
   /**
@@ -1273,12 +1279,12 @@ export class DataHub {
    * at most `LIST_MAX` lines, those left without a title (only words) left out; all of it one edit of the queue, one „Cofnij” (`quickUndo` of
    * the `batch` returned). A line whose hour cannot be put on the axis is saved without a block and counted in `notPlaced`.
    */
-  async quickAddMany(lines: unknown): Promise<QuickAddManyResult> {
+  async quickAddMany(lines: unknown, asRequest = false): Promise<QuickAddManyResult> {
     const none = (error: string): QuickAddManyResult => ({ ok: false, error, count: 0, notPlaced: 0, batch: null })
     const f = this.service?.folder
     if (!f) return none('Folder danych nie jest otwarty – nic nie zapisano.')
     const titles = (Array.isArray(lines) ? lines : []).filter((x): x is string => typeof x === 'string' && x.trim() !== '').slice(0, LIST_MAX)
-    const draft = titles.length ? await this.quickDraft(f, titles, f.clock.now()) : null
+    const draft = titles.length ? await this.quickDraft(f, titles, f.clock.now(), undefined, asRequest) : null
     if (!draft || !draft.lines.length) return none('Wpisz, co zapisać.')
     const w = await this.quickWrite(draft, true)
     if (!w.ok) return none('Nie zapisano – spróbuj jeszcze raz.')
@@ -1287,23 +1293,30 @@ export class DataHub {
 
   /**
    * The sprawy of `titles` as the quick capture makes them, nothing written yet: each title through its words (a title left empty – no
-   * sprawa), the day's file of a „@dzień godzina” read once and carried from line to line (`casePlan` on what the lines before it left), so
+   * sprawa; „Imię: …” of a known person, or any title of a field opened as a request, makes a request – D1122, `quickEntry`), the day's file of a „@dzień godzina” read once and carried from line to line (`casePlan` on what the lines before it left), so
    * the blocks of a day are one edit of its file. A day, the settings or a placement that cannot be had – the sprawa without its block, why in `notPlaced`.
    */
-  private async quickDraft(f: DataFolder, titles: readonly string[], now: number): Promise<QuickDraft> {
+  private async quickDraft(f: DataFolder, titles: readonly string[], now: number, like?: TaskLike, asRequest?: boolean): Promise<QuickDraft> {
     const today = logicalDayOf(now)
     const rd = await this.quickRd(f)
     const categories = rd ? quickCategories(rd, today) : []
     const nowMin = quickNowMin(today, now)
+    const people = quickPeopleOf(rd)
     const origin = new Map<string, RawRecord | null>()
     const working: Record<string, RawRecord | null> = {}
     const lines: QuickLine[] = []
     for (const title of titles) {
-      const q = parseQuickWords(title, today, categories, nowMin)
+      const { request, words: q } = quickEntry(title, { today, categories, nowMin, people, asRequest })
       const id = newId()
-      const raw = newTask(id, now, today, { title: q.title, dueDate: q.dueDate, doDate: q.doDate, estimateMin: q.estimateMin, categoryId: q.categoryId })
+      const likeCategory = categories.some((c) => c.id === like?.categoryId) ? like?.categoryId : undefined
+      const note = q.title.slice(0, CASE_NOTE_MAX)
+      const raw = request
+        ? note
+          ? newRequest(id, now, { person: request.person?.id ?? null, estimateMin: q.estimateMin ?? DEFAULT_ESTIMATE_MIN, note, dueDate: q.dueDate, doDate: q.doDate })
+          : null
+        : newTask(id, now, today, { title: q.title, dueDate: q.dueDate, doDate: q.doDate, estimateMin: q.estimateMin ?? like?.estimateMin, categoryId: q.categoryId ?? likeCategory })
       if (!raw) continue
-      const line: QuickLine = { id, title: String(raw.title), record: raw, date: null, placed: null, notPlaced: null }
+      const line: QuickLine = { id, title: request ? `${request.person?.name ?? NO_PERSON_NAME} – ${note}` : String(raw.title), request: !!request, record: raw, date: null, placed: null, notPlaced: null }
       lines.push(line)
       if (q.startMin == null || !q.doDate) continue
       const date = q.doDate
@@ -1451,6 +1464,12 @@ export class DataHub {
     const f = this.service?.folder
     const rd = f ? await this.quickRd(f) : null
     return rd ? quickCategories(rd, logicalDayOf(f ? f.clock.now() : Date.now())) : []
+  }
+
+  /** The people „Imię: …” may name (D1122), as the settings have them now. */
+  async quickPeople(): Promise<QuickPeople> {
+    const f = this.service?.folder
+    return quickPeopleOf(f ? await this.quickRd(f) : null)
   }
 
   /** The logical day of the clock `quickAdd` saves with (D454: the preview of the words of dates counts from it, not from the window's clock). */
@@ -1696,6 +1715,23 @@ export class DataHub {
   /** „Długość z historii” (N6, D625): the minutes the blocks finished in the last 90 days ran, by subcategory. */
   durationHistory(): Promise<DurationHistory> {
     return this.need().durationHistory()
+  }
+
+  /** The blocks added by hand before, for the suggestions of a new block (D1120). */
+  pastBlocks(): Promise<PastBlock[]> {
+    return this.need().pastBlocks()
+  }
+
+  /**
+   * The tasks a new one can learn its subcategory and estimate from (D1121) – for the bar's field and the window „Do Skrzynki”, which load no
+   * data of their own: of the subcategories there are today, never one gone or archived.
+   */
+  async pastTasks(): Promise<PastTask[]> {
+    const f = this.service?.folder
+    const rd = f ? await this.quickRd(f) : null
+    if (!f || !rd) return []
+    const requests = (await f.collection('request')).map(requestFrom).filter((r): r is RequestRecord => !!r)
+    return pastTasksOf(requests, new Set(quickCategories(rd, logicalDayOf(f.clock.now())).map((c) => c.id)))
   }
 
   /** The week of a date (D356): seven days from Monday on one axis – type, blocks, boundary, regeneration. */

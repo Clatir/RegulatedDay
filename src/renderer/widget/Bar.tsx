@@ -22,8 +22,11 @@ import type { Pool } from '@shared/model/categories'
 import { checkField, formatField, parseField } from '@shared/model/fields'
 import { TITLE_MAX } from '@shared/model/requests'
 import { RANGES } from '@shared/model/settings'
-import { quickPreview } from '@shared/quickDates'
+import { pickPerson, quickEntry, quickEntryPreview, type QuickPerson } from '@shared/quickRequest'
 import { QUICK_BUTTON_TEXT, QUICK_NAME } from '@shared/quickName'
+import { likeArg } from '@shared/similar'
+import { EntryPreview, PersonChips } from '../features/cases/QuickRequest'
+import { useTaskLike } from '../features/cases/TaskLikeHint'
 import { barBackground, TONE_SETS, type Theme, type WarnStep } from '@shared/theme'
 import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barLines, barStepText, cutOffHint, END_WORK_TODAY_TEXT, EXTEND_LABEL, EXTEND_MIN, FEWER_LABEL, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, seenIds, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
@@ -498,11 +501,11 @@ const ESTIMATES = [5, 15, 30, 60]
 
 /**
  * „Prośba ▸” unfolded (D311): „Zrobione teraz:” and „Pilne:” with the 3 people asked most often and „inna…”, and
- * „+ Prośba do kolejki”. „Pilne” asks for its estimate first. In the quiet modes (and „Odcinam się”) everything works
+ * „+ Prośba do kolejki” (the field „Do Skrzynki” as a request's, D1122). „Pilne” asks for its estimate first. In the quiet modes (and „Odcinam się”) everything works
  * without a window: another person is „osoba: ?” and „Pilne” takes its default 15 min (spec „Przerwania”); otherwise
  * another person opens the screen of requests.
  */
-function RequestUnfold({ view, mode, close }: { view: WidgetView; mode: BarMode; close: () => void }) {
+function RequestUnfold({ view, mode, close, asRequest }: { view: WidgetView; mode: BarMode; close: () => void; asRequest: () => void }) {
   const [urgent, setUrgent] = useState<{ id: string; name: string } | null>(null)
   const [estimate, setEstimate] = useState(REQUEST_ESTIMATE_MIN)
   const quiet = view.quiet || view.hidden
@@ -510,8 +513,14 @@ function RequestUnfold({ view, mode, close }: { view: WidgetView; mode: BarMode;
     act('request', `${m}|${person}|${est}`)
     close()
   }
-  const queue = () => {
+  const otherPerson = () => {
     act('openMain', 'requests')
+    close()
+  }
+  // „+ Prośba do kolejki” (D1122): the field of „Do Skrzynki” with the people's buttons – the desktop bar takes no keys, so its window.
+  const queue = () => {
+    if (mode !== 'desktop') return asRequest()
+    act('quickOpen', 'request')
     close()
   }
   if (urgent)
@@ -547,7 +556,7 @@ function RequestUnfold({ view, mode, close }: { view: WidgetView; mode: BarMode;
               {p.name}
             </BarButton>
           ))}
-          <BarButton mode={mode} testId={`bar-request-${m}-other`} onAct={() => (quiet ? start(m, '') : queue())}>
+          <BarButton mode={mode} testId={`bar-request-${m}-other`} onAct={() => (quiet ? start(m, '') : otherPerson())}>
             inna…
           </BarButton>
         </div>
@@ -569,21 +578,32 @@ function RequestUnfold({ view, mode, close }: { view: WidgetView; mode: BarMode;
  * (N11, D605) is asked about under the field first (`usePasteList`); Enter saves the lines as sprawy – the bar then says „Dodano 5 spraw · Cofnij” as a
  * line of its own (the main process), a refusal is said under the field. D607: what was typed before the paste stays – the field neither clears nor
  * folds; one empty at Enter clears and folds after the save, but only while it is still empty (what was typed meanwhile is never taken).
+ * „Imię: treść” of a known person, or a field opened by „+ Prośba do kolejki” (`asRequest`), makes a request (D1122): the line says it before
+ * Enter, the people's buttons and „bez osoby” stand under it, and the bar's line of the save has „Cofnij” (the main process).
  */
-function QuickField({ mode, close, text, setText, takeFocus, input }: { mode: BarMode; close: () => void; text: string; setText: (t: string) => void; takeFocus: () => boolean; input: React.RefObject<HTMLInputElement | null> }) {
+function QuickField({ mode, close, text, setText, asRequest, setAsRequest, takeFocus, input }: { mode: BarMode; close: () => void; text: string; setText: (t: string) => void; asRequest: boolean; setAsRequest: (v: boolean) => void; takeFocus: () => boolean; input: React.RefObject<HTMLInputElement | null> }) {
   useEscapeLayer(true, close)
   // The keys come here when the field opens – not when the bar only changed its layout (no day now, the day back).
   useEffect(() => {
     if (takeFocus()) input.current?.focus()
   }, [])
+  const { today, nowMin, categories, past, people } = useQuickToday(text)
+  const entryOf = (t: string) => (today == null ? null : quickEntry(t, { today, categories, nowMin, people, asRequest }))
+  const entry = entryOf(text)
+  const preview = entry && quickEntryPreview(entry)
+  const request = asRequest || !!entry?.request
+  // D1121: „Zakupy · 15 min” of a similar task – taken with Tab or a tap; what was taken goes right before the title. A request takes none.
+  const suggest = useTaskLike({ text: request ? '' : text, past, today, categories, nowMin })
   const save = () => {
     if (!text.trim()) return
+    // A name (or words) alone is no request yet: the text stays in the field.
+    if (entry?.request && !entry.words.title) return setListError('Wpisz, co zapisać.')
+    if (asRequest) act('quickAsRequest')
+    else if (suggest.like) act('quickLike', likeArg(suggest.like))
     act('quickAdd', text.slice(0, TITLE_MAX))
     setText('')
     close()
   }
-  const { today, nowMin, categories } = useQuickToday(text)
-  const preview = quickPreview(text, today, categories, nowMin)
   const [listError, setListError] = useState<string | null>(null)
   const saving = useRef(false)
   // The text of the field now – what a save finds in it when it is answered.
@@ -603,7 +623,7 @@ function QuickField({ mode, close, text, setText, takeFocus, input }: { mode: Ba
     setListError(null)
     // D607: what was typed before the paste stays – the field neither clears nor folds; an empty one does, as after a title.
     const at = text
-    window.rd.quickAddMany(lines).then(
+    ;(asRequest ? window.rd.quickAddMany(lines, true) : window.rd.quickAddMany(lines)).then(
       (r) => {
         saving.current = false
         if (!alive.current) return
@@ -620,7 +640,14 @@ function QuickField({ mode, close, text, setText, takeFocus, input }: { mode: Ba
     )
     return true
   }
-  const paste = usePasteList({ value: text, setValue: setText, input, save: saveList })
+  const paste = usePasteList({ value: text, setValue: setText, input, save: saveList, requests: (lines) => lines.filter((l) => entryOf(l)?.request).length })
+  const pick = (person: QuickPerson | null) => {
+    const next = pickPerson(text, people.people, { picked: person, selected: entry?.request?.person?.id ?? null, asRequest })
+    setText(next.text)
+    setAsRequest(next.asRequest)
+    setListError(null)
+    input.current?.focus()
+  }
   return (
     <div className="flex flex-col gap-0.5" data-testid="bar-quick-field">
       <div className="flex items-center gap-1.5">
@@ -637,7 +664,7 @@ function QuickField({ mode, close, text, setText, takeFocus, input }: { mode: Ba
           }}
           onPaste={paste.onPaste}
           onKeyDown={(e) => {
-            if (paste.onKeyDown(e)) return
+            if (paste.onKeyDown(e) || suggest.onKey(e, !paste.question && !listError)) return
             if (e.key === 'Enter') {
               e.preventDefault()
               save()
@@ -658,12 +685,14 @@ function QuickField({ mode, close, text, setText, takeFocus, input }: { mode: Ba
           {listError}
         </span>
       ) : (
-        preview && (
-          <span className="text-[12px] text-muted" data-testid="bar-quick-preview">
-            {preview}
+        (suggest.hint || preview) && (
+          <span className="flex min-w-0 flex-wrap items-center gap-2 text-[12px] text-muted">
+            {suggest.hint}
+            {preview && <EntryPreview preview={preview} testId="bar-quick-preview" />}
           </span>
         )
       )}
+      {request && !paste.question && <PersonChips people={people.people} selected={entry?.request?.person?.id ?? null} onPick={pick} />}
     </div>
   )
 }
@@ -1346,16 +1375,25 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
   // The title typed into the field of the quick capture: the bar's own, so it stays when the layout changes (T763) – and
   // only then: the field closed (Esc, „+”, saved), it is gone (T767).
   const [quickText, setQuickText] = useState('')
+  // D1122: the field opened as a request („+ Prośba do kolejki”) – it goes with the field, as its text does.
+  const [asRequest, setAsRequest] = useState(false)
   useEffect(() => {
-    if (unfold !== 'quick') setQuickText('')
+    if (unfold === 'quick') return
+    setQuickText('')
+    setAsRequest(false)
   }, [unfold])
+  const openRequestField = () => {
+    quickFocus.current = true
+    setAsRequest(true)
+    setUnfold('quick')
+  }
   const takeQuickFocus = () => {
     const now = quickFocus.current
     quickFocus.current = false
     return now
   }
   const quickInput = useRef<HTMLInputElement>(null)
-  const quickField = <QuickField mode={mode} close={() => setUnfold(null)} text={quickText} setText={setQuickText} takeFocus={takeQuickFocus} input={quickInput} />
+  const quickField = <QuickField mode={mode} close={() => setUnfold(null)} text={quickText} setText={setQuickText} asRequest={asRequest} setAsRequest={setAsRequest} takeFocus={takeQuickFocus} input={quickInput} />
   // A day gone from the view (no folder, a day not counted now): nothing of the day stays unfolded – the panel's 60 s run
   // again and the day's return shows no old unfold; the field of the quick capture stays, with its text (D402: „+” always).
   useEffect(() => {
@@ -1427,7 +1465,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
           ))}
         </div>
       )}
-      {unfold === 'request' && <RequestUnfold view={view} mode={mode} close={() => setUnfold(null)} />}
+      {unfold === 'request' && <RequestUnfold view={view} mode={mode} close={() => setUnfold(null)} asRequest={openRequestField} />}
       {unfold === 'quick' && quickField}
       {routineOpen && <RoutineUnfold key={routineOpen.line} routine={routineOpen} mode={mode} close={() => setUnfold(null)} />}
       {costOpen && <CostUnfold key={costOpen.block} cost={costOpen} mode={mode} close={() => setUnfold(null)} />}
@@ -1571,7 +1609,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
         )}
         {unfold === 'request' && (
           <div className="w-full">
-            <RequestUnfold view={view} mode={mode} close={() => setUnfold(null)} />
+            <RequestUnfold view={view} mode={mode} close={() => setUnfold(null)} asRequest={openRequestField} />
           </div>
         )}
         {unfold === 'quick' && (
@@ -1579,6 +1617,19 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
             {quickField}
           </div>
         )}
+        {/* D1122: the field works here too – what it did (or why not) and the „Cofnij” of a request just added. */}
+        {view.note && holds(view.note.left) && (
+          <div className={cx('w-full text-[12px]', view.note.ok ? 'text-fg' : 'text-rose')} data-testid="bar-note-click">
+            {view.note.text}
+          </div>
+        )}
+        {view.lines
+          .filter((l) => l.id.startsWith('clickUndo:'))
+          .map((l) => (
+            <div key={l.id} className="w-full">
+              <Line line={l} mode={mode} />
+            </div>
+          ))}
         <BarNote view={view} mode={mode} className="w-full" />
       </div>
     )

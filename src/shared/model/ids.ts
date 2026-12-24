@@ -37,6 +37,15 @@ export function derivedId(...parts: ReadonlyArray<string | number>): string {
   return `${cyrb53(text, 1).toString(36).padStart(11, '0')}${cyrb53(text, 2).toString(36).padStart(11, '0')}`
 }
 
+/**
+ * A new id for a block the app makes where nothing computes one (a regeneration put in by its proposal, a day copied): random, in the shape of the
+ * derived ones – what you added by hand is told from what the app made by the id alone (`isDerivedId`, D1120).
+ */
+export const madeId = (): string => derivedId('made', newId())
+
+/** Whether an id is a derived one (two hashes of 11 characters; a random id has 16 or fewer): the block of a template, a session, a week copied… */
+export const isDerivedId = (id: string): boolean => /^[0-9a-z]{22}$/.test(id)
+
 /** The id of a question (spec: day, rule, block, threshold) – shown once, answered once on any computer. */
 export const questionId = (date: string, rule: string, block: string | null, threshold: number): string => `${rule}:${date}:${block ?? '-'}:${threshold}`
 

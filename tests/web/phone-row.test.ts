@@ -122,6 +122,12 @@ describe('co stoi w wierszu (phoneRow)', () => {
     expect(phoneRow(running([FELT], { hidden: true }), null)).toBeNull()
   })
 
+  it('„Odcinam się”: o nic nie pyta, a prośba dodana właśnie z pola ma swój wiersz z „Cofnij” (D1122)', () => {
+    const added = said('clickUndo:request:b1', 1_000)
+    expect(ids(phoneRow(running([added, FELT], { hidden: true }), null))).toEqual(['result', added.id])
+    expect(phoneRow(running([FELT], { hidden: true }), null)).toBeNull()
+  })
+
   it('kropka linii mówi tylko o tym, czego nie widać: pytanie stojące w wierszu jej nie zapala', () => {
     const asks = l(`workEnd:${DAY}:-:1020`, { dot: true })
     const one = running([asks], { dot: true })

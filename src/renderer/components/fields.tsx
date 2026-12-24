@@ -5,7 +5,7 @@
  * fraction. Durations („90”, „1:30”, „1h30”), times of the logical day („+1” before 04:00) and dates without a year
  * („3.01” – the nearest such date) are parsed by @shared/format.
  */
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
 import { clock, durationLabel, logicalClock, DATE_EXAMPLES, parseDate, parseDuration, parseInteger, parseLogicalTime, plDate, type Parsed } from '@shared/format'
 import { parseField } from '@shared/model/fields'
 import { nextDayNote, parseEnd } from '@shared/blockEnd'
@@ -333,8 +333,13 @@ export function DateField({ today, past, back, ...p }: Omit<CommitFieldProps<str
   return <CommitField {...p} parse={(t) => parseDate(t, today, { past, back })} format={plDate} placeholder={p.placeholder ?? DATE_EXAMPLES} />
 }
 
+/** What a list of suggestions beside a field may do to it (D1120): throw away the text being typed – nothing of it is committed. */
+export interface FieldHandle {
+  drop: () => void
+}
+
 /** A text (a name, a note): saved on leaving the field or Enter, Esc throws the edit away; trimmed, at most `max` characters. */
-export function TextField({ value, onCommit, max = 80, multiline, placeholder, className, shellClassName, errorPlacement, sayWhenGone, required, readOnly, autoFocus, onEnter, ...rest }: {
+export function TextField({ value, onCommit, max = 80, multiline, placeholder, className, shellClassName, errorPlacement, sayWhenGone, required, readOnly, autoFocus, onEnter, onType, onKey, handle, combo, ...rest }: {
   value: string
   onCommit: (v: string) => void
   max?: number
@@ -355,6 +360,13 @@ export function TextField({ value, onCommit, max = 80, multiline, placeholder, c
    * name of a new block adds it (D431). `false`: nothing was done – the cursor stays in the field, Enter may come again.
    */
   onEnter?: (v: string) => boolean | void
+  /** The text as typed, not committed yet; null – committed or thrown away (a list of suggestions follows it, D1120). */
+  onType?: (text: string | null) => void
+  /** The keys of such a list, before the field's own; true – taken. */
+  onKey?: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => boolean
+  handle?: MutableRefObject<FieldHandle | null>
+  /** The list beside the field, for a screen reader. */
+  combo?: { listId: string; activeId: string | null; expanded: boolean }
   'aria-label'?: string
   'data-testid'?: string
 }) {
@@ -370,8 +382,23 @@ export function TextField({ value, onCommit, max = 80, multiline, placeholder, c
   useEffect(() => {
     if (autoFocus && mayFocus) input.current?.focus({ preventScroll: true })
   }, [])
+  // Thrown away by a suggestion taken: also by a blur of the same moment, which still holds the old text.
+  const dropped = useRef(false)
+  useImperativeHandle(
+    handle,
+    () => ({
+      drop: () => {
+        dropped.current = true
+        setDraft(null)
+        setError(null)
+      }
+    }),
+    []
+  )
   const shown = draft ?? value
   const commit = () => {
+    onType?.(null)
+    if (dropped.current) return
     if (cancelled.current) {
       cancelled.current = false
       setDraft(null)
@@ -402,10 +429,14 @@ export function TextField({ value, onCommit, max = 80, multiline, placeholder, c
     'aria-invalid': !!error,
     'aria-describedby': error ? errorId : undefined,
     onChange: (e: { currentTarget: { value: string } }) => {
+      dropped.current = false
       setDraft(e.currentTarget.value)
       setError(null)
+      onType?.(e.currentTarget.value)
     },
+    ...(combo ? { role: 'combobox', 'aria-expanded': combo.expanded, 'aria-controls': combo.expanded ? combo.listId : undefined, 'aria-activedescendant': combo.activeId ?? undefined, 'aria-autocomplete': 'list' as const } : {}),
     onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (!e.nativeEvent.isComposing && onKey?.(e)) return
       // A character being composed (IME): its Enter is the composition's, not the field's.
       if (e.key === 'Enter' && (!multiline || e.ctrlKey) && !e.nativeEvent.isComposing) {
         const v = (draft ?? value).trim().slice(0, max)
