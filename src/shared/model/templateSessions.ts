@@ -9,7 +9,7 @@
  * (`daySettings`) – the one place the engine reads them, before D511 and after it.
  */
 import { SESSION_CATEGORY, type CategoryRules } from './categories'
-import { ALL_DAYS_YES, PLAN_MIN, isSessionEntry, sessionBlockFields, sessionIdOf, templateFor, templateVersionOn, type BlockSession, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from './plan'
+import { ALL_DAYS_YES, PLAN_MIN, isSessionEntry, sessionBlockFields, sessionIdOf, templateBlocksOn, templateFor, templateVersionOn, type BlockSession, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from './plan'
 import { DAY_TYPES, NY_ZONE, isDayTypeId, type DayTypeId, type MovedLayer, type RulesSettings, type SessionChoice, type SessionDef, type SessionMarket } from './settings'
 import { PL_ZONE, addDays, offsetMin, weekday } from '../time/zone'
 
@@ -71,11 +71,15 @@ export function entryDef(b: SessionEntry, year: number, ask = false): SessionDef
   return { id: sessionIdOf(b), name, zone: b.session.zone, startMin, endMin: startMin + b.durationMin, markets: [...b.session.markets], ask, block: sessionBlockFields(b) }
 }
 
-/** The sessions of a version of a template, in its order – each session's id once, the first of its entries (T1416). */
-export function sessionEntries(version: TemplateVersion): SessionEntry[] {
+/**
+ * The sessions of a version of a template, in its order – each session's id once, the first of its entries (T1416). `date` – those the version has on that
+ * day, as it has them (T6662: a block put in or taken out from a date is no session of the other days – `templateBlocksOn`, the one reader of a version for
+ * a day); left out – those of any of its days.
+ */
+export function sessionEntries(version: Pick<TemplateVersion, 'blocks'>, date?: string): SessionEntry[] {
   const seen = new Set<string>()
   const out: SessionEntry[] = []
-  for (const b of version.blocks) {
+  for (const b of date == null ? version.blocks : templateBlocksOn(version, date)) {
     if (!isSessionEntry(b) || seen.has(sessionIdOf(b))) continue
     seen.add(sessionIdOf(b))
     out.push(b)
@@ -87,7 +91,7 @@ export function sessionEntries(version: TemplateVersion): SessionEntry[] {
 export function templateSessionDefs(version: TemplateVersion, date: string): SessionDef[] {
   const year = yearOf(date)
   const out: SessionDef[] = []
-  for (const b of sessionEntries(version)) {
+  for (const b of sessionEntries(version, date)) {
     const a = dayAnswer(b, date)
     if (a !== 'no') out.push(entryDef(b, year, a === 'ask'))
   }
@@ -141,7 +145,7 @@ export function daySettingsOf(settings: RulesSettings, templates: readonly Templ
   const tpl = templateFor(templates, dayType, weekday(date), date)
   const moved = settings.movedLayer
   if (moved && (tpl ? waitsForMove(moved, tpl.template, tpl.version) : madeMissing(moved, templates, dayType, date))) return { settings: withMovedLayer(settings), tpl }
-  const entries = tpl ? sessionEntries(tpl.version) : []
+  const entries = tpl ? sessionEntries(tpl.version, date) : []
   if (!tpl || !entries.length) return { settings, tpl }
   const defs = templateSessionDefs(tpl.version, date)
   const wd = weekday(date) - 1
@@ -190,7 +194,7 @@ export function allTemplateSessions(templates: readonly Template[], date: string
   for (const t of [...templates].sort(byTemplateId)) {
     if (t.archived) continue
     const v = templateVersionOn(t, date)
-    if (v) for (const b of sessionEntries(v)) if (!out.some((x) => x.id === sessionIdOf(b))) out.push(entryDef(b, year))
+    if (v) for (const b of sessionEntries(v, date)) if (!out.some((x) => x.id === sessionIdOf(b))) out.push(entryDef(b, year))
   }
   return out
 }
@@ -229,7 +233,7 @@ export function sessionOwnersOf(templates: readonly Template[], dayType: string 
   const out: Record<string, SessionOwner> = {}
   const add = (t: Template | undefined, v: TemplateVersion | null | undefined) => {
     if (!t || !v) return
-    for (const b of sessionEntries(v)) if (dayAnswer(b, date) !== 'no') out[sessionIdOf(b)] ??= { templateId: t.id, blockId: b.id }
+    for (const b of sessionEntries(v, date)) if (dayAnswer(b, date) !== 'no') out[sessionIdOf(b)] ??= { templateId: t.id, blockId: b.id }
   }
   const now = isDayTypeId(dayType) ? templateFor(templates, dayType, weekday(date), date) : null
   add(now?.template, now?.version)

@@ -494,12 +494,14 @@ export interface RestDay {
  * back at „not begun” when the rest takes them so: their starts and what goes with them undone (simulated, `withBack`), so that they move with the
  * rest by the same minutes and the blocks after them count them where their plan has them. Each pass keeps those the rest takes on the day with
  * them taken back (a start before the rest stays; one taken back changes where the others stand – again). `keep` – blocks whose start stays (the
- * main process could not take it back). Another day, none of them in the rest – the day itself, `back` empty. `late` – the rest as `restIn` takes it then.
+ * main process could not take it back). Another day, none of them in the rest – the day itself, `back` empty. `late` – the rest as `restIn` takes it then;
+ * what runs in front (`frontOf`) is what the delay comes from: its start always stays, so it never moves with the block it runs into, planned at the same
+ * hour or not (T6659).
  */
 export function restDayOf(day: GroupDay, ids: readonly string[], today: string, keep: readonly string[] = [], late = false): RestDay {
   if (day.ctx.date !== today) return { day, back: [] }
   const at = day.ctx.now
-  const stays = new Set(keep)
+  const stays = new Set([...keep, ...(late ? frontOf(day) : [])])
   let back = day.ctx.plan.flatMap((p): RestBack[] => {
     if (stays.has(p.id)) return []
     const drafts = restStartBack(day.ctx, day.state, p.id, at)
@@ -514,6 +516,9 @@ export function restDayOf(day: GroupDay, ids: readonly string[], today: string, 
   }
   return { day, back: [] }
 }
+
+/** What runs in front now, with the whole of its group (taking back a start of one of them may take the others' along – `restStartBack`). */
+const frontOf = (day: GroupDay): string[] => day.state.forecast.flatMap((p) => (p.running && !p.bg ? groupOf(day.ctx.plan, p.block.id) : []))
 
 /** The day with the starts of `back` taken back – their events after every event of the day (ids of their own), counted again. */
 function withBack(day: GroupDay, back: readonly RestBack[], at: number): GroupDay {
@@ -932,7 +937,7 @@ export function fieldDay(day: GroupDay, raw: Raw | null, take: readonly string[]
 }
 
 /** A block's raw entry in a day's file (none – undefined). */
-const rawEntry = (raw: Raw, id: string): Raw | undefined => dayBlocks(raw).find((x): x is Raw => isRaw(x) && x.id === id)
+export const rawEntry = (raw: Raw, id: string): Raw | undefined => dayBlocks(raw).find((x): x is Raw => isRaw(x) && x.id === id)
 
 /** A block taken out of the day: the raw block of the file to put back (yours), or null – the snapshot's, cancelled for the day. */
 export interface RemovalUndo {

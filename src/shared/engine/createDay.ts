@@ -247,12 +247,12 @@ export function createDay(inp: DayInputs): DaySnapshot {
  * every way a version's block becomes a day's.
  */
 export function templateDayBlocks(templateId: string, version: TemplateVersion, date: string, sessionOf: (sessionId: string) => string | null): PlanBlock[] {
-  // The template's entries (D511), whatever their answer of the day – a second one of a session's id too (T1416): block id →
-  // the session's id (`sessionIdOf`, T1406). None of them is a block of the template on the day.
-  const entries = new Map(version.blocks.filter(isSessionEntry).map((b) => [b.id, sessionIdOf(b)]))
   // D640, D649, D1119: each block with its own cost, length and place of this date – one the day does not have (put in later, taken out by then) is no
   // block of it; a day's block never has the dated fields.
   const blocks = templateBlocksOn(version, date)
+  // The template's entries of the day (D511, T6662), whatever their answer of the day – a second one of a session's id too (T1416): block id →
+  // the session's id (`sessionIdOf`, T1406). None of them is a block of the template on the day.
+  const entries = new Map(blocks.filter(isSessionEntry).map((b) => [b.id, sessionIdOf(b)]))
   const ids = new Map(blocks.map((b) => [b.id, templateBlockId(date, templateId, b.id)]))
   const out: PlanBlock[] = []
   for (const b of blocks) {
@@ -301,6 +301,34 @@ export function snapshotEntries(snapshot: DaySnapshot, date: string): (id: strin
 }
 
 /**
+ * The blocks of a plan (by id) without those that can never start: in a cycle of anchors (anchored to itself, or A→B→A), or anchored to a block that is not
+ * there – and with it the ones after it (repeated: chains of anchors). `elsewhere` – an anchor outside the plan that counts all the same.
+ */
+export function dropLost(out: Map<string, PlanBlock>, elsewhere: (anchor: string) => boolean = () => false): void {
+  const cyclic = new Set<string>()
+  for (const [id, b] of out) {
+    const seen = new Set<string>([id])
+    for (let a = b.anchor; a != null; a = out.get(a)?.anchor ?? null) {
+      if (seen.has(a)) {
+        cyclic.add(id)
+        break
+      }
+      seen.add(a)
+    }
+  }
+  for (const id of cyclic) out.delete(id)
+  for (let changed = true; changed; ) {
+    changed = false
+    for (const [id, b] of out) {
+      if (b.anchor && !out.has(b.anchor) && !elsewhere(b.anchor)) {
+        out.delete(id)
+        changed = true
+      }
+    }
+  }
+}
+
+/**
  * The plan of a day: the snapshot's blocks with your edits laid over them – a block of the file replaces the snapshot's
  * block of the same id, cancelled and moved-away blocks leave, new blocks join; a block anchored to one that left leaves
  * with it.
@@ -317,29 +345,7 @@ export function dayPlan(snapshot: DaySnapshot, dayFile: DayFile | null): PlanBlo
   // A session of the file (one a change of type brought, D511 – none of the snapshot's sessions to bring back) leaves by „nie” too.
   const answers = dayFile?.sessions ?? {}
   for (const b of own.values()) if (!gone.has(b.id) && !out.has(b.id) && !(b.origin === 'session' && b.sourceId && answers[b.sourceId] === 'no')) out.set(b.id, b)
-  // A block in a cycle of anchors (anchored to itself, or A→B→A) can never start: it leaves the plan.
-  const cyclic = new Set<string>()
-  for (const [id, b] of out) {
-    const seen = new Set<string>([id])
-    for (let a = b.anchor; a != null; a = out.get(a)?.anchor ?? null) {
-      if (seen.has(a)) {
-        cyclic.add(id)
-        break
-      }
-      seen.add(a)
-    }
-  }
-  for (const id of cyclic) out.delete(id)
-  // Anchors to blocks that are gone take their blocks with them (repeated: chains of anchors).
-  for (let changed = true; changed; ) {
-    changed = false
-    for (const [id, b] of out) {
-      if (b.anchor && !out.has(b.anchor)) {
-        out.delete(id)
-        changed = true
-      }
-    }
-  }
+  dropLost(out)
   return [...out.values()].map((b) => withDayTicks(b, dayFile))
 }
 

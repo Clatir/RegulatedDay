@@ -10,13 +10,16 @@
  * - Called off – the template's block out from its day (one begun or gone by today – from tomorrow) in every version from then on.
  *
  * A block „po bloku” of the one moved or called off, and the rest of its parallel group, stay where they stood, with their hours (D708 p. 3) – in the
- * template, on the day and in the files of the later days (`releasedInDay`: an anchor to a block the day lost would take its block with it). Pure – `renderer/features/plan/permanent.ts` reads the day in the turn of the save.
+ * template, on the day and in the files of the later days (`releasedInDay`: an anchor to a block the day lost would take its block with it); on a day you
+ * changed by hand nothing its file does not hold moves (`releasedOn`, T6664). Pure – `renderer/features/plan/permanent.ts` reads the day in the turn of the save.
  */
 import { plDayMonth } from '../format'
 import { groupCount } from '../groupText'
 import type { DaySnapshot } from '../model/events'
 import { derivedId } from '../model/ids'
 import {
+  besideAt,
+  durationSteps,
   isSessionEntry,
   placeOf,
   placeSteps,
@@ -36,13 +39,13 @@ import {
 } from '../model/plan'
 import { entryDef } from '../model/templateSessions'
 import { addDays } from '../time/zone'
-import { dayWakeMin, firstFixedStart, SESSION_ANCHOR, sessionBlock, sessionBlockId, templateBlockId, unshiftedStart } from './createDay'
-import { besideOffset, groupRootOf, leaveGroup, plannedStart, type BlockPatch } from './parallel'
+import { dayWakeMin, dropLost, firstFixedStart, SESSION_ANCHOR, sessionBlock, sessionBlockId, templateBlockId, unshiftedStart } from './createDay'
+import { besideOffset, groupRootOf, leaveGroup, NOT_BESIDE, plannedStart, regrouped, type BlockPatch } from './parallel'
 import { keptStart } from './anchorCascade'
 import { anchorsToHours } from './rigid'
 import { templateBlocksOf } from './saveAs'
 import { isOfTemplate, versionForDay } from './templateApply'
-import { fieldFrom, laterField, templateCostArchivedText, templateCostGoneText, tileTemplateOf, type BlockField, type TemplateCostChange } from './templateCost'
+import { templateCostArchivedText, templateCostGoneText, tileTemplateOf, type TemplateCostChange } from './templateCost'
 
 // ─── What a block may keep for good ───
 
@@ -184,56 +187,94 @@ export interface DayFrame {
 
 export const dayFrameOf = (snapshot: DaySnapshot, dayFile: DayFile | null, date: string): DayFrame => ({ date, delta: dayWakeMin(snapshot, dayFile) - snapshot.templateWakeMin, holidays: snapshot.holidays ?? [] })
 
-/** The version's blocks on `on` with an anchor to a session written as `session:<id>` pointing at the session's entry (what `plannedStart` can follow). */
+/**
+ * The version's blocks the day `on` has, by the version's ids, with the links of its plan (`templateDayBlocks`, `dayPlan`): an anchor to a session written as
+ * `session:<id>` – the session's entry (what `plannedStart` can follow), beside a block that is not there – beside none; one after a block that is not there –
+ * no block of the day (a session of the settings' layer is known to the day alone).
+ */
 function linkedOn(v: TemplateVersion, on: string): PlanBlock[] {
-  const entries = new Map(v.blocks.filter(isSessionEntry).map((b) => [`${SESSION_ANCHOR}${sessionIdOf(b)}`, b.id]))
-  return templateBlocksOn(v, on).map((b) => (b.anchor && entries.has(b.anchor) ? { ...b, anchor: entries.get(b.anchor)! } : b))
+  const blocks = templateBlocksOn(v, on)
+  const ids = new Set(blocks.map((b) => b.id))
+  const entries = new Map(blocks.filter(isSessionEntry).map((b) => [`${SESSION_ANCHOR}${sessionIdOf(b)}`, b.id]))
+  const out = new Map(blocks.map((b) => [b.id, { ...b, anchor: (b.anchor && entries.get(b.anchor)) ?? b.anchor, ...(b.alongside && !ids.has(b.alongside) ? NOT_BESIDE : {}) }]))
+  dropLost(out, (a) => a.startsWith(SESSION_ANCHOR))
+  return [...out.values()]
 }
 
-/**
- * Where the day's block `b` (of `plan`) stands in the version `v` from `on` (D1119) – `id`: its id there. After or beside a block the version has on every
- * day from then on (a session of it too) – that block; any other – its hour, in the template's hours (`unshiftedStart`, the morning bounded by the version's
- * first fixed block – the rule of „Zapisz jako szablon…”, D617). Null – the plan gives it no hour.
- */
-export function templatePlaceFor(b: PlanBlock, plan: readonly PlanBlock[], f: DayFrame, templateId: string, v: TemplateVersion, on: string, id: string): BlockPlace | null {
-  const blocks = linkedOn(v, on)
-  const held = new Set(v.blocks.filter((x) => x.until == null).map((x) => x.id))
-  const there = new Map<string, PlanBlock>()
-  for (const x of blocks) if (x.id !== id && held.has(x.id)) there.set(isSessionEntry(x) ? sessionBlockId(f.date, sessionIdOf(x)) : templateBlockId(f.date, templateId, x.id), x)
-  // A block that already follows this one in the template (or stands beside it) cannot be the one it follows: neither would ever start.
-  const byId = new Map(blocks.map((x) => [x.id, x]))
-  const free = (x: PlanBlock | undefined): PlanBlock | null => {
-    const seen = new Set<string>()
-    for (let at = x; at; at = byId.get(at.anchor ?? at.alongside ?? '')) {
-      if (at.id === id || seen.has(at.id)) return null
-      seen.add(at.id)
-    }
-    return x ?? null
+/** Whether `x` starts only after the block `id`, through any chain („po bloku”, „obok”) – or never (a circle of its own): what follows it would never start. */
+function waitsFor(byId: ReadonlyMap<string, PlanBlock>, x: PlanBlock, id: string): boolean {
+  const seen = new Set<string>()
+  for (let y: PlanBlock | undefined = x; y; y = byId.get(y.anchor ?? y.alongside ?? '')) {
+    if (y.id === id || y.anchor === id || y.alongside === id || seen.has(y.id)) return true
+    seen.add(y.id)
   }
+  return false
+}
+
+/** The id a block of the version has on the day `date`. */
+const dayIdOf = (b: PlanBlock, date: string, templateId: string): string => (isSessionEntry(b) ? sessionBlockId(date, sessionIdOf(b)) : templateBlockId(date, templateId, b.id))
+
+/**
+ * The blocks of a stretch as the day `date` with the file `file` has them, by the version's ids (yours, and a template's block of the file the version does not
+ * have, by the day's): changed there, called off there, moved away (T6664) – in the order of the day's plan (`createDay`; which of a group is the first).
+ */
+function withDayFile(blocks: readonly PlanBlock[], file: DayFile, date: string, templateId: string): PlanBlock[] {
+  const hour = (b: PlanBlock): number => (b.anchor ? null : b.startMin) ?? 1e9
+  const byDay = blocks.map((b) => ({ id: dayIdOf(b, date, templateId), b })).sort((x, y) => hour(x.b) - hour(y.b) || (x.id < y.id ? -1 : 1))
+  const ids = new Map(byDay.map((x) => [x.id, x.b.id]))
+  const of = (id: string): string => ids.get(id) ?? id
+  const out = new Map(byDay.map((x) => [x.b.id, x.b]))
+  for (const b of file.blocks) out.set(of(b.id), { ...b, id: of(b.id), anchor: b.anchor && of(b.anchor), alongside: b.alongside && of(b.alongside), ...(b.besideOf ? { besideOf: of(b.besideOf) } : {}) })
+  const gone = new Set([...file.cancelled, ...Object.keys(file.movedTo)].map(of))
+  for (const id of gone) out.delete(id)
+  // An anchor the file names and nothing here knows (a lecture, a series' occurrence) is a block of the day all the same.
+  dropLost(out, (a) => !gone.has(a))
+  return [...out.values()]
+}
+
+/** The files of the later days, by their dates – what a block kept „po bloku” or beside one, and those that followed one kept or called off, meet there (T6664). */
+export type LaterDays = ReadonlyMap<string, DayFile>
+const NO_DAYS: LaterDays = new Map()
+
+/**
+ * Where the day's block `b` (of `plan`) stands in the version `v` from `on` (D1119) – `id`: its id there; null – the plan gives it no hour. The answer goes by
+ * the blocks of a stretch of its days (`stretchesOf`, T6658): after or beside the block the day has it after or beside, while the template has that one and
+ * it does not wait for this one there (neither would ever start); else its hour, in the template's hours (`unshiftedStart`, the morning bounded by the
+ * version's first fixed block on `on` – the rule of „Zapisz jako szablon…”, D617). `day`, `file` – a later day of a stretch of its own you changed by hand, not the
+ * block itself: where that day does not have the one it follows, or has it waiting for this one, its hour too (T6664).
+ */
+function placerFor(b: PlanBlock, plan: readonly PlanBlock[], f: DayFrame, templateId: string, v: TemplateVersion, on: string, id: string): ((blocks: readonly PlanBlock[], day: string, file?: DayFile) => BlockPlace) | null {
   const days = new Map(plan.map((x) => [x.id, x]))
-  const root = groupRootOf(days, b.id)
-  const head = root != null ? free(there.get(root)) : null
-  const beside = head?.alongside == null ? head : null
-  const after = beside == null && root == null && b.anchor ? free(there.get(b.anchor)) : null
-  if (after) return { startMin: null, anchor: isSessionEntry(after) ? `${SESSION_ANCHOR}${sessionIdOf(after)}` : after.id, alongside: null, besideMin: 0 }
   const at = plannedStart(b, days)
   if (at == null) return null
   const year = Number(f.date.slice(0, 4))
   const hourOf = (e: SessionEntry): number => sessionBlock(entryDef(e, year), f.date, f.holidays)?.startMin ?? e.startMin
-  const firstFixed = firstFixedStart(blocks.flatMap((x) => (x.id === id ? [] : [isSessionEntry(x) ? { ...x, startMin: hourOf(x) } : x])))
+  const firstFixed = firstFixedStart(linkedOn(v, on).flatMap((x) => (x.id === id ? [] : [isSessionEntry(x) ? { ...x, startMin: hourOf(x) } : x])))
   const startMin = unshiftedStart({ fixed: b.fixed, anchor: null, durationMin: b.durationMin }, at, f.delta, firstFixed)
-  return { startMin, anchor: null, alongside: beside?.id ?? null, besideMin: beside ? besideOffset(days, b.id) : 0 }
+  const root = groupRootOf(days, b.id)
+  const hour: BlockPlace = { startMin, anchor: null, alongside: null, besideMin: 0 }
+  return (blocks, day, file) => {
+    const byId = new Map(blocks.map((x) => [x.id, x]))
+    const there = new Map(blocks.flatMap((x) => (x.id === id ? [] : [[dayIdOf(x, f.date, templateId), x] as const])))
+    const free = (x: PlanBlock | undefined): PlanBlock | null => (x && !waitsFor(byId, x, id) ? x : null)
+    const head = root != null ? free(there.get(root)) : null
+    const beside = head?.alongside == null ? head : null
+    const after = root == null && b.anchor ? free(there.get(b.anchor)) : null
+    const to = after ?? beside
+    if (!to) return hour
+    if (file && !isSessionEntry(to)) {
+      const own = templateBlockId(day, templateId, id)
+      const ofDay = new Map(withDayFile(blocks, file, day, templateId).map((x) => [x.id, x]))
+      const x = ofDay.get(to.id)
+      // Beside a block that is not there – at its own hour anyway (`plannedStart`).
+      if (!file.blocks.some((y) => y.id === own) && (x ? waitsFor(ofDay, x, id) : after != null)) return hour
+    }
+    if (after) return { startMin: null, anchor: isSessionEntry(after) ? `${SESSION_ANCHOR}${sessionIdOf(after)}` : after.id, alongside: null, besideMin: 0 }
+    return { startMin, anchor: null, alongside: to.id, besideMin: besideOffset(days, b.id) }
+  }
 }
 
 // ─── The template with the change ───
-
-const PLACE: BlockField<BlockPlace> = {
-  value: placeOf,
-  steps: (b, from) => placeSteps(b, from).map((s) => ({ until: s.until, value: s.place })),
-  write: (b, value, steps) => withPlaceSteps(b, value, steps.map((s) => ({ until: s.until, place: s.value }))),
-  same: samePlace,
-  on: templatePlaceOn
-}
 
 /** The template changed, the first day the change takes, and the blocks that followed the block (or stood beside it) and kept their hours – by their ids there, in any version. */
 export interface PermanentChange extends TemplateCostChange {
@@ -245,17 +286,96 @@ const NO_HOUR = 'ten blok nie ma godziny w planie.'
 /** The later of two dates. */
 const laterOf = (a: string, b: string): string => (a > b ? a : b)
 
+/** The places some blocks of a version get on a stretch of its days (from `day` to the next stretch) – by their ids. */
+interface Stretch {
+  day: string
+  places: ReadonlyMap<string, BlockPlace>
+}
+
 /**
- * The blocks of the version that lose `id` from `on` – those „po bloku” of it and the rest of a parallel group it was the first of – where they stood (D708
- * p. 3, D492). `follows` – a block that still goes with it (as on the day); a group stays with it only whole.
+ * The days of the version from `on`, cut where its plan changes inside it (T6656): a block put in or taken out, one at another place or of another length from a
+ * date. The first day of each stretch, in order – a change of one block is judged on every one of them, never on `on` alone: who follows it there, where
+ * they stand and whether it may follow another says only that stretch. Each of `later` the version makes (before `end` – the next one's first day) – a stretch
+ * of its own (T6664).
  */
-function released(v: TemplateVersion, id: string, on: string, follows: (id: string) => boolean): Map<string, BlockPlace> {
-  const blocks = linkedOn(v, on)
+function stretchesOf(v: TemplateVersion, on: string, later: LaterDays = NO_DAYS, end: string | null = null): string[] {
+  const days = new Set([on])
+  for (const d of later.keys()) if (end == null || d < end) for (const x of [d, addDays(d, 1)]) if (x > on) days.add(x)
+  for (const b of v.blocks) for (const d of [b.since, b.until, ...placeSteps(b).map((s) => s.until), ...durationSteps(b).map((s) => s.until)]) if (d != null && d > on) days.add(d)
+  return [...days].sort()
+}
+
+/**
+ * The block with its places of the stretches from the first one's day on (`stretches` – every one of `stretchesOf`): where none says one it stands as it did,
+ * and so on the days before. The same block – none of its days changes. A stretch it is not in (`since`, `until`) says nothing of it.
+ */
+function placedIn(b: PlanBlock, versionFrom: string, stretches: readonly Stretch[]): PlanBlock {
+  const own = stretches.filter((s) => templateBlockIn(b, s.day))
+  const was = own.map((s) => templatePlaceOn(b, s.day))
+  // One that comes to the same stays as written: „obok bloku” keeps the hour it has on the days without that block.
+  const places = own.map((s, i) => {
+    const p = s.places.get(b.id)
+    return p && !samePlace(p, was[i]!) ? p : was[i]!
+  })
+  if (places.every((p, i) => p === was[i])) return b
+  const on = stretches[0]!.day
+  const first = b.since != null ? laterOf(versionFrom, b.since) : versionFrom
+  const before = first < on ? [...placeSteps(b, versionFrom).filter((s) => s.until < on), { until: on, place: templatePlaceOn(b, addDays(on, -1)) }] : []
+  return withPlaceSteps(b, places.at(-1)!, [...before, ...own.slice(1).map((s, i) => ({ until: s.day, place: places[i]! }))])
+}
+
+/** The first day of the version of `t` after `v` – the days of `v` end before it; null – it is the last one. */
+const nextFrom = (t: Template, v: TemplateVersion): string | null => t.versions.reduce<string | null>((min, x) => (x.from > v.from && (min == null || x.from < min) ? x.from : min), null)
+
+/**
+ * The blocks of `blocks` that lose `id` – those „po bloku” of it and the rest of a parallel group it was the first of – where they stood (D708 p. 3, D492); one
+ * beside it while it stands beside another (a file two computers wrote may chain them – `groupRootOf`) goes over to that one. A stretch whose days do not have
+ * `id` itself (it follows a block that is not there) – those beside it stay together as they stand (T1166).
+ * `follows` – a block that still goes with it (as on the day); a group stays with it only whole, and not when it stands beside another block now (`joins`).
+ */
+function released(blocks: readonly PlanBlock[], id: string, follows: (id: string) => boolean, joins = false): Map<string, BlockPlace> {
   const map = new Map(blocks.map((b) => [b.id, b]))
-  const group = leaveGroup(blocks, id)
-  const patches = [...followersOf(blocks, id).filter((p) => !follows(p.id)), ...(group.some((p) => !follows(p.id)) ? group : [])]
+  const root = groupRootOf(map, id)
+  const beside = blocks.flatMap((b) => (b.alongside === id ? [b.id] : []))
+  const group = !map.has(id) ? regrouped(map, beside, null) : root == null ? leaveGroup(blocks, id) : beside.map((x): BlockPatch => ({ id: x, patch: besideAt(root, besideOffset(map, x)) }))
+  const patches = [...followersOf(blocks, id).filter((p) => !follows(p.id)), ...(joins || group.some((p) => !follows(p.id)) ? group : [])]
   return new Map(patches.map((p) => [p.id, placeOf({ ...map.get(p.id)!, ...p.patch })]))
 }
+
+/**
+ * What `released` gives on the day `day` with a file of its own (T6664) – that day no block the file does not hold moves:
+ * - The day has a copy of `id` of its own: what goes with it there still does (kept at another hour – the links stay as they are; called off, `off` – its
+ *   file takes them over, `daysAfterBlock`).
+ * - Else each stands where it stood that day. The rest of a group never beside a block you changed there – that one stands where its own file says; called
+ *   off, those of the file beside it get their hours by the same rule in the file itself, so one of them may be the first of the group.
+ */
+function releasedOn(blocks: readonly PlanBlock[], id: string, follows: (id: string) => boolean, joins: boolean, o: { day: string; file: DayFile | undefined; templateId: string; off: boolean }): Map<string, BlockPlace> {
+  const plain = released(blocks, id, follows, joins)
+  if (!o.file || !plain.size) return plain
+  const inFile = new Set(o.file.blocks.map((b) => b.id))
+  const held = new Set(blocks.flatMap((b) => (inFile.has(dayIdOf(b, o.day, o.templateId)) ? [b.id] : [])))
+  const ofDay = withDayFile(blocks, o.file, o.day, o.templateId)
+  const ids = new Set(ofDay.map((b) => b.id))
+  if (ids.has(id) && held.has(id)) return o.off ? plain : new Map([...plain].filter(([x]) => held.has(x)))
+  const free = (x: string): boolean => plain.has(x) && !held.has(x)
+  const rest = ofDay.filter((b) => (o.off && ids.has(id)) || free(b.id) || (b.anchor !== id && b.alongside !== id))
+  const byDay = released(rest, id, (x) => !plain.has(x), true)
+  // A group the file changes in nothing (also one whose first block is called off there – `groupRootOf`): as on the other days.
+  if (![...plain].some(([x, was]) => held.has(x) || (ids.has(x) && byDay.get(x)?.startMin !== was.startMin) || (was.alongside != null && !plain.has(was.alongside)))) return plain
+  const out = new Map(plain)
+  for (const x of plain.keys()) {
+    if (!free(x)) continue
+    const p = byDay.get(x)
+    // Beside a block of yours, which the template does not have – its hour. One that does not go with it that day (beside a block beside it, which the file put
+    // elsewhere) stays as it is.
+    if (p) out.set(x, p.alongside != null && !blocks.some((b) => b.id === p.alongside) ? { ...p, alongside: null, besideMin: 0 } : p)
+    else if (ids.has(x)) out.delete(x)
+  }
+  return out
+}
+
+/** The blocks with each of `places` its place. */
+const withPlaces = (blocks: readonly PlanBlock[], places: ReadonlyMap<string, BlockPlace>): PlanBlock[] => blocks.map((b) => (places.has(b.id) ? withPlaceSteps(b, places.get(b.id)!, []) : b))
 
 /** The blocks „po bloku” of `id` with their hours by the plan (`anchorsToHours`); `startedAt` – the minute one began at, when the plan gives it none (`keptStart`). */
 function followersOf(plan: readonly PlanBlock[], id: string, startedAt?: (id: string) => number | undefined): BlockPatch[] {
@@ -275,9 +395,6 @@ function followersOf(plan: readonly PlanBlock[], id: string, startedAt?: (id: st
  */
 export const releasedInDay = (plan: readonly PlanBlock[], id: string, startedAt?: (id: string) => number | undefined): BlockPatch[] => [...followersOf(plan, id, startedAt), ...leaveGroup(plan, id)]
 
-/** The blocks of `v` with each of `places` its place from `on`. */
-const placedFrom = (v: TemplateVersion, on: string, places: ReadonlyMap<string, BlockPlace>): PlanBlock[] => v.blocks.map((b) => (places.has(b.id) ? fieldFrom(PLACE, b, v.from, on, places.get(b.id)!) : b))
-
 /** The template, the version that makes the day of the change and its first day – or why not. */
 function targetOn(t: Template, date: string): { version: TemplateVersion; from: string } | string {
   if (t.archived) return templateCostArchivedText(t.name)
@@ -288,22 +405,24 @@ function targetOn(t: Template, date: string): { version: TemplateVersion; from: 
 /**
  * The template with the hour of its block `blockId` as the day's block `b` has it, from the block's day – never before `today` (D1119): the version of that
  * day changed in place, the later ones where the block stands as it did there (one put elsewhere stays). The blocks that follow it in the template and that
- * the day has without it (and the rest of its group) keep their hours; one the day does not have – called off or moved that day, none of its version – says
- * nothing of the template: it follows on. The same template – it has the block there already; a string – why not.
+ * the day has without it (and the rest of its group) keep their hours on the days they followed it (T6657); one the day does not have – called off or moved
+ * that day, none of its version – says nothing of the template: it follows on. `later` – the files of the days after it (`placerFor`, `releasedOn`) and of the
+ * day itself. The same template – it has the block there already on the day of the change (whatever a later date says – that was kept for good too); a string –
+ * why not. `first` – judged on the first day of each version only (`hourToSave`: whether there is anything to write).
  */
-export function templateWithHour(t: Template, b: PlanBlock, plan: readonly PlanBlock[], f: DayFrame, blockId: string, today: string): PermanentChange | string {
+export function templateWithHour(t: Template, b: PlanBlock, plan: readonly PlanBlock[], f: DayFrame, blockId: string, today: string, later: LaterDays = NO_DAYS, first = false): PermanentChange | string {
   const at = targetOn(t, laterOf(f.date, today))
   if (typeof at === 'string') return at
   const old = at.version.blocks.find((x) => x.id === blockId && !isSessionEntry(x) && templateBlockIn(x, at.from))
   if (!old) return templateCostGoneText(t.name)
-  const was = PLACE.on(old, at.from)
+  const was = templatePlaceOn(old, at.from)
   const days = new Map(plan.map((x) => [x.id, x]))
   const follows = (id: string): boolean => {
     const x = days.get(templateBlockId(f.date, t.id, id))
     return x == null || x.anchor === b.id || groupRootOf(days, x.id) === b.id
   }
-  // What the day left behind – judged on the version that makes it; the later versions let go of those only.
-  const left = released(at.version, blockId, at.from, follows)
+  // What the day left behind – judged on the version that makes it; the later days let go of those only.
+  const left = released(linkedOn(at.version, at.from), blockId, follows)
   const stayed = new Set<string>()
   const versions: TemplateVersion[] = []
   for (const v of t.versions) {
@@ -313,26 +432,35 @@ export function templateWithHour(t: Template, b: PlanBlock, plan: readonly PlanB
       continue
     }
     const on = laterOf(at.from, v.from)
-    const place = templatePlaceFor(b, plan, f, t.id, v, on, blockId)
-    if (!place) return NO_HOUR
-    // The version of the day – from its day on; a later one – where it stands as it did there (`laterField` of D640).
-    const next = v === at.version ? fieldFrom(PLACE, x, v.from, on, place) : laterField(PLACE, x, v.from, was, place)
-    if (next === x) {
-      versions.push(v)
-      continue
-    }
-    const loose = v === at.version ? left : released(v, blockId, on, (id) => !left.has(id))
-    for (const id of loose.keys()) stayed.add(id)
-    versions.push({ ...v, blocks: placedFrom(v, on, loose).map((y) => (y.id === blockId ? next : y)) })
+    const placeOn = placerFor(b, plan, f, t.id, v, on, blockId)
+    if (!placeOn) return NO_HOUR
+    const end = nextFrom(t, v)
+    const stretches = (first ? [on] : stretchesOf(v, on, later, end)).map((day): Stretch => {
+      const same: Stretch = { day, places: new Map() }
+      // The version of the day – on each of its days; a later one – where it stands as it did there (`laterField` of D640).
+      if (!templateBlockIn(x, day) || (v !== at.version && !samePlace(templatePlaceOn(x, day), was))) return same
+      const blocks = linkedOn(v, day)
+      const file = later.get(day)
+      const leaves = (joins: boolean) => releasedOn(blocks, blockId, (id) => !left.has(id), joins, { day, file, templateId: t.id, off: false })
+      // Judged without those it leaves: „po bloku” of one that followed it until now is no circle.
+      const place = placeOn(withPlaces(blocks, leaves(false)), day, file)
+      if (samePlace(place, templatePlaceOn(x, day))) return same
+      const loose = leaves(place.alongside != null)
+      if ((end == null || day < end) && blocks.some((y) => y.id === blockId)) for (const id of loose.keys()) stayed.add(id)
+      return { day, places: new Map([...loose, [blockId, place]]) }
+    })
+    if (v === at.version && !stretches[0]!.places.size) return { template: t, from: at.from, stayed: [] }
+    const blocks = v.blocks.map((y) => placedIn(y, v.from, stretches))
+    versions.push(blocks.some((y, i) => y !== v.blocks[i]) ? { ...v, blocks } : v)
   }
   return { template: versions.some((v, i) => v !== t.versions[i]) ? { ...t, versions } : t, from: at.from, stayed: [...stayed] }
 }
 
 /**
  * The template with the block `b` of yours from the day after its own (D1119): the version of that day has it from then on (`since`), the later ones whole.
- * The same template – it has the block already; a string – why not.
+ * `later` – the files of the days after it (`placerFor`). The same template – it has the block already; a string – why not.
  */
-export function templateWithAdded(t: Template, b: PlanBlock, plan: readonly PlanBlock[], f: DayFrame): PermanentChange | string {
+export function templateWithAdded(t: Template, b: PlanBlock, plan: readonly PlanBlock[], f: DayFrame, later: LaterDays = NO_DAYS): PermanentChange | string {
   const at = targetOn(t, addDays(f.date, 1))
   if (typeof at === 'string') return at
   const { id, has } = addedBlockId(t, b.id, at.from)
@@ -347,18 +475,24 @@ export function templateWithAdded(t: Template, b: PlanBlock, plan: readonly Plan
       continue
     }
     const on = laterOf(at.from, v.from)
-    const place = templatePlaceFor(b, plan, f, t.id, v, on, id)
-    if (!place) return NO_HOUR
-    versions.push({ ...v, blocks: [...v.blocks, { ...withPlaceSteps(made, place, []), ...(on > v.from ? { since: on } : {}) }] })
+    const placeOn = placerFor(b, plan, f, t.id, v, on, id)
+    if (!placeOn) return NO_HOUR
+    // After (beside) a block only on the days the version has it – else at its hour (T6658).
+    const days = stretchesOf(v, on, later, nextFrom(t, v))
+    const places = days.map((day) => placeOn(linkedOn(v, day), day, later.get(day)))
+    const steps = days.slice(1).map((until, i) => ({ until, place: places[i]! }))
+    versions.push({ ...v, blocks: [...v.blocks, { ...withPlaceSteps(made, places.at(-1)!, steps), ...(on > v.from ? { since: on } : {}) }] })
   }
   return { template: { ...t, versions }, from: at.from, stayed: [] }
 }
 
 /**
  * The template without its block `blockId` from `date` on (D1119): the version of that day keeps it for the days before (`until`), a later one loses it. The
- * blocks that followed it, and the rest of its group, stay with their hours. The same template – it is out already; a string – why not.
+ * blocks that followed it, and the rest of its group, stay with their hours – each on the days it followed it, also from a later date only (T6656), and never
+ * over an hour of its own from a date (T6657). `later` – the files of the days made without it (`releasedOn`). The same template – it is out already; a
+ * string – why not.
  */
-export function templateWithoutBlock(t: Template, blockId: string, date: string): PermanentChange | string {
+export function templateWithoutBlock(t: Template, blockId: string, date: string, later: LaterDays = NO_DAYS): PermanentChange | string {
   const at = targetOn(t, date)
   if (typeof at === 'string') return at
   const stayed = new Set<string>()
@@ -366,11 +500,17 @@ export function templateWithoutBlock(t: Template, blockId: string, date: string)
     const x = v.from < at.version.from ? undefined : v.blocks.find((y) => y.id === blockId && !isSessionEntry(y))
     const on = laterOf(at.from, v.from)
     if (!x || (x.until != null && x.until <= on)) return v
-    const loose = released(v, blockId, x.since != null ? laterOf(on, x.since) : on, () => false)
-    for (const id of loose.keys()) stayed.add(id)
+    const end = nextFrom(t, v)
+    const stretches = stretchesOf(v, on, later, end).map((day): Stretch => {
+      if (!templateBlockIn(x, day)) return { day, places: new Map() }
+      const blocks = linkedOn(v, day)
+      const places = releasedOn(blocks, blockId, () => false, false, { day, file: later.get(day), templateId: t.id, off: true })
+      if ((end == null || day < end) && blocks.some((y) => y.id === blockId)) for (const id of places.keys()) stayed.add(id)
+      return { day, places }
+    })
     // Out of the version's every day – out of the version; else its days before stay.
     const gone = on <= v.from || (x.since != null && x.since >= on)
-    return { ...v, blocks: placedFrom(v, on, loose).flatMap((y) => (y.id !== blockId ? [y] : gone ? [] : [{ ...y, until: on }])) }
+    return { ...v, blocks: v.blocks.flatMap((y) => (y.id !== blockId ? [placedIn(y, v.from, stretches)] : gone ? [] : [{ ...y, until: on }])) }
   })
   return { template: versions.some((v, i) => v !== t.versions[i]) ? { ...t, versions } : t, from: at.from, stayed: [...stayed] }
 }
@@ -379,6 +519,13 @@ export function templateWithoutBlock(t: Template, blockId: string, date: string)
 export function hourToSave(templates: readonly Template[], b: PlanBlock, plan: readonly PlanBlock[], f: DayFrame, today: string): boolean {
   const target = tileTemplateOf(templates, b, f.date)
   if (!target) return false
-  const r = templateWithHour(target.template, b, plan, f, target.block.id, today)
+  const r = templateWithHour(target.template, b, plan, f, target.block.id, today, NO_DAYS, true)
   return typeof r !== 'string' && r.template !== target.template
 }
+
+/** Whether the template `after` a change of the block `blockId` has another block at another place than `before` – the files of the days say where it stands there (T6664). */
+export const movesOthers = (before: Template, after: Template, blockId: string): boolean =>
+  after.versions.some((v, i) => {
+    const was = new Set(before.versions[i]!.blocks)
+    return v.blocks.some((b) => b.id !== blockId && !was.has(b))
+  })

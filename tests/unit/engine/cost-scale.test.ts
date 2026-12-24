@@ -252,6 +252,20 @@ describe('progi kosztu od dat bloku szablonu (D640, uwaga 4)', () => {
     expect(back.blocks[1]).toMatchObject({ costs: null, costsFrom: { steps: steps('2026-11-25', c(1, 1, 0, 0)), after: null } })
   })
 
+  it('koszt bloku w okresie, w którym bloku już albo jeszcze nie ma (D1119) – bez pozycji i bez zmiany; w pozostałych okresach jak zwykle (T6661)', () => {
+    const a = { ...withSteps(tplBlock('a', c(3, 0, 0, 0)), '2026-11-25', c(1, 0, 0, 0)), until: '2026-11-25' }
+    const b = { ...withSteps(tplBlock('b', c(3, 0, 0, 0)), '2026-11-25', c(1, 0, 0, 0)), since: '2026-11-25' }
+    const gone = { ...tplBlock('gone', c(5, 0, 0, 0)), until: FROM }
+    const t = template([{ from: '2026-11-01', blocks: [a, b, gone], budgetMin: null, maxMin: null }])
+    const p = costScalePlan(input({ templates: [t] }), { ...ALL, scope: ['templates'] })
+    expect(p.items.map((i) => [i.sub, i.until ?? null, i.before, i.after])).toEqual([
+      ['a', '2026-11-25', c(1, 0, 0, 0), c(2, 0, 0, 0)],
+      ['b', null, c(3, 0, 0, 0), c(6, 0, 0, 0)]
+    ])
+    // The block called off by the date of the change alone – nothing to change, no new version.
+    expect(costScalePlan(input({ templates: [template([{ from: '2026-11-01', blocks: [gone], budgetMin: null, maxMin: null }])] }), { ...ALL, scope: ['templates'] }).write.templates).toEqual([])
+  })
+
   it('próg kończący się przed datą przeliczenia nie sięga nowej wersji – bez pozycji; nowa wersja to `versionCopy` (runda 3, uwaga 6) – bez tego progu', () => {
     const t = template([{ from: '2026-11-01', blocks: [withSteps(tplBlock('a', c(2, 1, 0, 0)), '2026-11-20', c(1, 0, 0, 0))], budgetMin: null, maxMin: null }])
     const p = costScalePlan(input({ templates: [t] }), { ...ALL, scope: ['templates'] })

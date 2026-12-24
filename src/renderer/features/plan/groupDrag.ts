@@ -641,7 +641,7 @@ function templateNow(t: TemplateGroupTarget) {
   const v0 = versionFrom(tpl, t.from)
   const { rd, lectures, routines } = useData.getState()
   const day = templateDayOf(tpl, v0, sampleDay(tpl, t.from), { changes: rd.settings, lectures, routines })
-  const toVersion = axisSources(day.ctx.plan, v0.blocks)
+  const toVersion = axisSources(day.ctx.plan, v0.blocks, day.ctx.date)
   const toDay = new Map([...toVersion].map(([dayId, of]) => [of, dayId]))
   return { raw, tpl, v0, day, toVersion, toDay }
 }

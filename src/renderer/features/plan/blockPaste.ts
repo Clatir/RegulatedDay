@@ -96,7 +96,7 @@ async function readSources(keys: readonly ClipKey[], at: number, o: { also?: str
     if (!k.template || !t) continue
     const on = o.on ?? sampleDay(t, k.template.from)
     const version = versionFrom(t, k.template.from)
-    const entryOf = new Map(sessionEntries(version).map((e) => [`${SESSION_ANCHOR}${sessionIdOf(e)}`, e.id]))
+    const entryOf = new Map(sessionEntries(version, on).map((e) => [`${SESSION_ANCHOR}${sessionIdOf(e)}`, e.id]))
     plans.set(clipSource(k), { ctx: { plan: templateBlocksOn(version, on).map((b) => ({ ...b, anchor: (b.anchor && entryOf.get(b.anchor)) ?? b.anchor })) } })
   }
   const placeOf: PasteSources['placeOf'] = (x) => {
@@ -208,7 +208,7 @@ export async function pasteIntoTemplate(o: { keys: readonly ClipKey[]; templateI
     const version = versionFrom(next, o.from)
     const day = templateDayOf(next, version, sample, inputs)
     const added = new Set(copies.map((c) => c.id))
-    const moved = new Set([...axisSources(day.ctx.plan, version.blocks)].flatMap(([dayId, of]) => (added.has(of) ? [dayId] : [])))
+    const moved = new Set([...axisSources(day.ctx.plan, version.blocks, day.ctx.date)].flatMap(([dayId, of]) => (added.has(of) ? [dayId] : [])))
     made = {
       n: copies.length,
       skipped: judged.skipped,

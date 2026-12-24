@@ -50,7 +50,8 @@ paths:
   przy nich – czekają, „ich” – odpadają razem. W oknie zawsze `withOwner`, wynik i „Cofnij” po wpisie właściciela (T930, T931).
 - D415, D420 – szablon (`templateActions.ts`, T847): „Usuń z szablonu” i „Usuń” szablonu – jedna edycja; `templateRemovalIds(przed,
   po, jutro)`: szablonu bloku, który przestał żyć (`templateBlockAlive` – ta sama reguła w `ownerAlive`), i własne dni od jutra,
-  których wersja straciła blok. Lista nieczytelna (`attachmentsUnread`, `ATTACHMENTS_UNREAD_TEXT`) – odmowa (T848).
+  których wersja straciła blok. Dzień, którego plik sam trzyma blok (`keeps` = `dayKeepsBlock`, z `daysSaid`, T6660) – załączniki
+  zostają, tak samo dnia nieczytelnego. Sesje dnia – `sessionEntries(v, data)` (T6662). Lista nieczytelna (`attachmentsUnread`, `ATTACHMENTS_UNREAD_TEXT`) – odmowa (T848).
 - D415, D421 – seria (`removeSeriesAttachments`, T842, T849, T920, T924): „To i następne” i „Cała seria” – załączniki serii
   (chyba że inna część korzenia trwa) i własne dni od końca; „Zakończ serię” i koniec wcześniej – tylko wystąpień zdjętych z plików
   dni (lista nieczytelna – nic, seria się kończy). Dzisiejsze – tylko gdy zmiana je zdjęła (`takenFrom`, D423). Część starszej serii – `partDays`.
