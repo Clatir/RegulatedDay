@@ -6,7 +6,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PDF_MAX_BYTES, PdfReadError, pdfTextItems } from '../../src/main/import/pdfText'
 import { PDF_MESSAGES, readZjazdyPdf, zjazdyLogLine } from '../../src/main/import/zjazdy'
 import { SAMPLE, pdfOf } from '../fixtures/zjazdy-pdf'
@@ -25,6 +25,12 @@ const m = (hhmm: string) => {
 }
 
 describe('PDF zjazdów (pdfjs w procesie głównym)', () => {
+  // pdfjs is 3 MB of modules loaded with the first PDF: on a busy Windows runner that alone took over 30 s once. The load has
+  // its own time here (T6485); the reads below keep the usual limit.
+  beforeAll(async () => {
+    await pdfTextItems(pdfOf(SAMPLE))
+  }, 120_000)
+
   it('plik w repozytorium to dokładnie zmyślony harmonogram z generatora', () => {
     expect(Buffer.from(readFileSync(FIXTURE)).equals(Buffer.from(pdfOf(SAMPLE)))).toBe(true)
   })
