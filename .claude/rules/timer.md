@@ -56,7 +56,7 @@ paths:
   sygnał – `energySignal` → `{ day, id }`; „Przedłuż +15” też, D1100), akcja `undoClick` (`ids` tylko z procesu głównego – nie ma jej w `TIMER_ACTIONS` okna) →
   `clickUndoEvents` (`engine/clickUndo.ts`): `undo` każdego żywego zdarzenia; odmowa – dzień zamrożony, zdarzenia nie w logu albo nie
   z kliknięcia (`CLICK_KINDS`), już cofnięte, a dla timera – późniejsze (`compareEvents`) zdarzenie z `DEPENDS` (start, wznowienie, koniec
-  prośby i „Odcinam się”), `work.end` albo zdarzenie bloku tego kliknięcia (`CLICK_UNDO_TEXT.later`); każda odmowa ma `code: 'clickGone'`
+  prośby i „Odcinam się”), `work.end` albo zdarzenie bloku tego kliknięcia (`CLICK_UNDO_TEXT.later`; po samych przedłużeniach – `isExtension` – tylko to ostatnie, T6467); każda odmowa ma `code: 'clickGone'`
   (ostateczna – pasek zdejmuje linię; inna odmowa i wyjątek ją zostawiają). Sygnał / ocena nie zależą od niczego. W trakcie „Cofam…”
   (kolejne kliknięcia nic nie robią); koszt „Dalej” znika na stałe przy kliknięciu „Cofnij” (nie wraca; „Start” – jeszcze raz). Nazwa
   startu w linii – `begunOf`: blok, w który kliknięto „Dalej” (`nextBlock`), gdy jest w `wrote.begun` (`block.start`, też w tle, `block.resume`), inaczej pierwszy.

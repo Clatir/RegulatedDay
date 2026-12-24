@@ -463,6 +463,8 @@ export class WidgetEngine {
   /** D1096: the line of the sprawy left of „Dziś” beside „Dzień zamknięty”, and a write of its click going. */
   private dayCases: DayCases | null = null
   private movingCases = false
+  /** „Cofnij” of „Dzień zamknięty” being written – a second click waits it out. */
+  private undoingClose = false
   /** D1069: the line after the bar's „jak zwykle” – „Check-in: jak zwykle · Cofnij” until `until` (mono); `written` – the check-in its „Cofnij” takes back. */
   private checkinLine: { day: string; written: string[]; until: number } | null = null
   /** D1069: a write of „jak zwykle” or of its „Cofnij” going – a second click starts nothing. */
@@ -1010,13 +1012,21 @@ export class WidgetEngine {
   /** D1067: „Cofnij” of „Dzień zamknięty · …” – only while that line stands; the close's own events taken back (the offer of the sprawy goes with its line). */
   private async undoDayClosed(day: string): Promise<void> {
     const c = this.dayClosed
-    if (!c || c.day !== day || c.until <= this.mono || !this.d.undoCloseDay) return
-    this.dayClosed = null
-    if (this.dayCases && !this.dayCases.moved) this.dayCases = null
-    const r = await this.d.undoCloseDay(day, c.written)
-    if (!r.ok && r.why) this.say(r.why)
-    else if (r.kept) this.say(CONFIRM_PAST_KEPT_TEXT, true)
-    await this.refreshed()
+    if (!c || c.day !== day || c.until <= this.mono || this.undoingClose || !this.d.undoCloseDay) return
+    this.undoingClose = true
+    try {
+      const r = await this.d.undoCloseDay(day, c.written)
+      // Taken back – the line goes, with the sprawy's question beside it; refused or failed – said, it stays for another „Cofnij” (T6466).
+      if (r.ok) {
+        if (this.dayClosed === c) this.dayClosed = null
+        if (this.dayCases && !this.dayCases.moved) this.dayCases = null
+      }
+      if (!r.ok && r.why) this.say(r.why)
+      else if (r.kept) this.say(CONFIRM_PAST_KEPT_TEXT, true)
+      await this.refreshed()
+    } finally {
+      this.undoingClose = false
+    }
   }
 
   /** D1096: the sprawy left of the day's „Dziś” once the bar closed it – none left, or none „Wszystkie jutro” takes: no line. A list not readable now – none either (nothing is lost: they go as ever, D383). */
@@ -1046,7 +1056,7 @@ export class WidgetEngine {
     if (this.movingCases || (act === 'undo') !== (c.moved != null) || (act !== 'undo' && act !== 'tomorrow')) return
     this.movingCases = true
     try {
-      if (c.moved) await this.casesBack(c.moved)
+      if (c.moved) await this.casesBack(c, c.moved)
       else await this.casesTomorrow(c)
       await this.refreshed()
     } finally {
@@ -1080,11 +1090,13 @@ export class WidgetEngine {
     setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
   }
 
-  /** „Cofnij” of „Wszystkie jutro” (D1096): each sprawa back as it was – one changed since stays as you made it, and that is said (D529, `revertedRaw`). */
-  private async casesBack(moved: readonly MovedCase[]): Promise<void> {
+  /**
+   * „Cofnij” of „Wszystkie jutro” (D1096): each sprawa back as it was – one changed since stays as you made it, and that is said (D529, `revertedRaw`).
+   * The line goes once it is written; a read or a write that failed (said by `act`) leaves it for another „Cofnij” until its 10 s end (T6466, as `undoClickLine`).
+   */
+  private async casesBack(c: DayCases, moved: readonly MovedCase[]): Promise<void> {
     const folder = this.d.folder()
     if (!folder) return
-    this.dayCases = null
     const entries: EditEntry[] = []
     let kept = 0
     for (const m of moved) {
@@ -1095,6 +1107,7 @@ export class WidgetEngine {
       if (entry) entries.push(entry)
     }
     const res = entries.length ? await this.d.edit(entries) : []
+    if (this.dayCases === c) this.dayCases = null
     if (res.some((o) => o.status !== 'applied' && o.status !== 'waiting')) this.say('Zmiana spotkała się ze zmianą z innego komputera – odpowiedz na pytanie w oknie głównym.')
     else if (kept) this.say(keptText(kept, 'case'), true)
   }

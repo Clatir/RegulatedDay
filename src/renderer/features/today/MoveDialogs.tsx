@@ -4,6 +4,7 @@
  */
 import { useState } from 'react'
 import { blockName, type Names } from '@shared/blockName'
+import { judgeGroup } from '@shared/engine/groupEdit'
 import { parkedItems, type ParkedItem } from '@shared/engine/parked'
 import { durationLabel, logicalClock, plDate, plDateWithWeekday } from '@shared/format'
 import { shortDay } from '@shared/quickDates'
@@ -60,12 +61,14 @@ export async function moveBlockTo(model: DayModel, block: PlanBlock, names: Name
 
 /**
  * D1101: the day „Na jutro” of the phone's sheet footer moves the block to – tomorrow of the clock; null – no such button: the block is
- * on that day already, or it has begun (as the menu; a begun one of the list „Zaparkowane” has its rest to move).
+ * on that day already, or „Na jutro” of the menu leaves it (`judgeGroup`, one rule – begun, a session, a lecture, a class, cancelled, anchored, gone
+ * by; T6460). A block of the list „Zaparkowane” goes as its „Przenieś na…” takes it (a begun one – its rest).
  */
 export function tomorrowFor(model: DayModel, block: PlanBlock, today: string): string | null {
   const to = addDays(today, 1)
   if (model.date === to) return null
-  return model.state.facts.blocks.get(block.id)?.startedAt == null || restOfListed(model, block) ? to : null
+  if (parkedItems(model.ctx, model.state).some((x) => x.id === block.id)) return to
+  return judgeGroup(model, [block.id], { k: 'moveTo', date: to }, today).take.length ? to : null
 }
 
 /** D1040 (T5943): a begun block of the list „Zaparkowane” – its rest moves; what ran stays on its day. */

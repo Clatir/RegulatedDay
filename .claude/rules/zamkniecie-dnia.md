@@ -34,7 +34,7 @@ paths:
 - `BarLine.asks` (T6387) – id pytania, w którego miejscu stoi linia („Koniec pracy?”): `seenIds` zapisuje zauważenie pytania, `barLines` nie chowa jej w ciszy,
   `linesLast` jej nie przesuwa; kropka z pytania. „Przerwa” / „Pracuję” idą do pytania (`actNow('line', asks|…)`), ocena nie pisze `question.answer`.
 - **„Wszystkie jutro”** (T6388): `tomorrowIds` (bez spraw z późniejszą `doDate`), krok `tomorrowStep` (`casesGroup.ts`: `patchedRaw` z `doDate` = dzień + 1), okno
-  `tomorrowCases`, pasek `casesTomorrow` / `casesBack` (`revertedRaw`). `casesRitual.back` pomija sprawę z datą na jutro. Linia tylko, gdy jest co przenieść
+  `tomorrowCases`, pasek `casesTomorrow` / `casesBack` (`revertedRaw`; linia znika po zapisie, nieudany ją zostawia – T6466). `casesRitual.back` pomija sprawę z datą na jutro. Linia tylko, gdy jest co przenieść
   i dzień jeszcze trwa.
 - **Wynik zamknięcia zawsze na widoku** (T6395): `barLines` bierze `dayClosed:` i `dayCases:` (`DAY_DONE_LINE`) przed innymi liniami i pokazuje obie, także przy
   jednym wierszu trybu cichego – potwierdzone bloki przynoszą własne linie (`task:`), a „Cofnij” stoi tylko 10 s. Przed nimi tylko `clickUndo:`.

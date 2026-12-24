@@ -666,15 +666,15 @@ function standsAs(u: CaseUndoFile, now: RawRecord | null): boolean {
   return now == null ? u.after == null : u.after != null && isRaw(now) && sameContentAs(now, u.after)
 }
 
-/** Whether every day's file of an undo stands as its change left it; null – one cannot be read now. */
-export async function daysStand(undo: readonly CaseUndoFile[]): Promise<boolean | null> {
+/** Whether every file of an undo – the days' and the records (T6463) – stands as its change left it: all of it or nothing; null – a day cannot be read now. */
+export async function undoStands(undo: readonly CaseUndoFile[]): Promise<boolean | null> {
   const dayOf = (u: CaseUndoFile) => {
     const c = classify(u.rel)
     return c?.kind === 'day' && c.date ? c.date : null
   }
   const dates = undo.flatMap((u) => dayOf(u) ?? [])
   const days = dates.length ? await daysNow(dates) : {}
-  return days && undo.every((u) => dayOf(u) == null || standsAs(u, days[dayOf(u)!] ?? null))
+  return days && undo.every((u) => standsAs(u, dayOf(u) != null ? (days[dayOf(u)!] ?? null) : rawRecord(u.rel)))
 }
 
 export function undoFiles(undo: readonly CaseUndoFile[], kinds: readonly string[]): Promise<CaseResult> {

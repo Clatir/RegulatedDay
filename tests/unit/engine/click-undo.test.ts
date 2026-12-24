@@ -157,6 +157,48 @@ describe('„Cofnij” kliknięcia paska (undoClick, D564 P18)', () => {
     expect(click(s, '08:45', { a: 'undoClick', ids: shorter.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.foreign })
   })
 
+  it('D1100: „Przedłuż +15” cofnięte także, gdy w międzyczasie zaczął się albo skończył inny blok, prośba albo „Odcinam się” (T6467)', () => {
+    const request = (s: Scenario, time: string, act: RequestAction) => {
+      const t = s.at(time)
+      const r = requestAction(s.stateAt(t), act, t)
+      if (!r.ok) throw new Error(r.why)
+      s.write(r.events, t)
+    }
+    const auto = (s: Scenario, time: string) => {
+      const t = s.at(time)
+      const ctx = s.contextAt(t)
+      const st = s.stateAt(t)
+      s.write(autoActions({ ctx, state: st, activity: activityOf(ctx.events, st.grid.start, t, 'pca'), now: t, gate: t }), t)
+    }
+    const minutes = (s: Scenario, time: string) => {
+      const f = s.state(time).facts.blocks.get('a')!
+      return f.extends.reduce((n, x) => n + x.minutes, 0)
+    }
+    // Another block (fixed, in the background) begins by itself at its hour.
+    const s = day([block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'f', cat: 'inne', at: '08:31', min: 10, fixed: true, bg: true })])
+    click(s, '08:00', { a: 'start', block: 'a' })
+    const ext = click(s, '08:30', { a: 'extend', minutes: 15 })
+    auto(s, '08:31')
+    expect(s.state('08:31').facts.blocks.get('f')?.startedAt).not.toBeNull()
+    expect(click(s, '08:31', { a: 'undoClick', ids: ext.ids })).toMatchObject({ ok: true })
+    expect(minutes(s, '08:32')).toBe(0)
+    // A block in the background extended while a request begins and ends in front, then „Odcinam się”.
+    const t = day([block({ id: 'a', cat: 'inne', at: '08:00', min: 60, bg: true, fixed: true })])
+    click(t, '08:00', { a: 'start', block: 'a' })
+    const bg = click(t, '08:30', { a: 'extend', block: 'a', minutes: 15 })
+    request(t, '08:31', { a: 'requestNow', request: 'r1', person: null })
+    request(t, '08:32', { a: 'requestEnd', request: 'r1' })
+    click(t, '08:33', { a: 'cutOff' })
+    click(t, '08:34', { a: 'back' })
+    expect(minutes(t, '08:34')).toBe(15)
+    expect(click(t, '08:35', { a: 'undoClick', ids: bg.ids })).toMatchObject({ ok: true })
+    expect(minutes(t, '08:36')).toBe(0)
+    // Its own block ended since – refused, as ever.
+    const again = click(t, '08:37', { a: 'extend', block: 'a', minutes: 15 })
+    click(t, '08:38', { a: 'finish', block: 'a' })
+    expect(click(t, '08:39', { a: 'undoClick', ids: again.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.later })
+  })
+
   it('D1100: „Przedłuż +15” bloku stałego, który skończył się według planu – „Cofnij” oddaje ten koniec', () => {
     const s = day([block({ id: 'f', cat: 'inne', at: '08:00', min: 60, fixed: true })])
     click(s, '08:00', { a: 'start', block: 'f' })

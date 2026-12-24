@@ -5,16 +5,17 @@
  */
 import { dayRaw, setDayField } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
+import { dayFactsOf } from '@shared/engine/cases'
 import { applyTypeChange, planTypeChange } from '@shared/engine/typeChange'
 import { logicalClock } from '@shared/format'
 import { atOf } from '@shared/engine/grid'
-import { compareEvents, type AnyEvent } from '@shared/model/events'
+import { daySnapshotOf, type AnyEvent } from '@shared/model/events'
 import type { Template } from '@shared/model/plan'
 import type { RdFile } from '@shared/model/rd'
 import { settingsOn } from '@shared/model/settings'
 import { logicalMinuteOf } from '@shared/time/day'
 import { weekday } from '@shared/time/zone'
-import { change, DAY_UNREADABLE, daysStand, undoFiles } from '../../store/cases'
+import { change, DAY_UNREADABLE, undoFiles, undoStands } from '../../store/cases'
 import { dayFilesNow, reloadData } from '../../store/data'
 import { PLAN_CHANGED_TEXT } from '../../store/dayUndo'
 import type { DayModel } from '../../store/day'
@@ -56,20 +57,32 @@ function said(text: string, date: string, done: TypeChangeSaved): void {
   undoToast(text, () => undoRegenDay(date, done))
 }
 
+/** The type a day made has by its log – the last change of type or of the settings in force, else the one it was made with (as `dayTypeNow`); null – not made. */
+const typeInLog = (date: string, events: readonly AnyEvent[]): string | null => dayFactsOf(date, events).facts.snapshots.at(-1)?.dayType ?? daySnapshotOf(events)?.dayType ?? null
+
 /**
- * Each file only while it stands as the change left it (a day changed since – nothing, said). A day made: its files looked at first, then the
- * change's events taken back by the main process, which judges them on the day as it stands, then the files – a refusal leaves the day whole.
- * A day not made at the click and made since as regeneracyjny keeps its type: its file changes it no more (said).
+ * The whole change or nothing: the day's file and each request of it stand as the change left them (`undoStands`; one changed since – a request planned
+ * again or done – nothing, said, T6463). A day made: the files looked at first, then the change's events taken back by the main process, which judges
+ * them on the day as it stands, then the files – a refusal leaves the day whole. A day not made at the click and made since as regeneracyjny keeps
+ * its type: its file changes it no more (said, T6465).
  */
 async function undoRegenDay(date: string, done: TypeChangeSaved): Promise<typeof UNDO_KEPT | typeof UNDO_DONE | void> {
   const events = done.events.length > 0
-  if (events) {
-    const stands = await daysStand(done.files)
-    if (stands === null) return kept(DAY_UNREADABLE)
-    if (!stands) {
-      toast(PLAN_CHANGED_TEXT, 'info', 6000)
+  if (!events) {
+    const data = await window.rd.dayData(date).catch(() => null)
+    if (!data?.complete) return kept(DAY_UNREADABLE)
+    if (typeInLog(date, data.events as AnyEvent[]) === REGEN) {
+      toast(MADE_TEXT, 'info', 8000)
       return
     }
+  }
+  const stands = await undoStands(done.files)
+  if (stands === null) return kept(DAY_UNREADABLE)
+  if (!stands) {
+    toast(PLAN_CHANGED_TEXT, 'info', 6000)
+    return
+  }
+  if (events) {
     const r = await window.rd.undoTypeChange(date, done.events).catch(() => null)
     // A final refusal of the day (`clickGone`) – said, the change leaves the stack; otherwise it stays for another try.
     if (r?.code === 'clickGone') {
@@ -78,14 +91,6 @@ async function undoRegenDay(date: string, done: TypeChangeSaved): Promise<typeof
     }
     if (!r?.ok) return kept(`Nie cofnięto: ${r?.why ?? 'spróbuj za chwilę'}`)
     await reloadData()
-  } else {
-    const data = await window.rd.dayData(date).catch(() => null)
-    if (!data?.complete) return kept(DAY_UNREADABLE)
-    const made = (data.events as AnyEvent[]).filter((e) => e.k === 'day.snapshot').sort(compareEvents).at(-1)
-    if (made && (made as { dayType?: unknown }).dayType === REGEN) {
-      toast(MADE_TEXT, 'info', 8000)
-      return
-    }
   }
   if (done.files.length) {
     const r = await undoFiles(done.files, ['day', 'request'])

@@ -4,7 +4,7 @@
  * process) name it the same way. `Names.requests` are the records of „Sprawy” – the tasks and the requests.
  */
 import { categoryName, personName, type RdFile } from './model/rd'
-import type { PlanBlock } from './model/plan'
+import { blockNameFrom, type PlanBlock } from './model/plan'
 import type { RequestRecord } from './model/requests'
 import type { Routine } from './model/routines'
 import type { RulesSettings } from './model/settings'
@@ -120,6 +120,17 @@ export function blockName(b: NamedBlock, n: Names): string {
   const rules = n.settings.categories[b.categoryId]
   const variant = b.variantId ? rules?.variants.find((v) => v.id === b.variantId) : undefined
   return variant?.name ?? categoryName(n.rd, b.categoryId)
+}
+
+/**
+ * The own name of a block that leaves its sprawy behind (a day's block pasted into a template, T6462): the one it has, else the words its task or its requests
+ * give it; null – it is named by what goes with it (its routine, variant or category), also when its sprawy are gone.
+ */
+export function nameWithoutCases(b: NamedBlock, n: Names): string | null {
+  if (b.name) return b.name
+  const requests = b.requests.filter((id) => n.requests.some((r) => r.id === id))
+  const shown = blockName({ ...b, requests }, n)
+  return shown === blockName({ ...b, task: null, requests: [] }, n) ? null : blockNameFrom(shown)
 }
 
 /**

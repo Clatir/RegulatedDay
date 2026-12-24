@@ -46,8 +46,9 @@ paths:
   Dymek z „Cofnij” tylko, gdy coś odpowiedziano (`approvedText`); cofnięcie: `undoApproval` + `inverseEdit` tylko pliku, który stoi (`editStands`).
   D1104: karta po zjeździe (`lighterDay` – nie, gdy dziś też zjazd) – `regenDay.ts` `toRegenDay`: dzień założony (`fromLog`) przez
   `planTypeChange` z domyślnymi wyborami i `typeChangeSave.ts` (wspólne z `TypeChangeDialog`), niezałożony – sam `dayType` w pliku;
-  „Cofnij” dnia założonego: `daysStand` (plik zmieniony – nic), potem `undoTypeChange` (proces główny, `typeChangeUndo` – `undo` nie jest na liście
-  `USER_EVENTS`), potem `undoFiles` (day, request); niezałożonego – dzień założony od tamtej pory jako regeneracyjny zostaje (dymek).
+  „Cofnij”: `undoStands` (plik dnia albo rekord prośby zmieniony – nic, T6463), dnia założonego potem `undoTypeChange` (proces główny, `typeChangeUndo` –
+  `undo` nie jest na liście `USER_EVENTS`), na końcu `undoFiles` (day, request); niezałożonego – dzień założony od tamtej pory jako regeneracyjny
+  zostaje (dymek; typ z logu – `typeInLog`: ostatni żywy `day.snapshot`, bez niego migawka `day.create`, T6465).
   `block.end` z okna tylko `rule: 'type'`, `done: false`; `saveTypeChange` cofa pliki, gdy zdarzeń nie zapisano.
   Testy: `tests/web/regen-after-classes.test.ts` (prawdziwy folder danych), `lighter-day.test.ts`, E2E.
   Paleta Ctrl K (P5) woła to samo `approveMorning`. Testy: `morning-approve.test.ts`, `morning-keep.test.ts`.

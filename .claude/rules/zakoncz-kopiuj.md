@@ -85,6 +85,7 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
   `blockCopy` każdego (sprawy z dniem, T923; załączniki w tle), bez rozsuwania, `overlapAfter` → słowa; dziś – `groupEnergy`; dzień miniony –
   `PASTE_PAST_TEXT`. Linia `pastedText` („Wklejono N bloków”, `VERB.pasted`), „Cofnij” – `undoCopies` (`groupDrag.ts`).
 - D1103 `pasteIntoTemplate` („Szablony”): godzina szablonu (blok dnia – `templateStartAt`), sesja szablonu do innego – to samo `session.id`
-  (już jest – własne, T1461), bez rozsuwania, nakładanie z dnia próbnego; „Cofnij” – `undoCopy` (`blockCopy.ts`).
+  (już jest – własne, T1461), bez rozsuwania, nakładanie z dnia próbnego; „Cofnij” – `undoCopy` (`blockCopy.ts`). Kotwica `session:<id>` w wersji –
+  `readSources` zamienia ją na wpis sesji (`sessionEntries`, T6461); blok dnia bierze nazwę od swoich spraw (`nameWithoutCases`, T6462).
 - Ekrany: `TemplatesPage` (wersja pokazana, `onAxis` / `focusIn('templates')` – także lista), `TodayPage` (dzień widoku, `onAxis` / `focusIn('today')`), `DayGrid` („Tydzień”, „3 dni”: dzień pod kursorem – `pointedDay` z
   `data-week-col` / `data-paste-day` nagłówka; `inWeek` / `focusIn('week')`; brak – `PASTE_WHERE_TEXT`). Dymek po Ctrl+C – `clipCopiedText`.

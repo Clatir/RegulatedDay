@@ -9,8 +9,10 @@
  */
 import { dayRaw, putBlock } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
+import { nameWithoutCases } from '@shared/blockName'
 import { clipSource, pasteJudge, type ClipKey, type PasteSkip } from '@shared/engine/blockPaste'
 import { blockCopy } from '@shared/engine/copy'
+import { SESSION_ANCHOR } from '@shared/engine/createDay'
 import { groupEnergy, type EnergyChange } from '@shared/engine/groupEdit'
 import { copiedBlock } from '@shared/engine/planEdit'
 import { overlapAfter, overlapWords } from '@shared/engine/rigid'
@@ -20,6 +22,8 @@ import type { RawRecord } from '@shared/api'
 import { templateJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
 import { isSessionEntry, sessionIdOf, templateCostsOn, templateDurationOn, templateFrom, withTemplateVersion, type PlanBlock } from '@shared/model/plan'
+import { settingsOn } from '@shared/model/settings'
+import { sessionEntries } from '@shared/model/templateSessions'
 import { logicalDayOf } from '@shared/time/day'
 import { copyAttachments } from '../../store/attachments'
 import { change } from '../../store/cases'
@@ -78,7 +82,8 @@ interface PasteSources {
 
 /**
  * The days of the copied blocks counted (and `also` – the day pasted to), their templates' versions with each block's cost and length on
- * `on` (D640, D649; left out – the version's sample day, as its axis shows it).
+ * `on` (D640, D649; left out – the version's sample day, as its axis shows it). A block after a session written by the session („po sesji NY” –
+ * `session:<id>`, as „Zapisz jako szablon…” writes it) is anchored to that session's entry, so its hour is known (T6461).
  */
 async function readSources(keys: readonly ClipKey[], at: number, o: { also?: string; on?: string } = {}): Promise<PasteSources> {
   const sources = new Set(keys.flatMap((k) => (k.template ? [] : [k.date])))
@@ -90,7 +95,9 @@ async function readSources(keys: readonly ClipKey[], at: number, o: { also?: str
     const t = k.template ? templates.find((x) => x.id === k.template!.id) : undefined
     if (!k.template || !t) continue
     const on = o.on ?? sampleDay(t, k.template.from)
-    plans.set(clipSource(k), { ctx: { plan: versionFrom(t, k.template.from).blocks.map((b) => ({ ...b, costs: templateCostsOn(b, on), durationMin: templateDurationOn(b, on) })) } })
+    const version = versionFrom(t, k.template.from)
+    const entryOf = new Map(sessionEntries(version).map((e) => [`${SESSION_ANCHOR}${sessionIdOf(e)}`, e.id]))
+    plans.set(clipSource(k), { ctx: { plan: version.blocks.map((b) => ({ ...b, anchor: (b.anchor && entryOf.get(b.anchor)) ?? b.anchor, costs: templateCostsOn(b, on), durationMin: templateDurationOn(b, on) })) } })
   }
   const placeOf: PasteSources['placeOf'] = (x) => {
     if (x.template) return { scope: 'template', templateId: x.template.id }
@@ -164,7 +171,8 @@ export async function pasteBlocks(o: { view: Extract<GroupView, 'today' | 'week'
  * Ctrl+V in „Szablony” (D1103): the blocks of `keys` (of templates or days) as blocks of the version from `from` of the template `templateId`, at
  * their hours – a day's hour as its axis shows it (`templateStartAt`), a template's as written; nothing pushed apart (D708), what they lie on
  * is said. Sessions, lectures and classes of a day are left out (their layer makes them); a template's session pasted into another template
- * stays that session (as a copy of a template, D511) – where it is already, one of its own (T1461). One edit of the template; the line of
+ * stays that session (as a copy of a template, D511) – where it is already, one of its own (T1461). A block of a task or a request keeps the name it
+ * has on its day – a template has no sprawy (T6462, `nameWithoutCases`). One edit of the template; the line of
  * „Szablony” with „Cofnij” (the template back while it stands as the paste left it).
  */
 export async function pasteIntoTemplate(o: { keys: readonly ClipKey[]; templateId: string; from: string; at?: number }): Promise<PasteDone> {
@@ -181,14 +189,15 @@ export async function pasteIntoTemplate(o: { keys: readonly ClipKey[]; templateI
       made = { n: 0, skipped: judged.skipped, energy: null, lies: null, files: [] }
       return null
     }
-    const { rd, lectures, routines, attachments } = useData.getState()
+    const { rd, lectures, routines, requests, attachments } = useData.getState()
     const inputs = { changes: rd.settings, lectures, routines }
     const sample = sampleDay(t, o.from)
     const target = templateDayOf(t, versionFrom(t, o.from), sample, inputs)
     const sessions = new Set(versionFrom(t, o.from).blocks.filter(isSessionEntry).map(sessionIdOf))
     const copies = judged.take.map((x) => {
       const start = x.template ? x.startMin : templateStartAt(target, x.block, x.startMin)
-      const copy = copiedBlock(x.block, start, { id: newId(10), origin: 'template' })
+      const copied = copiedBlock(x.block, start, { id: newId(10), origin: 'template' })
+      const copy = x.template ? copied : { ...copied, name: nameWithoutCases(x.block, { rd, settings: settingsOn(rd.settings, x.date), routines, requests }) }
       if (!x.template || !isSessionEntry(x.block) || !copy.session || sessions.has(sessionIdOf(x.block))) return copy
       sessions.add(sessionIdOf(x.block))
       return { ...copy, session: { ...copy.session, id: sessionIdOf(x.block) } }

@@ -43,7 +43,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-async function make(o: { phone?: boolean } = {}) {
+async function make(o: { phone?: boolean; undoFails?: () => boolean; edit?: (write: () => ReturnType<DataFolder['edit']>) => ReturnType<DataFolder['edit']> } = {}) {
   const clock = { wall: placeLogical(DAY, 10 * 60), mono: 0 }
   const folder = await DataFolder.open({ fs: nodeFs, dataDir, stateDir: join(root, 'state'), computer: 'pca', computerName: 'PC A', appVersion: '1.71.0', clock: { wall: () => clock.wall, mono: () => clock.mono }, holidays: marketDay, oneDriveRunning: () => true, ritualFrom: DAY })
   const closes: Array<{ feel: FeltCost | null; o?: CloseOptions }> = []
@@ -54,7 +54,7 @@ async function make(o: { phone?: boolean } = {}) {
       const r = await folder.timerClick(c as never)
       return { ok: r.ok, why: r.ok ? null : r.why, confirm: r.confirm }
     },
-    edit: (entries) => folder.edit(entries),
+    edit: (entries) => (o.edit ? o.edit(() => folder.edit(entries)) : folder.edit(entries)),
     answer: async (id, answer, value) => {
       const r = await folder.answer(id, answer, value)
       return { ok: r.ok, why: r.ok ? null : r.why, confirm: r.confirm }
@@ -77,6 +77,7 @@ async function make(o: { phone?: boolean } = {}) {
       return r.ok ? { ok: true, why: null, written: r.written, ...(r.confirmed ? { confirmed: r.confirmed.length } : {}) } : { ok: false, why: r.why, written: [], ...(r.code ? { code: r.code } : {}) }
     },
     undoCloseDay: async (day, ids) => {
+      if (o.undoFails?.()) return { ok: false, why: 'folder zajęty' }
       const r = await folder.undoClose(day, ids)
       return r.ok ? { ok: true, why: null, ...(r.kept ? { kept: r.kept.length } : {}) } : { ok: false, why: r.why }
     }
@@ -270,6 +271,43 @@ describe('niezrobione z „Dziś” przy „Dzień zamknięty” (D1096)', () =>
     const back = record('t1')
     expect([back.list, back.listDay, back.doDate ?? null]).toEqual([before.list, before.listDay, null])
     expect(line(t.w.current(), 'dayCases:')).toBeNull()
+  })
+
+  it('„Cofnij” spraw na jutro, którego nie udało się zapisać: mówi dlaczego, a linia stoi dalej i drugie „Cofnij” je przywraca (T6466)', async () => {
+    task('t1')
+    let fail = false
+    const t = await make({ edit: (write) => (fail ? Promise.reject(new Error('folder zajęty')) : write()) })
+    await evening(t)
+    await click(t, `dayFelt:${DAY}`, 'usual')
+    await click(t, `dayCases:${DAY}`, 'tomorrow')
+    expect(record('t1').doDate).toBe(NEXT)
+    fail = true
+    await click(t, `dayCases:${DAY}`, 'undo')
+    expect(t.w.current().note?.text).toBe('Nie zapisano: folder zajęty')
+    expect(record('t1').doDate).toBe(NEXT)
+    expect(line(t.w.current(), 'dayCases:')).toMatchObject({ text: '1 sprawa na jutro', actions: [{ id: 'undo', label: 'Cofnij' }] })
+    fail = false
+    await click(t, `dayCases:${DAY}`, 'undo')
+    expect(record('t1').doDate ?? null).toBeNull()
+    expect(line(t.w.current(), 'dayCases:')).toBeNull()
+  })
+
+  it('„Cofnij” zamknięcia, którego nie udało się zapisać: mówi dlaczego, obie linie stoją dalej, a drugie „Cofnij” otwiera dzień (T6466)', async () => {
+    task('t1')
+    let fail = false
+    const t = await make({ undoFails: () => fail })
+    await evening(t)
+    await click(t, `dayFelt:${DAY}`, 'usual')
+    fail = true
+    await click(t, `dayClosed:${DAY}`, 'undo')
+    expect(t.w.current().note?.text).toBe('folder zajęty')
+    expect(line(t.w.current(), 'dayClosed:')?.actions).toEqual([{ id: 'undo', label: 'Cofnij' }])
+    expect(line(t.w.current(), 'dayCases:')?.text).toBe('Niezrobione z „Dziś”: 1')
+    fail = false
+    await click(t, `dayClosed:${DAY}`, 'undo')
+    expect(line(t.w.current(), 'dayClosed:')).toBeNull()
+    expect(line(t.w.current(), 'dayCases:')).toBeNull()
+    expect(line(t.w.current(), 'dayFelt:')).not.toBeNull()
   })
 
   const both = [`dayClosed:${DAY}`, `dayCases:${DAY}`]

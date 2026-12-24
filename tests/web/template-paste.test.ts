@@ -6,10 +6,14 @@
  */
 import { act } from 'react'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { nameWithoutCases } from '@shared/blockName'
 import { pasteJudge } from '@shared/engine/blockPaste'
 import { paths } from '@shared/data/paths'
 import { templateJson } from '@shared/model/defaults'
 import { isSessionEntry, planBlock, templateFrom, type PlanBlock, type Template } from '@shared/model/plan'
+import { rdFrom } from '@shared/model/rd'
+import { requestFrom } from '@shared/model/requests'
+import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { pasteBlocks, pasteIntoTemplate } from '@renderer/features/plan/blockPaste'
 import { useData } from '@renderer/store/data'
 import { undoGroupLine, useGroupLine } from '@renderer/store/groupLine'
@@ -91,5 +95,64 @@ describe('D1103 – co wkleja się z szablonu', () => {
     expect(r).toMatchObject({ saved: true, pasted: 1 })
     expect(blocksOf(s.files[D2], D2).map((b) => [b.startMin, b.name, b.origin])).toEqual([[lm('09:00'), 'Pisanie', 'user']])
     expect(r.text).toContain('pominięto 1: sesja')
+  })
+
+  it('blok „po sesji” zapisany jako `session:<id>` (T6461): godzina końca sesji – do szablonu i na dzień; sesji nie ma w wersji – „bez godziny”', async () => {
+    // The entry of session „ny” has an id of its own (T1406); „z” follows a block that follows the session.
+    const ny = { ...session, id: 'ny-sesja', session: { ...session.session!, id: 'ny' } }
+    const after = (id: string, anchor: string, min: number) => ({ ...own(id, '10:00', min, { name: id }), startMin: null, anchor })
+    const C = tpl('c', [ny, after('j', 'session:ny', 30), after('z', 'j', 15), after('l', 'session:londyn', 30)])
+    const keys = ['j', 'z', 'l'].map((id) => key('c', id))
+    const s = stub({ [D2]: null }, [], { templates: [templateJson(C), templateJson(B)] })
+    const r = await pasteIntoTemplate({ keys, templateId: 'b', from: FROM, at: AT })
+    expect(r).toMatchObject({ saved: true, pasted: 2 })
+    expect(r.text).toContain('pominięto 1: bez godziny')
+    const made = versionOf(s.recs.get(paths.record('template', 'b')))!.blocks.slice(1)
+    expect(made.map((b) => [b.name, b.startMin, b.anchor])).toEqual([
+      ['j', lm('16:00'), null],
+      ['z', lm('16:30'), null]
+    ])
+    await pasteBlocks({ view: 'today', keys, to: D2, at: AT })
+    expect(blocksOf(s.files[D2], D2).map((b) => [b.name, b.startMin])).toEqual([
+      ['j', lm('16:00')],
+      ['z', lm('16:30')]
+    ])
+  })
+
+  it('blok zadania i blok prośby do szablonu (T6462): nazwa, jaką mają na dniu, bez samych spraw; własna nazwa zostaje', async () => {
+    const task = { schema: 1, id: 't1', kind: 'task', title: 'Raport kwartalny', createdAt: 1, state: 'planned', list: 'inbox', day: D1, block: 'z' }
+    const ask = { schema: 1, id: 'r1', kind: 'request', person: null, note: 'kupić mleko', createdAt: 1, state: 'planned', list: 'inbox', day: D1, block: 'p' }
+    const plan = [flex('z', '09:00', 30, { task: 't1' }), flex('p', '10:00', 15, { requests: ['r1'] }), flex('w', '11:00', 30, { task: 't1', name: 'Własna' }), flex('g', '12:00', 30, { task: 'usuniete' })]
+    const s = stub({ [D1]: fileOf(D1, plan) }, [task, ask], { templates: [templateJson(B)] })
+    const r = await pasteIntoTemplate({ keys: plan.map((b) => ({ date: D1, id: b.id })), templateId: 'b', from: FROM, at: AT })
+    expect(r).toMatchObject({ saved: true, pasted: 4 })
+    const made = versionOf(s.recs.get(paths.record('template', 'b')))!.blocks.slice(1)
+    expect(made.map((b) => [b.name, b.task, b.requests])).toEqual([
+      ['Raport kwartalny', null, []],
+      ['Prośba: bez osoby – kupić mleko', null, []],
+      ['Własna', null, []],
+      [null, null, []]
+    ])
+  })
+})
+
+describe('nazwa bloku bez jego spraw (T6462)', () => {
+  const asks = ['Mama', 'Tata'].map((name, i) => requestFrom({ schema: 1, id: `r${i}`, kind: 'request', person: `p${i}`, note: i ? '' : 'zakupy', createdAt: 1, state: 'planned', list: 'inbox' })!)
+  const names = {
+    rd: { ...rdFrom({}), people: [{ id: 'p0', name: 'Mama' }, { id: 'p1', name: 'Tata' }] } as unknown as ReturnType<typeof rdFrom>,
+    settings: DEFAULT_SETTINGS,
+    routines: [{ id: 'rano', name: 'Poranek' }] as never,
+    requests: asks
+  }
+  const b = (o: Partial<PlanBlock>) => nameWithoutCases(own('x', '09:00', 30, o), names)
+
+  it('prośba – osoba i notatka, kilka – osoby; rutyna i brak rekordu – bez własnej nazwy; najwyżej 120 znaków', () => {
+    expect(b({ requests: ['r0'] })).toBe('Prośba: Mama – zakupy')
+    expect(b({ requests: ['r0', 'r1'] })).toBe('Prośby: Mama, Tata')
+    expect(b({ requests: ['r0', 'nie-ma'] })).toBe('Prośba: Mama – zakupy')
+    expect(b({ requests: ['nie-ma'] })).toBeNull()
+    expect(b({ routine: 'rano', requests: ['r0'] })).toBeNull()
+    expect(b({})).toBeNull()
+    expect(nameWithoutCases(own('x', '09:00', 30, { requests: ['r0'] }), { ...names, requests: [{ ...asks[0]!, note: 'a'.repeat(300) }] })).toHaveLength(120)
   })
 })
