@@ -16,7 +16,7 @@ import { groupCount, skippedText } from '@shared/groupText'
 import { ATTACHMENTS_UNREAD_TEXT, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
-import { isSessionEntry, templateFrom, templateVersionOn } from '@shared/model/plan'
+import { isSessionEntry, templateFrom, templateVersionOn, versionCopy } from '@shared/model/plan'
 import { ROUTINE_SCHEMA, type RoutineStep } from '@shared/model/routines'
 import { seriesOfBlock } from '@shared/model/series'
 import { addDays } from '@shared/time/zone'
@@ -124,7 +124,9 @@ export async function saveAsTemplate(args: TemplateSaveArgs): Promise<TemplateSa
     const t = before ? templateFrom(before) : null
     if (!before || !t) throw new Error('tego szablonu nie ma już')
     const pick = pickOf(day, a.ids)
-    const version = templateVersionOn(t, a.from)
+    // D1119: as the copy the save makes of it – without the blocks taken out by `from`.
+    const inForce = templateVersionOn(t, a.from)
+    const version = inForce && versionCopy(inForce, a.from)
     const allIds = new Set(t.versions.flatMap((v) => v.blocks.map((b) => b.id)))
     const tpl = templateBlocksOf(pick.take, day.ctx.plan, { date: a.date, templateId: a.templateId, version, mode: a.mode, newId: () => newId(10), taskTitle, wake: wakeFrameOf(day.snapshot, day.dayFile, a.date, useData.getState().templates), allIds })
     Object.assign(made, { name: t.name, skipped: [...pick.skipped, ...tpl.left], inTemplate: tpl.inTemplate, added: tpl.blocks.length })

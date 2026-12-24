@@ -29,6 +29,7 @@ import { MORNING_APPROVE_TEXT, MORNING_OWN_TEXT, MORNING_PART_BACK, MORNING_UNDO
 import { suggestRegen } from '@shared/engine/reserve'
 import { DESK_CHAIN_RULE, deskChainPair, MOVED_ON, REGEN_PLAN_RULE, regenPlanUndoable, timerNow, type TimerNow } from '@shared/engine/timer'
 import { wokeNow, wokeNowHint, type WokeNowUndo } from '@shared/engine/wokeNow'
+import type { RestLateShown, RestLateUndo } from '@shared/engine/restLate'
 import { WIDE_COST_FROM } from '@shared/model/blockCosts'
 import { olderComputers } from '@shared/model/note'
 import { pushedText } from '@shared/engine/pushApart'
@@ -42,7 +43,7 @@ import { listWhole, routineSaved, undoAfterSteps } from '@shared/engine/stepsFlo
 import { dayPlan } from '@shared/engine/createDay'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { applyVariant, keepPlan, markerCause, planCause, variantCauses, variantsFor, type Variant, type VariantCause, type VariantTrigger } from '@shared/engine/variants'
-import type { NoticeKind } from '@shared/machine'
+import type { BarKey, NoticeKind } from '@shared/machine'
 import { POOLS, REGEN_CATEGORY, type Pool } from '@shared/model/categories'
 import { newId } from '@shared/model/ids'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
@@ -57,15 +58,18 @@ import { CONFIRM_PAST_KEPT_TEXT, keptText } from '@shared/groupText'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { QUICK_NAME } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
-import { answeredTaskText, answeredText, ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarLine, barLines, type BarPending, type BarRoutine, byPlanText, cancelledLineText, CHANGE_LINE, CLICK_UNDO_MS, CLOSE_BY_PLAN_PHONE_TEXT, CLOSE_BY_PLAN_TEXT, CLOSE_WITHOUT_TEXT, DAY_ALREADY_CLOSED_TEXT, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, DAY_LINE, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, noFolderView, parkedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, startedLineText, STILL_WORKING_TEXT, TICKED_TASK_CHANGED, UNDO_LINE_MS, unrecordedText, type WidgetView } from '@shared/widget'
+import { barKeyClick, keySaidText } from '@shared/barKeyAct'
+import { answeredTaskText, answeredText, ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarLine, barLines, type BarPending, type BarRoutine, byPlanText, cancelledLineText, CHANGE_LINE, CLICK_UNDO_MS, CLOSE_BY_PLAN_PHONE_TEXT, CLOSE_BY_PLAN_TEXT, CLOSE_WITHOUT_TEXT, DAY_ALREADY_CLOSED_TEXT, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, DAY_LINE, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, noFolderView, parkedLineText, requestEndedText, resumedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, startedLineText, STILL_WORKING_TEXT, TICKED_TASK_CHANGED, UNDO_LINE_MS, unrecordedText, type WidgetView } from '@shared/widget'
 import { clickedDayFelt, DEFAULT_FELT, feltItems, ownFelts } from '@shared/engine/felt'
 import type { BarMorning, BarMorningPlan, MorningCardState, MorningDone } from './data/morning'
 import { FeltMemory } from './feltMemory'
 import type { DayContext, DayState } from '@shared/engine/day'
 import { FELT_COSTS, type FeltCost } from '@shared/model/events'
-import type { DataFolder } from './data/folder'
+import type { DataFolder, RestLateDone } from './data/folder'
 
 const CONFIRM_MS = 10_000
+/** D1116: the line of a click by a global shortcut stands this long – the bar may lie under the window you work in, its „Cofnij” is a way away. */
+export const KEY_UNDO_MS = 30_000
 /** A chain at the computer this bar first sees later than this after it gets no line „Dalej: … · Cofnij” – the list only (D620, T2499). */
 export const DESK_LINE_LATE_MS = 60_000
 /** Two clicks within this count as one (spec „Potwierdzenie przedłużenia”). */
@@ -163,6 +167,9 @@ export interface WidgetDeps {
   /** D1113: „Wstałem teraz” and its „Cofnij” by the folder's one step (`hub.wokeNow`, `hub.undoWokeNow` – the windows hear it at once); undefined – no such button on this bar. */
   wokeNow?: (day: string) => Promise<WokeNowResult>
   undoWokeNow?: (undo: WokeNowUndo) => Promise<TimerResult>
+  /** D1115: „Przesuń resztę o N min” of „Nachodzi na „X”” and its „Cofnij” (`hub.shiftRest`, `hub.undoShiftRest` – the windows hear it at once); undefined – the folder's own. */
+  shiftRest?: (day: string, shown: RestLateShown) => Promise<RestLateDone>
+  undoShiftRest?: (undo: RestLateUndo) => Promise<Pick<TimerResult, 'ok' | 'why' | 'code'>>
 }
 
 /** The bar's line after an answer of „Jak poszło?” or its „×” (D911): for `CLICK_UNDO_MS` (mono), „Zmień” / „Oceń jednak” – its day and block. */
@@ -251,6 +258,8 @@ interface ClickUndo {
   adding?: Promise<void>
   /** Its „Cofnij” was refused for good, the task it ticked off stays done (D1095): the line goes on with „Wraca na listę” alone. */
   gone?: true
+  /** Clicked by a global shortcut (D1116): the line stands `KEY_UNDO_MS`, the icon's tooltip says it while the desktop bar is not on the screen. */
+  key?: true
 }
 
 /** What a click of the bar gives its line besides the words and the events. */
@@ -278,8 +287,10 @@ interface Pending extends Omit<BarPending, 'left'> {
   block?: string
   /** „Przedłuż” of the block in front: the block the bar showed in front at the first click (D621, T2862) – its confirmation carries it. */
   shown?: string | null
-  /** An answer of the phone's row whose start waits for its cost (D1126): the words of its line once „Potwierdź” wrote it. */
+  /** An answer of the phone's row whose start waits for its cost (D1126) – or „Start” by a global shortcut (D1116): the words of its line once „Potwierdź” wrote it. */
   said?: string
+  /** The global shortcut whose click left it (D1116): pressed again it confirms it. */
+  key?: BarKey
 }
 
 /** The longest extension of „Przedłuż” by its steps. */
@@ -427,7 +438,9 @@ export class WidgetEngine {
   private pending: Pending | null = null
   /** The monotonic clock like every term of the bar (`until`): a wall clock set meanwhile changes none of them. */
   /** `ok`: a confirmation (a calm colour), not a refusal. */
-  private note: { text: string; until: number; ok?: true } | null = null
+  private note: { text: string; until: number; ok?: true; key?: true } | null = null
+  /** D1116: the global shortcut whose click is being written now (`key`) – its line, its cost and its refusal are said as a shortcut's; one at a time. */
+  private keyNow: BarKey | null = null
 
   private timer: ReturnType<typeof setInterval> | null = null
   private running: Promise<void> | null = null
@@ -519,6 +532,10 @@ export class WidgetEngine {
   private wokeLine: { day: string; text: string; undo: WokeNowUndo; until: number; seq: number } | null = null
   /** D1113: a write of „Wstałem teraz” or of its „Cofnij” going – a second click starts nothing. */
   private waking = false
+  /** D1115: „Przesunięto N bloków · Cofnij” after „Przesuń resztę o M min” until `until` (mono); `undo` – what its „Cofnij” takes back. */
+  private restLine: { day: string; text: string; undo: RestLateUndo; until: number; seq: number } | null = null
+  /** D1115: a write of that shift or of its „Cofnij” going – a second click starts nothing. */
+  private shifting = false
   /** D1069 (D571): the short night of the check-in's line, counted once per read of the day before (`checkinNight`). */
   private nightMemo: { key: string; short: boolean } | null = null
 
@@ -698,6 +715,7 @@ export class WidgetEngine {
       this.syncView(folder, now)
       this.linesLast()
       this.saidView(mono)
+      this.keySaidView()
       if (this.failing) this.d.log('info', 'widget: dzień znów policzony')
       this.failing = false
       // Notifications are the leader's, and only once settled – after a start or a wake the other computers' logs (their
@@ -878,6 +896,47 @@ export class WidgetEngine {
     }
   }
 
+  /**
+   * D1115: „Przesuń resztę o N min” of the line „Nachodzi na „X”” – by the minutes it said, judged and written by the folder on the day as it is now; its line
+   * „Przesunięto N bloków · Cofnij” stands as after a push of the window, and the marker of variants hears of it the same (`pushed`).
+   */
+  private async shiftRestClick(day: string | undefined, onto: string, minutes: number | null): Promise<void> {
+    if (!day || minutes == null || this.shifting) return
+    this.shifting = true
+    try {
+      const from = this.model?.ctx.plan.find((b) => b.id === onto)?.startMin ?? null
+      const shown = { onto, from, minutes }
+      const folder = this.d.folder()
+      const none: RestLateDone = { ok: false, why: 'folder danych nie jest otwarty' }
+      const r = await (this.d.shiftRest ? this.d.shiftRest(day, shown) : (folder?.shiftRest(day, shown) ?? Promise.resolve(none))).catch((e: unknown): RestLateDone => ({ ok: false, why: e instanceof Error ? e.message : String(e) }))
+      if (r.ok) {
+        const now = this.now
+        this.restLine = { day, text: r.text, undo: r.undo, until: this.mono + UNDO_LINE_MS, seq: ++this.movedSeq }
+        this.pushes.push({ day, trigger: { id: `push:${now}`, at: now } })
+      } else this.say(`Nie przesunięto: ${r.why}`)
+      await this.refreshed()
+    } finally {
+      this.shifting = false
+    }
+  }
+
+  /** „Cofnij” of that line, as of „Wstałem teraz” (`undoWokeLine`): gone only once taken back or refused for good. */
+  private async undoRestLine(day: string): Promise<void> {
+    const w = this.restLine
+    if (!w || w.day !== day || w.until <= this.mono || this.shifting) return
+    this.shifting = true
+    try {
+      const failed = (why: string): Pick<TimerResult, 'ok' | 'why' | 'code'> => ({ ok: false, why })
+      const folder = this.d.folder()
+      const r = await (this.d.undoShiftRest ? this.d.undoShiftRest(w.undo) : (folder?.undoShiftRest(w.undo) ?? Promise.resolve(failed('folder danych nie jest otwarty')))).catch((e: unknown) => failed(e instanceof Error ? e.message : String(e)))
+      if ((r.ok || r.code === 'clickGone') && this.restLine === w) this.restLine = null
+      if (!r.ok) this.say(`Nie cofnięto: ${r.why ?? 'spróbuj w oknie'}`)
+      await this.refreshed()
+    } finally {
+      this.shifting = false
+    }
+  }
+
   /** The marker and the open panel of variants in the view, and the line „Przestawiono: … · Cofnij” (D313). */
   private variantsView(m: NonNullable<WidgetEngine['model']>, now: number, mono: number, modes: Modes): void {
     const v = this.view!
@@ -918,9 +977,13 @@ export class WidgetEngine {
     // „Wstałem teraz” (D1113) is a change of the plan too.
     const w = this.wokeLine
     if (w && (w.until <= mono || w.day !== date)) this.wokeLine = null
+    // … and so is the rest of the day moved from the bar (D1115).
+    const rest = this.restLine
+    if (rest && !this.shifting && (rest.until <= mono || rest.day !== date)) this.restLine = null
     const changeLines = [
       ...[...this.moved].map(([kind, mv]) => ({ seq: mv.seq, line: { id: `moved:${kind}`, text: mv.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false } })),
       ...(this.wokeLine ? [{ seq: this.wokeLine.seq, line: { id: `wokeNow:${this.wokeLine.day}`, text: this.wokeLine.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false } }] : []),
+      ...(this.restLine ? [{ seq: this.restLine.seq, line: { id: `restLate:${this.restLine.day}`, text: this.restLine.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false } }] : []),
       ...(this.quickLine ? [{ seq: this.quickLine.seq, line: { id: `quick:${this.quickLine.batch}`, text: this.quickLine.text, actions: [{ id: 'undo', label: this.quickLine.undoing ? 'Cofam…' : 'Cofnij' }], dot: false } }] : [])
     ]
       .sort((a, b) => b.seq - a.seq)
@@ -1025,6 +1088,7 @@ export class WidgetEngine {
     const push = this.moved.get('push')
     if (push?.answer) said('moved:push', push.until, UNDO_LINE_MS)
     if (this.wokeLine) said(`wokeNow:${this.wokeLine.day}`, this.wokeLine.until, UNDO_LINE_MS)
+    if (this.restLine) said(`restLate:${this.restLine.day}`, this.restLine.until, UNDO_LINE_MS)
     if (!at.size) return
     v.lines = v.lines.map((l) => (at.has(l.id) ? { ...l, said: at.get(l.id)! } : l))
     if (this.saidTimer) clearTimeout(this.saidTimer)
@@ -1919,8 +1983,34 @@ export class WidgetEngine {
     return said.r
   }
 
+  /**
+   * One of your global shortcuts of the bar pressed (D1116): a click of the button on view now (`barKeyClick` – the desktop bar's), with everything a click does (its cost
+   * waits for „Potwierdź”, its refusal says why) but what a click of the bar itself is: it shows you no question and the foreground stays the other program's. After it
+   * the bar always has a line with „Cofnij” – also of a start, a resume and a request's end, which a click of a computer's bar leaves without one. None on view – nothing.
+   */
+  async key(kind: BarKey): Promise<void> {
+    if (this.keyNow) return
+    const click = barKeyClick(kind, this.current(), this.pending?.key ?? null)
+    if (!click) return
+    this.keyNow = kind
+    try {
+      await this.act(click.action, click.arg, 'main')
+    } finally {
+      this.keyNow = null
+    }
+  }
+
+  /** D1116: what the last shortcut did, in the view for the icon's tooltip (`iconTip`) – while its cost, its refusal or its line stands. */
+  private keySaidView(): void {
+    const v = this.view!
+    const u = this.clickUndo
+    const said =
+      v.pending && this.pending?.key ? keySaidText(v.pending.text, 'cost') : v.note && this.note?.key ? keySaidText(v.note.text, 'note') : u?.key && !v.hidden ? keySaidText(this.clickLine(u).text, 'undo') : null
+    if (said) v.keySaid = said
+  }
+
   private say(text: string, ok = false): void {
-    this.note = { text, until: this.mono + NOTE_MS, ...(ok ? { ok: true as const } : {}) }
+    this.note = { text, until: this.mono + NOTE_MS, ...(ok ? { ok: true as const } : {}), ...(this.keyNow ? { key: true as const } : {}) }
     setTimeout(() => void this.refresh(), NOTE_MS + 50).unref?.()
   }
 
@@ -2052,6 +2142,8 @@ export class WidgetEngine {
       case 'start':
         if (this.nextBlock) click = { a: 'start', block: this.nextBlock }
         label = 'Start'
+        // D1116: by a shortcut the start has its line too – the button's click shows the block at once.
+        if (this.nextBlock && this.keyNow) said = (v.buttons.start?.startsWith('Wznów') ? resumedLineText : startedLineText)(this.blockNameOf(this.nextBlock) ?? 'blok')
         break
       case 'bgEnd':
         if (arg) click = { a: 'finish', block: arg }
@@ -2125,6 +2217,7 @@ export class WidgetEngine {
         if (!run) return
         const res = await this.d.timer({ a: 'requestEnd', request: run.id, day: run.day })
         if (!res.ok && res.why) this.say(res.why)
+        else if (this.keyNow) this.answerDone(requestEndedText(run.person), res.wrote)
         return this.refresh()
       }
       case 'routine': {
@@ -2186,6 +2279,9 @@ export class WidgetEngine {
         // „Dodano 5 spraw · Cofnij” of a pasted list (N11, D606).
         if (kind === 'quick') return act === 'undo' ? this.undoQuickList(id) : undefined
         if (kind === 'wokeNow') return act === 'undo' ? this.undoWokeLine(id) : undefined
+        // D1115: „Nachodzi na „X” · Przesuń resztę o N min” and the line after it.
+        if (kind === 'overlap') return act === 'shift' ? this.shiftRestClick(day, id, num(value)) : undefined
+        if (kind === 'restLate') return act === 'undo' ? this.undoRestLine(id) : undefined
         if (kind === 'moved') return act === 'undo' ? this.undoMoved(id === 'push' ? 'push' : 'variant') : undefined
         // „<akcja> · Cofnij” of the bar's last click (D564 P18).
         if (kind === 'clickUndo') {
@@ -2745,10 +2841,10 @@ export class WidgetEngine {
 
   /**
    * What the phone's row says after the answer `act` of the line `line` (D1126), in the words of the bar's other clicks: a block begun, taken off, parked or ended is named; any other
-   * answer – the question and the button's words (`answeredText`). Null – a computer.
+   * answer – the question and the button's words (`answeredText`). Null – a computer (but for „Dalej?” answered by a global shortcut, D1116).
    */
   private answerWords(line: string, kind: string, id: string, act: string, at: number | null): string | null {
-    if (this.d.phone !== true) return null
+    if (this.d.phone !== true && !this.keyNow) return null
     const v = this.view
     const name = (block: string) => this.blockNameOf(block) ?? 'blok'
     if (kind === 'wait' || kind === 'anchor') return act === 'start' ? startedLineText(name(id)) : act === 'park' ? parkedLineText(name(id)) : act === 'cancel' ? cancelledLineText(name(id)) : null
@@ -2759,10 +2855,12 @@ export class WidgetEngine {
     return shown ? answeredText(kind === 'workEnd' ? { ...shown, text: 'Koniec pracy?' } : shown, act, at == null ? null : clockOf(at)) : null
   }
 
-  /** The line's `CLICK_UNDO_MS` from now. */
+  /** The line's `CLICK_UNDO_MS` from now – of a click by a global shortcut `KEY_UNDO_MS` (D1116). */
   private renew(u: ClickUndo): void {
-    u.until = this.mono + CLICK_UNDO_MS
-    setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+    if (this.keyNow) u.key = true
+    const term = u.key ? KEY_UNDO_MS : CLICK_UNDO_MS
+    u.until = this.mono + term
+    setTimeout(() => void this.refresh(), term + 50).unref?.()
   }
 
   /**
@@ -2970,6 +3068,9 @@ export class WidgetEngine {
   private setPending(next: Pending | null, keep = false): void {
     const was = this.pending
     this.pending = next
+    // D1116: left by a shortcut – also after its length was changed by „−15” / „+15” (the same button waits).
+    const key = this.keyNow ?? (was?.button === next?.button ? was?.key : undefined)
+    if (next && key) next.key = key
     const freed = !!was && was !== next && !keep && was.minutes != null
     if (freed) this.releaseHold(was)
     this.holdPending()

@@ -20,7 +20,7 @@ import { copyHeads } from '@shared/engine/groupDrag'
 import { axisMoves, pushApart, withBlock, type PushHold } from '@shared/engine/pushApart'
 import { sameGroup, swapPatches, swapPlaces } from '@shared/engine/swap'
 import type { DaySnapshot } from '@shared/model/events'
-import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN, templateCostsOn, templateDurationOn, withOwnTemplateDuration, type PlanBlock, type TemplateVersion } from '@shared/model/plan'
+import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN, patchedPlace, templateCostsOn, templateDurationOn, withOwnTemplateDuration, type PlanBlock, type TemplateVersion } from '@shared/model/plan'
 import type { BlockSpan, DragEdge } from '../plan/Timeline'
 import { addChange, dragChange, onUnsettled } from '../today/dayPush'
 
@@ -375,13 +375,16 @@ export function templateGroupCopy(day: TemplateDay, ids: readonly string[], minu
   }
 }
 
-/** The version's blocks with the change laid on (each patch over the block as the version holds it then). */
-export function withTemplateChange(v: TemplateVersion, c: TemplateChange): PlanBlock[] {
+/**
+ * The version's blocks with the change laid on (each patch over the block as the version holds it then); `on` – the day the change was counted on (the
+ * sample day of the axis: D1119, `patchedPlace`; left out – the version's first).
+ */
+export function withTemplateChange(v: TemplateVersion, c: TemplateChange, on: string = v.from): PlanBlock[] {
   // Two patches of one block (D721: one „po bloku” kept at its hour, then pushed apart) – both, the later over the earlier.
   const patches = new Map<string, Partial<PlanBlock>>()
   for (const p of c.patches) patches.set(p.id, { ...patches.get(p.id), ...p.patch })
   // D649: a length the axis gives (an edge, a drag of a group's member) is the block's on every day of the version – its steps of length go.
-  const patched = (b: PlanBlock, p: Partial<PlanBlock>): PlanBlock => (p.durationMin != null ? withOwnTemplateDuration({ ...b, ...p }, p.durationMin) : { ...b, ...p })
+  const patched = (b: PlanBlock, p: Partial<PlanBlock>): PlanBlock => (p.durationMin != null ? withOwnTemplateDuration(patchedPlace(b, p, on), p.durationMin) : patchedPlace(b, p, on))
   const blocks = v.blocks.map((b) => (patches.has(b.id) ? patched(b, patches.get(b.id)!) : b))
   return c.put ? [...blocks.filter((b) => b.id !== c.put!.id), { ...c.put, origin: 'template', sourceId: null }] : blocks
 }

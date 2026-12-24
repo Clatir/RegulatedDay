@@ -28,6 +28,7 @@ import {
 } from '@shared/api'
 import type { BarSpot, MachinePrefs } from '@shared/machine'
 import { quickListSavedText } from '@shared/quickList'
+import { iconTip } from '@shared/barKeyAct'
 import { quitNotice } from '@shared/sync/syncLines'
 import { peerVersionsOf } from '@shared/nightInstall'
 import { BAR_SPOTS, patchMachinePrefs } from '@shared/machine'
@@ -51,6 +52,7 @@ import { createMainWindow, revealMainWindow } from './windows/mainWindow'
 import { DesktopBar, barBackWithMain, barCloseOf, barFromPanel, barWant, unclosesBar } from './windows/desktopBar'
 import { IconPanel, panelCloseOf } from './windows/iconPanel'
 import { QUICK_RETRY_MS, QuickWindow, shortcutOf, touchesShortcut } from './windows/quickWindow'
+import { BarKeys, NO_BAR_KEYS, touchesBarKeys } from './barKeys'
 import { onThemeUpdated, setThemeSource, themeNow } from './windows/windowTheme'
 import { windowBackground } from '@shared/theme'
 import { HelperClient, type HelperMessage } from './helper/client'
@@ -102,6 +104,8 @@ let sound: SoundWindow | null = null
 let quick: QuickWindow | null = null
 /** The retry of a shortcut another program holds (T759, T767): stopped at the quit. */
 let quickRetry: ReturnType<typeof setInterval> | null = null
+/** The global shortcuts of the bar's buttons (D1116). */
+let barKeys: BarKeys | null = null
 let helper: HelperClient | null = null
 let autostart: Autostart | null = null
 let updates: UpdateController | null = null
@@ -230,6 +234,9 @@ const widget = new WidgetEngine({
   // D1113: „Wstałem teraz” of „⋯” and the „Cofnij” of its line.
   wokeNow: (day) => (hub ? hub.wokeNow(day) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null, text: '', undo: null })),
   undoWokeNow: (undo) => (hub ? hub.undoWokeNow(undo) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null })),
+  // D1115: „Przesuń resztę o N min” of „Nachodzi na „X”” and the „Cofnij” of its line.
+  shiftRest: (day, shown) => (hub ? hub.shiftRest(day, shown) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty' })),
+  undoShiftRest: (undo) => (hub ? hub.undoShiftRest(undo) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null })),
   answer: (id, a, value) => (hub ? hub.answer(id, a, value) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null })),
   check: () => void hub?.service?.tick(),
   seen: (ids, how) => hub?.seen(ids, how) ?? Promise.resolve(0),
@@ -290,7 +297,8 @@ setInterval(() => void refreshPower(), 5 * 60_000).unref?.()
 let lastWarn: { block: string; warn: string } | null = null
 
 function showWidget(view: WidgetView): void {
-  tray?.set({ color: view.iconColor, dot: view.dot, drop: view.drop }, view.tooltip)
+  // D1116: what a global shortcut did – in the tooltip while the desktop bar is not on the screen.
+  tray?.set({ color: view.iconColor, dot: view.dot, drop: view.drop }, iconTip(view, !!bar?.isVisible))
   broadcast(CH.onWidget, widgetView())
   layoutBar()
   const tone = toneOnChange(lastWarn, view)
@@ -808,6 +816,13 @@ async function barAction(action: BarActionId, arg: string | undefined, from: str
 
 // ------------------------------------------------------------------ settings
 
+/** The global shortcuts of this computer (D402, D1116): the bar's let go of the keys they lose before „Do Skrzynki” takes its own. */
+const setShortcuts = (p: MachinePrefs, quickToo = true): void => {
+  const setQuick = () => void (quickToo && quick?.setShortcut(shortcutOf(p)))
+  if (barKeys) barKeys.apply(p, setQuick)
+  else setQuick()
+}
+
 /** `by`: `settings` – the window's own change (`CH.setPrefs`: the settings' switch, „Pokaż pasek”); `app` – the wizard, the drag, the panel. */
 async function setPrefs(patch: unknown, by: 'settings' | 'app' = 'app'): Promise<MachinePrefs> {
   const before = prefs()
@@ -819,7 +834,7 @@ async function setPrefs(patch: unknown, by: 'settings' | 'app' = 'app'): Promise
   if (next.theme !== before.theme && setThemeSource(next.theme)) recolorWindows()
   // D402, T759: the shortcut of the quick capture changed, switched off or on, or typed again – registered again at once
   // (the same keys again: one Windows refused is tried once more).
-  if (touchesShortcut(patch)) quick?.setShortcut(shortcutOf(next))
+  if (touchesBarKeys(patch)) setShortcuts(next, touchesShortcut(patch))
   // The bar switched on – from off by anyone, on already only by the settings (D564 P16, C3; never the wizard's prefs): one hidden by
   // its „×” shows too (D559).
   const shown = unclosesBar({ closed: barClosed, before: before.desktopBar, after: next.desktopBar }, patch, by)
@@ -1056,6 +1071,8 @@ function registerIpc(): void {
   ipcMain.on(CH.quickClose, () => quick?.close('Esc'))
   // The settings ask for its state (opened, T759): one Windows refused is tried again first.
   handle(CH.quickShortcut, () => quick?.retry() ?? { key: shortcutOf(prefs()), state: 'off' })
+  // D1116: the shortcuts of the bar's buttons – the same (`own`, `taken` – the settings say it).
+  handle(CH.barShortcuts, () => barKeys?.retry() ?? NO_BAR_KEYS)
   ipcMain.on(CH.seen, (e, ids: unknown) => {
     // Seen only in the main window in the foreground (spec D231); the panel counts while it is open (E4b).
     const view = viewOf(e.sender)
@@ -1271,7 +1288,7 @@ async function main(): Promise<void> {
       for (const w of appWindows()) w.setZoomFactor(c.prefs.zoom)
       if (setThemeSource(c.prefs.theme)) recolorWindows()
       broadcast(CH.onPrefs, c.prefs)
-      quick?.setShortcut(shortcutOf(c.prefs))
+      setShortcuts(c.prefs)
       layoutBar()
     })
   }
@@ -1486,9 +1503,14 @@ async function main(): Promise<void> {
     theme: themeNow
   })
   quick.onExternalClose = quitFromOutside
-  quick.setShortcut(shortcutOf(prefs()))
+  // D1116: a pressed one is a click of the bar's button on view – no window comes up by it, no notification.
+  barKeys = new BarKeys({ press: (k) => void widget.key(k), changed: (s) => broadcast(CH.onBarShortcuts, s), log: (m) => log('info', m) })
+  setShortcuts(prefs())
   // A shortcut another program held at the start is tried again now and then (T759).
-  quickRetry = setInterval(() => quick?.retry(), QUICK_RETRY_MS)
+  quickRetry = setInterval(() => {
+    quick?.retry()
+    barKeys?.retry()
+  }, QUICK_RETRY_MS)
   quickRetry.unref?.()
   showWidget(widgetView())
   widget.start()
@@ -1581,6 +1603,7 @@ app.on('will-quit', () => {
   // The global shortcut given back to Windows; no retry after it.
   if (quickRetry) clearInterval(quickRetry)
   quickRetry = null
+  barKeys?.stop()
   quick?.destroy()
   helper?.stop()
   worker.stop()

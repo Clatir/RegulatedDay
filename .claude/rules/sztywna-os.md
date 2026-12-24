@@ -4,6 +4,9 @@ paths:
   - "src/shared/engine/forecast.ts"
   - "src/shared/engine/pushApart.ts"
   - "src/renderer/features/today/RigidLines.tsx"
+  - "src/shared/engine/restLate.ts"
+  - "tests/unit/engine/rest-late.test.ts"
+  - "tests/fs/rest-late.test.ts"
   - "src/renderer/features/today/dayPush.ts"
   - "src/renderer/store/groupLine.ts"
   - "tests/unit/engine/rigid-axis.test.ts"
@@ -66,12 +69,28 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
 - `GroupLine` – drugi przycisk (`GroupAct`, `actGroupLine`: linia znika, akcja raz).
 
 ## Linie nad osią „Dziś” (`RigidLines.tsx`)
-- „Nachodzi na „X” · Przesuń resztę o N min” (dziś) – `runBlockGroup('today', [X], shiftRest N)` (D736: X i cała reszta po nim, stałe i chronione też).
+- „Nachodzi na „X” · Przesuń resztę o N min” (dziś) – `runBlockGroup('today', [X], shiftRest N, late)` (D736: X i cała reszta po nim, stałe i chronione też).
 - „Regeneracja po „X” (N min) · Wstaw” (D711, D712; dziś i przyszłe; najbliższa propozycja – `nearestProposal`: koniec bloku źródłowego z prognozy
   dziś, z planu innego dnia) – `context.ts` `bufferProposals` / `insertedBuffer` (zwykły blok Regeneracji „po bloku”; miejsce i starty przesuniętych z
   dnia policzonego – `model.state`, `pushApart(…, { shown: true })`; długość przycięta `bufferRoom` do startu pierwszego stałego (czekającego), który nie
   biegnie i nie skończył się przed nią, i do pory snu – bez miejsca null, linii nie ma), zapis `pushDayBlocks(…, line false)`, linia
   „Wstawiono regenerację po „X” · Cofnij”. Reguły – `dekompresja.md`.
+
+## „Nachodzi na…” na pasku (D1115, T6640–T6643)
+- **Jedna reguła i liczba: `groupEdit.ts` `overrunOn(day, today)`** (`overrunOf` + `restTilesOf`) – `RigidLines` i `engineView`. Nie licz minut osobno. T6640: blok, którego
+  godzina minęła od pierwszego startu trwającego (`due`; nie od ostatniego biegu – minęła też w czasie pauzy, prośby, innego bloku), prognoza stawia od teraz – minuty liczą się
+  od jego planu, więc nie maleją i są tym, o co rusza go `late`; trwający po planowanym końcu (`run.to ≤ now`) nachodzi do teraz, od `LATE_FROM_MIN` 5. Kafelek z planu, który
+  skończył się przed teraz (T6089), odpada tylko, gdy trwający nigdy na nim nie biegł (`ranOver`). Wcześniej `overrunOf` milkł równo z końcem planu, czyli wtedy, gdy stała „trwa dłużej niż plan”.
+- `shiftedRestDay(…, late)` (T6641): przycisk linii (okno i pasek) rusza bloki od godzin z planu (`min(oś, plan)`), nie od „teraz” – inaczej opóźnienie liczyłoby się dwa razy;
+  reszta zaczyna się od godziny X z planu, a każdy blok liczy się po tym samym `min(oś, plan)` (`restIn(…, late)`) –
+  oś rysuje jedne od teraz, inne na ich godzinie sprzed teraz; stojące przed X zostają. Menu „Przesuń resztę dnia o…” – bez `late`, od miejsca na osi (D672).
+- `engineView`: `overlap:<X>` (akcja `shift` z `value` = minuty z etykiety; `Bar` wysyła `<linia>|shift|<minuty>`) za `dayLines`, przed rutynami; wtedy bez `overrun:`. Próg paska
+  `LATE_FROM_MIN` także dla nakładania z planu („Dziś” od 1 min, D708). Cicha: bez kropki, w nocy i „Odcinam się” brak, w trybach cichych `barLines`.
+- Zapis (T6642): `DataFolder.shiftRest` / `undoShiftRest` = `serial` + `planWrite` + `dayStep` (jak „Wstałem teraz”); ocena na dniu z chwili kliknięcia – ten sam X i ta sama jego
+  godzina co w linii (`RestLateShown.from`), inaczej `REST_LATE_GONE` (drugie urządzenie nie przesuwa drugi raz). `WidgetDeps.shiftRest` – komputer i telefon przez `hub`.
+- „Cofnij” (`restLateBack`): całość albo odmowa `clickGone` (`undoFields` z `kept` – `WOKE_TEXT.hours`; `morningStartsAgain` – własny start samoczynny cofa, Twój odmawia).
+  Linia `restLate:<dzień>` w `CHANGE_LINE`, `UNDO_LINE_MS`, telefon – `said`; znika dopiero po udanym cofnięciu albo `clickGone`. Wyzwalacz znacznika – jak `pushed`.
+- Telefon: `overlap:` w `ASKS` i `lasting` (stoi, póki blok trwa, bez „×”).
 
 ## Timer (D701)
 - `auto.ts` `fixedStartLists`: elastyczny z przodu → `block.fg` bg (reguła `fixedStart`), grupa biegnie dalej; `besideFixed` + `FIXED_BESIDE_RULE`

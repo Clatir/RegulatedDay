@@ -14,7 +14,7 @@ import { bringsNewBlocks, dayTemplateAfter, saveAsFrom, savedDayTwice, savedTemp
 import { plDate, plDayMonth } from '@shared/format'
 import { groupCount } from '@shared/groupText'
 import { newId } from '@shared/model/ids'
-import { templateVersionOn, type Template } from '@shared/model/plan'
+import { templateVersionOn, versionCopy, type Template } from '@shared/model/plan'
 import { DAY_TYPE_NAMES, DAY_TYPES } from '@shared/model/settings'
 import { addDays } from '@shared/time/zone'
 import { Choice, DateField } from '../../components/fields'
@@ -69,13 +69,18 @@ export function SaveAsTemplateDialog({ model, open, today, view, onClose }: { mo
   const from = chosenFrom < tomorrow ? tomorrow : chosenFrom
   const [busy, run] = useBusy()
   const pick = useMemo(() => (model ? pickOf(model, open.ids) : null), [model, open.ids])
+  // The version as the save copies it (D1119: without the blocks taken out by `from`).
+  const version = useMemo(() => {
+    const inForce = template && templateVersionOn(template, from)
+    return inForce ? versionCopy(inForce, from) : null
+  }, [template, from])
   // What the save would make on the day as the window has it (the write counts again in its turn): how many go, how many the template has already.
   const preview = useMemo(
     () =>
       model && pick && template
-        ? templateBlocksOf(pick.take, model.ctx.plan, { date: open.date, templateId: template.id, version: templateVersionOn(template, from), mode, newId: () => newId(10), wake: wakeFrameOf(model.snapshot, model.dayFile, open.date, templates) })
+        ? templateBlocksOf(pick.take, model.ctx.plan, { date: open.date, templateId: template.id, version, mode, newId: () => newId(10), wake: wakeFrameOf(model.snapshot, model.dayFile, open.date, templates) })
         : null,
-    [model, pick, template, from, mode, open.date, templates]
+    [model, pick, template, version, mode, open.date, templates]
   )
   const going = preview?.blocks.length ?? 0
   // The day saved would take the template's copies of its blocks: the template makes it after the save with the version the save wrote (also a day

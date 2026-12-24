@@ -159,6 +159,8 @@ const api: RdApi = {
   onQuickShown: (cb) => on(CH.onQuickShown, cb),
   quickShortcut: () => ipcRenderer.invoke(CH.quickShortcut),
   onQuickShortcut: (cb) => on(CH.onQuickShortcut, cb),
+  barShortcuts: () => ipcRenderer.invoke(CH.barShortcuts),
+  onBarShortcuts: (cb) => on(CH.onBarShortcuts, cb),
   casesRitual: (day) => ipcRenderer.invoke(CH.casesRitual, day),
   caseDays: (dates) => ipcRenderer.invoke(CH.caseDays, dates)
 }

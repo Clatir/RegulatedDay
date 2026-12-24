@@ -68,6 +68,9 @@ import { planSource, tileSource } from '../plan/costSourceSave'
 import { blockLengthSource } from '../plan/lengthSourceSave'
 import { LengthRestoreButton, LengthSourceButton } from '../plan/CostSourceButton'
 import { afterPanelSave, notePanelSave, restoreTemplateLength, saveTemplateDuration, templateLengthBack, templateLengthOf, type PanelSave } from '../plan/templateCost'
+import { permanentOfDay, permanentOffers } from '../plan/permanent'
+import type { PermanentKind } from '@shared/engine/templatePermanent'
+import { PermanentButton, PermanentNote } from '../plan/PermanentButtons'
 import { blockScale } from '../plan/blockScale'
 import { sourceDiff, sourceDiffText, templateIndexOn } from '@shared/engine/costSource'
 import { blockName, type Names } from '../plan/blockView'
@@ -486,6 +489,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // T1720: the entries by the engine's rules on the day as the axis shows it (the write judges again, in its turn).
   const judge = useCallback((ids: readonly string[]) => judgeBlocks(model, ids, today), [model, today])
   const where = useMemo(() => ({ date }), [date])
+  // D1119: „Na stałe w szablonie” – the hour, a new block, one called off (the panel's buttons and the menu's entries).
+  const permanentOn = useCallback((b: PlanBlock, state: MenuState) => permanentOfDay(model, b, today, state, templates), [model, today, templates])
   // D953 a: „Dodaj blok równolegle” – off for a block nothing may stand beside (ended, parked, cancelled, its time gone by, a day gone by – as „Zaplanuj…”
   // beside it, D694 `besideOpen`); the pick is the draft's (`besideNewDraft`, below – a ref: the menu's entries count once).
   const parallelAdd = useRef<(id: string) => void>(() => undefined)
@@ -511,7 +516,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     judge,
     saveAs: true,
     snapshot: model.snapshot.blocks,
-    parallel: parallelOn
+    parallel: parallelOn,
+    permanent: permanentOn
   })
   // D1081: the palette (Ctrl K) acts on the block selected here – the screen says which while it is open (the open block is selected too).
   const selectedKey = group.sel.selected.join('\u0000')
@@ -563,6 +569,27 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const started = blockFact?.startedAt != null
   const begun: 'no' | 'over' | 'open' = !started ? 'no' : isToday && blockFact?.endedAt == null ? 'open' : 'over'
   const byCancel = block != null && !draft && leavesByCancel(block.id, model.snapshot, model.dayFile, { date, plan })
+  // D1119: what the block of the panel keeps for good; its save waits for the field the click left (as the length's). One leaving the day too – the panel goes with it, as „Usuń”.
+  const blockTile = block && !draft ? axisItems.items.find((i) => i.id === block.id) : undefined
+  const blockState: MenuState = block && blockTile ? stateOf(block.id, blockTile) : 'open'
+  const permanent = block && !draft ? permanentOn(block, blockState) : null
+  const permanentButtons = (kinds: readonly PermanentKind[]) =>
+    block &&
+    permanent &&
+    permanentOffers(permanent, { date, id: block.id, state: blockState, today })
+      .filter((o) => kinds.includes(o.kind))
+      .map((o) => (
+        <PermanentButton
+          key={o.kind}
+          offer={o}
+          under={o.kind === 'hour'}
+          save={(run) => {
+            commitActiveField()
+            if (o.kind === 'cancel' && blockState === 'open') setSelected(null)
+            return afterPanelSave(panelSave, block.id, run)
+          }}
+        />
+      ))
   const currentType = typeNow
   const lateWake = useMemo(() => (isToday ? detectLateWake(model.ctx, model.state, model.dayFile) : null), [isToday, model])
   const nowMin = logicalMinuteOf(date, now)
@@ -1452,6 +1479,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             dayNotes={<BlockDayNotes model={model} names={names} today={today} onShow={closePanel} openId={block.id} />}
             // D649: a block of a template whose length on this day is not the template's – „Zapisz długość na stałe w szablonie „X””.
             lengthSource={draft || date < today ? undefined : lengthSourceOf(block)}
+            // D1119: a block of a template at another hour than the template's – „Zapisz godzinę na stałe w szablonie „X” od …”.
+            hourSource={permanentButtons(['hour'])}
             // „Zamknij” leaves a new block – saved as it stands, a bare click of the axis untouched thrown away (D461, T1045); Esc
             // throws away only an untouched one whose save has not started, any other it leaves as „Zamknij” does (T1080).
             onClose={closePanel}
@@ -1512,6 +1541,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                   >
                     {cancelWord ? 'Odwołaj na ten dzień' : 'Usuń'}
                   </button>
+                  {/* D1119: the same for good – a block of yours into the day's template, the template's block out of it; one with a source of its own – where it is changed. */}
+                  {permanentButtons(['add', 'cancel'])}
+                  {permanent && <PermanentNote judged={permanent} />}
                 </>
               )
             }
