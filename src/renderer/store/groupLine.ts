@@ -8,8 +8,8 @@
  */
 import { create } from 'zustand'
 import { UNDO_LINE_MS } from '@shared/widget'
-import { registerUndo, UNDO_DONE, UNDO_KEPT } from '../lib/undoStack'
-import { toast } from './ui'
+import { mergedUndo, registerUndo, UNDO_DONE, UNDO_KEPT } from '../lib/undoStack'
+import { ACT_FAILED_TEXT, ranAlso, toast, type AlsoAction } from './ui'
 
 /**
  * The views that have a line: the bar of „Dziś”'s page, the page of a template, the columns of „Tydzień” and „3 dni”, „Sprawy”, „Kalendarz”,
@@ -42,7 +42,7 @@ function answerOf(a: GroupAnswer): { text: string | null; done: boolean } {
  */
 export interface GroupAct {
   label: string
-  run: () => Promise<string | void> | string | void
+  run: () => Promise<boolean | string | void> | string | void
 }
 
 export interface GroupLineState {
@@ -52,6 +52,8 @@ export interface GroupLineState {
   text: string
   undo: GroupUndo
   act?: GroupAct
+  /** D1117: „Resztę też o ±N min” – the line stays until it is written; then the line of both takes its place. */
+  also?: AlsoAction
   /** The instant the change was made (ms, the window's clock): „Ctrl+Z” takes the newest change first. It stays when `until` moves on after a failed undo. */
   at: number
   /** The instant it ends (ms, the window's clock). */
@@ -101,12 +103,12 @@ function arm(view: GroupView, which: number, until: number): void {
  * `seq`. The change goes on the window's stack (N23); `redo` – its undo writes only edits of the window's queue, started at once (it may read in
  * the save's turn, never before it), so Ctrl+Y can do it again.
  */
-export function showGroupLine(view: GroupView, line: { text: string; undo: GroupUndo; redo?: boolean; act?: GroupAct }, now = Date.now()): number {
+export function showGroupLine(view: GroupView, line: { text: string; undo: GroupUndo; redo?: boolean; act?: GroupAct; also?: AlsoAction }, now = Date.now()): number {
   const which = ++seq
   const until = now + UNDO_LINE_MS
   arm(view, which, until)
   const undoId = registerUndo({ text: line.text, at: now, redo: line.redo, undo: () => undoGroupChange(view, which, line.undo) })
-  useGroupLine.setState((s) => ({ lines: { ...s.lines, [view]: { seq: which, view, text: line.text, undo: line.undo, ...(line.act ? { act: line.act } : {}), at: now, until, undoing: false, undoId } } }))
+  useGroupLine.setState((s) => ({ lines: { ...s.lines, [view]: { seq: which, view, text: line.text, undo: line.undo, ...(line.act ? { act: line.act } : {}), ...(line.also ? { also: line.also } : {}), at: now, until, undoing: false, undoId } } }))
   return which
 }
 
@@ -118,18 +120,32 @@ export async function actGroupLine(view: GroupView): Promise<void> {
   const line = useGroupLine.getState().lines[view]
   if (!line?.act || line.undoing) return
   clearGroupLine(view, line.seq)
-  let said: string | void
+  let said: boolean | string | void
   try {
     said = await line.act.run()
   } catch {
     toast(ACT_FAILED_TEXT, 'error')
     return
   }
-  if (said) toast(said)
+  if (typeof said === 'string') toast(said)
 }
 
-/** The text said when the second button of a line fails (it threw). */
-export const ACT_FAILED_TEXT = 'Nie udało się zapisać zmiany'
+/**
+ * „Resztę też o ±N min” of the line of `view` (D1117): the line stands with its buttons off while it is written (its „Cofnij” too – the change goes into the
+ * one being made). Written – the new line (or nothing) stands in its place and its change leaves the stack: one „Cofnij” of both. Not written – the line as
+ * it was, for a whole `UNDO_LINE_MS` when its term has passed meanwhile.
+ */
+export async function alsoGroupLine(view: GroupView): Promise<void> {
+  const line = useGroupLine.getState().lines[view]
+  if (!line?.also || line.undoing) return
+  useGroupLine.setState((s) => ({ lines: { ...s.lines, [view]: { ...line, undoing: true } } }))
+  const done = await ranAlso(line.also)
+  if (done) {
+    mergedUndo(line.undoId)
+    return clearGroupLine(view, line.seq)
+  }
+  offAgain(view, line.seq)
+}
 
 /**
  * The stack's undo of the line `which` of `view`: while it stands – what its button does (`undoGroupLine`); gone (its term over, a newer change
@@ -158,6 +174,16 @@ async function undoGroupChange(view: GroupView, which: number, undo: GroupUndo):
  */
 export function retextGroupLine(view: GroupView, undo: GroupUndo, text: string): void {
   useGroupLine.setState((s) => (s.lines[view]?.undo === undo ? { lines: { ...s.lines, [view]: { ...s.lines[view]!, text } } } : s))
+}
+
+/** The line `which` of `view` whose write did not come about: its buttons back, to the end of its own term or – past it – for a new `UNDO_LINE_MS`. */
+function offAgain(view: GroupView, which: number): void {
+  const now = Date.now()
+  const still = useGroupLine.getState().lines[view]
+  if (still?.seq !== which) return
+  const until = still.until > now ? still.until : now + UNDO_LINE_MS
+  useGroupLine.setState((s) => ({ lines: { ...s.lines, [view]: { ...s.lines[view]!, undoing: false, until } } }))
+  arm(view, which, until)
 }
 
 /** How long the line still stands (ms; 0 and less – it is over, or none). */
@@ -192,13 +218,7 @@ export async function undoGroupLine(view: GroupView): Promise<boolean | typeof U
   try {
     message = await line.undo()
   } catch (e) {
-    const now = Date.now()
-    const still = useGroupLine.getState().lines[view]
-    if (still?.seq === line.seq) {
-      const until = still.until > now ? still.until : now + UNDO_LINE_MS
-      useGroupLine.setState((s) => ({ lines: { ...s.lines, [view]: { ...s.lines[view]!, undoing: false, until } } }))
-      arm(view, line.seq, until)
-    }
+    offAgain(view, line.seq)
     if (!(e instanceof UndoNotDone)) toast(UNDO_FAILED_TEXT, 'error')
     return false
   }

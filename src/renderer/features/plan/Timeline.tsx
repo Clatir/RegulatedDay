@@ -12,7 +12,8 @@
  * whole group: every selected block moves by the same difference, each drawn at its new place dashed round while it is held, Esc ends it with
  * nothing changed; with Ctrl – the group's copy. A double click on a tile's name puts a field over it (N9, `rename`, `tileRename.tsx`). Grabbed by
  * the right half of its tile (D720, `swapPreview`, `onSwap`; the cursor „⇄” over that half) and dropped onto another block, the two swap places – the
- * target ringed, „⇄ Zamień z „…”” over the dragged one; dropped elsewhere it is the drag of the left half (D492 too).
+ * target ringed, „⇄ Zamień z „…”” over the dragged one; dropped elsewhere it is the drag of the left half (D492 too). Shift held (D1117, `restDrag`): the
+ * rest of the day goes with the block by the same minutes – every block it takes drawn dashed at its new place, „Z resztą dnia +30 min · 4 bloki” over it.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { isEditable } from '../../lib/deleteKey'
@@ -20,6 +21,7 @@ import { modalOpen, useEscapeLayer } from '../../lib/escape'
 import { STICKY_HEAD_MARGIN } from '../../lib/stickyHead'
 import { durationLabel, logicalClock } from '@shared/format'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
+import { restHintText, type RestDragPreview } from '@shared/engine/dragRest'
 import type { DragPreview } from '@shared/engine/groupDrag'
 import type { TrialChange, TrialDay } from '@shared/engine/trialEnergy'
 import type { TileCost as TileCostInfo } from '@shared/model/blockCosts'
@@ -63,6 +65,8 @@ import { TileFit } from './TileFit'
 import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest, type Trial } from './trialEnergy'
 import { onTileName, TileNameField, type TimelineRename } from './tileRename'
+import { GAP_QUESTION, hoursText, pastText } from '@shared/pastText'
+import type { PastEdges, PastHours } from '@shared/engine/pastFix'
 import { COPY_SPAN_ID } from '../today/dayPush'
 import type { AxisPointer } from '../today/axisCursor'
 
@@ -137,6 +141,24 @@ export interface TimelineItem {
    * „Tu głowa schodzi do rezerwy (28 → 19)” (`dayAxis`, `reserveCauses`); absent – not a cause.
    */
   reserve?: ReserveCause
+  /**
+   * D1114: the block is gone by and stands where it was – its edges (on a computer under the pointer, on the phone the handles of the block picked)
+   * give the hours it really had, within these limits (`pastEdges`); they win over the edges that plan (`movable`). Absent – no past of it to correct.
+   */
+  past?: PastEdges
+}
+
+/**
+ * D1114: the past corrected on the axis – the edges of the blocks gone by (`TimelineItem.past`) and the gaps between them. `notes` – the lines under the
+ * hours while an edge is held (the plan, what it lies on); `picked` / `onPick` – the phone: a tap picks the block and shows its handles, another opens it.
+ */
+export interface TimelinePast {
+  gaps: ReadonlyArray<PastHours>
+  onGap: (gap: PastHours, at: Element | null) => void
+  onHours: (id: string, hours: PastHours) => void
+  notes: (id: string, hours: PastHours) => string[]
+  picked?: string | null
+  onPick?: (id: string) => void
 }
 
 /**
@@ -152,8 +174,13 @@ export interface DraftTile {
   kind?: string
 }
 
-/** What bounds a block's bottom edge besides the 5 min and the day's length (D365: a running block – not before now, not past the day). */
+/**
+ * What bounds a block's bottom edge besides the 5 min and the day's length (D365: a running block – not before now, not past the day); of a block gone by
+ * also its top one (D1114).
+ */
 export interface EdgeLimits {
+  minStartMin?: number
+  maxStartMin?: number
   minEndMin?: number
   maxEndMin?: number
 }
@@ -284,11 +311,11 @@ export const holdEnds = (d: { dropped: boolean; id: string; end: number }, attac
 
 /**
  * The start of a block shown over `startMin`–`endMin` and its top edge dragged by `dy` pixels (D365): on the 5-min grid, the
- * end staying – never a block shorter than 5 min nor longer than the plan holds.
+ * end staying – never a block shorter than 5 min nor longer than the plan holds, within `limits` (D1114: a block gone by).
  */
-export const draggedTopStart = (startMin: number, endMin: number, dy: number, ppm = PPM): number => {
-  const latest = Math.floor((endMin - MIN_BLOCK_MIN) / DRAG_STEP_MIN) * DRAG_STEP_MIN
-  const earliest = Math.ceil((endMin - MAX_BLOCK_MIN) / DRAG_STEP_MIN) * DRAG_STEP_MIN
+export const draggedTopStart = (startMin: number, endMin: number, dy: number, ppm = PPM, limits: EdgeLimits = {}): number => {
+  const latest = Math.floor(Math.min(endMin - MIN_BLOCK_MIN, limits.maxStartMin ?? Number.POSITIVE_INFINITY) / DRAG_STEP_MIN) * DRAG_STEP_MIN
+  const earliest = Math.ceil(Math.max(endMin - MAX_BLOCK_MIN, limits.minStartMin ?? Number.NEGATIVE_INFINITY) / DRAG_STEP_MIN) * DRAG_STEP_MIN
   return Math.max(Math.min(Math.round((startMin + dy / ppm) / DRAG_STEP_MIN) * DRAG_STEP_MIN, latest), Math.min(earliest, latest))
 }
 
@@ -323,6 +350,8 @@ interface Drag {
   limits: EdgeLimits
   /** The end is set exactly by the timer (a running block): the hold waits for it (`dropSettled`). */
   exact: boolean
+  /** D1114: an edge of a block gone by – the hours it had, no change of the plan: nothing is pushed, no energy on trial. */
+  past?: true
   moved: boolean
   dropped: boolean
   /** The block whose right part it is over (D492: dropped there, it stands beside it); null – a move to its hour. */
@@ -331,6 +360,8 @@ interface Drag {
   copy: boolean
   /** A block of a selection of two and more dragged by its body (D531): the whole group goes (never beside another block). */
   group: boolean
+  /** D1117: Shift is held (the body, Ctrl not) – the rest of the day goes with it by the same minutes (never beside another block, no swap). */
+  rest: boolean
   /** D720: grabbed by the right half of its tile (the body, alone) – dropped onto a block that takes a swap (Ctrl not held), the two swap places. */
   grabRight: boolean
   /** D720: the block it is held over that takes the swap (`swapPreview`); null – no swap: a move, or D492's drop onto `onto`. Energy on trial: `TrialDrag.swap` (T3456). */
@@ -356,6 +387,8 @@ export interface TrialDrag {
   onto: string | null
   swap: string | null
   group: boolean
+  /** D1117: held with Shift – the rest of the day goes too, by `minutes`. */
+  rest: boolean
   minutes: number
 }
 
@@ -379,6 +412,16 @@ export interface TimelineGroupDrag {
   has: (id: string) => boolean
   preview: (id: string, minutes: number, copy: boolean) => DragPreview | null
   drop: (id: string, minutes: number, copy: boolean) => void
+}
+
+/**
+ * D1117: a block (or the selection it is in) held with Shift takes the rest of its day. `has` – it may (`restGrabs`); `preview` – where they and what they
+ * change would stand `minutes` away; `drop` – let go there (false – nothing is asked: it goes back). Left out – Shift does nothing here.
+ */
+export interface TimelineRestDrag {
+  has: (id: string) => boolean
+  preview: (id: string, minutes: number) => RestDragPreview | null
+  drop: (id: string, minutes: number) => false | void
 }
 
 /**
@@ -471,6 +514,20 @@ function SelfStartNote({ id, note, onAct }: { id: string; note: { text: string; 
 export const SELF_START_SKIP_TITLE = 'Nie zaczynaj'
 export const SELF_START_UNSKIP_TITLE = 'Cofnij „Nie zaczynaj”'
 
+/** D1114: the phone's handle of a block gone by – its reach (44 pt) and how much of it lies on the tile. */
+const HANDLE_REACH_PX = 44
+const HANDLE_IN_PX = 8
+
+/** D1114: the short thick handle in the middle of an edge of a block gone by – drawn while the pointer is over the tile or the edge is held. */
+export function EdgeGrip({ edge, held }: { edge: DragEdge; held: boolean }) {
+  return (
+    <span
+      className={cx('pointer-events-none absolute left-1/2 h-[4px] w-8 max-w-[60%] -translate-x-1/2 rounded-full bg-accent', edge === 'top' ? 'top-px' : 'bottom-px', held ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
+      data-edge-grip={edge}
+    />
+  )
+}
+
 export function Timeline({
   items,
   markers,
@@ -495,6 +552,7 @@ export function Timeline({
   onSwap,
   onCopy,
   groupDrag,
+  restDrag,
   attached,
   onAttachDrop,
   onCosts,
@@ -515,6 +573,7 @@ export function Timeline({
   lanes: lanesDrawn = true,
   current = null,
   cursor,
+  past,
   phone = false,
   runs,
   arrowKeys = false,
@@ -605,6 +664,8 @@ export function Timeline({
   onCopy?: (id: string, startMin: number) => void
   /** D531: the drag of a selected block of a selection of two and more moves (with Ctrl – copies) the group; left out – every drag is one block's. */
   groupDrag?: TimelineGroupDrag
+  /** D1117: a block's body dragged with Shift held takes the rest of the day; left out – Shift changes nothing. */
+  restDrag?: TimelineRestDrag
   /**
    * A block's end waiting for a confirmation (D365: a running block's extension past the boundary): the block is drawn
    * down to `endMin` (its added part dashed), `node` – „Potwierdź · Anuluj” – stands at that edge. Gone: the block is at its end.
@@ -656,6 +717,8 @@ export function Timeline({
    * gestures changes: it only listens.
    */
   cursor?: { onMove: (at: AxisPointer | null) => void; line?: (y: (min: number) => number) => ReactNode }
+  /** D1114: the past corrected here – the edges of the blocks gone by and the gaps „co tu było?”; left out (the templates, the wizard) – none. */
+  past?: TimelinePast
   /**
    * D973, D978 (the phone's „Dziś” only): the tiles with the name first – no hour on a tile (the axis says it; the hours from 80 min), the name over the whole
    * width and in two lines from about 45 min, the cost of a tall tile as four small bars, a block of 15 min at least 16 px high; D1020: blocks that overlap are one
@@ -752,18 +815,19 @@ export function Timeline({
       const d = dragRef.current
       if (d && !d.dropped && d.pointer === e.pointerId) setDrag(null)
     }
-    // D513: Ctrl pressed or let go while the body is held (no move of the pointer) – the copy is shown or goes.
+    // D513: Ctrl pressed or let go while the body is held (no move of the pointer) – the copy is shown or goes. D1117: Shift the same – the rest of the day.
     const key = (e: KeyboardEvent) => {
       const d = dragRef.current
-      if (e.key !== 'Control' || !d || d.dropped) return
+      if ((e.key !== 'Control' && e.key !== 'Shift') || !d || d.dropped) return
       const copy = copyOn(d, e)
+      const rest = restOnRef.current(d, e)
       // D720 (T3464): Ctrl let go over the block it was held over – the swap there again, from where the pointer stands (no move of it needed).
       const at = lastAt.current
-      const again = !copy && d.moved && d.edge == null && !d.group && at != null
-      const swapWith = copy ? null : again && d.grabRight ? swapAtRef.current(d.id, at.x, at.y) : d.swapWith
+      const again = !copy && !rest && d.moved && d.edge == null && !d.group && at != null
+      const swapWith = copy || rest ? null : again && d.grabRight ? swapAtRef.current(d.id, at.x, at.y) : d.swapWith
       // T3469: the same for D492's drop onto a block (grabbed by the left half).
-      const onto = copy ? null : again && !d.grabRight ? ontoAtRef.current(d.id, at.x, at.y) : d.onto
-      if (copy !== d.copy) setDrag({ ...d, copy, onto, swapWith })
+      const onto = copy || rest ? null : again && !d.grabRight ? ontoAtRef.current(d.id, at.x, at.y) : d.onto
+      if (copy !== d.copy || rest !== d.rest) setDrag({ ...d, copy, rest, onto, swapWith })
     }
     // D531 (T1764): Esc while a group is held – moved or not yet past the 4 px – ends its gesture with nothing changed; it is the drag's alone
     // (heard first, in the capture phase): it never clears the selection under it, and the click after it is muted. N19 (T2581): the same for a block
@@ -771,7 +835,7 @@ export function Timeline({
     // goes with it, nothing is written.
     const escape = (e: KeyboardEvent) => {
       const d = dragRef.current
-      if (e.key !== 'Escape' || !d || d.dropped || !(d.group || (d.moved && trialOn.current))) return
+      if (e.key !== 'Escape' || !d || d.dropped || !(d.group || (d.moved && (trialOn.current || d.past)))) return
       e.preventDefault()
       e.stopPropagation()
       setDrag(null)
@@ -831,6 +895,9 @@ export function Timeline({
       const quarter = Math.round(min / 15) * 15
       // D952, D953 b: the column of hours (both) and the phone's axis offer „+ Blok” first – a computer's bare click of the axis stays nothing (D496).
       const hours = column === hoursEl.current
+      // D1114: an empty stretch gone by asks „co tu było?” – on the axis (its hours still offer „+ Blok”).
+      const gap = hours ? undefined : past?.gaps.find((g) => min >= g.startMin && min < g.endMin)
+      if (gap) return past!.onGap(gap, column.querySelector(`[data-gap="${gap.startMin}"]`))
       if (offer && (offer.axis || hours)) return setOfferAt({ min: quarter, hours, scope: offer.scope ?? '' })
       if (clickCreates) onCreate?.(quarter)
     },
@@ -940,7 +1007,7 @@ export function Timeline({
   const swapWith = drag?.moved ? drag.swapWith : null
   const swapHint = drag && swapWith ? swapHintOf(drag.id, swapWith) : null
   const hint = drag && onto ? hintOf(drag.id, onto) : null
-  const pushKey = drag?.moved && pushPreview && !drag.onto && !drag.swapWith && !drag.group ? `${drag.id}|${drag.edge ?? ''}|${drag.start}|${drag.end}|${drag.from}|${drag.fromEnd}|${drag.copy}` : null
+  const pushKey = drag?.moved && pushPreview && !drag.past && !drag.onto && !drag.swapWith && !drag.group && !drag.rest ? `${drag.id}|${drag.edge ?? ''}|${drag.start}|${drag.end}|${drag.from}|${drag.fromEnd}|${drag.copy}` : null
   const pushedByMove = useMemo(
     () => (pushKey && drag ? (previewOf.current?.(drag.id, { startMin: drag.start, endMin: drag.end }, drag.edge, { startMin: drag.from, endMin: drag.fromEnd }, drag.copy) ?? null) : null),
     // The drag's place is in the key; a new count of the day brings new items.
@@ -950,15 +1017,19 @@ export function Timeline({
   // stays as it was (the day counted again after the save would move it a second time) until the day shows the drop.
   const groupOf = useRef(groupDrag)
   groupOf.current = groupDrag
-  const groupLast = useRef<{ key: string; preview: DragPreview | null } | null>(null)
-  const groupKeyOf = (d: Pick<Drag, 'id' | 'start' | 'from'>, copy: boolean) => `${d.id}|${d.start - d.from}|${copy}`
-  /** The preview of the group at the drag's place `d` (counted once for each place – the last one kept). */
-  const groupPreviewAt = (d: Pick<Drag, 'id' | 'start' | 'from'>, copy: boolean): DragPreview | null => {
+  const groupLast = useRef<{ key: string; preview: DragPreview | RestDragPreview | null } | null>(null)
+  // D1117: the rest of the day held with Shift goes the way of a group – its own preview and its own drop.
+  const restOf = useRef(restDrag)
+  restOf.current = restDrag
+  const groupKeyOf = (d: Pick<Drag, 'id' | 'start' | 'from' | 'rest'>, copy: boolean) => `${d.id}|${d.start - d.from}|${copy}|${d.rest}`
+  /** The preview of the group (D1117: of the rest of the day) at the drag's place `d` (counted once for each place – the last one kept). */
+  const groupPreviewAt = (d: Pick<Drag, 'id' | 'start' | 'from' | 'rest'>, copy: boolean): DragPreview | RestDragPreview | null => {
     const key = groupKeyOf(d, copy)
-    if (groupLast.current?.key !== key) groupLast.current = { key, preview: groupOf.current?.preview(d.id, d.start - d.from, copy) ?? null }
+    const by = d.start - d.from
+    if (groupLast.current?.key !== key) groupLast.current = { key, preview: (d.rest ? restOf.current?.preview(d.id, by) : groupOf.current?.preview(d.id, by, copy)) ?? null }
     return groupLast.current.preview
   }
-  const groupKey = drag?.moved && drag.group ? groupKeyOf(drag, drag.copy) : null
+  const groupKey = drag?.moved && (drag.group || drag.rest) ? groupKeyOf(drag, drag.copy) : null
   const groupShown = useMemo(
     () => {
       if (!groupKey || !drag) return (groupLast.current = null)
@@ -968,22 +1039,24 @@ export function Timeline({
     // The drag's place is in the key; a new count of the day brings new items – not once it is let go.
     [groupKey, drag?.dropped ? null : items]
   )
+  // D1117: how many blocks go with the one held with Shift, and how far.
+  const restShown = drag?.rest && groupShown ? (groupShown as RestDragPreview) : null
   const groupPushed = useMemo(() => (groupShown ? new Map([...groupShown.pushed, ...groupShown.moved]) : null), [groupShown])
-  const pushed = onto ? (hint?.pushed ?? null) : drag?.group ? groupPushed : pushedByMove
+  const pushed = onto ? (hint?.pushed ?? null) : drag?.group || drag?.rest ? groupPushed : pushedByMove
   // Where the dragged block is drawn: under the pointer, where it will stand (`pushPreview` with its own id), or beside the
   // block it is dropped onto (D492).
   const dragShown: BlockSpan | null = drag ? shownSpan(drag, hint, pushed) : null
   // N19: the lowest energy of the day before the change the drag (or the edge) would write and with it – counted off the pointer's path (`useTrialLowest`);
   // once it is let go (or Esc) there is no trial: the caption goes at once.
-  const trying = drag?.moved && !drag.dropped && energyTrial ? drag : null
+  const trying = drag?.moved && !drag.dropped && !drag.past && energyTrial ? drag : null
   // A drop that writes nothing (back at its own place, a group moved by no minutes, a drop onto a block of its own group) has no trial: no caption. A drop
   // onto a block writes its place beside it (`alongside`) even where the block stands now – only the block's own group (`hint.same`) is nothing.
   // D720: a swap always writes both blocks.
-  const stays = trying != null && dragShown != null && !trying.swapWith && (trying.group ? trying.start === trying.from : trying.onto ? hint?.same === true : staysPut(dragShown, trying))
+  const stays = trying != null && dragShown != null && !trying.swapWith && (trying.group || trying.rest ? trying.start === trying.from : trying.onto ? hint?.same === true : staysPut(dragShown, trying))
   const tried = useTrialLowest(
     energyTrial?.day ?? null,
     trying && energyTrial && !stays
-      ? energyTrial.drag({ id: trying.id, edge: trying.edge, span: { startMin: trying.start, endMin: trying.end }, shown: { startMin: trying.from, endMin: trying.fromEnd }, copy: trying.copy, onto: trying.onto, swap: trying.swapWith, group: trying.group, minutes: trying.start - trying.from })
+      ? energyTrial.drag({ id: trying.id, edge: trying.edge, span: { startMin: trying.start, endMin: trying.end }, shown: { startMin: trying.from, endMin: trying.fromEnd }, copy: trying.copy, onto: trying.onto, swap: trying.swapWith, group: trying.group, rest: trying.rest, minutes: trying.start - trying.from })
       : null
   )
 
@@ -1056,11 +1129,15 @@ export function Timeline({
 
   /** D513: the drag `d` makes a copy – Ctrl held (`e`: the last event of the pointer or of the key; a grab of the phone – its „Kopiuj”), the body dragged, a copy taken here. */
   const copyOn = (d: Drag, e: { ctrlKey: boolean }): boolean => (!!onCopy || d.group) && d.edge == null && (e.ctrlKey || (d.touch === true && touchCopy.current))
+  /** D1117: the drag `d` takes the rest of the day – Shift held (`e`), the body dragged, no copy (Ctrl wins), a block that may take it. */
+  const restOn = (d: Drag, e: { ctrlKey: boolean; shiftKey: boolean }): boolean => e.shiftKey && restDrag != null && d.edge == null && !d.touch && !copyOn(d, e) && restDrag.has(d.id)
+  const restOnRef = useRef(restOn)
+  restOnRef.current = restOn
   /**
-   * The drag `d` with its pointer at (`x`, `py`), Ctrl held or not: the place it would take on the 5-min grid (the body, or an edge – D365), the block it is
+   * The drag `d` with its pointer at (`x`, `py`), Ctrl and Shift held or not: the place it would take on the 5-min grid (the body, or an edge – D365), the block it is
    * over (D492; D720 – grabbed by the right half), the copy (D513). TEL6: a grab of the phone counts in what the view scrolled at its edge since the grab.
    */
-  const dragMove = (d: Drag, x: number, py: number, ctrlKey: boolean) => {
+  const dragMove = (d: Drag, x: number, py: number, keys: { ctrlKey: boolean; shiftKey: boolean }) => {
     lastAt.current = { x, y: py }
     const dy = py - d.y0 + (d.touch ? press.scrolled().y : 0)
     if (!d.moved && Math.abs(dy) < DRAG_FROM_PX) return
@@ -1070,18 +1147,19 @@ export function Timeline({
       d.edge === 'end'
         ? { startMin: d.from, endMin: draggedEnd(d.from, d.fromEnd, dy, d.limits, ppm) }
         : d.edge === 'top'
-          ? { startMin: draggedTopStart(d.from, d.fromEnd, dy, ppm), endMin: d.fromEnd }
+          ? { startMin: draggedTopStart(d.from, d.fromEnd, dy, ppm, d.limits), endMin: d.fromEnd }
           : (() => {
               const s = draggedStart(d.from, dy, ppm)
               return { startMin: s, endMin: d.fromEnd + s - d.from }
             })()
     // D492: the body over the right part of another tile – a drop onto it; with Ctrl held (D513) – a copy to the hour, never beside. D720: grabbed by
     // the right half – over any part of a tile that takes a swap the swap wins (D492 only where none is taken).
-    const copy = copyOn(d, { ctrlKey })
-    const swap = d.edge == null && !copy && !d.group && d.grabRight ? swapAt(d.id, x, py) : null
+    const copy = copyOn(d, keys)
+    const rest = restOn(d, keys)
+    const swap = d.edge == null && !copy && !rest && !d.group && d.grabRight ? swapAt(d.id, x, py) : null
     // T3460: D492 only when grabbed by the left half – the right one over a block that takes no swap (one of its own group too) is a move to the hour.
-    const over = !d.grabRight && d.edge == null && !copy && !d.group ? ontoAt(d.id, x, py) : null
-    if (!d.moved || span.startMin !== d.start || span.endMin !== d.end || over !== d.onto || swap !== d.swapWith || copy !== d.copy) setDrag({ ...d, moved: true, start: span.startMin, end: span.endMin, onto: over, swapWith: swap, copy })
+    const over = !d.grabRight && d.edge == null && !copy && !rest && !d.group ? ontoAt(d.id, x, py) : null
+    if (!d.moved || span.startMin !== d.start || span.endMin !== d.end || over !== d.onto || swap !== d.swapWith || copy !== d.copy || rest !== d.rest) setDrag({ ...d, moved: true, start: span.startMin, end: span.endMin, onto: over, swapWith: swap, copy, rest })
   }
   // The gesture's scroll at an edge comes from a frame, not an event of this render: it reads the current `dragMove`.
   const dragMoveRef = useRef(dragMove)
@@ -1131,13 +1209,25 @@ export function Timeline({
   /** D706: a block gone by drags too (to now or later – `onMove` refuses the rest). */
   const draggableOf = (i: TimelineItem): boolean => !!onMove && (i.movable === true || i.ahead === true)
 
+  /** D1114: the hours an edge of a block gone by gives – the other edge where the block has it (never as drawn). */
+  const pastHoursOf = (i: TimelineItem, edge: DragEdge, at: BlockSpan): PastHours => (edge === 'top' ? { startMin: at.startMin, endMin: i.past!.endMin } : { startMin: i.past!.startMin, endMin: at.endMin })
+  /** What bounds the edge `edge` of `i` when it is grabbed: of a block gone by – its past (D1114), else what the screen says of a running one (D365). */
+  const limitsOf = (i: TimelineItem, edge: DragEdge | null): EdgeLimits =>
+    edge == null
+      ? {}
+      : past && i.past
+        ? { minStartMin: i.past.earliestStart, maxStartMin: i.past.latestStart, minEndMin: i.past.earliestEnd, maxEndMin: i.past.latestEnd }
+        : ((edge === 'end' && i.resize === 'end' ? edgeLimits?.(i.id) : null) ?? {})
+
   /**
    * The handlers of a block's tile – and of its row in a group tile of the phone (D1022: a row is its block's tile: a tap opens it, a finger held grabs it –
    * then drags it, or let go opens its menu –, the right button its menu, a block dropped onto it stands beside it, D492). `edges` – the handles it has (a row
-   * none: its length is in the panel, T5612).
+   * none: its length is in the panel, T5612); `picks` – D1114: on the phone its first tap picks a block gone by (its handles), the next one opens it.
    */
-  const tileEvents = (i: TimelineItem, edges: { top: boolean; end: boolean }) => {
+  const tileEvents = (i: TimelineItem, edges: { top: boolean; end: boolean }, picks = false) => {
     const draggable = draggableOf(i)
+    // Two quick taps of it are „pick” and „open”, never the name in place.
+    const tapped = picks && i.past != null && past?.onPick != null
     const topEdge = edges.top
     const endEdge = edges.end
     const menu = onContext ? menuBind((at) => onContext(i.id, at)) : undefined
@@ -1159,12 +1249,13 @@ export function Timeline({
         pressed.current = null
         if (from && e.detail > 0 && Math.hypot(e.clientX - from.x, e.clientY - from.y) >= DRAG_FROM_PX) return
         // N9: the second click of a double click on the name only renames (its first click opened the block already).
-        if (e.detail >= 2 && !e.ctrlKey && !e.shiftKey && rename?.info(i.id) && onTileName(e, e.currentTarget)) return
+        if (!tapped && e.detail >= 2 && !e.ctrlKey && !e.shiftKey && rename?.info(i.id) && onTileName(e, e.currentTarget)) return
+        if (tapped && past!.picked !== i.id) return past!.onPick!(i.id)
         onSelect(i.id, { ctrl: e.ctrlKey, shift: e.shiftKey })
       },
       // N9: a double click on the name – the name in place (`rename`); anywhere else on the tile nothing.
       onDoubleClick: (e: ReactMouseEvent<HTMLElement>) => {
-        if (e.ctrlKey || e.shiftKey || !rename?.info(i.id) || !onTileName(e, e.currentTarget)) return
+        if (tapped || e.ctrlKey || e.shiftKey || !rename?.info(i.id) || !onTileName(e, e.currentTarget)) return
         e.stopPropagation()
         rename.start(i.id)
       },
@@ -1205,9 +1296,9 @@ export function Timeline({
               dropped.current = false
               touchCopy.current = false
               setCopySwitch(false)
-              const limits = (edge === 'end' && i.resize === 'end' ? edgeLimits?.(i.id) : null) ?? {}
+              const limits = limitsOf(i, edge)
               const group = edge == null && !!groupDrag?.has(i.id)
-              setDrag({ id: i.id, pointer, y0: at.y, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: false, group, grabRight: false, swapWith: null, touch: true })
+              setDrag({ id: i.id, pointer, y0: at.y, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: false, group, rest: false, grabRight: false, swapWith: null, touch: true })
               return true
             },
             ...(onContext
@@ -1222,7 +1313,7 @@ export function Timeline({
             onScroll: () => {
               const d = dragRef.current
               const at = lastAt.current
-              if (d?.touch && !d.dropped && at) dragMoveRef.current(d, at.x, at.y, false)
+              if (d?.touch && !d.dropped && at) dragMoveRef.current(d, at.x, at.y, { ctrlKey: false, shiftKey: false })
             },
             // The press cancelled (the browser took the touch, the tile gone from the page – its release never comes here): the grab with it.
             onEnd: (how) => {
@@ -1242,11 +1333,12 @@ export function Timeline({
         if (edge == null && !draggable) return
         dropped.current = false
         e.currentTarget.setPointerCapture(e.pointerId)
-        const limits = (edge === 'end' && i.resize === 'end' ? edgeLimits?.(i.id) : null) ?? {}
+        const limits = limitsOf(i, edge)
+        const ofPast = edge != null && past != null && i.past != null
         const group = edge == null && !!groupDrag?.has(i.id)
         // D720: the body grabbed by the right half of the tile (never a group's – D531) – a swap when dropped onto a block that takes it.
         const grabRight = swapsOn && edge == null && !group && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
-        setDrag({ id: i.id, pointer: e.pointerId, y0: e.clientY, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: (!!onCopy || group) && edge == null && e.ctrlKey, group, grabRight, swapWith: null })
+        setDrag({ id: i.id, pointer: e.pointerId, y0: e.clientY, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true && !ofPast, ...(ofPast ? { past: true as const } : {}), moved: false, dropped: false, onto: null, copy: (!!onCopy || group) && edge == null && e.ctrlKey, group, rest: false, grabRight, swapWith: null })
       },
       onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
         const d = dragRef.current
@@ -1260,25 +1352,26 @@ export function Timeline({
         if (!d || d.id !== i.id || d.pointer !== e.pointerId || d.dropped) return
         // TEL6: a grab moves only once the finger dragged past the slop (still, the release is the menu).
         if (d.touch && press.phase() !== 'dragging') return
-        dragMove(d, e.clientX, e.clientY, e.ctrlKey)
+        dragMove(d, e.clientX, e.clientY, e)
       },
       onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
         const d = dragRef.current
         if (!d || d.id !== i.id || d.pointer !== e.pointerId || d.dropped) return
         // D531: a group let go – every selected block by the difference (with Ctrl – copied); the group stays drawn where it goes until the
-        // day shows the grabbed one moved (or the hold runs out). The same place – nothing.
-        if (d.group) {
+        // day shows the grabbed one moved (or the hold runs out). The same place – nothing. D1117: let go with Shift held – the rest of the day the same way.
+        const rest = restOn(d, e)
+        if (d.group || rest) {
           const minutes = d.start - d.from
           const copy = copyOn(d, e)
           if (!d.moved || minutes === 0) setDrag(null)
           else {
             // T1776: the preview of the very place it is let go at (a release in the frame of the last move has no render of it yet) – what it holds.
-            const shown = groupPreviewAt(d, copy)
-            groupDrag?.drop(i.id, minutes, copy)
+            const shown = groupPreviewAt({ ...d, rest }, copy)
+            const refused = rest ? restDrag?.drop(i.id, minutes) === false : (groupDrag?.drop(i.id, minutes, copy), false)
             // The grabbed block stays where it is (its rule leaves it, T1767), or a copy: nothing to hold – back at once.
-            if (copy || !shown?.moved.has(d.id)) setDrag(null)
+            if (refused || copy || !shown?.moved.has(d.id)) setDrag(null)
             else {
-              const held = { ...d, copy, dropped: true }
+              const held = { ...d, copy, rest, dropped: true }
               setDrag(held)
               setTimeout(() => dragRef.current === held && setDrag(null), DROP_HOLD_MS)
             }
@@ -1325,7 +1418,8 @@ export function Timeline({
           if (!d.moved) return
         } else {
           // The block stays where it was dropped until the day shows it there – at the end the edit asked for.
-          const asked: BlockSpan | false = d.edge ? onResize!(i.id, { startMin: d.start, endMin: d.end }, d.edge, { startMin: d.from, endMin: d.fromEnd }) : (onMove!(i.id, d.start) ?? { startMin: d.start, endMin: d.end })
+          if (d.past) past?.onHours(i.id, pastHoursOf(i, d.edge!, { startMin: d.start, endMin: d.end }))
+          const asked: BlockSpan | false = d.past ? { startMin: d.start, endMin: d.end } : d.edge ? onResize!(i.id, { startMin: d.start, endMin: d.end }, d.edge, { startMin: d.from, endMin: d.fromEnd }) : (onMove!(i.id, d.start) ?? { startMin: d.start, endMin: d.end })
           if (asked === false) setDrag(null)
           else {
             const held = { ...d, start: asked.startMin, end: asked.endMin, dropped: true }
@@ -1563,10 +1657,13 @@ export function Timeline({
     const bars = phone && i.cost != null && !tiny
     const draggable = draggableOf(i)
     // D527: the ring of the selection of many – or, without one, of the open block.
-    const ringed = marked ? marked(i.id) : selected === i.id
+    const ringed = past?.picked === i.id || (marked ? marked(i.id) : selected === i.id)
     // D365: a movable block has both edges; one that only runs on – the bottom one.
-    const topEdge = !!onResize && i.movable === true
-    const endEdge = !!onResize && (i.movable === true || i.resize === 'end')
+    // D1114: a block gone by has its own two (a session's start never moves, D192) – they come under the pointer only; the phone's are the handles of
+    // the block picked (`pastHandles`).
+    const pastEdge = past != null && i.past != null
+    const topEdge = pastEdge ? !compact && i.past!.start : !!onResize && i.movable === true
+    const endEdge = pastEdge ? !compact : !!onResize && (i.movable === true || i.resize === 'end')
     // D501: the cost stands in the tile's bottom right corner; a low tile has it at the end of the name's row, a low one beside another (or a
     // narrow one) shows it only while the pointer is over the tile.
     // D973: on the phone's „Dziś” the cost is the bars of a tall tile (`TileCostBars`), never the numbers.
@@ -1596,7 +1693,7 @@ export function Timeline({
         // D462: Del on the focused tile removes the block (the screen says what – `useDeleteResolver('block')`).
         data-del={`block:${i.id}`}
         // The click, the menu, the drag by the body and by the edges (D305, D365), the gesture of a finger (TEL6) – one set with a group's row (D1022).
-        {...tileEvents(i, { top: topEdge, end: endEdge })}
+        {...tileEvents(i, { top: topEdge, end: endEdge }, compact)}
         className={cx(
           'group absolute overflow-hidden rounded-lg border border-l-4 text-left leading-tight transition-colors',
           // T5850: the focus of a tile (D1011 ↑ / ↓, Tab) scrolls it under a computer's sticky bands B+, not under them (`--sticky-head`; none elsewhere – 0).
@@ -1646,7 +1743,9 @@ export function Timeline({
         data-pushed={pushedTo ? 'true' : undefined}
         data-held={held ? 'true' : undefined}
         // D531: a block of the group dragged with the grabbed one, at its new place.
-        data-group-moved={drag?.group && !drag.copy && drag.id !== i.id && groupShown?.moved.has(i.id) ? 'true' : undefined}
+        data-group-moved={drag?.group && !drag.rest && !drag.copy && drag.id !== i.id && groupShown?.moved.has(i.id) ? 'true' : undefined}
+        // D1117: a block of the rest of the day going with the one held with Shift.
+        data-rest-moved={drag?.rest && drag.id !== i.id && groupShown?.moved.has(i.id) ? 'true' : undefined}
         data-dim={i.dim && !i.supposed ? 'on' : undefined}
         data-drop={dropOver === i.id ? 'on' : undefined}
         data-swap-target={swapWith === i.id ? 'true' : undefined}
@@ -1655,8 +1754,16 @@ export function Timeline({
         {/* N20: the pool that first goes below the reserve in this block's time – a ring in its colour. */}
         <ReserveRing cause={i.reserve} />
         {/* The edges over everything in the tile (z-30 – the cost's label in the corner or shown on hover is z-20): the whole width resizes (D365, D501). */}
-        {topEdge && <span data-edge="top" data-testid={`block-${i.id}-edge-top`} className={cx('absolute inset-x-0 top-0 z-30 cursor-ns-resize hover:bg-fg/25', tiny ? 'h-[5px]' : 'h-[6px]')} />}
-        {endEdge && <span data-edge="end" data-testid={`block-${i.id}-edge-end`} className={cx('absolute inset-x-0 bottom-0 z-30 cursor-ns-resize hover:bg-fg/25', tiny ? 'h-[5px]' : 'h-[6px]')} />}
+        {topEdge && (
+          <span data-edge="top" data-testid={`block-${i.id}-edge-top`} className={cx('absolute inset-x-0 top-0 z-30 cursor-ns-resize hover:bg-fg/25', tiny ? 'h-[5px]' : 'h-[6px]')}>
+            {pastEdge && <EdgeGrip edge="top" held={dragged && drag?.edge === 'top'} />}
+          </span>
+        )}
+        {endEdge && (
+          <span data-edge="end" data-testid={`block-${i.id}-edge-end`} className={cx('absolute inset-x-0 bottom-0 z-30 cursor-ns-resize hover:bg-fg/25', tiny ? 'h-[5px]' : 'h-[6px]')}>
+            {pastEdge && <EdgeGrip edge="end" held={dragged && drag?.edge === 'end'} />}
+          </span>
+        )}
         <div
           className={cx('flex min-w-0 items-baseline gap-1.5', phone ? 'text-[12px] leading-[14px]' : dense ? 'text-[12px]' : tiny ? 'text-[11px]' : 'pt-0.5 text-[12px]')}
           // D973: the bars of a tile of two lines of the name stand in its corner – the name leaves them their room.
@@ -1714,6 +1821,98 @@ export function Timeline({
         {costAt === 'corner' && costLabel('absolute right-1 bottom-px z-20')}
         {costAt === 'hover' && costLabel('pointer-events-none absolute top-px right-1 z-20 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100')}
       </button>
+    )
+  }
+
+  /** D1114: what an edge of a block gone by says while it is held – its name and the hours it would have, the plan's under them, what they lie on. */
+  const pastHint = (d: Drag, at: BlockSpan): ReactNode => {
+    const i = items.find((x) => x.id === d.id)
+    if (!i?.past || !past) return null
+    const hours = pastHoursOf(i, d.edge!, at)
+    return (
+      <>
+        <span className="block font-medium">{pastText(i.title, hours)}</span>
+        {past.notes(i.id, hours).map((n) => (
+          <span key={n} className="block text-muted">
+            {n}
+          </span>
+        ))}
+      </>
+    )
+  }
+
+  /** D1114: a gap gone by – its hours and „co tu było?”, dashed and quiet; a press on it still starts a new block's range (D366), a click asks. */
+  const gapTile = (g: PastHours): ReactNode => {
+    const h = (g.endMin - g.startMin) * ppm - 1
+    return (
+      <button
+        key={`gap-${g.startMin}`}
+        type="button"
+        data-dense=""
+        data-gap={g.startMin}
+        data-gap-end={g.endMin}
+        data-testid={`gap-${g.startMin}`}
+        className={cx('num absolute right-0 left-0 truncate rounded-lg border border-dashed border-line-strong px-1.5 text-left text-[11px] text-muted hover:bg-hover hover:text-fg', h < 24 ? 'flex items-center leading-none' : 'flex items-start pt-0.5')}
+        style={{ top: y(g.startMin), height: h }}
+        // A click of the keyboard; the pointer's is told from the end of a range by the axis itself (`grid`).
+        onClick={(e) => {
+          if (e.detail > 0 && onCreate) return
+          e.stopPropagation()
+          past?.onGap(g, e.currentTarget)
+        }}
+      >
+        {/* Over the lines of the axis (the boundary, a session – z-10) that may run through the gap. */}
+        <span className="relative z-[11] rounded-sm bg-bg pr-1">
+          {hoursText(g)} · {GAP_QUESTION}
+        </span>
+      </button>
+    )
+  }
+
+  /**
+   * D1114 (the phone): the handles of the block picked – bars over its top and bottom edge, each in a place of a finger (44 px, outside the tile so that the two
+   * of a low one never meet); they follow the finger at once, the axis does not scroll under them. A block in a group's row has none (its hours are in the panel).
+   */
+  const pastHandles = (): ReactNode => {
+    const i = compact && past?.picked != null ? items.find((x) => x.id === past.picked) : undefined
+    const g = i ? groups?.byId.get(i.id) : undefined
+    if (!i?.past || (g && (g.fits || g.front !== i.id))) return null
+    const { start, end } = spanOf(i)
+    const lane = draggedLane(i.id) ?? lanes.get(i.id) ?? { lane: 0, lanes: 1 }
+    const on = tileEvents(i, { top: false, end: false })
+    const at = (edge: DragEdge) => (
+      <div
+        key={`handle-${edge}`}
+        aria-hidden="true"
+        {...NO_GRID}
+        data-testid={`block-${i.id}-handle-${edge}`}
+        className="absolute z-40 flex w-[88px] -translate-x-1/2 justify-center"
+        style={{
+          left: `${((lane.lane + 0.5) / lane.lanes) * 100}%`,
+          height: HANDLE_REACH_PX,
+          top: edge === 'top' ? y(start) - HANDLE_REACH_PX + HANDLE_IN_PX : y(start) + Math.max(minH, (end - start) * ppm - 1) - HANDLE_IN_PX,
+          touchAction: 'none',
+          WebkitTouchCallout: 'none'
+        }}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return
+          e.stopPropagation()
+          e.currentTarget.setPointerCapture(e.pointerId)
+          dropped.current = false
+          setDrag({ id: i.id, pointer: e.pointerId, y0: e.clientY, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits: limitsOf(i, edge), exact: false, past: true, moved: false, dropped: false, onto: null, copy: false, group: false, rest: false, grabRight: false, swapWith: null })
+        }}
+        onPointerMove={on.onPointerMove}
+        onPointerUp={on.onPointerUp}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span className={cx('absolute h-[7px] w-12 rounded-full border border-bg bg-accent', edge === 'top' ? 'bottom-[5px]' : 'top-[5px]')} />
+      </div>
+    )
+    return (
+      <>
+        {i.past.start && at('top')}
+        {at('end')}
+      </>
     )
   }
 
@@ -1822,7 +2021,9 @@ export function Timeline({
         <div className="absolute inset-y-0 right-1.5 left-1.5">
           {/* D1020: the tiles of the groups under their rows, the strips beside the front blocks' tiles, „Na pierwszy plan” over the rows (D1025). */}
           {groups?.groups.flatMap(groupDecor)}
+          {past?.gaps.map(gapTile)}
           {items.map((i) => box(i))}
+          {pastHandles()}
           {nameField()}
           {copying && !drag.group && dragShown && copyGhost(items.find((x) => x.id === drag.id), dragShown)}
           {groupCopies && [...groupCopies].map(([of, at]) => copyGhost(items.find((x) => x.id === of), at))}
@@ -1895,6 +2096,12 @@ export function Timeline({
             {swapHint.text}
           </div>
         )}
+        {/* D1117: Shift held – how far the rest of the day goes with the block and how many blocks go. */}
+        {drag?.rest && drag.moved && !drag.dropped && dragShown && restShown && (
+          <div className="num pointer-events-none absolute right-3 z-30 -translate-y-full rounded-sm border border-line bg-bg/90 px-1.5 py-0.5 text-[11px] text-fg" style={{ top: y(dragShown.startMin) }} data-testid="rest-hint">
+            {restHintText(restShown.by, restShown.count)}
+          </div>
+        )}
         {/* D973 (the phone): a tile carries no hours, so the one being moved says where it stands – over its top, at the right (edges – the hint below). */}
         {phone && drag?.moved && !drag.dropped && !drag.edge && dragShown && !drag.group && (
           <div
@@ -1912,12 +2119,18 @@ export function Timeline({
             style={{ top: y(drag.edge === 'top' ? dragShown!.startMin : dragShown!.endMin) }}
             data-testid="edge-hint"
           >
-            {logicalClock(dragShown!.startMin)}–{logicalClock(dragShown!.endMin)} ·{' '}
-            {staysPut(dragShown!, drag)
-              ? 'bez zmian'
-              : (resizeNote?.(drag.id, { startMin: drag.start, endMin: drag.end }, drag.edge, { startMin: drag.from, endMin: drag.fromEnd }) ?? durationLabel(dragShown!.endMin - dragShown!.startMin))}
-            {/* N19: the lowest energy with the new length – a line of the hint itself (it already stands at the edge). */}
-            <TrialCaption shown={tried} className="block" />
+            {drag.past ? (
+              pastHint(drag, dragShown!)
+            ) : (
+              <>
+                {logicalClock(dragShown!.startMin)}–{logicalClock(dragShown!.endMin)} ·{' '}
+                {staysPut(dragShown!, drag)
+                  ? 'bez zmian'
+                  : (resizeNote?.(drag.id, { startMin: drag.start, endMin: drag.end }, drag.edge, { startMin: drag.from, endMin: drag.fromEnd }) ?? durationLabel(dragShown!.endMin - dragShown!.startMin))}
+                {/* N19: the lowest energy with the new length – a line of the hint itself (it already stands at the edge). */}
+                <TrialCaption shown={tried} className="block" />
+              </>
+            )}
           </div>
         )}
         {/* N19: the lowest energy of the day before and with the drag of a block or a group – under the place it would stand at. */}

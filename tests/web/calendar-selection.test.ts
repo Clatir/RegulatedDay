@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { DataView, EditEntry, RawRecord } from '@shared/api'
 import { rdFrom } from '@shared/model/rd'
 import { CalendarPage } from '@renderer/features/calendar/CalendarPage'
+import { TYPE_WHY } from '@renderer/features/calendar/dayMenu'
 import { installEscape } from '@renderer/lib/escape'
 import { clearGroupLine, useGroupLine } from '@renderer/store/groupLine'
 import { useData } from '@renderer/store/data'
@@ -192,6 +193,18 @@ describe('przykład ze specyfikacji: Ctrl+klik 7.12, Shift+klik 13.12, prawy prz
     // The days left out are said once (no line of a group); the one day changed has its toast with „Cofnij” (UX5).
     expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Dni minione mają typ z planu z rana – zmieniają się tylko dni od jutra.', 'Typ dnia 20.11.2026: Wolne'])
   })
+
+  it('dziś z dniem minionym, bez przyszłego: dymek mówi to samo co menu dnia (D1118) – dzisiejszy zmieniasz osobno, w menu samego dnia', async () => {
+    await mount()
+    await act(async () => q('month-prev')!.click())
+    await press('2026-11-17', { ctrlKey: true })
+    await press(TODAY, { ctrlKey: true })
+    await pick('calendar-type-wolne')
+    expect([typeOf('2026-11-17'), typeOf(TODAY)]).toEqual([undefined, undefined])
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([TYPE_WHY])
+    await rightClick(TODAY)
+    expect(q('calendar-menu')!.textContent).toContain(TYPE_WHY)
+  })
 })
 
 describe('klawiatura i przeciągnięcie', () => {
@@ -241,12 +254,12 @@ describe('klawiatura i przeciągnięcie', () => {
 })
 
 describe('menu prawego przycisku (D528)', () => {
-  it('na dniu spoza zaznaczenia zaznacza tylko jego i otwiera „Zmień 1 dzień”; na zaznaczonym – całe zaznaczenie', async () => {
+  it('na dniu spoza zaznaczenia zaznacza tylko jego i otwiera „Dzień 20.12.2026” (D1118); na zaznaczonym – całe zaznaczenie', async () => {
     await mount()
     await press(dateOf(9), { ctrlKey: true })
     await press(dateOf(10), { ctrlKey: true })
     await rightClick(dateOf(20))
-    expect(q('calendar-menu')!.getAttribute('aria-label')).toBe('Zmień 1 dzień')
+    expect(q('calendar-menu')!.getAttribute('aria-label')).toBe('Dzień 20.12.2026')
     expect(selectedDays()).toEqual([dateOf(20)])
     await key('Escape')
     expect(q('calendar-menu')).toBeNull()

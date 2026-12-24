@@ -239,6 +239,18 @@ export function registerUndo(e: { text: string; at?: number; undo: () => unknown
   return id
 }
 
+/**
+ * D1117: the change `id` went into a newer one of the stack, whose „Cofnij” takes back both („Resztę też o +30 min” after a drag) – it leaves the stack, so
+ * that one Ctrl+Z is one step. Nothing is written.
+ */
+export function mergedUndo(id: number | undefined): void {
+  if (id == null) return
+  const before = useUndoStack.getState()
+  const next = { done: before.done.filter((e) => e.id !== id), undone: before.undone.filter((e) => e.id !== id) }
+  useUndoStack.setState(next)
+  dropped(before, next)
+}
+
 /** Hears the changes that left the stack's offers (their messages „Ponów” go with them) – `store/undo.ts`. */
 let onDropped: ((gone: UndoEntry[]) => void) | null = null
 

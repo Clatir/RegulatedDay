@@ -169,9 +169,10 @@ describe('kto zamyka (źródła)', () => {
   const sources = (d: string): string[] => readdirSync(d).flatMap((f: string) => (statSync(`${d}/${f}`).isDirectory() ? sources(`${d}/${f}`) : f.endsWith('.tsx') ? [`${d}/${f}`] : []))
   const count = (f: string) => (readFileSync(f, 'utf8').match(/\bsayWhenGone\b/g) ?? []).length
 
-  it('kto prosi o dymek (sayWhenGone): tylko okienko „Nowy blok” i BlockEditor (przez sayRefusals, tylko z „Dziś”); żadne inne pole ani miejsce', () => {
+  it('kto prosi o dymek (sayWhenGone): tylko okienko „Nowy blok”, BlockEditor (przez sayRefusals, tylko z „Dziś”) i w jego panelu „Zaczął się · Skończył się” (D1114); żadne inne pole ani miejsce', () => {
     const asking = sources(dir).filter((f) => count(f) > 0).map((f) => f.replace(/\\/g, '/')).sort()
-    expect(asking).toEqual(['src/renderer/components/fields.tsx', 'src/renderer/features/plan/BlockEditor.tsx', 'src/renderer/features/week/NewBlockPopover.tsx'])
+    expect(asking).toEqual(['src/renderer/components/fields.tsx', 'src/renderer/features/plan/BlockEditor.tsx', 'src/renderer/features/plan/pastEdit.tsx', 'src/renderer/features/week/NewBlockPopover.tsx'])
+    expect(count('src/renderer/features/plan/pastEdit.tsx')).toBe(2)
     expect(count('src/renderer/features/week/NewBlockPopover.tsx')).toBe(4)
     expect(readFileSync('src/renderer/features/plan/BlockEditor.tsx', 'utf8').match(/sayWhenGone=\{sayRefusals\}/g)).toHaveLength(4)
   })

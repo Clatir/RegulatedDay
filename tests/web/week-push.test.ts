@@ -11,6 +11,7 @@ import { blockJson } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
 import type { PlanBlock } from '@shared/model/plan'
 import { computeEnergy } from '@shared/engine/energy'
+import type { PastAct } from '@shared/engine/pastFix'
 import { UNDO_LINE_MS } from '@shared/widget'
 import { WeekPushLine, WeekPushShown } from '@renderer/features/week/WeekPushLine'
 import { addWeekBlocks, undoWeekLine, undoWeekPush, weekPushStanding, weekPushStands } from '@renderer/features/week/weekActions'
@@ -69,7 +70,9 @@ function stub(s: Stub, today = TODAY) {
   const sent: EditEntry[][] = []
   const told: Array<[string, number, EditEntry, RawRecord | null, boolean | undefined]> = []
   const dayDataCalls: string[] = []
+  const past: Array<[string, PastAct]> = []
   const rd: Partial<RdApi> = {
+    pastChange: async (day, act) => (past.push([day, act]), { ok: true, why: null, confirm: null, hours: null, undo: null }),
     dayFiles: async (dates) => Object.fromEntries(dates.filter((d) => d in files).map((d) => [d, files[d] ?? null])),
     dayData: async (date) => {
       dayDataCalls.push(date)
@@ -88,7 +91,7 @@ function stub(s: Stub, today = TODAY) {
   }
   ;(globalThis as unknown as { window: { rd: Partial<RdApi> } }).window = { rd }
   useData.setState({ view: { today } as DataView })
-  return { sent, told, files, dayDataCalls }
+  return { sent, told, files, dayDataCalls, past }
 }
 
 describe('D400 – „Dodaj” z karty „Tygodnia” w przyszłym dniu rozsuwa kolejne elastyczne', () => {
@@ -134,13 +137,18 @@ describe('D400 – „Dodaj” z karty „Tygodnia” w przyszłym dniu rozsuwa 
     expect(weekPushedText(5, 3)).toBe('Przesunięto 5 bloków w 3 dniach')
   })
 
-  it('dzień minięty: jak dotąd – sam blok, bez liczenia dnia i bez rozsuwania', async () => {
-    const { sent, dayDataCalls } = stub({ files: { [PAST]: fileOf(PAST) } })
+  it('dzień minięty (D1114): blok idzie do poprawek przeszłości – od razu odbyty, bez rozsuwania; dni przyszłe obok zwykłym zapisem', async () => {
+    const { sent, past } = stub({ files: { [PAST]: fileOf(PAST), [D1]: fileOf(D1) } })
     const r = await addWeekBlocks([{ date: PAST, block: x }], TODAY)
     expect(r.saved).toEqual([PAST])
-    expect(edited(sent[0]![0]!).map(([p]) => p)).toEqual(['blocks.#x'])
-    expect(dayDataCalls).toEqual([])
+    expect(past).toEqual([[PAST, { k: 'add', block: x }]])
+    expect(sent).toEqual([])
     expect(r.push).toBeNull()
+    const both = await addWeekBlocks([PAST, D1].map((date) => ({ date, block: { ...x } })), TODAY)
+    expect(both.saved).toEqual([PAST, D1])
+    expect(past).toHaveLength(2)
+    expect(sent[0]!.map((e) => e.rel)).toEqual([paths.day(D1)])
+    expect(both.push?.days.map((d) => d.date)).toEqual([D1])
   })
 
   it('dzień bez pliku: plik powstaje z blokiem (i ewentualnie przesuniętymi z szablonu); „Cofnij” może go zdjąć', async () => {

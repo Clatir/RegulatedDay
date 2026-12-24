@@ -209,7 +209,7 @@ export function WeekPage() {
 function WeekHint({ compact, dense, toggleRef, bodyRef }: { compact: boolean; dense: boolean; toggleRef: (el: HTMLElement | null) => void; bodyRef: (el: HTMLElement | null) => void }) {
   const hint = (
     <p className={cx('text-[11.5px] text-muted', dense ? 'min-w-0 flex-1' : '-mt-1')} data-testid="week-hint">
-      {compact ? 'Dotknij pustej godziny – nowy blok · dotknij bloku – otwiera dzień' : 'Kliknij pustą godzinę albo przeciągnij po niej – nowy blok · przeciągnij blok – przeniesienie · z Ctrl – kopia · klik w blok – otwiera dzień'}
+      {compact ? 'Dotknij pustej godziny – nowy blok · dotknij bloku – otwiera dzień' : 'Kliknij pustą godzinę albo przeciągnij po niej – nowy blok · przeciągnij blok – przeniesienie · z Ctrl – kopia · z Shiftem – z resztą dnia · klik w blok – otwiera dzień'}
     </p>
   )
   if (!dense) return hint

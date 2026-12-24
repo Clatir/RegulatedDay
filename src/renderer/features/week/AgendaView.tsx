@@ -2,7 +2,8 @@
  * „Agenda” (D418): the days from today as a list, one day after another – the all-day events on top, then the blocks by the
  * hour (its hour, its name, its length, its category); a day with nothing is one line. A click on a day opens it (`openDay`, as in
  * „Tydzień”), a click on a block opens the block in its day (`openPick`, as the result of Ctrl K does – D418). Ctrl or Shift on a block selects it
- * instead (N18, D596: `group` – the selection of `useWeekGroup`, ringed, the menu of the right button). A block that shares time with
+ * instead (N18, D596: `group` – the selection of `useWeekGroup`, ringed, the menu of the right button). The right button on a day's heading (the phone – a finger held on it)
+ * opens the menu of the day (D1118, `useDayMenu`). A block that shares time with
  * others says „równolegle z „…”” (D1026, `parallelNote`).
  */
 import type { AgendaDay } from '@shared/engine/calendarViews'
@@ -15,8 +16,10 @@ import { useDense } from '../../store/density'
 import { useTheme } from '../../store/machine'
 import { menuBind } from '../../components/ContextMenu'
 import { cx } from '../../components/ui'
+import { usePressGesture, type PressGesture } from '../../lib/usePressGesture'
 import { useData } from '../../store/data'
 import { openDay, openPick } from '../../store/ui'
+import { useDayMenu } from '../calendar/useDayMenu'
 import { blockColor, type Names } from '../plan/blockView'
 import { parallelNote } from './agendaParallel'
 import { blockStateText } from './weekText'
@@ -27,11 +30,15 @@ import type { WeekGroup } from './weekSelect'
 export function AgendaView({ agenda, hiddenByDate, today, group }: { agenda: readonly AgendaDay[]; hiddenByDate: Readonly<Record<string, number>>; today: string; group: WeekGroup }) {
   const { rd, routines, requests } = useData()
   const namesOf = (date: string): Names => ({ rd, settings: settingsOn(rd.settings, date), routines, requests })
+  // D1118: the menu of a day on its heading – the one of the columns' headings (its lines stand in the same place, „week”).
+  const dayMenu = useDayMenu('week', { testId: 'week-day-menu' })
+  const press = usePressGesture(useCompact())
   return (
-    <div className="flex flex-col gap-2" data-testid="agenda">
+    <div ref={press.area} className="flex flex-col gap-2" data-testid="agenda">
       {agenda.map((d) => (
-        <AgendaDayCard key={d.date} day={d} hidden={hiddenByDate[d.date] ?? 0} today={today} names={namesOf(d.date)} group={group} />
+        <AgendaDayCard key={d.date} day={d} hidden={hiddenByDate[d.date] ?? 0} today={today} names={namesOf(d.date)} group={group} press={press} onContext={(at) => dayMenu.open([d.date], at)} />
       ))}
+      {dayMenu.node}
     </div>
   )
 }
@@ -43,7 +50,7 @@ const clockOf = (min: number): { time: string; next: string } => {
   return { time, next }
 }
 
-function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; hidden: number; today: string; names: Names; group: WeekGroup }) {
+function AgendaDayCard({ day, hidden, today, names, group, press, onContext }: { day: AgendaDay; hidden: number; today: string; names: Names; group: WeekGroup; press: PressGesture; onContext: (at: { x: number; y: number }) => void }) {
   // A day that cannot be read now has no blocks to show – its all-day events (not part of any day's count) still are (as in the month).
   const unknown = day.read === 'unknown'
   const theme = useTheme()
@@ -58,7 +65,7 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
   const parallel = parallelNote(day.blocks.flatMap((b, i) => (b.state === 'missed' ? [] : [{ id: b.id, name: rows[i]!.name, startMin: b.startMin, endMin: b.startMin + b.durationMin }])))
   return (
     <section className={cx('rounded-lg border', dense ? 'px-2.5 py-1.5' : 'px-3 py-2', day.date === today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid={`agenda-day-${day.date}`} data-when={day.when}>
-      <button type="button" className={cx('num text-left text-[13px] font-medium hover:underline', day.date === today && 'text-lamp')} onClick={() => openDay(day.date)} title="Otwórz plan dnia" data-testid={`agenda-heading-${day.date}`}>
+      <button type="button" className={cx('num text-left text-[13px] font-medium hover:underline', day.date === today && 'text-lamp')} onClick={() => openDay(day.date)} {...menuBind(onContext)} onPointerDown={(e) => void press.start(e, { el: e.currentTarget, axes: 'y', onHold: () => false, onMenu: onContext })} title="Otwórz plan dnia (prawy przycisk – menu dnia: typ, pobudka, szablon, kopia)" data-testid={`agenda-heading-${day.date}`}>
         {agendaHeading(day.date, today)}
       </button>
       {empty && !unknown ? (

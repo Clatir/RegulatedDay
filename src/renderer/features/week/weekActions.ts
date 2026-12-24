@@ -4,17 +4,20 @@
 import type { EditEntry, EditOutcome, RawRecord } from '@shared/api'
 import { putBlock } from '@shared/data/dayEdits'
 import { editStands } from '@shared/data/merge'
+import { isPastAdd } from '@shared/engine/pastFix'
 import { plDateWithWeekday } from '@shared/format'
+import { ownLogicalMinuteOf } from '@shared/time/day'
+import { addPast } from '../../store/past'
 import { fixedOverlapText } from '@shared/engine/rigid'
 import type { PlanBlock } from '@shared/model/plan'
 import { registerUndo, UNDO_KEPT } from '../../lib/undoStack'
 import { isSaved, readDayFiles, trySaveWith, withOwner } from '../../store/data'
 import { takeBackDays, undoUnreadableText } from '../../store/dayUndo'
 import { countedDay } from '../../store/day'
-import { toast, undoToast } from '../../store/ui'
+import { toast, undoToast, type AlsoAction } from '../../store/ui'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
-import { dropWeekPushDays, showWeekPush, useWeekPush, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
-import { dayFileEdit, withPushed, type PushedStart } from '../today/dayActions'
+import { dropWeekPushDays, showWeekPush, useWeekPush, weekPushGoing, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
+import { dayFileEdit, newBlocksToast, withPushed, type PushedStart } from '../today/dayActions'
 import { addChange, moveOverlap, pushedStarts } from '../today/dayPush'
 import { weekPushLineText } from './weekText'
 
@@ -102,8 +105,40 @@ async function pushedFor(date: string, base: RawRecord | null, block: PlanBlock,
  * history – only the block), each day in its own edit, all in the one write. What was written comes back as `push` (null:
  * nothing pushed) for the line „Przesunięto N bloków w K dniach · Cofnij”; today's pushing is told to the bar for the marker
  * of variants only (no line of its own – the one „Cofnij” is the window's).
+ *
+ * D1114: a block wholly before now goes its own way – in the plan and done at once (`addPast`), pushing nothing; the others as ever.
  */
 export async function addWeekBlocks(entries: ReadonlyArray<{ date: string; block: PlanBlock }>, today: string): Promise<WeekAdded> {
+  const past = await pastOf(entries, today)
+  if (!past.length) return addPlanned(entries, today)
+  const made = new Set<string>()
+  for (const e of past) if (await addPast(e.date, { k: 'add', block: e.block })) made.add(e.date)
+  const rest = entries.filter((e) => !past.includes(e))
+  const r: WeekAdded = rest.length ? await addPlanned(rest, today) : { saved: [], pending: [], failed: [], unknown: false, push: null }
+  // The others have the week's line then, which knows nothing of these: theirs is said apart.
+  if (r.push) newBlocksToast(past.filter((e) => made.has(e.date)).map((e) => ({ date: e.date, id: e.block.id })))
+  const ours = new Set(past.map((e) => e.date))
+  const of = (list: readonly string[], ok: boolean) => entries.map((e) => e.date).filter((d) => (ours.has(d) ? made.has(d) === ok : list.includes(d)))
+  return { ...r, saved: of(r.saved, true), failed: of(r.failed, false) }
+}
+
+/** Those of the entries that lie wholly before now, judged on their days as they are; a day that cannot be counted now – none of it (added as a plan). */
+async function pastOf(entries: ReadonlyArray<{ date: string; block: PlanBlock }>, today: string): Promise<Array<{ date: string; block: PlanBlock }>> {
+  const now = ownLogicalMinuteOf(today, Date.now())
+  const over = entries.filter((e) => today && (e.date < today || (e.date === today && e.block.startMin != null && e.block.startMin + e.block.durationMin <= now)))
+  if (!over.length) return []
+  const files = await readDayFiles(over.map((e) => e.date)).catch(() => ({}) as Record<string, RawRecord | null>)
+  const judged = await Promise.all(
+    over.map(async (e) => {
+      const model = e.date in files ? await countedDay(e.date, files[e.date] ?? null) : null
+      return model && isPastAdd(model.ctx, model.state, e.block) ? e : null
+    })
+  )
+  return judged.flatMap((e) => (e ? [e] : []))
+}
+
+/** `addWeekBlocks` of blocks still to come (or of a day that could not be counted). */
+async function addPlanned(entries: ReadonlyArray<{ date: string; block: PlanBlock }>, today: string): Promise<WeekAdded> {
   const dates = entries.map((e) => e.date)
   const unreadable: string[] = []
   // The dates of the edits sent, in their order: what the main process answers goes by it.
@@ -244,9 +279,9 @@ export async function undoWeekPush(push: WeekPush): Promise<WeekUndone> {
 /**
  * A move of „Przenieś na…” said (D424, T964): the words of the line of „Tydzień” („Przeniesiono: <nazwa> na <dzień> · <nazwa>
  * został – …”) in a toast with its „Cofnij” – both days back, or none (`undoWeekPush`). Days still to take back (not readable now) – `UNDO_KEPT`:
- * the change stays on the stack for another try, over the days its tries left (as the line, `showWeekLine`; N23).
+ * the change stays on the stack for another try, over the days its tries left (as the line, `showWeekLine`; N23). `also` – „Resztę też o ±N min” (D1117).
  */
-export function tellMoved(push: WeekPush, text = weekPushLineText(push)): void {
+export function tellMoved(push: WeekPush, text = weekPushLineText(push), also?: AlsoAction): void {
   let left = push
   undoToast(
     text,
@@ -255,7 +290,7 @@ export function tellMoved(push: WeekPush, text = weekPushLineText(push)): void {
       left = daysLeft(left, r)
       return left.days.length ? UNDO_KEPT : undefined
     },
-    { redo: true }
+    { redo: true, ...(also ? { also } : {}) }
   )
 }
 
@@ -290,6 +325,8 @@ export function showWeekLine(push: WeekPush, now = Date.now()): void {
     at: now,
     redo: true,
     undo: async () => {
+      // D1117: its other button is writing – the change goes into the one it makes.
+      if (weekPushGoing(which)) return UNDO_KEPT
       const line = useWeekPush.getState().line
       const from = line?.seq === which ? line.push : left
       const r = await undoWeekPush(from)

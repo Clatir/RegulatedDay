@@ -225,5 +225,6 @@ export function weekPushLineText(push: WeekPush): string {
   if (blocks > 0) return `${weekPushedText(blocks, push.days.filter((d) => d.moved > 0).length, hidden)}${lies}`
   // A move within its day that left blocks under it (D708) – nothing pushed.
   if (push.lies) return push.lies
+  if (push.within) return push.within
   return `Nowy blok w ${countLabel(push.days.length, 'dniu', 'dniach', 'dniach')}`
 }

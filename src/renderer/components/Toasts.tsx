@@ -1,7 +1,7 @@
 // adapted from FI src/renderer/components/Toasts.tsx @ de81f2b
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { undoOff, useUndoLock } from '../lib/undoStack'
-import { closeToast, onPhone, useUi, type Toast } from '../store/ui'
+import { alsoToast, closeToast, onPhone, useUi, type Toast } from '../store/ui'
 import { runUndo } from '../store/undo'
 import { swipeReached } from './PanelHandle'
 import { cx } from './ui'
@@ -67,11 +67,18 @@ function ToastRow({ t, lock }: { t: Toast; lock: { busy: boolean; since: number 
       {...swipe}
     >
       {t.kind === 'error' && <span className="mr-2 text-rose">Błąd</span>}
-      {t.text}
+      {/* D1117: „Resztę też o ±N min” – the message stays until it is written. On the phone the two buttons stand in a row of their own, under the words
+          (the room between them is the first one's: „Cofnij” in a row of its own – large letters – stands under it, not indented). */}
+      {t.also ? <span className="phone:block">{t.text}</span> : t.text}
+      {t.also && (
+        <button className="ml-3 phone:mr-5.5 phone:-ml-2.5 font-medium text-lamp hover:underline" disabled={t.going === true || undoOff(lock, t.undoId)} onClick={() => void alsoToast(t.id)} data-testid="toast-also">
+          {t.also.label}
+        </button>
+      )}
       {t.action && (
         <button
-          className="ml-3 font-medium text-lamp hover:underline"
-          disabled={undoOff(lock, t.undoId ?? t.action.stack)}
+          className={cx('ml-3 font-medium text-lamp hover:underline', t.also && 'phone:-ml-2.5')}
+          disabled={t.going === true || undoOff(lock, t.undoId ?? t.action.stack)}
           onClick={() => pressToast(t)}
           data-testid="toast-action"
         >

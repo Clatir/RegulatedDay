@@ -12,8 +12,9 @@ import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BarCostClick, BarCostResult, BarFeltClick, BarFeltResult } from '@shared/widget'
 import type { CheckinWriteResult } from '@shared/engine/checkin'
-import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, CloseUndone, ConfirmPastResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay, LateWakeResult, WokeNowResult } from '@shared/api'
+import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, CloseUndone, ConfirmPastResult, GroupLogResult, GroupLogUndone, PastResult, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay, LateWakeResult, WokeNowResult } from '@shared/api'
 import type { LateWakeShown, LateWakeUndo } from '@shared/engine/lateWakeApply'
+import type { PastAct, PastUndo } from '@shared/engine/pastFix'
 import type { WokeNowUndo } from '@shared/engine/wokeNow'
 import type { RestLateShown, RestLateUndo } from '@shared/engine/restLate'
 import type { CloseOptions, RitualValue, RitualView } from '@shared/engine/ritual'
@@ -1655,6 +1656,30 @@ export class DataHub {
     this.changed()
     if (r.ok) void this.service?.tick()
     this.refused('undoWokeNow', undo.day, `zdarzenia=${idList(undo.written)}`, r)
+    return { ok: r.ok, why: r.why, confirm: null, ...codeOf(r) }
+  }
+
+  /** D1114: the past of a day corrected, in the folder's one step; heard by the windows and the leader as `wokeNow`. */
+  async pastChange(day: string, act: PastAct | null): Promise<PastResult> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty', confirm: null, hours: null, undo: null }
+    if (!act) return { ok: false, why: 'nieznana poprawka', confirm: null, hours: null, undo: null }
+    const r = await f.pastChange(day, act)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('pastChange', day, act.k, r)
+    return r.ok ? { ok: true, why: null, confirm: null, hours: r.hours, undo: r.undo } : { ok: false, why: r.why, confirm: null, hours: null, undo: null, ...codeOf(r) }
+  }
+
+  /** „Cofnij” of `pastChange` (D1114), whole or not at all. */
+  async undoPastChange(undo: PastUndo | null): Promise<TimerResult> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty', confirm: null }
+    if (!undo) return { ok: false, why: 'nie ma czego cofnąć', confirm: null, code: 'clickGone' }
+    const r = await f.undoPastChange(undo)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('undoPastChange', undo.day, `zdarzenia=${idList(undo.written)}`, r)
     return { ok: r.ok, why: r.why, confirm: null, ...codeOf(r) }
   }
 
