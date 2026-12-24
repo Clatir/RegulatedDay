@@ -10,12 +10,11 @@ import { addDays } from '@shared/time/zone'
 import { NO_PERSON_WORD } from '@shared/model/rd'
 import { QUICK_NAME } from '@shared/quickName'
 import type { QuickWordSet } from '@shared/quickDates'
-import { requestStartedText, type WidgetView } from '@shared/widget'
+import { CLICK_UNDO_MS, requestStartedText, type WidgetView } from '@shared/widget'
 import { cx } from '../../components/ui'
 import { useNow } from '../../lib/clock'
 import { readDay, useDayCount, type DayModel } from '../../store/day'
-import { openNow } from '../../store/phoneChrome'
-import { toast, undoToast } from '../../store/ui'
+import { closeToast, toast } from '../../store/ui'
 import { useWidget } from '../../store/widget'
 import { BAR_ACT_FAILED_TEXT } from '../today/blockNow'
 
@@ -109,26 +108,33 @@ const ANSWER_MS = 5000
 const answers = (view: WidgetView | null, text: string) => view?.lines?.filter((l) => l.id.startsWith('clickUndo:') && l.text === text) ?? []
 
 /**
- * The bar's answer to a click („Zaczęto: … · Cofnij”) stands under its line; with the line not on view a message says it (R2, T6807). `before` – the
- * same words that stood there before the click.
+ * The bar's answer to a click („Zaczęto: … · Cofnij”) stands under its line; with the line not on view a message says it (R2, T6807) and goes with it: the
+ * bar's „Cofnij” takes nothing back once its line is gone. `before` – the same words that stood there before the click.
  */
 function sayAnswer(text: string, before: ReadonlySet<string>): void {
+  let shown: { line: string; toast: number } | null = null
   let off: () => void = () => undefined
-  const said = (view: WidgetView | null): boolean => {
-    const answer = answers(view, text).find((l) => !before.has(l.id))
-    if (!answer) return false
-    off()
-    if (!lineOnView())
-      undoToast(text, async () => {
-        const r = await window.rd.widgetAction('line', `${answer.id}|undo`).catch(() => ({ ok: false, why: null }))
-        if (r && !r.ok) toast(r.why ?? BAR_ACT_FAILED_TEXT, 'error')
-      })
-    return true
+  const follow = (view: WidgetView | null) => {
+    if (shown) {
+      if (view?.lines.some((l) => l.id === shown!.line)) return
+      closeToast(shown.toast)
+      return off()
+    }
+    const line = answers(view, text).find((l) => !before.has(l.id))?.id
+    if (!line) return
+    clearTimeout(timer)
+    if (lineOnView()) return off()
+    shown = { line, toast: toast(text, 'info', CLICK_UNDO_MS, { label: 'Cofnij', bar: true, run: () => (off(), undoLine(line)) }) }
   }
-  if (said(useWidget.getState().view)) return
-  const unsub = useWidget.subscribe((s) => void said(s.view))
+  const unsub = useWidget.subscribe((s) => follow(s.view))
   const timer = setTimeout(unsub, ANSWER_MS)
   off = () => (clearTimeout(timer), unsub())
+  follow(useWidget.getState().view)
+}
+
+async function undoLine(line: string): Promise<void> {
+  const r = await window.rd.widgetAction('line', `${line}|undo`).catch(() => ({ ok: false, why: null }))
+  if (r && !r.ok) toast(r.why ?? BAR_ACT_FAILED_TEXT, 'error')
 }
 
 /**
@@ -152,7 +158,7 @@ export function RequestNow({ onDone, onFailed }: { onDone: () => void; onFailed:
     onFailed(null)
     const text = requestStartedText(person)
     const before = new Set(answers(useWidget.getState().view, text).map((l) => l.id))
-    const r = await window.rd.widgetAction(action, arg).catch(() => ({ ok: false, why: null, waits: undefined }))
+    const r = await window.rd.widgetAction(action, arg).catch(() => ({ ok: false, why: null }))
     writing.current = false
     if (r && !r.ok) {
       const why = r.why ?? BAR_ACT_FAILED_TEXT
@@ -162,8 +168,7 @@ export function RequestNow({ onDone, onFailed }: { onDone: () => void; onFailed:
       return
     }
     if (alive.current) onDone()
-    if (r?.waits) openNow()
-    else if (action === 'request') sayAnswer(text, before)
+    if (action === 'request') sayAnswer(text, before)
   }
   const chip = (id: string, label: string, press: () => void) => (
     <button key={id} type="button" className={cx(CHIP, 'max-w-full border-line-strong px-3 break-words text-fg')} onMouseDown={keepFocus} onClick={press} data-testid={`quick-now-${id}`}>

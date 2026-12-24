@@ -314,7 +314,7 @@ describe('arkusz „Dodaj” (D1125)', () => {
       expect(q('quick-error')).toBeNull()
     })
 
-    it('w trakcie zapisu drugie dotknięcie nic nie robi, a arkusz zamyka się dopiero po nim; koszt do potwierdzenia pokazuje arkusz „Teraz”', async () => {
+    it('w trakcie zapisu drugie dotknięcie nic nie robi, a arkusz zamyka się dopiero po nim; cudzy koszt czekający na „Potwierdź” nie otwiera arkusza „Teraz” nad „Sprawami”', async () => {
       view()
       const done = vi.fn()
       await mount({ onDone: done })
@@ -326,7 +326,10 @@ describe('arkusz „Dodaj” (D1125)', () => {
       expect(done).not.toHaveBeenCalled()
       await act(async () => answer({ ok: true, why: null, waits: true }))
       expect(done).toHaveBeenCalledTimes(1)
-      expect(usePhoneChrome.getState().now).not.toBeNull()
+      widgetAction.mockResolvedValueOnce({ ok: true, why: null, waits: true })
+      await tap('quick-now-other')
+      expect(done).toHaveBeenCalledTimes(2)
+      expect(usePhoneChrome.getState().now).toBeNull()
     })
 
     it('linii paska nie widać („Więcej”, góra schowana) – dymek z „Cofnij”; linia na widoku – bez dymka', async () => {
@@ -340,7 +343,15 @@ describe('arkusz „Dodaj” (D1125)', () => {
       expect(toasts()).toEqual(['Zaczęto: prośba (Ola)'])
       await act(async () => void useUi.getState().toasts[0]!.action!.run())
       expect(widgetAction).toHaveBeenLastCalledWith('line', 'clickUndo:request:7|undo')
+      // The bar's own undo: no step of the window's stack, and gone with its line (it takes nothing back later).
+      expect(useUi.getState().toasts[0]!.undoId).toBeUndefined()
       for (const t of useUi.getState().toasts) closeToast(t.id)
+      view()
+      await tap('quick-now-ola')
+      await act(async () => view([ANSWER]))
+      expect(toasts()).toEqual(['Zaczęto: prośba (Ola)'])
+      await act(async () => view([OLD]))
+      expect(toasts()).toEqual([])
       const line = document.createElement('div')
       line.setAttribute('data-now-line', '')
       line.getClientRects = () => [{}] as unknown as DOMRectList
