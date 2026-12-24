@@ -6,14 +6,12 @@
  * with its cost. Nothing changes until „Zmień typ”; closing the window changes nothing.
  */
 import { useMemo, useState } from 'react'
-import { setDayField } from '@shared/data/dayEdits'
 import { addTypeBlocks, applyTypeChange, planTypeChange, type TypeChangeInput } from '@shared/engine/typeChange'
-import { durationLabel, logicalClock } from '@shared/format'
+import { durationLabel, logicalClock, plDate } from '@shared/format'
 import { POOLS } from '@shared/model/categories'
-import { DAY_TYPES, DAY_TYPE_NAMES, settingsOn, type DayTypeId } from '@shared/model/settings'
+import { DAY_TYPES, DAY_TYPE_NAMES, type DayTypeId } from '@shared/model/settings'
 import { atOf } from '@shared/engine/grid'
 import { logicalMinuteOf } from '@shared/time/day'
-import { weekday } from '@shared/time/zone'
 import { Dialog } from '../../components/Dialog'
 import { Segmented, cx } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
@@ -21,13 +19,12 @@ import { logEvents, useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { toast } from '../../store/ui'
 import { blockName, type Names } from '../plan/blockView'
-import { saveDay } from './dayActions'
+import { setDayType } from './dayTypeEdit'
 import { saveTypeChange, typeChangeInput } from './typeChangeSave'
 
 const POOL_NAMES = { head: 'głowa', emotions: 'emocje', senses: 'bodźce', body: 'ciało' } as const
 
 export function TypeChangeDialog({ model, names, isToday, onlyAdd, initialTo, onClose }: { model: DayModel; names: Names; isToday: boolean; onlyAdd?: boolean; /** The new type already chosen: the step after it (the proposals) opens at once (D406: „Wolne” after an all-day event). */ initialTo?: DayTypeId; onClose: () => void }) {
-  const rd = useData((s) => s.rd)
   const current = model.state.facts.snapshots.at(-1)?.dayType ?? model.snapshot.dayType
   const [to, setTo] = useState<DayTypeId | null>(onlyAdd ? current : (initialTo ?? null))
   const date = model.date
@@ -47,7 +44,6 @@ export function TypeChangeDialog({ model, names, isToday, onlyAdd, initialTo, on
     )
   // A day to come, or today before it is made: the type of its file (the default again for the weekday's own type).
   if (!duringDay) {
-    const weekdayType = settingsOn(rd.settings, date).weekTypes[weekday(date) - 1]
     return (
       <Dialog title="Typ dnia" onClose={onClose} data-testid="type-dialog">
         <div className="grid grid-cols-2 gap-2">
@@ -56,7 +52,7 @@ export function TypeChangeDialog({ model, names, isToday, onlyAdd, initialTo, on
               key={t}
               type="button"
               className={cx('btn justify-start', t === current && 'btn-accent')}
-              onClick={() => void saveDay(date, raw, (r) => setDayField(r, 'dayType', t === weekdayType ? null : t)).then(onClose)}
+              onClick={() => void setDayType(date, raw, t, plDate(date)).then(onClose)}
               data-testid={`type-${t}`}
             >
               {DAY_TYPE_NAMES[t]}

@@ -6,10 +6,10 @@
  * with them taken back (`restDayOf` in `groupEdit.ts`).
  */
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
-import { BESIDE_START_RULE, isPassive } from './facts'
+import { BESIDE_START_RULE, isPassive, type AutoAction } from './facts'
 import type { DayContext, DayState } from './day'
 import { SELF_START_RULE } from './selfRun'
-import { timerAction, untouched, type TimerDraft } from './timer'
+import { RUN_KINDS, timerAction, untouched, type TimerDraft } from './timer'
 
 /**
  * The rules of a start by itself the rest takes back (T6242): away from the computer (D475), „Zaczyna i kończy się sam” (D1083), a fixed block by its plan,
@@ -46,6 +46,36 @@ export function restStartBack(ctx: DayContext, state: DayState, id: string, at: 
   const targets = r.events.flatMap((d) => (d.k === 'undo' ? [d.target] : []))
   if (f.endId != null && !targets.includes(f.endId) && state.facts.autos.some((a) => a.id === f.endId)) targets.push(f.endId)
   return targets.map((target) => ({ k: 'undo', at, target, reason: REST_BACK_REASON }))
+}
+
+/** Events tagged as the app's that your own click wrote along: „Odcinam się”, a request, „Koniec pracy”, your answer to an absence. */
+const YOUR_RULES: ReadonlySet<string> = new Set(['disconnect', 'requestResume', 'workEnd', 'absenceMeal', 'absenceRegen'])
+
+/** What the app alone made of a block it began: that start and every event of the block in the log. */
+export interface AppCourse {
+  start: AutoAction
+  ids: string[]
+}
+
+/**
+ * D1113 (T6564): block `id` begun by the app and changed by nobody but the app since – every event of it is the app's own: also sent behind or paused by a
+ * fixed start (D701, D350) and paused for an absence, which `untouched` counts as a change (it judges the „Cofnij” of that start alone). Null – not
+ * begun, or you began, confirmed, paused, extended or ended it, or interrupted it by a request or „Odcinam się”.
+ */
+export function appCourse(ctx: Pick<DayContext, 'events'>, state: DayState, id: string): AppCourse | null {
+  const start = state.facts.autos.find((a) => a.k === 'block.start' && a.block === id)
+  if (!start || state.facts.requests.some((r) => r.splits.includes(id))) return null
+  const own = ctx.events.filter((e) => (e as Logged).block === id && RUN_KINDS.has(e.k) && isKnown(e) && !state.facts.undone.has(e.id)) as Logged[]
+  return own.every((e) => typeof e.autoRule === 'string' && !YOUR_RULES.has(e.autoRule)) ? { start, ids: own.map((e) => e.id) } : null
+}
+
+/** The events that take such a block back to „not begun”, with the rest of its group begun with it while only the app ran that too; null – no such block (`appCourse`). */
+export function courseBack(ctx: Pick<DayContext, 'events'>, state: DayState, id: string, at: number): TimerDraft[] | null {
+  const own = appCourse(ctx, state, id)
+  if (!own) return null
+  const group = own.start.rule === 'groupStart' || own.start.rule === BESIDE_START_RULE ? null : state.facts.blocks.get(id)?.group
+  const mates = group == null ? [] : state.facts.autos.filter((x) => x.rule === 'groupStart' && x.k === 'block.start' && x.at === own.start.at && x.block != null && x.block !== id && state.facts.blocks.get(x.block)?.group === group)
+  return [...own.ids, ...mates.flatMap((x) => appCourse(ctx, state, x.block!)?.ids ?? [])].map((target) => ({ k: 'undo', at, target, reason: REST_BACK_REASON }))
 }
 
 /** The drafts of several blocks once each (a block of a group taken back with its first one is among that one's events too). */
@@ -85,16 +115,16 @@ export const REST_AGAIN_TEXT = {
   foreign: 'to nie są starty cofnięte przy przesunięciu reszty dnia'
 } as const
 
-type Logged = AnyEvent & { k: string; block?: unknown; at?: unknown; target?: unknown; reason?: unknown }
+type Logged = AnyEvent & { k: string; block?: unknown; at?: unknown; target?: unknown; reason?: unknown; autoRule?: unknown }
 
 /**
  * „Cofnij” of the shift of the rest (T6243): the starts it took back given again – an `undo` of each of its `undo` events (`ids` – what
  * `restStarts` wrote; an undo of an undo, `undoneIds`). A block that began since (by itself at its new hour, or by you), and one whose hours the
  * „Cofnij” of the file left (`keep` – changed since, D313), stays as it is now (`kept`) – with it what went with its start (its end, the block a
  * fixed start sent behind); `restored` – the blocks begun again as before. Refused on a frozen day, when the events are not in the log (`gone`) or
- * not the rest's (`foreign`).
+ * not the rest's (`foreign`). `gone` – events the same „Cofnij” takes back first (D1113: a start by itself at the new hour): no change since.
  */
-export function restStartsAgain(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number, keep: readonly string[] = []): { drafts: TimerDraft[]; restored: string[]; kept: string[] } | string {
+export function restStartsAgain(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number, keep: readonly string[] = [], gone: ReadonlySet<unknown> = new Set()): { drafts: TimerDraft[]; restored: string[]; kept: string[] } | string {
   if (state.facts.frozen) return REST_AGAIN_TEXT.frozen
   const byId = new Map<string, Logged>()
   for (const e of events) if (isKnown(e)) byId.set(e.id, e as Logged)
@@ -116,7 +146,7 @@ export function restStartsAgain(state: DayState, events: readonly AnyEvent[], id
   const last = list[list.length - 1]!
   const touched = new Set<string>()
   for (const e of events) {
-    const b = isKnown(e) && !isPassive(e) ? (e as Logged).block : undefined
+    const b = isKnown(e) && !isPassive(e) && !gone.has(e.id) ? (e as Logged).block : undefined
     if (typeof b === 'string' && compareEvents(e, last) > 0) touched.add(b)
   }
   // The blocks of what went back with each start whose return would stop them – its own, the flexible block a fixed start paused (a block it sent

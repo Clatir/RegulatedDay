@@ -25,7 +25,7 @@ import { RANGES } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
 import { QUICK_BUTTON_TEXT, QUICK_NAME } from '@shared/quickName'
 import { barBackground, TONE_SETS, type Theme, type WarnStep } from '@shared/theme'
-import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barLines, barStepText, cutOffHint, END_WORK_TODAY_TEXT, EXTEND_LABEL, EXTEND_MIN, FEWER_LABEL, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, seenIds, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE } from '@shared/widget'
+import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barLines, barStepText, cutOffHint, END_WORK_TODAY_TEXT, EXTEND_LABEL, EXTEND_MIN, FEWER_LABEL, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, seenIds, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE, WOKE_NOW_LABEL } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine, useTheme } from '../store/machine'
 import { CommitField } from '../components/fields'
@@ -1481,6 +1481,17 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
                     {label}
                   </BarButton>
                 ))}
+              </div>
+            )}
+            {/* D1113: „Wstałem teraz” – while the engine offers it (a morning later than planned, nothing begun by hand); what it does stands under it. */}
+            {view.wokeNow && (
+              <div className="flex flex-col items-start gap-0.5">
+                <BarButton mode={mode} testId="bar-woke-now" onAct={() => (act('wokeNow'), setUnfold(null))}>
+                  {WOKE_NOW_LABEL}
+                </BarButton>
+                <span className="text-[11.5px] leading-snug text-muted" data-testid="bar-woke-now-hint">
+                  {view.wokeNow}
+                </span>
               </div>
             )}
             {view.buttons.cutOff && (

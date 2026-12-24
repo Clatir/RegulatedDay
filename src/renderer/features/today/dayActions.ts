@@ -883,9 +883,10 @@ type WakeWas = Map<string, { wake: number | null; next: number | null; after: Ra
  * the wake on their own (`dayPlan`), the day's own flexible blocks before the first fixed one move by `wakeChange`.
  * `days` gives a day's engine snapshot and its begun blocks (which stay); a day without it is counted from the files as
  * a day to come. Every day from its file as it is then (A6-01). When blocks moved „Cofnij” for 10 s gives each day its
- * wake and those blocks back – only what is still as this change left it, so a later change stays (A6-07).
+ * wake and those blocks back – only what is still as this change left it, so a later change stays (A6-07). D1112: the same „Cofnij” with no block of
+ * yours moved – the wake alone moves the morning of the template and the bedtime of the day before. `day` – how the line calls the day („jutro”).
  */
-export async function setDayWake(dates: readonly string[], seen: (date: string) => RawRecord | null, wakeMin: number | null, days: Readonly<Record<string, WakeDay>> = {}, group?: WakeGroup): Promise<boolean> {
+export async function setDayWake(dates: readonly string[], seen: (date: string) => RawRecord | null, wakeMin: number | null, days: Readonly<Record<string, WakeDay>> = {}, group?: WakeGroup, day = ''): Promise<boolean> {
   const { rd, templates, lectures, seriesPlans } = useData.getState()
   const was: WakeWas = new Map()
   // The days this change really changed (a day already at this wake is no change).
@@ -897,9 +898,9 @@ export async function setDayWake(dates: readonly string[], seen: (date: string) 
       const before = now[date] ?? null
       const raw = dayRaw(before, date)
       const file = dayFileFrom(raw, date)
-      const day = days[date]
-      const snapshot = day?.snapshot ?? createDay({ date, changes: rd.settings, templates, lectures, series: seriesPlans, dayFile: file, holidays: marketDay, at: null })
-      const moved = wakeChange(snapshot, file, wakeMin, day?.keep)
+      const counted = days[date]
+      const snapshot = counted?.snapshot ?? createDay({ date, changes: rd.settings, templates, lectures, series: seriesPlans, dayFile: file, holidays: marketDay, at: null })
+      const moved = wakeChange(snapshot, file, wakeMin, counted?.keep)
       let after = setDayField(raw, 'wakeMin', wakeMin)
       for (const b of moved) after = putBlock(after, b)
       const from = new Map(file.blocks.map((b) => [b.id, b.startMin!]))
@@ -916,7 +917,7 @@ export async function setDayWake(dates: readonly string[], seen: (date: string) 
     return true
   }
   const count = [...was.values()].reduce((n, w) => n + w.moved.length, 0)
-  if (count) undoToast(`Pobudka ${wakeMin != null ? logicalClock(wakeMin) : 'z typu dnia'}: przesunięto ${countLabel(count, 'blok', 'bloki', 'bloków')}`, () => undoWake(was), { redo: true })
+  if (changed.size) undoToast(`Pobudka ${day && `${day} `}${wakeMin != null ? logicalClock(wakeMin) : 'z typu dnia'}${count ? `: przesunięto ${countLabel(count, 'blok', 'bloki', 'bloków')}` : ''}`, () => undoWake(was), { redo: true })
   return true
 }
 

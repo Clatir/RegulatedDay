@@ -159,6 +159,8 @@ export interface WidgetView {
   drop: boolean
   /** The water's reminder on (D81 – `care.waterOn`): „Wypite” of „⋯” stands only then (D987); off – no drop and no „Wypite”. */
   waterOn: boolean
+  /** D1113: „Wstałem teraz” of „⋯” – what it would do now („Pobudka 08:10, poranne bloki …”); absent – not offered. */
+  wokeNow?: string
   /** `lengthMs` – how long the block runs from its start to `endsAt` with no pause (the line of progress: `1 − left / lengthMs`, P37); absent – from `startsAt`. */
   /** `id`, `categoryId`, `startsAt` (ms) – the phone's sheet of the group (D1024) opens the block, colours its row and says its hours by them; absent (a view made elsewhere) – no opening, the class's colour. */
   block: { id?: string; categoryId?: string; startsAt?: number; name: string; className: string; endsAt: number | null; lengthMs?: number } | null
@@ -479,6 +481,10 @@ export const dayClosedText = (feel: FeltCost | null, byPlan = 0): string => ['Dz
 export const DAY_LINE = /^(dayFelt|dayPlan|dayClosed|dayCases):/
 /** Of them the ones that answer the close just clicked (its „Cofnij”, „Wszystkie jutro”) – on view for as long as they stand (`barLines`). */
 export const DAY_DONE_LINE = /^(dayClosed|dayCases):/
+/** D1113: the button of a morning later than planned – the same words in the window, „⋯” of every bar and Ctrl K. */
+export const WOKE_NOW_LABEL = 'Wstałem teraz'
+/** The lines of a change of the plan with their „Cofnij”: a push, a variant (`moved:` – D367, D313), „Wstałem teraz” (D1113), a pasted list (N11) – one row at most (`barLines`). */
+export const CHANGE_LINE = /^(moved|wokeNow|quick):/
 /** The bar's question after a block ended (D911): „Jak poszło: <nazwa>?” – its buttons `FELT_TEXT` and „×” (`FELT_SKIP_LABEL`). */
 export const feltAskText = (name: string): string => `Jak poszło: ${name}?`
 /** The name of the question's „×” (D911): it rates nothing – the ritual asks of the block. */
@@ -671,7 +677,7 @@ export function barLines<L extends Pick<BarLine, 'id' | 'asks'>>(lines: readonly
   const done = lines.filter((l) => DAY_DONE_LINE.test(l.id))
   const first = done.length ? [...lines.filter((l) => l.id.startsWith('clickUndo:')), ...done] : []
   const folds = (l: L) => quiet && foldsInQuiet(l)
-  const moved = lines.filter((l) => l.id.startsWith('moved:') || l.id.startsWith('quick:'))
+  const moved = lines.filter((l) => CHANGE_LINE.test(l.id))
   const later = new Set([...lines.filter(folds), ...moved.slice(1)].filter((l) => !first.includes(l)))
   const front = [...first, ...lines.filter((l) => !later.has(l) && !first.includes(l))]
   const n = Math.max(fit, first.length)

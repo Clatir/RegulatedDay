@@ -27,6 +27,8 @@ import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextChe
 import { simEvents } from '@shared/engine/sim'
 import { groupLogDrafts, groupLogUndo, type GroupSkip } from '@shared/engine/groupEdit'
 import { restStartsAgain, restStartsDrafts } from '@shared/engine/restStarts'
+import { lateWakeBack, lateWakeChange, lateWakeText, lateWakeUndoOf, type LateWakeShown, type LateWakeUndo } from '@shared/engine/lateWakeApply'
+import { WOKE_TEXT, wokeNow, wokeNowBack, wokeNowBackRaw, wokeNowRaw, wokeNowText, wokeNowUndoOf, type WokeNowUndo } from '@shared/engine/wokeNow'
 import { confirmPastDrafts } from '@shared/engine/confirmPast'
 import { foregroundRuns, templateDoneDrafts, templateDoneUndo, type DayRun, type DoneSkipWhy } from '@shared/engine/templateApply'
 import { createDay, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from '@shared/engine/createDay'
@@ -457,6 +459,10 @@ function backOf(e: EditIn, now: Record<string, unknown> | null): EditIn | null {
  * refusal the window tells from an error its code (T5200); `detail` – only for main.log (T5201: ids, never names).
  */
 export type DayActionResult = (Exclude<ActionResult, { ok: true }> & { detail?: string }) | (Extract<ActionResult, { ok: true }> & { written: string[] })
+
+/** What „Wstałem teraz” or „Zastosuj” of „Wstałeś później?” did (D1113): its words and what its „Cofnij” needs, or why nothing. */
+export type MorningDone<U> = { ok: true; text: string; undo: U } | { ok: false; why: string; code?: ResultCode }
+export type WokeNowDone = MorningDone<WokeNowUndo>
 
 /** A refusal of a day's action with its code (T5200) – `act` of `dayAction` answers it besides a bare text. */
 export interface DayRefusal {
@@ -3813,6 +3819,105 @@ export class DataFolder {
       return u.drafts
     })
     return { ...r, ...made }
+  }
+
+  /**
+   * D1113: „Wstałem teraz” – judged on the day as it is at the click (`wokeNow` – the button's own rule) and written as one step (`serial`, `planWrite`:
+   * the leader's pass that overlaps it writes nothing): the day's file first – the wake, your blocks of the morning, the answer of „Wstałeś później?”; an
+   * edit that did not go in is taken out and nothing is written – then the starts by themselves taken back. Events that could not be written take the
+   * file back, so the change stands whole or there is none of it. `undo` – what its „Cofnij” needs.
+   */
+  wokeNow(day: string): Promise<WokeNowDone> {
+    return this.serial(() =>
+      this.planWrite(async (): Promise<WokeNowDone> => {
+        const no = (why: string, code?: ResultCode): WokeNowDone => ({ ok: false, why, ...(code ? { code } : {}) })
+        const now = this.clock.now()
+        if (!isIsoDate(day) || day !== logicalDayOf(now)) return no(WOKE_TEXT.gone, 'gone')
+        const read = await this.log.readDay(day)
+        if (!read.complete && !read.away) return no('nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę')
+        const { ctx, state, laid, dayFile } = await this.barDay(day, read, now)
+        const w = wokeNow(ctx, state, dayFile)
+        if (!w) return no(WOKE_TEXT.gone, 'gone')
+        const before = ((await this.recordView(paths.day(day))) as Record<string, unknown> | undefined) ?? null
+        const step = await this.dayStep(day, before, wokeNowRaw(before, day, w), async () => (w.drafts.length ? await this.writeOn(day, laid, w.drafts) : []))
+        if (!step) return no(WOKE_TEXT.folder)
+        return { ok: true, text: wokeNowText(w), undo: wokeNowUndoOf(day, dayFile, w, step.written.map((e) => e.id)) }
+      })
+    )
+  }
+
+  /**
+   * „Cofnij” of `wokeNow` (D1113), whole or not at all, as one step too: judged on the day as it is now (`wokeNowBack` – what the app did since is taken
+   * back with it, what you did since refuses it, `clickGone`), the day's file, then the events that give the starts back.
+   */
+  undoWokeNow(u: WokeNowUndo): Promise<{ ok: boolean; why: string | null; code?: ResultCode }> {
+    return this.serial(() =>
+      this.planWrite(async () => {
+        const now = this.clock.now()
+        const read = await this.log.readDay(u.day)
+        if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę' }
+        const { ctx, state, laid, dayFile } = await this.barDay(u.day, read, now)
+        const back = wokeNowBack(ctx, state, dayFile, u, now)
+        if (typeof back === 'string') return { ok: false, why: back, code: 'clickGone' as const }
+        const before = ((await this.recordView(paths.day(u.day))) as Record<string, unknown> | undefined) ?? null
+        const step = await this.dayStep(u.day, before, wokeNowBackRaw(dayRaw(before, u.day), u), async () => (back.drafts.length ? await this.writeOn(u.day, laid, back.drafts) : []))
+        return step ? { ok: true, why: null } : { ok: false, why: WOKE_TEXT.folder }
+      })
+    )
+  }
+
+  /**
+   * D1113 (D488, D490): „Zastosuj” of „Wstałeś później?” – what the card showed, whole or not at all, as one step like `wokeNow`: the day's file (the hours,
+   * the lengths, the answer), then the starts by themselves taken back and the parks.
+   */
+  lateWake(day: string, shown: LateWakeShown): Promise<MorningDone<LateWakeUndo>> {
+    return this.serial(() =>
+      this.planWrite(async (): Promise<MorningDone<LateWakeUndo>> => {
+        const now = this.clock.now()
+        if (!isIsoDate(day) || day !== logicalDayOf(now)) return { ok: false, why: WOKE_TEXT.gone, code: 'gone' }
+        const read = await this.log.readDay(day)
+        if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę' }
+        const { ctx, state, laid, dayFile } = await this.barDay(day, read, now)
+        const before = ((await this.recordView(paths.day(day))) as Record<string, unknown> | undefined) ?? null
+        const change = lateWakeChange(ctx, state, dayFile, before, shown)
+        if (!change) return { ok: false, why: WOKE_TEXT.gone, code: 'gone' }
+        const step = await this.dayStep(day, before, change.after, async () => (change.drafts.length ? await this.writeOn(day, laid, change.drafts) : []))
+        return step ? { ok: true, text: lateWakeText(shown), undo: lateWakeUndoOf(ctx, before, change.after, shown, step.written) } : { ok: false, why: WOKE_TEXT.folder }
+      })
+    )
+  }
+
+  /** „Cofnij” of `lateWake`, whole or not at all (`lateWakeBack`; refused for good – `clickGone`). */
+  undoLateWake(u: LateWakeUndo): Promise<{ ok: boolean; why: string | null; code?: ResultCode }> {
+    return this.serial(() =>
+      this.planWrite(async () => {
+        const now = this.clock.now()
+        const read = await this.log.readDay(u.day)
+        if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę' }
+        const { ctx, state, laid } = await this.barDay(u.day, read, now)
+        const before = ((await this.recordView(paths.day(u.day))) as Record<string, unknown> | undefined) ?? null
+        const back = lateWakeBack(ctx, state, before, u, now)
+        if (typeof back === 'string') return { ok: false, why: back, code: 'clickGone' as const }
+        const step = await this.dayStep(u.day, before, back.after, async () => (back.drafts.length ? await this.writeOn(u.day, laid, back.drafts) : []))
+        return step ? { ok: true, why: null } : { ok: false, why: WOKE_TEXT.folder }
+      })
+    )
+  }
+
+  /**
+   * A change of one day in both its places as one step: the file (`editStep` – laid whole, or taken out: null, nothing is written; one waiting for the
+   * folder counts as laid, D552), then its events. Events that could not be written take the file back before the error goes on.
+   */
+  private async dayStep(day: string, before: Record<string, unknown> | null, after: Record<string, unknown>, events: () => Promise<AnyEvent[]>): Promise<{ written: AnyEvent[] } | null> {
+    const entry = recordEdit(paths.day(day), before, after)
+    if (entry && (await this.editStep([entry], true)).withdrawn.size) return null
+    try {
+      return { written: await events() }
+    } catch (e) {
+      const back = entry && backOf(entry, ((await this.recordView(paths.day(day))) as Record<string, unknown> | undefined) ?? null)
+      if (back) await this.editStep([back], true).catch((x) => this.o.log?.('error', `dzień ${day}: plik nie wrócił po błędzie logu (${errorText(x)})`))
+      throw e
+    }
   }
 
   /**

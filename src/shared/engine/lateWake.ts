@@ -4,10 +4,11 @@
  * themselves also before the day's first use (D488), so the first use no longer tells a late wake: you tell it by moving
  * that block (after „Cofnij” of its automatic start). Not on a stationary „zjazd” day (its plan confirms itself) nor on a
  * free day; while a session waits for „Zacznij” or runs at the block's new hour the proposal waits for its end. The
- * boundary stays. It starts with „Wstałeś później? · Tak · Nie”: „Nie” closes it, „Tak” shows the rest of the morning –
+ * boundary stays. The question „Wstałeś później? · Zastosuj · Nie” (D1113: one step) lists at once the rest of the morning –
  * routines, care and meals before the first fixed block – moved by the same delay (one the push of the move already took
  * further stays) and the work blocks shortened or parked so the day fits the boundary again; the plan changes only when
- * you accept. Fixed blocks that passed before the block's new hour are listed for confirmation. Once shown it waits for
+ * you accept, exactly as listed (`lateWakeApply.ts`), with one „Cofnij”. „Wstałem teraz” (`wokeNow.ts`) tells the late wake
+ * without moving a block. Fixed blocks that passed before the block's new hour are listed for confirmation. Once shown it waits for
  * the answer: the hour the block was moved to when it was shown is kept in the log (D337).
  *
  * The planned hour is the day's snapshot (the template, the series) moved by the day's wake as the plan moves it
@@ -20,14 +21,15 @@ import { dayWakeMin, firstFixedStart, morningBound, wakeShiftedStart } from './c
 import { isBoundaryWork } from './blocks'
 import { restMovable } from './pushApart'
 import { overlapAfter } from './rigid'
-import { awayStartOf, awayStartUndoable } from './timer'
+import { appCourse } from './restStarts'
+import { awayStartOf } from './timer'
 import { computeDay, worseProposalAt, type DayContext, type DayState } from './day'
 import { atOf } from './grid'
 
 /** How much later than planned the day's first block must stand to ask (D488: 20 min). */
 export const LATE_WAKE_MIN = 20
 /** The morning ends here at the latest (logical minute, 12:00 – the latest wake of a day): a later hour asks nothing. */
-const MORNING_END_MIN = 12 * 60
+export const MORNING_END_MIN = 12 * 60
 /**
  * The proposal shown is a `question.seen` of the log (D337): its id carries the hour the day's first block was moved to
  * when it was shown and the day's wake – `lateWakeMoved:<day>:<hour>:<wake>` (not `lateWake:` – D199's end of the routine). The log keeps the first (`facts.seen`, the same
@@ -145,10 +147,10 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
     if (from >= firstFixed) continue
     let undo: string | undefined
     if (state.facts.blocks.get(b.id)?.startedAt != null) {
-      // Begun by itself and touched by nothing but the app since (`awayStartUndoable`); begun by you – it stays.
+      // Begun by itself and touched by nothing but the app since (`appCourse` – also sent behind by a fixed start, D701); begun by you – it stays.
       // T6017: one begun by „Zaczyna i kończy się sam” away from the computer too (at the computer it begins only after your first use – no sleep).
       const a = awayStartOf(state, b.id, placeOf(rules, b.variantId) === 'away')
-      if (!a || !awayStartUndoable(state, a)) continue
+      if (!a || !appCourse(ctx, state, b.id)) continue
       undo = a.id
     } else if (rules.cls !== 'life' && !(info.get(b.id) && restMovable(info.get(b.id)!, state.facts))) continue
     const to = Math.min(PLAN_MAX - b.durationMin, from + delayMin)

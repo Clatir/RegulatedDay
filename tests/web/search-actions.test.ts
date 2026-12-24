@@ -44,7 +44,7 @@ const names = (m: DayModel): Names => ({ rd: rdFrom(undefined), settings: m.stat
 const NAME = 'Inne obowiązki'
 
 function handlers() {
-  return { finish: vi.fn(), pause: vi.fn(), next: vi.fn(), parkRunning: vi.fn(), parkOpen: vi.fn(), move: vi.fn(), approve: vi.fn(), ritual: vi.fn() } satisfies Record<keyof ActionHandlers, ReturnType<typeof vi.fn>>
+  return { finish: vi.fn(), pause: vi.fn(), next: vi.fn(), parkRunning: vi.fn(), parkOpen: vi.fn(), move: vi.fn(), wokeNow: vi.fn(), approve: vi.fn(), ritual: vi.fn() } satisfies Record<keyof ActionHandlers, ReturnType<typeof vi.fn>>
 }
 const view = (o: { next?: string | null; ritual?: boolean; hidden?: boolean; block?: string | null } = {}): WidgetView =>
   ({ hidden: o.hidden === true, ritual: o.ritual === true, block: o.block ? { name: o.block } : null, buttons: { next: o.next != null, nextName: o.next ?? null } }) as unknown as WidgetView
@@ -86,14 +86,15 @@ describe('D1081: działania palety dla stanów dnia', () => {
   })
 
   it('nic nie trwa i nic nie zaznaczono: żadnych działań na bloku', () => {
-    expect(list(model('10:30')).titles).toEqual([])
+    // D1113: a morning later than planned with nothing begun by hand has „Wstałem teraz” – no action on a block.
+    expect(list(model('10:30')).titles).toEqual(['Wstałem teraz'])
     expect(list(null).titles).toEqual([])
   })
 
   it('zaznaczony niezaczęty: „Zaparkuj X” (menu – dzień zapisuje i mówi „Cofnij”) i „Przenieś X na jutro”', () => {
     const m = model('10:30')
     const { out, on, titles } = list(m, { selected: { date: DATE, id: 'c', model: m } })
-    expect(titles).toEqual([`Zaparkuj ${NAME}`, `Przenieś ${NAME} na jutro`])
+    expect(titles).toEqual([`Zaparkuj ${NAME}`, `Przenieś ${NAME} na jutro`, 'Wstałem teraz'])
     pick(out, 'park:c').run()
     expect(on.parkOpen).toHaveBeenCalledWith(DATE, 'c')
     expect(on.parkRunning).not.toHaveBeenCalled()
@@ -140,11 +141,11 @@ describe('D1081: działania palety dla stanów dnia', () => {
     const m = model('07:00')
     const morning = approval(m)
     const { out, on } = list(m, { morning })
-    expect(out.map((a) => a.record.title)).toEqual(['Zatwierdź plan'])
+    expect(out.map((a) => a.record.title)).toEqual(['Zatwierdź plan', 'Wstałem teraz'])
     expect(out[0]!.record.hint).toBe('zapisze: check-in jak zwykle, granica 17:45, sesja NY jak w planie, termin pominięty')
     out[0]!.run()
     expect(on.approve).toHaveBeenCalledWith(morning)
-    expect(list(m, { morning: { ...morning, shown: false } }).titles).toEqual([])
+    expect(list(m, { morning: { ...morning, shown: false } }).titles).toEqual(['Wstałem teraz'])
     // Nothing to answer – the approval alone: its hour; the boundary not known and nothing else – no hint.
     expect(list(m, { morning: approval(m, { write: morningWrite({ ...NOTHING, boundary: '17:45' }) }) }).out[0]!.record.hint).toBe('zapisze: granica 17:45')
     expect(list(m, { morning: approval(m, { write: morningWrite(NOTHING) }) }).out[0]!.record.hint).toBeUndefined()
@@ -157,6 +158,16 @@ describe('D1081: działania palety dla stanów dnia', () => {
     out[0]!.run()
     expect(on.ritual).toHaveBeenCalledTimes(1)
     expect(list(m, { view: view({ ritual: false }) }).titles).toEqual([])
+  })
+
+  it('D1113: „Wstałem teraz” – póki stoi przycisk przy „pobudka”; podpowiedź mówi, co zrobi; Enter woła to samo', () => {
+    const { out, on } = list(model('08:12'))
+    expect(out.map((a) => [a.record.title, a.record.hint])).toEqual([['Wstałem teraz', 'Pobudka 08:10, poranne bloki 100 min później; stałe zostają']])
+    out[0]!.run()
+    expect(on.wokeNow).toHaveBeenCalledWith(DATE)
+    // A block begun by you, or the noon gone by – none.
+    expect(list(model('10:30', { started: '10:00' })).titles).not.toContain('Wstałem teraz')
+    expect(list(model('12:00')).titles).toEqual([])
   })
 
   it('kolejność: Skończyłem, Pauza, Dalej, Zaparkuj, Przenieś, Zatwierdź plan, Rytuał', () => {

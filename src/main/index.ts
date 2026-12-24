@@ -227,6 +227,9 @@ const widget = new WidgetEngine({
   undoCheckin: (day, ids) => (hub ? hub.undoBarCheckin(day, ids) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty' })),
   // D1109: „Zatwierdź” of the morning plan – the hub's, so the windows hear every write at once.
   morning: () => hub?.morning ?? null,
+  // D1113: „Wstałem teraz” of „⋯” and the „Cofnij” of its line.
+  wokeNow: (day) => (hub ? hub.wokeNow(day) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null, text: '', undo: null })),
+  undoWokeNow: (undo) => (hub ? hub.undoWokeNow(undo) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null })),
   answer: (id, a, value) => (hub ? hub.answer(id, a, value) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null })),
   check: () => void hub?.service?.tick(),
   seen: (ids, how) => hub?.seen(ids, how) ?? Promise.resolve(0),

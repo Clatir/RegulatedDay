@@ -37,7 +37,8 @@ Specyfikacja: rozdział Bloki, punkt „Zaczyna i kończy się sam”. Decyzje t
   stałych i bez komputera, jeden na przebieg; z przodu biegnie coś – `bg: true`, nic nie pauzuje (D1045). Godzina – `selfStartIdx`.
   Nie po granicy bez potwierdzenia (`startCost`), w zakończonej prośbie / „Odcinam się” – od ich końca. Start `autoStart` bez komputera
   to start sam (`startedByItself`, `day.ts` `begunByItself`) – jak `awayStart`; „Wstałeś później?” cofa go jak `awayStart`
-  (`awayStartOf(state, id, selfToo)` w `lateWake.ts`, `awayStartUndoable` – tylko nietknięty, T6017).
+  (`awayStartOf(state, id, selfToo)` w `lateWake.ts`, T6017; od D1113 `appCourse` – ruszony tylko przez aplikację, `wstalem-teraz.md`). Po „Wstałem teraz” blok o przespanej
+  godzinie po pierwszym stałym nie zaczyna się sam (`sleptThrough`, T6567).
 - Koniec elastycznego: reguła `autoEnd` (`done: true`, `fin`) w chwili `endsAtOf` (0:00 odliczania z sekundami – też `endsBy`, `nextDeadline`),
   z przodu po `deskChain` i nieobecności, w tle zaraz; nie przy `hold`. Włączony po starcie (`planned.selfEnd === false`, `selfEndOff` –
   `switchedOnLate`) – nie wcześniej niż przebieg, który go pisze (`late`, id zostaje z planowanego końca).
