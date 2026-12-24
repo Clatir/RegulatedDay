@@ -2,16 +2,22 @@
  * The phone's sheet „Dodaj” under its field (D1125): with a title – „Dziś · Jutro · 15 min · 30 min · Ważne” and the two saves „Do Skrzynki” and
  * „Na oś · HH:MM”; with an empty field – „Prośba teraz” and „+ Blok”. A button leaves the cursor in the field, so the keyboard stays.
  */
+import { useEffect, useRef } from 'react'
 import { caseFreeStart } from './gapSlots'
 import { logicalClock } from '@shared/format'
 import { logicalDayOf, ownLogicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { NO_PERSON_WORD } from '@shared/model/rd'
 import { QUICK_NAME } from '@shared/quickName'
 import type { QuickWordSet } from '@shared/quickDates'
+import { requestStartedText, type WidgetView } from '@shared/widget'
 import { cx } from '../../components/ui'
 import { useNow } from '../../lib/clock'
 import { readDay, useDayCount, type DayModel } from '../../store/day'
+import { openNow } from '../../store/phoneChrome'
+import { toast, undoToast } from '../../store/ui'
 import { useWidget } from '../../store/widget'
+import { BAR_ACT_FAILED_TEXT } from '../today/blockNow'
 
 /** The lengths the sheet offers beside the words („15m”, „30m”). */
 export const QUICK_LENGTHS = [15, 30] as const
@@ -92,17 +98,72 @@ export function QuickSaves({ date, typedStart, refused, lengthMin, busy, onInbox
   )
 }
 
+/** The bar's line „Teraz” is on view: neither under another tab nor with the top put away or scrolled away. */
+function lineOnView(): boolean {
+  const line = document.querySelector('[data-now-line]')
+  return line != null && line.getClientRects().length > 0 && !line.closest('[inert]')
+}
+
+/** How long the bar's answer may come after the click is written (its view is counted in the background). */
+const ANSWER_MS = 5000
+const answers = (view: WidgetView | null, text: string) => view?.lines?.filter((l) => l.id.startsWith('clickUndo:') && l.text === text) ?? []
+
+/**
+ * The bar's answer to a click („Zaczęto: … · Cofnij”) stands under its line; with the line not on view a message says it (R2, T6807). `before` – the
+ * same words that stood there before the click.
+ */
+function sayAnswer(text: string, before: ReadonlySet<string>): void {
+  let off: () => void = () => undefined
+  const said = (view: WidgetView | null): boolean => {
+    const answer = answers(view, text).find((l) => !before.has(l.id))
+    if (!answer) return false
+    off()
+    if (!lineOnView())
+      undoToast(text, async () => {
+        const r = await window.rd.widgetAction('line', `${answer.id}|undo`).catch(() => ({ ok: false, why: null }))
+        if (r && !r.ok) toast(r.why ?? BAR_ACT_FAILED_TEXT, 'error')
+      })
+    return true
+  }
+  if (said(useWidget.getState().view)) return
+  const unsub = useWidget.subscribe((s) => void said(s.view))
+  const timer = setTimeout(unsub, ANSWER_MS)
+  off = () => (clearTimeout(timer), unsub())
+}
+
 /**
  * „Prośba teraz: …” – a request begun now, as „Zrobione teraz” of the bar (D311): the people asked most often and „inna…” (the screen of
- * requests; in a quiet mode and „Odcinam się” a request of „osoba: ?”). Nothing without a day of the bar.
+ * requests; in a quiet mode and „Odcinam się” a request of „osoba: ?”). Nothing without a day of the bar. The sheet closes once it is written;
+ * a refusal stays under the field (`onFailed`), as in the sheet „Teraz”.
  */
-export function RequestNow({ onDone }: { onDone: () => void }) {
+export function RequestNow({ onDone, onFailed }: { onDone: () => void; onFailed: (why: string | null) => void }) {
   const view = useWidget((s) => s.view)
+  const writing = useRef(false)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => void (alive.current = false)
+  }, [])
   if (!view || view.day == null) return null
   const quiet = view.quiet || view.hidden
-  const act = (action: 'request' | 'openMain', arg: string) => {
-    void window.rd.widgetAction(action, arg)
-    onDone()
+  const act = async (action: 'request' | 'openMain', arg: string, person = NO_PERSON_WORD) => {
+    if (writing.current) return
+    writing.current = true
+    onFailed(null)
+    const text = requestStartedText(person)
+    const before = new Set(answers(useWidget.getState().view, text).map((l) => l.id))
+    const r = await window.rd.widgetAction(action, arg).catch(() => ({ ok: false, why: null, waits: undefined }))
+    writing.current = false
+    if (r && !r.ok) {
+      const why = r.why ?? BAR_ACT_FAILED_TEXT
+      // The sheet closed meanwhile: nobody else says it.
+      if (alive.current) onFailed(why)
+      else toast(why, 'error')
+      return
+    }
+    if (alive.current) onDone()
+    if (r?.waits) openNow()
+    else if (action === 'request') sayAnswer(text, before)
   }
   const chip = (id: string, label: string, press: () => void) => (
     <button key={id} type="button" className={cx(CHIP, 'max-w-full border-line-strong px-3 break-words text-fg')} onMouseDown={keepFocus} onClick={press} data-testid={`quick-now-${id}`}>
@@ -112,8 +173,8 @@ export function RequestNow({ onDone }: { onDone: () => void }) {
   return (
     <div role="group" aria-label="Prośba teraz" className={ROW} data-testid="quick-now">
       <span className="mr-1 text-[13px] text-muted">Prośba teraz:</span>
-      {view.requests.people.map((p) => chip(p.id, p.name, () => act('request', `now|${p.id}|`)))}
-      {chip('other', 'inna…', () => (quiet ? act('request', 'now||') : act('openMain', 'requests')))}
+      {view.requests.people.map((p) => chip(p.id, p.name, () => void act('request', `now|${p.id}|`, p.name)))}
+      {chip('other', 'inna…', () => void (quiet ? act('request', 'now||') : act('openMain', 'requests')))}
     </div>
   )
 }

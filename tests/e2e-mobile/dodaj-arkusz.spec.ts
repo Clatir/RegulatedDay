@@ -229,6 +229,21 @@ test('arkusz „Dodaj” z pustym polem: „Prośba teraz” zaczyna prośbę, �
   await expect(page.getByTestId('requests')).toBeVisible()
 })
 
+test('„Prośba teraz” z „Więcej”: linii paska tam nie widać, więc mówi o tym dymek z „Cofnij”', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('phone-nav-more').click()
+  const quick = await openSheet(page)
+  await quick.getByTestId('quick-now-ola').click()
+  await expect(quick).toHaveCount(0)
+  const said = page.getByTestId('toast').filter({ hasText: 'Ola' })
+  await expect(said).toBeVisible()
+  await said.getByRole('button', { name: 'Cofnij' }).click()
+  await expect(said).toHaveCount(0)
+  await page.getByTestId('phone-nav-today').click()
+  await expect(page.getByTestId('bar-phone-line')).toBeVisible()
+  await expect(page.getByTestId('bar-phone-line')).not.toContainText('Ola')
+})
+
 test('arkusz „Dodaj” 320 px i tekst 130 %: wszystkie przyciski w całości, po 44 pod palcem, zapisy nad klawiaturą', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await open(page)

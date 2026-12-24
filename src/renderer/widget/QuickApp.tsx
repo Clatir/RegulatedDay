@@ -359,7 +359,7 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
       )}
       {compact && !paste.question && empty && !request && (
         <>
-          {people.on && <RequestNow onDone={() => onDone?.()} />}
+          {people.on && <RequestNow onDone={() => onDone?.()} onFailed={setError} />}
           {onNewBlock && (
             <button type="button" className="mt-auto h-[44px] w-full shrink-0 rounded-md border border-line-strong text-[14px] text-fg" onClick={onNewBlock} data-testid="quick-block">
               + Blok
