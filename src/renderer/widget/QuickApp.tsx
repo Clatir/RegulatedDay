@@ -101,7 +101,8 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
     }
   }, [saved])
   const save = async () => {
-    if (busy) return
+    // A second Enter (or one held) in the field just emptied: nothing to save, and the line with „Cofnij” stays (T6770).
+    if (busy || (listLine && !text.trim())) return
     setBusy(true)
     try {
       const r = asRequest ? await window.rd.quickAdd(text, undefined, true) : suggest.like ? await window.rd.quickAdd(text, suggest.like) : await window.rd.quickAdd(text)
