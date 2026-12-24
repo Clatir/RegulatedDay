@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.72.0
+Mniej klikania, runda 2 – druga z sześciu części Twojego wyboru: cały poranek jednym kliknięciem. Telefon dostaje te zmiany sam, bez AltStore.
+
+**Plan poranny**
+- Jedna lista zamiast kroków: check-in, niezamknięte dni, sesje, święta, terminy, „Strona B” i cele mają po wierszu z zaznaczoną odpowiedzią „bez zmian”. Jedno „Zatwierdź” zapisuje wszystko i wcześniej mówi, co zapisze.
+- Nic, co zmienia plan (na dziś, odwołaj, ułóż, gorszy dzień, dzień regeneracyjny), nie wchodzi bez Twojego zaznaczenia.
+- „Zatwierdź” zamyka też wczorajszy dzień „jak zapisano”, gdy jego koniec pracy był potwierdzony – godzina stoi w wierszu. Dzień z niejasnym końcem czeka na Twoją odpowiedź.
+- Jedno „Cofnij” cofa cały poranek i oddaje listę z Twoimi zaznaczeniami, także z odpowiedziami na pytania check-inu.
+- Pytania check-inu, tabela „Strony B”, cele miesiąca i godzina „pracowałem do …” rozwijają się w miejscu.
+
+**Pasek pulpitu, panel ikony i pasek „Teraz”**
+- Linia „Plan poranny czeka” ma „Zatwierdź” i krótką listę tego, co się zapisze. Zapisuje to samo co przycisk na karcie, a „Cofnij” przez 10 sekund cofa wszystko naraz.
+- Telefon: ten sam wiersz stoi od razu pod zwiniętą linią „Teraz”.
+
+**Gdy wstaniesz później**
+- „Wstałem teraz” – jedno kliknięcie ustawia pobudkę na teraz, przesuwa poranne bloki i cofa te, które zaczęły się same, gdy spałeś. Bloki stałe zostają, a jedno „Cofnij” oddaje wszystko. Przycisk stoi obok pola „pobudka”, w „⋯” paska, w Ctrl K i na telefonie – do 12:00 i dopóki niczego nie zaczniesz ręcznie.
+- Karta „Wstałeś później?” pyta raz: od razu widać listę zmian i „Zastosuj · Nie”.
+
+**Check-in, który przyjmuje się sam**
+- Nowe ustawienie w „Plan dnia”, domyślnie wyłączone: gdy nie odpowiesz do startu pierwszego bloku pracy, zapisze się „jak zwykle”, a pasek pokaże „Check-in przyjęty: jak zwykle · Zmień”. Po krótkiej nocy aplikacja pyta jak dotąd. Taki dzień nie uczy kosztów i nie liczy się do nagrody za rezerwę.
+
+**Rytuał zamknięcia**
+- Jutro w jednej linii: typ dnia, pobudka, pierwszy stały blok i liczba bloków. Typ i pobudkę zmienisz na miejscu, z „Cofnij”.
+- Zmiana pobudki albo typu dnia ma „Cofnij” także w „Dziś” i w Kalendarzu.
+
 ## 1.71.0
 Mniej klikania, runda 2 – pierwsza z sześciu części Twojego wyboru z raportu: krótsze drogi do tego, co robisz codziennie. Telefon dostaje te zmiany sam, bez AltStore.
 
