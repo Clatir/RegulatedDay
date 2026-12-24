@@ -569,15 +569,24 @@ export interface CloseOptions {
   byPlan?: readonly string[]
   /** D1106: the bar's line stood for „Koniec pracy?” too – the close does the rest of its „Tak” (`workAheadParking`). */
   endWork?: boolean
+  /** D1108 (T6494): „Jak zapisano” of a day of an unclear end with its time – „Pracowałem do …” / „Projekt do …” of the row of the end of work, in the same write. */
+  until?: { choice: 'workedUntil' | 'projectUntil'; at: number }
+  /** D1110 (T6495): „Jak zapisano” from the morning plan – the end of work its row named (`DayEnd.at`); another one now – nothing written, the row says the new one. */
+  end?: number | null
 }
+
+/** D1108: the time given with a close (`CloseOptions.until`) no longer fits the day (its time to explain changed meanwhile) – nothing written. */
+export const CLOSE_UNTIL_REFUSED = 'tej godziny końca pracy nie da się już zapisać – popraw dzień'
+/** D1110: the end of work changed since the row showed it (another device) – never closed with an hour you did not see. */
+export const CLOSE_END_CHANGED = 'koniec pracy zmienił się od pokazania – zobacz nową godzinę i zatwierdź jeszcze raz'
 
 /**
  * The whole write of a close of a day (D1097): first „odbył się” of each block of `byPlan` still „bez zapisu” (the very answer of its row, `ritualAnswer`
  * `happened` – one begun, parked or cancelled meanwhile is left out, one whose place has passed since the click is not taken: it was not shown), then
  * `closeEvents` of the day as it is with them – the end of work where the confirmed work stops. „Jak minął dzień?” is asked of the day as the click saw it
- * (`felt`, T5160): a question not shown leaves no default answer. `confirmed` – the blocks taken.
+ * (`felt`, T5160): a question not shown leaves no default answer. `confirmed` – the blocks taken; `refused` – why nothing is written (`until`, `end`).
  */
-export function closeDayDrafts(ctx: DayContext, state: DayState, how: CloseHow, at: number, felt: boolean, o: CloseOptions = {}): { drafts: TimerDraft[]; confirmed: string[] } {
+export function closeDayDrafts(ctx: DayContext, state: DayState, how: CloseHow, at: number, felt: boolean, o: CloseOptions = {}): { drafts: TimerDraft[]; confirmed: string[]; refused?: string } {
   const want = new Set(how === 'ritual' ? (o.byPlan ?? []) : [])
   const drafts: TimerDraft[] = []
   const confirmed: string[] = []
@@ -589,6 +598,14 @@ export function closeDayDrafts(ctx: DayContext, state: DayState, how: CloseHow, 
       drafts.push(...d)
       confirmed.push(r.block)
     }
+  if (o.end !== undefined && how === 'asWritten' && (workEndRow(state)?.end ?? null) !== o.end) return { drafts: [], confirmed: [], refused: CLOSE_END_CHANGED }
+  // D1108 (T6494): the end of work given with the close – the very answer of its row, then the close of the day as it is with it.
+  if (o.until && how === 'asWritten') {
+    const row = workEndRow(state)
+    const d = row ? ritualAnswer(state, row, o.until.choice, at, o.until.at) : null
+    if (!d) return { drafts: [], confirmed: [], refused: CLOSE_UNTIL_REFUSED }
+    drafts.push(...d)
+  }
   const after = drafts.length ? computeDay({ ...ctx, events: [...ctx.events, ...simEvents(ctx, drafts, at)] }) : state
   return { drafts: [...drafts, ...closeEvents(after, how, at, felt ? ctx : null, state, o.endWork === true)], confirmed }
 }
@@ -605,7 +622,7 @@ export const CLOSE_UNDO = {
 /**
  * „Cofnij” of a close (D468): an `undo` for exactly the events that close wrote (`ids`, as the close returned them, T1081) –
  * its `ritual.close` and, with „Jak zapisano”, the end of work and the paused work it ended, with the ritual the default answer of the day
- * (D929, T5142) and – D1106 – the work it parked as „Tak” of „Koniec pracy?” (`closeEvents`: one write, the same computer and instant) – so the day folds as
+ * (D929, T5142), – D1106 – the work it parked as „Tak” of „Koniec pracy?” and – D1108 – the time given with it (`closeEvents`: one write, the same computer and instant) – so the day folds as
  * never closed (`foldFacts`: an undone event is none). D1097: the blocks it took „według planu” go back with it – their pairs „odbył się”, written just before
  * the close (`templateDoneUndo`; one changed since stays as you made it). Refused on a frozen day (later events are outside its grade), for a close undone or
  * not in the day's log, ids that are not that close's, and while another close of the day stays (closed again, or on another computer – the day would stay
@@ -625,8 +642,10 @@ export function closeUndoEvents(state: DayState, events: readonly AnyEvent[], id
   // Written with it: the same computer, the same instant, and only what `closeEvents` writes besides the close.
   const closeAt = (close as { at?: unknown }).at
   const byWorkEnd = (e: AnyEvent) => (e.k === 'block.end' || e.k === 'block.park') && (e as { rule?: unknown }).rule === 'workEnd'
+  // D1108: the time given with the close („Pracowałem do …”) – the answer to a time to explain of the day.
+  const explained = (e: AnyEvent) => e.k === 'question.answer' && state.explains.some((x) => x.id === (e as { question?: unknown }).question)
   const withIt = (e: AnyEvent) =>
-    e.c === close.c && (e as { at?: unknown }).at === closeAt && (e.k === 'work.end' || byWorkEnd(e) || (e.k === 'day.felt' && (e as { byDefault?: unknown }).byDefault === true))
+    e.c === close.c && (e as { at?: unknown }).at === closeAt && (e.k === 'work.end' || byWorkEnd(e) || explained(e) || (e.k === 'day.felt' && (e as { byDefault?: unknown }).byDefault === true))
   const rest = list.filter((e) => e !== close && !withIt(e))
   // The pairs of „według planu” (D1097): at their own times, by the same computer, before the close.
   const pairs = rest.length ? templateDoneUndo(state.facts, events, rest.map((e) => e.id), close.c, at) : null
@@ -703,9 +722,31 @@ function unbegunWorkOver(state: DayState): boolean {
   return last != null && state.now >= last
 }
 
+/**
+ * D1110: how the work of a day not closed ended, for its row of the morning plan. `clear` – „Zatwierdź” may close it „jak zapisano” without asking: its
+ * end of work confirmed (or a day with no work) and no time to explain after the approved boundary (then it would freeze „bez danych” – `dayOutcome`),
+ * nothing of work running or held by a request. Otherwise the morning asks. `at` – the end as an index of the day (null – none to name).
+ */
+export interface DayEnd {
+  clear: boolean
+  at: number | null
+  noWork: boolean
+}
+
+export function dayEndOf(state: DayState, outcome: Pick<DayOutcome, 'endConfirmed' | 'explainAfterBoundaryMin'>): DayEnd {
+  const isWork = setsWorkEnd(state)
+  const held = heldByRequests(state)
+  const row = workEndRow(state, isWork, held)
+  const open = workRunning(state) || requestHoldsWork(state, isWork, held)
+  const confirmed = row ? row.confirmed : outcome.endConfirmed
+  return { clear: confirmed && !open && outcome.explainAfterBoundaryMin === 0, at: row?.end ?? null, noWork: state.noWorkDay }
+}
+
 /** A day's ritual as the window shows it: its rows, what each ✓ changes, what „Jak zapisano” changes, how it was closed. */
 export interface RitualView {
   rows: RitualRow[]
+  /** D1110: whether the morning's „Zatwierdź” may close the day without asking, and the end of work its row names (absent – not counted: the morning asks). */
+  end?: DayEnd
   effects: Record<string, RitualEffect>
   asWritten: RitualEffect
   /** D1097: what the close with every block „bez zapisu” taken by its plan changes („Zamknij dzień · N według planu”); absent – no such block, or the day closed. */
@@ -731,7 +772,7 @@ export function ritualView(ctx: DayContext, at: number): RitualView {
   }
   const gone = state.facts.closed ? [] : rows.flatMap((r) => (r.kind === 'skipped' ? [r.block] : []))
   const byPlan = gone.length ? { byPlan: { changes: outcomeChanges(base.outcome, frozenOutcome(ctx, simEvents(ctx, closeDayDrafts(ctx, state, 'ritual', at, false, { byPlan: gone }).drafts, at), base.forecast)), forecast: base.forecast } } : {}
-  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), ...byPlan, closed: state.facts.closed, feel: { day: clickedDayFelt(ctx.events), items: feltItems(ctx, state), ...(noDayDefault(state.facts.closed != null, ctx.events) ? { noDefault: true as const } : {}) } }
+  return { rows, end: dayEndOf(state, base.outcome), effects, asWritten: closeEffect(ctx, state, at, base), ...byPlan, closed: state.facts.closed, feel: { day: clickedDayFelt(ctx.events), items: feltItems(ctx, state), ...(noDayDefault(state.facts.closed != null, ctx.events) ? { noDefault: true as const } : {}) } }
 }
 
 export interface DayLog {

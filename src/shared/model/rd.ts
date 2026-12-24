@@ -49,6 +49,8 @@ export interface GeneralSettings {
    * `durationHintMin` minutes (both). Only a hint of the window – no engine reads it, so it works at once.
    */
   durationHints: boolean
+  /** D1111: „Check-in „jak zwykle” przyjmuje się sam” – off by default. */
+  checkinAuto: boolean
   durationHintBlocks: number
   durationHintPct: number
   durationHintMin: number
@@ -74,6 +76,7 @@ export const DEFAULT_GENERAL: GeneralSettings = {
   solitudeAfterMin: 30,
   deadlineDays: 2,
   parallelMax: 3,
+  checkinAuto: false,
   durationHints: true,
   durationHintBlocks: 5,
   durationHintPct: 20,
@@ -229,6 +232,7 @@ export function generalFrom(v: unknown): GeneralSettings {
     solitudeAfterMin: intOrOff(r.solitudeAfterMin, GENERAL_RANGES.solitudeAfterMin, DEFAULT_GENERAL.solitudeAfterMin),
     deadlineDays: intIn(r.deadlineDays, GENERAL_RANGES.deadlineDays, DEFAULT_GENERAL.deadlineDays),
     parallelMax: intIn(r.parallelMax, GENERAL_RANGES.parallelMax, DEFAULT_GENERAL.parallelMax),
+    checkinAuto: typeof r.checkinAuto === 'boolean' ? r.checkinAuto : DEFAULT_GENERAL.checkinAuto,
     durationHints: typeof r.durationHints === 'boolean' ? r.durationHints : DEFAULT_GENERAL.durationHints,
     durationHintBlocks: intIn(r.durationHintBlocks, GENERAL_RANGES.durationHintBlocks, DEFAULT_GENERAL.durationHintBlocks),
     durationHintPct: intIn(r.durationHintPct, GENERAL_RANGES.durationHintPct, DEFAULT_GENERAL.durationHintPct),

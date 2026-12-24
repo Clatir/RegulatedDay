@@ -191,6 +191,7 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
   if (!energyOn) return null
   const g = state.grid
   const events = ctx.events.filter((e): e is EnergyEvent & AnyEvent => isKnown(e) && e.dom === 'energy' && liveEnergyEvent(e, state.facts.undone)).sort(compareEvents)
+  // D1111: a check-in accepted by itself (`energy.checkinAuto`) is none here – a day counted from an assumption teaches no costs.
   const checkins = events.filter((e) => e.k === 'energy.checkin').map((e) => idxOf(g, e.at))
   if (!checkins.length) return null
   const from = Math.min(...checkins)

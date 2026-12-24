@@ -4,7 +4,8 @@
  * phone's `window.rd` (`mobile/host/host.ts`), which runs this code over the mirror of OneDrive. No Electron here: a call
  * that needs a dialog, a window, the bar or the shell of Windows stays in `index.ts` (the phone answers those itself).
  */
-import type { CloseHow } from '@shared/model/events'
+import type { LoggedPools } from '@shared/model/categories'
+import type { Answer, CloseHow } from '@shared/model/events'
 import type { CloseOptions, RitualValue } from '@shared/engine/ritual'
 import { ROUTINE_VERSIONS, MAX_STEPS } from '@shared/model/routines'
 import type { EditEntry, EventIn, RdApi, TimerIn } from '@shared/api'
@@ -27,6 +28,8 @@ export const DATA_CHANNELS = [
   'ritualAnswer',
   'closeDay',
   'undoClose',
+  'checkin',
+  'undoCheckin',
   'groupLog',
   'undoGroupLog',
   'confirmPast',
@@ -147,7 +150,17 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 const closeOptions = (v: unknown): CloseOptions => {
   const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
   const byPlan = strings(o.byPlan)
-  return { ...(byPlan.length ? { byPlan } : {}), ...(o.endWork === true ? { endWork: true } : {}) }
+  const u = o.until && typeof o.until === 'object' ? (o.until as Record<string, unknown>) : null
+  const until = u && (u.choice === 'workedUntil' || u.choice === 'projectUntil') && typeof u.at === 'number' && Number.isFinite(u.at) ? { choice: u.choice as 'workedUntil' | 'projectUntil', at: u.at } : null
+  const end = o.end === null || (typeof o.end === 'number' && Number.isInteger(o.end)) ? { end: o.end as number | null } : {}
+  return { ...(byPlan.length ? { byPlan } : {}), ...(o.endWork === true ? { endWork: true } : {}), ...(until ? { until } : {}), ...end }
+}
+/** D1108: the answers of a check-in from a window – two (0, 1, 2) of each pool; null – anything else (nothing written). */
+export function checkinAnswers(v: unknown): LoggedPools<[Answer, Answer]> | null {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+  const pair = (x: unknown): [Answer, Answer] | null => (Array.isArray(x) && x.length === 2 && x.every((a) => a === 0 || a === 1 || a === 2) ? [x[0] as Answer, x[1] as Answer] : null)
+  const [head, emotions, senses, body] = [pair(o.head), pair(o.emotions), pair(o.senses), pair(o.body)]
+  return head && emotions && senses && body ? { head, emotions, senses, body } : null
 }
 const plain = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : [])
 const entryAt = (v: unknown): number | null => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : null)
@@ -183,6 +196,12 @@ export function dataApi(deps: DataApiDeps): DataApi {
     ritualAnswer: (day: unknown, row: unknown, choice: unknown, value?: unknown, item?: unknown) => hub().ritualAnswer(String(day), String(row), String(choice), ritualValue(value), typeof item === 'string' ? item : null),
     closeDay: (day: unknown, how: unknown, options?: unknown) => hub().closeDay(String(day), String(how) as CloseHow, closeOptions(options)),
     undoClose: (day: unknown, ids: unknown) => hub().undoClose(String(day), strings(ids)),
+    // D1108: the check-in of the morning plan's „Zatwierdź” and its „Cofnij”.
+    checkin: async (day: unknown, answers: unknown) => {
+      const a = checkinAnswers(answers)
+      return a ? hub().checkin(String(day), a) : { ok: false, why: 'niepełne odpowiedzi check-inu', written: [] }
+    },
+    undoCheckin: (day: unknown, ids: unknown) => hub().undoBarCheckin(String(day), strings(ids)),
     // D528, D529: „Odwołaj” / „Zaparkuj” of a group of blocks and its „Cofnij”.
     groupLog: async (day: unknown, kind: unknown, ids: unknown) =>
       kind === 'park' || kind === 'cancel' ? hub().groupLog(String(day), kind, strings(ids)) : { ok: false, why: 'nieznana zmiana', confirm: null, written: [], taken: [], skipped: [] },

@@ -1,0 +1,288 @@
+/**
+ * „Zatwierdź” of the morning plan on the bar (D1109, T6520–T6529): the desktop bar, the icon's panel, the main window's bar and the phone write what the card's own
+ * button writes for answers left „bez zmian” – the check-in „jak zwykle”, the days before as recorded, every question of the plan, the approval of the boundary.
+ *
+ * What is written is counted by the card's own functions (`shared/engine/morningInput.ts`, `morningList.ts`) from the very data the window reads (`MorningData` – the
+ * hub), and goes in by the very calls the window uses, in the card's order; the approval last, of the day read again after the answers. Nothing that changes the
+ * plan is ever among it (`morningWrite` without picks). „Cofnij” takes back all of it: step by step from the last, an answer changed since stays and is said.
+ */
+import type { CaseDays, CloseResult, CloseUndone, DataView, DayData, EditEntry, EditOutcome, EventIn, RawRecord, TimerIn, TimerResult, UnclosedDay } from '@shared/api'
+import type { Names } from '@shared/blockName'
+import { DAY_UNREADABLE, dateOfFile, filesBack, PLAN_CHANGED_TEXT, type FileStep } from '@shared/data/filesBack'
+import { recordEdit } from '@shared/data/merge'
+import { parsedView } from '@shared/data/parsedView'
+import { paths, SETTINGS_FILE } from '@shared/data/paths'
+import { followedCaseDays, itemsOfDays } from '@shared/engine/caseDays'
+import { scheduledDays } from '@shared/engine/cases'
+import { checkinDue, type CheckinWriteResult } from '@shared/engine/checkin'
+import { countDay, type DayModel } from '@shared/engine/dayModel'
+import { energyOrderMemo } from '@shared/engine/energyOrderAsk'
+import { approveEvents, boundaryClock, morningAhead, morningBase, morningCounted, morningDates, morningDeadlines, morningInputsOf, morningOffered, NO_ASKED, planInputsOf, previewDay, previewNeed, typeNowOf, type MorningWorld } from '@shared/engine/morningInput'
+import { CHECKIN_ROW, MORNING_MET, morningSavedText, type MorningWrite } from '@shared/engine/morningList'
+import { CLOSE_UNDO, type CloseOptions } from '@shared/engine/ritual'
+import type { ResultCode } from '@shared/engine/timer'
+import type { LoggedPools } from '@shared/model/categories'
+import type { Answer, CloseHow } from '@shared/model/events'
+import { logicalDayOf } from '@shared/time/day'
+import { addDays } from '@shared/time/zone'
+
+/** What the morning reads and writes through – the hub (`DataHub`), so the windows hear every write and the refusals are in the log. */
+export interface MorningData {
+  view: () => Promise<DataView>
+  day: (date: string) => Promise<DayData>
+  dayFiles: (dates: string[]) => Promise<Record<string, RawRecord | null>>
+  caseDays: (dates: string[]) => Promise<CaseDays>
+  unclosedDays: () => Promise<UnclosedDay[]>
+  edit: (entries: EditEntry[]) => Promise<EditOutcome[]>
+  events: (drafts: EventIn[]) => Promise<string[]>
+  checkin: (day: string, answers: LoggedPools<[Answer, Answer]>) => Promise<CheckinWriteResult>
+  undoBarCheckin: (day: string, ids: string[]) => Promise<{ ok: boolean; why: string | null; code?: ResultCode }>
+  closeDay: (day: string, how: CloseHow, o?: CloseOptions) => Promise<CloseResult>
+  undoClose: (day: string, ids: string[]) => Promise<CloseUndone>
+  timer: (click: TimerIn) => Promise<TimerResult>
+}
+
+/** What the card holds that the bar cannot know (the window's own, `morningCard`): your answers chosen there, and the days put off by „Pomiń dni”. */
+export interface MorningCardState {
+  date: string
+  /** The rows with an answer chosen on the card, not written yet (`ownRows`): while one of them still asks, „Zatwierdź” waits there, with it. */
+  own: string[]
+  skipDays: boolean
+}
+
+/** The morning as the bar offers it: the day counted, and what „Zatwierdź” writes. */
+export interface BarMorning {
+  date: string
+  model: DayModel
+  write: MorningWrite
+}
+
+/** What „Cofnij” of one write came to (as `StepBack` of the card): taken back, stays for good, or worth another try. */
+type StepBack = 'back' | 'stays' | 'again'
+type Said = (why: string) => void
+
+/** A „Zatwierdź” of the bar written (some of it or all) – what its line says and takes back. */
+export interface MorningDone {
+  date: string
+  text: string
+  steps: Array<(said: Said) => Promise<StepBack>>
+  /** How many steps it had, and how many cannot be taken back any more. */
+  of: number
+  stays: number
+}
+
+/** How long one count holds without a change of the data (ms): the hours of its words move with the clock. */
+const HOLD_MS = 60_000
+/** The days whose logs the days not closed depend on (`UnclosedDay` – 72 h back). */
+const DAYS_BACK = 4
+
+const wordsOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+const usable = (d: DayData): boolean => !d.unknown && (d.complete || d.away)
+const isWritten = (o: EditOutcome): boolean => o.status === 'applied' || o.status === 'waiting'
+const lastId = (d: DayData): string => String((d.events.at(-1) as { id?: unknown } | undefined)?.id ?? '')
+const dayKey = (d: DayData): unknown => [d.events.length, lastId(d), d.complete, d.unknown, d.away, d.dayFile, d.nextFile]
+
+/** What stops the rest of a click, with its words. */
+class Stopped extends Error {}
+
+export class BarMorningPlan {
+  private memo: { key: string; at: number; value: BarMorning | null } | null = null
+  private unclosed: { key: string; days: UnclosedDay[] } | null = null
+  /** „Ułóż pod energię” – its search is long: its own memory (T616). */
+  private readonly order = energyOrderMemo()
+
+  constructor(
+    private readonly d: MorningData,
+    private readonly now: () => number
+  ) {}
+
+  /**
+   * The morning of today as „Zatwierdź” would write it now; null – nothing to approve, or something of it cannot be read now (then the bar only opens the card).
+   * Counted again when the data change and once a minute (`HOLD_MS`); the days not closed – only when their logs or the records change.
+   */
+  async list(skipDays = false): Promise<BarMorning | null> {
+    const at = this.now()
+    const date = logicalDayOf(at)
+    const view = await this.d.view()
+    // The settings there but not readable now: never counted with the defaults.
+    if (view.status !== 'open' || view.problems.some((p) => p.startsWith(`${SETTINGS_FILE}:`))) return null
+    const [data, before, files, older] = await Promise.all([
+      this.d.day(date),
+      this.d.day(addDays(date, -1)),
+      this.d.dayFiles(morningDates(date)),
+      Promise.all(Array.from({ length: DAYS_BACK - 1 }, (_, i) => this.d.day(addDays(date, -2 - i))))
+    ])
+    if (!usable(data)) return null
+    const records = [view.rd, view.templates, view.lectures, view.requests, view.routines, view.series, view.seriesDays, view.calibration]
+    const days = JSON.stringify([date, records, [before, ...older].map(dayKey)])
+    const key = JSON.stringify([days, dayKey(data), files, skipDays])
+    if (this.memo?.key === key && at >= this.memo.at && at - this.memo.at < HOLD_MS) return this.memo.value
+    const world: MorningWorld = { ...parsedView(view), calibration: view.calibration === true }
+    const model = countDay(date, data, planInputsOf(world), at, world.rd.general.modules.energy, world.calibration)
+    // Nothing to approve: the days not closed and the rest wait on the card, the bar has no line for them.
+    const value = approveEvents(model) ? await this.count(model, usable(before) ? before : null, files, world, days, skipDays) : null
+    this.memo = { key, at, value }
+    return value
+  }
+
+  private async count(model: DayModel, before: DayData | null, files: Record<string, RawRecord | null>, world: MorningWorld, days: string, skipDays: boolean): Promise<BarMorning | null> {
+    const { date } = model
+    const { rd } = world
+    const at = model.ctx.now
+    const names: Names = { rd, settings: model.state.settings, routines: world.routines, requests: world.requests }
+    // The days not closed: each one's whole ritual counted – only when something of them changed.
+    const on = rd.ritualFrom != null && !skipDays
+    if (on && this.unclosed?.key !== days) this.unclosed = { key: days, days: (await this.d.unclosedDays()).filter((d) => !d.closed) }
+    const today = logicalDayOf(at)
+    const dates = scheduledDays(world.requests)
+    const items = itemsOfDays(world.requests, today, dates.length ? await followedCaseDays((d) => this.d.caseDays(d), world.requests, dates).catch(() => null) : { files: {}, gone: {}, begun: {} })
+    const requestsOn = rd.general.modules.requests
+    const deadlines = morningDeadlines(items, requestsOn, model.ctx.plan, today, rd.general.deadlineDays, model.dayFile?.asked ?? NO_ASKED, morningOffered(items, requestsOn))
+    const yesterday = before && countDay(addDays(date, -1), before, planInputsOf(world), at, rd.general.modules.energy, world.calibration)
+    const base = morningBase({
+      model,
+      names,
+      requests: world.requests,
+      series: world.series,
+      // Its line has „Zatwierdź” only after an ordinary night (D1131 – the caller): the words of a short one are the card's.
+      checkin: checkinDue(model.ctx.events, model.state, rd.general.modules.energy) ? { shortNight: null } : null,
+      unclosed: on ? this.unclosed!.days : [],
+      before: yesterday,
+      ahead: morningAhead(morningInputsOf(model, files, world), typeNowOf(model)),
+      deadlines,
+      casesToday: today
+    })
+    const preview = previewDay(model, previewNeed(base), world)
+    if (!preview) return null
+    const { write } = morningCounted({ base, model, preview, order: this.order.of(preview, names) })
+    return { date, model, write }
+  }
+
+  /**
+   * The click: `m` – the morning as the bar showed it. `said` hears why something was not written; `done` – what was, null: nothing. The order and the rules are the
+   * card's (`approveMorning`): an answer given meanwhile elsewhere stays and is not counted, a day that cannot be closed now waits on the card, any other failure
+   * stops the rest – never an approval without its answers.
+   */
+  async approve(m: BarMorning, said: Said): Promise<MorningDone | null> {
+    const { date, write } = m
+    const steps: MorningDone['steps'] = []
+    const written = new Set<string>()
+    const gone = new Set<string>()
+    let approved = false
+    let boundary: string | null = null
+    try {
+      if (write.checkin) {
+        const r = await this.d.checkin(date, write.checkin.answers)
+        if (r.ok) {
+          written.add(CHECKIN_ROW)
+          steps.push((s) => this.takeBack(() => this.d.undoBarCheckin(date, r.written), (x) => x.code === 'clickGone', s))
+        } else if (r.code === 'done') gone.add(CHECKIN_ROW)
+        else throw new Stopped(`Nie zapisano: ${r.why ?? 'check-in nie wszedł'}`)
+      }
+      for (const c of write.closes) {
+        const r = await this.d.closeDay(c.date, c.how, c.options)
+        if (r.ok) {
+          written.add(c.row)
+          if (r.written.length) steps.push((s) => this.takeBack(() => this.d.undoClose(c.date, r.written), (x) => (Object.values(CLOSE_UNDO) as Array<string | null>).includes(x.why), s))
+        } else if (r.code === 'closed') gone.add(c.row)
+        else said(`Nie zamknięto dnia: ${r.why ?? 'spróbuj w oknie'}`)
+      }
+      if (write.files.length) await this.writeFiles(write, date, steps, written, gone)
+      // The approval of the day as it is after the answers (`approveAll` of the card).
+      const now = (await this.today(date)) ?? m.model
+      const events = approveEvents(now)
+      if (events) {
+        await this.d.events(events)
+        approved = true
+        boundary = boundaryClock(now, now.state.boundary.proposal!)
+        // Opened again already (the card's „Cofnij zatwierdzenie”): nothing of it is left.
+        steps.push((s) => this.takeBack(() => this.d.timer({ a: 'undoApproval', day: date }), (x) => x.code === 'clickGone', s, 'back'))
+      }
+    } catch (e) {
+      said(e instanceof Stopped ? e.message : `Nie zapisano: ${wordsOf(e)}`)
+    }
+    if (!steps.length) return null
+    const of = write.rows.filter((r) => !gone.has(r)).length
+    return { date, text: morningSavedText({ written: written.size, of, approved, boundary }), steps, of: steps.length, stays: 0 }
+  }
+
+  /** The answers in the days' files: today's and those of the days ahead, in one save (each over its file as it is now). */
+  private async writeFiles(write: MorningWrite, date: string, steps: MorningDone['steps'], written: Set<string>, gone: Set<string>): Promise<void> {
+    const now = await this.d.dayFiles(write.files.map((f) => f.date))
+    const sent: Array<FileStep & { rows: string[] }> = []
+    const rows: string[] = []
+    for (const f of write.files) {
+      if (!(f.date in now)) throw new Stopped(DAY_UNREADABLE)
+      const before = now[f.date] ?? null
+      const made = f.edit(before)
+      // A question answered meanwhile elsewhere is written there – none of this click.
+      for (const r of f.asks) if (!made.rows.includes(r)) gone.add(r)
+      rows.push(...made.rows)
+      const entry = made.rows.length ? recordEdit(paths.day(f.date), before, made.raw) : null
+      if (entry) sent.push({ rel: paths.day(f.date), entry, made: made.raw, rows: made.rows })
+    }
+    const out = sent.length ? await this.d.edit(sent.map((f) => f.entry)) : []
+    // What went in has its „Cofnij” also when a neighbour did not.
+    sent.forEach((f, i) => {
+      if (!isWritten(out[i]!)) return
+      for (const r of f.rows) written.add(r)
+      steps.push((s) => this.fileTaken(f, s))
+    })
+    if (out.some((o) => !isWritten(o))) throw new Stopped(MORNING_MET)
+    for (const r of rows) written.add(r)
+  }
+
+  /** The answers of one day's file taken back – while they stand as the click left them (`filesBack`, the card's rule). */
+  private async fileTaken(f: FileStep, said: Said): Promise<StepBack> {
+    try {
+      const date = dateOfFile(f.rel)!
+      const now = await this.d.dayFiles([date])
+      const back = filesBack([f], date in now ? new Map([[f.rel, now[date] ?? null]]) : null)
+      if (back === 'unreadable') return (said(DAY_UNREADABLE), 'again')
+      if (back === 'changed') return (said(PLAN_CHANGED_TEXT), 'stays')
+      if ((await this.d.edit(back)).every(isWritten)) return 'back'
+      return (said(MORNING_MET), 'stays')
+    } catch (e) {
+      return (said(`Nie cofnięto: ${wordsOf(e)}`), 'again')
+    }
+  }
+
+  /** One undo of the main process; `final` – whether its refusal is for good, `gone` – what it then comes to (`back` – it is taken back already, not said). */
+  private async takeBack<R extends { ok: boolean; why: string | null }>(what: () => Promise<R>, final: (r: R) => boolean, said: Said, gone: StepBack = 'stays'): Promise<StepBack> {
+    try {
+      const r = await what()
+      if (r.ok || (final(r) && gone === 'back')) return 'back'
+      said(`Nie cofnięto: ${r.why ?? 'spróbuj za chwilę'}`)
+      return final(r) ? gone : 'again'
+    } catch (e) {
+      said(`Nie cofnięto: ${wordsOf(e)}`)
+      return 'again'
+    }
+  }
+
+  /**
+   * „Cofnij” of `done`: its steps from the last to the first. 'left' – one could not be taken back now: it and the ones before it wait for another try (`done` holds
+   * them); 'part' – some of it stays for good; 'all' – as before the click.
+   */
+  async undo(done: MorningDone, said: Said): Promise<'all' | 'part' | 'none' | 'left'> {
+    while (done.steps.length) {
+      const r = await done.steps.at(-1)!(said)
+      if (r === 'again') return 'left'
+      if (r === 'stays') done.stays++
+      done.steps.pop()
+    }
+    return done.stays === 0 ? 'all' : done.stays === done.of ? 'none' : 'part'
+  }
+
+  /** Today read and counted at this moment; null – not readable now. */
+  private async today(date: string): Promise<DayModel | null> {
+    try {
+      const [view, data] = await Promise.all([this.d.view(), this.d.day(date)])
+      if (!usable(data)) return null
+      const world: MorningWorld = { ...parsedView(view), calibration: view.calibration === true }
+      return countDay(date, data, planInputsOf(world), this.now(), world.rd.general.modules.energy, world.calibration)
+    } catch {
+      return null
+    }
+  }
+}

@@ -1,6 +1,6 @@
 /**
- * What each choice of a day not closed does (UX-PC-9, D1000): one short sentence under the four buttons of „Niezamknięte dni”, in the
- * words of the glossary („co się zmieni”, `glossary.ts` – „Co się zmieni”). The buttons and what they do stay as they are; the sentence
+ * What each answer of a day not closed does (UX-PC-9, D1000, D1108): one short sentence – the tooltip of the answer in the morning plan's list –, in the
+ * words of the glossary („co się zmieni”, `glossary.ts` – „Co się zmieni”). The answers and what they do stay as they are; the sentence
  * only says it. Plan, ratings and streak as the specification says them (Rytuał zamknięcia, Statusy dni i passa, Wolne – dzień poza grą).
  */
 export const CHOICE_EFFECTS = {

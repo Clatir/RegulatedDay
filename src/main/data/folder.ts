@@ -57,9 +57,9 @@ import { casesFrom, casesRitual, dayFactsOf, taskQuestions, type CasesRitual } f
 import { CLOSE_WINDOW_H, closeDayDrafts, closeRefusal, closeUndoEvents, ritualActivity, ritualAnswer, ritualRows, unclosedDays, type CloseOptions, type DayLog, type RitualRow, type RitualValue, type RitualView } from '@shared/engine/ritual'
 import { atOf, gridOf, idxOf } from '@shared/engine/grid'
 import { derivedId } from '@shared/model/ids'
-import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type FeltCost, type Signal } from '@shared/model/events'
+import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type Answer, type CloseHow, type Domain, type FeltCost, type Signal } from '@shared/model/events'
 import { sameCosts } from '@shared/model/blockCosts'
-import { placeOf, type Pool } from '@shared/model/categories'
+import { placeOf, type LoggedPools, type Pool } from '@shared/model/categories'
 import { dayFileFrom, lectureFrom, templateFrom, type DayFile, type LectureSeries, type PlanBlock, type Template } from '@shared/model/plan'
 import { MODULES, personName, RD_SCHEMA, rdFrom, type ModuleId, type WriteOnceField } from '@shared/model/rd'
 import { runningRequestOf } from '@shared/engineView'
@@ -70,7 +70,7 @@ import { barCostBasis, barCostOf, COST_DAY_GONE_TEXT } from '@shared/engine/cost
 import { CLICK_UNDO_TEXT, clickUndoEvents } from '@shared/engine/clickUndo'
 import { typeChangeUndo } from '@shared/engine/typeChange'
 import { shortNightOf, type ShortNight } from '@shared/engine/shortNight'
-import { CHECKIN_DONE_TEXT, CHECKIN_GONE_TEXT, CHECKIN_SKIPPED_DAY_TEXT, checkedIn, checkinDue, checkinEvent, USUAL_ANSWERS, type CheckinWriteResult } from '@shared/engine/checkin'
+import { acceptCheckinAt, acceptedCheckinEvent, CHECKIN_DONE_TEXT, CHECKIN_GONE_TEXT, CHECKIN_SKIPPED_DAY_TEXT, checkedIn, checkinEvent, checkinOpen, strandedCheckin, USUAL_ANSWERS, type CheckinWriteResult } from '@shared/engine/checkin'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
 import { routineCostsOf, routineFrom, routinesRegenAfterOf, type Routine } from '@shared/model/routines'
@@ -489,6 +489,8 @@ export interface Inputs {
 const SERIES_READ_ROUNDS = 20
 /** How long the types of a series ended before yesterday stand without reading its days again (a file changed in place elsewhere). */
 const SETTLED_TRUST_MS = 10 * 60_000
+/** D1111 (T6535): how long after the first minute of work the check-in accepts itself – the start's minute rounded, then its „Cofnij” with the write of it. */
+const CHECKIN_ACCEPT_HOLD_MS = 30_000 + CLICK_UNDO_MS + CLICK_UNDO_WRITE_MS
 
 /** `writeOn` found what a click was judged on changed meanwhile (`holds`): nothing written, the click is judged again. */
 class StaleWrite extends Error {}
@@ -1681,6 +1683,16 @@ export class DataFolder {
         } catch (e) {
           problems.push(`timer: ${String(e)}`)
         }
+        // D1111: the check-in „jak zwykle” accepts itself at the first block of work – only with its setting on. Apart, so it stops nothing else.
+        try {
+          if (!stale()) {
+            const r = await this.acceptCheckin(day, ctx, state, Math.min(gate, now), now)
+            autos += r.written
+            if (r.nextAt != null) nextAt = nextAt == null ? r.nextAt : Math.min(nextAt, r.nextAt)
+          }
+        } catch (e) {
+          problems.push(`check-in: ${String(e)}`)
+        }
         // The first day of the ritual, once (D320); then freezing the days whose window of corrections has ended. Apart,
         // so a day that cannot freeze stops nothing else.
         try {
@@ -2719,6 +2731,33 @@ export class DataFolder {
   }
 
   /**
+   * D1111 (T6535): the check-in „jak zwykle” accepted by itself – the setting and the energy module on, no answer up to the start of the day's first block of
+   * work (`acceptCheckinAt`; `till` – the gate: every computer's log is seen up to it), last night not short (`checkinNightKey` – as the card counts it; not
+   * readable now: nothing is accepted yet). Not before the start's „Cofnij” is over (`CHECKIN_ACCEPT_HOLD_MS` – a start taken back begins no work); a start taken
+   * back later („Zrobione automatycznie”, the ritual) takes the acceptance back with it, whatever the setting now (T6540). Events of derived ids – two leaders write the same.
+   */
+  private async acceptCheckin(day: string, ctx: DayContext, state: DayState, till: number, now: number): Promise<{ written: number; nextAt: number | null }> {
+    const none = { written: 0, nextAt: null }
+    const stranded = strandedCheckin(ctx.events, state)
+    if (stranded) {
+      // Every log seen up to the acceptance: the work it stood on is gone, not late.
+      if (till < stranded.t) return none
+      this.append({ id: derivedId(day, 'auto', 'revalidate', stranded.id), day, dom: 'energy', k: 'undo', at: now, target: stranded.id, reason: 'no work', autoRule: 'revalidate' })
+      return { written: 1, nextAt: null }
+    }
+    const at = acceptCheckinAt(ctx.events, state)
+    if (at == null) return none
+    const { general } = rdFrom(await this.recordView(paths.settings))
+    if (!general.checkinAuto || !general.modules.energy) return none
+    const from = at + CHECKIN_ACCEPT_HOLD_MS
+    if (till < from) return { written: 0, nextAt: now < from ? from : null }
+    const night = await this.checkinNightKey(day, now)
+    if (!night || (await night.count()) != null) return none
+    this.append({ ...acceptedCheckinEvent(ctx.events, day, at), dom: 'energy' })
+    return { written: 1, nextAt: null }
+  }
+
+  /**
    * R1 (D699, D705, T3313, T3347): whether this computer is the one at which you are at a regeneration's zero (ms) – it writes the
    * end itself then:
    * - awake at the zero: its observation began before it, and its heartbeat – the readings of input, every 5 s – runs through it without a gap
@@ -3136,11 +3175,19 @@ export class DataFolder {
 
   /**
    * D1069: „jak zwykle” of the bar's „Jak się czujesz?” – judged on the day as it is now in its turn with the other clicks (`serial`): only today, the
-   * energy module on, the check-in still to do (`checkinDue` – one written meanwhile in the window or on another computer, or its „Pomiń”: refused
+   * energy module on, no check-in of yours yet (`checkinOpen` – one written meanwhile in the window or on another computer, or its „Pomiń”: refused
    * with `done`, never a second check-in). Written as the window's „Zapisz” at eight „nie” writes it (`checkinEvent(day, USUAL_ANSWERS)` at this
    * computer's clock, as `userEvents`), after the ends laid over the day (`writeOn`); `written` – its id for the line's „Cofnij”.
    */
   barCheckin(day: string): Promise<CheckinWriteResult> {
+    return this.checkin(day, USUAL_ANSWERS)
+  }
+
+  /**
+   * D1108 (T6493, D1111 – also in the place of one accepted by itself): a check-in with its answers, judged and written in its turn as `barCheckin` says – the morning plan's „Zatwierdź” writes it with the
+   * answers of its row (eight „nie”, „krótko spałem”, the questions'); a check-in of the day already there – refused with `done`, never a second one.
+   */
+  checkin(day: string, answers: LoggedPools<[Answer, Answer]>): Promise<CheckinWriteResult> {
     const run = async (): Promise<CheckinWriteResult> => {
       const now = this.clock.now()
       if (!isIsoDate(day) || day !== logicalDayOf(now)) return { ok: false, why: CHECKIN_GONE_TEXT, written: [], code: 'gone' }
@@ -3148,8 +3195,8 @@ export class DataFolder {
       if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę', written: [] }
       const { ctx, state, laid } = await this.barDay(day, read, now)
       if (!rdFrom(await this.recordView(paths.settings)).general.modules.energy) return { ok: false, why: FELT_NO_ENERGY_TEXT, written: [], code: 'gone' }
-      if (!checkinDue(ctx.events, state, true)) return { ok: false, why: checkedIn(ctx.events, state.facts.undone) ? CHECKIN_DONE_TEXT : CHECKIN_SKIPPED_DAY_TEXT, written: [], code: 'done' }
-      const draft: EventDraft = { ...checkinEvent(day, USUAL_ANSWERS), dom: 'energy', at: now }
+      if (!checkinOpen(ctx.events, state, true)) return { ok: false, why: checkedIn(ctx.events, state.facts.undone) ? CHECKIN_DONE_TEXT : CHECKIN_SKIPPED_DAY_TEXT, written: [], code: 'done' }
+      const draft: EventDraft = { ...checkinEvent(day, answers), dom: 'energy', at: now }
       const check = parseEvent(JSON.stringify({ ...draft, id: 'x', c: this.o.computer, n: 0, t: now, l: now, v: this.rulesVersion }))
       if (!check.ok) throw new Error(`check-in: ${check.why}`)
       await this.writeOn(day, laid, [])
@@ -3163,17 +3210,18 @@ export class DataFolder {
   /**
    * „Cofnij” of the bar's „Check-in: jak zwykle” (D1069): an `undo` of the check-in it wrote (`ids` – what `barCheckin` answered, only `energy.checkin`
    * is taken back) – by the rules of the bar's „Cofnij” of a click (`clickUndoEvents`: not on a frozen day, not one gone from the log, not twice). The
-   * check-in taken back is none (rules 31): the energy is „nieznana” again and the line „Jak się czujesz?” comes back while it is in its time.
+   * check-in taken back is none (rules 31): the energy is „nieznana” again and the line „Jak się czujesz?” comes back while it is in its time. A final
+   * refusal (`clickGone`) – told from a log not read whole now, which is worth another try (D1108).
    */
-  barCheckinUndo(day: string, ids: readonly string[]): Promise<{ ok: boolean; why: string | null }> {
-    const run = async (): Promise<{ ok: boolean; why: string | null }> => {
-      if (!isIsoDate(day)) return { ok: false, why: CLICK_UNDO_TEXT.gone }
+  barCheckinUndo(day: string, ids: readonly string[]): Promise<{ ok: boolean; why: string | null; code?: ResultCode }> {
+    const run = async (): Promise<{ ok: boolean; why: string | null; code?: ResultCode }> => {
+      if (!isIsoDate(day)) return { ok: false, why: CLICK_UNDO_TEXT.gone, code: 'clickGone' }
       const now = this.clock.now()
       const read = await this.log.readDay(day)
       if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę' }
       const { ctx, state, laid } = await this.barDay(day, read, now)
       const r = clickUndoEvents(state, ctx.events, ids, now, (e) => e.k === 'energy.checkin')
-      if (typeof r === 'string') return { ok: false, why: r }
+      if (typeof r === 'string') return { ok: false, why: r, code: 'clickGone' }
       await this.writeOn(day, laid, r)
       return { ok: true, why: null }
     }
@@ -3191,14 +3239,20 @@ export class DataFolder {
     const read = await this.log.readDay(yesterday).catch(() => null)
     if (!read || (!read.complete && !read.away)) return null
     const last = read.events.at(-1)?.id ?? ''
+    const key = `${yesterday}|${read.events.length}|${last}|${Math.floor(at / 300_000)}`
     return {
-      key: `${yesterday}|${read.events.length}|${last}|${Math.floor(at / 300_000)}`,
+      key,
       count: async () => {
-        const ctx = await this.ownContext(yesterday, read, at)
-        return shortNightOf(computeDay(ctx), ctx.events)
+        // One count for the bar and the leader (D1111 asks at each of its passes while the check-in waits).
+        if (this.nightCount?.key !== key) {
+          const ctx = await this.ownContext(yesterday, read, at)
+          this.nightCount = { key, night: shortNightOf(computeDay(ctx), ctx.events) }
+        }
+        return this.nightCount.night
       }
     }
   }
+  private nightCount: { key: string; night: ShortNight | null } | null = null
 
   /** The questions open now on a day, as this computer sees them. */
   async questions(day: string, at = this.clock.now()): Promise<Question[]> {
@@ -3649,6 +3703,7 @@ export class DataFolder {
       const why = closeRefusal(state, how)
       if (why == null) {
         const d = closeDayDrafts(ctx, state, how, now, felt, o)
+        if (d.refused) return d.refused
         confirmed = d.confirmed
         return d.drafts
       }

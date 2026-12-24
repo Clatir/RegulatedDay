@@ -313,8 +313,10 @@ function entryEdits(keys: ReadonlySet<string> | undefined, before: Record<string
  * Maps of independent leaves by the kind of record (T788): the steps ticked off – `stepsDone` of a day (block → step →
  * true) and of a sprawa (step → true). Written leaf by leaf even where the map (or a block's part of it) is new, so the
  * first tick on two computers is two fields that both stay – never one whole map meeting the other's as a question.
+ * A day's answers too (T6507): `asked` and `sessions` – „Zatwierdź” of the morning plan writes many at once, and the
+ * same answers given on two devices apart (the first of the day on each) are the same fields with the same values, never a question.
  */
-export const LEAF_MAPS: Partial<Record<FileKind, ReadonlySet<string>>> = { day: new Set(['stepsDone']), request: new Set(['stepsDone']) }
+export const LEAF_MAPS: Partial<Record<FileKind, ReadonlySet<string>>> = { day: new Set(['stepsDone', 'asked', 'sessions']), request: new Set(['stepsDone']) }
 
 /**
  * Lists of records with ids written item by item and field by field (T944, D419): rd.json's `calendars` and `categoryGroups` (D510, T1310). The first item of a

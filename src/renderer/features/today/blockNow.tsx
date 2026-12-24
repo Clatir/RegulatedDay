@@ -16,12 +16,11 @@ import { atOf } from '@shared/engine/grid'
 import { timerNow } from '@shared/engine/timer'
 import { clock } from '@shared/format'
 import { logicalMinuteOf, placeLogical } from '@shared/time/day'
-import { finishedLabel, TICKED_TASK_CHANGED, TICKED_TASK_KEPT, taskTickText } from '@shared/widget'
-import { TASK_BACK_LABEL } from '@shared/engine/cases'
+import { finishedLabel, TICKED_TASK_CHANGED, TICKED_TASK_KEPT } from '@shared/widget'
 import { useBusy } from '../../lib/busy'
 import { useEscapeLayer } from '../../lib/escape'
 import { UNDO_DONE, UNDO_KEPT } from '../../lib/undoStack'
-import { answerTask, undoCaseStep, type CaseUndoFile } from '../../store/cases'
+import { answerTask, undoCaseStep } from '../../store/cases'
 import { reloadData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { showGroupLine, undoneWith, UndoNotDone, type GroupAnswer } from '../../store/groupLine'
@@ -87,8 +86,6 @@ export function blockNowOf(model: DayModel, today: string): BlockNow {
 
 /** A call of the main process that failed (IPC): our words, never Electron's (as T3197). */
 export const END_AT_FAILED_TEXT = 'Nie zakończono – sprawdź oś.'
-/** D949 (T5225): „Skończyłem o planowanym końcu” of a block that is over already – what you wanted is so (its hour may be another): grey, never red. */
-export const ALREADY_ENDED_TEXT = 'Ten blok jest już zakończony.'
 
 /** The field's range with now read again (the day is counted every half a minute: the minute of now is always allowed). */
 export const liveEndAt = (date: string, range: EndAtRange, now = Date.now()): EndAtRange => ({ ...range, to: Math.max(range.to, logicalMinuteOf(date, now)) })
@@ -96,12 +93,8 @@ export const liveEndAt = (date: string, range: EndAtRange, now = Date.now()): En
 /**
  * „Zakończ o…” (D700, D706): the running block `id` of `date` ended at the logical minute `minute` (the main process judges it on the day as it is then – a
  * block over meanwhile is said); the line of „Dziś” „Zakończono o HH:MM · Cofnij” – its „Cofnij” takes the end back (the block runs on). True – written.
- * `overDone` (D949, T5225 – only the morning's card of yesterday's block): a block over already (`alreadyOver` – the same click a moment before, another device) is
- * the card's goal – the data read again, the grey `ALREADY_ENDED_TEXT`, true; other refusals red as ever.
- * `task` (D1095 – the same card's „Skończyłem o planowanym końcu”): the task of the block, ticked off with the end – the line says „· zadanie zrobione” with
- * „Wraca na listę”, and its „Cofnij” takes back both. „Zakończ o…” itself ticks nothing: „Zadanie zrobione?” asks.
  */
-export async function endBlockAt(date: string, id: string, minute: number, range?: EndAtRange, opts: { overDone?: boolean; task?: string | null } = {}): Promise<boolean> {
+export async function endBlockAt(date: string, id: string, minute: number, range?: EndAtRange): Promise<boolean> {
   let r: TimerResult
   try {
     r = await window.rd.timer({ a: 'finishAt', block: id, day: date, to: placeLogical(date, minute) })
@@ -111,55 +104,43 @@ export async function endBlockAt(date: string, id: string, minute: number, range
     return false
   }
   if (!r.ok) {
-    if (opts.overDone && r.code === 'alreadyOver') {
-      await reloadData()
-      toast(ALREADY_ENDED_TEXT, 'info')
-      return true
-    }
     toast(`Nie zakończono: ${r.why ?? 'nie udało się zapisać'}`, 'error')
     return false
   }
   // Review r1: the end as written – in a pause its start, a fixed block at most its planned end (`endAtWritten`).
-  const text = endAtLineText(range ? endAtWritten(range, minute) : minute)
-  const ticked = opts.task ? await answerTask(opts.task, 'done', true) : null
-  if (opts.task && ticked?.saved && ticked.undo.length) endedTaskLine(date, id, opts.task, text, ticked.undo)
-  else showGroupLine('today', { text, undo: () => undoEndAt(date, id) })
+  showGroupLine('today', { text: endAtLineText(range ? endAtWritten(range, minute) : minute), undo: () => undoEndAt(date, id) })
   // 1.43.0: the window reads the data again at once (never only by the main process's signal).
   await reloadData()
   return true
 }
 
-/** The line after „Skończyłem o planowanym końcu” of a block of a task (D1095); `back` – after its „Wraca na listę”: „Cofnij” alone. */
-function endedTaskLine(date: string, id: string, task: string, text: string, files: CaseUndoFile[], back = false): void {
-  /** The task as before the click; false – it changed since and stays. */
-  const taskBack = async () => {
-    const r = await undoCaseStep(files)
-    return r !== UNDO_KEPT && r.undo.length > 0
-  }
-  showGroupLine('today', {
-    text: `${text} · ${taskTickText(back)}`,
+/**
+ * The same end without a line of its own – „skończyłem o planowanym końcu” of yesterday's block among the morning's answers (D715, D1108): `undo` goes
+ * into the one „Cofnij” of „Zatwierdź”. `task` (D1095) – the task of the block, ticked off with the end; its undo takes back both (a refused end – the task
+ * stays, a task changed since – it stays; said). `why` – refused; neither – the block was over already (another device, D949): nothing to do or take back.
+ */
+export async function endBlockQuiet(date: string, id: string, minute: number, task: string | null): Promise<{ why: string | null; undo: (() => Promise<GroupAnswer>) | null }> {
+  const r = await window.rd.timer({ a: 'finishAt', block: id, day: date, to: placeLogical(date, minute) })
+  if (!r.ok) return { why: r.code === 'alreadyOver' ? null : (r.why ?? 'nie udało się zapisać'), undo: null }
+  const ticked = task ? await answerTask(task, 'done', true) : null
+  const files = ticked?.saved ? ticked.undo : []
+  let runs = false
+  return {
+    why: null,
     undo: async () => {
-      const said = await undoEndAt(date, id)
-      // Refused – nothing more is taken back (D482): the task stays, and the message says so.
-      if (said !== UNDO_DONE) return typeof said === 'string' && !back ? `${said} · ${TICKED_TASK_KEPT}` : said
-      return undoneWith((await taskBack()) ? undefined : TICKED_TASK_CHANGED)
-    },
-    ...(back
-      ? {}
-      : {
-          act: {
-            label: TASK_BACK_LABEL,
-            run: async () => {
-              if (!(await taskBack())) return TICKED_TASK_CHANGED
-              const r = await answerTask(task, 'back')
-              if (r.saved && r.undo.length) endedTaskLine(date, id, task, text, r.undo, true)
-            }
-          }
-        })
-  })
+      const said = runs ? UNDO_DONE : await undoEndAt(date, id)
+      if (said !== UNDO_DONE) return typeof said === 'string' && files.length ? `${said} · ${TICKED_TASK_KEPT}` : said
+      if (!files.length) return said
+      // The block runs on; its task not readable now (said) – another try takes back only the task.
+      runs = true
+      const back = await undoCaseStep(files)
+      if (back === UNDO_KEPT) throw new UndoNotDone()
+      return undoneWith(back.undo.length > 0 ? undefined : TICKED_TASK_CHANGED)
+    }
+  }
 }
 
-/** Its „Cofnij”: the end taken back (refused – said: something began since); the IPC failing – the line stays for another try. */
+/** Its „Cofnij”: the end taken back (refused for good – said: something began since); not now (the IPC failing, a log not read whole) – the line stays for another try. */
 async function undoEndAt(date: string, id: string): Promise<GroupAnswer> {
   let r: TimerResult
   try {
@@ -169,7 +150,12 @@ async function undoEndAt(date: string, id: string): Promise<GroupAnswer> {
     toast('Nie cofnięto – sprawdź oś.', 'error')
     throw new UndoNotDone()
   }
-  if (!r.ok) return `Nie cofnięto: ${r.why ?? 'nie udało się zapisać'}`
+  const why = `Nie cofnięto: ${r.why ?? 'nie udało się zapisać'}`
+  if (!r.ok && r.code !== 'clickGone') {
+    toast(why, 'info', 6000)
+    throw new UndoNotDone()
+  }
+  if (!r.ok) return why
   await reloadData()
   return UNDO_DONE
 }

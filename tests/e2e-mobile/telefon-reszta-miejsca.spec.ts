@@ -108,15 +108,15 @@ test('„Więcej” przy tekście 130 %: lista dłuższa niż ekran – zwykłe 
 
 // ---------------------------------------------------------------- D991 check-in
 for (const density of ['dense', 'normal'] as const) {
-  test(`Check-in (${density}): jedno pytanie = jeden wiersz, krok z „Zapisz” i „Pomiń” na jednym ekranie (D991)`, async ({ page }) => {
+  test(`Check-in (${density}): jedno pytanie = jeden wiersz, wiersz check-inu z pytaniami na jednym ekranie (D991, D1108)`, async ({ page }) => {
     await openPhone(page, { hour: 10.5, density })
     await expect(page.getByTestId('checkin')).toBeVisible()
-    // D1068: the row „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸” first – the questions after it.
+    // D1108: „pytania ▸” unfolds the questions under the row; „Zatwierdź” of the list stays at the bottom of the screen.
     await page.getByTestId('checkin-unfold').click()
     await settle(page)
     const nav = await navTop(page)
     const ci = await box(page, 'checkin')
-    const save = await box(page, 'checkin-save')
+    const foot = await box(page, 'morning-foot')
     const skip = await box(page, 'checkin-skip')
     const rows: { name: Box; group: Box; radios: number[] }[] = []
     for (let i = 0; i < 8; i++) {
@@ -125,7 +125,7 @@ for (const density of ['dense', 'normal'] as const) {
       const radios = await page.evaluate((id) => [...document.querySelectorAll(`[data-testid="${id}"] [role="radio"]`)].map((e) => Math.round(e.getBoundingClientRect().y)), `checkin-${i}`)
       rows.push({ name, group, radios })
     }
-    console.log('POMIAR checkin', density, JSON.stringify({ nav, krokY: ci.y, krokH: ci.h, krokDol: ci.bottom, zapiszDol: save.bottom, pominDol: skip.bottom, wiersz0: rows[0]!.group.h, wiersz1: rows[1]!.group.h }))
+    console.log('POMIAR checkin', density, JSON.stringify({ nav, krokY: ci.y, krokH: ci.h, krokDol: ci.bottom, stopkaY: foot.y, stopkaDol: foot.bottom, pominDol: skip.bottom, wiersz0: rows[0]!.group.h, wiersz1: rows[1]!.group.h }))
     for (const [i, r] of rows.entries()) {
       // Odpowiedzi w rzędzie: trzy przyciski na jednej wysokości, wiersz nie wyższy niż przycisk (44) z zapasem.
       expect(r.radios, `pytanie ${i}`).toHaveLength(3)
@@ -133,10 +133,13 @@ for (const density of ['dense', 'normal'] as const) {
       expect(r.group.h, `pytanie ${i}`).toBeLessThanOrEqual(48)
       expect(r.group.w, `pytanie ${i}`).toBeLessThanOrEqual(220)
     }
-    // Cały krok mieści się nad belką, bez przewijania (było 1234 px, „Zapisz” 1400 px niżej).
-    expect(save.bottom).toBeLessThanOrEqual(nav)
-    expect(skip.bottom).toBeLessThanOrEqual(nav)
+    // „Zatwierdź” stoi nad belką, a cały wiersz z pytaniami jest niższy niż ekran nad nim (było 1234 px, „Zapisz” 1400 px niżej).
+    expect(foot.bottom).toBeLessThanOrEqual(nav + 1)
+    expect(skip.bottom).toBeLessThanOrEqual(ci.bottom)
     expect(ci.h).toBeLessThan(600)
+    await page.evaluate(() => document.querySelector('[data-testid="checkin"]')!.scrollIntoView({ block: 'start' }))
+    await settle(page)
+    expect((await box(page, 'checkin-skip')).bottom).toBeLessThanOrEqual((await box(page, 'morning-foot')).y)
   })
 }
 

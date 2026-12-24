@@ -76,9 +76,7 @@ paths:
   zamrożony, zamknięcie cofnięte / nie w logu, obce id, inne niecofnięte `ritual.close` dnia. Wszystko poza faktami czyta
   zamknięcie przez `foldFacts` (`facts.closed`), więc cofnięte znika wszędzie; `undo` z logu innego komputera składa się tak samo.
 
-- Hurtem „Mniej klikania” (1.67.0): D1074 – `UnclosedDays` `closeAll` „Wszystkie jak zapisano (N)” (od dwóch dni bez rozstrzygnięcia): `closeDay(data, 'asWritten')` każdego dnia po kolei
-  (ta sama droga co jego przycisk), odmowa jak przy pojedynczym (`sayRefused`) i dalej, wyjątek – przerywa; jeden `undoToast` „Zamknięto N dni” (`closedAllText`; częściowo „N z M dni”),
-  „Cofnij” = `undoClose` każdego dnia od najnowszego; zdania `CHOICE_EFFECTS` raz nad listą (`unclosed-effects`). D1075 – `RitualPanel` `happenedAll`: w grupie karty (także „Wpływa na wynik
+- Hurtem „Mniej klikania” (1.67.0): D1074 – „Wszystkie jak zapisano (N)” zaznacza odpowiedzi listy planu porannego (`plan-poranny.md`). D1075 – `RitualPanel` `happenedAll`: w grupie karty (także „Wpływa na wynik
   dnia” na zwiniętej) od dwóch wierszy `skipped` bez odpowiedzi (`happenedRows`) przycisk „Wszystkie odbyły się wg planu (N)” (`happenedLabel`) – `ritualAnswer(…, 'happened')` każdego po kolei
   (odpowiedź wiersza niesie `wrote.ids` – hub `ritualAnswer`), potem jeden dymek `confirmedText` z `undoConfirmPast(dzień, id zdarzeń)` – ten sam „Cofnij” co „Potwierdź minione wg planu”
   (`potwierdz-minione.md`); `bulkChoice` bloku niezaczętego nadal null (bez dwóch przycisków o tym samym skutku).
@@ -99,7 +97,7 @@ paths:
   się” – czasy z użycia komputerów w oknie sesji (`used`, T500), więc wiersze licz z `ritualRows(state,
   ritualActivity(ctx, state))` – z `null` sesja dostaje godziny z planu.
 - Ekrany (0.12.0): `renderer/features/ritual/` – `RitualPanel` (karta w „Dziś”, wiersze po godzinach, `effectText`,
-  `untouched`), `UnclosedDays` (rano, `undoToast` „Zamknięto … · Cofnij” – `closedToastText`, `dayTitle`; toast jest globalny, więc przeżywa „Pomiń” i zmianę ekranu; limit 4 dymków świadomy; „Pomiń” listy = `useUi.unclosedSkipped` (dzień logiczny z `view.today`, B5 D563) – po zmianie ekranu lista nie wraca, następnego dnia tak); IPC `ritual`, `ritualAnswer`,
+  `untouched`), `ritual/dayTitle.ts` (`closedToastText`, `undoToast` „Zamknięto … · Cofnij” po rytuale); niezamknięte dni rano – wiersze listy planu porannego (`plan-poranny.md`; „Pomiń dni” = `useUi.unclosedSkipped` (dzień logiczny z `view.today`, B5 D563) – po zmianie ekranu lista nie wraca, następnego dnia tak); IPC `ritual`, `ritualAnswer`,
   `closeDay`, `undoClose`, `unclosedDays` (hub). Odczuwany koszt (1.52, D907–D910, T5100–T5106) – `FeltCard` (z modułem energii i
   elementami): „Jak minął dzień?” = `day.felt`, „Rozwiń bloki ▸” – wiersze `feel.items`, każdy `block.felt` src `ritual`; zaznaczenie
   `useSelection` (`when` – fokus w `[data-ritual-felt-list]`, `scope` dzień + rozwinięcie), „Wszystkie”/kategoria = Ctrl+klik po kolei;
@@ -140,7 +138,7 @@ paths:
   czytnik ekranu, `element.click()`) nic nie zaczyna, gdy poprzednie naciśnięcie było nie później niż taka chwila. Miejsce – ostatni
   `pointerdown` okna (`watchPresses`, capture, raz), `keydown` i brak naciśnięcia = null (idzie); `keyGuard(onChange, now, where)`. Czyste klocki (stałe, `guardClock`, `guardPointer`, `watchPresses`, `keyGuard`) – `lib/pressGuard.ts` (T5227, też `useHeldBusy`), `answerGuard.ts` je przekazuje dalej.
   `useSettled` (`shown`, `ready`) – przycisk, który staje w miejscu klikniętego: pytanie „N wierszy bez wyboru” i „Zapisz” godziny w miejscu
-  „Pracowałem do …” / „Skończył się o …” (rytuał, niezamknięte dni) i „Zapisz” odcinka w miejscu „Zaznacz odcinek” wiersza odpoczynku (`stretchOpened`, T5226; Enter w polu – od razu) nie przyjmują kliknięcia przez 400 ms od pokazania
+  „Pracowałem do …” / „Skończył się o …” (rytuał) i „Zapisz” odcinka w miejscu „Zaznacz odcinek” wiersza odpoczynku (`stretchOpened`, T5226; Enter w polu – od razu) nie przyjmują kliknięcia przez 400 ms od pokazania
   ani kliknięcia serii, której poprzednie naciśnięcie było nie później niż pokazanie; zegar `guardClock`, miejsce `guardPointer` (testy – własne,
   `later()`, `pressAt`, `secondClickAt`).
   T5207: `ReadWaiters.wait` czeka najwyżej `HOLD_MAX_MS` (5 s) – odczyt, który nie odpowiada, nie trzyma wiersza na stałe (D72).

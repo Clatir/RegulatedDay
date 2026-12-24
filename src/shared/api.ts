@@ -4,6 +4,7 @@
  */
 import type { CalibrationPeriod, CostProposal, FeltCounts, FeltEstimate, ReviewPrompt, TimeProposal } from './engine/calibration'
 import type { Celebration, GameView } from './engine/progress'
+import type { CheckinWriteResult } from './engine/checkin'
 import type { SideB } from './engine/sideB'
 import type { StatsPeriod, StatsResult } from './engine/stats'
 import type { DurationHistory } from './engine/durationHistory'
@@ -17,7 +18,8 @@ import type { QuickCategory } from './quickDates'
 import type { ResultCode } from './engine/timer'
 import type { GroupSkip } from './engine/groupEdit'
 import type { DayRun, DoneSkipWhy } from './engine/templateApply'
-import type { CloseHow } from './model/events'
+import type { Answer, CloseHow } from './model/events'
+import type { LoggedPools } from './model/categories'
 import type { DayTypeId } from './model/settings'
 import type { ZjazdDay, ZjazdWarning } from './import/zjazdy'
 import type { SeriesRule, SpecialDays } from './model/series'
@@ -86,6 +88,8 @@ export const CH = {
   ritualAnswer: 'rd:ritualAnswer',
   closeDay: 'rd:closeDay',
   undoClose: 'rd:undoClose',
+  checkin: 'rd:checkin',
+  undoCheckin: 'rd:undoCheckin',
   groupLog: 'rd:groupLog',
   undoGroupLog: 'rd:undoGroupLog',
   confirmPast: 'rd:confirmPast',
@@ -120,6 +124,7 @@ export const CH = {
   stats: 'rd:stats',
   durationHistory: 'rd:durationHistory',
   planPushed: 'rd:planPushed',
+  morningCard: 'rd:morningCard',
   planArranged: 'rd:planArranged',
   searchDays: 'rd:searchDays',
   seriesCreate: 'rd:seriesCreate',
@@ -1084,6 +1089,11 @@ export interface RdApi {
    */
   planPushed(day: string, count: number, entry: EditEntry, made: RawRecord | null, line?: boolean): Promise<void>
   /**
+   * D1109: what the card „Plan poranny” of `date` holds that is not written yet – the rows with an answer of yours other than „bez zmian” (`ownRows`), and „Pomiń
+   * dni” of the days not closed: the bar's „Zatwierdź” (which writes „bez zmian”) waits for the former and leaves out the latter. Null – nothing.
+   */
+  morningCard(card: { date: string; own: string[]; skipDays: boolean } | null): Promise<void>
+  /**
    * „Ułóż pod energię” (D369) applied in the morning plan, already saved by the window as the one edit `entry` of today's
    * file (`made` – the file it created, else null): the bar keeps „Przestawiono: <label> · Cofnij” as after a variant (D313).
    */
@@ -1124,6 +1134,10 @@ export interface RdApi {
   closeDay(day: string, how: CloseHow, options?: CloseOptions): Promise<CloseResult>
   /** „Cofnij” of a close (D468): the events of that close (`ids` from `closeDay`) undone – the day is not closed again. */
   undoClose(day: string, ids: string[]): Promise<CloseUndone>
+  /** D1108: the check-in of the morning plan's „Zatwierdź” – judged on the day as it is now (one there already – `done`, nothing written); `written` for „Cofnij”. */
+  checkin(day: string, answers: LoggedPools<[Answer, Answer]>): Promise<CheckinWriteResult>
+  /** „Cofnij” of `checkin`: the check-in it wrote taken back; `clickGone` – it cannot be any more (undone, a frozen day). */
+  undoCheckin(day: string, ids: string[]): Promise<{ ok: boolean; why: string | null; code?: ResultCode }>
   /** „Odwołaj” / „Zaparkuj” of a group of today's blocks (D528): judged on the day as the bar shows it, as each block's alone. */
   groupLog(day: string, kind: 'cancel' | 'park', ids: string[]): Promise<GroupLogResult>
   /** „Cofnij” of `groupLog` (D529): its events (`ids` from `groupLog`) undone – a block begun since stays. */

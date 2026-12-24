@@ -23,8 +23,9 @@ import { unrecordedBlocks, type CloseOptions } from '@shared/engine/ritual'
 import { hardEndCurrent, hardEndMessage, type HardEndNow } from '@shared/engine/hardEnd'
 import { classModeEnd, fewerAt, modesOf, type ModePrefs, type Modes } from '@shared/engine/modes'
 import { CLICK_UNDO_TEXT } from '@shared/engine/clickUndo'
-import { REMINDER_NOTICE_MIN, reminderLineId, reminderWords, remindersDue } from '@shared/engine/reminders'
+import { MORNING_LINE_TEXT, REMINDER_NOTICE_MIN, reminderLineId, reminderWords, remindersDue } from '@shared/engine/reminders'
 import { CHECKIN_PAGE, CHECKIN_USUAL_DONE_TEXT, type CheckinWriteResult } from '@shared/engine/checkin'
+import { MORNING_APPROVE_TEXT, MORNING_OWN_TEXT, MORNING_PART_BACK, MORNING_UNDO_LEFT, MORNING_WRITING_TEXT, morningBarDetail, QUEUE_ROW } from '@shared/engine/morningList'
 import { suggestRegen } from '@shared/engine/reserve'
 import { DESK_CHAIN_RULE, deskChainPair, MOVED_ON, REGEN_PLAN_RULE, regenPlanUndoable, timerNow, type TimerNow } from '@shared/engine/timer'
 import { WIDE_COST_FROM } from '@shared/model/blockCosts'
@@ -57,6 +58,7 @@ import { QUICK_NAME } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
 import { answeredTaskText, answeredText, ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarLine, barLines, type BarPending, type BarRoutine, byPlanText, cancelledLineText, CLICK_UNDO_MS, CLOSE_BY_PLAN_PHONE_TEXT, CLOSE_BY_PLAN_TEXT, CLOSE_WITHOUT_TEXT, DAY_ALREADY_CLOSED_TEXT, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, DAY_LINE, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, noFolderView, parkedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, startedLineText, STILL_WORKING_TEXT, TICKED_TASK_CHANGED, UNDO_LINE_MS, unrecordedText, type WidgetView } from '@shared/widget'
 import { clickedDayFelt, DEFAULT_FELT, feltItems, ownFelts } from '@shared/engine/felt'
+import type { BarMorning, BarMorningPlan, MorningCardState, MorningDone } from './data/morning'
 import { FeltMemory } from './feltMemory'
 import type { DayContext, DayState } from '@shared/engine/day'
 import { FELT_COSTS, type FeltCost } from '@shared/model/events'
@@ -155,6 +157,8 @@ export interface WidgetDeps {
   checkin?: (day: string) => Promise<CheckinWriteResult>
   /** „Cofnij” of the line after it (D1069): the check-in taken back (`hub.undoBarCheckin`); undefined – the folder's own `barCheckinUndo`. */
   undoCheckin?: (day: string, ids: string[]) => Promise<{ ok: boolean; why: string | null }>
+  /** D1109: „Zatwierdź” of the morning plan (`hub.morning`); undefined or null – the plan's line only opens the card. */
+  morning?: () => Pick<BarMorningPlan, 'list' | 'approve' | 'undo'> | null
 }
 
 /** The bar's line after an answer of „Jak poszło?” or its „×” (D911): for `CLICK_UNDO_MS` (mono), „Zmień” / „Oceń jednak” – its day and block. */
@@ -358,6 +362,18 @@ export function planPushedIpc(w: Pick<WidgetEngine, 'pushed'>, log: WidgetDeps['
   if (p) void w.pushed(p.day, p.count, p.edit, line !== false).catch((e) => log('warn', 'pasek nie przeliczył się po przesunięciu bloków', e))
 }
 
+/** What the window says its card „Plan poranny” holds (D1109, IPC `morningCard`): a day, rows, „Pomiń dni” – null: nothing (anything else too: the bar never waits for what it cannot read). */
+export function morningCardIn(card: unknown): MorningCardState | null {
+  const c = card as Partial<Record<keyof MorningCardState, unknown>> | null
+  if (!c || typeof c !== 'object' || typeof c.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(c.date) || !Array.isArray(c.own)) return null
+  return { date: c.date, own: c.own.filter((x): x is string => typeof x === 'string' && x.length <= 200).slice(0, 500), skipDays: c.skipDays === true }
+}
+
+/** The IPC `morningCard` (D1109): the card's answers are known to the next click at once, the bar is counted again in the background. */
+export function morningCardIpc(w: Pick<WidgetEngine, 'morningCardSays'>, log: WidgetDeps['log'], card: unknown): void {
+  void w.morningCardSays(morningCardIn(card)).catch((e) => log('warn', 'pasek nie przeliczył się po zmianie na karcie „Plan poranny”', e))
+}
+
 export { quickSavedText }
 
 /** The bar's note when a variant picked finds the plan as it would make it (D378). */
@@ -486,6 +502,15 @@ export class WidgetEngine {
   private checkinLine: { day: string; written: string[]; until: number } | null = null
   /** D1069: a write of „jak zwykle” or of its „Cofnij” going – a second click starts nothing. */
   private checkingIn = false
+  /** D1109: the morning plan as its „Zatwierdź” would write it now – counted only while its reminder stands (`morningList`); null – the line only opens the card. */
+  private morningNow: BarMorning | null = null
+  /** D1109: „Zatwierdź” being written – its line says so with the same words; a second click starts nothing. */
+  private morningWriting: { day: string; checkin: boolean; detail: string } | null = null
+  /** D1109: the line after it – „Zapisano 5 odpowiedzi · Cofnij” until `until` (mono), and what its „Cofnij” takes back. */
+  private morningLine: { day: string; done: MorningDone; text: string; until: number; undoing: boolean } | null = null
+  /** D1109: what the window's card holds that is not written yet (`morningCard`). */
+  private morningCard: MorningCardState | null = null
+  private morningFailing = false
   /** D1069 (D571): the short night of the check-in's line, counted once per read of the day before (`checkinNight`). */
   private nightMemo: { key: string; short: boolean } | null = null
 
@@ -604,7 +629,11 @@ export class WidgetEngine {
       // „Jak poszło?” (D911, T5068): this bar's memory holds for yesterday and today – the bar goes between them and back.
       this.felt.prune(logicalDayOf(now))
       // D1069 (D571): the check-in's line after a short night has only „pytania ▸” – the day before read only while that line stands.
-      const shortNight = remindersDue({ ctx: m.ctx, state: m.state, now, modes, ritualFrom, energyOn: m.energy.enabled, timer }).some((r) => r.checkin) && (await this.checkinNight(folder, m.state.grid.date, now))
+      const morning = remindersDue({ ctx: m.ctx, state: m.state, now, modes, ritualFrom, energyOn: m.energy.enabled, timer }).filter((r) => r.kind === 'morning')
+      const shortNight = morning.some((r) => r.checkin) && (await this.checkinNight(folder, m.state.grid.date, now))
+      // D1109: the plan's „Zatwierdź” – never over a check-in asked after a short night (D1131: its questions come first).
+      // While it is being written nothing is counted: every write of it changes the day.
+      if (!this.morningWriting) this.morningNow = morning.length && !shortNight ? await this.morningList(m.state.grid.date) : null
       const input: EngineInput = {
         ctx: m.ctx,
         state: m.state,
@@ -656,6 +685,7 @@ export class WidgetEngine {
       this.feltView(mono, this.view.hidden || this.view.night ? null : feltChoice(input))
       this.dayFeltView(m, mono)
       this.checkinView(m, mono)
+      this.morningView(m, mono)
       this.syncView(folder, now)
       this.linesLast()
       this.saidView(mono)
@@ -914,8 +944,8 @@ export class WidgetEngine {
     const moved = (l: { id: string }) => l.id.startsWith('moved:') || l.id.startsWith('quick:')
     const hard = (l: { id: string }) => l.id.startsWith('hardEnd:')
     // The reminders (UX13) after all: they never push a line of the day – nor a change's „Cofnij” – into „⋯”; the check-in's line after
-    // „jak zwykle” (D1069) stands in the reminder's place.
-    const remind = (l: { id: string }) => l.id.startsWith('remind:') || l.id.startsWith('checkinDone:')
+    // „jak zwykle” (D1069) and the plan's after „Zatwierdź” (D1109) stand in the reminder's place.
+    const remind = (l: { id: string }) => /^(remind|checkinDone|morningDone|checkinAuto):/.test(l.id)
     // „Jak poszło?” and its lines after an answer (D911, T5063), „Jak minął dzień?” and its line after (D1067): after every other line of the day (a gap,
     // the computers' lines), before the hard end.
     // The day's line in place of „Koniec pracy?” (`asks`, D1106) keeps the question's place.
@@ -940,6 +970,7 @@ export class WidgetEngine {
     if (this.dayClosed) said(`dayClosed:${this.dayClosed.day}`, this.dayClosed.until)
     if (this.dayCases) said(`dayCases:${this.dayCases.day}`, this.dayCases.until)
     if (this.checkinLine) said(`checkinDone:${this.checkinLine.day}`, this.checkinLine.until)
+    if (this.morningLine) said(`morningDone:${this.morningLine.day}`, this.morningLine.until)
     if (this.stepsUndo) said(`${this.stepsUndo.kind}:${this.stepsUndo.block}`, this.stepsUndo.until, ROUTINE_UNDO_MS)
     const push = this.moved.get('push')
     if (push?.answer) said('moved:push', push.until, UNDO_LINE_MS)
@@ -1186,8 +1217,8 @@ export class WidgetEngine {
   }
 
   /**
-   * D1069: „Check-in: jak zwykle · Cofnij” for `CLICK_UNDO_MS` after the bar's „jak zwykle”, on the same day, in the reminder's place – the morning plan's
-   * line „Plan poranny czeka” (a boundary still to approve) waits until it is gone, so one line changes; never while hidden nor in the night.
+   * D1069: „Check-in: jak zwykle · Cofnij” for `CLICK_UNDO_MS` after the bar's „jak zwykle”, on the same day, in the place of its question – before the morning
+   * plan's line, which stood under it already (D1109); never while hidden nor in the night.
    */
   private checkinView(m: NonNullable<WidgetEngine['model']>, mono: number): void {
     const v = this.view!
@@ -1195,8 +1226,131 @@ export class WidgetEngine {
     const c = this.checkinLine
     if (c && (c.until <= mono || c.day !== day)) this.checkinLine = null
     if (!this.checkinLine || v.hidden || v.night) return
-    const mine = new Set([reminderLineId(day, 'morning'), reminderLineId(day, 'checkin')])
-    v.lines = [...v.lines.filter((l) => !mine.has(l.id)), { id: `checkinDone:${day}`, text: CHECKIN_USUAL_DONE_TEXT, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }]
+    const plan = v.lines.filter((l) => l.id === reminderLineId(day, 'morning'))
+    v.lines = [...v.lines.filter((l) => !plan.includes(l) && l.id !== reminderLineId(day, 'checkin')), { id: `checkinDone:${day}`, text: CHECKIN_USUAL_DONE_TEXT, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }, ...plan]
+  }
+
+  /** D1109: the morning of `day` as the bar's „Zatwierdź” would write it (`hub.morning.list`); null – not counted now: the line stands without that button. */
+  private async morningList(day: string): Promise<BarMorning | null> {
+    try {
+      const m = (await this.d.morning?.()?.list(this.morningCard?.date === day && this.morningCard.skipDays)) ?? null
+      this.morningFailing = false
+      return m?.date === day ? m : null
+    } catch (e) {
+      if (!this.morningFailing) this.d.log('warn', 'pasek: plan poranny nie policzył się – zostaje „Otwórz”', e)
+      this.morningFailing = true
+      return null
+    }
+  }
+
+  /** D1109: an answer of yours chosen on the card waits there – for a row this morning still asks (one answered meanwhile elsewhere waits for nothing). */
+  private ownWaits({ date, write }: BarMorning): boolean {
+    return this.morningCard?.date === date && this.morningCard.own.some((r) => r === QUEUE_ROW || write.rows.includes(r) || write.waits.some((x) => x.row === r))
+  }
+
+  /** The IPC `morningCard`: what the card holds now – known to the next click at once. */
+  async morningCardSays(card: MorningCardState | null): Promise<void> {
+    if (JSON.stringify(card) === JSON.stringify(this.morningCard)) return
+    this.morningCard = card
+    await this.refresh()
+  }
+
+  /**
+   * D1109: „Plan poranny czeka · Zatwierdź · Otwórz · nie dziś” with what the click writes under it (`morningBarDetail`) – from the start of the reminder, also beside
+   * „Jak się czujesz?” (then „Zatwierdź” writes the check-in „jak zwykle” too, as the card's; no „nie dziś” – it would put the check-in away). While it is written
+   * „Zapisuję…”; then „Zapisano 5 odpowiedzi · Cofnij” for `CLICK_UNDO_MS` in the same place. Not counted now or your own answers waiting on the card – no
+   * „Zatwierdź”. Never while hidden nor in the night.
+   */
+  private morningView(m: NonNullable<WidgetEngine['model']>, mono: number): void {
+    const v = this.view!
+    const day = m.state.grid.date
+    const c = this.morningLine
+    if (c && !c.undoing && (c.until <= mono || c.day !== day)) this.morningLine = null
+    if (v.hidden || v.night) return
+    const id = reminderLineId(day, 'morning')
+    const checkin = reminderLineId(day, 'checkin')
+    const done = `morningDone:${day}`
+    // Its own place: the plan's line or the one after it, of the last view too (`morningShows`) – never two of an id.
+    const at = v.lines.findIndex((l) => l.id === id || l.id === done)
+    const put = (line: BarLine, instead: string[] = []) => {
+      const gone = new Set([id, done, ...instead])
+      const before = v.lines.slice(0, at < 0 ? v.lines.length : at)
+      v.lines = [...before.filter((l) => !gone.has(l.id)), line, ...(at < 0 ? [] : v.lines.slice(at + 1).filter((l) => !gone.has(l.id)))]
+    }
+    const w = this.morningWriting
+    if (w?.day === day) return put({ id, text: 'Plan poranny', detail: w.detail, actions: [{ id: 'writing', label: MORNING_WRITING_TEXT }], dot: false }, w.checkin ? [checkin] : [])
+    if (this.morningLine) return put({ id: done, text: this.morningLine.text, actions: [{ id: 'undo', label: this.morningLine.undoing ? 'Cofam…' : 'Cofnij' }], dot: false })
+    const now = this.morningNow
+    if (!now) return
+    const own = this.ownWaits(now)
+    const said = morningBarDetail(now.write)
+    const asked = v.lines.some((l) => l.id === checkin)
+    const approve: BarAction[] = own ? [] : [{ id: 'approve', label: MORNING_APPROVE_TEXT, accent: true, aria: `${MORNING_APPROVE_TEXT}. ${said.whole}` }]
+    const later: BarAction[] = asked ? [] : [{ id: 'notToday', label: 'nie dziś' }]
+    put({
+      id,
+      text: MORNING_LINE_TEXT,
+      detail: own ? MORNING_OWN_TEXT : said.text,
+      actions: [...approve, { id: 'open', label: 'Otwórz' }, ...later],
+      dot: false
+    })
+  }
+
+  /** D1109: „Zatwierdź” of the plan's line – everything it said, written as the card writes it (`BarMorningPlan.approve`); what was not is said, what was has one „Cofnij”. */
+  private async approveMorning(day: string): Promise<void> {
+    const line = reminderLineId(day, 'morning')
+    const shown = this.morningNow
+    const plan = this.d.morning?.()
+    if (!plan || !shown || shown.date !== day || this.morningWriting || !this.view?.lines.some((l) => l.id === line && l.actions.some((a) => a.id === 'approve'))) return
+    if (this.ownWaits(shown)) {
+      this.say(MORNING_OWN_TEXT)
+      return this.refresh()
+    }
+    const said = morningBarDetail(shown.write)
+    this.morningWriting = { day, checkin: shown.write.checkin != null, detail: said.text }
+    const whys = new Set<string>()
+    this.morningShows()
+    try {
+      const done = await plan.approve(shown, (why) => whys.add(why))
+      if (done) {
+        this.morningLine = { day, done, text: done.text, until: this.mono + CLICK_UNDO_MS, undoing: false }
+        setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+      }
+    } finally {
+      this.morningWriting = null
+    }
+    if (whys.size) this.say([...whys].join(' '))
+    await this.refreshed()
+  }
+
+  /** The click seen at once („Zapisuję…”, „Cofam…”): the last view with this line changed – no count of the day between the click and its writes. */
+  private morningShows(): void {
+    if (!this.model || !this.view) return
+    this.morningView(this.model, this.mono)
+    this.emitView(this.current())
+  }
+
+  /** D1109: „Cofnij” of the line after it – all of the click taken back; what could not be now stays under the line for another try, what changed since stays and is said. */
+  private async undoMorning(day: string): Promise<void> {
+    const c = this.morningLine
+    const plan = this.d.morning?.()
+    if (!c || !plan || c.day !== day || c.undoing || c.until <= this.mono) return
+    c.undoing = true
+    const whys = new Set<string>()
+    this.morningShows()
+    try {
+      const r = await plan.undo(c.done, (why) => whys.add(why))
+      if (r === 'left') {
+        c.text = MORNING_UNDO_LEFT
+        c.until = this.mono + CLICK_UNDO_MS
+        setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+      } else if (this.morningLine === c) this.morningLine = null
+      if (r === 'part') whys.add(MORNING_PART_BACK)
+    } finally {
+      c.undoing = false
+    }
+    if (whys.size) this.say([...whys].join(' '))
+    await this.refreshed()
   }
 
   /**
@@ -1206,7 +1360,7 @@ export class WidgetEngine {
    */
   private async checkinUsual(day: string): Promise<void> {
     const line = reminderLineId(day, 'checkin')
-    if (this.checkingIn || !this.view?.lines.some((l) => l.id === line && l.actions.some((a) => a.id === 'usual'))) return
+    if (this.checkingIn || this.morningWriting?.checkin || !this.view?.lines.some((l) => l.id === line && l.actions.some((a) => a.id === 'usual'))) return
     const folder = this.d.folder()
     if (!folder) return
     this.checkingIn = true
@@ -2004,6 +2158,14 @@ export class WidgetEngine {
         if (kind === 'dayCases') return this.dayCasesClick(id, act)
         // D1069: „Check-in: jak zwykle · Cofnij” after the bar's „jak zwykle”.
         if (kind === 'checkinDone') return act === 'undo' ? this.undoCheckinLine(id) : undefined
+        // D1109: „Zapisano 5 odpowiedzi · Cofnij” after the bar's „Zatwierdź” of the morning plan.
+        if (kind === 'morningDone') return act === 'undo' ? this.undoMorning(id) : undefined
+        // D1111: „Check-in przyjęty: jak zwykle” – „Zmień” opens the card's questions (by your click, D229), „×” closes the line for the day.
+        if (kind === 'checkinAuto') {
+          if (act === 'change') return this.d.showMain(CHECKIN_PAGE)
+          if (act === 'close') await this.d.timer({ a: 'mark', question: line, answer: act, day })
+          return this.refresh()
+        }
         // A reminder (UX13, D565 P21): „Otwórz” / „Rytuał” – the main window on „Dziś” (the morning plan) or the ritual, by your
         // click (D229); „nie dziś” – the day's answer in the log, the line gone for the day.
         if (kind === 'remind') {
@@ -2014,6 +2176,8 @@ export class WidgetEngine {
             if (act === 'questions') return this.d.showMain(CHECKIN_PAGE)
             return
           }
+          if (act === 'approve') return this.approveMorning(id.slice(0, id.indexOf(':')))
+          if (act === 'writing') return
           if (act === 'open') return this.d.showMain(id.endsWith(':ritual') ? 'ritual' : 'today')
           if (act === 'notToday') await this.d.timer({ a: 'mark', question: line, answer: act, day })
           return this.refresh()

@@ -1,7 +1,7 @@
 /**
  * The screens' fixes of 0.26.0 without a DOM (the review of E8, 5.3): a time typed in the ritual and the days not closed
  * – a refused text is never saved as the field's start (A6-14), the hours of the change of time (A8-09); the Monday
- * „Strona B” step closes at once in the window (A6-15).
+ * row „Strona B” of the morning plan (A6-15, D1108).
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -19,7 +19,7 @@ import { STEP_RANGE } from '@shared/model/routines'
 import { durationParser, fieldCommit } from '@renderer/components/fields'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { modalOpen, onModal, tabStep, tabTarget, topModal } from '@renderer/lib/escape'
-import { closeSideB, patchBlockDraft, setBlockDraft, useUi } from '@renderer/store/ui'
+import { patchBlockDraft, setBlockDraft, useUi } from '@renderer/store/ui'
 
 describe('godzina wpisana w rytuale (A6-14, A8-09)', () => {
   it('Esc przy widocznym błędzie pola tylko chowa komunikat i ramkę: wartość zostaje odrzucona, „Zapisz” dalej odmawia (A6-14)', () => {
@@ -89,16 +89,12 @@ describe('szkic nowego bloku przetrwa przejście na inny ekran (A6-17)', () => {
   })
 })
 
-describe('„Strona B” w poniedziałek (A6-15)', () => {
-  it('„Dalej” albo „Pomiń” chowa krok w tym oknie od razu – zanim plik dnia przyjmie odpowiedź', () => {
-    const monday = '2026-11-02'
-    expect(sideBShown(monday, false, useUi.getState().sideBClosed)).toBe(true)
-    closeSideB(monday)
-    expect(sideBShown(monday, false, useUi.getState().sideBClosed)).toBe(false)
-    // Another Monday, a day already answered in its file, a day that is not Monday.
-    expect(sideBShown('2026-11-09', false, useUi.getState().sideBClosed)).toBe(true)
-    expect(sideBShown('2026-11-09', true, null)).toBe(false)
-    expect(sideBShown('2026-11-03', false, null)).toBe(false)
+describe('„Strona B” w poniedziałek (A6-15, D1108)', () => {
+  it('wiersz stoi w poniedziałek, póki plik dnia nie ma odpowiedzi („pomiń” albo „pokaż ▸”, zapisane przez „Zatwierdź”)', () => {
+    expect(sideBShown('2026-11-02', false)).toBe(true)
+    expect(sideBShown('2026-11-02', true)).toBe(false)
+    expect(sideBShown('2026-11-03', false)).toBe(false)
+    expect(sideBShown('2026-11-08', false)).toBe(false)
   })
 })
 

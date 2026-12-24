@@ -8,12 +8,12 @@
  */
 import { blockName, type Names } from '@shared/blockName'
 import type { RuleVerdict } from '@shared/engine/groupEdit'
-import { keepText, type MorningKeep } from '@shared/engine/morningKeep'
+import type { MorningWrite } from '@shared/engine/morningList'
 import { finishedLabel, nextLabel, shortTitle, type WidgetView } from '@shared/widget'
 import type { SearchRecord } from '@shared/search'
 import { PAUSE_LABEL } from '../plan/groupMenu'
 import { judgeBlocks, runBlockGroup } from '../plan/groupRun'
-import { approveMorning } from '../today/morningApprove'
+import { approveMorning, type MorningQueue } from '../today/morningApprove'
 import { blockNowOf, finishBlock, nextBlock, parkBlock, pauseBlock, type BlockNow } from '../today/blockNow'
 import { moveShortcuts } from '../today/MoveDialogs'
 import type { DayModel } from '../../store/day'
@@ -36,7 +36,7 @@ export interface ActionHandlers {
   parkOpen: (date: string, id: string) => unknown
   /** The menu's „Przenieś na dzień…” – to `to`. */
   move: (date: string, id: string, to: string) => unknown
-  approve: (model: DayModel, keep: MorningKeep) => unknown
+  approve: (m: MorningApproval) => unknown
   ritual: () => unknown
 }
 
@@ -47,15 +47,17 @@ export const WINDOW_HANDLERS: ActionHandlers = {
   parkRunning: parkBlock,
   parkOpen: (date, id) => runBlockGroup('today', [id], { kind: 'park' }, { date }),
   move: (date, id, to) => runBlockGroup('today', [id], { kind: 'moveTo', date: to }, { date }),
-  approve: approveMorning,
+  approve: (m) => approveMorning(m.model, m.names, m.write, m.queue),
   ritual: openRitual
 }
 
-/** The plan's „Zatwierdź” as the palette knows it: the day of today, what the button would answer and whether the card stands on the plan's step. */
+/** The plan's „Zatwierdź” as the palette knows it (D1108): the day of today, what the button writes with the answers chosen on the card, the sprawy ticked there. */
 export interface MorningApproval {
   model: DayModel
-  keep: MorningKeep
-  /** The boundary to approve or cards to answer (`approveShown`) and the card on its plan's step (`useMorningStep` – the check-in, „Strona B” and „Cele” come first). */
+  names: Names
+  write: MorningWrite
+  queue: MorningQueue | null
+  /** The boundary to approve or answers to write (`approveShown`). */
   shown: boolean
 }
 
@@ -135,9 +137,9 @@ export function paletteActions(i: ActionsInput): PaletteAction[] {
     }
   }
 
-  // „Zatwierdź plan” (D1076): the button of the plan's card – its words beforehand (what stays „bez zmian”) are the hint.
+  // „Zatwierdź plan” (D1108): the button of the morning's list – its words beforehand („Zapisze: …”) are the hint.
   const m = i.morning
-  if (m?.shown) add(row('approve', 'Zatwierdź plan', { ...(m.keep.parts.length ? { hint: keepText(m.keep) } : {}), keys: 'poranny granica' }), () => void on.approve(m.model, m.keep))
+  if (m?.shown) add(row('approve', 'Zatwierdź plan', { ...(m.write.words.length ? { hint: `zapisze: ${m.write.words.join(', ')}` } : {}), keys: 'poranny granica' }), () => void on.approve(m))
   // „Rytuał”: the bar's button (the ritual is due and not closed); it is the static command's place – the palette leaves that one out while this stands.
   if (bar?.ritual) add(row('ritual', 'Rytuał', { hint: 'rytuał dzisiejszego dnia', keys: 'wieczór podsumowanie' }), () => void on.ritual())
   return out

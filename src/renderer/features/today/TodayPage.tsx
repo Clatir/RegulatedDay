@@ -148,7 +148,6 @@ import { pushedText } from '@shared/engine/pushApart'
 import { hiddenBlocksAmong, useVisibleBlocks } from '../calendars/calendarFilter'
 import { CalendarChips } from '../calendars/CalendarChips'
 import { axisWithRevealed, useVisibleAllDayIn } from '../calendars/visibleViews'
-import { UnclosedDays } from '../ritual/UnclosedDays'
 import { dragPreview } from '@shared/engine/groupDrag'
 import { dragDayGroup } from '../plan/groupDrag'
 import { PHONE_ROW_BUTTON, PhoneDayRow } from './PhoneDayRow'
@@ -1184,7 +1183,6 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             )}
             <AllDayLines page="today" />
             {lateWake && lateShown && <LateWakeCard model={model} lw={lateWake} names={names} />}
-            {isToday && ritualFrom && <UnclosedDays />}
             {isToday && <MorningPlan model={model} names={names} anchor={morningRef} />}
             {ritual && (
               <div ref={ritualRef} data-prompt-card="true">

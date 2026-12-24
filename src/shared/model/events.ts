@@ -122,8 +122,11 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * 31 – a check-in taken back (D1069, T6104: „Check-in: jak zwykle · Cofnij” of the bar, an `undo` of `energy.checkin`) is no anchor of the energy
  * (`liveEnergyEvent`): the energy is „nieznana” again until another check-in, the reward „Reakcja na rezerwę” waits for one – an older version counts
  * it as written (other energy, other descents and rewards): it gives way to this one as the leader.
+ * 32 – the check-in accepted by itself (D1111, T6535: `energy.checkinAuto`, written by the leader at the start of the day's first block of work, only with the
+ * setting „Check-in „jak zwykle” przyjmuje się sam” on) anchors the energy until a check-in of yours – an older version keeps it as an unknown event (the energy
+ * „nieznana”, „Jak się czujesz?” still asked) and never writes one: it gives way to this one as the leader. A log without it counts as before.
  */
-export const RULES_VERSION = 31
+export const RULES_VERSION = 32
 
 /**
  * D1040 (T5940): the rules since which an end of a begun block by „Zaparkuj” (`block.end` rule `park`) parks it – on the list „Zaparkowane”, its rest
@@ -495,6 +498,12 @@ export const SIGNALS: readonly Signal[] = ['glasses', 'earplugs', 'rocking', 'qu
 export type EnergyEvent =
   /** The answers of a check-in by pool (D521: two of the body since 1.27; an older version's has none – T1522). */
   | (EventBase & { k: 'energy.checkin'; at: number; answers: LoggedPools<[Answer, Answer]> })
+  /**
+   * D1111: the check-in „jak zwykle” accepted by itself (`acceptCheckinAt`): `at` – the start of the day's first block of work. The energy counts from it (from that start
+   * as corrected later) while the day has work begun and no check-in of yours (`acceptedCheckin`); the leader takes it back (`undo`) once the work was (T6540).
+   * It is no answer: no evidence of costs, no reward for the reserve, no row of „Statystyki” nor of the CSV.
+   */
+  | (EventBase & { k: 'energy.checkinAuto'; at: number; answers: LoggedPools<[Answer, Answer]> })
   /** `before` – the state before it as its computer knew it (an older version's has no body – T1523). */
   | (EventBase & { k: 'energy.signal'; at: number; signal: Signal; before: LoggedPools<number> | null })
   /** The relative assessment: a pool worse, the same or better. */
@@ -596,6 +605,7 @@ const NEEDS: Record<string, Record<string, (v: unknown) => boolean>> = {
   'observe.alive': { at: isNum },
   'observe.to': { at: isNum },
   'energy.checkin': { at: isNum, answers: isAnswers },
+  'energy.checkinAuto': { at: isNum, answers: isAnswers },
   'energy.signal': { at: isNum, signal: (v) => (SIGNALS as readonly unknown[]).includes(v), before: isValues },
   'energy.relative': { at: isNum, pool: isPool, delta: (v) => v === -10 || v === 0 || v === 10, before: isValues },
   'energy.reserve': { at: isNum, pool: isPool },

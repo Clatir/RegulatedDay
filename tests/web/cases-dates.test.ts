@@ -4,7 +4,9 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DataView, EditEntry, RawRecord, RdApi } from '@shared/api'
+import { paths } from '@shared/data/paths'
 import { caseItems } from '@shared/engine/cases'
+import { morningWrite } from '@shared/engine/morningList'
 import { rdFrom } from '@shared/model/rd'
 import { newTask, requestFrom } from '@shared/model/requests'
 import { logicalDayOf, placeLogical } from '@shared/time/day'
@@ -13,9 +15,8 @@ import { sectionsOf } from '@renderer/features/cases/casesLogic'
 import { searchRecords } from '@renderer/features/search/records'
 import { PAGE_LABEL, pageKeys } from '@renderer/app/pages'
 import { createTask } from '@renderer/store/cases'
-import { skipDeadline } from '@renderer/features/today/dayActions'
 import { deadlineAskKey, DEADLINE_SKIP } from '@shared/engine/caseDates'
-import { useData } from '@renderer/store/data'
+import { editOf, useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
 
 const data = useData.getState()
@@ -223,19 +224,15 @@ describe('Ctrl K: termin w podpowiedzi sprawy (D409)', () => {
   })
 })
 
-describe('plan poranny: „Pomiń” terminu (D409, T855)', () => {
-  it('odpowiedź w pliku dnia jedną edycją – do końca dnia, na każdym komputerze; plan bez zmian', async () => {
+describe('plan poranny: „pomiń” terminu (D409, T855, D1108)', () => {
+  it('zaznaczone wstępnie; „Zatwierdź” zapisuje odpowiedź jednym polem pliku dnia – do końca dnia, na każdym komputerze; plan bez zmian', () => {
     const file: RawRecord = { schema: 1, date: WED, blocks: [], asked: { energyOrder: 'leave' } }
-    const sent: EditEntry[][] = []
-    const rd: Partial<RdApi> = {
-      dayFiles: async () => ({ [WED]: file }),
-      edit: async (entries) => (sent.push(entries), entries.map(() => ({ status: 'applied' as const }))),
-      dataView: async () => ({ today: WED }) as DataView
-    }
-    ;(globalThis as unknown as { window: { rd: Partial<RdApi> } }).window = { rd }
-    useData.setState({ view: { today: WED } as DataView })
-    expect(await skipDeadline(WED, file, 't1')).toEqual([{ status: 'applied' }])
+    const input = { date: WED, checkin: null, days: [], worse: null, behind: [], sessions: [], holidays: [], series: [], dayType: 'zwykly' as const, lighter: false, deadlines: [{ id: 't1', title: 'Umowa', due: 'dziś' }], order: null, sideB: null, goals: null, boundary: null }
+    const { raw, rows } = morningWrite(input).files[0]!.edit(file)
+    expect(rows).toEqual(['deadline:t1'])
     // One field of `asked` (two computers skipping two sprawy meet without a question).
-    expect(sent.map((e) => e.map((x) => x.edits.map((y) => [y.path.join('.'), y.value])))).toEqual([[[[`asked.${deadlineAskKey('t1')}`, DEADLINE_SKIP]]]])
+    expect(editOf(paths.day(WED), file, raw as RawRecord)!.edits.map((y) => [y.path.join('.'), y.value])).toEqual([[`asked.${deadlineAskKey('t1')}`, DEADLINE_SKIP]])
+    // Skipped meanwhile on another device: nothing to write.
+    expect(morningWrite(input).files[0]!.edit(raw).rows).toEqual([])
   })
 })

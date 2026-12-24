@@ -13,20 +13,19 @@ import { pushedText } from '@shared/engine/pushApart'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
 import { paths } from '@shared/data/paths'
 import { marketDay } from '@shared/calendar/holidays'
-import { deadlineSkippedRaw } from '@shared/engine/caseDates'
-import { namingOf, snapshotOf } from '@shared/engine/context'
+import { snapshotOf } from '@shared/engine/context'
 import { begunIds, foldFacts } from '@shared/engine/facts'
 import type { Freed } from '@shared/engine/gaps'
 import { gridOf } from '@shared/engine/grid'
 import type { AnyEvent } from '@shared/model/events'
 import { createDay, dayPlan } from '@shared/engine/createDay'
 import { copiedDay, moveBetweenDays, NO_STAY, onlySelected, stayRuleOf, wakeChange } from '@shared/engine/planEdit'
-import type { DayContext, DayState } from '@shared/engine/day'
-import { energyNow, type EnergyState } from '@shared/engine/energy'
-import { cheapestSwap, energyOrderVariant, lowestEnergy, reserveWarned, type CheapestSwap } from '@shared/engine/energyOrder'
+import type { DayContext } from '@shared/engine/day'
+import { energyNow } from '@shared/engine/energy'
+import { cheapestSwap, reserveWarned, type CheapestSwap } from '@shared/engine/energyOrder'
 import type { Variant } from '@shared/engine/variants'
-import { nameById, type Names } from '@shared/blockName'
-import { besideMinOf, dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
+import type { Names } from '@shared/blockName'
+import { besideMinOf, dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { countLabel, logicalClock, plDate, plDateWithWeekday, plural } from '@shared/format'
 import { keptText } from '@shared/groupText'
 import type { DaySnapshot } from '@shared/model/events'
@@ -38,7 +37,8 @@ import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer
 import { runOffText } from '@shared/engine/moveAhead'
 import { checkinSkipId } from '@shared/engine/reminders'
 import { selfStartLineId, SELF_START_SKIP } from '@shared/engine/selfRun'
-import { ENERGY_ORDER_ASKED } from '@shared/engine/morningKeep'
+import { ENERGY_ORDER_ASKED } from '@shared/engine/morningList'
+import { ENERGY_ORDER_HOLD_MIN, energyOrderFor, energyOrderKey, energyOrderMemo } from '@shared/engine/energyOrderAsk'
 import { PLAN_CHANGED_TEXT, type DayEdit } from '../../store/dayUndo'
 import { UNDO_DONE, UNDO_KEPT } from '../../lib/undoStack'
 import { undoDaysToast } from '../calendar/dayGroup'
@@ -286,95 +286,19 @@ export const resizedText = (name: string, startMin: number | undefined, duration
 
 export { PLAN_CHANGED_TEXT }
 
-// The key of the morning plan's answer „Zostaw” to „Ułóż pod energię” in the day's `asked` (D377) – with the answers of „Zatwierdź” (D1076).
-export { ENERGY_ORDER_ASKED }
+// „Ułóż pod energię” of the morning plan: its count is shared with the bar's „Zatwierdź” (D1109) – `engine/energyOrderAsk.ts`.
+export { ENERGY_ORDER_ASKED, ENERGY_ORDER_HOLD_MIN, energyOrderFor, energyOrderKey }
 
-/**
- * The morning plan's „Ułóż pod energię” (D369, D374, D377): the variant of today's plan, or null – none, or left („Zostaw”)
- * for the day (its answer in the day's file, as the plan's other questions: on every computer, to the day's end).
- */
-export function energyOrderFor(m: EnergyOrderDay, names: Names): Variant | null {
-  if (m.dayFile?.asked[ENERGY_ORDER_ASKED] != null) return null
-  const naming = namingOf(m.ctx, m.state.facts)
-  return energyOrderVariant(m.ctx, m.state, m.energy, (b) => nameById(b.id, naming, names))
-}
+const orderMemo = energyOrderMemo()
 
-/** What the morning plan counts „Ułóż pod energię” on: the day as counted (`DayModel`). */
-type EnergyOrderDay = { ctx: DayContext; state: DayState; energy: EnergyState; dayFile: DayFile | null }
-
-/** The minutes of the clock one count of „Ułóż pod energię” holds for at most (T616). */
-export const ENERGY_ORDER_HOLD_MIN = 5
-
-/**
- * What „Ułóż pod energię” depends on in the day counted at a minute (T616): the plan and the snapshot, the routines' costs (D512,
- * T2627), the wake of the day and of the next one and the bedtime's forecast (where the lowest energy is looked for), the log, the energy module and
- * the calibration, the lowest energy from now, the answer „Zostaw”, where the forecast places the blocks (a running one by
- * its end – its start is now) and the clock in steps of `ENERGY_ORDER_HOLD_MIN` (the lowest from now moves with the time).
- * The window's count every 30 s changes it at most every 5 min, a block due now (placed at now) – each minute.
- */
-export function energyOrderKey(m: EnergyOrderDay): string {
-  const places = m.state.forecast.map((p) => `${p.block.id}:${p.running ? '' : p.from}:${p.to}:${p.bg ? 1 : 0}`).join(',')
-  const last = m.ctx.events.at(-1) as { id?: unknown } | undefined
-  return [
-    JSON.stringify(m.ctx.plan),
-    JSON.stringify(m.ctx.snapshot),
-    // The costs of the routines (D512): a cost changed in „Rutyny” changes the blocks' costs, not the plan nor the log.
-    JSON.stringify(m.ctx.routineCosts ?? null),
-    // D648: the routines counted in no energy while not begun in the background – a switch in „Rutyny” changes neither the plan nor the log.
-    JSON.stringify(m.ctx.routinesNoEnergy ?? null),
-    m.ctx.wakeMin,
-    m.ctx.nextWakeMin,
-    m.state.bedtime.forecast,
-    Math.floor(m.state.now / ENERGY_ORDER_HOLD_MIN),
-    m.ctx.events.length,
-    String(last?.id ?? ''),
-    m.energy.enabled,
-    m.energy.variants,
-    // D688: today from now on as the lanes count it (what the search counts).
-    lowestEnergy(energyNow(m.ctx, m.state, m.energy)) ?? '',
-    m.dayFile?.asked[ENERGY_ORDER_ASKED] ?? '',
-    places
-  ].join('|')
-}
-
-/** The last variant counted for the morning plan, by its key and the names it was named with. */
-let lastOrder: { key: string; names: Names; value: Variant | null } | null = null
-
-/** The same names: the settings are in the key; the window makes `Names` anew at each count, its lists stay. */
-const sameNames = (a: Names, b: Names) => a.rd === b.rd && a.routines === b.routines && a.requests === b.requests
-
-/**
- * `energyOrderFor` counted again only when its key changes (T616): the search (orders of each gap, the day counted again)
- * runs in the window's thread – not for a count of the day that only moved the clock within its step.
- */
-export function energyOrderCached(m: EnergyOrderDay, names: Names): Variant | null {
-  const key = energyOrderKey(m)
-  if (lastOrder && lastOrder.key === key && sameNames(lastOrder.names, names)) return lastOrder.value
-  const value = energyOrderFor(m, names)
-  lastOrder = { key, names, value }
-  return value
-}
+/** `energyOrderFor` of the window counted again only when its key changes (T616) – the window's own memory. */
+export const energyOrderCached = orderMemo.of
 
 /** The memory of `energyOrderCached` emptied (tests: one file's day never answers for another's). */
-export function resetEnergyOrderCache(): void {
-  lastOrder = null
-}
+export const resetEnergyOrderCache = orderMemo.reset
 
 /** The window's note when „Ułóż” finds the plan as it would make it (D379). */
 export const PLAN_ALREADY_TEXT = 'Plan już jest tak ułożony.'
-
-/** „Zostaw” of the morning plan's „Ułóż pod energię” (D377): the card does not come back that day. */
-export function leaveEnergyOrder(date: string, seen: RawRecord | null): Promise<EditOutcome[] | null> {
-  return saveDay(date, seen, (r) => setAsked(r, ENERGY_ORDER_ASKED, 'leave'))
-}
-
-/**
- * „Pomiń” of a sprawa on the morning plan's card of due dates (D409, T855): its answer in the day's `asked` – the card
- * leaves it out to the day's end, on every computer (`deadlineCases`). „Na Dziś” is `moveCase(id, 'today')`.
- */
-export function skipDeadline(date: string, seen: RawRecord | null, id: string): Promise<EditOutcome[] | null> {
-  return saveDay(date, seen, (r) => deadlineSkippedRaw(r, date, id))
-}
 
 /** The new starts of „Ułóż pod energię” (D369) as blocks of the plan the window knows (one gone from it meanwhile – left out). */
 export function variantStarts(plan: readonly PlanBlock[], v: Pick<Variant, 'changes'>): PushedStart[] {
@@ -387,12 +311,13 @@ export function variantStarts(plan: readonly PlanBlock[], v: Pick<Variant, 'chan
 /**
  * „Ułóż pod energię” from the morning plan (D369, D374): the new starts as one edit of today's file, in its turn, each over
  * the block as the file holds it then. Saved – the bar keeps „Przestawiono: <label> · Cofnij” (the main process, as after
- * a variant picked in the bar, D313): its „Cofnij” takes this one edit back.
+ * a variant picked in the bar, D313): its „Cofnij” takes this one edit back. `say` – the morning's „Zatwierdź” puts that „Cofnij” into its own (D1108).
  */
-export async function arrangeDayBlocks(date: string, seen: RawRecord | null, starts: readonly PushedStart[], label: string, ctx?: CountedDay): Promise<{ out: EditOutcome[] | null; already: boolean }> {
+export async function arrangeDayBlocks(date: string, seen: RawRecord | null, starts: readonly PushedStart[], label: string, ctx?: CountedDay, say?: (text: string, undo: () => Promise<string | void>) => unknown): Promise<{ out: EditOutcome[] | null; already: boolean }> {
   const { out, sent } = await saveStarts(date, seen, starts, ctx)
   if (sent.already) return { out, already: true }
-  if (isSaved(out) && sent.entry) {
+  if (isSaved(out) && sent.entry && say) say(label, () => undoEditAnswer(date, sent.entry!, sent.after))
+  else if (isSaved(out) && sent.entry) {
     try {
       await window.rd.planArranged(date, label, sent.entry, sent.after)
     } catch {

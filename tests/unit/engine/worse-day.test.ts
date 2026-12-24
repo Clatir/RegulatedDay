@@ -5,10 +5,10 @@
  * stays as a period gone by, the proposal does not come back that day).
  */
 import { describe, expect, it } from 'vitest'
-import { setRoutineSteps, type Raw } from '@shared/data/dayEdits'
+import { setAsked, setRoutineSteps, type Raw } from '@shared/data/dayEdits'
 import { gridOf, idxOfLogical, atOf } from '@shared/engine/grid'
 import { routineVersionEdits } from '@shared/engine/steps'
-import { dayCheckin, undoApprovalCase, withApprovalId, worseDayAccept, worseDayProposal, worseDayText, worseDayUndo, worsePools, worseUndoText, WORSE_DAY_ALREADY, WORSE_DAY_NONE, type WorseAccept } from '@shared/engine/worseDay'
+import { dayCheckin, undoApprovalCase, withApprovalId, withWorseOf, worseDayAccept, worseDayProposal, worseDayText, worseDayUndo, worsePools, worseUndoText, WORSE_DAY_ALREADY, WORSE_DAY_NONE, type WorseAccept } from '@shared/engine/worseDay'
 import { fieldByKey, TOGGLE_FIELDS } from '@shared/model/fields'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { DEFAULT_SETTINGS, settingsFrom } from '@shared/model/settings'
@@ -240,6 +240,32 @@ describe('„Cofnij” gorszego dnia (D587)', () => {
     expect(file.worseDay).toMatchObject({ at: s.at('09:00'), earlierMin: 60, undoneAt: s.at('09:05'), routines: [] })
     expect(file.asked.worseDay).toBe('no')
     expect(worseUndoText(DATE, u)).toBe('Cofnięto gorszy dzień.')
+  })
+
+  it('cofnięcie całego poranka (`asksAgain`, D1108): rutyny i znak jak wyżej, a pytanie zostaje bez odpowiedzi – wraca z check-inem', () => {
+    const { s, plan, out } = accepted()
+    const u = worseDayUndo({ date: DATE, raw: out.raw, plan, state: s.state('09:05', withMark(out.raw)), events: s.contextAt(s.at('09:05')).events, at: s.at('09:05'), asksAgain: true })
+    if ('error' in u) throw new Error(u.error)
+    expect(u.restored).toEqual(['later'])
+    const file = dayFileFrom(u.raw, DATE)
+    expect(file.worseDay).toMatchObject({ undoneAt: s.at('09:05') })
+    expect(file.asked.worseDay).toBeUndefined()
+  })
+
+  it('cofnięcie innej zmiany pliku dnia nie patrzy na znak i pytanie gorszego dnia (`withWorseOf`) – reszta pliku jak była', () => {
+    const { s, plan, out } = accepted()
+    const u = undo(s, plan, '09:05', out.raw)
+    const before = { schema: 1, date: DATE, dayType: 'zwykly', asked: { 'series:s1': 'ok' } }
+    // The day of regeneration was written before the worse day: its file without the mark, the day's file now with its ended period.
+    const made = { ...before, dayType: 'regeneracyjny' }
+    const now = { ...made, worseDay: u.raw.worseDay, asked: { ...before.asked, worseDay: 'no' } }
+    expect(withWorseOf(now, made, DATE)).toEqual(now)
+    expect(withWorseOf(now, before, DATE)).toEqual({ ...now, dayType: 'zwykly' })
+    // Another change of the file is still seen; without a worse day nothing is added.
+    expect(withWorseOf({ ...now, dayType: 'wolny' }, made, DATE)).not.toEqual({ ...now, dayType: 'wolny' })
+    expect(withWorseOf(made, before, DATE)).toEqual(before)
+    expect(withWorseOf(null, null, DATE)).toBeNull()
+    expect(withWorseOf(made, setAsked(made, 'worseDay', 'no'), DATE)).toEqual(made)
   })
 
   it('wpis wersji sprzed przyjęcia wraca dokładnie taki, jaki był', () => {

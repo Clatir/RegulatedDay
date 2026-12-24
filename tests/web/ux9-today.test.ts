@@ -2,12 +2,12 @@
 /**
  * UX9 („Dziś” lżej: D3, D4, D7, D8, D10; D563 P10, P11): the panel of a new block says it is a draft („Nowy blok”, „Zapisze się, gdy
  * opuścisz panel · Esc – odrzuć”); the day's warnings stand only in the side panel and in the block's panel (never in the morning plan);
- * „Zatwierdź” sits in the morning plan's header; a routine's card ends with „Zakończ rutynę (3 z 5)”; the unit and the range of a cost
+ * „Zatwierdź” of the morning plan stands once – at the end of its list, or in the header of the folded card (D1108); a routine's card ends with „Zakończ rutynę (3 z 5)”; the unit and the range of a cost
  * stand in the legend (under „?”) and in the small window of a tile; „Dzień w liczbach” explains its rows; „Tydzień” and the small
  * window of a new block say what the gestures do; the note's toolbar says what Esc does.
  */
 import { readFileSync } from 'node:fs'
-import { act, createElement, Fragment } from 'react'
+import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DataView } from '@shared/api'
@@ -25,8 +25,6 @@ import { Timeline, type TimelineItem } from '@renderer/features/plan/Timeline'
 import { NoteEditor } from '@renderer/features/note/NoteEditor'
 import { DayNumbers, DaySummary } from '@renderer/features/today/DayNumbers'
 import { DayWarnings, dayWarningTexts } from '@renderer/features/today/DayWarnings'
-import { Boundary, MorningHeader } from '@renderer/features/today/MorningPlan'
-import { useBusy } from '@renderer/lib/busy'
 import { RoutineCard, RoutinesWaiting } from '@renderer/features/today/RoutineCard'
 import { BlockDayNotes } from '@renderer/features/today/DayNotes'
 import { SidePanel } from '@renderer/features/today/TodayPage'
@@ -40,6 +38,7 @@ import type { DayModel } from '@renderer/store/day'
 import { useDaysView, useWeekView } from '@renderer/store/horizon'
 import { NO_MEMORY, useUi } from '@renderer/store/ui'
 import { block as dslBlock, hourlyToWhole, Scenario } from '../unit/engine/dsl'
+import { morningCard, morningModel, morningNames, stubMorning } from './morningCard'
 
 vi.mock('@renderer/store/horizon', () => ({ useWeekView: vi.fn(), useDaysView: vi.fn(), useGoalsView: vi.fn(() => ({ view: null, failed: false })), useMonthView: vi.fn() }))
 vi.mock('@renderer/store/data', async (orig) => ({ ...(await orig<typeof import('@renderer/store/data')>()), logEvents: vi.fn(async () => true) }))
@@ -216,59 +215,82 @@ describe('ostrzeżenia dnia (D3, P10)', () => {
   })
 })
 
-describe('„Zatwierdź” w nagłówku planu porannego (D8)', () => {
-  const header = (model: DayModel, o: { open?: boolean; plan?: boolean; onToggle?: () => void } = {}) => render(createElement(MorningHeader, { model, open: o.open ?? true, plan: o.plan ?? true, onToggle: o.onToggle ?? (() => undefined) }))
-
-  it('propozycja granicy bez zatwierdzenia: przycisk w nagłówku zatwierdza plan jak „Zatwierdź” na dole', async () => {
-    const { state, model } = proposed()
-    expect(state.boundary.proposal).not.toBeNull()
-    expect(state.boundary.approved).toBeNull()
-    await header(model)
-    expect(q('morning-approve')!.textContent).toBe('Zatwierdź')
-    await act(async () => click(q('morning-approve')!))
-    expect(logEvents).toHaveBeenCalledTimes(1)
-    expect(logEvents).toHaveBeenCalledWith([expect.objectContaining({ k: 'boundary.approve', day: DATE, auto: false, plan: ['a'] })])
-  })
-
-  it('przycisk jest obok przycisku zwijania (nie w nim) – klik nie zwija karty', async () => {
-    const { model } = proposed()
-    const onToggle = vi.fn()
-    await header(model, { onToggle })
-    expect(q('morning-approve')!.closest('button:not([data-testid="morning-approve"])')).toBeNull()
-    await act(async () => click(q('morning-approve')!))
-    expect(onToggle).not.toHaveBeenCalled()
+describe('„Zatwierdź” planu porannego: w nagłówku zwiniętej karty, na końcu listy rozwiniętej (D8, D1108)', () => {
+  const open = async (model: DayModel, o: { goals?: boolean } = {}) => {
+    const { checkin } = stubMorning(DATE, { dayData: async (d) => (d === DATE ? model.data : { ...model.data, date: d, events: [] }) })
+    await render(morningCard(model, { names: morningNames(DATE, o) }))
+    return { checkin }
+  }
+  const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+  const fold = async () => {
     await act(async () => click(q('morning-toggle')!))
-    expect(onToggle).toHaveBeenCalledTimes(1)
+    expect(q('morning-steps')).toBeNull()
+  }
+  const day = (o: Parameters<typeof morningModel>[3] = {}) => morningModel(new Scenario({ date: DATE, plan: [dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 })] }), DATE, '07:00', o)
+
+  it('propozycja granicy bez zatwierdzenia: „Zatwierdź” nagłówka zwiniętej karty zatwierdza plan jak to na końcu listy', async () => {
+    const model = day()
+    expect(model.state.boundary.proposal).not.toBeNull()
+    for (const folded of [false, true]) {
+      vi.mocked(logEvents).mockClear()
+      await open(model)
+      if (folded) await fold()
+      expect(q(folded ? 'morning-plan-head' : 'morning-foot')!.contains(q('morning-approve'))).toBe(true)
+      expect(q('morning-approve')!.textContent).toBe('Zatwierdź')
+      await act(async () => click(q('morning-approve')!))
+      await settle()
+      expect(logEvents).toHaveBeenCalledTimes(1)
+      expect(logEvents).toHaveBeenCalledWith([expect.objectContaining({ k: 'boundary.approve', day: DATE, auto: false, plan: ['a'] })])
+      act(() => root!.unmount())
+      host!.remove()
+    }
   })
 
-  it('oba „Zatwierdź” (nagłówek i dół karty) mają wspólne „zajęte” – drugi klik w czasie zapisu nie zatwierdza drugi raz', async () => {
-    const { model } = proposed()
+  it('zawsze jedno „Zatwierdź”, nie w przycisku zwijania – klik nie zwija ani nie rozwija karty', async () => {
+    await open(day())
+    expect(document.querySelectorAll('[data-testid="morning-approve"]')).toHaveLength(1)
+    await fold()
+    expect(document.querySelectorAll('[data-testid="morning-approve"]')).toHaveLength(1)
+    expect(q('morning-toggle')!.contains(q('morning-approve'))).toBe(false)
+    vi.mocked(logEvents).mockResolvedValue(false)
+    await act(async () => click(q('morning-approve')!))
+    await settle()
+    expect(q('morning-toggle')!.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('w czasie zapisu cała karta jest „zajęta” („Zatwierdź”, odpowiedzi, „Gorszy dzień”) – drugi klik nie zatwierdza drugi raz', async () => {
     let finish: (v: boolean) => void = () => undefined
     vi.mocked(logEvents).mockImplementationOnce(() => new Promise<boolean>((r) => (finish = r)))
-    const Both = () => {
-      const busy = useBusy()
-      return createElement(Fragment, null, createElement(MorningHeader, { model, open: true, plan: true, onToggle: () => undefined, busy }), createElement(Boundary, { model, lm: () => '08:00', approved: null, proposal: model.state.boundary.proposal, busy }))
-    }
-    await render(createElement(Both))
-    expect((q('boundary-approve') as HTMLButtonElement).disabled).toBe(false)
+    const { checkin } = await open(day({ checkinAt: null }))
     await act(async () => click(q('morning-approve')!))
-    expect((q('morning-approve') as HTMLButtonElement).disabled).toBe(true)
-    expect((q('boundary-approve') as HTMLButtonElement).disabled).toBe(true)
-    await act(async () => click(q('boundary-approve')!))
+    await settle()
     expect(logEvents).toHaveBeenCalledTimes(1)
+    for (const id of ['morning-approve', 'checkin-usual', 'worse-day']) expect((q(id) as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => click(q('morning-approve')!))
     await act(async () => finish(true))
+    expect(logEvents).toHaveBeenCalledTimes(1)
+    expect(checkin).toHaveBeenCalledTimes(1)
   })
 
-  it('bez przycisku: krok pytań (check-in, cele, Strona B), plan zatwierdzony, dzień bez propozycji', async () => {
-    const { model } = proposed()
-    await header(model, { plan: false })
-    expect(q('morning-approve')).toBeNull()
-    act(() => root!.unmount())
-    const approved = new Scenario({ date: DATE, plan: [dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 })] }).approve('09:30', '07:00')
-    const st = approved.state('07:30')
-    await header({ date: DATE, state: st, ctx: approved.contextAt(approved.at('07:30')), dayFile: null, data: { dayFile: null } } as unknown as DayModel)
+  it('bez przycisku: plan zatwierdzony i nic do decyzji, dzień bez propozycji; zatwierdzony z wierszem listy – jest i nie zatwierdza drugi raz', async () => {
+    await open(day({ approved: true }))
     expect(q('morning-approve')).toBeNull()
     expect(q('morning-plan-head')!.textContent).toContain('zatwierdzony')
+    act(() => root!.unmount())
+    host!.remove()
+    const empty = morningModel(new Scenario({ date: DATE, plan: [] }), DATE)
+    await open(empty)
+    expect(empty.state.boundary.proposal).toBeNull()
+    expect(q('morning-approve')).toBeNull()
+    expect(q('morning-state')!.textContent).toBe('nic do decyzji')
+    act(() => root!.unmount())
+    host!.remove()
+    const { checkin } = await open(day({ approved: true, checkinAt: null }))
+    expect(q('morning-state')!.textContent).toBe('zatwierdzony · do decyzji 1')
+    await act(async () => click(q('morning-approve')!))
+    await settle()
+    expect(checkin).toHaveBeenCalledTimes(1)
+    expect(logEvents).not.toHaveBeenCalled()
   })
 })
 

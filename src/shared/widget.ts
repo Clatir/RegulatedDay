@@ -56,6 +56,11 @@ export interface BarLine {
    */
   asks?: string
   /**
+   * D1109: what the line's button writes, said under its words („Zapisze: wczoraj jak zapisano, granica 17:45.”) – small and muted, the first things only
+   * („… i jeszcze 3 bez zmian” – all of it for a reader in the button's `aria`, for the eye on the card).
+   */
+  detail?: string
+  /**
    * D1126, the phone only: the line answers a click – when that click was, on the main process's monotonic clock (ms), for its `CLICK_UNDO_MS`: the row under
    * the folded bar shows the newest one (`phoneRow`). A line that stands longer in the bar („Zapisano: … · Cofnij”) has it for those 10 s only.
    */
@@ -648,7 +653,7 @@ export const NO_FOLDER_LINE = 'nofolder'
 export const SEEN_LINE = /^(next|next2|workEnd|return|absence|shutdown|reserve|remind):\d{4}-\d{2}-\d{2}:/
 
 /** A line that in a quiet mode always waits in „⋯” (`barLines`; the phone's row under the folded bar – `phoneRow`). */
-export const foldsInQuiet = (l: Pick<BarLine, 'id' | 'asks'>): boolean => l.id.startsWith('routine:') || l.id.startsWith('task:') || /^felt(Said|Skip)?:/.test(l.id) || (DAY_LINE.test(l.id) && !l.asks)
+export const foldsInQuiet = (l: Pick<BarLine, 'id' | 'asks'>): boolean => /^(routine|task|checkinAuto):/.test(l.id) || /^felt(Said|Skip)?:/.test(l.id) || (DAY_LINE.test(l.id) && !l.asks)
 
 /**
  * The lines on view and those gathered in „⋯”: in a quiet mode one fits, otherwise two; a routine's line (D328),

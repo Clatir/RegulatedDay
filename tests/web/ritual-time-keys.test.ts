@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * UX4 (B8): the time of an answer about a day – in the ritual and in the days not closed – follows the convention of the fields
+ * UX4 (B8): the time of an answer about a day – in the ritual and in the rows of the days not closed of the morning plan – follows the convention of the fields
  * (spec „Edycja pól”): Enter commits the text and writes the answer (as „Zapisz”), the first Esc throws the typed text away, the
  * next Esc closes the editor without writing anything; a refused text is never written by Enter.
  */
@@ -9,15 +9,17 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { UnclosedDay } from '@shared/api'
 import type { RitualRow, RitualView } from '@shared/engine/ritual'
+import { morningRows, morningWrite, type MorningListInput, type MorningPicks } from '@shared/engine/morningList'
 import { rdFrom } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { logicalMinuteOf } from '@shared/time/day'
 import { DayTime } from '@renderer/features/ritual/dayTime'
 import { RitualPanel } from '@renderer/features/ritual/RitualPanel'
-import { UnclosedDays } from '@renderer/features/ritual/UnclosedDays'
+import { MorningRows } from '@renderer/features/today/MorningRows'
+import { morningDayOf, type MorningList } from '@renderer/features/today/useMorningList'
 import type { DayModel } from '@renderer/store/day'
 import { installEscape, setWindowEscape } from '@renderer/lib/escape'
-import { useUi } from '@renderer/store/ui'
+import { morningOf, useUi } from '@renderer/store/ui'
 
 const DAY = '2026-11-13'
 const workEnd = { id: 'we', afterClose: false, kind: 'workEnd', end: 780, confirmed: false, explain: { from: 780, asProject: false } } as unknown as RitualRow
@@ -166,36 +168,48 @@ describe('odcinek, który nie był odpoczynkiem: Enter zapisuje z „Od” i z �
   })
 })
 
-describe('godzina w „Niezamkniętych dniach”: Enter zapisuje, Esc anuluje', () => {
+describe('godzina w wierszu niezamkniętego dnia planu porannego (D1108): Enter bierze godzinę do „Zatwierdź”, Esc anuluje', () => {
+  const TODAY = '2026-11-14'
+  const FIELD = `[data-testid="unclosed-time-${DAY}"]`
+  const listOf = (picks: MorningPicks) => ({ rows: morningRows(input_), picks, unclosed: { open: [day], later: [], failed: false, retry: () => undefined }, write: morningWrite(input_, picks) }) as unknown as MorningList
+  const input_ = { date: TODAY, checkin: null, days: [morningDayOf(day)], worse: null, behind: [], sessions: [], holidays: [], series: [], dayType: 'zwykly', lighter: false, deadlines: [], order: null, sideB: null, goals: null, boundary: null } as MorningListInput
+  const words = () => host!.querySelector('[data-testid="words"]')!.textContent
   async function openMorning() {
-    const rd = {
-      unclosedDays: vi.fn(async () => [day]),
-      ritualAnswer: vi.fn(async () => ({ ok: true, why: null, confirm: null }))
+    ;(window as unknown as { rd: unknown }).rd = {}
+    useUi.setState({ morning: null })
+    const Rows = () => {
+      const { picks } = morningOf(
+        useUi((u) => u.morning),
+        TODAY
+      )
+      const list = listOf(picks)
+      return createElement('div', null, createElement(MorningRows, { date: TODAY, list, disabled: false }), createElement('span', { 'data-testid': 'words' }, list.write.words.join(', ')))
     }
-    ;(window as unknown as { rd: unknown }).rd = rd
-    await mount(createElement(UnclosedDays))
+    await mount(createElement(Rows))
     await act(async () => void host!.querySelector<HTMLElement>(`[data-testid="unclosed-workedUntil-${DAY}"]`)!.click())
-    return rd
   }
-  const FIELD = 'input[aria-label="Pracowałem do …"]'
 
-  it('Enter zapisuje wpisaną godzinę', async () => {
-    const rd = await openMorning()
+  it('Enter bierze wpisaną godzinę: słowa mówią, co zapisze „Zatwierdź”; odrzucony tekst zostaje bez odpowiedzi', async () => {
+    await openMorning()
+    expect(words()).toBe('wczoraj: praca do 17:00')
     await type(input(FIELD), '14:20')
     await key(input(FIELD), 'Enter')
     await flush()
-    expect(rd.ritualAnswer).toHaveBeenCalledTimes(1)
-    expect((rd.ritualAnswer.mock.calls[0] as unknown as unknown[]).slice(0, 3)).toEqual([DAY, 'we', 'workedUntil'])
+    expect(words()).toBe('wczoraj: praca do 14:20')
+    await type(input(FIELD), '25:99')
+    await key(input(FIELD), 'Enter')
+    await flush()
+    expect(words()).toBe('')
   })
 
-  it('Esc, Esc: tekst wyrzucony, potem edytor zamknięty bez zapisu', async () => {
-    const rd = await openMorning()
+  it('Esc, Esc: tekst wyrzucony, potem pole zamknięte, a dzień znów bez odpowiedzi', async () => {
+    await openMorning()
     await type(input(FIELD), '14:20')
     await keyFocused('Escape')
     expect(document.activeElement).toBe(input(FIELD))
     await keyFocused('Escape')
     expect(host!.querySelector(FIELD)).toBeNull()
-    expect(rd.ritualAnswer).not.toHaveBeenCalled()
+    expect(host!.querySelector<HTMLElement>('[data-morning-row]')!.dataset.answer).toBe('')
     expect(windowEscape).not.toHaveBeenCalled()
   })
 })

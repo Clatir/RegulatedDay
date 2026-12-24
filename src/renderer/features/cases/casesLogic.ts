@@ -3,7 +3,7 @@
  * as the page shows them (the header of „Dziś” with its sum, „Zrobione” of the last 7 days and „Pokaż starsze”), the line
  * that says where a sprawa stands („zaplanowane …”, „wróciło z Dziś …”, „porzucone”), and the texts that name a sprawa (a task by its title, a request by its person).
  */
-import { deadlineCases, doText, type DueBadge } from '@shared/engine/caseDates'
+import { doText, type DueBadge } from '@shared/engine/caseDates'
 import { repeatText } from '@shared/engine/caseRepeat'
 import { SERIES_MARK } from '@shared/seriesText'
 import { priorityLine, priorityWithoutPlace } from '@shared/engine/casePriority'
@@ -130,10 +130,5 @@ export const PRIORITY_CHOICES: Array<{ value: PriorityChoice; label: string }> =
 /** How a due date's badge is drawn: past it red („over”), the rest muted („soon”) – D409. */
 export const dueTone = (b: Pick<DueBadge, 'kind'>): 'over' | 'soon' => (b.kind === 'over' ? 'over' : 'soon')
 
-/**
- * The morning plan's card „Terminy” (D409): `deadlineCases` of the sprawy the page shows (the module of requests off – the tasks'
- * alone, as the page and the panel have it – T763). `offered` – what the step of requests and tasks offers (`morningCases`, counted once
- * by the morning plan): its requests have their badge there, not on the card (D454). Empty – no card.
- */
-export const morningDeadlines = (items: readonly CaseItem[], requestsOn: boolean, blocks: readonly Pick<PlanBlock, 'task' | 'requests'>[], today: string, thresholdDays: number, asked: Readonly<Record<string, string>>, offered: { requests: readonly CaseItem[] }): CaseItem[] =>
-  deadlineCases(items.filter((x) => requestsOn || x.record.kind === 'task'), blocks, today, thresholdDays, asked, new Set(offered.requests.map((x) => x.record.id)))
+// The morning plan's rows „Terminy” (D409): shared with the bar's „Zatwierdź” (D1109).
+export { morningDeadlines } from '@shared/engine/morningInput'

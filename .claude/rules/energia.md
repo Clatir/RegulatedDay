@@ -112,11 +112,10 @@ nagroda „Reakcja na rezerwę” w tabeli „Grywalizacja”. Decyzje T436–T4
   zamknięcie: jej początek to chwila wejścia (w odcinku, do którego starsza sięga); wejście krótsze niż `START_GRACE_MS` (2 min, jak `GAP_MS` śledzenia; krótkie pisanie tuż po starcie ginie – świadomie) od początku
   odcinka zaczętego `why: 'start'` (tylko ten powód) nie jest wejściem (restart: obserwacja od otwarcia folderu, pierwsza luka od startu
   śledzenia). Nieznany / brak `why` – żadna z reguł. Okno: `features/today/shortNight.ts` –
-  `useShortNight(dziś, on)` w `MorningPlan` (`on` = check-in przed Tobą, także w czasie Strony B i celów) = `useDayData(wczoraj, on, fresh)`
+  `useShortNight(dziś, on)` w `useMorningList` (`on` = check-in przed Tobą) = `useDayData(wczoraj, on, fresh)`
   (IPC `dayData`, bez nowego kanału; `fresh` – tylko odczyty tego hooka przy `on`, nigdy pamięć okna sprzed) + `computeDay` wczoraj (`nightOf`;
   nie `dayUsable` albo wyjątek – null, nigdy błąd); `nightKept` – odczyt nieużywalny trzyma ostatnią noc dnia, jeszcze nieprzeczytany – null; liczenie
-  od nowa tylko przy zmianie `nightDataKey` (id zdarzeń, pliki). `useCheckinHint` w `MorningPlan` (nad zwinięciem karty – zwinięcie to nie powrót):
+  od nowa tylko przy zmianie `nightDataKey` (id zdarzeń, pliki). `useCheckinHint` tamże (nad zwinięciem karty – zwinięcie to nie powrót):
   póki pytanie bez Twojej odpowiedzi – nowsza noc zastępuje podpowiedź, null jej nie zdejmuje; po odpowiedzi bez zmian; przy zamontowaniu tylko bez
-  odpowiedzi. `Checkin` (`hint`): od „Zapisz” `useUi.checkinSaved` (per data, przeżywa zwinięcie i zmianę ekranu; ustawione przed zapisem, cofane przy odmowie; `MorningPlan` czyści je przy `checkinAt`) zamraża formularz (odpowiedzi, podpowiedź, przyciski); `Checkin key={model.date}`.
-  Odpowiedzi w `useUi` z `null` = jeszcze nie Twoja (`OwnAnswers`), pokazane = `shownAnswers(own, preset)`; dopisek `checkin-short-night` (`shortNightNote`).
+  odpowiedzi. Podpowiedź zaznacza w liście „krótko spałem” (`preset` wiersza check-inu, `checkinAnswersFor`; dopisek wiersza – `shortNightNote`); zapis – „Zatwierdź” listy (reguły `plan-poranny.md`).
 - Moduł energii: przełącznik w ustawieniach (E3) zapisuje `rd.general.modules.energy` i `energy.module` w logu dnia.

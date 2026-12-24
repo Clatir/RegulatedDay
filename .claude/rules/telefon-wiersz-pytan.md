@@ -17,9 +17,9 @@ paths:
 Komputer bez zmian: wszystko za `fold` (renderer), `this.d.phone === true` (proces główny) i `phone.css`.
 
 - **Jedna reguła** `phoneRow(view, pending)` (`phoneLine.ts`, T6440): najpierw najnowszy wynik (`BarLine.said`), potem pierwsze pytanie z `phoneQuestions` (`view.question`, dalej
-  `view.lines` w ich kolejności – `linesLast`, nie `barLines` – z wyjątkiem T6450); `null` przy czekającym koszcie i gdy pyta sam przycisk linii (`phoneMain` z `q:` / `checkin:`). Nowa linia, która czeka na
+  `view.lines` w ich kolejności – `linesLast`, nie `barLines` – z wyjątkiem T6450); `null` przy czekającym koszcie i gdy pyta sam przycisk linii (`phoneMain` z `q:`; przy check-inie w linii – tylko linia planu z „Zatwierdź”, D1109, `isPlan`). Nowa linia, która czeka na
   odpowiedź, wymaga wpisu w `ASKS`; linia tylko z informacją – nie. Drugiego miejsca na linie pod zwiniętym paskiem nie buduj.
-- **Kolejność** (T6450): wiersz mieści jedno pytanie, pasek dwa, więc linie, które stoją godzinami i nie mają „×” (`lasting`: `routine:`, `task:`, samo `dayFelt:`), idą na koniec, za check-in –
+- **Kolejność** (T6450): wiersz mieści jedno pytanie, pasek dwa, więc linie, które stoją godzinami i nie mają „×” (`lasting`: `routine:`, `task:`, samo `dayFelt:`; także `checkinAuto:`, D1111), idą na koniec, za check-in –
   inaczej nieodhaczona rutyna zasłania `felt:` (10 min), check-in w linii (D1069) i linię dnia z blokami bez zapisu (`withBlocks`, T6396). Luka zostaje w kolejności paska (ma „Zostaw” i maleje z każdą minutą).
   Nowa linia bez „×”, która stoi godzinami – dopisz do `lasting`. Kolejność na prawdziwym widoku `WidgetEngine`: `tests/fs/phone-row.test.ts`.
 - W ciszy – `foldsInQuiet` (ta sama co `barLines`) z wyjątkami linii dnia (`kept`: `dayPlan:`, `dayFelt:` z `byPlan`, wynik zamknięcia).

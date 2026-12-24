@@ -892,10 +892,17 @@ function Line({ line, mode, onSteps, row }: { line: BarLine; mode: BarMode; onSt
   )
   // `data-busy`: its ±5 min stand open – a click beside them in the panel never opens the main window (D558).
   const busy = pick != null || more ? 'on' : undefined
+  // D1109: what the button writes, said before the click – under the words (a row of its own; no tooltip: it would be a window of its own, D229).
+  const detail = line.detail && (
+    <span className={cx('min-w-0 text-[11.5px] leading-snug text-muted', row !== 'question' && 'basis-full')} data-testid={`bar-detail-${kind}`}>
+      {line.detail}
+    </span>
+  )
   if (row === 'question')
     return (
       <div className={cx('relative flex min-w-0 flex-col gap-1.5', close && 'pr-[44px]')} data-testid={`bar-line-${line.id}`} data-busy={busy}>
         <span className="min-w-0 text-[12.5px] leading-snug text-fg">{line.text}</span>
+        {detail}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-row="answers">
           {buttons}
         </div>
@@ -907,6 +914,7 @@ function Line({ line, mode, onSteps, row }: { line: BarLine; mode: BarMode; onSt
       {line.dot && !row && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" aria-label="czeka na kliknięcie" />}
       <span className={cx('min-w-0 leading-snug text-fg', row ? 'text-[12.5px]' : 'text-[12px]')}>{line.text}</span>
       {buttons}
+      {detail}
     </div>
   )
 }

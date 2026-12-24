@@ -71,7 +71,7 @@ import { DataHub } from './data/hub'
 import { DATA_CHANNELS, dataApi } from './data/dataApi'
 import { PowerKeeper } from './power'
 import { OneDriveWatch } from './onedrive'
-import { planArrangedIpc, planPushedIpc, toneOnChange, WidgetEngine } from './widget'
+import { morningCardIpc, planArrangedIpc, planPushedIpc, toneOnChange, WidgetEngine } from './widget'
 import { SoundWindow } from './windows/soundWindow'
 import { afterOutsideClose } from './windows/outsideClose'
 import { WorkerHost, type WorkerChild } from './worker/host'
@@ -225,6 +225,8 @@ const widget = new WidgetEngine({
   // D1069: „jak zwykle” of „Jak się czujesz?” and its „Cofnij” – through the hub, so the windows hear the check-in at once.
   checkin: (day) => (hub ? hub.barCheckin(day) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', written: [] })),
   undoCheckin: (day, ids) => (hub ? hub.undoBarCheckin(day, ids) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty' })),
+  // D1109: „Zatwierdź” of the morning plan – the hub's, so the windows hear every write at once.
+  morning: () => hub?.morning ?? null,
   answer: (id, a, value) => (hub ? hub.answer(id, a, value) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null })),
   check: () => void hub?.service?.tick(),
   seen: (ids, how) => hub?.seen(ids, how) ?? Promise.resolve(0),
@@ -961,6 +963,8 @@ function registerIpc(): void {
   // D367: blocks pushed apart, saved by the window – the bar's „Przesunięto N bloków · Cofnij” and the marker's trigger;
   // the answer never waits for the bar to be counted again.
   handle(CH.planPushed, (_e, day: unknown, count: unknown, entry: unknown, made: unknown, line: unknown) => planPushedIpc(widget, log, day, count, entry, made, line))
+  // D1109: the answers chosen on the card „Plan poranny” and not written yet – the bar's „Zatwierdź” waits for them.
+  handle(CH.morningCard, (_e, card: unknown) => morningCardIpc(widget, log, card))
   // D369: „Ułóż pod energię” saved by the morning plan – the bar's „Przestawiono: … · Cofnij” (no wait for the bar).
   handle(CH.planArranged, (_e, day: unknown, label: unknown, entry: unknown, made: unknown) => planArrangedIpc(widget, log, day, label, entry, made))
   // A folder picked in a window of Windows over the window that asked (the wizard's data folder, „Dane” in the settings).

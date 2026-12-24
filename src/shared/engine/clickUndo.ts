@@ -88,7 +88,7 @@ export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], id
  * An event of energy that counts: a signal or an assessment taken back by „Cofnij” of the bar is none, and so is a check-in (D1069 – „Check-in: jak
  * zwykle · Cofnij” of the bar, rules 31): the energy is „nieznana” again until another one.
  */
-export const liveEnergyEvent = (e: { id: string; k: string }, undone: ReadonlySet<string>): boolean => !((e.k === 'energy.signal' || e.k === 'energy.relative' || e.k === 'energy.checkin') && undone.has(e.id))
+export const liveEnergyEvent = (e: { id: string; k: string }, undone: ReadonlySet<string>): boolean => !((e.k === 'energy.signal' || e.k === 'energy.relative' || e.k === 'energy.checkin' || e.k === 'energy.checkinAuto') && undone.has(e.id))
 
 /**
  * What the actions of the list „Zaparkowane” write (D1040, T5945): „Zacznij” (a block not begun – its parks undone and its start, with what the start does
