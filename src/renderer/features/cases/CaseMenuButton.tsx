@@ -6,7 +6,8 @@
 import { useId, useState } from 'react'
 import { ContextMenu, menuPoint, type MenuEntry } from '../../components/ContextMenu'
 
-export function CaseMenuButton({ items }: { items: readonly MenuEntry[] }) {
+/** `items` – made when the menu is open only (a list has many rows, each menu a tree of entries). */
+export function CaseMenuButton({ items }: { items: () => readonly MenuEntry[] }) {
   const mark = useId()
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   return (
@@ -29,7 +30,7 @@ export function CaseMenuButton({ items }: { items: readonly MenuEntry[] }) {
       >
         …
       </button>
-      {at && <ContextMenu title="" label="Sprawa" at={at} items={items} onClose={() => setAt(null)} keep={`[data-case-menu-opener="${mark}"]`} testId="case-menu-list-popup" />}
+      {at && <ContextMenu title="" label="Sprawa" at={at} items={items()} onClose={() => setAt(null)} keep={`[data-case-menu-opener="${mark}"]`} testId="case-menu-list-popup" />}
     </>
   )
 }

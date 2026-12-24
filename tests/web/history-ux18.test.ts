@@ -12,7 +12,7 @@ import { DEFAULT_MACHINE_PREFS } from '@shared/machine'
 import { planBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
-import { caseRowMenu, type RowMenuActs } from '@renderer/features/cases/rowMenu'
+import { casesMenu, type CasesMenuOn } from '@renderer/features/cases/groupActions'
 import { caseItems } from '@shared/engine/cases'
 import { newTask, requestFrom } from '@shared/model/requests'
 import { logicalDayOf } from '@shared/time/day'
@@ -348,17 +348,18 @@ describe('rekord bez wersji: przycisk i menu „…” prowadzą do Historii z d
 })
 
 describe('„Historia” w menu „…” sprawy (E7)', () => {
-  const acts: RowMenuActs = { list: () => undefined, priority: () => undefined, done: () => undefined, dates: () => undefined, steps: () => undefined, repeat: () => undefined, remove: () => undefined, history: vi.fn() }
+  const on: CasesMenuOn = { list: () => undefined, priority: () => undefined, date: () => undefined, category: () => undefined, estimate: () => undefined, done: () => undefined, restore: () => undefined, plan: () => undefined, remove: () => undefined }
+  const acts = { dates: () => undefined, steps: () => undefined, repeat: () => undefined, history: vi.fn() }
   const today = logicalDayOf(Date.now())
   const item = (over: object = {}) => caseItems([requestFrom({ ...newTask('a', Date.now(), today, { title: 'zadanie', estimateMin: 30 })!, ...over })!], today, () => undefined)[0]!
 
   it('zadanie, prośba i zrobiona sprawa mają „Historia” przed „Usuń”; wybór woła akcję', () => {
     for (const x of [item(), item({ state: 'done', list: 'done', doneAt: Date.now() })]) {
-      const labels = caseRowMenu(x, acts).flatMap((e) => (e.kind === 'separator' ? [] : [e.label]))
+      const labels = casesMenu([x], [], on, { one: acts, prefix: 'case-menu' }).flatMap((e) => (e.kind === 'separator' ? [] : [e.label]))
       expect(labels.at(-2)).toBe('Historia')
       expect(labels.at(-1)).toBe('Usuń')
     }
-    const e = caseRowMenu(item(), acts).find((m): m is MenuItem => m.kind !== 'separator' && m.kind !== 'field' && m.label === 'Historia')
+    const e = casesMenu([item()], [], on, { one: acts, prefix: 'case-menu' }).find((m): m is MenuItem => m.kind !== 'separator' && m.kind !== 'field' && m.label === 'Historia')
     expect(e?.testId).toBe('case-menu-history')
     e?.onPick?.()
     expect(acts.history).toHaveBeenCalledTimes(1)

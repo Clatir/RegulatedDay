@@ -10,12 +10,12 @@ import { isRaw } from '@shared/data/dayEdits'
 import { sameContentAs } from '@shared/data/merge'
 import { classify, paths } from '@shared/data/paths'
 import { casePlan, listOf, scheduledOf } from '@shared/engine/cases'
-import { categoryStep, doneStep, estimateRefusal, estimateStep, movedStep, restoredStep, revertedRaw, SKIP, tomorrowStep, type GroupSkip, type GroupStep } from '@shared/engine/casesGroup'
+import { categoryStep, dateStep, doneStep, estimateRefusal, estimateStep, movedStep, priorityStep, restoredStep, revertedRaw, SKIP, tomorrowStep, type GroupSkip, type GroupStep } from '@shared/engine/casesGroup'
 import { copiedCase } from '@shared/engine/copy'
 import { newId } from '@shared/model/ids'
 import type { CategoryRules } from '@shared/model/categories'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
-import { requestFrom, type CaseList, type RequestRecord } from '@shared/model/requests'
+import { requestFrom, type CaseList, type Priority, type RequestRecord } from '@shared/model/requests'
 import { settingsOn } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import type { BesideSpec } from '@shared/engine/parallel'
@@ -88,6 +88,16 @@ export function tomorrowCases(ids: readonly string[], date: string): Promise<Gro
  */
 export function restoreCases(ids: readonly string[], list: Exclude<CaseList, 'done'> = 'inbox'): Promise<GroupResult> {
   return changeRecords(ids, (raw, at) => restoredStep(raw, list, at))
+}
+
+/** „Priorytet ▸” (D1123): null – „Bez priorytetu”; a done one and one that has it are left out. */
+export function priorityCases(ids: readonly string[], priority: Priority | null): Promise<GroupResult> {
+  return changeRecords(ids, (raw, at) => priorityStep(raw, priority, at))
+}
+
+/** „Termin ▸” and „Wykonać ▸” (D1123): the date of the sprawy, null – cleared; a done one and one with that date already are left out. */
+export function dateCases(ids: readonly string[], field: 'dueDate' | 'doDate', date: string | null): Promise<GroupResult> {
+  return changeRecords(ids, (raw, at) => dateStep(raw, field, date, at))
 }
 
 /** The category of the tasks (D528); a request has none – it is left out as „prośba”. */

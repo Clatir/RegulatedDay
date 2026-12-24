@@ -5,24 +5,24 @@
  * stand in the order of the lists (due dates first), each with its due date's badge and the name of its list. A filter picks
  * the list (default: all; remembered by the window – `casesView.ts`, D457). Nothing here blocks (D72).
  * UX17 (F8, D565 P25): a card is not a drag alone – a click (or Enter / Space on it) opens the sprawa's row in the lists (`onOpen`), the cards take the focus
- * (one Tab stop, `matrixMove`: ↑ ↓ ← → between the cards and fields), the right button and Shift+F10 open „Priorytet ▸” (the five choices) and „Otwórz w Listach”.
+ * (one Tab stop, `matrixMove`: ↑ ↓ ← → between the cards and fields), the right button and Shift+F10 open the sprawa's menu (D1123, the one of „…” in the lists – without its row's forms) and „Otwórz w Listach”.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { dueBadge } from '@shared/engine/caseDates'
 import { dropPatch, MATRIX_COLUMNS, MATRIX_FILTERS, MATRIX_ROWS, MATRIX_SIDES, matrixCounts, matrixMove, matrixOf, type MatrixFilter, type MatrixField, type MatrixKey } from '@shared/engine/casePriority'
 import type { CaseItem } from '@shared/engine/cases'
 import { durationLabel } from '@shared/format'
-import { CASE_LIST_NAMES, NO_PRIORITY_NAME, PRIORITY_NAMES, priorityFrom, type Priority } from '@shared/model/requests'
+import { CASE_LIST_NAMES, NO_PRIORITY_NAME, PRIORITY_NAMES, type Priority } from '@shared/model/requests'
 import { ContextMenu, menuBind } from '../../components/ContextMenu'
 import { cx } from '../../components/ui'
 import { changeCase } from '../../store/cases'
 import { useData } from '../../store/data'
 import { caseTitle } from './casesLogic'
-import { priorityEntries } from './rowMenu'
 import { DueMark } from './DueMark'
 import { PriorityMark } from './PriorityMark'
 import { readMatrixFilter, rememberMatrixFilter } from './casesView'
 import { useMatrixDrag, type MatrixDragState } from './useMatrixDrag'
+import type { CasesGroup } from './useCasesGroup'
 import { ownControl } from './usePointerDrag'
 
 const FILTER_LABELS: Record<MatrixFilter, string> = { inbox: CASE_LIST_NAMES.inbox, today: CASE_LIST_NAMES.today, week: CASE_LIST_NAMES.week, someday: CASE_LIST_NAMES.someday, all: 'wszystkie' }
@@ -30,7 +30,7 @@ const FILTER_LABELS: Record<MatrixFilter, string> = { inbox: CASE_LIST_NAMES.inb
 const ARROWS: readonly string[] = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
 const FIELD_ORDER: readonly MatrixField[] = ['p1', 'p2', 'p3', 'p4', 'none']
 
-export function CasesMatrix({ items, today, onOpen }: { items: readonly CaseItem[]; today: string; onOpen: (id: string) => void }) {
+export function CasesMatrix({ items, today, menuOf, onOpen }: { items: readonly CaseItem[]; today: string; menuOf: CasesGroup['menuOf']; onOpen: (id: string) => void }) {
   const rd = useData((s) => s.rd)
   // D457: the filter is remembered by the window, as the view is.
   const [filter, setFilterNow] = useState<MatrixFilter>(readMatrixFilter)
@@ -73,7 +73,7 @@ export function CasesMatrix({ items, today, onOpen }: { items: readonly CaseItem
         tabIndex={stop === x.record.id ? 0 : -1}
         aria-label={[title, CASE_LIST_NAMES[x.list], badge?.text, durationLabel(x.estimateMin)].filter(Boolean).join(', ')}
         aria-describedby={hintId}
-        title="Kliknij – otwiera sprawę w Listach. Prawy przycisk – priorytet."
+        title="Kliknij – otwiera sprawę w Listach. Prawy przycisk – menu sprawy."
         onFocus={() => setLast(x.record.id)}
         onPointerDown={(e) => {
           // Not a text selection of the card's words while it is dragged.
@@ -144,7 +144,7 @@ export function CasesMatrix({ items, today, onOpen }: { items: readonly CaseItem
   return (
     <div ref={root} className="flex flex-col gap-3" data-testid="cases-matrix">
       <span id={hintId} className="sr-only">
-        Enter lub klik otwiera sprawę w Listach, strzałki przechodzą między kartami, prawy przycisk – priorytet.
+        Enter lub klik otwiera sprawę w Listach, strzałki przechodzą między kartami, prawy przycisk – menu sprawy.
       </span>
       <div className="flex flex-wrap items-center gap-1.5" data-testid="matrix-filters">
         {MATRIX_FILTERS.map((f) => (
@@ -175,18 +175,13 @@ export function CasesMatrix({ items, today, onOpen }: { items: readonly CaseItem
           label="Sprawa w macierzy"
           at={menu.at}
           onClose={() => setMenu(null)}
-          items={[
-            {
-              label: 'Priorytet',
-              testId: 'matrix-menu-priority',
-              submenu: priorityEntries(menuItem.record.priority ?? 'none', (v) => {
-                // One write, as a drop: the same patch (null – the sprawa is there already).
-                const patch = dropPatch(menuItem, v === 'none' ? 'none' : (priorityFrom(v) ?? 'none'))
-                if (patch) void changeCase(menuItem.record.id, patch)
-              })
-            },
-            { label: 'Otwórz w Listach', onPick: () => onOpen(menuItem.record.id), testId: 'matrix-menu-open' }
-          ]}
+          // The sprawa's own menu (D1123), „Priorytet ▸” under its name of the matrix, and the way to its row.
+          items={menuOf(menuItem).flatMap((e) => {
+            if (e.kind !== 'separator' && e.testId === 'case-menu-priority') return [{ ...e, testId: 'matrix-menu-priority' }]
+            // Before „Historia”, not after „Usuń”.
+            if (e.kind !== 'separator' && e.testId === 'case-menu-history') return [{ label: 'Otwórz w Listach', onPick: () => onOpen(menuItem.record.id), testId: 'matrix-menu-open' }, e]
+            return [e]
+          })}
           testId="matrix-menu"
         />
       )}

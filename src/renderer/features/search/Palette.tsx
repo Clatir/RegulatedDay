@@ -16,7 +16,8 @@ import { useData } from '../../store/data'
 import { PAGE_LABEL, pageKeys } from '../../app/pages'
 import { PaletteActions } from './PaletteActions'
 import type { PaletteAction } from './actionList'
-import { choose, firstStop, loadRecents, recentRecords, rowsOf, saveRecent, selectable, stepIndex, todayOf, type Row } from './paletteLogic'
+import { choose, firstStop, loadRecents, recentRecords, rowsOf, saveRecent, selectable, stepIndex, todayOf, withChanges, withoutReasoned, type Row } from './paletteLogic'
+import { useQuickSettings } from './useQuickSettings'
 import { commandsOf, searchRecords } from './records'
 import { closeSearch, useSearch } from './searchStore'
 
@@ -93,8 +94,10 @@ function PaletteBody() {
   const index = useMemo(() => buildIndex(records), [records])
   const qw = useMemo(() => queryWords(query), [query])
   const [recents] = useState(loadRecents)
+  // D1124: a setting changed from the words („bufor 10”) – the computer's palette, as the actions of D1081.
+  const quick = useQuickSettings(query, today, records, !compact)
   const rows: Row[] = useMemo(() => {
-    if (qw.length) return rowsOf(searchIndex(index, query, today), opened)
+    if (qw.length) return withChanges(rowsOf(withoutReasoned(searchIndex(index, query, today), quick.reasoned), opened), quick.changes, quick.leads)
     const last = recentRecords(recents, records)
     return [
       // D1081: the actions on top while the field is empty.
@@ -105,10 +108,12 @@ function PaletteBody() {
         .filter((c) => !(ritualDue && c.id === 'ritual'))
         .map((record): Row => ({ type: 'hit', record }))
     ]
-  }, [qw, index, query, today, opened, recents, records, compact, own, ritualDue])
+  }, [qw, index, query, today, opened, recents, records, compact, own, ritualDue, quick])
   const stops = useMemo(() => selectable(rows), [rows])
   const current = Math.min(active ?? firstStop(rows, stops), Math.max(stops.length - 1, 0))
   const rowAt = stops[current] ?? -1
+  const selected = rows[rowAt]
+  const changesSetting = selected?.type === 'hit' && quick.changes.includes(selected.record)
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [rowAt, rows])
@@ -123,6 +128,7 @@ function PaletteBody() {
       if (row.record.kind !== 'action') saveRecent(row.record)
       closeSearch()
       if (action) action.run()
+      else if (row.record.kind === 'action') quick.apply(row.record.id)
       else choose(row.record, today)
     }
   }
@@ -220,7 +226,7 @@ function PaletteBody() {
         </div>
         {!compact && <PaletteActions today={today} onActions={setActions} />}
         <div className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-1.5 text-[11.5px] text-muted">
-          {!compact && <span>↑↓ wybór · Enter otwiera · Esc zamyka</span>}
+          {!compact && <span>↑↓ wybór · Enter {changesSetting ? 'zmienia ustawienie' : 'otwiera'} · Esc zamyka</span>}
           {note && (
             <span className="ml-auto" data-testid="search-note">
               {note}

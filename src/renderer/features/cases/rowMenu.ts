@@ -1,50 +1,46 @@
 /**
- * The menus of one sprawa (UX17, D565 P25, F8) – pure lists of entries for `ContextMenu`:
- * - `caseRowMenu`: the „…” of a row of „Sprawy” – what no longer stands in the row's one line (the list, the priority, „Zrobione”, „Terminy”, „Kroki”,
- *   „Powtarzaj”, „Historia”, „Usuń”); a done sprawa has the list, „Kroki”, „Historia” and „Usuń” only (as its expanded row);
- * - `priorityMenu`: „Priorytet ▸” – the five choices, a ✓ at the one the sprawa has; the right button on a card of the matrix has it (and „Otwórz w Listach”).
- * Nothing here writes: the screen hands the actions in.
+ * The choices of a sprawa's menu (UX17, D565 P25; D1123) – pure lists of entries for `ContextMenu`: „Priorytet ▸” (the five), „Termin ▸”
+ * and „Wykonać ▸” (the ready dates of the sprawa's own form – `DATE_PRESETS` – and „Wyczyść”). For one sprawa ✓ stands at the value it has; for
+ * several ✓ / „—” count the ones a change concerns (not the done ones), and a value all of them have is off with its reason. Nothing here
+ * writes: the callbacks come from the menu (`groupActions.ts` `casesMenu`).
  */
 import type { CaseItem } from '@shared/engine/cases'
-import { CASE_LIST_NAMES, CASE_LISTS, type CaseList } from '@shared/model/requests'
+import { triState } from '@shared/selection'
 import type { MenuEntry } from '../../components/ContextMenu'
-import { PRIORITY_CHOICES, type PriorityChoice } from './casesLogic'
+import { DATE_PRESETS, PRIORITY_CHOICES, presetDate, type DatePreset, type PriorityChoice } from './casesLogic'
 
-export interface RowMenuActs {
-  list: (l: CaseList) => void
-  priority: (p: PriorityChoice) => void
-  done: () => void
-  dates: () => void
-  steps: () => void
-  repeat: () => void
-  /** „Historia” – the earlier versions of this sprawa (UX18). */
-  history: () => void
-  remove: () => void
+export type DateField = 'dueDate' | 'doDate'
+
+/** The name of a date's submenu and the word of its test ids. */
+export const DATE_MENUS: ReadonlyArray<{ field: DateField; label: string; id: 'due' | 'do' }> = [
+  { field: 'dueDate', label: 'Termin', id: 'due' },
+  { field: 'doDate', label: 'Wykonać', id: 'do' }
+]
+
+/** ✓ / „—” of a value over the sprawy, and – when all of several have it – the reason it is off. */
+function chosen(has: boolean[], allText: string): Pick<Extract<MenuEntry, { label: string; kind?: 'item' }>, 'check' | 'disabled'> {
+  const check = triState(has)
+  return { ...(check !== 'none' ? { check } : {}), ...(check === 'all' && has.length > 1 ? { disabled: allText } : {}) }
 }
 
-/** „Priorytet ▸” items: every choice of `PRIORITY_CHOICES`, the sprawa's own with ✓. */
-export function priorityEntries(current: PriorityChoice, pick: (p: PriorityChoice) => void): MenuEntry[] {
-  return PRIORITY_CHOICES.map((c) => ({ label: c.label, check: c.value === current ? ('all' as const) : undefined, onPick: () => pick(c.value), testId: `case-menu-priority-${c.value}` }))
+/** „Priorytet ▸” items: every choice of `PRIORITY_CHOICES`; `items` – the sprawy it would change. */
+export function priorityEntries(items: readonly CaseItem[], pick: (p: PriorityChoice) => void, prefix = 'case-menu'): MenuEntry[] {
+  return PRIORITY_CHOICES.map((c) => ({
+    label: c.label,
+    ...chosen(items.map((x) => (x.record.priority ?? 'none') === c.value), 'Wszystkie mają już ten priorytet'),
+    onPick: () => pick(c.value),
+    testId: `${prefix}-priority-${c.value}`
+  }))
 }
 
-/** The entries of the „…” of a row. */
-export function caseRowMenu(x: CaseItem, a: RowMenuActs): MenuEntry[] {
-  const isTask = x.record.kind === 'task'
-  const done = x.list === 'done'
-  const entries: MenuEntry[] = []
-  if (!done) entries.push({ label: 'Zrobione', onPick: a.done, testId: 'case-menu-done' })
-  entries.push({
-    label: 'Przenieś na listę',
-    testId: 'case-menu-list',
-    submenu: CASE_LISTS.map((l) => ({ label: CASE_LIST_NAMES[l], check: l === x.list ? ('all' as const) : undefined, onPick: () => a.list(l), testId: `case-menu-list-${l}` }))
+/** „Termin ▸” / „Wykonać ▸” items: „Dziś”, „Jutro”, „Koniec tygodnia” and – off when none of them has a date – „Wyczyść”. */
+export function dateEntries(field: DateField, items: readonly CaseItem[], today: string, pick: (preset: DatePreset | null) => void, prefix = 'case-menu'): MenuEntry[] {
+  const id = DATE_MENUS.find((m) => m.field === field)!.id
+  const entries: MenuEntry[] = DATE_PRESETS.map((p) => {
+    const date = presetDate(p.id, today)
+    return { label: p.label, ...chosen(items.map((x) => x.record[field] === date), 'Wszystkie mają już tę datę'), onPick: () => pick(p.id), testId: `${prefix}-${id}-${p.id}` }
   })
-  if (!done) {
-    entries.push({ label: 'Priorytet', testId: 'case-menu-priority', submenu: priorityEntries(x.record.priority ?? 'none', a.priority) })
-    entries.push({ label: 'Terminy…', onPick: a.dates, testId: 'case-menu-dates' })
-  }
-  if (isTask) entries.push({ label: 'Kroki…', onPick: a.steps, testId: 'case-menu-steps' })
-  if (isTask && !done) entries.push({ label: 'Powtarzaj…', onPick: a.repeat, testId: 'case-menu-repeat' })
-  entries.push({ label: 'Historia', onPick: a.history, testId: 'case-menu-history' })
-  entries.push({ kind: 'separator' }, { label: 'Usuń', onPick: a.remove, testId: 'case-menu-remove' })
+  const dated = items.some((x) => x.record[field] != null)
+  entries.push({ kind: 'separator' }, { label: 'Wyczyść', ...(dated ? {} : { disabled: 'Nie ma daty' }), onPick: () => pick(null), testId: `${prefix}-${id}-clear` })
   return entries
 }

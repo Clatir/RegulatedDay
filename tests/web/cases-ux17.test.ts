@@ -15,7 +15,7 @@ import { newRequest, newTask, requestFrom } from '@shared/model/requests'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { CasesPage } from '@renderer/features/cases/CasesPage'
-import { caseRowMenu, type RowMenuActs } from '@renderer/features/cases/rowMenu'
+import { casesMenu, type CasesMenuOn } from '@renderer/features/cases/groupActions'
 import { installEscape } from '@renderer/lib/escape'
 import { useData, writesStarted } from '@renderer/store/data'
 import { closeToast, useUi } from '@renderer/store/ui'
@@ -195,12 +195,12 @@ describe('wiersz sprawy w jednym wierszu (P25)', () => {
 })
 
 describe('menu „…” wiersza (P25)', () => {
-  it('pozycje zadania: Zrobione, Przenieś na listę ▸, Priorytet ▸, Terminy…, Kroki…, Powtarzaj…, Usuń', async () => {
+  it('pozycje zadania: Zrobione, Przenieś na listę ▸, Priorytet ▸, Termin ▸, Wykonać ▸, Terminy…, Kategoria ▸, Zaplanuj…, Kroki…, Powtarzaj…, Historia, Usuń (D1123)', async () => {
     stub([task('a', 1)])
     await render()
     await click(q('case-menu', row('a'))!)
     expect(q('case-menu-list-popup')).not.toBeNull()
-    expect(menuItems().map((e) => e.getAttribute('data-testid'))).toEqual(['case-menu-done', 'case-menu-list', 'case-menu-priority', 'case-menu-dates', 'case-menu-steps', 'case-menu-repeat', 'case-menu-history', 'case-menu-remove'])
+    expect(menuItems().map((e) => e.getAttribute('data-testid'))).toEqual(['case-menu-done', 'case-menu-list', 'case-menu-priority', 'case-menu-due', 'case-menu-do', 'case-menu-dates', 'case-menu-category', 'case-menu-plan', 'case-menu-steps', 'case-menu-repeat', 'case-menu-history', 'case-menu-remove'])
     expect(q('case-menu-list')!.getAttribute('aria-haspopup')).toBe('menu')
     expect(q('case-menu-priority')!.getAttribute('aria-haspopup')).toBe('menu')
   })
@@ -303,9 +303,10 @@ describe('menu „…” wiersza (P25)', () => {
   })
 
   it('czyste: sprawa zrobiona ma listę i „Usuń”, bez „Zrobione”, priorytetu i terminów', () => {
-    const acts: RowMenuActs = { list: () => undefined, priority: () => undefined, done: () => undefined, dates: () => undefined, steps: () => undefined, repeat: () => undefined, history: () => undefined, remove: () => undefined }
+    const on: CasesMenuOn = { list: () => undefined, priority: () => undefined, date: () => undefined, category: () => undefined, estimate: () => undefined, done: () => undefined, restore: () => undefined, plan: () => undefined, remove: () => undefined }
+    const one = { dates: () => undefined, steps: () => undefined, repeat: () => undefined, history: () => undefined }
     const [d] = caseItems([requestFrom({ ...task('d', 1), state: 'done', list: 'done', doneAt: Date.now() })!], TODAY, () => undefined)
-    expect(caseRowMenu(d!, acts).flatMap((e) => (e.kind === 'separator' ? [] : [e.label]))).toEqual(['Przenieś na listę', 'Kroki…', 'Historia', 'Usuń'])
+    expect(casesMenu([d!], [], on, { one }).flatMap((e) => (e.kind === 'separator' ? [] : [e.label]))).toEqual(['Przywróć', 'Przenieś na listę', 'Kategoria', 'Szacunek', 'Kroki…', 'Historia', 'Usuń'])
   })
 })
 
@@ -423,11 +424,11 @@ describe('Macierz: klik, fokus, strzałki, prawy przycisk (F8)', () => {
     expect(at()).toBe('d')
   })
 
-  it('prawy przycisk i Shift+F10 – „Priorytet ▸” z ✓ i „Otwórz w Listach”; wybór zmienia priorytet jednym zapisem', async () => {
+  it('prawy przycisk i Shift+F10 – menu sprawy (D1123) z „Priorytet ▸” (✓) i „Otwórz w Listach”; wybór zmienia priorytet jednym zapisem', async () => {
     const s = await matrix(five())
     await rightClick(card('c'))
     expect(q('matrix-menu')).not.toBeNull()
-    expect(menuItems().map((e) => e.getAttribute('data-testid'))).toEqual(['matrix-menu-priority', 'matrix-menu-open'])
+    expect(menuItems().map((e) => e.getAttribute('data-testid'))).toEqual(['case-menu-done', 'case-menu-list', 'matrix-menu-priority', 'case-menu-due', 'case-menu-do', 'case-menu-category', 'case-menu-plan', 'matrix-menu-open', 'case-menu-history', 'case-menu-remove'])
     await click(q('matrix-menu-priority')!)
     expect(q('case-menu-priority-p2')!.getAttribute('aria-checked')).toBe('true')
     await click(q('case-menu-priority-p4')!)

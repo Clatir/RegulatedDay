@@ -55,6 +55,8 @@ export interface Toast {
   text: string
   kind: 'info' | 'error' | 'success'
   action?: ToastAction
+  /** A second button before it: another way to take the change further („Od dziś” of a setting changed from Ctrl K, D1124). */
+  also?: ToastAction
   /** The change of the window's stack its „Cofnij” is (the button runs it by the stack – `runUndo`). */
   undoId?: number
   /** How long it stays (ms); 0 – until it is closed (an error, UX18). */
@@ -346,9 +348,11 @@ function replacedBy(add: { action?: Toast['action']; kind: Toast['kind'] }, t: T
  * ordinary messages without an action: past it the oldest of them goes; an error that stays and a message with an action are never dropped
  * (the stack is longer then, for a while).
  */
-export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, action?: Toast['action']): number {
+export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, action?: Toast['action'], also?: Toast['also']): number {
   if (kind === 'error') traceError(text)
-  return showToast(text, kind, ms, action)
+  const id = showToast(text, kind, ms, action)
+  if (also) useUi.setState((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, also } : t)) }))
+  return id
 }
 
 /**

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { runDayAt, TEST_MINUTE } from '../helpers/testClock'
-import { launch, withMainLog } from './app'
+import { launch, viewPage, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 test('Ctrl K → „Skończyłem: X” kończy trwający blok jak przycisk panelu: linia „Skończono: X · Cofnij” w pasku', async () => {
@@ -124,6 +124,34 @@ test('Ctrl K → „Zatwierdź plan” dopiero na kroku planu (po celach i check
       await page.keyboard.press('Control+k')
       await page.getByTestId('search-input').fill('zatw')
       await expect(actions).toHaveCount(0)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('Ctrl K → „pokaż pasek” (D1124) pokazuje pasek schowany „×”, a „Cofnij” chowa go z powrotem; ustawienie zostaje włączone', async () => {
+  const { app, page, userData, errors } = await launch({ data: true })
+  try {
+    await withMainLog(userData, async () => {
+      const barShown = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.getTitle() === 'Regulated Day – pasek' && w.isVisible()))
+      const state = () => page.evaluate(async () => [(await window.rd.prefs()).desktopBar, (await window.rd.widget()).barClosed, (await window.rd.prefs()).hideFromCapture])
+      await expect.poll(barShown, { timeout: 30_000 }).toBe(true)
+      const [, , capture] = await state()
+      await (await viewPage(app, 'bar')).getByTestId('bar-close').click()
+      await expect.poll(barShown).toBe(false)
+      await page.keyboard.press('Control+k')
+      await page.getByTestId('search-input').fill('pokaż pasek')
+      const selected = page.locator('[data-testid="search-hit"][aria-selected="true"]')
+      await expect(selected).toContainText('Włącz „Pasek pulpitu”')
+      await expect(selected).toContainText('teraz schowany')
+      await page.keyboard.press('Enter')
+      await expect.poll(barShown, { timeout: 30_000 }).toBe(true)
+      await expect(page.getByTestId('toast').filter({ hasText: '„Pasek pulpitu”: włączony.' })).toBeVisible()
+      await page.getByTestId('toast-action').click()
+      await expect.poll(barShown).toBe(false)
+      expect(await state()).toEqual([true, true, capture])
     })
     expect(errors).toEqual([])
   } finally {
