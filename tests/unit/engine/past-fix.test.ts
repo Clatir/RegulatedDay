@@ -5,15 +5,16 @@
  */
 import { describe, expect, it } from 'vitest'
 import { dayRaw, putBlock, type Raw } from '@shared/data/dayEdits'
-import { computeDay } from '@shared/engine/day'
+import { computeDay, type DayContext } from '@shared/engine/day'
 import { dayPlan } from '@shared/engine/createDay'
 import { computeEnergy } from '@shared/engine/energy'
 import { blockEvidence } from '@shared/engine/game'
 import { logicalSpan } from '@shared/engine/grid'
-import { PAST_TEXT, pastActFrom, pastChange, pastChangeBack, pastEdges, pastEndDrafts, pastGaps, pastUndoFrom, type PastAct, type PastUndo } from '@shared/engine/pastFix'
+import { addedFields, PAST_TEXT, pastActFrom, pastChange, pastChangeBack, pastEdges, pastEndDrafts, pastGaps, pastRunDrafts, pastUndoFrom, type PastAct, type PastUndo } from '@shared/engine/pastFix'
 import { ritualAnswer, ritualRows } from '@shared/engine/ritual'
 import { timerAction, type TimerAction } from '@shared/engine/timer'
 import { horizonDay, type HorizonDay } from '@shared/engine/week'
+import { ROUTINE_CATEGORY } from '@shared/model/categories'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { dayEnd } from '@shared/time/day'
 import { Scenario, block, lm } from './dsl'
@@ -318,6 +319,70 @@ describe('D1114 – blok dopisany wstecz', () => {
   })
 })
 
+describe('T6667 – pole bloku dopisanego wstecz', () => {
+  const costs = (head: number) => ({ head, emotions: 0, senses: 0, body: 0 })
+  it('energia liczy koszt zmieniony po dopisaniu; „Cofnij” oddaje poprzedni', () => {
+    const d = worked()
+    d.s.checkin('06:40', { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] })
+    const at = d.s.at('11:05')
+    const head = () => computeEnergy(d.ctxAt(at), computeDay(d.ctxAt(at))).now!.head
+    d.change({ k: 'add', block: own('z', '10:35', 30, { costs: costs(5) }) }, '11:05')
+    const was = head()
+    const u = d.change({ k: 'fields', block: 'z', fields: { costs: costs(40) } }, '11:05')
+    expect(head()).toBeLessThan(was - 15)
+    expect(d.back(u, '11:05')).toBeNull()
+    expect(head()).toBe(was)
+  })
+  it('bez zmiany – nic; koniec po „teraz” – odmowa; blok, który naprawdę biegł, i zaczęty jeszcze raz – to nie ta droga', () => {
+    const d = worked()
+    d.change({ k: 'add', block: own('z', '10:35', 25) }, '11:05')
+    const n = d.s.events.length
+    d.change({ k: 'fields', block: 'z', fields: { categoryId: 'inne', durationMin: 25 } }, '11:05')
+    expect(d.s.events.length).toBe(n)
+    expect(d.change({ k: 'fields', block: 'z', fields: { durationMin: 40 } }, '11:05')).toBe(PAST_TEXT.future)
+    expect(d.change({ k: 'fields', block: 'a', fields: { name: 'X' } }, '11:05')).toBe(PAST_TEXT.gone)
+    const u = d.change({ k: 'fields', block: 'z', fields: { name: 'X' } }, '11:05')
+    d.s.write([{ k: 'block.restart', block: 'z', at: d.s.at('11:06') }], d.s.at('11:06'))
+    expect(d.change({ k: 'fields', block: 'z', fields: { name: 'Y' } }, '11:07')).toBe(PAST_TEXT.gone)
+    expect(d.back(u, '11:07')).toBe(PAST_TEXT.closed)
+  })
+  it('to samo pole zmienione potem jeszcze raz: „Cofnij” pierwszej odmawia, po kolei – oddaje obie', () => {
+    const d = worked()
+    d.change({ k: 'add', block: own('z', '10:35', 25) }, '11:05')
+    const u1 = d.change({ k: 'fields', block: 'z', fields: { categoryId: 'trening' } }, '11:05')
+    const u2 = d.change({ k: 'fields', block: 'z', fields: { categoryId: 'posilek' } }, '11:06')
+    expect(d.back(u1, '11:07')).toBe(PAST_TEXT.closed)
+    expect(d.back(u2, '11:07')).toBeNull()
+    expect(d.back(u1, '11:08')).toBeNull()
+    expect([d.file('z')!.categoryId, d.state('11:08').facts.blocks.get('z')!.planned!.categoryId]).toEqual(['inne', 'inne'])
+    expect(d.back(u1, '11:09')).toBe(PAST_TEXT.undone)
+  })
+  it('rutyna wybrana w panelu nie zmienia mu długości: godziny są tym, co było; długość podana wprost – tak', () => {
+    const d = worked()
+    d.change({ k: 'add', block: own('z', '10:35', 25) }, '11:05')
+    // What the panel sends for a routine (`pickRoutine`): its usual length with it.
+    d.change({ k: 'fields', block: 'z', fields: addedFields({ routine: 'r', durationMin: 10 }) }, '11:05')
+    const f = d.state('11:05').facts.blocks.get('z')!
+    expect([d.file('z')!.routine, d.file('z')!.durationMin, f.endedAt! - f.startedAt!, f.planned!.routine]).toEqual(['r', 25, 25, 'r'])
+    expect(addedFields({ durationMin: 10 })).toEqual({ durationMin: 10 })
+    expect(addedFields({ routine: null, durationMin: 10 })).toEqual({ routine: null, durationMin: 10 })
+  })
+  it('koszt rutyny zmieniony po dopisaniu nie jest zmianą bloku (D512): przebieg stoi, a przepisany z innym polem niesie koszt, z którym blok był', () => {
+    const d = worked()
+    d.change({ k: 'add', block: own('z', '10:35', 25, { categoryId: ROUTINE_CATEGORY, routine: 'r' }) }, '11:05')
+    const ctx: DayContext = { ...d.ctx('11:06'), routineCosts: { r: costs(30) } }
+    const st = computeDay(ctx)
+    expect(st.blocks.find((b) => b.id === 'z')!.routineCosts).toEqual(costs(30))
+    expect(pastRunDrafts(ctx, st, ['z'], ctx.now)).toEqual([])
+    const planned = (fields: Partial<PlanBlock>) => {
+      const r = pastChange(ctx, st, d.raw, { k: 'fields', block: 'z', fields }, ctx.now)
+      return typeof r === 'string' ? r : (r.drafts.find((e) => e.k === 'block.start') as { planned?: { routineCosts?: unknown } }).planned
+    }
+    expect(planned({ name: 'Poranna' })).toMatchObject({ name: 'Poranna', routineCosts: null })
+    expect(planned({ routine: null })).toMatchObject({ routine: null, routineCosts: null })
+  })
+})
+
 describe('D1114 – „Usuń” bloku dopisanego wstecz', () => {
   it('znika z planu razem z przebiegiem; „Cofnij” oddaje wpis pliku co do pola i przebieg', () => {
     const d = worked()
@@ -467,9 +532,14 @@ describe('D1114 – przez most', () => {
     const z = own('z', '09:00', 30)
     expect(pastActFrom(JSON.parse(JSON.stringify({ k: 'add', block: z })))).toMatchObject({ k: 'add', block: { id: 'z', startMin: 540, durationMin: 30 } })
     expect(pastActFrom({ k: 'inne' })).toBeNull()
+    // T6667: fields of the panel only – never what the block is, where it came from, nor its group.
+    expect(pastActFrom({ k: 'fields', block: 'z', fields: { categoryId: 'trening', variantId: null, id: 'x', origin: 'session', alongside: 'a' } })).toEqual({ k: 'fields', block: 'z', fields: { categoryId: 'trening', variantId: null } })
+    expect(pastActFrom({ k: 'fields', block: 'z', fields: { origin: 'session' } })).toBeNull()
     expect(pastActFrom({ k: 'remove', blocks: ['z', 7] })).toEqual({ k: 'remove', blocks: ['z'] })
     expect(pastActFrom({ k: 'remove', blocks: [] })).toBeNull()
     expect(pastUndoFrom({ day: 'x' })).toBeNull()
+    const edit = { path: ['blocks', '#z', 'categoryId'], base: 'inne', value: 'trening' }
+    expect(pastUndoFrom({ day: DATE, written: ['e1'], blocks: ['z'], added: [], edits: [edit, { path: ['sessions', 'ny'], base: 'no', value: 'yes' }, { path: 'blocks' }] })).toEqual({ day: DATE, written: ['e1'], blocks: ['z'], added: [], edits: [edit] })
   })
   it('blok z pliku nieznający pól tej wersji zostaje z nimi po poprawce', () => {
     const d = worked()
