@@ -22,5 +22,6 @@ describe('ładowanie pdfjs', () => {
     const read = await pdfTextItems(pdfOf(SAMPLE))
     expect(read.items.some((i) => i.str === '12.10.2030 (sobota)')).toBe(true)
     expect(load.calls).toBe(2)
-  })
+    // The load of pdfjs is what is tested: on a busy Windows runner it may take longer than the usual limit (T6485).
+  }, 120_000)
 })

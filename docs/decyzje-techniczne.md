@@ -476,6 +476,7 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6482 | „Cofnij” odpowiedzi „Zadanie zrobione?” na telefonie: `untickTask` mówi, czy zapisał; niezapisane – wiersz stoi do końca 10 s i drugie „Cofnij” próbuje znowu. |
 | T6483 | Blokada 0,4 s po zmianie wiersza (`html[data-row-fresh]`) nie dotyczy arkusza ani okna w `main` (`pointer-events: auto`); wiersz i oś obok nich dalej stoją – inaczej dotknięcie „Odrzuć” w arkuszu nowego bloku trafiało w `main` i zapisywało szkic. |
 | T6484 | `clickUndoEvents`: odpowiedź, która cofnęła zdarzenia bloku (`undo.target`), jest odmawiana do cofnięcia, gdy po niej sam zmieniłeś ten blok; koniec zapisany samoczynnie (`autoRule`) i zdarzenia bierne (`isPassive`) nie liczą się. |
+| T6485 | Testy PDF zjazdów: ładowanie pdfjs (ok. 3 MB modułów) ma własny limit 120 s (`beforeAll`), a odczyty zostają przy 30 s. Na obciążonym Windows w CI samo ładowanie przekroczyło 30 s i padał pierwszy test (odtworzone opóźnionym `load` modułu). |
 | T6490 | Wiersze planu porannego i to, co zapisze „Zatwierdź”, liczy jeden czysty plik `shared/engine/morningList.ts`; `morningWrite(input)` bez wyborów to „reszta bez zmian” – dla karty, palety i procesu głównego. |
 | T6491 | Karta i paleta Ctrl K biorą dane z jednego haka `useMorningList`; wybory trzyma `useUi.morning` pod kluczem dzisiejszej daty, do zapisu albo do końca dnia. |
 | T6492 | „Gorszy dzień?”, „Ułóż” i granica w słowach są liczone na kopii dnia z zaznaczonym check-inem, bez zapisu; po cięższych wyborach stoi „granica po tych zmianach”. |
