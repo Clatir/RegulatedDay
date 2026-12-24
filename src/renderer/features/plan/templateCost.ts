@@ -7,11 +7,12 @@
 import type { RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { templateWithCost, templateWithDuration, tileTemplateOf, type TemplateCostChange } from '@shared/engine/templateCost'
-import { durationLabel, plDayMonth } from '@shared/format'
+import { fromWords, stayedWords } from '@shared/engine/templatePermanent'
+import { durationLabel, logicalClock, plDayMonth } from '@shared/format'
 import type { Costs } from '@shared/model/categories'
 import { templateJson } from '@shared/model/defaults'
 import { costsText } from '@shared/model/blockCosts'
-import { costSteps, dayFileFrom, durationSteps, templateCostsOn, templateDurationOn, templateFrom, type PlanBlock, type Template } from '@shared/model/plan'
+import { costSteps, dayFileFrom, durationSteps, placeOf, placeSteps, templateCostsOn, templateDurationOn, templateFrom, type BlockPlace, type PlanBlock, type Template } from '@shared/model/plan'
 import { addDays } from '@shared/time/zone'
 import { BROKEN_FILE_TEXT, brokenRels, editOf, isSaved, rawRecord, saveAnswer, saveRecord, trySaveWith, unreadableRels, type SaveAnswer, type SendState } from '../../store/data'
 import { plannedDay } from '../../store/day'
@@ -57,31 +58,49 @@ export interface TemplateCostTarget {
   blockId: string
 }
 
+/** The template's record and the template as they are in the turn of a save; what cannot be read or is gone throws (the save's „Nie zapisano: …”). */
+export function templateNow(templateId: string): { raw: RawRecord; tpl: Template } {
+  const rel = paths.record('template', templateId)
+  if (brokenRels([rel]).length) throw new Error(BROKEN_FILE_TEXT)
+  const raw = rawRecord(rel)
+  const tpl = raw ? templateFrom(raw) : null
+  if (!raw || !tpl) throw new Error(unreadableRels([rel]).length ? 'nie mogę teraz odczytać szablonu – spróbuj za chwilę.' : 'tego szablonu już nie ma.')
+  return { raw, tpl }
+}
+
 /**
- * Writes `change` of the template (the cost or the length of its block) in the turn of the window's saves; `what` – the toast's word („koszt”, „długość”).
- * True – written, or nothing to write (the template has it already); refused – the toast says why (the template archived, the block gone).
+ * Writes `change` of the template (the cost or the length of its block, D1119: its hour, a new block) in the turn of the window's saves; `what` – the toast's
+ * word („koszt”, „długość”, „godzinę”, „blok”). True – written, or nothing to write (the template has it already – `nothing` says so when given); refused –
+ * the toast says why (the template archived, the block gone). D1119: the blocks that kept their hours beside it are told in the toast (`stayed`).
  */
-async function saveTemplateChange(t: TemplateCostTarget, change: (tpl: Template) => TemplateCostChange | string | Promise<TemplateCostChange | string>, what: string, today: string): Promise<SaveAnswer> {
-  const rel = paths.record('template', t.templateId)
-  const made: { before: RawRecord | null; after: RawRecord | null; name: string; from: string } = { before: null, after: null, name: '', from: '' }
+export async function saveTemplateChange(
+  templateId: string,
+  change: (tpl: Template) => (TemplateCostChange & { stayed?: readonly string[] }) | string | Promise<(TemplateCostChange & { stayed?: readonly string[] }) | string>,
+  what: string,
+  today: string,
+  o: { nothing?: (name: string) => string } = {}
+): Promise<SaveAnswer> {
+  const rel = paths.record('template', templateId)
+  const made: { before: RawRecord | null; after: RawRecord | null; name: string; from: string; stayed: number } = { before: null, after: null, name: '', from: '', stayed: 0 }
   const state: SendState = { afterSend: false }
   const out = await trySaveWith(async () => {
-    if (brokenRels([rel]).length) throw new Error(BROKEN_FILE_TEXT)
-    const raw = rawRecord(rel)
-    const tpl = raw ? templateFrom(raw) : null
-    if (!raw || !tpl) throw new Error(unreadableRels([rel]).length ? 'nie mogę teraz odczytać szablonu – spróbuj za chwilę.' : 'tego szablonu już nie ma.')
+    const { raw, tpl } = templateNow(templateId)
     const r = await change(tpl)
     if (typeof r === 'string') throw new Error(r)
+    made.name = tpl.name
     if (r.template === tpl) return []
     made.before = raw
     made.after = templateJson(r.template, raw)
-    made.name = tpl.name
     made.from = r.from
+    made.stayed = r.stayed?.length ?? 0
     return [editOf(rel, raw, made.after)]
   }, state)
   const { before, after } = made
-  if (!before || !after) return out == null ? false : true
-  if (isSaved(out)) undoToast(`Zapisano ${what} na stałe w szablonie „${made.name}” od ${made.from === today ? 'dziś' : plDayMonth(made.from)}`, () => saveRecord(rel, after, before), { redo: true })
+  if (!before || !after) {
+    if (out != null && o.nothing) toast(o.nothing(made.name), 'info')
+    return out == null ? false : true
+  }
+  if (isSaved(out)) undoToast(`Zapisano ${what} na stałe w szablonie „${made.name}” ${fromWords(made.from, today)}${stayedWords(made.stayed)}`, () => saveRecord(rel, after, before), { redo: true })
   return saveAnswer(out, state)
 }
 
@@ -210,7 +229,7 @@ export async function afterPanelSave(ref: { current: PanelSave | null }, block: 
 
 /** The cost (null – „jak podkategoria”) to the template's block (D640); `today` – the logical day of the view (the button's). */
 export const saveTemplateCost = (t: TemplateCostTarget, costs: Costs | null, o: { today: string }): Promise<SaveAnswer> =>
-  saveTemplateChange(t, (tpl) => templateWithCost(tpl, { date: t.date, blockId: t.blockId, today: o.today }, costs), 'koszt', o.today)
+  saveTemplateChange(t.templateId, (tpl) => templateWithCost(tpl, { date: t.date, blockId: t.blockId, today: o.today }, costs), 'koszt', o.today)
 
 /**
  * The length to the template's block (D649, T3024) – the same rule as the cost. The length is the block's in the day's plan as it is in the turn of the
@@ -218,7 +237,7 @@ export const saveTemplateCost = (t: TemplateCostTarget, costs: Costs | null, o: 
  */
 export const saveTemplateDuration = (t: TemplateCostTarget & { dayBlockId: string }, o: { today: string }): Promise<SaveAnswer> =>
   saveTemplateChange(
-    t,
+    t.templateId,
     async (tpl) => {
       const day = await plannedDay(t.date)
       if (day === 'file') return moveUnreadableText(t.date)
@@ -264,3 +283,29 @@ export function durationBeforeNote(b: Pick<PlanBlock, 'durationMin' | 'durationF
   if (!steps.length || (nextFrom != null && nextFrom <= shownFrom)) return null
   return `Długość bloku – ${periodsNote(steps.map((s) => ({ until: s.until, value: s.durationMin })), b.durationMin, durationLabel, nextFrom)}.`
 }
+
+/** Where a template's block stands, in words (D1119): its hour, after or beside another block (`nameOf` – by its id in the version). */
+const placeText = (p: BlockPlace, nameOf: (id: string) => string): string =>
+  p.anchor ? `po bloku „${nameOf(p.anchor)}”` : p.alongside ? `obok bloku „${nameOf(p.alongside)}”` : logicalClock(p.startMin ?? 0)
+
+/** The same note of its hour (D1119): „Godzina bloku – do 27.12: 13:00; od 28.12: 14:00.” */
+export function placeBeforeNote(b: PlanBlock, shownFrom: string, nextFrom: string | null, nameOf: (id: string) => string): string | null {
+  const steps = placeSteps(b, shownFrom)
+  if (!steps.length || (nextFrom != null && nextFrom <= shownFrom)) return null
+  return `Godzina bloku – ${periodsNote(steps.map((s) => ({ until: s.until, value: s.place })), placeOf(b), (p) => placeText(p, nameOf), nextFrom)}.`
+}
+
+/**
+ * The blocks that come into the version shown or leave it from a date inside it (D1119 – „Zapisz blok na stałe w szablonie”, „Odwołaj na stałe w szablonie”):
+ * the days from `shownFrom` to the next version's start only; in the order of the dates. The axis draws one of those days, so the page says the others.
+ */
+export function datedBlocks(blocks: readonly PlanBlock[], shownFrom: string, nextFrom: string | null = null): Array<{ block: PlanBlock; date: string; out: boolean }> {
+  const inside = (d: string | undefined): d is string => d != null && d > shownFrom && (nextFrom == null || d < nextFrom)
+  return blocks
+    .flatMap((b) => [...(inside(b.since) ? [{ block: b, date: b.since, out: false }] : []), ...(inside(b.until) ? [{ block: b, date: b.until, out: true }] : [])])
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+}
+
+/** What the page says of them: „Od 28.12 dochodzi blok „Spacer”. Od 30.12 bez bloku „Obiad”.” */
+export const datedBlocksText = (list: ReadonlyArray<{ block: PlanBlock; date: string; out: boolean }>, nameOf: (b: PlanBlock) => string): string =>
+  list.map((d) => `Od ${plDayMonth(d.date)} ${d.out ? 'bez bloku' : 'dochodzi blok'} „${nameOf(d.block)}”.`).join(' ')

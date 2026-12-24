@@ -104,6 +104,8 @@ export interface DayContext {
   restMoved?: readonly string[]
   /** D1051 (T5951): the parked blocks the move at 04:00 took from this day (`DayFile.carried` – `dayContextOf`) – their ritual rows stay; left out – none. */
   carried?: Readonly<Record<string, CarriedEntry>>
+  /** D1119: the blocks of the day's templates its file puts elsewhere than the template did and does (`movedOfTemplate`, `hourToSave` – `dayContextOf`); left out – none. */
+  movedBlocks?: readonly string[]
   /** Today's wake time and tomorrow's (for the bedtime), logical minutes. */
   wakeMin: number
   nextWakeMin: number

@@ -15,6 +15,8 @@ import { plannedSpan, type BlockInfo } from './engine/blocks'
 import { answered, contactEnded, regenAhead, waterDue, workRunStart, type CareSettings } from './engine/care'
 import { FELT_COSTS, type AnyEvent, type FeltCost } from './model/events'
 import type { DayContext, DayState } from './engine/day'
+import { overrunOn } from './engine/groupEdit'
+import { LATE_FROM_MIN, overrunAction, overrunText as overlapLineText } from './engine/rigid'
 import { energyNow, type Descent, type EnergyState } from './engine/energy'
 import { reserveMessageId } from './engine/game'
 import { hardEndCurrent, type HardEndNow } from './engine/hardEnd'
@@ -595,9 +597,12 @@ export function engineView(i: EngineInput): WidgetView {
           ? { id: selfStartLineId(state.grid.date, n.block), text: selfStartSkippedText(nameOf(n.block), clockOf(n.at)), actions: [{ id: 'unskip', label: 'Cofnij' }], dot: false, at: n.at }
           : { id: selfStartLineId(state.grid.date, n.block), text: selfStartText(nameOf(n.block), clockOf(n.at)), actions: [{ id: SELF_START_SKIP, label: 'Nie zaczynaj' }], dot: false, at: n.at }
       )
+    // D1115: the block in front runs into the next one by 5 min or more – the line of „Dziś” (its rule, its number); then no „trwa dłużej niż plan”.
+    const overlap = front && state.grid.date === logicalDayOf(now) ? overrunOn({ ctx: i.ctx, state, energy: i.energy ?? undefined }, state.grid.date) : null
+    const runsInto = overlap && overlap.minutes >= LATE_FROM_MIN ? overlap : null
     // D668: the block in front 15 min past its planned end – a quiet line (no dot, no sound) without a button of its own: the row's
     // „Skończyłem: <nazwa>” ends it (D681); never beside an open „Dalej?” (it asks of that block already – no double).
-    if (front && !question && now >= front.endsAt + OVERRUN_LINE_MIN * MIN) lines.push({ id: `overrun:${front.fg.info.id}`, text: overrunText(nameOf(front.fg.info.id)), actions: [], dot: false })
+    if (front && !question && !runsInto && now >= front.endsAt + OVERRUN_LINE_MIN * MIN) lines.push({ id: `overrun:${front.fg.info.id}`, text: overrunText(nameOf(front.fg.info.id)), actions: [], dot: false })
     // The break after 90 min of continuous work (D234: a dot, no notification); in a session or a class it waits; „mniej pytań” never asks it (D1072),
     // nor does a regeneration of the plan within the next 15 min (D1094).
     const regenSoon = regenAhead(state, t)
@@ -614,6 +619,8 @@ export function engineView(i: EngineInput): WidgetView {
     }
     lines.push(...reserveLines(i, modes))
     lines.push(...dayLines(i, t, modes, nameOf, clockOf, isWork))
+    // After the day's questions (it may stand as long as the block runs), before the routines and the tasks to tick off; also beside „Dalej?” – it asks of another thing.
+    if (runsInto) lines.push({ id: `overlap:${runsInto.onto}`, text: overlapLineText(nameOf(runsInto.onto)), actions: [{ id: 'shift', label: overrunAction(runsInto.minutes), value: runsInto.minutes }], dot: false })
   }
   // Routines to tick off (D328): quiet lines after all the others (no dot – in a quiet mode they fold into „⋯”), today,
   // for 3 h after the routine; the card in „Dziś” keeps them to the day's end (T520).

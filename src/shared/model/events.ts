@@ -122,8 +122,11 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * 31 – a check-in taken back (D1069, T6104: „Check-in: jak zwykle · Cofnij” of the bar, an `undo` of `energy.checkin`) is no anchor of the energy
  * (`liveEnergyEvent`): the energy is „nieznana” again until another check-in, the reward „Reakcja na rezerwę” waits for one – an older version counts
  * it as written (other energy, other descents and rewards): it gives way to this one as the leader.
+ * 32 – „Na stałe w szablonie” of the hour, of a new block and of one called off (D1119, T6625): a template's version holds a block's hour from a date
+ * (`placeFrom`) and the date it comes in or goes out (`since`, `until`) – an older version reads none of it and would make a day (`day.create`) with the
+ * block called off, or at the hour of other days: it gives way to this one as the leader.
  */
-export const RULES_VERSION = 31
+export const RULES_VERSION = 32
 
 /**
  * D1040 (T5940): the rules since which an end of a begun block by „Zaparkuj” (`block.end` rule `park`) parks it – on the list „Zaparkowane”, its rest

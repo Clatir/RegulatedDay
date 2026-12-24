@@ -121,6 +121,9 @@ export function overlapAfter(ctx: DayContext, state: DayState, plan: readonly Pl
   return { blocks, fixedAt }
 }
 
+/** D1115: from this many minutes the line „Nachodzi na „X”” stands in the bar – and in „Dziś” of a block past its planned end. */
+export const LATE_FROM_MIN = 5
+
 /** D708 p. 1: the block running in front (`block`) runs into `onto` by `minutes` on the axis. */
 export interface Overrun {
   block: string
@@ -135,25 +138,35 @@ export interface Overrun {
  * protected one too); one it does not move (a session – one waiting for „Zacznij” too –, a lecture, a class, a commute, a begun one) is no such
  * block; none – null. Nor is a buffer of decompression or the regeneration put in after a block with an hour of its own (T3722): the break after
  * a block is no block it runs into (as before T3713). `drawn` – where today's axis draws the blocks it assumes at their plan's place (T6089): the
- * minutes from there; one whose tile ended before now is no such block.
+ * minutes from there; one whose tile ended before now is no such block, unless the running block ran over it.
+ *
+ * D1115 (T6640): a block whose hour has come since the running one began – under its run or in a break of it (a pause, a request, another block) – waits
+ * from now in the forecast (an extension puts it later still), so its place no longer says how late the day is: the minutes go on from its planned hour,
+ * the very hour the button moves it from (`shiftedRestDay` `late`). A block past its planned end (it runs on until you end it) runs into the next one up to now – from
+ * `LATE_FROM_MIN`: every block ends a minute or two late, and only the click says it did.
  * The rest is moved only by a click.
  */
 export function overrunOf(state: DayState, drawn?: ReadonlyMap<string, { from: number; to: number }>): Overrun | null {
   const run = state.forecast.find((p) => p.running && !p.bg)
   if (!run) return null
-  const started = state.facts.blocks.get(run.block.id)?.startedAt ?? run.from
+  const fact = state.facts.blocks.get(run.block.id)
+  const started = fact?.startedAt ?? run.from
   let onto: (typeof state.forecast)[number] | null = null
+  const due = (p: (typeof state.forecast)[number]): boolean => (p.from <= state.now || run.to <= state.now) && p.block.start != null && p.block.start >= started && p.block.start < state.now
+  const ranOver = (tile: { from: number; to: number }): boolean => (fact?.runs ?? []).some((r) => !r.bg && r.from < tile.to && (r.to === OPEN ? state.now : r.to) > tile.from)
   // T6089: a block the axis draws at its plan's place (`drawn` – `restTilesOf`, D642) is moved from there by „Przesuń resztę dnia o…”.
-  const at = (p: (typeof state.forecast)[number]): number => drawn?.get(p.block.id)?.from ?? p.from
+  const at = (p: (typeof state.forecast)[number]): number => drawn?.get(p.block.id)?.from ?? (due(p) ? p.block.start! : p.from)
   for (const p of state.forecast) {
     const b = p.block
     if (p.running || p.bg || b.id === run.block.id || b.anchor != null || b.start == null || b.start < started || b.decompress != null || b.restAfter === true) continue
-    if (!restShiftable(b, state.facts) || p.from >= run.to) continue
-    // A tile that ended before now lies in the past: the running block runs into none there (a pause of hours would ask for a shift of hours).
+    if (!restShiftable(b, state.facts) || (p.from >= run.to && !due(p))) continue
+    // A tile that ended before now lies in the past: the running block runs into none there (a pause of hours would ask for a shift of hours) – unless
+    // it ran over that very tile (D1115): the block it ran into is waiting still, and the delay grows.
     const tile = drawn?.get(b.id)
-    if (tile && tile.to <= state.now) continue
+    if (tile && tile.to <= state.now && !ranOver(tile)) continue
     if (!onto || at(p) < at(onto)) onto = p
   }
   if (!onto) return null
-  return { block: run.block.id, onto: onto.block.id, minutes: Math.ceil(run.to - at(onto)) }
+  const minutes = Math.ceil(run.to - at(onto))
+  return run.to <= state.now && minutes < LATE_FROM_MIN ? null : { block: run.block.id, onto: onto.block.id, minutes }
 }

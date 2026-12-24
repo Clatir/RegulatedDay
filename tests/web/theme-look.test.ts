@@ -47,6 +47,8 @@ const api = (first: MachinePrefs) =>
       setPrefs: (patch: Partial<MachinePrefs>) => (sent.push(patch), Promise.resolve(prefsOf({ ...useMachine.getState().prefs, ...patch }))),
       autostart: () => Promise.resolve({ supported: false, willStart: false, disabledInTaskManager: false }),
       quickShortcut: () => Promise.resolve(null),
+      barShortcuts: () => Promise.resolve(null),
+      onBarShortcuts: () => () => undefined,
       onQuickShortcut: () => () => undefined
     } as Record<string, unknown>,
     { get: (t, k: string) => t[k] ?? (() => Promise.resolve(null)) }

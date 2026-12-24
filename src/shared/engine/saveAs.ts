@@ -12,7 +12,7 @@
  * in the plan and those anchored to it („bez godziny”, `TemplateSave.left`) – a routine takes them as steps after the others, in the plan's order.
  */
 import type { DaySnapshot } from '../model/events'
-import { BLOCK_NAME_MAX, isSessionEntry, planBlock, selfRunFrom, sessionIdOf, templateCostsOn, templateDurationOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
+import { BLOCK_NAME_MAX, isSessionEntry, planBlock, selfRunFrom, sessionIdOf, templateBlocksOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
 import { MAX_STEPS, STEP_RANGE, type RoutineStep } from '../model/routines'
 import type { DayTypeId } from '../model/settings'
 import { freshSteps } from '../model/steps'
@@ -106,15 +106,15 @@ export function wakeFrameOf(snapshot: DaySnapshot, dayFile: DayFile | null, date
   const delta = dayWakeMin(snapshot, dayFile) - snapshot.templateWakeMin
   const t = snapshot.templateId ? templates.find((x) => x.id === snapshot.templateId) : undefined
   const version = t?.versions.find((v) => v.from === snapshot.templateFrom)
-  const own = new Map((version?.blocks ?? []).map((b) => [b.id, b]))
+  const own = new Map((version ? templateBlocksOn(version, date) : []).map((b) => [b.id, b]))
   const series = (snapshot.series?.length ?? 0) > 0 || snapshot.blocks.some((b) => b.origin === 'series')
   const changed = new Set((dayFile?.blocks ?? []).map((b) => b.id))
   const asMade = new Map<string, number>()
   for (const b of snapshot.blocks) {
     if (b.origin !== 'template' || b.startMin == null || b.anchor || changed.has(b.id)) continue
+    // The version's block as it made the day: its own cost, length and place of that date (D640, D649, D1119 – the ones before a date inside the version).
     const v = t && b.sourceId && b.id === templateBlockId(date, t.id, b.sourceId) ? own.get(b.sourceId) : undefined
-    // The version's block as it made the day: its own cost and length of that date (D640, D649 – the ones before a date inside the version).
-    const pushed = v?.startMin != null && deepEqual(shapeOf({ ...v, costs: templateCostsOn(v, date), durationMin: templateDurationOn(v, date) }), shapeOf(b)) && (v.startMin === b.startMin || (series && b.startMin > v.startMin))
+    const pushed = v?.startMin != null && deepEqual(shapeOf(v), shapeOf(b)) && (v.startMin === b.startMin || (series && b.startMin > v.startMin))
     asMade.set(b.id, pushed ? v.startMin! : b.startMin)
   }
   return { delta, asMade, holidays: snapshot.holidays ?? [] }

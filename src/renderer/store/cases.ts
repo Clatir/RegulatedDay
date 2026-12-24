@@ -6,7 +6,7 @@
  * „Cofnij” needs. A refusal is said by a toast (as the other saves); the answer says whether it was saved.
  */
 import { useEffect, useMemo, useState } from 'react'
-import type { CaseDays, EditOutcome, QuickShortcut, RawRecord } from '@shared/api'
+import type { BarShortcuts, CaseDays, EditOutcome, QuickShortcut, RawRecord } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
 import { isRaw, putBlock } from '@shared/data/dayEdits'
 import { nextTaskRaw } from '@shared/engine/caseRepeat'
@@ -711,6 +711,21 @@ export function useQuickShortcut(): QuickShortcut | null {
     let alive = true
     void window.rd.quickShortcut().then((x) => alive && setS(x), () => undefined)
     const off = window.rd.onQuickShortcut(setS)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+  return s
+}
+
+/** The global shortcuts of the bar's buttons on this computer (D1116) – as `useQuickShortcut`. */
+export function useBarShortcuts(): BarShortcuts | null {
+  const [s, setS] = useState<BarShortcuts | null>(null)
+  useEffect(() => {
+    let alive = true
+    void window.rd.barShortcuts().then((x) => alive && setS(x), () => undefined)
+    const off = window.rd.onBarShortcuts(setS)
     return () => {
       alive = false
       off()

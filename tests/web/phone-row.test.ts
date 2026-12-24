@@ -84,6 +84,22 @@ describe('co stoi w wierszu (phoneRow)', () => {
     expect(ids(phoneRow(running(lines, { question: NEXT }), null))).toEqual(['question', NEXT.id])
   })
 
+  it('D1115: „Nachodzi na „X” · Przesuń resztę o N min” stoi w wierszu po pytaniach, które mijają, a przed rutyną; stuknięcie wysyła minuty z przycisku; potem wynik z „Cofnij”', async () => {
+    const overlap = l('overlap:b', { text: 'Nachodzi na „Obiad”', actions: [{ id: 'shift', label: 'Przesuń resztę o 15 min', value: 15 }] })
+    expect(phoneQuestions(view([overlap, ROUTINE, FELT])).map((x) => x.id)).toEqual([FELT.id, 'overlap:b', ROUTINE.id])
+    expect(ids(phoneRow(running([overlap], { question: NEXT }), null))).toEqual(['question', NEXT.id])
+    // In a quiet mode it stays, as the engine's own questions do.
+    expect(ids(phoneRow(running([overlap], { quiet: true }), null))).toEqual(['question', 'overlap:b'])
+    vi.useFakeTimers()
+    await render(running([overlap]))
+    await act(async () => vi.advanceTimersByTime(ROW_GUARD_MS + 1))
+    expect(q('bar-line-overlap:b')!.textContent).toBe('Nachodzi na „Obiad”Przesuń resztę o 15 min')
+    await tap('bar-act-overlap-shift')
+    expect(sent()).toEqual([['line', 'overlap:b|shift|15']])
+    const done = said(`restLate:${DAY}`, 9_000, 'Przesunięto 3 bloki')
+    expect(ids(phoneRow(running([overlap, done]), null))).toEqual(['result', `restLate:${DAY}`])
+  })
+
   it('o co pyta sama linia, o to wiersz nie pyta: „Dalej?” bez bloku z przodu, check-in, koszt do potwierdzenia', () => {
     expect(phoneRow(view([FELT], { question: NEXT }), null)).toBeNull()
     const checkin = l(`remind:${DAY}:checkin`, { text: 'Jak się czujesz?', actions: [{ id: 'usual', label: 'jak zwykle' }, { id: 'form', label: 'pytania ▸' }] })

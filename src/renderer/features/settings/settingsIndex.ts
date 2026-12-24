@@ -61,6 +61,7 @@ const LISTED: readonly SettingField[] = [
   { id: 'field-sound', title: 'Dźwięk', section: 'settings-notices', keys: 'głośność', pcOnly: true },
   { id: 'field-autostart', title: 'Uruchamiaj z Windows', section: 'settings-machine', keys: 'autostart', pcOnly: true },
   { id: 'field-quick-key', title: 'Skrót „Do Skrzynki”', section: 'settings-machine', keys: 'skrzynka klawisz do skrzynki', pcOnly: true },
+  { id: 'field-bar-keys', title: 'Skróty paska', section: 'settings-machine', keys: 'skrót globalny klawisz główna akcja dalej przedłuż +15 skończyłem start pasek', pcOnly: true },
   { id: 'field-hide-capture', title: 'Na nagraniach ekranu', section: 'settings-machine', keys: 'ukryte udostępnianie', pcOnly: true },
   { id: 'field-zoom', title: 'Skala interfejsu', section: 'settings-machine', keys: 'rozmiar powiększenie', pcOnly: true },
   { id: 'field-theme', title: 'Tryb', section: 'settings-machine', keys: 'jasny ciemny systemowy motyw wygląd', pcOnly: true },

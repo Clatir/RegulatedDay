@@ -13,13 +13,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RawRecord } from '@shared/api'
 import { deepEqual } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
+import { SESSION_ANCHOR } from '@shared/engine/createDay'
 import { copiedTemplate } from '@shared/engine/planEdit'
 import { pushedText } from '@shared/engine/pushApart'
 import { durationLabel, logicalClock, plDate, WEEKDAY_SHORT } from '@shared/format'
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
-import { costSteps, freeWeekday, idAfter, planBlock, templateClashes, templateFrom, templateUnused, templateDurationOn, withOwnTemplateCosts, withOwnTemplateDuration, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
+import { costSteps, freeWeekday, idAfter, isSessionEntry, patchedPlace, planBlock, sessionIdOf, templateBlockPlaced, templateClashes, templateFrom, templateUnused, templateDurationOn, withOwnTemplateCosts, withOwnTemplateDuration, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { currentSeries } from '@shared/model/series'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn } from '@shared/model/settings'
 import { SERIES_MARK, seriesText } from '@shared/seriesText'
@@ -50,7 +51,7 @@ import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
 import { blockScale } from '../plan/blockScale'
 import { Timeline } from '../plan/Timeline'
-import { costsBeforeNote, durationBeforeNote } from '../plan/templateCost'
+import { costsBeforeNote, datedBlocks, datedBlocksText, durationBeforeNote, placeBeforeNote } from '../plan/templateCost'
 import { SeriesEditor, useSeriesNames } from '../series/SeriesEditor'
 import { UnsavedRuleDialog, type RuleGuard } from '../series/UnsavedRuleDialog'
 import { seriesBlockOf } from '../series/seriesForm'
@@ -310,7 +311,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
       const t = templateFrom(raw)
       if (!t) return raw
       made.before = raw
-      made.after = templateJson(withVersion(t, (v) => ({ blocks: withTemplateChange(v, c) })), raw)
+      made.after = templateJson(withVersion(t, (v) => ({ blocks: withTemplateChange(v, c, sample) })), raw)
       return made.after
     })
     const saved = isSaved(out)
@@ -389,7 +390,18 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   const costNote = block ? costsBeforeNote(block, from, nextFrom) : null
   // D649: the same of its length.
   const lengthNote = block ? durationBeforeNote(block, from, nextFrom) : null
-  const shownBlock = (b: PlanBlock): PlanBlock => (b.durationFrom ? { ...b, durationMin: templateDurationOn(b, sample) } : b)
+  // D1119: the same of its hour; and the blocks that come into the version or leave it from a date – the axis draws one day of it.
+  const placeNote = block
+    ? placeBeforeNote(block, from, nextFrom, (id) => {
+        const of = version.blocks.find((b) => b.id === id || (isSessionEntry(b) && id === `${SESSION_ANCHOR}${sessionIdOf(b)}`))
+        return of ? blockName(of, names) : 'nieznany blok'
+      })
+    : null
+  const dated = useMemo(() => datedBlocks(version.blocks, from, nextFrom), [version.blocks, from, nextFrom])
+  const shownBlock = (b: PlanBlock): PlanBlock => {
+    const placed = templateBlockPlaced(b, sample)
+    return b.durationFrom ? { ...placed, durationMin: templateDurationOn(b, sample) } : placed
+  }
   const shownStart = block ? items.find((i) => i.id === block.id)?.startMin : undefined
   const forecastStart = block && shownStart != null ? templateStartAt(model, block, shownStart) : undefined
   // D527, D528: the selection of many blocks of the version (Ctrl+click, Shift+click, Shift+arrows, Ctrl+A, the menu of the right button – without the
@@ -445,7 +457,9 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
     const state: SendState = { afterSend: false }
     // D640: the block's own cost changed here is its cost on every day of the version – its cost from a date („Też w szablonie”) goes.
     const patched = (x: PlanBlock): PlanBlock => {
-      const y = 'costs' in patch ? withOwnTemplateCosts({ ...x, ...patch }, patch.costs ?? null) : { ...x, ...patch }
+      // D1119: and of its hour, over where the day of the axis has it (what the panel showed).
+      const at = patchedPlace(x, patch, sample)
+      const y = 'costs' in patch ? withOwnTemplateCosts(at, patch.costs ?? null) : at
       // D649: the same of its length – one length on every day of the version.
       return patch.durationMin != null ? withOwnTemplateDuration(y, patch.durationMin) : y
     }
@@ -572,6 +586,11 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           <p className="text-[12px] text-muted">
             Dzień z tego szablonu: {plDate(sample)} · budżet <span className="num">{durationLabel(model.state.budget.limitMin)}</span> · granica <span className="num">{model.state.boundary.proposal != null ? logicalClock(axis.markers.find((m) => m.label.startsWith('propozycja'))?.at ?? 0) : '—'}</span>. Kliknij wolne miejsce na osi (albo przeciągnij po nim), żeby dodać blok.
           </p>
+          {dated.length > 0 && (
+            <p className="text-[12px] text-muted" data-testid="template-dated-blocks">
+              {datedBlocksText(dated, (b) => blockName(b, names))}
+            </p>
+          )}
           {pushedShown && (
             <div className="flex items-center gap-2 self-start rounded-lg border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid="template-pushed">
               <span>{pushed.text}</span>
@@ -687,16 +706,22 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           lengthByChoice
           // D649: its length as the tile shows it – the sample day's (a value typed is one length on every day of the version, its steps go).
           block={shownBlock(block)}
-          plan={version.blocks}
+          // D1119: „po bloku” never of one the version gets or loses from a date – on the days without it the block would leave with it.
+          plan={version.blocks.filter((b) => b.id === block.anchor || !dated.some((d) => d.block.id === b.id))}
           names={names}
           computers={view.computers}
           sessions={settings.sessions}
           place={attachPlace}
           focusName={fresh === block.id}
-          // D640, D649: the cost and the length of the version's days before a date inside it („Zapisz na stałe w szablonie” of a day) – said, not edited here.
+          // D640, D649, D1119: the cost, the length and the hour of the version's days before a date inside it („Zapisz na stałe w szablonie” of a day) – said, not edited here.
           dayNotes={
-            (costNote || lengthNote) && (
+            (costNote || lengthNote || placeNote) && (
               <>
+                {placeNote && (
+                  <p className="text-[12px] text-muted" data-testid="template-place-before">
+                    {placeNote}
+                  </p>
+                )}
                 {costNote && (
                   <p className="text-[12px] text-muted" data-testid="template-cost-before">
                     {costNote}

@@ -59,6 +59,8 @@ export interface MonthBlock {
   outsidePlan: boolean
   /** Its hour may be changed (`HorizonBlock.movable`) – the menu „Zmień N bloków” of the bars asks (N18, D597). No cost: the month counts none (T2608). */
   movable: boolean
+  /** The day has it at another hour than its template (`HorizonBlock.hourChanged`, D1119); absent – not. */
+  hourChanged?: true
 }
 
 /** The block of the month's day of a block of the horizon (T1015): the fields `blockName` reads, the hour, the state. */
@@ -76,7 +78,8 @@ export function monthBlockOf(b: HorizonBlock): MonthBlock {
     state: b.state,
     background: b.background,
     outsidePlan: b.outsidePlan,
-    movable: b.movable === true
+    movable: b.movable === true,
+    ...(b.hourChanged ? { hourChanged: true as const } : {})
   }
 }
 
@@ -93,6 +96,8 @@ export interface MonthDay {
   read: HorizonRead
   /** The type in force (null – not read). */
   dayType: string | null
+  /** The template the day was made from (`HorizonDay.templateId`, D1119 – where a block of yours goes for good); null – none, or not read; absent – not told. */
+  templateId?: string | null
   /**
    * Every block of the day – fixed or not, sessions too – but the ones taken off it (parked, cancelled), by the hour (D429, T1013;
    * the order of `HorizonDay.blocks`, which `horizonDay` sorts): the bars (`monthCell`), „+N” (D422) and what the window leaves
@@ -119,6 +124,7 @@ export function monthDayOf(d: HorizonDay): MonthDay {
     when: d.when,
     read: d.read,
     dayType: d.dayType,
+    templateId: d.templateId,
     blocks: d.blocks.filter(onDay).map(monthBlockOf),
     load: b ? loadLevel(b.workMin, b.limitMin) : null,
     workMin: b?.workMin ?? null,

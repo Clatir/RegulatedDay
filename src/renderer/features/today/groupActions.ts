@@ -414,7 +414,7 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
       // The rest of the day: the selected blocks say where it starts, what it moved is what changed (every one written, none pushed besides);
       // the buffers of decompression laid again with your settings' changes (D583, T2493). D1082: later, with the blocks of it that began by
       // themselves taken back to „not begun” (`keep` – those whose start stays).
-      const rest = a.k === 'shiftRest' ? shiftedRestDay(day, file, ids, a.minutes, today, onUnsettled, useData.getState().rd.settings, keep) : null
+      const rest = a.k === 'shiftRest' ? shiftedRestDay(day, file, ids, a.minutes, today, onUnsettled, useData.getState().rd.settings, keep, a.late === true) : null
       const c =
         a.k === 'shiftRest'
           ? { ...rest!, begun: [] as BegunCost[] }

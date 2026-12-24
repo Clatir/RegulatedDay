@@ -91,6 +91,7 @@ beforeEach(() => {
       autostart: () => Promise.resolve({ supported: false, willStart: false, disabledInTaskManager: false }),
       onUpdate: () => () => undefined,
       onQuickShortcut: () => () => undefined,
+      onBarShortcuts: () => () => undefined,
       barScreens: () => Promise.resolve({ displays: [] }),
       backups: () => Promise.resolve([]),
       computerList: () => Promise.resolve([]),

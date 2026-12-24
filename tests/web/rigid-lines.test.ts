@@ -5,7 +5,7 @@
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
 import { dayContextOf, type PlanInputs } from '@shared/engine/context'
 import { computeDay } from '@shared/engine/day'
@@ -16,6 +16,7 @@ import type { SettingsChange } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { CompactContext } from '@renderer/components/compact'
 import { RigidLines } from '@renderer/features/today/RigidLines'
+import * as groupRun from '@renderer/features/plan/groupRun'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { block, lm, Scenario } from '../unit/engine/dsl'
@@ -77,6 +78,21 @@ describe('D708 – linie nad osią „Dziś”', () => {
     act(() => root.render(createElement(RigidLines, { model: m, seen: null, isToday: true, ahead: false, nameOf: (b: PlanBlock) => b.name ?? b.id })))
     expect(q('overrun-line')!.textContent).toContain('Nachodzi na „Raport”')
     expect(q('overrun-line-act')!.textContent).toBe('Przesuń resztę o 72 min')
+  })
+
+  it('D1115: blok trwający po swoim końcu – linia dalej stoi, minuty rosną z opóźnieniem (ta sama liczba co na pasku); klik wysyła przesunięcie od godzin z planu', async () => {
+    const runs = vi.spyOn(groupRun, 'runBlockGroup').mockResolvedValue(null)
+    const plan = [flex('run', '10:00', 60, 'Nauka'), flex('r', '11:00', 30, 'Raport')]
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null).start('run', '10:00')
+    useData.setState({ rd: { ...rdFrom({}), settings: [] } })
+    const show = (at: string) => act(() => root.render(createElement(RigidLines, { model: model(plan, at, s), seen: null, isToday: true, ahead: false, nameOf: (b: PlanBlock) => b.name ?? b.id })))
+    show('11:04')
+    expect(q('overrun-line')).toBeNull()
+    show('11:20')
+    expect(q('overrun-line')!.textContent).toBe('Nachodzi na „Raport”Przesuń resztę o 20 min')
+    await act(async () => q('overrun-line-act')!.click())
+    expect(runs.mock.calls).toEqual([['today', ['r'], { kind: 'shiftRest', minutes: 20, late: true }, { date: SAT }]])
+    runs.mockRestore()
   })
 
   it('dzień przyszły: bez linii „Nachodzi”, propozycja bufora jest; dzień miniony – nic', () => {

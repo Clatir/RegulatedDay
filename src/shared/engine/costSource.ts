@@ -13,7 +13,7 @@ import { costsText, sameCosts, type BlockCosts, type TileCost } from '../model/b
 import type { CategoryRules, Costs } from '../model/categories'
 import { costsOf, defaultMinOf } from '../model/categories'
 import { changeVariant, variantsPatch } from '../model/categoryTree'
-import { isSessionEntry, templateCostsOn, templateDurationOn, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
+import { isSessionEntry, templateBlockIn, templateCostsOn, templateDurationOn, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
 import type { RdFile } from '../model/rd'
 import { categoryName } from '../model/rd'
 import { routineCostApplies, routineSteps, type Routine, type RoutineVersion } from '../model/routines'
@@ -122,7 +122,7 @@ export function templateIndexOn(templates: readonly Template[], date: string): M
     if (template.archived) continue
     const version = versionForDay(template, date)
     if (!version) continue
-    for (const block of version.blocks) if (!isSessionEntry(block)) out.set(templateBlockId(date, template.id, block.id), { template, version, block })
+    for (const block of version.blocks) if (!isSessionEntry(block) && templateBlockIn(block, date)) out.set(templateBlockId(date, template.id, block.id), { template, version, block })
   }
   return out
 }

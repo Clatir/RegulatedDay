@@ -856,7 +856,7 @@ function Line({ line, mode, onSteps, row }: { line: BarLine; mode: BarMode; onSt
       accent={a.accent}
       pressed={a.more ? open === a.id : undefined}
       {...(a === close ? { look: 'close' as const } : row === 'result' && a.id === 'undo' ? { look: 'undo' as const } : answer(answers))}
-      onAct={() => (a.more ? setOpen(open === a.id ? null : a.id) : a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id))}
+      onAct={() => (a.more ? setOpen(open === a.id ? null : a.id) : a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id, a.value))}
     >
       {a.label}
     </BarButton>

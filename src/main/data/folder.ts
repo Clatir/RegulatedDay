@@ -28,6 +28,7 @@ import { simEvents } from '@shared/engine/sim'
 import { groupLogDrafts, groupLogUndo, type GroupSkip } from '@shared/engine/groupEdit'
 import { restStartsAgain, restStartsDrafts } from '@shared/engine/restStarts'
 import { lateWakeBack, lateWakeChange, lateWakeText, lateWakeUndoOf, type LateWakeShown, type LateWakeUndo } from '@shared/engine/lateWakeApply'
+import { REST_LATE_GONE, restLate, restLateBack, restLateUndoOf, type RestLateShown, type RestLateUndo } from '@shared/engine/restLate'
 import { WOKE_TEXT, wokeNow, wokeNowBack, wokeNowBackRaw, wokeNowRaw, wokeNowText, wokeNowUndoOf, type WokeNowUndo } from '@shared/engine/wokeNow'
 import { confirmPastDrafts } from '@shared/engine/confirmPast'
 import { foregroundRuns, templateDoneDrafts, templateDoneUndo, type DayRun, type DoneSkipWhy } from '@shared/engine/templateApply'
@@ -463,6 +464,8 @@ export type DayActionResult = (Exclude<ActionResult, { ok: true }> & { detail?: 
 /** What „Wstałem teraz” or „Zastosuj” of „Wstałeś później?” did (D1113): its words and what its „Cofnij” needs, or why nothing. */
 export type MorningDone<U> = { ok: true; text: string; undo: U } | { ok: false; why: string; code?: ResultCode }
 export type WokeNowDone = MorningDone<WokeNowUndo>
+/** What „Przesuń resztę o N min” of the bar did (D1115). */
+export type RestLateDone = MorningDone<RestLateUndo>
 
 /** A refusal of a day's action with its code (T5200) – `act` of `dayAction` answers it besides a bare text. */
 export interface DayRefusal {
@@ -3842,6 +3845,47 @@ export class DataFolder {
         const { ctx, state, laid } = await this.barDay(u.day, read, now)
         const before = ((await this.recordView(paths.day(u.day))) as Record<string, unknown> | undefined) ?? null
         const back = lateWakeBack(ctx, state, before, u, now)
+        if (typeof back === 'string') return { ok: false, why: back, code: 'clickGone' as const }
+        const step = await this.dayStep(u.day, before, back.after, async () => (back.drafts.length ? await this.writeOn(u.day, laid, back.drafts) : []))
+        return step ? { ok: true, why: null } : { ok: false, why: WOKE_TEXT.folder }
+      })
+    )
+  }
+
+  /**
+   * D1115: „Przesuń resztę o N min” of the bar's „Nachodzi na „X”” – the change of the button in „Dziś” (`restLate` – judged on the day as it is at the
+   * click), whole or not at all, as one step like `wokeNow`: the day's file, then the starts by themselves taken back (D1082).
+   */
+  shiftRest(day: string, shown: RestLateShown): Promise<RestLateDone> {
+    return this.serial(() =>
+      this.planWrite(async (): Promise<RestLateDone> => {
+        const now = this.clock.now()
+        if (!isIsoDate(day) || day !== logicalDayOf(now)) return { ok: false, why: REST_LATE_GONE, code: 'gone' }
+        const read = await this.log.readDay(day)
+        if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę' }
+        const { ctx, state, laid } = await this.barDay(day, read, now)
+        const rd = rdFrom(await this.recordView(paths.settings))
+        // With the energy's module as the line counted it: a block the axis assumes is moved from its plan's place (T6089).
+        const energy = { enabled: rd.general.modules.energy }
+        const before = ((await this.recordView(paths.day(day))) as Record<string, unknown> | undefined) ?? null
+        const r = restLate({ ctx, state, energy }, before, shown, rd.settings)
+        if (!r) return { ok: false, why: REST_LATE_GONE, code: 'gone' }
+        const step = await this.dayStep(day, before, r.after, async () => (r.drafts.length ? await this.writeOn(day, laid, r.drafts) : []))
+        return step ? { ok: true, text: r.text, undo: restLateUndoOf(ctx, before, r, step.written.map((e) => e.id)) } : { ok: false, why: WOKE_TEXT.folder }
+      })
+    )
+  }
+
+  /** „Cofnij” of `shiftRest` (D1115), whole or not at all (`restLateBack`; refused for good – `clickGone`). */
+  undoShiftRest(u: RestLateUndo): Promise<{ ok: boolean; why: string | null; code?: ResultCode }> {
+    return this.serial(() =>
+      this.planWrite(async () => {
+        const now = this.clock.now()
+        const read = await this.log.readDay(u.day)
+        if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę' }
+        const { ctx, state, laid } = await this.barDay(u.day, read, now)
+        const before = ((await this.recordView(paths.day(u.day))) as Record<string, unknown> | undefined) ?? null
+        const back = restLateBack(ctx, state, before, u, now)
         if (typeof back === 'string') return { ok: false, why: back, code: 'clickGone' as const }
         const step = await this.dayStep(u.day, before, back.after, async () => (back.drafts.length ? await this.writeOn(u.day, laid, back.drafts) : []))
         return step ? { ok: true, why: null } : { ok: false, why: WOKE_TEXT.folder }

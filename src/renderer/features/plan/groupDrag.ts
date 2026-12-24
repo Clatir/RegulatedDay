@@ -20,7 +20,7 @@ import { groupLineText, keptText, VERB } from '@shared/groupText'
 import { attachmentFrom, attachmentRel, attachmentsOfBlock, type BlockPlace } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
-import { templateFrom, withTemplateVersion, type PlanBlock } from '@shared/model/plan'
+import { patchedPlace, templateFrom, withTemplateVersion, type PlanBlock } from '@shared/model/plan'
 import { seriesOfBlock } from '@shared/model/series'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
@@ -664,7 +664,7 @@ async function copyTemplateGroup(t: TemplateGroupTarget, ids: readonly string[],
     const c = templateGroupCopy(n.day, j.take, minutes, () => newId(10))
     const patches = new Map<string, Partial<PlanBlock>>()
     for (const p of c.patches) patches.set(p.id, { ...patches.get(p.id), ...p.patch })
-    const next = withTemplateVersion(n.tpl, t.from, (v) => ({ blocks: [...v.blocks.map((b) => (patches.has(b.id) ? { ...b, ...patches.get(b.id)! } : b)), ...c.puts.map((p) => p.block)] }))
+    const next = withTemplateVersion(n.tpl, t.from, (v) => ({ blocks: [...v.blocks.map((b) => (patches.has(b.id) ? patchedPlace(b, patches.get(b.id)!, n.day.ctx.date) : b)), ...c.puts.map((p) => p.block)] }))
     write(rel, n.raw, templateJson(next, n.raw))
     const byId = new Map(n.v0.blocks.map((b) => [b.id, b]))
     made = { stayed, puts: c.puts.flatMap((p) => (byId.has(p.of) ? [{ block: p.block, of: byId.get(p.of)! }] : [])), pushed: c.pushed }

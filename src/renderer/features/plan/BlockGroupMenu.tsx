@@ -23,6 +23,8 @@ import { copyFromKeys, sourceWeekOf } from '../week/weekCopy'
 import { useWeekCopyFlow, WeeksDialog } from '../week/WeekCopyFlow'
 import { SaveAsWindow, type SaveAsOpen } from './SaveAsDialogs'
 import { planSourceSaves, type SourceBlock } from '@shared/engine/costSource'
+import { PERMANENT_ONE_WHY, PERMANENT_OUTSIDE_WHY } from '@shared/engine/templatePermanent'
+import { permanentOffers } from './permanent'
 import { saveGroupSources, sourcesFrom, sourcesWhy } from './groupSources'
 import { useBusy } from '../../lib/busy'
 import { parseEndAt } from '@shared/blockEnd'
@@ -104,7 +106,7 @@ export function BlockGroupMenu({
             action: (a) => void runBlockGroup(view, menu.ids, a, where),
             cost: () => setWindow({ kind: 'cost', ids: [...menu.ids] }),
             moveTo: () => setWindow({ kind: 'move', ids: [...menu.ids] }),
-            ...(view !== 'template' ? { repeat: repeatOf(menu.ids, blocksOf(menu.ids), where) } : {}),
+            ...(view !== 'template' ? { repeat: repeatOf(menu.ids, blocksOf(menu.ids), where), permanent: permanentOf(menu.ids, blocksOf(menu.ids), today, where) } : {}),
             tomorrow: {
               run: () => void runBlockGroup(view, menu.ids, { kind: 'moveTo', date: addDays(today, 1) }, where),
               ...(dayOfBlocks(menu.ids, where).every((d) => d === addDays(today, 1)) ? { why: TOMORROW_THERE_TEXT } : {})
@@ -226,6 +228,16 @@ function repeatOf(ids: readonly string[], blocks: readonly MenuBlock[], where?: 
       return [{ kind, label, run: () => void createSeries(input, `Seria ustawiona: ${label}`) }]
     })
   }
+}
+
+/** D1119: „Na stałe w szablonie” of the block alone – what the view judged of it (`MenuBlock.permanent`) with its saves. */
+function permanentOf(ids: readonly string[], blocks: readonly MenuBlock[], today: string, where?: GroupWhere): NonNullable<BlockMenuOn['permanent']> {
+  const b = blocks.length === 1 ? blocks[0]! : null
+  const judged = b?.permanent
+  if (!b || !judged) return { offers: [], why: b ? PERMANENT_OUTSIDE_WHY : PERMANENT_ONE_WHY }
+  const at = where && 'date' in where ? { date: where.date, id: ids[0]! } : parseBlockKey(ids[0]!)
+  const offers = permanentOffers(judged, { ...at, state: b.state, today })
+  return offers.length ? { offers: offers.map((o) => ({ ...o, run: () => void o.run() })) } : { offers, why: judged.why ?? PERMANENT_OUTSIDE_WHY }
 }
 
 /** The days the selected blocks are on: the day of the axis, or those of the keys of the columns. */

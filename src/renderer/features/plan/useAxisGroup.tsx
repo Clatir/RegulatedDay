@@ -17,6 +17,7 @@ import { blockSummary, byStart, onAxis, removeBlocksTarget, REPEAT_OUTSIDE_TEXT,
 import { runBlockGroup } from './groupRun'
 import type { TimelineItem } from './Timeline'
 import type { SourceBlock } from '@shared/engine/costSource'
+import type { PermanentJudged } from '@shared/engine/templatePermanent'
 import { planSource } from './costSourceSave'
 import { useCompact } from '../../components/compact'
 import { holdSelect, PickBar, usePickMode } from '../../components/touchBars'
@@ -52,6 +53,8 @@ export interface AxisGroupOptions {
   snapshot?: readonly PlanBlock[]
   /** D953 a: „Dodaj blok równolegle” in the menu of a block alone („Dziś”); left out – no such entry. Stable between renders (the menu's entries count once). */
   parallel?: BlockMenuOn['parallel']
+  /** D1119: what a block of the plan may keep for good in its template („Dziś”); left out – no such entries. Stable between renders. */
+  permanent?: (b: PlanBlock, state: MenuState) => PermanentJudged
 }
 
 export interface AxisGroup {
@@ -107,7 +110,7 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
    * The selected blocks as the menu knows them: what the plan says (category, variant, routine), what the tile says (cost, hour), where they are in the day.
    * A tile the plan does not have – a block begun outside it („Pracuję”, a break from the bar – N17.9) – by its tile: its category, no variant nor routine.
    */
-  const { plan, stateOf } = o
+  const { plan, stateOf, permanent } = o
   const blocksOf = useCallback(
     (ids: readonly string[]): MenuBlock[] =>
       ids.flatMap((id) => {
@@ -118,9 +121,9 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
         const costs = t.cost?.costs ?? null
         if (!b) return [{ id, categoryId: t.categoryId, variantId: null, routine: null, autoStart: null, costs, state, movable: t.movable === true, notSeries: REPEAT_OUTSIDE_TEXT }]
         const notSeries = blockNotSeries(b)?.message
-        return [{ id, categoryId: b.categoryId, variantId: b.variantId ?? null, routine: b.routine ?? null, autoStart: b.autoStart ?? null, costs, state, movable: t.movable === true, ...(notSeries ? { notSeries } : {}) }]
+        return [{ id, categoryId: b.categoryId, variantId: b.variantId ?? null, routine: b.routine ?? null, autoStart: b.autoStart ?? null, costs, state, movable: t.movable === true, ...(notSeries ? { notSeries } : {}), ...(permanent ? { permanent: permanent(b, state) } : {}) }]
       }),
-    [plan, tiles, stateOf]
+    [plan, tiles, stateOf, permanent]
   )
   // D657: „Zapisz koszty na stałe w źródłach” – „Dziś” only (a template's version is the source itself): the block of the plan (none – begun outside it), its
   // tile's cost, its day.
