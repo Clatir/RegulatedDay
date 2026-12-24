@@ -1943,7 +1943,7 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 #### 1.72.0-TEL.2 Telefon: „Zatwierdź” pod zwiniętą linią „Teraz”, „Wstałem teraz” i jutro w rytuale (1.72.0)
 - [ ] Odebrane
 - **Tylko Ty:** dotyk na iPhonie (`tests/e2e-mobile/morning-bar-phone.spec.ts`, `poranek-i-jutro-phone.spec.ts`).
-- **Jak sprawdzić:** rano spójrz pod linię „Teraz”, kliknij „Zatwierdź” i „Cofnij”. Gdy wstaniesz później – „Wstałem teraz” pod polem „pobudka”. Wieczorem zmień pobudkę jutra na karcie rytuału.
+- **Jak sprawdzić:** rano spójrz pod linię „Teraz”, kliknij „Zatwierdź” i „Cofnij”. Gdy wstaniesz później – „Wstałem teraz” obok godziny pobudki. Wieczorem zmień pobudkę jutra na karcie rytuału.
 - **Oczekiwany efekt:** wiersz planu z listą stoi od razu, wynik i „Cofnij” są w tym samym miejscu; „Wstałem teraz” trafia się palcem; jutro stoi w trzech wierszach.
 - **Nie przechodzi, gdy:** słowa są ucięte; wiersz pojawia się dopiero po rozwinięciu paska; dotknięcie trafia w sąsiedni przycisk.
 

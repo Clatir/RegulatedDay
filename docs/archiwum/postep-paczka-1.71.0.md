@@ -5,7 +5,7 @@ Wydana 24.12.2026 13:25 UTC (PR #191, merge dfc885f, CI zielone z Windows po pop
 ## Paczka 1.71.0 – „Mniej klikania 2”, krótkie skróty (24.12; gałąź `claude/project-thread-q9e91g`)
 - **Zakres:** D1094–D1107 (pasek, rytuał i koniec dnia, menu, Szablony, Ustawienia) i D1126 (telefon: pytanie i „Cofnij” pod zwiniętą linią „Teraz”, przeniesione z paczki 5 – T6480).
   Trzy strumienie wykonawców + D1126, każdy z niezależnym sprawdzeniem i poprawkami przed scaleniem.
-- **Decyzje:** T6351–T6484 (`docs/decyzje-techniczne.md`), D1132–D1138 „do przejrzenia” (wyżej, 2–8).
+- **Decyzje:** T6351–T6485 (`docs/decyzje-techniczne.md`), D1132–D1138 „do przejrzenia” (wyżej, 2–8).
 - **Przegląd:** `/code-review` xhigh, 3 rundy (7 → 3 → 3 ważne), wszystkie poprawione z testem, który bez poprawki pada; `undoDayClosed` poprawione przy okazji (T6466).
 - **Testy:** `npm test` 10 957 (8 pominiętych), typecheck, build, lint, check-context – ok; E2E komputera 237 (49 pominiętych: zestawy przeglądu i tylko Windows); E2E telefonu (Chromium), WebKit i Windows – CI.
 - **Czas:** ok. 4 h (szacunek 4–6 h).

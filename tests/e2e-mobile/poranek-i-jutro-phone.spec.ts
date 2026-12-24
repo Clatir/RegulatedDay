@@ -60,6 +60,9 @@ test('„Wstałem teraz” przy pobudce: jedno dotknięcie, „Cofnij” w wiers
   const was = dayOf(srv, today)
   const button = page.getByTestId('day-woke-now')
   await expect(button).toHaveText('Wstałem teraz')
+  // One row with the type, the wake and „+ Blok” (D898): the button takes the place of the word „pobudka”, so the axis loses nothing in the morning.
+  const top = (id: string) => page.getByTestId(id).evaluate((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2) })
+  for (const id of ['day-type', 'day-wake', 'day-add']) expect(Math.abs((await top(id)) - (await top('day-woke-now'))), id).toBeLessThanOrEqual(1)
   await screens(page, 'wstalem', () => tapped(page, button))
   await button.tap()
   const moved = 'Przesunięto 2 bloki o'

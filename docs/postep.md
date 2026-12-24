@@ -90,7 +90,7 @@ Pozycje sprzed paczki 1.72.0 – bez odpowiedzi, więc „zostawione 24.12.2026�
 ## Paczka 1.72.0 – „Mniej klikania 2”, poranek (24.12; gałąź `claude/project-thread-q9e91g`)
 - **Zakres:** D1108–D1113: plan poranny jako jedna lista z jednym „Zatwierdź” i jednym „Cofnij”, „Zatwierdź” z paska, wczoraj zamykane z porankiem, przełącznik samego
   check-inu, linia jutra w rytuale, „Wstałem teraz”. Dwa strumienie, każdy krok z niezależnym sprawdzeniem i poprawkami przed scaleniem.
-- **Decyzje:** T6490–T6572, D1139–D1148 „do przejrzenia” (wyżej, 2–11). `RULES_VERSION` 32 (przyjęty check-in), format danych addytywny.
+- **Decyzje:** T6490–T6573, D1139–D1148 „do przejrzenia” (wyżej, 2–11). `RULES_VERSION` 32 (przyjęty check-in), format danych addytywny.
 - **Przegląd:** `/code-review` xhigh: 2 ważne (T6570, T6571), poprawione z testem, który bez poprawki pada; druga runda na poprawkach – bez uwag.
 - **Testy:** `npm test` na połączonym drzewie 11 090 (8 pominiętych; jeden opis testu poprawiony po T6507), typecheck, build, lint, check-context – ok; pełne E2E komputera i telefonu, WebKit i Windows – CI (lokalny przebieg – opis PR).
 - **Czas:** ok. 7 h (szacunek 5–8 h), równolegle z paczkami 3–5.

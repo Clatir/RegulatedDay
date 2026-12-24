@@ -1127,7 +1127,7 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   Przycisk widać tylko do 12:00, co najmniej 20 min po pobudce dnia i tylko, gdy niczego nie zacząłeś ręcznie (blok, prośba,
   „Odcinam się”) – blok zaczęty przez aplikację i zmieniony tylko przez nią (także odesłany w tło przez stały) to nie Twój start; nie ma go w dniu wolnym i na zjeździe stacjonarnym (jak pytania „Wstałeś później?”), gdy to pytanie stoi albo ma już odpowiedź,
   ani drugi raz tego dnia. Po nim karta „Wstałeś później?” tego dnia się nie pokazuje. Aplikacja nie zgaduje wstania z użycia komputera (D488) – o niczym nie przypomina.
-  Miejsca: „Dziś” obok pola „pobudka” (komputer – wiersz dnia, telefon – w osobnym wierszu pod typem dnia, pobudką i „+ Blok”), „⋯” paska pulpitu, panelu ikony, paska okna i
+  Miejsca: „Dziś” obok pola „pobudka” (komputer – wiersz dnia, telefon – w wierszu typu dnia i „+ Blok”, na miejscu słowa „pobudka”), „⋯” paska pulpitu, panelu ikony, paska okna i
   rozwiniętego paska telefonu (pod przyciskiem słowa, co zrobi: „Pobudka 08:10, poranne bloki 70 min później; stałe zostają”), „Działania” w Ctrl K. Z paska
   „Cofnij” stoi w linii pod nim (15 min), na telefonie w wierszu pod zwiniętą linią i w dymku.
 

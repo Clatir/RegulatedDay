@@ -137,7 +137,7 @@ import { MorningPlan } from './MorningPlan'
 import { CopyDayDialog, moveBlockTo, MoveDialog, tomorrowFor } from './MoveDialogs'
 import { RoutineCards } from './RoutineCard'
 import { TypeChangeDialog } from './TypeChangeDialog'
-import { WokeNowButton } from './WokeNow'
+import { useWokeNow, WokeNowButton } from './WokeNow'
 import { ritualDue } from '@shared/engine/ritual'
 import { GameLine } from '../game/GameLine'
 import { PeersFreshness } from '../settings/ComputersSection'
@@ -1071,9 +1071,13 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       {DAY_TYPE_NAMES[currentType]}
     </button>
   )
+  // D1113: „Wstałem teraz” beside the wake, in the morning it stands for. On the phone it takes the place of the word „pobudka” (the axis says it at its
+  // line, the field keeps its name for the reader), so the row stays one and the axis loses nothing (D898, D1036).
+  const woke = useWokeNow(model, isToday)
+  const wokeButton = woke && <WokeNowButton model={model} offer={woke} />
   const wakeField = (
     <label className={cx('flex items-center gap-1.5 text-[12px] text-muted', !compact && 'ml-2')}>
-      pobudka
+      {!(compact && woke) && 'pobudka'}
       <TimeField
         value={model.ctx.wakeMin}
         range={RANGES.wakeMin}
@@ -1084,8 +1088,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       />
     </label>
   )
-  // D1113: „Wstałem teraz” beside it, in the morning it stands for.
-  const wokeButton = isToday && <WokeNowButton model={model} />
+  const notes = isToday && (
+    <div className={cx('flex flex-wrap items-center gap-x-3', dense && !woke ? 'min-w-0 flex-[1_1_7rem]' : 'basis-full', dense && 'empty:hidden')} data-testid="day-head-notes">
+      <GameLine />
+      <PeersFreshness />
+    </div>
+  )
   const addBlock = (
     <button type="button" className="btn h-[26px] border-accent bg-accent font-medium text-on-accent" onClick={newHere} data-testid="day-add">
       + Blok
@@ -1161,31 +1169,22 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               <div className={cx('flex flex-wrap items-center', dense ? 'gap-x-2 gap-y-3.5 pb-px' : 'gap-x-3 gap-y-2')} data-testid="day-controls">
                 {typeButton}
                 {wakeField}
+                {wokeButton}
                 {dense ? (
                   // The notes stand between the wake and „+ Blok” in the one row; they go under only when they do not fit (their own words wrap, not the row's).
+                  // Beside „Wstałem teraz” there is no room: they stand under the row, „+ Blok” keeps its place.
                   <>
-                    {isToday ? (
-                      <div className="flex min-w-0 flex-[1_1_7rem] flex-wrap items-center gap-x-3 empty:hidden" data-testid="day-head-notes">
-                        <GameLine />
-                        <PeersFreshness />
-                      </div>
-                    ) : null}
+                    {!woke && notes}
                     <span className="ml-auto flex">{addBlock}</span>
+                    {woke && notes}
                   </>
                 ) : (
                   <>
                     <span className="flex-1" />
                     {addBlock}
-                    {isToday && (
-                      <div className="flex basis-full flex-wrap items-center gap-x-3" data-testid="day-head-notes">
-                        <GameLine />
-                        <PeersFreshness />
-                      </div>
-                    )}
+                    {notes}
                   </>
                 )}
-                {/* D1113: a row of its own, so „+ Blok” keeps its place (D898: the type, the wake and „+ Blok” in one row). */}
-                <div className="flex basis-full empty:hidden">{wokeButton}</div>
               </div>
             )}
             <AllDayLines page="today" />

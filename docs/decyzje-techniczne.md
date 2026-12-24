@@ -538,3 +538,4 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6570 | Zapis odpowiedzi poranka z karty liczy każdy plik osobno, jak pasek: co weszło, ma „Cofnij” także wtedy, gdy sąsiedni plik się nie zapisał; zatwierdzenie czeka. |
 | T6571 | `detectLateWake` pomija bloki odwołane i zaparkowane, bo `lateWakeChange` ich nie rusza – karta i „Zastosuj” mówią to samo. |
 | T6572 | Pozycje D1132–D1138 „do przejrzenia” bez odpowiedzi do startu paczki 1.72.0 → „zostawione 24.12.2026”; D1091 czeka na jawną odpowiedź. |
+| T6573 | Telefon: „Wstałem teraz” wchodzi do wiersza typu, pobudki i „+ Blok” na miejsce słowa „pobudka” (pole ma nadal swoją nazwę dla czytnika), bo osobny wiersz zabierał osi ok. godziny (strażnik `dzis-miejsce.spec.ts`: 6,77 zamiast 7,79 h; po poprawce 7,77 h). |
