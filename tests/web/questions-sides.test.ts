@@ -139,3 +139,46 @@ describe('„Przyjmij nowsze” (T4487)', () => {
     expect(newerChoices([question({ at: 5, theirsAt: 6 })])).toEqual([{ id: question().id, choice: 'theirs' }])
   })
 })
+
+describe('„Przyjmij nowsze” obok „Pokaż” przy konflikcie bloku (D1107)', () => {
+  const block = (extra: Partial<EditQuestion> = {}): EditQuestion =>
+    question({ id: 'b1', rel: 'days/2030-03-04.json', fields: [{ path: ['blocks', 'x1', 'startMin'], mine: 600, theirs: 660 }], at: 1, theirsAt: 2, ...extra })
+
+  async function banner(questions: EditQuestion[]): Promise<void> {
+    useData.setState({ view: { status: 'open', questions } as unknown as DataView })
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    await act(async () => root!.render(createElement(QuestionsBanner)))
+  }
+  const newerInBanner = () => document.querySelector('[data-testid="banner-questions"] [data-testid="banner-newer"]')
+
+  it('stoi w linii z „Pokaż” i jednym kliknięciem odpowiada na wszystkie konflikty, bez otwierania okna', async () => {
+    const resolve = vi.fn(async () => undefined)
+    ;(window as unknown as { rd: unknown }).rd = { resolve, dataView: async () => Promise.reject(new Error('brak')) }
+    await banner([block(), block({ id: 'b2', at: 9, theirsAt: 3 })])
+    const button = newerInBanner()
+    expect(button?.textContent).toBe('Przyjmij nowsze')
+    expect(button!.parentElement).toBe(document.querySelector('[data-testid="questions-open"]')!.parentElement)
+    await act(async () => void button!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(resolve.mock.calls).toEqual([
+      ['b1', 'theirs'],
+      ['b2', 'mine']
+    ])
+    expect(document.querySelector('[data-testid="questions"]')).toBeNull()
+  })
+
+  it('tylko przy konflikcie bloku – przy innym konflikcie i przy usuniętym bloku zostaje samo „Pokaż”', async () => {
+    await banner([question()])
+    expect(newerInBanner()).toBeNull()
+    act(() => useData.setState({ view: { status: 'open', questions: [block({ kind: 'removed', fields: [] })] } as unknown as DataView }))
+    expect(newerInBanner()).toBeNull()
+    act(() => useData.setState({ view: { status: 'open', questions: [question({ rel: 'days/2030-03-04.json', fields: [{ path: ['dayType'], mine: 'wolne', theirs: 'weekend' }] })] } as unknown as DataView }))
+    expect(newerInBanner()).toBeNull()
+  })
+
+  it('blok szablonu to też blok', async () => {
+    await banner([block({ rel: 'templates/t1.json', fields: [{ path: ['versions', '2030-03-04', 'blocks', 'x1', 'startMin'], mine: 600, theirs: 660 }] })])
+    expect(newerInBanner()).not.toBeNull()
+  })
+})

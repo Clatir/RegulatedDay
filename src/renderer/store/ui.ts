@@ -68,8 +68,8 @@ interface UiState {
   toasts: Toast[]
   /** The day the plan screen shows (null: today). */
   day: string | null
-  /** A part of the screen to bring into view once (the bar's „Rytuał”, D318; the bar's „pytania ▸” of „Jak się czujesz?” – the check-in, D1069). */
-  focus: 'ritual' | 'checkin' | null
+  /** A part of the screen to bring into view once (the bar's „Rytuał”, D318, or its „Pokaż ▸” – the ritual's sprawy, D1096; „pytania ▸” of „Jak się czujesz?” – the check-in, D1069). */
+  focus: 'ritual' | 'ritualCases' | 'checkin' | null
   /** The move whose banner „Nie teraz” hid (D321): until the window starts again. */
   movedLater: string | null
   /** The day whose „Strona B” step „Dalej” or „Pomiń” closed here – at once, whatever its file does (A6-15). */
@@ -219,6 +219,12 @@ export function openRitual(): void {
   commitActiveField()
   leaveBlockDrafts()
   useUi.setState({ page: 'today', day: null, focus: 'ritual', pick: null, from: null })
+}
+
+/** The bar's „Pokaż ▸” of „Niezrobione z „Dziś”: N” (D1096): the same card, unfolded on its sprawy (the card takes `focus`, the screen brings them into view). */
+export function openRitualCases(): void {
+  openRitual()
+  useUi.setState({ focus: 'ritualCases' })
 }
 
 /**

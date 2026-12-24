@@ -72,8 +72,9 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
   blok zaczęty od nowa – `RERUN_BEGUN`. Nic nie kasuje logu.
 
 ## Ctrl+C / Ctrl+V (D707)
-- `shared/engine/blockPaste.ts`: `pasteJudge(days, keys)` – godzina z planu (`plannedStart` – grupa, „po bloku”), pominięte `PasteSkip` (sesja, wykład,
-  zjazd, bez godziny, nie ma w planie; duplikaty kluczy raz); `clipText` – tekst schowka systemu.
+- `shared/engine/blockPaste.ts`: `pasteJudge(days, keys, { toDay })` – godzina z planu (`plannedStart` – grupa, „po bloku”), pominięte `PasteSkip` (sesja,
+  wykład, zjazd, bez godziny, nie ma w planie; duplikaty kluczy raz); `clipText` – tekst schowka systemu. Klucz bloku szablonu (D1103) – `template:
+  { id, from }`, źródło `clipSource` (bloki wersji; koszt i długość na dzień celu albo dzień próbny); `toDay` – sesja szablonu jak sesja.
 - Schowek aplikacji `store/blockClip.ts` (`keys`, `text`, `marked` – schowek systemu go przyjął). Klawisze `lib/useBlockClipboard.ts`: keydown Ctrl+C
   (`when`; nie w polu, nie przy oknie/menu, nie przy zaznaczonym tekście) → schowek + zdarzenie `copy` (setData) albo `navigator.clipboard`; Ctrl+V
   (`pasteWhen` – cała strona widoku, `focusIn`) → zdarzenie `paste` (capture na `window`, `stopPropagation` – przed załącznikami
@@ -83,5 +84,8 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
 - Zapis `plan/blockPaste.ts` `pasteBlocks({ view, keys, to })`: jedna zmiana `change` (najpierw plik dnia, potem sprawy z właścicielem – T923) (dni czytane i liczone w turze – `countedAll` z `groupDrag.ts`),
   `blockCopy` każdego (sprawy z dniem, T923; załączniki w tle), bez rozsuwania, `overlapAfter` → słowa; dziś – `groupEnergy`; dzień miniony –
   `PASTE_PAST_TEXT`. Linia `pastedText` („Wklejono N bloków”, `VERB.pasted`), „Cofnij” – `undoCopies` (`groupDrag.ts`).
-- Ekrany: `TodayPage` (dzień widoku, `onAxis` / `focusIn('today')`), `DayGrid` („Tydzień”, „3 dni”: dzień pod kursorem – `pointedDay` z
+- D1103 `pasteIntoTemplate` („Szablony”): godzina szablonu (blok dnia – `templateStartAt`), sesja szablonu do innego – to samo `session.id`
+  (już jest – własne, T1461), bez rozsuwania, nakładanie z dnia próbnego; „Cofnij” – `undoCopy` (`blockCopy.ts`). Kotwica `session:<id>` w wersji –
+  `readSources` zamienia ją na wpis sesji (`sessionEntries`, T6461); blok dnia bierze nazwę od swoich spraw (`nameWithoutCases`, T6462).
+- Ekrany: `TemplatesPage` (wersja pokazana, `onAxis` / `focusIn('templates')` – także lista), `TodayPage` (dzień widoku, `onAxis` / `focusIn('today')`), `DayGrid` („Tydzień”, „3 dni”: dzień pod kursorem – `pointedDay` z
   `data-week-col` / `data-paste-day` nagłówka; `inWeek` / `focusIn('week')`; brak – `PASTE_WHERE_TEXT`). Dymek po Ctrl+C – `clipCopiedText`.

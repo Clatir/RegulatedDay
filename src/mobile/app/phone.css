@@ -24,6 +24,10 @@
   min-height: 44px;
   padding-inline: 12px;
 }
+/* D1126: the answers under the folded bar – three stand side by side on 320 px, their words whole in one line. */
+[data-compact='true'] [data-testid='bar-phone-row'] [data-row='answers'] button {
+  padding-inline: 6px;
+}
 [data-compact='true'] [data-testid='case-plan'] {
   min-height: 44px;
   padding-inline: 8px;
@@ -219,6 +223,30 @@ html[data-phone][data-density='dense'] [data-testid='day-head'] {
  */
 html[data-phone][data-density='dense'] :is([data-testid='phone-header'] > button, [data-testid='bar-phone-line'] button):not([data-dense])::after {
   inset-block: -5px !important;
+}
+/*
+ * The row under the folded bar (D1126): its buttons are 30 px high here too and reach out to 44 px – rows of answers stand 14 px apart, so no reach lies over the next row;
+ * a result has 5 px more over it (the line's buttons reach that far down), and 8 px under the last button (4 px here, 4 px of the bar) keep the whole reach inside the top.
+ */
+html[data-phone][data-density='dense'] [data-testid='bar-phone-row'] [data-row='answers'] {
+  row-gap: 14px;
+}
+html[data-phone][data-density='dense'] [data-testid='bar-phone-row'][data-kind='result'] {
+  padding-top: 5px;
+  row-gap: 14px;
+}
+/*
+ * The row has just come or gone, the axis moved by its height: for a moment (`ROW_GUARD_MS`) no tap lands on what came under the finger. The screen itself still scrolls.
+ */
+html[data-phone][data-row-fresh] :is([data-testid='main-window'] main > *, [data-testid='bar-phone-row']) {
+  pointer-events: none;
+}
+/*
+ * A sheet or a dialog inside `main` takes taps all the same: it did not move, and a tap let through it would land on `main` – for the new block's sheet a tap outside, which
+ * leaves the draft by saving it (`useOutsidePointer`, T6483). The row and the axis beside it stay held.
+ */
+html[data-phone][data-row-fresh] [data-testid='main-window'] main :is([data-sheet], [role='dialog'], [data-dialog-backdrop], [data-testid='phone-quick-sheet'], [data-testid='phone-block-sheet']) {
+  pointer-events: auto;
 }
 
 /*

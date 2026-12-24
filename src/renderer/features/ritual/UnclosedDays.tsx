@@ -16,7 +16,9 @@ import type { RitualRow } from '@shared/engine/ritual'
 import type { ResultCode } from '@shared/engine/timer'
 import { atOf, gridOf } from '@shared/engine/grid'
 import { countLabel, logicalClock, plDate } from '@shared/format'
+import { CONFIRM_PAST_KEPT_TEXT } from '@shared/groupText'
 import type { CloseHow } from '@shared/model/events'
+import { byPlanText } from '@shared/widget'
 import { logicalMinuteOf } from '@shared/time/day'
 import { weekday } from '@shared/time/zone'
 import { useData } from '../../store/data'
@@ -37,15 +39,21 @@ const CLOSED_AS: Record<CloseHow, string> = { asWritten: 'jak zapisano', free: '
 /** A day of the list as its row names it: „piątek 13.11.2026”. */
 export const dayTitle = (date: string): string => `${WEEKDAYS[weekday(date) - 1]} ${plDate(date)}`
 
-/** The toast after a close from the list (D468) or the ritual (D563): „Zamknięto piątek 13.11.2026: wolny”. */
-export const closedToastText = (date: string, how: CloseHow): string => `Zamknięto ${dayTitle(date)}: ${CLOSED_AS[how]}`
+/** The toast after a close from the list (D468) or the ritual (D563): „Zamknięto piątek 13.11.2026: wolny”; with blocks taken by their plan (D1097) – „… po rytuale · 9 według planu”. */
+export const closedToastText = (date: string, how: CloseHow, byPlan = 0): string => `Zamknięto ${dayTitle(date)}: ${CLOSED_AS[how]}${byPlan > 0 ? ` · ${byPlanText(byPlan)}` : ''}`
 
 /**
  * The toast with „Cofnij” after a close (D468, D563 P1) – one for the list and the ritual: „Cofnij” undoes the events of that close
- * (`written`, T1081) through `run`, which says a refusal and reads the day again. Nothing written – no toast.
+ * (`written`, T1081) through `run`, which says a refusal and reads the day again; a block it took „według planu” and changed since stays – said, as the
+ * „Cofnij” of the confirmation alone says it (T6397). Nothing written – no toast.
  */
-export function offerUndo(date: string, how: CloseHow, written: readonly string[], run: (what: () => Promise<{ ok: boolean; why: string | null }>) => unknown): void {
-  if (written.length) undoToast(closedToastText(date, how), () => run(() => window.rd.undoClose(date, [...written])))
+export function offerUndo(date: string, how: CloseHow, written: readonly string[], run: (what: () => Promise<{ ok: boolean; why: string | null }>) => unknown, byPlan = 0): void {
+  const undo = async () => {
+    const r = await window.rd.undoClose(date, [...written])
+    if (r.ok && r.kept) toast(CONFIRM_PAST_KEPT_TEXT, 'info', 6000)
+    return r
+  }
+  if (written.length) undoToast(closedToastText(date, how, byPlan), () => run(undo))
 }
 
 /** The toast of the bulk close (D1074): „Zamknięto 5 dni”; some left – „Zamknięto 2 z 3 dni”. */

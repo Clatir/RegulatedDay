@@ -103,14 +103,14 @@ describe('D1044 – „Cofnij” samoczynnego końca: pytania „Dalej?”, nigd
     expect(running(s, '23:00').bg).not.toContain('L')
   })
 
-  it('„Dalej?” bloku w tle: odpowiedzi „Skończyłem” i „Przedłuż”', () => {
+  it('„Dalej?” bloku w tle: odpowiedzi „Skończyłem” i „Przedłuż +15” (D1100)', () => {
     const s = lecture()
     click(s, '09:30', { a: 'start', block: 'a' })
     sweep(s, '09:31', '11:01')
     click(s, '11:05', { a: 'undo', target: autoEnd(s, '11:02', 'L')!.id })
     const q = questions(s, '11:06').find((x) => x.block === 'L')!
     expect(q.answers.map((a) => a.id)).toEqual(['finish', 'extend'])
-    expect(q.answers.map((a) => a.label)).toEqual(['Skończyłem', 'Przedłuż'])
+    expect(q.answers.map((a) => a.label)).toEqual(['Skończyłem', 'Przedłuż +15'])
     // „Skończyłem” – the timer's „finish” of that block behind.
     expect(click(s, '11:07', { a: 'finish', block: 'L' }).ok).toBe(true)
     expect(fact(s, '11:08', 'L')?.end).toBe('11:07')
@@ -522,14 +522,14 @@ function leaderAt(s: Scenario, t: number, hold?: ReadonlySet<string>): AutoEvent
 describe('D1053 – elastyczny blok w tle bez „Zaczyna i kończy się sam” pyta „Dalej?” po planowanym końcu', () => {
   const plan = () => [block({ id: 'a', cat: 'inne', at: '09:00', min: 180 }), block({ id: 'b', cat: 'inne', at: '09:30', min: 30, bg: true })]
 
-  it('zaplanowany w tle: „<nazwa> – Dalej? · Skończyłem · Przedłuż”, bez odpowiedzi koniec po dwóch pytaniach', () => {
+  it('zaplanowany w tle: „<nazwa> – Dalej? · Skończyłem · Przedłuż +15”, bez odpowiedzi koniec po dwóch pytaniach', () => {
     const s = day(plan())
     click(s, '09:00', { a: 'start', block: 'a' })
     click(s, '09:30', { a: 'start', block: 'b' })
     sweep(s, '09:31', '10:00')
     expect(running(s, '10:01')).toEqual({ fg: 'a', bg: ['b'] })
     const q = questions(s, '10:01').find((x) => x.block === 'b')
-    expect(q).toMatchObject({ kind: 'next', behind: true, answers: [{ id: 'finish', label: 'Skończyłem' }, { id: 'extend', label: 'Przedłuż' }] })
+    expect(q).toMatchObject({ kind: 'next', behind: true, answers: [{ id: 'finish', label: 'Skończyłem' }, { id: 'extend', label: 'Przedłuż +15' }] })
     s.seen(q!.id, '10:01')
     sweep(s, '10:01', '11:10', 2)
     expect(fact(s, '11:11', 'b')).toMatchObject({ end: '10:01', rule: 'twoQuestions', bg: true })

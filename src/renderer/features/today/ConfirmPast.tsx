@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { pastToConfirm, type PastToConfirm } from '@shared/engine/confirmPast'
 import { countLabel, logicalClock } from '@shared/format'
+import { CONFIRM_PAST_KEPT_TEXT } from '@shared/groupText'
 import { logicalMinuteOf } from '@shared/time/day'
 import { atOf } from '@shared/engine/grid'
 import { useBusy } from '../../lib/busy'
@@ -20,8 +21,7 @@ import { toast, undoToast } from '../../store/ui'
 import { blockName, type Names } from '../plan/blockView'
 
 export const CONFIRM_PAST_TEXT = 'Potwierdź minione wg planu'
-/** „Cofnij” met a block changed since (a start, a correction): it stays as it is. */
-export const CONFIRM_PAST_KEPT_TEXT = 'Część bloków zmieniła się od potwierdzenia – zostaje tak, jak jest teraz.'
+export { CONFIRM_PAST_KEPT_TEXT }
 
 /** D664: the words of the button – „Potwierdź minione wg planu (3)”, with some unchecked in its list „(2 z 3)”. */
 export const confirmPastLabel = (taken: number, offered: number): string => `${CONFIRM_PAST_TEXT} (${taken === offered ? offered : `${taken} z ${offered}`})`

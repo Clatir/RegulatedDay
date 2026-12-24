@@ -9,9 +9,10 @@
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { deepEqual, intoGoneItem, sameContentAs, setAt, valueAt, type Path } from '@shared/data/merge'
-import { paths } from '@shared/data/paths'
+import { classify, paths } from '@shared/data/paths'
 import type { RemovalMarks } from '@shared/data/removed'
 import { earlierOnce, laterWins } from '@shared/model/rd'
+import { earlierTick } from '@shared/model/requests'
 import { BrokenRecordError, type RecordStore } from './records'
 
 const pathEq = (a: Path, b: Path): boolean => a.length === b.length && a.every((x, i) => x === b[i])
@@ -484,6 +485,8 @@ export class EditQueue {
     let value: unknown = cur.value
     const conflicts: Array<FieldEdit & { now: unknown; gone?: true }> = []
     const applied: FieldEdit[] = []
+    // A sprawa this edit ticks off: when (`earlierTick`).
+    const ticked = classify(edit.rel)?.kind === 'request' ? edit.edits.find((f) => pathEq(f.path, ['doneAt']))?.value : undefined
     for (const f of edit.edits) {
       const now = valueAt(value, f.path)
       if (deepEqual(now, f.value)) continue
@@ -492,6 +495,15 @@ export class EditQueue {
       if (once != null) {
         if (once !== now) {
           value = setAt(value, f.path, once)
+          applied.push(f)
+        }
+        continue
+      }
+      // Ticked off elsewhere meanwhile too (D1095): the earlier tick stays, never a question.
+      const tick = deepEqual(now, f.base) ? null : earlierTick(f.path, cur.value.doneAt, ticked)
+      if (tick) {
+        if (tick === 'theirs') {
+          value = setAt(value, f.path, f.value)
           applied.push(f)
         }
         continue

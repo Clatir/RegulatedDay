@@ -1,6 +1,6 @@
 // „Dziś” na telefonie (ZP-3, D952; ZP-4.4, D966): dotknięcie wolnego miejsca osi pokazuje „+ Blok HH:MM” przy tej godzinie, jego dotknięcie otwiera szkic
 // (ten sam co „+ Blok” – „Dodaj” / „Odrzuć”); przewinięcie palcem nie robi ani przycisku, ani szkicu, a przycisk już widoczny chowa. Arkusz bloku: przyklejona
-// stopka z czynnością główną („Start”) i „Przenieś na dzień…”, „⋯” w nagłówku – menu bloku jak po przytrzymaniu („Dodaj blok równolegle”, „Usuń” na końcu).
+// stopka z czynnością główną („Start”), „Na jutro” i „Inny dzień…” (D1101), „⋯” w nagłówku – menu bloku jak po przytrzymaniu („Dodaj blok równolegle”, „Usuń” na końcu).
 import type { Page } from '@playwright/test'
 import { expect, test } from './page-errors'
 import { paths } from '../../src/shared/data/paths'
@@ -111,7 +111,7 @@ test('ruch palca po pustej osi przewija – bez przycisku i bez szkicu (D952)', 
   await expect(page.getByTestId('phone-block-sheet')).toHaveCount(0)
 })
 
-test('arkusz bloku (D966): stopka – „Start” i „Przenieś na dzień…”, „Usuń” w treści; „⋯” – menu bloku z „Dodaj blok równolegle” i „Usuń” na końcu', async ({ page }) => {
+test('arkusz bloku (D966, D1101): stopka – „Start”, „Na jutro” i „Inny dzień…”, „Usuń” w treści; „⋯” – menu bloku z „Dodaj blok równolegle” i „Usuń” na końcu', async ({ page }) => {
   await prepare(page)
   await connect(page)
   const tile = page.getByTestId('block-late')
@@ -122,7 +122,8 @@ test('arkusz bloku (D966): stopka – „Start” i „Przenieś na dzień…”
   await expect(sheet).toBeVisible()
   const footer = sheet.getByTestId('phone-sheet-footer')
   await expect(footer.getByTestId('block-timer-start')).toHaveText('Start')
-  await expect(footer.getByTestId('block-move')).toHaveText('Przenieś na dzień…')
+  await expect(footer.getByTestId('block-tomorrow')).toHaveText('Na jutro')
+  await expect(footer.getByTestId('block-move')).toHaveText('Inny dzień…')
   // Once each: the footer's, not the panel's content too; „Usuń” stays in the content, away from „Start”.
   await expect(sheet.getByTestId('block-timer-start')).toHaveCount(1)
   await expect(sheet.getByTestId('block-move')).toHaveCount(1)
@@ -160,4 +161,23 @@ test('kolumna godzin na zajętej godzinie (D953 b, D963): „+ Blok 14:15” w �
   await expect.poll(made, { timeout: 30_000 }).not.toBeNull()
   const b = (await made())!
   expect([b.startMin, b.alongside, b.besideOf, b.besideMin]).toEqual([855, 'a', 'a', 15])
+})
+
+test('„Na jutro” w stopce bloku (D1101): jedno dotknięcie przenosi na jutro, „Cofnij” przywraca', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const tile = page.getByTestId('block-late')
+  await expect(tile).toBeVisible()
+  const box = (await tile.boundingBox())!
+  await tile.click({ position: { x: 10, y: Math.round(box.height / 2) } })
+  const today = addDays(tomorrow, -1)
+  const ids = (date: string) => ((JSON.parse(srv.drive.read(`${FOLDER}/${paths.day(date)}`) ?? '{}') as { blocks?: Array<{ id: string }> }).blocks ?? []).map((b) => b.id)
+  await page.getByTestId('phone-sheet-footer').getByTestId('block-tomorrow').tap()
+  const toast = page.getByRole('status').filter({ hasText: 'Przeniesiono: LATE' })
+  await expect(toast).toBeVisible()
+  await expect(tile).toHaveCount(0)
+  await expect.poll(() => [ids(today).includes('late'), ids(tomorrow).includes('late')], { timeout: 30_000 }).toEqual([false, true])
+  await toast.getByRole('button', { name: 'Cofnij' }).tap()
+  await expect(tile).toBeVisible()
+  await expect.poll(() => [ids(today).includes('late'), ids(tomorrow).includes('late')], { timeout: 30_000 }).toEqual([true, false])
 })

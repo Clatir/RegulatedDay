@@ -5,6 +5,7 @@
  */
 import type { RitualEffect, RitualRow } from '@shared/engine/ritual'
 import { countLabel } from '@shared/format'
+import { unrecordedText } from '@shared/widget'
 
 /** A row still waiting for your choice (closing the day takes it as written). */
 export function untouched(r: RitualRow): boolean {
@@ -93,3 +94,9 @@ export const happenedLabel = (n: number): string => `Wszystkie odbyły się wg p
 export function restLine(n: number): string {
   return n > 0 ? `${countLabel(n, 'pozostałe wydarzenie zostanie', 'pozostałe wydarzenia zostaną', 'pozostałych wydarzeń zostanie')} jak zapisano` : 'Nic więcej nie czeka na wybór'
 }
+
+/**
+ * The same line with blocks „bez zapisu” (D1097: the main button takes them by their plan, so they are named first): `gone` – all such blocks, `others` – the
+ * other rows not shown, taken as written: „9 bloków bez zapisu”, „2 bloki bez zapisu · 3 pozostałe wydarzenia zostaną jak zapisano”.
+ */
+export const foldedLine = (others: number, gone: number): string => (gone <= 0 ? restLine(others) : others > 0 ? `${unrecordedText(gone)} · ${restLine(others)}` : unrecordedText(gone))

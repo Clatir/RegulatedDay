@@ -78,9 +78,9 @@ export const stands = (now: RawRecord | null, after: RawRecord | null): boolean 
  * block); then the file holding the copy (`ownerRel` – the day's, the template's) back as it was, with the new sprawy going with it
  * (T923) – only while that file stands as the copy left it: changed since (here or on another computer) – nothing is taken back
  * (`COPY_CHANGED_TEXT`), the copy, its sprawy and the copies of its files stay. Taken back – the copies of the attachments to the
- * bin (D410: their files go after 30 days; the original's are never touched).
+ * bin (D410: their files go after 30 days; the original's are never touched). Also the „Cofnij” of a paste into a template (D1103).
  */
-async function undoCopy(undo: readonly CaseUndoFile[], ownerRel: string, files: Promise<string[]>): Promise<typeof UNDO_KEPT | typeof UNDO_DONE | undefined> {
+export async function undoCopy(undo: readonly CaseUndoFile[], ownerRel: string, files: Promise<string[]>): Promise<typeof UNDO_KEPT | typeof UNDO_DONE | undefined> {
   const added = await files.catch((): string[] => [])
   let back = false
   const r = await change(async (put) => {

@@ -22,7 +22,7 @@ async function closePanel(page: Page) {
 }
 const menuTexts = (page: Page) => page.getByTestId('block-menu-sheet').getByRole('menuitem').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()))
 
-test('TEL-14.3 panel bloku: stopka według stanu (Start / Skończyłem / Wznów) + „Przenieś na dzień…”, przewijanie nad stopką, „⋯” = menu przytrzymania, „Usuń” w treści', async ({ page }) => {
+test('TEL-14.3 panel bloku: stopka według stanu (Start / Skończyłem / Wznów) + „Na jutro” i „Inny dzień…” (D1101; zaczęty – samo „Przenieś na dzień…”), przewijanie nad stopką, „⋯” = menu przytrzymania, „Usuń” w treści', async ({ page }) => {
   // 11:30 – r4 starts on its own hour (no overlap with r3, which ends 11:15: the tile stays a tile of its own).
   await openPhone(page, { hour: 11.5 })
   await foldMorning(page)
@@ -31,7 +31,8 @@ test('TEL-14.3 panel bloku: stopka według stanu (Start / Skończyłem / Wznów)
   const footer = page.getByTestId('phone-sheet-footer')
   await expect(footer).toBeVisible()
   await expect(footer.getByTestId('block-timer-start')).toHaveText('Start')
-  await expect(footer.getByTestId('block-move')).toHaveText('Przenieś na dzień…')
+  await expect(footer.getByTestId('block-tomorrow')).toHaveText('Na jutro')
+  await expect(footer.getByTestId('block-move')).toHaveText('Inny dzień…')
   // „Usuń” in the content, not in the footer.
   const panel = page.getByTestId('phone-block-panel')
   await expect(panel.getByTestId('block-remove')).toHaveCount(1)
@@ -85,7 +86,8 @@ test('TEL-14.3 panel bloku: stopka według stanu (Start / Skończyłem / Wznów)
   const fin = (await footer.getByTestId('block-finish').innerText()).trim()
   console.log('FINISH', fin)
   expect(fin).toMatch(/^Skończyłem: Przygotowanie/)
-  await expect(footer.getByTestId('block-move')).toBeVisible()
+  await expect(footer.getByTestId('block-tomorrow')).toHaveCount(0)
+  await expect(footer.getByTestId('block-move')).toHaveText('Przenieś na dzień…')
   await shot(page, 'TEL-14.3-biegnacy')
   // Another block's panel after „Start” – its main action is not disabled.
   await closePanel(page)

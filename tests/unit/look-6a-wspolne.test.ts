@@ -33,6 +33,12 @@ describe('przycisk główny (T5750)', () => {
     expect(r).not.toContain('var(--color-accent)')
   })
 
+  it('klawisz na przycisku głównym („Zamknij dzień … Ctrl+Enter”, D1097) ma kolor tekstu przycisku, nie przygaszony', () => {
+    const r = rule('.btn-accent:not(:disabled) .kbd')
+    expect(r).toContain('color: inherit')
+    expect(r).not.toContain('var(--color-muted)')
+  })
+
   it('kontrast: zwykły, po najechaniu i wyłączony ≥ 4,5 : 1 w obu trybach (ciemny przy każdej jasności)', () => {
     for (const [theme, steps] of [['light', [1]], ['dark', BRIGHTNESS_STEPS]] as const)
       for (const step of steps) {

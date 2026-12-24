@@ -158,8 +158,8 @@ test('A1. Pasek: dzień z blokami – stany', async () => {
       await snap('A1-trwa-po-koszcie', '16-pasek-trwa-po-koszcie', 'Pasek po zamknięciu kosztu.')
       if (await bar.getByTestId('bar-extend').count()) {
         await bar.getByTestId('bar-extend').click()
-        await snap('A1-przedluz', '17-pasek-przedluz', 'Pasek: „Przedłuż” rozwinięte.')
-        await bar.getByTestId('bar-extend').click()
+        await snap('A1-przedluz', '17-pasek-przedluz', 'Pasek po „Przedłuż +15”: linia „Przedłużono do … · +15 · +30 · Cofnij” (D1100).')
+        await bar.getByTestId('bar-act-clickUndo-undo').click()
       }
       await bar.getByTestId('bar-pause').click()
       await expect(bar.getByTestId('bar-pause')).toHaveCount(0, { timeout: 15_000 })

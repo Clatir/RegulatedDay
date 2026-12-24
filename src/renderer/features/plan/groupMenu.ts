@@ -75,6 +75,8 @@ export interface MenuBlock {
   pastDay?: boolean
   /** Its day has no block the rest of the day moves (D736–D739 – any but sessions, lectures, classes, commutes, begun and taken off ones, T3706) from the earliest selected one on (the columns, T2494 – no engine's verdict there). */
   restNone?: boolean
+  /** D1102: why the block cannot be made a series (`blockNotSeries`, a block outside the plan); left out – it can. */
+  notSeries?: string
 }
 
 /**
@@ -142,6 +144,13 @@ export interface BlockMenuOn {
   cost: () => void
   /** „Przenieś na dzień…”: the window of the day. */
   moveTo: () => void
+  /** D1101: „Na jutro” – beside „Przenieś na dzień…”, the same move without the window; `why` – off with that reason. */
+  tomorrow?: { run: () => void; why?: string }
+  /**
+   * D1102: „Powtarzaj” of a block alone – a series at once, no panel (no end, the special days asked); `why` – off with that reason. Left
+   * out – no entry (a template's version).
+   */
+  repeat?: { choices: ReadonlyArray<{ kind: string; label: string; run: () => void }>; why?: string }
   /** „Skopiuj do tygodni…” (N16, D634): the next 1, 2 or 4 weeks, or the window of weeks; left out – the screen has no copy of weeks. */
   copyWeeks?: (weeks: CopyWeekStep | 'pick') => void
   /**
@@ -174,6 +183,11 @@ export interface BlockMenuOn {
    */
   parallel?: { add: (id: string) => void; why: (id: string) => string | undefined }
 }
+
+/** D1101: the move to the day after today – the menu's entry and the button of the phone's sheet footer. */
+export const TOMORROW_LABEL = 'Na jutro'
+/** D1101: why „Na jutro” is off – every selected block is on that day. */
+export const TOMORROW_THERE_TEXT = 'To już jest jutro'
 
 /** D953 a: the entry of the menu that adds a block beside the block (in its parallel group). */
 export const PARALLEL_LABEL = 'Dodaj blok równolegle'
@@ -258,6 +272,27 @@ function noneOpenWhy(blocks: readonly MenuBlock[]): string {
   return NONE_OPEN
 }
 
+/** D1102: the word of the panel's field. */
+export const REPEAT_LABEL = 'Powtarzaj'
+/** D1102: why „Powtarzaj” is off for a selection of more than one block. */
+export const REPEAT_ONE_TEXT = 'Serię zakładasz dla jednego bloku'
+/** D1102: why „Powtarzaj” is off for a block that is not in the plan (begun outside it) or taken off it. */
+export const REPEAT_OUTSIDE_TEXT = 'Blok zaczęty poza planem nie powtarza się w serii.'
+export const REPEAT_OFF_TEXT = 'Blok zdjęty z planu nie powtarza się w serii.'
+
+function repeatEntry(on: BlockMenuOn['repeat']): MenuEntry[] {
+  if (!on) return []
+  if (on.why) return [{ label: REPEAT_LABEL, disabled: on.why, testId: 'block-menu-repeat' }]
+  return [{ label: REPEAT_LABEL, testId: 'block-menu-repeat', submenu: on.choices.map((c): MenuEntry => ({ label: c.label, onPick: c.run, testId: `block-menu-repeat-${c.kind}` })) }]
+}
+
+/** D1101: „Na jutro” takes the blocks „Przenieś na dzień…” takes; off with its reason, else with its own. */
+function tomorrowEntry(on: BlockMenuOn['tomorrow'], moveWhy: string | undefined): MenuEntry[] {
+  if (!on) return []
+  const why = moveWhy ?? on.why
+  return [why ? { label: TOMORROW_LABEL, disabled: why, testId: 'block-menu-tomorrow' } : { label: TOMORROW_LABEL, onPick: on.run, testId: 'block-menu-tomorrow' }]
+}
+
 const checked = (values: boolean[]): { check?: 'all' | 'some' } => {
   const s = triState(values)
   return s === 'none' ? {} : { check: s }
@@ -267,7 +302,7 @@ const checked = (values: boolean[]): { check?: 'all' | 'some' } => {
  * The entries of „Zmień N bloków” (D528) for the `blocks` selected: „Podkategoria” and „Wariant” (✓ for the value all of them have, „—” for some;
  * the variants of the one subcategory the blocks share), „Koszt…”, „Rutyna” (for the blocks of the kind „rutyna”), „Przesuń o…” (later / earlier
  * by 5, 15, 30, 60 min or a number of the hand), „Przesuń resztę dnia o…” (N17 – the same steps for the flexible blocks from the earliest selected one
- * on), „Przenieś na dzień…”, „Odwołaj”, „Zaparkuj”, „Skopiuj do tygodni…” (N16 – only with `on.copyWeeks`), „Zapisz koszty na stałe w źródłach” (D657 – right after
+ * on), „Przenieś na dzień…” with „Na jutro” beside it (D1101, `on.tomorrow`), „Odwołaj”, „Zaparkuj”, „Skopiuj do tygodni…” (N16 – only with `on.copyWeeks`), „Zapisz koszty na stałe w źródłach” (D657 – right after
  * „Koszt…”, only with `on.sources`), „Zapisz jako szablon…” and „Zapisz jako rutynę…”
  * (N15 – where the screen gives `on.saveAs`) – a template has no rest of the day, cancelling, parking nor move to a day. Nothing is forbidden (D72): the blocks a change does not concern are left by it and counted in the line.
  * At the top (D869): „Start” of a block alone not begun today (`ctx.now.startable` with `on.start`) and „Dodaj blok równolegle” (D953 a, `on.parallel`), then the
@@ -385,6 +420,7 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
     ...(sources ? [sources.why ? { label: SOURCES_LABEL, disabled: sources.why, testId: 'block-menu-cost-sources' } : { label: SOURCES_LABEL, onPick: sources.run, testId: 'block-menu-cost-sources' }] : []),
     routineEntry,
     autoEntry,
+    ...repeatEntry(on.repeat),
     { kind: 'separator' },
     moveWhy
       ? { label: 'Przesuń o…', disabled: moveWhy, testId: 'block-menu-shift' }
@@ -398,6 +434,7 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
         ? { label: 'Przesuń resztę dnia o…', disabled: restWhy, testId: 'block-menu-rest' }
         : { label: 'Przesuń resztę dnia o…', testId: 'block-menu-rest', submenu: [shiftBy('shiftRest', 1, 'Resztę później o…', 'block-menu-rest-later'), shiftBy('shiftRest', -1, 'Resztę wcześniej o…', 'block-menu-rest-earlier')] },
       moveWhy ? { label: 'Przenieś na dzień…', disabled: moveWhy, testId: 'block-menu-moveto' } : { label: 'Przenieś na dzień…', onPick: on.moveTo, testId: 'block-menu-moveto' },
+      ...tomorrowEntry(on.tomorrow, moveWhy),
       // D967: a grey line under each – what happens with the block (a disabled one shows its reason there instead).
       dayWhy ? { label: 'Odwołaj', disabled: dayWhy, note: CANCEL_NOTE, testId: 'block-menu-cancel' } : { label: 'Odwołaj', note: CANCEL_NOTE, onPick: () => on.action({ kind: 'cancel' }), testId: 'block-menu-cancel' },
       parkWhy ? { label: 'Zaparkuj', disabled: parkWhy, note: PARK_NOTE, testId: 'block-menu-park' } : { label: 'Zaparkuj', note: PARK_NOTE, onPick: () => on.action({ kind: 'park' }), testId: 'block-menu-park' }

@@ -6,7 +6,7 @@ import { eventsOn, type AllDayEvent } from './model/allDay'
 import { costSet, sameCosts, type BlockCosts } from './model/blockCosts'
 import { POOLS, type Costs, type Pool } from './model/categories'
 import type { FeltCost } from './model/events'
-import { durationLabel } from './format'
+import { countLabel, durationLabel } from './format'
 import { ALL_DAY_COLOR_HEX, ENGINE_TONE_SET, iconColor, TONE_SETS, toneColor, type Tone, type ToneSetId, type WarnStep } from './theme'
 
 /**
@@ -32,6 +32,13 @@ export interface BarAction {
    * from `aria` („lżej (wybrane)”, „jak zwykle (domyślnie)”).
    */
   chosen?: 'own' | 'default'
+  /**
+   * D1097, D1106: a word with „▸” – its click sends nothing, it unfolds these answers in the line itself („jeszcze pracuję ▸” – „Przerwa · Pracuję”); a second
+   * click folds them. The line stays one row of the most used answers.
+   */
+  more?: BarAction[]
+  /** The line's main answer (the accent's outline – „Według planu i zamknij”). */
+  accent?: true
 }
 
 export interface BarLine {
@@ -43,9 +50,19 @@ export interface BarLine {
   dot: boolean
   /** The instant an answer „Skończył się o …” starts from (its steps of ±5 min), ms. */
   at?: number | null
+  /**
+   * D1106: the id of the question this line stands in place of („Koniec pracy?” in „Jak minął dzień?”) – its sighting is written with the line's (`seenIds`),
+   * its place among the lines and in a quiet mode is the question's (`barLines`).
+   */
+  asks?: string
+  /**
+   * D1126, the phone only: the line answers a click – when that click was, on the main process's monotonic clock (ms), for its `CLICK_UNDO_MS`: the row under
+   * the folded bar shows the newest one (`phoneRow`). A line that stands longer in the bar („Zapisano: … · Cofnij”) has it for those 10 s only.
+   */
+  said?: number
 }
 
-/** Which of the bar's own buttons stand now (spec „Cisza”: Dalej, Pauza, Przedłuż, Koniec pracy, Odcinam się; „Skończyłem: <nazwa>”, D666). */
+/** Which of the bar's own buttons stand now (spec „Cisza”: Dalej, Pauza, Przedłuż +15, Koniec pracy, Odcinam się; „Skończyłem: <nazwa>”, D666). */
 export interface BarButtons {
   next: boolean
   /** The block „Dalej” begins now (D564 P20: „Dalej: <nazwa>”), null – it begins nothing (the last of the plan, its group goes on). */
@@ -69,7 +86,7 @@ export interface BarPending {
   text: string
   /** How long it still waits (ms) at the instant the view was made – the window counts it on its own monotonic clock, never against a wall clock set meanwhile. */
   left: number
-  /** A length of „Przedłuż”: steps of ±15 min stand beside it before the second click (T289). */
+  /** A length of „Przedłuż +15” past the boundary: steps of ±15 min stand beside it before the second click (T289). */
   steps?: boolean
 }
 
@@ -378,8 +395,50 @@ export const finishedLabel = (name: string | null): string => (name ? `Skończy�
  */
 export const finishedLineText = (name: string): string => `Skończono: ${name}`
 
+/**
+ * D1095: „Skończyłem” of a block of a task ticks its task off too – the line's words: „Skończono: <zadanie> · zadanie zrobione” with „Wraca na listę”
+ * and „Cofnij”; after „Wraca na listę” (`back`) – „… · zadanie wraca na listę” with „Cofnij” alone.
+ */
+export const finishedTaskText = (name: string, back = false): string => `${finishedLineText(name)} · ${taskTickText(back)}`
+/** What „Skończyłem” did with the task (D1095) – the bar's line and the one of „Dziś” after „Skończyłem o planowanym końcu”. */
+export const taskTickText = (back = false): string => (back ? 'zadanie wraca na listę' : 'zadanie zrobione')
+
+/** The task „Skończyłem” ticked off changed since (D1095): its „Cofnij” or „Wraca na listę” leaves it as it is now. */
+export const TICKED_TASK_CHANGED = 'Zadanie zmieniło się w międzyczasie – zostaje, jak jest.'
+/** … and in the window, when the block's end could not be taken back (D1095): the task it ticked off stays done too. */
+export const TICKED_TASK_KEPT = 'zadanie zostaje zrobione'
+
+/** One click of „Przedłuż +15” (minutes, D1100): it extends at once. */
+export const EXTEND_MIN = 15
+/** An extension by its length – the button's label and the cost past the boundary („Przedłuż +30: … · Potwierdź”). */
+export const extendLabel = (minutes: number): string => `Przedłuż +${minutes}`
+/** „Przedłuż +15” (D1100) – one label everywhere: the row, „Dalej?”, a block behind in „⋯”, „nie przedłużono”. */
+export const EXTEND_LABEL = extendLabel(EXTEND_MIN)
+/** The buttons of the line after it that add to the same extension (D1100): `add15`, `add30`. */
+export const EXTEND_MORE = [
+  { id: 'add15', label: '+15', minutes: 15 },
+  { id: 'add30', label: '+30', minutes: 30 }
+] as const
+/** The line after „Przedłuż +15” (D1100): „Przedłużono do 11:30” – a block behind by its name; its end not known any more – the word alone. */
+export const extendedLineText = (to: string | null, name: string | null = null): string => `Przedłużono${name ? ` „${name}”` : ''}${to ? ` do ${to}` : ''}`
+
 /** The words of the bar's line after a running block parked from the window (D682): „Zaparkowano: <nazwa>” (with „· Cofnij”). */
 export const parkedLineText = (name: string): string => `Zaparkowano: ${name}`
+/** The words of an answer that began, or took off, a block (the phone's row, D1126): „Zaczęto: <nazwa>”, „Odwołano: <nazwa>”. */
+export const startedLineText = (name: string): string => `Zaczęto: ${name}`
+export const cancelledLineText = (name: string): string => `Odwołano: ${name}`
+/** … and of the answer about a task: „„<tytuł>” – zadanie zrobione” (`taskTickText`). */
+export const answeredTaskText = (title: string, back: boolean): string => `„${title}” – ${taskTickText(back)}`
+/**
+ * What the phone's row says after any other answer (D1126), for its „Cofnij”: the question up to its „?” and the answer in the button's words – „Przerwa? Kontynuuję”,
+ * „Luka 20 min: Zostaw”, „Nauka – po powrocie: Skończył się o 11:05” (`clock` – the hour chosen in the line, in place of the one, or the „…”, of the button).
+ */
+export function answeredText(line: Pick<BarLine, 'text' | 'actions'>, action: string, clock: string | null = null): string {
+  const label = line.actions.flatMap((a) => [a, ...(a.more ?? [])]).find((a) => a.id === action)?.label ?? ''
+  const end = line.text.indexOf('?')
+  const asked = end >= 0 ? line.text.slice(0, end + 1) : `${line.text.replace(/:$/, '')}:`
+  return `${asked} ${clock ? label.replace(/ o (…|\d.*)$/, ` o ${clock}`) : label}`.trim()
+}
 
 /** Ocena z biegu (D911): the words of a felt cost – the bar's buttons, its line after an answer and the row „Jak poszło?” of the block's panel. */
 export const FELT_TEXT: Readonly<Record<FeltCost, string>> = { lighter: 'lżej', usual: 'jak zwykle', heavier: 'ciężej' }
@@ -391,8 +450,30 @@ export const FELT_TEXT: Readonly<Record<FeltCost, string>> = { lighter: 'lżej',
 export const DAY_FELT_TEXT = 'Jak minął dzień?'
 /** The bar's answer when the day was closed elsewhere just before (D1067): the answer changed, no close of its own. */
 export const DAY_FELT_CLOSED_TEXT = 'Dzień był już zamknięty – odpowiedź zmieniona.'
-/** The line after the bar's „Jak minął dzień?” (D1067): „Dzień zamknięty · ciężej · Cofnij”. */
-export const dayClosedText = (feel: FeltCost): string => `Dzień zamknięty · ${FELT_TEXT[feel]}`
+/** The same without an answer (D1097: „Zamknij bez nich”, „Według planu i zamknij”): nothing was written. */
+export const DAY_ALREADY_CLOSED_TEXT = 'Dzień był już zamknięty – nic nie zapisano.'
+/** D1097: „9 według planu” – the blocks „bez zapisu” the close takes as done by their plan (the ritual's button, the bar's line, the line after the close). */
+export const byPlanText = (n: number): string => `${n} według planu`
+/** D1097: „9 bloków bez zapisu” – blocks of the plan whose time has passed without a start (`unrecordedBlocks`). */
+export const unrecordedText = (n: number): string => countLabel(n, 'blok bez zapisu', 'bloki bez zapisu', 'bloków bez zapisu')
+/** D1097: the ritual's main button – „Zamknij dzień · 9 według planu”; with no block „bez zapisu” – „Zamknij dzień”. */
+export const closeDayLabel = (n: number): string => (n > 0 ? `Zamknij dzień · ${byPlanText(n)}` : 'Zamknij dzień')
+/** D1097: beside it (the bar: under „N według planu ▸”) – the close that leaves those blocks as they are. */
+export const CLOSE_WITHOUT_TEXT = 'Zamknij bez nich'
+/** D1097: the answer of the bar's line „N bloków bez zapisu”, and under „N według planu ▸” of „Jak minął dzień?” (the close without an answer); the phone has the room for its last word. */
+export const CLOSE_BY_PLAN_TEXT = 'Według planu i zamknij'
+export const CLOSE_BY_PLAN_PHONE_TEXT = 'Według planu i zamknij dzień'
+/** D1106: „Przerwa” and „Pracuję” of „Koniec pracy?”, one click further in the day's one line. */
+export const STILL_WORKING_TEXT = 'jeszcze pracuję ▸'
+/** The line after the bar's close of the day (D1067, D1097): „Dzień zamknięty · ciężej · 9 według planu · Cofnij”; `feel` null – closed without an answer. */
+export const dayClosedText = (feel: FeltCost | null, byPlan = 0): string => ['Dzień zamknięty', ...(feel ? [FELT_TEXT[feel]] : []), ...(byPlan > 0 ? [byPlanText(byPlan)] : [])].join(' · ')
+/**
+ * The day's one line (D1067, D1097, D1106; `dayFelt:<dzień>` with the answers of „Jak minął dzień?”, `dayPlan:<dzień>` – only blocks „bez zapisu”) and the lines
+ * after its click („Dzień zamknięty …” – `dayClosed:<dzień>`, „Niezrobione z „Dziś”: N” – `dayCases:<dzień>`, D1096).
+ */
+export const DAY_LINE = /^(dayFelt|dayPlan|dayClosed|dayCases):/
+/** Of them the ones that answer the close just clicked (its „Cofnij”, „Wszystkie jutro”) – on view for as long as they stand (`barLines`). */
+export const DAY_DONE_LINE = /^(dayClosed|dayCases):/
 /** The bar's question after a block ended (D911): „Jak poszło: <nazwa>?” – its buttons `FELT_TEXT` and „×” (`FELT_SKIP_LABEL`). */
 export const feltAskText = (name: string): string => `Jak poszło: ${name}?`
 /** The name of the question's „×” (D911): it rates nothing – the ritual asks of the block. */
@@ -443,7 +524,7 @@ export interface BarFeltClick {
 }
 
 /** What the folder made of it: written, or why not. */
-export type BarFeltResult = { ok: true } | { ok: false; why: string }
+export type BarFeltResult = { ok: true; written: string[] } | { ok: false; why: string }
 
 /** The signals at the top of „⋯” (D1070) as the bar names them (its buttons and the line „Sygnał: … · Cofnij”, D564 P18). */
 export const SIGNAL_TEXT = { glasses: 'okulary', earplugs: 'zatyczki', rocking: 'więcej bujania', questions: 'drażnią pytania' } as const
@@ -483,7 +564,9 @@ export function cutOffHint(pausing: string | null): string {
   return `Pasek znika, bez pytań, powiadomień i dźwięków${pausing ? `; „${pausing}” pauzuje` : ''} – do „Wracam”, najdłużej do 04:00`
 }
 
-/** D984: the line of „Mniej pytań” switched in „⋯” (with its „Cofnij”, `CLICK_UNDO_MS`): on – „Mniej pytań”, off – „Jest lepiej”. */
+/** The switch of the quiet mode – its button in „⋯” and, after a signal, in the signal's line beside „Cofnij” (D1098). */
+export const FEWER_LABEL = 'Mniej pytań'
+/** D984: the line of „Mniej pytań” switched in „⋯” or after a signal (with its „Cofnij”, `CLICK_UNDO_MS`): on – „Mniej pytań”, off – „Jest lepiej”. */
 export const FEWER_LINE_TEXT = { fewer: 'Włączono „Mniej pytań”', better: 'Wyłączono „Mniej pytań”' } as const
 
 export const BAR_NOTE_HELPER = 'Pasek pulpitu ukryty: pomocnik nie działa'
@@ -564,23 +647,32 @@ export const NO_FOLDER_LINE = 'nofolder'
  */
 export const SEEN_LINE = /^(next|next2|workEnd|return|absence|shutdown|reserve|remind):\d{4}-\d{2}-\d{2}:/
 
+/** A line that in a quiet mode always waits in „⋯” (`barLines`; the phone's row under the folded bar – `phoneRow`). */
+export const foldsInQuiet = (l: Pick<BarLine, 'id' | 'asks'>): boolean => l.id.startsWith('routine:') || l.id.startsWith('task:') || /^felt(Said|Skip)?:/.test(l.id) || (DAY_LINE.test(l.id) && !l.asks)
+
 /**
  * The lines on view and those gathered in „⋯”: in a quiet mode one fits, otherwise two; a routine's line (D328),
  * „Zadanie zrobione?” (D384) and „Jak poszło?” with its lines after an answer (D911, T5063) in a quiet mode always wait in „⋯” – never in the only
  * row beside the session's countdown. The lines of a change with its
  * „Cofnij” (`moved:`, after the day's own – its questions and warnings come first) take one row at most: the newest; the
  * other waits in „⋯”, its „Cofnij” working there. Only the lines on view count as seen (`seenIds`) – one rule for the bar's
- * renderer and the main process (a click of the desktop bar, the open icon's panel – OK-1).
+ * renderer and the main process (a click of the desktop bar, the open icon's panel – OK-1). The day's line (`DAY_LINE`) folds as „Jak poszło?” does – but not
+ * while it stands for „Koniec pracy?” (`asks`, D1106): the question had that row before. The lines after its click (`DAY_DONE_LINE`, 10 s) come first, all of
+ * them on view, in a quiet mode too (T6395): the close may have written blocks that never were, and brings lines of its own („Zadanie zrobione?” of each task
+ * confirmed) – its „Cofnij” never waits behind them. Only the line of a newer click („<akcja> · Cofnij”) stands before them.
  */
-export function barLines<L extends Pick<BarLine, 'id'>>(lines: readonly L[], quiet: boolean): { shown: L[]; extra: L[] } {
+export function barLines<L extends Pick<BarLine, 'id' | 'asks'>>(lines: readonly L[], quiet: boolean): { shown: L[]; extra: L[] } {
   const fit = quiet ? 1 : 2
-  const folds = (l: L) => quiet && (l.id.startsWith('routine:') || l.id.startsWith('task:') || /^(felt(Said|Skip)?|dayFelt|dayClosed):/.test(l.id))
+  const done = lines.filter((l) => DAY_DONE_LINE.test(l.id))
+  const first = done.length ? [...lines.filter((l) => l.id.startsWith('clickUndo:')), ...done] : []
+  const folds = (l: L) => quiet && foldsInQuiet(l)
   const moved = lines.filter((l) => l.id.startsWith('moved:') || l.id.startsWith('quick:'))
-  const later = new Set([...lines.filter(folds), ...moved.slice(1)])
-  const front = lines.filter((l) => !later.has(l))
-  return { shown: front.slice(0, fit), extra: [...front.slice(fit), ...lines.filter((l) => later.has(l))] }
+  const later = new Set([...lines.filter(folds), ...moved.slice(1)].filter((l) => !first.includes(l)))
+  const front = [...first, ...lines.filter((l) => !later.has(l) && !first.includes(l))]
+  const n = Math.max(fit, first.length)
+  return { shown: front.slice(0, n), extra: [...front.slice(n), ...lines.filter((l) => later.has(l))] }
 }
 
-/** The ids whose sighting a view on show writes: „Dalej?” and the given lines (those on view – `barLines`), only `SEEN_LINE`. */
-export const seenIds = (question: Pick<BarLine, 'id'> | null | undefined, lines: readonly Pick<BarLine, 'id'>[]): string[] =>
-  [question?.id, ...lines.map((l) => l.id)].filter((x): x is string => !!x && SEEN_LINE.test(x))
+/** The ids whose sighting a view on show writes: „Dalej?” and the given lines (those on view – `barLines`; a line in place of a question – that one's), only `SEEN_LINE`. */
+export const seenIds = (question: Pick<BarLine, 'id'> | null | undefined, lines: readonly Pick<BarLine, 'id' | 'asks'>[]): string[] =>
+  [question?.id, ...lines.map((l) => l.asks ?? l.id)].filter((x): x is string => !!x && SEEN_LINE.test(x))

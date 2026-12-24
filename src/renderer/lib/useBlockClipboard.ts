@@ -1,5 +1,5 @@
 /**
- * Ctrl+C / Ctrl+V of blocks (D707) – the keys of a screen with a selection of blocks („Dziś”, „Tydzień”, „3 dni”): heard only while `enabled`, with the
+ * Ctrl+C / Ctrl+V of blocks (D707) – the keys of a screen with a selection of blocks („Dziś”, „Tydzień”, „3 dni”, „Szablony” – D1103): heard only while `enabled`, with the
  * focus where the screen's selection hears its keys (`when`), never in a field, with a dialog or a menu open (as Ctrl+A, `useSelection`), never with
  * a text selected on the page (its Ctrl+C copies the text).
  *

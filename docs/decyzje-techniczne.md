@@ -399,3 +399,81 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6348 | FI #11, #12, #14: `check-code --mobile` (składnia iOS 16 w zbudowanym telefonie, krok w zadaniu `ios`); `forbidOnly` i reporter pustego shardu w 3 konfiguracjach Playwright; check-context wyszukuje zakresy T po nazwie i sprawdza nakładanie. |
 | T6349 | `check-code --mobile` przepuszcza próbę lookbehind marked 17 także w zapisie Oxc (Vite 8: ``RegExp(`(?<=1)(?<!1)`)``) – złożenie T6348 (zapis esbuild) z T6335–T6343 (Oxc) dawało czerwone zadanie iPhone w PR #186; samosprawdzenie z obiema postaciami. |
 | T6350 | Test DZ-1 „kopia na dwa dni” (`tests/fs/window-edits.test.ts`) czeka na dymek „zmieniony od tego czasu” (`vi.waitFor`), jak test obok – dymek idzie za odpowiedzią zapisu, na NTFS w CI chwilę po plikach (padło w PR #186). Kod bez zmian. |
+| T6351 | „W ciągu najbliższych 15 min” liczy prognoza (care.regenAhead): regeneracja z planu nie w tle, z początkiem od teraz do +15 min, albo biegnąca z przodu. |
+| T6352 | Regeneracja, której własna godzina minęła bez startu albo która czeka na koniec bloku trwającego po planowanym końcu, nie wstrzymuje pytania „Przerwa?”. |
+| T6353 | RULES_VERSION bez zmian – D1094 i D1098 to tylko widok, a „Cofnij” przedłużenia to zwykłe zdarzenie undo. |
+| T6354 | Zadanie do odhaczenia wybiera cases.taskOfBlock, ta sama reguła bloku co „Zadanie zrobione?”, z resztą bloku z D1040. |
+| T6355 | „Skończyłem” zapisuje najpierw koniec bloku, potem rekord zadania czytany od nowa; pytanie jest w trakcie ukryte (ticking), a konflikt albo błąd zostawia zwykłą linię, notkę i pytanie. |
+| T6356 | „Cofnij” cofa najpierw koniec bloku, a zadanie dopiero po udanym cofnięciu; rekord zmieniony po kliknięciu zostaje, z komunikatem. |
+| T6357 | „Wraca na listę” zapisuje rekord jak odpowiedź „Wraca na listę” na stanie sprzed odhaczenia, usuwa następny termin i daje linię z samym „Cofnij” na nowe 10 s. |
+| T6358 | Karta poranna odhacza zadanie przez endBlockAt z parametrem task; „Zakończ o…” go nie podaje. |
+| T6359 | Nieodhaczone kroki zostają nieodhaczone. |
+| T6360 | „Mniej pytań” stoi w linii po sygnale i po ocenie puli „gorzej”, gdy tryb nie działa. |
+| T6361 | Przycisk linii sygnału jest zamieniany na akcję fewer (także ze starszej linii), a osobna linia fewerOffer jest usunięta. |
+| T6362 | Jedna etykieta EXTEND_LABEL i wspólne stałe przedłużenia w shared/widget.ts. |
+| T6363 | Kolejne przedłużenia tego samego bloku dołączają do stojącej linii (to samo id, 10 s od nowa), jedno „Cofnij” cofa wszystkie. |
+| T6364 | „+15” i „+30” za granicą dnia czekają na „Potwierdź”; „Cofnij” linii zdejmuje też czekający koszt. |
+| T6365 | CLICK_KINDS przyjmuje block.extend oraz undo z reason „extend”. |
+| T6366 | Lista długości i testId bar-extend-15/30/60 są usunięte; nowe to bar-q-extend, bar-act-clickUndo-add15 i -add30. |
+| T6367 | Skrypty odbioru maszynowego dostosowane do nowych przycisków i linii. |
+| T6368 | Dwa odhaczenia tej samej sprawy (earlierTick: doneAt i listSetDay) łączą się na wcześniejsze bez pytania w joinCopy i w kolejce edycji; w kolejce tylko, gdy pole zmieniło się od bazy, a gdy jedna strona nie jest zrobiona, pytanie zostaje. |
+| T6369 | Kliknięcia paska wysyłają extend z fromNow: po minionym planowanym końcu extendBy liczy minuty od teraz do siatki 5 min, nigdy mniej niż N; resize i zdarzenia starszych wersji bez zmian, RULES_VERSION bez zmian, bo zdarzenie niesie policzone minuty. |
+| T6370 | Koszt przedłużenia od teraz niesie add – drugie kliknięcie zapisuje minuty policzone przy pierwszym, nawet gdy zegar przeszedł dalej. |
+| T6371 | Linia kliknięcia nie mija, póki trwa jej własny zapis (adding), a „Cofnij” czeka na ten zapis i cofa go razem z resztą. |
+| T6372 | Koszt czekający na potwierdzenie odnawia linię tego samego przedłużenia, więc obie znikają razem. |
+| T6373 | Po ostatecznej odmowie „Cofnij” linia odhaczonego zadania zostaje na nowe 10 s z samym „Wraca na listę” (ClickUndo.gone). |
+| T6374 | answerTask z quiet nie pokazuje dymka „Następne: …”, bo linia wywołującego ma już jedno „Cofnij”; odmowa w oknie kończy się słowami TICKED_TASK_KEPT. |
+| T6380 | „blok bez zapisu” to wiersz `skipped` rytuału; karta, pasek i telefon liczą go jedną regułą `unrecordedSpan` / `unrecordedBlocks`. |
+| T6381 | zamknięcie z potwierdzeniem to jeden zapis `closeDayDrafts` (pary „odbył się”, potem `closeEvents`), tylko dla bloków pokazanych przy kliknięciu; `confirmed` wraca do dymka i linii. |
+| T6382 | znacznik domyślnej odpowiedzi na „Jak minął dzień?” liczy się z dnia sprzed potwierdzenia bloków, więc niepokazane pytanie nie zostawia odpowiedzi. |
+| T6383 | zamknięcie z linii w miejscu „Koniec pracy?” parkuje jak „Tak” (`workAheadParking`), ale bez bloków bez zapisu. |
+| T6384 | `closeUndoEvents` cofa także pary „według planu” (`templateDoneUndo`) i parkowanie `rule: 'workEnd'`; obcy identyfikator oznacza odmowę. |
+| T6385 | `RitualView.byPlan` niesie skutek zamknięcia z blokami, a `summaryWords` dopisuje „bez nich: …” tylko przy innym skutku. |
+| T6386 | `BarAction.more` – słowo z „▸” rozwija odpowiedzi w linii i nic nie wysyła, naraz jedno; `accent` wyróżnia główną odpowiedź linii, także wśród rozwiniętych. |
+| T6387 | `BarLine.asks` – linia dnia przejmuje miejsce, kropkę i zauważenie „Koniec pracy?”, nie chowa się w ciszy, a ocena nie pisze `question.answer`. |
+| T6388 | „Wszystkie jutro” ustawia `doDate` = dzień + 1 (`tomorrowStep`, `tomorrowIds`), a `casesRitual.back` pomija sprawy z datą na jutro. |
+| T6389 | pasek przenosi sprawy jednym zapisem (`WidgetEngine.casesTomorrow`), a „Cofnij” przez `revertedRaw` nie rusza spraw zmienionych po kliknięciu. |
+| T6390 | `closeDay(day, how, options)` rozszerzone addytywnie, z walidacją opcji w `dataApi`. |
+| T6391 | `phoneDayLines` – zwinięty pasek telefonu pokazuje linię dnia tylko z blokami bez zapisu i po zamknięciu. |
+| T6392 | RULES_VERSION bez zmian, bo wynik silnika dla starych logów jest ten sam. |
+| T6393 | na telefonie z blokami bez zapisu główny przycisk karty stoi ostatni, w osobnym wierszu na całą szerokość, a „Zamknij bez nich” nad nim. |
+| T6394 | klawisz na przycisku głównym (`.btn-accent .kbd`) ma kolor tekstu przycisku, bo przygaszony był nieczytelny na akcencie. |
+| T6395 | `barLines` stawia `dayClosed:` i `dayCases:` przed innymi liniami i pokazuje obie także przy jednym wierszu trybu cichego; przed nimi stoi tylko `clickUndo:`. |
+| T6396 | `phoneDayLines` bierze linię dnia z `view.lines`, a nie z `barLines`, bo limit wierszy i cisza rozwiniętego paska jej nie dotyczą. |
+| T6397 | `undoClose` zwraca addytywnie `kept` (ile bloków „według planu” zostało zmienionych), a dymek i pasek mówią to słowami `CONFIRM_PAST_KEPT_TEXT`, przeniesionymi do `shared/groupText.ts`. |
+| T6398 | „Pokaż ▸” z paska otwiera `RITUAL_CASES_PAGE` (`focus: 'ritualCases'`): karta rozwija się sama, a `showCard(karta, część)` przewija do spraw, gdy się wczytają. |
+| T6410 | Schowek bloków niesie dla bloku z szablonu klucz { szablon, dzień obowiązywania } z pustą datą (clipSource), a ocena wklejania liczy po tym źródle. |
+| T6411 | Wklejenie do szablonu zachowuje zapisaną godzinę bloku z szablonu, godzinę bloku z dnia przelicza templateStartAt, a sesja szablonu zostaje tą samą sesją (druga kopia w tym samym szablonie dostaje własną, T1461). |
+| T6412 | „Na jutro” i okno „Przenieś na dzień…” idą jedną funkcją moveBlockTo, a kiedy stopka telefonu pokazuje „Na jutro”, rozstrzyga tomorrowFor. |
+| T6413 | „Powtarzaj” z menu buduje serię tymi samymi newDraft i createInput co panel bloku, a blockNotSeries przyjmuje sam zestaw pól, których potrzebuje. |
+| T6414 | Zapis zmiany typu dnia jest wspólny dla okna i karty po zjeździe (typeChangeSave.ts przez change() ze store/cases), a logEventIds oddaje identyfikatory zdarzeń. |
+| T6415 | „Cofnij” karty po zjeździe w dniu założonym najpierw sprawdza, czy pliki dnia stoją (daysStand), potem woła undoTypeChange (proces główny ocenia typeChangeUndo przez dayAction i sam dopisuje „undo”), na końcu cofa pliki; „undo” nie trafia na listę USER_EVENTS, a RULES_VERSION się nie zmienia. |
+| T6416 | Zamknięcie „Co nowego” zapisuje się w config.json komputera jako updates.notesSeen; bez tego pola bazą jest lastRunVersion. |
+| T6417 | Ustawienia czytają CHANGELOG.md jako osobno ładowany fragment (?raw) na komputerze i telefonie, a pogrubienia rysuje jeden komponent ReleaseText. |
+| T6418 | Kopia podkategorii przenosi resztę obiektu CategoryRules (nowe pole kopiuje się samo), warianty bez archiwum z nowymi identyfikatorami, a jej koszty obowiązują od daty z „Od kiedy” jak przy „+ Podkategoria”. |
+| T6419 | userEvents przyjmuje od okna block.end wyłącznie z rule „type” i done: false (koniec wstrzymanego bloku przy zmianie na dzień regeneracyjny). |
+| T6420 | saveTypeChange, gdy zdarzeń nie da się zapisać, cofa zapisane przed nimi pliki (undoFiles), więc zmiana typu z okna i z karty zapisuje się w całości albo wcale. |
+| T6440 | Jedna reguła `phoneRow(view, pending)` wybiera, co stoi pod zwiniętą linią telefonu: najnowszy wynik, potem pierwsze pytanie z `phoneQuestions`. Zastępuje `phoneDayLines` (T6391). T6396 zostaje: linia dnia z blokami bez zapisu stoi mimo linii rutyny i zadań oraz w trybach cichych; czeka tylko na wcześniejsze pytania paska. |
+| T6441 | `BarLine.said` (tylko telefon): chwila kliknięcia przez 10 s. Linie, które w rozwiniętym pasku stoją dłużej (rutyna, przesunięcie z luki), są wynikiem w wierszu tylko przez te 10 s. |
+| T6442 | Wynik odpowiedzi to linia `clickUndo:answer:<n>` ze wszystkimi zdarzeniami tej odpowiedzi. Słowa biorą się z linii sprzed kliknięcia (`answeredText`). `folder.answer` i `barFelt` zwracają id tego, co zapisały. |
+| T6443 | `clickUndoEvents` cofa też odpowiedzi na pytania, odwołanie, ocenę, przesuniętą granicę, prośbę i nieobecność. Sama odpowiedź i ocena nie zależą od późniejszych zdarzeń. `care.answered` nie liczy odpowiedzi cofniętych. |
+| T6444 | Na telefonie widok policzony w trakcie zapisu kliknięcia czeka na koniec tego kliknięcia (najwyżej 2 s), żeby następne pytanie nie mignęło przed wynikiem. |
+| T6445 | Wygląd wiersza: „×” w kolumnie 44 px przy prawej krawędzi, żeby jego pole dotyku nie leżało nad żadną odpowiedzią. Krótkie odpowiedzi mają równą szerokość, słowa się zawijają. W „Gęstej” rzędy odpowiedzi dzieli 14 px. Linia i wiersz to osobne elementy nagłówka, więc wiersz ma całą szerokość. |
+| T6446 | Po pojawieniu się, zmianie albo zniknięciu wiersza treść okna i wiersz nie przyjmują dotknięć przez 400 ms (`html[data-row-fresh]`). Nie działa to przy pierwszym rysowaniu ani przy schowanej górze; przewijanie działa. |
+| T6447 | „Kroki ▸” z wiersza rozwija pasek z otwartymi krokami tej rutyny. Po zwinięciu nic z tego nie zostaje. |
+| T6448 | Pytanie stojące w wierszu liczy się za zobaczone; góra przewinięta poza ekran nie. Kropka zwiniętej linii mówi tylko o tym, czego nie widać. |
+| T6449 | Check-in pyta w samej linii, gdy nic nie jest z przodu ani w pauzie i jest pierwszym pytaniem (rutyna i zadanie są za nim, T6450); w innym razie w wierszu, w swojej kolejności. Jego wynik stoi zawsze w wierszu. |
+| T6450 | Wiersz telefonu mieści jedno pytanie, a pasek dwa, więc pytania, które stoją godzinami i nie mają „×” (rutyna, „Zadanie zrobione?”, samo „Jak minął dzień?”), idą na koniec, za check-in. Reszta, także luka, zostaje w kolejności paska. |
+| T6460 | „Na jutro” w stopce telefonu pokazuje się według `judgeGroup` (jedna reguła z menu bloku); wyjątkiem są bloki z „Zaparkowane”. |
+| T6461 | Wklejanie w „Szablonach”: kotwica `session:<id>` zamieniana na wpis tej sesji w wersji szablonu. |
+| T6462 | Blok dnia wklejony do szablonu dostaje jako własną nazwę słowa swojego zadania albo próśb (`nameWithoutCases`); nazwy z rutyny, wariantu i kategorii nie są przepisywane. |
+| T6463 | „Cofnij” dnia regeneracyjnego sprawdza przed cofnięciem pliki dni i rekordy próśb (`undoStands`): całość albo nic. |
+| T6465 | Typ dnia z logu to ostatni obowiązujący `day.snapshot`, a gdy go nie ma – migawka z `day.create` (`typeInLog`). |
+| T6466 | Linie „Dzień zamknięty” i „N spraw na jutro” na pasku znikają dopiero po udanym zapisie cofnięcia; po błędzie stoją do końca swoich 10 s. |
+| T6467 | Cofnięcie samych przedłużeń zależy tylko od zdarzeń ich bloku (`extendsOnly`); start albo koniec innego bloku go nie blokuje. |
+| T6480 | D1126 (wiersz pod zwiniętą linią „Teraz”) przeniesione z paczki 5 do 1.71.0: bez niego „Skończyłem” na zwiniętej linii telefonu odhaczałoby zadanie bez widocznego „Cofnij”. |
+| T6481 | Pozycje „Do przejrzenia” bez odpowiedzi do startu paczki 1.71.0 → „zostawione 24.12.2026” (`.claude/profil-projektu.md` „Zapis”): grupy D580–D639, D658–D661, D815–D816, D896–D897, D914–D927, D933–D939, D975–D1011, D1032–D1036, D1056 z T6074–T6076, D1085, D1086, D1088–D1090, D1092. D1091 czeka na jawną odpowiedź. |
+| T6482 | „Cofnij” odpowiedzi „Zadanie zrobione?” na telefonie: `untickTask` mówi, czy zapisał; niezapisane – wiersz stoi do końca 10 s i drugie „Cofnij” próbuje znowu. |
+| T6483 | Blokada 0,4 s po zmianie wiersza (`html[data-row-fresh]`) nie dotyczy arkusza ani okna w `main` (`pointer-events: auto`); wiersz i oś obok nich dalej stoją – inaczej dotknięcie „Odrzuć” w arkuszu nowego bloku trafiało w `main` i zapisywało szkic. |
+| T6484 | `clickUndoEvents`: odpowiedź, która cofnęła zdarzenia bloku (`undo.target`), jest odmawiana do cofnięcia, gdy po niej sam zmieniłeś ten blok; koniec zapisany samoczynnie (`autoRule`) i zdarzenia bierne (`isPassive`) nie liczą się. |
+| T6485 | Testy PDF zjazdów: ładowanie pdfjs (ok. 3 MB modułów) ma własny limit 120 s (`beforeAll`), a odczyty zostają przy 30 s. Na obciążonym Windows w CI samo ładowanie przekroczyło 30 s i padał pierwszy test (odtworzone opóźnionym `load` modułu). |

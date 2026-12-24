@@ -529,13 +529,18 @@ export function saveRecord(rel: string, before: RawRecord | null, after: RawReco
 
 /** Actions written to a day's log (approval of the boundary, an exception, a check-in …). */
 export async function logEvents(events: EventIn[]): Promise<boolean> {
+  return (await logEventIds(events)) !== null
+}
+
+/** As `logEvents`, with the ids of the events written (for a „Cofnij” of them); null – not written (said). */
+export async function logEventIds(events: EventIn[]): Promise<string[] | null> {
   writes++
   try {
-    await window.rd.logEvents(events)
+    const ids = await window.rd.logEvents(events)
     await reloadData()
-    return true
+    return ids ?? []
   } catch (e) {
     toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
-    return false
+    return null
   }
 }

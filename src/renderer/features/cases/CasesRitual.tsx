@@ -2,17 +2,18 @@
  * What the closing ritual says of „Sprawy” (D383, D384, D402; the main process counts it from the records, T757): the
  * sprawy of „Dziś” left not done (they return to „W tym tygodniu” at 04:00), the questions „Zadanie zrobione?” nobody
  * answered (Tak · Wraca na listę – the same answer the bar takes; from 2 of them „Wszystkie zrobione (N)”, D912), and on Sunday how
- * many wait in „Kiedyś / Może”. Information and shortcuts – it never counts among the rows that wait for a choice.
+ * many wait in „Kiedyś / Może”. Information and shortcuts – it never counts among the rows that wait for a choice. D1096: „Wszystkie jutro (N)” gives those
+ * left of „Dziś” the date „Wykonać” of the day after – on the folded card too (`CasesLeftLine`); without a click they go back to „W tym tygodniu” as ever.
  */
-import { useEffect, useState } from 'react'
-import { TASK_ANSWERS, caseName, listOf, type CasesRitual } from '@shared/engine/cases'
+import { useEffect, useRef, useState } from 'react'
+import { TASK_ANSWERS, caseName, casesLeftText, casesTomorrowLabel, casesTomorrowText, listOf, tomorrowIds, type CasesRitual } from '@shared/engine/cases'
 import { keptText, skippedText } from '@shared/groupText'
 import { personName } from '@shared/model/rd'
 import type { RequestRecord } from '@shared/model/requests'
 import { useCompact } from '../../components/compact'
 import { useNow } from '../../lib/clock'
 import { answerTask, moveCase } from '../../store/cases'
-import { doneCases, undoGroup, type GroupResult } from '../../store/casesGroup'
+import { doneCases, tomorrowCases, undoGroup, type GroupResult } from '../../store/casesGroup'
 import { useData } from '../../store/data'
 import { navigate, toast, undoToast } from '../../store/ui'
 import { ALL_DONE_FROM, tasksDoneText } from '../ritual/ritualCard'
@@ -47,10 +48,14 @@ export function useCasesRitual(date: string): CasesRitual | null {
  */
 async function allDone(tasks: readonly string[], note: (ids: readonly string[]) => void): Promise<GroupResult> {
   note(tasks)
-  const r = await doneCases(tasks)
+  return said(await doneCases(tasks), tasksDoneText)
+}
+
+/** The message of a change of several sprawy of the ritual (D912, D1096): what it did, what it left out, „Cofnij” – a refusal is the save's own message. */
+function said(r: GroupResult, words: (n: number) => string): GroupResult {
   if (!r.saved) return r
   const skipped = skippedText(r.skipped.map((x) => x.reason))
-  const text = skipped ? `${tasksDoneText(r.changed)} · ${skipped}` : tasksDoneText(r.changed)
+  const text = skipped ? `${words(r.changed)} · ${skipped}` : words(r.changed)
   if (r.changed > 0)
     undoToast(
       text,
@@ -65,7 +70,50 @@ async function allDone(tasks: readonly string[], note: (ids: readonly string[]) 
   return r
 }
 
-export function CasesRitualPart({ date }: { date: string }) {
+/**
+ * „Wszystkie jutro (N)” (D1096): „Wykonać” of the day after for each left of „Dziś” that has no later date of its own (`tomorrowIds`), in one edit, with the
+ * message „2 sprawy na jutro · Cofnij”. Only while the day still goes: after its 04:00 they are back in „W tym tygodniu” already. Null – nothing to take.
+ */
+function TomorrowButton({ back, date }: { back: readonly RequestRecord[]; date: string }) {
+  const [busy, setBusy] = useState(false)
+  const ids = tomorrowIds(back, date)
+  if (!ids.length) return null
+  const go = async () => {
+    setBusy(true)
+    try {
+      said(await tomorrowCases(ids, date), casesTomorrowText)
+    } catch (e) {
+      toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button type="button" className="btn h-[24px] px-2 text-[12px]" disabled={busy} title="Dostaną „Wykonać” na jutro – rano same będą na „Dziś”." onClick={() => void go()} data-testid="ritual-cases-tomorrow">
+      {casesTomorrowLabel(ids.length)}
+    </button>
+  )
+}
+
+/** D1096: „Niezrobione z „Dziś”: 2 · Wszystkie jutro (2) · Pokaż ▸” of the folded card (the exception of D1064); nothing to move (or a day gone by) – no line. */
+export function CasesLeftLine({ date, onShow }: { date: string; onShow: () => void }) {
+  const today = useData((s) => s.view?.today ?? '')
+  const c = useCasesRitual(date)
+  if (!c || date < today || !tomorrowIds(c.back, date).length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[12.5px]" data-testid="ritual-cases-line">
+      <span>{casesLeftText(c.back.length)}</span>
+      <TomorrowButton back={c.back} date={date} />
+      <span className="flex-1" />
+      <button type="button" className="text-[12.5px] font-medium text-lamp hover:underline" aria-expanded={false} onClick={onShow} data-testid="ritual-cases-show">
+        Pokaż ▸
+      </button>
+    </div>
+  )
+}
+
+/** `show` – unfolded by „Pokaż ▸” of the line of the sprawy (`CasesLeftLine`): scrolled to once read. */
+export function CasesRitualPart({ date, show = false }: { date: string; show?: boolean }) {
   const rd = useData((s) => s.rd)
   const today = useData((s) => s.view?.today ?? '')
   const c = useCasesRitual(date)
@@ -79,6 +127,11 @@ export function CasesRitualPart({ date }: { date: string }) {
     if (of.length) noteCaseMove(of.map((r) => ({ id: r.id, list: listOf(r, today) })), 'done')
   }
   const [busy, setBusy] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const read = c != null
+  useEffect(() => {
+    if (show && read) box.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [show, read])
   if (!c) return null
   const person = (id: string | null) => personName(rd, id)
   const someday = c.someday != null && c.someday > 0 ? c.someday : null
@@ -95,7 +148,7 @@ export function CasesRitualPart({ date }: { date: string }) {
     }
   }
   return (
-    <div className="flex flex-col gap-1.5" data-testid="ritual-cases">
+    <div ref={box} className="flex flex-col gap-1.5" data-testid="ritual-cases">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] text-muted">Sprawy:</span>
         {asked.length >= ALL_DONE_FROM && (
@@ -116,7 +169,10 @@ export function CasesRitualPart({ date }: { date: string }) {
       ))}
       {c.back.length > 0 && (
         <div className="flex flex-col gap-1" data-testid="ritual-cases-back">
-          <span className="text-[12.5px]">{backText(date >= today)}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12.5px]">{backText(date >= today)}</span>
+            {date >= today && <TomorrowButton back={c.back} date={date} />}
+          </div>
           {c.back.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center gap-1.5 pl-3 text-[13px]" data-testid="ritual-case-back" data-case={r.id}>
               <span>{caseName(r, person)}</span>

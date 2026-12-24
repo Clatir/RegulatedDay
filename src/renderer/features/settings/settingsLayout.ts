@@ -94,6 +94,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroupInfo[] = [
     id: 'about',
     title: 'O aplikacji',
     sections: [
+      { id: 'settings-releases', title: 'Co nowego', when: 'none' },
       { id: 'settings-updates', title: 'Aktualizacje', when: 'none', pcOnly: true },
       { id: 'settings-info', title: 'Informacje', when: 'none', pcOnly: true }
     ]

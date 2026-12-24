@@ -309,21 +309,51 @@ describe('widok paska z silnika', () => {
     expect(view(s, '09:40').lines.some((l) => l.id.startsWith('break:'))).toBe(false)
   })
 
-  it('„Włączyć mniej pytań?” po sygnale przeciążenia: raz dziennie na rodzaj, chowa się po 15 min; „Tak” włącza tryb ciszy', () => {
+  it('D1094: „Przerwa?” nie pyta, gdy regeneracja stoi w planie w ciągu najbliższych 15 min – od 15 min przed nią; opóźniona, w tle albo dalsza – pyta', () => {
+    const asks = (regen: Parameters<typeof block>[0] | null, time: string, min = 180) => {
+      const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min }), ...(regen ? [block(regen)] : [])] }).observe('07:00', null)
+      click(s, '08:00', { a: 'start', block: 'a' })
+      return view(s, time).lines.some((l) => l.id.startsWith('break:'))
+    }
+    expect(asks(null, '09:31')).toBe(true)
+    // Its own hour within 15 min: 09:45 from 09:31 – no question; at 09:29 of 09:45 (16 min) nothing is asked yet anyway, a regeneration at 09:50 is too far at 09:34.
+    expect(asks({ id: 'r', cat: 'regeneracja', at: '09:45', min: 15 }, '09:31')).toBe(false)
+    expect(asks({ id: 'r', cat: 'regeneracja', at: '09:50', min: 15 }, '09:34')).toBe(true)
+    expect(asks({ id: 'r', cat: 'regeneracja', at: '09:50', min: 15 }, '09:35')).toBe(false)
+    // Its hour gone by, not begun (it stands at „now” while the work goes on): the question comes.
+    expect(asks({ id: 'r', cat: 'regeneracja', at: '09:45', min: 15 }, '09:45')).toBe(false)
+    expect(asks({ id: 'r', cat: 'regeneracja', at: '09:45', min: 15 }, '09:46')).toBe(true)
+    // Right after the running block – within the last 15 min of its plan; past its planned end it floats with it: the question comes.
+    expect(asks({ id: 'r', cat: 'regeneracja', after: 'a', min: 15 }, '09:31', 100)).toBe(false)
+    expect(asks({ id: 'r', cat: 'regeneracja', after: 'a', min: 15 }, '09:31', 120)).toBe(true)
+    expect(asks({ id: 'r', cat: 'regeneracja', after: 'a', min: 15 }, '09:45', 100)).toBe(true)
+    // Another kind of block, or a regeneration in the background, is no break.
+    expect(asks({ id: 'r', cat: 'inne', at: '09:45', min: 15 }, '09:31')).toBe(true)
+    expect(asks({ id: 'r', cat: 'regeneracja', at: '09:45', min: 15, bg: true }, '09:31')).toBe(true)
+  })
+
+  it('D1094: „Po rozmowach – chwila samotności?” (D83) też nie, gdy regeneracja stoi w planie w 15 min albo już biegnie', () => {
+    const asks = (regen: Parameters<typeof block>[0] | null, start = false) => {
+      const s = new Scenario({ date: DATE, plan: [block({ id: 'r', cat: 'prosby', at: '10:00', min: 45 }), ...(regen ? [block(regen)] : [])] }).observe('07:00', null)
+      click(s, '10:00', { a: 'start', block: 'r' })
+      click(s, '10:45', { a: 'finish', block: 'r' })
+      if (start) click(s, '10:46', { a: 'start', block: 'x' })
+      return view(s, '10:47').lines.some((l) => l.id.startsWith('solitude:'))
+    }
+    expect(asks(null)).toBe(true)
+    expect(asks({ id: 'x', cat: 'regeneracja', at: '11:00', min: 15 })).toBe(false)
+    expect(asks({ id: 'x', cat: 'regeneracja', at: '11:00', min: 15 }, true)).toBe(false)
+    expect(asks({ id: 'x', cat: 'regeneracja', at: '11:30', min: 15 })).toBe(true)
+  })
+
+  it('D1098: po sygnale przeciążenia pasek nie pyta „Włączyć mniej pytań?” (przycisk stoi w linii kliknięcia); tryb włącza i wyłącza kliknięcie', () => {
     const s = new Scenario({ date: DATE, plan: [] }).observe('07:00', null)
-    s.signal('glasses', '10:00', null)
-    expect(view(s, '10:05').lines.find((l) => l.id.startsWith('fewerOffer:'))).toMatchObject({ text: 'Włączyć mniej pytań?' })
-    expect(view(s, '10:16').lines.some((l) => l.id.startsWith('fewerOffer:'))).toBe(false)
-    // Another kind within 60 min after it hid: counts as shown, no new proposal.
-    s.signal('earplugs', '10:40', null)
-    expect(view(s, '10:41').lines.some((l) => l.id.startsWith('fewerOffer:'))).toBe(false)
-    s.signal('rocking', '12:00', null)
-    const line = view(s, '12:01').lines.find((l) => l.id.startsWith('fewerOffer:'))!
-    expect(line.id).toContain('rocking')
+    for (const [signal, at, seen] of [['glasses', '10:00', '10:05'], ['earplugs', '10:40', '10:41'], ['rocking', '12:00', '12:01']] as const) {
+      s.signal(signal, at, null)
+      expect(view(s, seen).lines.some((l) => /mniej pytań/i.test(l.text))).toBe(false)
+    }
     click(s, '12:02', { a: 'fewer' })
-    const quiet = view(s, '12:03')
-    expect(quiet).toMatchObject({ quiet: true, fewer: true, soundOk: false })
-    expect(quiet.lines.some((l) => l.id.startsWith('fewerOffer:'))).toBe(false)
+    expect(view(s, '12:03')).toMatchObject({ quiet: true, fewer: true, soundOk: false })
     click(s, '13:00', { a: 'better' })
     expect(view(s, '13:01').quiet).toBe(false)
   })

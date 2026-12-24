@@ -1,6 +1,6 @@
 /**
  * A subcategory in „Kategorie” (D510): the row it always had – name, class, cost, „więcej” (its category, place, colour, calendar, the
- * properties the rules read, „Usuń” = the archive; one whose addition still waits for its date goes whole – `removeSubcategory`, T2353) –
+ * properties the rules read, „Skopiuj podkategorię” (D1105), „Usuń” = the archive; one whose addition still waits for its date goes whole – `removeSubcategory`, T2353) –
  * and under „więcej” its variants (`VariantRows`). Name, colour, category and archive apply
  * at once (rd.json), class, cost, place and properties are dated settings (`save`).
  */
@@ -20,6 +20,7 @@ import { useData } from '../../store/data'
 import { useMachine, useTheme } from '../../store/machine'
 import { CLASS_NAMES, blockColor } from '../plan/blockView'
 import { saveCalendars } from './calendarEdits'
+import { copySubcategory } from './categoryCopy'
 import { categoryKey as itemKey } from '@shared/engine/costWizard'
 import { OnScaleButton } from '../costWizard/OnScaleButton'
 import { ColorSwatches, CostNumbers, DEFAULT_LENGTH_NOTE, DefaultLengthField, FLAGS, PLACE_OPTIONS, setMeta } from './categoryFields'
@@ -42,7 +43,8 @@ export function CategoryRow({
   onToggle,
   save,
   showArchived,
-  rows
+  rows,
+  onCopied
 }: {
   id: string
   rules: CategoryRules
@@ -56,6 +58,8 @@ export function CategoryRow({
   showArchived: boolean
   /** The props of the rows of the selection (D608): the row and its variants; none – no selecting. */
   rows?: TreeRowsOf
+  /** D1105: the copy made – the section opens it with its name to type. */
+  onCopied?: (id: string) => void
 }) {
   const brightness = useMachine((x) => x.prefs.brightness)
   const theme = useTheme()
@@ -145,15 +149,33 @@ export function CategoryRow({
             ))}
           </div>
           <VariantRows categoryId={id} rules={c} showArchived={showArchived} rows={rows} />
-          <button
-            type="button"
-            className="self-start text-[12px] text-muted hover:text-fg"
-            disabled={removing}
-            onClick={() => void run(async () => void (meta?.archived ? await setMeta(id, { archived: false }) : await removeSubcategory(id)))}
-            data-testid={meta?.archived ? 'category-restore' : 'category-remove'}
-          >
-            {meta?.archived ? 'Przywróć z archiwum' : added ? `Usuń podkategorię (dodana od ${plDate(added.from)}, jeszcze nie obowiązuje – znika całkiem)` : 'Usuń podkategorię (znika z wyboru, zostaje w historii)'}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            {!meta?.archived && (
+              <button
+                type="button"
+                className="btn text-[12px]"
+                disabled={removing}
+                onClick={() =>
+                  void run(async () => {
+                    const copy = await copySubcategory(save, id, c, rd)
+                    if (copy) onCopied?.(copy)
+                  })
+                }
+                data-testid="category-copy"
+              >
+                Skopiuj podkategorię
+              </button>
+            )}
+            <button
+              type="button"
+              className="text-[12px] text-muted hover:text-fg"
+              disabled={removing}
+              onClick={() => void run(async () => void (meta?.archived ? await setMeta(id, { archived: false }) : await removeSubcategory(id)))}
+              data-testid={meta?.archived ? 'category-restore' : 'category-remove'}
+            >
+              {meta?.archived ? 'Przywróć z archiwum' : added ? `Usuń podkategorię (dodana od ${plDate(added.from)}, jeszcze nie obowiązuje – znika całkiem)` : 'Usuń podkategorię (znika z wyboru, zostaje w historii)'}
+            </button>
+          </div>
         </div>
       )}
     </div>

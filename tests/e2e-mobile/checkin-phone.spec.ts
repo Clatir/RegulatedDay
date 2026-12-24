@@ -1,6 +1,6 @@
 // D1068, D1069: telefon – plan poranny zaczyna check-in wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸”; zwinięty pasek „Teraz” w oknie
 // przypomnienia (pobudka 04:00, przypomnienie 04:30, linia do 07:30) mówi „Jak się czujesz?” z „jak zwykle” – dotknięcie zapisuje check-in ośmiu „nie”
-// do folderu na OneDrive, bez otwierania pytań; karta traci check-in, pasek pokazuje „Check-in: jak zwykle” z „Cofnij”. „pytania ▸” – karta z pytaniami.
+// do folderu na OneDrive, bez otwierania pytań; karta traci check-in, a pod linią stoi „Check-in: jak zwykle” z „Cofnij” (D1126). „pytania ▸” – karta z pytaniami.
 import { expect, test } from './page-errors'
 import { USUAL_ANSWERS } from '../../src/shared/engine/checkin'
 import { closePhones, openPhone } from './przegladPhone'
@@ -31,8 +31,9 @@ test('zwinięty pasek: „Jak się czujesz? · jak zwykle” zapisuje check-in; 
           .map((e) => e.answers)
       )
   await page.getByTestId('bar-phone-main').click()
-  await expect(page.getByTestId('bar-phone-text')).toHaveText('Check-in: jak zwykle')
-  await expect(page.getByTestId('bar-phone-main')).toHaveText('Cofnij')
+  // Its result under the line, as after any answer (D1126).
+  await expect(page.getByTestId('bar-phone-row')).toContainText('Check-in: jak zwykle')
+  await expect(page.getByTestId('bar-phone-row').getByRole('button')).toHaveText(['Cofnij'])
   await expect(page.getByTestId('checkin')).toHaveCount(0)
   await expect.poll(checkins, { timeout: 30_000 }).toEqual([USUAL_ANSWERS])
 })

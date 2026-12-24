@@ -153,18 +153,17 @@ test('N7.5, N7.6: dziś „Skończyłem” na kosztownym bloku – nic nie start
       await page.keyboard.press('Escape')
       const proposal = page.getByTestId('buffer-proposal')
       await expect(proposal).toContainText('Regeneracja po „Spotkanie” (15 min)', { timeout: 30_000 })
-      // „Przedłuż” +30 on the bar: the proposal stays 15 min (the whole cost 18 unchanged – D695/D696 p. 9), not 20.
+      // „Przedłuż +15” on the bar and „+15” of its line (D1100) – 30 min: the proposal stays 15 min (the whole cost 18 unchanged – D695/D696 p. 9), not 20.
       const bar = await viewPage(app, 'bar')
+      const endsAt = async () => (await page.evaluate(() => window.rd.widget()))?.block?.endsAt ?? 0
+      const before = await endsAt()
       await bar.getByTestId('bar-extend').click()
-      const plus30 = bar.getByTestId('bar-extend-30')
-      if (await plus30.count()) {
-        await plus30.click()
-        await expect.poll(async () => (await page.evaluate(() => window.rd.widget()))?.block?.endAt ?? null, { timeout: 5000 }).not.toBeNull().catch(() => undefined)
-        await page.waitForTimeout(1500)
-        test.info().annotations.push({ type: 'N7.6 propozycja po Przedłuż +30', description: (await proposal.innerText().catch(() => '(brak)')).trim() })
-        await expect(proposal).toContainText('(15 min)')
-        await shot(page, 'N7.6-1-po-przedluz')
-      } else test.info().annotations.push({ type: 'N7.6', description: 'brak bar-extend-30' })
+      await bar.getByTestId('bar-act-clickUndo-add15').click()
+      await expect.poll(async () => (await endsAt()) - before, { timeout: 15_000 }).toBe(30 * 60_000)
+      await page.waitForTimeout(1500)
+      test.info().annotations.push({ type: 'N7.6 propozycja po Przedłuż +30', description: (await proposal.innerText().catch(() => '(brak)')).trim() })
+      await expect(proposal).toContainText('(15 min)')
+      await shot(page, 'N7.6-1-po-przedluz')
       // „Skończyłem”: no block starts by itself (the widget without a block), no block of Regeneracja written; the proposal waits for „Wstaw”.
       await openBlock(page.getByTestId('block-run'))
       await page.getByTestId('block-finish').click()

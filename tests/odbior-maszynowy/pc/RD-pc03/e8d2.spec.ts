@@ -23,9 +23,8 @@ test('E8d.2 „Przedłuż” po granicy: koszt z −15 / +15, +15 → „Przedł
       await page.waitForTimeout(2000)
       const before = (await widget(page)).block!.endsAt!
       const bar = await viewPage(app, 'bar')
-      // Real clicks on the desktop bar: „Przedłuż” → „+15”; the cost stands in place of the button with −15 / +15 (T289).
+      // A real click on the desktop bar: „Przedłuż +15” past the boundary (D86, D1100) – the cost stands in place of the button with −15 / +15 (T289).
       await bar.getByTestId('bar-extend').click()
-      await bar.getByTestId('bar-extend-15').click()
       await expect(bar.getByTestId('bar-extend-confirm')).toBeVisible({ timeout: 10_000 })
       await expect(bar.getByTestId('bar-extend-less')).toBeVisible()
       await expect(bar.getByTestId('bar-extend-more')).toBeVisible()

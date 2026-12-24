@@ -10,7 +10,7 @@ import { isRaw } from '@shared/data/dayEdits'
 import { sameContentAs } from '@shared/data/merge'
 import { classify, paths } from '@shared/data/paths'
 import { casePlan, listOf, scheduledOf } from '@shared/engine/cases'
-import { categoryStep, doneStep, estimateRefusal, estimateStep, movedStep, restoredStep, revertedRaw, SKIP, type GroupSkip, type GroupStep } from '@shared/engine/casesGroup'
+import { categoryStep, doneStep, estimateRefusal, estimateStep, movedStep, restoredStep, revertedRaw, SKIP, tomorrowStep, type GroupSkip, type GroupStep } from '@shared/engine/casesGroup'
 import { copiedCase } from '@shared/engine/copy'
 import { newId } from '@shared/model/ids'
 import type { CategoryRules } from '@shared/model/categories'
@@ -75,6 +75,11 @@ export function moveCases(ids: readonly string[], list: CaseList): Promise<Group
 /** „Zrobione” (D528): the sprawy done now – a task that repeats gets its next one, as for one (D465); one done already is left out. */
 export function doneCases(ids: readonly string[]): Promise<GroupResult> {
   return changeRecords(ids, doneStep)
+}
+
+/** „Wszystkie jutro” of the ritual (D1096): „Wykonać” of the day after `date` for each left of its „Dziś” – in one edit, one „Cofnij” (`undoGroup`). */
+export function tomorrowCases(ids: readonly string[], date: string): Promise<GroupResult> {
+  return changeRecords(ids, (raw, at) => tomorrowStep(raw, date, at))
 }
 
 /**

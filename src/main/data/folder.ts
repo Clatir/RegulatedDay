@@ -54,7 +54,7 @@ import { calibrationPeriod, costProposals, feltCosts, feltCountsOf, feltDays, in
 
 import { inProcess, type Worker } from '../worker/host'
 import { casesFrom, casesRitual, dayFactsOf, taskQuestions, type CasesRitual } from '@shared/engine/cases'
-import { CLOSE_WINDOW_H, closeEvents, closeRefusal, closeUndoEvents, ritualActivity, ritualAnswer, ritualRows, unclosedDays, type DayLog, type RitualRow, type RitualValue, type RitualView } from '@shared/engine/ritual'
+import { CLOSE_WINDOW_H, closeDayDrafts, closeRefusal, closeUndoEvents, ritualActivity, ritualAnswer, ritualRows, unclosedDays, type CloseOptions, type DayLog, type RitualRow, type RitualValue, type RitualView } from '@shared/engine/ritual'
 import { atOf, gridOf, idxOf } from '@shared/engine/grid'
 import { derivedId } from '@shared/model/ids'
 import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type FeltCost, type Signal } from '@shared/model/events'
@@ -68,6 +68,7 @@ import { feltAskFact, feltEndAt, feltRated } from '@shared/engine/feltAsk'
 import { feltHistoryFrom, feltHistoryOf, type FeltHistory } from '@shared/engine/feltLearn'
 import { barCostBasis, barCostOf, COST_DAY_GONE_TEXT } from '@shared/engine/costChange'
 import { CLICK_UNDO_TEXT, clickUndoEvents } from '@shared/engine/clickUndo'
+import { typeChangeUndo } from '@shared/engine/typeChange'
 import { shortNightOf, type ShortNight } from '@shared/engine/shortNight'
 import { CHECKIN_DONE_TEXT, CHECKIN_GONE_TEXT, CHECKIN_SKIPPED_DAY_TEXT, checkedIn, checkinDue, checkinEvent, USUAL_ANSWERS, type CheckinWriteResult } from '@shared/engine/checkin'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
@@ -3125,9 +3126,10 @@ export class DataFolder {
       const check = parseEvent(JSON.stringify({ ...draft, id: 'x', c: this.o.computer, n: 0, t: at, l: at, v: this.rulesVersion }))
       if (!check.ok) throw new Error(`ocena bloku: ${check.why}`)
       await this.writeOn(c.day, laid, [])
-      this.append(draft)
+      // Its id: the phone's „Cofnij” of the answer (D1126).
+      const written = this.append(draft)
       await this.log.flush()
-      return { ok: true }
+      return { ok: true, written: [written.id] }
     }
     return this.serial(run)
   }
@@ -3207,10 +3209,11 @@ export class DataFolder {
 
   /**
    * Your answer to a question (`id` names its day). An answer that is an action of the timer („Dalej”, „Przedłuż”,
-   * „Koniec pracy”, „Pracuję”) goes as that click; an answer on one computer closes the question on every one.
+   * „Koniec pracy”, „Pracuję”) goes as that click; an answer on one computer closes the question on every one. `wrote` – what it wrote, as of a click
+   * (`timerClick`): the phone's „Cofnij” of the answer (D1126).
    */
-  answer(id: string, answer: string, value: number | null = null): Promise<ActionResult> {
-    const run = async (): Promise<ActionResult> => {
+  answer(id: string, answer: string, value: number | null = null): Promise<ActionResult & { wrote?: { day: string; ids: string[] } }> {
+    const run = async (): Promise<ActionResult & { wrote?: { day: string; ids: string[] } }> => {
       const day = id.split(':')[1] ?? ''
       if (!isIsoDate(day)) return { ok: false, why: 'pytanie bez dnia', confirm: null }
       const now = this.clock.now()
@@ -3221,15 +3224,16 @@ export class DataFolder {
       if (!q) return { ok: false, why: 'to pytanie już nie czeka', confirm: null }
       const drafts = answerEvents(state, q, answer, now, value, ctx.plan)
       if (drafts) {
-        await this.writeOn(day, laid, drafts)
-        return { ok: true, events: drafts, confirm: null }
+        const written = await this.writeOn(day, laid, drafts)
+        return { ok: true, events: drafts, confirm: null, wrote: { day, ids: written.map((e) => e.id) } }
       }
       const act: TimerAction | null =
-        answer === 'next' ? { a: 'next', confirm: value === 1 } : answer === 'extend' ? { a: 'extend', minutes: value ?? 15, confirm: false } : answer === 'workEnd' ? { a: 'workEnd' } : answer === 'working' ? { a: 'startNew', block: `${this.o.computer}-${now.toString(36)}`, categoryId: 'inne', durationMin: 30, confirm: value === 1 } : null
+        answer === 'next' ? { a: 'next', confirm: value === 1 } : answer === 'extend' ? { a: 'extend', minutes: value ?? 15, fromNow: true, confirm: false } : answer === 'workEnd' ? { a: 'workEnd' } : answer === 'working' ? { a: 'startNew', block: `${this.o.computer}-${now.toString(36)}`, categoryId: 'inne', durationMin: 30, confirm: value === 1 } : null
       if (!act) return { ok: false, why: `nieznana odpowiedź ${answer}`, confirm: null }
       const r = timerAction(ctx, state, act, now)
-      if (r.ok && r.events.length) await this.writeOn(day, laid, [...r.events, ...(q.kind === 'workEnd' ? [{ k: 'question.answer', at: now, question: q.id, answer, value: null }] : [])])
-      return r
+      if (!r.ok || !r.events.length) return r
+      const written = await this.writeOn(day, laid, [...r.events, ...(q.kind === 'workEnd' ? [{ k: 'question.answer', at: now, question: q.id, answer, value: null }] : [])])
+      return { ...r, wrote: { day, ids: written.map((e) => e.id) } }
     }
     return this.serial(run)
   }
@@ -3632,28 +3636,49 @@ export class DataFolder {
 
   /**
    * Closing a day: the evening ritual, or the morning's „Jak zapisano”, „Wolne”, „Nie pamiętam” (spec); `written` – the ids
-   * of the events of the close, for its „Cofnij” (D468, T1081).
+   * of the events of the close, for its „Cofnij” (D468, T1081). `o` (D1097, D1106) – with the blocks „bez zapisu” taken by their plan and the end of work
+   * of the bar's one line, in the same write (`closeDayDrafts`); `confirmed` – the blocks taken.
    */
-  async closeDay(day: string, how: CloseHow): Promise<DayActionResult> {
+  async closeDay(day: string, how: CloseHow, o: CloseOptions = {}): Promise<DayActionResult & { confirmed?: string[] }> {
     // D929: the ritual's close writes the default answer of the day too – with the energy module on (the card's question is the energy's, as
     // the window's `feelShown`); settings not readable now – the defaults (as the bar's other readers).
     const felt = how === 'ritual' && rdFrom(await this.recordView(paths.settings).catch(() => undefined)).general.modules.energy
-    return this.dayAction(day, (state, now, ctx) => {
+    let confirmed: string[] = []
+    const r = await this.dayAction(day, (state, now, ctx) => {
       if (day > logicalDayOf(now)) return 'ten dzień jeszcze się nie zaczął'
       const why = closeRefusal(state, how)
-      if (why == null) return closeEvents(state, how, now, felt ? ctx : null)
+      if (why == null) {
+        const d = closeDayDrafts(ctx, state, how, now, felt, o)
+        confirmed = d.confirmed
+        return d.drafts
+      }
       // T5200: closed already (a second click, the morning's list read before, another computer) – `closed`, said as it is (D942).
       return state.facts.closed && CLOSE_HOWS.includes(how) ? { why, code: 'closed' } : why
     })
+    return r.ok && confirmed.length ? { ...r, confirmed } : r
   }
 
   /**
    * „Cofnij” of a close (D468): an `undo` of each event of it (`ids` – what `closeDay` answered), judged on the day as you
    * see it now like the close itself (`dayAction`: one at a time, `barDay`, the day's logs read in full) – refused on a
-   * frozen day, a close undone or gone, and while another close of the day stays (`closeUndoEvents`).
+   * frozen day, a close undone or gone, and while another close of the day stays (`closeUndoEvents`). `kept` (T6397) – the blocks it took „według planu”
+   * that changed since: they stay as you made them.
    */
-  undoClose(day: string, ids: readonly string[]): Promise<DayActionResult> {
-    return this.dayAction(day, (state, now, ctx) => closeUndoEvents(state, ctx.events, ids, now))
+  async undoClose(day: string, ids: readonly string[]): Promise<DayActionResult & { kept?: string[] }> {
+    let kept: string[] = []
+    const r = await this.dayAction(day, (state, now, ctx) => closeUndoEvents(state, ctx.events, ids, now, (kept = [])))
+    return r.ok && kept.length ? { ...r, kept } : r
+  }
+
+  /**
+   * „Cofnij” of a change of type made by the card after a „zjazd” (D1104): an `undo` of each event it wrote (`ids` – what `userEvents`
+   * answered), judged on the day as you see it now (`dayAction`, `typeChangeUndo`). Its refusal is final (`clickGone`); a log not read whole – none.
+   */
+  undoTypeChange(day: string, ids: readonly string[]): Promise<DayActionResult> {
+    return this.dayAction(day, (state, now, ctx) => {
+      const u = typeChangeUndo(state, ctx.events, ids, this.o.computer, now)
+      return typeof u === 'string' ? { why: u, code: 'clickGone' } : u
+    })
   }
 
   /**
@@ -4393,7 +4418,8 @@ export class DataFolder {
     const ready: EventDraft[] = []
     for (const d of drafts) {
       const k = String(d.k ?? '')
-      const dom = USER_EVENTS[k]
+      // The end of a paused work block a switch to a regeneration day writes (`applyTypeChange`) – of no other rule, never as done.
+      const dom = k === 'block.end' && d.rule === 'type' && d.done === false ? 'timer' : USER_EVENTS[k]
       if (!dom) throw new Error(`zdarzenie ${k} nie pochodzi z okna`)
       if (typeof d.day !== 'string' || !isIsoDate(d.day)) throw new Error(`zdarzenie ${k}: dzień`)
       const at = typeof d.at === 'number' && Number.isFinite(d.at) ? d.at : now

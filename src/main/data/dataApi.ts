@@ -5,7 +5,7 @@
  * that needs a dialog, a window, the bar or the shell of Windows stays in `index.ts` (the phone answers those itself).
  */
 import type { CloseHow } from '@shared/model/events'
-import type { RitualValue } from '@shared/engine/ritual'
+import type { CloseOptions, RitualValue } from '@shared/engine/ritual'
 import { ROUTINE_VERSIONS, MAX_STEPS } from '@shared/model/routines'
 import type { EditEntry, EventIn, RdApi, TimerIn } from '@shared/api'
 import type { DataHub } from './hub'
@@ -33,6 +33,7 @@ export const DATA_CHANNELS = [
   'undoConfirmPast',
   'restStarts',
   'undoRestStarts',
+  'undoTypeChange',
   'applyTemplateDays',
   'judgeTemplateUndo',
   'undoTemplateDays',
@@ -142,6 +143,12 @@ export function timerIn(c: TimerIn): TimerIn {
 
 /** The ids a window sends (of events, of blocks): only strings – a repeat is the engine's to drop (`groupLogDrafts`, `closeUndoEvents`). */
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+/** D1097, D1106: what a window's close takes with it – the ids of blocks and a plain yes; anything else – the close alone. */
+const closeOptions = (v: unknown): CloseOptions => {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+  const byPlan = strings(o.byPlan)
+  return { ...(byPlan.length ? { byPlan } : {}), ...(o.endWork === true ? { endWork: true } : {}) }
+}
 const plain = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : [])
 const entryAt = (v: unknown): number | null => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : null)
 const pendingOf = (a: Record<string, unknown>) => (typeof a.pending === 'string' ? { pending: a.pending } : {})
@@ -174,7 +181,7 @@ export function dataApi(deps: DataApiDeps): DataApi {
     // The closing ritual (D318): a day's rows, an answer to one, the close; the morning's days to close.
     ritual: (day: unknown) => hub().ritual(String(day)),
     ritualAnswer: (day: unknown, row: unknown, choice: unknown, value?: unknown, item?: unknown) => hub().ritualAnswer(String(day), String(row), String(choice), ritualValue(value), typeof item === 'string' ? item : null),
-    closeDay: (day: unknown, how: unknown) => hub().closeDay(String(day), String(how) as CloseHow),
+    closeDay: (day: unknown, how: unknown, options?: unknown) => hub().closeDay(String(day), String(how) as CloseHow, closeOptions(options)),
     undoClose: (day: unknown, ids: unknown) => hub().undoClose(String(day), strings(ids)),
     // D528, D529: „Odwołaj” / „Zaparkuj” of a group of blocks and its „Cofnij”.
     groupLog: async (day: unknown, kind: unknown, ids: unknown) =>
@@ -186,6 +193,7 @@ export function dataApi(deps: DataApiDeps): DataApi {
     // D1082: the starts by themselves „Przesuń resztę dnia o…” takes back, and its „Cofnij”.
     restStarts: (day: unknown, ids: unknown) => hub().restStarts(String(day), strings(ids)),
     undoRestStarts: (day: unknown, ids: unknown, keep: unknown) => hub().undoRestStarts(String(day), strings(ids), strings(keep)),
+    undoTypeChange: (day: unknown, ids: unknown) => hub().undoTypeChange(String(day), strings(ids)),
     // D547, D550: „Zastosuj szablon” – the days' files and the facts of its blocks gone by in one step, and its „Cofnij”.
     applyTemplateDays: (list: unknown, asks: unknown) =>
       hub().applyTemplateDays(

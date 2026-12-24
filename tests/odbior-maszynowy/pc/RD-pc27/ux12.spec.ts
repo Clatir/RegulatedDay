@@ -142,10 +142,8 @@ test('UX12.2 „Dalej?” po planowanym końcu – „Dalej” i „Przedłuż�
       const appNow = await main.evaluate(() => Date.now())
       await main.evaluate((x) => window.rd.logEvents([{ k: 'boundary.approve', day: x.day, boundary: x.boundary, auto: false }]), { day, boundary: Math.round(appNow / 60_000) * 60_000 })
       await page.waitForTimeout(1_500)
-      await page.getByTestId('bar-question').getByRole('button', { name: 'Przedłuż' }).click()
-      await settledBarBounds(app)
-      await shot(page, 'UX12.2-01b-przedluz-dlugosci')
-      await page.locator('[data-testid^="bar-extend-"]').filter({ hasText: /^\+15 min$/ }).first().click()
+      // D1100: „Przedłuż +15” of the question asks for the cost at once.
+      await page.getByTestId('bar-q-extend').click()
       const confirm = page.getByTestId('bar-extend-confirm')
       await expect(confirm).toBeVisible({ timeout: 10_000 })
       await settledBarBounds(app)

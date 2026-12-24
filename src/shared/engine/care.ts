@@ -3,12 +3,12 @@
  * icon 45 min after the last „wypite” (from the wake to the bedtime; also at a transition between blocks once 30 min
  * have passed – 2/3 of the interval), never in „Odcinam się” or the night's quiet; the break proposed once after 90 min
  * of continuous work in the foreground (work and project blocks one after another, no gap without work over 10 min); the
- * solitude suggested once after more than 30 min of contact with people. Pure: the bar shows them, nothing happens when
- * you ignore them.
+ * solitude suggested once after more than 30 min of contact with people – neither while a regeneration stands in the plan within
+ * the next 15 min (D1094). Pure: the bar shows them, nothing happens when you ignore them.
  */
-import { compareEvents, isKnown, type AnyEvent } from '../model/events'
+import { isKnown, type AnyEvent } from '../model/events'
 import type { DayState } from './day'
-import { OPEN } from './facts'
+import { OPEN, undoneIds } from './facts'
 import { atOf } from './grid'
 import type { TimerNow } from './timer'
 
@@ -67,6 +67,25 @@ export function workRunStart(state: DayState, now: number): number | null {
   return start
 }
 
+/** D1094: a regeneration of the plan this close (minutes) stands for the break – neither it nor the solitude is asked of. */
+export const REGEN_AHEAD_MIN = 15
+
+/**
+ * D1094: a regeneration of the plan begins within the next 15 min (or runs in front already). One whose own hour passed, and one that only follows the
+ * block in front past its planned end, float at „now” for as long as that block runs – neither counts: a delayed regeneration holds the question back
+ * at most those 15 min. One in the background („w tle”) is no break.
+ */
+export function regenAhead(state: DayState, t: TimerNow): boolean {
+  const over = t.fg != null && state.now > t.fg.plannedEnd
+  return state.forecast.some((p) => {
+    if (!p.block.isRegen || p.bg) return false
+    if (p.running) return true
+    const own = p.block.anchor == null ? p.block.start : null
+    if (own != null ? own < state.now : over) return false
+    return p.from >= state.now && p.from - state.now <= REGEN_AHEAD_MIN
+  })
+}
+
 /** The suggestion of solitude shows for this long after the contact ended. */
 export const SOLITUDE_SHOW_MIN = 15
 
@@ -89,7 +108,10 @@ export function contactEnded(state: DayState, t: TimerNow, now: number, afterMin
   return best
 }
 
-/** An answer or a start recorded for a proposal (it is shown once). */
+/** An answer or a start recorded for a proposal (it is shown once) – one taken back by „Cofnij” (D1126) is none: it asks again. */
 export function answered(events: readonly AnyEvent[], id: string): boolean {
-  return [...events].sort(compareEvents).some((e) => isKnown(e) && e.k === 'question.answer' && e.question === id)
+  const given = events.filter((e) => isKnown(e) && e.k === 'question.answer' && e.question === id)
+  if (!given.length) return false
+  const undone = undoneIds(events)
+  return given.some((e) => !undone.has(e.id))
 }

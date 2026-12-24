@@ -17,7 +17,7 @@ import { keepText, morningKeep, type MorningKeep } from '@shared/engine/morningK
 import { worseDayProposal } from '@shared/engine/worseDay'
 import { atOf } from '@shared/engine/grid'
 import { behindAskKey, behindQuestions, behindText, fromYesterday, holidayQuestions, lighterDay, sessionQuestions, shiftNotice, type MorningInputs } from '@shared/engine/morning'
-import { morningCases, morningMinutes } from '@shared/engine/cases'
+import { morningCases, morningMinutes, taskOfBlock } from '@shared/engine/cases'
 import { dayPlan } from '@shared/engine/createDay'
 import { freeStart } from '@shared/engine/planEdit'
 import { seriesQuestions } from '@shared/engine/series'
@@ -58,6 +58,7 @@ import { blockName, type Names } from '../plan/blockView'
 import { answerSeries } from '../series/seriesActions'
 import { endBlockAt } from './blockNow'
 import { arrangeDayBlocks, energyOrderCached, energyOrderKey, leaveEnergyOrder, saveDay, skipCheckinDay, skipDeadline, variantStarts } from './dayActions'
+import { toRegenDay } from './regenDay'
 import { approveEvents, approveMorning, approveShown } from './morningApprove'
 
 /**
@@ -472,6 +473,7 @@ function OwnPlan({ model, names, busy }: { model: DayModel; names: Names; busy: 
 
 function Plan({ model, names, busy: approving, asks, keep = null }: { model: DayModel; names: Names; busy: Busy; asks: PlanAsks; keep?: MorningKeep | null }) {
   const rd = useData((d) => d.rd)
+  const templates = useData((d) => d.templates)
   const date = model.date
   const s = model.state
   const g = s.grid
@@ -582,11 +584,15 @@ function Plan({ model, names, busy: approving, asks, keep = null }: { model: Day
           </Card>
         )
       })}
+      {/* D1104: the day changed here in one click („Cofnij” – the whole day back), or left as it is. */}
       {lighter && (
-        <Card>
-          <span className="flex-1">Wczoraj był zjazd stacjonarny – może lżejszy dzień? Typ dnia (np. regeneracyjny) zmienisz przyciskiem typu u góry.</span>
-          <button type="button" className="btn" onClick={() => void saveDay(date, raw, (r) => setAsked(r, 'lighterDay', 'seen'))}>
-            Rozumiem
+        <Card data-testid="ask-lighter">
+          <span className="flex-1">Wczoraj był zjazd stacjonarny – może lżejszy dzień?</span>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => toRegenDay(model, rd, templates))} data-testid="ask-lighter-change">
+            Zmień na regeneracyjny
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={() => void saveDay(date, raw, (r) => setAsked(r, 'lighterDay', 'seen'))} data-testid="ask-lighter-keep">
+            Zostaw
           </button>
         </Card>
       )}
@@ -711,7 +717,7 @@ function EnergyOrder({ model, names }: { model: DayModel; names: Names }) {
 /**
  * D715 (2): the flexible blocks of the day before left running behind with no end (they hold the bar no more; nothing ends by itself) – „„X” biegnie w tle
  * od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw”; once something has begun today, its block in front too („„X” biegnie od wczoraj HH:MM”). „Skończyłem…” – its end that day at its planned end, done (`endBlockAt` – „Zakończ o…” with
- * the block's day; its line „Zakończono o HH:MM · Cofnij”); „Zostaw” – nothing written of the block, the answer in today's `asked` (asked once).
+ * the block's day; its line „Zakończono o HH:MM · Cofnij”; a block of a task – the task ticked off too, D1095); „Zostaw” – nothing written of the block, the answer in today's `asked` (asked once).
  */
 export function BehindBefore({ model, names }: { model: DayModel; names: Names }) {
   return <BehindQuestions model={model} names={names} before={useDay(addDays(model.date, -1))} />
@@ -719,6 +725,7 @@ export function BehindBefore({ model, names }: { model: DayModel; names: Names }
 
 /** `BehindBefore` over yesterday read already (`before`; null – not yet). */
 function BehindQuestions({ model, names, before }: { model: DayModel; names: Names; before: DayModel | null }) {
+  const requests = useData((s) => s.requests)
   // D949 (T5224): „Skończyłem…” written – the card goes only with yesterday read again (after the view), so it holds until that read or 5 s; a click in
   // the gap would end it again (refused – the block is over). „Zostaw” written – the card goes with today read again (its `asked`): its own hold, on
   // today's read (yesterday's read would free „Skończyłem…” too early, and the other way round). Both buttons are off while either holds. T5227: free
@@ -742,7 +749,7 @@ function BehindQuestions({ model, names, before }: { model: DayModel; names: Nam
       {questions.map((q) => (
         <Card key={q.block} data-testid={`ask-behind-${q.block}`}>
           <span className="flex-1">{behindText(nameOf(q.block), q.from, q.behind)}</span>
-          <button type="button" className="btn" disabled={busy} onClick={() => void finish(() => endBlockAt(q.day, q.block, q.end, undefined, { overDone: true }))} data-testid="ask-behind-finish">
+          <button type="button" className="btn" disabled={busy} onClick={() => void finish(() => endBlockAt(q.day, q.block, q.end, undefined, { overDone: true, task: taskOfBlock(before.ctx.plan, requests, q.block)?.id ?? null }))} data-testid="ask-behind-finish">
             Skończyłem o planowanym końcu
           </button>
           <button type="button" className="btn" disabled={busy} onClick={() => void keep(() => saveDay(model.date, model.data.dayFile, (r) => setAsked(r, behindAskKey(q.day, q.block), 'keep')).then(isSaved))} data-testid="ask-behind-keep">

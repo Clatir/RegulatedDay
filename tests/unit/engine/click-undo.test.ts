@@ -1,9 +1,11 @@
 /**
- * „Cofnij” of a click of the bar (D564 P18, UX12): „Dalej”, „Skończyłem” (also of a block behind – it was „Zakończ teraz”, D680), „Koniec pracy” and a signal or a
+ * „Cofnij” of a click of the bar (D564 P18, UX12): „Dalej”, „Skończyłem” (also of a block behind – it was „Zakończ teraz”, D680), „Przedłuż +15” (D1100), „Koniec pracy” and a signal or a
  * pool's assessment („⋯”, „Ocena puli ▸” – D1070) – the action `undoClick` takes back exactly the events that click wrote, while nothing has
  * happened since that depends on them.
  */
 import { describe, expect, it } from 'vitest'
+import { activityOf } from '@shared/engine/activity'
+import { autoActions } from '@shared/engine/auto'
 import { requestAction, type RequestAction } from '@shared/engine/requests'
 import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { CLICK_UNDO_TEXT } from '@shared/engine/clickUndo'
@@ -40,6 +42,46 @@ describe('„Cofnij” kliknięcia paska (undoClick, D564 P18)', () => {
     expect(st.facts.blocks.get('b')?.startedAt ?? null).toBeNull()
     // Taken back once: a second „Cofnij” finds it undone.
     expect(click(s, '08:43', { a: 'undoClick', ids: next.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.undone })
+  })
+
+  it('odpowiedź, która cofnęła samoczynny koniec bloku: „Cofnij” działa, ale nie, gdy blok w międzyczasie skończył się naprawdę (T6484)', () => {
+    const answered = () => {
+      const s = day()
+      click(s, '08:00', { a: 'start', block: 'a' })
+      const at = s.at('08:20')
+      s.write([{ k: 'block.end', at, block: 'a', done: true, rule: 'absence' }], at)
+      const end = s.events.at(-1)!.id
+      const from = s.events.length
+      s.write([{ k: 'undo', at: s.at('08:40'), target: end, reason: 'leave' }, { k: 'question.answer', at: s.at('08:40'), question: 'away:x', answer: 'leave', value: null }], s.at('08:40'))
+      expect(fgId(s, '08:41')).toBe('a')
+      return { s, ids: s.events.slice(from).map((e) => e.id) }
+    }
+    const free = answered()
+    expect(click(free.s, '08:41', { a: 'undoClick', ids: free.ids })).toMatchObject({ ok: true })
+    expect(free.s.state('08:42').facts.blocks.get('a')?.endedAt).toBe(260)
+    const ended = answered()
+    ended.s.write([{ k: 'block.end', at: ended.s.at('08:50'), block: 'a', done: true }], ended.s.at('08:50'), 'pcb')
+    expect(click(ended.s, '08:51', { a: 'undoClick', ids: ended.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.later })
+    expect(ended.s.state('08:52').facts.blocks.get('a')?.endedAt).toBe(290)
+  })
+
+  it('… a koniec, który aplikacja zapisała sama zaraz po odpowiedzi (planowany już minął), „Cofnij” nie wstrzymuje (T6484)', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 })] })
+    s.observe('07:00', '08:20').start('a', '08:00')
+    const at = s.at('08:20')
+    s.write([{ k: 'block.end', at, block: 'a', done: true, rule: 'absence', autoRule: 'absence' }], at)
+    const end = s.events.at(-1)!.id
+    const from = s.events.length
+    const t = s.at('09:12')
+    s.write([{ k: 'undo', at: t, target: end, reason: 'leave' }, { k: 'question.answer', at: t, question: 'away:x', answer: 'leave', value: null }], t)
+    const ids = s.events.slice(from).map((e) => e.id)
+    const next = s.at('09:13')
+    const [ctx, st] = [s.contextAt(next), s.stateAt(next)]
+    const own = autoActions({ ctx, state: st, activity: activityOf(ctx.events, st.grid.start, next, 'pca'), now: next, gate: next })
+    expect(own.some((e) => e.k === 'block.end' && e.block === 'a')).toBe(true)
+    s.write(own, next)
+    expect(click(s, '09:14', { a: 'undoClick', ids })).toMatchObject({ ok: true })
+    expect(s.state('09:15').facts.blocks.get('a')?.endedAt).toBe(260)
   })
 
   it('„Koniec pracy” cofnięte: blok biegnie, zaparkowany wraca do planu, koniec pracy znów niepotwierdzony', () => {
@@ -131,6 +173,86 @@ describe('„Cofnij” kliknięcia paska (undoClick, D564 P18)', () => {
     click(plain, '08:12', { a: 'start', block: 'a' })
     expect(click(s, '08:13', { a: 'undoClick', ids: signal }).ok).toBe(true)
     expect(s.energy('08:20').now).toEqual(plain.energy('08:20').now)
+  })
+
+  it('D1100: „Przedłuż +15” cofnięte – planowany koniec jak przed kliknięciem, także po kilku dołożeniach; blok zmieniony po nim – odmowa', () => {
+    const s = day()
+    const end = (time: string) => timerNow(s.state(time)).fg!.plannedEnd
+    click(s, '08:00', { a: 'start', block: 'a' })
+    const planned = end('08:30')
+    const first = click(s, '08:30', { a: 'extend', minutes: 15 })
+    const more = click(s, '08:31', { a: 'extend', block: 'a', minutes: 30 })
+    expect(end('08:32')).toBe(planned + 45)
+    expect(click(s, '08:32', { a: 'undoClick', ids: [...first.ids, ...more.ids] }).ok).toBe(true)
+    expect(end('08:33')).toBe(planned)
+    expect(s.state('08:33').forecast.find((p) => p.block.id === 'b')!.from).toBe(planned)
+    const again = click(s, '08:40', { a: 'extend', minutes: 15 })
+    click(s, '08:41', { a: 'pause' })
+    expect(click(s, '08:42', { a: 'undoClick', ids: again.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.later })
+    // A shortening dragged on the axis is no click of the bar (its own „Cofnij” is the window's).
+    click(s, '08:43', { a: 'start', block: 'a' })
+    const t = s.at('08:44')
+    const shorter = click(s, '08:44', { a: 'resize', block: 'a', to: t + 10 * 60_000 })
+    expect(shorter.ids).toHaveLength(1)
+    expect(click(s, '08:45', { a: 'undoClick', ids: shorter.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.foreign })
+  })
+
+  it('D1100: „Przedłuż +15” cofnięte także, gdy w międzyczasie zaczął się albo skończył inny blok, prośba albo „Odcinam się” (T6467)', () => {
+    const request = (s: Scenario, time: string, act: RequestAction) => {
+      const t = s.at(time)
+      const r = requestAction(s.stateAt(t), act, t)
+      if (!r.ok) throw new Error(r.why)
+      s.write(r.events, t)
+    }
+    const auto = (s: Scenario, time: string) => {
+      const t = s.at(time)
+      const ctx = s.contextAt(t)
+      const st = s.stateAt(t)
+      s.write(autoActions({ ctx, state: st, activity: activityOf(ctx.events, st.grid.start, t, 'pca'), now: t, gate: t }), t)
+    }
+    const minutes = (s: Scenario, time: string) => {
+      const f = s.state(time).facts.blocks.get('a')!
+      return f.extends.reduce((n, x) => n + x.minutes, 0)
+    }
+    // Another block (fixed, in the background) begins by itself at its hour.
+    const s = day([block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'f', cat: 'inne', at: '08:31', min: 10, fixed: true, bg: true })])
+    click(s, '08:00', { a: 'start', block: 'a' })
+    const ext = click(s, '08:30', { a: 'extend', minutes: 15 })
+    auto(s, '08:31')
+    expect(s.state('08:31').facts.blocks.get('f')?.startedAt).not.toBeNull()
+    expect(click(s, '08:31', { a: 'undoClick', ids: ext.ids })).toMatchObject({ ok: true })
+    expect(minutes(s, '08:32')).toBe(0)
+    // A block in the background extended while a request begins and ends in front, then „Odcinam się”.
+    const t = day([block({ id: 'a', cat: 'inne', at: '08:00', min: 60, bg: true, fixed: true })])
+    click(t, '08:00', { a: 'start', block: 'a' })
+    const bg = click(t, '08:30', { a: 'extend', block: 'a', minutes: 15 })
+    request(t, '08:31', { a: 'requestNow', request: 'r1', person: null })
+    request(t, '08:32', { a: 'requestEnd', request: 'r1' })
+    click(t, '08:33', { a: 'cutOff' })
+    click(t, '08:34', { a: 'back' })
+    expect(minutes(t, '08:34')).toBe(15)
+    expect(click(t, '08:35', { a: 'undoClick', ids: bg.ids })).toMatchObject({ ok: true })
+    expect(minutes(t, '08:36')).toBe(0)
+    // Its own block ended since – refused, as ever.
+    const again = click(t, '08:37', { a: 'extend', block: 'a', minutes: 15 })
+    click(t, '08:38', { a: 'finish', block: 'a' })
+    expect(click(t, '08:39', { a: 'undoClick', ids: again.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.later })
+  })
+
+  it('D1100: „Przedłuż +15” bloku stałego, który skończył się według planu – „Cofnij” oddaje ten koniec', () => {
+    const s = day([block({ id: 'f', cat: 'inne', at: '08:00', min: 60, fixed: true })])
+    click(s, '08:00', { a: 'start', block: 'f' })
+    const t = s.at('09:10')
+    const ctx = s.contextAt(t)
+    const st = s.stateAt(t)
+    s.write(autoActions({ ctx, state: st, activity: activityOf(ctx.events, st.grid.start, t, 'pca'), now: t, gate: t }), t)
+    expect(s.state('09:10').facts.blocks.get('f')).toMatchObject({ endRule: 'fixedNoReaction', endedAt: 300 })
+    const ext = click(s, '09:12', { a: 'extend', block: 'f', minutes: 15 })
+    expect(ext.ids).toHaveLength(2)
+    expect(fgId(s, '09:13')).toBe('f')
+    expect(click(s, '09:13', { a: 'undoClick', ids: ext.ids }).ok).toBe(true)
+    expect(fgId(s, '09:14')).toBeNull()
+    expect(s.state('09:14').facts.blocks.get('f')).toMatchObject({ endRule: 'fixedNoReaction', endedAt: 300 })
   })
 
   it('CO-2: „Zaparkuj” biegnącego, potem reszta przeniesiona na inny dzień (restMoved) – „Cofnij” kliknięcia odmawia (później), blok nie biegnie znowu', () => {

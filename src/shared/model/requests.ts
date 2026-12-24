@@ -148,6 +148,20 @@ export function requestFrom(v: unknown): RequestRecord | null {
   }
 }
 
+/** What a tick writes differently each time: when it was done, and the day of its move to „Zrobione” (T851). */
+const TICK_FIELDS: ReadonlySet<unknown> = new Set(['doneAt', 'listSetDay'])
+const isMoment = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
+
+/**
+ * Two ticks of one sprawa that met – „Skończyłem” on the phone and on the computer before they synced (D1095): the same thing done twice, so the earlier
+ * tick stays on every device, never a question. Which side it is, for a field of a tick (`path`) with both sides' `doneAt`; null – another field, or a
+ * side that is not done (taken back there – a question as ever).
+ */
+export function earlierTick(path: readonly unknown[], mineDone: unknown, theirsDone: unknown): 'mine' | 'theirs' | null {
+  if (path.length !== 1 || !TICK_FIELDS.has(path[0]) || !isMoment(mineDone) || !isMoment(theirsDone)) return null
+  return mineDone <= theirsDone ? 'mine' : 'theirs'
+}
+
 /** The new request's fields (as written: the queue creates the file) – in „Skrzynka”, as a request „w kolejce” was. */
 export function newRequest(id: string, at: number, p: { person: string | null; estimateMin: number | null; note: string; dueDate?: string | null; doDate?: string | null; priority?: Priority | null }): Record<string, unknown> {
   return { schema: REQUEST_SCHEMA, id, kind: 'request', person: p.person, estimateMin: p.estimateMin, note: p.note, createdAt: at, state: 'queued', day: null, block: null, list: 'inbox', listDay: null, doneAt: null, dueDate: dateFrom(p.dueDate), doDate: dateFrom(p.doDate), priority: priorityFrom(p.priority) }

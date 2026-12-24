@@ -11,6 +11,7 @@ import { BROKEN_WHY, classify, historyKey, isPhoneCopy, paths } from '@shared/da
 import { deepEqual, intoGoneItem, merge3, setAt, type MergeConflict, type Path } from '@shared/data/merge'
 import { dayRemovals, type RemovalMarks } from '@shared/data/removed'
 import { earlierOnce, laterWins, quietChange } from '@shared/model/rd'
+import { earlierTick } from '@shared/model/requests'
 import { isRootGone, type DataFs } from './fsio'
 import type { RecordHistory } from './history'
 
@@ -235,6 +236,7 @@ export class RecordStore {
     // Without a common base: what only one side has is an addition, what both have differently is a question – unless
     // `answer` (your answer: „mine” the file, „theirs” the copy) decides it.
     const asked: MergeConflict[] = []
+    const record = classify(canonicalRel)
     const { merged } = merge3<Record<string, unknown>>(undefined, canon.value, copy.value, (c) => {
       // The cost configurator's draft, scale and hint (D732 p. 2, T3501): the file's stand whole – what the copy has of them differently, or
       // only it has (a draft the file's run already removed), goes; never a question.
@@ -244,14 +246,16 @@ export class RecordStore {
       // A day of rd.json written once by two leaders apart: the earlier wins, never a question (T513, A3-10).
       const once = canonicalRel === paths.settings ? earlierOnce(c.path, c.mine, c.theirs) : null
       if (once != null) return once === c.mine ? 'mine' : 'theirs'
+      // A sprawa ticked off here and there (D1095): the earlier tick, never a question.
+      const tick = record?.kind === 'request' ? earlierTick(c.path, canon.value.doneAt, copy.value.doneAt) : null
+      if (tick) return tick
       if (answer) return answer(c)
       asked.push(c)
       return 'mine'
     })
     if (asked.length) return { joined: false, conflicts: asked }
-    const c = classify(canonicalRel)
-    if (c) {
-      const { kind, id } = historyKey(c)
+    if (record) {
+      const { kind, id } = historyKey(record)
       await this.o.history.snapshot(kind, id, canon.value, 'conflict')
       await this.o.history.snapshot(kind, id, copy.value, 'conflict')
     }

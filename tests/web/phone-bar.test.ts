@@ -10,7 +10,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RdApi } from '@shared/api'
 import { Bar } from '@renderer/widget/Bar'
-import { phoneMain } from '@renderer/widget/phoneLine'
+import { phoneMain, phoneRow } from '@renderer/widget/phoneLine'
 import { setBarOpen, usePhoneChrome } from '@renderer/store/phoneChrome'
 import { WindowHead } from '@renderer/app/App'
 import { ALL_BUTTONS, noFolderView, type BarPending, type WidgetView } from '@shared/widget'
@@ -36,7 +36,7 @@ const PENDING: BarPending = { button: 'next', text: 'Koszt: −12 G', left: 10_0
 describe('phoneMain – jeden przycisk (D827, D831)', () => {
   it('blok trwa z przodu: „Skończyłem” (samo słowo, pełna nazwa w aria-label), nie „Dalej: <nazwa>” – także przy „Dalej?”', () => {
     expect(phoneMain(work(), null)).toEqual({ kind: 'act', id: 'finished', label: 'Skończyłem', aria: 'Skończyłem: Pisanie', action: 'finished', accent: false })
-    const question = { id: 'next:2026-11-21:a:1', text: 'Dalej?', actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }], dot: true, at: END }
+    const question = { id: 'next:2026-11-21:a:1', text: 'Dalej?', actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż +15' }], dot: true, at: END }
     expect(phoneMain(work({ question }), null)).toMatchObject({ id: 'finished', label: 'Skończyłem' })
   })
 
@@ -47,7 +47,7 @@ describe('phoneMain – jeden przycisk (D827, D831)', () => {
     expect(phoneMain(night({ next: false, pause: false }), null)).toMatchObject({ id: 'workEnd', label: 'Kończę pracę na dziś', action: 'endWork' })
   })
 
-  it('„Przedłuż” nie jest głównym (jego klik rozwija długości – w pełnym pasku)', () => {
+  it('„Przedłuż +15” nie jest głównym (D1100: linia z „+15 · +30 · Cofnij” stoi w pełnym pasku)', () => {
     expect(phoneMain(work({ buttons: { ...ALL_BUTTONS, next: false, pause: false, workEnd: false, finished: false } }), null)).toBeNull()
   })
 
@@ -61,10 +61,10 @@ describe('phoneMain – jeden przycisk (D827, D831)', () => {
   })
 
   it('„Dalej?” bez „Skończyłem” (noc): jego pierwsza odpowiedź (bez „Przedłuż”) – ta sama akcja linii co w pełnym pasku; „Skończył się o…” z chwilą', () => {
-    const question = { id: 'next:2026-11-21:a:1', text: 'Dalej?', actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }], dot: true, at: END }
+    const question = { id: 'next:2026-11-21:a:1', text: 'Dalej?', actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż +15' }], dot: true, at: END }
     const night = { night: true, buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: false } }
     expect(phoneMain(work({ ...night, question }), null)).toEqual({ kind: 'act', id: 'q:next', label: 'Dalej: Nauka', action: 'line', arg: 'next:2026-11-21:a:1|next', accent: true })
-    const late = { ...question, actions: [{ id: 'extend', label: 'Przedłuż' }, { id: 'endedAt', label: 'Skończył się o 11:00' }] }
+    const late = { ...question, actions: [{ id: 'extend', label: 'Przedłuż +15' }, { id: 'endedAt', label: 'Skończył się o 11:00' }] }
     expect(phoneMain(work({ ...night, question: late }), null)).toMatchObject({ id: 'q:endedAt', arg: `next:2026-11-21:a:1|endedAt|${END}` })
   })
 
@@ -118,11 +118,13 @@ describe('„Jak się czujesz?” w zwiniętym pasku telefonu (D1069)', () => {
   it('nic z przodu: przycisk „jak zwykle” linii, jej słowa zamiast „Bez bloku”; przed „Start”; po krótkiej nocy – „pytania ▸”', () => {
     expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [checkinLine(usual)] }), null)).toEqual({ kind: 'act', id: 'checkin:usual', label: 'jak zwykle', action: 'line', arg: 'remind:2026-11-21:checkin|usual', accent: true, text: 'Jak się czujesz?' })
     expect(phoneMain(idle({}, { lines: [checkinLine(usual.slice(1))] }), null)).toMatchObject({ id: 'checkin:questions', label: 'pytania ▸', arg: 'remind:2026-11-21:checkin|questions' })
-    // „Check-in: jak zwykle · Cofnij” for its 10 s.
+    // „Check-in: jak zwykle · Cofnij” for its 10 s: under the line (D1126 – what a click did stands in one place), the line's button is the next one again.
     const done = { id: 'checkinDone:2026-11-21', text: 'Check-in: jak zwykle', actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }
-    expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [done] }), null)).toMatchObject({ id: 'checkin:undo', label: 'Cofnij', arg: 'checkinDone:2026-11-21|undo', text: 'Check-in: jak zwykle' })
-    // A block in front keeps its own button – the unfolded bar has the line.
+    expect(phoneRow(idle({ start: 'Start: Nauka' }, { lines: [done] }), null)).toEqual({ kind: 'result', lines: [done] })
+    expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [done] }), null)).toMatchObject({ id: 'start', label: 'Start: Nauka' })
+    // A block in front keeps its own button – the row under the line asks (D1126).
     expect(phoneMain(work({ lines: [checkinLine(usual)] }), null)).toMatchObject({ id: 'finished' })
+    expect(phoneRow(work({ lines: [checkinLine(usual)] }), null)).toEqual({ kind: 'question', lines: [checkinLine(usual)] })
     // The morning plan's line is no check-in.
     expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [{ id: 'remind:2026-11-21:morning', text: 'Plan poranny czeka', actions: [{ id: 'open', label: 'Otwórz' }], dot: false }] }), null)).toMatchObject({ id: 'start' })
   })

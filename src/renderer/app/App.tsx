@@ -8,7 +8,8 @@
  */
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { WidgetView } from '@shared/widget'
-import { navigate, openCheckin, openRitual, PAGES, useUi, type Page } from '../store/ui'
+import { navigate, openCheckin, openRitual, openRitualCases, PAGES, useUi, type Page } from '../store/ui'
+import { RITUAL_CASES_PAGE } from '@shared/engine/cases'
 import { CHECKIN_PAGE } from '@shared/engine/checkin'
 import { useWidget } from '../store/widget'
 import { setBarOpen, setChromeHidden, usePhoneChrome } from '../store/phoneChrome'
@@ -119,8 +120,8 @@ export const PHONE_TOP_HIDE = 'Schowaj górę ekranu'
  * memory only; unfolded, the sync's state stands in a line above the full bar), and away while the content scrolls down (D830, `ScrollAway`). On
  * „Dziś” (D883) the top goes away by the icon ⌃ in the day's row (`TodayPage` – the shell's `topToggle`) or a swipe of the folded top up, until
  * the icon ⌄ brings it back – no row of a handle under it nor under the notch (D898). Away it stays mounted, hidden and inert (T4691): the bar
- * keeps what it holds – not on view (`OnView`, T4810, T4811: no Esc of its own, no question seen). Unfolded, the bar is the finger's (it may
- * scroll) – the swipe of the top is off (T4696).
+ * keeps what it holds – not on view (`OnView`, T4810, T4811: no Esc of its own, no question seen); nor is the folded one scrolled away: its row asks a question
+ * (D1126 – one row under the line, over the whole width). Unfolded, the bar is the finger's (it may scroll) – the swipe of the top is off (T4696).
  */
 function PhoneHead({ view }: { view: WidgetView | null }) {
   const open = usePhoneChrome((s) => s.barOpen)
@@ -141,16 +142,17 @@ function PhoneHead({ view }: { view: WidgetView | null }) {
   return (
     <>
       <div className="shrink-0" hidden={away} inert={away} data-testid="phone-head-kept">
-        <OnView when={!away}>
+        <OnView when={!away && (open || !hidden)}>
           <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
             <div {...(swipes ? swipe.handlers : {})} className={swipes ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
-              <header className={cx('flex shrink-0 border-b border-line bg-bg px-2 py-1', open ? 'flex-col' : 'items-center gap-1.5')} data-testid="phone-header">
+              <header className={cx('flex shrink-0 border-b border-line bg-bg px-2 py-1', open ? 'flex-col' : 'flex-wrap items-center gap-1.5')} data-testid="phone-header">
                 {open && (
                   <div className="flex justify-end">
                     <PhoneSlot name="sync" />
                   </div>
                 )}
-                <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen, parallel: () => setGroup(true) }} />}</div>
+                {/* Folded, the bar's line and the row under it (D1126) are items of this row: the row under takes the whole width, the sync's state stands beside the line. */}
+                <div className={open ? 'min-w-0 flex-1' : 'contents'}>{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen, parallel: () => setGroup(true) }} />}</div>
                 {!open && <PhoneSlot name="sync" />}
               </header>
             </div>
@@ -219,8 +221,8 @@ export function App() {
   useDeleteKey()
   useUndoKey()
   useGameFeed()
-  // D1069: the bar's „pytania ▸” – „Dziś” with the check-in's questions (`CHECKIN_PAGE`).
-  useEffect(() => window.rd.onNavigate((p) => (p === 'ritual' ? openRitual() : p === CHECKIN_PAGE ? openCheckin() : (PAGES as string[]).includes(p) && navigate(p as Page))), [])
+  // D1069: the bar's „pytania ▸” – „Dziś” with the check-in's questions (`CHECKIN_PAGE`); D1096: „Pokaż ▸” of the sprawy left – the ritual on them.
+  useEffect(() => window.rd.onNavigate((p) => (p === 'ritual' ? openRitual() : p === RITUAL_CASES_PAGE ? openRitualCases() : p === CHECKIN_PAGE ? openCheckin() : (PAGES as string[]).includes(p) && navigate(p as Page))), [])
   return (
     // Below 1024×700 (a small work area, the scale 150 %) the whole window scrolls vertically.
     <div className={compact ? 'flex h-full min-h-0 flex-col overflow-y-auto' : 'flex h-full min-h-[460px] flex-col overflow-y-auto'} data-testid="main-window" data-compact={compact ? 'true' : undefined}>

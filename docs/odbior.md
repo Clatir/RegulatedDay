@@ -68,6 +68,19 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.67.0-MK.5 „Jak poszło?” tylko o kategorie, które się uczą (1.67.0)
    - [ ] 1.67.0-MK.6 „Mniej pytań”: bez „Jak poszło?”, „Przerwa?”, „Po rozmowach…”; „Dalej?” raz (1.67.0)
    - [ ] 1.67.0-MK.7 Hurtem: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji, „Wszystkie jak zapisano (N)”, „Wszystkie odbyły się wg planu (N)” (1.67.0)
+   - [ ] 1.71.0-PA.1 Pasek pulpitu: „Przedłuż +15” od razu, linia „Przedłużono do … · +15 · +30 · Cofnij” – Tylko Ty (1.71.0)
+   - [ ] 1.71.0-PA.2 „Skończyłem” przy bloku zadania odhacza zadanie – z paska, panelu bloku, menu kafelka i Ctrl K (1.71.0)
+   - [ ] 1.71.0-PA.3 „Przerwa?” milczy przed zaplanowaną regeneracją; „Mniej pytań” od razu po sygnale (1.71.0)
+   - [ ] 1.71.0-DN.1 Jedna linia dnia: „Jak minął dzień? · lżej · jak zwykle · ciężej · N według planu ▸ · jeszcze pracuję ▸” – Tylko Ty (1.71.0)
+   - [ ] 1.71.0-DN.2 Rytuał: „Zamknij dzień · N według planu” i „Zamknij bez nich” (1.71.0)
+   - [ ] 1.71.0-DN.3 „Niezrobione z „Dziś”: N · Wszystkie jutro (N) · Pokaż ▸” (1.71.0)
+   - [ ] 1.71.0-ME.1 Menu bloku: „Na jutro” i „Powtarzaj” (1.71.0)
+   - [ ] 1.71.0-ME.2 „Szablony”: Ctrl+C i Ctrl+V (1.71.0)
+   - [ ] 1.71.0-ME.3 Dzień po zjeździe: „Zmień na regeneracyjny · Zostaw” – Tylko Ty (1.71.0)
+   - [ ] 1.71.0-US.1 „Co nowego”: jedna linia, która czeka na „×”, i sekcja w Ustawieniach – Tylko Ty (1.71.0)
+   - [ ] 1.71.0-US.2 „Skopiuj podkategorię” i „Skopiuj wykład” (1.71.0)
+   - [ ] 1.71.0-TEL.1 Telefon: odpowiedzi od razu pod zwiniętą linią „Teraz”, po jednym pytaniu, z „Cofnij” – Tylko Ty (1.71.0)
+   - [ ] 1.71.0-TEL.2 Telefon: stopka bloku „Na jutro · Inny dzień…”, „Co nowego” w Ustawieniach (1.71.0)
    - [ ] 1.70.0-PK.1 Panel ikony zalicza „Dalej?” jako zobaczone przy otwarciu (także z powiadomienia) – Tylko Ty (1.70.0)
    - [ ] 1.70.0-DZ.1 Noc zmiany czasu (27.03.2027): 2:30 odrzucona z komunikatem w każdym polu godziny (1.70.0)
    - [ ] 1.70.0-DZ.2 „Cofnij”: reszta zaparkowanego przeniesiona na jutro – oba dni; kopia dnia zostawia dzień zmieniony po kopii (D1089) (1.70.0)
@@ -211,6 +224,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E8c.3 Instalacja w nocy przy zablokowanym ekranie
    - [ ] E8c.1 Start z Windows w zasobniku po zmaksymalizowanym oknie
    - [ ] 1.70.0-AK.2 Laptop: blokada usypiania trzyma się po wybudzeniu – Tylko Ty (1.70.0)
+   - [ ] 1.71.0-KO.1 Dwa urządzenia: to samo zadanie odhaczone na obu; „Przyjmij nowsze” przy konflikcie bloku – Tylko Ty (1.71.0)
    - [ ] 1.70.0-DA.1 Dwa komputery: zmiana bloku usuniętego na drugim – pytanie, „Zostaw moje” do Historii – Tylko Ty (1.70.0)
    - [ ] 1.70.0-DA.2 Kopia folderu przywrócona w nowe miejsce przy odłączonym starym – Tylko Ty (1.70.0)
 7. Jednorazowe:
@@ -1842,6 +1856,106 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** blok z odliczaniem do 15, 5 i 0 min; przełącz tryb w czasie bloku; kliknij ikonę przy zegarze; Win+Alt+N.
 - **Oczekiwany efekt:** pasek – karta z kropką i pasem tonu z lewej, nazwa, czas, linia postępu, „Skończyłem” pełną zielenią; przy 15 min czas w ochrze, przy 5 i 0 – w czerwieni, pas tonu szerszy; pulsowanie tylko z ustawienia; pasek nie zmienia rozmiaru ani miejsca; po zmianie trybu bez pozostałości starego koloru.
 - **Nie przechodzi, gdy:** pasek wychodzi nad inne okna; zmienia wysokość; stopnie ostrzeżeń nierozróżnialne; widać ciemny pasek okna za jasną treścią.
+
+### 1.71.0 – mniej klikania, runda 2: krótkie skróty (D1094–D1107, D1126)
+
+#### 1.71.0-PA.1 Pasek pulpitu: „Przedłuż +15” od razu, linia „Przedłużono do … · +15 · +30 · Cofnij” (1.71.0)
+- [ ] Odebrane
+- **Tylko Ty:** wygląd wiersza na Twoim pasku przy 100 % i 125 % (`tests/e2e/bar-click-lines.spec.ts`, `tests/fs/widget.test.ts` i `bar-windows.spec.ts` w CI sprawdzają działanie).
+- **Jak sprawdzić:** przy biegnącym bloku kliknij „Przedłuż +15”, w linii „+15”, potem „Cofnij”. Drugi raz: zostaw blok ok. 20 min po planowanym końcu i kliknij „Przedłuż +15” przy „Dalej?”.
+- **Oczekiwany efekt:** godzina końca rośnie od razu, bez listy długości; jedno „Cofnij” przywraca pierwotny koniec. Po minionym końcu nowy koniec wypada ok. 15 min od teraz (pełne 5 min), a „Dalej?” znika. Wiersz paska ma najwyżej dwie linie, nazwy są całe.
+- **Nie przechodzi, gdy:** pojawia się lista długości; „Cofnij” cofa tylko ostatnie dołożenie; linia pokazuje godzinę, która już minęła; przyciski są ucięte albo stoją w trzeciej linii.
+
+#### 1.71.0-PA.2 „Skończyłem” przy bloku zadania odhacza zadanie – z paska, panelu bloku, menu kafelka i Ctrl K (1.71.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/fs/finished-task.test.ts`, `tests/web/behind-before.test.ts`, `tests/e2e/bar-click-lines.spec.ts`.
+- **Jak sprawdzić:** skończ blok zadania „Skończyłem” z paska; przy innych blokach zadań – z panelu bloku, z menu kafelka i z Ctrl K. Przy jednym kliknij „Wraca na listę”, przy innym „Cofnij”.
+- **Oczekiwany efekt:** linia „Skończono: … · zadanie zrobione · Wraca na listę · Cofnij”, zadanie w „Zrobione”; „Wraca na listę” zostawia blok skończony, a zadanie wraca; „Cofnij” przywraca blok i zadanie. „Zadanie zrobione?” pada tylko po blokach skończonych inaczej.
+- **Nie przechodzi, gdy:** pytanie „Zadanie zrobione?” mignie po „Skończyłem”; w którymś miejscu zadanie zostaje otwarte; „Cofnij” przywraca tylko blok.
+
+#### 1.71.0-PA.3 „Przerwa?” milczy przed zaplanowaną regeneracją; „Mniej pytań” od razu po sygnale (1.71.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/widget-view.test.ts`, `tests/fs/widget.test.ts`.
+- **Jak sprawdzić:** pracuj ciągiem do progu przerwy (90 min), mając w planie regenerację za ok. 10 min. Osobno: „⋯” → „okulary”.
+- **Oczekiwany efekt:** „Przerwa?” się nie pojawia; gdy regeneracja się nie zacznie, pytanie pada najwyżej 15 min później. Po sygnale stoi „Sygnał: okulary · Cofnij · Mniej pytań”, a gdy tryb już działa – bez tego przycisku.
+- **Nie przechodzi, gdy:** pytanie pada mimo regeneracji w planie albo nie pada wcale, gdy regeneracja przepadła; pojawia się osobne „Włączyć mniej pytań?”.
+
+#### 1.71.0-DN.1 Jedna linia dnia: „Jak minął dzień? · lżej · jak zwykle · ciężej · N według planu ▸ · jeszcze pracuję ▸” (1.71.0)
+- [ ] Odebrane
+- **Tylko Ty:** wygląd na pasku pulpitu, w panelu ikony i na pasku okna (logikę sprawdzają `tests/fs/bar-day-line.test.ts`, `tests/web/bar-day-line.test.ts`).
+- **Jak sprawdzić:** po pracy, bez potwierdzonego końca, spójrz na pasek pulpitu, panel ikony i pasek okna. Rozwiń „N według planu ▸” i „jeszcze pracuję ▸”. Kliknij ocenę, potem „Cofnij”.
+- **Oczekiwany efekt:** stoi jedna linia zamiast „Koniec pracy?” i „Jak minął dzień?”, wszędzie z tymi samymi odpowiedziami; może zająć dwa wiersze, nic nie jest ucięte. Ocena kończy pracę i zamyka dzień („Dzień zamknięty · … · Cofnij” przez 10 s); „Cofnij” przywraca otwarty dzień, bloki bez zapisu i trwającą pracę.
+- **Nie przechodzi, gdy:** stoją dwa osobne pytania; tekst jest ucięty; po ocenie praca dalej trwa; „Cofnij” działa tylko częściowo albo trzeba go szukać w „⋯”.
+
+#### 1.71.0-DN.2 Rytuał: „Zamknij dzień · N według planu” i „Zamknij bez nich” (1.71.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/close-by-plan.test.ts`, `tests/web/ritual-close-by-plan.test.ts`, `tests/e2e/close-by-plan.spec.ts`.
+- **Jak sprawdzić:** wieczorem, z blokami, których czas minął bez startu, otwórz rytuał i kliknij „Zamknij dzień · N według planu”, potem „Cofnij” w dymku. Powtórz z „Zamknij bez nich”.
+- **Oczekiwany efekt:** jedno kliknięcie potwierdza N bloków i zamyka dzień, „Cofnij” przywraca wszystko; „Zamknij bez nich” zamyka dzień, a bloki zostają bez zapisu.
+- **Nie przechodzi, gdy:** N różni się od liczby bloków bez zapisu; trzeba drugiego kliknięcia; „Cofnij” zostawia potwierdzone bloki; „Zamknij bez nich” zapisuje je jako odbyte.
+
+#### 1.71.0-DN.3 „Niezrobione z „Dziś”: N · Wszystkie jutro (N) · Pokaż ▸” (1.71.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/fs/bar-day-line.test.ts`, `tests/web/ritual-close-by-plan.test.ts`, `tests/e2e/close-by-plan.spec.ts`.
+- **Jak sprawdzić:** zostaw niezrobione sprawy na „Dziś”, w tym jedną z późniejszą datą „Wykonać”. Kliknij „Wszystkie jutro (N)” w rytuale albo obok „Dzień zamknięty” w pasku; sprawdź też „Pokaż ▸”.
+- **Oczekiwany efekt:** dymek „N spraw na jutro · Cofnij”; rano sprawy same stoją na „Dziś”; sprawa z późniejszą datą zostaje przy niej i nie liczy się w nawiasie. „Pokaż ▸” z paska otwiera rytuał od razu na liście spraw.
+- **Nie przechodzi, gdy:** własna późniejsza data się zmienia; rano spraw nie ma na „Dziś”; „Pokaż ▸” otwiera zwiniętą kartę.
+
+#### 1.71.0-ME.1 Menu bloku: „Na jutro” i „Powtarzaj” (1.71.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/tomorrow-entry.test.ts`, `tests/web/repeat-entry.test.ts`, `tests/e2e/block-repeat.spec.ts`.
+- **Jak sprawdzić:** prawy przycisk na bloku w „Dziś” i w „Tygodniu” → „Na jutro”, „Cofnij”; potem „Powtarzaj” → „w dni robocze”, „Cofnij”.
+- **Oczekiwany efekt:** blok przechodzi na jutro bez okna; seria powstaje bez panelu, dymek mówi regułę; „Cofnij” przywraca blok i usuwa całą serię.
+- **Nie przechodzi, gdy:** otwiera się okno wyboru daty albo panel; po „Cofnij” zostaje część serii.
+
+#### 1.71.0-ME.2 „Szablony”: Ctrl+C i Ctrl+V (1.71.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/template-paste.test.ts`, `tests/e2e/template-paste.spec.ts`.
+- **Jak sprawdzić:** zaznacz blok w szablonie, Ctrl+C, przejdź do drugiego i trzeciego szablonu, Ctrl+V. Osobno skopiuj blok zadania z „Dziś” i wklej do szablonu.
+- **Oczekiwany efekt:** blok staje o tej samej godzinie w każdym szablonie, linia ma „Cofnij”; blok zadania ma w szablonie nazwę zadania.
+- **Nie przechodzi, gdy:** nic się nie wkleja, zmienia się godzina, blok zadania traci nazwę albo „Cofnij” zostawia kopię.
+
+#### 1.71.0-ME.3 Dzień po zjeździe: „Zmień na regeneracyjny · Zostaw” (1.71.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwy poniedziałek po zjeździe z Twoim planem (`tests/web/regen-after-classes.test.ts`, `tests/e2e/regen-after-classes.spec.ts` sprawdzają logikę).
+- **Jak sprawdzić:** w drugim dniu zjazdu sprawdź, że karty nie ma. W poniedziałek kliknij „Zmień na regeneracyjny”, obejrzyj plan i kliknij „Cofnij”.
+- **Oczekiwany efekt:** typ dnia zmienia się jednym kliknięciem, dymek mówi, ile bloków zaparkowano i jaka jest granica; „Cofnij” mówi „Dzień przywrócony” i dzień wygląda jak przed kliknięciem.
+- **Nie przechodzi, gdy:** karta stoi w drugim dniu zjazdu; dymek „Nie zapisano”; po „Cofnij” zostają zaparkowane bloki, zmieniony typ albo granica.
+
+#### 1.71.0-US.1 „Co nowego”: jedna linia, która czeka na „×”, i sekcja w Ustawieniach (1.71.0)
+- [ ] Odebrane
+- **Tylko Ty:** pierwszy start po prawdziwej aktualizacji (`tests/web/whats-new.test.ts` sprawdza logikę).
+- **Jak sprawdzić:** po aktualizacji otwórz okno, zamknij aplikację bez klikania „×” i otwórz ją znowu; rozwiń linię, kliknij „×” i uruchom jeszcze raz. Zajrzyj do Ustawienia → „Co nowego”.
+- **Oczekiwany efekt:** zwinięta linia „Co nowego w wersji 1.71.0 ▸” stoi po obu startach, po „×” nie wraca; w Ustawieniach najnowsze wydanie jest rozwinięte, a „Starsze wydania (N)” pokazuje resztę.
+- **Nie przechodzi, gdy:** linia znika sama po restarcie, otwiera się rozwinięta albo wraca po „×”; w tekście widać „**”.
+
+#### 1.71.0-US.2 „Skopiuj podkategorię” i „Skopiuj wykład” (1.71.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/copy-subcategory-lecture.spec.ts`.
+- **Jak sprawdzić:** Ustawienia → Kategorie → „więcej” → „Skopiuj podkategorię”; Plan wykładów → „Skopiuj wykład” i „+ Wykład”.
+- **Oczekiwany efekt:** kopia ma koszty, warianty, kolor i kalendarz, a nazwa czeka na wpisanie; nowy wykład ma daty semestru z poprzedniego.
+- **Nie przechodzi, gdy:** brakuje któregoś pola; kopia wykładu przejmuje nazwę; daty to dzisiejszy dzień.
+
+#### 1.71.0-KO.1 Dwa urządzenia: to samo zadanie odhaczone na obu; „Przyjmij nowsze” przy konflikcie bloku (1.71.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa synchronizacja OneDrive i telefonu (`tests/fs/data.test.ts`, `tests/fs/cases-repeat.test.ts` sprawdzają łączenie zapisów).
+- **Jak sprawdzić:** odłącz telefon od sieci, skończ ten sam blok zadania na telefonie i na komputerze, włącz sieć. Osobno zmień godzinę tego samego bloku na obu urządzeniach bez sieci.
+- **Oczekiwany efekt:** zadanie jest zrobione na obu, bez pytania. Przy bloku stoi linia z „Pokaż” i „Przyjmij nowsze”; bez kliknięcia nic się nie wybiera.
+- **Nie przechodzi, gdy:** pytanie o dwie wersje „zrobione”; zadanie wraca na listę; konflikt bloku rozstrzyga się sam albo linia nie ma „Przyjmij nowsze”.
+
+#### 1.71.0-TEL.1 Telefon: odpowiedzi od razu pod zwiniętą linią „Teraz”, po jednym pytaniu, z „Cofnij” (1.71.0)
+- [ ] Odebrane
+- **Tylko Ty:** dotyk palcem na iPhonie (`tests/web/phone-row.test.ts`, `tests/fs/phone-row.test.ts` i `tests/e2e-mobile/wiersz-pytan.spec.ts` sprawdzają kolejność, szerokości 320–430 px i tekst 130 %).
+- **Jak sprawdzić:** nie rozwijaj paska. Rano, z nieodhaczoną rutyną, odpowiedz na „Jak się czujesz?”. Skończ blok zadania z samej linii, poczekaj 10 s, odpowiedz na „Jak poszło?” i kliknij „Cofnij”. Przy rutynie dotknij „Kroki ▸”. Wieczorem, z blokami bez zapisu, zamknij dzień z tego samego miejsca. Raz dotknij osi w chwili, gdy wiersz się pojawia.
+- **Oczekiwany efekt:** pod linią stoi jeden wiersz z odpowiedziami; po dotknięciu w tym samym miejscu przez 10 s jest wynik z „Cofnij” (po „Skończyłem” bloku zadania także „Wraca na listę”), potem następne pytanie albo wiersz znika. „Cofnij” przywraca pytanie. „Kroki ▸” rozwija pasek od razu na krokach rutyny. Przez ok. pół sekundy po pojawieniu się wiersza dotknięcie osi nic nie otwiera, przewijanie działa.
+- **Nie przechodzi, gdy:** trzeba rozwinąć pasek, żeby odpowiedzieć; stoją dwa pytania naraz; po „Skończyłem” nie widać „Cofnij”; rano zamiast „Jak się czujesz?” stoi rutyna; dotknięcie trafia w kafelek, który się właśnie przesunął, albo ekran nie reaguje dłużej niż sekundę.
+
+#### 1.71.0-TEL.2 Telefon: stopka bloku „Na jutro · Inny dzień…”, „Co nowego” w Ustawieniach (1.71.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/axis-offer.spec.ts`, `tests/web/tomorrow-entry.test.ts`.
+- **Jak sprawdzić:** dotknij niezaczętego bloku elastycznego, potem sesji albo wykładu. Otwórz Ustawienia → „Co nowego”.
+- **Oczekiwany efekt:** przy zwykłym bloku stoi „Na jutro” i „Inny dzień…”, przy sesji i wykładzie „Na jutro” nie ma; opisy wydań są w Ustawieniach.
+- **Nie przechodzi, gdy:** „Na jutro” przenosi sesję albo wykład; przyciski stopki się nie mieszczą.
 
 ### 1.70.0 – poprawki z przeglądu poprawności i odbioru maszynowego (D1088–D1092)
 

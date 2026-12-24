@@ -53,7 +53,7 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
   `folder.barCheckin`: dziś, energia, `checkinDue` w `serial`; to samo `checkinEvent` co okno) → linia `checkinDone:<dzień>` „Check-in: jak zwykle ·
   Cofnij” na `CLICK_UNDO_MS` (wzór D1067; zastępuje linie przypomnienia) → `undoCheckin` (`barCheckinUndo`: `undo` tylko `energy.checkin`; cofnięty
   check-in nie jest kotwicą – `liveEnergyEvent`). `questions` → `showMain(CHECKIN_PAGE)`. Krótka noc z folderu (`checkinNightKey`, pamięć 5 min).
-  Telefon: `phoneMain` – pierwsza akcja tej linii, gdy nic z przodu ani w pauzie (`text` zamiast „Bez bloku”). Testy `tests/fs/bar-checkin.test.ts`.
+  Telefon: `phoneMain` – pierwsza akcja tej linii, gdy nic z przodu ani w pauzie i jest pierwszym pytaniem (`phoneQuestions`; rutyna i zadanie są za nią, T6450; `text` zamiast „Bez bloku”); inaczej i po kliknięciu (`checkinDone:`) – wiersz pod linią (`telefon-wiersz-pytan.md`). Testy `tests/fs/bar-checkin.test.ts`.
 - `main/widget.ts` – `WidgetEngine`: `refresh()` po każdym sprawdzeniu folderu, co 15 s, po kliknięciu i w chwili
   kroku (`stepDelay` z `warnDeadlines`: kroki po chwili widoku, czekanie od ustawienia zegara – krok, który minął w
   czasie odświeżenia, od razu; tylko po `start()`), z `folder.widgetModel()`; `act(action, arg, from)` → kliknięcia
@@ -75,7 +75,7 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
   `done` – start rozwinięcia), zapis pisze też odhaczenia (`routineSaveEdits`) i wersję, a `all` bierze wersję dnia; jedna linia „Cofnij”
   po krokach (`stepsUndo`: `routineSaved:` / `stepsFinished:`). Przełącznik wersji w „Kroki ▸” – akcja `routineVersion` `<blok>|<wersja>`
   od razu w dniu (D481, T1110, `pickRoutineVersion`). Pulsowanie (D225): `pulseClass` w `Bar`, klasy w `index.css`; kolor obrysu to `--color-lamp` podmienione inline na `--color-rose` (`PULSE_VARS`, T5910).
-- `engine/modes.ts` (sesja, zajęcia, „mniej pytań”, noc, „Odcinam się”), `engine/care.ts` (woda, ciąg pracy, kontakt).
+- `engine/modes.ts` (sesja, zajęcia, „mniej pytań”, noc, „Odcinam się”), `engine/care.ts` (woda, ciąg pracy, kontakt; D1094: `regenAhead` – regeneracja w planie ≤ 15 min wycisza „Przerwa?” i samotność).
 - Linie mają id `rodzaj:…` – pytania silnika `reguła:dzień:blok:próg`; `line|akcja|wartość` w `widgetAction('line')`.
 - Prośby (D311, D312, T503): `WidgetView.requests` – 3 osoby (`folder.widgetModel().people`), trwająca prośba (także
   sprzed 04:00 – `carried`, „Koniec” do jej dnia) i przerwany blok; akcje `request` (`now|urgent`, osoba – pusta =

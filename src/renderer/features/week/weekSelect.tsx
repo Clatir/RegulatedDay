@@ -11,9 +11,10 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { MonthNamed } from '@shared/engine/calendarViews'
 import type { HorizonBlock } from '@shared/engine/week'
 import { groupCount } from '@shared/groupText'
+import { blockNotSeries } from '@shared/engine/series'
 import type { Costs } from '@shared/model/categories'
 import type { GroupView } from '../../store/groupLine'
-import { removeBlocksTarget, blockKey, blockSummary, menuCtxOf, parseBlockKey, weekOrder, type MenuBlock, type MenuState } from '../plan/groupMenu'
+import { removeBlocksTarget, blockKey, blockSummary, menuCtxOf, parseBlockKey, REPEAT_OUTSIDE_TEXT, weekOrder, type MenuBlock, type MenuState } from '../plan/groupMenu'
 import { runBlockGroup } from '../plan/groupRun'
 import { BlockGroupMenu } from '../plan/BlockGroupMenu'
 import type { SourceBlock } from '@shared/engine/costSource'
@@ -82,6 +83,8 @@ export interface GroupTile {
   restFrom?: number | undefined
   named: MonthNamed
   cost?: { costs: Costs } | null | undefined
+  /** Begun outside the plan – no block of the plan (D1102: no series of it). */
+  outsidePlan?: boolean | undefined
 }
 
 /** „Zaznaczone: 3 bloki · 2 h” – the line of the month's bars in the calendar's actions: the count with its noun, then the time of the summary (one block – the count only). */
@@ -171,7 +174,8 @@ export function useWeekGroup(o: {
         const b = byKey.get(k)
         if (!b) return []
         const date = parseBlockKey(k).date
-        return [{ id: k, categoryId: b.categoryId, variantId: b.named.variantId ?? null, routine: b.named.routine ?? null, costs: b.cost?.costs ?? null, state: stateOfWeek(b.state), movable: b.movable === true, notToday: date !== today, pastDay: date < today, restNone: left.get(date) === false }]
+        const notSeries = b.outsidePlan ? REPEAT_OUTSIDE_TEXT : blockNotSeries(b.named)?.message
+        return [{ id: k, categoryId: b.categoryId, variantId: b.named.variantId ?? null, routine: b.named.routine ?? null, costs: b.cost?.costs ?? null, state: stateOfWeek(b.state), movable: b.movable === true, notToday: date !== today, pastDay: date < today, restNone: left.get(date) === false, ...(notSeries ? { notSeries } : {}) }]
       })
     },
     [byKey, today, days]

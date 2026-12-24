@@ -10,10 +10,9 @@
  */
 import { questionsOf, selfStartNotices, type Question, chainOn } from './engine/auto'
 import { SELF_START_SKIP, selfStartLineId } from './engine/selfRun'
-import { liveEnergyEvent } from './engine/clickUndo'
 import type { Activity } from './engine/activity'
 import { plannedSpan, type BlockInfo } from './engine/blocks'
-import { answered, contactEnded, waterDue, workRunStart, type CareSettings } from './engine/care'
+import { answered, contactEnded, regenAhead, waterDue, workRunStart, type CareSettings } from './engine/care'
 import { FELT_COSTS, type AnyEvent, type FeltCost } from './model/events'
 import type { DayContext, DayState } from './engine/day'
 import { energyNow, type Descent, type EnergyState } from './engine/energy'
@@ -47,7 +46,7 @@ import { wideCostWarning } from './model/blockCosts'
 import { feltAskedAt, feltAskFact, feltEndAt } from './engine/feltAsk'
 import { feltLearns, type FeltHistory } from './engine/feltLearn'
 import { blockFeltDefault, feltCategoryOf, ownFelts } from './engine/felt'
-import { barAllDay, FELT_LINE_MS, FELT_SKIP_LABEL, FELT_TEXT, feltAskText, feltChosenAria, finishedLineText, nextLabel, NO_VARIANTS, type BarAction, type BarCost, type BarLine, type BarPaused, type BarPending, type BarRoutine, type BarSteps, type FeltBack, type RunningRequest, type WidgetView } from './widget'
+import { barAllDay, EXTEND_LABEL, FELT_LINE_MS, FELT_SKIP_LABEL, FELT_TEXT, feltAskText, feltChosenAria, finishedLineText, nextLabel, NO_VARIANTS, type BarAction, type BarCost, type BarLine, type BarPaused, type BarPending, type BarRoutine, type BarSteps, type FeltBack, type RunningRequest, type WidgetView } from './widget'
 
 const MIN = 60_000
 
@@ -452,7 +451,7 @@ export function barPausedOf(waiting: ReadonlyArray<{ info: { id: string }; fact:
  * The lines of the day's moments (A1-12; spec „Sesje tradingowe”, „Granica i koniec pracy”, Timer):
  * - `anchor:<id>` – a block anchored to one that ended: „Zacznij · Zaparkuj · Koniec pracy”, with the dot (D194);
  * - `fixedLeft:<id>` – after „Koniec pracy” a fixed block of work still ahead: „Sesja NY o 14:00 zostaje · Odwołaj” (D216, D338);
- * - `notExtended:<id>` – a fixed block ended by its plan, within 30 min: „Nie przedłużono · Przedłuż” (D227);
+ * - `notExtended:<id>` – a fixed block ended by its plan, within 30 min: „Nie przedłużono · Przedłuż +15” (D227, D1100);
  * - `workedUntil:<explain>` – time to explain after a work block now: „Koniec pracy o 17:30 · Pracowałem do teraz” (D254).
  */
 function dayLines(i: EngineInput, t: TimerNow, modes: Modes, nameOf: (id: string) => string, clockOf: (ms: number) => string, setsEnd: (id: string) => boolean): BarLine[] {
@@ -489,11 +488,11 @@ function dayLines(i: EngineInput, t: TimerNow, modes: Modes, nameOf: (id: string
     // block after work or one that keeps regeneration) – stays, or one click cancels it.
     if (afterWorkEnd && b.fixed && setsEnd(b.id) && untouched(b.id) && state.now < span.start)
       out.push({ id: `fixedLeft:${b.id}`, text: `${nameOf(b.id)} o ${clockOf(at(span.start))} zostaje`, actions: [{ id: 'cancel', label: 'Odwołaj' }], dot: false })
-    // A fixed block – a session too (D227) – ended by its plan (with its confirmed extensions): „Przedłuż” still possible
+    // A fixed block – a session too (D227) – ended by its plan (with its confirmed extensions): „Przedłuż +15” still possible
     // for 30 min after that end.
     const f = fact(b.id)
     if (b.fixed && f?.endedAt != null && (f.endRule === 'plan' || f.endRule === 'fixedNoReaction') && state.now < plannedEndOf(state, b, f) + NOT_EXTENDED_MIN)
-      out.push({ id: `notExtended:${b.id}`, text: `${nameOf(b.id)} – nie przedłużono`, actions: [{ id: 'extend', label: 'Przedłuż' }], dot: false })
+      out.push({ id: `notExtended:${b.id}`, text: `${nameOf(b.id)} – nie przedłużono`, actions: [{ id: 'extend', label: EXTEND_LABEL }], dot: false })
   }
   // Time to explain after a work block: going on now – „Pracowałem do teraz”; answered „odpoczynek” by „Koniec pracy” –
   // „Pracowałem do <its end>” while no work came since (D254); after a passive block counted as a project „Projekt do …”.
@@ -599,31 +598,16 @@ export function engineView(i: EngineInput): WidgetView {
     // D668: the block in front 15 min past its planned end – a quiet line (no dot, no sound) without a button of its own: the row's
     // „Skończyłem: <nazwa>” ends it (D681); never beside an open „Dalej?” (it asks of that block already – no double).
     if (front && !question && now >= front.endsAt + OVERRUN_LINE_MIN * MIN) lines.push({ id: `overrun:${front.fg.info.id}`, text: overrunText(nameOf(front.fg.info.id)), actions: [], dot: false })
-    // The break after 90 min of continuous work (D234: a dot, no notification); in a session or a class it waits; „mniej pytań” never asks it (D1072).
-    const run = i.care.breakAfterMin > 0 && !modes.fewer ? workRunStart(state, now) : null
+    // The break after 90 min of continuous work (D234: a dot, no notification); in a session or a class it waits; „mniej pytań” never asks it (D1072),
+    // nor does a regeneration of the plan within the next 15 min (D1094).
+    const regenSoon = regenAhead(state, t)
+    const run = i.care.breakAfterMin > 0 && !modes.fewer && !regenSoon ? workRunStart(state, now) : null
     if (run != null && now - run >= i.care.breakAfterMin * MIN && !modes.session && !modes.classMode) {
       const id = `break:${state.grid.date}:${Math.round((run - state.grid.start) / MIN)}`
       if (!answered(events, id)) lines.push({ id, text: `Przerwa? ${Math.round((now - run) / MIN)} min pracy ciągiem`, actions: [{ id: 'break', label: 'Przerwa' }, { id: 'continue', label: 'Kontynuuję' }], dot: true })
     }
-    // „Włączyć mniej pytań?” after a signal of overload: once a day for each kind, one at a time, hidden after 15 min; a
-    // signal while one is shown or within 60 min after it hid counts as shown (spec „Cisza”).
-    if (!modes.fewer) {
-      let lastShown: number | null = null
-      const proposed = new Set<string>()
-      for (const e of [...events].sort((a, b) => a.t - b.t)) {
-        // A signal taken back by the bar's „Cofnij” (D564 P18) proposes nothing.
-        if (e.k !== 'energy.signal' || !liveEnergyEvent(e, state.facts.undone)) continue
-        const s = e as unknown as { at: number; signal: string }
-        if (proposed.has(s.signal)) continue
-        proposed.add(s.signal)
-        if (lastShown != null && s.at < lastShown + 75 * MIN) continue
-        lastShown = s.at
-        const id = `fewerOffer:${state.grid.date}:${s.signal}`
-        if (now - s.at < 15 * MIN && !answered(events, id)) lines.push({ id, text: 'Włączyć mniej pytań?', actions: [{ id: 'yes', label: 'Tak' }, { id: 'no', label: 'Nie' }], dot: false })
-      }
-    }
-    // The solitude after contact longer than 30 min, once, when it ended (not during a class); „mniej pytań” never asks it (D1072).
-    const contact = i.care.solitudeAfterMin > 0 && !modes.classMode && !modes.fewer ? contactEnded(state, t, now, i.care.solitudeAfterMin) : null
+    // The solitude after contact longer than 30 min, once, when it ended (not during a class); „mniej pytań” (D1072) and a regeneration this close (D1094) never ask it.
+    const contact = i.care.solitudeAfterMin > 0 && !modes.classMode && !modes.fewer && !regenSoon ? contactEnded(state, t, now, i.care.solitudeAfterMin) : null
     if (contact != null) {
       const id = `solitude:${state.grid.date}:${Math.round((contact - state.grid.start) / MIN)}`
       if (!answered(events, id)) lines.push({ id, text: 'Po rozmowach – chwila samotności?', actions: [{ id: 'solitude', label: 'Chwila ciszy' }, { id: 'dismiss', label: 'Nie teraz' }], dot: false })

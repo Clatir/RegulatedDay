@@ -1,7 +1,8 @@
 /**
  * The closing ritual (spec „Rytuał zamknięcia”, D318, D907, D912): the day's rows as one list by the time of day – each with
  * its choices and what its ✓ changes for the day – then the felt cost („Jak minął dzień?” and the day's blocks, `FeltCard`), the blocks
- * not done, tomorrow's sketch and „Zamknij dzień”. Rows left without a choice stay as written; the close says so first („Wróć”).
+ * not done, tomorrow's sketch and „Zamknij dzień”. Rows left without a choice stay as written – but for the blocks „bez zapisu” (D1097): the main button
+ * („Zamknij dzień · 9 według planu”, Ctrl+Enter) and the day's answer take them as done by their plan in the same write; „Zamknij bez nich” leaves them too.
  * The main process counts the ritual (its helper process) and writes every answer to the day's log.
  *
  * The keys of the card (D912, the computer only – not in `CompactContext`): heard by the card itself while the focus is in it and not in
@@ -29,17 +30,18 @@ import { isEditable } from '../../lib/deleteKey'
 import { modalOpen } from '../../lib/escape'
 import { logEvents, useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
-import { openDay, toast, undoToast } from '../../store/ui'
+import { openDay, toast, undoToast, useUi } from '../../store/ui'
+import { CLOSE_WITHOUT_TEXT, closeDayLabel } from '@shared/widget'
 import { blockName, nameById, type Names } from '../plan/blockView'
 import { PersonChoice } from '../cases/CasesPage'
-import { CasesRitualPart } from '../cases/CasesRitual'
+import { CasesLeftLine, CasesRitualPart } from '../cases/CasesRitual'
 import { guardClock, HOLD_MAX_MS, type ReadWaiters, sayRefused, SETTLE_MS, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
 import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep, takesOff } from './ritualCard'
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
-import { bulkChoice, bulkLabel, changesOutcome, GROUP_ORDER, GROUP_TITLE, groupOf, happenedLabel, happenedRows, restLine, untouched, type RitualGroup } from './ritualGroups'
+import { bulkChoice, bulkLabel, changesOutcome, GROUP_ORDER, GROUP_TITLE, groupOf, foldedLine, happenedLabel, happenedRows, untouched, type RitualGroup } from './ritualGroups'
 import { confirmedText, undoConfirmPast } from '../today/ConfirmPast'
 import { DayClose } from './DayClose'
 import { MoveDialog } from '../today/MoveDialogs'
@@ -85,6 +87,16 @@ function changeText(c: OutcomeChange): string {
 export function effectWords(e: RitualEffect | undefined): string | null {
   if (!e) return null
   return `${e.changes.length ? e.changes.map(changeText).join(', ') : 'bez zmian'}${e.forecast ? ' (prognoza)' : ''}`
+}
+
+/**
+ * What the ritual's close changes (D1063, D1097): of the main button – with the blocks „bez zapisu” by their plan when there are any; „Zamknij bez nich” in
+ * brackets when it changes something else („granica dotrzymana …; bez nich: bez zmian”).
+ */
+export function summaryWords(view: Pick<RitualView, 'asWritten' | 'byPlan'>): string {
+  const without = effectWords(view.asWritten) ?? 'bez zmian'
+  const main = view.byPlan ? effectWords(view.byPlan) : null
+  return main == null || main === without ? without : `${main}; bez nich: ${without}`
 }
 
 /** D1000: „co się zmieni:” (the glossary's „Co się zmieni”) – what the close changes, before the click. */
@@ -286,6 +298,13 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   // D1063: the card folded (the rows that change the outcome, „Jak minął dzień?”) or unfolded – every row in its group (D1065). Each day starts folded.
   const [all, setAll] = useState(false)
   useEffect(() => setAll(false), [date])
+  // D1096: „Pokaż ▸” of the line of the sprawy unfolds the card on them (they can stand far below its rows).
+  const [toCases, setToCases] = useState(false)
+  // The bar's „Pokaż ▸” of the same line (T6398) – the card unfolded; the screen brings the sprawy into view (`TodayPage`, its effect runs after this one).
+  const focus = useUi((u) => u.focus)
+  useEffect(() => {
+    if (focus === 'ritualCases') setAll(true)
+  }, [focus])
   // D1063: a day's answer closed the day at this instant (`guardClock`) – the rest of its double click is not a second answer (`rateAndClose`).
   const closedByAnswer = useRef(Number.NEGATIVE_INFINITY)
   // The day's answer going (written, then the close): a second answer meanwhile does nothing.
@@ -389,19 +408,22 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     if (mark) mark.after = begun()
     await reload()
   }
-  const close = () => guard.run(CLOSE_KEY, closeNow)
-  const closeNow = async () => {
+  // D1097: the blocks „bez zapisu” (the rows `skipped`) – the close takes them as done by their plan, unless you chose „Zamknij bez nich” (`without`).
+  const happened = happenedRows(view.rows)
+  const gone = happened.flatMap((r) => (r.kind === 'skipped' ? [r.block] : []))
+  const close = (without = false) => guard.run(CLOSE_KEY, () => closeNow(without ? [] : gone))
+  const closeNow = async (byPlan: readonly string[]) => {
     // One close at a time (T5117): a second Ctrl+Enter or click while it goes – nothing.
     if (acts.live('close')) return
     const mark = keepFocus(null)
     const token = acts.start(['close'], true)
     let written = false
     try {
-      const r = await window.rd.closeDay(date, 'ritual')
+      const r = await (byPlan.length ? window.rd.closeDay(date, 'ritual', { byPlan }) : window.rd.closeDay(date, 'ritual'))
       written = r.ok
       if (r.ok) {
         // The same „Zamknięto … · Cofnij” as the morning's list (D563 P1, D468): the day is among the days not closed again.
-        offerUndo(date, 'ritual', r.written, undoRun)
+        offerUndo(date, 'ritual', r.written, undoRun, r.confirmed ?? 0)
         onClosed?.()
       } else sayRefused(r, r.why ?? 'Dzień się nie zamknął.')
     } catch (e) {
@@ -513,10 +535,13 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   })
   // D907: the question with the energy module on and blocks of the day to rate (the felt cost is the energy's).
   const feelShown = rd.general.modules.energy && view.feel.items.length > 0
-  /** „Zamknij dzień” (its button and Ctrl+Enter): at once – the card says beforehand that the rows not chosen go as written (D1066, replaces the question of T5117); a close going – nothing. */
-  const closeAsked = () => {
+  /**
+   * „Zamknij dzień” (its button and Ctrl+Enter): at once – the card says beforehand that the rows not chosen go as written (D1066, replaces the question of T5117)
+   * and how many blocks go by their plan (D1097); `without` – „Zamknij bez nich”; a close going – nothing.
+   */
+  const closeAsked = (without = false) => {
     if (acts.live('close')) return
-    void close()
+    void close(without)
   }
   /**
    * D1063: „Jak minął dzień?” on a day not closed – the answer written, then the day closed (one click, with „Cofnij” of the close). On a closed day
@@ -868,8 +893,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   for (const id of [...seen]) if (!present.has(id)) seen.delete(id)
   const groupRows = (g: RitualGroup) => view.rows.filter((r) => (seen.has(r.id) ? g === 'important' : g === groupOf(r))).sort((a, b) => rowAt(a) - rowAt(b))
   const left = view.rows.filter(untouched).length
-  // The rows the folded card does not show and the close takes as written (D1063).
-  const hidden = view.rows.filter((r) => untouched(r) && !seen.has(r.id)).length
+  // The rows the folded card does not show and the close takes as written (D1063) – without the blocks „bez zapisu”, said beside them (D1097).
+  const hidden = view.rows.filter((r) => untouched(r) && !seen.has(r.id) && !happened.includes(r)).length
   const tomorrow = addDays(date, 1)
   // D912: the key of the close at its button (the computer only).
   const closeKey = !compact && <span className="kbd">Ctrl+Enter</span>
@@ -979,7 +1004,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     )
   }
   const dayClose = feelShown && (
-    <DayClose day={dayFeel} noDefault={view.feel.noDefault === true} closing={!view.closed} compact={compact} onPick={(k, click) => void rateAndClose(k, click)} />
+    <DayClose day={dayFeel} noDefault={view.feel.noDefault === true} closing={!view.closed} byPlan={gone.length} compact={compact} onPick={(k, click) => void rateAndClose(k, click)} />
   )
 
   return (
@@ -1019,13 +1044,14 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
       {!view.closed && (
         // D1063: what the close changes for the day, before any click (the morning's „Jak zapisano” says it the same way).
         <p className="text-[12.5px] text-muted" data-testid="ritual-summary">
-          Po zamknięciu: {effectWords(view.asWritten) ?? 'bez zmian'}
+          {/* D1097: the main button's close – with the blocks by their plan; „Zamknij bez nich” said beside it when it changes something else. */}
+          Po zamknięciu: {summaryWords(view)}
         </p>
       )}
       {all ? (
         <>
           {view.rows.length ? GROUP_ORDER.map(group) : <p className="text-[12.5px] text-muted">Nic z dnia nie czeka na wybór.</p>}
-          <CasesRitualPart date={date} />
+          <CasesRitualPart date={date} show={toCases} />
           {feelShown && (
             <FeltCard
               date={date}
@@ -1047,11 +1073,13 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
           {group('important')}
           {dayClose}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-[12.5px] text-muted">
-            <span data-testid="ritual-rest">{view.closed ? '' : restLine(hidden)}</span>
-            <button type="button" className="text-[12.5px] font-medium text-lamp hover:underline" aria-expanded={false} onClick={() => setAll(true)} data-testid="ritual-unfold">
-              Pokaż wszystkie wydarzenia ▸
+            <span data-testid="ritual-rest">{view.closed ? '' : foldedLine(hidden, gone.length)}</span>
+            <button type="button" className="text-[12.5px] font-medium text-lamp hover:underline" aria-expanded={false} onClick={() => (setToCases(false), setAll(true))} data-testid="ritual-unfold">
+              {!view.closed && gone.length > 0 ? 'Pokaż ▸' : 'Pokaż wszystkie wydarzenia ▸'}
             </button>
           </div>
+          {/* D1096: the one line of the folded card that does not change the day's outcome (the exception of D1064) – also on a day closed already. */}
+          <CasesLeftLine date={date} onShow={() => (setToCases(true), setAll(true))} />
         </>
       )}
       <div className={cx('flex flex-wrap items-center gap-2 border-t border-line pt-2', compact && !view.closed && 'sticky bottom-0 z-10 -mx-3 -mb-3 rounded-b-md bg-panel px-3 pb-3')} data-testid="ritual-close-bar">
@@ -1059,13 +1087,21 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         <Act onClick={() => openDay(tomorrow)} testId="ritual-tomorrow">
           Otwórz jutro
         </Act>
-        <span className="flex-1" />
         {!view.closed && (
           // D1063: with „Jak minął dzień?” its answer closes the day – this button closes it without one (the default counts, D928), so it is not the accent then.
-          <button type="button" className={cx('btn', !feelShown && 'btn-accent')} onClick={closeAsked} data-ritual-close="ask" data-testid="ritual-close">
-            Zamknij dzień
-            {closeKey}
-          </button>
+          // D1097: with blocks „bez zapisu” it is the main one – the accent, with their number; „Zamknij bez nich” beside it (where the row has no room for
+          // both they go to the next one together). The phone: the main one in a row of its own, last – full width, by the thumb.
+          <div className={compact ? 'contents' : 'ml-auto flex flex-wrap items-center gap-2'}>
+            <button type="button" className={cx('btn', (!feelShown || gone.length > 0) && 'btn-accent', compact && (gone.length > 0 ? 'order-last w-full justify-center' : 'ml-auto'))} onClick={() => closeAsked()} data-ritual-close="ask" data-testid="ritual-close">
+              {closeDayLabel(gone.length)}
+              {closeKey}
+            </button>
+            {gone.length > 0 && (
+              <button type="button" className={cx('btn', compact && 'ml-auto')} onClick={() => closeAsked(true)} data-testid="ritual-close-without">
+                {CLOSE_WITHOUT_TEXT}
+              </button>
+            )}
+          </div>
         )}
       </div>
       {moving && <MoveDialog model={moving.model} block={moving.block} names={names} today={logicalDayOf(Date.now())} onClose={() => setMoving(null)} {...(moving.moved ? { onMoved: moving.moved } : {})} />}

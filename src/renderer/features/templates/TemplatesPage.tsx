@@ -35,13 +35,13 @@ import { useBusy } from '../../lib/busy'
 import { THING_KINDS_HINT } from '../../lib/thingKinds'
 import { useNewShortcut } from '../../lib/escape'
 import { removeTarget, useDeleteResolver, useDeleteSelected } from '../../lib/deleteKey'
-import { takeFoundPick, undoToast, useUi } from '../../store/ui'
+import { takeFoundPick, toast, undoToast, useUi } from '../../store/ui'
 import { attachTransfer } from '../attachments/attachDrop'
 import { withAttachCounts } from '../attachments/attachView'
 import { GroupLine } from '../../components/GroupLine'
 import { TemplateDaysButton } from './ApplyTemplate'
 import { BlockEditor } from '../plan/BlockEditor'
-import { menuCtxOf } from '../plan/groupMenu'
+import { menuCtxOf, onAxis } from '../plan/groupMenu'
 import { useAxisGroup } from '../plan/useAxisGroup'
 import { renameInfo, useTileRename } from '../plan/tileRename'
 import { newBlockStart, rememberNewBlockCategory } from '../plan/lastCategory'
@@ -66,6 +66,9 @@ import { templateAdd, templateCopy, templateDrag, templateStartAt, templateSwap,
 import { swapHintText } from '@shared/engine/swap'
 import { swappedText } from '../today/dayActions'
 import { copyTemplateBlock } from '../plan/blockCopy'
+import { clipCopiedText, pasteIntoTemplate } from '../plan/blockPaste'
+import { clipText } from '@shared/engine/blockPaste'
+import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
 import { dragTemplateGroup, templateDragPreview } from '../plan/groupDrag'
 import { registerUndo, useUndoOff } from '../../lib/undoStack'
 import { runUndo } from '../../store/undo'
@@ -197,7 +200,7 @@ export function TemplatesPage() {
           <span className="text-[11.5px] text-muted">Serie</span>
           {listed.length === 0 && (
             <span className="text-[12px] text-muted" data-testid="series-empty">
-              Nie ma jeszcze serii. Serię zakładasz w panelu bloku, w polu „Powtarzaj”.
+              Nie ma jeszcze serii. Serię zakładasz w menu bloku („Powtarzaj”) albo w panelu bloku, w polu „Powtarzaj”.
             </span>
           )}
           {listed.map((s) => {
@@ -408,6 +411,22 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
     ctx: menuCtx,
     where,
     judge
+  })
+  // D1103 (D707 in „Szablony”): Ctrl+C – the selected blocks of the version into the app's clipboard; Ctrl+V – the clipboard's blocks into the version
+  // shown, at their hours (also with the focus on the list, after choosing another template).
+  useBlockClipboard({
+    enabled: true,
+    when: onAxis,
+    pasteWhen: (e) => onAxis(e) || focusIn(e, 'templates'),
+    copy: () => {
+      const tiles = group.sel.selected.flatMap((id) => {
+        const t = own.find((i) => i.id === id)
+        return t ? [{ id, startMin: t.startMin, endMin: t.endMin, name: t.title }] : []
+      })
+      return tiles.length ? { keys: tiles.map((t) => ({ date: '', id: t.id, template: { id: template.id, from } })), text: clipText(tiles, logicalClock) } : null
+    },
+    paste: (keys) => void pasteIntoTemplate({ keys, templateId: template.id, from }),
+    copied: (n) => toast(clipCopiedText(n), 'info')
   })
   /** A block opened in the panel is the one selected (a plain click, a new block); the panel closed takes a selection of one with it (D527). */
   const open = (id: string | null) => {

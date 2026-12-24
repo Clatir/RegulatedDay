@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.71.0
+Mniej klikania, runda 2 – pierwsza z sześciu części Twojego wyboru z raportu: krótsze drogi do tego, co robisz codziennie. Telefon dostaje te zmiany sam, bez AltStore.
+
+**Pasek pulpitu, panel ikony i pasek „Teraz”**
+- „Przedłuż +15” działa od razu, bez listy długości. Linia „Przedłużono do … · +15 · +30 · Cofnij” pozwala dołożyć albo cofnąć. Gdy planowany koniec już minął, 15 minut liczy się od teraz. Za granicą dnia dalej potwierdzasz koszt.
+- „Skończyłem” przy bloku zadania od razu odhacza zadanie: „Wraca na listę” zostawia je do zrobienia, „Cofnij” cofa wszystko naraz. „Zadanie zrobione?” pyta tylko po blokach skończonych inaczej.
+- „Koniec pracy?” i „Jak minął dzień?” to teraz jedna linia: ocena kończy pracę i zamyka dzień, a „jeszcze pracuję ▸” rozwija „Przerwa” i „Pracuję”.
+- „Przerwa?” nie pyta, gdy odpoczynek i tak stoi w planie w ciągu najbliższych 15 minut.
+- Po sygnale „Mniej pytań” stoi od razu obok „Cofnij”, bez dodatkowego pytania.
+- Telefon: gdy coś pyta, odpowiedzi stoją od razu pod zwiniętą linią „Teraz”, po jednym pytaniu naraz. Po odpowiedzi w tym samym miejscu masz przez 10 s „Cofnij”.
+
+**Zamknięcie dnia**
+- „Zamknij dzień · N według planu” jednym kliknięciem potwierdza bloki, których nie zaznaczyłeś, i zamyka dzień; „Zamknij bez nich” zostawia je bez zapisu. Jedno „Cofnij” cofa wszystko.
+- „Niezrobione z „Dziś”: N · Wszystkie jutro” przenosi sprawy na jutro jednym kliknięciem – w rytuale i w pasku po zamknięciu dnia. Sprawa z własną późniejszą datą zostaje przy niej.
+
+**Bloki, szablony, ustawienia**
+- „Na jutro” jest od razu w menu bloku i w stopce bloku na telefonie.
+- „Powtarzaj” w menu bloku zakłada serię bez otwierania panelu; „Cofnij” usuwa całą serię.
+- Ctrl+C i Ctrl+V działają także w „Szablonach” – ten sam blok wkleisz do kolejnych szablonów.
+- Dzień po zjeździe karta poranna ma „Zmień na regeneracyjny” i „Zostaw”. W drugim dniu zjazdu się nie pokazuje.
+- „Skopiuj podkategorię” i „Skopiuj wykład” zakładają kopię ze wszystkim oprócz nazwy; nowy wykład bierze daty semestru z poprzedniego.
+- „Co nowego” to jedna zwinięta linia, która czeka, aż zamkniesz ją „×”. Opisy wszystkich wydań są w Ustawienia → „Co nowego”, także na telefonie.
+
+**Dane i synchronizacja**
+- To samo zadanie odhaczone na telefonie i na komputerze przed synchronizacją nie daje już pytania o konflikt.
+- Przy konflikcie tego samego bloku „Przyjmij nowsze” stoi obok „Pokaż”.
+- Poprawka: zmiana dnia na regeneracyjny ze wstrzymanym blokiem pracy zapisuje się w całości, także z okna zmiany typu.
+
 ## 1.70.0
 Wydanie porządkowe: ponad 50 poprawek z przeglądu całej aplikacji i z próby wszystkich punktów odbioru, nowsze biblioteki i ekran błędu zamiast pustego okna. Telefon wymaga nowej wersji aplikacji przez AltStore (zmieniła się część natywna) – do tego czasu telefon pokaże „Nowa wersja … wymaga aktualizacji w AltStore” i zostanie przy dotychczasowych ekranach.
 

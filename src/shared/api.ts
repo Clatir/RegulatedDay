@@ -11,7 +11,7 @@ import type { GoalsView } from './engine/goals'
 import type { DaysView, WeekView } from './engine/week'
 import type { MonthView } from './engine/calendarViews'
 import type { GoalsPatch } from './model/goals'
-import type { RitualValue, RitualView } from './engine/ritual'
+import type { CloseOptions, RitualValue, RitualView } from './engine/ritual'
 import type { CasesRitual } from './engine/cases'
 import type { QuickCategory } from './quickDates'
 import type { ResultCode } from './engine/timer'
@@ -92,6 +92,7 @@ export const CH = {
   undoConfirmPast: 'rd:undoConfirmPast',
   restStarts: 'rd:restStarts',
   undoRestStarts: 'rd:undoRestStarts',
+  undoTypeChange: 'rd:undoTypeChange',
   applyTemplateDays: 'rd:applyTemplateDays',
   judgeTemplateUndo: 'rd:judgeTemplateUndo',
   undoTemplateDays: 'rd:undoTemplateDays',
@@ -349,7 +350,7 @@ export interface AutostartState {
 export interface BarLayout {
   /** The content's height in CSS px (the main process multiplies by the zoom). */
   height: number
-  /** A group, the variants or „Przedłuż” is unfolded: the panel's 60 s do not run, the bar grows within the work area. */
+  /** A group or the variants are unfolded: the panel's 60 s do not run, the bar grows within the work area. */
   unfolded: boolean
 }
 
@@ -641,8 +642,10 @@ export interface TimerIn {
   confirm?: boolean
   /** Only judged (its cost or refusal), never written. */
   probe?: boolean
-  /** „Dalej” and „Przedłuż” of the bar (D621): the block it showed in front (null – none); another one there now – refused (`moved`). */
+  /** „Dalej” and „Przedłuż +15” of the bar (D621): the block it showed in front (null – none); another one there now – refused (`moved`). */
   shown?: string | null
+  /** „Przedłuż +15” of the bar (D1100): with the planned end gone by, `minutes` count from now (`extendBy`). */
+  fromNow?: boolean
   categoryId?: string
   durationMin?: number
   variantId?: string | null
@@ -676,7 +679,8 @@ export interface TimerIn {
 export interface TimerResult {
   ok: boolean
   why: string | null
-  confirm: { block: string; minutes: number; overrun: boolean; bedtime: boolean } | null
+  /** `add` – an extension counted from now (`fromNow`): the minutes its second click writes. */
+  confirm: { block: string; minutes: number; overrun: boolean; bedtime: boolean; add?: number } | null
   /**
    * What it wrote (a click that did something): its day and the ids of its events – the bar's „Cofnij” of the click (D564 P18) – and
    * the blocks it began or resumed, in front or behind (`begun`, in order; its line „…, zaczęto: <nazwa>”).
@@ -688,9 +692,18 @@ export interface TimerResult {
   front?: string
 }
 
-/** A day closed (D468): `written` – the ids of the events of the close, for its „Cofnij” (none when refused). */
+/**
+ * A day closed (D468): `written` – the ids of the events of the close, for its „Cofnij” (none when refused); `confirmed` (D1097) – how many blocks „bez
+ * zapisu” it took „według planu” in the same write (absent – none).
+ */
 export interface CloseResult extends TimerResult {
   written: string[]
+  confirmed?: number
+}
+
+/** „Cofnij” of a close: `kept` – how many of the blocks it took „według planu” changed since and stay as they are (absent – none; said, as D655's). */
+export interface CloseUndone extends TimerResult {
+  kept?: number
 }
 
 /**
@@ -1107,10 +1120,10 @@ export interface RdApi {
   ritual(day: string): Promise<RitualView>
   /** An answer to a row of a day's ritual (`value`: an instant, a person, a stretch; `item`: a block of the summary row); `wrote` – the ids of the events it wrote (D1075: „Cofnij” of the bulk „odbył się”). */
   ritualAnswer(day: string, row: string, choice: string, value?: RitualValue, item?: string | null): Promise<TimerResult>
-  /** Closing a day: the ritual, or the morning's „Jak zapisano”, „Wolne”, „Nie pamiętam”. */
-  closeDay(day: string, how: CloseHow): Promise<CloseResult>
+  /** Closing a day: the ritual, or the morning's „Jak zapisano”, „Wolne”, „Nie pamiętam”; `options` – the ritual's „N według planu” (D1097). */
+  closeDay(day: string, how: CloseHow, options?: CloseOptions): Promise<CloseResult>
   /** „Cofnij” of a close (D468): the events of that close (`ids` from `closeDay`) undone – the day is not closed again. */
-  undoClose(day: string, ids: string[]): Promise<TimerResult>
+  undoClose(day: string, ids: string[]): Promise<CloseUndone>
   /** „Odwołaj” / „Zaparkuj” of a group of today's blocks (D528): judged on the day as the bar shows it, as each block's alone. */
   groupLog(day: string, kind: 'cancel' | 'park', ids: string[]): Promise<GroupLogResult>
   /** „Cofnij” of `groupLog` (D529): its events (`ids` from `groupLog`) undone – a block begun since stays. */
@@ -1127,6 +1140,8 @@ export interface RdApi {
   restStarts(day: string, ids: string[]): Promise<ConfirmPastResult>
   /** „Cofnij” of `restStarts` (D1082): the starts given again – a block begun since, or one in `keep` (its hours stay as changed since), stays (`kept`). */
   undoRestStarts(day: string, ids: string[], keep: string[]): Promise<GroupLogUndone>
+  /** „Cofnij” of the change of type made by the card after a „zjazd” (D1104): an `undo` of each of its events (`ids` – what `logEvents` answered). */
+  undoTypeChange(day: string, ids: string[]): Promise<TimerResult>
   /**
    * „Zastosuj szablon” (D540–D550) in one step of the main process: the facts of the blocks gone by added as done (`asks`, judged on the day
    * as the bar shows it with the entry laid over it) and the edit of the days' files – a day whose entry does not go in keeps no facts.
