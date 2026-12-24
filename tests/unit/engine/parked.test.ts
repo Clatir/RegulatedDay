@@ -137,6 +137,18 @@ describe('D1040: niezaczęty blok z listy', () => {
     expect(shown(s, '09:20', 'b')).toBeNull()
   })
 
+  it('„Cofnij” przeciągnięcia z listy działa także po skróceniu bloku, które samo jest już cofnięte (`plan.freed` zostaje w logu, T6484)', () => {
+    const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
+    click(s, '09:00', { a: 'park', block: 'b' })
+    const ids = click(s, '09:10', { a: 'unpark', block: 'b' })
+    s.write([{ k: 'plan.freed', block: 'b', how: 'shorten', place: 720, minutes: 30 }], s.at('09:12'))
+    const t = s.at('09:16')
+    const u = parkedUndoEvents(s.stateAt(t), s.events, ids, t)
+    if (typeof u === 'string') throw new Error(u)
+    s.write(u, t)
+    expect(parkedHow(s.state('09:20').facts.blocks.get('b'))).toBe('unstarted')
+  })
+
   it('„Zacznij” z listy: sam start – blok biegnie, poza listą (zaparkowanie zostaje w widokach przed startem)', () => {
     const s = new Scenario({ date: DATE, plan: plan() }).using('07:00', '23:59')
     click(s, '09:00', { a: 'park', block: 'b' })

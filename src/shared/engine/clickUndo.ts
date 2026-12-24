@@ -6,6 +6,7 @@
  */
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
 import type { DayState } from './day'
+import { isPassive } from './facts'
 import type { TimerDraft } from './timer'
 
 export const CLICK_UNDO_TEXT = {
@@ -28,7 +29,8 @@ const ANSWER_KINDS = new Set(['question.answer', 'block.cancel', 'block.felt', '
  * a closed app or a request – of the end (the pause, the resume) it corrects (`answerEvents` – the reason is the answer). Undone, that event stands again.
  */
 const CLICK_UNDOS = new Set(['extend', 'untilNow', 'endedAt', 'ongoing', 'leave', 'end', 'subtract', 'meal', 'regen', 'request'])
-const clickKind = (e: AnyEvent): boolean => CLICK_KINDS.has(e.k) || ANSWER_KINDS.has(e.k) || (e.k === 'undo' && CLICK_UNDOS.has(String((e as { reason?: unknown }).reason)))
+const isAnswerUndo = (e: AnyEvent): boolean => e.k === 'undo' && CLICK_UNDOS.has(String((e as { reason?: unknown }).reason))
+const clickKind = (e: AnyEvent): boolean => CLICK_KINDS.has(e.k) || ANSWER_KINDS.has(e.k) || isAnswerUndo(e)
 /**
  * What „Przedłuż +15” and „+15” / „+30” of its line write (D1100): the extension – and the `undo` of the end by the plan of a fixed block over already
  * (D227): undone, that end stands again.
@@ -69,12 +71,14 @@ export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], id
   if (!list.every(standsAlone)) {
     const mine = new Set(list.map((e) => e.id))
     const last = list.reduce((a, b) => (compareEvents(a, b) >= 0 ? a : b))
-    // An `undo` the click wrote names no block of its own: the block is the one of the event it took back (an end by an absence, D1126).
-    const blockTouched = (e: AnyEvent): string | null => blockOf(e) ?? (e.k === 'undo' ? blockOf(byId.get(String((e as { target?: unknown }).target)) ?? e) : null)
-    const blocks = new Set(list.map(blockTouched).filter((b): b is string => b != null))
+    const blocks = new Set(list.map(blockOf).filter((b): b is string => b != null))
+    // An answer that took events back names their block by them alone (an absence's end, D1126): only what you did to it since counts – the end the app writes itself
+    // right after the answer (the planned one, passed already) is the answer's own consequence, and goes with it (T6484).
+    const answered = new Set(list.filter(isAnswerUndo).map((e) => blockOf(byId.get(String((e as { target?: unknown }).target)) ?? e)).filter((b): b is string => b != null))
+    const yours = (e: AnyEvent) => !isPassive(e) && (e as { autoRule?: unknown }).autoRule == null
     const extendsOnly = list.every(isExtension)
-    const touches = (e: AnyEvent) => (!extendsOnly && (DEPENDS.has(e.k) || e.k === 'work.end')) || (blockOf(e) != null && blocks.has(blockOf(e)!))
-    if (restMoved.some((b) => blocks.has(b))) return CLICK_UNDO_TEXT.later
+    const touches = (e: AnyEvent) => (!extendsOnly && (DEPENDS.has(e.k) || e.k === 'work.end')) || (blockOf(e) != null && (blocks.has(blockOf(e)!) || (answered.has(blockOf(e)!) && yours(e))))
+    if (restMoved.some((b) => blocks.has(b) || answered.has(b))) return CLICK_UNDO_TEXT.later
     if (events.some((e) => isKnown(e) && !mine.has(e.id) && !undone.has(e.id) && compareEvents(e, last) > 0 && touches(e))) return CLICK_UNDO_TEXT.later
   }
   return live.map((e): TimerDraft => ({ k: 'undo', at, target: e.id, reason: 'user' }))

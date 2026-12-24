@@ -34,6 +34,6 @@ Komputer bez zmian: wszystko za `fold` (renderer), `this.d.phone === true` (proc
 - **Wygląd** (T6445): `Line row` – pytanie: słowa, „×” w kolumnie 44 px przy prawej krawędzi (pole dotyku nad żadną odpowiedzią), odpowiedzi `ROW_LOOK.answer`, krótkie (`ROW_SHORT_CHARS`) równe;
   wynik – słowa i „Cofnij” (`ROW_LOOK.undo`). `data-row="answers"` ma w „Gęstej” 14 px między rzędami (zasięg `::after` 44 px). Linia i wiersz to dwa elementy `phone-header`
   (`flex-wrap`), więc wiersz ma całą szerokość.
-- **Oś zjeżdża** (T6446): `useRowGuard` – `html[data-row-fresh]` przez `ROW_GUARD_MS` 400 ms po zmianie wiersza (nie przy pierwszym rysowaniu ani przy schowanej górze, ani gdy nad osią stoi arkusz albo okno – T6483); nic dłuższego (D72).
+- **Oś zjeżdża** (T6446): `useRowGuard` – `html[data-row-fresh]` przez `ROW_GUARD_MS` 400 ms po zmianie wiersza (nie przy pierwszym rysowaniu ani przy schowanej górze, arkusz i okno w `main` przyjmują dotknięcia mimo blokady – T6483); nic dłuższego (D72).
 - „Kroki ▸” (T6447): `openSteps` w `Bar` rozwija pasek z otwartymi krokami; po zwinięciu nic nie zostaje.
 - Zauważenie (T6448): `useSeen` dostaje pytanie z wiersza; góra przewinięta poza ekran nie jest na widoku (`OnView` w `PhoneHead`). Kropka – `phoneDot`: tylko to, czego nie widać.

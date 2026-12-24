@@ -167,5 +167,8 @@ test('otwarty arkusz bloku: wiersz pod linią się zmienia, a dotknięcia arkusz
   expect(await hit()).toBe(true)
   await guard(true)
   expect(await hit()).toBe(true)
+  // Beside the sheet everything stays held: what is not the sheet's takes no tap.
+  expect(await page.evaluate(() => [...document.querySelectorAll('[data-testid="main-window"] main > *')].filter((x) => !x.matches('[data-testid="phone-block-sheet"]')).map((x) => getComputedStyle(x).pointerEvents))).toContain('none')
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="day-scroll"]')!).pointerEvents)).toBe('none')
   await guard(false)
 })

@@ -65,6 +65,25 @@ describe('„Cofnij” kliknięcia paska (undoClick, D564 P18)', () => {
     expect(ended.s.state('08:52').facts.blocks.get('a')?.endedAt).toBe(290)
   })
 
+  it('… a koniec, który aplikacja zapisała sama zaraz po odpowiedzi (planowany już minął), „Cofnij” nie wstrzymuje (T6484)', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 })] })
+    s.observe('07:00', '08:20').start('a', '08:00')
+    const at = s.at('08:20')
+    s.write([{ k: 'block.end', at, block: 'a', done: true, rule: 'absence', autoRule: 'absence' }], at)
+    const end = s.events.at(-1)!.id
+    const from = s.events.length
+    const t = s.at('09:12')
+    s.write([{ k: 'undo', at: t, target: end, reason: 'leave' }, { k: 'question.answer', at: t, question: 'away:x', answer: 'leave', value: null }], t)
+    const ids = s.events.slice(from).map((e) => e.id)
+    const next = s.at('09:13')
+    const [ctx, st] = [s.contextAt(next), s.stateAt(next)]
+    const own = autoActions({ ctx, state: st, activity: activityOf(ctx.events, st.grid.start, next, 'pca'), now: next, gate: next })
+    expect(own.some((e) => e.k === 'block.end' && e.block === 'a')).toBe(true)
+    s.write(own, next)
+    expect(click(s, '09:14', { a: 'undoClick', ids })).toMatchObject({ ok: true })
+    expect(s.state('09:15').facts.blocks.get('a')?.endedAt).toBe(260)
+  })
+
   it('„Koniec pracy” cofnięte: blok biegnie, zaparkowany wraca do planu, koniec pracy znów niepotwierdzony', () => {
     const s = day([block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'b', cat: 'inne', at: '10:00', min: 60 })])
     click(s, '08:00', { a: 'start', block: 'a' })
