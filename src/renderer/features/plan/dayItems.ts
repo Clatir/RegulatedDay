@@ -24,7 +24,8 @@ import { durationLabel, logicalClock } from '@shared/format'
 import { blockCosts } from '@shared/model/blockCosts'
 import { wholeSettingsAt } from '@shared/engine/day'
 import { begunCosts, costChangesOf, costEditable } from '@shared/engine/costChange'
-import { shownSteps } from '@shared/model/routineSteps'
+import { featureOn } from '@shared/model/features'
+import { ownSteps, shownSteps } from '@shared/model/routineSteps'
 import { stepsCounter } from '@shared/model/steps'
 import { logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
@@ -93,6 +94,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   const supposed = live ? supposedOf(state) : null
   // D1046 (T5999): today, a start by itself within 5 min – the tile's note, as the bar's quiet line (and the same once „Nie zaczynaj” took it off).
   const notices = new Map(today != null && model.date === today && now != null ? selfStartNotices(state, now, ctx.events).map((n) => [n.block, n]) : [])
+  const routinesAway = !featureOn(names.rd, 'routines')
   for (const p of ctx.plan) {
     const info = byId.get(p.id)
     if (!info) continue
@@ -129,7 +131,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
     const edge = f?.startedAt != null && f.endedAt == null ? edges?.get(p.id) : undefined
     // D473: a block of a day („Dziś”) of a routine without steps of its own counts the routine's – the templates' and the
     // wizard's axes (`today` null) count their own lists only, as their panels show them (T1103).
-    const counter = stepsCounter(today != null ? shownSteps(p, names.routines, model.dayFile) : p.steps)
+    const counter = stepsCounter(today != null ? shownSteps(p, names.routines, model.dayFile, routinesAway) : ownSteps(p, names.routines, routinesAway))
     const kind = blockKind(p, names)
     items.push({
       id: p.id,

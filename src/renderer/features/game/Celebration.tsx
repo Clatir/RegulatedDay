@@ -2,12 +2,14 @@
  * The full-screen celebration (spec „Świętowanie”, D322 – an overlay on the main window): a streak of 7, 14, 30, 60 or
  * 100 days and every new item of the room, once on this computer. At most 5 s, no flashes, gone at any key or click (the
  * key goes no further – it never clicks what is under it); it waits for the main window to be open and in front, and
- * never shows with the game module off, in the quiet modes (also the night's) or in „Odcinam się”. One at a time, in
- * the order of their days; the one shown is held here, whatever the next counts of the game say.
+ * never shows with the game module off, in the quiet modes (also the night's) or in „Odcinam się”. An item of the room waits while „Pokój” is put
+ * away (D1130) – not marked as shown, so it comes when you use the room again. One at a time, in the order of their days; the one shown is held
+ * here, whatever the next counts of the game say.
  */
 import { useEffect, useState } from 'react'
 import type { Celebration as CelebrationItem } from '@shared/engine/progress'
 import { useData } from '../../store/data'
+import { useFeature } from '../../store/features'
 import { useGame } from '../../store/game'
 import { useWidget } from '../../store/widget'
 import { celebrationText } from './gameText'
@@ -18,6 +20,7 @@ const SHOW_MS = 5000
 export function Celebration() {
   const due = useGame((s) => s.game?.due ?? null)
   const on = useData((s) => s.rd.general.modules.game)
+  const room = useFeature('room')
   const calm = useWidget((s) => !!s.view && !s.view.quiet && !s.view.hidden && !s.view.night)
   const [front, setFront] = useState(() => document.visibilityState === 'visible' && document.hasFocus())
   const [showing, setShowing] = useState<CelebrationItem | null>(null)
@@ -38,12 +41,13 @@ export function Celebration() {
   // The next one, when nothing shows and it may: remembered at once (once on this computer, also if the app closes now).
   useEffect(() => {
     if (showing || !allowed) return
-    const next = due?.find((c) => !done.has(c.key))
+    const next = due?.find((c) => !done.has(c.key) && (room || c.kind !== 'room'))
     if (!next) return
     setShowing(next)
     void window.rd.celebrated([next.key]).catch(() => undefined)
-  }, [showing, allowed, due, done])
+  }, [showing, allowed, due, done, room])
   const key = showing?.key ?? null
+  const gone = !room && showing?.kind === 'room'
   useEffect(() => {
     if (!key) return
     const dismiss = () => {
@@ -51,7 +55,7 @@ export function Celebration() {
       setShowing(null)
     }
     // A quiet mode, „Odcinam się” or the module off meanwhile: gone at once.
-    if (!on || !calm) return dismiss()
+    if (!on || !calm || gone) return dismiss()
     const t = setTimeout(dismiss, SHOW_MS)
     const onKey = (e: KeyboardEvent) => {
       e.preventDefault()
@@ -63,7 +67,7 @@ export function Celebration() {
       clearTimeout(t)
       window.removeEventListener('keydown', onKey, { capture: true })
     }
-  }, [key, on, calm])
+  }, [key, on, calm, gone])
   if (!showing) return null
   const text = celebrationText(showing)
   const close = () => {

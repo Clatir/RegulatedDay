@@ -820,7 +820,7 @@ function CostUnfold({ cost, mode, close }: { cost: BarCost; mode: BarMode; close
       )}
       <div className="flex flex-wrap gap-1.5">
         <BarButton mode={mode} testId="bar-cost-reset" pressed={!cost.own} onAct={() => send({ k: 'reset' })}>
-          {resetLabel(cost)}
+          {resetLabel(cost, !cost.noRoutine)}
         </BarButton>
         <BarButton mode={mode} accent testId="bar-cost-done" onAct={close}>
           Gotowe
@@ -1323,6 +1323,10 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
     setRoutineLine(line)
   }
   const routineOpen = unfold === 'routine' ? (view.routines.find((r) => r.line === routineLine) ?? null) : null
+  // „Ocena puli” put away while it stands unfolded (D1130): it folds.
+  useEffect(() => {
+    if (view.noAssess) setUnfold((x) => (x === 'assess' ? null : x))
+  }, [view.noAssess])
   // „Koszt ▸” (D585): the block it was opened for – another one in front (or none) folds it, a click never goes to a block not named.
   const [costFor, setCostFor] = useState<string | null>(null)
   const openCost = () => {
@@ -1547,7 +1551,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
               <BarButton mode={mode} testId="bar-group-request" onAct={() => toggle('request')}>
                 Prośba ▸
               </BarButton>
-              {view.signals && (
+              {view.signals && !view.noAssess && (
                 <BarButton mode={mode} testId="bar-group-assess" onAct={() => toggle('assess')}>
                   {ASSESS_GROUP_TEXT}
                 </BarButton>

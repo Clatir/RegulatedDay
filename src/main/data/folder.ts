@@ -78,6 +78,8 @@ import { shortNightOf, type ShortNight } from '@shared/engine/shortNight'
 import { acceptCheckinAt, acceptedCheckinEvent, CHECKIN_DONE_TEXT, CHECKIN_GONE_TEXT, CHECKIN_SKIPPED_DAY_TEXT, checkedIn, checkinEvent, checkinOpen, strandedCheckin, USUAL_ANSWERS, type CheckinWriteResult } from '@shared/engine/checkin'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
+import { featureOn } from '@shared/model/features'
+import { ownSteps } from '@shared/model/routineSteps'
 import { routineCostsOf, routineFrom, routinesRegenAfterOf, type Routine } from '@shared/model/routines'
 import { countDatesToRead, ruleDates, seriesFrom, seriesLast, seriesPlans, typeOfDays, type Series, type SeriesPlan } from '@shared/model/series'
 import type { CsvDay } from '@shared/engine/csv'
@@ -1276,7 +1278,12 @@ export class DataFolder {
       }
       const names = namesOn(date)
       // An occurrence of a series is found as its series (one record, D401), never once per day.
-      return plan.filter((b) => b.origin !== 'series').map((b) => ({ date, id: b.id, title: blockName(b, names), note: b.note, ...(b.steps.length ? { steps: b.steps.map((x) => ({ title: x.title })) } : {}) }))
+      return plan
+        .filter((b) => b.origin !== 'series')
+        .map((b) => {
+          const steps = ownSteps(b, routines, !featureOn(rd, 'routines'))
+          return { date, id: b.id, title: blockName(b, names), note: b.note, ...(steps.length ? { steps: steps.map((x) => ({ title: x.title })) } : {}) }
+        })
     })
     return { blocks: per.flat(), complete }
   }

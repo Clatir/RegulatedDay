@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { plural } from '@shared/format'
 import { routinesDue } from '@shared/engine/routineCheck'
 import { PanelHandle, handleLook, useHandleFocus, useSwipe } from '../../components/PanelHandle'
+import { useDueRoutines } from '../../store/features'
 import { focusHandleOf, panelId, setPanelHidden } from '../../store/dayPanels'
 import { useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
@@ -70,7 +71,7 @@ export function railLabel(warnings: number, routine: boolean): string {
  * top is its look. By the keyboard the focus goes on to the panel's handle (T4693). No `aria-controls`: the panel is not in the window (T4812).
  */
 export function DayRail({ model, routines, past }: { model: DayModel; routines: boolean; past: boolean }) {
-  const all = useData((s) => s.routines)
+  const all = useDueRoutines()
   const { warnings, routine } = railNews(model, routines, past, all)
   const show = () => setPanelHidden('side', false)
   const drag = useSwipe('left', show, false)

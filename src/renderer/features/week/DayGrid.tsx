@@ -12,7 +12,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent, type ReactNode } from 'react'
 import type { HorizonBlock, HorizonDay } from '@shared/engine/week'
 import type { Costs } from '@shared/model/categories'
+import { featureOn } from '@shared/model/features'
 import type { PlanBlock } from '@shared/model/plan'
+import { ownSteps } from '@shared/model/routineSteps'
 import { logicalClock, plDate } from '@shared/format'
 import { whole } from '@shared/nowrap'
 import type { DragKey } from '@shared/engine/groupDrag'
@@ -29,6 +31,7 @@ import { ContextMenu, menuBind } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
 import { useDense } from '../../store/density'
 import { CopyToggle } from '../../components/touchBars'
+import { withoutAway } from '../../lib/awayWords'
 import { usePressGesture } from '../../lib/usePressGesture'
 import { applyTemplateEntry } from '../templates/applyMenu'
 import { useApplyFlow } from '../templates/ApplyTemplate'
@@ -38,6 +41,7 @@ import { useDeleteSelected } from '../../lib/deleteKey'
 import { useNewShortcut } from '../../lib/escape'
 import { useData, type SaveAnswer } from '../../store/data'
 import { useNow } from '../../lib/clock'
+import { useFeature, useFeatures } from '../../store/features'
 import { useMachine, useTheme } from '../../store/machine'
 import { tileLook } from './tileLook'
 import { openDay, openPick, setBlockDraft, toast } from '../../store/ui'
@@ -256,6 +260,7 @@ export function DayGrid({
   /** An action under the words of a tile's reserve hint (N20 – a slot for the page; N3 puts „Wstaw regenerację tutaj” there); `date` – the column's day. Left out – the hint only tells. */
   reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode
 }) {
+  const routinesOn = useFeature('routines')
   const { rd, routines, requests, templates } = useData()
   // UX19 (P28): the right button on a day's heading – „Zastosuj szablon ▸” for that day, through the flow of „Zastosuj do…”.
   const [dayMenu, setDayMenu] = useState<{ date: string; at: { x: number; y: number } } | null>(null)
@@ -940,7 +945,7 @@ export function DayGrid({
             applyTemplateEntry(templates, apply.busy, (t) => void apply.start(t, [dayMenu.date]), 'week-day-menu-apply'),
             { kind: 'separator' },
             { label: 'Zapisz jako szablon…', onPick: () => setSaving({ kind: 'template', date: dayMenu.date, ids: null }), testId: 'week-day-menu-save-template' },
-            { label: 'Zapisz jako rutynę…', onPick: () => setSaving({ kind: 'routine', date: dayMenu.date, ids: null }), testId: 'week-day-menu-save-routine' }
+            ...(routinesOn ? [{ label: 'Zapisz jako rutynę…', onPick: () => setSaving({ kind: 'routine' as const, date: dayMenu.date, ids: null }), testId: 'week-day-menu-save-routine' }] : [])
           ]}
         />
       )}
@@ -971,6 +976,7 @@ function ColumnHeading({ day, brightness, short = false, onContext }: { day: Hor
   // D1009: the computer's longer „regeneracja 300 min ✓ (minimum 90)”; the phone's narrow columns keep the shorter words.
   const phone = useCompact()
   const regen = regenLine(day, phone)
+  const features = useFeatures()
   // D901 (T4963): the phone's „Gęsta” – the heading's lines closer (the day, its type, the boundary and the regeneration were five to six lines of a 96 px column).
   const dense = useDense()
   if (short) {
@@ -1013,7 +1019,7 @@ function ColumnHeading({ day, brightness, short = false, onContext }: { day: Hor
       type="button"
       onClick={() => openDay(day.date)}
       {...menuBind(onContext)}
-      title={`${WEEKDAY_FULL[index]} – otwórz plan dnia (prawy przycisk – zastosuj szablon albo zapisz dzień jako szablon czy rutynę)`}
+      title={withoutAway(`${WEEKDAY_FULL[index]} – otwórz plan dnia (prawy przycisk – zastosuj szablon albo zapisz dzień jako szablon czy rutynę)`, features)}
       data-testid={`week-day-${day.date}`}
       data-paste-day={day.date}
       data-when={day.when}
@@ -1148,7 +1154,7 @@ function DayColumn({
     for (const b of day.blocks) {
       if (b.outsidePlan) continue
       const d = sourceDiff(horizonSource(b), b.cost, day.date, o)
-      if (d) out.set(b.id, sourceDiffText(d))
+      if (d) out.set(b.id, sourceDiffText(d, featureOn(names.rd, 'routines')))
     }
     return out
   }, [day.blocks, day.date, templates, names.routines, names.settings, names.rd, today])
@@ -1331,7 +1337,7 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
   // D430: a block with its own name says its category beside its hours.
   const kind = blockKind(b.named, names)
   // D440: the counter of the steps „✓ 3/4” (none – nothing).
-  const counter = stepsCounter(b.steps)
+  const counter = b.steps ? stepsCounter(ownSteps({ routine: b.named.routine, task: b.named.task ?? null, steps: b.steps }, names.routines, !featureOn(names.rd, 'routines'))) : null
   // D501: the cost in the tile's bottom right; a low tile has it at the end of the name's row, one beside another shows it only while the pointer is over it.
   // D957 (the phone): a low tile (under 30 px – the name's row is all it has) says its name, not the label of the cost – it stays on a taller tile (a corner under the name, in the seven columns too) and in the block's panel.
   const costAt = !b.cost || row ? null : lanes > 1 ? 'hover' : height >= 30 ? 'corner' : compact ? null : 'row'
@@ -1342,7 +1348,7 @@ export function BlockBox({ place, row, block: b, swaps = false, swapTarget = fal
   // D526: a tile beside another has its label without spaces („1·1·1·1”) also in „3 dni”, so most of its top row still drags the block.
   // D713: „Regeneracja po bloku” in the window of the cost – a block of the plan, not a regeneration (its own, else its routine's, variant's, subcategory's).
   const rules = names.settings.categories[b.categoryId]
-  const regen = !b.outsidePlan && rules && rules.kind !== 'regen' ? regenAfterOfBlock({ regenAfter: b.regenAfter, routine: b.named.routine, variantId: b.named.variantId }, rules, names.routines) : undefined
+  const regen = !b.outsidePlan && rules && rules.kind !== 'regen' ? regenAfterOfBlock({ regenAfter: b.regenAfter, routine: b.named.routine, variantId: b.named.variantId }, rules, names.routines, featureOn(names.rd, 'routines')) : undefined
   const costLabel = (className: string) => b.cost && <TileCost cost={b.cost} id={`week:${date}:${b.id}`} testId={`week-block-${date}-${b.id}-cost`} tight={tight || costAt === 'hover'} className={className} place={costAt ?? undefined} changed={changed} trial={trial} source={onCosts ? source : undefined} scale={onCosts && !b.outsidePlan ? () => blockScale({ where: 'day', ref: date, version: null, block: { id: b.id, durationMin: b.durationMin }, named: b.named, names }) : undefined} onNoEnergy={onCosts ? onNoEnergy : undefined} regenAfter={regen} onRegenAfter={onCosts && regen ? onRegenAfter : undefined} onChange={onCosts} />
   const title = `${name} · ${logicalClock(b.startMin)}–${logicalClock(b.endMin)} · ${blockStateText(b.state, b.outsidePlan)}${b.supposed ? ` · ${SUPPOSED_TILE_TEXT}` : ''}${b.background ? ' · w tle' : ''}${attach ? ` · ${attachBadgeTitle(attach)}` : ''}`
   const nameContent = (

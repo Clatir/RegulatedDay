@@ -9,6 +9,7 @@ import type { DayData } from '@shared/api'
 import { fixesNeedHistory, morningFixes, morningHabits, sideBShown, type MorningWorld } from '@shared/engine/morningInput'
 import { SIDE_B_ASKED } from '@shared/engine/morningList'
 import { habitDates, type WeekFix } from '@shared/engine/weekFixes'
+import { featureOn } from '@shared/model/features'
 import { useNow } from '../../lib/clock'
 import { useData } from '../../store/data'
 import { useDurationHistory } from '../../store/durationHistory'
@@ -27,8 +28,9 @@ let last: Read | null = null
  * The fixes of the Monday `date`: undefined – no such row; null – not counted yet, or a day of the week (or the history its lengths need) cannot be read now.
  */
 export function useWeekFixes(date: string, asked: Readonly<Record<string, string>>, names: Names, world: () => MorningWorld): WeekFix[] | null | undefined {
-  const on = sideBShown(date, asked[SIDE_B_ASKED] != null)
   const { rd, templates, lectures, seriesPlans, allDay, stamp } = useData()
+  // „Strona B” put away in „Czego nie używasz?” (D1130): no row, so nothing of the week is read.
+  const on = featureOn(rd, 'sideB') && sideBShown(date, asked[SIDE_B_ASKED] != null)
   const folder = useData((s) => s.view?.folder ?? null)
   const open = useData((s) => s.view?.status === 'open')
   const reread = useNow(REREAD_MS)

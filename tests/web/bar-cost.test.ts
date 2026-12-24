@@ -121,6 +121,9 @@ describe('„Koszt ▸” w „⋯” paska (D585)', () => {
     expect(q('bar-cost-reset')!.textContent).toBe('Jak wariant (−3·−1·−2·−3)')
     await render(work({ cost: cost({ baseFrom: 'routine' }) }), 'panel')
     expect(q('bar-cost-reset')!.textContent).toBe('Jak rutyna (1·1·1·1)')
+    // „Rutyny” schowane (D1130): powrót zostaje, bez ich słowa.
+    await render(work({ cost: cost({ baseFrom: 'routine', noRoutine: true }) }), 'panel')
+    expect(q('bar-cost-reset')!.textContent).toBe('Bez własnego kosztu (1·1·1·1)')
   })
 
   it('[−] [+] ±1, z Shift ±10 – na pasku pulpitu też (Shift z kliknięcia, bez fokusu); szybkie kliknięcia liczą się każde', async () => {

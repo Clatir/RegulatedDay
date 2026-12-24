@@ -108,6 +108,37 @@ describe('lista (makieta B)', () => {
     await until(() => (q('week-fixes-accept') as unknown as { disabled: boolean }).disabled, 'nic do przyjęcia')
   })
 
+  it('„Strona B” schowana w „Czego nie używasz?” (D1130): bez wiersza i bez czytania tygodnia – na karcie i na pasku; „Zatwierdź” o poprawkach milczy', async () => {
+    const weekRead: string[] = []
+    const x = await monday({
+      unread: true,
+      prepare: (dir) => {
+        const file = join(dir, 'rd.json')
+        const raw = JSON.parse(readFileSync(file, 'utf8')) as RawRecord
+        writeFileSync(file, JSON.stringify({ ...raw, general: { ...(raw.general as RawRecord | undefined), features: { sideB: false } } }))
+      },
+      wrap: (rd) => {
+        const read = rd.dayData!
+        rd.dayData = (d) => {
+          weekRead.push(d)
+          return read(d)
+        }
+      }
+    })
+    await until(() => q('morning-words') != null, 'plan poranny')
+    expect(q('side-b')).toBeNull()
+    expect(q('week-fixes')).toBeNull()
+    expect(q('morning-plan')!.textContent).not.toMatch(/poprawk|Strona B/i)
+    const bar = (x.hub as unknown as { morning: { list(): Promise<{ write: MorningWrite }> } }).morning
+    const { write } = await bar.list()
+    expect(write.rows).not.toContain('sideB')
+    expect(morningBarDetail(write).whole).not.toMatch(/poprawk/i)
+    await click('morning-approve')
+    await toast('Zapisano')
+    // The oldest day of the week is read by nothing but the list.
+    expect(weekRead).not.toContain(addDays(WEEK_TODAY, -7))
+  })
+
   /** Thursday's log held by OneDrive from the start (the hub has never read it) till `free`. */
   const locked = () => {
     let on = true

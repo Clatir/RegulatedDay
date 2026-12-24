@@ -22,6 +22,7 @@ import { approveEvents, boundaryClock, fixesNeedHistory, morningAhead, morningBa
 import { CHECKIN_ROW, MORNING_MET, morningSavedText, SIDE_B_ASKED, type MorningWrite } from '@shared/engine/morningList'
 import { CLOSE_UNDO, type CloseOptions } from '@shared/engine/ritual'
 import { habitDates, type WeekFix } from '@shared/engine/weekFixes'
+import { featureOn } from '@shared/model/features'
 import type { ResultCode } from '@shared/engine/timer'
 import type { LoggedPools } from '@shared/model/categories'
 import type { Answer, CloseHow } from '@shared/model/events'
@@ -168,7 +169,7 @@ export class BarMorningPlan {
    */
   private async fixes(model: DayModel, names: Names, world: MorningWorld): Promise<WeekFix[] | null | undefined> {
     const { date } = model
-    if (!sideBShown(date, model.dayFile?.asked[SIDE_B_ASKED] != null)) return undefined
+    if (!featureOn(names.rd, 'sideB') || !sideBShown(date, model.dayFile?.asked[SIDE_B_ASKED] != null)) return undefined
     try {
       const days = Object.fromEntries(await Promise.all(habitDates(date).map(async (d) => [d, await this.d.day(d)] as const)))
       const habits = morningHabits(date, days, world, model.ctx.now)

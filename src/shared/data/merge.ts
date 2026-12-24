@@ -315,8 +315,10 @@ function entryEdits(keys: ReadonlySet<string> | undefined, before: Record<string
  * first tick on two computers is two fields that both stay – never one whole map meeting the other's as a question.
  * A day's answers too (T6507): `asked` and `sessions` – „Zatwierdź” of the morning plan writes many at once, and the
  * same answers given on two devices apart (the first of the day on each) are the same fields with the same values, never a question.
+ * rd.json's `general` too (T6831, D1130): its maps `features` and `modules` – the first function put away on one device and another one on the
+ * other are two switches, never two whole maps to choose from.
  */
-export const LEAF_MAPS: Partial<Record<FileKind, ReadonlySet<string>>> = { day: new Set(['stepsDone', 'asked', 'sessions']), request: new Set(['stepsDone']) }
+export const LEAF_MAPS: Partial<Record<FileKind, ReadonlySet<string>>> = { day: new Set(['stepsDone', 'asked', 'sessions']), request: new Set(['stepsDone']), settings: new Set(['general']) }
 
 /**
  * Lists of records with ids written item by item and field by field (T944, D419): rd.json's `calendars` and `categoryGroups` (D510, T1310). The first item of a

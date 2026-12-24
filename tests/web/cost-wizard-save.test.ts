@@ -234,6 +234,16 @@ describe('jeden zapis kosztów i „Cofnij” (D729, T3485)', () => {
     expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 1 wydarzenia')
   })
 
+  it('„Rutyny” schowane (D1130): zapis nie rusza rutyny, a jej liczby z przebiegu (albo z poprzedniej podpowiedzi) czekają w podpowiedzi', async () => {
+    const old = { saved: NOW, patterns: noPatterns(), values: { 'r:r1': { head: 7 }, 'r:r2': { body: 5 } } }
+    rdJson = { ...rdJson, general: { features: { routines: false } }, costWizard: { ...(rdJson.costWizard as object), hint: old } }
+    await reloadData()
+    // The screen lists no routine while they are put away (`useWizardItems`).
+    expect(await applyWizard(itemsNow().filter((i) => i.kind !== 'routine'), run())).toBe(2)
+    expect('costs' in routineRaw('r1')).toBe(false)
+    expect((rdJson.costWizard as { hint: { values: unknown } }).hint.values).toEqual({ 'c:inne': { emotions: 8 }, 'v:sprawy/przy-komputerze': { head: 10 }, 'r:r1': { head: -2 }, 'r:r2': { body: 5 } })
+  })
+
   it('nic do zapisu (T3535, zmienia T3497) – 0, komunikat; nic nie idzie: szkic i stara podpowiedź zostają', async () => {
     const old = { saved: NOW, patterns: noPatterns(), values: { 'c:inne': { head: 1 } } }
     rdJson = { ...rdJson, costWizard: { ...(rdJson.costWizard as object), hint: old } }

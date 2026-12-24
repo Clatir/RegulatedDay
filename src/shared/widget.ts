@@ -199,6 +199,8 @@ export interface WidgetView {
   fewer: boolean
   /** The signals and the relative assessment (the energy module on). */
   signals: boolean
+  /** „Ocena puli ▸” is put away in „Czego nie używasz?” (D1130): the signals stand without it. */
+  noAssess?: true
   /** The night's quiet: only the time and the running block with Dalej, Przedłuż, Koniec pracy and „Prośba ▸” (D346). */
   night: boolean
   /** The cost of a first click waiting for the second. */
@@ -264,6 +266,8 @@ export interface BarCost extends BlockCosts {
   name: string
   /** The tile's warning under a cost past ±5 while a computer of an older version is in the folder (D568, `wideCostWarning`); absent – none. */
   warning?: string
+  /** Its base is a routine's and „Rutyny” are put away (D1130): the button back to it names no routine (`resetLabel`). */
+  noRoutine?: true
 }
 
 /** A click of „Koszt ▸” (D585): a step of a pool (±1, with Shift ±10), a typed number, „Jak podkategoria” – an intent over what is written. */

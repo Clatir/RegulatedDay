@@ -18,6 +18,7 @@ import { chosenLength, newUserBlock } from '@shared/engine/planEdit'
 import { logicalClock } from '@shared/format'
 import { skippedHourOf } from '@shared/time/day'
 import { endOf } from '@shared/blockEnd'
+import { featureOn } from '@shared/model/features'
 import { BLOCK_NAME_MAX, type PlanBlock } from '@shared/model/plan'
 import { Choice, DurationField, EndField, TextField, TimeField } from '../../components/fields'
 import { useCompact } from '../../components/compact'
@@ -321,7 +322,7 @@ export function NewBlockPopover({
       </Field>
       {/* D713: „Regeneracja po bloku” – the subcategory's until chosen (not for a regeneration). */}
       {names.settings.categories[categoryId]?.kind !== 'regen' && (
-        <Field label={REGEN_AFTER_NAME} labelWidth={70} hint={regenAfter ? undefined : regenAfterOfBlock({ regenAfter: undefined, routine, variantId }, names.settings.categories[categoryId], names.routines).hint}>
+        <Field label={REGEN_AFTER_NAME} labelWidth={70} hint={regenAfter ? undefined : regenAfterOfBlock({ regenAfter: undefined, routine, variantId }, names.settings.categories[categoryId], names.routines, featureOn(names.rd, 'routines')).hint}>
           <RegenAfterChoice value={regenAfter ?? regenAfterOfBlock({ regenAfter: undefined, routine, variantId }, names.settings.categories[categoryId], names.routines).mode} onChange={(mode) => change({ regenAfter: mode })} testId="week-new-regen-after" />
         </Field>
       )}

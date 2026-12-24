@@ -244,6 +244,22 @@ describe('D1070: sygnały od razu w „⋯”, ocena puli pod „Ocena puli ▸�
     expect(q('bar-unfold-more')).toBeNull()
   })
 
+  it('„Ocena puli” schowana w „Czego nie używasz?” (D1130): sygnały zostają, przycisku nie ma; schowana przy otwartym rozwinięciu – ono się zwija', async () => {
+    for (const mode of ['main', 'panel', 'desktop'] as const) {
+      await bar(work({ noAssess: true }), mode)
+      press(q('bar-group-more')!, mode)
+      expect(q('bar-signals'), mode).not.toBeNull()
+      expect(q('bar-group-request'), mode).not.toBeNull()
+      expect(q('bar-group-assess'), mode).toBeNull()
+    }
+    await bar(work())
+    click(q('bar-group-more')!)
+    click(q('bar-group-assess')!)
+    expect(q('bar-unfold-assess')).not.toBeNull()
+    await act(async () => root!.render(createElement(Bar, { view: work({ noAssess: true }), mode: 'panel' })))
+    expect(q('bar-unfold-assess')).toBeNull()
+  })
+
   it('moduł energii wyłączony (`signals` false): ani sygnałów, ani „Ocena puli ▸” w „⋯”', async () => {
     await bar(work({ signals: false }))
     click(q('bar-group-more')!)

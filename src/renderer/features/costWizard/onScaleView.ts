@@ -56,11 +56,12 @@ export function scaleDraft(scale: WizardScale, hint: WizardHint | null, row: Pic
 const BASE_WORD: Record<string, string> = { c: 'podkategoria', v: 'wariant', r: 'rutyna' }
 
 /** What a row of the window says: the dot at the number it has (or was moved to), the dashed circle where it was, the words. */
-export function scaleRowView(row: Pick<WizardItem, 'key'>, values: OnScaleValues, it: WizardItem, pool: Pool, draft: Pick<WizardDraft, 'scale' | 'patterns'>, follow: FollowedSource | null = null): RowView {
+export function scaleRowView(row: Pick<WizardItem, 'key'>, values: OnScaleValues, it: WizardItem, pool: Pool, draft: Pick<WizardDraft, 'scale' | 'patterns'>, follow: FollowedSource | null = null, routinesOn = true): RowView {
   const now = it.current[pool]
   const shown = shownScale(row, values, it, pool, follow)
   const parts = [wordOf(draft.scale, shown)]
-  if (it.origin === 'unset' && pickedValue(values, row, it.key, pool) == null) parts.push(`jak ${BASE_WORD[it.baseKey?.slice(0, 1) ?? 'c'] ?? 'podkategoria'}`)
+  // „jak rutyna” is not said while „Rutyny” are put away (D1130).
+  if (it.origin === 'unset' && pickedValue(values, row, it.key, pool) == null && (routinesOn || !it.baseKey?.startsWith('r'))) parts.push(`jak ${BASE_WORD[it.baseKey?.slice(0, 1) ?? 'c'] ?? 'podkategoria'}`)
   if (shown !== now) parts.push(`było ${costNumber(now)}`)
   return { kind: 'set', value: shown, ghost: shown !== now ? now : null, pattern: isPattern(draft.patterns[pool], it.key), text: parts.join(' · ') }
 }

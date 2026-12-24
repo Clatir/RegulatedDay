@@ -15,6 +15,7 @@ import { blockStepsEdits, routineSaveEdits, routineVersionEdits, taskStepsEdits,
 import { templateJson } from '@shared/model/defaults'
 import { dayFileFrom, templateFrom, type PlanBlock } from '@shared/model/plan'
 import { requestFrom } from '@shared/model/requests'
+import { featureOn } from '@shared/model/features'
 import type { Routine, RoutineVersion } from '@shared/model/routines'
 import type { Step, StepOp } from '@shared/model/steps'
 import { logicalDayOf } from '@shared/time/day'
@@ -50,8 +51,16 @@ function blockChange(date: string, block: PlanBlock, seen: RawRecord | null | un
   }).then(result)
 }
 
-/** The routines the window knows now (D473: the list of a block's routine without steps of its own). */
-const routinesNow = (): readonly Routine[] => useData.getState().routines
+/**
+ * The routines the window knows now (D473: the list of a block's routine without steps of its own) and whether „Rutyny” are put away (D1130): their steps
+ * are not shown then, but the lists written still have them – they come back whole.
+ */
+const routinesNow = (): { routines: readonly Routine[]; away: boolean } => ({ routines: useData.getState().routines, away: !featureOn(useData.getState().rd, 'routines') })
+/** … for what only the card and the switch of the version do: none while they are put away. */
+const cardRoutines = (): readonly Routine[] => {
+  const r = routinesNow()
+  return r.away ? [] : r.routines
+}
 
 /**
  * A step of a block ticked off (`done`) or not on its day (the panel's box – D440): never a change of the block itself (a
@@ -60,7 +69,7 @@ const routinesNow = (): readonly Routine[] => useData.getState().routines
  * window knows it, for one not readable now. `finished` – saved, and the tick made the list whole (D474: the block then ends).
  */
 export async function tickBlockStep(date: string, block: PlanBlock, stepId: string, done: boolean, seen?: RawRecord | null): Promise<StepsDone> {
-  return withList(date, block, seen, (day, task) => tickEdits({ date, day, block, stepId, done, task, routines: routinesNow() }))
+  return withList(date, block, seen, (day, task) => tickEdits({ date, day, block, stepId, done, task, ...routinesNow() }))
 }
 
 /** What a tick or a routine's save did: as `StepsResult`, and the list after it with `finished` (saved and whole – D474). */
@@ -84,7 +93,7 @@ async function withList(date: string, block: PlanBlock, seen: RawRecord | null |
  * panel (`stepsDone`). `steps` of the answer – the list after it (its „N z M”), `finished` – it is whole.
  */
 export function saveRoutineSteps(date: string, block: PlanBlock, version: RoutineVersion, done: readonly string[], seen?: RawRecord | null, undone: readonly string[] = []): Promise<StepsDone> {
-  return withList(date, block, seen, (day, task) => routineSaveEdits({ date, day, block, version, done, undone, task, routines: routinesNow() }))
+  return withList(date, block, seen, (day, task) => routineSaveEdits({ date, day, block, version, done, undone, task, routines: cardRoutines() }))
 }
 
 /**
@@ -94,7 +103,7 @@ export function saveRoutineSteps(date: string, block: PlanBlock, version: Routin
  * the list of the block's routine (D473) – the routine's list with the change becomes the block's own (T1102).
  */
 export function changeBlockSteps(date: string, block: PlanBlock, op: StepOp, seen?: RawRecord | null): Promise<StepsResult> {
-  return blockChange(date, block, seen, (day, task) => blockStepsEdits({ date, day, block, op, task, routines: routinesNow() }))
+  return blockChange(date, block, seen, (day, task) => blockStepsEdits({ date, day, block, op, task, ...routinesNow() }))
 }
 
 /**
@@ -102,7 +111,7 @@ export function changeBlockSteps(date: string, block: PlanBlock, op: StepOp, see
  * that version's list; the ticks stay the day's.
  */
 export function pickRoutineVersion(date: string, block: PlanBlock, version: RoutineVersion, seen?: RawRecord | null): Promise<StepsResult> {
-  return blockChange(date, block, seen, (day) => routineVersionEdits({ date, day, block, version, routines: routinesNow() }))
+  return blockChange(date, block, seen, (day) => routineVersionEdits({ date, day, block, version, routines: cardRoutines() }))
 }
 
 /**

@@ -20,7 +20,7 @@ import { gameLine, nextText, SEASON_NAMES, stepHelp, stepText, wayName, weekLabe
 /** The statuses of this many last days. */
 const STATUS_DAYS = 14
 
-/** „Otwórz Ustawienia” of the empty room (D471): the settings at their „Moduły” (the search's way to a section – `pick`). */
+/** „Otwórz Ustawienia” of the empty room (D471, D1130): the settings at their „Moduły” – the game on, or the room put away (the search's way to a section – `pick`). */
 export const openModules = (): void => openPick({ page: 'settings' }, { kind: 'setting', id: 'settings-modules' })
 
 export function RoomPage() {
@@ -32,7 +32,7 @@ export function RoomPage() {
   const today = useData((s) => s.view?.today ?? '')
   const b = useMachine((s) => s.prefs.brightness)
   const theme = useTheme()
-  if (!on) return <EmptyState why="Gra jest wyłączona – włączysz ją w Ustawieniach → Moduły." action={{ label: 'Otwórz Ustawienia', run: openModules }} data-testid="room-off" />
+  if (!on) return <EmptyState why="Gra jest wyłączona – włączysz ją w Ustawieniach → Moduły. Nie używasz „Pokoju”? Odznaczysz go tam pod „Czego nie używasz?”." action={{ label: 'Otwórz Ustawienia', run: openModules }} data-testid="room-off" />
   if (!game) {
     // Not counted yet, or the count failed before any came: never „no game” for someone with months of it.
     if (failed) return <EmptyState why="Nie mogę teraz policzyć gry – spróbuję za chwilę sam." data-testid="room-failed" />
