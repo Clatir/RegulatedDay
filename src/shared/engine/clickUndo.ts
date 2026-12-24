@@ -69,7 +69,9 @@ export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], id
   if (!list.every(standsAlone)) {
     const mine = new Set(list.map((e) => e.id))
     const last = list.reduce((a, b) => (compareEvents(a, b) >= 0 ? a : b))
-    const blocks = new Set(list.map(blockOf).filter((b): b is string => b != null))
+    // An `undo` the click wrote names no block of its own: the block is the one of the event it took back (an end by an absence, D1126).
+    const blockTouched = (e: AnyEvent): string | null => blockOf(e) ?? (e.k === 'undo' ? blockOf(byId.get(String((e as { target?: unknown }).target)) ?? e) : null)
+    const blocks = new Set(list.map(blockTouched).filter((b): b is string => b != null))
     const extendsOnly = list.every(isExtension)
     const touches = (e: AnyEvent) => (!extendsOnly && (DEPENDS.has(e.k) || e.k === 'work.end')) || (blockOf(e) != null && blocks.has(blockOf(e)!))
     if (restMoved.some((b) => blocks.has(b))) return CLICK_UNDO_TEXT.later

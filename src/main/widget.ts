@@ -2284,17 +2284,22 @@ export class WidgetEngine {
     return changed ? { back: [], changed } : { back, changed }
   }
 
-  /** „Cofnij” of „Skończono: … · zadanie zrobione” (D1095), after the end is taken back: the task as before the click, its next one gone. */
-  private async untickTask(task: TaskTick, left = TICKED_TASK_LEFT): Promise<void> {
+  /**
+   * „Cofnij” of „Skończono: … · zadanie zrobione” (D1095), after the end is taken back: the task as before the click, its next one gone. False – not written
+   * now (said: `left`), another try may do it; true – written, or the record changed since for good (said).
+   */
+  private async untickTask(task: TaskTick, left = TICKED_TASK_LEFT): Promise<boolean> {
     const folder = this.d.folder()
-    if (!folder) return
+    if (!folder) return false
     try {
       const { back, changed } = await this.tickInverse(folder, task)
       const res = back.length ? await this.d.edit(back) : []
       if (changed || !res.every(isWritten)) this.say(TICKED_TASK_CHANGED)
+      return true
     } catch (e) {
       this.say(left)
       this.d.log('warn', 'pasek: cofnięcie odhaczenia zadania', e)
+      return false
     }
   }
 
@@ -2646,9 +2651,10 @@ export class WidgetEngine {
     if (held) this.setPending(null)
     this.markUndoing(u, held)
     try {
-      // The phone's answer of „Zadanie zrobione?” (D1126) wrote only the task's record – no events to take back.
-      const r: TimerResult = u.record ? { ok: true, why: null, confirm: null } : await this.d.timer({ a: 'undoClick', ids: u.ids, day: u.day })
-      if (u.record) await this.untickTask(u.record, 'Nie cofnięto – odpowiedź zmienisz w „Sprawach”.')
+      // The phone's answer of „Zadanie zrobione?” (D1126) wrote only the task's record – no events to take back; not written – said, the line stays (T6466).
+      const r: TimerResult = u.record
+        ? { ok: await this.untickTask(u.record, 'Nie cofnięto – spróbuj jeszcze raz albo zmień odpowiedź w „Sprawach”.'), why: null, confirm: null }
+        : await this.d.timer({ a: 'undoClick', ids: u.ids, day: u.day })
       // Refused for good with a task ticked off (D1095): it stays done, so the line stays too – „Wraca na listę” needs no end taken back.
       if (r.code === 'clickGone' && u.task && !u.task.back) {
         u.gone = true

@@ -473,3 +473,6 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6467 | Cofnięcie samych przedłużeń zależy tylko od zdarzeń ich bloku (`extendsOnly`); start albo koniec innego bloku go nie blokuje. |
 | T6480 | D1126 (wiersz pod zwiniętą linią „Teraz”) przeniesione z paczki 5 do 1.71.0: bez niego „Skończyłem” na zwiniętej linii telefonu odhaczałoby zadanie bez widocznego „Cofnij”. |
 | T6481 | Pozycje „Do przejrzenia” bez odpowiedzi do startu paczki 1.71.0 → „zostawione 24.12.2026” (`.claude/profil-projektu.md` „Zapis”): grupy D580–D639, D658–D661, D815–D816, D896–D897, D914–D927, D933–D939, D975–D1011, D1032–D1036, D1056 z T6074–T6076, D1085, D1086, D1088–D1090, D1092. D1091 czeka na jawną odpowiedź. |
+| T6482 | „Cofnij” odpowiedzi „Zadanie zrobione?” na telefonie: `untickTask` mówi, czy zapisał; niezapisane – wiersz stoi do końca 10 s i drugie „Cofnij” próbuje znowu. |
+| T6483 | Blokada 0,4 s po zmianie wiersza (`html[data-row-fresh]`) nie działa, gdy nad osią stoi arkusz albo okno – inaczej dotknięcie „Odrzuć” w arkuszu nowego bloku trafiało w `main` i zapisywało szkic. |
+| T6484 | `clickUndoEvents`: blokiem kliknięcia jest też blok zdarzenia, które kliknięcie cofnęło (`undo.target`) – „Cofnij” takiej odpowiedzi jest odmawiane, gdy blok skończył się albo stanął w międzyczasie. |

@@ -146,3 +146,26 @@ test('wiersz się pojawia: oś właśnie zjechała, więc przez chwilę dotknię
   await expect(page.locator('html')).not.toHaveAttribute('data-row-fresh', 'on')
   expect(await under()).not.toBe('MAIN')
 })
+
+test('otwarty arkusz bloku: wiersz pod linią się zmienia, a dotknięcia arkusza dalej trafiają w jego przyciski (T6483)', async ({ page }) => {
+  await meeting(page, { width: 390 })
+  const guard = (on: boolean) =>
+    page.evaluate((v) => {
+      if (v) document.documentElement.dataset.rowFresh = 'on'
+      else delete document.documentElement.dataset.rowFresh
+    }, on)
+  // The guard as the row's change sets it, held for as long as the test needs: a sheet over the axis takes taps all the same.
+  await page.getByTestId('block-ob').tap()
+  const sheet = page.getByTestId('phone-block-sheet')
+  await expect(sheet).toBeVisible()
+  const hit = () =>
+    page.evaluate(() => {
+      const b = [...document.querySelectorAll<HTMLElement>('[data-testid="phone-block-sheet"] button')].find((x) => x.getBoundingClientRect().height > 20 && x.textContent)!
+      const r = b.getBoundingClientRect()
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === b
+    })
+  expect(await hit()).toBe(true)
+  await guard(true)
+  expect(await hit()).toBe(true)
+  await guard(false)
+})

@@ -44,6 +44,27 @@ describe('„Cofnij” kliknięcia paska (undoClick, D564 P18)', () => {
     expect(click(s, '08:43', { a: 'undoClick', ids: next.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.undone })
   })
 
+  it('odpowiedź, która cofnęła samoczynny koniec bloku: „Cofnij” działa, ale nie, gdy blok w międzyczasie skończył się naprawdę (T6484)', () => {
+    const answered = () => {
+      const s = day()
+      click(s, '08:00', { a: 'start', block: 'a' })
+      const at = s.at('08:20')
+      s.write([{ k: 'block.end', at, block: 'a', done: true, rule: 'absence' }], at)
+      const end = s.events.at(-1)!.id
+      const from = s.events.length
+      s.write([{ k: 'undo', at: s.at('08:40'), target: end, reason: 'leave' }, { k: 'question.answer', at: s.at('08:40'), question: 'away:x', answer: 'leave', value: null }], s.at('08:40'))
+      expect(fgId(s, '08:41')).toBe('a')
+      return { s, ids: s.events.slice(from).map((e) => e.id) }
+    }
+    const free = answered()
+    expect(click(free.s, '08:41', { a: 'undoClick', ids: free.ids })).toMatchObject({ ok: true })
+    expect(free.s.state('08:42').facts.blocks.get('a')?.endedAt).toBe(260)
+    const ended = answered()
+    ended.s.write([{ k: 'block.end', at: ended.s.at('08:50'), block: 'a', done: true }], ended.s.at('08:50'), 'pcb')
+    expect(click(ended.s, '08:51', { a: 'undoClick', ids: ended.ids })).toMatchObject({ ok: false, why: CLICK_UNDO_TEXT.later })
+    expect(ended.s.state('08:52').facts.blocks.get('a')?.endedAt).toBe(290)
+  })
+
   it('„Koniec pracy” cofnięte: blok biegnie, zaparkowany wraca do planu, koniec pracy znów niepotwierdzony', () => {
     const s = day([block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'b', cat: 'inne', at: '10:00', min: 60 })])
     click(s, '08:00', { a: 'start', block: 'a' })

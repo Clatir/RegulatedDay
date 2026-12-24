@@ -43,11 +43,15 @@ const flex = (id: string, startMin: number, durationMin = 60, more: Record<strin
 const seedDay = (blocks: unknown[]) => put(paths.day(DAY), { schema: 1, date: DAY, sessions: { londyn: 'no', ny: 'no' }, blocks })
 
 beforeEach(() => {
+  busy.edit = false
   root = mkdtempSync(join(tmpdir(), 'rd-phone-row-'))
   dataDir = join(root, 'data')
   seedDay([flex('a', 10 * 60), flex('b', 14 * 60)])
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+/** The folder refuses a write (held by OneDrive): „Cofnij” of a record's edit cannot be written now. */
+const busy = { edit: false }
 
 async function make(onPhone = true, from = 10 * 60) {
   const clock = { wall: placeLogical(DAY, from), mono: 1_000_000 }
@@ -61,7 +65,7 @@ async function make(onPhone = true, from = 10 * 60) {
       await w.refresh()
       return { ok: r.ok, why: r.ok ? null : r.why, confirm: r.confirm, ...(r.wrote ? { wrote: r.wrote } : {}) }
     },
-    edit: (entries) => folder.edit(entries),
+    edit: (entries) => (busy.edit ? Promise.reject(new Error('folder zajęty')) : folder.edit(entries)),
     felt: (c) => folder.barFelt(c),
     answer: async (id, answer, value) => {
       const r = await folder.answer(id, answer, value)
@@ -256,6 +260,20 @@ describe('wiersz pod zwiniętą linią po odpowiedzi (D1126)', () => {
     expect(under(t)).toMatchObject({ kind: 'result', text, actions: ['Cofnij'] })
     await tap(t, 'Cofnij')
     expect(read<Record<string, unknown>>(TASK)).toMatchObject(before)
+    expect(under(t)).toMatchObject({ kind: 'question', id: `task:${DAY}:a` })
+  })
+
+  it('„Cofnij” odpowiedzi o zadaniu, którego nie da się teraz zapisać: wiersz stoi dalej, a drugie „Cofnij” oddaje zadanie (T6482)', async () => {
+    const t = await taskAsked()
+    await tap(t, 'Tak')
+    busy.edit = true
+    await tap(t, 'Cofnij')
+    expect(t.w.current().note?.text).toBe('Nie cofnięto – spróbuj jeszcze raz albo zmień odpowiedź w „Sprawach”.')
+    expect(under(t)).toMatchObject({ kind: 'result', text: '„Raport” – zadanie zrobione', actions: ['Cofnij'] })
+    expect(read<{ state: string }>(TASK).state).toBe('done')
+    busy.edit = false
+    await tap(t, 'Cofnij')
+    expect(read<{ state: string }>(TASK).state).toBe('planned')
     expect(under(t)).toMatchObject({ kind: 'question', id: `task:${DAY}:a` })
   })
 
