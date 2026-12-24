@@ -16,6 +16,8 @@ import type { CloseOptions, RitualValue, RitualView } from './engine/ritual'
 import type { CasesRitual } from './engine/cases'
 import type { QuickPeople } from './quickRequest'
 import type { QuickCategory } from './quickDates'
+import { priorityFrom, type Priority } from './model/requests'
+import { isIsoDate } from './time/zone'
 import type { ResultCode } from './engine/timer'
 import type { GroupSkip } from './engine/groupEdit'
 import type { DayRun, DoneSkipWhy } from './engine/templateApply'
@@ -171,6 +173,22 @@ export interface CaseDays {
    * that cannot be read now (left out of `files` too, but read again in a moment). Absent – none, or a main process before it.
    */
   broken?: string[]
+}
+
+/** What the buttons of the phone's sheet „Dodaj” add to the title (D1125): „Ważne”, and „Na oś” – the place on the axis counted at the save. */
+export interface QuickExtra {
+  priority?: Priority
+  at?: { date: string; startMin: number }
+}
+
+/** What came over the bridge as `QuickExtra` – only its fields of the right kind; undefined – none. */
+export function quickExtraFrom(v: unknown): QuickExtra | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const { priority, at } = v as Record<string, unknown>
+  const p = priorityFrom(priority)
+  const a = at && typeof at === 'object' ? (at as Record<string, unknown>) : null
+  const place = a && typeof a.date === 'string' && isIsoDate(a.date) && typeof a.startMin === 'number' && Number.isInteger(a.startMin) && a.startMin >= 0 && a.startMin < 1680 ? { date: a.date, startMin: a.startMin } : null
+  return p || place ? { ...(p ? { priority: p } : {}), ...(place ? { at: place } : {}) } : undefined
 }
 
 /** The quick capture saved (D385): the new task's id and its title as saved (D470 – without the words of dates); refused – why (no folder, no title). */
@@ -1295,7 +1313,7 @@ export interface RdApi {
   /** „Pokaż w folderze” of a file attachment. */
   showAttachment(id: string): Promise<AttachmentOpen>
   /** The quick capture (D385): a task of your own with this title into „Skrzynka” (the window „Do Skrzynki”) – or a request, „Imię: treść” (D1122; `asRequest` – the field was opened as one). */
-  quickAdd(title: string, like?: TaskLike, asRequest?: boolean): Promise<QuickAddResult>
+  quickAdd(title: string, like?: TaskLike, asRequest?: boolean, extra?: QuickExtra): Promise<QuickAddResult>
   /** A pasted list (N11, D605): each line as the quick capture takes a title, at most 50, in one edit; its „Cofnij” is `quickUndo(batch)`. */
   quickAddMany(lines: string[], asRequest?: boolean): Promise<QuickAddManyResult>
   /** The people „Imię: …” of the quick capture may name (D1122). */

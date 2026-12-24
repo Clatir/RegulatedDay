@@ -208,7 +208,7 @@ test('D1007: szybki wpis (arkusz „Dodaj”) i szkic bloku – okno z nazwą, f
   await foldMorning(page)
   await page.getByTestId('phone-nav-quick').focus()
   await page.getByTestId('phone-nav-quick').click()
-  const quick = page.getByRole('dialog', { name: 'Do Skrzynki' })
+  const quick = page.getByRole('dialog', { name: 'Dodaj' })
   await expect(quick).toBeVisible()
   await expect(quick).toHaveAttribute('aria-modal', 'true')
   await circle(page, 'phone-quick-sheet', 12)
@@ -322,20 +322,23 @@ function ratioOf(page: Page, testId: string): Promise<number> {
   }, testId)
 }
 
-test('D1008: „Dodaj” (szybki wpis – wyłączony i włączony, szkic bloku) i aktywna pozycja dolnego menu mają kontrast ≥ 4,5 : 1', async ({ page }) => {
+test('D1008: szybki wpis („Na oś” wyłączony, „Do Skrzynki” i „Na oś” włączone), „Dodaj” szkicu bloku i aktywna pozycja dolnego menu mają kontrast ≥ 4,5 : 1', async ({ page }) => {
   await openPhone(page, { hour: 10.5 })
   await foldMorning(page)
   expect(await ratioOf(page, 'phone-nav-today'), 'the active place of the bottom menu').toBeGreaterThanOrEqual(4.5)
   await page.getByTestId('phone-nav-quick').click()
   await expect(page.getByTestId('phone-quick-sheet')).toBeVisible()
-  await expect(page.getByTestId('quick-save')).toBeDisabled()
+  // D1125: a day gone by typed – no place on the axis, „Na oś” waits.
+  await page.getByTestId('quick-title').fill('Coś do zrobienia @1.01.2020')
+  await expect(page.getByTestId('quick-axis')).toBeDisabled()
   await settle(page)
-  expect(await ratioOf(page, 'quick-save'), 'quick entry „Dodaj” disabled').toBeGreaterThanOrEqual(4.5)
+  expect(await ratioOf(page, 'quick-axis'), 'quick entry „Na oś” disabled').toBeGreaterThanOrEqual(4.5)
   await page.getByTestId('quick-title').fill('Coś do zrobienia')
-  await expect(page.getByTestId('quick-save')).toBeEnabled()
-  expect(await ratioOf(page, 'quick-save'), 'quick entry „Dodaj” enabled').toBeGreaterThanOrEqual(4.5)
-  // The audit of the page too: no low pair of a „Dodaj” among the sheet's texts.
-  const low = (await audit(page)).lowContrast.filter((l) => l.text === 'Dodaj')
+  await expect(page.getByTestId('quick-axis')).toBeEnabled()
+  expect(await ratioOf(page, 'quick-axis'), 'quick entry „Na oś” enabled').toBeGreaterThanOrEqual(4.5)
+  expect(await ratioOf(page, 'quick-save'), 'quick entry „Do Skrzynki” enabled').toBeGreaterThanOrEqual(4.5)
+  // The audit of the page too: no low pair of a save or of „Dodaj” among the sheet's texts.
+  const low = (await audit(page)).lowContrast.filter((l) => l.text === 'Dodaj' || l.text === 'Do Skrzynki' || l.text.startsWith('Na oś'))
   expect(low).toEqual([])
   await page.getByTestId('phone-quick-close').click()
   await page.getByTestId('day-add').click()

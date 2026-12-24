@@ -44,6 +44,8 @@ export function quickNowMin(today: string, at: number): number | null {
 
 /** The longest title the bar repeats after a quick capture (D470): the bar has a line, not a field. */
 export const QUICK_SAID_MAX = 40
+/** Nothing to make a sprawa of – no text, or words of dates alone (another try of the same text would add nothing either). */
+export const QUICK_NOTHING_TEXT = 'Wpisz, co zapisać.'
 
 /**
  * What the bar and the window say after a quick capture (D470): the title as the folder saved it, cut when long. D601: put on the axis

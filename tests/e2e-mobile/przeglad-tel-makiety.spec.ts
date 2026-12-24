@@ -110,6 +110,8 @@ test('M2: szybki wpis nad klawiaturą', async ({ page }) => {
   await page.waitForTimeout(400)
   const title = page.getByTestId('quick-title')
   await title.tap()
+  // D1125: the saves stand with a title.
+  await title.fill('Kupić baterie')
   const m = (kbTop: number) =>
     page.evaluate((kt) => {
       const rel = (id: string) => {

@@ -12,15 +12,21 @@
  * A list of lines pasted into the field (N11, D605, D606) is asked about under it first („Dodać 5 spraw? · Enter · Esc – jeden tytuł”); Enter saves the
  * lines as sprawy and the window stays open with „Dodano 5 spraw · Cofnij” under the field until the text changes (or `UNDO_LINE_MS`), Esc pastes one title.
  * The phone shows it as a sheet (TEL4, T4200): `onSaved` (a title saved) and `onDone` (Esc) close the sheet as they hide the computers' window.
- * D847 (T4470): there it has „Dodaj” beside the field and „Wyślij” on the keyboard, no word of Enter or Esc, buttons in the pasted list's question; the text
+ * D847 (T4470): there it has „Wyślij” on the keyboard (= „Do Skrzynki”), no word of Enter or Esc, buttons in the pasted list's question; the text
  * is the sheet's (`text` / `onText`: it survives the sheet's closing, as it stays in the computers' hidden window).
+ * D1125: under the phone's field – with a title „Dziś · Jutro · 15 min · 30 min · Ważne” (a button and a word of the title are one setting,
+ * `setQuickWord`; „Ważne” has no word – `important` / `onImportant`, kept with the text) and „Do Skrzynki” with „Na oś · HH:MM” (the place
+ * counted again at the save); empty – „Prośba teraz” and „+ Blok” (`onNewBlock`).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { TITLE_MAX } from '@shared/model/requests'
-import { pickPerson, quickEntry, quickEntryPreview, type QuickPerson } from '@shared/quickRequest'
+import { DEFAULT_ESTIMATE_MIN, DEFAULT_TASK_MIN, TITLE_MAX } from '@shared/model/requests'
+import type { QuickExtra } from '@shared/api'
+import { setQuickWord, type QuickWordSet } from '@shared/quickDates'
+import { pickPerson, quickEntry, quickEntryPreview, type QuickEntry, type QuickPerson } from '@shared/quickRequest'
 import { QUICK_UNDO_ASKED, quickListSavedText, quickUndoText } from '@shared/quickList'
 import { QUICK_NAME, QUICK_SAVED_MARK, QUICK_SAVED_MS, QUICK_SAVED_SPARE_MS, QUICK_WORDS_HINT } from '@shared/quickName'
-import { quickSavedText } from '@shared/quickSaid'
+import { NOT_PLACED, notPlacedBefore, quickNowMin, quickSavedText } from '@shared/quickSaid'
+import { logicalDayOf } from '@shared/time/day'
 import { UNDO_LINE_MS, WINDOW_EDGE } from '@shared/widget'
 import { useCompact } from '../components/compact'
 import { cx } from '../components/ui'
@@ -30,8 +36,18 @@ import { PasteAnswer } from './PasteAnswer'
 import { usePasteList } from './usePasteList'
 import { useTaskLike } from '../features/cases/TaskLikeHint'
 import { EntryPreview, PersonChips } from '../features/cases/QuickRequest'
+import { freeStartNow, QuickChips, QuickSaves, RequestNow } from '../features/cases/QuickPhone'
 
-export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldRequest, onAsRequest }: { onDone?: () => void; onSaved?: (title: string, request?: true) => void; text?: string; onText?: (text: string) => void; asRequest?: boolean; onAsRequest?: (v: boolean) => void }) {
+/** Where a saved title went on the axis (D601), or why not – for the phone's message. */
+export interface QuickPlacement {
+  placed?: string
+  notPlaced?: string
+}
+
+/** The length of the block „Na oś” would make: the words, else the similar task accepted (D1121), else the default of the kind. */
+const lengthOf = (e: QuickEntry, likeMin: number | undefined): number => e.words.estimateMin ?? (e.request ? DEFAULT_ESTIMATE_MIN : (likeMin ?? DEFAULT_TASK_MIN))
+
+export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldRequest, onAsRequest, important: heldImportant, onImportant, onNewBlock }: { onDone?: () => void; onSaved?: (title: string, request?: true, placement?: QuickPlacement) => void; text?: string; onText?: (text: string) => void; asRequest?: boolean; onAsRequest?: (v: boolean) => void; important?: boolean; onImportant?: (v: boolean) => void; onNewBlock?: () => void }) {
   const compact = useCompact()
   const [own, setOwn] = useState('')
   const text = held ?? own
@@ -52,6 +68,10 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
   const [ownRequest, setOwnRequest] = useState(false)
   const asRequest = heldRequest ?? ownRequest
   const setAsRequest = onAsRequest ?? setOwnRequest
+  // D1125: „Ważne” of the phone's sheet (the priority P2).
+  const [ownImportant, setOwnImportant] = useState(false)
+  const important = heldImportant ?? ownImportant
+  const setImportant = onImportant ?? setOwnImportant
   // The draft of a task „+ Prośba do kolejki” found in the field: untouched, it is a task's again at the shortcut's next showing.
   const draft = useRef<string | null>(null)
   const entryOf = (t: string) => (today == null ? null : quickEntry(t, { today, categories, nowMin, people, asRequest }))
@@ -100,23 +120,41 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
       window.removeEventListener('focus', gone)
     }
   }, [saved])
-  const save = async () => {
+  // „Na oś” (D1125): the day of the words (else today) and the typed hour, else the free place counted at this very moment; null – no place.
+  const placeNow = async (): Promise<QuickExtra['at'] | null> => {
+    const at = Date.now()
+    const day = logicalDayOf(at)
+    const now = quickEntry(text, { today: day, categories, nowMin: quickNowMin(day, at), people, asRequest })
+    const date = now.words.doDate ?? day
+    const startMin = now.words.startMin ?? (await freeStartNow(date, lengthOf(now, suggest.like?.estimateMin), at))
+    return startMin == null ? null : { date, startMin }
+  }
+  const save = async (onAxis = false) => {
     if (busy) return
     setBusy(true)
     try {
-      const r = asRequest ? await window.rd.quickAdd(text, undefined, true) : suggest.like ? await window.rd.quickAdd(text, suggest.like) : await window.rd.quickAdd(text)
+      const place = onAxis ? await placeNow() : undefined
+      if (place === null) {
+        setError(`Nie zapisano – nie da się teraz policzyć miejsca na osi. „${QUICK_NAME}” zapisze bez niego.`)
+        return
+      }
+      const extra: QuickExtra | null = place || (compact && important) ? { ...(compact && important ? { priority: 'p2' as const } : {}), ...(place ? { at: place } : {}) } : null
+      const r = extra ? await window.rd.quickAdd(text, asRequest ? undefined : suggest.like, asRequest, extra) : asRequest ? await window.rd.quickAdd(text, undefined, true) : suggest.like ? await window.rd.quickAdd(text, suggest.like) : await window.rd.quickAdd(text)
       if (r.ok) {
         setText('')
         draft.current = null
         // The computers' window stays with the request's „Cofnij” – and stays a request's for the next one; the phone's sheet closes.
         if (compact && !r.asked) setAsRequest(false)
+        setImportant(false)
         suggest.reset()
       }
       // A request of the computers' window stays with its „Cofnij” (D1122).
       const undoable = r.ok && r.request && !r.asked && !compact && r.batch ? { text: quickSavedText(r.title ?? '', r), batch: r.batch, until: Date.now() + UNDO_LINE_MS } : null
       setListLine(undoable)
       if (r.ok && !r.asked) {
-        if (r.request) onSaved?.(r.title ?? '', true)
+        const placement = r.placed || r.notPlaced ? { ...(r.placed ? { placed: r.placed } : {}), ...(r.notPlaced ? { notPlaced: r.notPlaced } : {}) } : null
+        if (placement) onSaved?.(r.title ?? '', r.request, placement)
+        else if (r.request) onSaved?.(r.title ?? '', true)
         else onSaved?.(r.title ?? '')
       }
       // The phone's sheet closes at once (`onSaved`, D847) – the mark is the computers' window's; only while it has the focus: a window hidden
@@ -180,6 +218,32 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
   // The offer (D1121) gives way to whatever the line under the field has to say – and Tab with it.
   const offers = !paste.question && !error && !asked && !listLine && !saved
   const chips = request && !paste.question && !listLine && !saved
+  // D1125: the phone's buttons – what the words set is lit (with the similar task accepted), a tap writes the word.
+  const empty = text.trim() === ''
+  const words = entry?.words ?? null
+  // „Ważne” goes with the text, whatever emptied the field – a key, a button taking its word off, a person taken off.
+  useEffect(() => {
+    if (empty && important) setImportant(false)
+  }, [empty, important, setImportant])
+  // The button leaves the cursor in the title, before the words (`setQuickWord`).
+  const caret = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const at = caret.current
+    caret.current = null
+    if (at != null && document.activeElement === input.current) input.current?.setSelectionRange(at, at)
+  })
+  const setWord = (set: QuickWordSet) => {
+    if (today == null) return
+    const next = setQuickWord(text, input.current?.selectionStart ?? text.length, set, today, request ? [] : categories, nowMin)
+    caret.current = next.at
+    setText(next.text)
+    setError(null)
+    setAsked(null)
+  }
+  // Why no block can stand on the day or at the hour written – as the save would say it; „Na oś” is off.
+  const refused = !compact || !words?.doDate ? null : words.startMin != null ? notPlacedBefore(words.doDate, words.startMin, Date.now()) : words.doDate < logicalDayOf(Date.now()) ? NOT_PLACED.dayGone : null
+  const more = [compact && important && !empty ? 'ważne' : null, refused ? `nie stanie na osi: ${refused}` : null].filter(Boolean)
+  const shownPreview = more.length ? { head: preview?.head ?? null, rest: [preview?.rest, ...more].filter(Boolean).join(' · ') } : preview
   const pick = (person: QuickPerson | null) => {
     const next = pickPerson(text, people.people, { picked: person, selected: entry?.request?.person?.id ?? null, asRequest })
     draft.current = null
@@ -198,8 +262,10 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
     grown.current = extra
     window.rd.quickGrow?.(extra)
   })
+  const saves = compact && !paste.question && !empty
+  // The phone's sheet is its own frame: no border nor padding of the computers' window inside it – only the space at the bottom, which the saves standing there carry themselves.
   return (
-    <div className={cx('flex flex-col justify-center gap-1 border bg-panel px-3 py-2', compact ? 'min-h-full border-line' : 'h-full')} style={compact ? undefined : { borderColor: WINDOW_EDGE }} data-testid="quick">
+    <div className={cx('flex flex-col', compact ? cx('gap-2', !saves && 'pb-3') : 'h-full justify-center gap-1 border bg-panel px-3 py-2')} style={compact ? undefined : { borderColor: WINDOW_EDGE }} data-testid="quick">
       {!compact && (
         // The computers' window has room for one line under the field: the offer stands beside the name, what the words set – under the field, both whole.
         <div className="flex items-center justify-between gap-2 whitespace-nowrap">
@@ -214,7 +280,7 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
           id="quick-title"
           ref={input}
           autoFocus
-          className={cx('input', compact ? 'min-w-0 flex-1' : 'w-full')}
+          className="input w-full"
           value={text}
           readOnly={saved}
           maxLength={TITLE_MAX}
@@ -245,12 +311,10 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
           }}
           data-testid="quick-title"
         />
-        {compact && (
-          <button type="button" className="h-[44px] shrink-0 rounded-md border border-lamp bg-lamp-soft px-4 text-[14px] text-fg-strong disabled:opacity-(--disabled-action)" disabled={busy || !text.trim()} onClick={() => void save()} data-testid="quick-save">
-            Dodaj
-          </button>
-        )}
       </div>
+      {compact && !empty && !paste.question && (
+        <QuickChips today={today} doDate={words?.doDate ?? null} estimateMin={words?.estimateMin ?? (request ? null : (suggest.like?.estimateMin ?? null))} typedMin={words?.estimateMin ?? null} important={important} onWord={setWord} onLikeLength={suggest.dropLength} onImportant={() => setImportant(!important)} />
+      )}
       {paste.question ? (
         <PasteAnswer paste={paste} testId="quick-paste" />
       ) : error ? (
@@ -274,10 +338,11 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
         <span className="text-[12px] text-fg" data-testid="quick-saved">
           {QUICK_SAVED_MARK}
         </span>
-      ) : preview || (compact && suggest.hint) ? (
-        <span className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+      ) : shownPreview || (compact && (suggest.hint || !empty)) ? (
+        // The phone keeps the line's room with a title – a word typed never moves the field.
+        <span className={cx('flex flex-wrap items-center gap-2 text-[12px] text-muted', compact && 'min-h-[18px]')}>
           {compact && suggest.hint}
-          {preview && <EntryPreview preview={preview} testId="quick-preview" />}
+          {shownPreview && <EntryPreview preview={shownPreview} testId="quick-preview" />}
         </span>
       ) : (
         !compact && (
@@ -290,6 +355,19 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
         <div ref={row} className={compact ? 'pt-1' : 'max-h-[100px] shrink-0 overflow-y-auto'}>
           <PersonChips people={people.people} selected={entry?.request?.person?.id ?? null} onPick={pick} />
         </div>
+      )}
+      {compact && !paste.question && empty && !request && (
+        <>
+          {people.on && <RequestNow onDone={() => onDone?.()} />}
+          {onNewBlock && (
+            <button type="button" className="mt-auto h-[44px] w-full shrink-0 rounded-md border border-line-strong text-[14px] text-fg" onClick={onNewBlock} data-testid="quick-block">
+              + Blok
+            </button>
+          )}
+        </>
+      )}
+      {saves && (
+        <QuickSaves date={words ? (words.doDate ?? today) : null} typedStart={words?.startMin ?? null} refused={refused != null} lengthMin={entry ? lengthOf(entry, suggest.like?.estimateMin) : DEFAULT_TASK_MIN} busy={busy} onInbox={() => void save()} onAxis={() => void save(true)} />
       )}
     </div>
   )
