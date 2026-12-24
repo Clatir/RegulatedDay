@@ -188,4 +188,54 @@ describe('okienko „Nowy blok” w „Tygodniu”', () => {
     await press(again, 'Enter')
     expect(added()).toMatchObject({ name: 'Za', categoryId: 'inne' })
   })
+
+  it('T6771: kliknięcie przycisku pod listą od razu po pisaniu – lista stoi do puszczenia myszy, potem znika', async () => {
+    const input = await popover()
+    await type(input, 'sp')
+    expect(list()!.getAttribute('data-mode')).toBe('list')
+    const more = host!.querySelector<HTMLElement>('[data-testid="week-new-more"]')!
+    const mouse = (type: string, buttons = 0) => act(async () => void more.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, buttons })))
+    vi.useFakeTimers()
+    try {
+      await mouse('mousedown', 1)
+      // What the browser does next: the cursor leaves „Nazwa” and the letters become the name.
+      await act(async () => input.blur())
+      expect(input.value).toBe('sp')
+      expect(texts().length).toBeGreaterThan(0)
+      await mouse('mousemove', 1)
+      expect(list()).not.toBeNull()
+      await mouse('mouseup')
+      await act(async () => void vi.runAllTimers())
+      expect(list()).toBeNull()
+      // A release the page never heard of (outside the window): the next move without a button.
+      input.focus()
+      await type(input, 'spa')
+      await mouse('mousedown', 1)
+      await act(async () => input.blur())
+      expect(list()).not.toBeNull()
+      await mouse('mousemove')
+      await act(async () => void vi.runAllTimers())
+      expect(list()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('T6771: wciśnięta „Podkategoria” otwiera swoją listę już na miejscu – podpowiedzi znikają przed nią', async () => {
+    const input = await popover()
+    await type(input, 'sp')
+    const select = host!.querySelector<HTMLSelectElement>('select[data-testid="week-new-category"]')!
+    await act(async () => void select.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, buttons: 1 })))
+    await act(async () => input.blur())
+    expect(list()).toBeNull()
+  })
+  it('T6771: wyjście z pola klawiszem chowa listę od razu, także po wcześniejszym kliknięciu w pole', async () => {
+    const input = await popover()
+    await type(input, 'sp')
+    await act(async () => void input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1 })))
+    await act(async () => void input.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })))
+    await act(async () => new Promise((r) => setTimeout(r)))
+    expect(list()).not.toBeNull()
+    await act(async () => input.blur())
+    expect(list()).toBeNull()
+  })
 })

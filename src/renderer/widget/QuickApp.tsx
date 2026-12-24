@@ -130,7 +130,8 @@ export function QuickApp({ onDone, onSaved, text: held, onText, asRequest: heldR
     return startMin == null ? null : { date, startMin }
   }
   const save = async (onAxis = false) => {
-    if (busy) return
+    // A second Enter (or one held) in the field just emptied: nothing to save, and the line with „Cofnij” stays (T6770).
+    if (busy || (listLine && !text.trim())) return
     setBusy(true)
     try {
       const place = onAxis ? await placeNow() : undefined

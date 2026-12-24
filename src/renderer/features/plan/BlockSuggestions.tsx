@@ -3,7 +3,7 @@
  * of those the words name. A click (a tap) or ↑ / ↓ and Enter takes one; Enter without a choice does what the field did before, Tab moves on.
  * One for the panel („Dziś”, „Szablony”) and the small window of „Tydzień”.
  */
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import type { PlanBlock } from '@shared/model/plan'
 import { availableBlocks, suggestBlocks, suggestedPatch, suggestionText, takesLength, type BlockSuggestion } from '@shared/similar'
 import { useCompact } from '../../components/compact'
@@ -23,6 +23,8 @@ export interface BlockSuggest {
     combo: { listId: string; activeId: string | null; expanded: boolean } | undefined
   }
 }
+
+const RELEASES = ['mouseup', 'dragend', 'keydown'] as const
 
 export function useBlockSuggest(o: {
   /** A new block: else nothing is read and nothing shown. */
@@ -47,11 +49,46 @@ export function useBlockSuggest(o: {
   const [given, setGiven] = useState<number | null>(null)
   const handle = useRef<FieldHandle | null>(null)
   const listId = useId()
-  const shown = o.on && !taken && (typed != null || o.name === '') ? suggestBlocks(all, typed ?? '') : null
+  // A mouse button pressed below the list takes the cursor from „Nazwa”: the letters become the name and the list would go before the button is
+  // released – what is under it would jump up and the click miss. The list stays as it was until then (T6771).
+  const [held, setHeld] = useState<ReturnType<typeof suggestBlocks> | null>(null)
+  const pressed = useRef(false)
+  const shown = held ?? (o.on && !taken && (typed != null || o.name === '') ? suggestBlocks(all, typed ?? '') : null)
   const items = shown?.items ?? []
   const categories = o.names.settings.categories
   const length = { yours: o.lengthYours === true, given }
   const at = active != null && active < items.length ? active : null
+  const open = items.length > 0
+  useEffect(() => {
+    if (!open) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const down = (e: MouseEvent) => {
+      clearTimeout(timer)
+      // A select opens its own list at the press, where it stands then: the suggestions go before it, not under it.
+      pressed.current = !(e.target instanceof Element && e.target.closest('select'))
+    }
+    // The click comes right after the release: the list goes once it has been told.
+    const up = () => {
+      timer = setTimeout(() => {
+        pressed.current = false
+        setHeld(null)
+      })
+    }
+    // A release the page was not told of (outside the window, over a native menu): the next move without a button, or a key.
+    const moved = (e: MouseEvent) => {
+      if (pressed.current && !e.buttons) up()
+    }
+    window.addEventListener('mousedown', down, true)
+    window.addEventListener('mousemove', moved, true)
+    for (const e of RELEASES) window.addEventListener(e, up, true)
+    return () => {
+      clearTimeout(timer)
+      pressed.current = false
+      window.removeEventListener('mousedown', down, true)
+      window.removeEventListener('mousemove', moved, true)
+      for (const e of RELEASES) window.removeEventListener(e, up, true)
+    }
+  }, [open])
   const take = (s: BlockSuggestion) => {
     // The letters typed to find it are no name of the block.
     handle.current?.drop()
@@ -79,6 +116,7 @@ export function useBlockSuggest(o: {
     list: items.length ? <SuggestionList id={listId} mode={shown!.mode} items={items} active={at} takesLength={takesLength(o.now, categories, length)} onPick={take} /> : null,
     field: {
       onType: (text) => {
+        setHeld(text == null && pressed.current ? shown : null)
         setTyped(text)
         setActive(null)
         if (text != null) setTaken(false)
