@@ -36,7 +36,7 @@ import {
 import { repeatPatched, REPEAT_ONLY_TASK, taskRepeatJson, type TaskRepeatInput } from '../model/taskRepeat'
 import { logicalDayOf, ownLogicalMinuteOf, weekStart } from '../time/day'
 import { addDays, isIsoDate, weekday } from '../time/zone'
-import { durationLabel } from '../format'
+import { countLabel, durationLabel } from '../format'
 import type { DayContext, DayState } from './day'
 import { compareEvents, type AnyEvent } from '../model/events'
 import { foldFacts, type DayFacts } from './facts'
@@ -872,7 +872,10 @@ export function taskAnswerRaw(raw: Raw, answer: 'done' | 'back', at: number): Ra
 
 /** What the evening ritual of a day says about „Sprawy” (D383, D384, D402). */
 export interface CasesRitual {
-  /** On „Dziś” of the day and not done: back in „W tym tygodniu” at the 04:00 after it (D383). */
+  /**
+   * On „Dziś” of the day and not done: back in „W tym tygodniu” at the 04:00 after it (D383) – not one its date „Wykonać” brings to „Dziś” of the day after
+   * by itself (D1096: „Wszystkie jutro” set it).
+   */
   back: RequestRecord[]
   /** „Zadanie zrobione?” nobody answered (D384). */
   questions: TaskQuestion[]
@@ -882,12 +885,25 @@ export interface CasesRitual {
 
 export function casesRitual(date: string, today: string, records: readonly RequestRecord[], questions: readonly TaskQuestion[]): CasesRitual {
   const asked = new Set(questions.map((q) => q.task))
+  const next = addDays(date, 1)
   return {
-    back: records.filter((r) => onTodayOf(r, date) === date && !asked.has(r.id)).sort((a, b) => a.createdAt - b.createdAt),
+    back: records.filter((r) => onTodayOf(r, date) === date && doDayOf(r) !== next && !asked.has(r.id)).sort((a, b) => a.createdAt - b.createdAt),
     questions: [...questions],
     someday: weekday(date) === 7 ? records.filter((r) => listOf(r, today) === 'someday').length : null
   }
 }
+
+/**
+ * D1096: the sprawy „Wszystkie jutro” takes of those left of „Dziś” of the day `date` – not one with its own later date „Wykonać” (it comes back on that day;
+ * one click never writes over a date you chose).
+ */
+export const tomorrowIds = (back: readonly RequestRecord[], date: string): string[] => back.filter((r) => r.doDate == null || r.doDate <= date).map((r) => r.id)
+/** The page the bar's „Pokaż ▸” of that line asks the window for (T6398): „Dziś” with the ritual's card unfolded on its sprawy – as the card's own „Pokaż ▸”. */
+export const RITUAL_CASES_PAGE = 'ritualCases'
+/** The line of the ritual and of the bar (D1096): „Niezrobione z „Dziś”: 2”, its button „Wszystkie jutro (2)” and what it says after the click. */
+export const casesLeftText = (n: number): string => `Niezrobione z „Dziś”: ${n}`
+export const casesTomorrowLabel = (n: number): string => `Wszystkie jutro (${n})`
+export const casesTomorrowText = (n: number): string => `${countLabel(n, 'sprawa', 'sprawy', 'spraw')} na jutro`
 
 /** A raw sprawa file of the list (the window's view, the folder's collection) as a record; the broken ones left out. */
 export const casesFrom = (list: readonly unknown[]): RequestRecord[] => list.flatMap((v) => (isRaw(v) ? [requestFrom(v)] : [])).filter((r): r is RequestRecord => !!r)

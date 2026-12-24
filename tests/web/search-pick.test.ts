@@ -3,7 +3,7 @@
  * for; going anywhere by hand drops it, so it never fires later on a screen the user opened for another reason.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import { closeToast, navigate, openCheckin, openDay, openPick, openRitual, takeFoundPick, takePick, useUi } from '@renderer/store/ui'
+import { closeToast, navigate, openCheckin, openDay, openPick, openRitual, openRitualCases, takeFoundPick, takePick, useUi } from '@renderer/store/ui'
 
 beforeEach(() => {
   // The store commits the active field first; there is no document in this environment.
@@ -36,7 +36,7 @@ describe('wybór z wyszukiwarki w stanie okna', () => {
   })
 
   it('przejście ręczne (menu, dzień, rytuał) gubi niewykorzystany wybór', () => {
-    for (const go of [() => navigate('stats'), () => openDay('2026-01-01'), () => openRitual(), () => openCheckin()]) {
+    for (const go of [() => navigate('stats'), () => openDay('2026-01-01'), () => openRitual(), () => openRitualCases(), () => openCheckin()]) {
       openPick({ page: 'templates' }, { kind: 'template', id: 't' })
       go()
       expect(useUi.getState().pick).toBeNull()

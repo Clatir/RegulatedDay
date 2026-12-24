@@ -19,6 +19,7 @@ import { plannedSpan, type BlockInfo } from '@shared/engine/blocks'
 import { reserveMessageId } from '@shared/engine/game'
 import { closeGap, gapId, gapNow, gapsNow, gapText } from '@shared/engine/gaps'
 import { atOf, idxOf } from '@shared/engine/grid'
+import { unrecordedBlocks, type CloseOptions } from '@shared/engine/ritual'
 import { hardEndCurrent, hardEndMessage, type HardEndNow } from '@shared/engine/hardEnd'
 import { classModeEnd, fewerAt, modesOf, type ModePrefs, type Modes } from '@shared/engine/modes'
 import { CLICK_UNDO_TEXT } from '@shared/engine/clickUndo'
@@ -30,7 +31,8 @@ import { WIDE_COST_FROM } from '@shared/model/blockCosts'
 import { olderComputers } from '@shared/model/note'
 import { pushedText } from '@shared/engine/pushApart'
 import { energyOrderVariant } from '@shared/engine/energyOrder'
-import { casesFrom, isDone, TASK_BACK_LABEL, taskAnswerRaw, taskOfBlock, taskQuestionId } from '@shared/engine/cases'
+import { casesFrom, casesLeftText, casesTomorrowLabel, casesTomorrowText, isDone, RITUAL_CASES_PAGE, TASK_BACK_LABEL, taskAnswerRaw, taskOfBlock, taskQuestionId, tomorrowIds } from '@shared/engine/cases'
+import { revertedRaw, tomorrowStep } from '@shared/engine/casesGroup'
 import { nextTaskRaw } from '@shared/engine/caseRepeat'
 import { marketDay } from '@shared/calendar/holidays'
 import { routineSaveEdits, routineStepsNow, routineVersionEdits, tickEdits, type BlockStepsEdit } from '@shared/engine/steps'
@@ -49,10 +51,11 @@ import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { answered } from '@shared/engine/care'
 import { batteryLine, NO_SYNC, syncLines } from '@shared/sync/syncLines'
+import { CONFIRM_PAST_KEPT_TEXT, keptText } from '@shared/groupText'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { QUICK_NAME } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
-import { ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, barLines, type BarPending, type BarRoutine, CLICK_UNDO_MS, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, noFolderView, parkedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, UNDO_LINE_MS, type WidgetView, TICKED_TASK_CHANGED } from '@shared/widget'
+import { ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, barLines, type BarPending, type BarRoutine, byPlanText, CLICK_UNDO_MS, CLOSE_BY_PLAN_PHONE_TEXT, CLOSE_BY_PLAN_TEXT, CLOSE_WITHOUT_TEXT, DAY_ALREADY_CLOSED_TEXT, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, DAY_LINE, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, noFolderView, parkedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, STILL_WORKING_TEXT, TICKED_TASK_CHANGED, UNDO_LINE_MS, unrecordedText, type WidgetView } from '@shared/widget'
 import { clickedDayFelt, DEFAULT_FELT, feltItems, ownFelts } from '@shared/engine/felt'
 import { FeltMemory } from './feltMemory'
 import type { DayContext, DayState } from '@shared/engine/day'
@@ -135,11 +138,12 @@ export interface WidgetDeps {
   felt?: (click: BarFeltClick) => Promise<BarFeltResult>
   /**
    * D1067: the bar's „Jak minął dzień?” – the day's answer (`day.felt`) written and the day closed by the ritual's way (`hub.closeDay`, the windows hear
-   * it); `written` – the close's events for its „Cofnij” (`hub.closeWithFelt`). Undefined – no such line on this bar.
+   * it); `written` – the close's events for its „Cofnij” (`hub.closeWithFelt`). Undefined – no such line on this bar. D1097, D1106: `feel` null – a close
+   * without an answer; `o` – the blocks „według planu” and the end of work that go with it; `confirmed` – how many blocks it took.
    */
-  closeDayFelt?: (day: string, feel: FeltCost) => Promise<{ ok: boolean; why: string | null; written: string[]; code?: string }>
-  /** „Cofnij” of the line after it (D1067): the close taken back (`hub.undoClose`). */
-  undoCloseDay?: (day: string, ids: string[]) => Promise<{ ok: boolean; why: string | null }>
+  closeDayFelt?: (day: string, feel: FeltCost | null, o?: CloseOptions) => Promise<{ ok: boolean; why: string | null; written: string[]; code?: string; confirmed?: number }>
+  /** „Cofnij” of the line after it (D1067): the close taken back (`hub.undoClose`); `kept` – blocks „według planu” changed since, left as they are. */
+  undoCloseDay?: (day: string, ids: string[]) => Promise<{ ok: boolean; why: string | null; kept?: number }>
   /**
    * D1069: „jak zwykle” of the bar's „Jak się czujesz?” – the check-in of eight „nie” judged and written by the folder (`hub.barCheckin` – the windows
    * hear it at once: the card); undefined – the folder's own `barCheckin`.
@@ -155,6 +159,25 @@ interface FeltLine {
   day: string
   block: string
   text: string
+  until: number
+}
+
+/** A sprawa „Wszystkie jutro” changed (D1096): its file, as it was and as the click left it (`revertedRaw`). */
+interface MovedCase {
+  rel: string
+  before: RawRecord
+  after: RawRecord
+}
+
+/**
+ * The sprawy left of „Dziś” after the bar closed the day (D1096): `left` – how many, `ids` – those „Wszystkie jutro” takes (`tomorrowIds`); `moved` – its click
+ * done, the line says so with „Cofnij”; until `until` (mono).
+ */
+interface DayCases {
+  day: string
+  left: number
+  ids: string[]
+  moved: MovedCase[] | null
   until: number
 }
 
@@ -435,6 +458,11 @@ export class WidgetEngine {
   private dayClosed: { day: string; text: string; written: string[]; until: number } | null = null
   /** D1067: a close of the bar going – a second click of its answers starts nothing. */
   private closingDay = false
+  /** D1097: the blocks „bez zapisu” the day's line shows now (`dayFeltView`) – what its answer takes „według planu”. */
+  private dayGone: string[] = []
+  /** D1096: the line of the sprawy left of „Dziś” beside „Dzień zamknięty”, and a write of its click going. */
+  private dayCases: DayCases | null = null
+  private movingCases = false
   /** D1069: the line after the bar's „jak zwykle” – „Check-in: jak zwykle · Cofnij” until `until` (mono); `written` – the check-in its „Cofnij” takes back. */
   private checkinLine: { day: string; written: string[]; until: number } | null = null
   /** D1069: a write of „jak zwykle” or of its „Cofnij” going – a second click starts nothing. */
@@ -857,7 +885,8 @@ export class WidgetEngine {
     const remind = (l: { id: string }) => l.id.startsWith('remind:') || l.id.startsWith('checkinDone:')
     // „Jak poszło?” and its lines after an answer (D911, T5063), „Jak minął dzień?” and its line after (D1067): after every other line of the day (a gap,
     // the computers' lines), before the hard end.
-    const felt = (l: { id: string }) => /^(felt(Said|Skip)?|dayFelt|dayClosed):/.test(l.id)
+    // The day's line in place of „Koniec pracy?” (`asks`, D1106) keeps the question's place.
+    const felt = (l: { id: string; asks?: string }) => /^felt(Said|Skip)?:/.test(l.id) || (DAY_LINE.test(l.id) && !l.asks)
     const rest = (l: { id: string }) => !hard(l) && !moved(l) && !remind(l) && !felt(l)
     v.lines = [...v.lines.filter(rest), ...v.lines.filter(felt), ...v.lines.filter(hard), ...v.lines.filter(moved), ...v.lines.filter(remind)]
   }
@@ -888,52 +917,89 @@ export class WidgetEngine {
   }
 
   /**
-   * D1067: „Jak minął dzień? · lżej · jak zwykle · ciężej” while „Rytuał” stands (`v.ritual`: after the end of work, today not closed, not the night) with the
-   * energy module on and blocks of the day to rate – the ritual card's question (D907, `feelShown`); never while hidden. After an answer – „Dzień zamknięty ·
-   * <ocena> · Cofnij” for `CLICK_UNDO_MS` on the same day.
+   * The day's one line (D1067, D1097, D1106) while „Rytuał” stands (`v.ritual`: after the end of work, today not closed, not the night); never while hidden:
+   * „Jak minął dzień? · lżej · jak zwykle · ciężej” with the energy module on and blocks of the day to rate – the ritual card's question (D907, `feelShown`) –
+   * and „9 według planu ▸” when blocks „bez zapisu” go with the answer (under it „Według planu i zamknij” – the close without an answer –, „Zamknij bez nich” and „Otwórz” – the ritual); with nothing to rate – „9 bloków
+   * bez zapisu · Według planu i zamknij · Otwórz”, none without such blocks. „Koniec pracy?” standing then is this line (`asks`: its place, its dot, its
+   * sighting): the answer ends the work too, „jeszcze pracuję ▸” unfolds its „Przerwa · Pracuję”. After the click – „Dzień zamknięty · <ocena> · 9 według planu ·
+   * Cofnij” for `CLICK_UNDO_MS` on the same day, and beside it the sprawy left of „Dziś” (`dayCasesLine`, D1096).
    */
   private dayFeltView(m: NonNullable<WidgetEngine['model']>, mono: number): void {
     const v = this.view!
     const day = m.state.grid.date
     const c = this.dayClosed
     if (c && (c.until <= mono || c.day !== day)) this.dayClosed = null
+    const left = this.dayCases
+    if (left && (left.until <= mono || left.day !== day)) this.dayCases = null
+    this.dayGone = []
     if (v.hidden || v.night) return
-    if (this.dayClosed) {
-      v.lines = [...v.lines, { id: `dayClosed:${this.dayClosed.day}`, text: this.dayClosed.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }]
-      return
-    }
-    if (!v.ritual || !this.d.closeDayFelt || !m.energy.enabled || feltItems(m.ctx, m.state).length === 0) return
-    // The answer that counts looks chosen, as on the card (D928, D1042): yours, else the default „jak zwykle” – no word beside it on the bar.
-    const own = clickedDayFelt(m.ctx.events)
-    const pick = own ?? DEFAULT_FELT
-    const actions = FELT_COSTS.map((k): BarAction => (k === pick ? { id: k, label: FELT_TEXT[k], chosen: own ? 'own' : 'default', aria: feltChosenAria(k, !own) } : { id: k, label: FELT_TEXT[k] }))
-    v.lines = [...v.lines, { id: `dayFelt:${day}`, text: DAY_FELT_TEXT, actions, dot: false }]
+    const after = [
+      ...(this.dayClosed ? [{ id: `dayClosed:${this.dayClosed.day}`, text: this.dayClosed.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }] : []),
+      ...(this.dayCases ? [this.dayCasesLine(this.dayCases)] : [])
+    ]
+    v.lines = [...v.lines, ...after]
+    if (this.dayClosed || !v.ritual || !this.d.closeDayFelt) return
+    const gone = unrecordedBlocks(m.state)
+    const rates = m.energy.enabled && feltItems(m.ctx, m.state).length > 0
+    if (!rates && !gone.length) return
+    this.dayGone = gone
+    const open: BarAction = { id: 'open', label: 'Otwórz' }
+    const plan: BarAction = { id: 'plan', label: this.d.phone ? CLOSE_BY_PLAN_PHONE_TEXT : CLOSE_BY_PLAN_TEXT, accent: true }
+    const asked = v.lines.findIndex((l) => l.id.startsWith('workEnd:'))
+    const question = asked >= 0 ? v.lines[asked]! : null
+    // D1106: „Przerwa” and „Pracuję” of the question itself, in its own words; its „Tak” is the close.
+    const working: BarAction[] = question ? [{ id: 'still', label: STILL_WORKING_TEXT, more: question.actions.filter((a) => a.id !== 'yes') }] : []
+    const line = rates ? { id: `dayFelt:${day}`, text: DAY_FELT_TEXT, actions: [...this.dayAnswers(m, gone.length), ...(gone.length ? [{ id: 'byPlan', label: `${byPlanText(gone.length)} ▸`, more: [plan, { id: 'without', label: CLOSE_WITHOUT_TEXT }, open] }] : []), ...working] } : { id: `dayPlan:${day}`, text: unrecordedText(gone.length), actions: [plan, open, ...working] }
+    if (question) v.lines = v.lines.map((l, i) => (i === asked ? { ...line, dot: question.dot, asks: question.id } : l))
+    else v.lines = [...v.lines, { ...line, dot: false }]
   }
 
-  /** D1067: an answer of the bar's „Jak minął dzień?” – written, the day closed; refused – said, the line stays. One at a time, only while its line stands. */
-  private async closeWithFelt(day: string, act: string): Promise<void> {
-    if (!(FELT_COSTS as readonly string[]).includes(act) || !this.d.closeDayFelt || this.closingDay) return
-    // Only while the bar shows this question (a click of a line gone – the day closed meanwhile, in the window too – writes nothing).
-    if (!this.view?.lines.some((l) => l.id === `dayFelt:${day}`)) return
-    const feel = act as FeltCost
+  /** The answers of the bar's „Jak minął dzień?”: the one that counts looks chosen, as on the card (D928, D1042) – yours, else the default „jak zwykle” (no word beside it on the bar); a reader hears what goes with them (D1097). */
+  private dayAnswers(m: NonNullable<WidgetEngine['model']>, gone: number): BarAction[] {
+    const own = clickedDayFelt(m.ctx.events)
+    const pick = own ?? DEFAULT_FELT
+    const withPlan = (words: string) => (gone ? `${words}, ${byPlanText(gone)}` : words)
+    return FELT_COSTS.map((k): BarAction => {
+      if (k === pick) return { id: k, label: FELT_TEXT[k], chosen: own ? 'own' : 'default', aria: withPlan(feltChosenAria(k, !own)) }
+      return { id: k, label: FELT_TEXT[k], ...(gone ? { aria: withPlan(FELT_TEXT[k]) } : {}) }
+    })
+  }
+
+  /** A click of the day's line (`dayFelt:`, `dayPlan:`): an answer or „Według planu i zamknij” closes the day, „Otwórz” – the ritual in the window, „Przerwa” / „Pracuję” – the question's own answers. */
+  private async dayLineClick(line: string, day: string, act: string, from: ViewKind): Promise<void> {
+    const shown = this.view?.lines.find((l) => l.id === line)
+    // Only while the bar shows this line (a click of a line gone – the day closed meanwhile, in the window too – writes nothing).
+    if (!shown) return
+    if (act === 'open') return this.d.showMain('ritual')
+    if (act === 'break' || act === 'working') return shown.asks ? this.actNow('line', `${shown.asks}|${act}`, from) : undefined
+    const feel = (FELT_COSTS as readonly string[]).includes(act) ? (act as FeltCost) : null
+    if (!feel && act !== 'plan' && act !== 'without') return
+    return this.closeWithFelt(day, feel, { ...(act !== 'without' && this.dayGone.length ? { byPlan: [...this.dayGone] } : {}), ...(shown.asks ? { endWork: true } : {}) })
+  }
+
+  /** D1067, D1097: the day closed from the bar – with an answer (written first) or without one; refused – said, the line stays. One at a time. */
+  private async closeWithFelt(day: string, feel: FeltCost | null, o: CloseOptions): Promise<void> {
+    if (!this.d.closeDayFelt || this.closingDay) return
     this.closingDay = true
     try {
-      let r: { ok: boolean; why: string | null; written: string[]; code?: string }
+      let r: Awaited<ReturnType<NonNullable<WidgetDeps['closeDayFelt']>>>
       try {
-        r = await this.d.closeDayFelt(day, feel)
+        r = await this.d.closeDayFelt(day, feel, o)
       } catch (e) {
         r = { ok: false, why: e instanceof Error ? e.message : String(e), written: [] }
       }
       // Closed elsewhere just before (the window, the phone): the answer is written – it changed the closed day's answer, nothing failed.
       if (!r.ok && r.code === 'closed') {
-        this.say(DAY_FELT_CLOSED_TEXT, true)
+        this.say(feel ? DAY_FELT_CLOSED_TEXT : DAY_ALREADY_CLOSED_TEXT, true)
         return this.refreshed()
       }
       if (!r.ok) {
         this.say(`Dzień się nie zamknął: ${r.why ?? 'spróbuj w oknie'}`)
         return this.refresh()
       }
-      this.dayClosed = { day, text: dayClosedText(feel), written: r.written, until: this.mono + CLICK_UNDO_MS }
+      const until = this.mono + CLICK_UNDO_MS
+      this.dayClosed = { day, text: dayClosedText(feel, r.confirmed ?? 0), written: r.written, until }
+      this.dayCases = await this.casesLeft(day, until)
       setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
       await this.refreshed()
     } finally {
@@ -941,14 +1007,96 @@ export class WidgetEngine {
     }
   }
 
-  /** D1067: „Cofnij” of „Dzień zamknięty · …” – only while that line stands; the close's own events taken back. */
+  /** D1067: „Cofnij” of „Dzień zamknięty · …” – only while that line stands; the close's own events taken back (the offer of the sprawy goes with its line). */
   private async undoDayClosed(day: string): Promise<void> {
     const c = this.dayClosed
     if (!c || c.day !== day || c.until <= this.mono || !this.d.undoCloseDay) return
     this.dayClosed = null
+    if (this.dayCases && !this.dayCases.moved) this.dayCases = null
     const r = await this.d.undoCloseDay(day, c.written)
     if (!r.ok && r.why) this.say(r.why)
+    else if (r.kept) this.say(CONFIRM_PAST_KEPT_TEXT, true)
     await this.refreshed()
+  }
+
+  /** D1096: the sprawy left of the day's „Dziś” once the bar closed it – none left, or none „Wszystkie jutro” takes: no line. A list not readable now – none either (nothing is lost: they go as ever, D383). */
+  private async casesLeft(day: string, until: number): Promise<DayCases | null> {
+    try {
+      const back = (await this.d.folder()?.casesRitual(day))?.back ?? []
+      const ids = tomorrowIds(back, day)
+      return ids.length ? { day, left: back.length, ids, moved: null, until } : null
+    } catch (e) {
+      this.d.log('warn', 'pasek: spraw z „Dziś” nie da się teraz odczytać', e)
+      return null
+    }
+  }
+
+  /** D1096: „Niezrobione z „Dziś”: 2 · Wszystkie jutro (2) · Pokaż ▸” beside „Dzień zamknięty”; after its click „2 sprawy na jutro · Cofnij”. */
+  private dayCasesLine(c: DayCases): WidgetView['lines'][number] {
+    const id = `dayCases:${c.day}`
+    if (c.moved) return { id, text: casesTomorrowText(c.moved.length), actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }
+    return { id, text: casesLeftText(c.left), actions: [{ id: 'tomorrow', label: casesTomorrowLabel(c.ids.length) }, { id: 'open', label: 'Pokaż ▸' }], dot: false }
+  }
+
+  /** D1096: a click of that line – „Wszystkie jutro”, its „Cofnij”, „Pokaż ▸” (the ritual in the window, unfolded on its sprawy as the card's own); only while the line stands, one at a time. */
+  private async dayCasesClick(day: string, act: string): Promise<void> {
+    const c = this.dayCases
+    if (!c || c.day !== day || c.until <= this.mono) return
+    if (act === 'open') return this.d.showMain(RITUAL_CASES_PAGE)
+    if (this.movingCases || (act === 'undo') !== (c.moved != null) || (act !== 'undo' && act !== 'tomorrow')) return
+    this.movingCases = true
+    try {
+      if (c.moved) await this.casesBack(c.moved)
+      else await this.casesTomorrow(c)
+      await this.refreshed()
+    } finally {
+      this.movingCases = false
+    }
+  }
+
+  /** „Wszystkie jutro (N)” (D1096): each sprawa as the folder has it now (`tomorrowStep` – one done or moved meanwhile stays out), all in one edit – the window's way (`tomorrowCases`). */
+  private async casesTomorrow(c: DayCases): Promise<void> {
+    const folder = this.d.folder()
+    if (!folder) return
+    const at = this.now
+    const moved: MovedCase[] = []
+    const entries: EditEntry[] = []
+    for (const id of c.ids) {
+      const rel = paths.record('request', id)
+      const before = ((await folder.recordView(rel)) as RawRecord | undefined) ?? null
+      const step = before ? tomorrowStep(before, c.day, at) : null
+      const entry = before && step && 'raw' in step ? recordEdit(rel, before, step.raw) : null
+      if (!before || !step || !('raw' in step) || !entry) continue
+      moved.push({ rel, before, after: step.raw })
+      entries.push(entry)
+    }
+    if (!entries.length) {
+      this.dayCases = null
+      return this.say('Tych spraw nie ma już na „Dziś”.', true)
+    }
+    const res = await this.d.edit(entries)
+    if (res.some((o) => o.status !== 'applied' && o.status !== 'waiting')) this.say('Zmiana spotkała się ze zmianą z innego komputera – odpowiedz na pytanie w oknie głównym.')
+    this.dayCases = { ...c, moved, until: this.mono + CLICK_UNDO_MS }
+    setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+  }
+
+  /** „Cofnij” of „Wszystkie jutro” (D1096): each sprawa back as it was – one changed since stays as you made it, and that is said (D529, `revertedRaw`). */
+  private async casesBack(moved: readonly MovedCase[]): Promise<void> {
+    const folder = this.d.folder()
+    if (!folder) return
+    this.dayCases = null
+    const entries: EditEntry[] = []
+    let kept = 0
+    for (const m of moved) {
+      const now = ((await folder.recordView(m.rel)) as RawRecord | undefined) ?? null
+      const back = now ? revertedRaw(now, m.before, m.after) : 'kept'
+      if (back === 'kept') kept++
+      const entry = now && typeof back === 'object' ? recordEdit(m.rel, now, back.raw) : null
+      if (entry) entries.push(entry)
+    }
+    const res = entries.length ? await this.d.edit(entries) : []
+    if (res.some((o) => o.status !== 'applied' && o.status !== 'waiting')) this.say('Zmiana spotkała się ze zmianą z innego komputera – odpowiedz na pytanie w oknie głównym.')
+    else if (kept) this.say(keptText(kept, 'case'), true)
   }
 
   /**
@@ -1745,8 +1893,11 @@ export class WidgetEngine {
         if (kind === 'feltSaid') return act === 'change' ? this.feltChange(id) : undefined
         if (kind === 'feltSkip') return act === 'rate' ? this.feltUnskip(id) : undefined
         // „Jak minął dzień?” of the bar (D1067): the answer closes the day; „Cofnij” of the line after it.
-        if (kind === 'dayFelt') return this.closeWithFelt(id, act)
+        // D1097, D1106: the same line stands for „bloki bez zapisu” and for „Koniec pracy?”.
+        if (kind === 'dayFelt' || kind === 'dayPlan') return this.dayLineClick(line, id, act, from)
         if (kind === 'dayClosed') return act === 'undo' ? this.undoDayClosed(id) : undefined
+        // D1096: „Niezrobione z „Dziś”: N · Wszystkie jutro (N)” beside it.
+        if (kind === 'dayCases') return this.dayCasesClick(id, act)
         // D1069: „Check-in: jak zwykle · Cofnij” after the bar's „jak zwykle”.
         if (kind === 'checkinDone') return act === 'undo' ? this.undoCheckinLine(id) : undefined
         // A reminder (UX13, D565 P21): „Otwórz” / „Rytuał” – the main window on „Dziś” (the morning plan) or the ritual, by your
@@ -2578,7 +2729,7 @@ export class WidgetEngine {
   notificationSighting(line: string): string[] {
     const v = this.current()
     if (v.day == null || !SEEN_LINE.test(line)) return []
-    return v.question?.id === line || v.lines.some((l) => l.id === line) ? [line] : []
+    return v.question?.id === line || v.lines.some((l) => l.id === line || l.asks === line) ? [line] : []
   }
 
   /**

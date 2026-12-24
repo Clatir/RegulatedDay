@@ -147,6 +147,6 @@ paths:
 - Karta na jednym ekranie (1.66.0, D1063–D1067, T6084–T6087): reguły w `ritualGroups.ts` (`untouched`, `changesOutcome`, `groupOf`, `bulkChoice`,
   `restLine`), pytanie dnia – `DayClose.tsx` (`rateAndClose`: odpowiedź, potem `close()`; na dniu zamkniętym `rateDay`). Karta zaczyna zwinięta
   (`all` w stanie, reset przy zmianie dnia) – testy wierszy rozwijają ją w `mount` (`ritual-unfold`). „Wpływa na wynik” trzyma ref `important`
-  (T6085). Pytania „N wierszy bez wyboru” już nie ma (`closeAsked` zamyka od razu). Pasek: linia `dayFelt:<dzień>` / `dayClosed:<dzień>` w
-  `WidgetEngine.dayFeltView`, zamknięcie przez `DataHub.closeWithFelt` (komputer i telefon), klik tylko przy linii w widoku.
+  (T6085). Pytania „N wierszy bez wyboru” już nie ma (`closeAsked` zamyka od razu). Bloki bez zapisu, linia dnia w pasku i sprawy na jutro –
+  `zamkniecie-dnia.md`; zamknięcie z paska przez `DataHub.closeWithFelt` (komputer i telefon).
 - Wiersz `parked` (D1040, D1046, D1051; `RitualPanel`): „<nazwa> zaparkowany · reszta 40 min” – „Jutro” (`ok`: Enter, odpowiedź `tomorrow`), „Inny dzień” (nie odpowiedź – `MoveDialog` bloku z listy), „Nie będzie” (`drop`); „· Odwołać?” przy `askCancel`, „· Jutro – przeszedł na dziś” (`CARRIED_TEXT`) przy fladze `carried` wiersza; test `ritual-parked.test.ts`.

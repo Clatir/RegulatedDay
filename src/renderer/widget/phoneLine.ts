@@ -9,7 +9,7 @@
  * full bar. Pure – the labels are the bar's (`nextLabel`, `finishedLabel`), the actions the same `widgetAction`s.
  */
 import type { WidgetAction } from '@shared/api'
-import { END_WORK_TODAY_TEXT, finishedLabel, nextLabel, type BarPending, type WidgetView } from '@shared/widget'
+import { DAY_LINE, END_WORK_TODAY_TEXT, finishedLabel, nextLabel, type BarLine, type BarPending, type WidgetView } from '@shared/widget'
 
 /**
  * The line's button: the confirmation of a cost waiting (with „Anuluj”, C6), or one action of the bar (`id` – which, for the tests; `aria` –
@@ -18,6 +18,17 @@ import { END_WORK_TODAY_TEXT, finishedLabel, nextLabel, type BarPending, type Wi
 export type PhoneMain = { kind: 'confirm'; text: string } | { kind: 'act'; id: string; label: string; aria?: string; action: WidgetAction; arg?: string; accent: boolean; whole?: true; text?: string }
 
 const own = (id: string, label: string, action: WidgetAction, arg?: string): PhoneMain => ({ kind: 'act', id, label, action, ...(arg != null ? { arg } : {}), accent: false })
+
+/**
+ * D1097: the day's line under the folded bar – while blocks „bez zapisu” wait for the close („9 bloków bez zapisu · Według planu i zamknij dzień · Otwórz”, or
+ * „Jak minął dzień?” with „9 według planu ▸”) and after its click („Dzień zamknięty …”, „Niezrobione z „Dziś”: N”). Otherwise the folded bar stays one row
+ * (D898): „Jak minął dzień?” alone waits in the unfolded bar, as before. Taken from all the lines of the view (T6396): the two rows of the unfolded bar, and the
+ * one of a quiet mode, are not this line's – here nothing else stands beside it.
+ */
+export function phoneDayLines(view: WidgetView): BarLine[] {
+  if (view.hidden || view.day == null) return []
+  return view.lines.filter((l) => DAY_LINE.test(l.id) && (!l.id.startsWith('dayFelt:') || l.actions.some((a) => a.id === 'byPlan')))
+}
 
 /** `pending` – the view's cost while its term holds (the bar counts it on its own clock); null – none or gone. */
 export function phoneMain(view: WidgetView, pending: BarPending | null): PhoneMain | null {

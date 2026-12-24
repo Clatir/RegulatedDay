@@ -93,14 +93,14 @@ test('TEL-18.3 rytuał: „Zamknij dzień” przyklejone nad belką, treść prz
   expect(cb.bottom).toBeLessThanOrEqual(nav.y + 1)
   expect(await hitAt(page, cb.x + cb.w / 2, cb.y + cb.h / 2)).toBe('ritual-close')
   await shot(page, 'TEL-18.3-rytual-rozwiniety')
-  // Confirm a row (✓): the button keeps its words (D1066 – no count).
-  const ok = page.getByTestId('ritual').getByRole('button', { name: /^✓|Zgadza się|Odbył się|wg planu/ }).first()
-  if (await ok.count()) {
-    await ok.click()
-    await settle(page)
-    console.log('AFTER ✓', (await close.innerText()).trim())
-  }
-  expect((await close.innerText()).trim()).toBe('Zamknij dzień')
+  // The button counts the blocks without a record (D1097), not the rows (D1066): one of them confirmed – one fewer.
+  const gone = page.getByTestId('ritual').locator('[data-testid^="ritual-skipped-happened-"]')
+  const n = await gone.count()
+  expect(n).toBeGreaterThan(1)
+  expect(t).toBe(`Zamknij dzień · ${n} według planu`)
+  await gone.first().click()
+  await expect(close).toHaveText(`Zamknij dzień · ${n - 1} według planu`)
+  await settle(page)
   await page.getByTestId('day-scroll').evaluate((s) => (s.scrollTop += 400))
   await settle(page)
   const cb2 = await bx(page, 'ritual-close')

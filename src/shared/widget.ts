@@ -6,7 +6,7 @@ import { eventsOn, type AllDayEvent } from './model/allDay'
 import { costSet, sameCosts, type BlockCosts } from './model/blockCosts'
 import { POOLS, type Costs, type Pool } from './model/categories'
 import type { FeltCost } from './model/events'
-import { durationLabel } from './format'
+import { countLabel, durationLabel } from './format'
 import { ALL_DAY_COLOR_HEX, ENGINE_TONE_SET, iconColor, TONE_SETS, toneColor, type Tone, type ToneSetId, type WarnStep } from './theme'
 
 /**
@@ -32,6 +32,13 @@ export interface BarAction {
    * from `aria` („lżej (wybrane)”, „jak zwykle (domyślnie)”).
    */
   chosen?: 'own' | 'default'
+  /**
+   * D1097, D1106: a word with „▸” – its click sends nothing, it unfolds these answers in the line itself („jeszcze pracuję ▸” – „Przerwa · Pracuję”); a second
+   * click folds them. The line stays one row of the most used answers.
+   */
+  more?: BarAction[]
+  /** The line's main answer (the accent's outline – „Według planu i zamknij”). */
+  accent?: true
 }
 
 export interface BarLine {
@@ -43,6 +50,11 @@ export interface BarLine {
   dot: boolean
   /** The instant an answer „Skończył się o …” starts from (its steps of ±5 min), ms. */
   at?: number | null
+  /**
+   * D1106: the id of the question this line stands in place of („Koniec pracy?” in „Jak minął dzień?”) – its sighting is written with the line's (`seenIds`),
+   * its place among the lines and in a quiet mode is the question's (`barLines`).
+   */
+  asks?: string
 }
 
 /** Which of the bar's own buttons stand now (spec „Cisza”: Dalej, Pauza, Przedłuż +15, Koniec pracy, Odcinam się; „Skończyłem: <nazwa>”, D666). */
@@ -418,8 +430,30 @@ export const FELT_TEXT: Readonly<Record<FeltCost, string>> = { lighter: 'lżej',
 export const DAY_FELT_TEXT = 'Jak minął dzień?'
 /** The bar's answer when the day was closed elsewhere just before (D1067): the answer changed, no close of its own. */
 export const DAY_FELT_CLOSED_TEXT = 'Dzień był już zamknięty – odpowiedź zmieniona.'
-/** The line after the bar's „Jak minął dzień?” (D1067): „Dzień zamknięty · ciężej · Cofnij”. */
-export const dayClosedText = (feel: FeltCost): string => `Dzień zamknięty · ${FELT_TEXT[feel]}`
+/** The same without an answer (D1097: „Zamknij bez nich”, „Według planu i zamknij”): nothing was written. */
+export const DAY_ALREADY_CLOSED_TEXT = 'Dzień był już zamknięty – nic nie zapisano.'
+/** D1097: „9 według planu” – the blocks „bez zapisu” the close takes as done by their plan (the ritual's button, the bar's line, the line after the close). */
+export const byPlanText = (n: number): string => `${n} według planu`
+/** D1097: „9 bloków bez zapisu” – blocks of the plan whose time has passed without a start (`unrecordedBlocks`). */
+export const unrecordedText = (n: number): string => countLabel(n, 'blok bez zapisu', 'bloki bez zapisu', 'bloków bez zapisu')
+/** D1097: the ritual's main button – „Zamknij dzień · 9 według planu”; with no block „bez zapisu” – „Zamknij dzień”. */
+export const closeDayLabel = (n: number): string => (n > 0 ? `Zamknij dzień · ${byPlanText(n)}` : 'Zamknij dzień')
+/** D1097: beside it (the bar: under „N według planu ▸”) – the close that leaves those blocks as they are. */
+export const CLOSE_WITHOUT_TEXT = 'Zamknij bez nich'
+/** D1097: the answer of the bar's line „N bloków bez zapisu”, and under „N według planu ▸” of „Jak minął dzień?” (the close without an answer); the phone has the room for its last word. */
+export const CLOSE_BY_PLAN_TEXT = 'Według planu i zamknij'
+export const CLOSE_BY_PLAN_PHONE_TEXT = 'Według planu i zamknij dzień'
+/** D1106: „Przerwa” and „Pracuję” of „Koniec pracy?”, one click further in the day's one line. */
+export const STILL_WORKING_TEXT = 'jeszcze pracuję ▸'
+/** The line after the bar's close of the day (D1067, D1097): „Dzień zamknięty · ciężej · 9 według planu · Cofnij”; `feel` null – closed without an answer. */
+export const dayClosedText = (feel: FeltCost | null, byPlan = 0): string => ['Dzień zamknięty', ...(feel ? [FELT_TEXT[feel]] : []), ...(byPlan > 0 ? [byPlanText(byPlan)] : [])].join(' · ')
+/**
+ * The day's one line (D1067, D1097, D1106; `dayFelt:<dzień>` with the answers of „Jak minął dzień?”, `dayPlan:<dzień>` – only blocks „bez zapisu”) and the lines
+ * after its click („Dzień zamknięty …” – `dayClosed:<dzień>`, „Niezrobione z „Dziś”: N” – `dayCases:<dzień>`, D1096).
+ */
+export const DAY_LINE = /^(dayFelt|dayPlan|dayClosed|dayCases):/
+/** Of them the ones that answer the close just clicked (its „Cofnij”, „Wszystkie jutro”) – on view for as long as they stand (`barLines`). */
+const DAY_DONE_LINE = /^(dayClosed|dayCases):/
 /** The bar's question after a block ended (D911): „Jak poszło: <nazwa>?” – its buttons `FELT_TEXT` and „×” (`FELT_SKIP_LABEL`). */
 export const feltAskText = (name: string): string => `Jak poszło: ${name}?`
 /** The name of the question's „×” (D911): it rates nothing – the ritual asks of the block. */
@@ -599,17 +633,23 @@ export const SEEN_LINE = /^(next|next2|workEnd|return|absence|shutdown|reserve|r
  * row beside the session's countdown. The lines of a change with its
  * „Cofnij” (`moved:`, after the day's own – its questions and warnings come first) take one row at most: the newest; the
  * other waits in „⋯”, its „Cofnij” working there. Only the lines on view count as seen (`seenIds`) – one rule for the bar's
- * renderer and the main process (a click of the desktop bar, the open icon's panel – OK-1).
+ * renderer and the main process (a click of the desktop bar, the open icon's panel – OK-1). The day's line (`DAY_LINE`) folds as „Jak poszło?” does – but not
+ * while it stands for „Koniec pracy?” (`asks`, D1106): the question had that row before. The lines after its click (`DAY_DONE_LINE`, 10 s) come first, all of
+ * them on view, in a quiet mode too (T6395): the close may have written blocks that never were, and brings lines of its own („Zadanie zrobione?” of each task
+ * confirmed) – its „Cofnij” never waits behind them. Only the line of a newer click („<akcja> · Cofnij”) stands before them.
  */
-export function barLines<L extends Pick<BarLine, 'id'>>(lines: readonly L[], quiet: boolean): { shown: L[]; extra: L[] } {
+export function barLines<L extends Pick<BarLine, 'id' | 'asks'>>(lines: readonly L[], quiet: boolean): { shown: L[]; extra: L[] } {
   const fit = quiet ? 1 : 2
-  const folds = (l: L) => quiet && (l.id.startsWith('routine:') || l.id.startsWith('task:') || /^(felt(Said|Skip)?|dayFelt|dayClosed):/.test(l.id))
+  const done = lines.filter((l) => DAY_DONE_LINE.test(l.id))
+  const first = done.length ? [...lines.filter((l) => l.id.startsWith('clickUndo:')), ...done] : []
+  const folds = (l: L) => quiet && (l.id.startsWith('routine:') || l.id.startsWith('task:') || /^felt(Said|Skip)?:/.test(l.id) || (DAY_LINE.test(l.id) && !l.asks))
   const moved = lines.filter((l) => l.id.startsWith('moved:') || l.id.startsWith('quick:'))
-  const later = new Set([...lines.filter(folds), ...moved.slice(1)])
-  const front = lines.filter((l) => !later.has(l))
-  return { shown: front.slice(0, fit), extra: [...front.slice(fit), ...lines.filter((l) => later.has(l))] }
+  const later = new Set([...lines.filter(folds), ...moved.slice(1)].filter((l) => !first.includes(l)))
+  const front = [...first, ...lines.filter((l) => !later.has(l) && !first.includes(l))]
+  const n = Math.max(fit, first.length)
+  return { shown: front.slice(0, n), extra: [...front.slice(n), ...lines.filter((l) => later.has(l))] }
 }
 
-/** The ids whose sighting a view on show writes: „Dalej?” and the given lines (those on view – `barLines`), only `SEEN_LINE`. */
-export const seenIds = (question: Pick<BarLine, 'id'> | null | undefined, lines: readonly Pick<BarLine, 'id'>[]): string[] =>
-  [question?.id, ...lines.map((l) => l.id)].filter((x): x is string => !!x && SEEN_LINE.test(x))
+/** The ids whose sighting a view on show writes: „Dalej?” and the given lines (those on view – `barLines`; a line in place of a question – that one's), only `SEEN_LINE`. */
+export const seenIds = (question: Pick<BarLine, 'id'> | null | undefined, lines: readonly Pick<BarLine, 'id' | 'asks'>[]): string[] =>
+  [question?.id, ...lines.map((l) => l.asks ?? l.id)].filter((x): x is string => !!x && SEEN_LINE.test(x))

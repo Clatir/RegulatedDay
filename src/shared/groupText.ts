@@ -87,6 +87,9 @@ export function groupLineText(l: GroupLineParts): string {
   return parts.join(' · ')
 }
 
+/** What „Cofnij” of blocks taken as done by their plan says when some changed since (D655, D1075, D1097) – they stay as you made them. */
+export const CONFIRM_PAST_KEPT_TEXT = 'Część bloków zmieniła się od potwierdzenia – zostaje tak, jak jest teraz.'
+
 /**
  * The message of a „Cofnij” that left elements as they are because they changed since (D529, D313): „2 bloki zmienione od tego czasu –
  * zostały”.

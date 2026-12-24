@@ -5,10 +5,11 @@
  */
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CATEGORIES } from '@shared/model/categories'
-import { patchedRaw, listedRaw } from '@shared/engine/cases'
-import { blockMinutes, caseSummaryItem, categoryStep, doneStep, estimateRefusal, estimateStep, groupBlockMinutes, movedStep, planSkip, restoredStep, revertedRaw, SKIP } from '@shared/engine/casesGroup'
+import { casesLeftText, casesRitual, casesTomorrowLabel, casesTomorrowText, listedRaw, listOf, patchedRaw, tomorrowIds } from '@shared/engine/cases'
+import { blockMinutes, caseSummaryItem, categoryStep, doneStep, estimateRefusal, estimateStep, groupBlockMinutes, movedStep, planSkip, restoredStep, revertedRaw, SKIP, tomorrowStep } from '@shared/engine/casesGroup'
 import { newRequest, newTask, requestFrom } from '@shared/model/requests'
 import { logicalDayOf } from '@shared/time/day'
+import { addDays } from '@shared/time/zone'
 
 const AT = Date.parse('2026-11-12T10:00:00')
 const TODAY = logicalDayOf(AT)
@@ -51,6 +52,42 @@ describe('kroki zmian grupowych', () => {
     const q = requestFrom(newRequest('r', AT, { person: null, estimateMin: 2, note: '' }))!
     expect(blockMinutes(q)).toBe(5)
     expect(groupBlockMinutes([requestFrom(task({ estimateMin: 30 }))!, requestFrom(task({ estimateMin: 15 }))!, q])).toBe(50)
+  })
+})
+
+describe('„Wszystkie jutro” rytuału i paska (D1096)', () => {
+  const NEXT = addDays(TODAY, 1)
+  const onToday = (p: Partial<Parameters<typeof newTask>[3]> = {}) => listedRaw(task(p), 'today', AT)
+
+  it('sprawa z „Dziś” dostaje „Wykonać” na dzień po – rano sama jest na „Dziś”, a rytuał już jej nie wymienia', () => {
+    const step = tomorrowStep(onToday(), TODAY, AT)
+    expect(step).toMatchObject({ raw: { doDate: NEXT } })
+    const moved = requestFrom((step as { raw: Record<string, unknown> }).raw)!
+    expect(listOf(moved, NEXT)).toBe('today')
+    expect(casesRitual(TODAY, TODAY, [moved], []).back).toEqual([])
+    // Without the click it leaves „Dziś” at 04:00 (D383).
+    const left = requestFrom(onToday())!
+    expect(casesRitual(TODAY, TODAY, [left], []).back).toEqual([left])
+    expect(listOf(left, NEXT)).not.toBe('today')
+    // Dated tomorrow, then put on „Dziś” by hand: the date brings it there by itself – not named either.
+    const dated = listedRaw({ ...task(), doDate: NEXT }, 'today', AT)
+    expect(listOf(requestFrom(dated)!, NEXT)).toBe('today')
+    expect(casesRitual(TODAY, TODAY, [requestFrom(dated)!], []).back).toEqual([])
+  })
+
+  it('zrobiona, zdjęta z „Dziś” i z własną późniejszą datą zostają pominięte', () => {
+    expect(tomorrowStep(task({ list: 'done' }), TODAY, AT)).toEqual({ skip: SKIP.done })
+    expect(tomorrowStep(task({ list: 'week' }), TODAY, AT)).toEqual({ skip: SKIP.notToday })
+    const later = { ...onToday(), doDate: addDays(TODAY, 5) }
+    expect(tomorrowStep(later, TODAY, AT)).toEqual({ skip: SKIP.later })
+    expect(tomorrowIds([requestFrom(later)!, requestFrom(onToday())!], TODAY)).toEqual(['t'])
+    expect(tomorrowStep({ nothing: 1 }, TODAY, AT)).toEqual({ skip: SKIP.gone })
+    // Its date of today (or gone by) is not a later one: it goes to tomorrow.
+    expect(tomorrowStep({ ...onToday(), doDate: TODAY }, TODAY, AT)).toMatchObject({ raw: { doDate: NEXT } })
+  })
+
+  it('słowa linii', () => {
+    expect([casesLeftText(2), casesTomorrowLabel(2), casesTomorrowText(1), casesTomorrowText(2), casesTomorrowText(5)]).toEqual(['Niezrobione z „Dziś”: 2', 'Wszystkie jutro (2)', '1 sprawa na jutro', '2 sprawy na jutro', '5 spraw na jutro'])
   })
 })
 

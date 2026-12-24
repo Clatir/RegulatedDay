@@ -285,7 +285,7 @@ Każda funkcja korzysta z tych samych definicji dnia i czasu; nie ma drugiego sp
   biegnie, tylko potwierdza wcześniejszy koniec. Gdy po tym końcu trwa albo został czas do wyjaśnienia, kliknięcie
   odpowiada na niego „odpoczynek”, a pasek pokazuje „Koniec pracy o 17:30 · Pracowałem do 18:30”: drugi przycisk
   zamienia odpowiedź na „praca” i potwierdza koniec o 18:30; czasu do wyjaśnienia po projekcie kliknięcie nie zmienia
-  (D254). Bez kliknięcia koniec potwierdza odpowiedź „Tak” na pytanie „Koniec pracy?” (rozdział Timer) albo rytuał;
+  (D254). Bez kliknięcia koniec potwierdza odpowiedź „Tak” na pytanie „Koniec pracy?” (rozdział Timer), ocena dnia w pasku (D1106) albo rytuał;
   nigdy nie jest nim chwila rytuału. Bloki, które się nie zaczęły, się nie liczą. „Odcinam się” w trakcie pracy kończy
   pracę w tej chwili i potwierdza koniec, jeśli później nie pracujesz, a gdy żaden blok pracy nie biegnie, potwierdza
   koniec ostatniego bloku pracy; praca po „Wracam” przed granicą nie otwiera pracy ponownie. Blok pracy biegnący w tle
@@ -1143,7 +1143,12 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   potem tylko po nowej pracy. Wiersz, którego w rytuale nie ruszysz, przyjmuje się przy zamknięciu rytuału jak „Jak
   zapisano” (bez nuty za trafność i próbki kalibracji przy odliczeniu), a karta mówi to z góry („2 pozostałe wydarzenia
   zostaną jak zapisano”); „Zamknij dzień” zamyka od razu, bez pytania „Wróć” (D1066, zastępuje „2 wiersze bez wyboru · zostaną jak
-  zapisano · Wróć”). Późniejsze zdarzenia tego dnia są przyjmowane tak, jak zapisano, i rano
+  zapisano · Wróć”). **Bloki bez zapisu (D1097, zmienia w tym D1066):** gdy czekają bloki, których czas w planie minął bez startu (stałe,
+  elastyczne i sesje; nie zaparkowane ani odwołane), zamknięcie domyślnie przyjmuje je według planu: główny przycisk to „Zamknij dzień · 9 według
+  planu” (wyróżniony; Ctrl+Enter), a obok „Zamknij bez nich” zamyka dzień i zostawia je bez zapisu (na telefonie główny przycisk w osobnym, ostatnim wierszu na całą szerokość). Potwierdzenie to ta sama odpowiedź „Odbył się”
+  co w wierszu (bez próbki czasu i nuty trafności), zapisana razem z zamknięciem – jedno „Cofnij” cofa i zamknięcie, i potwierdzenia (blok zmieniony od
+  tego czasu zostaje, a dymek albo pasek to mówi: „Część bloków zmieniła się od potwierdzenia – zostaje tak, jak jest teraz.”). Brane są tylko bloki pokazane przy kliknięciu; zaczęty albo odwołany w międzyczasie zostaje. Rano („Jak zapisano”) nic się
+  nie potwierdza. Późniejsze zdarzenia tego dnia są przyjmowane tak, jak zapisano, i rano
   widać je w jednym wierszu informacji; bloki bez odpowiedzi na „Dalej?” z czasem do wyjaśnienia (wiersz zbiorczy,
   D246), bloki „poza komputerem” zakończone o porze snu albo limitem (D251, D258, D261) i bloki zakończone w chwili
   odejścia albo z odliczoną nieobecnością (D256, D260, D275) mają w nim te same odpowiedzi co w rytuale.
@@ -1171,9 +1176,12 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   a ich ✓ – to, co zamknięcie przyjmie – zmienia nagrodę albo pulę; grupa „Wpływa na wynik dnia”, D1064; wiersz pokazany tam zostaje
   na miejscu po odpowiedzi), pytanie „Jak minął dzień?” z trzema przyciskami „Lżej · Jak zwykle · Ciężej” zwykłej wielkości, jak „Zamknij dzień” (D1085; na komputerze
   klawisze 1 / 2 / 3; na telefonie jeden pod drugim, wysokości zwykłego przycisku telefonu), linię „N pozostałych wydarzeń zostanie jak zapisano · Pokaż wszystkie
-  wydarzenia ▸” oraz „Szkic jutra: Otwórz jutro” i „Zamknij dzień”. Na dniu niezamkniętym odpowiedź na „Jak minął dzień?” zapisuje się
+  wydarzenia ▸” (z blokami bez zapisu: „9 bloków bez zapisu · Pokaż ▸”, z innymi wierszami „2 bloki bez zapisu · 3 pozostałe wydarzenia zostaną jak
+  zapisano · Pokaż ▸”; „Po zamknięciu: …” mówi wtedy o zamknięciu z nimi, a po „bez nich:” – o drugim przycisku, gdy skutek jest inny; dopisek przy pytaniu:
+  „odpowiedź zamyka dzień · 9 według planu”, D1097), linię „Niezrobione z „Dziś”: 2 · Wszystkie jutro (2) · Pokaż ▸” (D1096, niżej) oraz „Szkic jutra: Otwórz
+  jutro” i „Zamknij dzień”. Na dniu niezamkniętym odpowiedź na „Jak minął dzień?” zapisuje się
   i zamyka dzień (dopisek „odpowiedź zamyka dzień”; dymek „Zamknięto … · Cofnij”); „Zamknij dzień” zamyka bez odpowiedzi (liczy się
-  domyślna, D929) i jest wyróżniony tylko wtedy, gdy pytania nie ma. Na dniu zamkniętym odpowiedź tylko się zmienia (dopisek „dzień
+  domyślna, D929) i jest wyróżniony, gdy pytania nie ma albo czekają bloki bez zapisu (D1097); odpowiedź przyjmuje je tak samo jak ten przycisk. Na dniu zamkniętym odpowiedź tylko się zmienia (dopisek „dzień
   zamknięty – odpowiedź można zmienić”). Rozwinięta („Zwiń ▴” wraca) – wiersze w grupach, w każdej po godzinach dnia: „Wpływa na
   wynik dnia”, „Czas i nieobecności” (koniec pracy, granica, „Dalej?”, nieobecności, poza komputerem, wyłączenie, bloki stałe,
   odpoczynek), „Zaparkowane i niezrobione” (zaparkowane, niezaczęte stałe i elastyczne), „Prośby”; od dwóch wierszy z ✓ grupa ma
@@ -1182,13 +1190,28 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   takich wierszy bez odpowiedzi ich grupa (także w „Wpływa na wynik dnia” na zwiniętej karcie) ma osobny przycisk „Wszystkie odbyły się wg planu (N)”
   (D1075): „Odbył się” każdego z nich tą samą odpowiedzią co jego własny przycisk (po kolei; odmowa jak w „Zgadza się na wszystkie”) i jeden dymek
   „Potwierdzono wg planu: N bloków · Cofnij” – słowa i „Cofnij” „Potwierdź minione wg planu” nad osią (to samo zdarzenie „odbył się”, bez próbki czasu
-  i nuty trafności; blok zmieniony od tego czasu zostaje); pod nimi Sprawy, „Oceny bloków · N” z „Rozwiń bloki ▸” i
+  i nuty trafności; blok zmieniony od tego czasu zostaje); pod nimi Sprawy (niezrobione z „Dziś”, które o 04:00 wracają do „W tym tygodniu”, D383).
+  **„Wszystkie jutro (N)” (D1096, jedyny wyjątek od D1064 – linia stoi też na zwiniętej karcie, także po zamknięciu, dopóki dzień trwa):** jedno kliknięcie
+  daje niezrobionym sprawom z „Dziś” datę „Wykonać” na jutro (rano same są na „Dziś”), z dymkiem „2 sprawy na jutro · Cofnij”; sprawa z własną późniejszą
+  datą „Wykonać” zostaje przy niej (N w nawiasie liczy tylko przenoszone; gdy nie ma ani jednej, linii nie ma), a sprawa z datą na jutro nie jest
+  wymieniana – sama przyjdzie. Bez kliknięcia jak dotąd (D383). „Pokaż ▸” rozwija kartę na sprawach. Niżej „Oceny bloków · N” z „Rozwiń bloki ▸” i
   „Jak minął dzień?”. Każdy dzień zaczyna się zwinięty. Odczuwany koszt (z modułem energii, gdy dzień ma
   bloki albo prośby, które trwały) to jedno pytanie „Jak minął dzień? lżej · jak zwykle · ciężej” wobec kosztów
   w ustawieniach (D907, zastępuje wiersz na każdą kategorię z D319); na dniu zamkniętym klik w wybraną odpowiedź ją zdejmuje.
-  Pasek pulpitu (też panel ikony i pasek telefonu) w czasie, gdy stoi „Rytuał”, ma linię „Jak minął dzień? · lżej · jak zwykle ·
+  Pasek pulpitu (też panel ikony, pasek okna i pasek telefonu) w czasie, gdy stoi „Rytuał”, ma jedną linię dnia „Jak minął dzień? · lżej · jak zwykle ·
   ciężej” (z modułem energii i blokami do oceny, nie w ukryciu ani w ciszy nocnej): odpowiedź zapisuje się i zamyka dzień jak w
-  karcie, potem przez 10 s „Dzień zamknięty · ciężej · Cofnij” (D1067). Dopóki nikt nie odpowiedział,
+  karcie, potem przez 10 s „Dzień zamknięty · ciężej · Cofnij” (D1067). **Jedna linia (D1097, D1106):** z blokami bez zapisu ma za odpowiedziami „9 według
+  planu ▸” (rozwija w linii „Według planu i zamknij · Zamknij bez nich · Otwórz”: dwa pierwsze zamykają dzień bez oceny, jak przyciski karty, „Otwórz” – rytuał w oknie), a odpowiedź przyjmuje je według planu („Dzień zamknięty · ciężej · 9 według
+  planu · Cofnij”). Gdy pytania o dzień nie ma (moduł energii wyłączony albo nic do oceny), a bloki bez zapisu czekają, linia brzmi „9 bloków bez zapisu ·
+  Według planu i zamknij · Otwórz” (telefon: „Według planu i zamknij dzień”). Gdy koniec pracy nie jest potwierdzony, linia stoi zamiast „Koniec pracy?”
+  – na jego miejscu, z jego kropką i zauważeniem, też w trybach cichych – i ma na końcu „jeszcze pracuję ▸” (rozwija „Przerwa · Pracuję”, odpowiedzi tego
+  pytania): ocena kończy pracę jak „Tak” (parkuje niezaczęte elastyczne bloki pracy, których czas jeszcze nie minął) i zamyka dzień. Samo potwierdzenie
+  końca pracy bez zamykania dnia to „Kończę pracę na dziś” w „⋯”. „Koniec pracy?” stoi osobno tylko wtedy, gdy nie ma ani czego ocenić, ani bloków bez zapisu.
+  Zwinięty pasek telefonu pokazuje tę linię pod swoim wierszem, gdy czekają bloki bez zapisu (także w trybach cichych i gdy rozwinięty pasek ma przed nią inne linie), i po zamknięciu; samo „Jak minął dzień?” czeka jak dotąd w
+  rozwiniętym (D898). Obok „Dzień zamknięty” przez te same 10 s stoi „Niezrobione z „Dziś”: 2 · Wszystkie jutro (2) · Pokaż ▸” (D1096), a po kliknięciu „2 sprawy
+  na jutro · Cofnij” 10 s; „Pokaż ▸” otwiera rytuał od razu rozwinięty na sprawach, jak w karcie. Te dwie linie, dopóki stoją, są zawsze na widoku: przed innymi
+  liniami (też „Zadanie zrobione?” potwierdzonych właśnie bloków) i także w trybach cichych – nigdy w „⋯”; przed nimi stoi tylko „Cofnij” nowszego kliknięcia.
+  Dopóki nikt nie odpowiedział,
   wybrana wygląda odpowiedź domyślna „jak zwykle” z małym dopiskiem „domyślnie” (D928; czytnik ekranu słyszy go jako opis przycisku);
   klik w nią zapisuje ją jako Twoją odpowiedź (dopisek znika), klik w Twoją wybraną ją zdejmuje i wraca domyślna (D933). Dzień
   zamknięty rytuałem („Zamknij dzień”) z włączonym modułem energii i blokami do oceny liczy za pytanie bez Twojej odpowiedzi (nieruszone albo zdjęte – także po
@@ -1221,23 +1244,23 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   z pominiętymi i powodem („· pominięto 1: zrobiona”) (D912). Klawiatura na komputerze, gdy fokus jest w karcie i nie w polu (D912; pod tytułem „↑ ↓ wiersz · Enter zgadza się · 1 2 3
   ocena · Ctrl+Enter zamknij”): ↑ ↓ – wiersz (do wyboru i rozwiniętej listy, obwódka), Enter – „Zgadza się” (✓) wiersza z fokusem,
   1 / 2 / 3 – lżej / jak zwykle / ciężej zaznaczonym w liście, wierszowi listy z fokusem, inaczej odpowiedź „Jak minął dzień?”,
-  Spacja – zaznacza wiersz listy, Ctrl+Enter – „Zamknij dzień” tą samą drogą co przycisk (przy wierszach bez wyboru najpierw
-  pytanie, drugi Ctrl+Enter zamyka); przytrzymany klawisz działa raz (poza ↑ ↓), a ocena, ✓ i zamknięcie w toku liczą się od razu –
-  kolejne naciśnięcie czyta je, nie stan sprzed chwili; po ✓ (także kliknięciem) i po pytaniu „Zamknij dzień” fokus zostaje w karcie
-  (wiersz, przycisk potwierdzenia), więc klawisze działają dalej bez klikania; Ctrl+A w karcie poza listą bloków nic nie robi; telefon – ta sama
+  Spacja – zaznacza wiersz listy, Ctrl+Enter – „Zamknij dzień” tą samą drogą co przycisk (od razu – D1066; z blokami bez zapisu według
+  planu – D1097); przytrzymany klawisz działa raz (poza ↑ ↓), a ocena, ✓ i zamknięcie w toku liczą się od razu –
+  kolejne naciśnięcie czyta je, nie stan sprzed chwili; po ✓ (także kliknięciem) fokus zostaje w karcie
+  (wiersz), więc klawisze działają dalej bez klikania; Ctrl+A w karcie poza listą bloków nic nie robi; telefon – ta sama
   karta bez klawiszy. Rano niezamknięte dni stoją przed planem
   porannym; „Popraw” otwiera rytuał tego dnia, a po „Zamknij dzień” wraca do planu porannego (D318). Po „Jak zapisano”,
   „Wolne” albo „Nie pamiętam” toast mówi „Zamknięto piątek 13.11.2026: jak zapisano / wolny / bez danych · Cofnij”;
   „Cofnij” cofa dokładnie zdarzenia tego zamknięcia (samo zamknięcie, a po „Jak zapisano” też potwierdzony nim koniec
   pracy i zaparkowane nim zapauzowane bloki pracy) i dzień wraca na listę. Odmowa ze słowami: dzień już zamrożony,
   zamknięcie już cofnięte albo nieobecne w logu, dzień zamknięty też innym zamknięciem (np. na innym komputerze) (D468).
-  „Zamknij dzień” z rytuału mówi to samo: „Zamknięto piątek 13.11.2026: po rytuale · Cofnij” przez 10 s, „Cofnij” tak samo
-  cofa zdarzenia tego zamknięcia, a dzień wraca do niezamkniętych, dopóki nie jest zamrożony (D563). Drugie kliknięcie w to samo
+  „Zamknij dzień” z rytuału mówi to samo: „Zamknięto piątek 13.11.2026: po rytuale · Cofnij” przez 10 s (z blokami przyjętymi według planu „… po rytuale ·
+  9 według planu”), „Cofnij” tak samo cofa zdarzenia tego zamknięcia, a dzień wraca do niezamkniętych, dopóki nie jest zamrożony (D563). Drugie kliknięcie w to samo
   (D942–D947): wiersz rytuału i dzień porannej listy przyjmuje jedno kliknięcie odpowiedzi naraz, aż zapis i odświeżenie listy się
   skończą (najdłużej 5 s) – nie zmienia przy tym wyglądu, drugie kliknięcie jest po cichu pomijane (D946); odpowiedź na wiersz, którego
   już nie ma (załatwiony przed chwilą albo na innym urządzeniu), kończy się po cichu – lista się odświeża, bez dymka (D947); „Zamknij
   dzień” na dniu już zamkniętym to zwykły szary dymek „Ten dzień jest już zamknięty.”, nie błąd (D942), a gdy zniknęła tylko pozycja
-  wiersza „Bez odpowiedzi na »Dalej?«” – „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.” (D945); pytanie „N wierszy bez wyboru” i „Zapisz” edytora godziny nie przyjmują kliknięcia przez
+  wiersza „Bez odpowiedzi na »Dalej?«” – „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.” (D945); „Zapisz” edytora godziny nie przyjmuje kliknięcia przez
   0,4 s od pokazania, a lista przez 0,4 s po odświeżeniu pomija kliknięcie w tym samym miejscu co poprzednie (8 px dla myszy, 24 px dla
   palca); drugie kliknięcie dwukliku systemu jest tam pomijane także wtedy, gdy jest wolniejsze – przepada najwyżej jedno (dwuklik nie
   zamyka dnia bez pytania, nie zapisuje domyślnej godziny i nie trafia w sąsiedni wiersz; Enter na wierszu, Enter w polu godziny i
@@ -1414,7 +1437,7 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   D227), liczone od końca bloku, a gdy ten już minął – od kliknięcia (D1100). Bez potwierdzonego „Przedłuż” kliknięcie po planowanym końcu („Dalej”, „Koniec pracy”)
   kończy go o planowanym końcu: następny blok liczy się od kliknięcia, a „Koniec pracy” potwierdza planowany koniec.
   Tryb sesji kończy się o planowanym końcu sesji, także gdy dalej używasz komputera (D227).
-- Gdy koniec pracy nie jest potwierdzony, żaden blok pracy nie biegnie, a w planie nie zostaje blok stały pracy, pasek raz cicho pyta „Koniec pracy?” („Tak” · „Przerwa” · „Pracuję”): od razu po końcu ostatniego
+- Gdy koniec pracy nie jest potwierdzony, żaden blok pracy nie biegnie, a w planie nie zostaje blok stały pracy, pasek raz cicho pyta „Koniec pracy?” („Tak” · „Przerwa” · „Pracuję”; gdy jest dzień do oceny albo bloki bez zapisu – jedną linią z „Jak minął dzień?”, z „jeszcze pracuję ▸”, D1106, „Rytuał zamknięcia”): od razu po końcu ostatniego
   zaplanowanego bloku pracy (inaczej niż przez „Koniec pracy” w pytaniu „Dalej?”), a gdy w planie zostają elastyczne
   albo czekające w pasku bloki pracy, 15 min po początku następnego (przy linii „Zacznij · Zaparkuj” albo „Wznów ·
   Zaparkuj” od jej pojawienia się, a po bloku „poza komputerem” zakończonym limitem od pierwszego użycia komputera po

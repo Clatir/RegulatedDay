@@ -39,7 +39,7 @@ import { useQuickToday } from './quickToday'
 import { usePasteList } from './usePasteList'
 import { pressFromMove, releasedUnheard, type GripState } from './barGrip'
 import { freeSpot, secondRelease, type BarRelease } from './barDouble'
-import { phoneMain } from './phoneLine'
+import { phoneDayLines, phoneMain } from './phoneLine'
 
 export type BarMode = 'main' | 'panel' | 'desktop'
 type Unfold = 'request' | 'assess' | 'more' | 'variants' | 'routine' | 'quick' | 'parallel' | 'cost' | null
@@ -815,15 +815,22 @@ export function StepLine({ steps, mode }: { steps: BarSteps; mode: BarMode }) {
   )
 }
 
-/** A line with its answers; „Skończył się o …” unfolds steps of ±5 min in the line itself, „Kroki ▸” a routine's steps. */
-function Line({ line, mode, onSteps }: { line: BarLine; mode: BarMode; onSteps?: (line: string) => void }) {
+/**
+ * A line with its answers; „Skończył się o …” unfolds steps of ±5 min in the line itself, „Kroki ▸” a routine's steps, an answer with others under it
+ * („jeszcze pracuję ▸” – `BarAction.more`, D1097, D1106) – those, in a row of the line's own under its answers: nothing beside the cursor moves. `stacked` –
+ * under the phone's folded bar: its words in a row of their own, the answers under them (D1097).
+ */
+function Line({ line, mode, onSteps, stacked = false }: { line: BarLine; mode: BarMode; onSteps?: (line: string) => void; stacked?: boolean }) {
   const [pick, setPick] = useState<number | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
   const send = (actionId: string, value?: number) => act('line', `${line.id}|${actionId}${value != null ? `|${value}` : ''}`)
+  // Gone from the line meanwhile (the question answered elsewhere) – nothing stands open.
+  const more = line.actions.find((a) => a.id === open)?.more
   return (
     // `data-busy`: its ±5 min stand open – a click beside them in the panel never opens the main window (D558).
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid={`bar-line-${line.id}`} data-busy={pick != null ? 'on' : undefined}>
-      {line.dot && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" aria-label="czeka na kliknięcie" />}
-      <span className="min-w-0 text-[12px] leading-snug text-fg">{line.text}</span>
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid={`bar-line-${line.id}`} data-busy={pick != null || more ? 'on' : undefined}>
+      {line.dot && !stacked && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" aria-label="czeka na kliknięcie" />}
+      <span className={cx('min-w-0 text-[12px] leading-snug text-fg', stacked && 'basis-full')}>{line.text}</span>
       {pick != null ? (
         <>
           <BarButton mode={mode} repeat onAct={() => setPick(pick - 5 * 60_000)}>
@@ -847,11 +854,22 @@ function Line({ line, mode, onSteps }: { line: BarLine; mode: BarMode; onSteps?:
             label={a.aria ?? (a.label === '×' ? 'Zamknij' : undefined)}
             // The answer of „Jak poszło?” that counts now looks chosen (D928, T5173) – a click writes it, never takes it off: no `aria-pressed`.
             chosen={a.chosen}
-            onAct={() => (a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id))}
+            accent={a.accent}
+            pressed={a.more ? open === a.id : undefined}
+            onAct={() => (a.more ? setOpen(open === a.id ? null : a.id) : a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id))}
           >
             {a.label}
           </BarButton>
         ))
+      )}
+      {more && (
+        <div className="flex min-w-0 basis-full flex-wrap items-center gap-1.5" data-testid={`bar-more-of-${open}`}>
+          {more.map((a) => (
+            <BarButton key={a.id} mode={mode} testId={`bar-act-${line.id.split(':')[0]}-${a.id}`} label={a.aria} accent={a.accent} onAct={() => (setOpen(null), send(a.id))}>
+              {a.label}
+            </BarButton>
+          ))}
+        </div>
       )}
     </div>
   )
@@ -881,10 +899,11 @@ export function useReportLayout(ref: React.RefObject<HTMLElement | null>, unfold
  * unfolding of „⋯”, never only at the next refresh of the widget – OK-2): „Dalej?” and the lines on view (`barLines`, the
  * same rule as the main process's `shownQuestions`) – those folded in „⋯” only while it is unfolded. The bar in a top put
  * away (`OnView`, D883 – kept mounted, hidden) shows nothing: it says nothing until it is on view again, and then at once
- * (T4810). The desktop bar says nothing itself: its click counts in the main process (`actNow`).
+ * (T4810). The desktop bar says nothing itself: its click counts in the main process (`actNow`). `question` – „Dalej?” as this view shows it (the phone's folded
+ * bar has none: only the day's line under it).
  */
-function useSeen(view: WidgetView, mode: BarMode, lines: readonly BarLine[], opening = 0): void {
-  const ids = seenIds(view.question, lines)
+function useSeen(view: WidgetView, mode: BarMode, lines: readonly BarLine[], opening = 0, question: BarLine | null = view.question): void {
+  const ids = seenIds(question, lines)
   const key = ids.join(',')
   const onView = useOnView()
   useEffect(() => {
@@ -1011,7 +1030,8 @@ export function Bar(props: BarProps) {
  * The phone's bar folded (D827): one line – the block's name (the request's words while one runs, the line of „Odcinam się”, of a missing
  * day), its countdown as the full bar has it, and one button (`phoneMain`); the icon's dot (D240) says the full bar asks something. A tap
  * of the line (not of its button) unfolds the full bar. A refusal of a click (`note`) stands in the line in place of the name while it
- * holds – the line never wraps. Not seen: the questions count as seen only in the full bar (`useSeen`), whose lines say them.
+ * holds – the line never wraps. Not seen: the questions count as seen only in the full bar (`useSeen`), whose lines say them. D1097: in the evening with
+ * blocks „bez zapisu” the day's line stands under it (`phoneDayLines`) – the day closed with one tap, without unfolding; its question counts as seen there.
  */
 function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; receivedAt: number; open: () => void; parallel?: () => void }) {
   const now = useNow()
@@ -1022,6 +1042,8 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
   const pending = view.pending && holds(view.pending.left) ? view.pending : null
   const note = view.note && holds(view.note.left) ? view.note : null
   const main = phoneMain(view, pending)
+  const dayLines = phoneDayLines(view)
+  useSeen(view, 'main', dayLines, 0, null)
   const block = view.block
   const run = view.requests.running
   const left = block ? (block.endsAt ?? now) - now : 0
@@ -1058,7 +1080,7 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
   const big = 'min-h-[30px]'
   // D1024: „+K w tle” as in the unfolded bar (`bar-parallel`: the blocks behind as a group of the block in front) – beside a block in front only.
   const behind = kind === 'block' && parallel ? view.background.filter((b) => b.group).length : 0
-  return (
+  const row = (
     <div
       className="flex min-w-0 items-center gap-1.5 rounded-lg border border-line pr-1"
       style={view.hidden ? undefined : barSkin(view, view.quiet, theme, brightness, false)}
@@ -1101,6 +1123,18 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
         <BarButton mode="main" testId="bar-phone-main" main={main.id} accent={main.accent} primary={main.id === 'finished'} label={main.aria} fit={main.whole ? false : startRest ? 'rest' : true} className={big} onAct={() => act(main.action, main.arg)}>
           {main.label}
         </BarButton>
+      )}
+    </div>
+  )
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      {row}
+      {dayLines.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1.5 px-1 pb-1" data-testid="bar-phone-day">
+          {dayLines.map((l) => (
+            <Line key={l.id} line={l} mode="main" stacked />
+          ))}
+        </div>
       )}
     </div>
   )

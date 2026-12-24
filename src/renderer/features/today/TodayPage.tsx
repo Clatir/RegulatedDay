@@ -584,10 +584,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const focus = useUi((s) => s.focus)
   const ritualRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (focus !== 'ritual' || !ritualRef.current) return
+    if ((focus !== 'ritual' && focus !== 'ritualCases') || !ritualRef.current) return
     // The scroll to the ritual is the last word: the axis does not follow the content back over it, the card stays at the top while the page
     // still grows above it (SNT6.3: from another screen the view is mounted anew and the morning plan and the card come late).
-    showCard(ritualRef.current)
+    showCard(ritualRef.current, focus === 'ritualCases' ? '[data-testid="ritual-cases"]' : undefined)
     useUi.setState({ focus: null })
   }, [focus, ritual])
   // D1069: the bar's „pytania ▸” – the morning plan's card in view (the card opened itself on the check-in's questions, its effect runs first).

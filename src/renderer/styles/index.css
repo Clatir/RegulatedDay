@@ -387,6 +387,11 @@
     color: var(--color-muted);
     line-height: 16px;
   }
+  /* The key on the main action („Zamknij dzień” of the ritual, D1097): the button's own text colour – the muted one is not readable on the accent. */
+  .btn-accent:not(:disabled) .kbd {
+    color: inherit;
+    border-color: color-mix(in srgb, currentColor 55%, transparent);
+  }
   /* The note of a block (D388): the live Markdown editor (TipTap) – the tokens of the theme only. */
   .rd-note {
     min-height: 84px;

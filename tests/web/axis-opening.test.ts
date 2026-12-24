@@ -206,6 +206,28 @@ describe('oś „Dziś” po otwarciu (D563, P6)', () => {
     }
   })
 
+  it('karta przywołana na swojej części (sprawy rytuału, T6398): karta u góry, a gdy część się wczyta – ona', async () => {
+    const into = vi.fn(function (this: HTMLElement) {
+      top = Number(this.dataset.top)
+    })
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: into, configurable: true, writable: true })
+    try {
+      await render(null, fresh(), true)
+      const card = host!.querySelector<HTMLElement>('[data-prompt-card]')!
+      stopRitual!(card, '[data-part]')
+      expect(top).toBe(120)
+      const part = document.createElement('div')
+      part.dataset.part = ''
+      part.dataset.top = '320'
+      card.append(part)
+      await act(async () => observers.at(-1)!.cb())
+      expect(top).toBe(320)
+      expect(observers.at(-1)!.disconnected).toBe(false)
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
+  })
+
   it('klik poza przewijanym pudłem (panel bloku, nagłówek, menu) kończy śledzenie', async () => {
     await render(null, fresh())
     const n = writes.length

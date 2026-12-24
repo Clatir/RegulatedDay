@@ -10,7 +10,8 @@ import { deepEqual, sameContentAs, BOOKKEEPING } from '../data/merge'
 import type { Raw } from '../data/dayEdits'
 import { DEFAULT_TASK_CATEGORY, requestFrom, type CaseList, type RequestRecord } from '../model/requests'
 import { logicalDayOf } from '../time/day'
-import { estimateOf, listedRaw, listOf, patchedRaw, type CaseItem, type CasePatch } from './cases'
+import { addDays } from '../time/zone'
+import { estimateOf, isDone, listedRaw, listOf, onTodayOf, patchedRaw, type CaseItem, type CasePatch } from './cases'
 
 /** A sprawa left out of a group change, and why (the reason is the word the line of the change says). */
 export interface GroupSkip {
@@ -34,6 +35,8 @@ export const SKIP = {
   planned: 'już zaplanowana',
   /** „Rozłóż w luki” (D624) of one taken off „Dziś” meanwhile. */
   notToday: 'nie na Dziś',
+  /** „Wszystkie jutro” (D1096) of one with its own later date „Wykonać”. */
+  later: 'ma późniejszą datę',
   /** „Przywróć” of one not done. */
   notDone: 'niezrobiona',
   /** The step of one sprawa was refused (a task without a title): left out, the others are written (D72). */
@@ -75,6 +78,19 @@ export function restoredStep(raw: Raw, list: Exclude<CaseList, 'done'>, at: numb
 function patchedStep(raw: Raw, patch: CasePatch, at: number): GroupStep {
   const p = patchedRaw(raw, patch, at)
   return 'error' in p ? { skip: SKIP.refused } : written(raw, p.raw, SKIP.same)
+}
+
+/**
+ * „Wszystkie jutro” of the ritual and the bar (D1096): one still on „Dziś” of the day `date`, not done, gets „Wykonać” of the day after – that date brings it
+ * to „Dziś” of the next morning by itself. One done, taken off „Dziś” or given its own later date meanwhile is left out.
+ */
+export function tomorrowStep(raw: Raw, date: string, at: number): GroupStep {
+  const r = requestFrom(raw)
+  if (!r) return { skip: SKIP.gone }
+  if (isDone(r)) return { skip: SKIP.done }
+  if (onTodayOf(r, date) !== date) return { skip: SKIP.notToday }
+  if (r.doDate != null && r.doDate > date) return { skip: SKIP.later }
+  return patchedStep(raw, { doDate: addDays(date, 1) }, at)
 }
 
 /** The category of a task (a request has none – left out as `SKIP.request`); the same one – left out as `SKIP.same`. */
