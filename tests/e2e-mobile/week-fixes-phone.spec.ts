@@ -2,11 +2,12 @@
  * D1129 on the phone: „Co poprawić (3)” under „Strona B tygodnia” of Monday's morning list – each tick and button in a finger's reach at 390 and 320 px; one tap takes
  * the ticked ones (the template on OneDrive from tomorrow, today's answer beside it), its „Cofnij” brings the list back; „Zatwierdź” says it leaves them.
  */
-import { expect, test, type Locator } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 import { templateDurationOn, templatePlaceOn } from '../../src/shared/model/plan'
 import { addDays } from '../../src/shared/time/zone'
 import { forgetWeeks, seedWeek, templateOf } from '../e2e/weekSeed'
 import { closeMorningPhones, openMorning, reach, shot } from './morningPhone'
+import { expect, test } from './page-errors'
 
 const FOLDER = 'Dokumenty/Regulated Day'
 test.afterEach(closeMorningPhones)
