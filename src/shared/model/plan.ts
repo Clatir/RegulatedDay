@@ -425,6 +425,9 @@ export interface LectureSeries {
   archived: boolean
 }
 
+/** The answer `asked.lateWake` „Wstałem teraz” writes (D1113): the morning has moved – nothing asks of it nor offers it again that day. */
+export const LATE_WAKE_NOW = 'now'
+
 /**
  * Your edits of a day: the type planned for it, its own wake time, the session answers, blocks you added or changed
  * (a block of the template changed or cancelled keeps the template block's derived id) and blocks moved away.
@@ -456,7 +459,7 @@ export interface DayFile {
   carried?: Record<string, CarriedEntry>
   /**
    * Questions asked once for this day and their answers (e.g. „lateWake” → „yes”, „holiday” → „no”): a question
-   * answered on any computer is never asked again.
+   * answered on any computer is never asked again. `lateWake` = `LATE_WAKE_NOW`: the morning moved by „Wstałem teraz” (D1113).
    */
   asked: Record<string, string>
   /** The steps ticked off on this day (D440, T786): block id → its ticked step ids (in the file a map block → step → true). */

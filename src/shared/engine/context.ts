@@ -6,13 +6,13 @@
  */
 import type { NamingDay } from '../blockName'
 import { daySnapshotOf, isKnown, type AnyEvent, type DaySnapshot } from '../model/events'
-import type { DayFile, LectureSeries, PlanBlock, Template } from '../model/plan'
+import { LATE_WAKE_NOW, type DayFile, type LectureSeries, type PlanBlock, type Template } from '../model/plan'
 import { routineCostsOf, routinesNoEnergyOf, routinesRegenAfterOf, type Routine } from '../model/routines'
 import { seriesOfBlock, seriesVersionOn, type SeriesPlan } from '../model/series'
 import { HOURLY_SETTINGS, settingsLackBody, settingsOn, type SettingsChange } from '../model/settings'
 import { freshSteps } from '../model/steps'
 import { addDays } from '../time/zone'
-import { createDay, dayPlan, dayWakeMin, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from './createDay'
+import { createDay, dayPlan, dayWakeMin, morningBound, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from './createDay'
 import { computeDay, type DayContext, type DayState } from './day'
 import { bufferRoom, isBuffer, plannedBuffers } from './decompress'
 import type { DayFacts } from './facts'
@@ -103,6 +103,8 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
     ...(src.events.some(lacksBody) ? { changes: inp.changes } : {}),
     // „Gorszy dzień” (D587): the proposal of the boundary earlier in each period of its mark (a period taken back too, T2543).
     ...(src.dayFile?.worseDay ? { worseDays: worsePeriodsOf(src.dayFile.worseDay) } : {}),
+    // D1113 (T6567): the wake was set by „Wstałem teraz” – you slept until it, also through the hours the wake moves nothing of.
+    ...(src.dayFile?.asked.lateWake === LATE_WAKE_NOW ? sleptOf(morningBound(snapshot, src.dayFile), dayWakeMin(snapshot, src.dayFile)) : {}),
     // Review xhigh r4: the blocks the file takes off the day (`ritualRows` – a begun block taken off has no row of the rest not done).
     ...(gone.size ? { gone: [...gone] } : {}),
     // D1040 (T5943): the begun parked blocks whose rest went to another day – off the list „Zaparkowane” and the ritual.
@@ -111,6 +113,8 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
     ...(src.dayFile?.carried ? { carried: src.dayFile.carried } : {})
   }
 }
+
+const sleptOf = (bound: number, wakeMin: number): Pick<DayContext, 'sleptFrom'> => (bound < wakeMin ? { sleptFrom: bound } : {})
 
 /** The ids a day's file cancels or moves to another day. */
 const goneOf = (file: DayFile | null): ReadonlySet<string> => new Set([...(file?.cancelled ?? []), ...Object.keys(file?.movedTo ?? {})])

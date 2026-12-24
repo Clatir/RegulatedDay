@@ -8,6 +8,8 @@ import type { CloseHow } from '@shared/model/events'
 import type { CloseOptions, RitualValue } from '@shared/engine/ritual'
 import { ROUTINE_VERSIONS, MAX_STEPS } from '@shared/model/routines'
 import type { EditEntry, EventIn, RdApi, TimerIn } from '@shared/api'
+import { lateWakeShownFrom, lateWakeUndoFrom } from '@shared/engine/lateWakeApply'
+import { wokeNowUndoFrom } from '@shared/engine/wokeNow'
 import type { DataHub } from './hub'
 
 /** The channels of `RdApi` answered by `dataApi` – each a plain call of the data folder. */
@@ -33,6 +35,10 @@ export const DATA_CHANNELS = [
   'undoConfirmPast',
   'restStarts',
   'undoRestStarts',
+  'wokeNow',
+  'undoWokeNow',
+  'lateWake',
+  'undoLateWake',
   'undoTypeChange',
   'applyTemplateDays',
   'judgeTemplateUndo',
@@ -192,6 +198,10 @@ export function dataApi(deps: DataApiDeps): DataApi {
     undoConfirmPast: (day: unknown, ids: unknown) => hub().undoConfirmPast(String(day), strings(ids)),
     // D1082: the starts by themselves „Przesuń resztę dnia o…” takes back, and its „Cofnij”.
     restStarts: (day: unknown, ids: unknown) => hub().restStarts(String(day), strings(ids)),
+    wokeNow: (day: unknown) => hub().wokeNow(String(day)),
+    undoWokeNow: (undo: unknown) => hub().undoWokeNow(wokeNowUndoFrom(undo)),
+    lateWake: (day: unknown, shown: unknown) => hub().lateWake(String(day), lateWakeShownFrom(shown)),
+    undoLateWake: (undo: unknown) => hub().undoLateWake(lateWakeUndoFrom(undo)),
     undoRestStarts: (day: unknown, ids: unknown, keep: unknown) => hub().undoRestStarts(String(day), strings(ids), strings(keep)),
     undoTypeChange: (day: unknown, ids: unknown) => hub().undoTypeChange(String(day), strings(ids)),
     // D547, D550: „Zastosuj szablon” – the days' files and the facts of its blocks gone by in one step, and its „Cofnij”.

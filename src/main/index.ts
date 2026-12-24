@@ -225,6 +225,9 @@ const widget = new WidgetEngine({
   // D1069: „jak zwykle” of „Jak się czujesz?” and its „Cofnij” – through the hub, so the windows hear the check-in at once.
   checkin: (day) => (hub ? hub.barCheckin(day) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', written: [] })),
   undoCheckin: (day, ids) => (hub ? hub.undoBarCheckin(day, ids) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty' })),
+  // D1113: „Wstałem teraz” of „⋯” and the „Cofnij” of its line.
+  wokeNow: (day) => (hub ? hub.wokeNow(day) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null, text: '', undo: null })),
+  undoWokeNow: (undo) => (hub ? hub.undoWokeNow(undo) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null })),
   answer: (id, a, value) => (hub ? hub.answer(id, a, value) : Promise.resolve({ ok: false, why: 'folder danych nie jest otwarty', confirm: null })),
   check: () => void hub?.service?.tick(),
   seen: (ids, how) => hub?.seen(ids, how) ?? Promise.resolve(0),

@@ -15,6 +15,8 @@ import type { CloseOptions, RitualValue, RitualView } from './engine/ritual'
 import type { CasesRitual } from './engine/cases'
 import type { QuickCategory } from './quickDates'
 import type { ResultCode } from './engine/timer'
+import type { LateWakeShown, LateWakeUndo } from './engine/lateWakeApply'
+import type { WokeNowUndo } from './engine/wokeNow'
 import type { GroupSkip } from './engine/groupEdit'
 import type { DayRun, DoneSkipWhy } from './engine/templateApply'
 import type { CloseHow } from './model/events'
@@ -92,6 +94,10 @@ export const CH = {
   undoConfirmPast: 'rd:undoConfirmPast',
   restStarts: 'rd:restStarts',
   undoRestStarts: 'rd:undoRestStarts',
+  wokeNow: 'rd:wokeNow',
+  undoWokeNow: 'rd:undoWokeNow',
+  lateWake: 'rd:lateWake',
+  undoLateWake: 'rd:undoLateWake',
   undoTypeChange: 'rd:undoTypeChange',
   applyTemplateDays: 'rd:applyTemplateDays',
   judgeTemplateUndo: 'rd:judgeTemplateUndo',
@@ -388,6 +394,7 @@ export type WidgetAction =
   | 'request'
   | 'requestEnd'
   | 'variants'
+  | 'wokeNow'
   | 'routine'
   | 'barClick'
   | 'extendStep'
@@ -673,6 +680,18 @@ export interface TimerIn {
   ids?: string[]
   /** D1040: `unpark` – the instant a block of the list „Zaparkowane” was dropped at on the axis (a begun one waits paused there). */
   place?: number
+}
+
+/** What „Wstałem teraz” did (D1113). */
+export interface WokeNowResult extends TimerResult {
+  text: string
+  undo: WokeNowUndo | null
+}
+
+/** What „Zastosuj” of „Wstałeś później?” did (D1113). */
+export interface LateWakeResult extends TimerResult {
+  text: string
+  undo: LateWakeUndo | null
 }
 
 /** What a click did: nothing (why), or a cost waiting for the second click within 10 s. */
@@ -1140,6 +1159,17 @@ export interface RdApi {
   restStarts(day: string, ids: string[]): Promise<ConfirmPastResult>
   /** „Cofnij” of `restStarts` (D1082): the starts given again – a block begun since, or one in `keep` (its hours stay as changed since), stays (`kept`). */
   undoRestStarts(day: string, ids: string[], keep: string[]): Promise<GroupLogUndone>
+  /**
+   * D1113: „Wstałem teraz” – today's wake becomes now, the starts by themselves of the morning go back, its flexible blocks move by as much; judged on the
+   * day as it is at the click. `text` – what it did, `undo` – for its one „Cofnij”.
+   */
+  wokeNow(day: string): Promise<WokeNowResult>
+  /** „Cofnij” of `wokeNow`: the wake, the hours and the starts again, whole or not at all; `code: 'clickGone'` – refused for good (you changed the morning since). */
+  undoWokeNow(undo: WokeNowUndo): Promise<TimerResult>
+  /** D1113 (D488): „Zastosuj” of „Wstałeś później?” – exactly what the card showed, or nothing when the plan is not so any more; `undo` – for its „Cofnij”. */
+  lateWake(day: string, shown: LateWakeShown): Promise<LateWakeResult>
+  /** „Cofnij” of `lateWake`: the hours, the lengths, the starts and the parks, whole or not at all (`clickGone` as `undoWokeNow`). */
+  undoLateWake(undo: LateWakeUndo): Promise<TimerResult>
   /** „Cofnij” of the change of type made by the card after a „zjazd” (D1104): an `undo` of each of its events (`ids` – what `logEvents` answered). */
   undoTypeChange(day: string, ids: string[]): Promise<TimerResult>
   /**

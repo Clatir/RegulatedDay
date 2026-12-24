@@ -441,6 +441,9 @@ export class PhoneHost {
         // D1069: „jak zwykle” of „Jak się czujesz?” and its „Cofnij”.
         checkin: (day) => this.needHub().barCheckin(day),
         undoCheckin: (day, ids) => this.needHub().undoBarCheckin(day, ids),
+        // D1113: „Wstałem teraz” of the unfolded bar's „⋯” and the „Cofnij” of its line.
+        wokeNow: (day) => this.needHub().wokeNow(day),
+        undoWokeNow: (undo) => this.needHub().undoWokeNow(undo),
         answer: (id, a, value) => this.needHub().answer(id, a, value),
         check: () => void this.hub?.service?.tick(),
         seen: (ids, how) => this.hub?.seen(ids, how) ?? Promise.resolve(0),

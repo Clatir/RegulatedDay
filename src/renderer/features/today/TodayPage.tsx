@@ -137,6 +137,7 @@ import { MorningPlan } from './MorningPlan'
 import { CopyDayDialog, moveBlockTo, MoveDialog, tomorrowFor } from './MoveDialogs'
 import { RoutineCards } from './RoutineCard'
 import { TypeChangeDialog } from './TypeChangeDialog'
+import { WokeNowButton } from './WokeNow'
 import { ritualDue } from '@shared/engine/ritual'
 import { GameLine } from '../game/GameLine'
 import { PeersFreshness } from '../settings/ComputersSection'
@@ -1084,6 +1085,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       />
     </label>
   )
+  // D1113: „Wstałem teraz” beside it, in the morning it stands for.
+  const wokeButton = isToday && <WokeNowButton model={model} />
   const addBlock = (
     <button type="button" className="btn h-[26px] border-accent bg-accent font-medium text-on-accent" onClick={newHere} data-testid="day-add">
       + Blok
@@ -1138,6 +1141,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
           </button>
           {typeButton}
           {wakeField}
+          {wokeButton}
           {isToday && (
             <>
               <GameLine />
@@ -1154,7 +1158,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
           {/* D898: „Gęsta” – 8 px between the rows and 10 px over the first (the sides stay 16 px: the pools' tab and its hit area are counted on them, T4499). */}
           <div className={cx('flex flex-col', dense ? 'gap-2 px-4 pt-2.5 pb-3' : 'gap-3 p-4')} data-testid="day-column">
             {compact && (
-              <div className={cx('flex flex-wrap items-center', dense ? 'gap-x-2 gap-y-3.5' : 'gap-x-3 gap-y-2')} data-testid="day-controls">
+              // Dense: 1 px more under the row, so the reach of its buttons (7 px, `phone.css`) does not lie under that of the card's heading below it.
+              <div className={cx('flex flex-wrap items-center', dense ? 'gap-x-2 gap-y-3.5 pb-px' : 'gap-x-3 gap-y-2')} data-testid="day-controls">
                 {typeButton}
                 {wakeField}
                 {dense ? (
@@ -1180,6 +1185,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                     )}
                   </>
                 )}
+                {/* D1113: a row of its own, so „+ Blok” keeps its place (D898: the type, the wake and „+ Blok” in one row). */}
+                <div className="flex basis-full empty:hidden">{wokeButton}</div>
               </div>
             )}
             <AllDayLines page="today" />

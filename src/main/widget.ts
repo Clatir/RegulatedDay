@@ -7,7 +7,7 @@
  *
  * Until a data folder is open the widget shows one neutral line („Brak folderu danych · Otwórz okno główne”, D327).
  */
-import type { EditEntry, EditOutcome, RawRecord, TimerIn, TimerResult, ViewKind, WidgetActResult } from '@shared/api'
+import type { EditEntry, EditOutcome, RawRecord, TimerIn, TimerResult, ViewKind, WidgetActResult, WokeNowResult } from '@shared/api'
 import { blockName, nameById } from '@shared/blockName'
 import { namingOf } from '@shared/engine/context'
 import { costText } from '@shared/costText'
@@ -27,6 +27,7 @@ import { REMINDER_NOTICE_MIN, reminderLineId, reminderWords, remindersDue } from
 import { CHECKIN_PAGE, CHECKIN_USUAL_DONE_TEXT, type CheckinWriteResult } from '@shared/engine/checkin'
 import { suggestRegen } from '@shared/engine/reserve'
 import { DESK_CHAIN_RULE, deskChainPair, MOVED_ON, REGEN_PLAN_RULE, regenPlanUndoable, timerNow, type TimerNow } from '@shared/engine/timer'
+import { wokeNow, wokeNowHint, type WokeNowUndo } from '@shared/engine/wokeNow'
 import { WIDE_COST_FROM } from '@shared/model/blockCosts'
 import { olderComputers } from '@shared/model/note'
 import { pushedText } from '@shared/engine/pushApart'
@@ -55,7 +56,7 @@ import { CONFIRM_PAST_KEPT_TEXT, keptText } from '@shared/groupText'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { QUICK_NAME } from '@shared/quickName'
 import { quickSavedText } from '@shared/quickSaid'
-import { answeredTaskText, answeredText, ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarLine, barLines, type BarPending, type BarRoutine, byPlanText, cancelledLineText, CLICK_UNDO_MS, CLOSE_BY_PLAN_PHONE_TEXT, CLOSE_BY_PLAN_TEXT, CLOSE_WITHOUT_TEXT, DAY_ALREADY_CLOSED_TEXT, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, DAY_LINE, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, noFolderView, parkedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, startedLineText, STILL_WORKING_TEXT, TICKED_TASK_CHANGED, UNDO_LINE_MS, unrecordedText, type WidgetView } from '@shared/widget'
+import { answeredTaskText, answeredText, ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarLine, barLines, type BarPending, type BarRoutine, byPlanText, cancelledLineText, CHANGE_LINE, CLICK_UNDO_MS, CLOSE_BY_PLAN_PHONE_TEXT, CLOSE_BY_PLAN_TEXT, CLOSE_WITHOUT_TEXT, DAY_ALREADY_CLOSED_TEXT, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, DAY_LINE, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, noFolderView, parkedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, startedLineText, STILL_WORKING_TEXT, TICKED_TASK_CHANGED, UNDO_LINE_MS, unrecordedText, type WidgetView } from '@shared/widget'
 import { clickedDayFelt, DEFAULT_FELT, feltItems, ownFelts } from '@shared/engine/felt'
 import { FeltMemory } from './feltMemory'
 import type { DayContext, DayState } from '@shared/engine/day'
@@ -155,6 +156,9 @@ export interface WidgetDeps {
   checkin?: (day: string) => Promise<CheckinWriteResult>
   /** „Cofnij” of the line after it (D1069): the check-in taken back (`hub.undoBarCheckin`); undefined – the folder's own `barCheckinUndo`. */
   undoCheckin?: (day: string, ids: string[]) => Promise<{ ok: boolean; why: string | null }>
+  /** D1113: „Wstałem teraz” and its „Cofnij” by the folder's one step (`hub.wokeNow`, `hub.undoWokeNow` – the windows hear it at once); undefined – no such button on this bar. */
+  wokeNow?: (day: string) => Promise<WokeNowResult>
+  undoWokeNow?: (undo: WokeNowUndo) => Promise<TimerResult>
 }
 
 /** The bar's line after an answer of „Jak poszło?” or its „×” (D911): for `CLICK_UNDO_MS` (mono), „Zmień” / „Oceń jednak” – its day and block. */
@@ -486,6 +490,10 @@ export class WidgetEngine {
   private checkinLine: { day: string; written: string[]; until: number } | null = null
   /** D1069: a write of „jak zwykle” or of its „Cofnij” going – a second click starts nothing. */
   private checkingIn = false
+  /** D1113: „Przesunięto N bloków o M min · Cofnij” after „Wstałem teraz” until `until` (mono); `undo` – what its „Cofnij” takes back. */
+  private wokeLine: { day: string; text: string; undo: WokeNowUndo; until: number; seq: number } | null = null
+  /** D1113: a write of „Wstałem teraz” or of its „Cofnij” going – a second click starts nothing. */
+  private waking = false
   /** D1069 (D571): the short night of the check-in's line, counted once per read of the day before (`checkinNight`). */
   private nightMemo: { key: string; short: boolean } | null = null
 
@@ -648,6 +656,7 @@ export class WidgetEngine {
       this.names = names
       if (this.ticking.size) this.view.lines = this.view.lines.filter((l) => !this.ticking.has(l.id))
       this.gapView(m, now, modes)
+      this.wokeView(m)
       this.variantsView(m, now, mono, modes)
       this.clickUndoView(mono)
       this.deskChainView(m, now, mono)
@@ -802,6 +811,43 @@ export class WidgetEngine {
     return this.refresh()
   }
 
+  /** D1113: „Wstałem teraz” of „⋯” with the words of what it would do – while the engine offers it (`wokeNow`); never while hidden nor in the night. */
+  private wokeView(m: NonNullable<WidgetEngine['model']>): void {
+    const v = this.view!
+    if (!this.d.wokeNow || v.hidden || v.night) return
+    const w = wokeNow(m.ctx, m.state, m.dayFile)
+    if (w) v.wokeNow = wokeNowHint(w)
+  }
+
+  /** D1113: „Wstałem teraz” – judged and written by the folder on the day as it is now; its line „Przesunięto N bloków o M min · Cofnij” stands as after a push. */
+  private async wokeNowClick(day: string | undefined): Promise<void> {
+    if (!day || !this.d.wokeNow || this.waking) return
+    this.waking = true
+    try {
+      const r = await this.d.wokeNow(day).catch((e: unknown): WokeNowResult => ({ ok: false, why: e instanceof Error ? e.message : String(e), confirm: null, text: '', undo: null }))
+      if (r.ok && r.undo) this.wokeLine = { day, text: r.text, undo: r.undo, until: this.mono + UNDO_LINE_MS, seq: ++this.movedSeq }
+      else this.say(`Nie zmieniono pobudki: ${r.why ?? 'spróbuj w oknie'}`)
+      await this.refreshed()
+    } finally {
+      this.waking = false
+    }
+  }
+
+  /** „Cofnij” of that line: taken back – the line goes; refused for good (you changed the morning since) – said, it goes too; failed – said, it stays for another try. */
+  private async undoWokeLine(day: string): Promise<void> {
+    const w = this.wokeLine
+    if (!w || w.day !== day || w.until <= this.mono || !this.d.undoWokeNow || this.waking) return
+    this.waking = true
+    try {
+      const r = await this.d.undoWokeNow(w.undo).catch((e: unknown): TimerResult => ({ ok: false, why: e instanceof Error ? e.message : String(e), confirm: null }))
+      if ((r.ok || r.code === 'clickGone') && this.wokeLine === w) this.wokeLine = null
+      if (!r.ok) this.say(`Nie cofnięto: ${r.why ?? 'spróbuj w oknie'}`)
+      await this.refreshed()
+    } finally {
+      this.waking = false
+    }
+  }
+
   /** The marker and the open panel of variants in the view, and the line „Przestawiono: … · Cofnij” (D313). */
   private variantsView(m: NonNullable<WidgetEngine['model']>, now: number, mono: number, modes: Modes): void {
     const v = this.view!
@@ -839,8 +885,12 @@ export class WidgetEngine {
     // A list pasted into the field (N11) is such a line too (`quick:<batch>`): in the order of the newest first with the plan's changes.
     const q = this.quickLine
     if (q && q.until <= mono) this.quickLine = null
+    // „Wstałem teraz” (D1113) is a change of the plan too.
+    const w = this.wokeLine
+    if (w && (w.until <= mono || w.day !== date)) this.wokeLine = null
     const changeLines = [
       ...[...this.moved].map(([kind, mv]) => ({ seq: mv.seq, line: { id: `moved:${kind}`, text: mv.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false } })),
+      ...(this.wokeLine ? [{ seq: this.wokeLine.seq, line: { id: `wokeNow:${this.wokeLine.day}`, text: this.wokeLine.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false } }] : []),
       ...(this.quickLine ? [{ seq: this.quickLine.seq, line: { id: `quick:${this.quickLine.batch}`, text: this.quickLine.text, actions: [{ id: 'undo', label: this.quickLine.undoing ? 'Cofam…' : 'Cofnij' }], dot: false } }] : [])
     ]
       .sort((a, b) => b.seq - a.seq)
@@ -911,7 +961,7 @@ export class WidgetEngine {
    */
   private linesLast(): void {
     const v = this.view!
-    const moved = (l: { id: string }) => l.id.startsWith('moved:') || l.id.startsWith('quick:')
+    const moved = (l: { id: string }) => CHANGE_LINE.test(l.id)
     const hard = (l: { id: string }) => l.id.startsWith('hardEnd:')
     // The reminders (UX13) after all: they never push a line of the day – nor a change's „Cofnij” – into „⋯”; the check-in's line after
     // „jak zwykle” (D1069) stands in the reminder's place.
@@ -943,6 +993,7 @@ export class WidgetEngine {
     if (this.stepsUndo) said(`${this.stepsUndo.kind}:${this.stepsUndo.block}`, this.stepsUndo.until, ROUTINE_UNDO_MS)
     const push = this.moved.get('push')
     if (push?.answer) said('moved:push', push.until, UNDO_LINE_MS)
+    if (this.wokeLine) said(`wokeNow:${this.wokeLine.day}`, this.wokeLine.until, UNDO_LINE_MS)
     if (!at.size) return
     v.lines = v.lines.map((l) => (at.has(l.id) ? { ...l, said: at.get(l.id)! } : l))
     if (this.saidTimer) clearTimeout(this.saidTimer)
@@ -1953,6 +2004,8 @@ export class WidgetEngine {
         if (!block || !step) return
         return this.tickStep(day, block, step)
       }
+      case 'wokeNow':
+        return this.wokeNowClick(day)
       case 'variants': {
         const [what, which] = (arg ?? '').split('|')
         if (what === 'open') return this.openVariants(from)
@@ -1978,6 +2031,7 @@ export class WidgetEngine {
         }
         // „Dodano 5 spraw · Cofnij” of a pasted list (N11, D606).
         if (kind === 'quick') return act === 'undo' ? this.undoQuickList(id) : undefined
+        if (kind === 'wokeNow') return act === 'undo' ? this.undoWokeLine(id) : undefined
         if (kind === 'moved') return act === 'undo' ? this.undoMoved(id === 'push' ? 'push' : 'variant') : undefined
         // „<akcja> · Cofnij” of the bar's last click (D564 P18).
         if (kind === 'clickUndo') {

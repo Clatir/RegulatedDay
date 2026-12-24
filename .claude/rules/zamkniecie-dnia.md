@@ -38,6 +38,7 @@ paths:
   i dzień jeszcze trwa.
 - **Wynik zamknięcia zawsze na widoku** (T6395): `barLines` bierze `dayClosed:` i `dayCases:` (`DAY_DONE_LINE`) przed innymi liniami i pokazuje obie, także przy
   jednym wierszu trybu cichego – potwierdzone bloki przynoszą własne linie (`task:`), a „Cofnij” stoi tylko 10 s. Przed nimi tylko `clickUndo:`.
+- Linia jutra na karcie (D1112, `TomorrowLine`) – `wstalem-teraz.md`; zamknięcie z paska karty nie pokazuje, więc i jej nie ma (D1067).
 - „Pokaż ▸” linii spraw w pasku: `showMain(RITUAL_CASES_PAGE)` → `openRitualCases` (`focus: 'ritualCases'`): karta rozwija się sama, `showCard(karta, część)`
   przewija do spraw, gdy się wczytają (T6398).
 - Telefon: linia dnia i jej wynik stoją w jednym wierszu pod zwiniętą linią, w kolejności pytań paska, z blokami bez zapisu przed `routine:` i `task:` (D1126, T6450 – `telefon-wiersz-pytan.md`; zastępuje `phoneDayLines` T6391).
