@@ -112,10 +112,12 @@ test('szybki wpis (D954, D962): klawiatura podnosi arkusz nad siebie, pole nad n
   await title.focus()
   await setKeyboard(page, KB)
   const top = vh(page) - KB
-  // The field and „Dodaj” are above the keyboard's top edge, the sheet rests on it.
+  // The field and the saves (with a title, D1125) are above the keyboard's top edge, the sheet rests on it.
+  await title.fill('Kupić baterie')
   await expect.poll(async () => bottomOf(sheet.locator('.relative'))).toBeLessThanOrEqual(top)
   expect(await bottomOf(title)).toBeLessThanOrEqual(top)
   expect(await bottomOf(page.getByTestId('quick-save'))).toBeLessThanOrEqual(top)
+  expect(await bottomOf(page.getByTestId('quick-axis'))).toBeLessThanOrEqual(top)
   expect((await box(title)).y).toBeGreaterThan(0)
   // The rest of the screen: not a pixel moved.
   expect(await box(tile)).toEqual(before.tile)

@@ -32,13 +32,13 @@ let root: Root | null = null
 let host: HTMLElement | null = null
 let widgetAction: ReturnType<typeof vi.fn<RdApi['widgetAction']>>
 let seen: ReturnType<typeof vi.fn<RdApi['seen']>>
-let toggle: ReturnType<typeof vi.fn<(open: boolean) => void>>
+let open: ReturnType<typeof vi.fn<(steps?: string) => void>>
 beforeEach(() => {
   widgetAction = vi.fn<RdApi['widgetAction']>(() => Promise.resolve())
   seen = vi.fn<RdApi['seen']>()
   const api: Partial<RdApi> = { widgetAction, seen, showMain: vi.fn(), barAction: vi.fn(() => Promise.resolve()), barLayout: vi.fn(), barDrag: () => undefined, onBarDragOver: () => () => undefined, panelTouch: () => undefined, quickToday: () => Promise.resolve({ today: DAY, nowMin: null }) }
   ;(window as unknown as { rd: Partial<RdApi> }).rd = api
-  toggle = vi.fn<(open: boolean) => void>()
+  open = vi.fn<(steps?: string) => void>()
 })
 afterEach(() => {
   act(() => root?.unmount())
@@ -51,7 +51,7 @@ async function render(v: WidgetView, mode: 'desktop' | 'panel' | 'phone') {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  await act(async () => root!.render(createElement(Bar, { view: v, mode: mode === 'phone' ? 'main' : mode, ...(mode === 'phone' ? { fold: { open: false, toggle } } : {}) })))
+  await act(async () => root!.render(createElement(Bar, { view: v, mode: mode === 'phone' ? 'main' : mode, ...(mode === 'phone' ? { fold: { opened: false, open } } : {}) })))
 }
 const q = (id: string) => host!.querySelector<HTMLElement>(`[data-testid="${id}"]`)
 /** A click as the bar hears it: the desktop bar by the release of the button, the others by the click. */
@@ -97,13 +97,13 @@ describe('jedna linia dnia w pasku (D1097, D1106)', () => {
 })
 
 describe('telefon: linia dnia pod zwiniętym paskiem (D1097)', () => {
-  it('„9 bloków bez zapisu” z „Według planu i zamknij dzień” i „Otwórz” pod wierszem – jedno dotknięcie, bez rozwijania', async () => {
+  it('„9 bloków bez zapisu” z „Według planu i zamknij dzień” i „Otwórz” pod wierszem – jedno dotknięcie, bez arkusza „Teraz”', async () => {
     await render(view([planLine]), 'phone')
     expect(q('bar-phone-open')).not.toBeNull()
     expect(q('bar-phone-row')!.textContent).toBe(`9 bloków bez zapisu${CLOSE_BY_PLAN_PHONE_TEXT}Otwórz`)
     await press('bar-act-dayPlan-plan')
     expect(widgetAction.mock.calls.map((c) => c.slice(0, 2))).toEqual([['line', `dayPlan:${DAY}|plan`]])
-    expect(toggle).not.toHaveBeenCalled()
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('ocena z blokami bez zapisu – linia i jej pytanie zauważone; sama ocena też stoi pod wierszem (D1126), schowana w ciszy bez „Koniec pracy?”', async () => {
@@ -118,7 +118,7 @@ describe('telefon: linia dnia pod zwiniętym paskiem (D1097)', () => {
     expect(phoneRow(view([dayLine()], { hidden: true }), null)).toBeNull()
   })
 
-  it('stoi także wtedy, gdy rozwinięty pasek oddałby jej wiersz innym liniom, i w trybie cichym (T6396); sama ocena – po „Zadanie zrobione?” (T6450)', () => {
+  it('stoi także wtedy, gdy pełny pasek oddałby jej wiersz innym liniom, i w trybie cichym (T6396); sama ocena – po „Zadanie zrobione?” (T6450)', () => {
     const task = (id: string): BarLine => ({ id: `task:${id}`, text: `Zadanie zrobione: ${id}?`, actions: [{ id: 'done', label: 'Tak' }], dot: false })
     const { asks: _none, ...confirmed } = dayLine({ actions: [...RATED, BY_PLAN], dot: false })
     const lines = [task('t1'), task('t2'), confirmed]

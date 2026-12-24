@@ -219,7 +219,7 @@ html[data-phone][data-density='dense'] [data-testid='day-head'] {
 }
 /*
  * The bar „Teraz” folded (T4945): its buttons (the line's, the sync's) reach to the bar's own height, 5 px over and under a button of 30 px – `ScrollAway` (`overflow: hidden`)
- * cuts a taller area at the bar's edge anyway, and the line below the bar is not theirs. Unfolded, the buttons stand in the middle of the bar: the general reach.
+ * cuts a taller area at the bar's edge anyway, and the line below the bar is not theirs.
  */
 html[data-phone][data-density='dense'] :is([data-testid='phone-header'] > button, [data-testid='bar-phone-line'] button):not([data-dense])::after {
   inset-block: -5px !important;

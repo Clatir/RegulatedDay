@@ -19,9 +19,9 @@ paths:
   i ekrany powłoki poza oknem („Więcej”, „Telefon i synchronizacja” – `resetKey={tab}`, „Wróć” = `goPage('today')`).
 - Części globalne: `app/WindowBoundary.tsx` + `app/windowGuards.ts` (`WINDOW_GUARDS`): część z `onClose` zamyka się w swoim sklepie (paleta `closeSearch`, pomoc
   `closeHelp`, zakres serii `cancelScopeAsk` – jak „Anuluj”, „Na skali” `closeOnScale`, pytanie o usunięcie `cancelDeleteAsk` – „nie”, komunikaty – wszystkie zamknięte)
-  i rysuje od nowa; bez `onClose` (pasek „Teraz” `head`, banery, świętowanie) – ukryta do zmiany ekranu. Czerwony dymek `windowErrorText`; drugi błąd przed dobrym
+  i rysuje od nowa (arkusz „Teraz” telefonu `now` – `closeNow`, D1127); bez `onClose` (pasek „Teraz” `head`, banery, świętowanie) – ukryta do zmiany ekranu. Czerwony dymek `windowErrorText`; drugi błąd przed dobrym
   narysowaniem (`Drawn` – efekt po efektach części) – `windowGiveUpText`, część ukryta, bez pętli. Telefon: `PHONE_GUARDS` w `Shell.tsx` (banery do zmiany zakładki,
-  arkusz „Do Skrzynki” – `closeQuick`, `LeftNotice`, komunikaty). Renderer nie importuje `src/mobile`.
+  arkusz „Dodaj” – `closeQuick`, `LeftNotice`, komunikaty). Renderer nie importuje `src/mobile`.
 - Nowa część globalna okna (dialog ze sklepem, nakładka) – w `WindowBoundary` z wpisem w `WINDOW_GUARDS`. Testy: `tests/web/error-boundary*.test.ts`,
   `tests/mobile/shell-error-boundary.test.ts`.
 - E2E telefonu: każdy spec bierze `test`/`expect` z `tests/e2e-mobile/page-errors.ts` (automatyczny fixture `pageErrors` oblewa test przy `pageerror`; szum WebKitu

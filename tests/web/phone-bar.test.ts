@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
  * The phone's bar „Teraz” (D827, D831): folded to one line – what runs, its time and one button (`phoneMain`: a cost waiting for its second
- * click, „Wracam”, a request's „Koniec”, with a block running in front „Skończyłem” – „Dalej: <nazwa>” only in the unfolded bar; otherwise the
- * full bar's order: the answer of „Dalej?”, then the row's Dalej · Pauza · Koniec pracy · Start/Wznów · Rytuał); a tap of the line unfolds the
- * full bar, its „Zwiń” folds it. It starts folded; the unfolded state is the phone's memory only (`usePhoneChrome`).
+ * click, „Wracam”, a request's „Koniec”, with a block running in front „Skończyłem” – „Dalej: <nazwa>” only in the sheet; otherwise the
+ * full bar's order: the answer of „Dalej?”, then the row's Dalej · Pauza · Koniec pracy · Start/Wznów · Rytuał); a tap of the line opens the sheet
+ * „Teraz” (D1127, `phone-now.test.ts`) – the line, its button and the row under it stay. Nothing is open at the start (`usePhoneChrome`, memory only).
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -11,7 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { RdApi } from '@shared/api'
 import { Bar } from '@renderer/widget/Bar'
 import { phoneMain, phoneRow } from '@renderer/widget/phoneLine'
-import { setBarOpen, usePhoneChrome } from '@renderer/store/phoneChrome'
+import { closeNow, openNow, usePhoneChrome } from '@renderer/store/phoneChrome'
 import { WindowHead } from '@renderer/app/App'
 import { ALL_BUTTONS, noFolderView, type BarPending, type WidgetView } from '@shared/widget'
 
@@ -47,7 +47,7 @@ describe('phoneMain – jeden przycisk (D827, D831)', () => {
     expect(phoneMain(night({ next: false, pause: false }), null)).toMatchObject({ id: 'workEnd', label: 'Kończę pracę na dziś', action: 'endWork' })
   })
 
-  it('„Przedłuż +15” nie jest głównym (D1100: linia z „+15 · +30 · Cofnij” stoi w pełnym pasku)', () => {
+  it('„Przedłuż +15” nie jest głównym (D1100: przedłużenia stoją w arkuszu „Teraz”)', () => {
     expect(phoneMain(work({ buttons: { ...ALL_BUTTONS, next: false, pause: false, workEnd: false, finished: false } }), null)).toBeNull()
   })
 
@@ -91,7 +91,7 @@ beforeEach(() => {
   widgetAction = vi.fn<RdApi['widgetAction']>(() => Promise.resolve())
   const api: Partial<RdApi> = { widgetAction, showMain: vi.fn(), seen: vi.fn(), barAction: vi.fn(() => Promise.resolve()), barLayout: vi.fn(), panelTouch: () => undefined, quickToday: () => Promise.resolve({ today: '2026-11-21', nowMin: null }) }
   ;(window as unknown as { rd: Partial<RdApi> }).rd = api
-  usePhoneChrome.setState({ barOpen: false, hidden: false })
+  usePhoneChrome.setState({ now: null, hidden: false })
 })
 afterEach(() => {
   act(() => root?.unmount())
@@ -130,7 +130,7 @@ describe('„Jak się czujesz?” w zwiniętym pasku telefonu (D1069)', () => {
   })
 
   it('linia: „Jak się czujesz?” i „jak zwykle”; dotknięcie pisze przez akcję paska', async () => {
-    await render(createElement(Bar, { view: idle({}, { lines: [checkinLine(usual)] }), mode: 'main', fold: { open: false, toggle: () => undefined } }))
+    await render(createElement(Bar, { view: idle({}, { lines: [checkinLine(usual)] }), mode: 'main', fold: { opened: false, open: () => undefined } }))
     expect(q('bar-phone-text')!.textContent).toBe('Jak się czujesz?')
     expect(q('bar-phone-main')!.textContent).toBe('jak zwykle')
     click(q('bar-phone-main')!)
@@ -140,7 +140,7 @@ describe('„Jak się czujesz?” w zwiniętym pasku telefonu (D1069)', () => {
 
 describe('zwinięty pasek telefonu (D827)', () => {
   it('„Kończę pracę na dziś” (D987) całe – stałe słowa nie ucinają się (bez `fit`, shrink-0); nazwa obok tnie się zamiast nich', async () => {
-    await render(createElement(Bar, { view: idle({ workEnd: true }), mode: 'main', grows: 'down', fold: { open: false, toggle: vi.fn() } }))
+    await render(createElement(Bar, { view: idle({ workEnd: true }), mode: 'main', grows: 'down', fold: { opened: false, open: vi.fn() } }))
     const main = q('bar-phone-main')!
     expect(main.textContent).toBe('Kończę pracę na dziś')
     expect(main.className).toContain('shrink-0')
@@ -148,13 +148,13 @@ describe('zwinięty pasek telefonu (D827)', () => {
     expect(main.querySelector('.truncate')).toBeNull()
     expect(q('bar-phone-text')!.className).toContain('truncate')
     // A name in the button („Start: <nazwa>”) still fits the room it has (C4).
-    act(() => root!.render(createElement(Bar, { view: idle({ start: 'Start: Przegląd tygodnia i planowanie' }), mode: 'main', grows: 'down', fold: { open: false, toggle: vi.fn() } })))
+    act(() => root!.render(createElement(Bar, { view: idle({ start: 'Start: Przegląd tygodnia i planowanie' }), mode: 'main', grows: 'down', fold: { opened: false, open: vi.fn() } })))
     expect(q('bar-phone-main')!.querySelector('.truncate')).not.toBeNull()
   })
 
-  it('jedna linia: nazwa, odliczanie paska, jeden przycisk; bez wiersza przycisków; przycisk działa, linia rozwija', async () => {
-    const toggle = vi.fn()
-    await render(createElement(Bar, { view: work(), mode: 'main', grows: 'down', fold: { open: false, toggle } }))
+  it('jedna linia: nazwa, odliczanie paska, jeden przycisk; bez wiersza przycisków; przycisk działa, dotknięcie linii otwiera arkusz (D1127)', async () => {
+    const opened = vi.fn()
+    await render(createElement(Bar, { view: work(), mode: 'main', grows: 'down', fold: { opened: false, open: opened } }))
     expect(q('bar-main')).toBeNull()
     expect(q('bar-buttons')).toBeNull()
     expect(q('bar-phone-text')!.textContent).toBe('Pisanie')
@@ -163,6 +163,7 @@ describe('zwinięty pasek telefonu (D827)', () => {
     expect(line.querySelectorAll('button')).toHaveLength(2)
     const open = q('bar-phone-open')!
     expect(open.getAttribute('aria-expanded')).toBe('false')
+    expect(open.getAttribute('aria-haspopup')).toBe('dialog')
     // D898: the line and its button 30 px – the bar „Teraz” 40 px (the hit area of 44 pt is the phone's styles', `phone.css`).
     expect(open.className).toContain('min-h-[30px]')
     const main = q('bar-phone-main')!
@@ -173,14 +174,15 @@ describe('zwinięty pasek telefonu (D827)', () => {
     expect(main.getAttribute('aria-label')).toBe('Skończyłem: Pisanie')
     click(main)
     expect(acts()).toEqual(['finished'])
-    expect(toggle).not.toHaveBeenCalled()
+    expect(opened).not.toHaveBeenCalled()
     click(open)
-    expect(toggle).toHaveBeenCalledWith(true)
+    // No steps asked for: the sheet opens on its buttons.
+    expect(opened.mock.calls).toEqual([[]])
   })
 
   it('po planowanym końcu: „+N min” jak w pasku; koszt czeka – „<koszt> · Potwierdź” i „Anuluj”', async () => {
     vi.setSystemTime(new Date('2026-11-21T11:07:30Z'))
-    await render(createElement(Bar, { view: work({ pending: PENDING }), mode: 'main', fold: { open: false, toggle: () => undefined } }))
+    await render(createElement(Bar, { view: work({ pending: PENDING }), mode: 'main', fold: { opened: false, open: () => undefined } }))
     // 6a (D1031): number and unit in one piece – a no-break space.
     expect(q('bar-phone-time')!.textContent).toBe('+7 min')
     expect(q('bar-phone-time')!.className).toContain('text-rose')
@@ -192,57 +194,60 @@ describe('zwinięty pasek telefonu (D827)', () => {
   })
 
   it('bez bloku: napis pełnego paska („Bez bloku”) i bez odliczania; prośba – „Prośba: <osoba> · 0:12” z „Koniec”', async () => {
-    await render(createElement(Bar, { view: idle(), mode: 'main', fold: { open: false, toggle: () => undefined } }))
+    await render(createElement(Bar, { view: idle(), mode: 'main', fold: { opened: false, open: () => undefined } }))
     expect(q('bar-phone-text')!.textContent).toBe('Bez bloku')
     expect(q('bar-phone-time')).toBeNull()
     expect(q('bar-phone-main')).toBeNull()
     act(() => root?.unmount())
     host?.remove()
     const running = { id: 'r1', day: '2026-11-21', mode: 'now' as const, person: 'Mama', from: Date.UTC(2026, 10, 21, 10, 18), estimateMin: null }
-    await render(createElement(Bar, { view: work({ requests: { people: [], running, interrupted: null } }), mode: 'main', fold: { open: false, toggle: () => undefined } }))
+    await render(createElement(Bar, { view: work({ requests: { people: [], running, interrupted: null } }), mode: 'main', fold: { opened: false, open: () => undefined } }))
     expect(q('bar-phone-text')!.textContent).toBe('Prośba: Mama · 0:12')
     expect(q('bar-phone-main')!.textContent).toBe('Koniec')
   })
 
   it('powód odmowy kliknięcia stoi w linii zamiast nazwy, póki trwa', async () => {
-    await render(createElement(Bar, { view: work({ note: { text: 'Nie zapisano: folder zamknięty', left: 5_000 } }), mode: 'main', fold: { open: false, toggle: () => undefined } }))
+    await render(createElement(Bar, { view: work({ note: { text: 'Nie zapisano: folder zamknięty', left: 5_000 } }), mode: 'main', fold: { opened: false, open: () => undefined } }))
     expect(q('bar-phone-text')!.textContent).toBe('Nie zapisano: folder zamknięty')
     expect(q('bar-phone-text')!.className).toContain('text-rose')
   })
 
-  it('rozwinięty: pełny pasek i „Zwiń” (aria-expanded) – zwija', async () => {
-    const toggle = vi.fn()
-    await render(createElement(Bar, { view: work(), mode: 'main', grows: 'down', fold: { open: true, toggle } }))
-    expect(q('bar-phone-line')).toBeNull()
-    expect(q('bar-main')).not.toBeNull()
-    expect(q('bar-next')).not.toBeNull()
-    const fold = q('bar-phone-close')!
-    expect(fold.textContent).toContain('Zwiń')
-    expect(fold.getAttribute('aria-expanded')).toBe('true')
-    expect(fold.className).toContain('min-h-[44px]')
-    click(fold)
-    expect(toggle).toHaveBeenCalledWith(false)
+  it('arkusz otwarty: linia, jej przycisk i wiersz pod nią stoją bez zmian (D1127), linia mówi czytnikowi, że jest otwarty; nic się nie rozwija ani nie zwija', async () => {
+    const view = work({ lines: [{ id: 'felt:2026-11-21:a', text: 'Jak poszło: Spotkanie?', actions: [{ id: 'usual', label: 'jak zwykle' }], dot: false }] })
+    const fold = (opened: boolean) => createElement(Bar, { view, mode: 'main', grows: 'down', fold: { opened, open: vi.fn() } })
+    await render(fold(false))
+    const words = () => ['bar-phone-text', 'bar-phone-time', 'bar-phone-main', 'bar-phone-row'].map((id) => q(id)?.textContent)
+    const before = words()
+    expect(before).toEqual(['Pisanie', '30:00', 'Skończyłem', 'Jak poszło: Spotkanie?jak zwykle'])
+    act(() => root!.render(fold(true)))
+    expect(words()).toEqual(before)
+    expect(q('bar-phone-open')!.getAttribute('aria-expanded')).toBe('true')
+    expect(q('bar-main')).toBeNull()
+    expect(host!.textContent).not.toContain('Zwiń')
   })
 
-  it('koszt czeka 10 s od dotarcia widoku – rozwinięcie i zwinięcie nie liczą tych 10 s od nowa (przegląd D827, runda 1)', async () => {
+  it('koszt czeka 10 s od dotarcia widoku – otwarcie i zamknięcie arkusza nie liczą tych 10 s od nowa (przegląd D827, runda 1)', async () => {
     // The window's monotonic clock: the view reaches it at 0.
     let mono = 0
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => mono)
+    const sheet = (id: string) => document.body.querySelector(`[data-testid="${id}"]`)
     try {
       const view = work({ pending: { button: 'next', text: 'Koszt: −12 G', left: 10_000 } })
-      const draw = (open: boolean) => act(() => root!.render(createElement(Bar, { view, mode: 'main', grows: 'down', fold: { open, toggle: () => undefined } })))
-      await render(createElement(Bar, { view, mode: 'main', grows: 'down', fold: { open: false, toggle: () => undefined } }))
+      const draw = () => act(() => root!.render(createElement(WindowHead, { compact: true, view })))
+      await render(createElement(WindowHead, { compact: true, view }))
       expect(q('bar-phone-confirm')).not.toBeNull()
-      // Unfolded after 6 s: the cost still waits there, in place of „Dalej”.
+      // Opened after 6 s: the cost still waits there.
       mono = 6_000
-      draw(true)
-      expect(q('bar-next-confirm')).not.toBeNull()
-      // 11 s after the view came: the main process takes no „Potwierdź” any more – neither the full bar nor the line shows it.
+      act(() => openNow())
+      expect(sheet('bar-confirm')).not.toBeNull()
+      // 11 s after the view came: the main process takes no „Potwierdź” any more – neither the sheet nor the line shows it.
       mono = 11_000
-      draw(true)
-      expect(q('bar-next-confirm')).toBeNull()
-      expect(q('bar-next')).not.toBeNull()
-      draw(false)
+      act(() => closeNow())
+      act(() => openNow())
+      draw()
+      expect(sheet('bar-confirm')).toBeNull()
+      expect(sheet('bar-next')).not.toBeNull()
+      act(() => closeNow())
       expect(q('bar-phone-confirm')).toBeNull()
       expect(q('bar-phone-main')).not.toBeNull()
     } finally {
@@ -252,19 +257,22 @@ describe('zwinięty pasek telefonu (D827)', () => {
 })
 
 describe('nagłówek okna (D827, D830)', () => {
-  it('telefon: zawsze startuje zwinięty; rozwinięcie żyje w pamięci do „Zwiń”', async () => {
-    expect(usePhoneChrome.getState().barOpen).toBe(false)
+  it('telefon: startuje bez arkusza; dotknięcie linii otwiera go od dołu (D1127), linia stoi dalej', async () => {
+    expect(usePhoneChrome.getState().now).toBeNull()
     await render(createElement(WindowHead, { compact: true, view: work() }))
-    expect(q('bar-phone-line')).not.toBeNull()
+    expect(document.querySelector('[data-testid="phone-now"]')).toBeNull()
     click(q('bar-phone-open')!)
-    expect(usePhoneChrome.getState().barOpen).toBe(true)
-    expect(q('bar-main')).not.toBeNull()
-    click(q('bar-phone-close')!)
-    expect(usePhoneChrome.getState().barOpen).toBe(false)
+    expect(usePhoneChrome.getState().now).toEqual({ steps: null })
+    expect(document.querySelector('[data-testid="phone-now"]')).not.toBeNull()
+    expect(q('bar-main')).toBeNull()
+    expect(q('bar-phone-line')).not.toBeNull()
+    click(document.querySelector('[data-testid="sheet-close"]')!)
+    expect(usePhoneChrome.getState().now).toBeNull()
+    expect(document.querySelector('[data-testid="phone-now"]')).toBeNull()
     expect(q('bar-phone-line')).not.toBeNull()
   })
 
-  it('telefon: przewinięcie chowa pasek (D830) – wysokość zwija się, niewidoczny nie bierze dotyku; rozwinięty nigdy się nie chowa', async () => {
+  it('telefon: przewinięcie chowa pasek (D830) – wysokość zwija się, niewidoczny nie bierze dotyku; arkusz „Teraz” otwiera się z linią na widoku', async () => {
     await render(createElement(WindowHead, { compact: true, view: work() }))
     const away = q('phone-header-away')!
     expect(away.getAttribute('data-away')).toBe('off')
@@ -273,20 +281,18 @@ describe('nagłówek okna (D827, D830)', () => {
     expect(away.getAttribute('data-away')).toBe('on')
     expect(away.className).toContain('grid-rows-[0fr]')
     expect(away.hasAttribute('inert')).toBe(true)
-    act(() => setBarOpen(true))
+    act(() => openNow())
     expect(usePhoneChrome.getState().hidden).toBe(false)
-    expect(away.getAttribute('data-away')).toBe('off')
-    // Away under „Więcej” with the bar left unfolded (the sync line goes, the window's bar does not – it shows unfolded on return).
-    act(() => usePhoneChrome.setState({ hidden: true }))
     expect(away.getAttribute('data-away')).toBe('off')
   })
 
-  it('komputer: nazwa i pełny pasek jak dotąd – bez linii telefonu, bez zwijania', async () => {
+  it('komputer: nazwa i pełny pasek jak dotąd – bez linii telefonu i jego arkusza (D1127)', async () => {
     await render(createElement(WindowHead, { compact: false, view: work() }))
     expect(q('app-name')!.textContent).toBe('Regulated Day')
     expect(q('bar-main')).not.toBeNull()
     expect(q('bar-phone-line')).toBeNull()
-    expect(q('bar-phone-close')).toBeNull()
+    act(() => openNow())
+    expect(document.querySelector('[data-testid="phone-now"]')).toBeNull()
     expect(q('phone-header-away')).toBeNull()
     expect(host!.firstElementChild!.tagName).toBe('HEADER')
     expect(host!.firstElementChild!.className).toBe('flex shrink-0 items-center gap-3 border-b border-line bg-panel px-3 py-2')

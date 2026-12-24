@@ -24,7 +24,7 @@ import { SHORTCUTS } from '@renderer/lib/shortcuts'
 import { allToggled, DAY_PANELS_KEY, PC_PANELS, panelsFrom, readDayPanels, setPanelHidden, toggleAllPanels, useDayPanels } from '@renderer/store/dayPanels'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
-import { usePhoneChrome } from '@renderer/store/phoneChrome'
+import { closeNow, openNow, usePhoneChrome } from '@renderer/store/phoneChrome'
 import { navigate, useUi } from '@renderer/store/ui'
 import { useWidget } from '@renderer/store/widget'
 import { block as dslBlock, hourlyToWhole, Scenario } from '../unit/engine/dsl'
@@ -42,7 +42,7 @@ beforeEach(() => {
   localStorage.clear()
   useDayPanels.setState({ hidden: [] })
   useUi.setState({ page: 'today', day: null, pick: null, from: null })
-  usePhoneChrome.setState({ barOpen: false, hidden: false })
+  usePhoneChrome.setState({ now: null, hidden: false, quickText: '', quickAsRequest: false })
 })
 afterEach(() => {
   act(() => root?.unmount())
@@ -264,14 +264,15 @@ describe('telefon: góra okna „Dziś” (D883, D830)', () => {
     expect(q('phone-header')!.closest('[hidden]')).toBeNull()
   })
 
-  it('rozwinięty pasek (D827): stan synchronizacji w linii nad nim – nie zabiera szerokości wierszom paska; komputer bez powłoki – nic', () => {
-    usePhoneChrome.setState({ barOpen: true })
+  it('arkusz „Teraz” otwarty (D1127): stan synchronizacji stoi dalej w linii paska, nie w arkuszu; komputer bez powłoki – nic', () => {
     const Sync = () => createElement('button', { type: 'button', 'data-testid': 'phone-sync' }, '✓ 9:10')
     mount(createElement(PhoneSlotsContext.Provider, { value: { sync: Sync } }, createElement(WindowHead, { compact: true, view: view() })), true)
+    act(() => openNow())
+    expect(q('phone-now')).not.toBeNull()
     const header = q('phone-header')!
-    expect(header.className).toContain('flex-col')
-    expect(header.firstElementChild!.contains(q('phone-sync'))).toBe(true)
-    expect(header.firstElementChild!.contains(q('bar-phone-close'))).toBe(false)
+    const row = [...header.querySelectorAll('[data-testid="bar-phone-line"], [data-testid="phone-sync"]')].map((e) => e.getAttribute('data-testid'))
+    expect(row).toEqual(['bar-phone-line', 'phone-sync'])
+    expect(q('phone-now')!.querySelector('[data-testid="phone-sync"]')).toBeNull()
     act(() => root!.unmount())
     root = null
     mount(createElement(WindowHead, { compact: true, view: view() }), true)
@@ -422,16 +423,15 @@ describe('poprawki przeglądu TELN4 (T4498, T4690–T4698, T4760)', () => {
     expect(q('top-away')).toBeNull()
   })
 
-  it('telefon: rozwinięty pasek „Teraz” – przesunięcie palcem w górę przewija go, nie chowa góry', () => {
+  it('telefon: przesunięcie palcem w górę po arkuszu „Teraz” przewija go, nie chowa góry (D1127); po linii – chowa', () => {
     const view = { ...noFolderView(), day: '2026-10-21', lines: [], requests: { people: [], running: null, interrupted: null } }
-    usePhoneChrome.setState({ barOpen: true })
     mount(createElement(WindowHead, { compact: true, view }), true)
-    const panel = q('phone-top-panel')!
-    expect(panel.className).not.toContain('[touch-action:pan-x]')
-    swipe(q('phone-header')!, 0, -60)
+    act(() => openNow())
+    swipe(q('phone-now-body')!, 0, -60)
+    swipe(q('phone-now')!, 0, -60)
     expect(hidden()).toEqual([])
-    // Folded again: the swipe is the top's.
-    act(() => usePhoneChrome.setState({ barOpen: false }))
+    act(() => closeNow())
+    expect(q('phone-top-panel')!.className).toContain('[touch-action:pan-x]')
     swipe(q('phone-header')!, 0, -60)
     expect(hidden()).toEqual(['top'])
   })
@@ -486,11 +486,11 @@ describe('schowana góra nie jest na widoku (przegląd TELN4, runda 2; T4810, T4
     useWidget.setState({ view: asking() })
     mount(createElement(App))
   }
-  /** The phone's top with the bar unfolded (the folded line says no question as seen – `useSeen` is the full bar's). */
+  /** The phone's top with „Dalej?” in the row under the line (D1126 – the line's own button is „Skończyłem” of the block). */
   function phone(): void {
     stub()
-    usePhoneChrome.setState({ barOpen: true })
-    mount(createElement(WindowHead, { compact: true, view: asking() }), true)
+    const view = asking()
+    mount(createElement(WindowHead, { compact: true, view: { ...view, block: { id: 'a', name: 'Pisanie', className: 'praca', endsAt: null }, buttons: { ...view.buttons, finished: true } } }), true)
   }
   const focusWindow = () => act(() => void window.dispatchEvent(new Event('focus')))
   const typeInto = (input: HTMLInputElement, text: string) =>
@@ -546,16 +546,26 @@ describe('schowana góra nie jest na widoku (przegląd TELN4, runda 2; T4810, T4
     off()
   })
 
-  it('telefon: Esc nie zwija pola „Do skrzynki” w schowanej górze', () => {
+  it('telefon: pole „+ Do Skrzynki” stoi w arkuszu „Teraz” (D1127) – Esc wraca z niego do przycisków, drugi zamyka arkusz, dopiero trzeci idzie niżej', () => {
     phone()
     const lower = vi.fn()
     const off = onEscapeLayer(lower)
+    act(() => openNow())
     click(q('bar-quick')!)
     typeInto(q('bar-quick-title') as HTMLInputElement, 'Mleko')
-    act(() => setPanelHidden('top', true))
+    esc()
+    expect(q('bar-quick-title')).toBeNull()
+    expect(q('phone-now')).not.toBeNull()
+    esc()
+    expect(q('phone-now')).toBeNull()
+    expect(lower).not.toHaveBeenCalled()
     esc()
     expect(lower).toHaveBeenCalledTimes(1)
+    // What was typed waits – also through the top put away and brought back.
+    act(() => setPanelHidden('top', true))
     act(() => setPanelHidden('top', false))
+    act(() => openNow())
+    click(q('bar-quick')!)
     expect((q('bar-quick-title') as HTMLInputElement).value).toBe('Mleko')
     off()
   })

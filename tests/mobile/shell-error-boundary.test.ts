@@ -102,7 +102,7 @@ describe('dryf FI #3: granice błędów telefonu', () => {
     expect(byId('error-boundary')).toBeNull()
   })
 
-  it('arkusz „Do Skrzynki” pada: zamknięty z komunikatem, powłoka działa', async () => {
+  it('arkusz „Dodaj” pada: zamknięty z komunikatem, powłoka działa', async () => {
     fail.quick = true
     const { Shell, usePhoneTab } = await import('../../src/mobile/app/Shell')
     usePhoneTab.setState({ tab: 'main', quick: false })
@@ -113,7 +113,7 @@ describe('dryf FI #3: granice błędów telefonu', () => {
     act(() => usePhoneTab.setState({ quick: true }))
     expect(usePhoneTab.getState().quick).toBe(false)
     expect(byId('phone-shell')).not.toBeNull()
-    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Okno „Do Skrzynki” zamknięte po błędzie widoku (pole pękło). Dane na dysku nie zostały naruszone.'])
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Arkusz „Dodaj” zamknięty po błędzie widoku (pole pękło). Dane na dysku nie zostały naruszone.'])
   })
 
   it('ekran łączenia pada (korzeń aplikacji): „Ten widok napotkał błąd” z „Spróbuj ponownie”, nie biała strona', async () => {

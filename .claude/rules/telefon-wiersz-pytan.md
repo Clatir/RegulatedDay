@@ -24,7 +24,7 @@ Komputer bez zmian: wszystko za `fold` (renderer), `this.d.phone === true` (proc
   Nowa linia bez „×”, która stoi godzinami – dopisz do `lasting`. Kolejność na prawdziwym widoku `WidgetEngine`: `tests/fs/phone-row.test.ts`.
 - W ciszy – `foldsInQuiet` (ta sama co `barLines`) z wyjątkami linii dnia (`kept`: `dayPlan:`, `dayFelt:` z `byPlan`, wynik zamknięcia).
 - **`said`** (T6441, `saidView` po `linesLast`): chwila kliknięcia (mono) przez `CLICK_UNDO_MS`. Linie stojące w pasku dłużej (`stepsUndo` – minuta, `moved:push` z odpowiedzi – `Moved.answer`)
-  mają je tylko przez te 10 s; osobny `saidTimer` odświeża widok na końcu. Komputer nie ma `said`.
+  mają je tylko przez te 10 s (od D1127 także `moved:variant` wybrany w arkuszu i `quick:` – wklejona lista); osobny `saidTimer` odświeża widok na końcu. Komputer nie ma `said`.
 - **Wynik odpowiedzi** (T6442): `answerWords` bierze słowa z linii sprzed kliknięcia (`answeredText`, `startedLineText`, `cancelledLineText`, `parkedLineText`), `answerDone` stawia
   `clickUndo:answer:<n>` z id wszystkich zapisanych zdarzeń (`wrote` z `timerClick`, `folder.answer`, `userEvents`). Koszt po odpowiedzi – `Pending.said` do „Potwierdź”.
   „Zadanie zrobione?” – `ClickUndo.record` (tylko rekord, `untickTask`). „Jak poszło?” – `FeltLine.written`, `feltUndo` (na telefonie „Cofnij” zamiast „Zmień”).
@@ -35,5 +35,5 @@ Komputer bez zmian: wszystko za `fold` (renderer), `this.d.phone === true` (proc
   wynik – słowa i „Cofnij” (`ROW_LOOK.undo`). `data-row="answers"` ma w „Gęstej” 14 px między rzędami (zasięg `::after` 44 px). Linia i wiersz to dwa elementy `phone-header`
   (`flex-wrap`), więc wiersz ma całą szerokość.
 - **Oś zjeżdża** (T6446): `useRowGuard` – `html[data-row-fresh]` przez `ROW_GUARD_MS` 400 ms po zmianie wiersza (nie przy pierwszym rysowaniu ani przy schowanej górze, arkusz i okno w `main` przyjmują dotknięcia mimo blokady – T6483); nic dłuższego (D72).
-- „Kroki ▸” (T6447): `openSteps` w `Bar` rozwija pasek z otwartymi krokami; po zwinięciu nic nie zostaje.
+- „Kroki ▸” (T6447, D1127): `fold.open(linia)` → `openNow` – arkusz „Teraz” od razu na krokach tej rutyny (`arkusz-teraz.md`); zamknięty nic nie zostawia.
 - Zauważenie (T6448): `useSeen` dostaje pytanie z wiersza; góra przewinięta poza ekran nie jest na widoku (`OnView` w `PhoneHead`). Kropka – `phoneDot`: tylko to, czego nie widać.

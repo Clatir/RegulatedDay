@@ -2,10 +2,9 @@
  * The phone's bar folded to one line (D827, D831): its one button – a cost waiting for its second click first (C6: it stands in place of
  * the button clicked, the click must be seen to do something), „Wracam” of „Odcinam się”, a request's „Koniec” (D312 – the line names the
  * request), then with a block running in front „Skończyłem” (D831 – the word alone, the block's name stands beside it; „Dalej: <nazwa>”
- * waits in the unfolded bar); otherwise in the full bar's own order: the answer of „Dalej?” (its fixed place at the start, D564), then the
+ * waits in the sheet „Teraz”, D1127); otherwise in the full bar's own order: the answer of „Dalej?” (its fixed place at the start, D564), then the
  * morning's „Jak się czujesz?” with nothing in front (D1069: „jak zwykle”, after a short night „pytania ▸”), then the row – Dalej · Pauza · „Kończę pracę na dziś” (D987) · Start/Wznów · Rytuał (D564 P17). A click that only unfolds something in the full bar („Prośba ▸”,
- * „+ Do Skrzynki”, „⋯”) is never the line's – the line has no room for an unfold –, nor is „Przedłuż +15” (D1100): what adds to it and takes it back stands in the
- * full bar. Pure – the labels are the bar's (`nextLabel`, `finishedLabel`), the actions the same `widgetAction`s.
+ * „+ Do Skrzynki”, „⋯”) is never the line's – the line has no room for an unfold –, nor is „Przedłuż +15” (D1100): the sheet has it (D1127). Pure – the labels are the bar's (`nextLabel`, `finishedLabel`), the actions the same `widgetAction`s.
  *
  * Under it, when something asks, one row (D1126, `phoneRow`): one question with the bar's own answers, and after an answer – or after a click of the line itself – what it did
  * with its „Cofnij” for 10 s in the same place; then the row is gone.
@@ -26,7 +25,7 @@ const own = (id: string, label: string, action: WidgetAction, arg?: string): Pho
  * of a block behind, „Koniec pracy?” (also as „Jak minął dzień?”, D1106), the questions after a request, a return, an absence or a closed app, „Przerwa?”,
  * „chwila samotności?”, the reserve, a gap, a routine to tick off, „Zadanie zrobione?”, „Jak poszło?”, the check-in – also „Check-in przyjęty · Zmień” (D1111,
  * the last of all) – the block in front running into the next one (D1115) and the morning plan with its „Zatwierdź” (D1109).
- * Not here – the unfolded bar has them as before: what only says something, with or without a button („… zacznie się sam”, „nie przedłużono”, the computers'
+ * Not here – the sheet „Teraz” has them (D1127): what only says something, with or without a button („… zacznie się sam”, „nie przedłużono”, the computers'
  * lines, a pasted list), a paused block (the line itself names it), and the reminders that only open a card (the plan's too while it has no „Zatwierdź”).
  */
 const ASKS = /^(wait|anchor|next2?|workEnd|return|absence|shutdown|request|break|solitude|reserve|gap|overlap|routine|task|dayFelt|dayPlan|felt|checkinAuto):|^remind:.+:checkin$/
@@ -50,7 +49,7 @@ const kept = (view: WidgetView, l: BarLine): boolean => !view.quiet || !foldsInQ
  */
 const lasting = (l: BarLine): boolean => /^(overlap|routine|task|checkinAuto):/.test(l.id) || (l.id.startsWith('dayFelt:') && !l.asks && !withBlocks(l))
 
-/** The questions open now, in their order: „Dalej?” (its fixed place at the start, D564), then the bar's lines (`linesLast` – all of them, T6396: not only the two rows of the unfolded bar), those that stand for hours last (`lasting`). */
+/** The questions open now, in their order: „Dalej?” (its fixed place at the start, D564), then the bar's lines (`linesLast` – all of them, T6396: not only the two rows of a computer's bar), those that stand for hours last (`lasting`). */
 export function phoneQuestions(view: WidgetView): BarLine[] {
   if (view.hidden || view.day == null) return []
   const lines = view.lines.filter((l) => (ASKS.test(l.id) || isPlan(l)) && l.actions.length > 0 && kept(view, l))
@@ -68,7 +67,7 @@ export interface PhoneRow {
  * D1126: the row under the folded bar – always one thing at a time. First the newest result (10 s: `BarLine.said`), then the first question open (`phoneQuestions`); null – none,
  * the folded bar is one row again. While the line itself asks (its button answers „Dalej?”, the check-in, a cost waiting for „Potwierdź”) the row asks
  * nothing: the next question waits for that answer – but the morning plan's „Zatwierdź” stands under the check-in the line asks (D1109: it answers both).
- * „Odcinam się” asks nothing (`phoneQuestions`) – its only result is a request just added (D1122).
+ * „Odcinam się” asks nothing (`phoneQuestions`) – its only results are its own clicks: a request begun or ended (D1127), one just added (D1122), a pasted list.
  */
 export function phoneRow(view: WidgetView, pending: BarPending | null): PhoneRow | null {
   if (view.day == null) return null
@@ -81,6 +80,11 @@ export function phoneRow(view: WidgetView, pending: BarPending | null): PhoneRow
   const first = !inLine ? asked[0] : inLine === 'checkin' ? asked.find(isPlan) : undefined
   return first ? { kind: 'question', lines: [first] } : null
 }
+
+/** What the line says – the one state on now (a refusal of a click, `note`, stands over all of them): the layout of the row and the header of the sheet „Teraz” (D1127) follow it too. */
+export type PhoneKind = 'hidden' | 'free' | 'request' | 'block' | 'night' | 'paused' | 'idle'
+export const phoneKind = (view: WidgetView): PhoneKind =>
+  view.hidden ? 'hidden' : view.day == null ? 'free' : view.requests.running ? 'request' : view.block ? 'block' : view.night ? 'night' : view.paused ? 'paused' : 'idle'
 
 /** The question the line's button is itself an answer to („Dalej?” – `q:…`, the check-in – `checkin:…`); null – none. */
 const lineAsks = (main: PhoneMain | null): 'q' | 'checkin' | null => (main?.kind === 'act' ? ((/^(q|checkin):/.exec(main.id)?.[1] as 'q' | 'checkin' | undefined) ?? null) : null)

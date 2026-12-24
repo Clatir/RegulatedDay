@@ -55,7 +55,7 @@ afterEach(() => {
   if (!hadObserver) delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver
 })
 
-async function bar(view: WidgetView, mode: BarMode = 'panel', fold?: { open: boolean; toggle: (open: boolean) => void }): Promise<void> {
+async function bar(view: WidgetView, mode: BarMode = 'panel', fold?: { opened: boolean; open: (steps?: string) => void }): Promise<void> {
   act(() => root?.unmount())
   host?.remove()
   host = document.createElement('div')
@@ -124,7 +124,7 @@ describe('D983: pasek w pauzie', () => {
   })
 
   it('telefon, zwinięta linia: te same słowa nagłówka', async () => {
-    await bar(paused(), 'main', { open: false, toggle: () => undefined })
+    await bar(paused(), 'main', { opened: false, open: () => undefined })
     expect(q('bar-phone-text')!.textContent).toBe('Pauza: Pisanie · 12 min')
   })
 })

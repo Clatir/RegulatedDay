@@ -249,12 +249,12 @@ test('H: kreska chowania dolnego menu – pole dotyku 120 × 20 pt zaznaczone na
   await snap(page, 'H-tel-kreska-po', { y: g.y - 150, h: 844 - (g.y - 150) })
 })
 
-test('H: arkusz „Do Skrzynki” – „Dodaj” wyłączony i włączony, kontrast ≥ 4,5 : 1 (D1008)', async ({ page }) => {
+test('H: arkusz „Dodaj” – pusty i z tytułem (D1125), kontrast ≥ 4,5 : 1 (D1008)', async ({ page }) => {
   await openPhone(page, { hour: 10.5 })
   await foldMorning(page)
   await page.getByTestId('phone-nav-quick').click()
   await expect(page.getByTestId('phone-quick-sheet')).toBeVisible()
-  await expect(page.getByTestId('quick-save')).toBeDisabled()
+  await expect(page.getByTestId('quick-save')).toHaveCount(0)
   await ready(page)
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))
   const sheet = (await page.getByTestId('phone-quick-sheet').locator('[role="dialog"]').boundingBox())!

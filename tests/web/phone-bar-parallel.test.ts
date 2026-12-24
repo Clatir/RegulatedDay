@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 /**
  * The phone's folded bar line and the blocks of a parallel group (D1024, D1025; D494, D1020, D1023): the line says „+K w tle” (K – the blocks behind as a
- * group, as the unfolded bar's „bar-parallel” counts them; not at 0); a tap of it opens the sheet „Równolegle z „<z przodu>”” – the block in front first,
- * then the others as the bar has them – and neither unfolds the bar nor acts; a tap of a row opens the block in „Dziś”, a block running behind has
- * „Na pierwszy plan” (the unfolded bar's `front` action). The computer's bar has none of it.
+ * group, those with „Na pierwszy plan” in the sheet „Teraz”; not at 0); a tap of it opens the sheet „Równolegle z „<z przodu>”” – the block in front first,
+ * then the others as the bar has them – and neither opens „Teraz” (D1127) nor acts; a tap of a row opens the block in „Dziś”, a block running behind has
+ * „Na pierwszy plan” (the bar's `front` action). The computer's bar has none of it.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RdApi } from '@shared/api'
 import { Bar } from '@renderer/widget/Bar'
-import { setBarOpen, usePhoneChrome } from '@renderer/store/phoneChrome'
+import { closeNow, openNow, usePhoneChrome } from '@renderer/store/phoneChrome'
 import { useDayPanels } from '@renderer/store/dayPanels'
 import { useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
@@ -56,7 +56,7 @@ beforeEach(() => {
   widgetAction = vi.fn<RdApi['widgetAction']>(() => Promise.resolve())
   const api: Partial<RdApi> = { widgetAction, showMain: vi.fn(), seen: vi.fn(), barAction: vi.fn(() => Promise.resolve()), barLayout: vi.fn(), panelTouch: () => undefined, quickToday: () => Promise.resolve({ today: '2026-11-21', nowMin: null }) }
   ;(window as unknown as { rd: Partial<RdApi> }).rd = api
-  usePhoneChrome.setState({ barOpen: false, hidden: false })
+  usePhoneChrome.setState({ now: null, hidden: false })
   useUi.setState({ page: 'today', day: null, pick: null, from: null })
   useDayPanels.setState({ hidden: [] })
   useData.setState({ view: null })
@@ -94,21 +94,22 @@ function swipe(target: Element, dx: number, dy: number): void {
 const head = (view: WidgetView) => render(createElement(WindowHead, { compact: true, view }))
 
 describe('„+K w tle” w zwiniętej linii telefonu (D1024)', () => {
-  it('K bloków grupy w tle – dopisek w linii, liczony jak przycisk „bar-parallel” pełnego paska (blok bez grupy nie wlicza się)', async () => {
+  it('K bloków grupy w tle – dopisek w linii, liczony jak „Na pierwszy plan” w arkuszu „Teraz” (blok bez grupy nie wlicza się)', async () => {
     await head(grouped())
     const more = q('bar-phone-parallel')!
     expect(more.textContent).toBe('+2 w tle')
     expect(more.closest('[data-testid="bar-phone-line"]')).not.toBeNull()
-    // Its own button – not inside the one that unfolds the bar, nor the line's main one.
+    // Its own button – not inside the one that opens „Teraz”, nor the line's main one.
     expect(more.closest('[data-testid="bar-phone-open"]')).toBeNull()
     expect(more.closest('[data-testid="bar-phone-main"]')).toBeNull()
     // Grey words, no border: the look it had before the double-tap guard.
     expect(more.className).toContain('text-muted')
     expect(more.className).toContain('rounded-md')
     expect(more.className).not.toMatch(/border/)
-    // The same number as the unfolded bar's button.
+    // The same blocks have „Na pierwszy plan” in the sheet „Teraz”; „Sesja NY” stands there without it.
     click(q('bar-phone-open')!)
-    expect(q('bar-parallel')!.textContent).toContain('+2 w tle')
+    expect([...document.querySelectorAll('[data-testid^="bar-front-"]')].map((e) => e.getAttribute('data-testid'))).toEqual(['bar-front-c', 'bar-front-b'])
+    expect(sheet('bar-bg-s')).not.toBeNull()
   })
 
   it('0 bloków grupy w tle (także samo „Sesja NY” bez grupy): bez dopisku', async () => {
@@ -118,19 +119,19 @@ describe('„+K w tle” w zwiniętej linii telefonu (D1024)', () => {
     expect(q('bar-phone-parallel')).toBeNull()
   })
 
-  it('dotknięcie dopisku: arkusz, bez rozwijania paska i bez akcji; przycisk główny i linia działają po staremu', async () => {
+  it('dotknięcie dopisku: jego arkusz, nie „Teraz”, i bez akcji; przycisk główny działa po staremu, linia otwiera „Teraz” (D1127)', async () => {
     await head(grouped())
     expect(sheet('parallel-sheet')).toBeNull()
     click(q('bar-phone-parallel')!)
     expect(sheet('parallel-sheet')).not.toBeNull()
-    expect(usePhoneChrome.getState().barOpen).toBe(false)
+    expect(usePhoneChrome.getState().now).toBeNull()
     expect(widgetAction).not.toHaveBeenCalled()
     click(sheet('parallel-sheet')!)
     expect(sheet('parallel-sheet')).toBeNull()
     click(q('bar-phone-main')!)
     expect(widgetAction.mock.calls.map(([a]) => a)).toEqual(['finished'])
     click(q('bar-phone-open')!)
-    expect(usePhoneChrome.getState().barOpen).toBe(true)
+    expect(sheet('phone-now')).not.toBeNull()
   })
 })
 
@@ -204,13 +205,14 @@ describe('arkusz bloków równoległych z paska (D1020, D1023, D1025)', () => {
     expect(useDayPanels.getState().hidden).toEqual([])
   })
 
-  it('pasek rozwinięty i zwinięty z powrotem albo widok, który znika: arkusz nie wraca sam', async () => {
+  it('jeden arkusz naraz: „Teraz” zamyka ten arkusz (i po swoim zamknięciu go nie oddaje); widok, który znika – też nie wraca sam', async () => {
     await head(grouped())
     click(q('bar-phone-parallel')!)
     expect(sheet('parallel-sheet')).not.toBeNull()
-    act(() => setBarOpen(true))
+    act(() => openNow())
+    expect(sheet('phone-now')).not.toBeNull()
     expect(sheet('parallel-sheet')).toBeNull()
-    act(() => setBarOpen(false))
+    act(() => closeNow())
     expect(sheet('parallel-sheet')).toBeNull()
     click(q('bar-phone-parallel')!)
     expect(sheet('parallel-sheet')).not.toBeNull()
@@ -259,7 +261,7 @@ describe('arkusz bloków równoległych z paska (D1020, D1023, D1025)', () => {
     expect(sheet('parallel-row-a')!.textContent).toBe('Pisanie' + 'od 11:00 · z przodu · trwa')
   })
 
-  it('„Na pierwszy plan” tylko przy bloku w tle; ta sama akcja `front` co w rozwiniętym pasku; arkusz zamknięty (odmowę mówi pasek)', async () => {
+  it('„Na pierwszy plan” tylko przy bloku w tle; ta sama akcja `front` co w pasku; arkusz zamknięty (odmowę mówi pasek)', async () => {
     await head(grouped())
     click(q('bar-phone-parallel')!)
     expect(sheet('parallel-front-a')).toBeNull()
@@ -268,19 +270,22 @@ describe('arkusz bloków równoległych z paska (D1020, D1023, D1025)', () => {
     expect(widgetAction.mock.calls).toEqual([['front', 'c']])
     expect(sheet('parallel-sheet')).toBeNull()
     expect(useUi.getState().pick).toBeNull()
-    // The refusal is what the bar says in its line in place of the name (`note`), as after the unfolded list's „Na pierwszy plan”.
+    // The refusal is what the bar says in its line in place of the name (`note`), as after the bar's own „Na pierwszy plan”.
     act(() => root!.render(createElement(WindowHead, { compact: true, view: grouped({ note: { text: 'Ten blok już nie trwa', left: 5_000 } }) })))
     expect(q('bar-phone-text')!.textContent).toBe('Ten blok już nie trwa')
   })
 
-  it('rozwinięty pasek telefonu: dotychczasowa lista „bar-parallel-list”, bez dopisku linii', async () => {
+  it('arkusz „Teraz” (D1127): bloki w tle od razu, każdy ze „Skończyłem”, „Przedłuż +15” i – z grupy – „Na pierwszy plan”; wybór zamyka arkusz', async () => {
     await head(grouped())
     click(q('bar-phone-open')!)
-    expect(q('bar-phone-parallel')).toBeNull()
-    click(q('bar-parallel')!)
-    expect(q('bar-parallel-list')!.querySelectorAll('[data-testid^="bar-front-"]')).toHaveLength(2)
-    click(q('bar-front-b')!)
+    // The line stays with its „+K w tle”.
+    expect(q('bar-phone-parallel')).not.toBeNull()
+    expect(document.querySelectorAll('[data-testid^="bar-bg-finish-"]')).toHaveLength(3)
+    expect(document.querySelectorAll('[data-testid^="bar-bg-extend-"]')).toHaveLength(3)
+    expect(document.querySelectorAll('[data-testid^="bar-front-"]')).toHaveLength(2)
+    await act(async () => sheet('bar-front-b')!.click())
     expect(widgetAction.mock.calls).toEqual([['front', 'b']])
+    expect(sheet('phone-now')).toBeNull()
   })
 })
 

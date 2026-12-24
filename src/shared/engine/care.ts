@@ -23,10 +23,10 @@ export interface CareSettings {
   solitudeAfterMin: number
 }
 
-/** The last „wypite” of the day (ms), or the wake when none. */
+/** The last „wypite” of the day (ms) that stands (D1127: one taken back by „Cofnij” is none), or the wake when none. */
 export function lastDrink(events: readonly AnyEvent[], state: DayState): number {
   let last = atOf(state.grid, state.wake)
-  for (const e of events) if (isKnown(e) && e.k === 'water.drink') last = Math.max(last, e.at)
+  for (const e of events) if (isKnown(e) && e.k === 'water.drink' && !state.facts.undone.has(e.id)) last = Math.max(last, e.at)
   return last
 }
 

@@ -287,7 +287,7 @@ describe('wiersz pod zwiniętą linią po odpowiedzi (D1126)', () => {
     return t
   }
 
-  it('luka: „Zostaw” → „Luka … Zostaw · Cofnij” i pytanie po „Cofnij”; „Przesuń resztę wcześniej” – 10 s w wierszu, w rozwiniętym pasku do minuty', async () => {
+  it('luka: „Zostaw” → „Luka … Zostaw · Cofnij” i pytanie po „Cofnij”; „Przesuń resztę wcześniej” – 10 s w wierszu, w arkuszu „Teraz” do minuty', async () => {
     const t = await gap()
     expect(under(t)).toMatchObject({ kind: 'result' })
     expect(await gone(t)).toMatchObject({ kind: 'question', actions: ['Przesuń resztę wcześniej', 'Zostaw'] })
@@ -356,7 +356,7 @@ describe('wiersz pod zwiniętą linią po odpowiedzi (D1126)', () => {
     expect(under(t)).toMatchObject({ kind: 'question', id })
   })
 
-  it('rutyna: „✓ Wszystkie” → „Zapisano … · Cofnij” 10 s w wierszu, dłużej tylko w rozwiniętym pasku', async () => {
+  it('rutyna: „✓ Wszystkie” → „Zapisano … · Cofnij” 10 s w wierszu, dłużej tylko w arkuszu „Teraz”', async () => {
     put(paths.record('routine', 'r1'), { schema: 1, id: 'r1', name: 'Poranek', normal: [{ id: 's1', name: 'woda', min: 5 }, { id: 's2', name: 'spacer', min: 15 }], worse: [] })
     seedDay([flex('p', 10 * 60, 20, { categoryId: 'rutyny', routine: 'r1' }), flex('b', 14 * 60)])
     const t = await make()
