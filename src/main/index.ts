@@ -48,7 +48,7 @@ import { Autostart, HIDDEN_ARG } from './autostart'
 import { AppTray, trayMenuItems } from './tray'
 import { displays, primaryDisplay } from './displays'
 import { createMainWindow, revealMainWindow } from './windows/mainWindow'
-import { DesktopBar, barBackWithMain, barCloseOf, barFromPanel, barWant, unclosesBar } from './windows/desktopBar'
+import { DesktopBar, barBackWithMain, barCloseOf, barFromPanel, barHiddenAgain, barWant, unclosesBar } from './windows/desktopBar'
 import { IconPanel, panelCloseOf } from './windows/iconPanel'
 import { QUICK_RETRY_MS, QuickWindow, shortcutOf, touchesShortcut } from './windows/quickWindow'
 import { onThemeUpdated, setThemeSource, themeNow } from './windows/windowTheme'
@@ -778,7 +778,7 @@ function setBarClosed(closed: boolean): void {
 
 /**
  * The desktop bar laid again (its „Pokaż pasek”), put in a corner (the wizard), the icon's panel opened (tests), shown or
- * hidden by the panel's „▣ Pasek pulpitu: pokaż / schowaj” (D564 P13).
+ * hidden by the panel's „▣ Pasek pulpitu: pokaż / schowaj” (D564 P13), hidden again by the main window's „Cofnij” (D1124).
  */
 async function barAction(action: BarActionId, arg: string | undefined, from: string): Promise<void> {
   if (action === 'placeBar') {
@@ -794,8 +794,8 @@ async function barAction(action: BarActionId, arg: string | undefined, from: str
     showClosedAt('w kreatorze')
   } else if (action === 'openPanel') {
     openPanel({ line: null, day: null })
-  } else if (action === 'showBar' || action === 'hideBar') {
-    const r = barFromPanel(action, from, barState())
+  } else if (action === 'showBar' || action === 'hideBar' || action === 'hideAgain') {
+    const r = action === 'hideAgain' ? barHiddenAgain(from, barState()) : barFromPanel(action, from, barState())
     if (r.ok) await setBarWant(r)
     else log('info', r.why)
   }

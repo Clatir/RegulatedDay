@@ -1,6 +1,6 @@
 /**
- * Group changes of „Sprawy” from the screens (D527–D531, ciąg Z): the menu of the right button „Zmień 3 sprawy” (`casesMenu`, pure – the
- * screen hands it the callbacks), what each change says in the line of the window (`showCasesLine`: „Przeniesiono 3 sprawy · pominięto 1:
+ * Group changes of „Sprawy” from the screens (D527–D531, ciąg Z): the menu of the sprawy (`casesMenu`, pure – the screen hands it the
+ * callbacks): the right button on several is „Zmień 3 sprawy”, one sprawa has the same menu under „…” and under the right button (D1123); what each change says in the line of the window (`showCasesLine`: „Przeniesiono 3 sprawy · pominięto 1:
  * prośba · Cofnij”, the undo `undoGroup`, what it left as it is said by `keptText`), and the drop of a group from the panel beside the axis
  * of „Dziś”. Without a DOM (tests in `tests/web/cases-select.test.ts`). The writes themselves – `store/casesGroup.ts`.
  */
@@ -9,13 +9,16 @@ import { fixedOverlapText } from '@shared/engine/rigid'
 import { parseDuration } from '@shared/format'
 import { groupCount, groupLineText, keptText } from '@shared/groupText'
 import { triState } from '@shared/selection'
-import { CASE_LIST_NAMES, ESTIMATE_RANGE, OPEN_LISTS, DEFAULT_TASK_CATEGORY, type CaseList } from '@shared/model/requests'
+import { CASE_LIST_NAMES, CASE_LISTS, ESTIMATE_RANGE, OPEN_LISTS, DEFAULT_TASK_CATEGORY, type CaseList } from '@shared/model/requests'
 import type { MenuEntry } from '../../components/ContextMenu'
 import type { DeleteTarget } from '../../lib/deleteKey'
 import { removeCases, undoGroup, type GroupResult } from '../../store/casesGroup'
 import { showGroupLine, type GroupView } from '../../store/groupLine'
 import type { DayModel } from '../../store/day'
+import { logicalDayOf } from '@shared/time/day'
+import type { DatePreset, PriorityChoice } from './casesLogic'
 import { planGroupOnAxis, type EnergyChange, type GroupAxisResult } from './groupPlan'
+import { DATE_MENUS, dateEntries, priorityEntries, type DateField } from './rowMenu'
 
 /** The verbs of the line of a change of sprawy (the three of the shared set, the rest for what „Zrobione” and „Przywróć” do). */
 export const CASE_VERB = { moved: 'Przeniesiono', changed: 'Zmieniono', done: 'Zrobiono', restored: 'Przywrócono', planned: 'Zaplanowano', copied: 'Skopiowano', removed: 'Usunięto' } as const
@@ -52,6 +55,9 @@ export function showCasesLine(
 /** What the menu does: each callback is a change of the selected sprawy (the screen runs it and shows its line). */
 export interface CasesMenuOn {
   list: (list: CaseList) => void
+  priority: (priority: PriorityChoice) => void
+  /** „Termin ▸” and „Wykonać ▸” (D1123); null – „Wyczyść”. */
+  date: (field: DateField, preset: DatePreset | null) => void
   category: (categoryId: string) => void
   /** The estimate typed (minutes). */
   estimate: (minutes: number) => void
@@ -59,6 +65,23 @@ export interface CasesMenuOn {
   restore: () => void
   plan: () => void
   remove: () => void
+}
+
+/** What the menu of one sprawa opens besides: the forms under its row (the panel and the matrix have no row) and its history. */
+export interface OneCaseOn {
+  dates?: () => void
+  steps?: () => void
+  repeat?: () => void
+  history: () => void
+}
+
+export interface CasesMenuOptions {
+  /** The logical day the ready dates are counted from. */
+  today?: string
+  /** The menu of one sprawa – under „…” and under the right button alike (D1123). */
+  one?: OneCaseOn
+  /** The start of the test ids. */
+  prefix?: string
 }
 
 /** The subcategories to choose from, by category of the tree (`groupedCategoryOptions`). */
@@ -77,33 +100,49 @@ const sharedEstimate = (items: readonly CaseItem[]): string | undefined => {
 }
 
 /**
- * The entries of „Zmień N spraw” (D528) for the selected `items`: „Przenieś na listę” (✓ the list all of them are on, „—” when some are; a list
- * all are on is disabled), „Kategoria” (only tasks – requests have none; ✓ / „—” among the tasks; disabled with the reason when there are none),
- * „Szacunek” (a field: „30”, „1:30”), „Zrobione” and „Przywróć” (the one that makes sense, both when the selection is mixed), „Zaplanuj…”
- * (not for done ones), „Usuń”. Nothing blocks (D72): the ones a change does not concern are left out by the change and counted in the line.
+ * The entries of the menu of the sprawy (D528, D1123) for the selected `items`: „Przenieś na listę” (✓ the list all of them are on, „—” when
+ * some are; a list all are on is disabled), „Priorytet”, „Termin” and „Wykonać” (the ready dates; off when all of them are done), „Kategoria”
+ * (only tasks – requests have none; ✓ / „—” among the tasks; disabled with the reason when there are none), „Szacunek” (a field: „30”, „1:30”),
+ * „Zrobione” and „Przywróć” (the one that makes sense, both when the selection is mixed), „Zaplanuj…” (not for done ones), „Usuń”. Nothing
+ * blocks (D72): the ones a change does not concern are left out by the change and counted in the line.
+ *
+ * One sprawa (`one`): the same entries, „Zrobione” / „Przywróć” first, every list with „Zrobione” among them, and what only one sprawa has –
+ * „Terminy…” (the dates typed), „Kroki…” and „Powtarzaj…” of a task, „Historia”. A done one has no priority, dates, „Zaplanuj…” nor „Powtarzaj…”.
  */
-export function casesMenu(items: readonly CaseItem[], groups: CategoryGroups, on: CasesMenuOn): MenuEntry[] {
+export function casesMenu(items: readonly CaseItem[], groups: CategoryGroups, on: CasesMenuOn, o: CasesMenuOptions = {}): MenuEntry[] {
+  const { one, prefix = 'cases-menu', today = logicalDayOf(Date.now()) } = o
   const tasks = items.filter((x) => x.record.kind === 'task')
   const shared = sharedEstimate(items)
   const open = items.filter((x) => x.list !== 'done')
   const done = items.length - open.length
-  const lists: MenuEntry[] = OPEN_LISTS.map((l) => {
-    const check = triState(items.map((x) => x.list === l))
-    return { label: CASE_LIST_NAMES[l], ...(check !== 'none' ? { check } : {}), ...(check === 'all' ? { disabled: 'Wszystkie są już na tej liście' } : {}), onPick: () => on.list(l), testId: `cases-menu-list-${l}` }
-  })
+  const lists: MenuEntry = {
+    label: 'Przenieś na listę',
+    testId: `${prefix}-list`,
+    submenu: (one ? CASE_LISTS : OPEN_LISTS).map((l) => {
+      const check = triState(items.map((x) => x.list === l))
+      return { label: CASE_LIST_NAMES[l], ...(check !== 'none' ? { check } : {}), ...(!one && check === 'all' ? { disabled: 'Wszystkie są już na tej liście' } : {}), onPick: () => on.list(l), testId: `${prefix}-list-${l}` }
+    })
+  }
+  const off = open.length ? null : 'Zrobiona sprawa ich nie ma – najpierw „Przywróć”'
+  const marks: MenuEntry[] =
+    one && off
+      ? []
+      : [
+          off ? { label: 'Priorytet', disabled: off, testId: `${prefix}-priority` } : { label: 'Priorytet', testId: `${prefix}-priority`, submenu: priorityEntries(open, on.priority, prefix) },
+          ...DATE_MENUS.map((m): MenuEntry => (off ? { label: m.label, disabled: off, testId: `${prefix}-${m.id}` } : { label: m.label, testId: `${prefix}-${m.id}`, submenu: dateEntries(m.field, open, today, (p) => on.date(m.field, p), prefix) }))
+        ]
   const categories: MenuEntry[] = groups.map((g) => ({
     label: g.label,
-    testId: `cases-menu-group-${g.group}`,
+    testId: `${prefix}-group-${g.group}`,
     submenu: g.options.map((o): MenuEntry => {
       const check = triState(tasks.map((x) => (x.record.categoryId ?? DEFAULT_TASK_CATEGORY) === o.value))
-      return { label: o.label, ...(check !== 'none' ? { check } : {}), onPick: () => on.category(o.value), testId: `cases-menu-category-${o.value}` }
+      return { label: o.label, ...(check !== 'none' ? { check } : {}), onPick: () => on.category(o.value), testId: `${prefix}-category-${o.value}` }
     })
   }))
-  const entries: MenuEntry[] = [
-    { label: 'Przenieś na listę', submenu: lists, testId: 'cases-menu-list' },
+  const fields: MenuEntry[] = [
     tasks.length
-      ? { label: 'Kategoria', submenu: categories, testId: 'cases-menu-category' }
-      : { label: 'Kategoria', disabled: 'Prośba nie ma kategorii – to zmiana tylko dla zadań', testId: 'cases-menu-category' },
+      ? { label: 'Kategoria', submenu: categories, testId: `${prefix}-category` }
+      : { label: 'Kategoria', disabled: 'Prośba nie ma kategorii – to zmiana tylko dla zadań', testId: `${prefix}-category` },
     {
       kind: 'field',
       label: 'Szacunek',
@@ -115,15 +154,30 @@ export function casesMenu(items: readonly CaseItem[], groups: CategoryGroups, on
         if (p.value < ESTIMATE_RANGE[0]) return `Najkrócej ${ESTIMATE_RANGE[0]} min.`
         on.estimate(p.value)
       },
-      testId: 'cases-menu-estimate'
-    },
-    { kind: 'separator' }
+      testId: `${prefix}-estimate`
+    }
   ]
-  if (open.length) entries.push({ label: 'Zrobione', onPick: on.done, testId: 'cases-menu-done' })
-  if (done) entries.push({ label: 'Przywróć', onPick: on.restore, testId: 'cases-menu-restore' })
-  entries.push(open.length ? { label: 'Zaplanuj…', onPick: on.plan, testId: 'cases-menu-plan' } : { label: 'Zaplanuj…', disabled: 'Zrobione sprawy nie idą na oś', testId: 'cases-menu-plan' })
-  entries.push({ kind: 'separator' }, { label: 'Usuń', onPick: on.remove, testId: 'cases-menu-remove' })
-  return entries
+  const doneEntry: MenuEntry = { label: 'Zrobione', onPick: on.done, testId: `${prefix}-done` }
+  const restoreEntry: MenuEntry = { label: 'Przywróć', onPick: on.restore, testId: `${prefix}-restore` }
+  const state: MenuEntry[] = [...(open.length ? [doneEntry] : []), ...(done ? [restoreEntry] : [])]
+  const plan: MenuEntry = open.length ? { label: 'Zaplanuj…', onPick: on.plan, testId: `${prefix}-plan` } : { label: 'Zaplanuj…', disabled: 'Zrobione sprawy nie idą na oś', testId: `${prefix}-plan` }
+  const remove: MenuEntry = { label: 'Usuń', onPick: on.remove, testId: `${prefix}-remove` }
+  if (!one) return [lists, ...marks, ...fields, { kind: 'separator' }, ...state, plan, { kind: 'separator' }, remove]
+  const task = tasks.length > 0
+  return [
+    ...state,
+    lists,
+    ...marks,
+    ...(open.length && one.dates ? [{ label: 'Terminy…', onPick: one.dates, testId: `${prefix}-dates` }] : []),
+    { kind: 'separator' },
+    ...fields,
+    ...(open.length ? [plan] : []),
+    ...(task && one.steps ? [{ label: 'Kroki…', onPick: one.steps, testId: `${prefix}-steps` }] : []),
+    ...(task && open.length && one.repeat ? [{ label: 'Powtarzaj…', onPick: one.repeat, testId: `${prefix}-repeat` }] : []),
+    { label: 'Historia', onPick: one.history, testId: `${prefix}-history` },
+    { kind: 'separator' },
+    remove
+  ]
 }
 
 /** The group removed (D528, Del): its line „Usunięto 3 sprawy · Cofnij”. */

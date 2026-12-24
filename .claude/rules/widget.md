@@ -63,7 +63,7 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
   otwieranemu oknu), okno liczy je od odebrania na swoim `performance.now()` (`lib/viewTerms.ts`); koszt (`pending`) bez funkcji w widoku (idzie przez IPC); powiadomienia prowadzącego z
   `notice.shown`. Bez folderu `noFolderView` (D327): jedna linia „Brak folderu danych · Otwórz okno główne”, pasek bez dnia
   (`data-day=none`). Próby nie ma (D286); akcje paska spoza silnika – IPC `barAction` z nadawcą (`placeBar`, `corner`,
-  `openPanel` dla testów, `showBar` / `hideBar` – tylko od panelu, `barFromPanel`).
+  `openPanel` dla testów, `showBar` / `hideBar` – tylko od panelu, `barFromPanel`; `hideAgain` – „Cofnij” okna, D1124).
 - Komunikat rezerwy (D326): linia `reserve:<dzień>:<pula>:<at>` (= `reserveMessageId`) w `engineView`, „Zacznij” =
   `startNew` regeneracji sposobem z `suggestRegen` na 15 min, „nie dziś” = `mark`; zobaczenie przez `SEEN_LINE`
   (panel, okno, kliknięcie paska) i kliknięcie powiadomienia (`handleArgv` → `seen(…, notification)`). Co pasek pokazuje, liczy jedna

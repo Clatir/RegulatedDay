@@ -140,11 +140,11 @@ export async function saveGeneral(patch: Record<string, unknown>): Promise<void>
 }
 
 /** A module on or off: at once, noted in today's log (energy by its own event, which the energy engine reads). */
-export async function setModule(m: ModuleId, on: boolean): Promise<void> {
+export async function setModule(m: ModuleId, on: boolean): Promise<boolean> {
   const state = useData.getState()
   const today = state.view?.today
   const was = state.rd.general.modules[m] ?? DEFAULT_GENERAL.modules[m]
-  if (was === on) return
+  if (was === on) return false
   const out = await trySaveRd((raw) => {
     const g = raw.general && typeof raw.general === 'object' ? (raw.general as Record<string, unknown>) : {}
     const modules = g.modules && typeof g.modules === 'object' ? (g.modules as Record<string, unknown>) : {}
@@ -152,4 +152,5 @@ export async function setModule(m: ModuleId, on: boolean): Promise<void> {
   })
   // The day's log notes only a change that was saved (A7-12).
   if (today && isSaved(out)) await logEvents([m === 'energy' ? { k: 'energy.module', day: today, on, was } : { k: 'module.set', day: today, module: m, on, was }])
+  return isSaved(out)
 }

@@ -404,9 +404,10 @@ export type WidgetAction =
 
 /**
  * The bar's own actions: laid again („Pokaż pasek”), put in a corner (the wizard), the icon's panel opened (tests), the
- * desktop bar shown or hidden by the panel's „▣ Pasek pulpitu: pokaż / schowaj” (D564 P13).
+ * desktop bar shown or hidden by the panel's „▣ Pasek pulpitu: pokaż / schowaj” (D564 P13), hidden again by „Cofnij” of the main window
+ * after Ctrl K showed one hidden by its „×” (D1124).
  */
-export type BarActionId = 'placeBar' | 'corner' | 'openPanel' | 'showBar' | 'hideBar'
+export type BarActionId = 'placeBar' | 'corner' | 'openPanel' | 'showBar' | 'hideBar' | 'hideAgain'
 
 export type UpdateAction = 'check' | 'installNow' | 'retry' | 'download' | 'dismissNotes'
 

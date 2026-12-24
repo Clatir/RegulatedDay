@@ -3,7 +3,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl+1 … Ctrl+9', 'ekrany w kolejności menu'],
   ['Ctrl+,', 'ustawienia'],
   ['F1', 'ta lista skrótów (jeszcze raz F1 albo Esc zamyka)'],
-  ['Ctrl+K', 'szukaj w blokach, notatkach, szablonach, sprawach, rutynach i ustawieniach; na górze działania na bloku trwającym albo zaznaczonym: „Skończyłem”, „Pauza”, „Dalej”, „Zaparkuj”, „Przenieś na jutro”, „Zatwierdź plan”, „Rytuał”'],
+  ['Ctrl+K', 'szukaj w blokach, notatkach, szablonach, sprawach, rutynach i ustawieniach; na górze działania na bloku trwającym albo zaznaczonym: „Skończyłem”, „Pauza”, „Dalej”, „Zaparkuj”, „Przenieś na jutro”, „Zatwierdź plan”, „Rytuał”; „bufor przejścia 10” albo „wyłącz animacje” zmienia ustawienie'],
   ['Ctrl+\\', 'w „Dziś” chowa naraz górę okna, menu boczne i panel „Dzień” (zostaje oś); jeszcze raz – pokazuje je (nie w polu)'],
   ['Ctrl+S', 'zatwierdza pole, które edytujesz'],
   ['Ctrl+N', 'nowy rekord w bieżącym widoku: blok w planie, zadanie w Sprawach, szablon, rutyna; w „Tygodniu”, „3 dniach” i Kalendarzu – okienko nowego bloku dziś (albo w pierwszym widocznym dniu od dziś) o najbliższej wolnej godzinie'],

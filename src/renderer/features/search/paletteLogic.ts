@@ -4,7 +4,7 @@
  */
 import { logicalDayOf } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
-import { GROUP_SIZE, parseRecents, recordKey, rememberRecent, type GroupId, type SearchGroup, type SearchRecord } from '@shared/search'
+import { GROUP_SIZE, GROUPS, parseRecents, recordKey, rememberRecent, type GroupId, type SearchGroup, type SearchRecord } from '@shared/search'
 import { showHelp } from '../../store/help'
 import { navigate, openDay, openPick, openRitual, type Page } from '../../store/ui'
 
@@ -24,6 +24,43 @@ export function rowsOf(groups: readonly SearchGroup[], open: ReadonlySet<GroupId
   }
   return rows
 }
+
+/**
+ * The results without the settings whose row says why nothing is changed („Pasek pulpitu” – już włączony, D1124): that row stands instead of the
+ * plain one – the group's five and its „jeszcze N” count the rest.
+ */
+export function withoutReasoned(groups: readonly SearchGroup[], reasoned: readonly SearchRecord[]): SearchGroup[] {
+  if (!reasoned.length) return [...groups]
+  const gone = new Set(reasoned.map(recordKey))
+  return groups.map((g) => ({ ...g, hits: g.hits.filter((h) => !gone.has(recordKey(h.record))) })).filter((g) => g.hits.length > 0)
+}
+
+/**
+ * A setting changed from Ctrl K (D1124): `changes` – the rows that change it, on top under „Działania”; `leads` – the ways to the fields, among
+ * „Ekrany i ustawienia” (one the whole words found already stays in its place). A change is where the selection starts, so „bufor 10” and Enter
+ * changes – unless the whole words name something else (a block, a sprawa of that name): then that stays first.
+ */
+export function withChanges(rows: readonly Row[], changes: readonly SearchRecord[], leads: readonly SearchRecord[]): Row[] {
+  if (!changes.length && !leads.length) return [...rows]
+  const named = rows.some((r) => r.type === 'hit' && r.title === true && r.record.kind !== 'setting' && r.record.kind !== 'action')
+  const hit = (record: SearchRecord): Row => ({ type: 'hit', record, title: !named })
+  const shown = new Set(rows.flatMap((r) => (r.type === 'hit' ? [recordKey(r.record)] : [])))
+  const out = [...rows]
+  /** `added` at the start of the group `label`, else the group itself at `else_`. */
+  const into = (label: string, added: readonly Row[], else_: number) => {
+    if (!added.length) return
+    const head = out.findIndex((r) => r.type === 'head' && r.label === label)
+    if (head >= 0) out.splice(head + 1, 0, ...added)
+    else out.splice(else_, 0, { type: 'head', label }, ...added)
+  }
+  into(groupLabel('action'), changes.map(hit), 0)
+  // Behind the group of the changes (the first one, when there is one).
+  const after = out.findIndex((r, i) => i > 0 && r.type === 'head')
+  into(groupLabel('screen'), leads.filter((r) => !shown.has(recordKey(r))).map(hit), changes.length ? (after < 0 ? out.length : after) : 0)
+  return out
+}
+
+const groupLabel = (id: GroupId): string => GROUPS.find((g) => g.id === id)!.label
 
 /** Rows the keys can stop at (not the headings), as indexes into `rows`. */
 export const selectable = (rows: readonly Row[]): number[] => rows.flatMap((r, i) => (r.type === 'head' ? [] : [i]))

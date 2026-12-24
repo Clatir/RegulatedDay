@@ -68,6 +68,18 @@ function ToastRow({ t, lock }: { t: Toast; lock: { busy: boolean; since: number 
     >
       {t.kind === 'error' && <span className="mr-2 text-rose">Błąd</span>}
       {t.text}
+      {t.also && (
+        <button
+          className="ml-3 font-medium text-lamp hover:underline"
+          onClick={() => {
+            closeToast(t.id)
+            void t.also!.run()
+          }}
+          data-testid="toast-also"
+        >
+          {t.also.label}
+        </button>
+      )}
       {t.action && (
         <button
           className="ml-3 font-medium text-lamp hover:underline"

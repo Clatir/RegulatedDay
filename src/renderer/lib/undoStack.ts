@@ -239,6 +239,15 @@ export function registerUndo(e: { text: string; at?: number; undo: () => unknown
   return id
 }
 
+/**
+ * A change another one took over whole – its undo takes both back („Od dziś” of a setting changed from Ctrl K, D1124): off the stack, so no
+ * Ctrl+Z is spent on it.
+ */
+export function dropChange(id: number | undefined): void {
+  const t = id == null ? null : takeDone(useUndoStack.getState(), id)
+  if (t) useUndoStack.setState(t.state)
+}
+
 /** Hears the changes that left the stack's offers (their messages „Ponów” go with them) – `store/undo.ts`. */
 let onDropped: ((gone: UndoEntry[]) => void) | null = null
 
