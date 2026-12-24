@@ -62,9 +62,10 @@ export function useBlockSuggest(o: {
   useEffect(() => {
     if (!open) return
     let timer: ReturnType<typeof setTimeout> | undefined
-    const down = () => {
+    const down = (e: MouseEvent) => {
       clearTimeout(timer)
-      pressed.current = true
+      // A select opens its own list at the press, where it stands then: the suggestions go before it, not under it.
+      pressed.current = !(e.target instanceof Element && e.target.closest('select'))
     }
     // The click comes right after the release: the list goes once it has been told.
     const up = () => {
@@ -73,7 +74,7 @@ export function useBlockSuggest(o: {
         setHeld(null)
       })
     }
-    // A release the page was not told of (over a select's own list, outside the window): the next move without a button, or a key.
+    // A release the page was not told of (outside the window, over a native menu): the next move without a button, or a key.
     const moved = (e: MouseEvent) => {
       if (pressed.current && !e.buttons) up()
     }

@@ -207,7 +207,7 @@ describe('okienko „Nowy blok” w „Tygodniu”', () => {
       await mouse('mouseup')
       await act(async () => void vi.runAllTimers())
       expect(list()).toBeNull()
-      // A release the page never heard of (a select's own list): the next move without a button.
+      // A release the page never heard of (outside the window): the next move without a button.
       input.focus()
       await type(input, 'spa')
       await mouse('mousedown', 1)
@@ -219,6 +219,14 @@ describe('okienko „Nowy blok” w „Tygodniu”', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+  it('T6771: wciśnięta „Podkategoria” otwiera swoją listę już na miejscu – podpowiedzi znikają przed nią', async () => {
+    const input = await popover()
+    await type(input, 'sp')
+    const select = host!.querySelector<HTMLSelectElement>('select[data-testid="week-new-category"]')!
+    await act(async () => void select.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, buttons: 1 })))
+    await act(async () => input.blur())
+    expect(list()).toBeNull()
   })
   it('T6771: wyjście z pola klawiszem chowa listę od razu, także po wcześniejszym kliknięciu w pole', async () => {
     const input = await popover()
