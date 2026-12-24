@@ -1758,7 +1758,7 @@ export class DataHub {
     const r = await this.need().answer(id, answer, value)
     this.changed()
     if (r.ok) void this.service?.tick()
-    return { ok: r.ok, why: r.ok ? null : r.why, confirm: r.confirm }
+    return { ok: r.ok, why: r.ok ? null : r.why, confirm: r.confirm, ...(r.wrote ? { wrote: r.wrote } : {}) }
   }
 
   /**

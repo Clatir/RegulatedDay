@@ -1,7 +1,7 @@
 /**
  * „Cofnij” of a click of the bar (D564 P18, UX12): after „Dalej”, „Skończyłem” (in front or behind, D680), „Zaparkuj” of a running block (D682), „Przedłuż +15” (D1100), „Koniec pracy” and a signal or
- * a pool's assessment („⋯”, „Ocena puli ▸” – D1070) the bar says „<akcja> · Cofnij” for a while; its „Cofnij” is an `undo` of each event that
- * click wrote (`ids` – what the write answered, never from a window), so the day folds as if the click never happened
+ * a pool's assessment („⋯”, „Ocena puli ▸” – D1070) – and on the phone after every answer given to a question under its folded bar (D1126) – the bar says
+ * „<akcja> · Cofnij” for a while; its „Cofnij” is an `undo` of each event that click wrote (`ids` – what the write answered, never from a window), so the day folds as if the click never happened
  * (`foldFacts`, the energy – `liveEnergyEvent`). Judged on the day as it is now, like the click itself.
  */
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
@@ -18,8 +18,19 @@ export const CLICK_UNDO_TEXT = {
 
 /** What the bar's clicks with „Cofnij” write: the ends, the starts and the moves they bring, the parking of „Koniec pracy”, the extensions, the anchors of energy. */
 const CLICK_KINDS = new Set(['block.end', 'block.start', 'block.resume', 'block.pause', 'block.fg', 'block.park', 'block.extend', 'work.end', 'energy.signal', 'energy.relative'])
-/** … and the `undo` „Przedłuż +15” writes of the end by the plan of a fixed block over already (D227, D1100): undone, that end stands again. */
-const clickKind = (e: AnyEvent): boolean => CLICK_KINDS.has(e.k) || (e.k === 'undo' && (e as { reason?: unknown }).reason === 'extend')
+/**
+ * … and what the answers of its questions write (D1126, the phone's „Cofnij” after each of them): the answer itself, „Odwołaj”, the rating „Jak poszło?”, the boundary moved by a
+ * regeneration the reserve asked for, what an absence was (a request, no rest).
+ */
+const ANSWER_KINDS = new Set(['question.answer', 'block.cancel', 'block.felt', 'boundary.approve', 'request.start', 'request.end', 'rest.not'])
+/**
+ * The `undo` a click writes of an earlier event: „Przedłuż +15” – of the end by the plan of a fixed block over already (D227, D1100); an answer about a return, an absence,
+ * a closed app or a request – of the end (the pause, the resume) it corrects (`answerEvents` – the reason is the answer). Undone, that event stands again.
+ */
+const CLICK_UNDOS = new Set(['extend', 'untilNow', 'endedAt', 'ongoing', 'leave', 'end', 'subtract', 'meal', 'regen', 'request'])
+const clickKind = (e: AnyEvent): boolean => CLICK_KINDS.has(e.k) || ANSWER_KINDS.has(e.k) || (e.k === 'undo' && CLICK_UNDOS.has(String((e as { reason?: unknown }).reason)))
+/** Events nothing in the day stands on: an anchor of the energy, a rating, an answer that moved nothing. */
+const standsAlone = (e: AnyEvent): boolean => e.k.startsWith('energy.') || e.k === 'block.felt' || e.k === 'question.answer'
 /**
  * Later events the click's events depend on: what begins something (a block whose end is taken back would run beside it) and the end
  * of a request or of „Odcinam się” – it resumes what it held; a block taken back paused after it would wait paused for good.
@@ -35,7 +46,7 @@ const blockOf = (e: AnyEvent): string | null => {
  * The undos of a click (`ids`), or why not: on a frozen day (later events are outside its grade), for events not in the day's log or
  * not of such a click, a click undone already – and, for a click of the timer, when after it something began or ended that holds
  * blocks (a block, a request, „Odcinam się”), another „Koniec pracy” came or a block it touched changed (paused, ended, parked …): the click's blocks would stand
- * beside it. A signal or an assessment depends on nothing – only the energy's anchor goes. An event of it undone on its own is skipped. A block of the
+ * beside it. A signal, an assessment, a rating or an answer alone („Kontynuuję”) depends on nothing – only it goes. An event of it undone on its own is skipped. A block of the
  * click whose rest went to another day since (D1040, T5943 – `restMoved`, the ids of the day's `DayContext.restMoved`) changed too: the click stays (D313).
  */
 export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number, kindOk: (e: AnyEvent) => boolean = clickKind, restMoved: readonly string[] = []): TimerDraft[] | string {
@@ -49,7 +60,7 @@ export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], id
   const undone = state.facts.undone
   const live = list.filter((e) => !undone.has(e.id))
   if (!live.length) return CLICK_UNDO_TEXT.undone
-  if (list.some((e) => !e.k.startsWith('energy.'))) {
+  if (!list.every(standsAlone)) {
     const mine = new Set(list.map((e) => e.id))
     const last = list.reduce((a, b) => (compareEvents(a, b) >= 0 ? a : b))
     const blocks = new Set(list.map(blockOf).filter((b): b is string => b != null))

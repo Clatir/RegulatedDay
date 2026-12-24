@@ -10,7 +10,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RdApi } from '@shared/api'
 import { Bar } from '@renderer/widget/Bar'
-import { phoneMain } from '@renderer/widget/phoneLine'
+import { phoneMain, phoneRow } from '@renderer/widget/phoneLine'
 import { setBarOpen, usePhoneChrome } from '@renderer/store/phoneChrome'
 import { WindowHead } from '@renderer/app/App'
 import { ALL_BUTTONS, noFolderView, type BarPending, type WidgetView } from '@shared/widget'
@@ -118,11 +118,13 @@ describe('„Jak się czujesz?” w zwiniętym pasku telefonu (D1069)', () => {
   it('nic z przodu: przycisk „jak zwykle” linii, jej słowa zamiast „Bez bloku”; przed „Start”; po krótkiej nocy – „pytania ▸”', () => {
     expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [checkinLine(usual)] }), null)).toEqual({ kind: 'act', id: 'checkin:usual', label: 'jak zwykle', action: 'line', arg: 'remind:2026-11-21:checkin|usual', accent: true, text: 'Jak się czujesz?' })
     expect(phoneMain(idle({}, { lines: [checkinLine(usual.slice(1))] }), null)).toMatchObject({ id: 'checkin:questions', label: 'pytania ▸', arg: 'remind:2026-11-21:checkin|questions' })
-    // „Check-in: jak zwykle · Cofnij” for its 10 s.
+    // „Check-in: jak zwykle · Cofnij” for its 10 s: under the line (D1126 – what a click did stands in one place), the line's button is the next one again.
     const done = { id: 'checkinDone:2026-11-21', text: 'Check-in: jak zwykle', actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }
-    expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [done] }), null)).toMatchObject({ id: 'checkin:undo', label: 'Cofnij', arg: 'checkinDone:2026-11-21|undo', text: 'Check-in: jak zwykle' })
-    // A block in front keeps its own button – the unfolded bar has the line.
+    expect(phoneRow(idle({ start: 'Start: Nauka' }, { lines: [done] }), null)).toEqual({ kind: 'result', lines: [done] })
+    expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [done] }), null)).toMatchObject({ id: 'start', label: 'Start: Nauka' })
+    // A block in front keeps its own button – the row under the line asks (D1126).
     expect(phoneMain(work({ lines: [checkinLine(usual)] }), null)).toMatchObject({ id: 'finished' })
+    expect(phoneRow(work({ lines: [checkinLine(usual)] }), null)).toEqual({ kind: 'question', lines: [checkinLine(usual)] })
     // The morning plan's line is no check-in.
     expect(phoneMain(idle({ start: 'Start: Nauka' }, { lines: [{ id: 'remind:2026-11-21:morning', text: 'Plan poranny czeka', actions: [{ id: 'open', label: 'Otwórz' }], dot: false }] }), null)).toMatchObject({ id: 'start' })
   })

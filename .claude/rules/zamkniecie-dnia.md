@@ -40,6 +40,6 @@ paths:
   jednym wierszu trybu cichego – potwierdzone bloki przynoszą własne linie (`task:`), a „Cofnij” stoi tylko 10 s. Przed nimi tylko `clickUndo:`.
 - „Pokaż ▸” linii spraw w pasku: `showMain(RITUAL_CASES_PAGE)` → `openRitualCases` (`focus: 'ritualCases'`): karta rozwija się sama, `showCard(karta, część)`
   przewija do spraw, gdy się wczytają (T6398).
-- Telefon: `phoneDayLines` (`phoneLine.ts`, T6391; z `view.lines`, nie z `barLines` – T6396) – pod zwiniętym wierszem tylko z blokami bez zapisu i po zamknięciu; sama ocena w rozwiniętym (D898).
+- Telefon: linia dnia i jej wynik stoją w jednym wierszu pod zwiniętą linią, w kolejności pytań paska, z blokami bez zapisu przed `routine:` i `task:` (D1126, T6450 – `telefon-wiersz-pytan.md`; zastępuje `phoneDayLines` T6391).
 - Pasek zamknięcia karty (`ritual-close-bar`): na telefonie z blokami bez zapisu główny przycisk stoi ostatni, w osobnym wierszu na całą szerokość, „Zamknij bez
   nich” nad nim (T6393); klawisz na `.btn-accent` ma kolor tekstu przycisku (`index.css`).
