@@ -28,7 +28,7 @@ test('zwykły dzień (coś ruszyło): „Jak minął dzień?” pod zwiniętym p
   await expect(page.getByTestId('phone-sync')).toHaveAttribute('data-pending', '0')
   await go(page, 'today')
 
-  const day = page.getByTestId('bar-phone-day')
+  const day = page.getByTestId('bar-phone-row')
   await expect(day).toContainText('Jak minął dzień?')
   const more = day.getByTestId('bar-act-dayFelt-byPlan')
   await expect(more).toHaveText(/^\d+ według planu ▸$/)
@@ -77,7 +77,7 @@ test('zwinięty pasek: „Według planu i zamknij dzień” jednym dotknięciem,
   expect(without.x + without.width).toBeLessThanOrEqual(390)
 
   // Under the folded bar: its words in a row of their own, the answers under them.
-  const day = page.getByTestId('bar-phone-day')
+  const day = page.getByTestId('bar-phone-row')
   await expect(day).toContainText('bez zapisu')
   await expect(page.getByTestId('bar-phone-open')).toBeVisible()
   const plan = day.getByTestId('bar-act-dayPlan-plan')

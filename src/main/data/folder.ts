@@ -3126,9 +3126,10 @@ export class DataFolder {
       const check = parseEvent(JSON.stringify({ ...draft, id: 'x', c: this.o.computer, n: 0, t: at, l: at, v: this.rulesVersion }))
       if (!check.ok) throw new Error(`ocena bloku: ${check.why}`)
       await this.writeOn(c.day, laid, [])
-      this.append(draft)
+      // Its id: the phone's „Cofnij” of the answer (D1126).
+      const written = this.append(draft)
       await this.log.flush()
-      return { ok: true }
+      return { ok: true, written: [written.id] }
     }
     return this.serial(run)
   }
@@ -3208,10 +3209,11 @@ export class DataFolder {
 
   /**
    * Your answer to a question (`id` names its day). An answer that is an action of the timer („Dalej”, „Przedłuż”,
-   * „Koniec pracy”, „Pracuję”) goes as that click; an answer on one computer closes the question on every one.
+   * „Koniec pracy”, „Pracuję”) goes as that click; an answer on one computer closes the question on every one. `wrote` – what it wrote, as of a click
+   * (`timerClick`): the phone's „Cofnij” of the answer (D1126).
    */
-  answer(id: string, answer: string, value: number | null = null): Promise<ActionResult> {
-    const run = async (): Promise<ActionResult> => {
+  answer(id: string, answer: string, value: number | null = null): Promise<ActionResult & { wrote?: { day: string; ids: string[] } }> {
+    const run = async (): Promise<ActionResult & { wrote?: { day: string; ids: string[] } }> => {
       const day = id.split(':')[1] ?? ''
       if (!isIsoDate(day)) return { ok: false, why: 'pytanie bez dnia', confirm: null }
       const now = this.clock.now()
@@ -3222,15 +3224,16 @@ export class DataFolder {
       if (!q) return { ok: false, why: 'to pytanie już nie czeka', confirm: null }
       const drafts = answerEvents(state, q, answer, now, value, ctx.plan)
       if (drafts) {
-        await this.writeOn(day, laid, drafts)
-        return { ok: true, events: drafts, confirm: null }
+        const written = await this.writeOn(day, laid, drafts)
+        return { ok: true, events: drafts, confirm: null, wrote: { day, ids: written.map((e) => e.id) } }
       }
       const act: TimerAction | null =
         answer === 'next' ? { a: 'next', confirm: value === 1 } : answer === 'extend' ? { a: 'extend', minutes: value ?? 15, fromNow: true, confirm: false } : answer === 'workEnd' ? { a: 'workEnd' } : answer === 'working' ? { a: 'startNew', block: `${this.o.computer}-${now.toString(36)}`, categoryId: 'inne', durationMin: 30, confirm: value === 1 } : null
       if (!act) return { ok: false, why: `nieznana odpowiedź ${answer}`, confirm: null }
       const r = timerAction(ctx, state, act, now)
-      if (r.ok && r.events.length) await this.writeOn(day, laid, [...r.events, ...(q.kind === 'workEnd' ? [{ k: 'question.answer', at: now, question: q.id, answer, value: null }] : [])])
-      return r
+      if (!r.ok || !r.events.length) return r
+      const written = await this.writeOn(day, laid, [...r.events, ...(q.kind === 'workEnd' ? [{ k: 'question.answer', at: now, question: q.id, answer, value: null }] : [])])
+      return { ...r, wrote: { day, ids: written.map((e) => e.id) } }
     }
     return this.serial(run)
   }

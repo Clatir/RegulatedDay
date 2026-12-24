@@ -1945,10 +1945,10 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 
 #### 1.71.0-TEL.1 Telefon: odpowiedzi od razu pod zwiniętą linią „Teraz”, po jednym pytaniu, z „Cofnij” (1.71.0)
 - [ ] Odebrane
-- **Tylko Ty:** dotyk palcem na iPhonie (`tests/web/phone-row.test.ts`, `tests/fs/phone-row.test.ts` i `tests/e2e-mobile/wiersz-pytan.spec.ts` sprawdzają kolejność i układ).
-- **Jak sprawdzić:** na telefonie skończ blok zadania z samej zwiniętej linii; poczekaj na dowolne pytanie („Jak poszło?”, „Przerwa?”, check-in) i odpowiedz bez rozwijania paska. Wieczorem, z blokami bez zapisu, zamknij dzień z tego samego miejsca.
-- **Oczekiwany efekt:** pod linią stoi jeden wiersz z odpowiedziami; po dotknięciu w tym samym miejscu przez 10 s jest „Cofnij”, potem wiersz znika. Rutyna z krokami dalej rozwija pasek.
-- **Nie przechodzi, gdy:** trzeba rozwinąć pasek, żeby odpowiedzieć; stoją dwa pytania naraz; po „Skończyłem” nie widać „Cofnij”; dotknięcie zaraz po pojawieniu się wiersza trafia w kafelek osi.
+- **Tylko Ty:** dotyk palcem na iPhonie (`tests/web/phone-row.test.ts`, `tests/fs/phone-row.test.ts` i `tests/e2e-mobile/wiersz-pytan.spec.ts` sprawdzają kolejność, szerokości 320–430 px i tekst 130 %).
+- **Jak sprawdzić:** nie rozwijaj paska. Rano, z nieodhaczoną rutyną, odpowiedz na „Jak się czujesz?”. Skończ blok zadania z samej linii, poczekaj 10 s, odpowiedz na „Jak poszło?” i kliknij „Cofnij”. Przy rutynie dotknij „Kroki ▸”. Wieczorem, z blokami bez zapisu, zamknij dzień z tego samego miejsca. Raz dotknij osi w chwili, gdy wiersz się pojawia.
+- **Oczekiwany efekt:** pod linią stoi jeden wiersz z odpowiedziami; po dotknięciu w tym samym miejscu przez 10 s jest wynik z „Cofnij” (po „Skończyłem” bloku zadania także „Wraca na listę”), potem następne pytanie albo wiersz znika. „Cofnij” przywraca pytanie. „Kroki ▸” rozwija pasek od razu na krokach rutyny. Przez ok. pół sekundy po pojawieniu się wiersza dotknięcie osi nic nie otwiera, przewijanie działa.
+- **Nie przechodzi, gdy:** trzeba rozwinąć pasek, żeby odpowiedzieć; stoją dwa pytania naraz; po „Skończyłem” nie widać „Cofnij”; rano zamiast „Jak się czujesz?” stoi rutyna; dotknięcie trafia w kafelek, który się właśnie przesunął, albo ekran nie reaguje dłużej niż sekundę.
 
 #### 1.71.0-TEL.2 Telefon: stopka bloku „Na jutro · Inny dzień…”, „Co nowego” w Ustawieniach (1.71.0)
 - [ ] Odebrane

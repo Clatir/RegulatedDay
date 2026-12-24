@@ -453,6 +453,17 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6418 | Kopia podkategorii przenosi resztę obiektu CategoryRules (nowe pole kopiuje się samo), warianty bez archiwum z nowymi identyfikatorami, a jej koszty obowiązują od daty z „Od kiedy” jak przy „+ Podkategoria”. |
 | T6419 | userEvents przyjmuje od okna block.end wyłącznie z rule „type” i done: false (koniec wstrzymanego bloku przy zmianie na dzień regeneracyjny). |
 | T6420 | saveTypeChange, gdy zdarzeń nie da się zapisać, cofa zapisane przed nimi pliki (undoFiles), więc zmiana typu z okna i z karty zapisuje się w całości albo wcale. |
+| T6440 | Jedna reguła `phoneRow(view, pending)` wybiera, co stoi pod zwiniętą linią telefonu: najnowszy wynik, potem pierwsze pytanie z `phoneQuestions`. Zastępuje `phoneDayLines` (T6391). T6396 zostaje: linia dnia z blokami bez zapisu stoi mimo linii rutyny i zadań oraz w trybach cichych; czeka tylko na wcześniejsze pytania paska. |
+| T6441 | `BarLine.said` (tylko telefon): chwila kliknięcia przez 10 s. Linie, które w rozwiniętym pasku stoją dłużej (rutyna, przesunięcie z luki), są wynikiem w wierszu tylko przez te 10 s. |
+| T6442 | Wynik odpowiedzi to linia `clickUndo:answer:<n>` ze wszystkimi zdarzeniami tej odpowiedzi. Słowa biorą się z linii sprzed kliknięcia (`answeredText`). `folder.answer` i `barFelt` zwracają id tego, co zapisały. |
+| T6443 | `clickUndoEvents` cofa też odpowiedzi na pytania, odwołanie, ocenę, przesuniętą granicę, prośbę i nieobecność. Sama odpowiedź i ocena nie zależą od późniejszych zdarzeń. `care.answered` nie liczy odpowiedzi cofniętych. |
+| T6444 | Na telefonie widok policzony w trakcie zapisu kliknięcia czeka na koniec tego kliknięcia (najwyżej 2 s), żeby następne pytanie nie mignęło przed wynikiem. |
+| T6445 | Wygląd wiersza: „×” w kolumnie 44 px przy prawej krawędzi, żeby jego pole dotyku nie leżało nad żadną odpowiedzią. Krótkie odpowiedzi mają równą szerokość, słowa się zawijają. W „Gęstej” rzędy odpowiedzi dzieli 14 px. Linia i wiersz to osobne elementy nagłówka, więc wiersz ma całą szerokość. |
+| T6446 | Po pojawieniu się, zmianie albo zniknięciu wiersza treść okna i wiersz nie przyjmują dotknięć przez 400 ms (`html[data-row-fresh]`). Nie działa to przy pierwszym rysowaniu ani przy schowanej górze; przewijanie działa. |
+| T6447 | „Kroki ▸” z wiersza rozwija pasek z otwartymi krokami tej rutyny. Po zwinięciu nic z tego nie zostaje. |
+| T6448 | Pytanie stojące w wierszu liczy się za zobaczone; góra przewinięta poza ekran nie. Kropka zwiniętej linii mówi tylko o tym, czego nie widać. |
+| T6449 | Check-in pyta w samej linii, gdy nic nie jest z przodu ani w pauzie i jest pierwszym pytaniem (rutyna i zadanie są za nim, T6450); w innym razie w wierszu, w swojej kolejności. Jego wynik stoi zawsze w wierszu. |
+| T6450 | Wiersz telefonu mieści jedno pytanie, a pasek dwa, więc pytania, które stoją godzinami i nie mają „×” (rutyna, „Zadanie zrobione?”, samo „Jak minął dzień?”), idą na koniec, za check-in. Reszta, także luka, zostaje w kolejności paska. |
 | T6460 | „Na jutro” w stopce telefonu pokazuje się według `judgeGroup` (jedna reguła z menu bloku); wyjątkiem są bloki z „Zaparkowane”. |
 | T6461 | Wklejanie w „Szablonach”: kotwica `session:<id>` zamieniana na wpis tej sesji w wersji szablonu. |
 | T6462 | Blok dnia wklejony do szablonu dostaje jako własną nazwę słowa swojego zadania albo próśb (`nameWithoutCases`); nazwy z rutyny, wariantu i kategorii nie są przepisywane. |

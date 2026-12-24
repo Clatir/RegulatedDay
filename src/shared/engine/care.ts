@@ -6,9 +6,9 @@
  * solitude suggested once after more than 30 min of contact with people – neither while a regeneration stands in the plan within
  * the next 15 min (D1094). Pure: the bar shows them, nothing happens when you ignore them.
  */
-import { compareEvents, isKnown, type AnyEvent } from '../model/events'
+import { isKnown, type AnyEvent } from '../model/events'
 import type { DayState } from './day'
-import { OPEN } from './facts'
+import { OPEN, undoneIds } from './facts'
 import { atOf } from './grid'
 import type { TimerNow } from './timer'
 
@@ -108,7 +108,10 @@ export function contactEnded(state: DayState, t: TimerNow, now: number, afterMin
   return best
 }
 
-/** An answer or a start recorded for a proposal (it is shown once). */
+/** An answer or a start recorded for a proposal (it is shown once) – one taken back by „Cofnij” (D1126) is none: it asks again. */
 export function answered(events: readonly AnyEvent[], id: string): boolean {
-  return [...events].sort(compareEvents).some((e) => isKnown(e) && e.k === 'question.answer' && e.question === id)
+  const given = events.filter((e) => isKnown(e) && e.k === 'question.answer' && e.question === id)
+  if (!given.length) return false
+  const undone = undoneIds(events)
+  return given.some((e) => !undone.has(e.id))
 }

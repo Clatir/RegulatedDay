@@ -79,7 +79,7 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   `ownFelts` z `felt.ts`. Pasek: linia `felt:<dzień bloku>:<blok>` (`engineView` `feltLines`, `EngineInput.felt` – `skipped`, `passed`, `again` jako
   `<dzień>:<blok>`; `feltBefore` – wczoraj z `widgetModel`), akcje `lighter`/`usual`/`heavier`/`skip` (`aria` „Pomiń”); pamięć paska `main/feltMemory.ts`
   (`saw` – pytanie zastąpione nie wraca; `prune` – starsze niż wczoraj); `WidgetEngine.answerFelt` → `WidgetDeps.felt` (`hub.barFelt` + `tick`) →
-  `DataFolder.barFelt` (dzień bloku; odmowy: moduł, zamrożony, zamknięty, nieoceniany); po odpowiedzi `feltSaid:` „· Zmień”, po „×” `feltSkip:`
+  `DataFolder.barFelt` (dzień bloku; odmowy: moduł, zamrożony, zamknięty, nieoceniany); po odpowiedzi `feltSaid:` „· Zmień” (telefon: „· Cofnij”, D1126 – `telefon-wiersz-pytan.md`), po „×” `feltSkip:`
   „· Oceń jednak” (`feltView`, `CLICK_UNDO_MS`). Słowa `FELT_*` w `shared/widget.ts`. Panel: `BlockFelt` (`blockFeltOf`, `logEvents` `src: 'panel'`).
 - D930 (1.53.0, T5170–T5171): linia bez kliknięcia znika sama po `FELT_LINE_MS` (10 min) – czysto w `feltLines` (`i.now`), bez stanu: od `feltAskedAt` (max: chwila
   końca z `endOrder.at`, minuta `endedAt`, zapis końca `t` = `at + l − instant`), dla pytania przywróconego „Zmień” / „Oceń jednak” – od kliknięcia

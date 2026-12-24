@@ -39,7 +39,7 @@ import { useQuickToday } from './quickToday'
 import { usePasteList } from './usePasteList'
 import { pressFromMove, releasedUnheard, type GripState } from './barGrip'
 import { freeSpot, secondRelease, type BarRelease } from './barDouble'
-import { phoneDayLines, phoneMain } from './phoneLine'
+import { phoneDot, phoneMain, phoneRow, type PhoneRow } from './phoneLine'
 
 export type BarMode = 'main' | 'panel' | 'desktop'
 type Unfold = 'request' | 'assess' | 'more' | 'variants' | 'routine' | 'quick' | 'parallel' | 'cost' | null
@@ -126,6 +126,17 @@ function useHint(text: string | undefined): { onPointerEnter?: () => void; onPoi
 }
 
 /**
+ * The buttons of the row under the phone's folded bar (D1126) – a finger's size (`phone.css` reaches out to 44 pt), their words whole: they wrap inside the button,
+ * never cut. `answer` – an answer (with the bar's own colours: chosen, the main one); `undo` – what takes the click back, words alone as in a message at the
+ * bottom of the screen; `close` – „×” at the right end of the question's words, its area the whole right edge of the row, so it lies over no answer.
+ */
+const ROW_LOOK = {
+  answer: 'inline-flex min-h-[30px] min-w-[44px] max-w-full items-center justify-center rounded-lg border px-1.5 py-1 text-center text-[12.5px] leading-tight',
+  undo: 'inline-flex min-h-[30px] min-w-[44px] items-center justify-center rounded-lg px-1.5 text-[12.5px] font-medium text-lamp',
+  close: 'absolute inset-y-0 right-0 flex min-h-[44px] w-[44px] items-start justify-end pr-2 text-[17px] leading-none text-muted'
+} as const
+
+/**
  * A button of the bar: on the desktop bar it acts on the release of the mouse button (no activation, D229). The second
  * click of a double click does nothing (C8) – in the window and the panel Chromium counts it (`detail` 2 and more: the
  * clicks of one spot; a key gives 0), on the desktop bar the releases do (its window often never hears the press, T1500).
@@ -137,11 +148,12 @@ function useHint(text: string | undefined): { onPointerEnter?: () => void; onPoi
  * `className` – the phone's folded line only (a finger's size, D827); `main` – its data attribute there (which action, for the tests).
  * `primary` – the main action of the bar (6a: the accent's fill, the text on the accent – „Skończyłem”); `accent` – an answer (the accent's outline). `chosen` – an answer that looks chosen without being a toggle (D928 – „Jak poszło?”): the chosen look, kept under the cursor too (its hover – a border of
  * the accent, never the others' fill, T5153), `data-chosen`, no `aria-pressed`. `hint` – a button without words says what it does over the bar's first line
- * while the pointer is over it (D982, `useHint`).
+ * while the pointer is over it (D982, `useHint`). `look` – a button of the row under the phone's folded bar (`ROW_LOOK`, D1126).
  */
-function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, primary, label, repeat, fit, disabled, className, main, hint }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; primary?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap' | 'rest'; disabled?: boolean; className?: string; main?: string; hint?: string }) {
+function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, primary, label, repeat, fit, disabled, className, main, hint, look }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; primary?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap' | 'rest'; disabled?: boolean; className?: string; main?: string; hint?: string; look?: keyof typeof ROW_LOOK }) {
   const last = useContext(ButtonClicks)
   const hinted = useHint(hint)
+  const bare = look === 'undo' || look === 'close'
   /** This click again on the button clicked just before (a step clicked quickly once more). */
   const again = (button: EventTarget) => !last || last.current.button === button
   const props =
@@ -175,15 +187,15 @@ function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, pri
       aria-label={label}
       disabled={disabled}
       className={cx(
-        'inline-flex h-[24px] items-center rounded-lg border px-2 text-[12px] leading-none whitespace-nowrap',
+        look ? ROW_LOOK[look] : 'inline-flex h-[24px] items-center rounded-lg border px-2 text-[12px] leading-none whitespace-nowrap',
         // Its basis 0 and least width break the row's lines; it grows to its whole label where the row has room. „wrap” (D673): its label's
         // width breaks them – a line of its own at most, cut only there.
         // „rest” (D993, the phone's line): beside a short fixed word it takes the room left first (the growth of 100 against the 1 of the word's button), never more than its label.
-        fit === 'wrap' ? 'max-w-full min-w-[4.5rem] flex-[0_1_auto] overflow-hidden' : fit === 'rest' ? 'max-w-max min-w-[4.5rem] flex-[100_1_0%] overflow-hidden' : fit ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : 'shrink-0',
+        fit === 'wrap' ? 'max-w-full min-w-[4.5rem] flex-[0_1_auto] overflow-hidden' : fit === 'rest' ? 'max-w-max min-w-[4.5rem] flex-[100_1_0%] overflow-hidden' : fit ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : !look && 'shrink-0',
         // 6a (D1030): the panel and the line of the mode; a main action (`primary`) the accent with the text on it; an answer (`accent`) the accent's outline;
         // a pressed or chosen button the accent's soft ground. The text is the text colour of the mode (or the one on the accent) – never dimmed.
-        primary ? 'border-accent font-medium' : accent ? 'border-accent font-medium' : pressed ? 'border-accent' : chosen ? 'border-line hover:border-accent' : 'border-line',
-        disabled ? 'bg-panel text-fg opacity-40' : primary || (accent && pressed) ? 'bg-accent text-on-accent hover:bg-accent/90' : pressed || chosen ? 'bg-accent-soft text-fg' : 'bg-panel text-fg hover:bg-hover',
+        !bare && (primary ? 'border-accent font-medium' : accent ? 'border-accent font-medium' : pressed ? 'border-accent' : chosen ? 'border-line hover:border-accent' : 'border-line'),
+        !bare && (disabled ? 'bg-panel text-fg opacity-40' : primary || (accent && pressed) ? 'bg-accent text-on-accent hover:bg-accent/90' : pressed || chosen ? 'bg-accent-soft text-fg' : 'bg-panel text-fg hover:bg-hover'),
         className
       )}
       {...hinted}
@@ -817,63 +829,90 @@ export function StepLine({ steps, mode }: { steps: BarSteps; mode: BarMode }) {
 
 /**
  * A line with its answers; „Skończył się o …” unfolds steps of ±5 min in the line itself, „Kroki ▸” a routine's steps, an answer with others under it
- * („jeszcze pracuję ▸” – `BarAction.more`, D1097, D1106) – those, in a row of the line's own under its answers: nothing beside the cursor moves. `stacked` –
- * under the phone's folded bar: its words in a row of their own, the answers under them (D1097).
+ * („jeszcze pracuję ▸” – `BarAction.more`, D1097, D1106) – those, in a row of the line's own under its answers: nothing beside the cursor moves. `row` – the same line
+ * under the phone's folded bar (D1126): a question – its words in a row of their own with „×” at their end, the answers under them, short ones equally wide;
+ * a result – its words and buttons in one row, no dot (it is on view, one at a time).
  */
-function Line({ line, mode, onSteps, stacked = false }: { line: BarLine; mode: BarMode; onSteps?: (line: string) => void; stacked?: boolean }) {
+function Line({ line, mode, onSteps, row }: { line: BarLine; mode: BarMode; onSteps?: (line: string) => void; row?: PhoneRow['kind'] }) {
   const [pick, setPick] = useState<number | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const kind = line.id.split(':')[0]
   const send = (actionId: string, value?: number) => act('line', `${line.id}|${actionId}${value != null ? `|${value}` : ''}`)
   // Gone from the line meanwhile (the question answered elsewhere) – nothing stands open.
   const more = line.actions.find((a) => a.id === open)?.more
-  return (
-    // `data-busy`: its ±5 min stand open – a click beside them in the panel never opens the main window (D558).
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid={`bar-line-${line.id}`} data-busy={pick != null || more ? 'on' : undefined}>
-      {line.dot && !stacked && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" aria-label="czeka na kliknięcie" />}
-      <span className={cx('min-w-0 text-[12px] leading-snug text-fg', stacked && 'basis-full')}>{line.text}</span>
+  const close = row === 'question' ? line.actions.find((a) => a.label === '×') : undefined
+  const answers = close ? line.actions.filter((a) => a !== close) : line.actions
+  /** An answer of the phone's row: equal widths of short words (a third wraps where three do not fit), longer ones by their words. */
+  const answer = (list: readonly BarAction[]) => (row ? { look: 'answer' as const, className: row === 'question' ? (list.every((a) => a.label.length <= ROW_SHORT_CHARS) ? 'flex-[1_1_4.75rem]' : 'flex-auto') : undefined } : {})
+  const button = (a: BarAction) => (
+    <BarButton
+      key={a.id}
+      mode={mode}
+      testId={`bar-act-${kind}-${a.id}`}
+      // „×” of a line is read by its name (`aria` – „Pomiń” of „Jak poszło?”, D911), else as „Zamknij” (the phone's line of the connection, D868).
+      label={a.aria ?? (a.label === '×' ? 'Zamknij' : undefined)}
+      // The answer of „Jak poszło?” that counts now looks chosen (D928, T5173) – a click writes it, never takes it off: no `aria-pressed`.
+      chosen={a.chosen}
+      accent={a.accent}
+      pressed={a.more ? open === a.id : undefined}
+      {...(a === close ? { look: 'close' as const } : row === 'result' && a.id === 'undo' ? { look: 'undo' as const } : answer(answers))}
+      onAct={() => (a.more ? setOpen(open === a.id ? null : a.id) : a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id))}
+    >
+      {a.label}
+    </BarButton>
+  )
+  const buttons = (
+    <>
       {pick != null ? (
         <>
-          <BarButton mode={mode} repeat onAct={() => setPick(pick - 5 * 60_000)}>
+          <BarButton mode={mode} repeat {...answer([])} onAct={() => setPick(pick - 5 * 60_000)}>
             −5
           </BarButton>
           <span className="num text-[12px]">{clockOf(pick)}</span>
-          <BarButton mode={mode} repeat onAct={() => setPick(pick + 5 * 60_000)}>
+          <BarButton mode={mode} repeat {...answer([])} onAct={() => setPick(pick + 5 * 60_000)}>
             +5
           </BarButton>
-          <BarButton mode={mode} accent onAct={() => (send('endedAt', pick), setPick(null))}>
+          <BarButton mode={mode} accent {...answer([])} onAct={() => (send('endedAt', pick), setPick(null))}>
             Zapisz
           </BarButton>
         </>
       ) : (
-        line.actions.map((a) => (
-          <BarButton
-            key={a.id}
-            mode={mode}
-            testId={`bar-act-${line.id.split(':')[0]}-${a.id}`}
-            // „×” of a line is read by its name (`aria` – „Pomiń” of „Jak poszło?”, D911), else as „Zamknij” (the phone's line of the connection, D868).
-            label={a.aria ?? (a.label === '×' ? 'Zamknij' : undefined)}
-            // The answer of „Jak poszło?” that counts now looks chosen (D928, T5173) – a click writes it, never takes it off: no `aria-pressed`.
-            chosen={a.chosen}
-            accent={a.accent}
-            pressed={a.more ? open === a.id : undefined}
-            onAct={() => (a.more ? setOpen(open === a.id ? null : a.id) : a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id))}
-          >
-            {a.label}
-          </BarButton>
-        ))
+        answers.map(button)
       )}
       {more && (
-        <div className="flex min-w-0 basis-full flex-wrap items-center gap-1.5" data-testid={`bar-more-of-${open}`}>
+        <div className="flex min-w-0 basis-full flex-wrap items-center gap-1.5" data-row={row ? 'answers' : undefined} data-testid={`bar-more-of-${open}`}>
           {more.map((a) => (
-            <BarButton key={a.id} mode={mode} testId={`bar-act-${line.id.split(':')[0]}-${a.id}`} label={a.aria} accent={a.accent} onAct={() => (setOpen(null), send(a.id))}>
+            <BarButton key={a.id} mode={mode} testId={`bar-act-${kind}-${a.id}`} label={a.aria} accent={a.accent} {...answer(more)} onAct={() => (setOpen(null), send(a.id))}>
               {a.label}
             </BarButton>
           ))}
         </div>
       )}
+    </>
+  )
+  // `data-busy`: its ±5 min stand open – a click beside them in the panel never opens the main window (D558).
+  const busy = pick != null || more ? 'on' : undefined
+  if (row === 'question')
+    return (
+      <div className={cx('relative flex min-w-0 flex-col gap-1.5', close && 'pr-[44px]')} data-testid={`bar-line-${line.id}`} data-busy={busy}>
+        <span className="min-w-0 text-[12.5px] leading-snug text-fg">{line.text}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-row="answers">
+          {buttons}
+        </div>
+        {close && button(close)}
+      </div>
+    )
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid={`bar-line-${line.id}`} data-busy={busy} data-row={row ? 'answers' : undefined}>
+      {line.dot && !row && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" aria-label="czeka na kliknięcie" />}
+      <span className={cx('min-w-0 leading-snug text-fg', row ? 'text-[12.5px]' : 'text-[12px]')}>{line.text}</span>
+      {buttons}
     </div>
   )
 }
+
+/** The answers of the phone's row equally wide (D1126): words this short („jak zwykle”, „✓ Wszystkie”). */
+const ROW_SHORT_CHARS = 12
 
 /**
  * The window of the desktop bar or the panel tells the main process its content's height (it sizes the window within
@@ -900,7 +939,7 @@ export function useReportLayout(ref: React.RefObject<HTMLElement | null>, unfold
  * same rule as the main process's `shownQuestions`) – those folded in „⋯” only while it is unfolded. The bar in a top put
  * away (`OnView`, D883 – kept mounted, hidden) shows nothing: it says nothing until it is on view again, and then at once
  * (T4810). The desktop bar says nothing itself: its click counts in the main process (`actNow`). `question` – „Dalej?” as this view shows it (the phone's folded
- * bar has none: only the day's line under it).
+ * bar: only when the row under it asks it, D1126).
  */
 function useSeen(view: WidgetView, mode: BarMode, lines: readonly BarLine[], opening = 0, question: BarLine | null = view.question): void {
   const ids = seenIds(question, lines)
@@ -1012,10 +1051,20 @@ export function Bar(props: BarProps) {
   if (received.current.view !== props.view) received.current = { view: props.view, at: performance.now() }
   const receivedAt = received.current.at
   const { fold } = props
+  // D1126: „Kroki ▸” of the phone's row – the bar unfolds with the steps of that routine open; folded again, nothing of it is left.
+  const [steps, setSteps] = useState<string | null>(null)
+  const folded = !!fold && !fold.open
+  useEffect(() => {
+    if (folded) setSteps(null)
+  }, [folded])
+  const openSteps = (line: string) => {
+    setSteps(line)
+    fold?.toggle(true)
+  }
   return (
     <ButtonClicks.Provider value={clicks}>
       <BarHintSet.Provider value={setHint}>
-        {fold && !fold.open ? <PhoneLine view={props.view} receivedAt={receivedAt} open={() => fold.toggle(true)} parallel={fold.parallel} /> : <BarView {...props} receivedAt={receivedAt} hint={hint} />}
+        {fold && !fold.open ? <PhoneLine view={props.view} receivedAt={receivedAt} open={() => fold.toggle(true)} openSteps={openSteps} parallel={fold.parallel} /> : <BarView {...props} receivedAt={receivedAt} hint={hint} steps={steps} />}
       </BarHintSet.Provider>
       {fold?.open && (
         <button type="button" className="flex min-h-[44px] w-full items-center justify-center gap-1 text-[12.5px] text-muted" aria-expanded="true" onClick={() => fold.toggle(false)} data-testid="bar-phone-close">
@@ -1026,14 +1075,42 @@ export function Bar(props: BarProps) {
   )
 }
 
+/** How long the finger is held off the window after the row under the folded bar came or went (D1126) – the axis has just moved by it. */
+export const ROW_GUARD_MS = 400
+
+/**
+ * D1126: the row came, went or changed (`key`) – the day's axis under it has just moved, so a finger on its way to a tile would land on another one: for
+ * `ROW_GUARD_MS` the window's content and the row take no tap (`html[data-row-fresh]`, `phone.css`; the screen still scrolls). Nothing longer (D72), nothing at
+ * the first drawing nor while the top is away (nothing moved then).
+ */
+function useRowGuard(key: string): void {
+  const was = useRef(key)
+  const onView = useOnView()
+  useLayoutEffect(() => {
+    if (was.current === key) return
+    was.current = key
+    if (!onView) return
+    const page = document.documentElement
+    page.dataset.rowFresh = 'on'
+    const free = () => void delete page.dataset.rowFresh
+    const timer = setTimeout(free, ROW_GUARD_MS)
+    return () => {
+      clearTimeout(timer)
+      free()
+    }
+    // Only a change of the row holds the finger off: the top coming back on view moves nothing by itself.
+  }, [key])
+}
+
 /**
  * The phone's bar folded (D827): one line – the block's name (the request's words while one runs, the line of „Odcinam się”, of a missing
- * day), its countdown as the full bar has it, and one button (`phoneMain`); the icon's dot (D240) says the full bar asks something. A tap
+ * day), its countdown as the full bar has it, and one button (`phoneMain`); the icon's dot (D240) says something waits that is not on view here (`phoneDot`). A tap
  * of the line (not of its button) unfolds the full bar. A refusal of a click (`note`) stands in the line in place of the name while it
- * holds – the line never wraps. Not seen: the questions count as seen only in the full bar (`useSeen`), whose lines say them. D1097: in the evening with
- * blocks „bez zapisu” the day's line stands under it (`phoneDayLines`) – the day closed with one tap, without unfolding; its question counts as seen there.
+ * holds – the line never wraps. D1126: under it, when something asks, one row (`phoneRow`) – one question with its answers, then what the answer (or a click of the line's
+ * button) did with its „Cofnij”, 10 s, then nothing; „Kroki ▸” of a routine unfolds the bar on its steps (`openSteps`). The question on view counts as seen (`useSeen`) – as in the full
+ * bar. The line and the row are two items of the head's row (`PhoneHead`): the row takes its whole width, under the sync's state too.
  */
-function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; receivedAt: number; open: () => void; parallel?: () => void }) {
+function PhoneLine({ view, receivedAt, open, openSteps, parallel }: { view: WidgetView; receivedAt: number; open: () => void; openSteps: (line: string) => void; parallel?: () => void }) {
   const now = useNow()
   const brightness = useMachine((s) => s.prefs.brightness)
   const theme = useTheme()
@@ -1042,8 +1119,10 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
   const pending = view.pending && holds(view.pending.left) ? view.pending : null
   const note = view.note && holds(view.note.left) ? view.note : null
   const main = phoneMain(view, pending)
-  const dayLines = phoneDayLines(view)
-  useSeen(view, 'main', dayLines, 0, null)
+  const under = phoneRow(view, pending)
+  const asked = under?.kind === 'question' ? under.lines[0]! : null
+  useSeen(view, 'main', asked && asked !== view.question ? [asked] : [], 0, asked === view.question ? asked : null)
+  useRowGuard(under ? `${under.kind}:${under.lines.map((l) => l.id).join('|')}` : '')
   const block = view.block
   const run = view.requests.running
   const left = block ? (block.endsAt ?? now) - now : 0
@@ -1082,14 +1161,14 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
   const behind = kind === 'block' && parallel ? view.background.filter((b) => b.group).length : 0
   const row = (
     <div
-      className="flex min-w-0 items-center gap-1.5 rounded-lg border border-line pr-1"
+      className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line pr-1"
       style={view.hidden ? undefined : barSkin(view, view.quiet, theme, brightness, false)}
       data-testid="bar-phone-line"
       data-tone={view.tone}
       data-warn={view.warn}
     >
       <button type="button" className={cx('flex min-w-0 items-center gap-2 pl-3 text-left', startRest ? 'flex-[1_1_auto] pr-2' : 'flex-1', big)} aria-expanded="false" onClick={open} data-testid="bar-phone-open">
-        {view.dot && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" data-testid="bar-phone-dot" />}
+        {phoneDot(view, under) && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" data-testid="bar-phone-dot" />}
         <span className={cx('min-w-0 truncate', note && !note.ok ? 'text-rose' : 'text-fg')} data-testid="bar-phone-text">
           {words}
         </span>
@@ -1127,20 +1206,21 @@ function PhoneLine({ view, receivedAt, open, parallel }: { view: WidgetView; rec
     </div>
   )
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <>
       {row}
-      {dayLines.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-1.5 px-1 pb-1" data-testid="bar-phone-day">
-          {dayLines.map((l) => (
-            <Line key={l.id} line={l} mode="main" stacked />
+      {under && (
+        <div className="order-1 flex min-w-0 basis-full flex-col gap-1.5 px-1 pb-1" data-kind={under.kind} data-testid="bar-phone-row">
+          {under.lines.map((l) => (
+            <Line key={l.id} line={l} mode="main" row={under.kind} onSteps={openSteps} />
           ))}
         </div>
       )}
-    </div>
+    </>
   )
 }
 
-function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint }: BarProps & { receivedAt: number; hint: string | null }) {
+/** `steps` – the line of a routine whose steps are open from the start („Kroki ▸” of the phone's row, D1126). */
+function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint, steps }: BarProps & { receivedAt: number; hint: string | null; steps: string | null }) {
   const now = useNow()
   // D982: the hint (`useHint`) – one line over the first line of the content (the corner's strip and the handle stay free), cut to its width: the
   // bar's height never changes.
@@ -1152,7 +1232,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
   const brightness = useMachine((s) => s.prefs.brightness)
   const theme = useTheme()
   const pulse = useMachine((s) => s.prefs.barPulse)
-  const [unfold, setUnfold] = useState<Unfold>(null)
+  const [unfold, setUnfold] = useState<Unfold>(steps ? 'routine' : null)
   const parallel = view.background.filter((b) => b.group)
   /** The field of the quick capture was just opened: its mount takes the focus (a mount after a change of layout does not). */
   const quickFocus = useRef(false)
@@ -1200,7 +1280,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
     setUnfold((x) => (x === u ? null : u))
   }
   // „Kroki ▸” of a routine's line (D328): its steps unfold – a second click of the same line folds them.
-  const [routineLine, setRoutineLine] = useState<string | null>(null)
+  const [routineLine, setRoutineLine] = useState<string | null>(steps)
   const openRoutine = (line: string) => {
     setUnfold((x) => (x === 'routine' && routineLine === line ? null : 'routine'))
     setRoutineLine(line)

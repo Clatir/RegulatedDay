@@ -8,7 +8,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Teraz
 - **24.12 – „Mniej klikania, runda 2”:** wybór użytkownika z raportu (`docs/przeglad-klikania-2/raport.html`) = D1094–D1131; plan sześciu paczek 1.71.0–1.76.0 na początku
   `docs/plan.md`, ciąg bez pauz. **Teraz: paczka 1 (1.71.0)** – PR z gałęzi `claude/project-thread-q9e91g`; po zielonym CI scalić i sprawdzić wydanie, potem paczka 2 (D1108–D1113).
-  Opisy zadań dla wykonawców: `docs/przeglad-klikania-2/raport.html` i wiersze D. Następne numery: D1138, T6490.
+  Opisy zadań dla wykonawców: `docs/przeglad-klikania-2/raport.html` i wiersze D. Następne numery: D1139, T6490.
 - **22.12 – v1.70.0 wydana** (PR #186, merge cb966c5, CI zielone z Windows, wydanie 06:05 UTC; wpis – `docs/archiwum/postep-paczka-1.70.0.md`): naprawy przeglądu poprawności (T6268),
   testów własności, rozjazdów z FI, odbioru maszynowego (T6267) i zależności (Electron 45, Vite 8, TS 7, Capacitor 8.7.1); telefon – nowe `.ipa` przez AltStore (T6341).
   Po wydaniu: 563 punkty odbioru maszynowego („przechodzi”, „zastąpione”) odebrane zbiorczo za zgodą użytkownika (D1093) – opisy w archiwum.
@@ -50,6 +50,7 @@ Pozycje sprzed paczki 1.71.0 – bez odpowiedzi, więc „zostawione 24.12.2026�
 5. 1.71.0 – D1135: blok zadania albo prośby wklejony do szablonu dostaje ich nazwę jako własną. Alternatywa: blok bez nazwy. Cofnięcie: `nameWithoutCases`.
 6. 1.71.0 – D1136: także „+ Wykład” (nie tylko kopia) bierze daty semestru z poprzedniego wykładu. Alternatywa: tylko kopia. Cofnięcie: `LecturesSection.tsx`.
 7. 1.71.0 – D1137: Ustawienia → „Co nowego” pokazują 5 wydań i „Starsze wydania (N)”. Alternatywa: cała lista. Cofnięcie: `ReleasesSection.tsx`.
+8. 1.71.0 – D1138 (telefon): kolejność pytań pod linią „Teraz” – rutyna, „Zadanie zrobione?” i samo „Jak minął dzień?” na końcu; po „Jak poszło?” „Cofnij” zamiast „Zmień”. Alternatywa: dokładnie kolejność paska. Cofnięcie: `phoneQuestions`.
 
 ## Stan bieżący (rejestry i zasady)
 - Rejestry decyzji (D308, T535, T840, T857, T935): `docs/decyzje.md` – D; `docs/decyzje-techniczne.md` – T3000 i nowsze, `docs/decyzje-techniczne-T1997-T2999.md` – T1997–T2999 (T3412), `docs/decyzje-techniczne-T1100-T1999.md` – T1100–T1996 (T1997), `docs/decyzje-techniczne-T1000-T1099.md` – T1000–T1099 (T1967), `docs/decyzje-techniczne-T700-T999.md` – T700–T999 (T1210),

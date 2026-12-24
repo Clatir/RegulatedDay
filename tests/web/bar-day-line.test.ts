@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 /**
  * The day's one line in the bar's renderer (D1096, D1097, D1106): an answer with „▸” unfolds its own answers in the line and sends nothing; the line in place of
- * „Koniec pracy?” writes that question's sighting and keeps the row in a quiet mode; the phone's folded bar shows the line under its row while blocks „bez
- * zapisu” wait and after the close, never „Jak minął dzień?” alone.
+ * „Koniec pracy?” writes that question's sighting and keeps the row in a quiet mode; the phone's folded bar shows the line under its row (D1126: `phoneRow`, in
+ * its turn among the bar's questions) while blocks „bez zapisu” wait, as „Jak minął dzień?” alone and after the close.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RdApi } from '@shared/api'
 import { Bar } from '@renderer/widget/Bar'
-import { phoneDayLines } from '@renderer/widget/phoneLine'
+import { phoneQuestions, phoneRow } from '@renderer/widget/phoneLine'
 import { ALL_BUTTONS, barLines, CLOSE_BY_PLAN_PHONE_TEXT, CLOSE_BY_PLAN_TEXT, noFolderView, seenIds, STILL_WORKING_TEXT, type BarLine, type WidgetView } from '@shared/widget'
 
 const DAY = '2026-11-21'
@@ -100,30 +100,36 @@ describe('telefon: linia dnia pod zwiniętym paskiem (D1097)', () => {
   it('„9 bloków bez zapisu” z „Według planu i zamknij dzień” i „Otwórz” pod wierszem – jedno dotknięcie, bez rozwijania', async () => {
     await render(view([planLine]), 'phone')
     expect(q('bar-phone-open')).not.toBeNull()
-    expect(q('bar-phone-day')!.textContent).toBe(`9 bloków bez zapisu${CLOSE_BY_PLAN_PHONE_TEXT}Otwórz`)
+    expect(q('bar-phone-row')!.textContent).toBe(`9 bloków bez zapisu${CLOSE_BY_PLAN_PHONE_TEXT}Otwórz`)
     await press('bar-act-dayPlan-plan')
     expect(widgetAction.mock.calls.map((c) => c.slice(0, 2))).toEqual([['line', `dayPlan:${DAY}|plan`]])
     expect(toggle).not.toHaveBeenCalled()
   })
 
-  it('ocena z blokami bez zapisu – linia i jej pytanie zauważone; sama ocena – jeden wiersz jak dotąd (D898)', async () => {
+  it('ocena z blokami bez zapisu – linia i jej pytanie zauważone; sama ocena też stoi pod wierszem (D1126), schowana w ciszy bez „Koniec pracy?”', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     await render(view([dayLine()]), 'phone')
-    expect(q('bar-phone-day')).not.toBeNull()
+    expect(q('bar-phone-row')).not.toBeNull()
     expect(seen).toHaveBeenCalledWith([ASKS])
-    const plain = dayLine({ actions: [...RATED, STILL] })
-    expect(phoneDayLines(view([plain]))).toEqual([])
-    expect(phoneDayLines(view([dayLine()], { hidden: true }))).toEqual([])
+    const { asks: _none, ...plain } = dayLine({ actions: RATED, dot: false })
+    expect(phoneRow(view([plain]), null)).toEqual({ kind: 'question', lines: [plain] })
+    expect(phoneRow(view([plain], { quiet: true }), null)).toBeNull()
+    expect(phoneRow(view([dayLine()], { quiet: true }), null)?.lines).toEqual([dayLine()])
+    expect(phoneRow(view([dayLine()], { hidden: true }), null)).toBeNull()
   })
 
-  it('stoi także wtedy, gdy rozwinięty pasek oddałby jej wiersz innym liniom, i w trybie cichym (T6396)', () => {
+  it('stoi także wtedy, gdy rozwinięty pasek oddałby jej wiersz innym liniom, i w trybie cichym (T6396); sama ocena – po „Zadanie zrobione?” (T6450)', () => {
     const task = (id: string): BarLine => ({ id: `task:${id}`, text: `Zadanie zrobione: ${id}?`, actions: [{ id: 'done', label: 'Tak' }], dot: false })
     const { asks: _none, ...confirmed } = dayLine({ actions: [...RATED, BY_PLAN], dot: false })
     const lines = [task('t1'), task('t2'), confirmed]
     expect(barLines(lines, false).shown).not.toContain(confirmed)
-    expect(phoneDayLines(view(lines))).toEqual([confirmed])
-    expect(phoneDayLines(view([confirmed], { quiet: true }))).toEqual([confirmed])
-    expect(phoneDayLines(view([planLine], { quiet: true }))).toEqual([planLine])
+    expect(phoneRow(view(lines), null)?.lines).toEqual([confirmed])
+    expect(phoneRow(view([task('t1'), planLine]), null)?.lines).toEqual([planLine])
+    const alone: BarLine = { ...confirmed, actions: RATED }
+    expect(phoneQuestions(view([task('t1'), alone]))).toEqual([task('t1'), alone])
+    // In a quiet mode the tasks wait in „⋯” – the day's line stands at once.
+    expect(phoneRow(view(lines, { quiet: true }), null)?.lines).toEqual([confirmed])
+    expect(phoneRow(view([planLine], { quiet: true }), null)?.lines).toEqual([planLine])
   })
 
   it('wynik zamknięcia zawsze na widoku: przed pytaniami, w ciszy oba wiersze; tylko „Cofnij” nowszego kliknięcia stoi przed nim (T6395)', () => {
@@ -139,6 +145,7 @@ describe('telefon: linia dnia pod zwiniętym paskiem (D1097)', () => {
   it('po zamknięciu: „Dzień zamknięty · …” i „Niezrobione z „Dziś”: 2” (D1096)', () => {
     const closed: BarLine = { id: `dayClosed:${DAY}`, text: 'Dzień zamknięty · 9 według planu', actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }
     const cases: BarLine = { id: `dayCases:${DAY}`, text: 'Niezrobione z „Dziś”: 2', actions: [{ id: 'tomorrow', label: 'Wszystkie jutro (2)' }, { id: 'open', label: 'Pokaż ▸' }], dot: false }
-    expect(phoneDayLines(view([closed, cases]))).toEqual([closed, cases])
+    expect(phoneRow(view([closed, cases]), null)).toEqual({ kind: 'result', lines: [closed, cases] })
+    expect(phoneRow(view([closed, cases], { quiet: true }), null)).toEqual({ kind: 'result', lines: [closed, cases] })
   })
 })
