@@ -23,7 +23,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['Enter w rytuale', '„Zgadza się” (✓) wiersza z fokusem'],
   ['1 / 2 / 3 w rytuale', 'lżej / jak zwykle / ciężej: zaznaczonym blokom, blokowi z fokusem (ta sama ocena jeszcze raz ją zdejmuje), inaczej „Jak minął dzień?” – odpowiedź zamyka dzień (z „Cofnij”)'],
   ['Spacja w rytuale', 'zaznacza blok z fokusem na liście „Rozwiń bloki”'],
-  ['Ctrl+Enter w rytuale', '„Zamknij dzień” – wiersze bez wyboru zostają jak zapisano'],
+  ['Ctrl+Enter w rytuale', '„Zamknij dzień” – bloki bez zapisu według planu, inne wiersze bez wyboru zostają jak zapisano'],
   ['Ctrl+przeciągnięcie', 'kopiuje zamiast przenosić: blok w „Tygodniu”, wydarzenie, sprawę przeciąganą na oś'],
   ['Shift+×', '× paska pulpitu z Shiftem kończy aplikację (sam × tylko chowa pasek)'],
   ['Mysz – przeciągnięcie po pustej osi', 'nowy blok na przeciągniętym zakresie kolumny godzin (w „Dziś”, „Tygodniu” i „3 dniach”)'],

@@ -31,7 +31,7 @@ async function startAndPause(page: Page): Promise<number> {
   return page.evaluate(() => Date.now())
 }
 
-test('E8a.1 pauza ostatniego bloku pracy: od razu „Koniec pracy” i „Wznów · Zaparkuj”, bez „Koniec pracy?”; po 15 min pauzy „Koniec pracy?”, „Tak” – koniec w chwili pauzy', async () => {
+test('E8a.1 pauza ostatniego bloku pracy: od razu „Koniec pracy” i „Wznów · Zaparkuj”, bez „Koniec pracy?”; po 15 min pauzy jedna linia „Jak minął dzień?” w jego miejscu (D1106), ocena – koniec w chwili pauzy', async () => {
   const at = runDayAt(15 * 60 + 58)
   const { dataDir } = prepare(at)
   const userData = join(tmp('rd-pc03-e8a1-ud-'), 'userData')
@@ -59,21 +59,21 @@ test('E8a.1 pauza ostatniego bloku pracy: od razu „Koniec pracy” i „Wznów
   } finally {
     await l.app.close()
   }
-  // 16 min after the pause (the app's clock moved on): „Koniec pracy?”; „Tak” confirms the end at the pause.
+  // 16 min after the pause (the app's clock moved on): the paused block can be rated, so the day's one line stands in place of „Koniec pracy?” (D1106) – never
+  // both; its answer confirms the end at the pause.
   l = await launch({ userData, env: { RD_DATA_DIR: dataDir }, now: pausedAt + 16 * 60_000 })
   try {
     await withMainLog(userData, async () => {
-      // The question may come as the bar's question or as a (silent) line of the bar.
-      const asked = async (): Promise<{ id: string; text: string } | null> => {
-        const w = await widget(l.page)
-        const all = [...(w.question ? [w.question] : []), ...w.lines] as { id: string; text: string }[]
-        return all.find((x) => (x.text ?? '').includes('Koniec pracy?')) ?? null
-      }
-      await expect.poll(async () => (await asked())?.text ?? '', { timeout: 60_000 }).toContain('Koniec pracy?')
+      const asked = async () => (await widget(l.page)).lines.find((x) => x.asks?.startsWith('workEnd:')) ?? null
+      await expect.poll(async () => (await asked())?.text ?? '', { timeout: 60_000 }).toBe('Jak minął dzień?')
+      const w = await widget(l.page)
+      expect([...(w.question ? [w.question] : []), ...w.lines].filter((x) => x.id.startsWith('workEnd:') || x.text.includes('Koniec pracy?'))).toEqual([])
       const bar = await viewPage(l.app, 'bar')
       await shot(bar, 'E8a.1-3-pasek-koniec-pracy-pytanie')
       const q = (await asked())!
-      await l.page.evaluate((arg) => window.rd.widgetAction('line', arg), `${q.id}|yes`)
+      expect(q.id).toMatch(/^dayFelt:/)
+      expect(q.actions.at(-1)!.label).toBe('jeszcze pracuję ▸')
+      await l.page.evaluate((arg) => window.rd.widgetAction('line', arg), `${q.id}|usual`)
       await expect.poll(async () => (await asked())?.text ?? '', { timeout: 15_000 }).toBe('')
       await expect(l.page.getByTestId('ritual')).toBeVisible({ timeout: 30_000 })
       if (await l.page.getByTestId('ritual-unfold').isVisible().catch(() => false)) await l.page.getByTestId('ritual-unfold').click()

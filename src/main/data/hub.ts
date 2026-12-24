@@ -12,8 +12,8 @@ import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BarCostClick, BarCostResult, BarFeltClick, BarFeltResult } from '@shared/widget'
 import type { CheckinWriteResult } from '@shared/engine/checkin'
-import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, ConfirmPastResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay } from '@shared/api'
-import type { RitualValue, RitualView } from '@shared/engine/ritual'
+import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, CloseUndone, ConfirmPastResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay } from '@shared/api'
+import type { CloseOptions, RitualValue, RitualView } from '@shared/engine/ritual'
 import type { ResultCode } from '@shared/engine/timer'
 import { blockFactsOf, casePlan, type CasesRitual } from '@shared/engine/cases'
 import { newId } from '@shared/model/ids'
@@ -1498,22 +1498,24 @@ export class DataHub {
   }
 
   /** A day closed (the ritual, „Jak zapisano”, „Wolne”, „Nie pamiętam”), with the ids of its events for „Cofnij” (D468). */
-  async closeDay(day: string, how: CloseHow): Promise<CloseResult> {
-    const r = await this.need().closeDay(day, how)
+  async closeDay(day: string, how: CloseHow, o: CloseOptions = {}): Promise<CloseResult> {
+    const r = await this.need().closeDay(day, how, o)
     this.changed()
     if (r.ok) void this.service?.tick()
     this.refused('closeDay', day, `sposób=${logValue(how)}`, r)
-    return r.ok ? { ok: true, why: null, confirm: null, written: r.written } : { ok: false, why: r.why, confirm: null, written: [], ...codeOf(r) }
+    // D1097: how many blocks it took „według planu” – the line after the close says it.
+    return r.ok ? { ok: true, why: null, confirm: null, written: r.written, ...(r.confirmed?.length ? { confirmed: r.confirmed.length } : {}) } : { ok: false, why: r.why, confirm: null, written: [], ...codeOf(r) }
   }
 
   /**
    * D1067: the bar's „Jak minął dzień?” – the answer written as the ritual card writes it (`day.felt`), then the day closed by the ritual's way. The answer
-   * stays when the close is refused (as the card's: it is the day's answer either way).
+   * stays when the close is refused (as the card's: it is the day's answer either way). D1097: `feel` null – „Zamknij bez nich” and „Według planu i
+   * zamknij”, a close without an answer; `o` – the blocks „według planu” and the end of work that go with it (D1106).
    */
-  async closeWithFelt(day: string, feel: FeltCost): Promise<CloseResult> {
+  async closeWithFelt(day: string, feel: FeltCost | null, o: CloseOptions = {}): Promise<CloseResult> {
     // The folder's clock, as the close's own `at` (a test clock, a logical clock ahead of the wall).
-    await this.events([{ k: 'day.felt', day, at: this.need().clock.now(), feel }])
-    return this.closeDay(day, 'ritual')
+    if (feel) await this.events([{ k: 'day.felt', day, at: this.need().clock.now(), feel }])
+    return this.closeDay(day, 'ritual', o)
   }
 
   /**
@@ -1545,13 +1547,13 @@ export class DataHub {
     return r
   }
 
-  /** „Cofnij” of a close (D468): its events undone – the day is among the days not closed again. */
-  async undoClose(day: string, ids: string[]): Promise<TimerResult> {
+  /** „Cofnij” of a close (D468): its events undone – the day is among the days not closed again; `kept` – how many of its blocks „według planu” stay (T6397). */
+  async undoClose(day: string, ids: string[]): Promise<CloseUndone> {
     const r = await this.need().undoClose(day, ids)
     this.changed()
     if (r.ok) void this.service?.tick()
     this.refused('undoClose', day, `zdarzenia=${idList(ids)}`, r)
-    return r.ok ? { ok: true, why: null, confirm: null } : { ok: false, why: r.why, confirm: null, ...codeOf(r) }
+    return r.ok ? { ok: true, why: null, confirm: null, ...(r.kept ? { kept: r.kept.length } : {}) } : { ok: false, why: r.why, confirm: null, ...codeOf(r) }
   }
 
   /** „Odwołaj” / „Zaparkuj” of a group of today's blocks (D528), with the ids of its events for „Cofnij”. */

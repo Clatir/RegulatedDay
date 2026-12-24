@@ -55,12 +55,15 @@ test('1.66.0-RD.1 RD.2 RD.3: krótka karta rytuału, „Jak minął dzień?” z
       await expect(card.getByTestId('ritual-day').locator('button')).toHaveCount(3)
       for (const [k, word, digit] of [['lighter', 'Lżej', '1'], ['usual', 'Jak zwykle', '2'], ['heavier', 'Ciężej', '3']] as const)
         await expect(card.getByTestId(`ritual-feel-day-${k}`)).toHaveText(`${word}${digit}`)
+      // D1097: „Zakupy” and „Porządki” passed without a start – named as such, and the main button takes them by their plan. Waited for: until the card has
+      // read the end of work confirmed a moment ago, its row still waits beside them („ · 1 pozostałe wydarzenie …”).
+      await expect(card.getByTestId('ritual-rest')).toHaveText('2 bloki bez zapisu', { timeout: 15_000 })
       const rest = await card.getByTestId('ritual-rest').innerText()
       console.log('RD.1 linia reszty:', rest, '| podsumowanie:', await card.getByTestId('ritual-summary').innerText())
-      expect(rest).toMatch(/(\d+) pozostał\S+ wydarze\S+ zosta\S+ jak zapisano/)
-      await expect(card.getByTestId('ritual-unfold')).toHaveText('Pokaż wszystkie wydarzenia ▸')
+      await expect(card.getByTestId('ritual-unfold')).toHaveText('Pokaż ▸')
       await expect(card.getByTestId('ritual-tomorrow')).toHaveText('Otwórz jutro')
-      await expect(card.getByTestId('ritual-close')).toHaveText(/^Zamknij dzień/)
+      await expect(card.getByTestId('ritual-close')).toHaveText(/^Zamknij dzień · 2 według planu/)
+      await expect(card.getByTestId('ritual-close-without')).toHaveText('Zamknij bez nich')
       // Not every row at once: the groups other than „Wpływa na wynik dnia” are not shown folded.
       for (const g of ['time', 'parked', 'person']) await expect(card.getByTestId(`ritual-group-${g}`)).toHaveCount(0)
       const importantRows = await card.getByTestId('ritual-group-important').locator('[data-ritual-row]').count()
@@ -69,7 +72,7 @@ test('1.66.0-RD.1 RD.2 RD.3: krótka karta rytuału, „Jak minął dzień?” z
       // RD.3: unfolded – the rows in their groups; the count of „pozostałych” matches.
       await card.getByTestId('ritual-unfold').click()
       await expect(card).toHaveAttribute('data-unfolded', 'on')
-      const n = Number(rest.match(/^(\d+)/)?.[1] ?? 0)
+      const n = Number(rest.match(/^(\d+) blok/)?.[1] ?? 0)
       const allRows = await card.locator('[data-ritual-row]').count()
       console.log('RD.3 wiersze po rozwinięciu:', allRows, 'ważne:', importantRows, 'N:', n)
       const rowInfo = await card.locator('[data-ritual-row]').evaluateAll((els) => els.map((e) => ({ text: (e as HTMLElement).innerText.replace(/\s+/g, ' '), waiting: !!e.querySelector('span.text-fg') })))

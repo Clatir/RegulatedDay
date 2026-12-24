@@ -167,8 +167,8 @@ test('Rytuał: „Zamknij dzień · N do potwierdzenia” przyklejone u dołu na
   expect(card.bottom).toBeGreaterThan(nav + 20)
   expect(close.bottom).toBeLessThanOrEqual(nav + 1)
   expect(close.bottom).toBeGreaterThanOrEqual(nav - 20)
-  // D1066: no count of the rows – they go as written, the card says so.
-  expect(text).toBe('Zamknij dzień')
+  // D1066: no count of the rows – they go as written, the card says so; D1097: the count is of the blocks taken by their plan.
+  expect(text).toMatch(/^Zamknij dzień · \d+ według planu$/)
   // Dotknięcie trafia w przycisk, nie w to, co pod nim.
   const hit = await page.evaluate(([x, y]) => (document.elementFromPoint(x!, y!) as HTMLElement | null)?.closest('[data-testid]')?.getAttribute('data-testid'), [close.x + close.w / 2, close.y + close.h / 2] as const)
   expect(hit).toBe('ritual-close')

@@ -64,6 +64,13 @@ describe('dataApi – wspólne wywołania danych okna (PC i telefon)', () => {
     expect(ritualValue('x'.repeat(65))).toBeNull()
     await api.ritualAnswer('2026-10-21', 'row', 'yes', { from: 'a' } as never, 5 as never)
     expect(calls.at(-1)).toEqual(['ritualAnswer', ['2026-10-21', 'row', 'yes', null, null]])
+    // D1097: the blocks „według planu” of a close – only ids; anything else is the plain close.
+    await api.closeDay('2026-10-21', 'ritual', { byPlan: ['b1', 4, 'b2'], endWork: 'x', extra: 1 } as never)
+    expect(calls.at(-1)).toEqual(['closeDay', ['2026-10-21', 'ritual', { byPlan: ['b1', 'b2'] }]])
+    for (const o of [undefined, null, 'b1', { byPlan: 'b1' }]) {
+      await api.closeDay('2026-10-21', 'ritual', o as never)
+      expect(calls.at(-1)).toEqual(['closeDay', ['2026-10-21', 'ritual', {}]])
+    }
     const refused = await api.groupLog('2026-10-21', 'delete' as never, ['b1'])
     expect(refused).toMatchObject({ ok: false, why: 'nieznana zmiana' })
     expect(calls.some(([n]) => n === 'groupLog')).toBe(false)

@@ -69,10 +69,12 @@ describe('„Jak poszło?” w pasku (D911)', () => {
     expect(barLines([q, ask], false)).toEqual({ shown: [q, ask], extra: [] })
   })
 
-  it('D1067: „Jak minął dzień?” i „Dzień zamknięty · … · Cofnij” w trybach cichych też pod „⋯”', () => {
+  it('D1067: „Jak minął dzień?” w trybach cichych też pod „⋯”; D1097: „Dzień zamknięty · … · Cofnij” – na widoku', () => {
     const day = { id: 'dayFelt:2026-10-21', text: 'Jak minął dzień?', actions: [{ id: 'lighter', label: 'lżej' }], dot: false }
     const closed = { id: 'dayClosed:2026-10-21', text: 'Dzień zamknięty · lżej', actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }
-    expect(barLines([day, closed], true)).toEqual({ shown: [], extra: [day, closed] })
+    expect(barLines([day], true)).toEqual({ shown: [], extra: [day] })
+    // The close takes blocks „według planu” with it (D1097): its „Cofnij” never waits in „⋯”.
+    expect(barLines([ask, closed], true)).toEqual({ shown: [closed], extra: [ask] })
     expect(barLines([day], false)).toEqual({ shown: [day], extra: [] })
   })
 })

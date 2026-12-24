@@ -20,9 +20,10 @@ export type PlacedDay = MutableRefObject<{ chosen: string | null; top: number } 
 /**
  * What `useAxisOpening` returns: with a card – the axis' following ended, the card's top at the top of the view and kept there while the content changes
  * (SNT6.3: the browser's scroll anchoring, back once the axis' following ends, kept a strip under the card in place and pushed the card over the view);
- * without – the following ended, nothing scrolled.
+ * without – the following ended, nothing scrolled. `part` – a selector in the card: that part's top once it is there (read later than the card), the
+ * card's until then (D1096: the ritual's sprawy).
  */
-export type ShowCard = (card?: HTMLElement | null) => void
+export type ShowCard = (card?: HTMLElement | null, part?: string) => void
 
 /** Puts the axis in `box` for `chosen`; returns what brings a card into view in its stead (`ShowCard`). */
 export function useAxisOpening(box: RefObject<HTMLElement | null>, chosen: string | null, placed: PlacedDay): ShowCard {
@@ -75,12 +76,12 @@ export function useAxisOpening(box: RefObject<HTMLElement | null>, chosen: strin
     [chosen]
   )
   return useCallback(
-    (target?: HTMLElement | null) => {
+    (target?: HTMLElement | null, part?: string) => {
       following.current?.()
       card.current?.()
       card.current = null
       if (!target) return
-      const put = () => target.scrollIntoView({ block: 'start' })
+      const put = () => ((part ? target.querySelector(part) : null) ?? target).scrollIntoView({ block: 'start' })
       put()
       const el = box.current
       const content = el?.firstElementChild
