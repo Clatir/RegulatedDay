@@ -178,6 +178,19 @@ describe('changeDayGroup – pola i przesunięcie: jedna zmiana pliku dnia', () 
     expect(s.files[TODAY]).toEqual(file)
   })
 
+  it('D1115: przycisk „Nachodzi na „X””, gdy blok trwa 25 min po swoim końcu – reszta od godzin z planu (następny staje od teraz, nie 25 min później); bez `late` (menu) – od miejsca na osi jak dotąd', async () => {
+    const plan = [flex('a', '05:00', 30), flex('b', '05:30', 30), flex('c', '06:30', 30)]
+    const events = new Scenario({ date: TODAY, plan }).start('a', '05:00').events
+    const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { events: { [TODAY]: events } })
+    const at = placeLogical(TODAY, lm('05:55'))
+    const r = await changeDayGroup(TODAY, ['b'], { k: 'shiftRest', minutes: 25, late: true }, { at })
+    expect(r).toMatchObject({ status: 'saved', changed: 2 })
+    expect(startsOf(s.files[TODAY], TODAY)).toEqual({ a: lm('05:00'), b: lm('05:55'), c: lm('06:55') })
+    expect(await r.undo!()).toEqual({ saved: true, restored: 2, kept: 0 })
+    await changeDayGroup(TODAY, ['b'], { k: 'shiftRest', minutes: 25 }, { at })
+    expect(startsOf(s.files[TODAY], TODAY)).toMatchObject({ b: lm('06:20') })
+  })
+
   it('„Przesuń resztę dnia o” w dniu minionym – nic, „miniony”', async () => {
     const plan = [flex('a', '10:00', 30)]
     const s = stub({ '2098-12-30': fileOf('2098-12-30', plan) })

@@ -18,6 +18,7 @@ import { finishedLabel, shortTitle } from '@shared/widget'
 import type { MenuEntry } from '../../components/ContextMenu'
 import type { DeleteTarget } from '../../lib/deleteKey'
 import type { MenuRule, RuleVerdict } from '@shared/engine/groupEdit'
+import type { PermanentJudged, PermanentKind } from '@shared/engine/templatePermanent'
 import { groupedCategoryOptions, type Names } from './blockView'
 
 /** What a group change of blocks asks for (D528): each is applied to every selected block it fits, the rest is left and counted in the line (D529). */
@@ -34,8 +35,8 @@ export type GroupAction =
   | { kind: 'autoStart'; value: boolean | null }
   /** Every block by this many minutes: negative – earlier. */
   | { kind: 'shift'; minutes: number }
-  /** „Przesuń resztę dnia o…” (N17, D584): the flexible blocks from the earliest selected one on, by this many minutes (negative – earlier). */
-  | { kind: 'shiftRest'; minutes: number }
+  /** „Przesuń resztę dnia o…” (N17, D584): the flexible blocks from the earliest selected one on, by this many minutes (negative – earlier); `late` – the button of „Nachodzi na „X”” (D1115: from their planned hours). */
+  | { kind: 'shiftRest'; minutes: number; late?: true }
   /** To another day, every block keeps its hour (D367 pushes apart there). */
   | { kind: 'moveTo'; date: string }
   | { kind: 'cancel' }
@@ -77,6 +78,8 @@ export interface MenuBlock {
   restNone?: boolean
   /** D1102: why the block cannot be made a series (`blockNotSeries`, a block outside the plan); left out – it can. */
   notSeries?: string
+  /** D1119: what the block may keep for good in its template (`judgePermanent`); left out – no such entries (a template's version). */
+  permanent?: PermanentJudged
 }
 
 /**
@@ -163,6 +166,11 @@ export interface BlockMenuOn {
    * – no entry (a template's version, „Agenda”, the month: no tile's cost there).
    */
   sources?: { run: () => void; why?: string }
+  /**
+   * „Na stałe w szablonie” of a block alone (D1119): „Zapisz godzinę…” or „Zapisz blok na stałe w szablonie „X” od …” with the costs' save, „Odwołaj na stałe
+   * w szablonie „X” od …” with „Odwołaj”; `why` – one entry, off with that reason. Left out – no entry (a template's version).
+   */
+  permanent?: { offers: ReadonlyArray<{ kind: PermanentKind; label: string; run: () => void }>; why?: string }
   /** „Skończyłem: <nazwa>” of a running block (D669, D675, with `MenuCtx.now`): the bar's action – its „Cofnij” in the bar. */
   finish?: (id: string) => void
   /** „Odbył się wg planu” of the selected blocks gone by not begun (D670, with `MenuCtx.now`): one write, one „Cofnij”. */
@@ -212,6 +220,16 @@ export function blockMainAction(now: MenuNow | undefined, id: string): { kind: '
 
 /** The entry of D657 (T3094) – right after „Koszt…”. */
 export const SOURCES_LABEL = 'Zapisz koszty na stałe w źródłach'
+
+/** D1119: the entry when a block keeps nothing in a template – off, with the reason. */
+export const PERMANENT_LABEL = 'Na stałe w szablonie'
+
+/** D1119: the entries of `kinds`, or (`off`) the one that is off when the block keeps nothing. */
+function permanentEntries(on: BlockMenuOn['permanent'], kinds: readonly PermanentKind[], off = false): MenuEntry[] {
+  if (!on) return []
+  if (on.why) return off ? [{ label: PERMANENT_LABEL, disabled: on.why, testId: 'block-menu-permanent' }] : []
+  return on.offers.filter((o) => kinds.includes(o.kind)).map((o): MenuEntry => ({ label: o.label, onPick: o.run, testId: `block-menu-permanent-${o.kind}` }))
+}
 
 /** The title of the menu: „Zmień 4 bloki”. */
 export const blockMenuTitle = (n: number): string => `Zmień ${groupCount(n, 'block')}`
@@ -303,7 +321,7 @@ const checked = (values: boolean[]): { check?: 'all' | 'some' } => {
  * the variants of the one subcategory the blocks share), „Koszt…”, „Rutyna” (for the blocks of the kind „rutyna”), „Przesuń o…” (later / earlier
  * by 5, 15, 30, 60 min or a number of the hand), „Przesuń resztę dnia o…” (N17 – the same steps for the flexible blocks from the earliest selected one
  * on), „Przenieś na dzień…” with „Na jutro” beside it (D1101, `on.tomorrow`), „Odwołaj”, „Zaparkuj”, „Skopiuj do tygodni…” (N16 – only with `on.copyWeeks`), „Zapisz koszty na stałe w źródłach” (D657 – right after
- * „Koszt…”, only with `on.sources`), „Zapisz jako szablon…” and „Zapisz jako rutynę…”
+ * „Koszt…”, only with `on.sources`), „Zapisz godzinę / blok na stałe w szablonie „X” od …” beside it and „Odwołaj na stałe…” under „Odwołaj” (D1119, `on.permanent`), „Zapisz jako szablon…” and „Zapisz jako rutynę…”
  * (N15 – where the screen gives `on.saveAs`) – a template has no rest of the day, cancelling, parking nor move to a day. Nothing is forbidden (D72): the blocks a change does not concern are left by it and counted in the line.
  * At the top (D869): „Start” of a block alone not begun today (`ctx.now.startable` with `on.start`) and „Dodaj blok równolegle” (D953 a, `on.parallel`), then the
  * phone's „Zaznacz” (`on.pick`); „Usuń” – the last entry, after a line, in the colour of a warning (D967, replaces D869's place of it); under „Odwołaj” and
@@ -418,6 +436,8 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
     variantEntry,
     costWhy ? { label: 'Koszt…', disabled: costWhy, testId: 'block-menu-cost' } : { label: 'Koszt…', onPick: on.cost, testId: 'block-menu-cost' },
     ...(sources ? [sources.why ? { label: SOURCES_LABEL, disabled: sources.why, testId: 'block-menu-cost-sources' } : { label: SOURCES_LABEL, onPick: sources.run, testId: 'block-menu-cost-sources' }] : []),
+    // D1119: the same for the hour of the block and for a block of yours.
+    ...permanentEntries(on.permanent, ['hour', 'add'], true),
     routineEntry,
     autoEntry,
     ...repeatEntry(on.repeat),
@@ -440,6 +460,8 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
       parkWhy ? { label: 'Zaparkuj', disabled: parkWhy, note: PARK_NOTE, testId: 'block-menu-park' } : { label: 'Zaparkuj', note: PARK_NOTE, onPick: () => on.action({ kind: 'park' }), testId: 'block-menu-park' }
     )
   }
+  // D1119: „Odwołaj” of every day from the date in it (under the day's own where the view has one).
+  entries.push(...permanentEntries(on.permanent, ['cancel']))
   // N16 (D634): the copy of the selected blocks to other weeks – only where the screen gives it (the columns of „Tydzień” and „3 dni”); never disabled (D72), the line says what was not copied.
   const copyWeeks = on.copyWeeks
   if (copyWeeks) entries.push({ label: 'Skopiuj do tygodni…', testId: 'block-menu-copyweeks', submenu: [...COPY_WEEK_STEPS.map((n): MenuEntry => ({ label: copyStepLabel(n), onPick: () => copyWeeks(n), testId: `block-menu-copyweeks-${n}` })), { label: 'Wybierz tygodnie…', onPick: () => copyWeeks('pick'), testId: 'block-menu-copyweeks-pick' }] })

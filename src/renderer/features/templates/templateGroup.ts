@@ -14,7 +14,7 @@ import { deepEqual } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { ATTACHMENTS_UNREAD_TEXT, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
-import { costSteps, durationSteps, templateFrom, withOwnTemplateCosts, withOwnTemplateDuration, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
+import { costSteps, durationSteps, patchedPlace, templateFrom, withOwnTemplateCosts, withOwnTemplateDuration, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
 import { editOf, isSaved, rawRecord, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { toast } from '../../store/ui'
 import { groupNone, type GroupDone, type GroupUndone } from '../today/groupActions'
@@ -110,7 +110,8 @@ export async function changeTemplateGroup(t: TemplateGroupTarget, ids: readonly 
       pushed = s.pushed
       const patches = new Map<string, Partial<PlanBlock>>()
       for (const p of s.patches) patches.set(p.id, { ...patches.get(p.id), ...p.patch })
-      change = (blocks) => blocks.map((b) => (patches.has(b.id) ? { ...b, ...patches.get(b.id)! } : b))
+      // D1119: a shift is the block's one place on every day of the version.
+      change = (blocks) => blocks.map((b) => (patches.has(b.id) ? patchedPlace(b, patches.get(b.id)!, day.ctx.date) : b))
     } else {
       removed = v0.blocks.flatMap((block, index) => (take.has(block.id) ? [{ block, index }] : []))
       change = (blocks) => blocks.filter((b) => !take.has(b.id))

@@ -2,7 +2,8 @@
  * D1069: the bar's „Jak się czujesz? · jak zwykle · pytania ▸” in the morning plan's reminder window while the check-in is to do: „jak zwykle” writes the
  * check-in of eight „nie” without the window – the same event the card's „Zapisz” writes at eight „nie” (`checkinEvent(day, USUAL_ANSWERS)`); then
  * „Check-in: jak zwykle · Cofnij” for `CLICK_UNDO_MS`, its „Cofnij” takes the check-in back (`undo`: the energy is „nieznana” again, the line asks again).
- * After it, with the boundary still to approve, the line is the morning plan's („Plan poranny czeka · Otwórz · nie dziś”). „pytania ▸” opens the card's
+ * With the boundary still to approve the morning plan's line stands under it („Plan poranny czeka”; its „Zatwierdź” – D1109, `bar-morning.test.ts`: here the
+ * engine has no `morning`, so the line only opens the card). „pytania ▸” opens the card's
  * questions in the main window; after a short night (D571) the line has only „pytania ▸”.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -78,7 +79,7 @@ describe('„Jak się czujesz?” w pasku (D1069)', () => {
     await t.w.refresh()
     const v = t.w.current()
     expect(line(v, LINE)).toEqual({ id: LINE, text: 'Jak się czujesz?', actions: [{ id: 'usual', label: 'jak zwykle' }, { id: 'questions', label: 'pytania ▸' }], dot: false })
-    // One line of the morning: the plan's waits for the check-in.
+    // Without the plan counted (`morning`, D1109) its line waits for the check-in: „Otwórz” is the card's, which asks the check-in first.
     expect(line(v, `remind:${DAY}:morning`)).toBeNull()
     expect((await t.folder.widgetModel(t.clock.wall)).energy.known).toBe(false)
     await t.w.act('line', `${LINE}|usual`, 'bar')
@@ -96,13 +97,14 @@ describe('„Jak się czujesz?” w pasku (D1069)', () => {
     expect((await win.checkins()).map(pick)).toEqual(written.map(pick))
   })
 
-  it('po „jak zwykle” 10 s „Check-in: jak zwykle · Cofnij” w miejscu przypomnienia, potem „Plan poranny czeka · Otwórz · nie dziś” (granica czeka)', async () => {
+  it('po „jak zwykle” 10 s „Check-in: jak zwykle · Cofnij” w miejscu pytania, pod nim od razu „Plan poranny czeka · Otwórz · nie dziś” (granica czeka)', async () => {
     const t = await make()
     await t.w.refresh()
     await t.w.act('line', `${LINE}|usual`, 'bar')
     const v = t.w.current()
     expect(line(v, 'checkinDone:')).toEqual({ id: `checkinDone:${DAY}`, text: 'Check-in: jak zwykle', actions: [{ id: 'undo', label: 'Cofnij' }], dot: false })
-    expect(v.lines.filter((l) => l.id.startsWith('remind:'))).toEqual([])
+    // The plan's line stands under it at once (D1109) – the check-in's question alone is gone.
+    expect(v.lines.map((l) => l.id)).toEqual([`checkinDone:${DAY}`, `remind:${DAY}:morning`])
     // A second click of the line gone writes nothing.
     await t.w.act('line', `${LINE}|usual`, 'bar')
     expect(await t.checkins()).toHaveLength(1)

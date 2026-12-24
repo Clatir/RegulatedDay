@@ -82,8 +82,3 @@ export async function removeSeries(target: SeriesTarget, scope: SeriesScope, tex
 export async function endSeries(seriesId: string, last: string, text: string): Promise<SaveAnswer> {
   return (await call(() => window.rd.seriesEnd(seriesId, last), text)).answer
 }
-
-/** The morning plan's answer about an occurrence on a special day: „zostaw” (`keep`) or „odwołaj”. */
-export async function answerSeries(date: string, blockId: string, keep: boolean, text: string | null): Promise<SaveAnswer> {
-  return (await call(() => window.rd.seriesAnswer(date, blockId, keep), text)).answer
-}

@@ -70,6 +70,8 @@ export interface DayCourse {
   when: CourseWhen
   /** Counted from the assumed check-in (a day to come, today before its own – T903, T2430): the window says „przyjęte”, as the lanes do. */
   assumed: boolean
+  /** The check-in it counts from accepted itself (D1111). */
+  accepted?: true
   /** The logical minute of now (today only). */
   now: number | null
   /** The chart's span (logical minutes): the check-in (assumed – the wake) to the end of the day, now and the lowest within it (T5694). */
@@ -90,7 +92,7 @@ export interface DayCourseInput {
   day: {
     date: string
     state: Pick<DayState, 'grid' | 'now' | 'wake' | 'bedtime' | 'forecastWorkEnd' | 'noWorkDay'>
-    energy: Pick<EnergyState, 'known' | 'checkinAt'>
+    energy: Pick<EnergyState, 'known' | 'checkinAt' | 'accepted'>
   }
   /** The curve the lanes of „Dziś” draw: `dayAxis(...).energy` (null – the module off, a day gone by without a check-in: no course). */
   track: EnergyTrack | null
@@ -155,7 +157,7 @@ export function dayCourse(input: DayCourseInput): DayCourse | null {
     if (m && (!lowest || m.exact < lowest.exact - SAME)) lowest = { pool: p, ...m }
   }
   const workEnd = when === 'today' && workAt != null ? { at: workAt, leftMin: workIdx! - nowIdx! } : null
-  return { date, when, assumed, now: nowAt, from, to, reserve, pools, lowest, workEnd, curves }
+  return { date, when, assumed, ...(checkInAt != null && energy.accepted ? { accepted: true as const } : {}), now: nowAt, from, to, reserve, pools, lowest, workEnd, curves }
 }
 
 /**

@@ -7,7 +7,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RdApi, TimerIn } from '@shared/api'
+import type { RdApi, TimerIn, TimerResult } from '@shared/api'
 import { END_AT_LABEL, endAtLineText, endAtWritten, parseEndAt } from '@shared/blockEnd'
 import { SKIPPED_HOUR } from '@shared/format'
 import { computeDay } from '@shared/engine/day'
@@ -17,7 +17,7 @@ import { placeLogical } from '@shared/time/day'
 import { BlockNowActions, blockNowOf, endBlockAt } from '@renderer/features/today/blockNow'
 import { blockMenu, type MenuCtx } from '@renderer/features/plan/groupMenu'
 import type { DayModel } from '@renderer/store/day'
-import { useGroupLine } from '@renderer/store/groupLine'
+import { UndoNotDone, useGroupLine } from '@renderer/store/groupLine'
 import { useUi } from '@renderer/store/ui'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
@@ -38,7 +38,7 @@ function model(now: string, o: { behind?: string } = {}): DayModel {
 
 let root: Root | null = null
 let host: HTMLElement | null = null
-const timer = vi.fn(async (_req: TimerIn) => ({ ok: true, why: null, confirm: null }))
+const timer = vi.fn(async (_req: TimerIn): Promise<TimerResult> => ({ ok: true, why: null, confirm: null }))
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
@@ -111,6 +111,16 @@ describe('„Zakończ o…” – pole godziny (D700)', () => {
     expect(q('block-end-at-form')).toBeNull()
     await act(async () => void (await line.undo()))
     expect(timer).toHaveBeenLastCalledWith({ a: 'undoFinishAt', block: 'b', day: DATE })
+  })
+
+  it('„Cofnij” odmówione: na dobre (`clickGone`) – linia schodzi ze słowami; bez kodu (log nieczytelny teraz) – zostaje do kolejnej próby', async () => {
+    expect(await endBlockAt(DATE, 'b', lm('10:15'))).toBe(true)
+    const line = useGroupLine.getState().lines.today!
+    timer.mockResolvedValueOnce({ ok: false, why: 'log dnia jest chwilowo nieczytelny', confirm: null })
+    await expect((async () => line.undo())()).rejects.toBeInstanceOf(UndoNotDone)
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Nie cofnięto: log dnia jest chwilowo nieczytelny'])
+    timer.mockResolvedValueOnce({ ok: false, why: 'tego już nie cofniesz', confirm: null, code: 'clickGone' })
+    expect(await line.undo()).toBe('Nie cofnięto: tego już nie cofniesz')
   })
 
   it('linia mówi koniec zapisany: w pauzie – jej początek, stały – najwyżej planowany koniec (przegląd r1)', async () => {

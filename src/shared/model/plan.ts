@@ -239,6 +239,40 @@ export interface PlanBlock {
    * step's `durationMin`, the days from the last one – `durationMin`. Only in templates (`templateDurationOn` in `templateDayBlocks`).
    */
   durationFrom?: DurationFrom
+  /**
+   * The same for its place (D1119, „Zapisz godzinę na stałe w szablonie”): the days before each step's `until` have it at that step's hour (or after /
+   * beside that step's block), the days from the last one – where its own fields say. Only in templates (`templatePlaceOn` in `templateBlockFor`).
+   */
+  placeFrom?: PlaceFrom
+  /**
+   * D1119: a block put into a version from a date inside it („Zapisz blok na stałe w szablonie”) – no day before `since` has it – or taken out of it from one
+   * („Odwołaj na stałe w szablonie”) – no day from `until` on. Only in templates (`templateBlockIn`); absent – on every day of the version.
+   */
+  since?: string
+  until?: string
+}
+
+/**
+ * Where a block of a template stands (D1119): its own hour, „po bloku” (`anchor`), or beside another block (`alongside`, `besideMin` minutes after it –
+ * its `startMin` is then the mirror an older version reads, never its place).
+ */
+export interface BlockPlace {
+  startMin: number | null
+  anchor: string | null
+  alongside: string | null
+  besideMin: number
+}
+
+/** A step of a template block's place from dates (D1119): the days before `until` – and from the step before it – have it at `place`. */
+export interface PlaceStep {
+  until: string
+  place: BlockPlace
+}
+
+/** The place of a template's block from dates (D1119): as `CostsFrom` – sorted steps, `after` the place it was written with. */
+export interface PlaceFrom {
+  steps: PlaceStep[]
+  after: BlockPlace
 }
 
 /** A step of a template block's length from dates (D649): the days before `until` – and from the step before it – last `durationMin`. */
@@ -341,9 +375,82 @@ export function withDurationSteps<B extends PlanBlock>(b: B, durationMin: number
 /** A template's block with one length on every day of its version (its page, a copy): its steps of length go. */
 export const withOwnTemplateDuration = <B extends PlanBlock>(b: B, durationMin: number): B => withDurationSteps(b, durationMin, [])
 
+type Placed = Pick<PlanBlock, 'startMin' | 'anchor' | 'alongside' | 'besideOf' | 'besideMin'>
+
+/** Where the block stands by its own fields (D1119; a block of a snapshot of an older version may lack `alongside`). */
+export const placeOf = (b: Placed): BlockPlace => ({ startMin: b.anchor ? null : b.startMin, anchor: b.anchor ?? null, alongside: b.alongside ?? null, besideMin: besideMinOf(b) })
+
+/** Two places are one (D1119): the hour says nothing of a block „po bloku” nor of one beside another (its mirror). */
+export const samePlace = (a: BlockPlace, b: BlockPlace): boolean =>
+  a.anchor === b.anchor && a.alongside === b.alongside && a.besideMin === b.besideMin && (a.anchor != null || a.alongside != null || a.startMin === b.startMin)
+
+/** The block put at `place` (its steps of place stay as they are). */
+function atPlace<B extends PlanBlock>(b: B, place: BlockPlace): B {
+  const { besideOf: _of, besideMin: _min, ...rest } = b
+  return { ...rest, startMin: place.startMin, anchor: place.anchor, alongside: place.alongside, ...(place.alongside != null && place.besideMin > 0 ? { besideOf: place.alongside, besideMin: place.besideMin } : {}) } as B
+}
+
+/** The steps of a block's place from dates that hold (D1119; written with its present place) and reach the days from `from` (left out – every one). */
+export function placeSteps(b: Placed & Pick<PlanBlock, 'placeFrom'>, from?: string): PlaceStep[] {
+  const f = b.placeFrom
+  if (!f || !samePlace(f.after, placeOf(b))) return []
+  return from == null ? f.steps : f.steps.filter((s) => s.until > from)
+}
+
+/** Where a block of a template's version stands on the day `date` (D1119): the first step it is before, else its own place. */
+export function templatePlaceOn(b: Placed & Pick<PlanBlock, 'placeFrom'>, date: string): BlockPlace {
+  for (const s of placeSteps(b)) if (date < s.until) return s.place
+  return placeOf(b)
+}
+
+/** The block at `place` with the steps before it (D1119) – the rule of `withCostSteps`: sorted, joined, the last ones of the place dropped. */
+export function withPlaceSteps<B extends PlanBlock>(b: B, place: BlockPlace, steps: readonly PlaceStep[]): B {
+  const out: PlaceStep[] = []
+  for (const s of [...steps].sort((x, y) => (x.until < y.until ? -1 : x.until > y.until ? 1 : 0))) {
+    const last = out.at(-1)
+    if (last && last.until === s.until) continue
+    if (last && samePlace(last.place, s.place)) out[out.length - 1] = { until: s.until, place: s.place }
+    else out.push({ until: s.until, place: s.place })
+  }
+  while (out.length && samePlace(out.at(-1)!.place, place)) out.pop()
+  const { placeFrom: _old, ...rest } = atPlace(b, place)
+  return (out.length ? { ...rest, placeFrom: { steps: out, after: place } } : rest) as B
+}
+
+/** A template's block at one place on every day of its version (any change of its place but D1119's – the template's page, a group's, a copy): its steps of place go. */
+export const withOwnTemplatePlace = <B extends PlanBlock>(b: B): B => (b.placeFrom ? withPlaceSteps(b, placeOf(b), []) : b)
+
+const PLACE_KEYS = ['startMin', 'anchor', 'alongside', 'besideOf', 'besideMin'] as const satisfies ReadonlyArray<keyof PlanBlock>
+
 /**
- * A template's block as a copy of its version from `from` holds it (D640, D649): the steps of cost and of length that end by `from` say nothing of its
- * days – they go (a dead split too).
+ * A template's block with a change `patch` made where the day `on` shows it (D1119 – the page of the template, its axis): a change of its place is its one
+ * place on every day of the version – over the place it has on `on`, its steps of place gone; any other change leaves them.
+ */
+export const patchedPlace = <B extends PlanBlock>(b: B, patch: Partial<PlanBlock>, on: string): B =>
+  ({ ...(b.placeFrom && PLACE_KEYS.some((k) => k in patch) ? withPlaceSteps(b, templatePlaceOn(b, on), []) : b), ...patch }) as B
+
+/** The block where the day `date` has it (D1119 – the page of the template shows the day of its axis); its other fields as they are. */
+export const templateBlockPlaced = (b: PlanBlock, date: string): PlanBlock => (b.placeFrom ? atPlace(b, templatePlaceOn(b, date)) : b)
+
+/** The day `date` has the block of the version in force on it (D1119): not before it was put in, not from the date it is taken out. */
+export const templateBlockIn = (b: Pick<PlanBlock, 'since' | 'until'>, date: string): boolean => (b.since == null || b.since <= date) && (b.until == null || date < b.until)
+
+/**
+ * The block of a version as the day `date` has it: its own cost (D640), length (D649) and place (D1119) of that date, none of the dated fields – null: the
+ * day does not have it (`templateBlockIn`). Its ids are the version's. The one reader of the dated fields for a day (`templateDayBlocks`).
+ */
+export function templateBlockFor(b: PlanBlock, date: string): PlanBlock | null {
+  if (!templateBlockIn(b, date)) return null
+  const { costsFrom: _costs, durationFrom: _lengths, placeFrom: _places, since: _since, until: _until, ...own } = b
+  return { ...(b.placeFrom ? atPlace(own, templatePlaceOn(b, date)) : own), costs: templateCostsOn(b, date), durationMin: templateDurationOn(b, date) }
+}
+
+/** The blocks of a version on the day `date`, as that day has them (`templateBlockFor`) – with the version's ids. */
+export const templateBlocksOn = (v: Pick<TemplateVersion, 'blocks'>, date: string): PlanBlock[] => v.blocks.flatMap((b) => templateBlockFor(b, date) ?? [])
+
+/**
+ * A template's block as a copy of its version from `from` holds it (D640, D649, D1119): the steps of cost, of length and of place that end by `from` – and
+ * a date it was put in by then – say nothing of its days – they go (a dead split too).
  */
 export function blockFromDate<B extends PlanBlock>(b: B, from: string): B {
   let out = b
@@ -355,11 +462,19 @@ export function blockFromDate<B extends PlanBlock>(b: B, from: string): B {
     const steps = durationSteps(out, from)
     if (steps.length !== out.durationFrom.steps.length || out.durationFrom.after !== out.durationMin) out = withDurationSteps(out, out.durationMin, steps)
   }
+  if (out.placeFrom) {
+    const steps = placeSteps(out, from)
+    if (steps.length !== out.placeFrom.steps.length || !samePlace(out.placeFrom.after, placeOf(out))) out = withPlaceSteps(out, placeOf(out), steps)
+  }
+  if (out.since != null && out.since <= from) {
+    const { since: _past, ...rest } = out
+    out = rest as B
+  }
   return out
 }
 
 /**
- * The block as this version writes it to its template's file (D640, D649, T3025): a split left dead (its `after` no longer the block's value – a change
+ * The block as this version writes it to its template's file (D640, D649, D1119, T3025): a split left dead (its `after` no longer the block's value – a change
  * by another way, an older version) goes; a live one stays as it is.
  */
 export function withoutDeadSplits<B extends PlanBlock>(b: B): B {
@@ -370,6 +485,10 @@ export function withoutDeadSplits<B extends PlanBlock>(b: B): B {
   }
   if (out.durationFrom && out.durationFrom.after !== out.durationMin) {
     const { durationFrom: _dead, ...rest } = out
+    out = rest as B
+  }
+  if (out.placeFrom && !samePlace(out.placeFrom.after, placeOf(out))) {
+    const { placeFrom: _dead, ...rest } = out
     out = rest as B
   }
   return out
@@ -425,6 +544,9 @@ export interface LectureSeries {
   archived: boolean
 }
 
+/** The answer `asked.lateWake` „Wstałem teraz” writes (D1113): the morning has moved – nothing asks of it nor offers it again that day. */
+export const LATE_WAKE_NOW = 'now'
+
 /**
  * Your edits of a day: the type planned for it, its own wake time, the session answers, blocks you added or changed
  * (a block of the template changed or cancelled keeps the template block's derived id) and blocks moved away.
@@ -456,7 +578,7 @@ export interface DayFile {
   carried?: Record<string, CarriedEntry>
   /**
    * Questions asked once for this day and their answers (e.g. „lateWake” → „yes”, „holiday” → „no”): a question
-   * answered on any computer is never asked again.
+   * answered on any computer is never asked again. `lateWake` = `LATE_WAKE_NOW`: the morning moved by „Wstałem teraz” (D1113).
    */
   asked: Record<string, string>
   /** The steps ticked off on this day (D440, T786): block id → its ticked step ids (in the file a map block → step → true). */
@@ -554,7 +676,10 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     ...(isDayType(v.byType) ? { byType: v.byType } : {}),
     // Only a template's block has it (D640): a day's file is read without it.
     ...(origin === 'template' ? withCostsFrom(costsFromOf(v.costsFrom, v.categoryId, variantId)) : {}),
-    ...(origin === 'template' ? withDurationFrom(durationFromOf(v.durationFrom)) : {})
+    ...(origin === 'template' ? withDurationFrom(durationFromOf(v.durationFrom)) : {}),
+    ...(origin === 'template' ? withPlaceFrom(placeFromOf(v.placeFrom)) : {}),
+    ...(origin === 'template' && isIsoDate(v.since) ? { since: v.since } : {}),
+    ...(origin === 'template' && isIsoDate(v.until) ? { until: v.until } : {})
   }
 }
 
@@ -622,6 +747,32 @@ export function besideJson(out: Record<string, unknown>, b: Beside): Record<stri
 const withSession = (session: BlockSession | null): { session?: BlockSession } => (session ? { session } : {})
 const withCostsFrom = (costsFrom: CostsFrom | null): { costsFrom?: CostsFrom } => (costsFrom ? { costsFrom } : {})
 const withDurationFrom = (durationFrom: DurationFrom | null): { durationFrom?: DurationFrom } => (durationFrom ? { durationFrom } : {})
+const withPlaceFrom = (placeFrom: PlaceFrom | null): { placeFrom?: PlaceFrom } => (placeFrom ? { placeFrom } : {})
+
+/** A place as a file holds it (D1119): its own hour, or a block it comes after or stands beside; anything else – null. */
+function blockPlaceFrom(v: unknown): BlockPlace | null {
+  if (!isPlain(v)) return null
+  const anchor = typeof v.anchor === 'string' && v.anchor ? v.anchor : null
+  const alongside = typeof v.alongside === 'string' && v.alongside ? v.alongside : null
+  const startMin = anchor ? null : intIn(v.startMin, PLAN_MIN, PLAN_MAX)
+  if (startMin == null && !anchor) return null
+  return { startMin, anchor, alongside, besideMin: alongside ? (intIn(v.besideMin, 1, BESIDE_MAX_MIN) ?? 0) : 0 }
+}
+
+/** The place of a template's block from dates as its file holds it (D1119); null – none, or one this version cannot read whole (it stays in the file). */
+export function placeFromOf(v: unknown): PlaceFrom | null {
+  if (!isPlain(v) || !Array.isArray(v.steps) || !v.steps.length) return null
+  const after = blockPlaceFrom(v.after)
+  if (!after) return null
+  const steps: PlaceStep[] = []
+  for (const x of v.steps) {
+    const place = isPlain(x) ? blockPlaceFrom(x.place) : null
+    if (!isPlain(x) || !isIsoDate(x.until) || !place) return null
+    steps.push({ until: x.until, place })
+  }
+  for (let i = 1; i < steps.length; i++) if (steps[i - 1]!.until >= steps[i]!.until) return null
+  return { steps, after }
+}
 
 /** The length of a template's block from dates as its file holds it (D649); null – none, or one this version cannot read whole (it stays in the file). */
 export function durationFromOf(v: unknown): DurationFrom | null {
@@ -729,11 +880,12 @@ export function templateVersionOn(t: Template, date: string): TemplateVersion | 
  */
 export function templateBlockAlive(t: Template, blockId: string, tomorrow: string): boolean {
   const inForce = templateVersionOn(t, tomorrow)
-  return t.versions.some((v) => (v === inForce || v.from > tomorrow) && v.blocks.some((b) => b.id === blockId))
+  // D1119: one taken out from a date by then makes no day any more.
+  return t.versions.some((v) => (v === inForce || v.from > tomorrow) && v.blocks.some((b) => b.id === blockId && (b.until == null || b.until > (v.from > tomorrow ? v.from : tomorrow))))
 }
 
-/** The version of `t` in force on `date` makes the block `blockId` (that day of origin „template” has it). */
-export const templateBlockOn = (t: Template, blockId: string, date: string): boolean => !!templateVersionOn(t, date)?.blocks.some((b) => b.id === blockId)
+/** The version of `t` in force on `date` makes the block `blockId` (that day of origin „template” has it; D1119 – not before its `since`, not from its `until`). */
+export const templateBlockOn = (t: Template, blockId: string, date: string): boolean => !!templateVersionOn(t, date)?.blocks.some((b) => b.id === blockId && templateBlockIn(b, date))
 
 /**
  * The version a version from `from` is written over (a template's, a series'): its own of that date, else the last one
@@ -761,8 +913,11 @@ export function withTemplateVersion(t: Template, from: string, patch: Partial<Te
   return { ...t, versions: [...t.versions.filter((x) => x.from !== from), next].sort((a, b) => (a.from < b.from ? -1 : 1)) }
 }
 
-/** A copy of the version `v` from `from` (a new version made of the one in force then): its blocks without the steps of cost from dates that end by `from` (D640). */
-export const versionCopy = (v: TemplateVersion, from: string): TemplateVersion => ({ ...v, from, blocks: v.blocks.map((b) => blockFromDate(b, from)) })
+/**
+ * A copy of the version `v` from `from` (a new version made of the one in force then): its blocks without the steps from dates that end by `from` (D640), and
+ * without those taken out by then (D1119).
+ */
+export const versionCopy = (v: TemplateVersion, from: string): TemplateVersion => ({ ...v, from, blocks: v.blocks.flatMap((b) => (b.until != null && b.until <= from ? [] : [blockFromDate(b, from)])) })
 
 /** The template for a type and weekday on `date` (spec): the type's template for that weekday, else its default one. */
 export function templateFor(templates: readonly Template[], dayType: DayTypeId, weekday: number, date: string): { template: Template; version: TemplateVersion } | null {

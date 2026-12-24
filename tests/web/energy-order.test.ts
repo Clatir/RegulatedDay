@@ -1,7 +1,7 @@
 /**
  * „Ułóż pod energię” (D369, D374) in the window without a DOM: the morning plan's „Ułóż” writes the variant's new starts as
- * one edit of today's file and tells the main process of it (the bar's „Przestawiono: … · Cofnij”), „Zostaw” hides the card to
- * the day's end (D377), the search runs again only when the day changes, not the clock (T616); the bar's panel says the
+ * one edit of today's file and tells the main process of it (the bar's „Przestawiono: … · Cofnij”), „zostaw” of the row (written by
+ * „Zatwierdź”, D1108) hides it to the day's end (D377), the search runs again only when the day changes, not the clock (T616); the bar's panel says the
  * changes of order under the variant.
  */
 import { createElement } from 'react'
@@ -17,9 +17,10 @@ import { computeEnergy } from '@shared/engine/energy'
 import { rdFrom } from '@shared/model/rd'
 import { dayFileFrom } from '@shared/model/plan'
 import { energyOrderVariant } from '@shared/engine/energyOrder'
-import { ENERGY_ORDER_ASKED, PLAN_ALREADY_TEXT, arrangeDayBlocks, energyOrderCached, energyOrderFor, energyOrderKey, leaveEnergyOrder, resetEnergyOrderCache, variantStarts, withPushed } from '@renderer/features/today/dayActions'
+import { ENERGY_ORDER_ASKED, morningWrite, ORDER_ROW } from '@shared/engine/morningList'
+import { PLAN_ALREADY_TEXT, arrangeDayBlocks, energyOrderCached, energyOrderFor, energyOrderKey, resetEnergyOrderCache, variantStarts, withPushed } from '@renderer/features/today/dayActions'
 import { useUi } from '@renderer/store/ui'
-import { useData } from '@renderer/store/data'
+import { editOf, useData } from '@renderer/store/data'
 import { Bar } from '@renderer/widget/Bar'
 import { block, hourlyToWhole, lm, Scenario } from '../unit/engine/dsl'
 
@@ -103,7 +104,7 @@ describe('„Ułóż” w planie porannym: jedna edycja pliku dnia i „Przestaw
   })
 })
 
-describe('karta „Ułóż pod energię” w planie porannym: „Zostaw” chowa ją do końca dnia (D377)', () => {
+describe('wiersz „Ułóż pod energię” w planie porannym: „zostaw” chowa go do końca dnia (D377)', () => {
   const data = useData.getState()
   afterEach(() => {
     delete (globalThis as { window?: unknown }).window
@@ -158,25 +159,23 @@ describe('karta „Ułóż pod energię” w planie porannym: „Zostaw” chowa
     expect(energyOrderKey(model({}, '07:30'))).not.toBe(energyOrderKey(model({}, '07:30', 370, '07:00')))
   })
 
-  it('karta ma wariant dnia; po „Zostaw” (odpowiedź w pliku dnia) – nie', () => {
+  it('wiersz ma wariant dnia; po „zostaw” (odpowiedź w pliku dnia) – nie', () => {
     const m = model()
     expect(energyOrderFor(m, m.names)?.label).toBe('Ułóż pod energię – najniższa energia dnia 54 → 60')
     const left = model({ [ENERGY_ORDER_ASKED]: 'leave' })
     expect(energyOrderFor(left, left.names)).toBeNull()
   })
 
-  it('„Zostaw” zapisuje odpowiedź w pliku dnia jedną edycją, bez zmiany planu', async () => {
+  it('„zostaw” – odpowiedź zaznaczona wstępnie: „Zatwierdź” zapisuje ją jednym polem pliku dnia, bez zmiany planu; „ułóż” pliku nie rusza, tylko prosi o ułożenie', () => {
     const file: RawRecord = { schema: 1, date: DATE, blocks: PLAN.map((b) => blockJson(b)) }
-    const sent: EditEntry[][] = []
-    const rd: Partial<RdApi> = {
-      dayFiles: async () => ({ [DATE]: file }),
-      edit: async (entries) => (sent.push(entries), entries.map(() => ({ status: 'applied' as const }))),
-      dataView: async () => ({ today: DATE }) as DataView
-    }
-    ;(globalThis as unknown as { window: { rd: Partial<RdApi> } }).window = { rd }
-    useData.setState({ view: { today: DATE } as DataView })
-    expect(await leaveEnergyOrder(DATE, file)).toEqual([{ status: 'applied' }])
-    expect(sent.map((e) => e.map((x) => x.edits.map((y) => [y.path.join('.'), y.value])))).toEqual([[[['asked', { [ENERGY_ORDER_ASKED]: 'leave' }]]]])
+    const input = { date: DATE, checkin: null, days: [], worse: null, behind: [], sessions: [], holidays: [], series: [], dayType: 'zwykly' as const, lighter: false, deadlines: [], order: LABEL, sideB: null, goals: null, boundary: null }
+    const left = morningWrite(input)
+    expect(left.order).toBe(false)
+    const { raw } = left.files[0]!.edit(file)
+    expect(editOf(paths.day(DATE), file, raw as RawRecord)!.edits.map((y) => [y.path.join('.'), y.value])).toEqual([[`asked.${ENERGY_ORDER_ASKED}`, 'leave']])
+    const m = model({ [ENERGY_ORDER_ASKED]: 'leave' })
+    expect(energyOrderFor(m, m.names)).toBeNull()
+    expect(morningWrite(input, { choice: { [ORDER_ROW]: 'apply' } })).toMatchObject({ order: true, files: [] })
   })
 })
 

@@ -7,7 +7,7 @@
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit. `RD_SHOTS=<folder>` saves the states.
 import type { Page } from '@playwright/test'
 import { expect, test } from './page-errors'
-import { LANES_PREFS } from './przegladPhone'
+import { foldMorning, LANES_PREFS } from './przegladPhone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'
@@ -352,6 +352,9 @@ test('pola dotyku uchwytów nie leżą na osi, na linii paska, na miejscach menu
   const strip = await boxOf(page, 'pools-panel')
   inside(await hitBox(page, 'pools-hide'), { ...strip, width: strip.width + Math.max(0, 46 - strip.width) }, 'pools-hide')
 
+  // The morning's list folded (D1108: a row for each matter, their number by the day): a card tall enough to push the axis' top to the bottom of the screen
+  // takes the tab there with it (T4813), beside the menu's round button.
+  await foldMorning(page)
   await page.getByTestId('phone-top-hide').click()
   await page.getByTestId('pools-hide').click()
   await page.getByTestId('phone-nav-hide').click()

@@ -50,10 +50,10 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
   `REMINDER_NOTICE_MIN`, nie przy `quiet` ani `fewerAt` chwili.
   D1069: check-in to linia `remind:<dzień>:checkin` („Jak się czujesz?”, `checkinActions(shortNight)`: `usual` · `questions`, bez „nie dziś”; „nie dziś”
   linii `morning` zamyka i ją), powiadomienie nadal jedno – `notice:<dzień>:remind:morning`. `usual` → `checkinUsual` → `deps.checkin` (`hub.barCheckin` →
-  `folder.barCheckin`: dziś, energia, `checkinDue` w `serial`; to samo `checkinEvent` co okno) → linia `checkinDone:<dzień>` „Check-in: jak zwykle ·
+  `folder.barCheckin`: dziś, energia, `checkinOpen` w `serial`; to samo `checkinEvent` co okno) → linia `checkinDone:<dzień>` „Check-in: jak zwykle ·
   Cofnij” na `CLICK_UNDO_MS` (wzór D1067; zastępuje linie przypomnienia) → `undoCheckin` (`barCheckinUndo`: `undo` tylko `energy.checkin`; cofnięty
   check-in nie jest kotwicą – `liveEnergyEvent`). `questions` → `showMain(CHECKIN_PAGE)`. Krótka noc z folderu (`checkinNightKey`, pamięć 5 min).
-  Telefon: `phoneMain` – pierwsza akcja tej linii, gdy nic z przodu ani w pauzie i jest pierwszym pytaniem (`phoneQuestions`; rutyna i zadanie są za nią, T6450; `text` zamiast „Bez bloku”); inaczej i po kliknięciu (`checkinDone:`) – wiersz pod linią (`telefon-wiersz-pytan.md`). Testy `tests/fs/bar-checkin.test.ts`.
+  Telefon: `phoneMain` – pierwsza akcja tej linii, gdy nic z przodu ani w pauzie i jest pierwszym pytaniem (`phoneQuestions`; rutyna i zadanie są za nią, T6450; `text` zamiast „Bez bloku”); inaczej i po kliknięciu (`checkinDone:`) – wiersz pod linią (`telefon-wiersz-pytan.md`). Testy `tests/fs/bar-checkin.test.ts`. „Zatwierdź” planu i check-in przyjęty sam – `poranek-paska.md`.
 - `main/widget.ts` – `WidgetEngine`: `refresh()` po każdym sprawdzeniu folderu, co 15 s, po kliknięciu i w chwili
   kroku (`stepDelay` z `warnDeadlines`: kroki po chwili widoku, czekanie od ustawienia zegara – krok, który minął w
   czasie odświeżenia, od razu; tylko po `start()`), z `folder.widgetModel()`; `act(action, arg, from)` → kliknięcia

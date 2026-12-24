@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 /**
- * D1104 on a day already made: „Zmień na regeneracyjny” of the card after a „zjazd” logs the change of type (the future flexible work
+ * D1104 on a day already made: „zmień na regeneracyjny” of the morning's row after a „zjazd” logs the change of type (the future flexible work
  * parked), and „Cofnij” takes the whole change back – an „undo” of each event it wrote. The events go through the real data folder, which
- * takes from a window only its own kinds. „Zostaw” only answers the card.
+ * takes from a window only its own kinds. „zostaw” – chosen beforehand (D1108) – only answers the row; the change goes in with „Zatwierdź”.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { act, createElement } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
+import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { DataView, EditEntry, EditOutcome, EventIn, RawRecord, RdApi, TimerResult } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
@@ -24,12 +23,12 @@ import { rdFrom } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { toRegenDay } from '@renderer/features/today/regenDay'
 import { saveTypeChange } from '@renderer/features/today/typeChangeSave'
-import { MorningPlan } from '@renderer/features/today/MorningPlan'
 import { useData } from '@renderer/store/data'
 import { PLAN_CHANGED_TEXT } from '@renderer/store/dayUndo'
 import type { DayModel } from '@renderer/store/day'
 import { NO_MEMORY, useUi } from '@renderer/store/ui'
 import { block, Scenario } from '../unit/engine/dsl'
+import { click as clickOn, openMorning, q as row, undoLast, until as untilDrawn, type Morning } from './morningFolder'
 
 /** The real data folder of the main process – loaded by its path (its types belong to the node project, not this one's). */
 interface Folder {
@@ -45,10 +44,7 @@ const { nodeFs } = (await import(/* @vite-ignore */ FSIO)) as { nodeFs: unknown 
 
 const DATE = '2026-10-21'
 const YESTERDAY = '2026-10-20'
-const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
 
-let root: Root | null = null
-let host: HTMLElement | null = null
 let sent: EditEntry[][] = []
 let logged: EventIn[][] = []
 let files: Record<string, RawRecord | null> = {}
@@ -83,21 +79,15 @@ beforeEach(() => {
   }
   ;(window as unknown as { rd: unknown }).rd = new Proxy(rd as Record<string, unknown>, { get: (t, k: string) => t[k] ?? (async () => null) })
   useData.setState({ rd: rdFrom({}), templates: [], lectures: [], seriesPlans: [], view: { today: DATE, allDay: [], computers: [] } as unknown as DataView, allDay: [] })
-  useUi.setState({ page: 'today', day: null, pick: null, toasts: [], from: null, memory: NO_MEMORY, focus: null, checkinUnfolded: null, goalsClosed: '2026-10' })
+  useUi.setState({ page: 'today', day: null, pick: null, toasts: [], from: null, memory: NO_MEMORY, focus: null })
 })
 afterEach(() => {
-  act(() => root?.unmount())
-  host?.remove()
-  root = host = null
   document.body.innerHTML = ''
   if (dir) rmSync(dir, { recursive: true, force: true })
   dir = ''
   folder = null
 })
 
-const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
-const click = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
-const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
 /** Waits for a condition (the folder reads and writes real files). */
 async function until(ok: () => boolean): Promise<void> {
   for (let i = 0; i < 400 && !ok(); i++) await act(async () => void (await new Promise((r) => setTimeout(r, 5))))
@@ -130,26 +120,18 @@ async function dayNow() {
 }
 const plain = () => new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '14:00', min: 120, origin: 'user' })] })
 
-async function show(model?: DayModel): Promise<void> {
+/** The change of the row, on the day given (else the plain one at 07:00). */
+async function change(model?: DayModel): Promise<void> {
   const m = model ?? (await made(plain(), '07:00'))
-  host = document.createElement('div')
-  document.body.append(host)
-  root = createRoot(host)
-  await act(async () => root!.render(createElement(MorningPlan, { model: m, names })))
-  await settle()
+  await act(async () => void (await toRegenDay(m, rdFrom({}), [])))
+  await until(() => texts().length > 0)
 }
 
-describe('dzień po zjeździe: „Zmień na regeneracyjny · Zostaw” (D1104)', () => {
-  it('karta ma dwa przyciski', async () => {
-    await show()
-    expect([...q('ask-lighter')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Zmień na regeneracyjny', 'Zostaw'])
-  })
-
+describe('dzień po zjeździe: zmiana typu na regeneracyjny (D1104)', () => {
   it('zmiana dnia już założonego: parkuje przyszłą pracę i zapisuje typ; „Cofnij” przywraca cały dzień', async () => {
-    await show()
+    const m = await made(plain(), '07:00')
     const before = await dayNow()
-    await click(q('ask-lighter-change')!)
-    await until(() => texts().length > 0)
+    await change(m)
     expect(logged).toHaveLength(1)
     expect(logged[0]!.map((e) => e.k)).toEqual(expect.arrayContaining(['block.park', 'day.snapshot']))
     expect(logged[0]!.find((e) => e.k === 'day.snapshot')).toMatchObject({ day: DATE, dayType: 'regeneracyjny', reason: 'type' })
@@ -164,10 +146,9 @@ describe('dzień po zjeździe: „Zmień na regeneracyjny · Zostaw” (D1104)',
   it('ze wstrzymanym blokiem pracy: zmiana zapisuje się w całości (także koniec tego bloku), „Cofnij” go przywraca', async () => {
     const s = new Scenario({ date: DATE, plan: [block({ id: 'p', cat: 'analiza', at: '07:00', min: 60, origin: 'user' }), block({ id: 'a', cat: 'analiza', at: '14:00', min: 120, origin: 'user' })] })
     s.start('p', '07:00').pause('p', '07:30')
-    await show(await made(s, '08:00'))
+    const m = await made(s, '08:00')
     const before = await dayNow()
-    await click(q('ask-lighter-change')!)
-    await until(() => texts().length > 0)
+    await change(m)
     expect(texts().join()).not.toContain('Nie zapisano')
     const after = await dayNow()
     expect([after.type, after.workEnds, after.blocks[1]![2] != null]).toEqual(['regeneracyjny', 1, true])
@@ -178,9 +159,7 @@ describe('dzień po zjeździe: „Zmień na regeneracyjny · Zostaw” (D1104)',
   })
 
   it('typ zmieniony jeszcze raz od tamtej pory: „Cofnij” mówi dlaczego i niczego nie rusza', async () => {
-    await show()
-    await click(q('ask-lighter-change')!)
-    await until(() => texts().length > 0)
+    await change()
     now += 60_000
     await folder!.userEvents([{ k: 'day.snapshot', day: DATE, dayType: 'zwykly', reason: 'type' }])
     const after = await dayNow()
@@ -257,9 +236,7 @@ describe('dzień po zjeździe: „Zmień na regeneracyjny · Zostaw” (D1104)',
                 return edit(entries)
               }
       })
-      await show(await made(s, '08:00'))
-      await click(q('ask-lighter-change')!)
-      await until(() => texts().length > 0)
+      await change(await made(s, '08:00'))
       expect(requestNow()).toMatchObject({ state: 'queued', day: null, block: null })
       expect((await dayNow()).type).toBe('regeneracyjny')
     }
@@ -286,13 +263,50 @@ describe('dzień po zjeździe: „Zmień na regeneracyjny · Zostaw” (D1104)',
       expect([files[DATE], requestNow(), sent.length]).toEqual([file, record, edits])
     })
   })
+})
 
-  it('„Zostaw” – sama odpowiedź karty w pliku dnia, bez zmiany typu', async () => {
-    await show()
-    await click(q('ask-lighter-keep')!)
-    await settle()
-    expect(logged).toEqual([])
-    expect(JSON.stringify(sent)).toContain('lighterDay')
-    expect(JSON.stringify(sent)).not.toContain('dayType')
+describe('wiersz „może lżejszy dzień?” planu porannego (D1104, D1108)', () => {
+  let m: Morning
+  afterEach(async () => {
+    await m.close()
+    document.body.innerHTML = ''
+  })
+  /** The morning after a stationary „zjazd” (yesterday's file says its type) – nothing else to decide than the check-in. */
+  const open = async () => {
+    m = await openMorning({
+      sessions: false,
+      days: false,
+      due: false,
+      prepare: (into, seed) => writeFileSync(join(into, paths.day(seed.yesterday)), JSON.stringify({ schema: 1, date: seed.yesterday, dayType: 'zjazd-stacjonarny' }))
+    })
+    await untilDrawn(() => row('ask-lighter') != null, 'wiersz')
+  }
+  const type = () => (JSON.parse(readFileSync(join(m.dir, paths.day(m.today)), 'utf8')) as { dayType?: string }).dayType
+
+  it('dwie odpowiedzi, zaznaczone „zostaw”: „Zatwierdź” zapisuje samą odpowiedź, typ dnia bez zmian', async () => {
+    await open()
+    expect([...row('ask-lighter')!.querySelectorAll('button')].map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['zostaw', 'true'],
+      ['zmień na regeneracyjny', 'false']
+    ])
+    await clickOn('morning-approve')
+    await untilDrawn(() => texts().includes('Zapisano 2 odpowiedzi'), 'dymek')
+    expect((m.day(m.today).asked as Record<string, string>).lighterDay).toBe('seen')
+    expect(type()).toBe('zwykly')
+    expect(m.events(m.today, 'day.snapshot')).toEqual([])
+  })
+
+  it('„zmień na regeneracyjny” wchodzi dopiero z „Zatwierdź”; jedno „Cofnij” oddaje typ dnia razem z resztą', async () => {
+    await open()
+    await clickOn('ask-lighter-change')
+    expect(type()).toBe('zwykly')
+    expect(row('morning-words')!.textContent).toBe('Zapisze: check-in jak zwykle, granica po tych zmianach, dzień regeneracyjny')
+    await clickOn('morning-approve')
+    await untilDrawn(() => texts().includes('Zapisano 2 odpowiedzi'), 'dymek')
+    const regen = () => type() === 'regeneracyjny' || m.events(m.today, 'day.snapshot').some((e) => e.dayType === 'regeneracyjny')
+    expect(regen()).toBe(true)
+    await undoLast()
+    expect(regen()).toBe(false)
+    expect(m.events(m.today, 'energy.checkin')).toEqual([])
   })
 })

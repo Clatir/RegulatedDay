@@ -12,7 +12,10 @@ import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BarCostClick, BarCostResult, BarFeltClick, BarFeltResult } from '@shared/widget'
 import type { CheckinWriteResult } from '@shared/engine/checkin'
-import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, CloseUndone, ConfirmPastResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickExtra, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay } from '@shared/api'
+import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, CloseUndone, ConfirmPastResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickExtra, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay, LateWakeResult, WokeNowResult } from '@shared/api'
+import type { LateWakeShown, LateWakeUndo } from '@shared/engine/lateWakeApply'
+import type { WokeNowUndo } from '@shared/engine/wokeNow'
+import type { RestLateShown, RestLateUndo } from '@shared/engine/restLate'
 import type { CloseOptions, RitualValue, RitualView } from '@shared/engine/ritual'
 import type { ResultCode } from '@shared/engine/timer'
 import { blockFactsOf, casePlan, type CasesRitual } from '@shared/engine/cases'
@@ -26,7 +29,8 @@ import { LIST_MAX, quickUndoPartialText } from '@shared/quickList'
 import { NOT_PLACED, notPlacedBefore, quickNowMin, QUICK_NOTHING_TEXT } from '@shared/quickSaid'
 import { logicalClock } from '@shared/format'
 import { settingsOn } from '@shared/model/settings'
-import type { CloseHow, FeltCost } from '@shared/model/events'
+import type { Answer, CloseHow, FeltCost } from '@shared/model/events'
+import type { LoggedPools } from '@shared/model/categories'
 import { deepEqual, diffRecords, editStands, inverseEdit, recordEdit } from '@shared/data/merge'
 import { isRaw } from '@shared/data/dayEdits'
 import { hasZjazdImport, sameDayFile, ZJAZD_SKIP_TEXT, zjazdDayRaw, zjazdSkipOf } from '@shared/import/zjazdDay'
@@ -60,11 +64,12 @@ import { seriesFrom } from '@shared/model/series'
 import { templateBlockAlive, templateFrom } from '@shared/model/plan'
 import { BEHIND_QUESTION, type Outcome, type QueuedEdit } from './editQueue'
 import type { DayRead } from './eventLog'
-import { FILE_UNREAD_TEXT, UnknownRecordError, type DataFolder, type EditIn, type StepOutcome, type TimerClick } from './folder'
+import { FILE_UNREAD_TEXT, UnknownRecordError, type DataFolder, type EditIn, type RestLateDone, type StepOutcome, type TimerClick } from './folder'
 import type { DayRun } from '@shared/engine/templateApply'
 import { nodeFs, rootGuarded, type DataFs } from './fsio'
 import { HISTORY_AWAY } from './history'
 import { historyKey, type RecordRead } from './records'
+import { BarMorningPlan } from './morning'
 import { seriesAnswer, seriesChange, seriesCreate, seriesEnd, seriesRemove, seriesUndo, type SeriesIo } from './series'
 import { DataService, STOP_TIMEOUT_MS, type ServiceOptions } from './service'
 
@@ -325,6 +330,9 @@ export class DataHub {
   private lastOpenError: string | null = null
   /** The waiting move of a restored backup was looked for (once, at the first folder opened). */
   private pendingLoaded = false
+
+  /** D1109: „Zatwierdź” of the morning plan on the bar – what it writes, the click and its „Cofnij”. */
+  readonly morning = new BarMorningPlan(this, () => this.service?.folder?.clock.now() ?? Date.now())
 
   constructor(private readonly o: HubOptions) {}
 
@@ -1561,8 +1569,21 @@ export class DataHub {
     return r
   }
 
+  /** D1108 (T6493): the check-in of the morning plan's „Zatwierdź”, with its answers (`folder.checkin`) – the windows and the leader hear it as the bar's. */
+  async checkin(day: string, answers: LoggedPools<[Answer, Answer]>): Promise<CheckinWriteResult> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty', written: [] }
+    const r = await f.checkin(day, answers)
+    if (r.ok) {
+      this.changed()
+      void this.service?.tick()
+    }
+    this.refused('checkin', day, 'plan poranny', r)
+    return r
+  }
+
   /** „Cofnij” of the bar's „Check-in: jak zwykle” (D1069): the check-in it wrote taken back (`barCheckinUndo`). */
-  async undoBarCheckin(day: string, ids: string[]): Promise<{ ok: boolean; why: string | null }> {
+  async undoBarCheckin(day: string, ids: string[]): Promise<{ ok: boolean; why: string | null; code?: ResultCode }> {
     const f = this.service?.folder
     if (!f) return { ok: false, why: 'folder danych nie jest otwarty' }
     const r = await f.barCheckinUndo(day, ids)
@@ -1636,6 +1657,77 @@ export class DataHub {
     if (r.ok) void this.service?.tick()
     this.refused('undoRestStarts', day, `zdarzenia=${idList(ids)}`, r)
     return r.ok ? { ok: true, why: null, confirm: null, restored: r.restored, kept: r.kept } : { ok: false, why: r.why, confirm: null, restored: [], kept: [], ...codeOf(r) }
+  }
+
+  /**
+   * D1113: „Wstałem teraz” – from the window, Ctrl K and the bar alike: the day's file and its events in the folder's one step; the windows hear it at
+   * once, the leader's pass comes without its 15 s (the routine may be due at its new hour).
+   */
+  async wokeNow(day: string): Promise<WokeNowResult> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty', confirm: null, text: '', undo: null }
+    const r = await f.wokeNow(day)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('wokeNow', day, 'wstałem teraz', r)
+    return r.ok ? { ok: true, why: null, confirm: null, text: r.text, undo: r.undo } : { ok: false, why: r.why, confirm: null, text: '', undo: null, ...codeOf(r) }
+  }
+
+  /** „Cofnij” of `wokeNow` (D1113), whole or not at all. */
+  async undoWokeNow(undo: WokeNowUndo | null): Promise<TimerResult> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty', confirm: null }
+    if (!undo) return { ok: false, why: 'nie ma czego cofnąć', confirm: null, code: 'clickGone' }
+    const r = await f.undoWokeNow(undo)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('undoWokeNow', undo.day, `zdarzenia=${idList(undo.written)}`, r)
+    return { ok: r.ok, why: r.why, confirm: null, ...codeOf(r) }
+  }
+
+  /** „Zastosuj” of „Wstałeś później?” (D1113): what the card showed, in the folder's one step, heard by the windows and the leader as `wokeNow`. */
+  async lateWake(day: string, shown: LateWakeShown | null): Promise<LateWakeResult> {
+    const f = this.service?.folder
+    if (!f || !shown) return { ok: false, why: f ? 'nie ma czego zastosować' : 'folder danych nie jest otwarty', confirm: null, text: '', undo: null }
+    const r = await f.lateWake(day, shown)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('lateWake', day, 'wstałeś później', r)
+    return r.ok ? { ok: true, why: null, confirm: null, text: r.text, undo: r.undo } : { ok: false, why: r.why, confirm: null, text: '', undo: null, ...codeOf(r) }
+  }
+
+  /** „Cofnij” of `lateWake`, whole or not at all. */
+  async undoLateWake(undo: LateWakeUndo | null): Promise<TimerResult> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty', confirm: null }
+    if (!undo) return { ok: false, why: 'nie ma czego cofnąć', confirm: null, code: 'clickGone' }
+    const r = await f.undoLateWake(undo)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('undoLateWake', undo.day, `zdarzenia=${idList([...undo.written, ...undo.parks])}`, r)
+    return { ok: r.ok, why: r.why, confirm: null, ...codeOf(r) }
+  }
+
+  /** D1115: „Przesuń resztę o N min” of the bar, in the folder's one step, heard by the windows and the leader as `wokeNow`. */
+  async shiftRest(day: string, shown: RestLateShown): Promise<RestLateDone> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty' }
+    const r = await f.shiftRest(day, shown)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('shiftRest', day, `od=${shown.onto} o=${shown.minutes}`, r)
+    return r
+  }
+
+  /** „Cofnij” of `shiftRest`, whole or not at all. */
+  async undoShiftRest(undo: RestLateUndo): Promise<TimerResult> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty', confirm: null }
+    const r = await f.undoShiftRest(undo)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    this.refused('undoShiftRest', undo.day, `zdarzenia=${idList(undo.written)}`, r)
+    return { ok: r.ok, why: r.why, confirm: null, ...codeOf(r) }
   }
 
   /** „Cofnij” of a group's „Odwołaj” / „Zaparkuj” (D529): its events undone; a block begun since stays (`kept`). */

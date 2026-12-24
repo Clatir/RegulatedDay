@@ -71,7 +71,13 @@ export interface MachinePrefs {
   quickKey: string
   /** The shortcut is on on this computer (switched off in the settings: false). */
   quickOn: boolean
+  /** The global shortcuts of the bar's buttons on this computer (D1116): an accelerator (`barKeyFrom`), null – none, as every one of them at the start. */
+  barKeys: Record<BarKey, string | null>
 }
+
+/** The bar's buttons that take a global shortcut (D1116): the main one of the moment (`barKeyClick`), „Dalej”, „Przedłuż +15”. */
+export type BarKey = 'main' | 'next' | 'extend'
+export const BAR_KEYS: readonly BarKey[] = ['main', 'next', 'extend']
 
 /**
  * The quick capture's shortcut by default (D408): Win+Alt+N – on the Polish layout Ctrl+Alt is AltGr, so a default with it
@@ -94,6 +100,28 @@ export function quickKeyFrom(v: unknown): string | null {
   const mods = parts.map((m) => QUICK_MODIFIERS.find((x) => x.toLowerCase() === m.toLowerCase() || (x === 'Ctrl' && /^control$/i.test(m))))
   if (mods.some((m) => !m) || new Set(mods).size !== mods.length || !mods.some((m) => m === 'Ctrl' || m === 'Alt')) return null
   return [...QUICK_MODIFIERS.filter((m) => mods.includes(m)), key].join('+')
+}
+
+/**
+ * Ctrl+Alt is AltGr: on the Polish layout these letters (with Shift too) write ą ć ę ł ń ó ś ź ż and € – a global shortcut of them would take the
+ * character from every program you type in (D408, D1116). With the Windows key added, or on another key, no character is written.
+ */
+const ALT_GR_LETTER = /^Ctrl\+Alt\+(?:Shift\+)?[ACELNOSUXZ]$/
+export const writesPolish = (key: string): boolean => ALT_GR_LETTER.test(key)
+
+/** A shortcut of a button of the bar as it is saved (D1116): one of `quickKeyFrom` that writes no Polish character; null – none. */
+export function barKeyFrom(v: unknown): string | null {
+  const key = quickKeyFrom(v)
+  return key && !writesPolish(key) ? key : null
+}
+
+/** The app's own global shortcut that has a combination: „Do Skrzynki” (while it is on) or a button of the bar. */
+export type KeyOwner = 'quick' | BarKey
+
+/** Whose the combination `key` is among this computer's own shortcuts, but for `self` – null: nobody's. „Do Skrzynki” first, then the bar's in their order. */
+export function keyOwner(p: Pick<MachinePrefs, 'quickOn' | 'quickKey' | 'barKeys'>, key: string, self: KeyOwner | null = null): KeyOwner | null {
+  if (self !== 'quick' && p.quickOn && p.quickKey === key) return 'quick'
+  return BAR_KEYS.find((k) => k !== self && p.barKeys[k] === key) ?? null
 }
 
 export type OnTop = 'off' | 'bar' | 'barPanel'
@@ -130,7 +158,8 @@ export const DEFAULT_MACHINE_PREFS: MachinePrefs = {
   sound: false,
   soundVolume: 0.5,
   quickKey: DEFAULT_QUICK_KEY,
-  quickOn: true
+  quickOn: true,
+  barKeys: { main: null, next: null, extend: null }
 }
 
 const num = (v: unknown, min: number, max: number, fallback: number): number =>
@@ -184,7 +213,8 @@ export function machinePrefsFrom(raw: unknown): MachinePrefs {
     soundVolume: num(r.soundVolume, 0.1, 1, DEFAULT_MACHINE_PREFS.soundVolume),
     // A shortcut that is none – the default; written as null by a build before T759 – off (with the default).
     quickKey: quickKeyFrom(r.quickKey) ?? DEFAULT_MACHINE_PREFS.quickKey,
-    quickOn: r.quickKey === null ? false : bool(r.quickOn, DEFAULT_MACHINE_PREFS.quickOn)
+    quickOn: r.quickKey === null ? false : bool(r.quickOn, DEFAULT_MACHINE_PREFS.quickOn),
+    barKeys: Object.fromEntries(BAR_KEYS.map((k) => [k, barKeyFrom((r.barKeys as Record<string, unknown> | null | undefined)?.[k])])) as Record<BarKey, string | null>
   }
 }
 

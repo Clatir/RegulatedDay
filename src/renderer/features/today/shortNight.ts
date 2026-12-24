@@ -60,8 +60,7 @@ export function nightDataKey(data: DayData | null): string {
 }
 
 /**
- * The short night before the day `date` (`on` – while the check-in is still to come: yesterday is read only then, also during
- * „Strona B” and „Cele” before it, so the check-in shows with its hint at once).
+ * The short night before the day `date` (`on` – while the check-in is still to come: yesterday is read only then).
  */
 export function useShortNight(date: string, on = true): ShortNight | null {
   const yesterday = addDays(date, -1)

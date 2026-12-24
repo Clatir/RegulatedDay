@@ -9,7 +9,7 @@ import { defaultMinOf, REQUEST_CATEGORY, type CategoryRules } from '../model/cat
 import { madeId, newId } from '../model/ids'
 import { blockJson, clearCarried, dayBlocks, dayRaw, isRaw, moveRoutineSteps, putBlock, putRawBlock, setMovedTo, setRoutineSteps, setStepsDone, stepsDoneIn, takeBlock, type Raw } from '../data/dayEdits'
 import type { DaySnapshot } from '../model/events'
-import { besideAt, besideMinOf, dayFileFrom, layerKept, MAX_BLOCK_MIN, PLAN_MAX, PLAN_MIN, planBlock, sessionIdOf, type DayFile, type PlanBlock, type Template } from '../model/plan'
+import { besideAt, besideMinOf, dayFileFrom, layerKept, MAX_BLOCK_MIN, PLAN_MAX, PLAN_MIN, planBlock, sessionIdOf, type BlockPlace, type DayFile, type PlaceFrom, type PlanBlock, type Template } from '../model/plan'
 import { freshSteps } from '../model/steps'
 import { logicalMinuteOf } from '../time/day'
 import { dayPlan, dayWakeMin, morningBound, wakeShiftedStart } from './createDay'
@@ -335,8 +335,8 @@ export function moveBetweenDays(fromRaw: Raw | null, toRaw: Raw | null, b: PlanB
  * – `BlockSession.id` – not taken, T1461), a session's place set by a change of type – not its (`byType`).
  */
 function asCopy(b: PlanBlock, id: string): PlanBlock {
-  // A copy is a new block: one own cost and length on all its days (a template's block's steps from dates, D640, D649, stay the original's).
-  const { byType: _t, session, costsFrom: _steps, durationFrom: _lengths, restOf: _rest, ...rest } = b
+  // A copy is a new block: one own cost, length and place on all its days (a template's block's dated fields, D640, D649, D1119, stay the original's).
+  const { byType: _t, session, costsFrom: _steps, durationFrom: _lengths, placeFrom: _places, since: _since, until: _until, restOf: _rest, ...rest } = b
   const own = session ? (({ id: _id, ...field }) => ({ session: field }))(session) : {}
   return { ...rest, ...own, id, origin: 'user', sourceId: null, moves: 0, movedFrom: null, steps: freshSteps(b.steps), byVariant: false }
 }
@@ -382,6 +382,15 @@ export function copiedBlock(b: PlanBlock, startMin: number, o: { id?: string; or
   return { ...asCopy(b, o.id ?? newId()), origin: o.origin ?? 'user', startMin: inDay(startMin), anchor: null, ...NOT_BESIDE, recorder: null, task: o.task ?? null, requests: [...(o.requests ?? [])] }
 }
 
+/** The places from dates of a block of a template copied (D1119): their blocks by the ids of the copy (`ids`), as `copiedTemplate` writes the block's own. */
+function copiedPlaces(f: PlaceFrom, ids: ReadonlyMap<string, string>): PlaceFrom {
+  const of = (p: BlockPlace): BlockPlace => {
+    const alongside = p.alongside ? (ids.get(p.alongside) ?? null) : null
+    return { startMin: p.startMin, anchor: p.anchor && !p.anchor.startsWith('session:') ? (ids.get(p.anchor) ?? null) : p.anchor, alongside, besideMin: alongside ? p.besideMin : 0 }
+  }
+  return { steps: f.steps.map((s) => ({ until: s.until, place: of(s.place) })), after: of(f.after) }
+}
+
 /**
  * A template copied (spec „kopiowanie … szablonu”): a new id, its versions with new ids of blocks (anchors follow). The
  * copy starts in the archive – it makes no day until you give it its weekdays and bring it back (a copy in use at once
@@ -405,6 +414,8 @@ export function copiedTemplate(t: Template, id: string, name: string): Template 
           id: ids.get(b.id)!,
           anchor: b.anchor && !b.anchor.startsWith('session:') ? (ids.get(b.anchor) ?? null) : b.anchor,
           ...(b.alongside && ids.get(b.alongside) ? besideAt(ids.get(b.alongside)!, besideMinOf(b)) : NOT_BESIDE),
+          // D1119: its places from dates name the copy's blocks too.
+          ...(b.placeFrom ? { placeFrom: copiedPlaces(b.placeFrom, ids) } : {}),
           ...(b.session ? { session: { ...b.session, id: sessionIdOf(b) } } : {})
         }))
       }

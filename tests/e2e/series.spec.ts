@@ -129,7 +129,7 @@ test('Powtarzaj (D381): co tydzień z bloku dnia – wystąpienie z ↻ w „Tyg
   }
 })
 
-test('seria w dniu regeneracyjnym (D382): plan poranny pyta „z serii – zostaw · odwołaj”; Ctrl K znajduje serię i otwiera ją na liście', async () => {
+test('seria w dniu regeneracyjnym (D382): plan poranny pyta „z serii – zostaw · odwołaj”, „Zatwierdź” odwołuje; Ctrl K znajduje serię i otwiera ją na liście', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-series-ask-'))
   seed(dataDir, { series: true })
   const today = logicalToday()
@@ -138,16 +138,15 @@ test('seria w dniu regeneracyjnym (D382): plan poranny pyta „z serii – zosta
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
       await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
-      // Monday's „Strona B” and the month's goals come first in the morning plan: closed, the plan's cards show.
-      if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
-      await page.getByTestId('goals-skip').click()
       await page.getByTestId('checkin-unfold').click()
       await page.getByTestId('checkin-skip').click()
       // The occurrence stands on today's axis with ↻ and the morning plan asks about it.
       await expect(page.locator('button[data-testid^="block-"]').filter({ has: page.getByTestId('series-mark') })).toHaveCount(1, { timeout: 30_000 })
       await expect(page.getByTestId('ask-series')).toContainText('z serii', { timeout: 30_000 })
-      // „Odwołaj”: the occurrence leaves today's plan (the series stays).
+      // „odwołaj” chosen, then „Zatwierdź” (D1108): the occurrence leaves today's plan (the series stays).
       await page.getByTestId('ask-series-cancel').click()
+      await expect(page.locator('button[data-testid^="block-"]').filter({ has: page.getByTestId('series-mark') })).toHaveCount(1)
+      await page.getByTestId('morning-approve').click()
       await expect(page.getByTestId('ask-series')).toHaveCount(0, { timeout: 30_000 })
       await expect(page.locator('button[data-testid^="block-"]').filter({ has: page.getByTestId('series-mark') })).toHaveCount(0)
       // Ctrl K: the series as one record; Enter opens it on the list in „Szablony”, with its rule in words.

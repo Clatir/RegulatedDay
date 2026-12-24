@@ -9,7 +9,7 @@
 import { derivedId } from '../model/ids'
 import { SESSION_CATEGORY } from '../model/categories'
 import type { DaySnapshot } from '../model/events'
-import { besideMinOf, PLAN_MAX, PLAN_MIN, isSessionEntry, planBlock, selfRunFrom, sessionBlockFieldsFrom, sessionIdOf, templateCostsOn, templateDurationOn, type DayFile, type LectureSeries, type PlanBlock, type SessionBlockFields, type Template, type TemplateVersion } from '../model/plan'
+import { besideMinOf, PLAN_MAX, PLAN_MIN, isSessionEntry, placeOf, planBlock, samePlace, selfRunFrom, sessionBlockFieldsFrom, sessionIdOf, templateBlocksOn, type DayFile, type LectureSeries, type PlanBlock, type SessionBlockFields, type Template, type TemplateVersion } from '../model/plan'
 import type { SeriesPlan } from '../model/series'
 import { stepsFrom, withDone } from '../model/steps'
 import { DEFAULT_SETTINGS, settingsOn, type DayTypeId, type RulesSettings, type SessionDef, type SettingsChange } from '../model/settings'
@@ -242,17 +242,20 @@ export function createDay(inp: DayInputs): DaySnapshot {
 /**
  * The blocks of a template's version on a day (the template's sessions – its entries – are not among them): ids of the day
  * (`templateBlockId`), anchors to the template's blocks given the day's ids, an anchor to a session (`session:<id>` or an entry,
- * D511) the block of that session on the day (`sessionOf`) – none: the block is not on the day; each block's own cost and length of that date
- * (D640 `templateCostsOn`, D649 `templateDurationOn`). One rule for the day of the template (`createDay`) and for a copy of it into another day („Zastosuj do…”, D540) –
+ * D511) the block of that session on the day (`sessionOf`) – none: the block is not on the day; each block's own cost, length and place of that date
+ * and only the blocks the date has (`templateBlocksOn`: D640, D649, D1119). One rule for the day of the template (`createDay`) and for a copy of it into another day („Zastosuj do…”, D540) –
  * every way a version's block becomes a day's.
  */
 export function templateDayBlocks(templateId: string, version: TemplateVersion, date: string, sessionOf: (sessionId: string) => string | null): PlanBlock[] {
   // The template's entries (D511), whatever their answer of the day – a second one of a session's id too (T1416): block id →
   // the session's id (`sessionIdOf`, T1406). None of them is a block of the template on the day.
   const entries = new Map(version.blocks.filter(isSessionEntry).map((b) => [b.id, sessionIdOf(b)]))
-  const ids = new Map(version.blocks.map((b) => [b.id, templateBlockId(date, templateId, b.id)]))
+  // D640, D649, D1119: each block with its own cost, length and place of this date – one the day does not have (put in later, taken out by then) is no
+  // block of it; a day's block never has the dated fields.
+  const blocks = templateBlocksOn(version, date)
+  const ids = new Map(blocks.map((b) => [b.id, templateBlockId(date, templateId, b.id)]))
   const out: PlanBlock[] = []
-  for (const b of version.blocks) {
+  for (const b of blocks) {
     if (entries.has(b.id)) continue
     let anchor: string | null = null
     if (b.anchor) {
@@ -263,12 +266,10 @@ export function templateDayBlocks(templateId: string, version: TemplateVersion, 
     // Beside a block of the version (D492): the same block of the day (T2957 – a version's id is no block of the day; a session's entry – its session).
     const besideSession = b.alongside ? entries.get(b.alongside) : undefined
     const alongside = b.alongside ? (besideSession != null ? sessionOf(besideSession) : (ids.get(b.alongside) ?? null)) : null
-    // D640, D649: the block's own cost and length of this date – the ones before a date inside the version stay the days' before it; a day's block
-    // never has the split.
-    const { costsFrom: _split, durationFrom: _lengths, besideOf: _of, besideMin: _min, ...own } = b
+    const { besideOf: _of, besideMin: _min, ...own } = b
     // D963 (T5286): its own start after that block goes with it (the pair names the day's block).
     const off = alongside != null ? besideMinOf(b) : 0
-    out.push({ ...own, costs: templateCostsOn(b, date), durationMin: templateDurationOn(b, date), id: ids.get(b.id)!, anchor, alongside, ...(off > 0 ? { besideOf: alongside!, besideMin: off } : {}), startMin: anchor ? null : b.startMin, origin: 'template', sourceId: b.id })
+    out.push({ ...own, id: ids.get(b.id)!, anchor, alongside, ...(off > 0 ? { besideOf: alongside!, besideMin: off } : {}), startMin: anchor ? null : b.startMin, origin: 'template', sourceId: b.id })
   }
   return out
 }
@@ -340,6 +341,20 @@ export function dayPlan(snapshot: DaySnapshot, dayFile: DayFile | null): PlanBlo
     }
   }
   return [...out.values()].map((b) => withDayTicks(b, dayFile))
+}
+
+/**
+ * The blocks of the day's templates its file puts elsewhere than the day would have them (D1119): another hour, „po bloku”, beside another block. One the
+ * file holds for another change (its length, its note) stands where its template and the day's wake put it. By the day's ids.
+ */
+export function movedOfTemplate(snapshot: DaySnapshot, dayFile: DayFile | null): string[] {
+  const own = new Map((dayFile?.blocks ?? []).filter((b) => b.origin === 'template').map((b) => [b.id, b]))
+  if (!own.size) return []
+  const shift = wakeShift(snapshot, dayFile, snapshotBlocksOf(snapshot, dayFile), new Map(dayFile!.blocks.map((b) => [b.id, b])))
+  return snapshot.blocks.flatMap((b) => {
+    const mine = own.get(b.id)
+    return mine && !samePlace(placeOf(shift(b)), placeOf(mine)) ? [b.id] : []
+  })
 }
 
 /**

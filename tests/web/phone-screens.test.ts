@@ -69,6 +69,8 @@ beforeEach(() => {
       onUpdate: () => () => undefined,
       barScreens: () => Promise.resolve({ displays: [] }),
       quickShortcut: () => Promise.resolve(null),
+      barShortcuts: () => Promise.resolve(null),
+      onBarShortcuts: () => () => undefined,
       onQuickShortcut: () => () => undefined,
       backups: () => Promise.resolve([]),
       computerList: () => Promise.resolve([]),

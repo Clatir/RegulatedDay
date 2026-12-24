@@ -168,7 +168,7 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
   `edit` z `create` na pliku, który już jest: odmowa całej edycji – chyba że ma tę samą treść (`sameContentAs`, np. następne zadanie
   powtarzanego z id wyliczonym, zrobione na obu komputerach – T1041); wtedy kolejka kładzie go bez zmiany.
 - Kroki (D440, reguły `kroki.md`): lista w bloku / rekordzie, odhaczenia w `stepsDone` (plik dnia, rekord zadania) – w
-  `recordEdit` liść po liściu (`LEAF_MAPS`, T788), kopia konfliktowa łączy je sumą; starsza wersja zachowuje oba pola.
+  `recordEdit` liść po liściu (`LEAF_MAPS`, T788; też odpowiedzi dnia, T6507), kopia konfliktowa łączy je sumą; starsza wersja zachowuje oba pola.
 - Sprawy (T750–T758, reguły `sprawy.md`): te same pliki `requests/`, bez migracji w miejscu; `hub.quickAdd` (szybki zapis),
   `folder.casesRitual`; 04:00 i „zaplanowane” liczone z daty i plików dni – nic nie zapisuje prowadzący.
 - Listy do pokazania (`collection`: prośby, rutyny, szablony, wykłady w oknie) biorą plik sprawdzony w ciągu

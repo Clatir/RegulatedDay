@@ -292,8 +292,8 @@ export function sessionAttachmentDates(list: readonly Attachment[], before: Temp
  */
 export function templateRemovalIds(list: readonly Attachment[], templateId: string, before: Template | null, after: Template | null, tomorrow: string, makes: (date: string) => boolean = () => false): string[] {
   // The blocks whose days the change moves (a removed template – all of them): only their days can lose them. The version in
-  // force changes only where a version starts – compared there, before and after.
-  const starts = [...new Set([...(before?.versions ?? []), ...(after?.versions ?? [])].map((v) => v.from))]
+  // force changes only where a version starts – and, inside one, where a block was put in or taken out from a date (D1119) – compared there, before and after.
+  const starts = [...new Set([...(before?.versions ?? []), ...(after?.versions ?? [])].flatMap((v) => [v.from, ...v.blocks.flatMap((b) => [b.since, b.until].filter((d) => d != null))]))]
   const daysOf = (t: Template | null, id: string) => starts.map((d) => (t && templateBlockOn(t, id, d) ? 1 : 0)).join('')
   const blocks = new Set<string>()
   for (const v of before?.versions ?? []) for (const b of v.blocks) if (!after || daysOf(before, b.id) !== daysOf(after, b.id)) blocks.add(b.id)

@@ -113,6 +113,8 @@ export interface HorizonBlock {
    * template's change after the day was made is not the day's (D656, D657); absent – not in the snapshot.
    */
   made?: { costs: Costs | null; durationMin: number }
+  /** D1119: a template's block the day's file puts elsewhere than the template did (`DayContext.movedBlocks`) – its menu offers the hour for good; absent – not. */
+  hourChanged?: true
 }
 
 /** The day's work against its budget (minutes, spec „Budżet pracy”): run so far and forecast from now; a day gone by – as written. */
@@ -295,6 +297,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
   }
   const out: HorizonBlock[] = []
   const madeById = new Map(ctx.snapshot.blocks.map((b) => [b.id, b]))
+  const movedIds = new Set(ctx.movedBlocks ?? [])
   // D706: today's blocks gone by that drag to now or later (`HorizonBlock.ahead`).
   const aheadIds = new Set<string>()
   const push = (info: BlockInfo, named: NamedBlock, from: number, to: number, st: HorizonBlockState, outsidePlan: boolean, steps?: Step[], movable = false, pushes = false, at = { from, to }, plan?: Pick<PlanBlock, 'durationMin' | 'byVariant' | 'regenAfter'>, restFrom?: number) => {
@@ -321,7 +324,8 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
       ...(withCosts ? { cost: tileCost(info, st) } : {}),
       ...(supposed?.has(info.id) ? { supposed: true as const } : {}),
       ...(plan ? { durationMin: plan.durationMin, ...(plan.byVariant ? { byVariant: true as const } : {}), ...(plan.regenAfter ? { regenAfter: plan.regenAfter } : {}) } : {}),
-      ...(made ? { made: { costs: made.costs, durationMin: made.durationMin } } : {})
+      ...(made ? { made: { costs: made.costs, durationMin: made.durationMin } } : {}),
+      ...(plan && movedIds.has(info.id) ? { hourChanged: true as const } : {})
     })
   }
   for (const p of ctx.plan) {

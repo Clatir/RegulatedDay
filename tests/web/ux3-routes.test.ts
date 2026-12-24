@@ -57,6 +57,8 @@ beforeEach(() => {
     onUpdate: () => () => undefined,
     barScreens: () => Promise.resolve({ displays: [] } as never),
     quickShortcut: () => Promise.resolve(null as never),
+    barShortcuts: () => Promise.resolve(null as never),
+    onBarShortcuts: () => () => undefined,
     onQuickShortcut: () => () => undefined
   }
   ;(window as unknown as { rd: Partial<RdApi> }).rd = api

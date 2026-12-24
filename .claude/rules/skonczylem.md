@@ -39,7 +39,8 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   `clickUndo:finished:<n>` – `finishedLineText` (jeden format „Skończono: <nazwa>”: kliknięcia, kroki D474, toast `finishedText`, `autoText` `regenPlan`);
   `endingName` bierze `block`. Zwolniony czas – zwykła linia luki (`logGapTriggers`). Akcja `park` (D682, panel; D1040 – też przycisk paska `bar-park`, bez `arg` – `shownFront`) – `parkedLineText` „Zaparkowano: <nazwa>”.
 - D668, D681: cicha linia `overrun:<blok>` (`engineView`, po pytaniach, `now ≥ endsAt + OVERRUN_LINE_MIN`, `overrunText`) bez akcji – kończy ją
-  „Skończyłem” wiersza; nie przy `question`, nie w nocy ani „Odcinam się”.
+  „Skończyłem” wiersza; nie przy `question`, nie w nocy ani „Odcinam się”. Gdy blok nachodzi na następny (`overrunOn` ≥ `LATE_FROM_MIN`) – zamiast niej
+  `overlap:<blok>` (D1115, `sztywna-os.md`), nigdy obie.
 - D667, D699 (R1): `WidgetEngine.regenPlanView` – linia `regenPlan:<id końca>` „Skończono: <nazwa> · Cofnij” pierwsza, `autoLineUntil` (wspólne z `deskChainView`:
   10 s od pierwszego zobaczenia, zobaczona > `DESK_LINE_LATE_MS` po ZAPISIE końca – `t` zdarzenia, nie `at` – brak), tylko póki `regenPlanUndoable`; „Cofnij” – `undoAutoLine` (`undo` końca).
 - Okno: `today/blockNow.tsx` – `blockNowOf` (dziś: `front`, `behind`, `parkable` – biegnące poza stałym i sesją, `past` = `pastHappened`, `endAt` – „Zakończ o…”, D700: `zakoncz-kopiuj.md`), `BlockNowActions`
@@ -58,7 +59,7 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   „Wraca na listę” (`finishedTaskBack`): rekord = odwrotność odhaczenia + `taskAnswerRaw('back')`, linia na nowe 10 s z samym „Cofnij” (cofa całość).
 - Dwa odhaczenia tej samej sprawy przed synchronizacją: `earlierTick` (`model/requests.ts`; `doneAt`, `listSetDay`) – wcześniejsze, bez pytania, w `joinCopy` i `EditQueue`
   (tu tylko, gdy pole zmieniło się od bazy); jedna strona niezrobiona – pytanie jak dotąd.
-- Karta „Skończyłem o planowanym końcu” (`MorningPlan`): `endBlockAt(…, { task })` → `answerTask(…, quiet)` (bez dymka „Następne: …” – jedno „Cofnij”) i `endedTaskLine` (linia okna z `act`; odmowa końca – `TICKED_TASK_KEPT`). „Zakończ o…”, „Dalej”,
+- „skończyłem o HH:MM” listy planu porannego (D1108): `endBlockQuiet(…)` → `answerTask(…, quiet)` (bez dymka „Następne: …”); cofa jedno „Cofnij” listy (`plan-poranny.md`), bez „Wraca na listę”; odmowa końca – `TICKED_TASK_KEPT`. „Zakończ o…”, „Dalej”,
   „Koniec pracy”, ostatni krok i końce same z siebie nie odhaczają – `taskQuestions` pyta. Testy: `tests/fs/finished-task.test.ts`, `tests/web/behind-before.test.ts`.
 
 ## D714 – „Pauza” / „Wznów” w panelu i menu (1.43.0, T3389–T3392)

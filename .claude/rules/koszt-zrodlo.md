@@ -11,7 +11,7 @@ paths:
 ---
 # Źródło kosztu i długości bloku (D640, D649, D656, D657, D662, D663)
 
-Źródło prawdy: specyfikacja „Koszt na kafelku (D501)” (Konwencje interfejsu), decyzje T2970–T2978, T3020–T3032, T3080–T3095. Koszt na kafelku i jego zapis – reguły `koszt.md`.
+Źródło prawdy: specyfikacja „Koszt na kafelku (D501)” (Konwencje interfejsu), decyzje T2970–T2978, T3020–T3032, T3080–T3095. Godzina, nowy i odwołany blok na stałe (D1119) – `na-stale-w-szablonie.md`. Koszt na kafelku i jego zapis – reguły `koszt.md`.
 
 - „Zapisz na stałe w szablonie „X”” (D640, T2970–T2978; ogólnie D649 niżej): źródło „szablon” okienka – `TileSource` z `tileTemplate` (`plan/templateCost.ts` →
   `engine/templateCost.ts` `tileTemplateOf`: `isOfTemplate` + `versionForDay`; bez przycisku poza szablonem, w archiwum, przy bloku usuniętym z wersji). Klik = `Op source`

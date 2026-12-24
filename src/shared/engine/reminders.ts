@@ -21,12 +21,14 @@
  * only the line (`quiet`, spec „Cisza”: the ritual's reminder a quiet icon). „nie dziś” (`question.answer` on the line) closes
  * it for the day.
  */
+import type { CategoryRules } from '../model/categories'
 import { logicalDayOf } from '../time/day'
 import { plannedSpan } from './blocks'
 import { answered } from './care'
-import { CHECKIN_LINE_TEXT, CHECKIN_QUESTIONS_LABEL, checkinDue } from './checkin'
+import { acceptedCheckin, CHECKIN_ACCEPTED_LINE_MIN, CHECKIN_LINE_TEXT, CHECKIN_QUESTIONS_LABEL, checkinAcceptedLineId, checkinDue } from './checkin'
 import type { DayContext, DayState } from './day'
-import { atOf } from './grid'
+import { OPEN } from './facts'
+import { atOf, idxOf } from './grid'
 import type { Modes } from './modes'
 import { ritualDue } from './ritual'
 import { timerNow, type TimerNow } from './timer'
@@ -58,6 +60,9 @@ const MIN = 60_000
 /** The line of a reminder: the morning plan's (`morning`), the check-in's (`checkin` – D1069, of the morning plan's reminder) and the ritual's. */
 export const reminderLineId = (date: string, kind: ReminderKind | 'checkin'): string => `remind:${date}:${kind}`
 
+/** The words of the morning plan's line (D1109: with „Zatwierdź” and what it writes – `main/widget.ts` `morningView`). */
+export const MORNING_LINE_TEXT = 'Plan poranny czeka'
+
 // D1069: the check-in's rule lives with the check-in (`engine/checkin.ts`) – the bar's line, its write and the card read one.
 export { checkinSkipId } from './checkin'
 
@@ -86,7 +91,7 @@ export function ritualReminderAt(state: DayState): number | null {
 /**
  * What of the morning plan is still to do – the check-in first (D1069: while it is to do – `checkinDue` –, whatever the boundary; the card asks it
  * the same), then the boundary proposed and not approved. Any approval closes the boundary's – yours and the one the first work block's start
- * makes; the card says „zatwierdzony” only for yours, so after an automatic approval it still says „do zrobienia” while the reminder is gone (the
+ * makes; the card says „zatwierdzony” only for yours, after an automatic approval „zatwierdzony sam” with the rows still to decide, while the reminder is gone (the
  * work has begun – a reminder to plan would come too late). Null – nothing.
  */
 export function morningToDo(ctx: DayContext, state: DayState, energyOn: boolean): 'approve' | 'checkin' | null {
@@ -98,8 +103,9 @@ export function morningToDo(ctx: DayContext, state: DayState, energyOn: boolean)
 /** A session or classes now by the day's facts (spec „Cisza”; as the notifications' `inClass`), not this computer's modes. */
 function sessionOrClass(t: TimerNow): boolean {
   const running = [...(t.fg ? [t.fg] : []), ...t.bg]
-  return running.some((x) => x.info.rules.kind === 'session' || x.info.rules.classMode || x.info.rules.kind === 'commute') || t.waiting.some((b) => b.rules.kind === 'session')
+  return running.some((x) => silent(x.info.rules)) || t.waiting.some((b) => b.rules.kind === 'session')
 }
+const silent = (r: CategoryRules): boolean => r.kind === 'session' || r.classMode || r.kind === 'commute'
 
 export interface RemindersInput {
   ctx: DayContext
@@ -136,6 +142,27 @@ export function remindersDue(i: RemindersInput): Reminder[] {
   return out
 }
 
+/**
+ * D1111: „Check-in przyjęty: jak zwykle · Zmień · ×” stands in the bar – for `CHECKIN_ACCEPTED_LINE_MIN` from the acceptance while no answer of yours took its place;
+ * only today, never in the night, „Odcinam się” nor while a session, classes or a commute run – the first work of the day is often one of them, so the hour counts
+ * anew from the end of one that ran in it. The acceptance is the write of it (`said`, T6541), often long after the start of the work it counts from. „×” (`question.answer` on the line) closes it for the day on every device.
+ */
+export function checkinAcceptedStands({ ctx, state, now, modes, energyOn }: Omit<RemindersInput, 'ritualFrom' | 'timer'>): boolean {
+  const date = state.grid.date
+  if (!energyOn || date !== logicalDayOf(now) || modes.night || modes.disconnect != null) return false
+  const accepted = acceptedCheckin(ctx.events, state)
+  if (!accepted || now < accepted.at || answered(ctx.events, checkinAcceptedLineId(date))) return false
+  const rules = new Map(state.blocks.map((b) => [b.id, b.rules]))
+  const quiet = [...state.facts.blocks.values()].flatMap((f) => (rules.has(f.id) && silent(rules.get(f.id)!) ? f.runs : [])).sort((a, b) => a.from - b.from)
+  let from = idxOf(state.grid, accepted.said)
+  for (const r of quiet) {
+    if (r.from >= from + CHECKIN_ACCEPTED_LINE_MIN || r.to <= from) continue
+    if (r.to >= OPEN) return false
+    from = r.to
+  }
+  return now < atOf(state.grid, from) + CHECKIN_ACCEPTED_LINE_MIN * MIN
+}
+
 const clockOf = (ms: number) => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
 
 /**
@@ -144,7 +171,7 @@ const clockOf = (ms: number) => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Eu
  */
 export function reminderWords(r: Pick<Reminder, 'kind' | 'checkin'>, state: DayState): { text: string; open: string; title: string; body: string } {
   if (r.kind === 'morning' && r.checkin) return { text: CHECKIN_LINE_TEXT, open: CHECKIN_QUESTIONS_LABEL, title: CHECKIN_LINE_TEXT, body: 'Check-in czeka w pasku – „jak zwykle” albo pytania o objawy.' }
-  if (r.kind === 'morning') return { text: 'Plan poranny czeka', open: 'Otwórz', title: 'Plan poranny', body: 'Plan dnia czeka w oknie głównym.' }
+  if (r.kind === 'morning') return { text: MORNING_LINE_TEXT, open: 'Otwórz', title: 'Plan poranny', body: 'Plan dnia czeka w pasku i w oknie głównym.' }
   const bed = clockOf(atOf(state.grid, state.bedtime.effective))
   return { text: `Pora snu o ${bed} – rytuał zamknięcia`, open: 'Rytuał', title: 'Rytuał zamknięcia', body: `Pora snu o ${bed} – czas zamknąć dzień.` }
 }

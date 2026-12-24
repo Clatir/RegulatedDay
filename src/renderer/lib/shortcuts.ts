@@ -1,4 +1,4 @@
-/** The list of shortcuts (spec „Skróty”; shown under F1 and „Skróty” at the bottom of the menu, UX15, D565 P23): physical keys (any layout), never Ctrl+Alt – that is AltGr on the Polish layout. The global shortcut of the quick capture is Win+Alt+N by default (D408), changed or switched off in the settings. */
+/** The list of shortcuts (spec „Skróty”; shown under F1 and „Skróty” at the bottom of the menu, UX15, D565 P23): physical keys (any layout), never Ctrl+Alt – that is AltGr on the Polish layout. The global shortcut of the quick capture is Win+Alt+N by default (D408), changed or switched off in the settings; those of the bar's buttons (D1116) have no keys until set there. */
 export const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl+1 … Ctrl+9', 'ekrany w kolejności menu'],
   ['Ctrl+,', 'ustawienia'],
@@ -10,6 +10,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['PgUp / PgDn', 'poprzedni / następny okres: dzień w „Dziś” i „3 dniach”, tydzień w „Tygodniu”, 7 dni w „Agendzie”, miesiąc w Kalendarzu (nie w polu)'],
   ['Home', 'wraca do dziś: do dzisiejszego dnia, tygodnia albo miesiąca (nie w polu)'],
   ['Win+Alt+N', 'okienko „Do Skrzynki” – zadanie do Skrzynki z dowolnego programu, „Imię: treść” – prośba (skrót globalny, do zmiany i wyłączenia w Ustawieniach)'],
+  ['Skróty paska', 'główna akcja paska, „Dalej” i „Przedłuż +15” z dowolnego programu – skróty globalne, puste na start: ustawisz je w Ustawieniach („Ten komputer”); „Cofnij” stoi potem na pasku'],
   ['Ctrl+Z', 'cofa po kolei ostatnie zmiany z „Cofnij” w tym oknie (do 20, także gdy dymek albo linia już zniknęły); w polu tekstowym cofa wpis w polu'],
   ['Ctrl+Y / Ctrl+Shift+Z', 'ponawia zmianę cofniętą ostatnio; w polu tekstowym ponawia wpis w polu'],
   ['Enter', 'zatwierdza pole; w pytaniu o usunięcie – potwierdza'],

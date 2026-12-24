@@ -59,6 +59,12 @@ export const plDateTime = (ms: number): string => {
   return `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}`
 }
 
+/** The names of the months (the nominative, lower case). */
+export const MONTH_NAMES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'] as const
+
+/** A month's name alone („Cele na listopad”; the names are the same in the nominative and the accusative) – `m`: „2026-11”. */
+export const monthName = (m: string): string => MONTH_NAMES[Number(m.slice(5, 7)) - 1]!
+
 /** The names of the weekdays, Monday first (the nominative, lower case). */
 export const WEEKDAY_NAMES = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'] as const
 

@@ -211,7 +211,7 @@ describe('widget w procesie głównym', () => {
       const opened: string[] = []
       const { w, folder, shown } = await morning({ opened })
       await w.refresh()
-      expect(shown).toEqual([{ id: `notice:${DAY}:remind:morning`, title: 'Plan poranny', body: 'Plan dnia czeka w oknie głównym.', line, day: DAY }])
+      expect(shown).toEqual([{ id: `notice:${DAY}:remind:morning`, title: 'Plan poranny', body: 'Plan dnia czeka w pasku i w oknie głównym.', line, day: DAY }])
       expect(w.current().lines.at(-1)).toEqual({ id: line, text: 'Plan poranny czeka', actions: [{ id: 'open', label: 'Otwórz' }, { id: 'notToday', label: 'nie dziś' }], dot: false })
       expect(w.current().dot).toBe(false)
       // Once: its id in the day's log.

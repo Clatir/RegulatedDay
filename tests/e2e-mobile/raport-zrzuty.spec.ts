@@ -88,7 +88,7 @@ test('F: „Więcej” – tytuł u góry, lista przy belce (D990)', async ({ pa
   await snap(page, 'F-wiecej-po')
 })
 
-test('F: check-in – krok z „Zapisz” i „Pomiń” na jednym ekranie (D991)', async ({ page }) => {
+test('F: check-in – wiersz listy planu porannego (D991, D1108)', async ({ page }) => {
   await openPhone(page, { hour: 10.5 })
   await expect(page.getByTestId('checkin')).toBeVisible()
   await ready(page)

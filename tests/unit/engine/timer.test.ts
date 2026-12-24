@@ -565,7 +565,7 @@ describe('poprawki po przeglądzie E4a', () => {
     expect(s.state('07:31').boundary.approved).not.toBeNull()
     expect(click(s, '07:40', { a: 'undoApproval' }).ok).toBe(true)
     expect(s.state('07:41').boundary.approved).toBeNull()
-    expect(click(s, '07:42', { a: 'undoApproval' })).toMatchObject({ ok: false })
+    expect(click(s, '07:42', { a: 'undoApproval' })).toMatchObject({ ok: false, code: 'clickGone' })
     // The first work block does not approve it on its own afterwards.
     click(s, '08:00', { a: 'start', block: 'a' })
     expect(leader(s, '08:05', { boundary: true })).toEqual([])

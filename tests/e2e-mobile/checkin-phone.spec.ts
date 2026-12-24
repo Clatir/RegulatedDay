@@ -1,4 +1,4 @@
-// D1068, D1069: telefon – plan poranny zaczyna check-in wierszem „Czuję się jak zwykle · Zapisz · Coś jest inaczej ▸”; zwinięty pasek „Teraz” w oknie
+// D1069, D1108: telefon – lista planu porannego zaczyna się wierszem „Jak się czujesz? · jak zwykle · krótko spałem · pytania ▸”; zwinięty pasek „Teraz” w oknie
 // przypomnienia (pobudka 04:00, przypomnienie 04:30, linia do 07:30) mówi „Jak się czujesz?” z „jak zwykle” – dotknięcie zapisuje check-in ośmiu „nie”
 // do folderu na OneDrive, bez otwierania pytań; karta traci check-in, a pod linią stoi „Check-in: jak zwykle” z „Cofnij” (D1126). „pytania ▸” – karta z pytaniami.
 import { expect, test } from './page-errors'
@@ -11,8 +11,8 @@ const FOLDER = 'Dokumenty/Regulated Day'
 
 test('zwinięty pasek: „Jak się czujesz? · jak zwykle” zapisuje check-in; karta bez check-inu (D1069)', async ({ page }) => {
   const { srv, today } = await openPhone(page, { hour: 5, seed: 'empty' })
-  // The card: the row first (D1068).
-  await expect(page.getByTestId('checkin-usual-save')).toBeVisible()
+  // The card: the row first (D1108), „jak zwykle” chosen.
+  await expect(page.getByTestId('checkin-usual')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('checkin-0')).toHaveCount(0)
   await expect(page.getByTestId('bar-phone-text')).toHaveText('Jak się czujesz?')
   await expect(page.getByTestId('bar-phone-main')).toHaveText('jak zwykle')
@@ -38,12 +38,12 @@ test('zwinięty pasek: „Jak się czujesz? · jak zwykle” zapisuje check-in; 
   await expect.poll(checkins, { timeout: 30_000 }).toEqual([USUAL_ANSWERS])
 })
 
-test('„pytania ▸” rozwiniętego paska: karta planu porannego z ośmioma pytaniami (D1069)', async ({ page }) => {
+test('„pytania ▸” rozwiniętego paska: lista planu porannego z ośmioma pytaniami w miejscu (D1069, D1108)', async ({ page }) => {
   await openPhone(page, { hour: 5, seed: 'empty' })
-  await expect(page.getByTestId('checkin-usual-save')).toBeVisible()
+  await expect(page.getByTestId('checkin-usual')).toBeVisible()
   await page.getByTestId('bar-phone-open').click()
   await page.getByTestId('bar-act-remind-questions').click()
   await expect(page.getByTestId('checkin-0')).toBeVisible()
   await expect(page.getByTestId('checkin-skip')).toBeVisible()
-  await expect(page.getByTestId('checkin-usual-save')).toHaveCount(0)
+  await expect(page.getByTestId('checkin-unfold')).toHaveAttribute('aria-pressed', 'true')
 })

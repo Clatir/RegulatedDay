@@ -58,9 +58,11 @@ test('Ctrl K → „Przenieś X na jutro” przenosi zaznaczony blok jak menu: �
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
       await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
-      // Nothing selected: no action of a block.
+      // Nothing selected: no action of a block – only the morning's „Zatwierdź plan”, as its card waits (D1108).
+      await expect(page.getByTestId('morning-approve')).toBeVisible()
       await page.keyboard.press('Control+k')
-      await expect(page.getByTestId('search-hit').first()).not.toHaveAttribute('data-kind', 'action')
+      await expect(page.locator('[data-testid="search-hit"][data-kind="action"]')).toHaveCount(1)
+      await expect(page.getByTestId('search-hit').first()).toContainText('Zatwierdź plan')
       await page.keyboard.press('Escape')
       await page.getByTestId('block-m').click()
       await expect(page.getByTestId('block-editor')).toBeVisible()
@@ -83,7 +85,7 @@ test('Ctrl K → „Przenieś X na jutro” przenosi zaznaczony blok jak menu: �
   }
 })
 
-test('Ctrl K → „Zatwierdź plan” dopiero na kroku planu (po celach i check-inie) i zatwierdza jak przycisk „Zatwierdź” karty', async () => {
+test('Ctrl K → „Zatwierdź plan” (D1108) zapisuje całą listę „bez zmian” – check-in, cele, granicę – jak przycisk „Zatwierdź” karty', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-palette-approve-'))
   // A work block at 03:00 of the night after – still to come (the app's clock at 15:00 – ZT1) – proposes the boundary.
   const now = runDayAt()
@@ -94,32 +96,18 @@ test('Ctrl K → „Zatwierdź plan” dopiero na kroku planu (po celach i check
       await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
       await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
       const actions = page.locator('[data-testid="search-hit"][data-kind="action"]')
-      // On Monday „Strona B tygodnia” comes first (the pinned hour keeps the real date's weekday – ZT2).
-      if (await page.getByTestId('side-b').isVisible()) {
-        await page.getByTestId('side-b-done').click()
-        await expect(page.getByTestId('side-b')).toHaveCount(0)
-      }
-      // The card is on its goals / check-in step: no „Zatwierdź” in it, none in the palette.
-      if (await page.getByTestId('goals-skip').isVisible()) {
-        await page.keyboard.press('Control+k')
-        await page.getByTestId('search-input').fill('zatw')
-        await expect(page.getByTestId('search-empty').or(page.getByTestId('search-hit').first())).toBeVisible()
-        await expect(actions).toHaveCount(0)
-        await page.keyboard.press('Escape')
-        await page.getByTestId('goals-skip').click()
-      }
-      if (await page.getByTestId('checkin-unfold').isVisible()) {
-        await page.getByTestId('checkin-unfold').click()
-        await page.getByTestId('checkin-skip').click()
-      }
+      await expect(page.getByTestId('checkin')).toBeVisible()
       await expect(page.getByTestId('morning-approve')).toBeVisible()
       await page.keyboard.press('Control+k')
       await expect(page.getByTestId('search-hit').first()).toContainText('Zatwierdź plan')
       await expect(page.getByTestId('search-hit').first()).toHaveAttribute('data-kind', 'action')
+      // What it writes is said beforehand, in the card's words.
+      await expect(page.getByTestId('search-hit').first()).toContainText('zapisze: check-in jak zwykle')
       await page.keyboard.press('Enter')
       await expect(page.getByTestId('search')).toHaveCount(0)
-      await expect(page.getByTestId('boundary')).toContainText('Plan zatwierdzony', { timeout: 15_000 })
+      await expect(page.getByTestId('morning-state')).toContainText('zatwierdzony', { timeout: 15_000 })
       await expect(page.getByTestId('morning-approve')).toHaveCount(0)
+      await expect(page.getByTestId('checkin')).toHaveCount(0)
       // Approved – the action is gone.
       await page.keyboard.press('Control+k')
       await page.getByTestId('search-input').fill('zatw')

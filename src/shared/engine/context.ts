@@ -6,19 +6,20 @@
  */
 import type { NamingDay } from '../blockName'
 import { daySnapshotOf, isKnown, type AnyEvent, type DaySnapshot } from '../model/events'
-import type { DayFile, LectureSeries, PlanBlock, Template } from '../model/plan'
+import { LATE_WAKE_NOW, type DayFile, type LectureSeries, type PlanBlock, type Template } from '../model/plan'
 import { routineCostsOf, routinesNoEnergyOf, routinesRegenAfterOf, type Routine } from '../model/routines'
 import { seriesOfBlock, seriesVersionOn, type SeriesPlan } from '../model/series'
 import { HOURLY_SETTINGS, settingsLackBody, settingsOn, type SettingsChange } from '../model/settings'
 import { freshSteps } from '../model/steps'
 import { addDays } from '../time/zone'
-import { createDay, dayPlan, dayWakeMin, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from './createDay'
+import { createDay, dayPlan, dayWakeMin, morningBound, movedOfTemplate, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from './createDay'
 import { computeDay, type DayContext, type DayState } from './day'
 import { bufferRoom, isBuffer, plannedBuffers } from './decompress'
 import type { DayFacts } from './facts'
 import { logicalSpan } from './grid'
 import { axisMoves, pushApart, withBlock } from './pushApart'
 import { withSeriesOccurrences } from './series'
+import { dayFrameOf, hourToSave } from './templatePermanent'
 import { worsePeriodsOf } from '../model/worseDay'
 
 export interface PlanInputs {
@@ -85,6 +86,9 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
   const plan = base
   const regenAfter = routinesRegenAfterOf(inp.routines)
   const gone = goneOf(src.dayFile)
+  const byId = new Map(plan.map((b) => [b.id, b]))
+  // D1119: one kept for good since the day was made is no change any more – the template has it there now, only the snapshot does not.
+  const movedBlocks = movedOfTemplate(snapshot, src.dayFile).filter((id) => byId.has(id) && hourToSave(inp.templates, byId.get(id)!, plan, dayFrameOf(snapshot, src.dayFile, src.date), src.date))
   return {
     date: src.date,
     snapshot,
@@ -103,14 +107,20 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
     ...(src.events.some(lacksBody) ? { changes: inp.changes } : {}),
     // „Gorszy dzień” (D587): the proposal of the boundary earlier in each period of its mark (a period taken back too, T2543).
     ...(src.dayFile?.worseDay ? { worseDays: worsePeriodsOf(src.dayFile.worseDay) } : {}),
+    // D1113 (T6567): the wake was set by „Wstałem teraz” – you slept until it, also through the hours the wake moves nothing of.
+    ...(src.dayFile?.asked.lateWake === LATE_WAKE_NOW ? sleptOf(morningBound(snapshot, src.dayFile), dayWakeMin(snapshot, src.dayFile)) : {}),
     // Review xhigh r4: the blocks the file takes off the day (`ritualRows` – a begun block taken off has no row of the rest not done).
     ...(gone.size ? { gone: [...gone] } : {}),
     // D1040 (T5943): the begun parked blocks whose rest went to another day – off the list „Zaparkowane” and the ritual.
     ...(src.dayFile?.restMoved ? { restMoved: Object.keys(src.dayFile.restMoved) } : {}),
     // D1051 (T5951): where the move at 04:00 took the day's parked blocks – the ritual after 04:00 keeps their rows.
-    ...(src.dayFile?.carried ? { carried: src.dayFile.carried } : {})
+    ...(src.dayFile?.carried ? { carried: src.dayFile.carried } : {}),
+    // D1119: the template's blocks the day has at another hour than the template – „Zapisz godzinę na stałe w szablonie”.
+    ...(movedBlocks.length ? { movedBlocks } : {})
   }
 }
+
+const sleptOf = (bound: number, wakeMin: number): Pick<DayContext, 'sleptFrom'> => (bound < wakeMin ? { sleptFrom: bound } : {})
 
 /** The ids a day's file cancels or moves to another day. */
 const goneOf = (file: DayFile | null): ReadonlySet<string> => new Set([...(file?.cancelled ?? []), ...Object.keys(file?.movedTo ?? {})])

@@ -102,7 +102,9 @@ function riddenBy(plan: ReadonlyMap<string, PlanBlock>, facts: DayFacts, take: R
 /**
  * „Przesuń resztę dnia o” ±`minutes` on the day's file (`raw`): the rest from the earliest of `ids` (`restOf`, `today` – the logical day now),
  * later or earlier (see above); `changes` – the settings' changes of rd.json (the buffers of decompression laid again, T2493). Nothing to move (a
- * day gone by, no flexible block after the selected ones, 0 min) – the file as it is.
+ * day gone by, no flexible block after the selected ones, 0 min) – the file as it is. `late` (D1115, T6640) – the button of „Nachodzi na „X””: the rest
+ * later by the delay, so a block waiting from now under the running one, and the ones the forecast holds behind it, move from their planned hours – the
+ * breaks of the plan stay (from now they would come later by the delay twice) – and the rest is what the plan has from that block's hour on (`restIn`).
  */
 export function shiftedRestDay(
   given: GroupDay,
@@ -112,18 +114,19 @@ export function shiftedRestDay(
   today: string,
   onUnsettled?: () => void,
   changes?: readonly SettingsChange[],
-  keep: readonly string[] = []
+  keep: readonly string[] = [],
+  late = false
 ): RestShifted {
   const date = given.ctx.date
   // D1082: later, a block of the rest that began by itself, untouched since, goes back to „not begun” and moves with it (`keep` – one whose start
   // stays). Earlier (T6242) none: it began at its hour already – an earlier one is in the past.
-  const { day, back } = minutes > 0 ? restDayOf(given, ids, today, keep) : { day: given, back: [] }
+  const { day, back } = minutes > 0 ? restDayOf(given, ids, today, keep, late) : { day: given, back: [] }
   const { ctx } = day
-  const rest = restOf(day, ids, today)
+  const rest = restOf(day, ids, today, late)
   const take = rest.take
   const none = (): RestShifted => ({ raw: dayRaw(raw, date), plan: [...ctx.plan], pushed: [], moved: [], over: null, back: [] })
   if (!take.length || rest.atIdx == null || minutes === 0) return none()
-  const done = shifted(day, raw, take, minutes, today, onUnsettled)
+  const done = shifted(day, raw, take, minutes, today, onUnsettled, late)
   const laid = withBuffersLaid(day, done, changes)
   const was = new Map(ctx.plan.map((b) => [b.id, b]))
   const now = new Map(laid.plan.map((b) => [b.id, b]))
@@ -150,7 +153,7 @@ export function shiftedRestDay(
  * rest all in the background (D736, T3701) takes no place of the foreground: never before the floor either, but it neither waits behind the
  * blocks there nor holds the next ones behind it.
  */
-function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minutes: number, today: string, onUnsettled?: () => void): DayChanged {
+function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minutes: number, today: string, onUnsettled?: () => void, late = false): DayChanged {
   const { ctx, state } = day
   const date = ctx.date
   const g = state.grid
@@ -164,6 +167,7 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   }
   // Its plan as the axis draws it – behind a buffer (T3707): what „never later than its plan” keeps and where the rest of a group stays (T3714, T3716).
   const plans = planAxisStartsOf(day, take)
+  if (late) for (const [id, at] of plans) if (at != null && at < (starts.get(id) ?? at)) starts.set(id, at)
   const was = new Map(ctx.plan.map((b) => [b.id, b]))
   // T6089: a block „po bloku” of one moved from its tile (the forecast holds it after its anchor's place from now) stays right after it – as far
   // behind its anchor as the plan's axis has it, not N from the forecast's place (a gap would open between them).

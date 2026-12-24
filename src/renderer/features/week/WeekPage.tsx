@@ -365,7 +365,8 @@ function AgendaBody({ from, today, opened }: { from: string; today: string; open
   const horizon = view?.days
   const listedDays = useMemo(() => {
     const byDay = new Map((horizon ?? []).map((d) => [d.date, new Map(d.blocks.map((b) => [b.id, b]))]))
-    return seen.days.map((d) => ({ date: d.date, blocks: d.blocks.flatMap((a) => byDay.get(d.date)?.get(a.id) ?? []) }))
+    const made = new Map((horizon ?? []).map((d) => [d.date, d.templateId]))
+    return seen.days.map((d) => ({ date: d.date, templateId: made.get(d.date) ?? null, blocks: d.blocks.flatMap((a) => byDay.get(d.date)?.get(a.id) ?? []) }))
   }, [seen.days, horizon])
   const { rd, routines, requests } = useData()
   const namesOf = useCallback((date: string): Names => ({ rd, settings: settingsOn(rd.settings, date), routines, requests }), [rd, routines, requests])

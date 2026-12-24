@@ -33,6 +33,7 @@ import { compareOrder, endShiftOf, type BlockFact, type EventOrder, OPEN } from 
 import { fixedEndOf, type Placed } from './forecast'
 import { atOrBelowReserve } from './energyCurve'
 import { atOf, idxOf, type Grid } from './grid'
+import { acceptedCheckin } from './checkin'
 import { liveEnergyEvent } from './clickUndo'
 import { simEvents } from './sim'
 import { dayEnd, logicalDayOf } from '../time/day'
@@ -81,6 +82,8 @@ export interface EnergyState {
   offToday: boolean
   /** The first check-in (index). */
   checkinAt: number | null
+  /** D1111: it was accepted by itself (`energy.checkinAuto`) – no answer of yours: no reward for the reserve, the card says „przyjęty”. */
+  accepted?: true
   /** Now, exact and as shown (rounded, halves up). */
   now: PoolValues | null
   shown: PoolValues | null
@@ -425,7 +428,7 @@ function drawnEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions): Energ
   // No curve to draw – the module off all day, or no check-in (nor an assumed one): the day as it is, without counting it twice.
   const off = opts.moduleOn === false && !ctx.events.some((e) => e.k === 'energy.module')
   // A check-in taken back (D1069) is none: no curve to draw from it.
-  if (off || !ctx.events.some((e) => e.k === 'energy.checkin' && liveEnergyEvent(e, day.facts.undone))) return countEnergy(ctx, day, opts).energy
+  if (off || !ctx.events.some((e) => (e.k === 'energy.checkin' || e.k === 'energy.checkinAuto') && liveEnergyEvent(e, day.facts.undone))) return countEnergy(ctx, day, opts).energy
   const offered = pastToConfirm(day)
   if (!offered.length) return countEnergy(ctx, day, opts).energy
   const c = { ...ctx, events: [...ctx.events, ...simEvents(ctx, draftsOf(ctx, day, offered), ctx.now)] }
@@ -784,11 +787,15 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
       ? settingsBy.map(wholeOfHourly)
       : settingsBy
 
-  const events = ctx.events
+  const energyEvents = ctx.events
     .filter((e): e is EnergyEvent & AnyEvent => isKnown(e) && e.k.startsWith('energy.'))
     // A signal or an assessment taken back by the bar's „Cofnij” (D564 P18) is no anchor.
     .filter((e) => idx(e.at) >= 0 && idx(e.at) <= now && liveEnergyEvent(e, day.facts.undone))
     .sort(compareEvents)
+  // D1111: a check-in accepted by itself stands only while the day has none of yours – your answer takes its place whole, also one given later – and from the start of
+  // the day's work as it stands now (T6540: that start taken back – none).
+  const accepted = acceptedCheckin(energyEvents, day)
+  const events = energyEvents.flatMap((e): typeof energyEvents => (e.k !== 'energy.checkinAuto' ? [e] : e.id === accepted?.id ? [{ ...e, at: accepted.at } as typeof e] : []))
 
   // The module: before its first change of the day the state that change names (older events: the opposite), else the setting.
   const toggles = events.filter((e) => e.k === 'energy.module') as Array<Extract<EnergyEvent, { k: 'energy.module' }>>
@@ -802,7 +809,7 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
   const offToday = !initial || toggles.some((t) => !t.on)
 
   // Energy counts from the earliest check-in (a later one is an anchor like a signal, absolute).
-  const checkins = events.filter((e) => e.k === 'energy.checkin')
+  const checkins = events.filter((e) => e.k === 'energy.checkin' || e.k === 'energy.checkinAuto')
   const c0 = checkins.length ? Math.min(...checkins.map((e) => idx(e.at))) : null
 
   // D501: the changes of a begun block's cost from a minute on (only after its start – `costChange.ts`).
@@ -1111,7 +1118,7 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
   const vals = pools(() => new Int32Array(end + 1))
   const anchorsAt = new Map<number, EnergyEvent[]>()
   for (const e of events) {
-    if (e.k !== 'energy.checkin' && e.k !== 'energy.signal' && e.k !== 'energy.relative') continue
+    if (e.k !== 'energy.checkin' && e.k !== 'energy.checkinAuto' && e.k !== 'energy.signal' && e.k !== 'energy.relative') continue
     const k = idx(e.at)
     if (c0 == null || k < c0) continue
     anchorsAt.set(k, [...(anchorsAt.get(k) ?? []), e])
@@ -1142,7 +1149,7 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
       const once = chargesAt.get(k)
       if (anchors || once) {
         for (const e of anchors ?? []) {
-          if (e.k !== 'energy.checkin') continue
+          if (e.k !== 'energy.checkin' && e.k !== 'energy.checkinAuto') continue
           const st = checkinStates(e.answers)
           for (const p of POOLS) cur[p] = st[p] * UNIT
         }
@@ -1281,6 +1288,7 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
     enabled,
     offToday,
     checkinAt: c0,
+    ...(accepted ? { accepted: true as const } : {}),
     now: nowUnits && pools((p) => nowUnits[p] / UNIT),
     shown: nowUnits && pools((p) => shownOf(nowUnits[p])),
     reserve: settingsBy[now]!.reserve,

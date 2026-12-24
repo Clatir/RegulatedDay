@@ -68,6 +68,16 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.67.0-MK.5 „Jak poszło?” tylko o kategorie, które się uczą (1.67.0)
    - [ ] 1.67.0-MK.6 „Mniej pytań”: bez „Jak poszło?”, „Przerwa?”, „Po rozmowach…”; „Dalej?” raz (1.67.0)
    - [ ] 1.67.0-MK.7 Hurtem: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji, „Wszystkie jak zapisano (N)”, „Wszystkie odbyły się wg planu (N)” (1.67.0)
+   - [ ] 1.72.0-PL.1 Plan poranny: jedna lista, jedno „Zatwierdź” i jedno „Cofnij” – Tylko Ty (1.72.0)
+   - [ ] 1.72.0-PL.2 Niezamknięte dni i blok z wczoraj w tej samej liście (1.72.0)
+   - [ ] 1.72.0-PL.3 Pytania check-inu, „Strona B” i cele rozwijane w miejscu – Tylko Ty (1.72.0)
+   - [ ] 1.72.0-PA.1 „Zatwierdź” planu porannego z paska pulpitu, panelu ikony i paska okna – Tylko Ty (1.72.0)
+   - [ ] 1.72.0-CH.1 „Check-in „jak zwykle” przyjmuje się sam” (1.72.0)
+   - [ ] 1.72.0-WS.1 „Wstałem teraz” – w oknie, w „⋯” paska i w Ctrl K – Tylko Ty (1.72.0)
+   - [ ] 1.72.0-WS.2 Karta „Wstałeś później?” w jednym kroku (1.72.0)
+   - [ ] 1.72.0-JU.1 Rytuał: linia jutra z typem i pobudką – Tylko Ty (1.72.0)
+   - [ ] 1.72.0-TEL.1 Telefon: lista poranka i „Zatwierdź” przyklejone nad dolnym menu – Tylko Ty (1.72.0)
+   - [ ] 1.72.0-TEL.2 Telefon: „Zatwierdź” pod zwiniętą linią „Teraz”, „Wstałem teraz” i jutro w rytuale – Tylko Ty (1.72.0)
    - [ ] 1.71.0-PA.1 Pasek pulpitu: „Przedłuż +15” od razu, linia „Przedłużono do … · +15 · +30 · Cofnij” – Tylko Ty (1.71.0)
    - [ ] 1.71.0-PA.2 „Skończyłem” przy bloku zadania odhacza zadanie – z paska, panelu bloku, menu kafelka i Ctrl K (1.71.0)
    - [ ] 1.71.0-PA.3 „Przerwa?” milczy przed zaplanowaną regeneracją; „Mniej pytań” od razu po sygnale (1.71.0)
@@ -224,6 +234,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E8c.3 Instalacja w nocy przy zablokowanym ekranie
    - [ ] E8c.1 Start z Windows w zasobniku po zmaksymalizowanym oknie
    - [ ] 1.70.0-AK.2 Laptop: blokada usypiania trzyma się po wybudzeniu – Tylko Ty (1.70.0)
+   - [ ] 1.72.0-KO.1 Dwa urządzenia: to samo „Zatwierdź” na komputerze i na telefonie – Tylko Ty (1.72.0)
    - [ ] 1.71.0-KO.1 Dwa urządzenia: to samo zadanie odhaczone na obu; „Przyjmij nowsze” przy konflikcie bloku – Tylko Ty (1.71.0)
    - [ ] 1.70.0-DA.1 Dwa komputery: zmiana bloku usuniętego na drugim – pytanie, „Zostaw moje” do Historii – Tylko Ty (1.70.0)
    - [ ] 1.70.0-DA.2 Kopia folderu przywrócona w nowe miejsce przy odłączonym starym – Tylko Ty (1.70.0)
@@ -1857,6 +1868,85 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Oczekiwany efekt:** pasek – karta z kropką i pasem tonu z lewej, nazwa, czas, linia postępu, „Skończyłem” pełną zielenią; przy 15 min czas w ochrze, przy 5 i 0 – w czerwieni, pas tonu szerszy; pulsowanie tylko z ustawienia; pasek nie zmienia rozmiaru ani miejsca; po zmianie trybu bez pozostałości starego koloru.
 - **Nie przechodzi, gdy:** pasek wychodzi nad inne okna; zmienia wysokość; stopnie ostrzeżeń nierozróżnialne; widać ciemny pasek okna za jasną treścią.
 
+### 1.72.0 – mniej klikania, runda 2: poranek (D1108–D1113)
+
+#### 1.72.0-PL.1 Plan poranny: jedna lista, jedno „Zatwierdź” i jedno „Cofnij” (1.72.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwy poranek z Twoim planem i folderem w OneDrive (`tests/web/morning-approve.test.ts`, `morning-undo.test.ts` i `tests/e2e/morning-list.spec.ts` sprawdzają zapis i cofanie).
+- **Jak sprawdzić:** rano otwórz „Dziś”, przeczytaj „Zapisze: …” i kliknij „Zatwierdź” bez zmieniania odpowiedzi, potem „Cofnij” w dymku. Zaznacz coś innego (np. termin „na dziś”) i zatwierdź jeszcze raz.
+- **Oczekiwany efekt:** dymek „Zapisano N odpowiedzi · Cofnij”, karta się zwija, granica zatwierdzona, plan bez zmian. „Cofnij” oddaje otwarty wczorajszy dzień, niezatwierdzoną granicę i listę z Twoimi zaznaczeniami. Dymek pojawia się w kilka sekund.
+- **Nie przechodzi, gdy:** zapisze się coś, czego nie było w „Zapisze: …”; plan zmieni się bez zaznaczenia; po „Cofnij” coś zostaje bez słowa albo giną Twoje odpowiedzi; zapis trwa kilkanaście sekund.
+
+#### 1.72.0-PL.2 Niezamknięte dni i blok z wczoraj w tej samej liście (1.72.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/morning-close.test.ts`, `tests/web/morning-undo.test.ts`, `tests/e2e/morning-list.spec.ts`.
+- **Jak sprawdzić:** jednego wieczoru kliknij „Koniec pracy” i nie zamykaj dnia, innego zostaw dzień bez „Koniec pracy” i z biegnącym blokiem elastycznym. Rano kliknij „Zatwierdź”; w drugim przypadku najpierw zaznacz „skończyłem o …” i „jak zapisano”.
+- **Oczekiwany efekt:** dzień z potwierdzonym końcem ma wiersz „Wczoraj: koniec pracy HH:MM” z zaznaczonym „jak zapisano” i zamyka się sam z „Zatwierdź”. Dzień z niejasnym końcem ma „?”, nic nie jest zaznaczone i bez odpowiedzi zostaje otwarty („Bez odpowiedzi zostaje: …”). „skończyłem o …” i zamknięcie wchodzą jednym kliknięciem.
+- **Nie przechodzi, gdy:** godzina jest inna niż Twój klik; aplikacja sama zamyka dzień z niejasnym końcem; blok jest skończony, a dzień został otwarty.
+
+#### 1.72.0-PL.3 Pytania check-inu, „Strona B” i cele rozwijane w miejscu (1.72.0)
+- [ ] Odebrane
+- **Tylko Ty:** wygląd w Twoim oknie w prawdziwy poniedziałek i na początku miesiąca (logika: `tests/web/goals-step.test.ts`, `morning-checkin.test.ts`).
+- **Jak sprawdzić:** otwórz „pytania ▸” przy check-inie; w poniedziałek „pokaż ▸” przy „Strona B tygodnia”; na początku miesiąca „ustaw ▸” przy celach. Na końcu jedno „Zatwierdź”.
+- **Oczekiwany efekt:** wszystko rozwija się pod swoim wierszem, bez osobnych kroków, a „Zatwierdź” zapisuje razem z resztą.
+- **Nie przechodzi, gdy:** trzeba przejść przez osobny krok; wpisane cele giną; karta jest nieczytelna przy wielu wierszach.
+
+#### 1.72.0-PA.1 „Zatwierdź” planu porannego z paska pulpitu, panelu ikony i paska okna (1.72.0)
+- [ ] Odebrane
+- **Tylko Ty:** wygląd linii na Twoim pasku przy 100 % i 125 % (`tests/fs/bar-morning.test.ts`, `tests/web/morning-bar.test.ts`, `tests/e2e/morning-bar.spec.ts` sprawdzają zapis).
+- **Jak sprawdzić:** rano, zanim zatwierdzisz plan w oknie, kliknij „Zatwierdź” w linii „Plan poranny czeka” na pasku pulpitu, w ciągu 10 s „Cofnij”, potem zatwierdź z panelu ikony. Innego dnia zaznacz najpierw na karcie odpowiedź inną niż „bez zmian”.
+- **Oczekiwany efekt:** pod słowami linii stoi lista „Zapisze: …”; zapis jest taki sam jak z karty, a „Cofnij” oddaje wszystko. We wszystkich paskach ta sama linia. Gdy na karcie czeka Twoje zaznaczenie, pasek ma samo „Otwórz”.
+- **Nie przechodzi, gdy:** zapis różni się od karty; wczoraj zostaje otwarte mimo „wczoraj jak zapisano”; słowa są ucięte; pasek wychodzi nad inne okna.
+
+#### 1.72.0-CH.1 „Check-in „jak zwykle” przyjmuje się sam” (1.72.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/checkin-auto.test.ts`, `tests/fs/checkin-auto.test.ts`, `tests/e2e/morning-bar.spec.ts`.
+- **Jak sprawdzić:** Ustawienia → „Plan dnia” → włącz przełącznik. Nie odpowiadaj na „Jak się czujesz?”, zacznij pierwszy blok pracy i odczekaj minutę. Potem cofnij ten start na liście „Zrobione automatycznie”. Sprawdź też poranek po nocy krótszej niż zwykle.
+- **Oczekiwany efekt:** pasek mówi „Check-in przyjęty: jak zwykle · Zmień · ×”; po cofnięciu startu linia znika, a pytanie wraca. Po krótkiej nocy nic się nie przyjmuje. Przy wyłączonym przełączniku wszystko działa jak dotąd.
+- **Nie przechodzi, gdy:** check-in przyjmuje się przy bloku, który nie jest pracą, przy wyłączonym przełączniku albo po krótkiej nocy; zostaje po cofniętym starcie.
+
+#### 1.72.0-WS.1 „Wstałem teraz” – w oknie, w „⋯” paska i w Ctrl K (1.72.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwy późniejszy poranek i pasek na Twoim pulpicie (`tests/fs/woke-now.test.ts`, `tests/unit/engine/woke-now.test.ts`, `tests/e2e/poranek-i-jutro.spec.ts` sprawdzają działanie).
+- **Jak sprawdzić:** wstań później i przed 12:00, zanim cokolwiek zaczniesz, kliknij „Wstałem teraz” obok „pobudka” albo w „⋯” paska. Potem „Cofnij”. Drugi raz poczekaj, aż stały blok zacznie się sam, i dopiero wtedy kliknij „Cofnij”.
+- **Oczekiwany efekt:** pobudka = teraz (do 5 min), poranne bloki idą później, rutyna zaczęta sama wraca do planu, bloki stałe stoją; wynik „Przesunięto N bloków o M min · Cofnij”. „Cofnij” oddaje wszystko naraz, a stały blok trwa dalej. Po ręcznym starcie bloku przycisku nie ma.
+- **Nie przechodzi, gdy:** przesunął się blok stały; rutyna została na starej godzinie; wróciła tylko część albo odmowa, choć niczego nie zmieniałeś.
+
+#### 1.72.0-WS.2 Karta „Wstałeś później?” w jednym kroku (1.72.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/late-wake-card.test.ts`, `tests/fs/late-wake.test.ts`.
+- **Jak sprawdzić:** rano przeciągnij pierwszy blok o co najmniej 20 min później; raz wcześniej odwołaj śniadanie.
+- **Oczekiwany efekt:** jedno pytanie z listą i „Zastosuj · Nie”; odwołanego bloku na liście nie ma; plan po „Zastosuj” jest dokładnie taki jak lista, całość cofa jedno „Cofnij”.
+- **Nie przechodzi, gdy:** jest osobny krok „Tak”; plan różni się od listy; „Zastosuj” odmawia za każdym razem.
+
+#### 1.72.0-JU.1 Rytuał: linia jutra z typem i pobudką (1.72.0)
+- [ ] Odebrane
+- **Tylko Ty:** wygląd linii w Twoim oknie (`tests/web/ritual-tomorrow.test.ts`, `tests/e2e/poranek-i-jutro.spec.ts` sprawdzają liczby i „Cofnij”).
+- **Jak sprawdzić:** wieczorem otwórz „Rytuał zamknięcia”. Zmień pobudkę jutra, Enter, „Cofnij”; tak samo typ dnia. Na końcu Ctrl+Enter.
+- **Oczekiwany efekt:** linia „Jutro <dzień> · <typ> ▾ · pobudka … · pierwszy stały blok … · N bloków · Otwórz jutro”, te same liczby co po „Otwórz jutro”; pora snu przelicza się od razu, a „Cofnij” ją oddaje.
+- **Nie przechodzi, gdy:** liczby są inne; tekst jest ucięty; Ctrl+Enter nie zamyka dnia.
+
+#### 1.72.0-KO.1 Dwa urządzenia: to samo „Zatwierdź” na komputerze i na telefonie (1.72.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa synchronizacja OneDrive i telefonu (`tests/web/morning-approve.test.ts` sprawdza łączenie zapisów).
+- **Jak sprawdzić:** kliknij „Zatwierdź” na komputerze i na telefonie, zanim się zsynchronizują.
+- **Oczekiwany efekt:** przy tych samych odpowiedziach nie ma pytania o konflikt.
+- **Nie przechodzi, gdy:** pojawia się karta konfliktu albo dwa check-iny.
+
+#### 1.72.0-TEL.1 Telefon: lista poranka i „Zatwierdź” przyklejone nad dolnym menu (1.72.0)
+- [ ] Odebrane
+- **Tylko Ty:** dotyk na iPhonie (`tests/e2e-mobile/morning-list-phone.spec.ts` sprawdza 320 i 390 px oraz tekst 130 %).
+- **Jak sprawdzić:** rano otwórz „Dziś”, przewiń listę, rozwiń „pytania ▸”, zatwierdź i cofnij. Zwiń kartę, gdy czeka check-in.
+- **Oczekiwany efekt:** „Zatwierdź” na całą szerokość stoi nad dolnym menu, osiem pytań mieści się nad nim; zwinięta karta to jeden niski wiersz.
+- **Nie przechodzi, gdy:** przycisk zasłania pytania albo menu; coś jest ucięte; zwinięta karta ma „Zatwierdź” bez słów, co zapisze.
+
+#### 1.72.0-TEL.2 Telefon: „Zatwierdź” pod zwiniętą linią „Teraz”, „Wstałem teraz” i jutro w rytuale (1.72.0)
+- [ ] Odebrane
+- **Tylko Ty:** dotyk na iPhonie (`tests/e2e-mobile/morning-bar-phone.spec.ts`, `poranek-i-jutro-phone.spec.ts`).
+- **Jak sprawdzić:** rano spójrz pod linię „Teraz”, kliknij „Zatwierdź” i „Cofnij”. Gdy wstaniesz później – „Wstałem teraz” obok godziny pobudki. Wieczorem zmień pobudkę jutra na karcie rytuału.
+- **Oczekiwany efekt:** wiersz planu z listą stoi od razu, wynik i „Cofnij” są w tym samym miejscu; „Wstałem teraz” trafia się palcem; jutro stoi w trzech wierszach.
+- **Nie przechodzi, gdy:** słowa są ucięte; wiersz pojawia się dopiero po rozwinięciu paska; dotknięcie trafia w sąsiedni przycisk.
+
 ### 1.71.0 – mniej klikania, runda 2: krótkie skróty (D1094–D1107, D1126)
 
 #### 1.71.0-PA.1 Pasek pulpitu: „Przedłuż +15” od razu, linia „Przedłużono do … · +15 · +30 · Cofnij” (1.71.0)
@@ -2548,7 +2638,7 @@ Nie blokują odbioru.
 - [ ] Odebrane
 - **Automatycznie:** `tests/unit/engine/timer-1-22.test.ts`, `tests/unit/engine/e3-plan.test.ts`, `tests/unit/engine/day-rules-e8.test.ts`.
 - **Jak sprawdzić:** rano przy rutynie zaczętej samej kliknij „Cofnij” na liście „Zrobione automatycznie” i przeciągnij rutynę na osi o 30 min później.
-- **Oczekiwany efekt:** karta „Wstałeś później? <rutyna> stoi o HH:MM, 30 min później niż w planie”; „Tak” pokazuje posiłki i opiekę przed pierwszym blokiem stałym przesunięte o 30 min; „Zastosuj” je przesuwa. Śniadanie albo inny blok, który zaczął się sam przed pobudką, jest na liście z dopiskiem „start zostanie cofnięty” i po „Zastosuj” stoi na nowej godzinie, niezaczęty.
+- **Oczekiwany efekt:** karta „Wstałeś później? <rutyna> stoi o HH:MM, 30 min później niż w planie”; od razu z listą (od 1.72.0 bez kroku „Tak”): posiłki i opieka przed pierwszym blokiem stałym przesunięte o 30 min; „Zastosuj” je przesuwa. Śniadanie albo inny blok, który zaczął się sam przed pobudką, jest na liście z dopiskiem „start zostanie cofnięty” i po „Zastosuj” stoi na nowej godzinie, niezaczęty.
 - **Nie przechodzi, gdy:** karta pojawia się przy samym pierwszym użyciu komputera; pojawia się po przesunięciu o 15 min albo po południu; znika po przesunięciu rutyny z powrotem, zanim odpowiesz; po „Zastosuj” śniadanie zostaje jako zjedzone o planowanej godzinie.
 
 ---

@@ -15,6 +15,8 @@ import { plannedSpan, type BlockInfo } from './engine/blocks'
 import { answered, contactEnded, regenAhead, waterDue, workRunStart, type CareSettings } from './engine/care'
 import { FELT_COSTS, type AnyEvent, type FeltCost } from './model/events'
 import type { DayContext, DayState } from './engine/day'
+import { overrunOn } from './engine/groupEdit'
+import { LATE_FROM_MIN, overrunAction, overrunText as overlapLineText } from './engine/rigid'
 import { energyNow, type Descent, type EnergyState } from './engine/energy'
 import { reserveMessageId } from './engine/game'
 import { hardEndCurrent, type HardEndNow } from './engine/hardEnd'
@@ -24,8 +26,8 @@ import { NO_PERSON_WORD } from './model/rd'
 import { isRunningRequest, lastRunEnd, OPEN, ranMinutes, pausedPlaceOf, workSince, type AutoAction, type BlockFact, type RequestFact } from './engine/facts'
 import { atOf, type Grid } from './engine/grid'
 import { ritualDue } from './engine/ritual'
-import { reminderWords, remindersDue } from './engine/reminders'
-import { checkinActions } from './engine/checkin'
+import { checkinAcceptedStands, reminderWords, remindersDue } from './engine/reminders'
+import { CHECKIN_ACCEPTED_TEXT, CHECKIN_CHANGE_LABEL, checkinAcceptedLineId, checkinActions } from './engine/checkin'
 import { ROUTINE_LINE_MIN, routinesDue } from './engine/routineCheck'
 import { TASK_ANSWERS, TASK_LINE_MIN, taskLineText, taskQuestions } from './engine/cases'
 import { logicalDayOf } from './time/day'
@@ -595,9 +597,12 @@ export function engineView(i: EngineInput): WidgetView {
           ? { id: selfStartLineId(state.grid.date, n.block), text: selfStartSkippedText(nameOf(n.block), clockOf(n.at)), actions: [{ id: 'unskip', label: 'Cofnij' }], dot: false, at: n.at }
           : { id: selfStartLineId(state.grid.date, n.block), text: selfStartText(nameOf(n.block), clockOf(n.at)), actions: [{ id: SELF_START_SKIP, label: 'Nie zaczynaj' }], dot: false, at: n.at }
       )
+    // D1115: the block in front runs into the next one by 5 min or more – the line of „Dziś” (its rule, its number); then no „trwa dłużej niż plan”.
+    const overlap = front && state.grid.date === logicalDayOf(now) ? overrunOn({ ctx: i.ctx, state, energy: i.energy ?? undefined }, state.grid.date) : null
+    const runsInto = overlap && overlap.minutes >= LATE_FROM_MIN ? overlap : null
     // D668: the block in front 15 min past its planned end – a quiet line (no dot, no sound) without a button of its own: the row's
     // „Skończyłem: <nazwa>” ends it (D681); never beside an open „Dalej?” (it asks of that block already – no double).
-    if (front && !question && now >= front.endsAt + OVERRUN_LINE_MIN * MIN) lines.push({ id: `overrun:${front.fg.info.id}`, text: overrunText(nameOf(front.fg.info.id)), actions: [], dot: false })
+    if (front && !question && !runsInto && now >= front.endsAt + OVERRUN_LINE_MIN * MIN) lines.push({ id: `overrun:${front.fg.info.id}`, text: overrunText(nameOf(front.fg.info.id)), actions: [], dot: false })
     // The break after 90 min of continuous work (D234: a dot, no notification); in a session or a class it waits; „mniej pytań” never asks it (D1072),
     // nor does a regeneration of the plan within the next 15 min (D1094).
     const regenSoon = regenAhead(state, t)
@@ -614,6 +619,8 @@ export function engineView(i: EngineInput): WidgetView {
     }
     lines.push(...reserveLines(i, modes))
     lines.push(...dayLines(i, t, modes, nameOf, clockOf, isWork))
+    // After the day's questions (it may stand as long as the block runs), before the routines and the tasks to tick off; also beside „Dalej?” – it asks of another thing.
+    if (runsInto) lines.push({ id: `overlap:${runsInto.onto}`, text: overlapLineText(nameOf(runsInto.onto)), actions: [{ id: 'shift', label: overrunAction(runsInto.minutes), value: runsInto.minutes }], dot: false })
   }
   // Routines to tick off (D328): quiet lines after all the others (no dot – in a quiet mode they fold into „⋯”), today,
   // for 3 h after the routine; the card in „Dziś” keeps them to the day's end (T520).
@@ -646,6 +653,9 @@ export function engineView(i: EngineInput): WidgetView {
     const actions = r.checkin ? checkinActions(i.shortNight === true) : [{ id: 'open', label: w.open }, { id: 'notToday', label: 'nie dziś' }]
     lines.push({ id: r.line, text: w.text, actions, dot: false })
   }
+  // D1111: the check-in accepted by itself is said, with the way to answer it after all.
+  if (checkinAcceptedStands({ ctx: i.ctx, state, now, modes, energyOn: i.energy?.enabled ?? false }))
+    lines.push({ id: checkinAcceptedLineId(state.grid.date), text: CHECKIN_ACCEPTED_TEXT, actions: [{ id: 'change', label: CHECKIN_CHANGE_LABEL }, { id: 'close', label: '×', aria: 'Zamknij – zostaje „jak zwykle”' }], dot: false })
 
   const water = waterDue(events, state, t, now, i.care, { night: modes.night, disconnect: hidden })
   const session = !!fg && fg.info.rules.kind === 'session'

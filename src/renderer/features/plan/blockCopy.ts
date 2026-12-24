@@ -181,7 +181,7 @@ export async function copyTemplateBlock(o: { templateId: string; from: string; d
     const c = templateCopy(o.day, o.block, o.startMin, id)
     pushed = c.pushed
     put = c.put
-    write(rel, before, templateJson(withTemplateVersion(t, o.from, (v) => ({ blocks: withTemplateChange(v, c) })), before))
+    write(rel, before, templateJson(withTemplateVersion(t, o.from, (v) => ({ blocks: withTemplateChange(v, c, o.day.ctx.date) })), before))
     return null
   })
   const base = { outcomes: r.outcomes, ...(r.sent ? { sent: r.sent } : {}) }

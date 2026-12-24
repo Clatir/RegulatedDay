@@ -35,7 +35,7 @@ export function engineAction(a: GroupAction): EngineAction {
     case 'shift':
       return { k: 'shift', minutes: a.minutes }
     case 'shiftRest':
-      return { k: 'shiftRest', minutes: a.minutes }
+      return { k: 'shiftRest', minutes: a.minutes, ...(a.late ? { late: true } : {}) }
     case 'moveTo':
       return { k: 'moveTo', date: a.date }
     default:

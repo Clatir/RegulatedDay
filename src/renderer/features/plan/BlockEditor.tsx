@@ -131,6 +131,7 @@ export function BlockEditor({
   scopeNote,
   dayNotes,
   lengthSource,
+  hourSource,
   lengthByChoice = false,
   suggest,
   historyOf,
@@ -201,6 +202,8 @@ export function BlockEditor({
   dayNotes?: ReactNode
   /** D649: under „Długość” – the button that writes the block's length to its source („Dziś”: a block of a template); left out – none. */
   lengthSource?: ReactNode
+  /** D1119: under „Początek” – the button that writes the block's hour to its template („Dziś”); left out – none. */
+  hourSource?: ReactNode
   /**
    * D662 (T3098): the block is defined here (a new block, a block of your own in „Dziś”, a template's, a series') – a change of its subcategory or variant
    * gives it the new choice's default length while its length is the one its choice before gave it (`chosenLength`). Left out – the length stays.
@@ -379,6 +382,8 @@ export function BlockEditor({
           ) : (
             <TimeField value={block.startMin} onCommit={(startMin) => set({ startMin })} check={skipped} commitSame={commitSame} aria-label="Godzina początku" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-start" />
           )}
+          {/* D1119: „Zapisz godzinę na stałe w szablonie” – the screen gives it when the block's hour is not its template's. */}
+          {hourSource}
         </div>
       </Field>
       <Field label="Koniec" labelWidth={92}>

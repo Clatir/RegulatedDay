@@ -28,7 +28,7 @@ import { likeArg } from '@shared/similar'
 import { EntryPreview, PersonChips } from '../features/cases/QuickRequest'
 import { useTaskLike } from '../features/cases/TaskLikeHint'
 import { barBackground, TONE_SETS, type Theme, type WarnStep } from '@shared/theme'
-import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barLines, barStepText, cutOffHint, END_WORK_TODAY_TEXT, EXTEND_LABEL, EXTEND_MIN, FEWER_LABEL, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, seenIds, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE } from '@shared/widget'
+import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barLines, barStepText, cutOffHint, END_WORK_TODAY_TEXT, EXTEND_LABEL, EXTEND_MIN, FEWER_LABEL, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, seenIds, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE, WOKE_NOW_LABEL } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine, useTheme } from '../store/machine'
 import { CommitField } from '../components/fields'
@@ -885,7 +885,7 @@ function Line({ line, mode, onSteps, row }: { line: BarLine; mode: BarMode; onSt
       accent={a.accent}
       pressed={a.more ? open === a.id : undefined}
       {...(a === close ? { look: 'close' as const } : row === 'result' && a.id === 'undo' ? { look: 'undo' as const } : answer(answers))}
-      onAct={() => (a.more ? setOpen(open === a.id ? null : a.id) : a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id))}
+      onAct={() => (a.more ? setOpen(open === a.id ? null : a.id) : a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id, a.value))}
     >
       {a.label}
     </BarButton>
@@ -921,10 +921,17 @@ function Line({ line, mode, onSteps, row }: { line: BarLine; mode: BarMode; onSt
   )
   // `data-busy`: its ±5 min stand open – a click beside them in the panel never opens the main window (D558).
   const busy = pick != null || more ? 'on' : undefined
+  // D1109: what the button writes, said before the click – under the words (a row of its own; no tooltip: it would be a window of its own, D229).
+  const detail = line.detail && (
+    <span className={cx('min-w-0 text-[11.5px] leading-snug text-muted', row !== 'question' && 'basis-full')} data-testid={`bar-detail-${kind}`}>
+      {line.detail}
+    </span>
+  )
   if (row === 'question')
     return (
       <div className={cx('relative flex min-w-0 flex-col gap-1.5', close && 'pr-[44px]')} data-testid={`bar-line-${line.id}`} data-busy={busy}>
         <span className="min-w-0 text-[12.5px] leading-snug text-fg">{line.text}</span>
+        {detail}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-row="answers">
           {buttons}
         </div>
@@ -936,6 +943,7 @@ function Line({ line, mode, onSteps, row }: { line: BarLine; mode: BarMode; onSt
       {line.dot && !row && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" aria-label="czeka na kliknięcie" />}
       <span className={cx('min-w-0 leading-snug text-fg', row ? 'text-[12.5px]' : 'text-[12px]')}>{line.text}</span>
       {buttons}
+      {detail}
     </div>
   )
 }
@@ -1511,6 +1519,17 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
                     {label}
                   </BarButton>
                 ))}
+              </div>
+            )}
+            {/* D1113: „Wstałem teraz” – while the engine offers it (a morning later than planned, nothing begun by hand); what it does stands under it. */}
+            {view.wokeNow && (
+              <div className="flex flex-col items-start gap-0.5">
+                <BarButton mode={mode} testId="bar-woke-now" onAct={() => (act('wokeNow'), setUnfold(null))}>
+                  {WOKE_NOW_LABEL}
+                </BarButton>
+                <span className="text-[11.5px] leading-snug text-muted" data-testid="bar-woke-now-hint">
+                  {view.wokeNow}
+                </span>
               </div>
             )}
             {view.buttons.cutOff && (

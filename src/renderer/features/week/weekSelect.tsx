@@ -12,6 +12,8 @@ import type { MonthNamed } from '@shared/engine/calendarViews'
 import type { HorizonBlock } from '@shared/engine/week'
 import { groupCount } from '@shared/groupText'
 import { blockNotSeries } from '@shared/engine/series'
+import { judgePermanent } from '@shared/engine/templatePermanent'
+import { useData } from '../../store/data'
 import type { Costs } from '@shared/model/categories'
 import type { GroupView } from '../../store/groupLine'
 import { removeBlocksTarget, blockKey, blockSummary, menuCtxOf, parseBlockKey, REPEAT_OUTSIDE_TEXT, weekOrder, type MenuBlock, type MenuState } from '../plan/groupMenu'
@@ -85,6 +87,8 @@ export interface GroupTile {
   cost?: { costs: Costs } | null | undefined
   /** Begun outside the plan – no block of the plan (D1102: no series of it). */
   outsidePlan?: boolean | undefined
+  /** The day has it at another hour than its template (`HorizonBlock.hourChanged`, D1119). */
+  hourChanged?: true | undefined
 }
 
 /** „Zaznaczone: 3 bloki · 2 h” – the line of the month's bars in the calendar's actions: the count with its noun, then the time of the summary (one block – the count only). */
@@ -108,7 +112,8 @@ export interface WeekGroup {
 }
 
 export function useWeekGroup(o: {
-  days: ReadonlyArray<{ date: string; blocks: readonly GroupTile[] }>
+  /** `templateId` – the template that made the day (D1119: where a block of yours goes for good). */
+  days: ReadonlyArray<{ date: string; blocks: readonly GroupTile[]; templateId?: string | null }>
   scope: string
   today: string
   energy: boolean
@@ -156,6 +161,7 @@ export function useWeekGroup(o: {
   // Stable while the days are (the menu counts its entries again only when they change).
   const today = o.today
   const { days } = o
+  const templates = useData((s) => s.templates)
   const blocksOf = useCallback(
     (ids: readonly string[]): MenuBlock[] => {
       // The rest of each day (N17): from its earliest selected block – none left there, the entry says so (T2494).
@@ -170,15 +176,27 @@ export function useWeekGroup(o: {
           return [date, day ? restLeftIn(day, dayIds) : true] as const
         })
       )
+      // D1119: by what the tile says of its block – the save judges the day's plan in its turn.
+      const permanentIn = (b: GroupTile, date: string) =>
+        judgePermanent({
+          templates,
+          block: { id: b.id, requests: b.named.requests, ...(b.named.origin ? { origin: b.named.origin } : {}), sourceId: b.named.sourceId ?? null, task: b.named.task ?? null },
+          date,
+          today,
+          templateId: days.find((d) => d.date === date)?.templateId ?? null,
+          state: stateOfWeek(b.state),
+          moved: b.hourChanged === true,
+          outsidePlan: b.outsidePlan === true
+        })
       return ids.flatMap((k) => {
         const b = byKey.get(k)
         if (!b) return []
         const date = parseBlockKey(k).date
         const notSeries = b.outsidePlan ? REPEAT_OUTSIDE_TEXT : blockNotSeries(b.named)?.message
-        return [{ id: k, categoryId: b.categoryId, variantId: b.named.variantId ?? null, routine: b.named.routine ?? null, costs: b.cost?.costs ?? null, state: stateOfWeek(b.state), movable: b.movable === true, notToday: date !== today, pastDay: date < today, restNone: left.get(date) === false, ...(notSeries ? { notSeries } : {}) }]
+        return [{ id: k, categoryId: b.categoryId, variantId: b.named.variantId ?? null, routine: b.named.routine ?? null, costs: b.cost?.costs ?? null, state: stateOfWeek(b.state), movable: b.movable === true, notToday: date !== today, pastDay: date < today, restNone: left.get(date) === false, ...(notSeries ? { notSeries } : {}), permanent: permanentIn(b, date) }]
       })
     },
-    [byKey, today, days]
+    [byKey, today, days, templates]
   )
   return {
     sel,

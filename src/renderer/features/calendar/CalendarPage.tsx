@@ -157,7 +157,7 @@ export function CalendarPage() {
   const namesOf = useCallback((d: string) => ({ rd, settings: settingsOn(rd.settings, d), routines, requests }), [rd, routines, requests])
   // The cells as they are drawn (once per change): the bars of the blocks in them are what the blocks' selection runs over (N18).
   const cells = useMemo(() => new Map(dates.map((d) => [d, monthCellView(monthDays.get(d) ?? emptyMonthDay(d), shownEvents, namesOf(d), theme, brightness)])), [dates, monthDays, shownEvents, namesOf, theme, brightness])
-  const barDays = useMemo(() => dates.map((d) => ({ date: d, blocks: (cells.get(d)?.bars ?? []).flatMap((b) => (b.block ? [b.block] : [])) })), [dates, cells])
+  const barDays = useMemo(() => dates.map((d) => ({ date: d, templateId: monthDays.get(d)?.templateId ?? null, blocks: (cells.get(d)?.bars ?? []).flatMap((b) => (b.block ? [b.block] : [])) })), [dates, cells, monthDays])
   // Ctrl+A takes the bars of the month's own days (as Ctrl+A of the days takes the days of the month, not the neighbours of its grid).
   const monthBarKeys = useMemo(() => weekOrder(barDays.filter((d) => d.date.startsWith(month))), [barDays, month])
   // Blocks and days exclude each other: while a block is selected the days' keys (Ctrl+A, Esc) are not heard, and the blocks' keys only while one is.

@@ -68,6 +68,9 @@ import { planSource, tileSource } from '../plan/costSourceSave'
 import { blockLengthSource } from '../plan/lengthSourceSave'
 import { LengthRestoreButton, LengthSourceButton } from '../plan/CostSourceButton'
 import { afterPanelSave, notePanelSave, restoreTemplateLength, saveTemplateDuration, templateLengthBack, templateLengthOf, type PanelSave } from '../plan/templateCost'
+import { permanentOfDay, permanentOffers } from '../plan/permanent'
+import type { PermanentKind } from '@shared/engine/templatePermanent'
+import { PermanentButton, PermanentNote } from '../plan/PermanentButtons'
 import { blockScale } from '../plan/blockScale'
 import { sourceDiff, sourceDiffText, templateIndexOn } from '@shared/engine/costSource'
 import { blockName, type Names } from '../plan/blockView'
@@ -137,6 +140,7 @@ import { MorningPlan } from './MorningPlan'
 import { CopyDayDialog, moveBlockTo, MoveDialog, tomorrowFor } from './MoveDialogs'
 import { RoutineCards } from './RoutineCard'
 import { TypeChangeDialog } from './TypeChangeDialog'
+import { useWokeNow, WokeNowButton } from './WokeNow'
 import { ritualDue } from '@shared/engine/ritual'
 import { GameLine } from '../game/GameLine'
 import { PeersFreshness } from '../settings/ComputersSection'
@@ -148,7 +152,6 @@ import { pushedText } from '@shared/engine/pushApart'
 import { hiddenBlocksAmong, useVisibleBlocks } from '../calendars/calendarFilter'
 import { CalendarChips } from '../calendars/CalendarChips'
 import { axisWithRevealed, useVisibleAllDayIn } from '../calendars/visibleViews'
-import { UnclosedDays } from '../ritual/UnclosedDays'
 import { dragPreview } from '@shared/engine/groupDrag'
 import { dragDayGroup } from '../plan/groupDrag'
 import { PHONE_ROW_BUTTON, PhoneDayRow } from './PhoneDayRow'
@@ -486,6 +489,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // T1720: the entries by the engine's rules on the day as the axis shows it (the write judges again, in its turn).
   const judge = useCallback((ids: readonly string[]) => judgeBlocks(model, ids, today), [model, today])
   const where = useMemo(() => ({ date }), [date])
+  // D1119: „Na stałe w szablonie” – the hour, a new block, one called off (the panel's buttons and the menu's entries).
+  const permanentOn = useCallback((b: PlanBlock, state: MenuState) => permanentOfDay(model, b, today, state, templates), [model, today, templates])
   // D953 a: „Dodaj blok równolegle” – off for a block nothing may stand beside (ended, parked, cancelled, its time gone by, a day gone by – as „Zaplanuj…”
   // beside it, D694 `besideOpen`); the pick is the draft's (`besideNewDraft`, below – a ref: the menu's entries count once).
   const parallelAdd = useRef<(id: string) => void>(() => undefined)
@@ -511,7 +516,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     judge,
     saveAs: true,
     snapshot: model.snapshot.blocks,
-    parallel: parallelOn
+    parallel: parallelOn,
+    permanent: permanentOn
   })
   // D1081: the palette (Ctrl K) acts on the block selected here – the screen says which while it is open (the open block is selected too).
   const selectedKey = group.sel.selected.join('\u0000')
@@ -563,6 +569,27 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const started = blockFact?.startedAt != null
   const begun: 'no' | 'over' | 'open' = !started ? 'no' : isToday && blockFact?.endedAt == null ? 'open' : 'over'
   const byCancel = block != null && !draft && leavesByCancel(block.id, model.snapshot, model.dayFile, { date, plan })
+  // D1119: what the block of the panel keeps for good; its save waits for the field the click left (as the length's). One leaving the day too – the panel goes with it, as „Usuń”.
+  const blockTile = block && !draft ? axisItems.items.find((i) => i.id === block.id) : undefined
+  const blockState: MenuState = block && blockTile ? stateOf(block.id, blockTile) : 'open'
+  const permanent = block && !draft ? permanentOn(block, blockState) : null
+  const permanentButtons = (kinds: readonly PermanentKind[]) =>
+    block &&
+    permanent &&
+    permanentOffers(permanent, { date, id: block.id, state: blockState, today })
+      .filter((o) => kinds.includes(o.kind))
+      .map((o) => (
+        <PermanentButton
+          key={o.kind}
+          offer={o}
+          under={o.kind === 'hour'}
+          save={(run) => {
+            commitActiveField()
+            if (o.kind === 'cancel' && blockState === 'open') setSelected(null)
+            return afterPanelSave(panelSave, block.id, run)
+          }}
+        />
+      ))
   const currentType = typeNow
   const lateWake = useMemo(() => (isToday ? detectLateWake(model.ctx, model.state, model.dayFile) : null), [isToday, model])
   const nowMin = logicalMinuteOf(date, now)
@@ -1071,9 +1098,13 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       {DAY_TYPE_NAMES[currentType]}
     </button>
   )
+  // D1113: „Wstałem teraz” beside the wake, in the morning it stands for. On the phone it takes the place of the word „pobudka” (the axis says it at its
+  // line, the field keeps its name for the reader), so the row stays one and the axis loses nothing (D898, D1036).
+  const woke = useWokeNow(model, isToday)
+  const wokeButton = woke && <WokeNowButton model={model} offer={woke} />
   const wakeField = (
     <label className={cx('flex items-center gap-1.5 text-[12px] text-muted', !compact && 'ml-2')}>
-      pobudka
+      {!(compact && woke) && 'pobudka'}
       <TimeField
         value={model.ctx.wakeMin}
         range={RANGES.wakeMin}
@@ -1083,6 +1114,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
         data-testid="day-wake"
       />
     </label>
+  )
+  const notes = isToday && (
+    <div className={cx('flex flex-wrap items-center gap-x-3', dense && !woke ? 'min-w-0 flex-[1_1_7rem]' : 'basis-full', dense && 'empty:hidden')} data-testid="day-head-notes">
+      <GameLine />
+      <PeersFreshness />
+    </div>
   )
   const addBlock = (
     <button type="button" className="btn h-[26px] border-accent bg-accent font-medium text-on-accent" onClick={newHere} data-testid="day-add">
@@ -1138,6 +1175,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
           </button>
           {typeButton}
           {wakeField}
+          {wokeButton}
           {isToday && (
             <>
               <GameLine />
@@ -1154,37 +1192,30 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
           {/* D898: „Gęsta” – 8 px between the rows and 10 px over the first (the sides stay 16 px: the pools' tab and its hit area are counted on them, T4499). */}
           <div className={cx('flex flex-col', dense ? 'gap-2 px-4 pt-2.5 pb-3' : 'gap-3 p-4')} data-testid="day-column">
             {compact && (
-              <div className={cx('flex flex-wrap items-center', dense ? 'gap-x-2 gap-y-3.5' : 'gap-x-3 gap-y-2')} data-testid="day-controls">
+              // Dense: 1 px more under the row, so the reach of its buttons (7 px, `phone.css`) does not lie under that of the card's heading below it.
+              <div className={cx('flex flex-wrap items-center', dense ? 'gap-x-2 gap-y-3.5 pb-px' : 'gap-x-3 gap-y-2')} data-testid="day-controls">
                 {typeButton}
                 {wakeField}
+                {wokeButton}
                 {dense ? (
                   // The notes stand between the wake and „+ Blok” in the one row; they go under only when they do not fit (their own words wrap, not the row's).
+                  // Beside „Wstałem teraz” there is no room: they stand under the row, „+ Blok” keeps its place.
                   <>
-                    {isToday ? (
-                      <div className="flex min-w-0 flex-[1_1_7rem] flex-wrap items-center gap-x-3 empty:hidden" data-testid="day-head-notes">
-                        <GameLine />
-                        <PeersFreshness />
-                      </div>
-                    ) : null}
+                    {!woke && notes}
                     <span className="ml-auto flex">{addBlock}</span>
+                    {woke && notes}
                   </>
                 ) : (
                   <>
                     <span className="flex-1" />
                     {addBlock}
-                    {isToday && (
-                      <div className="flex basis-full flex-wrap items-center gap-x-3" data-testid="day-head-notes">
-                        <GameLine />
-                        <PeersFreshness />
-                      </div>
-                    )}
+                    {notes}
                   </>
                 )}
               </div>
             )}
             <AllDayLines page="today" />
             {lateWake && lateShown && <LateWakeCard model={model} lw={lateWake} names={names} />}
-            {isToday && ritualFrom && <UnclosedDays />}
             {isToday && <MorningPlan model={model} names={names} anchor={morningRef} />}
             {ritual && (
               <div ref={ritualRef} data-prompt-card="true">
@@ -1450,6 +1481,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             dayNotes={<BlockDayNotes model={model} names={names} today={today} onShow={closePanel} openId={block.id} />}
             // D649: a block of a template whose length on this day is not the template's – „Zapisz długość na stałe w szablonie „X””.
             lengthSource={draft || date < today ? undefined : lengthSourceOf(block)}
+            // D1119: a block of a template at another hour than the template's – „Zapisz godzinę na stałe w szablonie „X” od …”.
+            hourSource={permanentButtons(['hour'])}
             // „Zamknij” leaves a new block – saved as it stands, a bare click of the axis untouched thrown away (D461, T1045); Esc
             // throws away only an untouched one whose save has not started, any other it leaves as „Zamknij” does (T1080).
             onClose={closePanel}
@@ -1510,6 +1543,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                   >
                     {cancelWord ? 'Odwołaj na ten dzień' : 'Usuń'}
                   </button>
+                  {/* D1119: the same for good – a block of yours into the day's template, the template's block out of it; one with a source of its own – where it is changed. */}
+                  {permanentButtons(['add', 'cancel'])}
+                  {permanent && <PermanentNote judged={permanent} />}
                 </>
               )
             }

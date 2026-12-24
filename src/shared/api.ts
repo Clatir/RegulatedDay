@@ -4,6 +4,7 @@
  */
 import type { CalibrationPeriod, CostProposal, FeltCounts, FeltEstimate, ReviewPrompt, TimeProposal } from './engine/calibration'
 import type { Celebration, GameView } from './engine/progress'
+import type { CheckinWriteResult } from './engine/checkin'
 import type { SideB } from './engine/sideB'
 import type { StatsPeriod, StatsResult } from './engine/stats'
 import type { DurationHistory } from './engine/durationHistory'
@@ -19,9 +20,12 @@ import type { QuickCategory } from './quickDates'
 import { priorityFrom, type Priority } from './model/requests'
 import { isIsoDate } from './time/zone'
 import type { ResultCode } from './engine/timer'
+import type { LateWakeShown, LateWakeUndo } from './engine/lateWakeApply'
+import type { WokeNowUndo } from './engine/wokeNow'
 import type { GroupSkip } from './engine/groupEdit'
 import type { DayRun, DoneSkipWhy } from './engine/templateApply'
-import type { CloseHow } from './model/events'
+import type { Answer, CloseHow } from './model/events'
+import type { LoggedPools } from './model/categories'
 import type { DayTypeId } from './model/settings'
 import type { ZjazdDay, ZjazdWarning } from './import/zjazdy'
 import type { SeriesRule, SpecialDays } from './model/series'
@@ -30,7 +34,7 @@ import type { Device } from './sync/presence'
 import type { AttachmentOwner } from './model/attachment'
 import type { IdentityKind } from './identity'
 import type { Rect } from './bounds'
-import type { BarSpot, MachinePrefs } from './machine'
+import type { BarKey, BarSpot, KeyOwner, MachinePrefs } from './machine'
 import type { WidgetView } from './widget'
 import type { UpdateView } from './updateView'
 
@@ -90,12 +94,18 @@ export const CH = {
   ritualAnswer: 'rd:ritualAnswer',
   closeDay: 'rd:closeDay',
   undoClose: 'rd:undoClose',
+  checkin: 'rd:checkin',
+  undoCheckin: 'rd:undoCheckin',
   groupLog: 'rd:groupLog',
   undoGroupLog: 'rd:undoGroupLog',
   confirmPast: 'rd:confirmPast',
   undoConfirmPast: 'rd:undoConfirmPast',
   restStarts: 'rd:restStarts',
   undoRestStarts: 'rd:undoRestStarts',
+  wokeNow: 'rd:wokeNow',
+  undoWokeNow: 'rd:undoWokeNow',
+  lateWake: 'rd:lateWake',
+  undoLateWake: 'rd:undoLateWake',
   undoTypeChange: 'rd:undoTypeChange',
   applyTemplateDays: 'rd:applyTemplateDays',
   judgeTemplateUndo: 'rd:judgeTemplateUndo',
@@ -126,6 +136,7 @@ export const CH = {
   pastBlocks: 'rd:pastBlocks',
   pastTasks: 'rd:pastTasks',
   planPushed: 'rd:planPushed',
+  morningCard: 'rd:morningCard',
   planArranged: 'rd:planArranged',
   searchDays: 'rd:searchDays',
   seriesCreate: 'rd:seriesCreate',
@@ -153,6 +164,8 @@ export const CH = {
   onQuickShown: 'rd:onQuickShown',
   quickShortcut: 'rd:quickShortcut',
   onQuickShortcut: 'rd:onQuickShortcut',
+  barShortcuts: 'rd:barShortcuts',
+  onBarShortcuts: 'rd:onBarShortcuts',
   casesRitual: 'rd:casesRitual',
   caseDays: 'rd:caseDays'
 } as const
@@ -254,6 +267,12 @@ export interface QuickShortcut {
   key: string | null
   state: 'on' | 'off' | 'taken'
 }
+
+/**
+ * The global shortcuts of the bar's buttons on this computer (D1116), each as „Do Skrzynki”'s – and `own`: the same keys are another shortcut of the app
+ * (`by`), so this one is not registered.
+ */
+export type BarShortcuts = Record<BarKey, { key: string | null; state: QuickShortcut['state'] | 'own'; by?: KeyOwner }>
 
 /** The game for the window (D322): its view and the full-screen celebrations not shown on this computer yet. */
 export interface GameScreen extends GameView {
@@ -414,6 +433,7 @@ export type WidgetAction =
   | 'request'
   | 'requestEnd'
   | 'variants'
+  | 'wokeNow'
   | 'routine'
   | 'barClick'
   | 'extendStep'
@@ -704,6 +724,18 @@ export interface TimerIn {
   ids?: string[]
   /** D1040: `unpark` – the instant a block of the list „Zaparkowane” was dropped at on the axis (a begun one waits paused there). */
   place?: number
+}
+
+/** What „Wstałem teraz” did (D1113). */
+export interface WokeNowResult extends TimerResult {
+  text: string
+  undo: WokeNowUndo | null
+}
+
+/** What „Zastosuj” of „Wstałeś później?” did (D1113). */
+export interface LateWakeResult extends TimerResult {
+  text: string
+  undo: LateWakeUndo | null
 }
 
 /** What a click did: nothing (why), or a cost waiting for the second click within 10 s. */
@@ -1115,6 +1147,11 @@ export interface RdApi {
    */
   planPushed(day: string, count: number, entry: EditEntry, made: RawRecord | null, line?: boolean): Promise<void>
   /**
+   * D1109: what the card „Plan poranny” of `date` holds that is not written yet – the rows with an answer of yours other than „bez zmian” (`ownRows`), and „Pomiń
+   * dni” of the days not closed: the bar's „Zatwierdź” (which writes „bez zmian”) waits for the former and leaves out the latter. Null – nothing.
+   */
+  morningCard(card: { date: string; own: string[]; skipDays: boolean } | null): Promise<void>
+  /**
    * „Ułóż pod energię” (D369) applied in the morning plan, already saved by the window as the one edit `entry` of today's
    * file (`made` – the file it created, else null): the bar keeps „Przestawiono: <label> · Cofnij” as after a variant (D313).
    */
@@ -1155,6 +1192,10 @@ export interface RdApi {
   closeDay(day: string, how: CloseHow, options?: CloseOptions): Promise<CloseResult>
   /** „Cofnij” of a close (D468): the events of that close (`ids` from `closeDay`) undone – the day is not closed again. */
   undoClose(day: string, ids: string[]): Promise<CloseUndone>
+  /** D1108: the check-in of the morning plan's „Zatwierdź” – judged on the day as it is now (one there already – `done`, nothing written); `written` for „Cofnij”. */
+  checkin(day: string, answers: LoggedPools<[Answer, Answer]>): Promise<CheckinWriteResult>
+  /** „Cofnij” of `checkin`: the check-in it wrote taken back; `clickGone` – it cannot be any more (undone, a frozen day). */
+  undoCheckin(day: string, ids: string[]): Promise<{ ok: boolean; why: string | null; code?: ResultCode }>
   /** „Odwołaj” / „Zaparkuj” of a group of today's blocks (D528): judged on the day as the bar shows it, as each block's alone. */
   groupLog(day: string, kind: 'cancel' | 'park', ids: string[]): Promise<GroupLogResult>
   /** „Cofnij” of `groupLog` (D529): its events (`ids` from `groupLog`) undone – a block begun since stays. */
@@ -1171,6 +1212,17 @@ export interface RdApi {
   restStarts(day: string, ids: string[]): Promise<ConfirmPastResult>
   /** „Cofnij” of `restStarts` (D1082): the starts given again – a block begun since, or one in `keep` (its hours stay as changed since), stays (`kept`). */
   undoRestStarts(day: string, ids: string[], keep: string[]): Promise<GroupLogUndone>
+  /**
+   * D1113: „Wstałem teraz” – today's wake becomes now, the starts by themselves of the morning go back, its flexible blocks move by as much; judged on the
+   * day as it is at the click. `text` – what it did, `undo` – for its one „Cofnij”.
+   */
+  wokeNow(day: string): Promise<WokeNowResult>
+  /** „Cofnij” of `wokeNow`: the wake, the hours and the starts again, whole or not at all; `code: 'clickGone'` – refused for good (you changed the morning since). */
+  undoWokeNow(undo: WokeNowUndo): Promise<TimerResult>
+  /** D1113 (D488): „Zastosuj” of „Wstałeś później?” – exactly what the card showed, or nothing when the plan is not so any more; `undo` – for its „Cofnij”. */
+  lateWake(day: string, shown: LateWakeShown): Promise<LateWakeResult>
+  /** „Cofnij” of `lateWake`: the hours, the lengths, the starts and the parks, whole or not at all (`clickGone` as `undoWokeNow`). */
+  undoLateWake(undo: LateWakeUndo): Promise<TimerResult>
   /** „Cofnij” of the change of type made by the card after a „zjazd” (D1104): an `undo` of each of its events (`ids` – what `logEvents` answered). */
   undoTypeChange(day: string, ids: string[]): Promise<TimerResult>
   /**
@@ -1333,6 +1385,9 @@ export interface RdApi {
   /** The global shortcut of the quick capture on this computer, for the settings (D402: „Skrót zajęty przez inny program”). */
   quickShortcut(): Promise<QuickShortcut>
   onQuickShortcut(cb: (s: QuickShortcut) => void): () => void
+  /** The global shortcuts of the bar's buttons on this computer (D1116), for the settings. */
+  barShortcuts(): Promise<BarShortcuts>
+  onBarShortcuts(cb: (s: BarShortcuts) => void): () => void
   /** What a day's evening ritual says about „Sprawy” (D383, D384, D402): back from „Dziś”, „Zadanie zrobione?”, Sunday's „Kiedyś / Może”. */
   casesRitual(day: string): Promise<CasesRitual>
   /** The days' files and their blocks gone before they began (T760) – „zaplanowane” of „Sprawy” (at most 62 days). */
