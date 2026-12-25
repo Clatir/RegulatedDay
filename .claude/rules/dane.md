@@ -47,7 +47,7 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 - `main/data/service.ts` – w procesie głównym: folder + `Scheduler` + znacznik życia folderu + kopia dzienna + plik
   planu dla strażnika. `main/data/backup.ts`, `zip.ts` – kopie ZIP (z FI). `main/engine/scheduler.ts` – terminy.
 - E3: `main/data/hub.ts` – folder dla okna (reguły `interfejs.md`); w `folder.ts`: `recordView` (plik + kolejka),
-  `edit`, `userEvents`, `monthEvents`, `joinCopies` (kopie konfliktowe co 60 s → `copyConflicts`; `-IPHONE-` bez pliku → historia, T4439, tylko gdy rekord
+  `edit` (zmiana jest w kolejce i na jej dysku w tym samym obrocie), `userEvents`, `monthEvents`, `joinCopies` (kopie konfliktowe co 60 s → `copyConflicts`; `-IPHONE-` bez pliku → historia, T4439, tylko gdy rekord
   był – `seen` albo ostatnia wersja `delete`/`archive`, T4725; inaczej czeka 10 min ustalonego, gdy OneDrive przynosi pliki (`deliveredAt`), potem prowadzący – T4727, T4753–T4757),
   `resolveCopy` („mine” = plik; oba przez `joinOne` – brak pliku w turze łączenia, T4713, T4715; telefon – `PHONE_COPY_LATER`, T4750); na telefonie jego własna kopia
   (`isPhoneCopy`, `-IPHONE-<czas>`) jest „moja” – `hub.questions` zamienia pola i czasy, `hub.resolve` odpowiedź, `sides` podpisuje wersje urządzeniami – na telefonie

@@ -233,6 +233,39 @@ describe('D1115: „Nachodzi na „X” · Przesuń resztę o N min” na pasku'
     expect(await t.begun()).toEqual(before)
   })
 
+  it('trwający z przodu zaczął się sam o tej samej godzinie, co blok, na który nachodzi: zostaje, jak biegnie – przesuwa się tylko reszta; „Cofnij” oddaje plik i nie rusza jego startu (T6659)', async () => {
+    const fixed = own('ma', 9 * 60, 60, { fixed: true })
+    // The fixed one alone; with a block beside it begun along; and with one in the background begun by itself too and a next one, all planned for 9:00.
+    const cases: Array<{ more: object[]; begun: string[]; after: Record<string, number>; runs: string[] }> = [
+      { more: [], begun: ['ma'], after: { ma: 540, ra: 600 }, runs: ['ma'] },
+      { more: [own('g', 9 * 60, 30, { alongside: 'ma' })], begun: ['ma', 'g'], after: { ma: 540, ra: 600, g: 540 }, runs: ['ma', 'g'] },
+      // D1082: the rest takes back the one in the background, begun by itself at the hour the rest starts from; the next one goes with it.
+      { more: [own('mu', 9 * 60, 90, { bg: true, autoStart: true }), own('da', 9 * 60, 20)], begun: ['ma', 'mu'], after: { ma: 540, ra: 600, mu: 600, da: 600 }, runs: ['ma'] }
+    ]
+    for (const c of cases) {
+      anew()
+      const t = await late({ click: false, until: 9 * 60 + 10, blocks: [fixed, own('ra', 9 * 60, 60), ...c.more] })
+      const before = await t.begun()
+      expect(before.map(([id]) => id).sort()).toEqual([...c.begun].sort())
+      expect(overlap(t.w.current())?.actions[0]).toEqual({ id: 'shift', label: 'Przesuń resztę o 60 min', value: 60 })
+      const was = plan()
+      // The button of „Dziś” (the same rule on the same day) moves and takes back the same.
+      const m = await t.model()
+      const today = shiftedRestDay(m, file(), ['ra'], 60, DAY, undefined, m.rd.settings, [], true)
+      await t.w.act('line', shiftArg(t.w.current()), 'bar')
+      expect(starts()).toEqual(c.after)
+      expect(plan()).toEqual(dayFileFrom(today.raw, DAY).blocks)
+      expect((await t.begun()).filter(([id]) => c.runs.includes(id as string))).toEqual(before.filter(([id]) => c.runs.includes(id as string)))
+      expect((await t.begun()).map(([id]) => id).sort()).toEqual([...c.runs].sort())
+      expect(t.w.current().block?.id).toBe('ma')
+      expect(overlap(t.w.current())).toBeNull()
+      t.later(1_000)
+      await t.w.act('line', `restLate:${DAY}|undo`, 'bar')
+      expect(plan()).toEqual(was)
+      expect(await t.begun()).toEqual(before)
+    }
+  })
+
   it('przesunięty blok zacząłeś sam: „Cofnij” odmawia całe, mówi dlaczego i linia znika; plik i log bez zmian', async () => {
     const t = await late({ at: 9 * 60 + 20 })
     await t.w.act('line', shiftArg(t.w.current()), 'bar')

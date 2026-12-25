@@ -284,15 +284,21 @@ export function durationBeforeNote(b: Pick<PlanBlock, 'durationMin' | 'durationF
   return `Długość bloku – ${periodsNote(steps.map((s) => ({ until: s.until, value: s.durationMin })), b.durationMin, durationLabel, nextFrom)}.`
 }
 
-/** Where a template's block stands, in words (D1119): its hour, after or beside another block (`nameOf` – by its id in the version). */
-const placeText = (p: BlockPlace, nameOf: (id: string) => string): string =>
-  p.anchor ? `po bloku „${nameOf(p.anchor)}”` : p.alongside ? `obok bloku „${nameOf(p.alongside)}”` : logicalClock(p.startMin ?? 0)
+/** Where a template's block stands, in words (D1119): its hour, after or beside another block (`nameOf` – by its id in the template; null – it has none: a day without that block, T6676). */
+const placeText = (p: BlockPlace, nameOf: (id: string) => string | null): string => {
+  const to = p.anchor ?? p.alongside
+  if (to == null) return logicalClock(p.startMin ?? 0)
+  const name = nameOf(to)
+  return `${p.anchor ? 'po bloku' : 'obok bloku'}${name == null ? ', którego szablon już nie ma' : ` „${name}”`}`
+}
 
-/** The same note of its hour (D1119): „Godzina bloku – do 27.12: 13:00; od 28.12: 14:00.” */
-export function placeBeforeNote(b: PlanBlock, shownFrom: string, nextFrom: string | null, nameOf: (id: string) => string): string | null {
-  const steps = placeSteps(b, shownFrom)
+/** The same note of its hour (D1119): „Godzina bloku – do 27.12: 13:00; od 28.12: 14:00.” – steps of the same words (beside one block at two hours, T6675) are one. */
+export function placeBeforeNote(b: PlanBlock, shownFrom: string, nextFrom: string | null, nameOf: (id: string) => string | null): string | null {
+  const own = placeText(placeOf(b), nameOf)
+  const all = placeSteps(b, shownFrom).map((s) => ({ until: s.until, value: placeText(s.place, nameOf) }))
+  const steps = all.filter((s, i) => s.value !== (all[i + 1]?.value ?? own))
   if (!steps.length || (nextFrom != null && nextFrom <= shownFrom)) return null
-  return `Godzina bloku – ${periodsNote(steps.map((s) => ({ until: s.until, value: s.place })), placeOf(b), (p) => placeText(p, nameOf), nextFrom)}.`
+  return `Godzina bloku – ${periodsNote(steps, own, (words) => words, nextFrom)}.`
 }
 
 /**

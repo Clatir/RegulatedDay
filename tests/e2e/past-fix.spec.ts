@@ -25,7 +25,9 @@ function logged(dataDir: string, day: string): Logged[] {
         .map((l) => JSON.parse(l) as Logged)
     )
 }
-const blocksOf = (dayFile: string) => (JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Array<{ id: string; categoryId: string; startMin: number; durationMin: number }> }).blocks
+/** How many events of a block the log holds: a change of its entry in the plan writes none (T6667). */
+const loggedOf = (dataDir: string, day: string, block: string): number => logged(dataDir, day).filter((e) => e.block === block || e.k === 'undo').length
+const blocksOf = (dayFile: string) => (JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Array<{ id: string; categoryId: string; startMin: number; durationMin: number; name?: string; routine?: string | null; chosenRoutineCosts?: unknown }> }).blocks
 
 /** The runs of the blocks as another computer wrote them: begun by a click, ended by „Skończyłem”. */
 function seedRuns(dataDir: string, day: string, runs: ReadonlyArray<{ block: string; categoryId: string; planMin: number; from: number; to: number }>): void {
@@ -322,6 +324,156 @@ test('blok dopisany wstecz i przeciągnięty na później (D1114, D706): jest zn
       await page.getByTestId('block-duration').press('Enter')
       await expect.poll(() => made(), { timeout: 15_000 }).toMatchObject({ startMin: start, durationMin: 45 })
       await expect(page.getByText('Nie poprawiono')).toHaveCount(0)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('pola bloku dopisanego wstecz (T6667): podkategoria z panelu i nazwa z kafelka (F2) to zwykła zmiana planu – bez linii i bez zapisu do logu, a godziny stoją', async () => {
+  const { now, dataDir, today, dayFile } = seedDay('rd-e2e-past-fields-')
+  const costs = { head: 4, emotions: 0, senses: 1, body: 0 }
+  mkdirSync(join(dataDir, 'routines'), { recursive: true })
+  writeFileSync(join(dataDir, paths.record('routine', 'poranek')), JSON.stringify({ schema: 1, id: 'poranek', name: 'Poranek', archived: false, normal: [{ id: 'a', name: 'Prysznic', min: 10 }], worse: [], costs }))
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
+      await addRange(page, 635, 655, 'Przerwa')
+      const made = () => blocksOf(dayFile).find((b) => b.id !== 'an' && b.id !== 'na')!
+      const id = made().id
+      const tile = page.getByTestId(`block-${id}`)
+      const line = page.getByTestId('group-line-today')
+      const n = loggedOf(dataDir, today, id)
+      await page.getByTestId('block-category').selectOption('posilek')
+      await expect.poll(() => made()).toMatchObject({ categoryId: 'posilek', name: 'Przerwa', startMin: 635, durationMin: 20 })
+      await tile.click({ modifiers: ['Control'] })
+      await page.keyboard.press('F2')
+      await expect(page.getByTestId('tile-name')).toBeFocused()
+      await page.keyboard.type('Obiad')
+      await page.keyboard.press('Enter')
+      await expect(tile).toContainText('Obiad')
+      await expect.poll(() => made().name).toBe('Obiad')
+      await expect(tile.getByTestId('block-finished')).toBeVisible()
+      expect(loggedOf(dataDir, today, id)).toBe(n)
+      await expect(line.filter({ hasText: 'Obiad' })).toHaveCount(0)
+      // Its edge gives the hours, as ever: the run and the entry.
+      await dragEdge(page, id, 'end', 10)
+      await expect(line).toContainText('Obiad 10:35–11:05')
+      expect(made()).toMatchObject({ categoryId: 'posilek', startMin: 635, durationMin: 30 })
+      await page.getByTestId('group-line-today-undo').click()
+      await expect.poll(() => made()).toMatchObject({ categoryId: 'posilek', name: 'Obiad', startMin: 635, durationMin: 20 })
+      await expect(tile.getByTestId('block-finished')).toBeVisible()
+      // The hour and the length in the panel, one right after the other: both stay (T6669).
+      await tile.click()
+      await page.getByTestId('block-start').fill('10:30')
+      await page.getByTestId('block-start').press('Enter')
+      await page.getByLabel('Długość', { exact: true }).fill('30')
+      await page.getByLabel('Długość', { exact: true }).press('Enter')
+      await expect.poll(() => made()).toMatchObject({ categoryId: 'posilek', name: 'Obiad', startMin: 630, durationMin: 30 })
+      await expect(page.getByTestId('block-past-end')).toHaveValue('11:00')
+      // The start and the end typed before the window could draw the first one: the end is the hour typed.
+      await page.evaluate(async () => {
+        for (const [id, text] of [['block-start', '10:32'], ['block-end', '10:50']] as const) {
+          const input = document.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!
+          input.focus()
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+          input.blur()
+          await new Promise((done) => setTimeout(done))
+        }
+      })
+      await expect.poll(() => made()).toMatchObject({ startMin: 632, durationMin: 18 })
+      await expect(page.getByTestId('block-past-end')).toHaveValue('10:50')
+      // A routine chosen for it (T6694): with what it costs now, and without its length.
+      await page.getByTestId('block-category').selectOption('rutyny')
+      await page.getByTestId('block-routine').selectOption('poranek')
+      await expect.poll(() => made()).toMatchObject({ categoryId: 'rutyny', routine: 'poranek', startMin: 632, durationMin: 18, chosenRoutineCosts: { poranek: costs } })
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('„Coś innego”, a potem „Usuń” dopisanego bloku (T6668): „Cofnij” zmiany oddaje „Analizę” z jej przebiegiem, dopisany nie wraca', async () => {
+  const { now, dataDir, dayFile } = seedDay('rd-e2e-past-else-')
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
+      const an = page.getByTestId('block-an')
+      const line = page.getByTestId('group-line-today')
+      await expect(page.getByTestId('gap-630')).toBeVisible({ timeout: 30_000 })
+      await openBlock(an)
+      await page.getByTestId('block-past-else').click()
+      await page.getByTestId('gap-pick-posilek').click()
+      await expect(line).toContainText('Posiłek 09:00–10:30 zamiast: Analiza')
+      await expect(an).toContainText('(odwołany)')
+      const meal = page.getByTestId(`block-${blocksOf(dayFile).find((b) => b.categoryId === 'posilek')!.id}`)
+      // „Usuń” of its panel says itself by a message: the line of the change stands still.
+      await openBlock(meal)
+      await page.getByTestId('block-remove').click()
+      await expect(page.getByRole('status').filter({ hasText: 'Usunięty: Posiłek' })).toBeVisible()
+      await expect(meal).toHaveCount(0)
+      await page.getByTestId('group-line-today-undo').click()
+      await expect(an.getByTestId('block-finished')).toBeVisible()
+      await expect(an.locator('[data-tile-hours]')).toContainText('09:00–10:30')
+      await expect(an).not.toContainText('(odwołany)')
+      await expect(line).toHaveCount(0)
+      expect(blocksOf(dayFile).map((b) => b.id)).toEqual(['an', 'na'])
+      await expect(page.getByText('już cofnięte')).toHaveCount(0)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('rytuał „Skończył się o …” dopisanego bloku stałego po granicy (T6669): oś i panel pokazują tę godzinę, a nazwa z kafelka jej nie cofa', async () => {
+  const now = runDayAt(20 * 60 + 30)
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-past-ritual-'))
+  const { today, dayFile } = seedAwake(dataDir, [own('an', 'analiza', 'Analiza', 9 * 60, 90)], { at: now })
+  seedRuns(dataDir, today, [{ block: 'an', categoryId: 'analiza', planMin: 90, from: 9 * 60, to: 10 * 60 + 30 }])
+  const rdFile = join(dataDir, 'rd.json')
+  writeFileSync(rdFile, JSON.stringify({ ...(JSON.parse(readFileSync(rdFile, 'utf8')) as object), ritualFrom: today }))
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
+      await expect(page.getByTestId('block-an')).toBeVisible({ timeout: 30_000 })
+      // „Raport” put in 19:00–20:15 – as the draft of the axis saves it.
+      expect(await page.evaluate(([day, b]) => window.rd.pastChange(day as string, { k: 'add', block: b as never }), [today, { ...own('ra', 'analiza', 'Raport', 19 * 60, 75), fixed: true }] as const)).toMatchObject({ ok: true })
+      const tile = page.getByTestId('block-ra')
+      const hours = tile.locator('[data-tile-hours]')
+      await expect(hours).toContainText('19:00–20:15')
+      await page.getByTestId('ritual-unfold').click()
+      const row = page.getByTestId('ritual-row-fixedMinutes')
+      await expect(row).toContainText('Raport: 1 h 15 min po granicy')
+      await page.getByTestId('ritual-fixedMinutes-endedAt').click()
+      await page.getByTestId('ritual-time-endedAt').fill('20:00')
+      await page.getByTestId('ritual-time-endedAt').press('Enter')
+      await expect(row).toContainText('Raport: 1 h po granicy')
+      await expect(hours).toContainText('19:00–20:00')
+      const written = loggedOf(dataDir, today, 'ra')
+      // The panel at the hours it had, not at those of its entry.
+      await openBlock(tile)
+      await expect(page.getByTestId('block-past-end')).toHaveValue('20:00')
+      await expect(page.getByTestId('block-start')).toHaveValue('19:00')
+      await expect(page.getByTestId('block-duration')).toHaveValue(/^(1 h|60|1:00)$/)
+      await page.keyboard.press('Escape')
+      await tile.scrollIntoViewIfNeeded()
+      await tile.click({ modifiers: ['Control'] })
+      await page.keyboard.press('F2')
+      await expect(page.getByTestId('tile-name')).toBeFocused()
+      await page.keyboard.type('Podsumowanie')
+      await page.keyboard.press('Enter')
+      await expect.poll(() => blocksOf(dayFile).find((b) => b.id === 'ra')!.name).toBe('Podsumowanie')
+      await expect(hours).toContainText('19:00–20:00')
+      await expect(tile.getByTestId('block-finished')).toBeVisible()
+      expect(loggedOf(dataDir, today, 'ra')).toBe(written)
+      await expect(row).toContainText('Podsumowanie: 1 h po granicy')
     })
     expect(errors).toEqual([])
   } finally {

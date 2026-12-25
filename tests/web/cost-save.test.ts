@@ -22,6 +22,7 @@ import { placeLogical } from '@shared/time/day'
 import { COST_DAY_GONE_TEXT, COST_ENDED_TEXT, COST_KEPT_TEXT, COST_PASSED_TEXT, saveTileCosts, type CostAsk, type CostTarget } from '@renderer/features/plan/costSave'
 import { askScope } from '@renderer/features/series/scopeAsk'
 import { useData } from '@renderer/store/data'
+import { plannedDay } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
 import { block, lm } from '../unit/engine/dsl'
 
@@ -262,5 +263,16 @@ describe('saveTileCosts – blok serii pyta o zakres jak panel (D501)', () => {
     withSeries()
     expect(await saveTileCosts(target(D1, 'x', true), own, { at: AT })).toBe(true)
     expect(askScope).not.toHaveBeenCalled()
+  })
+})
+
+describe('plannedDay – fakty dnia bez liczenia go', () => {
+  it('blok dopisany wstecz: to, co mówi jego wpis w planie, jak w policzonym dniu (T6667); zaczęty z planu – to, co niósł start', async () => {
+    const past = { ...started('z', '04:10'), how: 'plan', past: true } as unknown as AnyEvent
+    stub({ [TODAY]: fileOf(TODAY, [flex('x', '04:30', 60, { categoryId: 'trening' }), flex('z', '04:10', 10, { categoryId: 'trening', costs: own })]) }, { events: { [TODAY]: [past, ended('z', '04:20'), started('x', '04:30')] } })
+    const day = await plannedDay(TODAY, AT)
+    if (typeof day === 'string') throw new Error(day)
+    expect([...day.facts.blocks.values()].map((f) => [f.id, f.planned!.categoryId, f.planned!.costs])).toEqual([['z', 'trening', own], ['x', 'inne', null]])
+    expect(day.facts.blocks.get('z')!.planned).toEqual(computeDay(day.ctx).facts.blocks.get('z')!.planned)
   })
 })

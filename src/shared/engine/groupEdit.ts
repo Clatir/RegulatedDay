@@ -19,7 +19,7 @@ import { movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { begunBasis, costChangesOf, windowPassed, type CostChange } from './costChange'
 import { computeDay, type DayContext, type DayState } from './day'
 import { freedByEdit, type Freed } from './gaps'
-import { foldFacts, isRunning, pausedPlaceOf } from './facts'
+import { begunSince, foldFacts, isRunning, pausedPlaceOf } from './facts'
 import { atOf, idxOfLogical } from './grid'
 import { assumedDrawn, computeEnergy, shownOf, supposedOf, type EnergyOptions, type EnergyState, type SupposedBlock } from './energy'
 import { lowestEnergy } from './energyOrder'
@@ -494,12 +494,14 @@ export interface RestDay {
  * back at „not begun” when the rest takes them so: their starts and what goes with them undone (simulated, `withBack`), so that they move with the
  * rest by the same minutes and the blocks after them count them where their plan has them. Each pass keeps those the rest takes on the day with
  * them taken back (a start before the rest stays; one taken back changes where the others stand – again). `keep` – blocks whose start stays (the
- * main process could not take it back). Another day, none of them in the rest – the day itself, `back` empty. `late` – the rest as `restIn` takes it then.
+ * main process could not take it back). Another day, none of them in the rest – the day itself, `back` empty. `late` – the rest as `restIn` takes it then;
+ * what runs in front (`frontOf`) is what the delay comes from: its start always stays, so it never moves with the block it runs into, planned at the same
+ * hour or not (T6659).
  */
 export function restDayOf(day: GroupDay, ids: readonly string[], today: string, keep: readonly string[] = [], late = false): RestDay {
   if (day.ctx.date !== today) return { day, back: [] }
   const at = day.ctx.now
-  const stays = new Set(keep)
+  const stays = new Set([...keep, ...(late ? frontOf(day) : [])])
   let back = day.ctx.plan.flatMap((p): RestBack[] => {
     if (stays.has(p.id)) return []
     const drafts = restStartBack(day.ctx, day.state, p.id, at)
@@ -514,6 +516,9 @@ export function restDayOf(day: GroupDay, ids: readonly string[], today: string, 
   }
   return { day, back: [] }
 }
+
+/** What runs in front now, with the whole of its group (taking back a start of one of them may take the others' along – `restStartBack`). */
+const frontOf = (day: GroupDay): string[] => day.state.forecast.flatMap((p) => (p.running && !p.bg ? groupOf(day.ctx.plan, p.block.id) : []))
 
 /** The day with the starts of `back` taken back – their events after every event of the day (ids of their own), counted again. */
 function withBack(day: GroupDay, back: readonly RestBack[], at: number): GroupDay {
@@ -932,7 +937,7 @@ export function fieldDay(day: GroupDay, raw: Raw | null, take: readonly string[]
 }
 
 /** A block's raw entry in a day's file (none – undefined). */
-const rawEntry = (raw: Raw, id: string): Raw | undefined => dayBlocks(raw).find((x): x is Raw => isRaw(x) && x.id === id)
+export const rawEntry = (raw: Raw, id: string): Raw | undefined => dayBlocks(raw).find((x): x is Raw => isRaw(x) && x.id === id)
 
 /** A block taken out of the day: the raw block of the file to put back (yours), or null – the snapshot's, cancelled for the day. */
 export interface RemovalUndo {
@@ -1088,8 +1093,11 @@ const UNDO_KEYS = ['categoryId', 'variantId', 'costs', 'costsFrom', 'routine', '
 export function changedFields(was: PlanBlock, now: PlanBlock): FieldsUndo | null {
   const before: Record<string, unknown> = {}
   const after: Record<string, unknown> = {}
+  // How long after another block it starts is a pair (D963): the minutes go with the block they count from, also the same ones (T6679) – the file loses them
+  // when that block goes back first.
+  const pair = was.besideOf !== now.besideOf || was.besideMin !== now.besideMin
   for (const k of UNDO_KEYS) {
-    if (deepEqual(was[k], now[k])) continue
+    if (!(pair && (k === 'besideOf' || k === 'besideMin')) && deepEqual(was[k], now[k])) continue
     before[k] = was[k]
     after[k] = now[k]
   }
@@ -1270,11 +1278,8 @@ export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: 
   const list = found as LoggedBlock[]
   const parkedBegun = (e: LoggedBlock) => e.k === 'block.end' && e.rule === 'park'
   const own = (e: LoggedBlock) => ((e.k === 'block.cancel' || e.k === 'block.park') && e.rule === 'user') || parkedBegun(e)
-  // What begins something after an end of a begun block parked (D682): with it standing, that block back would run beside it.
-  const begins = new Set(['block.start', 'block.resume', 'block.restart', 'request.start', 'disconnect.start'])
   const listed = new Set(list.map((e) => e.id))
   const moved = new Set(restMoved)
-  const begunSince = (e: LoggedBlock) => events.some((x) => isKnown(x) && !listed.has(x.id) && !state.facts.undone.has(x.id) && begins.has(x.k) && compareEvents(x, e) > 0)
   const mine = list.filter(own)
   const withIt = (e: LoggedBlock) => (e.k === 'block.park' || e.k === 'block.end') && e.rule === 'workEnd' && mine.some((u) => u.c === e.c && u.at === e.at)
   if (!mine.length || !list.every((e) => own(e) || withIt(e))) return GROUP_UNDO_TEXT.foreign
@@ -1283,7 +1288,7 @@ export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: 
   const undone: string[] = []
   for (const e of list) {
     if (state.facts.undone.has(e.id)) continue
-    if ((e.k !== 'block.end' && state.facts.blocks.get(e.block)?.startedAt != null) || (parkedBegun(e) && (begunSince(e) || moved.has(e.block)))) {
+    if ((e.k !== 'block.end' && state.facts.blocks.get(e.block)?.startedAt != null) || (parkedBegun(e) && (begunSince(state.facts, events, [e], (x) => listed.has(x.id)) || moved.has(e.block)))) {
       if (own(e)) kept.add(e.block)
       continue
     }

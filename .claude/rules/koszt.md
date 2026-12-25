@@ -56,7 +56,7 @@ T1360–T1374, T1395–T1399, T1430–T1437, T1440–T1447.
 - Start bloku zapisuje `planned.routineCosts` (`startPlanned`; nieznana rutyna – bez pola, T1372); zaczęty liczy koszt rutyny ze startu
   (`startCostOf`); start bez pola: `v` < `ROUTINE_COSTS_FROM` (14, starsza wersja) – `foldFacts` daje null (przeszłość jak policzona),
   tej wersji – do pierwszej zmiany kosztu rutyny jej `was` (`routineBefore`, T1432), bez zmian – koszt rutyny teraz; niezaczęty – rutyny
-  teraz. `block.cost` null wraca do rutyny. Rodzaj „rutyna” – jeden predykat `routineCostApplies` (`model/routines.ts`, T1435).
+  teraz. Blok dopisany wstecz – z wpisu, `chosenRoutineCosts` (T6694, `poprawki-przeszlosci.md`). `block.cost` null wraca do rutyny. Rodzaj „rutyna” – jeden predykat `routineCostApplies` (`model/routines.ts`, T1435).
 - Zmiana kosztu rutyny przy zaczętym bloku (D514, T1430–T1433): `routine.cost` (`routine`, `at`, `costs`, `was`; timer, `PASSIVE`, nie w
   `USER_EVENTS`) pisze proces główny – `RecordStore` → `written(rel, { value, before })` → `folder.routineWritten` przy każdym zapisie
   `routines/<id>.json` z innym kosztem (okno, odpowiedź na konflikt, „Przywróć”, kopia konfliktowa, kolejka po powrocie folderu; usunięcie
@@ -131,7 +131,7 @@ T1360–T1374, T1395–T1399, T1430–T1437, T1440–T1447.
   warianty z własnym kosztem składają jeden `settingsPatch` z ustawień w mocy od daty i chwili zmiany (warianty zmienionej podkategorii
   zapisywane pełną listą); rutyny – jeden koszt bez dat; szablony i serie – `versionsFrom` (nowa wersja od daty zmiany, dla serii od
   `max(from, start)` i bez zakończonych przed `from`; wersje późniejsze przeliczają bloki z dawnym kosztem z `from` i nowe, ręcznie
-  zmienione zostają); dni – tylko `date >= max(from, today)` i bloki z własnym kosztem spoza `keep`.
+  zmienione zostają; okres bez dnia bloku – `has`, T6661 – bez pozycji); dni – tylko `date >= max(from, today)` i bloki z własnym kosztem spoza `keep`.
 - Odczyt i jeden zapis w `features/settings/costScale.ts`: `window.rd.dayDatesFrom(from)` (`DataHub.dayDatesFrom` → `DataFolder.dayDatesFrom`,
   z uwzględnieniem kolejki zapisów); przy „od dziś” dzień dzisiejszy zawsze czytany przez `plannedDay` (`keep`: bloki zaczęte, zaparkowane,
   odwołane i minięte zegarem `windowPassed`). `applyCostScale` liczy plan w turze `trySaveWith` (T517) i wysyła jedno `edit`

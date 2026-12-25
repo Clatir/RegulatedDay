@@ -7,10 +7,12 @@ import { useEffect, useMemo, useState } from 'react'
 import type { DayData, RawRecord } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
 import { dayContextOf } from '@shared/engine/context'
-import type { DayContext } from '@shared/engine/day'
+import { behindIn, blockInfos } from '@shared/engine/blocks'
+import { routineCostsIn, type DayContext } from '@shared/engine/day'
 import { countDay, type DayModel } from '@shared/engine/dayModel'
 import { foldFacts, type DayFacts } from '@shared/engine/facts'
 import { gridOf } from '@shared/engine/grid'
+import { addedAsPlanned } from '@shared/engine/happened'
 import type { AnyEvent } from '@shared/model/events'
 import { dayFileFrom } from '@shared/model/plan'
 import type { DayTypeId } from '@shared/model/settings'
@@ -215,7 +217,10 @@ export async function plannedDay(date: string, at = Date.now()): Promise<Planned
     const events = data.events as AnyEvent[]
     const src = { date, events, dayFile: data.dayFile ? dayFileFrom(data.dayFile, date) : null, nextFile: data.nextFile ? dayFileFrom(data.nextFile, addDays(date, 1)) : null }
     const ctx = dayContextOf({ changes: rd.settings, templates, lectures, series: seriesPlans, routines }, src, marketDay, at)
-    return { ctx, facts: foldFacts(gridOf(date), events), file: data.dayFile }
+    const facts = foldFacts(gridOf(date), events, undefined, behindIn(ctx))
+    // T6667: a block put in after the fact was what its entry says, as `computeDay` reads it.
+    addedAsPlanned(facts, blockInfos(facts.grid, ctx.plan, facts, ctx.snapshot.settings, routineCostsIn(ctx)), ctx.plan)
+    return { ctx, facts, file: data.dayFile }
   } catch {
     return 'log'
   }
