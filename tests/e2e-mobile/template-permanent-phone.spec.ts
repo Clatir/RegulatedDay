@@ -8,7 +8,7 @@ import { paths } from '../../src/shared/data/paths'
 import { pinClock, runDayAt } from './clock'
 import { go } from './przegladPhone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
-import { touchHeight } from './touch'
+import { press, touchHeight } from './touch'
 
 const FOLDER = 'Dokumenty/Regulated Day'
 const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
@@ -16,6 +16,9 @@ const SHOTS = 'test-results/mobile-na-stale'
 const NAME = 'Dzień zwykły z bardzo długą nazwą szablonu na próbę'
 const H = 60
 const TPL = `${FOLDER}/${paths.record('template', 'zwykly')}`
+
+// The size of the context, not set after loading (T6343): WebKit takes a finger only within the size the page was loaded at – the sheets here stand lower.
+test.use({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 } })
 
 let srv: PhoneServer
 let today = ''
@@ -51,7 +54,7 @@ async function open(page: Page): Promise<Locator> {
 }
 async function openSheet(page: Page, tile: Locator): Promise<Locator> {
   await tile.evaluate((e) => e.scrollIntoView({ block: 'center' }))
-  await tile.tap({ position: { x: 10, y: 12 } })
+  await press(tile, { position: { x: 10, y: 12 } })
   const sheet = page.getByTestId('phone-block-sheet')
   await expect(sheet).toBeVisible()
   return sheet
@@ -93,16 +96,16 @@ test('arkusz i menu bloku: godzina na stałe i odwołanie na stałe w szablonie,
     await shot(page, `arkusz-godzina-${width}`)
   }
   await page.setViewportSize({ width: 390, height: 844 })
-  await hour.tap()
+  await press(hour)
   await expect.poll(() => blockOf('spacer'), { timeout: 30_000 }).toMatchObject({ startMin: 19 * H + 15, placeFrom: { steps: [{ until: today }] } })
   await expect(hour).toHaveCount(0)
   await shot(page, 'godzina-po')
-  await undo(page).tap()
+  await press(undo(page))
   await expect.poll(() => blockOf('spacer')?.startMin, { timeout: 30_000 }).toBe(18 * H)
   await expect(hour).toBeVisible()
 
   // The menu of the sheet („⋯”), the text at 130 % and 320 px: the same entries.
-  await page.getByTestId('phone-sheet-close').tap()
+  await press(page.getByTestId('phone-sheet-close'))
   await go(page, 'more')
   await page.getByTestId('phone-more-phone').click()
   await page.getByTestId('phone-text-size-pick').getByRole('radio', { name: '130 %' }).click()
@@ -111,7 +114,7 @@ test('arkusz i menu bloku: godzina na stałe i odwołanie na stałe w szablonie,
   sheet = await openSheet(page, tile)
   await whole(sheet.getByTestId('block-permanent-hour'))
   await shot(page, 'arkusz-godzina-130')
-  await page.getByTestId('phone-sheet-more').tap()
+  await press(page.getByTestId('phone-sheet-more'))
   const entry = page.getByTestId('block-menu-permanent-cancel')
   await expect(entry).toHaveText(`Odwołaj na stałe w szablonie „${NAME}” od dziś`)
   await whole(page.getByTestId('block-menu-permanent-hour'))
@@ -119,13 +122,13 @@ test('arkusz i menu bloku: godzina na stałe i odwołanie na stałe w szablonie,
   await whole(entry)
   await shot(page, 'menu-odwolaj-130')
   await page.setViewportSize({ width: 390, height: 844 })
-  await entry.tap()
+  await press(entry)
   await expect.poll(() => blockOf('spacer')?.until, { timeout: 30_000 }).toBe(today)
   await expect.poll(cancelled, { timeout: 30_000 }).toEqual([templateBlockId(today, 'zwykly', 'spacer')])
   await expect(tile).toHaveCount(0)
   await expect(page.getByTestId('phone-block-sheet')).toHaveCount(0)
   await shot(page, 'odwolany-po')
-  await undo(page).tap()
+  await press(undo(page))
   await expect(tile).toBeVisible()
   await expect.poll(cancelled, { timeout: 30_000 }).toEqual([])
   expect(blockOf('spacer')).not.toHaveProperty('until')
