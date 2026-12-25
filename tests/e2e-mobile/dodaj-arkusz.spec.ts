@@ -9,6 +9,7 @@ import { runDayAt, TEST_MINUTE } from '../helpers/testClock'
 import { pinClock } from './clock'
 import { expect, test } from './page-errors'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
+import { missedTouch, still } from './touch'
 
 const FOLDER = 'Dokumenty/Regulated Day'
 const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
@@ -58,22 +59,22 @@ const setKeyboard = (page: Page, px: number) => page.evaluate((h) => (window as 
 
 /** Every one takes a finger 44 high (in „Gęsta” it looks 30 and reaches out, D898), lies within the screen's width and cuts no word. */
 async function fits(page: Page, all: Locator): Promise<void> {
+  await still(page)
   const width = await page.evaluate(() => window.innerWidth)
   for (const el of await all.all()) {
     await el.evaluate((e) => e.scrollIntoView({ block: 'center' }))
     const found = await el.evaluate((e) => {
       const r = e.getBoundingClientRect()
-      const x = r.left + r.width / 2
-      const mid = r.top + r.height / 2
       // The words as drawn (not the scroll size: „Gęsta” reaches a narrow button out with a pseudo-element).
       const words = document.createRange()
       words.selectNodeContents(e)
       const w = words.getBoundingClientRect()
-      return { left: r.left, right: r.right, reach: [-21, 0, 21].map((dy) => e.contains(document.elementFromPoint(x, mid + dy))), cut: w.left < r.left - 0.5 || w.right > r.right + 0.5 }
+      return { left: r.left, right: r.right, cut: w.left < r.left - 0.5 || w.right > r.right + 0.5 }
     })
     expect(found.left).toBeGreaterThanOrEqual(0)
     expect(found.right).toBeLessThanOrEqual(width + 0.5)
-    expect({ reach: found.reach, cut: found.cut }, await el.textContent() ?? '').toEqual({ reach: [true, true, true], cut: false })
+    expect(found.cut, await el.textContent() ?? '').toBe(false)
+    expect(await missedTouch(el)).toEqual([])
   }
 }
 
@@ -111,6 +112,7 @@ const openSheet = async (page: Page) => {
   const quick = page.getByTestId('phone-quick-sheet')
   await expect(quick).toBeVisible()
   await expect(quick.getByRole('heading', { name: 'Dodaj' })).toBeVisible()
+  await still(page)
   return quick
 }
 
