@@ -6,6 +6,7 @@ import { expect, test } from './page-errors'
 import { paths } from '../../src/shared/data/paths'
 import { placeLogical } from '../../src/shared/time/day'
 import { closePhones, foldMorning, go, openPhone } from './przegladPhone'
+import { press } from './touch'
 
 test.afterEach(closePhones)
 
@@ -68,14 +69,14 @@ for (const o of [{ width: 390 }, { width: 320 }, { width: 390, text: '1.3' }, { 
     await whole(page)
     await shot('1-nachodzi')
     const before = starts()
-    await row(page).getByRole('button').tap()
+    await press(row(page).getByRole('button'))
     await expect(row(page)).toContainText('Przesunięto 2 bloki')
     await expect(row(page).getByRole('button')).toHaveText('Cofnij')
     await expect(page.getByTestId('overrun-line-act')).toHaveCount(0)
     await whole(page)
     await shot('2-przesunieto')
     await expect.poll(starts, { timeout: 30_000 }).toEqual({ ...before, ob: before.ob! + 20, an: before.an! + 20 })
-    await row(page).getByRole('button', { name: 'Cofnij' }).tap()
+    await press(row(page).getByRole('button', { name: 'Cofnij' }))
     await expect(row(page)).toContainText(asked)
     await expect.poll(starts, { timeout: 30_000 }).toEqual(before)
     // The unfolded bar has the same line with the same button.
