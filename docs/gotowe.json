@@ -1,11 +1,8 @@
 {
-  "etap": "1.72.0 – „Mniej klikania 2”: poranek (D1108–D1113)",
+  "etap": "1.75.0 – „Mniej klikania 2”: iPhone (D1125, D1127, D1128)",
   "items": [
-    {"id": "D1108", "opis": "Plan poranny: jedna lista z zaznaczonymi odpowiedziami, jedno „Zatwierdź”, które mówi, co zapisze, i jedno „Cofnij”", "test": null, "passes": true},
-    {"id": "D1109", "opis": "„Zatwierdź” planu porannego na pasku pulpitu, w panelu ikony, na pasku okna i na telefonie, z listą tego, co zostaje bez zmian", "test": null, "passes": true},
-    {"id": "D1110", "opis": "„Zatwierdź” zamyka wczorajszy dzień z jasnym końcem pracy, z godziną w wierszu; niejasny koniec pyta dalej", "test": null, "passes": true},
-    {"id": "D1111", "opis": "Przełącznik „Check-in „jak zwykle” przyjmuje się sam”, domyślnie wyłączony, z linią „Check-in przyjęty · Zmień”", "test": null, "passes": true},
-    {"id": "D1112", "opis": "Rytuał: linia jutra z typem i pobudką do zmiany na miejscu, z „Cofnij”", "test": null, "passes": true},
-    {"id": "D1113", "opis": "„Wstałem teraz” i jeden krok karty „Wstałeś później?”", "test": null, "passes": true}
+    {"id": "D1125", "opis": "Arkusz „Dodaj” z „Dziś · Jutro · 15 min · 30 min · Ważne”, „Do Skrzynki” i „Na oś · HH:MM”, a przy pustym polu „Prośba teraz” i „+ Blok”", "test": null, "passes": true},
+    {"id": "D1127", "opis": "Arkusz „Teraz” od dołu z dużymi przyciskami, zamyka się po wyborze, wynik z „Cofnij” pod linią", "test": null, "passes": true},
+    {"id": "D1128", "opis": "Własny link dodający sprawę do „Skrzynki” i instrukcja skrótu w ustawieniach telefonu", "test": null, "passes": true}
   ]
 }

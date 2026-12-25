@@ -1,0 +1,10 @@
+{
+  "etap": "1.74.0 – „Mniej klikania 2”: dodawanie (D1120–D1124)",
+  "items": [
+    {"id": "D1120", "opis": "Podpowiedzi wcześniejszych bloków w „Dziś”, „Szablonach”, „Tygodniu”, „3 dniach”, Kalendarzu i na telefonie; Enter bez wyboru bez zmian", "test": null, "passes": true},
+    {"id": "D1121", "opis": "Podpowiedź „podkategoria · czas” nowej sprawy w „Sprawach”, „Do Skrzynki”, pasku i na telefonie; Tab albo dotknięcie", "test": null, "passes": true},
+    {"id": "D1122", "opis": "„Imię: treść” w „Do Skrzynki” robi prośbę z podglądem i „Cofnij”; „+ Prośba do kolejki” otwiera pole z przyciskami osób", "test": null, "passes": true},
+    {"id": "D1123", "opis": "To samo menu sprawy pod „…” i prawym przyciskiem z „Priorytet ▸”, „Termin ▸”, „Wykonać ▸”, także dla zaznaczonych, z „Cofnij”", "test": null, "passes": true},
+    {"id": "D1124", "opis": "Przełączniki i pojedyncze liczby zmieniane z Ctrl K, od jutra, z „Od dziś · Cofnij”", "test": null, "passes": true}
+  ]
+}
