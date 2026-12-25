@@ -336,6 +336,20 @@ describe('wklejona lista: Esc przy pełnym polu, zapis w toku, tekst sprzed wkle
     expect(q('bar-quick-paste')).not.toBeNull()
   })
 
+  it('D1121: pole paska – „Analiza · 15 min” z podobnej sprawy, Tab przyjmuje; przy zapisie „quickLike” tuż przed tytułem', async () => {
+    const widgetAction = vi.fn(async () => null)
+    stubRd({ widgetAction, quickCategories: () => Promise.resolve([{ id: 'analiza', name: 'Analiza' }]), pastTasks: () => Promise.resolve([{ title: 'Kupić mleko', categoryId: 'analiza', estimateMin: 15, at: 1 }]) })
+    const input = await openBar()
+    await typeInto(input, 'Kupić baterie')
+    expect(q('task-like-offer')).not.toBeNull()
+    await key(input, 'Tab')
+    await key(input, 'Enter')
+    expect(widgetAction.mock.calls.filter((c) => String((c as unknown[])[0]).startsWith('quick'))).toEqual([
+      ['quickLike', '15|analiza'],
+      ['quickAdd', 'Kupić baterie']
+    ])
+  })
+
   it('pole paska: tekst wpisany przed wklejeniem zostaje po zapisie listy, pole się nie zwija; puste pole – zwija się', async () => {
     stubRd({ quickAddMany: () => Promise.resolve(ok(5)) })
     const input = await openBar()

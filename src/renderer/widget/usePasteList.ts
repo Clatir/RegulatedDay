@@ -35,7 +35,7 @@ export interface PasteList {
   onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => boolean
 }
 
-export function usePasteList(o: { value: string; setValue: (text: string) => void; input: RefObject<HTMLInputElement | null>; save: (lines: string[]) => boolean | void }): PasteList {
+export function usePasteList(o: { value: string; setValue: (text: string) => void; input: RefObject<HTMLInputElement | null>; save: (lines: string[]) => boolean | void; requests?: (lines: string[]) => number }): PasteList {
   const [pending, setPending] = useState<Pending | null>(null)
   const phone = useCompact()
   const latest = useRef(o)
@@ -73,7 +73,7 @@ export function usePasteList(o: { value: string; setValue: (text: string) => voi
     one: () => {
       if (pending) asTitle(pending)
     },
-    question: pending ? pasteQuestion(pending.list, phone) : null,
+    question: pending ? pasteQuestion(pending.list, phone, o.requests?.(pending.list.lines) ?? 0) : null,
     onPaste: (e) => {
       const text = e.clipboardData.getData('text')
       const list = pastedLines(text)

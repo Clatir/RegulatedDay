@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.74.0
+Mniej klikania, runda 2 – czwarta z sześciu części Twojego wyboru: dodawanie. Telefon dostaje te zmiany sam, bez AltStore.
+
+**Nowy blok i nowa sprawa podpowiadają**
+- Nowy blok podpowiada to, co już dodawałeś: przed pisaniem sześć najczęstszych, po dwóch literach lista z podkategorią i długością. Wystarczy jedno kliknięcie albo dotknięcie, a Enter bez wyboru działa jak dotąd.
+- Nowa sprawa podpowiada podkategorię i czas z podobnej, np. „Zakupy · 15 min”. Przyjmiesz je klawiszem Tab albo dotknięciem. To, co wpiszesz sam, zawsze wygrywa.
+
+**Prośba prosto z „Do Skrzynki”**
+- Wpisz „Imię: treść”, np. „Ola: sprawdzić umowę 10m @jutro”. Pod polem od razu widać, że to prośba, a po zapisie możesz ją cofnąć. Imię spoza listy osób zostaje w tytule zwykłego zadania.
+- „+ Prośba do kolejki” na pasku otwiera teraz pole „Do Skrzynki” z przyciskami osób zamiast strony „Sprawy”.
+- W „Odcinam się” pasek potwierdza to, co zapisujesz w „Do Skrzynki”.
+
+**Menu sprawy**
+- „…” i prawy przycisk otwierają to samo menu z „Priorytet”, „Termin” i „Wykonać” (Dziś, Jutro, Koniec tygodnia, Wyczyść), także dla kilku zaznaczonych spraw.
+- Każda zmiana z menu ma „Cofnij”.
+
+**Ustawienia z Ctrl K**
+- Ctrl K zmienia ustawienia na miejscu: „bufor przejścia 10”, „wyłącz animacje” albo „pokaż pasek” i Enter. Ustawienia liczone od daty działają od jutra, a w dymku stoją „Od dziś” i „Cofnij”.
+
 ## 1.73.0
 Mniej klikania, runda 2 – trzecia z sześciu części Twojego wyboru: bloki na osi i spóźnienie. Telefon dostaje te zmiany sam, bez AltStore.
 

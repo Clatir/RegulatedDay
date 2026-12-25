@@ -75,3 +75,10 @@ export async function setMachinePrefs(patch: Partial<MachinePrefs>): Promise<voi
   const prefs = await window.rd.setPrefs(patch)
   useMachine.setState({ prefs })
 }
+
+/**
+ * Counts the changes of what the settings' page reads from the main process by itself („Uruchamiaj z Windows”, „Instalacja w nocy”) made past
+ * its own switches (Ctrl K, D1124): the page reads them again.
+ */
+export const useShellChanges = create<{ n: number }>(() => ({ n: 0 }))
+export const shellChanged = (): void => useShellChanges.setState((s) => ({ n: s.n + 1 }))

@@ -54,6 +54,7 @@ import { sideBOf, storedModules, type DayMeasure, type MeasureModules, type Side
 import type { DaySummary } from '@shared/engine/daySummary'
 import { periodFrom, statsOf, type DayStats, type StatsPeriod, type StatsResult } from '@shared/engine/stats'
 import { blockDurations, DURATION_HISTORY_DAYS, durationHistoryOf, holdsAdded, type DurationHistory, type DurationSample } from '@shared/engine/durationHistory'
+import { PAST_BLOCK_DAYS, pastBlocksOf, pastBlockSamples, type PastBlock } from '@shared/similar'
 import { calibrationPeriod, costProposals, feltCosts, feltCountsOf, feltDays, inCalibration, timeProposals, type CalibrationDay, type CalibrationPeriod, type CostEvidence, type CostProposal, type FeltCounts, type FeltEstimate, type TimeProposal, type TimeSample } from '@shared/engine/calibration'
 
 import { inProcess, type Worker } from '../worker/host'
@@ -1170,6 +1171,58 @@ export class DataFolder {
   }
 
   /**
+   * The days' files of the folder (their names alone), with the new days waiting in the queue (the folder away) – of the years from
+   * `fromYear` on; a list that cannot be read is told (`unread`) and leaves the rest.
+   */
+  private async dayFileRels(unread: () => void, fromYear = ''): Promise<Set<string>> {
+    const rels = new Set<string>()
+    const root = join(this.o.dataDir, 'days')
+    const listed = async (dir: string) => {
+      try {
+        return await this.o.fs.list(dir)
+      } catch {
+        unread()
+        return []
+      }
+    }
+    // Each year on its own: a year that cannot be listed leaves the others.
+    for (const y of await listed(root)) {
+      if (!y.dir || y.name < fromYear) continue
+      for (const f of await listed(join(root, y.name))) {
+        const rel = `days/${y.name}/${f.name}`
+        const c = classify(rel)
+        if (!f.dir && c?.kind === 'day' && !c.conflict) rels.add(rel)
+      }
+    }
+    for (const rel of this.queue.relsUnder('days')) {
+      const c = classify(rel)
+      if (c?.kind === 'day' && !c.conflict) rels.add(rel)
+    }
+    return rels
+  }
+
+  /**
+   * „Podobne z przeszłości” for a new block (D1120): the blocks you added by hand on the days of the last year and the days to come, from
+   * their files alone (your queued edits included) – no log, no engine of the day; a file looked at again only when it changed on disk
+   * (`recordView`). Read once when the field of a new block opens. A file that cannot be read now is left out: a suggestion less, nothing else.
+   */
+  async pastBlocks(at = this.clock.now()): Promise<PastBlock[]> {
+    const from = addDays(logicalDayOf(at), -PAST_BLOCK_DAYS)
+    const rels = [...(await this.dayFileRels(() => undefined, from.slice(0, 4)))].sort()
+    const days = await mapLimit(rels, DIR_CONCURRENCY, async (rel) => {
+      const date = classify(rel)?.date
+      if (!date || date < from) return null
+      try {
+        const raw = await this.recordView(rel)
+        return raw === undefined ? null : { date, samples: pastBlockSamples(dayFileFrom(raw, date)) }
+      } catch {
+        return null
+      }
+    })
+    return pastBlocksOf(days.filter((d): d is NonNullable<typeof d> => d != null))
+  }
+
+  /**
    * The blocks of every day with a file, for the global search (T651): the day's whole plan as „Dziś” shows it
    * (`ownContext`: the day's snapshot – the log's or made from the templates – with your edits and queued edits laid
    * over it, so a block of the template the file did not change is there, one cancelled or moved away is not), named as
@@ -1190,24 +1243,9 @@ export class DataFolder {
     const rd = rdFrom(await settled(this.recordView(paths.settings), undefined))
     const routines = (await settled(this.collection('routine'), [])).map(routineFrom).filter((r): r is Routine => !!r)
     const requests = (await settled(this.collection('request'), [])).map(requestFrom).filter((r): r is RequestRecord => !!r)
-    const rels = new Set<string>()
-    const root = join(this.o.dataDir, 'days')
-    // Each year on its own: a year that cannot be listed leaves the others.
-    const years = await settled(this.o.fs.list(root), [])
-    for (const y of years) {
-      if (!y.dir) continue
-      const files = await settled(this.o.fs.list(join(root, y.name)), [])
-      for (const f of files) {
-        const rel = `days/${y.name}/${f.name}`
-        const c = classify(rel)
-        if (!f.dir && c?.kind === 'day' && !c.conflict) rels.add(rel)
-      }
-    }
-    // A new day waiting in the queue (the folder away) is a day too.
-    for (const rel of this.queue.relsUnder('days')) {
-      const c = classify(rel)
-      if (c?.kind === 'day' && !c.conflict) rels.add(rel)
-    }
+    const rels = await this.dayFileRels(() => {
+      complete = false
+    })
     // The settings in force differ only where a change begins: one set of names per number of changes laid on.
     const changes = [...rd.settings].sort(changeOrder)
     const settingsFor = new Map<number, ReturnType<typeof settingsOn>>()

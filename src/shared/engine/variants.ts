@@ -12,6 +12,7 @@ import { dayRaw, putBlock, type Raw } from '../data/dayEdits'
 import { logicalClock } from '../format'
 import { blockCosts } from '../model/blockCosts'
 import { REGEN_CATEGORY, type CategoryRules, type Pool } from '../model/categories'
+import { madeId } from '../model/ids'
 import { dayFileFrom, type PlanBlock } from '../model/plan'
 import { logicalMinuteOf } from '../time/day'
 import { isBoundaryWork, plannedSpan, type BlockInfo } from './blocks'
@@ -464,7 +465,8 @@ export function applyVariant(ctx: DayContext, today: Raw | null, tomorrow: Raw |
       t = moved.source
       next = moved.target
     } else if (c.k === 'regen') {
-      const r = newUserBlock(REGEN_CATEGORY, c.startMin, c.durationMin, ctx.snapshot.settings.categories[REGEN_CATEGORY], { variantId: c.variantId })
+      // Its id says the app made it (D1120): no block added by hand.
+      const r = newUserBlock(REGEN_CATEGORY, c.startMin, c.durationMin, ctx.snapshot.settings.categories[REGEN_CATEGORY], { id: madeId(), variantId: c.variantId })
       t = putBlock(t, r)
       start = r.id
     }

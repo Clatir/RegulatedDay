@@ -12,6 +12,7 @@ paths:
   - "src/shared/quickCategories.ts"
   - "src/shared/quickSaid.ts"
   - "src/shared/quickList.ts"
+  - "src/shared/quickRequest.ts"
   - "src/renderer/widget/usePasteList.ts"
   - "src/renderer/features/cases/taskList.ts"
   - "src/renderer/store/cases.ts"
@@ -62,3 +63,15 @@ paths:
 - Powody „nie postawiono na osi” (`shared/quickSaid.ts` `notPlacedBefore`, CZ-2, CZ-3): bieżąca minuta stoi cała (`floor`); w drugiej 02:xx „teraz” = 03:00
   (`ownLogicalMinuteOf` – godzina podwójna wpisana znaczy pierwszą, już minioną); godzina przeskoczona (27.03, 02:00–02:59) – `NOT_PLACED.skippedHour`
   (tekst `SKIPPED_HOUR` pól godziny, `skippedHourOf`), przed `hourGone`. Testy `tests/unit/quick-words.test.ts` („CZ-2”, „CZ-3”).
+- Prośba z pola (D1122): `shared/quickRequest.ts` – `quickEntry` (imię znanej osoby przed pierwszym „:”; `asRequest` – „+ Prośba do
+  kolejki” albo „bez osoby”; słowa z `categories` pustym) to jedno czytanie dla linii pod polem i dla `hub.quickDraft`
+  (`newRequest`, 15 min; bez treści – nic). Osoby: `hub.quickPeople` (IPC `quickPeople`, `useQuickToday`); `on` – moduł „Prośby”,
+  wyłączony: imię działa tylko przy `asRequest`. Wybór osoby to imię w polu (stan `asRequest` to tylko „prośba bez imienia”):
+  `splitPerson` – najdłuższa nazwa, z równych dokładna; przyciski – `pickPerson` (wybrany ponownie = zadanie). Stan idzie z tekstem:
+  okienko trzyma go po zapisie i liście, gasi `onQuickShown(false)` przy pustym polu albo nietkniętym szkicu; telefon – `usePhoneTab.quickAsRequest`.
+  Flaga idzie jako trzeci parametr `quickAdd` / drugi `quickAddMany`, z paska – akcja `quickAsRequest` tuż przed `quickAdd`.
+  Prośba ma zawsze `batch` („Cofnij” = `quickUndo`): okienko zostaje z linią (`afterSave(r, 'list')`), pasek –
+  `quickListSaid(…, true)`: przez `CLICK_UNDO_MS` linia `clickUndo:request:<batch>` (pierwsza, `said` telefonu, także w „Odcinam się”),
+  potem `quick:<batch>` na końcu; bez policzonego dnia notka. Arkusz telefonu – `quickAddedToast(…, request)`. Pasek pulpitu: `quickOpen` z `request` → `quickAsRequest` →
+  `QuickWindow.openAsRequest` przed `openFromBar` (flaga w `onQuickShown`). Okienko rośnie o rząd przycisków
+  (`quickGrow` → `QuickWindow.grow`, `QUICK_SIZE` zostaje bazą). Interfejs: `features/cases/QuickRequest.tsx`.

@@ -68,6 +68,15 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.67.0-MK.5 „Jak poszło?” tylko o kategorie, które się uczą (1.67.0)
    - [ ] 1.67.0-MK.6 „Mniej pytań”: bez „Jak poszło?”, „Przerwa?”, „Po rozmowach…”; „Dalej?” raz (1.67.0)
    - [ ] 1.67.0-MK.7 Hurtem: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji, „Wszystkie jak zapisano (N)”, „Wszystkie odbyły się wg planu (N)” (1.67.0)
+   - [ ] 1.74.0-NB.1 Podpowiedzi nowego bloku na Twojej historii – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-NB.2 Podpowiedzi w „Tygodniu” i „Szablonach” (1.74.0)
+   - [ ] 1.74.0-SW.1 Podpowiedź podkategorii i czasu nowej sprawy – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-PS.1 Prośba z okienka „Do Skrzynki” – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-PS.2 „+ Prośba do kolejki” z paska pulpitu – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-MS.1 Jedno menu sprawy z datami (1.74.0)
+   - [ ] 1.74.0-CK.1 Ustawienia zmieniane z Ctrl K – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-TEL.1 Telefon: podpowiedzi i prośby dotykiem – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-TEL.2 Telefon: menu sprawy – Tylko Ty (1.74.0)
    - [ ] 1.73.0-PR.1 Uchwyty minionego bloku na osi – Tylko Ty (1.73.0)
    - [ ] 1.73.0-PR.2 Luka „co tu było?” i czy pytanie jest dość ciche – Tylko Ty (1.73.0)
    - [ ] 1.73.0-PR.3 Blok dopisany wstecz i „Usuń” (1.73.0)
@@ -1880,6 +1889,71 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** blok z odliczaniem do 15, 5 i 0 min; przełącz tryb w czasie bloku; kliknij ikonę przy zegarze; Win+Alt+N.
 - **Oczekiwany efekt:** pasek – karta z kropką i pasem tonu z lewej, nazwa, czas, linia postępu, „Skończyłem” pełną zielenią; przy 15 min czas w ochrze, przy 5 i 0 – w czerwieni, pas tonu szerszy; pulsowanie tylko z ustawienia; pasek nie zmienia rozmiaru ani miejsca; po zmianie trybu bez pozostałości starego koloru.
 - **Nie przechodzi, gdy:** pasek wychodzi nad inne okna; zmienia wysokość; stopnie ostrzeżeń nierozróżnialne; widać ciemny pasek okna za jasną treścią.
+
+### 1.74.0 – mniej klikania, runda 2: dodawanie (D1120–D1124)
+
+#### 1.74.0-NB.1 Podpowiedzi nowego bloku na Twojej historii (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** Twoje prawdziwe bloki (zapis i kolejność sprawdzają `tests/e2e/podobne.spec.ts`, `tests/unit/similar.test.ts`).
+- **Jak sprawdzić:** w „Dziś” kliknij „+ Blok”. Obejrzyj sześć podpowiedzi, wybierz jedną. Drugi raz wpisz dwie litery i kliknij „Anuluj” od razu po pisaniu, a trzeci raz wpisz je i naciśnij Enter.
+- **Oczekiwany efekt:** sześć bloków, które naprawdę dodajesz ręcznie, z minutami; wybór zapisuje nazwę, podkategorię i długość; „Anuluj” działa za pierwszym kliknięciem; sam Enter zapisuje to, co wpisane.
+- **Nie przechodzi, gdy:** są bloki z szablonu albo z usuniętej podkategorii; podpowiedzi są nietrafione; pierwsze kliknięcie nie działa; zostają wpisane litery zamiast nazwy.
+
+#### 1.74.0-NB.2 Podpowiedzi w „Tygodniu” i „Szablonach” (1.74.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/podobne.spec.ts`.
+- **Jak sprawdzić:** w „Tygodniu” kliknij pustą godzinę i wybierz podpowiedź; potem przeciągnij zakres 2 godzin i wybierz inną. To samo na osi „Szablonów”.
+- **Oczekiwany efekt:** wybór od razu dodaje blok; przeciągnięta długość zostaje.
+- **Nie przechodzi, gdy:** długość zmienia się na inną niż przeciągnięta; podpowiedzi nie ma.
+
+#### 1.74.0-SW.1 Podpowiedź podkategorii i czasu nowej sprawy (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** Twoje dawne sprawy.
+- **Jak sprawdzić:** w „Sprawach” i w okienku „Do Skrzynki” (skrót) wpisz tytuł podobny do dawnej sprawy, przyjmij podpowiedź klawiszem Tab, zapisz. Drugi raz zapisz bez przyjęcia. W okienku dopisz „!jutro @jutro 14:30”.
+- **Oczekiwany efekt:** po Tab sprawa ma podpowiedzianą podkategorię i czas, bez Tab „Inne” i 30 min; w okienku widać całą podpowiedź i cały podgląd dat.
+- **Nie przechodzi, gdy:** podpowiedź przyjmuje się sama; nadpisuje słowo z tytułu; coś jest ucięte; Tab bez podpowiedzi nie przechodzi dalej.
+
+#### 1.74.0-PS.1 Prośba z okienka „Do Skrzynki” (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwe okienko nad innym programem.
+- **Jak sprawdzić:** naciśnij skrót, wpisz „<imię z listy>: sprawdzić umowę 10m @jutro”, naciśnij Enter dwa razy, potem kliknij „Cofnij”.
+- **Oczekiwany efekt:** przed Enter pod polem stoi „Prośba: <imię> · …” i przyciski osób; po zapisie „Dodano prośbę: … · Cofnij” zostaje także po drugim Enterze; „Cofnij” zdejmuje prośbę.
+- **Nie przechodzi, gdy:** powstaje zadanie; „Cofnij” znika; przyciski osób są ucięte.
+
+#### 1.74.0-PS.2 „+ Prośba do kolejki” z paska pulpitu (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** Twój pasek przy 100 % i 125 %.
+- **Jak sprawdzić:** „⋯” → „Prośba ▸” → „+ Prośba do kolejki”; dodaj dwie prośby pod rząd.
+- **Oczekiwany efekt:** otwiera się okienko „Do Skrzynki” z przyciskami osób i „bez osoby”; obie sprawy są prośbami; strona „Sprawy” się nie otwiera.
+- **Nie przechodzi, gdy:** wychodzi okno główne; przyciski nie mieszczą się w okienku; druga sprawa jest zadaniem.
+
+#### 1.74.0-MS.1 Jedno menu sprawy z datami (1.74.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e`, `tests/web`.
+- **Jak sprawdzić:** otwórz „…” i prawy przycisk na tej samej sprawie; „Wykonać ▸” → „Jutro”; potem zaznacz trzy sprawy i zmień priorytet; każde sprawdź „Cofnij”.
+- **Oczekiwany efekt:** menu są takie same; każda zmiana ma linię z „Cofnij”, a grupa jedno wspólne.
+- **Nie przechodzi, gdy:** menu różnią się pozycjami; „Cofnij” oddaje tylko część.
+
+#### 1.74.0-CK.1 Ustawienia zmieniane z Ctrl K (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** dźwięk i start z Windows na Twoim komputerze (liczby i pasek sprawdzają testy).
+- **Jak sprawdzić:** Ctrl K: „bufor przejścia 10”, Enter, w dymku „Od dziś”, potem dwa razy Ctrl+Z. Dalej „wyłącz dźwięk” i „włącz uruchamiaj z Windows”; zajrzyj do Ustawień.
+- **Oczekiwany efekt:** dymek mówi, od kiedy działa, i ma „Cofnij”; pierwsze Ctrl+Z oddaje całą zmianę; Ustawienia pokazują to samo co dymek.
+- **Nie przechodzi, gdy:** zmiana działa od dziś bez „Od dziś”; Ustawienia pokazują coś innego; „Cofnij” oddaje połowę.
+
+#### 1.74.0-TEL.1 Telefon: podpowiedzi i prośby dotykiem (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** dotyk i klawiatura iPhone’a (`tests/e2e-mobile` sprawdza 320 i 390 px).
+- **Jak sprawdzić:** „+ Blok” w „Dziś”, nowa sprawa i „Do Skrzynki”: dotknij podpowiedzi. Wpisz „<imię>: …”, dotknij innej osoby, potem „bez osoby”; zamknij arkusz „×” i otwórz znowu.
+- **Oczekiwany efekt:** dotknięcie przyjmuje i klawiatura zostaje; nic nie jest ucięte; tekst i wybór „bez osoby” wracają po otwarciu; po zapisie jest „Cofnij”.
+- **Nie przechodzi, gdy:** klawiatura się chowa i zapisuje litery; trudno trafić; powstaje zadanie zamiast prośby.
+
+#### 1.74.0-TEL.2 Telefon: menu sprawy (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** przewijanie długiego menu palcem.
+- **Jak sprawdzić:** przytrzymaj sprawę, przewiń menu, wybierz „Termin ▸” → „Dziś”.
+- **Oczekiwany efekt:** wszystkie pozycje są w zasięgu; dymek „Zmieniono „…”” ma „Cofnij”.
+- **Nie przechodzi, gdy:** pozycji nie da się dosięgnąć; nie ma dymka.
 
 ### 1.73.0 – mniej klikania, runda 2: bloki (D1114–D1119)
 

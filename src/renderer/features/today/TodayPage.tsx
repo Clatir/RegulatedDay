@@ -1555,6 +1555,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             lengthByChoice={lengthByChoiceOf(block, draft ? (stored ?? {}) : null, rangedId.current ?? (stored?.date === date && stored.ranged ? stored.block.id : null))}
             names={names}
             computers={view.computers}
+            // D1120: a new block – the ones added before are offered under „Nazwa”.
+            suggest={draft ? { lengthYours: stored?.ranged === true } : undefined}
             onChange={(patch) => notePanelSave(panelSave, block.id, changeBlock(block, patch, draft != null)) as Promise<SaveAnswer>}
             onEnd={!draft && isAddedPast(block.id) ? (endMin) => void pastEdit.acts.hours(block.id, { endMin }) : undefined}
             // N6 (T2933): a block begun (running, paused, over) has no hint of its length from the history.

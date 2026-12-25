@@ -57,6 +57,7 @@ import { batteryLine, NO_SYNC, syncLines } from '@shared/sync/syncLines'
 import { CONFIRM_PAST_KEPT_TEXT, keptText } from '@shared/groupText'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { QUICK_NAME } from '@shared/quickName'
+import { likeFromArg, type TaskLike } from '@shared/similar'
 import { quickSavedText } from '@shared/quickSaid'
 import { barKeyClick, keySaidText } from '@shared/barKeyAct'
 import { answeredTaskText, answeredText, ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarLine, barLines, type BarPending, type BarRoutine, byPlanText, cancelledLineText, CHANGE_LINE, CLICK_UNDO_MS, CLOSE_BY_PLAN_PHONE_TEXT, CLOSE_BY_PLAN_TEXT, CLOSE_WITHOUT_TEXT, DAY_ALREADY_CLOSED_TEXT, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, DAY_LINE, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, noFolderView, parkedLineText, requestEndedText, resumedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, startedLineText, STILL_WORKING_TEXT, TICKED_TASK_CHANGED, UNDO_LINE_MS, unrecordedText, type WidgetView } from '@shared/widget'
@@ -135,11 +136,13 @@ export interface WidgetDeps {
   /** The backups as the data service knows them (its last daily backup failed – A3-06). */
   backup?: () => { failed: { error: string } | null } | null
   /** The quick capture (D385, D402): a task of your own into „Skrzynka” – the field of the bar; why, when not saved. */
-  quickAdd?: (title: string) => Promise<{ ok: boolean; error: string | null; title: string | null; placed?: string; notPlaced?: string; asked?: boolean }>
+  quickAdd?: (title: string, like?: TaskLike, asRequest?: boolean) => Promise<{ ok: boolean; error: string | null; title: string | null; placed?: string; notPlaced?: string; asked?: boolean; request?: boolean; batch?: string }>
   /** „Cofnij” of a pasted list (N11, D606): its sprawy and blocks taken away, the count of what went and what stayed. */
   quickUndo?: (batch: string) => Promise<{ ok: boolean; error: string | null; undone: number; kept: number; asked?: boolean; again?: boolean }>
   /** „+ Do Skrzynki” of the desktop bar (D564 P15): it takes no keys – the window „Do Skrzynki” opens as by its shortcut. */
   openQuick?: () => void
+  /** „+ Prośba do kolejki” of the desktop bar (D1122): the `openQuick` that follows shows the window as a request's. */
+  quickAsRequest?: () => void
   /** The phone's bar (TEL3): its line of the connection speaks of the phone, with „×” (D868). */
   phone?: boolean
   /**
@@ -449,6 +452,10 @@ export class WidgetEngine {
   private nextBlock: string | null = null
   private failing = false
   private lastClick = { key: '', at: Number.NEGATIVE_INFINITY }
+  /** The bar's field was opened as a request (D1122, `quickAsRequest`) – of the `quickAdd` that follows at once. */
+  private nextAsRequest = false
+  /** The suggestion of a similar task accepted in the bar's field (D1121, `quickLike`) – of the `quickAdd` that follows it at once. */
+  private nextLike: TaskLike | undefined
   /** D1126, the phone: the clicks being written now (`act`), when the newest began (mono) and whether a view counted meanwhile waits for their end (`emitView`). */
   private clicks = { open: 0, at: 0, held: false }
   private model: Awaited<ReturnType<DataFolder['widgetModel']>> | null = null
@@ -488,8 +495,11 @@ export class WidgetEngine {
   private clickUndo: ClickUndo | null = null
   /** D1095: the questions (`taskQuestionId`) of the tasks „Skończyłem” is ticking off right now – never shown between the end of the block and the tick. */
   private ticking = new Set<string>()
-  /** „Dodano 5 spraw · Cofnij” after a list pasted into the field of the window or the panel (N11, D606): one at a time, for `UNDO_LINE_MS`. */
-  private quickLine: { batch: string; text: string; until: number; seq: number; undoing: boolean } | null = null
+  /**
+   * „Dodano 5 spraw · Cofnij” after a list pasted into the field of the window or the panel (N11, D606): one at a time, for `UNDO_LINE_MS`. `click` (mono) – a request
+   * from the field (D1122): until then it stands where the answer of a click stands (`clickUndoView`), then in its own place.
+   */
+  private quickLine: { batch: string; text: string; until: number; seq: number; undoing: boolean; click: number | null } | null = null
   private clickSeq = 0
   /** D1126, the phone: the refresh at the end of the 10 s of a line that stands longer in the bar (`saidView`). */
   private saidTimer: ReturnType<typeof setTimeout> | null = null
@@ -974,6 +984,8 @@ export class WidgetEngine {
     // A list pasted into the field (N11) is such a line too (`quick:<batch>`): in the order of the newest first with the plan's changes.
     const q = this.quickLine
     if (q && q.until <= mono) this.quickLine = null
+    // Its 10 s over (never under its „Cofnij” being written).
+    if (q?.click != null && q.click <= mono && !q.undoing) q.click = null
     // „Wstałem teraz” (D1113) is a change of the plan too.
     const w = this.wokeLine
     if (w && (w.until <= mono || w.day !== date)) this.wokeLine = null
@@ -984,7 +996,7 @@ export class WidgetEngine {
       ...[...this.moved].map(([kind, mv]) => ({ seq: mv.seq, line: { id: `moved:${kind}`, text: mv.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false } })),
       ...(this.wokeLine ? [{ seq: this.wokeLine.seq, line: { id: `wokeNow:${this.wokeLine.day}`, text: this.wokeLine.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false } }] : []),
       ...(this.restLine ? [{ seq: this.restLine.seq, line: { id: `restLate:${this.restLine.day}`, text: this.restLine.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false } }] : []),
-      ...(this.quickLine ? [{ seq: this.quickLine.seq, line: { id: `quick:${this.quickLine.batch}`, text: this.quickLine.text, actions: [{ id: 'undo', label: this.quickLine.undoing ? 'Cofam…' : 'Cofnij' }], dot: false } }] : [])
+      ...(this.quickLine && this.quickLine.click == null ? [{ seq: this.quickLine.seq, line: this.quickLineView(this.quickLine, 'quick') }] : [])
     ]
       .sort((a, b) => b.seq - a.seq)
       .map((x) => x.line)
@@ -1005,6 +1017,16 @@ export class WidgetEngine {
     // Never under a write of its own: what is being written would be left without its „Cofnij”.
     if (u && u.until <= mono && !u.undoing && !u.adding) this.clickUndo = null
     else if (u && !v.hidden) v.lines = [this.clickLine(u), ...v.lines]
+    // D1122: „Dodano prośbę: … · Cofnij” answers the click just made too (the newer of the two first) – in „Odcinam się” as well: the field works there, and nothing else says it.
+    const q = this.quickLine
+    if (q?.click == null) return
+    const newer = this.clickUndo && !v.hidden && this.clickUndo.until > q.click ? 1 : 0
+    v.lines = [...v.lines.slice(0, newer), this.quickLineView(q, 'clickUndo:request'), ...v.lines.slice(newer)]
+  }
+
+  /** The line of the quick capture with its „Cofnij”: `quick:<batch>` after the day's lines, `clickUndo:request:<batch>` while it answers the click. */
+  private quickLineView(q: NonNullable<WidgetEngine['quickLine']>, id: string): BarLine {
+    return { id: `${id}:${q.batch}`, text: q.text, actions: [{ id: 'undo', label: q.undoing ? 'Cofam…' : 'Cofnij' }], dot: false }
   }
 
   /**
@@ -1079,6 +1101,7 @@ export class WidgetEngine {
       if (until - term + CLICK_UNDO_MS > mono) at.set(id, until - term)
     }
     if (this.clickUndo) said(`clickUndo:${this.clickUndo.kind}:${this.clickUndo.seq}`, this.clickUndo.until)
+    if (this.quickLine?.click != null) said(`clickUndo:request:${this.quickLine.batch}`, this.quickLine.click)
     if (this.feltLine) said(`${this.feltLine.kind}:${this.feltLine.day}:${this.feltLine.block}`, this.feltLine.until)
     if (this.dayClosed) said(`dayClosed:${this.dayClosed.day}`, this.dayClosed.until)
     if (this.dayCases) said(`dayCases:${this.dayCases.day}`, this.dayCases.until)
@@ -1948,6 +1971,20 @@ export class WidgetEngine {
    * caller (the main window's panel and menu say a refusal themselves: the bar may be hidden); null – nothing to say (a double click dropped, no click).
    */
   async act(action: string, arg: string | undefined, from: ViewKind): Promise<WidgetActResult | null> {
+    // D1121: what was accepted beside the bar's field, kept for the title sent right after it; any other click forgets it.
+    const like = this.nextLike
+    const asRequest = this.nextAsRequest
+    this.nextLike = undefined
+    this.nextAsRequest = false
+    // D1121, D1122: what goes with the title of the field comes in a call of its own right before its `quickAdd`.
+    if (action === 'quickLike') {
+      this.nextLike = likeFromArg(arg ?? '')
+      return null
+    }
+    if (action === 'quickAsRequest') {
+      this.nextAsRequest = true
+      return null
+    }
     const key = `${action}|${arg ?? ''}`
     // Two clicks within 0.5 s are one – also the second click of a cost that comes too soon after its first. On the
     // monotonic clock: a wall clock set back or forward meanwhile (time sync) neither drops a click nor lets a double one through.
@@ -1963,7 +2000,7 @@ export class WidgetEngine {
     const holds = !steps
     if (holds) this.clicks = { ...this.clicks, open: this.clicks.open + 1, at }
     try {
-      await this.actNow(action, arg, from, (r) => (said.r = r))
+      await this.actNow(action, arg, from, (r) => (said.r = r), like, asRequest)
     } catch (e) {
       this.setPending(null)
       // Review xhigh r4, control high: a click its timer already wrote stays written (what failed came after – the bar's view, its line): the window
@@ -2047,7 +2084,7 @@ export class WidgetEngine {
   }
 
   /** `report` – what the click made (`act`'s result): said once its timer answered, or why nothing was asked (no day counted now). */
-  private async actNow(action: string, arg: string | undefined, from: ViewKind, report: (r: WidgetActResult) => void = () => undefined): Promise<void> {
+  private async actNow(action: string, arg: string | undefined, from: ViewKind, report: (r: WidgetActResult) => void = () => undefined, like?: TaskLike, asRequest = false): Promise<void> {
     const v = this.current()
     // D1098: „Mniej pytań” beside „Cofnij” of a signal's line is the switch of „⋯” itself – also once a newer line took its place.
     if (action === 'line' && /^clickUndo:signal:\d+\|fewer$/.test(arg ?? '')) [action, arg] = ['fewer', undefined]
@@ -2061,10 +2098,12 @@ export class WidgetEngine {
       if (ids.length) void this.d.seen(ids, 'bar').catch((e) => this.d.log('warn', 'pasek: zobaczenie pytań nie zapisało się', e))
     }
     // The quick capture (D385, D402): always – also without a day counted now, in the night, „Odcinam się”, a session, a class.
-    if (action === 'quickAdd') return this.quickAdd(arg ?? '')
+    if (action === 'quickAdd') return this.quickAdd(arg ?? '', like, asRequest)
     // „+ Do Skrzynki” of the desktop bar (D564 P15): the window „Do Skrzynki” – only for the desktop bar's own click (the window
     // and the panel unfold the field in their bar; nothing else may bring that window up).
     if (action === 'quickOpen') {
+      // „+ Prośba do kolejki” (D1122): the same window, its field a request's.
+      if (from === 'bar' && arg === 'request') this.d.quickAsRequest?.()
       if (from === 'bar') this.d.openQuick?.()
       return
     }
@@ -2201,7 +2240,7 @@ export class WidgetEngine {
         this.setPending(null)
         return this.refresh()
       case 'openMain':
-        // „+ Prośba do kolejki” and another person outside the quiet modes (D311): the screen of requests; „Rytuał” (D318).
+        // Another person outside the quiet modes (D311): the screen of requests; „Rytuał” (D318). „+ Prośba do kolejki” opens the field instead (D1122).
         this.d.showMain(arg === 'requests' || arg === 'ritual' ? arg : 'today')
         return
       case 'request': {
@@ -2285,6 +2324,8 @@ export class WidgetEngine {
         if (kind === 'moved') return act === 'undo' ? this.undoMoved(id === 'push' ? 'push' : 'variant') : undefined
         // „<akcja> · Cofnij” of the bar's last click (D564 P18).
         if (kind === 'clickUndo') {
+          // D1122: the request just added from the field.
+          if (id.startsWith('request:')) return act === 'undo' ? this.undoQuickList(id.slice('request:'.length)) : undefined
           if (act === 'undo') return this.undoClickLine(id)
           if (act === 'back') return this.finishedTaskBack(id)
           const more = EXTEND_MORE.find((x) => x.id === act)
@@ -2457,15 +2498,17 @@ export class WidgetEngine {
   }
 
   /** A title from the bar's field into „Skrzynka” (D385): saved – the bar says what was added (D470); refused – why. */
-  private async quickAdd(title: string): Promise<void> {
-    const r = this.d.quickAdd ? await this.d.quickAdd(title) : { ok: false, error: `„${QUICK_NAME}” nie działa teraz.`, title: null }
+  private async quickAdd(title: string, like?: TaskLike, asRequest?: boolean): Promise<void> {
+    const r = this.d.quickAdd ? await this.d.quickAdd(title, like, asRequest) : { ok: false, error: `„${QUICK_NAME}” nie działa teraz.`, title: null }
+    // A request from the field (D1122): its line with „Cofnij”, as a pasted list's.
+    if (r.ok && r.request && r.batch && !r.asked) return this.quickListSaid(quickSavedText(r.title ?? '', r), r.batch, true)
     if (r.ok) this.say(quickSavedText(r.title ?? '', r), true)
     else if (r.error) this.say(r.error)
     return this.refresh()
   }
 
   /** The quick capture saved by the global shortcut (the window „Do Skrzynki”, D470): the bar says it as it does for its own field. */
-  quickSaid(title: string, o: { placed?: string; notPlaced?: string; asked?: boolean } = {}): Promise<void> {
+  quickSaid(title: string, o: { placed?: string; notPlaced?: string; asked?: boolean; request?: boolean } = {}): Promise<void> {
     this.say(quickSavedText(title, o), true)
     return this.refresh()
   }
@@ -2473,10 +2516,18 @@ export class WidgetEngine {
   /**
    * A list pasted into the quick capture saved (N11, D606): the window „Do Skrzynki” (`batch` null) – the bar says it as it says one title; the
    * window's bar and the panel – a line „Dodano 5 spraw · Cofnij” for `UNDO_LINE_MS` (one list at a time; a newer one takes its place).
+   * `click` – a request from the bar's field (D1122): its first `CLICK_UNDO_MS` on view as a click's answer; with no day counted now (no lines) the bar says it.
    */
-  quickListSaid(text: string, batch: string | null): Promise<void> {
-    if (batch) this.quickLine = { batch, text, until: this.mono + UNDO_LINE_MS, seq: ++this.movedSeq, undoing: false }
-    else this.say(text, true)
+  quickListSaid(text: string, batch: string | null, click = false): Promise<void> {
+    if (batch) {
+      this.quickLine = { batch, text, until: this.mono + UNDO_LINE_MS, seq: ++this.movedSeq, undoing: false, click: click ? this.mono + CLICK_UNDO_MS : null }
+      if (click) {
+        // What the bar said of the click before gives way to this answer.
+        this.note = null
+        setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+      }
+    }
+    if (!batch || (click && this.current().day == null)) this.say(text, true)
     return this.refresh()
   }
 

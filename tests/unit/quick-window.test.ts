@@ -247,3 +247,28 @@ describe('ponawianie bez szumu i nic po zamknięciu (T767)', () => {
     expect(registered).toEqual(['Super+Alt+N'])
   })
 })
+
+describe('D1122: „+ Prośba do kolejki” paska pulpitu', () => {
+  it('okienko rośnie o rząd przycisków osób i wraca; otwarcie jako prośba mówi to stronie tylko raz', () => {
+    const { q } = make()
+    const win = (q as unknown as { win: { webContents: { send: (...a: unknown[]) => void }; getBounds: () => object; setBounds: (b: { height: number }) => void } }).win
+    const heights: number[] = []
+    const sent: unknown[] = []
+    let bounds = { x: 0, y: 0, width: 440, height: 92 }
+    win.getBounds = () => bounds
+    win.setBounds = (b) => {
+      bounds = b as typeof bounds
+      heights.push(b.height)
+    }
+    win.webContents.send = (_channel, asRequest) => void sent.push(asRequest)
+    q.openAsRequest()
+    q.openFromBar()
+    q.grow(28)
+    q.grow(9999)
+    q.grow(0)
+    q.close('Esc')
+    q.openFromBar()
+    expect(sent).toEqual([true, false])
+    expect(heights).toEqual([92, 120, 252, 92, 92])
+  })
+})

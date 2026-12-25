@@ -29,6 +29,8 @@ export const QUICK_RETRY_MS = 60_000
 
 /** Its size (DIP, before the interface's scale) and its place: the upper third of the monitor with the cursor. */
 export const QUICK_SIZE = { width: 440, height: 92 } as const
+/** The most the window grows by (D1122) – a few rows of people's buttons. */
+export const QUICK_GROW_MAX = 160
 
 export interface QuickDeps {
   /** The interface's scale (90–150 %). */
@@ -57,6 +59,10 @@ export class QuickWindow {
   quitting = false
   /** Called when something outside closes the hidden window (an installer's taskkill): the app quits. */
   onExternalClose: (() => void) | null = null
+  /** D1122: the next showing is a request's („+ Prośba do kolejki” of the desktop bar) – said to the page once. */
+  private asRequest = false
+  /** D1122: what the page needs over `QUICK_SIZE` (DIP before the scale) – the row of the people's buttons. */
+  private extra = 0
   /** D985: the close waiting half a second after a save (`closeSoon`) – any other close or a new opening drops it. */
   private closing: ReturnType<typeof setTimeout> | null = null
 
@@ -181,6 +187,25 @@ export class QuickWindow {
     this.raise('przyciskiem „+ Do Skrzynki” paska pulpitu')
   }
 
+  /** D1122: „+ Prośba do kolejki” of the desktop bar – the `openFromBar` that follows it shows the field as a request's. It raises nothing itself. */
+  openAsRequest(): void {
+    this.asRequest = true
+  }
+
+  /** The page is higher than `QUICK_SIZE` by `extra` (the people's buttons under the field): the window grows downwards, hidden or shown. */
+  grow(extra: number): void {
+    const next = Number.isFinite(extra) ? Math.max(0, Math.min(QUICK_GROW_MAX, Math.round(extra))) : 0
+    if (next === this.extra) return
+    this.extra = next
+    if (!this.isOpen) return
+    const { x, y, width } = this.win.getBounds()
+    this.win.setBounds({ x, y, width, height: this.height() })
+  }
+
+  private height(): number {
+    return Math.round((QUICK_SIZE.height + this.extra) * this.d.zoom())
+  }
+
   /**
    * Your shortcut pressed or „+ Do Skrzynki” of the desktop bar clicked (the only callers – the global shortcut's callback and
    * `openFromBar`): over every window with the focus, in the upper third of the monitor with the cursor, its field taking the
@@ -193,13 +218,14 @@ export class QuickWindow {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
     const z = this.d.zoom()
     const width = Math.min(Math.round(QUICK_SIZE.width * z), area.width - 16)
-    const height = Math.round(QUICK_SIZE.height * z)
+    const height = this.height()
     this.win.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + area.height / 3 - height / 2), width, height })
     this.win.setContentProtection(this.d.hideFromCapture())
     this.win.setAlwaysOnTop(true, 'floating')
     this.win.show()
     this.win.focus()
-    this.win.webContents.send(CH.onQuickShown)
+    this.win.webContents.send(CH.onQuickShown, this.asRequest)
+    this.asRequest = false
     this.d.log(`okienko „${QUICK_NAME}” otwarte ${how}`)
   }
 

@@ -31,6 +31,7 @@ import { useDay, type DayModel } from '../../store/day'
 import { onLeaveBlockDraft, toast } from '../../store/ui'
 import { blockName, groupedCategoryOptions, type Names } from '../plan/blockView'
 import { newBlockStart, rememberNewBlockCategory } from '../plan/lastCategory'
+import { useBlockSuggest } from '../plan/BlockSuggestions'
 import { ExchangeDialog } from '../today/ExchangeDialog'
 import { newBlocksToast } from '../today/dayActions'
 import { addWeekBlocks, showWeekLine } from './weekActions'
@@ -100,7 +101,7 @@ export function NewBlockPopover({
   const [vals, setVals] = useState(() => {
     const first = newBlockStart(names)
     // D662 (T3099): no range dragged – the default length of the subcategory it starts with.
-    return { name: '', categoryId: first.categoryId, start: startMin, length: ranged ? durationMin : first.length, regenAfter: null as RegenAfter | null }
+    return { name: '', categoryId: first.categoryId, variantId: null as string | null, routine: null as string | null, start: startMin, length: ranged ? durationMin : first.length, regenAfter: null as RegenAfter | null }
   })
   const held = useRef(vals)
   // A field committed: a block to be kept even when the window was only clicked open.
@@ -110,14 +111,20 @@ export function NewBlockPopover({
     held.current = { ...held.current, ...patch }
     setVals(held.current)
   }
-  const { name, categoryId, start, length, regenAfter } = vals
+  const { name, categoryId, variantId, routine, start, length, regenAfter } = vals
+  // A length typed here (Koniec, Długość) is yours – a suggestion (D1120) keeps it.
+  const [lengthSet, setLengthSet] = useState(false)
+  const typedLength = (length: number) => {
+    setLengthSet(true)
+    change({ length })
+  }
   // T422 (CZ-3): one hour for every day chosen – an hour the clock skips on any of them is refused with its message (as in the ritual).
   const skipped = (m: number): string | null => dates.map((d) => skippedHourOf(d, m)).find((r) => r != null) ?? null
   // D662 (T3098): another subcategory – its default length while the length is the one the subcategory before gave (never a range dragged).
   const lengthOf = (next: string): { length?: number } => {
     if (ranged) return {}
     const v = held.current
-    const len = chosenLength({ categoryId: v.categoryId, variantId: null, durationMin: v.length }, { categoryId: next, variantId: null }, names.settings.categories)
+    const len = chosenLength({ categoryId: v.categoryId, variantId: v.variantId, durationMin: v.length }, { categoryId: next, variantId: null }, names.settings.categories)
     return len != null ? { length: len } : {}
   }
   const mounted = useRef(true)
@@ -131,12 +138,13 @@ export function NewBlockPopover({
   // Today a work block added after the approval asks for the exchange (spec „Wymiana”): the day is counted for it.
   const [model, setModel] = useState<DayModel | null>(null)
   useEscapeLayer(true, onClose)
+  const [grown, setGrown] = useState(false)
   useEffect(() => {
     ref.current?.scrollIntoView({ block: 'nearest' })
-  }, [])
+  }, [grown])
   const blockOn = (date: string, n = held.current.name): PlanBlock => {
     const v = held.current
-    const b = newUserBlock(v.categoryId, v.start, v.length, namesOf(date).settings.categories[v.categoryId], { name: n || null })
+    const b = newUserBlock(v.categoryId, v.start, v.length, namesOf(date).settings.categories[v.categoryId], { name: n || null, variantId: v.variantId, routine: v.routine })
     // D713: „Regeneracja po bloku” chosen here – the block's own (none chosen – its subcategory's, nothing written).
     // D1059, D1083: no „Zaczyna i kończy się sam” here – it lives in the block's panel („Więcej”); without a choice the block takes its subcategory's.
     return v.regenAfter ? { ...b, regenAfter: v.regenAfter } : b
@@ -187,11 +195,29 @@ export function NewBlockPopover({
       }
       await save(entries)
     })
-  const warning = pastWarning(dates, today)
   // The phone (TEL5, T4254): a sheet over the bottom of the screen, with its own „Dodaj” (no Enter of a keyboard to count on).
   const compact = useCompact()
   useDialogFocus(ref, compact)
   const locked = busy || (todayIn && !model)
+  // D1120: the blocks added before under „Nazwa”; one taken fills the window and – on a computer – is added as Enter does (not while today
+  // is still counted). The phone adds it by „Dodaj”, as its other fields.
+  const suggestions = useBlockSuggest({
+    on: true,
+    names,
+    name,
+    now: { categoryId, variantId, durationMin: length },
+    lengthYours: ranged || lengthSet,
+    onPick: (patch) => {
+      const next = patch.name ?? ''
+      change({ name: next, categoryId: patch.categoryId!, variantId: patch.variantId ?? null, routine: patch.routine ?? null, ...(patch.durationMin != null ? { length: patch.durationMin } : {}) })
+      if (!compact && !locked) void add(next)
+    }
+  })
+  const offered = suggestions.list != null
+  useEffect(() => {
+    if (offered) setGrown(true)
+  }, [offered])
+  const warning = pastWarning(dates, today)
   // A click outside waits for today to be counted (the exchange is asked from it): the window stays meanwhile (T1049).
   const [waiting, setWaiting] = useState(false)
   // D461: a click outside the window saves the block with what the fields hold (a field being typed in is committed first) – not
@@ -265,7 +291,7 @@ export function NewBlockPopover({
         <TextField
           value={name}
           max={BLOCK_NAME_MAX}
-          placeholder={blockName(namedOf({ categoryId, variantId: null }), names)}
+          placeholder={blockName(namedOf({ categoryId, variantId }, { routine }), names)}
           onCommit={(name) => change({ name })}
           // Not yet (today's day still counted, a save running): nothing – the cursor stays, Enter may come again.
           onEnter={(v) => {
@@ -277,24 +303,26 @@ export function NewBlockPopover({
           sayWhenGone
           aria-label="Nazwa bloku"
           data-testid="week-new-name"
+          {...suggestions.field}
         />
       </Field>
+      {suggestions.list}
       <Field label="Podkategoria" labelWidth={70}>
-        <Choice value={categoryId} groups={groupedCategoryOptions(names, categoryId)} onChange={(categoryId) => change({ categoryId, ...lengthOf(categoryId) })} aria-label="Podkategoria" data-testid="week-new-category" />
+        <Choice value={categoryId} groups={groupedCategoryOptions(names, categoryId)} onChange={(categoryId) => change({ categoryId, variantId: null, routine: null, ...lengthOf(categoryId) })} aria-label="Podkategoria" data-testid="week-new-category" />
       </Field>
       <Field label="Początek" labelWidth={70}>
         <TimeField value={start} onCommit={(start) => change({ start })} check={skipped} aria-label="Godzina początku" errorPlacement="below" sayWhenGone data-testid="week-new-start" />
       </Field>
       <Field label="Koniec" labelWidth={70}>
-        <EndField startMin={start} durationMin={length} onCommit={(length) => change({ length })} check={skipped} aria-label="Godzina końca" errorPlacement="below" sayWhenGone data-testid="week-new-end" />
+        <EndField startMin={start} durationMin={length} onCommit={typedLength} check={skipped} aria-label="Godzina końca" errorPlacement="below" sayWhenGone data-testid="week-new-end" />
       </Field>
       <Field label="Długość" labelWidth={70}>
-        <DurationField value={length} onCommit={(length) => change({ length })} aria-label="Długość" errorPlacement="below" sayWhenGone data-testid="week-new-duration" />
+        <DurationField value={length} onCommit={typedLength} aria-label="Długość" errorPlacement="below" sayWhenGone data-testid="week-new-duration" />
       </Field>
       {/* D713: „Regeneracja po bloku” – the subcategory's until chosen (not for a regeneration). */}
       {names.settings.categories[categoryId]?.kind !== 'regen' && (
-        <Field label={REGEN_AFTER_NAME} labelWidth={70} hint={regenAfter ? undefined : regenAfterOfBlock({ regenAfter: undefined, routine: null, variantId: null }, names.settings.categories[categoryId], names.routines).hint}>
-          <RegenAfterChoice value={regenAfter ?? regenAfterOfBlock({ regenAfter: undefined, routine: null, variantId: null }, names.settings.categories[categoryId], names.routines).mode} onChange={(mode) => change({ regenAfter: mode })} testId="week-new-regen-after" />
+        <Field label={REGEN_AFTER_NAME} labelWidth={70} hint={regenAfter ? undefined : regenAfterOfBlock({ regenAfter: undefined, routine, variantId }, names.settings.categories[categoryId], names.routines).hint}>
+          <RegenAfterChoice value={regenAfter ?? regenAfterOfBlock({ regenAfter: undefined, routine, variantId }, names.settings.categories[categoryId], names.routines).mode} onChange={(mode) => change({ regenAfter: mode })} testId="week-new-regen-after" />
         </Field>
       )}
       {/* D10: the window saves itself – it says when. */}
