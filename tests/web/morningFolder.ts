@@ -131,16 +131,22 @@ export async function until(ok: () => boolean, what = 'warunek'): Promise<void> 
     await new Promise((r) => setTimeout(r, 5))
   }
 }
+/** Clicks as a person does: a button off while the card saves or reads the day again is waited for, never clicked in vain. */
 export const click = async (id: string): Promise<void> => {
-  await until(() => q(id) != null, id)
+  await until(() => q(id) != null && !(q(id) as HTMLButtonElement).disabled, id)
   q(id)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
   await new Promise((r) => setTimeout(r, 0))
 }
 export const toasts = (): string[] => useUi.getState().toasts.map((t) => t.text)
-/** „Cofnij” of the last toast that has one, run as a click runs it. */
+/**
+ * „Cofnij” of the last toast that has one, run as a click runs it. Ends when the card is let go: until the day is read again it shows the list as it was clicked
+ * (`shownList`), with „Zatwierdź” off – rows read then would be the old ones.
+ */
 export const undoLast = async (): Promise<unknown> => {
   const t = useUi.getState().toasts.filter((x) => x.action?.label === 'Cofnij').at(-1)!
-  return t.action!.run()
+  const out = await t.action!.run()
+  await until(() => !(q('morning-approve') as HTMLButtonElement | null)?.disabled, 'karta wolna po „Cofnij”')
+  return out
 }
 /** The rows of the list with their chosen answers („session:ny=yes”). */
 export const rows = (): string[] => [...document.querySelectorAll<HTMLElement>('[data-morning-row]')].map((r) => `${r.dataset.morningRow}=${r.dataset.answer}`)

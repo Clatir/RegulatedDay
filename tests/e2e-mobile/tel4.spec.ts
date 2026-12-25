@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './page-errors'
 import { newTask } from '../../src/shared/model/requests'
 import { paths } from '../../src/shared/data/paths'
-import { touchHeight } from './touch'
+import { still, touchHeight } from './touch'
 import { pinClock, runDayAt, TEST_MINUTE } from './clock'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
@@ -287,6 +287,7 @@ test('szybki wpis: „Do Skrzynki” zapisuje, klawisz „Wyślij”, podpowied�
   await expect(sheet).toHaveCount(0)
   await page.getByTestId('phone-nav-quick').click()
   await expect(page.getByTestId('quick-title')).toHaveValue('Niedokończona myśl')
+  await still(page)
   expect((await page.getByTestId('quick-save').boundingBox())!.height).toBeGreaterThanOrEqual(44)
   // „Do Skrzynki” saves, closes the sheet and clears the text.
   await page.getByTestId('quick-save').click()
@@ -438,6 +439,7 @@ test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotk
   expect((await line.boundingBox())!).toEqual(box)
   await expect(page.getByTestId('bar-main')).toHaveCount(0)
   const close = sheet.getByTestId('sheet-close')
+  await still(page)
   expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await shot(page, 'bar-open')
   await close.click()
@@ -649,6 +651,7 @@ test('„+ Blok” w „Dziś”: podpowiedź bez „Esc”, „Dodaj” i „Od
   const hint = page.getByTestId('block-draft-hint')
   await expect(hint).toBeVisible()
   expect(await hint.textContent()).not.toContain('Esc')
+  await still(page)
   for (const id of ['block-draft-add', 'block-draft-discard']) expect((await page.getByTestId(id).boundingBox())!.height, id).toBeGreaterThanOrEqual(44)
 })
 
