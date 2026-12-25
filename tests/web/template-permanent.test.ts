@@ -21,6 +21,7 @@ import { BlockEditor } from '@renderer/features/plan/BlockEditor'
 import { BlockGroupMenu } from '@renderer/features/plan/BlockGroupMenu'
 import { menuCtxOf, type MenuBlock, type MenuCtx } from '@renderer/features/plan/groupMenu'
 import { PermanentButton, PermanentNote } from '@renderer/features/plan/PermanentButtons'
+import { placeBeforeNote } from '@renderer/features/plan/templateCost'
 import { useAxisGroup, type AxisTile } from '@renderer/features/plan/useAxisGroup'
 import { useWeekGroup, type GroupTile } from '@renderer/features/week/weekSelect'
 import { TemplatesPage } from '@renderer/features/templates/TemplatesPage'
@@ -252,6 +253,16 @@ describe('„Szablony”: wersja ze zmianą od daty (D1119)', () => {
     await act(async () => undefined)
     expect(saved()[0]).toMatchObject({ id: 'b1', startMin: 720 })
     expect(saved()[0]).not.toHaveProperty('placeFrom')
+  })
+
+  it('notka o miejscu: „obok” tego samego bloku o dwóch godzinach to jeden okres; blok, którego szablon już nie ma, bez „nieznany blok” (T6675, T6676)', async () => {
+    const other = { ...planBlock({ id: 'o', categoryId: 'inne', startMin: 720, durationMin: 30, origin: 'template' }), name: 'Obiad' }
+    const by = (startMin: number) => ({ ...place(startMin), alongside: 'o' })
+    const two: PlanBlock = { ...base, startMin: 720, alongside: 'o', placeFrom: { steps: [{ until: '2026-11-25', place: by(600) }], after: by(720) } }
+    expect(placeBeforeNote(two, '2026-11-19', null, () => 'Obiad')).toBeNull()
+    await open([{ ...base, startMin: 900, placeFrom: { steps: [{ until: '2026-11-25', place: by(600) }, { until: '2026-11-26', place: { ...place(0), startMin: null, anchor: 'x' } }, { until: '2026-11-27', place: by(720) }], after: place(900) } }, other])
+    await click(q('block-b1'))
+    expect(q('template-place-before')!.textContent).toBe('Godzina bloku – do 24.11: obok bloku „Obiad”; do 25.11: po bloku, którego szablon już nie ma; do 26.11: obok bloku „Obiad”; od 27.11: 15:00.')
   })
 
   it('blok od daty i blok odwołany od daty: strona mówi oba, zmiana innego bloku ich nie gubi', async () => {

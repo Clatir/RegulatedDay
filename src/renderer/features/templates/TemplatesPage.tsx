@@ -393,8 +393,9 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   // D1119: the same of its hour; and the blocks that come into the version or leave it from a date – the axis draws one day of it.
   const placeNote = block
     ? placeBeforeNote(block, from, nextFrom, (id) => {
-        const of = version.blocks.find((b) => b.id === id || (isSessionEntry(b) && id === `${SESSION_ANCHOR}${sessionIdOf(b)}`))
-        return of ? blockName(of, names) : 'nieznany blok'
+        // One called off for good from the first day of this version – by its name in the others.
+        const of = [version, ...template.versions].flatMap((v) => v.blocks).find((b) => b.id === id || (isSessionEntry(b) && id === `${SESSION_ANCHOR}${sessionIdOf(b)}`))
+        return of ? blockName(of, names) : null
       })
     : null
   const dated = useMemo(() => datedBlocks(version.blocks, from, nextFrom), [version.blocks, from, nextFrom])

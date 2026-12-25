@@ -9,7 +9,7 @@ import { patchedBlock, setCancelled } from '@shared/data/dayEdits'
 import { dayContextOf } from '@shared/engine/context'
 import { templateBlockId } from '@shared/engine/createDay'
 import { groupOf, groupRootOf, plannedStart } from '@shared/engine/parallel'
-import { addedBlockId, dayFrameOf, hourToSave, releasedInDay, templateWithAdded, templateWithHour, templateWithoutBlock, type PermanentChange } from '@shared/engine/templatePermanent'
+import { addedBlockId, dayFrameOf, dayMaker, hourToSave, releasedInDay, templateWithAdded, templateWithHour, templateWithoutBlock, type LaterDays, type PermanentChange } from '@shared/engine/templatePermanent'
 import { templateJson } from '@shared/model/defaults'
 import { dayFileFrom, planBlock, templateBlocksOn, templateFrom, withPlaceSteps, type BlockPlace, type PlaceStep, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { DEFAULT_SESSIONS } from '@shared/model/settings'
@@ -104,6 +104,20 @@ describe('godzina, którą blok ma już zapisaną od późniejszej daty (T6657)'
     const r = saveHour(later, moved(later, TODAY, 'A', at(h(12))), 'A')
     expect([on(1), on(5), on(11), on(16)].map((x) => day(r.template, x).starts())).toEqual([{ A: h(12), B: h(11) }, { A: h(12), B: h(14) }, { A: h(12), B: h(11) }, { A: h(17), B: h(18) }])
     expect(r.stayed).toEqual(['B'])
+  })
+})
+
+describe('godzina w miejscu „obok” (T6675)', () => {
+  it('dwa kroki „obok A” o różnych godzinach to dwa kroki: dzień bez bloku, obok którego stał, ma godzinę ze swojego okresu – także po odwołaniu A', () => {
+    const [ten, noon] = [beside('A'), { ...beside('A'), startMin: h(12) }]
+    expect(placed(block('B'), noon, [{ until: on(5), place: ten }]).placeFrom).toEqual({ steps: [{ until: on(5), place: ten }], after: noon })
+    expect(placed(block('B'), ten, [{ until: on(5), place: ten }])).not.toHaveProperty('placeFrom')
+    const t = template(version(on(-20), [placed(block('A'), at(h(12)), [{ until: on(5), place: at(h(10)) }]), placed(block('B'), beside('A')), placed(block('C'), beside('A'))]))
+    const r = stored(templateWithoutBlock(t, 'A', TODAY)).template
+    for (const [n, start] of [[0, h(10)], [4, h(10)], [5, h(12)], [12, h(12)]] as const) {
+      expect(day(r, on(n)).starts(), on(n)).toEqual({ B: start, C: start })
+      for (const [gone, left] of [['B', 'C'], ['C', 'B']] as const) expect(day(r, on(n), setCancelled(rawDay(on(n)), templateBlockId(on(n), 'rob', gone), true)).starts(), `${on(n)} bez ${gone}`).toEqual({ [left]: start })
+    }
   })
 })
 
@@ -234,25 +248,27 @@ function byHand(r: Random, t: Template, x: string, raw0?: Raw): Raw | null {
 }
 /** The file of a later day once its block `id` is called off for good (`features/plan/permanent.ts` `daysAfterBlock`, checked on a real folder in tests/fs). */
 function rawWithout(d: Day, id: string): Raw {
-  const a = d.of(id)
-  if (!a) return d.raw
   const own = new Set(dayFileFrom(d.raw, d.date).blocks.map((b) => b.id))
-  const patches = own.has(a.id) ? d.plan.filter((b) => !own.has(b.id) && [b.anchor, b.alongside, groupRootOf(d.map, b.id)].includes(a.id)).map((b) => ({ id: b.id, patch: {} })) : releasedInDay(d.plan, a.id).filter((p) => own.has(p.id))
-  return patches.reduce((raw, p) => patchedBlock(raw, d.date, d.map.get(p.id)!, p.patch), d.raw)
+  const a = templateBlockId(d.date, 'rob', id)
+  return own.has(a) ? d.raw : releasedInDay(d.plan, a).reduce((raw, p) => (own.has(p.id) ? patchedBlock(raw, d.date, d.map.get(p.id)!, p.patch) : raw), d.raw)
 }
+/** The later days with these files, as the save reads them; `off` – the block called off for good. */
+const laterOf = (t: Template, raws: ReadonlyMap<string, Raw>, off?: string): LaterDays => ({
+  files: new Map([...raws].map(([x, raw]) => [x, { before: dayFileFrom(raw, x), after: dayFileFrom(off ? rawWithout(day(t, x, raw), off) : raw, x) }])),
+  made: dayMaker({ changes: [], templates: [t], lectures: [], series: [], holidays: marketDay, at: 0 })
+})
 
 describe('reszta grupy w dniach następnych zmienionych ręcznie (T6664)', () => {
   // Which block of a tie is the first goes by the day's ids – several days, so both orders come up.
   const DAYS = [1, 2, 3, 4, 5, 6, 7, 8].map(on)
   const files = (t: Template, id: string, patch: Partial<PlanBlock>) => new Map(DAYS.map((x) => [x, patchedBlock(rawDay(x), x, day(t, x).of(id)!, patch)]))
-  const later = (raws: ReadonlyMap<string, Raw>) => new Map([...raws].map(([x, raw]) => [x, dayFileFrom(raw, x)]))
   const names = (d: Day, id: string) => groupOf(d.plan, d.of(id)!.id).map((x) => d.map.get(x)!.name).sort()
 
   it('A odwołany, B z tej grupy ma w dniu tylko notatkę: B i C dalej razem, każdy o swojej godzinie (też z własnym początkiem w grupie)', () => {
     for (const min of [0, 20]) {
       const t = template(version(on(-20), [block('A'), placed(block('B'), beside('A', min)), placed(block('C'), beside('A'))]))
       const raws = files(t, 'B', { note: 'inna' })
-      const r = stored(templateWithoutBlock(t, 'A', TODAY, later(raws)))
+      const r = stored(templateWithoutBlock(t, 'A', TODAY, laterOf(t, raws, 'A')))
       for (const x of DAYS) {
         const now = day(r.template, x, rawWithout(day(t, x, raws.get(x)), 'A'))
         expect(now.starts(), x).toEqual({ B: h(10, min), C: h(10) })
@@ -264,7 +280,7 @@ describe('reszta grupy w dniach następnych zmienionych ręcznie (T6664)', () =>
   it('A idzie za G, które dzień ma wcześniej: B i C, które stały obok A, zostają razem o godzinie z tego dnia', () => {
     const t = template(version(on(-20), [block('G'), placed(block('A'), after('G')), placed(block('B'), beside('A')), placed(block('C'), beside('A'))]))
     const raws = files(t, 'G', { startMin: h(7) })
-    const r = stored(templateWithoutBlock(t, 'A', TODAY, later(raws)))
+    const r = stored(templateWithoutBlock(t, 'A', TODAY, laterOf(t, raws, 'A')))
     for (const x of DAYS) {
       const now = day(r.template, x, raws.get(x))
       expect(now.starts(), x).toEqual({ G: h(7), B: h(8), C: h(8) })
@@ -277,9 +293,30 @@ describe('reszta grupy w dniach następnych zmienionych ręcznie (T6664)', () =>
     const t = template(version(on(-20), [block('A'), placed(block('B'), beside('A')), placed(block('C'), beside('A')), block('G', { startMin: h(17) })]))
     const plain = changed(templateWithoutBlock(t, 'A', TODAY)).template
     const off = new Map(DAYS.map((x) => [x, setCancelled(rawDay(x), templateBlockId(x, 'rob', 'B'), true)]))
-    for (const raws of [files(t, 'G', { note: 'inna' }), off]) expect(changed(templateWithoutBlock(t, 'A', TODAY, later(raws))).template).toEqual(plain)
+    for (const raws of [files(t, 'G', { note: 'inna' }), off]) expect(changed(templateWithoutBlock(t, 'A', TODAY, laterOf(t, raws, 'A'))).template).toEqual(plain)
     const r = fromFile(plain)
     for (const x of DAYS) expect(day(r, x, off.get(x)).starts(), x).toEqual({ C: h(10), G: h(17) })
+  })
+
+  it('A idzie w szablonie za E, a w dniu E stoi „po A”: zapisany na stałe idzie za A także w tym dniu – koła nie ma, a przycisk „Zapisz godzinę” znika (T6677)', () => {
+    const t = template(version(on(-20), [block('E'), placed(block('A'), after('E'))]))
+    const d = moved(t, on(3), 'E', after('A'))
+    expect(d.starts()).toEqual({ A: h(11), E: h(12) })
+    const r = stored(templateWithHour(t, d.of('E')!, d.plan, d.frame, 'E', TODAY, laterOf(t, new Map([[d.date, d.raw]]))))
+    for (const x of [on(3), on(4)]) expect(templateBlocksOn(r.template.versions[0]!, x).map((b) => [b.name, b.anchor])).toEqual([['E', 'A'], ['A', null]])
+    expect(day(r.template, d.date, d.raw).starts()).toEqual(d.starts())
+    expect(hourToSave([r.template], d.of('E')!, d.plan, d.frame, TODAY)).toBe(false)
+  })
+
+  it('B stoi w pliku dnia obok C, a C zapisany na stałe obok B: w tym dniu żaden nie czeka na drugi – C ma godzinę, B dalej obok niego (T6677)', () => {
+    const t = template(version(on(-20), [placed(block('B'), beside('C')), block('C')]))
+    const d = moved(t, TODAY, 'C', beside('B', 20))
+    const raws = files(t, 'B', { note: 'inna' })
+    const r = stored(templateWithHour(t, d.of('C')!, d.plan, d.frame, 'C', TODAY, laterOf(t, raws)))
+    for (const x of DAYS) {
+      const now = day(r.template, x, raws.get(x))
+      expect([now.of('B')!.alongside, now.of('C')!.alongside, now.starts()], x).toEqual([now.of('C')!.id, null, { B: h(10, 20), C: h(10, 20) }])
+    }
   })
 })
 
@@ -409,7 +446,7 @@ describe('próba losowa: plan każdego dnia przed zapisem na stałe i po nim', {
         files.set(x, raw)
       }
       if (!files.size) continue
-      const later = new Map([...files].map(([x, raw]) => [x, dayFileFrom(raw, x)]))
+      const later = laterOf(t, files)
       const ref = (x: string | null) => (x == null ? null : templateBlockId(date, 'rob', x))
       const mine = { id: 'n', categoryId: 'inne', name: 'N', durationMin: 30, origin: 'user' as const, startMin: place.startMin, anchor: ref(place.anchor), alongside: ref(place.alongside) }
       const d = added ? day(t, date, rawDay(date, { blocks: [planBlock(mine)] })) : moved(t, date, 'A', place)
@@ -446,8 +483,8 @@ describe('próba losowa: plan każdego dnia przed zapisem na stałe i po nim', {
         if (raw) files.set(x, raw)
       }
       if (!files.size) continue
-      const later = new Map([...files].map(([x, raw]) => [x, dayFileFrom(raw, x)]))
       const off = r.chance(0.5)
+      const later = laterOf(t, files, off ? 'A' : undefined)
       const place = somePlace(r, 'A')
       const d = off ? first : moved(t, date, 'A', place)
       const a = d.of('A')
@@ -457,13 +494,13 @@ describe('próba losowa: plan każdego dnia przed zapisem na stałe i po nim', {
         const was = day(t, x, raw)
         const now = day(out.template, x, off ? rawWithout(was, 'A') : raw)
         const label = `${seed} ${x} ${off ? 'odwołany' : 'godzina'}`
-        const own = later.get(x)!.blocks.map((b) => b.id)
+        const own = later.files.get(x)!.before.blocks.map((b) => b.id)
         const kept = was.of('A') != null && own.includes(was.of('A')!.id)
         // A file no app writes: its block beside „A”, which itself stands beside another one (a drop always names the first of the group).
         if (!kept && was.of('A')?.alongside && was.plan.some((b) => own.includes(b.id) && b.alongside === was.of('A')!.id)) continue
         const [s0, s1] = [was.starts(), now.starts()]
-        // One the day keeps its own copy of – the day is the same; else it lost only „A”, each other block (and who stands together) as it was.
-        const others = (y: Day) => new Set(y.plan.map((b) => groupOf(y.plan, b.id).map((id) => y.map.get(id)!.name!).filter((n) => kept || n !== 'A').sort().join()).filter(Boolean))
+        // The hour of one the day keeps its own copy of – the day is the same; one called off – no block but „A” moved, and the others stand together as they did.
+        const others = (y: Day) => new Set(y.plan.map((b) => groupOf(y.plan, b.id).map((id) => y.map.get(id)!.name!).filter((n) => (kept && !off) || n !== 'A').sort().join()).filter(Boolean))
         if (off || kept) {
           for (const [name, at0] of Object.entries(s0)) if ((kept || name !== 'A') && at0 != null) expect(s1[name], `${label} ${name}`).toBe(at0)
           if (!was.plan.some((b) => b.origin === 'user')) expect(others(now), label).toEqual(others(was))

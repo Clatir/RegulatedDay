@@ -10,12 +10,13 @@ paths:
   - "tests/unit/engine/template-permanent.test.ts"
   - "tests/unit/engine/template-permanent-dated.test.ts"
   - "tests/fs/template-permanent.test.ts"
+  - "tests/fs/permanentProbe.ts"
   - "tests/web/template-permanent.test.ts"
   - "tests/e2e/template-permanent.spec.ts"
   - "tests/e2e-mobile/template-permanent-phone.spec.ts"
 ---
 
-# „Na stałe w szablonie”: godzina, nowy i odwołany blok (D1119, T6625–T6636, T6656–T6664)
+# „Na stałe w szablonie”: godzina, nowy i odwołany blok (D1119, T6625–T6636, T6656–T6664, T6675–T6679)
 
 Źródło prawdy: specyfikacja „Konwencje interfejsu” – „„Na stałe w szablonie”: godzina, nowy i odwołany blok”. Koszt i długość – `koszt-zrodlo.md` (D640, D649).
 
@@ -41,11 +42,15 @@ paths:
 - **Każdą zmianę oceniaj w każdym odcinku wersji, nie tylko w dniu zmiany** (`stretchesOf`: cięcia na `since`, `until`, krokach miejsca i długości; `linkedOn` – bloki odcinka z kotwicami jak w `dayPlan`,
   `dropLost`). Blok idący za odwołanym dopiero od daty dostaje godzinę od tej daty (T6656); godzina zapisana komuś od daty zostaje – zmieniają się tylko odcinki, w których szedł za ruszonym albo
   stał obok (`placedIn`, T6657); „po bloku” / „obok”, które w odcinku zamknęłoby koło albo wskazało blok, którego nie ma – godzina (`placerFor`, `waitsFor`, T6658).
-- Dzień następny z własnym plikiem to osobny odcinek (`LaterDays`, T6664): gdy jego blok („Kawa” dalej po „Spacerze”) nie da się pogodzić z zapisanym „po Kawie” albo „Kawy” ten dzień nie ma, szablon ma na
-  ten jeden dzień godzinę (krok na dobę). Zapis godziny czyta pliki tylko, gdy blok jest „po” albo „obok” lub zostawia inne (`movesOthers`); nieczytelny – nic nie zapisane.
-- **W dniu z własnym plikiem nie rusza się nic, czego ten plik nie trzyma** (`releasedOn`, T6664): dzień ma własną kopię ruszonego bloku – zostaje cały (godzina: kotwice do niego bez zmian, też w samym
-  dniu zapisu; odwołany: jego plik przejmuje bloki szablonu, które za nim idą – `dayWithOwn`). Inaczej każdy zostaje tam, gdzie stał tego dnia; reszta grupy nigdy „obok” bloku z pliku, chyba że odwołanie
-  daje mu godzinę tą samą regułą w pliku (`dayWithout`) – pierwszy w grupie wybierany w kolejności planu dnia (`withDayFile` sortuje jak `createDay`), nie wersji.
+- **Niezmiennik dnia z własnym plikiem (T6664):** każdy blok poza ruszonym jest w planie dokładnie wtedy, gdy był, o tej samej godzinie; z przesuniętym idzie tylko ten, który w tym dniu dalej jest „po” nim
+  albo obok. Bez listy przypadków: `placesOn` (odcinek na dobę) porównuje plan sprzed i po z silnika (`dayMaker`: `createDay` + `dayPlan`) i daje pierwsze pasujące miejsce: jak w zwykłe dni → dawne → „po” /
+  „obok” (blok, którego nie było – „po” nieobecnym, T6676) → godzina z tego dnia. Ruszony: miejsce docelowe albo godzina, gdy dzień coś przez nie traci (T6677). Szablon nie pokaże miejsca po serii (D401)
+  ani ostatnich minut przed pierwszym stałym przy wcześniejszej pobudce (D617) – najbliższe.
+- Blok, który trzyma plik dnia, ma w szablonie tego dnia miejsce zwykłych dni (`held`), nie dawne „po” / „obok”: plan go nie pokazuje, ale „Szablony” i dzień założony z samego szablonu tak. Nikt nie stoi obok
+  stojącego obok (`chained`, `uneven`) – blok, którego dzień nie ma z szablonu (z pliku, odwołany, przeniesiony), i ruszony dostają wtedy godzinę. Sprawdza to próba losowa (`strays`).
+- „Czy późniejsza wersja ma blok tak samo” pytaj `usualPlace`, nie `templatePlaceOn`: miejsce, które mają tylko dni zmienione ręcznie, zapisała aplikacja (`placesOn`), nie użytkownik (T6677).
+- Kroki miejsca łączy `sameStep`, nie `samePlace`: godzina „obok” też się liczy (dzień bez pierwszego z grupy, T6675).
+- Pliki dni czyta każdy zapis; nieczytelny zatrzymuje go tylko, gdy blok jest „po” / „obok” albo inne się ruszają (`movesOthers`, T6678).
 - „Ma już tę godzinę” (przycisk znika) mówi tylko dzień zmiany; późniejszy krok tego bloku zostaje, dopóki dzień zmiany się nie różni.
 - Blok, który odchodzi z dnia, nie może zostawić kotwicy do siebie – `dayPlan` wyrzuciłby z planu blok za nim. `releasedInDay` daje godzinę każdemu, też zaczętemu i zaparkowanemu.
 - Id nowego bloku wyliczone (`derivedId('na-stale', szablon, blok dnia[, n])`): dwa komputery piszą to samo (bez pytania), drugi klik nic nie dodaje; po odwołaniu – następne `n`.
@@ -56,8 +61,8 @@ paths:
   albo nic, „Cofnij” też (`undoCancel`; cudze późniejsze zmiany zostają). Dzień bez bloku (odwołany na drugim komputerze) – i tak zdejmuje z szablonu. Dymek tylko po `isSaved`.
 - Załączniki dni (`withAttachments`, T6660): dzień, którego plik trzyma blok (`dayKeepsBlock` – kopia bloku w pliku, także odwołana potem w tym dniu, albo blok przełożony na inny dzień; samo „odwołany” bez kopii nie wystarcza), zachowuje jego załączniki. Tą samą drogą idą „Usuń z
   szablonu”, usunięcie szablonu, grupa i „Zastąp”. Załączniki dnia, z którego blok schodzi (`off`), idą z nim.
-- `daysAfterBlock` (T6635): dni następne z pliku (`dayDatesFrom`), w których blok stoi po odwołanym albo obok niego, dostają w tej samej edycji godzinę, a gdy plik trzyma samego odwołanego – jego bloki
-  „po” i „obok” z szablonu jak stoją (T6664; „Cofnij” wyjmuje je z pliku); dnia albo folderu nie da się odczytać – nic nie zapisane, powód z datą. Te same pliki dostaje `templateWithoutBlock`.
+- `daysAfterBlock` (T6635, T6679): plik dnia następnego zmienia się tylko, gdy trzyma blok „po” odwołanym albo obok, a jego samego nie – ten blok dostaje godzinę w tej samej edycji. Bloków szablonu do pliku
+  nie kopiuj (zostałyby po następnym odwołaniu). Nieczytelny dzień albo folder – nic nie zapisane, powód z datą.
 
 ## Ekrany
 - Panel „Dziś” i arkusz telefonu: `BlockEditor hourSource` (pod „Początek”), „Zapisz blok…” / „Odwołaj…” obok „Usuń” / „Odwołaj na ten dzień”; zapis po polu, które zostawił klik (`afterPanelSave`).
