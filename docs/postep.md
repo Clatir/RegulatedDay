@@ -8,7 +8,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Teraz
 - **24.12 – „Mniej klikania, runda 2”:** wybór użytkownika z raportu (`docs/przeglad-klikania-2/raport.html`) = D1094–D1131; plan sześciu paczek 1.71.0–1.76.0 na początku
   `docs/plan.md`, ciąg bez pauz. Paczki 1.71.0 (PR #191), 1.72.0 (PR #192), 1.73.0 (PR #193), 1.74.0 (PR #194), 1.75.0 (PR #195) są wydane. **Teraz: paczka 6 (1.76.0)** – PR z gałęzi `claude/project-thread-q9e91g`; po zielonym CI
-  scalić i sprawdzić wydanie, potem koniec ciągu – lista „Do przejrzenia” i odbiór. Opisy zadań: `docs/przeglad-klikania-2/raport.html` i wiersze D. Następne numery: D1177, T6903.
+  scalić i sprawdzić wydanie, potem koniec ciągu – lista „Do przejrzenia” i odbiór. Opisy zadań: `docs/przeglad-klikania-2/raport.html` i wiersze D. Następne numery: D1177, T6904.
 - **22.12 – v1.70.0 wydana** (PR #186, merge cb966c5, CI zielone z Windows, wydanie 06:05 UTC; wpis – `docs/archiwum/postep-paczka-1.70.0.md`): naprawy przeglądu poprawności (T6268),
   testów własności, rozjazdów z FI, odbioru maszynowego (T6267) i zależności (Electron 45, Vite 8, TS 7, Capacitor 8.7.1); telefon – nowe `.ipa` przez AltStore (T6341).
   Po wydaniu: 563 punkty odbioru maszynowego („przechodzi”, „zastąpione”) odebrane zbiorczo za zgodą użytkownika (D1093) – opisy w archiwum.
@@ -83,12 +83,12 @@ Pozycje sprzed paczki 1.76.0 – bez odpowiedzi, więc „zostawione 25.12.2026�
 
 ## Paczka 1.76.0 – „Mniej klikania 2”, tydzień i nieużywane funkcje (25.12; gałąź `claude/project-thread-q9e91g`)
 - **Zakres:** D1129, D1130: gotowe poprawki szablonu w „Stronie B tygodnia” i „Czego nie używasz?” w Ustawieniach.
-- **Decyzje:** T6830–T6902, D1172–D1176 „do przejrzenia” (wyżej, 2–6). `RULES_VERSION` bez zmian, format danych addytywny.
+- **Decyzje:** T6830–T6903, D1172–D1176 „do przejrzenia” (wyżej, 2–6). `RULES_VERSION` bez zmian, format danych addytywny.
 - **Przegląd:** `/code-review` xhigh, trzy rundy: T6884–T6891 (tydzień z dniami, które zamyka „Zatwierdź”, kroki rutyny przy schowanych „Rutynach”), T6892–T6899 („nie da się odczytać” to nie „nie ma”,
   lista bloku nie traci kroków, których nie usuwasz). Każda poprawka ma test, który bez niej pada.
 - **Testy:** lokalnie na drzewie scalonym z 1.75.0: typecheck, lint, build, 12 003 testy jednostkowe, okna, folderu i silnika (8 pominiętych jak dotąd), pełne E2E komputera (277)
   i telefonu (287) bez błędu; WebKit i Windows – CI. Prawdziwy iPhone: niesprawdzony.
-  Pierwszy bieg CI zatrzymał test „Cofnij” po zniknięciu folderu (wolny komputer): prawdziwy błąd aplikacji, poprawiony z testem (T6901).
+  Pierwszy bieg CI zatrzymał test „Cofnij” po zniknięciu folderu (wolny komputer): prawdziwy błąd aplikacji, poprawiony z testem (T6901). Trzeci – test osi (T6903).
 - **Czas:** ok. 10 h z przeglądami (szacunek 3–5 h), równolegle z paczkami 3–5; połowa to dwie rundy poprawek.
 - **Uwagi na później:** „Usuń z szablonu” i lista „po bloku” w „Szablonach” nie oddają godziny blokom, które szły za usuniętym; krok „Czego nie używasz?” w kreatorze.
 
