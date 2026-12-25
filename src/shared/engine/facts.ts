@@ -10,7 +10,7 @@
  */
 import { poolCostsFrom } from '../model/blockCosts'
 import { ROUTINE_CATEGORY, startingBody, type Costs } from '../model/categories'
-import { compareEvents, eventAt, GROUP_HEAD_FROM, isKnown, PARK_LIST_FROM, ROUTINE_COSTS_FROM, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type MinuteClass, type StartPlanned } from '../model/events'
+import { compareEvents, eventAt, GROUP_HEAD_FROM, isKnown, PARK_LIST_FROM, ROUTINE_COSTS_FROM, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type LoggedStartPlanned, type MinuteClass, type StartPlanned } from '../model/events'
 import { HOURLY_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from '../model/settings'
 import { blockNameFrom, requestIdsFrom, type PlanBlock } from '../model/plan'
 import type { RoutineVersion } from '../model/routines'
@@ -374,6 +374,26 @@ function startNaming(v: { name?: unknown; task?: unknown; routine?: unknown; req
 }
 
 /**
+ * What a start of the rules `v` wrote of its plan, as every reader of a day reads it – also what one written now would (`addedAsPlanned`). `tag` of
+ * an older version (D467) is never read – it may ride along in the spread, unused.
+ */
+export function startPlannedOf(raw: LoggedStartPlanned, v: number): StartPlanned {
+  const { name, task, routine, requests, routineCosts, costs, ...planned } = raw
+  // A start before the body (D520, ≤ 1.26) wrote three pools (T1520): its own cost – the body of its subcategory and variant's
+  // starting cost, its routine's – of the starting routines' (as a routine's file, `routineFrom`).
+  return {
+    ...planned,
+    variantId: planned.variantId ?? null,
+    fixed: planned.fixed === true,
+    ...(costs !== undefined ? { costs: costs === null ? null : poolCostsFrom(costs, startingBody(planned.categoryId, planned.variantId ?? null)) } : {}),
+    // D512: the routine's cost at the start – a value that is no cost is none; no field: a start of a version before routine costs
+    // had none (null), one of a later version did not know it then (T1372 – no field: the routine's cost as known now).
+    ...(routineCosts !== undefined ? { routineCosts: poolCostsFrom(routineCosts, startingBody(ROUTINE_CATEGORY)) } : !(v >= ROUTINE_COSTS_FROM) ? { routineCosts: null } : {}),
+    ...startNaming({ name, task, routine, requests })
+  }
+}
+
+/**
  * The events „Cofnij” took back (spec: the undo writes an event „korekta”) – their ids, the facts folded without them. The latest undo
  * first: an undo undone by a later one (its „Cofnij”) points at nothing. One rule for the facts and for the passive answers read
  * outside them (the felt cost, T5141).
@@ -460,20 +480,7 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         b.startV = e.v
         b.startHow = e.how === 'plan' && e.autoRule != null ? 'auto' : typeof e.how === 'string' ? e.how : undefined
         if (e.past === true) b.addedPast = true
-        // `tag` of a start an older version wrote (D467) is never read – it may ride along in the spread, unused.
-        const { name, task, routine, requests, routineCosts, costs, ...planned } = e.planned
-        // A start before the body (D520, ≤ 1.26) wrote three pools (T1520): its own cost – the body of its subcategory and variant's
-        // starting cost, its routine's – of the starting routines' (as a routine's file, `routineFrom`).
-        b.planned = {
-          ...planned,
-          variantId: planned.variantId ?? null,
-          fixed: planned.fixed === true,
-          ...(costs !== undefined ? { costs: costs === null ? null : poolCostsFrom(costs, startingBody(planned.categoryId, planned.variantId ?? null)) } : {}),
-          // D512: the routine's cost at the start – a value that is no cost is none; no field: a start of a version before routine costs
-          // had none (null), one of a later version did not know it then (T1372 – no field: the routine's cost as known now).
-          ...(routineCosts !== undefined ? { routineCosts: poolCostsFrom(routineCosts, startingBody(ROUTINE_CATEGORY)) } : !(e.v >= ROUTINE_COSTS_FROM) ? { routineCosts: null } : {}),
-          ...startNaming({ name, task, routine, requests })
-        }
+        b.planned = startPlannedOf(e.planned, e.v)
         const byPlan = e.how === 'plan' ? (e.autoRule != null ? 'auto' : 'plan') : null
         b.runs.push({ from: at, to: OPEN, bg: e.bg === true, begun: orderOf(e), ...(byPlan ? { byPlan } : {}) })
         if (e.confirmUntil != null) b.confirms.push({ at, from: at, to: idx(e.confirmUntil), order: orderOf(e) })
@@ -858,6 +865,45 @@ export function workSince(f: DayFacts, w: WorkEndFact, isWork: (id: string) => b
     }
   }
   return false
+}
+
+/** What begins something now: a block whose end is taken back after it would run beside it (D682). */
+export const BEGINS: ReadonlySet<string> = new Set(['block.start', 'block.resume', 'block.restart', 'request.start', 'disconnect.start'])
+
+/**
+ * Whether anything stands in the way of `ends` taken back (an end of a block – it would run on from it): what has begun since – `begins`, in the log's order
+ * or (`byInstant`, G1) by when it happened. What was only told since (T6693) – a block „odbył się” or put in after the fact, an end corrected or given anew, a
+ * request written in – began nothing now: it stands there only when it reaches past the minute the block would run on from. `own` – what goes with `ends`.
+ */
+export function begunSince(facts: DayFacts, events: readonly AnyEvent[], ends: readonly AnyEvent[], own: (e: AnyEvent) => boolean, begins = BEGINS, byInstant = false): boolean {
+  const last = ends.reduce((a, b) => (compareEvents(a, b) >= 0 ? a : b))
+  const blocks = new Set(ends.map((e) => (e as { block?: unknown }).block))
+  const idle = new Set([...facts.undone, ...facts.problems.map((p) => p.event)])
+  const endOf = (id: string): number => {
+    const f = facts.blocks.get(id)
+    return f?.startedAt == null ? 0 : (f.endedAt ?? OPEN)
+  }
+  // From its end, or from an earlier hour that end was corrected to since.
+  const fixes = events.filter((e): e is Extract<LogEvent, { k: 'block.fix' }> => isKnown(e) && e.k === 'block.fix' && blocks.has(e.block) && !idle.has(e.id))
+  const from = Math.min(...ends.map((e) => idxOf(facts.grid, eventAt(e))), ...fixes.map((e) => (e.end != null ? endOf(e.block) : OPEN)))
+  for (const e of fixes) idle.add(e.id)
+  /** The minute that what was told reaches; null – it happened then. A corrected start tells nothing of it: its `block.start` does. */
+  const told = (e: LogEvent): number | null => {
+    if (e.k === 'block.start') return e.how === 'plan' && e.autoRule == null ? endOf(e.block) : null
+    if (e.k === 'block.fix') return e.end != null ? endOf(e.block) : 0
+    if (e.k === 'request.start' || e.k === 'request.end') return facts.requests.find((r) => r.id === e.request && r.mode === 'after')?.to ?? null
+    if (e.k !== 'undo') return null
+    // An end the block had before `ends`, taken back to be given anew.
+    const end = events.find((x) => x.id === e.target)
+    return end && isKnown(end) && end.k === 'block.end' && !blocks.has(end.block) && compareEvents(end, last) < 0 ? endOf(end.block) : 0
+  }
+  return events.some((e) => {
+    if (!isKnown(e) || idle.has(e.id) || own(e)) return false
+    const after = compareEvents(e, last) > 0
+    if (!after && !byInstant) return false
+    const to = told(e)
+    return to != null ? after && to > from : begins.has(e.k) && (byInstant ? compareOrder(orderOf(e), orderOf(last)) > 0 : after)
+  })
 }
 
 /** The run a block's run `i` began with: back through the runs it continues by a switch of the foreground (runs are in order). */

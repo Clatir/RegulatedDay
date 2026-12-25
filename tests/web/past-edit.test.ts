@@ -9,14 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import { PAST_TEXT, type PastEdges } from '@shared/engine/pastFix'
+import { planBlock } from '@shared/model/plan'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { rdFrom } from '@shared/model/rd'
 import { CompactContext } from '@renderer/components/compact'
 import { dayAxis } from '@renderer/features/plan/dayItems'
-import { gapChoices, pastActsOf, pastNotes, pastRefusal } from '@renderer/features/plan/pastEdit'
+import { addedChange, asItRan, gapChoices, pastNotes, pastRefusal } from '@renderer/features/plan/pastEdit'
 import { Timeline, type TimelineItem, type TimelinePast } from '@renderer/features/plan/Timeline'
 import type { DayModel } from '@renderer/store/day'
-import { useGroupLine } from '@renderer/store/groupLine'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
 const DATE = '2026-10-21'
@@ -58,6 +58,24 @@ describe('oś dnia (dayAxis)', () => {
   })
 })
 
+describe('panel bloku dopisanego wstecz (T6669)', () => {
+  const run = { startMin: lm('19:00'), endMin: lm('19:30') }
+  it('pokazuje godziny przebiegu, nie wpisu; „po bloku” zostaje po bloku', () => {
+    // The entry as another version or the ritual left it: another start, twice as long.
+    const b = planBlock({ id: 'z', categoryId: 'analiza', startMin: lm('18:00'), durationMin: 60, origin: 'user' })
+    expect(asItRan(b, run, 30)).toEqual({ ...b, startMin: lm('19:00'), durationMin: 30 })
+    expect(asItRan({ ...b, anchor: 'a', startMin: null }, run, 30)).toMatchObject({ anchor: 'a', startMin: null, durationMin: 30 })
+  })
+  it('sama godzina albo długość poprawia to, co było; każde inne pole to zmiana planu bez godzin przebiegu', () => {
+    expect(addedChange({ startMin: lm('18:30') }, run)).toEqual({ hours: { startMin: lm('18:30'), endMin: lm('19:00') } })
+    expect(addedChange({ durationMin: 45 }, run)).toEqual({ hours: { startMin: lm('19:00'), endMin: lm('19:45') } })
+    // A routine or a subcategory that brings its length: what it was, not how long.
+    expect(addedChange({ categoryId: 'rutyna', routine: 'r1', durationMin: 20 }, run)).toEqual({ patch: { categoryId: 'rutyna', routine: 'r1' } })
+    expect(addedChange({ name: 'Raport' }, run)).toEqual({ patch: { name: 'Raport' } })
+    expect(addedChange({ anchor: 'a', startMin: null }, run)).toEqual({ patch: { anchor: 'a', startMin: null } })
+  })
+})
+
 describe('odpowiedzi luki i słowa', () => {
   const names = { rd, settings: DEFAULT_SETTINGS }
   it('najczęstsze spoza pracy, dopełnione kolejnością drzewa; nigdy praca, sesja ani prośba', () => {
@@ -87,30 +105,6 @@ describe('odpowiedzi luki i słowa', () => {
     ]
     expect(pastNotes(tiles, 'a', { startMin: 540, endMin: 630 })).toEqual([])
     expect(pastNotes(tiles, 'a', { startMin: 530, endMin: 630 })).toEqual(['plan 09:00–10:30', 'nakłada się na „Poczta”'])
-  })
-})
-
-describe('pola bloku dopisanego wstecz (T6667)', () => {
-  const tiles = [{ id: 'z', title: 'Inne obowiązki', startMin: 660, endMin: 720 }]
-  const send = (r: unknown) => {
-    const pastChange = vi.fn(async () => r)
-    ;(window as unknown as { rd: object }).rd = { pastChange, dataView: async () => null }
-    return pastChange
-  }
-  const line = () => useGroupLine.getState().lines.today?.text
-  afterEach(() => {
-    delete (window as { rd?: unknown }).rd
-    useGroupLine.setState({ lines: {} })
-  })
-  it('jedna zmiana dla procesu głównego i linia „Cofnij” pod nazwą, którą blok ma po niej; odmowa – bez linii', async () => {
-    const acts = pastActsOf({ view: 'today', day: DATE, tiles, names: { rd, settings: DEFAULT_SETTINGS, routines: [], requests: [] } })
-    send({ ok: false, why: PAST_TEXT.gone })
-    expect(await acts.fields('z', { categoryId: 'posilek' }, 'Posiłek')).toBe(false)
-    expect(line()).toBeUndefined()
-    const sent = send({ ok: true, hours: { startMin: 660, endMin: 720 }, undo: { day: DATE, written: ['e1'], blocks: ['z'], added: [] } })
-    expect(await acts.fields('z', { categoryId: 'posilek' }, 'Posiłek')).toBe(true)
-    expect(sent.mock.calls).toEqual([[DATE, { k: 'fields', block: 'z', fields: { categoryId: 'posilek' } }]])
-    expect(line()).toBe('Posiłek 11:00–12:00')
   })
 })
 

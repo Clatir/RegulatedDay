@@ -61,11 +61,25 @@ export function pastNotes(tiles: readonly PastTile[], id: string, hours: PastHou
   return [...(plan && !sameHours(plan, hours) ? [planText(plan)] : []), ...(over ? [over] : [])]
 }
 
+/**
+ * A block put in after the fact as its panel shows it (T6669): at the hours it ran, as the axis draws it – its entry of the plan may say others (the
+ * ritual's „Skończył się o …”, another version). `ranMin` – how long it ran.
+ */
+export const asItRan = (b: PlanBlock, past: PastHours, ranMin: number): PlanBlock => ({ ...b, startMin: b.anchor == null ? past.startMin : null, durationMin: ranMin })
+
+/**
+ * What a change of its fields in that panel is: of its hour or length alone – the hours it had (`run`), corrected as by its edge; of any other – its entry
+ * in the plan, as of every block, without the length a routine or a subcategory would bring („po bloku” is a place in the plan, no hour).
+ */
+export function addedChange({ startMin, durationMin, ...rest }: Partial<PlanBlock>, run: PastHours): { hours: PastHours } | { patch: Partial<PlanBlock> } {
+  if (Object.keys(rest).length || (startMin == null && durationMin === undefined)) return { patch: startMin === undefined ? rest : { ...rest, startMin } }
+  const from = startMin ?? run.startMin
+  return { hours: { startMin: from, endMin: from + (durationMin ?? run.endMin - run.startMin) } }
+}
+
 export interface PastActs {
   /** The hours of a block gone by. */
   hours: (id: string, hours: PastHours) => Promise<boolean>
-  /** Fields of a block put in after the fact, changed in its panel (its hours too): what it ran goes with them (T6667). `name` – as it is called with them. */
-  fields: (id: string, fields: Partial<PlanBlock>, name: string) => Promise<boolean>
   /** „Nie odbył się”. */
   off: (id: string) => Promise<boolean>
   /** A subcategory for a gap, or what was in the place of a block. */
@@ -85,7 +99,6 @@ export function pastActsOf(o: { view: GroupView; day: string; tiles: readonly Pa
   const said = (text: string, id: string, now: PastHours): string => [text, overlapText(newOverlaps(o.tiles, id, now, o.tiles.find((t) => t.id === id) ?? null))].filter(Boolean).join(' · ')
   return {
     hours: (id, hours) => changePast(o.view, o.day, { k: 'hours', block: id, ...hours }, (h) => said(pastText(title(id), h), id, h)),
-    fields: (id, fields, name) => changePast(o.view, o.day, { k: 'fields', block: id, fields }, (h) => said(pastText(name, h), id, h)),
     off: (id) => changePast(o.view, o.day, { k: 'off', block: id }, () => `${title(id)} – nie odbył się`),
     fill: (ask, categoryId) => {
       const block = newUserBlock(categoryId, ask.startMin, ask.endMin - ask.startMin, o.names.settings.categories[categoryId])

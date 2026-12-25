@@ -128,6 +128,8 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * 33 – „Na stałe w szablonie” of the hour, of a new block and of one called off (D1119, T6625): a template's version holds a block's hour from a date
  * (`placeFrom`) and the date it comes in or goes out (`since`, `until`) – an older version reads none of it and would make a day (`day.create`) with the
  * block called off, or at the hour of other days: it gives way to this one as the leader.
+ *   The same release – a block put in after the fact (D1114, `block.start` `past`) was what its entry in the plan says now (T6667, `addedAsPlanned`): an older
+ *   version counts what its start wrote once – the subcategory, the cost and the length it had when it was put in.
  */
 export const RULES_VERSION = 33
 

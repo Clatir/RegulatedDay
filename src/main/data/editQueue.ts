@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { deepEqual, intoGoneItem, sameContentAs, setAt, valueAt, type Path } from '@shared/data/merge'
 import { classify, paths } from '@shared/data/paths'
 import type { RemovalMarks } from '@shared/data/removed'
+import { isChosenCost } from '@shared/model/plan'
 import { earlierOnce, laterWins } from '@shared/model/rd'
 import { earlierTick } from '@shared/model/requests'
 import { BrokenRecordError, type RecordStore } from './records'
@@ -490,6 +491,7 @@ export class EditQueue {
     for (const f of edit.edits) {
       const now = valueAt(value, f.path)
       if (deepEqual(now, f.value)) continue
+      if (now !== undefined && isChosenCost(f.path)) continue
       // A day of rd.json written once that another leader wrote meanwhile: the earlier stays, never a question (A3-10).
       const once = edit.rel === paths.settings ? earlierOnce(f.path, now, f.value) : null
       if (once != null) {

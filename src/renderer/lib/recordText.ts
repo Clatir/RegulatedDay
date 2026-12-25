@@ -40,6 +40,7 @@ const BLOCK_FIELDS: Record<string, string> = {
   moves: 'licznik przeniesień',
   requests: 'prośby',
   routine: 'rutyna',
+  chosenRoutineCosts: 'koszt wybranej rutyny',
   steps: 'kroki',
   movedFrom: 'przeniesiony z',
   byVariant: 'zmieniony wariantem',

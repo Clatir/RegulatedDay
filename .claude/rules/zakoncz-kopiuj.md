@@ -26,8 +26,8 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
 ## „Zakończ o…” (D700, D706)
 - Timer (`timer.ts`): `finishAt` (`block`, `to` ms) – blok biegnący z przodu albo w tle; `to` > teraz → teraz, przed startem (`idxOf` – minuta startu
   zaokrąglona jak oś) – `END_AT_BEFORE_START`; `block.end` z `rule: END_AT_RULE` ('endAt', `facts.ts`), `done` (stały – null), `fin`, `at` przez
-  `endInstant` (stały po oknie – w oknie). Pauza/skończony/niezaczęty – odmowy jak `finish`. `undoFinishAt` – `undo` końca, odmowa przy starcie
-  czegoś po KLIKNIĘCIU (`begunSinceEnd(…, byLog)` – kolejność logu, nie chwila końca z przeszłości).
+  `endInstant` (stały po oknie – w oknie). Pauza/skończony/niezaczęty – odmowy jak `finish`. `undoFinishAt` – `undo` końca (tylko z tego kliknięcia: `fin`, nie podanego poprawką godzin), odmowa przy starcie
+  czegoś po KLIKNIĘCIU (`begunSinceEnd(…, byLog)` – kolejność logu, nie chwila końca z przeszłości; to, co tylko mówi, co było, stoi na drodze, gdy sięga za ten koniec – `begunSince`, T6693).
 - `RULES_VERSION` 28 (`model/events.ts`): starsza wersja zwinęłaby koniec `endAt` bez przycinania – ustępuje prowadzenia.
 - Zwijanie (`foldFacts` `block.end`): przy `END_AT_RULE` przebiegi przycięte do minuty końca – później zaczęte (wznowienie, `block.fg`) znikają,
   pierwszy zostaje (najkrócej 0); inne końce jak dotąd (tylko otwarty przebieg). Energia bez zmian w kodzie: `endedAt` w przeszłości – reszta

@@ -19,7 +19,7 @@ import { movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { begunBasis, costChangesOf, windowPassed, type CostChange } from './costChange'
 import { computeDay, type DayContext, type DayState } from './day'
 import { freedByEdit, type Freed } from './gaps'
-import { foldFacts, isRunning, pausedPlaceOf } from './facts'
+import { begunSince, foldFacts, isRunning, pausedPlaceOf } from './facts'
 import { atOf, idxOfLogical } from './grid'
 import { assumedDrawn, computeEnergy, shownOf, supposedOf, type EnergyOptions, type EnergyState, type SupposedBlock } from './energy'
 import { lowestEnergy } from './energyOrder'
@@ -1270,11 +1270,8 @@ export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: 
   const list = found as LoggedBlock[]
   const parkedBegun = (e: LoggedBlock) => e.k === 'block.end' && e.rule === 'park'
   const own = (e: LoggedBlock) => ((e.k === 'block.cancel' || e.k === 'block.park') && e.rule === 'user') || parkedBegun(e)
-  // What begins something after an end of a begun block parked (D682): with it standing, that block back would run beside it.
-  const begins = new Set(['block.start', 'block.resume', 'block.restart', 'request.start', 'disconnect.start'])
   const listed = new Set(list.map((e) => e.id))
   const moved = new Set(restMoved)
-  const begunSince = (e: LoggedBlock) => events.some((x) => isKnown(x) && !listed.has(x.id) && !state.facts.undone.has(x.id) && begins.has(x.k) && compareEvents(x, e) > 0)
   const mine = list.filter(own)
   const withIt = (e: LoggedBlock) => (e.k === 'block.park' || e.k === 'block.end') && e.rule === 'workEnd' && mine.some((u) => u.c === e.c && u.at === e.at)
   if (!mine.length || !list.every((e) => own(e) || withIt(e))) return GROUP_UNDO_TEXT.foreign
@@ -1283,7 +1280,7 @@ export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: 
   const undone: string[] = []
   for (const e of list) {
     if (state.facts.undone.has(e.id)) continue
-    if ((e.k !== 'block.end' && state.facts.blocks.get(e.block)?.startedAt != null) || (parkedBegun(e) && (begunSince(e) || moved.has(e.block)))) {
+    if ((e.k !== 'block.end' && state.facts.blocks.get(e.block)?.startedAt != null) || (parkedBegun(e) && (begunSince(state.facts, events, [e], (x) => listed.has(x.id)) || moved.has(e.block)))) {
       if (own(e)) kept.add(e.block)
       continue
     }

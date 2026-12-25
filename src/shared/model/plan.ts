@@ -8,7 +8,7 @@
 import { isIsoDate } from '../time/zone'
 import { NOTE_MAX } from './note'
 import { poolCostsFrom, sameCosts } from './blockCosts'
-import { regenAfterFrom, startingBody, type Costs, type RegenAfter } from './categories'
+import { regenAfterFrom, ROUTINE_CATEGORY, startingBody, type Costs, type RegenAfter } from './categories'
 import { DAY_TYPES, isSessionMarket, isZone, type DayTypeId, type SessionChoice, type SessionMarket } from './settings'
 import { routineStepsEntries, type RoutineStepsEntry } from './routineSteps'
 import { doneSetFrom, stepsFrom, type Step } from './steps'
@@ -178,6 +178,11 @@ export interface PlanBlock {
   task: string | null
   /** The routine whose steps this block is (spec „Rutyna”). */
   routine: string | null
+  /**
+   * T6694: what a routine chosen for a block put in after the fact cost then (null – none of its own), by the routine's id – the block counts it, whatever the
+   * routine costs later (D512; `addedAsPlanned`). Written with the choice by `DataFolder.enqueue`; the first one stays. Only on such a block of a day.
+   */
+  chosenRoutineCosts?: Record<string, Costs | null>
   /**
    * Its list „Kroki” (D440, `model/steps.ts`): in memory with the ticks of its day (`dayPlan` – a block of a file or a
    * template has none ticked); a version that does not know the field keeps it in the file. A block of a snapshot written
@@ -626,6 +631,9 @@ export const requestIdsFrom = (v: unknown): string[] => (Array.isArray(v) ? [...
 export const ownCostsFrom = (v: unknown, categoryId: unknown, variantId: unknown): PlanBlock['costs'] =>
   isPlain(v) ? poolCostsFrom(v, startingBody(typeof categoryId === 'string' ? categoryId : null, typeof variantId === 'string' ? variantId : null)) : null
 
+/** T6694: a path of `PlanBlock.chosenRoutineCosts` in a day's file – chosen on two computers at once, the first in the file stays, never a question. */
+export const isChosenCost = (path: readonly unknown[]): boolean => path[0] === 'blocks' && path[2] === 'chosenRoutineCosts'
+
 /** The name a buffer of decompression got before D712 – read as none (the block named as any of Regeneracja). */
 export const OLD_BUFFER_NAME = 'Dekompresja'
 
@@ -664,6 +672,9 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     steps: stepsFrom(v.steps),
     movedFrom: isIsoDate(v.movedFrom) ? v.movedFrom : null,
     ...(typeof v.restOf === 'string' && v.restOf ? { restOf: v.restOf } : {}),
+    ...(origin !== 'template' && isPlain(v.chosenRoutineCosts)
+      ? { chosenRoutineCosts: Object.fromEntries(Object.entries(v.chosenRoutineCosts).map(([id, c]) => [id, poolCostsFrom(c, startingBody(ROUTINE_CATEGORY))])) }
+      : {}),
     byVariant: v.byVariant === true,
     alongside: typeof v.alongside === 'string' && v.alongside && v.alongside !== v.id ? v.alongside : null,
     // D963 (T5280): only a pair that counts is read (its block beside the one it names, at a minute of the day after it) – else none.
