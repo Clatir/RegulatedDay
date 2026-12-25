@@ -295,14 +295,20 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // D461: the new block not saved yet lives in the window's state (it stays when the exchange for it is not answered, A6-17); one
   // whose block the plan already has is saved – the day shows it as the block it is.
   const stored = useUi((s) => s.blockDraft)
-  const draft = stored?.date === date && !plan.some((b) => b.id === stored.block.id) ? stored.block : null
+  // T6905: the plan may be read before the first save is answered – until then it is the draft still, with its panel: only that save's end selects the block, and
+  // a panel gone in between took the name just being typed with it. Only a save begun in this panel (`savedHere`): back on the day while one begun as you left
+  // still runs – its tile, no panel.
+  const storedIn = stored?.date === date && plan.some((b) => b.id === stored.block.id)
+  const storedSaving = useFirstSaveRunning(stored?.block.id ?? null)
+  const savedHere = useRef<string | null>(null)
+  const draft = stored?.date === date && (!storedIn || (storedSaving && savedHere.current === stored.block.id)) ? stored.block : null
   const setDraft = (b: PlanBlock | null, intended = false, ranged = false, plus = false) => setBlockDraft(date, b, intended, ranged, plus)
   useEffect(() => {
-    if (stored?.date !== date || !plan.some((b) => b.id === stored.block.id)) return
+    if (!stored || !storedIn || draft) return
     // D662 (przegląd 3): saved, a draft made from a range keeps its length yours (`rangedId`).
     if (stored.ranged) rangedId.current = stored.block.id
     dropSavedDraft(date, stored.block.id)
-  }, [stored, plan, date])
+  }, [stored, storedIn, storedSaving, date])
   const [exchange, setExchange] = useState<{ block: PlanBlock; proposal: ExchangeProposal } | null>(null)
   // „Dodaj” of the phone's draft saving (T4642).
   const [adding, runAdd] = useBusy()
@@ -371,6 +377,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }
   useEffect(() => {
     setSelected(null)
+    savedHere.current = null
   }, [date])
   // Ctrl+N: a new block in the nearest free place (spec „Tworzenie”) – today from the next quarter, another day an hour
   // after the wake (A6-24); at night it ends at 04:00 at the latest (D1086), never starting before now (D1087). D662 (T3099): a free place as long as the new block will be.
@@ -1030,6 +1037,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     if (hold) return Promise.resolve(true)
     const full = { ...d, ...patch }
     const was = selectedNow.current
+    savedHere.current = quiet ? null : full.id
     return firstSave
       .start(full, async () => {
         const r = await add(full, quiet)
@@ -1385,7 +1393,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               markers={axis.markers}
               energy={axis.energy}
               cutoffs={axis.cutoffs}
-              selected={draft ? null : selected}
+              // The draft the plan has already (T6905): its tile is the block's.
+              selected={draft ? (storedIn ? draft.id : null) : selected}
               marked={group.marked}
               onContext={group.onContext}
               onSelect={(id, mods) => {
@@ -1522,7 +1531,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                   : null
               }
               ghost={ghost}
-              draft={draftTile(draft, names)}
+              draft={draftTile(storedIn ? null : draft, names)}
               from={axis.from}
               to={axis.to}
               energyPanel={compact ? (lanes) => (poolsAway ? <PoolsGutter /> : <PoolsPanel>{lanes}</PoolsPanel>) : undefined}

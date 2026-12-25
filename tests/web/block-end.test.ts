@@ -220,7 +220,7 @@ describe('szkic na osi „Dziś” (D466)', () => {
 
   it('„Dziś” rysuje szkic, a przy nowym bloku nie ma „Dodaj” ani „Anuluj”', () => {
     const page = readFileSync('src/renderer/features/today/TodayPage.tsx', 'utf8')
-    expect(page).toMatch(/draft=\{draftTile\(draft, names\)\}/)
+    expect(page).toMatch(/draft=\{draftTile\(storedIn \? null : draft, names\)\}/)
     expect(page).toMatch(/actions=\{\s*draft \? undefined : \(/)
     expect(page).not.toContain('data-testid="block-add"')
   })

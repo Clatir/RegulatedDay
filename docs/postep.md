@@ -8,7 +8,9 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Teraz
 - **25.12 – „Mniej klikania, runda 2” skończona:** wybór użytkownika z raportu (`docs/przeglad-klikania-2/raport.html`, D1094–D1131) wydany w sześciu paczkach 1.71.0–1.76.0 (PR #191–#196).
   `main` = v1.76.0 (wydanie 25.12 12:40 UTC); wpisy – `docs/archiwum/postep-paczka-1.7<1–6>.0.md`, plan – `docs/archiwum/plan-mniej-klikania-2.md`. Kolejka stoi na „dalej”.
-  Czeka: „Do przejrzenia” (1–5) i odbiór (niżej). D1091 – „Zostaw, jak jest” (25.12). Następne numery: D1177, T6905.
+  Czeka: „Do przejrzenia” (1–5) i odbiór (niżej). D1091 – „Zostaw, jak jest” (25.12). Następne numery: D1177, T6906.
+- **Do następnego wydania (scalone bez wersji, dopisz do CHANGELOG):** T6905 – nazwa wpisywana w nowym bloku nie ginie, gdy zapis trwa dłużej (PR #198). Uwagi na później z przeglądu: pola i notatka zatwierdzone w trakcie pierwszego zapisu po jego końcu na chwilę wracają
+  do starej wartości, zanim zapiszą się same (było też wcześniej); pierwszy zapis zakończony błędem, choć plik już ma blok, gubi pola zatwierdzone w trakcie.
 - **Uwagi na później (1.71–1.76):** po jednej linii w archiwum każdej paczki. Najważniejsze: „Skopiuj na jutro” w Ctrl K; „Na stałe w szablonie” dla kilku bloków naraz; „Tydzień” i „Termin ▸” w arkuszu
   „Dodaj”; usunięcie bloku z szablonu nie oddaje godziny blokom „po” nim; dolne menu telefonu szersze niż ekran przy 320 px i tekście 130 %; dwa urządzenia zmieniające naraz ten sam szablon albo serię.
 - **22.12 – v1.70.0 wydana** (PR #186, merge cb966c5, CI zielone z Windows, wydanie 06:05 UTC; wpis – `docs/archiwum/postep-paczka-1.70.0.md`): naprawy przeglądu poprawności (T6268),
