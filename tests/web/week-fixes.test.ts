@@ -174,7 +174,7 @@ describe('lista (makieta B)', () => {
     await until(() => (q('morning-steps') ?? q('morning-toggle')!.click(), q('week-fixes') != null), '„Co poprawić” po odczycie')
     expect(ticks()).toHaveLength(3)
     expect(chips()).toEqual(['Cała tabela ▸*'])
-    expect(q('side-b-table')).not.toBeNull()
+    await until(() => q('side-b-table') != null, 'tabela po ponownym rozwinięciu karty')
   })
 
   describe('czegoś, z czego liczy się tydzień, nie da się teraz odczytać (T6892): wiersz czeka, „Zatwierdź” go nie zamyka – ani na karcie, ani na pasku', () => {

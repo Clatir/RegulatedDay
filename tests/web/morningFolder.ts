@@ -16,6 +16,7 @@ import { addDays } from '@shared/time/zone'
 import { CompactContext } from '@renderer/components/compact'
 import { MorningPlan } from '@renderer/features/today/MorningPlan'
 import type { Names } from '@renderer/features/plan/blockView'
+import { daysHeld } from '@renderer/features/ritual/useUnclosedDays'
 import { reloadData, useData } from '@renderer/store/data'
 import { clearDayReads, useDay, type DayModel } from '@renderer/store/day'
 import { NO_MEMORY, useUi } from '@renderer/store/ui'
@@ -97,6 +98,8 @@ export async function openMorning(o: Parameters<typeof seedMorning>[1] & { compa
     day: (date) => dayJson(dir, date),
     sprawa: (id) => caseJson(dir, id),
     close: async () => {
+      // The last click of the test ends in its own folder: one cut in the middle goes on writing in the next test's (a slow machine, T6902).
+      const late = await until(() => !daysHeld(), 'koniec ostatniego kliknięcia').catch((e: unknown) => e as Error)
       root?.unmount()
       host?.remove()
       root = host = null
@@ -106,6 +109,7 @@ export async function openMorning(o: Parameters<typeof seedMorning>[1] & { compa
       useData.setState(before, true)
       clearDayReads()
       rmSync(top, { recursive: true, force: true })
+      if (late) throw late
     }
   }
   const Card = () => {
