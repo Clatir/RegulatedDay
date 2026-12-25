@@ -25,7 +25,7 @@ import { caseJson, dayJson, logged, seedMorning, type MorningSeed } from '../e2e
 interface Hub {
   open(dir: string): Promise<boolean>
   close(why: string): Promise<void>
-  service: { tick(): Promise<void>; folder: { check(): Promise<unknown>; userEvents(d: ReadonlyArray<Record<string, unknown>>): Promise<string[]> } } | null
+  service: { tick(): Promise<void>; folder: { log: { journalPath: string }; check(): Promise<unknown>; userEvents(d: ReadonlyArray<Record<string, unknown>>): Promise<string[]> } } | null
 }
 const HUB = '../../src/main/data/hub'
 const API = '../../src/main/data/dataApi'
@@ -93,7 +93,7 @@ export async function openMorning(o: Parameters<typeof seedMorning>[1] & { compa
     hub,
     rd,
     model: null,
-    events: (date, ...of) => logged(dir, date).filter((e) => !of.length || of.includes(e.k)),
+    events: (date, ...of) => logged(dir, date, hub.service?.folder.log.journalPath).filter((e) => !of.length || of.includes(e.k)),
     day: (date) => dayJson(dir, date),
     sprawa: (id) => caseJson(dir, id),
     close: async () => {
