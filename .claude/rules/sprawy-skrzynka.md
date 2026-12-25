@@ -55,6 +55,7 @@ paths:
   `quick-hint` (`QUICK_WORDS_HINT`), gdy pod polem nic innego nie stoi (tylko komputer). Testy `tests/unit/quick-window.test.ts`, `tests/web/quick-saved.test.ts`,
   E2E `quick.spec.ts`.
 - Wklejenie listy (N11, D605, D606): `shared/quickList.ts` (`pastedLines` – bez znaczników, ≤ 50, null przy < 2 liniach; `pastedOneTitle`; zdania pól i „Cofnij”), hook `widget/usePasteList.ts` (trzy pola; jedna `useEscapeLayer` – pierwszy Esc tylko odpowiada). Zapis `hub.quickAddMany` (`quickDraft`: plik dnia raz, bloki dnia w jednej edycji; wynik z `batch`), „Cofnij” `hub.quickUndo(batch)` (rekord tylko gdy `editStands`, dzień zmieniony – jego sprawy zostają, `kept`); okno `createTasks` + `features/cases/taskList.ts` (dymek, `undoGroup`); pasek okna/panelu – linia `quick:<batch>` (`WidgetEngine.quickListSaid`).
+- Klawisze skrótu, odmowy pola i kolejność z trzema skrótami paska (D1116) – `skroty-globalne.md`.
 - Okienko „Do Skrzynki” na wierzch tylko w `raise(how)` ze skrótu i z `openFromBar` (`check-code` – `checkQuickWindow`); „+ Do Skrzynki”
   paska pulpitu otwiera to okienko (pasek nie przyjmuje klawiszy, D564 P15; `quickOpen` tylko od nadawcy `bar`; `checkQuickOpeners` – `openFromBar` tylko z
   `openQuick` w `index.ts`, `openQuick` raz pod `from === 'bar'`). „+ Do Skrzynki” jest w każdym trybie paska.

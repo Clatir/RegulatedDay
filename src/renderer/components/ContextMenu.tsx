@@ -246,7 +246,7 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
     if (typeof reason === 'string') setError({ index, text: reason })
     else closeAll()
   }
-  const row = 'flex min-h-[44px] w-full items-center gap-2 rounded-md px-2 text-left text-[15px] outline-none'
+  const row = 'flex min-h-[44px] w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[15px] outline-none'
   return (
     <div
       className={SHEET_BACKDROP}
@@ -473,7 +473,8 @@ function MenuList({
         aria-label={label}
         data-context-menu=""
         data-testid={testId}
-        className="fixed z-50 flex min-w-[200px] flex-col overflow-y-auto rounded-lg border border-line-strong bg-panel py-1 text-[12.5px]"
+        // D1119: a long name in an entry (a template's) wraps – it never widens the menu over the day.
+        className="fixed z-50 flex max-w-[380px] min-w-[200px] flex-col overflow-y-auto rounded-lg border border-line-strong bg-panel py-1 text-[12.5px]"
         style={{ left: place.left, top: place.top, maxHeight: window.innerHeight - 2 * MARGIN }}
         onKeyDown={onKeyDown}
         // Nothing that happens here is of the element the menu opened from (a drag, a selection, a new window on the grid, a double click).
@@ -565,7 +566,7 @@ function MenuList({
                   <span className="w-4 shrink-0 text-center" aria-hidden="true">
                     {e.check === 'all' ? '✓' : e.check === 'some' ? '—' : ''}
                   </span>
-                  <span className="flex-1">{e.label}</span>
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{e.label}</span>
                   {e.submenu && <span aria-hidden="true">›</span>}
                 </span>
                 {/* D967: the reason of a disabled item (as on the phone) or what the pick does – under it, grey; it never widens the menu (`w-0 min-w-full`). */}

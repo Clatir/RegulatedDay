@@ -9,10 +9,10 @@ import { useMemo, useState } from 'react'
 import { cx } from '../../components/ui'
 import { putBlock } from '@shared/data/dayEdits'
 import { plannedSpan } from '@shared/engine/blocks'
-import { restTilesOf } from '@shared/engine/groupEdit'
+import { overrunOn } from '@shared/engine/groupEdit'
 import { bufferProposals, insertedBuffer, type BufferProposal } from '@shared/engine/context'
 import { pushedText } from '@shared/engine/pushApart'
-import { BUFFER_INSERT_LABEL, bufferProposalText, overrunAction, overrunActionShort, overrunOf, overrunText } from '@shared/engine/rigid'
+import { BUFFER_INSERT_LABEL, bufferProposalText, overrunAction, overrunActionShort, overrunText } from '@shared/engine/rigid'
 import type { PlanBlock } from '@shared/model/plan'
 import type { RawRecord } from '@shared/api'
 import { useCompact } from '../../components/compact'
@@ -64,8 +64,8 @@ export function RigidLines({ model, seen, isToday, ahead, nameOf }: { model: Day
   const changes = useData((s) => s.rd.settings)
   const compact = useCompact()
   const [busy, setBusy] = useState(false)
-  // T6089: the minutes from where the axis draws the block run into (assumed at its plan's place, D642) – what the rest of the day moves it from.
-  const overrun = useMemo(() => (isToday ? overrunOf(model.state, restTilesOf(model, model.date)) : null), [isToday, model])
+  // The rule and the minutes of the bar's line too (D1115).
+  const overrun = useMemo(() => (isToday ? overrunOn(model, model.date) : null), [isToday, model])
   // D712, T3383: the nearest proposal with room – the minutes it says are those „Wstaw” writes (cut to the room now, as `insertBuffer`); none – no line.
   const found = useMemo(() => {
     if (!ahead) return null
@@ -94,7 +94,7 @@ export function RigidLines({ model, seen, isToday, ahead, nameOf }: { model: Day
             data-testid="overrun-line-act"
             onClick={() => {
               setBusy(true)
-              void runBlockGroup('today', [overrun.onto], { kind: 'shiftRest', minutes: overrun.minutes }, { date: model.date }).finally(() => setBusy(false))
+              void runBlockGroup('today', [overrun.onto], { kind: 'shiftRest', minutes: overrun.minutes, late: true }, { date: model.date }).finally(() => setBusy(false))
             }}
           >
             {compact ? overrunActionShort(overrun.minutes) : overrunAction(overrun.minutes)}

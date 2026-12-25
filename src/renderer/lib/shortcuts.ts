@@ -1,4 +1,4 @@
-/** The list of shortcuts (spec „Skróty”; shown under F1 and „Skróty” at the bottom of the menu, UX15, D565 P23): physical keys (any layout), never Ctrl+Alt – that is AltGr on the Polish layout. The global shortcut of the quick capture is Win+Alt+N by default (D408), changed or switched off in the settings. */
+/** The list of shortcuts (spec „Skróty”; shown under F1 and „Skróty” at the bottom of the menu, UX15, D565 P23): physical keys (any layout), never Ctrl+Alt – that is AltGr on the Polish layout. The global shortcut of the quick capture is Win+Alt+N by default (D408), changed or switched off in the settings; those of the bar's buttons (D1116) have no keys until set there. */
 export const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl+1 … Ctrl+9', 'ekrany w kolejności menu'],
   ['Ctrl+,', 'ustawienia'],
@@ -10,6 +10,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['PgUp / PgDn', 'poprzedni / następny okres: dzień w „Dziś” i „3 dniach”, tydzień w „Tygodniu”, 7 dni w „Agendzie”, miesiąc w Kalendarzu (nie w polu)'],
   ['Home', 'wraca do dziś: do dzisiejszego dnia, tygodnia albo miesiąca (nie w polu)'],
   ['Win+Alt+N', 'okienko „Do Skrzynki” – zadanie do Skrzynki z dowolnego programu (skrót globalny, do zmiany i wyłączenia w Ustawieniach)'],
+  ['Skróty paska', 'główna akcja paska, „Dalej” i „Przedłuż +15” z dowolnego programu – skróty globalne, puste na start: ustawisz je w Ustawieniach („Ten komputer”); „Cofnij” stoi potem na pasku'],
   ['Ctrl+Z', 'cofa po kolei ostatnie zmiany z „Cofnij” w tym oknie (do 20, także gdy dymek albo linia już zniknęły); w polu tekstowym cofa wpis w polu'],
   ['Ctrl+Y / Ctrl+Shift+Z', 'ponawia zmianę cofniętą ostatnio; w polu tekstowym ponawia wpis w polu'],
   ['Enter', 'zatwierdza pole; w pytaniu o usunięcie – potwierdza'],
@@ -25,13 +26,16 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['Spacja w rytuale', 'zaznacza blok z fokusem na liście „Rozwiń bloki”'],
   ['Ctrl+Enter w rytuale', '„Zamknij dzień” – bloki bez zapisu według planu, inne wiersze bez wyboru zostają jak zapisano'],
   ['Ctrl+przeciągnięcie', 'kopiuje zamiast przenosić: blok w „Tygodniu”, wydarzenie, sprawę przeciąganą na oś'],
+  ['Shift+przeciągnięcie', 'przesuwa z blokiem resztę dnia o tyle samo, z podglądem w trakcie (w „Dziś”, „Tygodniu” i „3 dniach”); bez Shifta – „Resztę też o…” w dymku po przeciągnięciu'],
   ['Shift+×', '× paska pulpitu z Shiftem kończy aplikację (sam × tylko chowa pasek)'],
   ['Mysz – przeciągnięcie po pustej osi', 'nowy blok na przeciągniętym zakresie kolumny godzin (w „Dziś”, „Tygodniu” i „3 dniach”)'],
   ['Mysz – przeciągnięcie bloku z „Zaparkowanych”', 'z listy przy osi „Dziś” na oś – blok wraca na godzinę upuszczenia; w „Tygodniu” z „Zaparkowane: N” na kolumnę dnia (D1040, D1047)'],
   ['Mysz – prawy przycisk na bloku', 'menu bloku, z „Zmień …” dla zaznaczonych elementów'],
+  ['Mysz – prawy przycisk na dniu', 'menu dnia: typ, pobudka, szablon, kopia na jutro albo na wybrane dni, zapis jako szablon albo rutyna (pasek dnia w „Dziś”, nagłówek dnia w „Tygodniu”, „3 dniach” i „Agendzie”, dzień w Kalendarzu; na telefonie „⋯” w „Dziś” albo przytrzymanie)'],
   ['Ctrl+klik', 'dokłada albo zdejmuje element zaznaczenia bez otwierania (w „Dziś”, „Szablonach”, „Tygodniu”, „3 dniach”, Sprawach i Kalendarzu)'],
   ['Mysz – dwuklik w nazwę bloku', 'zmienia nazwę na miejscu (tak samo jak F2)'],
-  ['Mysz – przeciągnięcie krawędzi bloku', 'zmienia długość; w trwającym bloku tylko dolna krawędź'],
+  ['Mysz – przeciągnięcie krawędzi bloku', 'zmienia długość; w trwającym bloku tylko dolna krawędź, w minionym – godziny, w których naprawdę był'],
+  ['Mysz – klik w „co tu było?”', 'odpowiedź na minioną lukę: gotowa podkategoria, „Wolne” albo „Inne ▸” (w „Dziś”, „Tygodniu” i „3 dniach”; klawiaturą: Tab i Enter)'],
   ['Shift+klik', 'zaznacza zakres od ostatnio klikniętego elementu'],
   ['↑ / ↓ na osi „Dziś”', 'poprzedni / następny blok osi, z zaznaczeniem i panelem bloku; Enter otwiera panel bloku z fokusem; oś jest jednym krokiem Tab (nie w polu)'],
   ['Shift+↑ ↓ (← →)', 'rozszerza zaznaczenie o kolejny element (w Kalendarzu: o kolejny dzień)'],

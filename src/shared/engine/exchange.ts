@@ -10,6 +10,7 @@
 import type { PlanBlock } from '../model/plan'
 import { isBoundaryWork, type BlockInfo } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
+import { isPastAdd } from './pastFix'
 import { pushApart } from './pushApart'
 
 export interface ExchangeCandidate {
@@ -104,6 +105,8 @@ export function proposeExchange(ctx: DayContext, state: DayState, block: PlanBlo
   const none: ExchangeProposal = { needed: false, beyondMin: 0, overBudgetMin: 0, overrun: false, candidates: [], preselected: [] }
   // Before the approval the plan is still being made: its edits never call for an exchange (spec).
   if (state.boundary.approved == null || !boundaryWork(state, block)) return none
+  // D1114: a block put in at hours gone by happened – nothing yields to it.
+  if (isPastAdd(ctx, state, block)) return none
   const cost = exchangeCost(ctx, state, block)
   if (cost.beyondMin <= 0 && cost.overBudgetMin <= 0) return { ...none, ...cost }
   const candidates = exchangeCandidates(ctx, state)

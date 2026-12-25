@@ -10,6 +10,7 @@ import { blockJson } from '@shared/data/dayEdits'
 import { setAt } from '@shared/data/merge'
 import { marketDay } from '@shared/calendar/holidays'
 import { createDay } from '@shared/engine/createDay'
+import { pastChange, pastChangeBack } from '@shared/engine/pastFix'
 import { newSeries } from '@shared/engine/series'
 import type { Pool } from '@shared/model/categories'
 import { templateJson } from '@shared/model/defaults'
@@ -17,7 +18,7 @@ import type { Answer, AnyEvent } from '@shared/model/events'
 import { dayFileFrom, planBlock, templateFrom, type PlanBlock, type Template } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
-import { changeDayGroup, spreadDays, SPREAD_CHANGED_TEXT } from '@renderer/features/today/groupActions'
+import { changeDayGroup, changeDaysGroup, spreadDays, SPREAD_CHANGED_TEXT } from '@renderer/features/today/groupActions'
 import { sayGroupDone } from '@renderer/features/plan/groupRun'
 import { useUndoStack } from '@renderer/lib/undoStack'
 import { clearUndo, undoLast, undoSettled } from '@renderer/store/undo'
@@ -25,6 +26,7 @@ import { changeTemplateGroup } from '@renderer/features/templates/templateGroup'
 import { sampleDay, templateDayOf, versionFrom } from '@renderer/features/templates/templateDay'
 import { ATTACHMENTS_UNREAD_TEXT } from '@shared/model/attachment'
 import { reloadData, useData } from '@renderer/store/data'
+import { countedDay } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
 import { useGroupLine } from '@renderer/store/groupLine'
 import { useCalendarFilter } from '@renderer/features/calendars/calendarFilter'
@@ -176,6 +178,19 @@ describe('changeDayGroup – pola i przesunięcie: jedna zmiana pliku dnia', () 
     expect(s.told).toEqual([[TODAY, 4, false]])
     expect(await r.undo!()).toEqual({ saved: true, restored: 4, kept: 0 })
     expect(s.files[TODAY]).toEqual(file)
+  })
+
+  it('D1115: przycisk „Nachodzi na „X””, gdy blok trwa 25 min po swoim końcu – reszta od godzin z planu (następny staje od teraz, nie 25 min później); bez `late` (menu) – od miejsca na osi jak dotąd', async () => {
+    const plan = [flex('a', '05:00', 30), flex('b', '05:30', 30), flex('c', '06:30', 30)]
+    const events = new Scenario({ date: TODAY, plan }).start('a', '05:00').events
+    const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { events: { [TODAY]: events } })
+    const at = placeLogical(TODAY, lm('05:55'))
+    const r = await changeDayGroup(TODAY, ['b'], { k: 'shiftRest', minutes: 25, late: true }, { at })
+    expect(r).toMatchObject({ status: 'saved', changed: 2 })
+    expect(startsOf(s.files[TODAY], TODAY)).toEqual({ a: lm('05:00'), b: lm('05:55'), c: lm('06:55') })
+    expect(await r.undo!()).toEqual({ saved: true, restored: 2, kept: 0 })
+    await changeDayGroup(TODAY, ['b'], { k: 'shiftRest', minutes: 25 }, { at })
+    expect(startsOf(s.files[TODAY], TODAY)).toMatchObject({ b: lm('06:20') })
   })
 
   it('„Przesuń resztę dnia o” w dniu minionym – nic, „miniony”', async () => {
@@ -379,6 +394,60 @@ describe('changeDayGroup – „Usuń”, „Odwołaj”, „Zaparkuj”', () =>
     expect(await r.undo!()).toMatchObject({ saved: true, restored: 1, kept: 1 })
     expect(blocksOf(s.files[TODAY], TODAY).map((b) => b.id)).toEqual(['b'])
     expect(s.records[rel]!.removedAt).not.toBeNull()
+  })
+
+  it('usuń bloki dopisane wstecz (D1114): z tym, co przebiegło, po dniu jednym krokiem procesu głównego; zwykłe jak dotąd – jedna liczba, jedno „Cofnij”, po przejściowej odmowie dokończone', async () => {
+    const YESTERDAY = '2098-12-30'
+    const NOON = placeLogical(TODAY, 12 * 60)
+    const logs: Record<string, Scenario> = { [YESTERDAY]: new Scenario({ date: YESTERDAY, plan: [] }), [TODAY]: new Scenario({ date: TODAY, plan: [] }) }
+    const later = flex('later', '19:00', 30)
+    const s = stub({ [YESTERDAY]: fileOf(YESTERDAY, []), [TODAY]: fileOf(TODAY, [later]) }, { events: { [YESTERDAY]: logs[YESTERDAY]!.events, [TODAY]: logs[TODAY]!.events } })
+    // The main process: the same judge on the same day, its events in the day's log, its file in the folder.
+    const acts: Array<[string, unknown]> = []
+    const busy = { on: null as string | null }
+    s.rd.pastChange = async (date, act) => {
+      acts.push([date, act])
+      const day = (await countedDay(date, s.files[date] ?? null, NOON))!
+      const r = pastChange(day.ctx, day.state, s.files[date] ?? null, act, NOON)
+      if (typeof r === 'string') return { ok: false, why: r, confirm: null, hours: null, undo: null }
+      const log = logs[date]!
+      const n = log.events.length
+      log.write(r.drafts as unknown as Array<Record<string, unknown>>, NOON)
+      if (r.after) s.files[date] = r.after
+      return { ok: true, why: null, confirm: null, hours: r.hours, undo: { ...r.undo, day: date, written: log.events.slice(n).map((e) => e.id) } }
+    }
+    s.rd.undoPastChange = async (u) => {
+      if (busy.on === u.day) return { ok: false, why: 'plan dnia czeka na zapis', confirm: null }
+      const day = (await countedDay(u.day, s.files[u.day] ?? null, NOON))!
+      const r = pastChangeBack(day.ctx, day.state, s.files[u.day] ?? null, u, NOON)
+      if (typeof r === 'string') return { ok: false, why: r, confirm: null, code: 'clickGone' }
+      logs[u.day]!.write(r.drafts as unknown as Array<Record<string, unknown>>, NOON)
+      if (r.after) s.files[u.day] = r.after
+      return { ok: true, why: null, confirm: null }
+    }
+    for (const [date, b] of [[YESTERDAY, flex('g3', '09:00', 30)], [TODAY, flex('g1', '09:00', 30)], [TODAY, flex('g2', '10:00', 45)]] as const) expect(await s.rd.pastChange!(date, { k: 'add', block: b })).toMatchObject({ ok: true })
+    const ran = async () => (await Promise.all([YESTERDAY, TODAY].map(async (d) => [...(await countedDay(d, s.files[d] ?? null, NOON))!.state.facts.blocks.values()].filter((f) => f.startedAt != null).map((f) => f.id)))).flat().sort()
+    const planned = () => [YESTERDAY, TODAY].flatMap((d) => blocksOf(s.files[d], d).map((b) => b.id)).sort()
+    expect([planned(), await ran()]).toEqual([['g1', 'g2', 'g3', 'later'], ['g1', 'g2', 'g3']])
+    acts.length = 0
+
+    const r = await changeDaysGroup([{ date: YESTERDAY, ids: ['g3'] }, { date: TODAY, ids: ['g1', 'g2', 'later'] }], { k: 'remove' }, { at: NOON })
+    expect(r).toMatchObject({ status: 'saved', changed: 4, redo: false })
+    expect(acts).toEqual([
+      [YESTERDAY, { k: 'remove', blocks: ['g3'] }],
+      [TODAY, { k: 'remove', blocks: ['g1', 'g2'] }]
+    ])
+    // Nothing of them stays: neither in the plan nor „poza planem”.
+    expect([planned(), await ran()]).toEqual([[], []])
+
+    // Today refused for now: yesterday and the ordinary block come back, the change stays to be finished – and does only what is left.
+    busy.on = TODAY
+    expect(await r.undo!()).toMatchObject({ saved: false, restored: 2 })
+    expect([planned(), await ran()]).toEqual([['g3', 'later'], ['g3']])
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Nie cofnięto: plan dnia czeka na zapis')
+    busy.on = null
+    expect(await r.undo!()).toEqual({ saved: true, restored: 4, kept: 0 })
+    expect([planned(), await ran()]).toEqual([['g1', 'g2', 'g3', 'later'], ['g1', 'g2', 'g3']])
   })
 
   it('zaparkuj: proces główny dostaje całą grupę naraz; „Cofnij” – jego identyfikatory zdarzeń', async () => {

@@ -72,7 +72,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   istnieje: `.ipa` i WebKit tylko w CI (`ios`, T4134); start telefonu musi wypisać `RD_PHONE_BOOT_OK`. Wydanie `.ipa` (osobne `SHA256SUMS-ipa.txt`, bez ruszania wydania PC) i źródło `altstore.json` (wydanie o tagu `altstore`) – zadanie `ios-release` (`aktualizacje.md`), instrukcja dla użytkownika `docs/iphone.md`.
 - Testy: `tests/mobile` (Vitest `mobile`, `fakeGraph.ts` – `FakeDrive`, `fakeIdb.ts`; `host.test.ts` – host z `start` ze zegarem testu;
   `phone.test.ts` – `phone.ts` z `vi.resetModules` na atrapie `Platform`; `phone-screens.test.ts` – ekrany w jsdom, JSX automatyczny w projekcie),
-  E2E `tests/e2e-mobile` (iPhone 13; Chromium, w CI także WebKit; `server.ts` – aplikacja i udawany OneDrive, `seedDrive`, `hold()`).
+  E2E `tests/e2e-mobile` (iPhone 13; Chromium, w CI także WebKit – dotknięcie przy tekście ≠ 100 % przez `press` z `touch.ts`, T6695; `server.ts` – aplikacja i udawany OneDrive, `seedDrive`, `hold()`).
 - Ekrany okna na telefonie (TEL5, T4250–T4299): `useCompact()` (`renderer/components/compact.ts`) i klasy `phone:` (wariant Tailwinda `html[data-phone]`, ustawiany w `PhoneApp.mount`;
   `app/phone.css` – cele ≥ 44 px, pole 16 px, pole wyboru 44 px; wyjątki `data-dense` – kafelki osi, `data-hit` – mały znak z polem dotyku z `::after`, `data-hscroll` – własne przewijanie w bok).
   Okna (`Dialog`) to arkusz od dołu (`components/sheet.tsx`: `Sheet`, `PhonePanel` – panel obok ekranu jako nakładka), szukanie – pełny ekran z „Zamknij”; `Field` – etykieta nad polem.

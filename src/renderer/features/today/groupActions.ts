@@ -12,10 +12,11 @@
  */
 import type { EditEntry, EditOutcome, GroupLogResult, RawRecord, TimerResult } from '@shared/api'
 import { blockNow, dayRaw, setCancelled, takeBlock } from '@shared/data/dayEdits'
-import { deepEqual } from '@shared/data/merge'
+import { deepEqual, editStands, inverseEdit, sameContentAs } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { mayMoveBetween } from '@shared/engine/calendarViews'
 import { dayPlan } from '@shared/engine/createDay'
+import { restAfterDrag } from '@shared/engine/dragRest'
 import type { EnergyOptions } from '@shared/engine/energy'
 import { freedByEdit, type Freed } from '@shared/engine/gaps'
 import {
@@ -42,6 +43,7 @@ import {
   type GroupSkip,
   type RemovalUndo
 } from '@shared/engine/groupEdit'
+import { addedPast } from '@shared/engine/pastFix'
 import { onlySelected, stayRuleOf } from '@shared/engine/planEdit'
 import { pushedText, type PushedBlock } from '@shared/engine/pushApart'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
@@ -61,7 +63,10 @@ import { logicalDayOf } from '@shared/time/day'
 import { editOf, logEvents, outcomeFate, reloadData, trySaveWith, useData, withOwner, type OutcomeFate, type SendState } from '../../store/data'
 import { countedDay, type DayModel } from '../../store/day'
 import { toast } from '../../store/ui'
-import { showGroupLine, UndoNotDone, type GroupView } from '../../store/groupLine'
+import { showGroupLine, UndoNotDone, type GroupAnswer, type GroupView } from '../../store/groupLine'
+import { removePastAdds } from '../../store/past'
+import type { DayEdit } from '../../store/dayUndo'
+import { laidOn } from '../../lib/undoStack'
 import { movedDay, stayedOf, type Stayed, type WeekPush } from '../../store/weekPush'
 import { undoUnreadableText, undoWeekPush } from '../week/weekActions'
 import { moveUncountedText, moveUnreadableText, statusOf, type WeekMoveStatus } from '../week/weekMove'
@@ -106,6 +111,8 @@ export interface GroupDone {
   overlap?: Overlap
   /** D708: what „Rozsuń” writes on a click – on each day written, the push apart of before counted at the move (none – no „Rozsuń”). */
   spread?: DaySpread[]
+  /** D1117: „Resztę też” after a drag that no longer stands as it was saved – nothing was written. */
+  stale?: true
   undo: ((at?: number) => Promise<GroupUndone>) | null
   /**
    * The undo writes only edits of the window's queue (no timer, no call of its own): once taken back, Ctrl+Y can do it again (N23). The stack
@@ -140,26 +147,55 @@ function seriesIdsOf(plan: readonly PlanBlock[], ids: readonly string[], date: s
   })
 }
 
-/** A day read and counted for a group's write: its file and the day counted on it. */
+/** A day read and counted for a group's write: its file and the day counted on it; `now` – D1117: the file with the plain drag „Resztę też” goes after. */
 interface Counted {
   file: RawRecord | null
   day: DayModel
+  now?: RawRecord | null
+}
+
+/**
+ * The rest of the day held by a hand (D1117): the blocks of the action are the dragged ones – each goes with the rest, whatever its kind. `wrote` – a plain
+ * drag saved them already („Resztę też o ±N min”): its edits by day; the rest is counted on the days as they were before it and one „Cofnij” takes back both.
+ */
+export interface RestDrag {
+  wrote?: readonly DayEdit[]
+}
+
+/** The day's file as the drag `w` found it (null – the drag made it), from the file as it is now; undefined – the drag does not stand there any more. */
+function beforeDrag(now: RawRecord | null, w: DayEdit): RawRecord | null | undefined {
+  if (now && w.entry.create && w.made && !sameContentAs(now, w.made)) {
+    // Something else came into the file the drag made: only the drag's blocks go out, each while it stands as the drag wrote it.
+    const mine = dayFileFrom(w.made, w.date).blocks
+    const held = new Map(dayFileFrom(now, w.date).blocks.map((b) => [b.id, b]))
+    return mine.every((b) => deepEqual(held.get(b.id), b)) ? mine.reduce<RawRecord>((raw, b) => takeBlock(raw, b.id), now) : undefined
+  }
+  if (!editStands(w.entry, now, w.made)) return undefined
+  const back = inverseEdit(w.entry, now, w.made)
+  return back ? laidOn(now, back) : now
 }
 
 /**
  * The days' files and the days counted on them (their logs read whole), side by side, in the turn of the write – else why not (the toast says
  * it). `optional` – a day that may not be counted now (the target of a move: then without the push apart, as „Przenieś na…” of one block).
  */
-async function countedAll(dates: readonly string[], at: number, optional: readonly string[] = []): Promise<{ files: Record<string, RawRecord | null>; days: Map<string, Counted> }> {
+async function countedAll(dates: readonly string[], at: number, optional: readonly string[] = [], wrote?: readonly DayEdit[]): Promise<{ files: Record<string, RawRecord | null>; days: Map<string, Counted>; stale?: true }> {
   const all = [...new Set([...dates, ...optional])]
   const files = await window.rd.dayFiles(all)
   for (const d of all) if (!(d in files)) throw new Error(moveUnreadableText(d))
+  // D1117: „Resztę też” – every day as it was before the plain drag, or none of them.
+  const now = { ...files }
+  for (const w of wrote ?? []) {
+    const before = beforeDrag(files[w.date] ?? null, w)
+    if (before === undefined) return { files, days: new Map(), stale: true }
+    files[w.date] = before
+  }
   // With the module (D642): a shift starts where today's tile stands.
   const counted = await Promise.all(all.map((d) => countedDay(d, files[d] ?? null, at, true)))
   const days = new Map<string, Counted>()
   all.forEach((d, i) => {
     const day = counted[i]
-    if (day) days.set(d, { file: files[d] ?? null, day })
+    if (day) days.set(d, { file: files[d] ?? null, day, ...(wrote ? { now: now[d] ?? null } : {}) })
     else if (!optional.includes(d) || dates.includes(d)) throw new Error(moveUncountedText(d))
   })
   return { files, days }
@@ -210,9 +246,9 @@ export function joinedOverlap(list: ReadonlyArray<Overlap | undefined>): Overlap
  * still stand where it put them, as long (as the day's file holds them – one the move wrote and the file no longer has is changed; one it did not
  * write – as the plan); changed since – a „Cofnij” of the move, „Usuń”, another move, an edge – nothing of that day: „Plan zmienił się…”. Written –
  * the line of `view` „Przesunięto N bloków · Cofnij” (the fields' „Cofnij”, D313), today's bar hears it (the marker of variants). Returns what
- * to say when nothing was written.
+ * to say when nothing (or not all of it) was written, `false` when the save's own message said it.
  */
-export async function spreadDays(view: GroupView, spreads: readonly DaySpread[], at = Date.now()): Promise<string | void> {
+export async function spreadDays(view: GroupView, spreads: readonly DaySpread[], at = Date.now()): Promise<string | false | void> {
   const today = logicalDayOf(at)
   const state: SendState = { afterSend: false }
   let parts: Array<{ date: string; entry: EditEntry | null; after: RawRecord; undo: FieldsUndo[]; n: number; hidden: number }> = []
@@ -253,11 +289,11 @@ export async function spreadDays(view: GroupView, spreads: readonly DaySpread[],
     return parts.map((p) => p.entry)
   }, state)
   const made = parts.filter((p) => p.entry != null)
-  if (!made.length || out == null) return moved ? SPREAD_CHANGED_TEXT : undefined
+  if (!made.length || out == null) return moved ? SPREAD_CHANGED_TEXT : false
   let k = 0
   const fates = made.map(() => fateAt(out, state, k++))
   const written = made.filter((_, i) => fates[i] === 'saved')
-  if (!written.length) return undefined
+  if (!written.length) return false
   for (const p of written) await tellBar(p.date, today, p.n, p.entry, p.entry?.create ? p.after : null)
   const undo = undoEditDays(
     written.map((p) => ({ date: p.date, undo: p.undo, begun: [] })),
@@ -327,16 +363,17 @@ function unwritten(fates: readonly OutcomeFate[]): Pick<GroupDone, 'waitingDays'
  * One action of the menu on the blocks `ids` of day `date` (D528). `at` – the window's clock (tests): „today” is counted from it at the
  * write (the menu may stay open across 04:00).
  */
-export function changeDayGroup(date: string, ids: readonly string[], a: GroupAction, o: { at?: number } = {}): Promise<GroupDone> {
+export function changeDayGroup(date: string, ids: readonly string[], a: GroupAction, o: { at?: number; drag?: RestDrag } = {}): Promise<GroupDone> {
   return changeDaysGroup([{ date, ids }], a, o)
 }
 
 /**
  * One action of the menu on the blocks of several days (Z5: „Tydzień”, „3 dni” – D528): every day in one edit of the queue, one „Cofnij” for all
  * of them written; the energy of the line – of the day changed (today's, when today changed). „Odwołaj” and „Zaparkuj” take today's blocks only.
- * One rule for what a part of the days met (a question, a refusal): only what was written counts – in the line and in „Cofnij”.
+ * One rule for what a part of the days met (a question, a refusal): only what was written counts – in the line and in „Cofnij”. `drag` – D1117: the rest of
+ * the day held by a hand (`RestDrag`).
  */
-export function changeDaysGroup(days: readonly DayIds[], a: GroupAction, o: { at?: number } = {}): Promise<GroupDone> {
+export function changeDaysGroup(days: readonly DayIds[], a: GroupAction, o: { at?: number; drag?: RestDrag } = {}): Promise<GroupDone> {
   const at = o.at ?? Date.now()
   const list = merged(days)
   switch (a.k) {
@@ -348,7 +385,7 @@ export function changeDaysGroup(days: readonly DayIds[], a: GroupAction, o: { at
     case 'remove':
       return removeDays(list, at)
     default:
-      return editDays(list, a, at)
+      return editDays(list, a, at, o.drag)
   }
 }
 
@@ -369,6 +406,8 @@ interface EditPart {
   entry: EditEntry | null
   after: RawRecord
   undo: FieldsUndo[]
+  /** D1117: what the plain drag alone changed – the „Cofnij” of a day the rest did not write (nothing more to move there, a question). */
+  dragged?: FieldsUndo[]
   begun: BegunCost[]
   pushed: number
   /** How many blocks today's bar hears were pushed (the marker of variants, D367): the push apart's, or every block the rest of the day moved. */
@@ -394,27 +433,40 @@ interface EditPart {
  * each day from its earliest selected block – `shiftedRestDay`, counted by the blocks it moved) – each day's file changed once, the push apart in it
  * (a day to come, D367). A begun block's cost is the day's `block.cost` from now on (D501) – an event of its log, not of its file: written after the
  * files whatever became of them. What a day changed counts by what of it was written: its file (the blocks, those that went with them), the events
- * of its begun blocks.
+ * of its begun blocks. `drag` – D1117: the rest held by a hand; after a plain drag (`wrote`) the edit is written over the file with it, its „Cofnij” goes
+ * back to the file before it.
  */
-async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupAction, { k: 'shift' | 'shiftRest' }>, at: number): Promise<GroupDone> {
+async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupAction, { k: 'shift' | 'shiftRest' }>, at: number, drag?: RestDrag): Promise<GroupDone> {
   const today = logicalDayOf(at)
   const costs = a.k === 'cost' ? a.costs : null
   const state: SendState = { afterSend: false }
   let parts: EditPart[] | null = null
   // D1082: the starts the rest took back, by day – given again when the day's file was not written, and by „Cofnij”.
   const starts = new Map<string, string[]>()
+  let stale = false
   const out = await trySaveWith(async () => {
     const read = await countedAll(
       days.map((d) => d.date),
-      at
+      at,
+      [],
+      drag?.wrote
     )
+    stale = read.stale === true
+    if (stale) return []
     const partOf = ({ date, ids }: DayIds, keep: readonly string[] = []): EditPart => {
-      const { file, day } = read.days.get(date)!
+      const { file, day, now } = read.days.get(date)!
       const judged = judgeGroup(day, ids, a, today)
       // The rest of the day: the selected blocks say where it starts, what it moved is what changed (every one written, none pushed besides);
       // the buffers of decompression laid again with your settings' changes (D583, T2493). D1082: later, with the blocks of it that began by
       // themselves taken back to „not begun” (`keep` – those whose start stays).
-      const rest = a.k === 'shiftRest' ? shiftedRestDay(day, file, ids, a.minutes, today, onUnsettled, useData.getState().rd.settings, keep) : null
+      // D1117: held by a hand – the dragged blocks go with it; after a plain drag, over the file that drag left (`now`).
+      const changes = useData.getState().rd.settings
+      const rest =
+        a.k !== 'shiftRest'
+          ? null
+          : drag?.wrote
+            ? restAfterDrag(day, file, dayRaw(now ?? null, date), ids, a.minutes, today, { onUnsettled, changes, keep })
+            : shiftedRestDay(day, file, ids, a.minutes, today, onUnsettled, changes, keep, a.late === true, drag ? ids : [])
       const c =
         a.k === 'shiftRest'
           ? { ...rest!, begun: [] as BegunCost[] }
@@ -438,9 +490,10 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
         skipped: judged.skipped,
         same: judged.same.length,
         // The rest of the day that moved nothing writes nothing (no block of a template brought into the file, no group left, T2492).
-        entry: rest && !rest.moved.length ? null : dayEntry(date, file, c.raw),
+        entry: rest && !rest.moved.length ? null : dayEntry(date, drag?.wrote ? (now ?? null) : file, c.raw),
         after: c.raw,
         undo: fieldsUndoOf(file, c.raw, date, day.ctx.plan),
+        ...(drag?.wrote ? { dragged: fieldsUndoOf(file, dayRaw(now ?? null, date), date, day.ctx.plan) } : {}),
         begun: c.begun,
         pushed: rest ? 0 : c.pushed.length,
         told: rest ? rest.moved.length : c.pushed.length,
@@ -468,6 +521,7 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
     }
     return parts.map((p) => p.entry)
   }, state)
+  if (stale) return { ...none('refused'), stale: true }
   const made = parts as EditPart[] | null
   if (!made) return none(statusOf(out, state))
   // Each day's entry decides for its file (its place among those sent – a day with nothing to write sent none).
@@ -515,8 +569,9 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
   )?.w
   const energy = lit ? groupEnergy(lit.p.day, { plan: lit.file ? lit.p.plan : lit.p.day.ctx.plan, events: lit.begun.length || starts.has(lit.p.date) ? lit.p.events : [] }, energyOptions()) : null
   if (energy) done.energy = energy
+  // D1117: after a plain drag the one „Cofnij” is of both – also on a day of the drag the rest wrote nothing to.
   done.undo = undoEditDays(
-    written.map((w) => ({ date: w.p.date, undo: w.file ? w.p.undo : [], begun: w.begun, starts: starts.get(w.p.date) ?? [] })),
+    (drag?.wrote ? wrote : written).map((w) => ({ date: w.p.date, undo: w.file ? w.p.undo : (w.p.dragged ?? []), begun: w.begun, starts: starts.get(w.p.date) ?? [] })),
     costs
   )
   // T6244: an undo that gives starts back writes through the main process (`undoRestStarts`) – a redo would bring back the file alone.
@@ -692,12 +747,78 @@ function groupFate(out: readonly EditOutcome[] | null, state: SendState, owner: 
 }
 
 /**
- * „Usuń” of the group (spec „Usuwanie”, D336 – as „Usuń” of each): today a block running or paused ends first (`removeBegun` – one refused is
+ * „Usuń” of the group: the blocks put in after the fact (D1114, `addedPast`) go with what they ran, each day's in one step of the main process
+ * (`removePastAdds` – refused: said, none of that day's); the others as ever (`removePlanned`). One count, one „Cofnij” of both – run again, it does
+ * only what is left.
+ */
+async function removeDays(days: readonly DayIds[], at: number): Promise<GroupDone> {
+  const today = logicalDayOf(at)
+  const added = await pastAddsOf(days.filter((d) => d.date <= today), today, at)
+  if (!added.length) return removePlanned(days, at)
+  const undos: Array<{ n: number; run: () => Promise<GroupAnswer> }> = []
+  let refused = 0
+  for (const d of added) {
+    const run = await removePastAdds(d.date, d.ids)
+    if (run) undos.push({ n: d.ids.length, run })
+    else refused++
+  }
+  const ours = new Map(added.map((d) => [d.date, new Set(d.ids)]))
+  const rest = days.map((d) => ({ date: d.date, ids: d.ids.filter((id) => !ours.get(d.date)?.has(id)) })).filter((d) => d.ids.length)
+  const r = rest.length ? await removePlanned(rest, at) : none(undos.length ? 'saved' : 'failed')
+  if (!undos.length) return { ...r, ...(r.changed || r.refusedDays ? { refusedDays: (r.refusedDays ?? 0) + refused } : {}) }
+  const total = { restored: 0, kept: 0 }
+  let others: GroupUndone | null = r.undo ? null : { saved: true, restored: 0, kept: 0 }
+  let left = [...undos]
+  return {
+    ...r,
+    status: 'saved',
+    changed: r.changed + sum(undos, (u) => u.n),
+    ...(refused ? { refusedDays: (r.refusedDays ?? 0) + refused } : {}),
+    // Taken back by the main process: not done again (N23).
+    redo: false,
+    undo: async () => {
+      for (const u of [...left]) {
+        let said: GroupAnswer
+        try {
+          said = await u.run()
+        } catch (e) {
+          // Said why itself: this day's stay for another try.
+          if (e instanceof UndoNotDone) continue
+          throw e
+        }
+        left = left.filter((x) => x !== u)
+        if (typeof said === 'string') {
+          toast(said, 'info', 6000)
+          total.kept += u.n
+        } else total.restored += u.n
+      }
+      if (!others?.saved) others = await r.undo!()
+      return { ...others, saved: others.saved && !left.length, restored: others.restored + total.restored, kept: others.kept + total.kept }
+    }
+  }
+}
+
+/** The blocks of `days` put in after the fact, as their days have them now; a day that cannot be counted – none (the removal itself says why). */
+async function pastAddsOf(days: readonly DayIds[], today: string, at: number): Promise<DayIds[]> {
+  if (!days.length) return []
+  const read = await countedAll(
+    days.map((d) => d.date),
+    at
+  ).catch(() => null)
+  return days.flatMap(({ date, ids }) => {
+    const day = read?.days.get(date)?.day
+    const own = day ? judgeGroup(day, ids, { k: 'remove' }, today).take.filter((id) => addedPast(day.state.facts.blocks.get(id))) : []
+    return own.length ? [{ date, ids: own }] : []
+  })
+}
+
+/**
+ * „Usuń” of the blocks of the plan (spec „Usuwanie”, D336 – as „Usuń” of each): today a block running or paused ends first (`removeBegun` – one refused is
  * left out as begun); then one edit of the days' files – yours taken out, the snapshot's cancelled for the day – each with its blocks' own
  * attachments (D410, T923: laid once its day's file is). Today's entry refused for good – the ends are taken back (the other days decide nothing
  * of them); one that does not open again is said, as „Usuń” of one.
  */
-async function removeDays(days: readonly DayIds[], at: number): Promise<GroupDone> {
+async function removePlanned(days: readonly DayIds[], at: number): Promise<GroupDone> {
   const today = logicalDayOf(at)
   const todays = days.find((d) => d.date === today)
   let open: string[] = []

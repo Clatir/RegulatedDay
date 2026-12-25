@@ -209,7 +209,7 @@ export function WeekPage() {
 function WeekHint({ compact, dense, toggleRef, bodyRef }: { compact: boolean; dense: boolean; toggleRef: (el: HTMLElement | null) => void; bodyRef: (el: HTMLElement | null) => void }) {
   const hint = (
     <p className={cx('text-[11.5px] text-muted', dense ? 'min-w-0 flex-1' : '-mt-1')} data-testid="week-hint">
-      {compact ? 'Dotknij pustej godziny – nowy blok · dotknij bloku – otwiera dzień' : 'Kliknij pustą godzinę albo przeciągnij po niej – nowy blok · przeciągnij blok – przeniesienie · z Ctrl – kopia · klik w blok – otwiera dzień'}
+      {compact ? 'Dotknij pustej godziny – nowy blok · dotknij bloku – otwiera dzień' : 'Kliknij pustą godzinę albo przeciągnij po niej – nowy blok · przeciągnij blok – przeniesienie · z Ctrl – kopia · z Shiftem – z resztą dnia · klik w blok – otwiera dzień'}
     </p>
   )
   if (!dense) return hint
@@ -365,7 +365,8 @@ function AgendaBody({ from, today, opened }: { from: string; today: string; open
   const horizon = view?.days
   const listedDays = useMemo(() => {
     const byDay = new Map((horizon ?? []).map((d) => [d.date, new Map(d.blocks.map((b) => [b.id, b]))]))
-    return seen.days.map((d) => ({ date: d.date, blocks: d.blocks.flatMap((a) => byDay.get(d.date)?.get(a.id) ?? []) }))
+    const made = new Map((horizon ?? []).map((d) => [d.date, d.templateId]))
+    return seen.days.map((d) => ({ date: d.date, templateId: made.get(d.date) ?? null, blocks: d.blocks.flatMap((a) => byDay.get(d.date)?.get(a.id) ?? []) }))
   }, [seen.days, horizon])
   const { rd, routines, requests } = useData()
   const namesOf = useCallback((date: string): Names => ({ rd, settings: settingsOn(rd.settings, date), routines, requests }), [rd, routines, requests])

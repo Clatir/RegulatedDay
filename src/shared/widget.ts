@@ -39,6 +39,8 @@ export interface BarAction {
   more?: BarAction[]
   /** The line's main answer (the accent's outline – „Według planu i zamknij”). */
   accent?: true
+  /** D1115: a number the label says that goes with the click (`<line>|<action>|<value>`) – the minutes of „Przesuń resztę o 15 min”. */
+  value?: number
 }
 
 export interface BarLine {
@@ -174,6 +176,8 @@ export interface WidgetView {
   stateLine: string | null
   /** The icon's tooltip: the block, the time to its end, the next fixed block. */
   tooltip: string
+  /** D1116: what the last global shortcut of the bar did, while its line (or its cost, its refusal) stands – for the tooltip while the desktop bar is not on the screen (`iconTip`). */
+  keySaid?: string
   /** Why the desktop bar is hidden although it is on (the panel, the main window and the settings say it, D270). */
   barNote: string | null
   /**
@@ -434,6 +438,9 @@ export const parkedLineText = (name: string): string => `Zaparkowano: ${name}`
 /** The words of an answer that began, or took off, a block (the phone's row, D1126): „Zaczęto: <nazwa>”, „Odwołano: <nazwa>”. */
 export const startedLineText = (name: string): string => `Zaczęto: ${name}`
 export const cancelledLineText = (name: string): string => `Odwołano: ${name}`
+/** D1116: … and, after a global shortcut, that resumed a block or ended a request. */
+export const resumedLineText = (name: string): string => `Wznowiono: ${name}`
+export const requestEndedText = (person: string): string => `Skończono: prośba (${person})`
 /** … and of the answer about a task: „„<tytuł>” – zadanie zrobione” (`taskTickText`). */
 export const answeredTaskText = (title: string, back: boolean): string => `„${title}” – ${taskTickText(back)}`
 /**
@@ -483,8 +490,8 @@ export const DAY_LINE = /^(dayFelt|dayPlan|dayClosed|dayCases):/
 export const DAY_DONE_LINE = /^(dayClosed|dayCases):/
 /** D1113: the button of a morning later than planned – the same words in the window, „⋯” of every bar and Ctrl K. */
 export const WOKE_NOW_LABEL = 'Wstałem teraz'
-/** The lines of a change of the plan with their „Cofnij”: a push, a variant (`moved:` – D367, D313), „Wstałem teraz” (D1113), a pasted list (N11) – one row at most (`barLines`). */
-export const CHANGE_LINE = /^(moved|wokeNow|quick):/
+/** The lines of a change of the plan with their „Cofnij”: a push, a variant (`moved:` – D367, D313), „Wstałem teraz” (D1113), the rest of the day (D1115), a pasted list (N11) – one row at most (`barLines`). */
+export const CHANGE_LINE = /^(moved|wokeNow|restLate|quick):/
 /** The bar's question after a block ended (D911): „Jak poszło: <nazwa>?” – its buttons `FELT_TEXT` and „×” (`FELT_SKIP_LABEL`). */
 export const feltAskText = (name: string): string => `Jak poszło: ${name}?`
 /** The name of the question's „×” (D911): it rates nothing – the ritual asks of the block. */

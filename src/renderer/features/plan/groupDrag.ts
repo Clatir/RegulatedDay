@@ -20,7 +20,7 @@ import { groupLineText, keptText, VERB } from '@shared/groupText'
 import { attachmentFrom, attachmentRel, attachmentsOfBlock, type BlockPlace } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
-import { templateFrom, withTemplateVersion, type PlanBlock } from '@shared/model/plan'
+import { patchedPlace, templateFrom, withTemplateVersion, type PlanBlock } from '@shared/model/plan'
 import { seriesOfBlock } from '@shared/model/series'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
@@ -31,14 +31,14 @@ import { editOf, outcomeFate, rawRecord, readDayFiles, trySaveWith, useData, typ
 import { countedDay, dayTypeNow, type DayModel } from '../../store/day'
 import { takeBackDays, type DayEdit } from '../../store/dayUndo'
 import { showGroupLine, UNDO_FAILED_TEXT, UndoNotDone, undoneWith, type GroupAnswer, type GroupUndo, type GroupView } from '../../store/groupLine'
-import { toast, undoToast } from '../../store/ui'
+import { toast, undoToast, type AlsoAction } from '../../store/ui'
 import { dayPlace } from '../attachments/attachView'
 import { changeTemplateGroup, type TemplateGroupTarget } from '../templates/templateGroup'
 import { sampleDay, templateDayOf, versionFrom } from '../templates/templateDay'
 import { templateGroupCopy, templateShift, type TemplateDay } from '../templates/templatePush'
 import { axisSources } from '../templates/sessionChoices'
 import { onUnsettled } from '../today/dayPush'
-import { daySpread, energyOptions, joinedOverlap, spreadDays, type DaySpread } from '../today/groupActions'
+import { daySpread, energyOptions, joinedOverlap, spreadDays, type DayIds, type DaySpread } from '../today/groupActions'
 import { overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
 import { MOVE_BEGUN_TEXT, moveUncountedText, moveUnreadableText, movingOf, statusOf, type WeekMoveStatus } from '../week/weekMove'
 import { MOVE_GONE_TEXT } from '../../store/weekPush'
@@ -46,6 +46,8 @@ import { dayAsked, MOVE_ASKED_TEXT, moveAskedText, moveFate, moveFateSaid, unrun
 import { runOffText } from '@shared/engine/moveAhead'
 import { undoUnreadableText } from '../week/weekActions'
 import { unwrittenDaysText } from './groupRun'
+import { restAlso } from './restDrag'
+import { restBeside } from '@shared/engine/dragRest'
 import { stands } from './blockCopy'
 
 /** What a group's drag came to: written or not, how many blocks went (were copied), which stayed and why, the pushed, the energy, „Cofnij”. */
@@ -64,6 +66,8 @@ export interface GroupDragDone {
   lies?: string
   /** D720, D706 (T3454): the begun block gone by a swap moved (its run leaves the day after the write); absent – none. */
   begun?: DragKey
+  /** D1117: „Resztę też o ±N min” after a group moved within its days – the rest of each of them; absent – nothing more to move. */
+  also?: AlsoAction
 }
 
 /** A drag of a group of blocks of days: the view whose line says it, the selected blocks, the difference, Ctrl held; the days the view shows. */
@@ -147,7 +151,7 @@ function energyOf(days: ReadonlyMap<string, GroupDay>, d: GroupDragged, today: s
 function tell(view: GroupView, done: GroupDragDone, copy: boolean): GroupDragDone {
   if (done.status !== 'saved') return done
   const spread = done.spread
-  if (done.undo) showGroupLine(view, { text: done.text, undo: done.undo, redo: !copy, ...(spread?.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays(view, spread) } } : {}) })
+  if (done.undo) showGroupLine(view, { text: done.text, undo: done.undo, redo: !copy, ...(spread?.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays(view, spread) } } : {}), ...(done.also ? { also: done.also } : {}) })
   else if (done.stayed.length) toast(done.text, 'info')
   return done
 }
@@ -173,6 +177,8 @@ interface MoveMade {
   series: boolean
   /** D720, D706: the begun block gone by of a swap (its run leaves the day once the write is saved). */
   begun?: DragKey | null
+  /** D1117: within its days – the blocks moved by days, when the rest of any of them has something to move by the same minutes; `by` – how far it goes (`restBeside`). */
+  rest?: { days: DayIds[]; by: number[] }
 }
 
 async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
@@ -220,7 +226,12 @@ async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
       const e = editOf(paths.day(x.date), x.before, x.after)
       return e ? [{ date: x.date, entry: e, made: e.create ? x.after : null }] : []
     })
-    made = { today, stayed: judged.stayed, dragged: d, whole, fields, energy: o.swap ? null : energyOf(days, d, today), series: !o.swap && seriesIn(days, [...judged.take, ...judged.along]), begun }
+    // D1117: a drag by the minutes within the days – „Resztę też o ±N min”, when the blocks after them have where to go.
+    const by = o.delta.minutes
+    const ids = within && !o.swap && by !== 0 ? dayIdsOf(judged.take) : []
+    const beside = ids.flatMap((x) => restBeside(days.get(x.date)!, raws.get(x.date) ?? null, x.ids, by, today))
+    const more = beside.length ? { rest: { days: ids, by: beside } } : {}
+    made = { today, ...more, stayed: judged.stayed, dragged: d, whole, fields, energy: o.swap ? null : energyOf(days, d, today), series: !o.swap && seriesIn(days, [...judged.take, ...judged.along]), begun }
     return [...owners, ...rest.map((e) => (after.length ? { ...e, after } : e))]
   }, state)
   const m = made as MoveMade | null
@@ -260,7 +271,15 @@ async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
   if (fields) done.undo = shiftedUndo(fields)
   else if (m.whole.length) done.undo = undoDays(m.whole, d.links, new Set(d.sources), countsOf(d, o.keys))
   if (m.begun) done.begun = m.begun
+  if (m.rest) done.also = restAlso(o.view, m.rest.days, o.delta.minutes, m.whole, m.rest.by)
   return done
+}
+
+/** The blocks of a drag by their days. */
+function dayIdsOf(take: readonly DragKey[]): DayIds[] {
+  const by = new Map<string, string[]>()
+  for (const k of take) by.set(k.date, [...(by.get(k.date) ?? []), k.id])
+  return [...by].map(([date, ids]) => ({ date, ids }))
 }
 
 /**
@@ -641,7 +660,7 @@ function templateNow(t: TemplateGroupTarget) {
   const v0 = versionFrom(tpl, t.from)
   const { rd, lectures, routines } = useData.getState()
   const day = templateDayOf(tpl, v0, sampleDay(tpl, t.from), { changes: rd.settings, lectures, routines })
-  const toVersion = axisSources(day.ctx.plan, v0.blocks)
+  const toVersion = axisSources(day.ctx.plan, v0.blocks, day.ctx.date)
   const toDay = new Map([...toVersion].map(([dayId, of]) => [of, dayId]))
   return { raw, tpl, v0, day, toVersion, toDay }
 }
@@ -664,7 +683,7 @@ async function copyTemplateGroup(t: TemplateGroupTarget, ids: readonly string[],
     const c = templateGroupCopy(n.day, j.take, minutes, () => newId(10))
     const patches = new Map<string, Partial<PlanBlock>>()
     for (const p of c.patches) patches.set(p.id, { ...patches.get(p.id), ...p.patch })
-    const next = withTemplateVersion(n.tpl, t.from, (v) => ({ blocks: [...v.blocks.map((b) => (patches.has(b.id) ? { ...b, ...patches.get(b.id)! } : b)), ...c.puts.map((p) => p.block)] }))
+    const next = withTemplateVersion(n.tpl, t.from, (v) => ({ blocks: [...v.blocks.map((b) => (patches.has(b.id) ? patchedPlace(b, patches.get(b.id)!, n.day.ctx.date) : b)), ...c.puts.map((p) => p.block)] }))
     write(rel, n.raw, templateJson(next, n.raw))
     const byId = new Map(n.v0.blocks.map((b) => [b.id, b]))
     made = { stayed, puts: c.puts.flatMap((p) => (byId.has(p.of) ? [{ block: p.block, of: byId.get(p.of)! }] : [])), pushed: c.pushed }

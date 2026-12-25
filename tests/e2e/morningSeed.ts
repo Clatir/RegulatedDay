@@ -86,16 +86,22 @@ export function seedMorning(dir: string, o: { sessions?: boolean; days?: boolean
   return { today, yesterday, before, at }
 }
 
-/** The events of a day in the folder, of every computer: the undone ones left out. */
-export function logged(dir: string, date: string): Array<Record<string, unknown> & { k: string; id: string }> {
+type Written = Record<string, unknown> & { k: string; id: string }
+const lines = (file: string): Written[] => readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Written)
+
+/**
+ * The events of a day in the folder, of every computer: the undone ones left out. `journal` – this computer's journal file, which has an event at once
+ * (its log in the folder follows in the background, T6696): what the app has written, not how fast the disk is.
+ */
+export function logged(dir: string, date: string, journal?: string): Written[] {
   const folder = dirname(join(dir, paths.log(date, 'seed')))
   let names: string[] = []
   try {
     names = readdirSync(folder)
   } catch {
-    return []
+    if (!journal) return []
   }
-  const all = names.flatMap((n) => readFileSync(join(folder, n), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown> & { k: string; id: string }))
+  const all = [...new Map([...names.flatMap((n) => lines(join(folder, n))), ...(journal ? lines(journal).filter((e) => e.day === date) : [])].map((e) => [e.id, e])).values()]
   const undone = new Set(all.filter((e) => e.k === 'undo').map((e) => e.target))
   return all.filter((e) => e.k !== 'undo' && !undone.has(e.id))
 }

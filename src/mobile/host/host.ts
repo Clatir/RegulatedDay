@@ -446,6 +446,9 @@ export class PhoneHost {
         // D1113: „Wstałem teraz” of the unfolded bar's „⋯” and the „Cofnij” of its line.
         wokeNow: (day) => this.needHub().wokeNow(day),
         undoWokeNow: (undo) => this.needHub().undoWokeNow(undo),
+        // D1115: „Przesuń resztę o N min” of the row under the folded bar and of the unfolded bar.
+        shiftRest: (day, shown) => this.needHub().shiftRest(day, shown),
+        undoShiftRest: (undo) => this.needHub().undoShiftRest(undo),
         answer: (id, a, value) => this.needHub().answer(id, a, value),
         check: () => void this.hub?.service?.tick(),
         seen: (ids, how) => this.hub?.seen(ids, how) ?? Promise.resolve(0),
@@ -1390,7 +1393,10 @@ export class PhoneHost {
       quickClose: () => undefined,
       onQuickShown: NONE,
       quickShortcut: call(() => shortcut),
-      onQuickShortcut: NONE
+      onQuickShortcut: NONE,
+      // D1116: a phone has no global shortcuts of the bar.
+      barShortcuts: call(() => ({ main: shortcut, next: shortcut, extend: shortcut })),
+      onBarShortcuts: NONE
     }
     return api
   }

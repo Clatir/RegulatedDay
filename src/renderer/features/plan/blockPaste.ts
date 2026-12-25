@@ -21,7 +21,7 @@ import { attachmentsOfBlock, type AttachmentOwner, type BlockPlace } from '@shar
 import type { RawRecord } from '@shared/api'
 import { templateJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
-import { isSessionEntry, sessionIdOf, templateCostsOn, templateDurationOn, templateFrom, withTemplateVersion, type PlanBlock } from '@shared/model/plan'
+import { isSessionEntry, sessionIdOf, templateBlocksOn, templateFrom, withTemplateVersion, type PlanBlock } from '@shared/model/plan'
 import { settingsOn } from '@shared/model/settings'
 import { sessionEntries } from '@shared/model/templateSessions'
 import { logicalDayOf } from '@shared/time/day'
@@ -82,7 +82,7 @@ interface PasteSources {
 
 /**
  * The days of the copied blocks counted (and `also` – the day pasted to), their templates' versions with each block's cost and length on
- * `on` (D640, D649; left out – the version's sample day, as its axis shows it). A block after a session written by the session („po sesji NY” –
+ * `on` (D640, D649, D1119; left out – the version's sample day, as its axis shows it). A block after a session written by the session („po sesji NY” –
  * `session:<id>`, as „Zapisz jako szablon…” writes it) is anchored to that session's entry, so its hour is known (T6461).
  */
 async function readSources(keys: readonly ClipKey[], at: number, o: { also?: string; on?: string } = {}): Promise<PasteSources> {
@@ -96,8 +96,8 @@ async function readSources(keys: readonly ClipKey[], at: number, o: { also?: str
     if (!k.template || !t) continue
     const on = o.on ?? sampleDay(t, k.template.from)
     const version = versionFrom(t, k.template.from)
-    const entryOf = new Map(sessionEntries(version).map((e) => [`${SESSION_ANCHOR}${sessionIdOf(e)}`, e.id]))
-    plans.set(clipSource(k), { ctx: { plan: version.blocks.map((b) => ({ ...b, anchor: (b.anchor && entryOf.get(b.anchor)) ?? b.anchor, costs: templateCostsOn(b, on), durationMin: templateDurationOn(b, on) })) } })
+    const entryOf = new Map(sessionEntries(version, on).map((e) => [`${SESSION_ANCHOR}${sessionIdOf(e)}`, e.id]))
+    plans.set(clipSource(k), { ctx: { plan: templateBlocksOn(version, on).map((b) => ({ ...b, anchor: (b.anchor && entryOf.get(b.anchor)) ?? b.anchor })) } })
   }
   const placeOf: PasteSources['placeOf'] = (x) => {
     if (x.template) return { scope: 'template', templateId: x.template.id }
@@ -208,7 +208,7 @@ export async function pasteIntoTemplate(o: { keys: readonly ClipKey[]; templateI
     const version = versionFrom(next, o.from)
     const day = templateDayOf(next, version, sample, inputs)
     const added = new Set(copies.map((c) => c.id))
-    const moved = new Set([...axisSources(day.ctx.plan, version.blocks)].flatMap(([dayId, of]) => (added.has(of) ? [dayId] : [])))
+    const moved = new Set([...axisSources(day.ctx.plan, version.blocks, day.ctx.date)].flatMap(([dayId, of]) => (added.has(of) ? [dayId] : [])))
     made = {
       n: copies.length,
       skipped: judged.skipped,

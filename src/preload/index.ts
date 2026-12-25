@@ -98,6 +98,8 @@ const api: RdApi = {
   undoWokeNow: (undo) => ipcRenderer.invoke(CH.undoWokeNow, undo),
   lateWake: (day, shown) => ipcRenderer.invoke(CH.lateWake, day, shown),
   undoLateWake: (undo) => ipcRenderer.invoke(CH.undoLateWake, undo),
+  pastChange: (day, act) => ipcRenderer.invoke(CH.pastChange, day, act),
+  undoPastChange: (undo) => ipcRenderer.invoke(CH.undoPastChange, undo),
   undoRestStarts: (day, ids, keep) => ipcRenderer.invoke(CH.undoRestStarts, day, ids, keep),
   undoTypeChange: (day, ids) => ipcRenderer.invoke(CH.undoTypeChange, day, ids),
   applyTemplateDays: (entries, asks) => ipcRenderer.invoke(CH.applyTemplateDays, entries, asks),
@@ -159,6 +161,8 @@ const api: RdApi = {
   onQuickShown: (cb) => on(CH.onQuickShown, cb),
   quickShortcut: () => ipcRenderer.invoke(CH.quickShortcut),
   onQuickShortcut: (cb) => on(CH.onQuickShortcut, cb),
+  barShortcuts: () => ipcRenderer.invoke(CH.barShortcuts),
+  onBarShortcuts: (cb) => on(CH.onBarShortcuts, cb),
   casesRitual: (day) => ipcRenderer.invoke(CH.casesRitual, day),
   caseDays: (dates) => ipcRenderer.invoke(CH.caseDays, dates)
 }

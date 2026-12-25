@@ -40,12 +40,17 @@ const BLOCK_FIELDS: Record<string, string> = {
   moves: 'licznik przeniesień',
   requests: 'prośby',
   routine: 'rutyna',
+  chosenRoutineCosts: 'koszt wybranej rutyny',
   steps: 'kroki',
   movedFrom: 'przeniesiony z',
   byVariant: 'zmieniony wariantem',
   byType: 'miejsce ze zmiany typu',
   // D511: a template's session.
-  session: 'sesja (według czasu, dni)'
+  session: 'sesja (według czasu, dni)',
+  // D1119: a template's block kept for good from a date.
+  placeFrom: 'godzina od daty',
+  since: 'w szablonie od',
+  until: 'odwołany w szablonie od'
 }
 
 const REQUEST_FIELDS: Record<string, string> = { person: 'osoba', estimateMin: 'szacunek', note: 'notatka', state: 'stan', day: 'dzień', block: 'blok', title: 'tytuł', kind: 'rodzaj', categoryId: 'kategoria', list: 'lista', listDay: 'dzień na liście „Dziś”', doneAt: 'zrobione', dueDate: 'termin', doDate: 'wykonać', listSetDay: 'dzień przeniesienia na listę', priority: 'priorytet', steps: 'kroki', stepsDone: 'odhaczone kroki' }

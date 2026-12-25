@@ -7,6 +7,7 @@
 import { besideJson, besideMinOf, dayBlocksFrom, dayFileFrom, dayGoneFrom, PLAN_MAX, planBlockFrom, selfRunJson, type PlanBlock } from '../model/plan'
 import { besideOffset, groupRootOf } from '../engine/parallel'
 import { ROUTINE_STEPS, routineStepsEntries } from '../model/routineSteps'
+import { routineCostOf, type RoutineCosts } from '../model/routines'
 import { sameStepList, stepsFrom, stepsJson, withStepsJson, type Step } from '../model/steps'
 import { deepEqual } from './merge'
 
@@ -103,9 +104,17 @@ export function blockNow(raw: Raw, date: string, b: PlanBlock): PlanBlock {
   return dayFileFrom(raw, date).blocks.find((x) => x.id === b.id) ?? b
 }
 
-/** The day's file with fields of a block changed over the block as the file holds it then (a change made a moment before stays, A6-01). */
-export function patchedBlock(raw: Raw, date: string, b: PlanBlock, patch: Partial<PlanBlock>): Raw {
-  return putBlock(raw, { ...blockNow(raw, date, b), ...patch })
+/** T6694: a block put in after the fact (its entry holds `chosenRoutineCosts`) with what its routine costs now noted there – the first one noted stays (D512), one not known now is not noted (T1432). */
+export function routineCostNoted(b: PlanBlock, routines: RoutineCosts | undefined): PlanBlock {
+  const noted = b.chosenRoutineCosts
+  const cost = noted && b.routine && !Object.hasOwn(noted, b.routine) ? routineCostOf(routines, b.routine) : undefined
+  return cost === undefined ? b : { ...b, chosenRoutineCosts: { ...noted, [b.routine!]: cost } }
+}
+
+/** The day's file with fields of a block changed over the block as the file holds it then (a change made a moment before stays, A6-01), a routine chosen – with what it costs by `routines` (`routineCostNoted`). */
+export function patchedBlock(raw: Raw, date: string, b: PlanBlock, patch: Partial<PlanBlock>, routines?: RoutineCosts): Raw {
+  const next = { ...blockNow(raw, date, b), ...patch }
+  return putBlock(raw, patch.routine && routines ? routineCostNoted(next, routines) : next)
 }
 
 /**

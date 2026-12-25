@@ -19,12 +19,12 @@ import { movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { begunBasis, costChangesOf, windowPassed, type CostChange } from './costChange'
 import { computeDay, type DayContext, type DayState } from './day'
 import { freedByEdit, type Freed } from './gaps'
-import { foldFacts, isRunning, pausedPlaceOf } from './facts'
+import { begunSince, foldFacts, isRunning, pausedPlaceOf } from './facts'
 import { atOf, idxOfLogical } from './grid'
 import { assumedDrawn, computeEnergy, shownOf, supposedOf, type EnergyOptions, type EnergyState, type SupposedBlock } from './energy'
 import { lowestEnergy } from './energyOrder'
 import { groupOf, groupRootOf, placePatch, plannedStart, regrouped, type BlockPatch } from './parallel'
-import { anchorsToHours, overlapAfter, type Overlap } from './rigid'
+import { anchorsToHours, overlapAfter, overrunOf, type Overlap, type Overrun } from './rigid'
 import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, onlySelected, stayRuleOf, type StayRule } from './planEdit'
 import { ownMinuteIdx, pushApart, restKeepsKind, restShiftable, withBlock, type PushedBlock, type PushHold } from './pushApart'
 import { backDrafts, restStartBack, type RestBack } from './restStarts'
@@ -40,8 +40,8 @@ export type GroupAction =
   /** D1083, D1058: „Zaczyna i kończy się sam” of the blocks – true / false their own, null – the subcategory's again („Jak podkategoria”). */
   | { k: 'autoStart'; value: boolean | null }
   | { k: 'shift'; minutes: number }
-  /** „Przesuń resztę dnia o…” (N17, D584, D736): the rest of the day from the earliest selected block – `restOf`, `shiftRest.ts`. */
-  | { k: 'shiftRest'; minutes: number }
+  /** „Przesuń resztę dnia o…” (N17, D584, D736): the rest of the day from the earliest selected block – `restOf`, `shiftRest.ts`; `late` – by the line „Nachodzi na „X”” (D1115). */
+  | { k: 'shiftRest'; minutes: number; late?: true }
   | { k: 'moveTo'; date: string }
   | { k: 'cancel' }
   | { k: 'park' }
@@ -341,7 +341,9 @@ export function planAxisStartsOf(day: GroupDay, ids: readonly string[]): Map<str
  * where the axis shows them (one in the background by its plan, T3701; one the forecast no longer holds where it is drawn, T6241), a day to come by their planned
  * starts (its axis is the plan, T2491; behind a buffer, T3707) – each with the blocks beside it that may move by themselves (a group goes whole;
  * one begun, parked or cancelled, a session, a lecture, a class, a commute beside it stays, T2468, T3706). A day gone by – none (its history
- * stays).
+ * stays). `late` (the button of „Nachodzi na „X””, D1115, T6641) – from the plan's hour of the selected one on, each block by where the shift moves it from:
+ * the axis or, earlier, its plan. So also one the axis draws before where the selected one waits now (its tile at its plan's place, D642) or one it holds
+ * no more; one planned, or shown, before that hour stays.
  */
 export interface RestPick {
   /** The earliest selected block's `axisStart` (null – none on the axis). */
@@ -351,7 +353,7 @@ export interface RestPick {
   take: string[]
 }
 
-function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
+function restIn(l: Lookup, ids: readonly string[], today: string, late = false): RestPick {
   const { day } = l
   const none: RestPick = { atMin: null, atIdx: null, take: [] }
   if (day.ctx.date < today) return none
@@ -407,6 +409,7 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
   // T3701), and – T6241, replacing T3705 – one whose plan ended by now (in the background) or one the forecast left (a fixed one, one waiting
   // for „Zacznij”, its window passed): not begun, it moves as every block not begun (D736).
   const placeOf = (b: BlockInfo): number | null => (isToday ? l.placed.get(b.id)?.from : undefined) ?? planAxisIdx(l, b.id)
+  const plannedFrom = late ? Math.min(...ids.flatMap((id) => planAxisIdx(l, id) ?? [])) : null
   const heads = day.state.blocks.flatMap((b) => {
     if (!restShiftable(b, day.state.facts)) return []
     // T6089: a block the axis draws at its plan's place (D642) – by where its tile stands (`restTiles`). Under a begun selected block (running or
@@ -414,6 +417,12 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
     // T6241 (replacing T3705, D736): also one the forecast no longer holds – a fixed one or one waiting for „Zacznij” whose window passed not begun,
     // drawn dashed at its place: it is a block of the rest as the axis shows it, not one gone by.
     const drawn = assumed.get(b.id)
+    if (plannedFrom != null) {
+      // D1115: from where the shift moves it – the axis, or its plan when that is earlier (`shiftRest.ts` `shifted`).
+      const shown = drawn?.from ?? placeOf(b)
+      const from = shown == null ? null : Math.min(shown, planAxisIdx(l, b.id) ?? shown)
+      return from != null && from >= plannedFrom ? [{ b, k: from }] : []
+    }
     if (drawn) return drawn.from >= tileAt || (runs && drawn.to > day.state.now) ? [{ b, k: drawn.from }] : []
     const k = placeOf(b)
     if (k == null) return []
@@ -462,8 +471,17 @@ export function restTilesOf(day: GroupDay, today: string): ReadonlyMap<string, {
   return restTiles(lookupOf(day), today)
 }
 
+/**
+ * „Nachodzi na „X” · Przesuń resztę o N min” of today – one rule and one number for the line in „Dziś” (D708) and in every bar (D1115): the block run into and
+ * the minutes from where the axis draws it (T6089). Null – none, or another day.
+ */
+export function overrunOn(day: GroupDay, today: string): Overrun | null {
+  // Without the tiles first: they only take a block out or change the minutes, and the bar asks every 15 s.
+  return day.ctx.date === today && overrunOf(day.state) ? overrunOf(day.state, restTilesOf(day, today)) : null
+}
+
 /** `restIn` for one day (a lookup of its own). */
-export const restOf = (day: GroupDay, ids: readonly string[], today: string): RestPick => restIn(lookupOf(day), ids, today)
+export const restOf = (day: GroupDay, ids: readonly string[], today: string, late = false): RestPick => restIn(lookupOf(day), ids, today, late)
 
 /** The day „Przesuń resztę dnia o…” moves (D1082): `day` with the starts of `back` taken back; `back` – none: the day itself. */
 export interface RestDay {
@@ -476,12 +494,14 @@ export interface RestDay {
  * back at „not begun” when the rest takes them so: their starts and what goes with them undone (simulated, `withBack`), so that they move with the
  * rest by the same minutes and the blocks after them count them where their plan has them. Each pass keeps those the rest takes on the day with
  * them taken back (a start before the rest stays; one taken back changes where the others stand – again). `keep` – blocks whose start stays (the
- * main process could not take it back). Another day, none of them in the rest – the day itself, `back` empty.
+ * main process could not take it back). Another day, none of them in the rest – the day itself, `back` empty. `late` – the rest as `restIn` takes it then;
+ * what runs in front (`frontOf`) is what the delay comes from: its start always stays, so it never moves with the block it runs into, planned at the same
+ * hour or not (T6659).
  */
-export function restDayOf(day: GroupDay, ids: readonly string[], today: string, keep: readonly string[] = []): RestDay {
+export function restDayOf(day: GroupDay, ids: readonly string[], today: string, keep: readonly string[] = [], late = false): RestDay {
   if (day.ctx.date !== today) return { day, back: [] }
   const at = day.ctx.now
-  const stays = new Set(keep)
+  const stays = new Set([...keep, ...(late ? frontOf(day) : [])])
   let back = day.ctx.plan.flatMap((p): RestBack[] => {
     if (stays.has(p.id)) return []
     const drafts = restStartBack(day.ctx, day.state, p.id, at)
@@ -489,13 +509,16 @@ export function restDayOf(day: GroupDay, ids: readonly string[], today: string, 
   })
   for (let pass = 0; back.length && pass <= back.length; pass++) {
     const sim = withBack(day, back, at)
-    const take = new Set(restIn(lookupOf(sim), ids, today).take)
+    const take = new Set(restIn(lookupOf(sim), ids, today, late).take)
     const kept = back.filter((b) => take.has(b.block))
     if (kept.length === back.length) return { day: sim, back }
     back = kept
   }
   return { day, back: [] }
 }
+
+/** What runs in front now, with the whole of its group (taking back a start of one of them may take the others' along – `restStartBack`). */
+const frontOf = (day: GroupDay): string[] => day.state.forecast.flatMap((p) => (p.running && !p.bg ? groupOf(day.ctx.plan, p.block.id) : []))
 
 /** The day with the starts of `back` taken back – their events after every event of the day (ids of their own), counted again. */
 function withBack(day: GroupDay, back: readonly RestBack[], at: number): GroupDay {
@@ -561,7 +584,7 @@ export function judgeGroup(day: GroupDay, ids: readonly string[], a: GroupAction
     // off ones), a day gone by none.
     // D1082: a block that began by itself, untouched since, goes back to „not begun” and with the rest (`restDayOf`).
     if (date < today) out.skipped.push(...ids.map((id): GroupSkip => ({ id, why: 'miniony' })))
-    else out.take.push(...restOf(restDayOf(day, ids, today).day, ids, today).take)
+    else out.take.push(...restOf(restDayOf(day, ids, today, [], a.late).day, ids, today, a.late).take)
     return out
   }
   for (const id of wanted) if (!plan.has(id)) out.skipped.push({ id, why: 'nie ma' })
@@ -914,7 +937,7 @@ export function fieldDay(day: GroupDay, raw: Raw | null, take: readonly string[]
 }
 
 /** A block's raw entry in a day's file (none – undefined). */
-const rawEntry = (raw: Raw, id: string): Raw | undefined => dayBlocks(raw).find((x): x is Raw => isRaw(x) && x.id === id)
+export const rawEntry = (raw: Raw, id: string): Raw | undefined => dayBlocks(raw).find((x): x is Raw => isRaw(x) && x.id === id)
 
 /** A block taken out of the day: the raw block of the file to put back (yours), or null – the snapshot's, cancelled for the day. */
 export interface RemovalUndo {
@@ -1062,16 +1085,19 @@ export interface FieldsUndo {
 }
 
 /** The fields a group's action may change (with a push and a group of parallel blocks left: the start, the anchor, `alongside`). */
-// `costsFrom`, `durationFrom` – a template's block's steps of cost and of length from dates (D640, D649): a group's change drops them, its „Cofnij”
-// brings them back with the value.
-const UNDO_KEYS = ['categoryId', 'variantId', 'costs', 'costsFrom', 'routine', 'durationMin', 'durationFrom', 'startMin', 'anchor', 'alongside', 'besideOf', 'besideMin', 'autoStart'] as const satisfies ReadonlyArray<keyof PlanBlock>
+// `costsFrom`, `durationFrom`, `placeFrom` – a template's block's steps of cost, length and place from dates (D640, D649, D1119): a group's change drops them,
+// its „Cofnij” brings them back with the value.
+const UNDO_KEYS = ['categoryId', 'variantId', 'costs', 'costsFrom', 'routine', 'durationMin', 'durationFrom', 'startMin', 'anchor', 'placeFrom', 'alongside', 'besideOf', 'besideMin', 'autoStart'] as const satisfies ReadonlyArray<keyof PlanBlock>
 
 /** What changed between a block before and after (null – nothing of `UNDO_KEYS`). */
 export function changedFields(was: PlanBlock, now: PlanBlock): FieldsUndo | null {
   const before: Record<string, unknown> = {}
   const after: Record<string, unknown> = {}
+  // How long after another block it starts is a pair (D963): the minutes go with the block they count from, also the same ones (T6679) – the file loses them
+  // when that block goes back first.
+  const pair = was.besideOf !== now.besideOf || was.besideMin !== now.besideMin
   for (const k of UNDO_KEYS) {
-    if (deepEqual(was[k], now[k])) continue
+    if (!(pair && (k === 'besideOf' || k === 'besideMin')) && deepEqual(was[k], now[k])) continue
     before[k] = was[k]
     after[k] = now[k]
   }
@@ -1252,11 +1278,8 @@ export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: 
   const list = found as LoggedBlock[]
   const parkedBegun = (e: LoggedBlock) => e.k === 'block.end' && e.rule === 'park'
   const own = (e: LoggedBlock) => ((e.k === 'block.cancel' || e.k === 'block.park') && e.rule === 'user') || parkedBegun(e)
-  // What begins something after an end of a begun block parked (D682): with it standing, that block back would run beside it.
-  const begins = new Set(['block.start', 'block.resume', 'block.restart', 'request.start', 'disconnect.start'])
   const listed = new Set(list.map((e) => e.id))
   const moved = new Set(restMoved)
-  const begunSince = (e: LoggedBlock) => events.some((x) => isKnown(x) && !listed.has(x.id) && !state.facts.undone.has(x.id) && begins.has(x.k) && compareEvents(x, e) > 0)
   const mine = list.filter(own)
   const withIt = (e: LoggedBlock) => (e.k === 'block.park' || e.k === 'block.end') && e.rule === 'workEnd' && mine.some((u) => u.c === e.c && u.at === e.at)
   if (!mine.length || !list.every((e) => own(e) || withIt(e))) return GROUP_UNDO_TEXT.foreign
@@ -1265,7 +1288,7 @@ export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: 
   const undone: string[] = []
   for (const e of list) {
     if (state.facts.undone.has(e.id)) continue
-    if ((e.k !== 'block.end' && state.facts.blocks.get(e.block)?.startedAt != null) || (parkedBegun(e) && (begunSince(e) || moved.has(e.block)))) {
+    if ((e.k !== 'block.end' && state.facts.blocks.get(e.block)?.startedAt != null) || (parkedBegun(e) && (begunSince(state.facts, events, [e], (x) => listed.has(x.id)) || moved.has(e.block)))) {
       if (own(e)) kept.add(e.block)
       continue
     }

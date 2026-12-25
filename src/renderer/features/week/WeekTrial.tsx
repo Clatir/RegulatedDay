@@ -6,9 +6,10 @@
  * counted once, the tiles' windows of cost take them from it too). The plan after the drop is the one the drop writes (`weekTrialChange`): within a
  * day `dragChange` / `copyPreview`, onto another day `movedDayPlan` – the block with the blocks anchored to it that go with it and what they push
  * apart, by the functions of the write (`weekMove.ts`); a copy – the block as a new one (`addChange`). Said of the target day only: the day the
- * block leaves is not counted. A drop onto a block (D492), a group's drag and a drop that writes nothing say nothing here.
+ * block leaves is not counted. Held with Shift (D1117) – the plan with the rest of the day moved. A drop onto a block (D492), a group's drag and a drop that writes nothing say nothing here.
  */
 import { useEffect, useState } from 'react'
+import { restDragPreview } from '@shared/engine/dragRest'
 import { copiedBlock } from '@shared/engine/planEdit'
 import type { TrialChange } from '@shared/engine/trialEnergy'
 import { useNow } from '../../lib/clock'
@@ -31,6 +32,8 @@ export interface WeekTrialDrop {
   copy: boolean
   /** D706: a block of today gone by (`HorizonBlock.ahead`) – the move's own rule (now or later, a day to come). */
   ahead?: boolean
+  /** D1117: held with Shift over its own day – the rest of the day goes by these minutes. */
+  rest?: number
 }
 
 /** How long a day counted for a trial stands (ms) – the window's own clock of a day (`useDay`'s tick). */
@@ -75,6 +78,10 @@ export function weekTrialChange(source: DayModel, target: DayModel, d: WeekTrial
   const b = source.ctx.plan.find((x) => x.id === d.id)
   if (!b) return null
   if (d.from === d.to) {
+    if (d.rest != null) {
+      const p = restDragPreview(target, [d.id], d.rest, today, d.to === today ? 'forecast' : 'plan')
+      return p?.plan ? { plan: p.plan, ...(p.events.length ? { events: p.events } : {}) } : null
+    }
     const c = d.copy ? copyPreview(target, b, d.startMin, pushes) : dragChange(target, d.id, { startMin: d.startMin, endMin: d.startMin }, null, { startMin: d.startMin, endMin: d.startMin }, pushes)
     // D706: a block gone by of today moved within it – its run off the day too (the undos `unrun` would write).
     if (c && d.ahead && !d.copy) return aheadTrial(target, planAfter(target.ctx.plan, unanchored(c)), d.id)
@@ -85,7 +92,7 @@ export function weekTrialChange(source: DayModel, target: DayModel, d: WeekTrial
   return plan ? { plan } : null
 }
 
-const keyOf = (d: WeekTrialDrop): string => `w|${d.from}|${d.to}|${d.id}|${d.startMin}|${d.copy}`
+const keyOf = (d: WeekTrialDrop): string => `w|${d.from}|${d.to}|${d.id}|${d.startMin}|${d.copy}|${d.rest ?? ''}`
 
 /**
  * The caption under the band of a block held over a column (`top` – its bottom edge in the column), for as long as a band stands in it. `want` – what is held

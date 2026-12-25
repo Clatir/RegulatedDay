@@ -18,8 +18,8 @@ paths:
 ustawień”. Część E9 tylko dla czasu; koszty – po przeglądzie K.
 
 ## Pliki
-- `shared/engine/durationHistory.ts` (czyste): `blockDurations(dzień, zdarzenia)` – `foldFacts` na całym logu dnia (bez silnika dnia,
-  planu i ustawień), próbka = blok `BlockFact.finished` z `ranMinutes` do `endedAt` (pauzy i prośby w środku się nie liczą), po
+- `shared/engine/durationHistory.ts` (czyste): `blockDurations(dzień, zdarzenia, plan)` – `foldFacts` na całym logu dnia (bez silnika dnia
+  i ustawień; plan tylko dnia z blokiem dopisanym wstecz – `holdsAdded`: jego podkategorię mówi wpis, T6667), próbka = blok `BlockFact.finished` z `ranMinutes` do `endedAt` (pauzy i prośby w środku się nie liczą), po
   `planned.categoryId` startu. Tylko koniec z Twoją reakcją („Skończyłem”, „Dalej”, „Koniec pracy”, ostatni krok, odpowiedź) – koniec
   z `autoRule` (o planowanym końcu: `plan`, `fixedNoReaction`, `awayPlan`, `awayChain`, `groupPlan`, `decompress`) ani klik bloku
   stałego przycięty do planowanego końca (`fin` i `t − at ≥ 1 min`) nie jest pomiarem – chyba że koniec poprawiono (`block.fix` z `end`);
@@ -27,9 +27,11 @@ ustawień”. Część E9 tylko dla czasu; koszty – po przeglądzie K.
   przed startem, zaparkowane i usunięte po starcie (`done: false`), końce nieobecności, zamknięcia i bezczynności (`fin: false`).
   Blok próśb z jedną prośbą w `planned.requests` – też `oneRequest`. `durationHistoryOf(…, { read, unreadable, missing })` → `DurationHistory { folder?,
   from, to, days (przeczytane teraz), unreadable, missing (nieczytelne bez pamięci), byCategory, oneRequest }`.
+  Skończony blok, który nie jest pomiarem (koniec aplikacji, „odbył się”, dopisany wstecz), zostaje próbką `unmeasured` – liczy go tylko `done` (ile bloków
+  podkategorii skończono; odpowiedzi „Co tu było?”, D1114), nigdy mediana; bufor dekompresji i niezakończone – nigdzie.
 - `main/data/folder.ts` `durationHistory()` – dni `today − 90 … today − 1` (`DURATION_HISTORY_DAYS`), `log.readDay` każdego; dzień
   niepełny = `unreadable` (nigdy pusty), ale policzony wcześniej oddaje próbki z pamięci (bez nich – `missing`); pamięć dnia `durationMemo` po kluczu
-  `[lastByComputer, events.length, copies]`, dni spoza okna wypadają tylko w liczeniu najnowszego dnia (`durationRun.day`); liczenie w toku dzielone tylko dla tego samego dnia logicznego
+  `[lastByComputer, events.length, copies, podkategorie planu]`, dni spoza okna wypadają tylko w liczeniu najnowszego dnia (`durationRun.day`); liczenie w toku dzielone tylko dla tego samego dnia logicznego
   (`durationRun.day`); odpowiedź niesie `folder` (`dataDir`). Hub `durationHistory()`, IPC `CH.durationHistory`, `window.rd.durationHistory()`.
 - `shared/durationHint.ts` (czyste): `hintRulesOf(general)` (null – wyłączone), `median` (parzysta – średnia dwóch środkowych),
   `roundToFive` (≥ 5), `durationHint(próbki, wartość, progi)` – próg liczby i oba progi różnicy (% wartości i minuty) na medianie

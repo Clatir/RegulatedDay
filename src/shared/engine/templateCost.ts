@@ -8,7 +8,7 @@
  */
 import type { Costs } from '../model/categories'
 import { deepEqual } from '../data/merge'
-import { costSteps, durationSteps, isSessionEntry, sameOwnCosts, templateCostsOn, templateDurationOn, withCostSteps, withDurationSteps, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
+import { costSteps, durationSteps, isSessionEntry, sameOwnCosts, templateBlockIn, templateCostsOn, templateDurationOn, withCostSteps, withDurationSteps, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
 import { isOfTemplate, versionForDay } from './templateApply'
 
 /** The block of a template a day's block is, with its template and the version that makes its day. */
@@ -27,7 +27,7 @@ export function tileTemplateOf(templates: readonly Template[], b: Pick<PlanBlock
   const template = templates.find((t) => isOfTemplate(b, date, t.id))
   if (!template || template.archived) return null
   const version = versionForDay(template, date)
-  const block = version?.blocks.find((x) => x.id === b.sourceId && !isSessionEntry(x))
+  const block = version?.blocks.find((x) => x.id === b.sourceId && !isSessionEntry(x) && templateBlockIn(x, date))
   return version && block ? { template, version, block } : null
 }
 
@@ -36,10 +36,10 @@ export const templateCostGoneText = (name: string): string => `w szablonie „${
 export const templateCostArchivedText = (name: string): string => `szablon „${name}” jest w archiwum.`
 
 /**
- * A value of a template's block that can change from dates (D640 – the cost, D649 – the length): read, its live steps, the block with it and its steps
+ * A value of a template's block that can change from dates (D640 – the cost, D649 – the length, D1119 – the place, `templatePermanent.ts`): read, its live steps, the block with it and its steps
  * (one rule of each field – `withCostSteps`, `withDurationSteps`).
  */
-interface Field<T> {
+export interface BlockField<T> {
   value: (b: PlanBlock) => T
   steps: (b: PlanBlock, from?: string) => Array<{ until: string; value: T }>
   write: (b: PlanBlock, value: T, steps: ReadonlyArray<{ until: string; value: T }>) => PlanBlock
@@ -47,7 +47,7 @@ interface Field<T> {
   on: (b: PlanBlock, date: string) => T
 }
 
-const COSTS: Field<Costs | null> = {
+const COSTS: BlockField<Costs | null> = {
   value: (b) => b.costs,
   steps: (b, from) => costSteps(b, from).map((s) => ({ until: s.until, value: s.costs })),
   write: (b, value, steps) => withCostSteps(b, value, steps.map((s) => ({ until: s.until, costs: s.value }))),
@@ -55,7 +55,7 @@ const COSTS: Field<Costs | null> = {
   on: templateCostsOn
 }
 
-const LENGTH: Field<number> = {
+const LENGTH: BlockField<number> = {
   value: (b) => b.durationMin,
   steps: (b, from) => durationSteps(b, from).map((s) => ({ until: s.until, value: s.durationMin })),
   write: (b, value, steps) => withDurationSteps(b, value, steps.map((s) => ({ until: s.until, durationMin: s.value }))),
@@ -64,14 +64,14 @@ const LENGTH: Field<number> = {
 }
 
 /** Nothing changes for the version's days: the same value and the same live steps – the same block (a dead split, one ending by the version's start, stays). */
-const unchanged = <T>(f: Field<T>, b: PlanBlock, next: PlanBlock, versionFrom: string): boolean => f.same(f.value(next), f.value(b)) && deepEqual(f.steps(next, versionFrom), f.steps(b, versionFrom))
+const unchanged = <T>(f: BlockField<T>, b: PlanBlock, next: PlanBlock, versionFrom: string): boolean => f.same(f.value(next), f.value(b)) && deepEqual(f.steps(next, versionFrom), f.steps(b, versionFrom))
 
 /**
  * The block of a version with the value `value` from `from` (T2971, D640, D649): from the version's start – one value on all its days; from a later date –
  * the days before it keep the value they have (a step `until: from` with the value of the days just before it; the steps before it stay as they are, those
  * after it go – their days take the new value). No click changes a day before its `from`. Unchanged for the version's days – the same block.
  */
-function blockFieldFrom<T>(f: Field<T>, b: PlanBlock, versionFrom: string, from: string, value: T): PlanBlock {
+export function fieldFrom<T>(f: BlockField<T>, b: PlanBlock, versionFrom: string, from: string, value: T): PlanBlock {
   const steps = f.steps(b, versionFrom)
   let next: PlanBlock
   if (from <= versionFrom) next = f.write(b, value, [])
@@ -82,11 +82,11 @@ function blockFieldFrom<T>(f: Field<T>, b: PlanBlock, versionFrom: string, from:
   return unchanged(f, b, next, versionFrom) ? b : next
 }
 
-/** The cost of the block from `from` (D640) – `blockFieldFrom` of the cost. */
-export const blockCostFrom = (b: PlanBlock, versionFrom: string, from: string, costs: Costs | null): PlanBlock => blockFieldFrom(COSTS, b, versionFrom, from, costs)
+/** The cost of the block from `from` (D640) – `fieldFrom` of the cost. */
+export const blockCostFrom = (b: PlanBlock, versionFrom: string, from: string, costs: Costs | null): PlanBlock => fieldFrom(COSTS, b, versionFrom, from, costs)
 
 /** A block of a later version (D640): each of its periods (its steps, its own value) that has `was` – `value`; the others stay. Unchanged – the same block. */
-function laterField<T>(f: Field<T>, b: PlanBlock, versionFrom: string, was: T, value: T): PlanBlock {
+export function laterField<T>(f: BlockField<T>, b: PlanBlock, versionFrom: string, was: T, value: T): PlanBlock {
   const steps = f.steps(b, versionFrom)
   const swap = (x: T) => (f.same(x, was) ? value : x)
   const next = f.write(b, swap(f.value(b)), steps.map((s) => ({ until: s.until, value: swap(s.value) })))
@@ -101,11 +101,11 @@ export interface TemplateCostChange {
 
 /**
  * The template with the value `value` of its block `blockId` from the block's day `date` – never before `today` (both from the view): the version in force
- * on that day changed in place (`blockFieldFrom`), the later versions where their block's periods still have the version's value of that day (`laterField`,
+ * on that day changed in place (`fieldFrom`), the later versions where their block's periods still have the version's value of that day (`laterField`,
  * those set by hand stay); the same template – nothing changes for any day (the button is off); a string – why not (the block or the template gone
  * meanwhile). `from` – the day the change takes effect from (a version that starts later – its start).
  */
-function templateWithField<T>(f: Field<T>, t: Template, at: { date: string; blockId: string; today: string }, value: T): TemplateCostChange | string {
+function templateWithField<T>(f: BlockField<T>, t: Template, at: { date: string; blockId: string; today: string }, value: T): TemplateCostChange | string {
   if (t.archived) return templateCostArchivedText(t.name)
   const from = at.date < at.today ? at.today : at.date
   const version = versionForDay(t, from)
@@ -118,7 +118,7 @@ function templateWithField<T>(f: Field<T>, t: Template, at: { date: string; bloc
     if (v.from < version.from) return v
     const blocks = v.blocks.map((b) => {
       if (b.id !== at.blockId || isSessionEntry(b)) return b
-      const next = v === version ? blockFieldFrom(f, b, v.from, from, value) : laterField(f, b, v.from, was, value)
+      const next = v === version ? fieldFrom(f, b, v.from, from, value) : laterField(f, b, v.from, was, value)
       if (next !== b) changed = true
       return next
     })

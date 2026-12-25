@@ -175,10 +175,13 @@ describe('wymiana (zasada 2)', () => {
     expect(proposeExchange(ctx, state, newUserBlock('inne', lm('18:00'), 120, undefined)).overrun).toBe(true)
     const small = new Scenario({ date: '2026-10-21', plan, settings: { transitionBufferMin: 0, dayTypes: { zwykly: { budgetMin: 4 * 60 } } } }).approve('12:45', '07:30')
     const c2 = small.contextAt(small.at('07:45'))
-    const p = proposeExchange(c2, computeDay(c2), newUserBlock('inne', lm('06:00'), 30, undefined))
+    // Between the two duties, still to come: at hours gone by nothing yields (D1114, the test below).
+    const p = proposeExchange(c2, computeDay(c2), newUserBlock('inne', lm('10:00'), 30, undefined))
     expect(p.needed).toBe(true)
     expect(p.beyondMin).toBe(0)
     expect(p.overBudgetMin).toBe(30)
+    // D1114: put in at hours gone by it happened – a budget it goes over is no reason to give anything up.
+    expect(proposeExchange(c2, computeDay(c2), newUserBlock('inne', lm('06:00'), 30, undefined)).needed).toBe(false)
   })
 
   it('blok pracy po wieczornej sesji też kosztuje swoje minuty po granicy (otwiera pracę ponownie)', () => {

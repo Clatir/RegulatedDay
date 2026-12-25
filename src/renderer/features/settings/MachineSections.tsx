@@ -19,7 +19,8 @@ import { useWidget } from '../../store/widget'
 import { BarPlaceMap } from './BarPlaceMap'
 import { BarSwitch } from './BarSwitch'
 import { QuickKeyField } from './QuickKeyField'
-import { QUICK_KEY_HELP } from './quickKey'
+import { BarKeysField } from './BarKeysField'
+import { BAR_KEYS_HELP, QUICK_KEY_HELP } from './quickKey'
 
 export function BarSection() {
   const prefs = useMachine((s) => s.prefs)
@@ -149,6 +150,9 @@ function ComputerFields() {
       </Field>
       <Field label="Skrót „Do Skrzynki”" data-testid="field-quick-key" hint={`${QUICK_KEY_HELP}`}>
         <QuickKeyField />
+      </Field>
+      <Field label="Skróty paska" data-testid="field-bar-keys" hint={BAR_KEYS_HELP}>
+        <BarKeysField />
       </Field>
       <Field label="Na nagraniach ekranu" data-testid="field-hide-capture" hint="Panel ikony i pasek pulpitu nie pojawiają się na nagraniach i udostępnianiu ekranu (przed Windows 10 2004 są tam czarnym prostokątem). Wyłącz np. do zrzutu ekranu z błędem.">
         <Toggle checked={prefs.hideFromCapture} onChange={(v) => void setMachinePrefs({ hideFromCapture: v })} label={prefs.hideFromCapture ? 'ukryte' : 'widoczne'} data-testid="pref-hide-capture" />

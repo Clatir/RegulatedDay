@@ -13,6 +13,7 @@ import { dayContextOf } from '@shared/engine/context'
 import { createDay, dayPlan, nextWakeForBedtime } from '@shared/engine/createDay'
 import { computeDay } from '@shared/engine/day'
 import { holidayQuestions, sessionQuestions, shiftNotice, type MorningInputs } from '@shared/engine/morning'
+import { templateBlocksFor } from '@shared/engine/templateApply'
 import { applyTypeChange, planTypeChange } from '@shared/engine/typeChange'
 import { derivedId } from '@shared/model/ids'
 import { dayFileFrom, emptyDayFile, planBlock, planBlockFrom, type BlockSession, type DayFile, type PlanBlock, type Template } from '@shared/model/plan'
@@ -502,12 +503,31 @@ describe('sesje z szablonu typu dnia (D511) – „Sesje tradingowe”', () => {
     const [thu, fri, sat] = ['2026-10-29', '2026-10-30', '2026-10-31']
     const list = [own('a-thu', thu), own('a-fri', fri), own('a-sat', sat), own('a-past', '2026-10-20')]
     expect(sessionAttachmentDates(list, tpl, '2026-10-22')).toEqual([thu, fri, sat])
-    // What the window says of each day from its file and `templateFor` (`templateActions.makesDays`).
+    // What the window says of each day from its file and `templateFor` (`templateActions.daysSaid`).
     const makes = (d: string) => d !== fri
     expect(templateRemovalIds(list, 'zwykly', tpl, without, '2026-10-22', makes)).toEqual(['a-thu'])
     expect(templateRemovalIds(list, 'zwykly', tpl, null, '2026-10-22', makes)).toEqual(['a-thu'])
     // Days whose type is not known (a file not read): nothing goes.
     expect(templateRemovalIds(list, 'zwykly', tpl, without, '2026-10-22')).toEqual([])
+  })
+
+  it('blok odwołany na stałe (D1119), któremu w „Szablony” dano kategorię sesji: dni po odwołaniu go nie mają – jak bloku, tak sesji; wcześniejsze mają (T6662)', () => {
+    const [before, off, date] = ['2026-10-21', '2026-10-22', '2026-10-26']
+    const plain = planBlock({ id: 'gielda', categoryId: 'projekty', startMin: lm('18:00'), durationMin: 60, origin: 'template', name: 'Giełda', until: off })
+    const later = planBlock({ id: 'od', categoryId: 'projekty', startMin: lm('19:00'), durationMin: 60, origin: 'template', name: 'Od daty', since: date })
+    const toSession = (b: PlanBlock): PlanBlock => ({ ...b, ...templateBlockPatch(b, { categoryId: 'sesja' }, DEFAULT_SETTINGS.categories) })
+    const tpl = template('zwykly', 'zwykly', [toSession(plain), toSession(later), planBlock({ id: 'po', categoryId: 'journaling', anchor: 'gielda', durationMin: 15, origin: 'template' })])
+    const at = (d: string) => createDay(inputs(d, { templates: [tpl] }))
+    expect(['2026-10-21', off, '2026-10-23', date].map((d) => Object.keys(sessionsOf(at(d))))).toEqual([['gielda'], [], [], ['od']])
+    // What a view of the plan reads (the layer the day is counted with), the entry's attachments and the plan of a change of the day's type.
+    const names = (d: string) => daySettings(settingsOn([migrated()], d), [tpl], 'zwykly', d).sessions.map((s) => s.id)
+    expect([before, off, date].map(names)).toEqual([['gielda'], [], ['od']])
+    expect([before, off, date].map((d) => Object.keys(sessionOwnersOf([tpl], 'zwykly', 'zwykly', d)))).toEqual([['gielda'], [], ['od']])
+    expect([before, off, date].map((d) => templateBlocksFor(tpl, tpl.versions[0]!, { date: d, plan: [], snapshot: at(d) }).map((b) => b.sourceId ?? b.id))).toEqual([['gielda', 'po'], [], ['od']])
+    // The entry taken out of the template then: a day after the calling off, which had no session of it, keeps its attachments.
+    const own = (id: string, d: string) => ({ id, owner: { scope: 'day', date: d, blockId: sessionBlockId(d, 'gielda') }, removedAt: null }) as unknown as Attachment
+    const without = { ...tpl, versions: [{ ...tpl.versions[0]!, blocks: [] }] }
+    expect(templateRemovalIds([own('a', before), own('b', date)], 'zwykly', tpl, without, '2026-10-20', () => true)).toEqual(['a'])
   })
 
   it('kopia szablonu: wpis z nowym id bloku zostaje tą samą sesją (jej id w polu), blok „po sesji” idzie za nią; kopia nie jest „przeniesiona”', () => {

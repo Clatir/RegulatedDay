@@ -10,7 +10,7 @@
 import { COST_MAX, COST_MIN } from '../model/blockCosts'
 import { POOLS, type Costs, type Pool } from '../model/categories'
 import { compareEvents, isKnown, wholeRulesDay, type AnyEvent, type CloseHow, type EnergyEvent, type FeltCost } from '../model/events'
-import { templateDurationOn, templateVersionOn, type Template } from '../model/plan'
+import { templateBlockIn, templateDurationOn, templateVersionOn, type Template } from '../model/plan'
 import type { RulesSettings } from '../model/settings'
 import { addDays } from '../time/zone'
 import { dayEnd } from '../time/day'
@@ -377,7 +377,8 @@ export function timeProposals(samples: readonly TimeSample[], templates: readonl
     for (const t of templates) {
       if (t.archived) continue
       for (const b of templateVersionOn(t, date)?.blocks ?? []) {
-        if (b.categoryId !== category || b.fixed) continue
+        // D1119: one the version does not have on the day of the review yet, or any more – no block of it.
+        if (b.categoryId !== category || b.fixed || !templateBlockIn(b, date)) continue
         // D649: the block's length on the day of the review (a length from a date inside its version – `templateDurationOn`).
         const fromMin = templateDurationOn(b, date)
         const toMin = Math.max(5, Math.round((fromMin * multiplier) / 5) * 5)

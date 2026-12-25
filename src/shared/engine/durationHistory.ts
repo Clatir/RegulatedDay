@@ -6,13 +6,15 @@
  * fixed block, a session, a commute „według planu”, a block of a chain away from the computer, one behind in a group – its length is the
  * plan's), nor one the ritual said „odbył się” (a start `how: 'plan'`), nor a buffer of decompression (its length is the settings', T2913).
  * Its minutes = the minutes it ran (`ranMinutes`: from the start to the end without the pauses, a request inside it counted as the pause
- * it is), by the subcategory its start wrote. Only the log of the day (`foldFacts`) – no plan, no settings, no engine of the day:
- * cheap enough for the main process. Pure.
+ * it is), by the subcategory its start wrote. Beside the measures, how many blocks of each subcategory were finished, whatever ended or wrote them
+ * (`done` – what you do most, for the answers of „Co tu było?”, D1114; a block put in after the fact counts there, by the subcategory its entry in the
+ * plan says now – T6667). Only the log of the day (`foldFacts`) – no settings, no engine of the day: cheap enough for the main process. Pure.
  */
 import { compareEvents, isKnown, type AnyEvent, type LogEvent } from '../model/events'
+import type { PlanBlock } from '../model/plan'
 import { MINUTE } from '../time/zone'
 import { REQUEST_CATEGORY } from '../model/categories'
-import { foldFacts, ranMinutes } from './facts'
+import { foldFacts, ranMinutes, type BlockFact } from './facts'
 import { gridOf } from './grid'
 
 /** How many days back from today (today not in it) the history looks. */
@@ -24,6 +26,8 @@ export interface DurationSample {
   minutes: number
   /** A block of requests whose start named exactly one request: the measure of one request's „Szacunek”. */
   oneRequest?: true
+  /** Finished, but no measure of the time (the plan's times, an end of the app): only counted (`DurationHistory.done`). */
+  unmeasured?: true
 }
 
 /**
@@ -42,10 +46,15 @@ export interface DurationHistory {
   missing: number
   byCategory: Record<string, number[]>
   oneRequest: number[]
+  /** How many blocks of each subcategory were finished, the unmeasured ones too. */
+  done?: Record<string, number>
 }
 
-/** The blocks finished on one day (its whole log: a correction made after the freeze is the better measure – T2905). */
-export function blockDurations(date: string, events: readonly AnyEvent[]): DurationSample[] {
+/** Whether the day holds a block put in after the fact: what it was, the plan of the day says (`addedAsPlanned`) – `blockDurations` needs it. */
+export const holdsAdded = (events: readonly AnyEvent[]): boolean => events.some((e) => isKnown(e) && e.k === 'block.start' && e.past === true)
+
+/** The blocks finished on one day (its whole log: a correction made after the freeze is the better measure – T2905). `plan` – the day's (`holdsAdded`). */
+export function blockDurations(date: string, events: readonly AnyEvent[], plan: ReadonlyArray<Pick<PlanBlock, 'id' | 'categoryId'>> = []): DurationSample[] {
   const facts = foldFacts(gridOf(date), events)
   // The start each block's facts stand on: the first one not undone (as `blockEvidence` reads it).
   const starts = new Map<string, Extract<LogEvent, { k: 'block.start' }>>()
@@ -62,21 +71,29 @@ export function blockDurations(date: string, events: readonly AnyEvent[]): Durat
     if (e.k === 'block.end') ends.set(e.id, e)
     else if (e.k === 'block.fix' && e.end != null) endFixed.add(e.block)
   }
-  const out: DurationSample[] = []
-  for (const f of facts.blocks.values()) {
-    if (!f.finished || f.startedAt == null || f.endedAt == null || !f.planned) continue
+  /** Whether the minutes of a finished block measure its time. */
+  const measured = (f: BlockFact): boolean => {
     const end = f.endId ? ends.get(f.endId) : undefined
     if (end && !endFixed.has(f.id)) {
       // The app ended it itself (an automatic action – `autoRule`): at the planned end, no measure of the time (T2919).
-      if (end.autoRule != null) continue
+      if (end.autoRule != null) return false
       // A fixed block clicked after its planned end: the click is cut to that end (`endInstant` – an end written a minute or more
       // after its instant), the plan's length (T2935).
-      if (f.planned.fixed && typeof end.fin === 'boolean' && end.t - end.at >= MINUTE) continue
+      if (f.planned?.fixed && typeof end.fin === 'boolean' && end.t - end.at >= MINUTE) return false
     }
-    // „odbył się” of the ritual – the plan's times; a buffer of decompression (D386, T2913) – a length the plan set: no measure.
-    if (starts.get(f.id)?.how === 'plan' || f.planned.decompress) continue
+    // „odbył się” of the ritual – the plan's times.
+    return starts.get(f.id)?.how !== 'plan'
+  }
+  const out: DurationSample[] = []
+  for (const f of facts.blocks.values()) {
+    // A buffer of decompression (D386, T2913) – a length the plan set, laid by the app: neither a measure nor something you chose to do.
+    if (!f.finished || f.startedAt == null || f.endedAt == null || !f.planned || f.planned.decompress) continue
     const minutes = ranMinutes(f, f.endedAt)
     if (minutes <= 0) continue
+    if (!measured(f)) {
+      out.push({ category: (f.addedPast ? plan.find((b) => b.id === f.id)?.categoryId : null) ?? f.planned.categoryId, minutes, unmeasured: true })
+      continue
+    }
     const sample: DurationSample = { category: f.planned.categoryId, minutes }
     if (f.planned.categoryId === REQUEST_CATEGORY && f.planned.requests?.length === 1) sample.oneRequest = true
     out.push(sample)
@@ -88,10 +105,13 @@ export function blockDurations(date: string, events: readonly AnyEvent[]): Durat
 export function durationHistoryOf(from: string, to: string, days: ReadonlyArray<readonly DurationSample[]>, counts: { read: number; unreadable: number; missing: number }): DurationHistory {
   const byCategory: Record<string, number[]> = {}
   const oneRequest: number[] = []
+  const done: Record<string, number> = {}
   for (const day of days)
     for (const s of day) {
+      done[s.category] = (done[s.category] ?? 0) + 1
+      if (s.unmeasured) continue
       ;(byCategory[s.category] ??= []).push(s.minutes)
       if (s.oneRequest) oneRequest.push(s.minutes)
     }
-  return { from, to, days: counts.read, unreadable: counts.unreadable, missing: counts.missing, byCategory, oneRequest }
+  return { from, to, days: counts.read, unreadable: counts.unreadable, missing: counts.missing, byCategory, oneRequest, done }
 }

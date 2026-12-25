@@ -11,7 +11,7 @@
  * „Cofnij”.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { groupCount, groupLineText } from '@shared/groupText'
+import { groupLineText } from '@shared/groupText'
 import type { RawRecord, ZjazdSaveResult, ZjazdUndoDay } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
 import { dayRaw } from '@shared/data/dayEdits'
@@ -24,7 +24,7 @@ import { knownSessionDefs } from '@shared/model/templateSessions'
 import { logicalClock, plDate } from '@shared/format'
 import type { ZjazdDay } from '@shared/import/zjazdy'
 import { eventsOn } from '@shared/model/allDay'
-import { dayFileFrom, type Template } from '@shared/model/plan'
+import { dayFileFrom } from '@shared/model/plan'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn, type DayTypeId } from '@shared/model/settings'
 import { addDays, weekday } from '@shared/time/zone'
 import type { MonthDay } from '@shared/engine/calendarViews'
@@ -32,13 +32,12 @@ import { calendarSieve } from '@shared/model/calendars'
 import { useCalendarFilter } from '../calendars/calendarFilter'
 import { CalendarChips } from '../calendars/CalendarChips'
 import { useVisibleAllDayIn } from '../calendars/visibleViews'
-import { ContextMenu } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
 import { useDense } from '../../store/density'
 import { cx } from '../../components/ui'
 import { TimeField } from '../../components/fields'
 import { GroupLine } from '../../components/GroupLine'
-import { dayFilesNow, editNotice, editOf, isSaved, readDayFiles, trySaveWith, useData } from '../../store/data'
+import { dayFilesNow, editNotice, editOf, isSaved, trySaveWith, useData } from '../../store/data'
 import { useBusy } from '../../lib/busy'
 import { useDeleteSelected } from '../../lib/deleteKey'
 import { useSelection } from '../../lib/useSelection'
@@ -63,8 +62,8 @@ import { gridDates, MONTH_NAMES, MonthGrid, monthOf, shiftMonth } from './MonthG
 import { DayPeek, peekOf } from './DayPeek'
 import { questionsText, savedText, skippedLines, undoneText, unchangedText } from './zjazdyDraft'
 import { undoDayEdits, undoDaysToast } from './dayGroup'
-import { useApplyFlow } from '../templates/ApplyTemplate'
-import { dayMenu, type MenuDay } from './dayMenu'
+import { TYPE_WHY } from './dayMenu'
+import { useDayMenu } from './useDayMenu'
 import { weekOrder } from '../plan/groupMenu'
 import { runInTurn } from './zjazdyRun'
 import { closeZjazdy, keepZjazdy, openZjazdy, useZjazdy } from './zjazdyStore'
@@ -132,9 +131,6 @@ export function CalendarPage() {
     const next = ids.length ? { lo: ids.reduce((a, b) => (b < a ? b : a)), hi: ids.reduce((a, b) => (b > a ? b : a)) } : null
     setReach((prev) => (prev?.lo === next?.lo && prev?.hi === next?.hi ? prev : next))
   }, [selection.selected])
-  // The menu of the right button: its days, where, and the files of the days the grid has not read (a selected day of another month).
-  const [menu, setMenu] = useState<{ dates: readonly string[]; at: { x: number; y: number }; read: Record<string, RawRecord | null> } | null>(null)
-  const menuAsked = useRef(0)
   // The blocks (all of them, D429) and the load of each day of the month (D418), counted by the main process; the days of the neighbouring
   // months on the grid have their all-day events only.
   const { view: monthView } = useMonthView(month)
@@ -157,7 +153,7 @@ export function CalendarPage() {
   const namesOf = useCallback((d: string) => ({ rd, settings: settingsOn(rd.settings, d), routines, requests }), [rd, routines, requests])
   // The cells as they are drawn (once per change): the bars of the blocks in them are what the blocks' selection runs over (N18).
   const cells = useMemo(() => new Map(dates.map((d) => [d, monthCellView(monthDays.get(d) ?? emptyMonthDay(d), shownEvents, namesOf(d), theme, brightness)])), [dates, monthDays, shownEvents, namesOf, theme, brightness])
-  const barDays = useMemo(() => dates.map((d) => ({ date: d, blocks: (cells.get(d)?.bars ?? []).flatMap((b) => (b.block ? [b.block] : [])) })), [dates, cells])
+  const barDays = useMemo(() => dates.map((d) => ({ date: d, templateId: monthDays.get(d)?.templateId ?? null, blocks: (cells.get(d)?.bars ?? []).flatMap((b) => (b.block ? [b.block] : [])) })), [dates, cells, monthDays])
   // Ctrl+A takes the bars of the month's own days (as Ctrl+A of the days takes the days of the month, not the neighbours of its grid).
   const monthBarKeys = useMemo(() => weekOrder(barDays.filter((d) => d.date.startsWith(month))), [barDays, month])
   // Blocks and days exclude each other: while a block is selected the days' keys (Ctrl+A, Esc) are not heard, and the blocks' keys only while one is.
@@ -191,9 +187,17 @@ export function CalendarPage() {
   }, [dates, stamp])
   const fileOf = (d: string) => (files[d] ? dayFileFrom(files[d], d) : null)
   const [saving, run] = useBusy()
-  // UX19 (P28): „Zastosuj szablon ▸” of the menu – the flow of „Zastosuj do…” (its windows stand here, the menu is gone by then).
-  const apply = useApplyFlow()
-  const busy = saving || apply.busy
+  // The menu of the right button (D1118: the one of every view); the type and the wake of several days are the page's own (`setType`, `setWakeOf` below) –
+  // always the latest: the entries call them when picked.
+  const actions = useRef<{ setType: (t: DayTypeId | null, ids: readonly string[]) => unknown; setWakeOf: (v: number | null, ids: readonly string[]) => unknown; applied: (ids: readonly string[]) => void } | null>(null)
+  const menu = useDayMenu('calendar', {
+    testId: 'calendar-menu',
+    files,
+    many: { setType: (t, ids) => void actions.current?.setType(t, ids), setWake: (v, ids) => void actions.current?.setWakeOf(v, ids) },
+    onApplied: (ids) => actions.current?.applied(ids),
+    busy: saving
+  })
+  const busy = menu.busy
   // Ctrl+N (D6, P9): the small window of a new block today – or on the first day of the grid from today – at the nearest free hour, beside its cell.
   const root = useRef<HTMLDivElement>(null)
   const freshSeq = useRef(0)
@@ -235,15 +239,6 @@ export function CalendarPage() {
         if (root.current && seq === askSeq.current && shown.current.month === asked && !shown.current.importing) open(blocks)
       })
   })
-  /** The menu opens once the files of its days are known: the ✓ and „—” are of the days as they are, whichever month they are in. */
-  const openMenu = (ids: readonly string[], at: { x: number; y: number }) => {
-    const asked = ++menuAsked.current
-    const missing = ids.filter((d) => !(d in files))
-    if (!missing.length) return setMenu({ dates: ids, at, read: {} })
-    readDayFiles(missing)
-      .catch(() => ({}) as Record<string, RawRecord | null>)
-      .then((read) => asked === menuAsked.current && setMenu({ dates: ids, at, read }))
-  }
   /**
    * The days' files changed by `next`, each in its turn from the file as it is then (T517); one save at a time. With the days that really
    * changed and what each edit was (for the „Cofnij” of a group).
@@ -285,8 +280,8 @@ export function CalendarPage() {
   }
 
   /**
-   * The selected days to come take a type (null: their weekday's own again). Today's type changes in „Dziś” (a change
-   * during the day with its proposals) and a day gone keeps the type of its plan – a type in their files would change
+   * The selected days to come take a type (null: their weekday's own again). Today alone goes its own way (`useDayMenu`, D1118 – a change
+   * during the day with its proposals); among other days it is left out, and a day gone keeps the type of its plan – a type in their files would change
    * nothing the engine counts (A7-03).
    */
   const setType = async (t: DayTypeId | null, from: readonly string[] = selection.selected) => {
@@ -296,7 +291,7 @@ export function CalendarPage() {
     const said = () => {
       if (list.length < all.length)
         toast(
-          all.includes(today) ? 'Typ dzisiejszego dnia zmienisz w „Dziś” (przycisk typu u góry) – z propozycjami zmiany w trakcie dnia. Dni minione mają typ z planu z rana.' : 'Dni minione mają typ z planu z rana – zmieniają się tylko dni od jutra.',
+          all.includes(today) ? TYPE_WHY : 'Dni minione mają typ z planu z rana – zmieniają się tylko dni od jutra.',
           'info',
           10_000,
           all.includes(today) ? { label: 'Otwórz Dziś', run: () => openDay(null) } : undefined
@@ -327,32 +322,13 @@ export function CalendarPage() {
     if (await run(() => setWakeOnDays(from.filter((d) => d >= today), today, (d) => files[d] ?? null, v, group))) selection.clear()
   }
 
-  // The actions of the menu are always the page's latest (the items live in a memo).
   // UX19: after the template is really written (not when a window of the flow opens) the days are done with, as after „Typ dnia” – but only while the
   // selection is still those very days (a window that stood open may have seen it changed).
-  const latestSelection = useRef(selection)
-  latestSelection.current = selection
-  const applyTo = (t: Template, ids: readonly string[]) =>
-    apply.start(t, ids, () => {
-      const now = latestSelection.current
-      const same = now.selected.length === ids.length && ids.every((d) => now.isSelected(d))
-      if (same) now.clear()
-    })
-  const actions = useRef({ setType, setWakeOf, apply: applyTo })
-  actions.current = { setType, setWakeOf, apply: applyTo }
-  const menuActions = useMemo(() => ({ setType: (t: DayTypeId | null, ids: readonly string[]) => void actions.current.setType(t, ids), setWake: (v: number | null, ids: readonly string[]) => void actions.current.setWakeOf(v, ids), applyTemplate: (t: Template, ids: readonly string[]) => void actions.current.apply(t, ids) }), [])
-  /** What each day of the menu is, from the grid's files and the ones read for the menu – once per change, not per item. */
-  const menuDays = useMemo(() => {
-    if (!menu) return null
-    const src = { ...files, ...menu.read }
-    return new Map<string, MenuDay>(
-      menu.dates.map((d) => {
-        const own = src[d] ? dayFileFrom(src[d], d) : null
-        return [d, { type: own?.dayType ?? settingsOn(rd.settings, d).weekTypes[weekday(d) - 1]!, own: own?.dayType != null, wake: own?.wakeMin ?? null }]
-      })
-    )
-  }, [menu, files, rd])
-  const menuEntries = useMemo(() => (menu && menuDays ? dayMenu(menu.dates, menuDays, today, busy, menuActions, templates) : null), [menu, menuDays, today, busy, menuActions, templates])
+  const applied = (ids: readonly string[]) => {
+    const same = selection.selected.length === ids.length && ids.every((d) => selection.isSelected(d))
+    if (same) selection.clear()
+  }
+  actions.current = { setType, setWakeOf, applied }
 
   /** „Wczytaj PDF zjazdów”: a file picked in the dialog of Windows, read into the preview; nothing is saved (D357). */
   const readPdf = () =>
@@ -452,7 +428,7 @@ export function CalendarPage() {
             today={today}
             selection={selection}
             tapSelects={compact && picking}
-            onContext={openMenu}
+            onContext={menu.open}
             onOpen={(d) => (compact ? setChosen(d) : openDay(d))}
             bars={bars}
             cell={(d) => {
@@ -504,11 +480,11 @@ export function CalendarPage() {
             )}
             <span className="flex-1" />
             {DAY_TYPES.map((t) => (
-              <button key={t} type="button" className="btn" disabled={!selection.count || busy} onClick={() => void setType(t)} data-testid={`calendar-type-${t}`}>
+              <button key={t} type="button" className="btn" disabled={!selection.count || busy} onClick={() => menu.setType(t, selection.selected)} data-testid={`calendar-type-${t}`}>
                 {DAY_TYPE_NAMES[t]}
               </button>
             ))}
-            <button type="button" className="btn" disabled={!selection.count || busy} onClick={() => void setType(null)} data-testid="calendar-type-default">
+            <button type="button" className="btn" disabled={!selection.count || busy} onClick={() => menu.setType(null, selection.selected)} data-testid="calendar-type-default">
               Typ z tygodnia
             </button>
             <span className="inline-flex items-center gap-1.5">
@@ -545,8 +521,7 @@ export function CalendarPage() {
           }}
         />
       )}
-      {menu && menuEntries && <ContextMenu title={`Zmień ${groupCount(menu.dates.length, 'day')}`} at={menu.at} items={menuEntries} onClose={() => setMenu(null)} testId="calendar-menu" />}
-      {apply.dialogs}
+      {menu.node}
       {barGroup.overlay}
     </div>
   )

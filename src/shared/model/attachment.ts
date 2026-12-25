@@ -12,7 +12,7 @@ import { classify, paths } from '../data/paths'
 import { isIsoDate, weekday } from '../time/zone'
 import { sessionBlockId, templateBlockId } from '../engine/createDay'
 import { derivedId, isId } from './ids'
-import { isSessionEntry, sessionIdOf, templateBlockAlive, templateBlockOn, templateVersionOn, type PlanBlock, type Template } from './plan'
+import { isSessionEntry, sessionIdOf, templateBlockAlive, templateBlockOn, templateVersionOn, type DayFile, type PlanBlock, type Template } from './plan'
 import { dayAnswer, sessionEntries } from './templateSessions'
 
 export const ATTACHMENT_SCHEMA = 1
@@ -280,6 +280,12 @@ export function sessionAttachmentDates(list: readonly Attachment[], before: Temp
 }
 
 /**
+ * T6660: the day keeps the block `blockId` whatever its template does – its file holds it (one you changed for the day; called off there since, „Przywróć”
+ * gives it back), or moved it to another day (it lives there under the same id).
+ */
+export const dayKeepsBlock = (f: Pick<DayFile, 'blocks' | 'movedTo'>, blockId: string): boolean => blockId in f.movedTo || f.blocks.some((b) => b.id === blockId)
+
+/**
  * The attachments a change of a template takes with it (D415, D420, T841, T847): `before` – the template as it was,
  * `after` – as the change leaves it (null – removed), `tomorrow` – the first day it still makes (today is made already).
  * The template's own of a block that was alive (`templateBlockAlive`) and is not any more – from every day, the days gone by
@@ -288,12 +294,21 @@ export function sessionAttachmentDates(list: readonly Attachment[], before: Temp
  * of its blocks from tomorrow. An occurrence is known by its id, derived from its day, the template and the block (also a
  * copy brought back by a change of the day's type – `templateOfDayBlock`), on the day the attachment was added on. A
  * session's entry (D511): the days' own of its session's block only on a day the template makes (`makes` – the day's type
- * and `templateFor`, from the days' files; unknown – false) and gave the session before the change and not after it (T1407).
+ * and `templateFor`, from the days' files; unknown – false) and gave the session before the change and not after it (T1407). A day that keeps the block
+ * itself (`keeps` – `dayKeepsBlock` of its file, T6660) keeps its attachments, whatever became of the template.
  */
-export function templateRemovalIds(list: readonly Attachment[], templateId: string, before: Template | null, after: Template | null, tomorrow: string, makes: (date: string) => boolean = () => false): string[] {
+export function templateRemovalIds(
+  list: readonly Attachment[],
+  templateId: string,
+  before: Template | null,
+  after: Template | null,
+  tomorrow: string,
+  makes: (date: string) => boolean = () => false,
+  keeps: (date: string, blockId: string) => boolean = () => false
+): string[] {
   // The blocks whose days the change moves (a removed template – all of them): only their days can lose them. The version in
-  // force changes only where a version starts – compared there, before and after.
-  const starts = [...new Set([...(before?.versions ?? []), ...(after?.versions ?? [])].map((v) => v.from))]
+  // force changes only where a version starts – and, inside one, where a block was put in or taken out from a date (D1119) – compared there, before and after.
+  const starts = [...new Set([...(before?.versions ?? []), ...(after?.versions ?? [])].flatMap((v) => [v.from, ...v.blocks.flatMap((b) => [b.since, b.until].filter((d) => d != null))]))]
   const daysOf = (t: Template | null, id: string) => starts.map((d) => (t && templateBlockOn(t, id, d) ? 1 : 0)).join('')
   const blocks = new Set<string>()
   for (const v of before?.versions ?? []) for (const b of v.blocks) if (!after || daysOf(before, b.id) !== daysOf(after, b.id)) blocks.add(b.id)
@@ -304,7 +319,7 @@ export function templateRemovalIds(list: readonly Attachment[], templateId: stri
   const sessions = new Map((before?.versions ?? []).flatMap((v) => v.blocks.filter(isSessionEntry).map((b) => [b.id, sessionIdOf(b)] as const)))
   const gives = (t: Template | null, sid: string, date: string) => {
     const v = t ? templateVersionOn(t, date) : null
-    return !!v && sessionEntries(v).some((b) => sessionIdOf(b) === sid && dayAnswer(b, date) !== 'no')
+    return !!v && sessionEntries(v, date).some((b) => sessionIdOf(b) === sid && dayAnswer(b, date) !== 'no')
   }
   if (!after) for (const a of list) if (a.owner.scope === 'template' && a.owner.templateId === templateId) blocks.add(a.owner.blockId)
   const goes = (blockId: string, date: string | null): boolean => {
@@ -317,7 +332,7 @@ export function templateRemovalIds(list: readonly Attachment[], templateId: stri
       if (a.removedAt != null) return false
       const o = a.owner
       if (o.scope === 'template') return o.templateId === templateId && goes(o.blockId, null)
-      if (o.scope !== 'day' || o.date < tomorrow) return false
+      if (o.scope !== 'day' || o.date < tomorrow || keeps(o.date, o.blockId)) return false
       for (const b of blocks) {
         if (templateOfDayBlock({ id: o.blockId, sourceId: b }, o.date, [templateId]) === templateId) return goes(b, o.date)
         const sid = sessions.get(b)

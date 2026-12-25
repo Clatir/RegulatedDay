@@ -125,8 +125,13 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * 32 – the check-in accepted by itself (D1111, T6535: `energy.checkinAuto`, written by the leader at the start of the day's first block of work, only with the
  * setting „Check-in „jak zwykle” przyjmuje się sam” on) anchors the energy until a check-in of yours – an older version keeps it as an unknown event (the energy
  * „nieznana”, „Jak się czujesz?” still asked) and never writes one: it gives way to this one as the leader. A log without it counts as before.
+ * 33 – „Na stałe w szablonie” of the hour, of a new block and of one called off (D1119, T6625): a template's version holds a block's hour from a date
+ * (`placeFrom`) and the date it comes in or goes out (`since`, `until`) – an older version reads none of it and would make a day (`day.create`) with the
+ * block called off, or at the hour of other days: it gives way to this one as the leader.
+ *   The same release – a block put in after the fact (D1114, `block.start` `past`) was what its entry in the plan says now (T6667, `addedAsPlanned`): an older
+ *   version counts what its start wrote once – the subcategory, the cost and the length it had when it was put in.
  */
-export const RULES_VERSION = 32
+export const RULES_VERSION = 33
 
 /**
  * D1040 (T5940): the rules since which an end of a begun block by „Zaparkuj” (`block.end` rule `park`) parks it – on the list „Zaparkowane”, its rest
@@ -306,7 +311,11 @@ export type TimerEvent =
        * the group's – it costs no energy, and the foreground falls to it when the block in front ends (T1190).
        */
       group?: string
+      /** D1114: a block put into the plan after its hours had passed – with `how: 'plan'`: its plan is what happened. */
+      past?: true
     })
+  /** T6667: what the entry of a block put in after the fact (`past`) said last, as it left the plan and its run stayed (`DataFolder.keepAdded`) – no start: alone it begins nothing, an older version skips it. */
+  | (EventBase & { k: 'block.told'; block: string; at: number; bg: boolean; planned: LoggedStartPlanned })
   /**
    * The cost of a begun block changed in the window of its tile (D501) or by the bar's „Koszt bloku” (D585): from the minute of `at` the
    * block's cost is `costs` (null – its variant's or category's again) instead of what its start wrote (`block.start.planned`) – the cost of
@@ -555,6 +564,7 @@ const NEEDS: Record<string, Record<string, (v: unknown) => boolean>> = {
   'day.reissue': { snapshot: isPlain },
   'day.snapshot': { at: isNum, dayType: isStr, settings: isPlain, max: (v) => v == null || isNum(v), minRegen: (v) => v == null || (isNum(v) && v >= 0 && v <= 24 * 60) },
   'block.start': { block: isStr, at: isNum, planned: isPlain },
+  'block.told': { block: isStr, at: isNum, planned: isPlain },
   'block.pause': { block: isStr, at: isNum },
   'block.resume': { block: isStr, at: isNum },
   'block.end': { block: isStr, at: isNum },

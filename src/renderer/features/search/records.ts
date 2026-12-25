@@ -109,7 +109,8 @@ export function searchRecords(i: RecordsInput): SearchRecord[] {
   for (const t of [...i.templates].sort((a, b) => a.name.localeCompare(b.name, 'pl'))) {
     const hint = t.archived ? 'w archiwum' : undefined
     out.push({ kind: 'template', id: t.id, title: t.name, ...(hint ? { hint } : {}) })
-    for (const b of templateVersionOn(t, addDays(i.today, 1))?.blocks ?? []) {
+    // D1119: a block taken out from a date by then is none of the template's any more; one put in from a later date is.
+    for (const b of (templateVersionOn(t, addDays(i.today, 1))?.blocks ?? []).filter((x) => x.until == null || x.until > addDays(i.today, 1))) {
       out.push({ kind: 'templateBlock', id: b.id, parent: t.id, title: blockName(b, names), text: textWithSteps(b.note, b.steps), hint: `szablon: ${t.name}` })
     }
   }

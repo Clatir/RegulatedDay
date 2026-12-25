@@ -112,6 +112,7 @@ export function BlockEditor({
   computers,
   sessions,
   onChange,
+  onEnd,
   onClose,
   actions,
   readOnly,
@@ -130,9 +131,11 @@ export function BlockEditor({
   scopeNote,
   dayNotes,
   lengthSource,
+  hourSource,
   lengthByChoice = false,
   historyOf,
-  begun
+  begun,
+  past
 }: {
   block: PlanBlock
   plan: readonly PlanBlock[]
@@ -142,6 +145,8 @@ export function BlockEditor({
   sessions?: readonly SessionDef[]
   /** The fields changed (over the block as it is when the change is saved – a change made a moment before stays); answers whether it was saved when it can say (the note puts back what it shows when it was not). */
   onChange: (patch: Partial<PlanBlock>) => void | Promise<SaveAnswer>
+  /** T6669: „Godzina końca” of a block put in after the fact – the hour alone, whatever its start is once saved; left out – the new length (`onChange`). */
+  onEnd?: (endMin: number) => void
   onClose: () => void
   actions?: ReactNode
   readOnly?: boolean
@@ -199,6 +204,8 @@ export function BlockEditor({
   dayNotes?: ReactNode
   /** D649: under „Długość” – the button that writes the block's length to its source („Dziś”: a block of a template); left out – none. */
   lengthSource?: ReactNode
+  /** D1119: under „Początek” – the button that writes the block's hour to its template („Dziś”); left out – none. */
+  hourSource?: ReactNode
   /**
    * D662 (T3098): the block is defined here (a new block, a block of your own in „Dziś”, a template's, a series') – a change of its subcategory or variant
    * gives it the new choice's default length while its length is the one its choice before gave it (`chosenLength`). Left out – the length stays.
@@ -208,6 +215,8 @@ export function BlockEditor({
   historyOf?: string
   /** The block has begun (a day's panel: running, paused or over) – its length is a measure now, no hint from the history (T2933). */
   begun?: boolean
+  /** D1114: „Zaczął się · Skończył się” of a block gone by (`PastFields`), over the hours of its plan; left out – none. */
+  past?: ReactNode
 }) {
   useEscapeLayer(true, onEscape ?? onClose)
   const owner = place ? ownerToAdd(block, place) : null
@@ -345,6 +354,7 @@ export function BlockEditor({
           </div>
         </Field>
       )}
+      {past}
       <Field label="Początek" labelWidth={92}>
         <div className="flex flex-col gap-1.5">
           <Segmented
@@ -361,6 +371,8 @@ export function BlockEditor({
           ) : (
             <TimeField value={block.startMin} onCommit={(startMin) => set({ startMin })} check={skipped} commitSame={commitSame} aria-label="Godzina początku" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-start" />
           )}
+          {/* D1119: „Zapisz godzinę na stałe w szablonie” – the screen gives it when the block's hour is not its template's. */}
+          {hourSource}
         </div>
       </Field>
       <Field label="Koniec" labelWidth={92}>
@@ -369,7 +381,7 @@ export function BlockEditor({
             {forecastEndText(forecastEnd) ?? '—'}
           </span>
         ) : (
-          <EndField startMin={block.startMin} durationMin={block.durationMin} onCommit={(durationMin) => set({ durationMin })} check={skipped} commitSame={commitSame} aria-label="Godzina końca" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-end" />
+          <EndField startMin={block.startMin} durationMin={block.durationMin} onCommit={(durationMin) => (onEnd ? onEnd(block.startMin! + durationMin) : set({ durationMin }))} check={skipped} commitSame={commitSame} aria-label="Godzina końca" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-end" />
         )}
       </Field>
       <Field label="Długość" labelWidth={92} hint={routine ? `Rutyna: ${durationLabel(routineMinutes(routine))} (zwykła), ${durationLabel(routineMinutes(routine, 'worse'))} (na gorsze dni).` : undefined}>

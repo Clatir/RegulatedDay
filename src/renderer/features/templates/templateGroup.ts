@@ -14,7 +14,7 @@ import { deepEqual } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { ATTACHMENTS_UNREAD_TEXT, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
-import { costSteps, durationSteps, templateFrom, withOwnTemplateCosts, withOwnTemplateDuration, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
+import { costSteps, durationSteps, patchedPlace, templateFrom, withOwnTemplateCosts, withOwnTemplateDuration, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
 import { editOf, isSaved, rawRecord, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { toast } from '../../store/ui'
 import { groupNone, type GroupDone, type GroupUndone } from '../today/groupActions'
@@ -75,7 +75,7 @@ export async function changeTemplateGroup(t: TemplateGroupTarget, ids: readonly 
     const { rd, lectures, routines } = useData.getState()
     const day = templateDayOf(tpl, v0, sampleDay(tpl, t.from), { changes: rd.settings, lectures, routines })
     // The blocks of the day by the version's ids (a session – by its entry, D511), and back.
-    const toVersion = axisSources(day.ctx.plan, v0.blocks)
+    const toVersion = axisSources(day.ctx.plan, v0.blocks, day.ctx.date)
     const toDay = new Map([...toVersion].map(([dayId, of]) => [of, dayId]))
     const j = judgeGroup(day, ids.map((id) => toDay.get(id) ?? id), a, '')
     const back = (id: string) => toVersion.get(id) ?? id
@@ -110,7 +110,8 @@ export async function changeTemplateGroup(t: TemplateGroupTarget, ids: readonly 
       pushed = s.pushed
       const patches = new Map<string, Partial<PlanBlock>>()
       for (const p of s.patches) patches.set(p.id, { ...patches.get(p.id), ...p.patch })
-      change = (blocks) => blocks.map((b) => (patches.has(b.id) ? { ...b, ...patches.get(b.id)! } : b))
+      // D1119: a shift is the block's one place on every day of the version.
+      change = (blocks) => blocks.map((b) => (patches.has(b.id) ? patchedPlace(b, patches.get(b.id)!, day.ctx.date) : b))
     } else {
       removed = v0.blocks.flatMap((block, index) => (take.has(block.id) ? [{ block, index }] : []))
       change = (blocks) => blocks.filter((b) => !take.has(b.id))

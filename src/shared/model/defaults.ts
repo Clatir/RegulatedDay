@@ -8,11 +8,12 @@
 import type { RawRecord } from '../api'
 import { paths } from '../data/paths'
 import { ANALYSIS_CATEGORY } from './categories'
-import { besideJson, costsFromOf, durationFromOf, planBlock, selfRunJson, sourceVersionKey, templateFrom, withoutDeadSplits, type LectureSeries, type PlanBlock, type Template, type TemplateVersion } from './plan'
+import { besideJson, costsFromOf, durationFromOf, placeFromOf, planBlock, selfRunJson, sourceVersionKey, templateFrom, withoutDeadSplits, type LectureSeries, type PlanBlock, type Template, type TemplateVersion } from './plan'
 import { RD_SCHEMA, type CategoryMeta, type GeneralSettings, type Person } from './rd'
 import { moveSessions, movedTemplates } from './sessionMigration'
 import { DEFAULT_SETTINGS, type DayTypeId, type RulesSettings, type SettingsChange } from './settings'
 import { withStepsJson } from './steps'
+import { isIsoDate } from '../time/zone'
 
 /** The wizard's settings apply from the start (every day before the first one too: the day of the wizard is outside the game). */
 export const SETUP_FROM = '2020-01-01'
@@ -88,6 +89,10 @@ export function templateJson(t: Template, before?: RawRecord | null): RawRecord 
         // The cost or length from a date this version read and the model no longer has (given up, one value again, dead) goes; one it cannot read stays.
         if (!live.costsFrom && costsFromOf(out.costsFrom, b.categoryId, b.variantId)) delete out.costsFrom
         if (!live.durationFrom && durationFromOf(out.durationFrom)) delete out.durationFrom
+        // D1119: the same of its place from a date, and of the dates it was put in and taken out.
+        if (!live.placeFrom && placeFromOf(out.placeFrom)) delete out.placeFrom
+        if (live.since == null && isIsoDate(out.since)) delete out.since
+        if (live.until == null && isIsoDate(out.until)) delete out.until
         return withStepsJson(out, b.steps, raw?.steps)
       }),
       ...unreadable

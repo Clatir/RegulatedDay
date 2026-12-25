@@ -398,12 +398,12 @@ describe('podpowiedzi gestów (D10)', () => {
     await act(async () => click(q(`week-mode-${mode}`)!))
   }
 
-  it('„Tydzień” i „3 dni”: linia o kliknięciu, przeciągnięciu i Ctrl; „Agenda” jej nie ma', async () => {
+  it('„Tydzień” i „3 dni”: linia o kliknięciu, przeciągnięciu, Ctrl i Shifcie (D1117); „Agenda” jej nie ma', async () => {
     await mountWeek('week')
     const text = q('week-hint')!.textContent!
     expect(text).toContain('Kliknij pustą godzinę')
     expect(text).toContain('przeciągnij blok')
-    expect(text).toContain('Ctrl')
+    expect(text).toContain('z Ctrl – kopia · z Shiftem – z resztą dnia')
     await act(async () => click(q('week-mode-3days')!))
     expect(q('week-hint')).not.toBeNull()
     await act(async () => click(q('week-mode-agenda')!))
