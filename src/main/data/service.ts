@@ -53,6 +53,8 @@ export interface ServiceOptions {
   oneDriveRunning?: () => boolean
   /** The OneDrive process runs by the last answer (the unsettled state counts from it). */
   oneDriveProcess?: () => boolean
+  /** A phone: when its last whole sync ended (`FolderOptions.syncedAt`). */
+  syncedAt?: () => number | null
   /** What this computer must hold against sleep, after every check (the helper and the app hold it, T290, T301). */
   onPower?: (need: PowerNeed) => void
   /** The versions that ran here with their crashes (versions.json): into the presence (D162, D163). */
@@ -197,6 +199,7 @@ export class DataService {
       oneDriveRunning: o.oneDriveRunning ?? (() => true),
       idleSeconds: o.idleSeconds,
       oneDriveProcess: o.oneDriveProcess,
+      syncedAt: o.syncedAt,
       previousRun,
       worker: o.worker,
       ritualFrom: o.ritualFrom ?? null,

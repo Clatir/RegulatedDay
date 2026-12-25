@@ -258,6 +258,22 @@ describe('lista (makieta B)', () => {
       })
     }
 
+    describe('wydarzenie całodniowe uszkodzone na stałe (mówi o nim pasek z „Historią”) – tak, jakby go nie było', () => {
+      const old = paths.record('allDay', 'dawne')
+      const broken = (dir: string) => (mkdirSync(dirname(join(dir, old)), { recursive: true }), writeFileSync(join(dir, old), '{ "id": "daw'))
+      it.each([['komputer', false], ['telefon', true]])('poprawki są na liście – %s', async (_name, compact) => {
+        await monday({ compact, unread: true, prepare: broken })
+        await until(() => q('week-fixes') != null || (q('morning-steps') == null && q('morning-toggle')?.click(), false), 'poprawki')
+        expect([useData.getState().view!.problems.map((p) => p.slice(0, p.indexOf(':'))), ticks().length]).toEqual([[old], 3])
+      })
+      it.each([['komputer', false], ['telefon', true]])('bez poprawek „Zatwierdź” zamyka wiersz – %s', async (_name, compact) => {
+        const w = await monday({ compact, unread: true, prepare: (dir) => (trip(dir), broken(dir)) })
+        await until(() => q('side-b-skip') != null || (q('morning-steps') == null && q('morning-toggle')?.click(), false), 'wiersz bez poprawek')
+        await click('morning-approve')
+        await until(() => answer(w) === 'seen', 'odpowiedź')
+      })
+    })
+
     it('szablon usunięty (widać to w historii) – nie ma na co czekać: „pomiń” jak zwykle', async () => {
       const w = await monday()
       expect((await tryRemoveRecord(REL)).saved).toBe(true)

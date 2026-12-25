@@ -982,13 +982,16 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   - **Rutyny** – strona w menu bocznym i w „Więcej”, karta „odhacz kroki” w „Dziś”, linia „Rutyna: … · Kroki ▸” i linia kroku rutyny na paskach i telefonie, pole „Rutyna” w panelu bloku, „Rutyna” i
     „Zapisz jako rutynę…” w menu bloku, „Zapisz na stałe w …” przy bloku z rutyny (w okienku kosztu i pod „Koszt ▸” zamiast „Jak rutyna (…)” stoi „Bez własnego kosztu (…)”), „rutyny na gorsze dni” przy „Gorszym dniu”, rutyny w wynikach Ctrl K. Blok z rutyny zostaje w planie zwykłym
     blokiem: ma swoją nazwę, długość i koszt, można go zacząć i skończyć, nie ma tylko kroków rutyny i pytań o nie. Kroki dopisane do samego bloku zostają; krok dopisany przy schowanych „Rutynach” zapisuje się na końcu listy kroków rutyny, więc po ich
-    włączeniu wraca cała lista z odhaczeniami, a on z nią. Tak samo w bloku szablonu, w serii i w nowym bloku: kroki rutyny zostają w każdym następnym dniu, a gdy usuniesz ostatni
-    dopisany krok, blok znowu bierze kroki wprost z rutyny – także gdy rutyna zmieniła się, odkąd jej kroki są na liście bloku. Krok, który przyszedł z rutyny, zostaje jej krokiem i wtedy, gdy
-    rutyna go już nie ma albo nazywa inaczej: przy schowanych „Rutynach” go nie widać i nie liczy się jako Twój. Blok, który nie ma skąd wziąć kroków (rutyna usunięta albo bez kroków),
-    trzyma te, które przeszły z niej na jego listę – także po usunięciu ostatniego dopisanego. W bloku dnia zostają też kroki wersji na gorsze dni, kroki rutyny zmienione przez Ciebie i
-    lista, w której coś odhaczono. Gdy pliku rutyny (albo ustawień) nie da się teraz odczytać albo nie przyszedł jeszcze z OneDrive, krok się nie zapisuje – w dniu, w szablonie, w serii i w
-    nowym bloku – a dymek mówi dlaczego („Rutyny tego bloku nie da się teraz odczytać – nic nie zostało zapisane, spróbuj za chwilę.”). Rutyna usunięta to co innego: krok zapisuje się jak
-    zwykle, a blok bez kroków z niej na swojej liście ma same Twoje. Blok serii, która bierze kroki z rutyny, nie pyta wtedy o zakres – zmiana jest tego dnia. Blok kończy się po ostatnim
+    włączeniu wraca cała lista z odhaczeniami, a on z nią. Tak samo w bloku szablonu, w serii i w nowym bloku: kroki rutyny zostają w każdym następnym dniu. Lista bloku nigdy nie
+    traci kroków, których nie usuwasz: po usunięciu dopisanego kroku zostaje cała reszta. Tylko gdy ta reszta to dokładnie dzisiejsza zwykła lista rutyny (te same kroki, kolejność i czasy),
+    blok szablonu, serii i nowy blok znowu bierze kroki wprost z rutyny; w planie dnia zostaje lista, bo to kopia tego jednego dnia – także gdy krok
+    usuwasz z zakresem „Cała seria” albo „To i następne”: seria idzie znowu za rutyną, a zapisany blok dnia trzyma swoją listę (dzisiejszy, niezmieniony w swoim dniu, dalej bierze z serii
+    godzinę i resztę). Gdy rutyna zmieniła się po dopisaniu kroku, blok zostaje z
+    dawnymi krokami jako własną listą i za rutyną już nie idzie. Krok, który przyszedł z rutyny, zostaje jej krokiem i wtedy, gdy rutyna go już nie ma albo nazywa inaczej: przy schowanych
+    „Rutynach” go nie widać i nie liczy się jako Twój. Gdy pliku rutyny (albo ustawień) nie da się teraz odczytać albo nie przyszedł jeszcze z OneDrive, krok się nie zapisuje – w dniu, w szablonie, w serii i w
+    nowym bloku – a dymek mówi dlaczego („Rutyny tego bloku nie da się teraz odczytać – nic nie zostało zapisane, spróbuj za chwilę.”). Rutyna usunięta (widać to w historii albo jej
+    pliku nie ma od 10 minut w folderze, który jest dostępny i odczytany, przy działającym OneDrive; na telefonie: gdy po 10 minutach od pierwszego braku cała synchronizacja go nie przyniosła –
+    czas liczy się też przez ponowne uruchomienia aplikacji) to co innego: krok zapisuje się jak zwykle, a blok bez kroków z niej na swojej liście ma same Twoje. Blok serii, która bierze kroki z rutyny, nie pyta wtedy o zakres – zmiana jest tego dnia. Blok kończy się po ostatnim
     kroku, który widać.
     „Zapisz koszty na stałe w źródłach” pomija bloki z rutyny i podaje powód, a kreator kosztów zostawia liczby rutyn z przebiegu, żeby były po ich włączeniu.
   - **„Ocena puli”** – przycisk „Ocena puli ▸” pod „⋯” na wszystkich paskach; sygnały zostają.
@@ -1114,7 +1117,9 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   - „Zatwierdź” – z karty, z pasków (D1109) i z palety – poprawek nie przyjmuje i listy nie zamyka: „Bez odpowiedzi zostaje: 3 poprawki szablonu (przyjmuje je tylko „Przyjmij
     zaznaczone”)”; karta mówi potem „zatwierdzony · do decyzji 1”. Tak samo, póki poprawki się liczą albo czegoś, z czego się liczą – dnia tygodnia, szablonu tych dni, wydarzeń
     całodniowych, ustawień, historii długości – nie da się teraz odczytać albo nie przyszło jeszcze z OneDrive: niepełny
-    tydzień nie daje ani listy, ani „pomiń” – wiersz ma tylko „pokaż ▸”, a lista pojawia się sama po odczycie. Rozwinięta tabela to nie odpowiedź: „Zatwierdź” w pasku zostaje.
+    tydzień nie daje ani listy, ani „pomiń” – wiersz ma tylko „pokaż ▸”, a lista pojawia się sama po odczycie. Plik uszkodzony na stałe to co innego: sam się nie naprawi, a mówi o nim już pasek
+    „Nie mogę teraz odczytać: …” z „Historią”. Uszkodzone wydarzenie całodniowe liczy się więc jak w całej aplikacji – tak, jakby go nie było –, a uszkodzone zapisy spoza tego tygodnia listy
+    nie zatrzymują; zatrzymują ją tylko uszkodzone ustawienia, dzień tego tygodnia i szablon jego dni, aż je przywrócisz. Rozwinięta tabela to nie odpowiedź: „Zatwierdź” w pasku zostaje.
   - Lista liczy się z dniami, które zamknie to samo „Zatwierdź”: gdy piątek ma zaznaczone „jak zapisano”, a „Samotny spacer” nie odbył się w środę, czwartek i piątek, „0 z 3 dni” stoi
     na liście jeszcze przed kliknięciem. Gdy taki dzień zostaje otwarty (bez odpowiedzi albo po „Pomiń dni”), a po zamknięciu dałby poprawkę, to: bez innych poprawek wiersz
     czeka na niego – jak przy niepoliczonym tygodniu; gdy lista ma już inne poprawki, stoi, a pod nią jest jedno zdanie: „Po zamknięciu piątku może dojść jeszcze poprawka.” (kilka dni – „czwartku i

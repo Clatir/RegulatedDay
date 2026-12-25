@@ -90,8 +90,8 @@ export const fixesFrom = (date: string): string => addDays(date, 1)
 /**
  * The week that ended as its logs have it (D1129, `habitDay`): `days` – the days of `habitDates` read. Null – something it is counted from cannot be read whole now: the
  * week is not known, so nothing of it is counted (a list without that day would say „0 z 4 dni” of a block that took place on it) and „Zatwierdź” leaves the row waiting.
- * The same for each input (T6892): a day, the settings, the all-day events (they tell an ordinary day), a template a day was made from that is not among the templates
- * and not known to be gone.
+ * The same for each input (T6892): a day, the settings, the all-day events (they tell an ordinary day; a broken one is as none, as everywhere – never read again, it
+ * would stop the list for good), a template a day was made from that is not among the templates and not known to be gone.
  *
  * `closing` – the days the click closes, and how (`morningClosing`): they count as closed (T6889), so what their close brings stands in the list before the click. A day
  * it leaves open (no answer, „Pomiń dni”, the days not read yet, the freeze of the oldest one still to come) carries `whenClosed` too – `morningFixes`.

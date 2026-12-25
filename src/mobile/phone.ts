@@ -674,6 +674,7 @@ async function stopSync(): Promise<SyncScheduler | null> {
   c.host.fetchFile = null
   c.host.touchFiles = null
   c.host.historySource = null
+  c.host.syncedAt = null
   // A day's logs or an attachment's file it fetches now writes nothing into the mirror after this (P-20).
   await engine?.endFetches()
   // A first copy waiting for OneDrive (`Retry-After`) ends its wait too (TE-2); the scheduler's own – `stop()`.
@@ -745,6 +746,7 @@ async function startSync(folder: PhoneFolder): Promise<void> {
       const reached = through || (storageRun && c.answers > answersAtStart)
       // Only a run's end says it (T4820): the statuses between the runs – a change made here (`kick`), signing in again (`resume`) – keep it.
       if (ended) c.host.online = reached || (storageRun && c.host.online)
+      if (through && !sync.failed.length && sync.lastSync) c.host.syncedAt = Date.parse(sync.lastSync)
       was = sync.state
       show.feed(sync)
       // A run that went through: the sign-in works – a refusal said by the folders' search or the first copy is past (T4677).

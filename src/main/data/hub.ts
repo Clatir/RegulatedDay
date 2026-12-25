@@ -118,6 +118,8 @@ export interface HubOptions {
   oneDriveRunning?: () => boolean
   /** The OneDrive process runs by the last answer (the unsettled state counts from it). */
   oneDriveProcess?: () => boolean
+  /** A phone: when its last whole sync ended (T6899). */
+  syncedAt?: () => number | null
   /** What this computer must hold against sleep (after every check). */
   onPower?: ServiceOptions['onPower']
   /** The versions that ran here (into the presence). */
@@ -441,6 +443,7 @@ export class DataHub {
         appFocused: this.o.appFocused,
         oneDriveRunning: this.o.oneDriveRunning,
         oneDriveProcess: this.o.oneDriveProcess,
+        syncedAt: this.o.syncedAt,
         onPower: this.o.onPower,
         versions: this.o.versions,
         log: this.o.log,

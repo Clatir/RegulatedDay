@@ -2,8 +2,9 @@
 /**
  * The list „Kroki” of a block that takes its steps from a routine, over a real folder (D473, D1130): a new block shows and changes its own list – what you type into
  * its draft is what is saved (T6884) – and with „Rutyny” put away a step added in „Szablony”, to a series or to a new block never takes the routine's steps off the
- * days to come (T6885): the list written has them, only your steps are seen, and with the last of yours gone the block follows its routine again – also when the routine
- * has changed since its steps were copied (T6893); of one that is gone they stay in the block (T6894). A routine, or the settings, that cannot be read now is never „none” (T6892): nothing is written, and it is said why.
+ * days to come (T6885): the list written has them and only your steps are seen. The list never loses a step you do not remove (T6894): with the last of yours gone the block
+ * follows its routine again only when what is left is the very list of the routine as it is now; one you changed, of a routine changed or gone since, of another version of
+ * the series stays – and a day never follows again. A routine, or the settings, that cannot be read now is never „none” (T6892): nothing is written, and it is said why.
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -15,7 +16,8 @@ import { templateJson } from '@shared/model/defaults'
 import { planBlock, templateFrom, templateVersionOn } from '@shared/model/plan'
 import { ROUTINE_BROKEN_TEXT, ROUTINE_UNREAD_TEXT, SETTINGS_UNREAD_TEXT, stepsBesideRoutine } from '@shared/model/routineSteps'
 import { DEFAULT_SPECIAL, seriesFrom, seriesJson, type SeriesBlock } from '@shared/model/series'
-import { addStepOp, type StepOp } from '@shared/model/steps'
+import { addStepOp, stepsFrom, type Step, type StepOp } from '@shared/model/steps'
+import { addDays } from '@shared/time/zone'
 import { SeriesEditor } from '@renderer/features/series/SeriesEditor'
 import { setFeature } from '@renderer/features/settings/settingsStore'
 import { TemplatesPage } from '@renderer/features/templates/TemplatesPage'
@@ -260,7 +262,7 @@ describe('rutyny albo ustawień nie da się teraz odczytać: krok nie zabiera kr
   }, 60_000)
 })
 
-describe('rutyna zmieniona albo usunięta, odkąd jej kroki są w liście bloku (T6893, T6894)', () => {
+describe('lista bloku nigdy nie traci kroków, których nie usuwasz (T6893, T6894)', () => {
   const step = (id: string, name = id) => ({ id, name, min: 2 })
   /** The routine changed in „Rutyny” (shown for a moment, put away again). */
   const routine = async (normal: Array<{ id: string; name: string }>) => {
@@ -277,26 +279,54 @@ describe('rutyna zmieniona albo usunięta, odkąd jej kroki są w liście bloku 
     await until(() => steps().length > 0 && block().steps.length === 3, 'zapis szablonu')
   }
 
-  it('„Szablony”: rutyna dostała krok – po usunięciu ostatniego Twojego blok idzie za nią, a nie za starą kopią; to samo w serii i w bloku dnia', async () => {
+  it('„Szablony”: listę rutyny zmieniłeś w bloku przy widocznych „Rutynach” (krok usunięty, drugi przemianowany) – po usunięciu dopisanego przy schowanych zostaje', async () => {
+    await openTemplate()
+    await setFeature('routines', true)
+    await until(() => steps().length === 3, 'kroki rutyny po włączeniu')
+    await removeStep('woda')
+    await until(() => block().steps.length === 2 && steps().length === 2, 'bez „woda”')
+    const from = Object.keys(read(paths.record('template', TEMPLATE)).versions as object).sort().at(-1)!
+    expect((await changeTemplateSteps(TEMPLATE, from, 'poranek', { op: 'rename', id: 'kot', title: 'kot i pies' })).saved).toBe(true)
+    await setFeature('routines', false)
+    await until(() => steps().length === 1, '„Rutyny” znowu schowane')
+    await removeStep('leki')
+    await until(() => block().steps.length < 2, 'zapis bez kroku')
+    expect(titles(block().steps)).toEqual(['kot i pies'])
+    await until(() => steps().length === 0, 'przy schowanych „Rutynach” go nie widać')
+    await setFeature('routines', true)
+    await until(() => steps().length === 1, 'krok po włączeniu')
+    expect(steps()).toEqual(['kot i pies'])
+  }, 60_000)
+
+  it('„Cała seria”: usunięty krok ma tylko wersja od dziś – wraca do rutyny ona, a późniejsze zostają jak były: z własną listą rutyny i ta, która idzie za rutyną', async () => {
+    m = await openMorning(show(true))
+    const S1 = paths.record('series', 's1')
+    const s = seriesFrom(read(S1))!
+    const its = (kot: string) => stepsFrom([{ id: 'woda', title: 'woda', order: 0, min: 2, fromRoutine: true }, { id: 'kot', title: kot, order: 1, min: 8, fromRoutine: true }])
+    const version = (from: string, steps: Step[]) => ({ ...s.versions[0]!, from, block: { ...s.versions[0]!.block, steps } })
+    const [yours, follows] = [addDays(m.today, 30), addDays(m.today, 60)]
+    const versions = [version(s.versions[0]!.from, [...its('kot'), { id: 'leki', title: 'leki', order: 2, done: false }]), version(yours, its('kot inaczej')), version(follows, [])]
+    expect(isSaved(await updateRecord(S1, () => seriesJson({ ...s, versions })))).toBe(true)
+    await until(() => (void reloadData(true), useData.getState().series[0]?.versions.length === 3), 'seria w oknie')
+    await changeSeriesListSteps('s1', { op: 'remove', id: 'leki' }, '')
+    expect(seriesFrom(read(S1))!.versions.slice(1).map((v) => [v.from, titles(v.block.steps)])).toEqual([[m.today, []], [yours, ['woda', 'kot inaczej']], [follows, []]])
+  }, 60_000)
+
+  it('rutyna zmieniona, odkąd jej kroki są w liście: po usunięciu ostatniego Twojego zostaje dawna lista – w szablonie, w serii i w dniu; nic nie ginie', async () => {
     await openTemplate()
     await changeSeriesListSteps('s1', addStepOp('leki'), '')
     const mine = planBlock({ id: 'moj', categoryId: 'rutyny', startMin: 15 * 60, durationMin: 30, origin: 'user', routine: 'r1' })!
     await changeBlockSteps(m!.today, mine, addStepOp('leki'))
     const day = () => (m!.day(m!.today).blocks as Array<{ id: string; steps?: Array<{ id: string; title: string }> }>).find((b) => b.id === 'moj')!
-    expect(titles(day().steps)).toEqual(['woda', 'kot', 'leki'])
-    await routine([step('woda'), step('kot'), step('spacer')])
+    const series = () => seriesFrom(read(paths.record('series', 's1')))!.versions.at(-1)!.block.steps
+    await routine([step('woda'), step('kot', 'kot i pies'), step('spacer')])
     expect(steps()).toEqual(['leki'])
     await removeStep('leki')
     await until(() => block().steps.length !== 3, 'zapis bez kroku')
-    expect(block().steps).toEqual([])
-    await until(() => steps().length === 0, 'lista bez kroków')
-    const series = () => seriesFrom(read(paths.record('series', 's1')))!.versions.at(-1)!.block.steps
     await changeSeriesListSteps('s1', { op: 'remove', id: series().at(-1)!.id }, '')
-    expect(series()).toEqual([])
     await changeBlockSteps(m!.today, mine, { op: 'remove', id: day().steps!.at(-1)!.id })
-    expect(day().steps ?? []).toEqual([])
-    // Nothing of the routine's was ticked: the day does not hold its old list either.
-    expect(Object.keys((m!.day(m!.today).routineSteps as object | undefined) ?? {})).toEqual([])
+    expect({ szablon: titles(block().steps), seria: titles(series()), dzień: titles(day().steps) }).toEqual({ szablon: ['woda', 'kot'], seria: ['woda', 'kot'], dzień: ['woda', 'kot'] })
+    await until(() => steps().length === 0, 'przy schowanych „Rutynach” ich nie widać')
   }, 60_000)
 
   it('krok usunięty z rutyny i przemianowany w niej: stara kopia nie staje się Twoim krokiem, a Twój zostaje', async () => {
@@ -311,9 +341,15 @@ describe('rutyna zmieniona albo usunięta, odkąd jej kroki są w liście bloku 
     await removeStep('leki')
     await until(() => block().steps.length === 3 && steps().length === 1, 'bez pierwszego')
     expect(steps()).toEqual(['spacer'])
-    await removeStep('spacer')
-    await until(() => block().steps.length < 3, 'bez ostatniego')
-    expect(block().steps).toEqual([])
+  }, 60_000)
+
+  it('blok dnia: po usunięciu ostatniego Twojego kroku lista rutyny zostaje w bloku – kopia tylko tego dnia', async () => {
+    m = await openMorning(show(true))
+    const mine = planBlock({ id: 'dzien', categoryId: 'rutyny', startMin: 15 * 60, durationMin: 30, origin: 'user', routine: 'r1' })!
+    await changeBlockSteps(m.today, mine, addStepOp('leki'))
+    const day = () => (m!.day(m!.today).blocks as Array<{ id: string; steps?: Array<{ id: string; title: string }> }>).find((b) => b.id === 'dzien')!
+    await changeBlockSteps(m.today, mine, { op: 'remove', id: day().steps!.at(-1)!.id })
+    expect(titles(day().steps)).toEqual(['woda', 'kot'])
   }, 60_000)
 
   it('rutyna usunięta: po usunięciu ostatniego Twojego kroku kroki z niej zostają w bloku – w szablonie, w serii i w dniu; po włączeniu „Rutyn” widać je wszystkie', async () => {

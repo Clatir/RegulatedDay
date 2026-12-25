@@ -30,7 +30,7 @@ export interface ParsedData {
   attachments: Attachment[]
   /** Attachments whose file is not on this computer yet (`DataView.attachmentsMissing`). */
   attachmentsMissing: ReadonlySet<string>
-  /** Left out of the lists: not readable now (`DataView.unread`). */
+  /** Left out of the lists: not readable now – broken ones are not among them (`DataView.unread`). */
   unread: ReadonlySet<string>
   /** Templates and routines known to be gone (`DataView.gone`); null – not told. */
   gone: ReadonlySet<string> | null

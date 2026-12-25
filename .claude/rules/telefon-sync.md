@@ -93,5 +93,6 @@ Reszta telefonu – reguły `telefon.md`.
 - Przegląd scalenia TELN1 (T4800–T4808): znaki `rd.phone.copied`/`copyGone` z `catch` (`mark`, `copiedOf` – nigdy nieudany start, T4800);
   ten sam folder po przerwanej kopii – `runFirstSync`, nie `openFolder` (T4801); start: `files.load` najwyżej
   `LOAD_WAIT_MS` (60 s, nieliczony nieudany start – T4821), `lastPull` w `copyDone` – `DB_WAIT_MS` (T4804); `host.online` (D868) liczone tylko na
-  końcu przebiegu (T4820) – przebieg „error” przy pamięci odciętej z odpowiedzią OneDrive (`ctx.answers`) dotarł, bez odpowiedzi – bez zmiany (T4803); `fetchHistory` przepuszcza `FetchesEndedError` → `NOT_READY` w `historyRemote`, `RecordHistory.fetched` go
+  końcu przebiegu (T4820) – przebieg „error” przy pamięci odciętej z odpowiedzią OneDrive (`ctx.answers`) dotarł, bez odpowiedzi – bez zmiany (T4803); `host.syncedAt` (T6899, `dane-usuniete.md`) –
+  koniec ostatniej całej synchronizacji bez odmówionych plików, zerowany w `stopSync`; `fetchHistory` przepuszcza `FetchesEndedError` → `NOT_READY` w `historyRemote`, `RecordHistory.fetched` go
   nie łapie, `list`/`joinOne` – „nie teraz” (T4805); `startSync` przenosi `lastSync` do harmonogramu (T4808).

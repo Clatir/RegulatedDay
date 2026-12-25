@@ -501,18 +501,44 @@ describe('„Rutyny” schowane: rutyna, której kroki są w liście bloku (T689
   const mine = ok(ownStepsChanged(block(), { op: 'add', id: 'leki', title: 'leki', after: null }, away([its]))).steps
   const names = (l: readonly Step[]) => l.map((s) => s.title)
 
-  it('po usunięciu ostatniego Twojego kroku – znowu z rutyny, także zmienionej i bez kroku; rutyny nie ma albo nie ma kroków – lista bloku zostaje', () => {
-    const [first, ...rest] = its.normal
-    for (const now of [its, { ...its, normal: [...its.normal, { id: 'n', name: 'Spacer', min: 5 }] }, { ...its, normal: rest }, { ...its, normal: [{ ...first!, name: 'Inaczej' }] }])
-      expect(ok(ownStepsChanged(block(mine), { op: 'remove', id: 'leki' }, away([now]))).steps).toEqual([])
-    // Nothing to take them from: they stay in the block – not seen now, all there once „Rutyny” are back.
-    for (const now of [away([], () => null), away([]), away([{ ...its, normal: [] }])]) {
-      const left = ok(ownStepsChanged(block(mine), { op: 'remove', id: 'leki' }, now)).steps
-      expect(left).toEqual(mine.slice(0, -1))
-      expect(stepsBesideRoutine(block(left), now.routines)).toEqual([])
-      // … and the next one goes after them.
-      expect(names(ok(ownStepsChanged(block(left), { op: 'add', id: 'kawa', title: 'kawa', after: null }, now)).steps)).toEqual([...names(left), 'kawa'])
+  const drop: StepOp = { op: 'remove', id: 'leki' }
+
+  it('po usunięciu Twojego kroku blok wraca do rutyny ([]) tylko, gdy zostaje dokładnie jej dzisiejsza lista; inaczej zostaje to, co zostało (T6894)', () => {
+    expect(ok(ownStepsChanged(block(mine), drop, away([its]))).steps).toEqual([])
+    const [first, second, ...rest] = its.normal
+    const others: Array<[string, RoutinesNow]> = [
+      ['rutyna dostała krok', away([{ ...its, normal: [...its.normal, { id: 'n', name: 'Spacer', min: 5 }] }])],
+      ['rutyna straciła krok', away([{ ...its, normal: [second!, ...rest] }])],
+      ['krok przemianowany w rutynie', away([{ ...its, normal: [{ ...first!, name: 'Inaczej' }, second!, ...rest] }])],
+      ['inne minuty', away([{ ...its, normal: [{ ...first!, min: 59 }, second!, ...rest] }])],
+      ['inna kolejność', away([{ ...its, normal: [second!, first!, ...rest] }])],
+      ['rutyna usunięta', away([], () => null)],
+      ['rutyna bez kroków', away([{ ...its, normal: [] }])]
+    ]
+    for (const [what, now] of others) {
+      const left = ok(ownStepsChanged(block(mine), drop, now)).steps
+      expect(left, what).toEqual(mine.slice(0, -1))
+      // Not seen now, all there once „Rutyny” are back – and the next step goes after them.
+      expect(stepsBesideRoutine(block(left), now.routines), what).toEqual([])
+      expect(names(ok(ownStepsChanged(block(left), { op: 'add', id: 'kawa', title: 'kawa', after: null }, now)).steps), what).toEqual([...names(left), 'kawa'])
     }
+  })
+
+  it('lista zmieniona przez Ciebie przy widocznych „Rutynach” (krok usunięty i przemianowany, wersja na gorsze dni) zostaje (T6894)', () => {
+    const shown: RoutinesNow = { routines: [its], away: false }
+    const less = ok(ownStepsChanged(block(mine), { op: 'remove', id: 'a' }, shown)).steps
+    const yours = ok(ownStepsChanged(block(less), { op: 'rename', id: 'b', title: 'inaczej' }, shown)).steps
+    expect(names(ok(ownStepsChanged(block(yours), drop, away([its]))).steps)).toEqual(['inaczej', ...names(yours).slice(1, -1)])
+    const worse = [...routineList({ ...its, worse: its.normal.slice(0, 1) }, 'worse'), { id: 'leki', title: 'leki', order: 1, done: false }]
+    expect(ok(ownStepsChanged(block(worse), drop, away([{ ...its, worse: its.normal.slice(0, 1) }]))).steps.map((s) => s.id)).toEqual(['a'])
+  })
+
+  it('zmiana kroku, którego ta lista nie ma (inna wersja serii), niczego w niej nie zmienia – także listy równej rutynie i pustej (T6894)', () => {
+    const whole = routineList(its, 'normal')
+    const yours = [{ ...whole[0]!, title: 'inaczej' }]
+    for (const steps of [whole, yours, []] as Step[][])
+      for (const op of [drop, { op: 'rename', id: 'leki', title: 'inne' }, { op: 'min', id: 'leki', min: 5 }, { op: 'move', id: 'leki', before: 'a' }] as StepOp[])
+        for (const now of [its, { ...its, normal: its.normal.slice(1) }]) expect(ok(ownStepsChanged(block(steps), op, away([now]))).steps, `${op.op} ${steps.length}`).toEqual(steps)
   })
 
   describe('na dniu', () => {
@@ -551,18 +577,20 @@ describe('„Rutyny” schowane: rutyna, której kroki są w liście bloku (T689
       }
     })
 
-    it('kroki rutyny zmienione przez Ciebie przy widocznych „Rutynach” i lista zaczęta (coś odhaczone) – zostają; nietknięta idzie znowu za rutyną', () => {
+    it('w dniu lista zostaje bez usuniętego kroku i nic poza nim nie znika: nietknięta, zmieniona przez Ciebie, zaczęta – także po zmianie rutyny', () => {
       const more = { ...its, normal: [...its.normal, { id: 'n', name: 'Spacer', min: 5 }] }
       for (const how of [{ away: false }, { away: true }]) {
         const day = change(null, add, { routines: [its], ...how })
+        const left = change(day, remove, away([its]))
+        expect(dayBlockNow(left, DAY, b).steps.map((s) => s.id)).toEqual(['a', 'b', 'c'])
+        // The copy of this very day: the routine changed since does not change it.
+        expect(shown(left, [more])).toEqual(['a', 'b', 'c'])
+        expect(shownSteps(dayBlockNow(left, DAY, b), [more], dayFileFrom(left, DAY), true)).toEqual([])
+        expect(shown(change(left, { op: 'add', id: 'kawa', title: 'kawa', after: null }, away([more])), [more])).toEqual(['a', 'b', 'c', 'kawa'])
         const less = change(day, { op: 'remove', id: 'b' }, { routines: [its], away: false })
         expect(shown(change(less, remove, away([its])), [its])).toEqual(['a', 'c'])
         const ticked = ok(tickEdits({ date: DAY, day, block: b, stepId: 'a', done: true, task: null, routines: [its], away: false })).day
-        const left = change(ticked, remove, away([its]))
-        expect(shown(left, [its])).toEqual(['a ✓', 'b', 'c'])
-        expect(shown(left, [more])).toEqual(['a ✓', 'b', 'c'])
-        // Nothing touched: the routine's again, as it will be.
-        expect(shown(change(day, remove, away([its])), [more])).toEqual(['a', 'b', 'c', 'n'])
+        expect(shown(change(ticked, remove, away([its])), [its])).toEqual(['a ✓', 'b', 'c'])
       }
     })
   })

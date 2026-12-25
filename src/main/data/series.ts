@@ -33,8 +33,8 @@ import {
 } from '@shared/engine/series'
 import { featureOn } from '@shared/model/features'
 import { rdFrom } from '@shared/model/rd'
-import { ROUTINE_BROKEN_TEXT, ROUTINE_UNREAD_TEXT, SETTINGS_UNREAD_TEXT, type RoutinesNow } from '@shared/model/routineSteps'
-import { stepOpFrom, type StepOp } from '@shared/model/steps'
+import { ROUTINE_BROKEN_TEXT, ROUTINE_UNREAD_TEXT, SETTINGS_UNREAD_TEXT, routineList, type RoutinesNow } from '@shared/model/routineSteps'
+import { sameStepList, stepOpFrom, type StepOp } from '@shared/model/steps'
 import { newId } from '@shared/model/ids'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import {
@@ -189,17 +189,25 @@ const begun = (day: TodayDay, id: string): boolean => {
 /**
  * Today's occurrence of the series of `root` written as the change leaves the series (`next` – the series after it): it
  * comes, changes or goes in today's file, and pushes apart what is after it (`todayOccurrenceEdit`); `remove` – a removal
- * or an end (also one changed today goes).
+ * or an end (also one changed today goes). `listed` – a change of its steps, as a day's entry takes it: today's list never goes back to the routine's (T6894).
  */
-async function today(io: SeriesIo, b: Base, t: Touched, root: string, next: readonly Series[], remove = false, own: { was: PlanBlock; next: PlanBlock } | null = null): Promise<void> {
+async function today(io: SeriesIo, b: Base, t: Touched, root: string, next: readonly Series[], remove = false, own: { was: PlanBlock; next: PlanBlock } | null = null, listed: ((b: PlanBlock) => PlanBlock) | null = null): Promise<void> {
   const rel = paths.day(b.today)
   const raw = await t.get(rel)
   const day = await dayOf(io, b, b.today, raw)
   const id = seriesBlockId(b.today, root)
   const type = day.ctx.snapshot.dayType
+  // The routine's list today keeps where the series follows the routine (T6894) is no change of its day: it stays, and the rest goes with the series.
+  const had = raw ? dayFileFrom(raw, b.today).blocks.find((x) => x.id === id)?.steps : undefined
+  const itsList = (x: PlanBlock) => had && !x.steps.length && b.inp.routines.some((r) => r.id === x.routine && sameStepList(had, routineList(r, 'normal')))
+  const occurrence = (plans: readonly SeriesPlan[]): PlanBlock | null => {
+    const x = seriesBlocks(plans.filter((p) => p.series.root === root), b.today, type, io.holidays).find((y) => y.id === id)
+    return x ? (itsList(x) ? { ...x, steps: had! } : x) : null
+  }
   // `own`: today is the day it is changed from – its own entry with the changed fields (T715).
-  const was = own?.was ?? seriesBlocks(b.inp.series.filter((p) => p.series.root === root), b.today, type, io.holidays).find((x) => x.id === id) ?? null
-  const now = own?.next ?? seriesBlocks(plansOf(io, b, next).filter((p) => p.series.root === root), b.today, type, io.holidays).find((x) => x.id === id) ?? null
+  const was = own?.was ?? occurrence(b.inp.series)
+  const occ = occurrence(plansOf(io, b, next))
+  const now = own?.next ?? (occ && was && listed ? { ...occ, steps: listed(was).steps } : occ)
   const after = todayOccurrenceEdit(raw, day, id, was, now, remove)
   if (after) t.set(rel, after)
 }
@@ -421,7 +429,7 @@ export function seriesChange(io: SeriesIo, target: unknown, scope: unknown, patc
       if (scope === 'only') {
         if (!tg.date || !tg.block || !p0 || (!p0.block && !p0.stepsOp)) throw new SeriesEditError('invalid', '„Tylko to” zmienia jedno wystąpienie – wybierz blok dnia.')
         // The occurrence's list changed by the op as the day holds it now (T790).
-        const listed = withStepsOp(tg.block, p0.stepsOp, now)
+        const listed = withStepsOp(tg.block, p0.stepsOp, now, true)
         if ('error' in listed) throw new SeriesEditError('invalid', listed.error)
         // The occurrence's own fields with the change (checked as a block of a file).
         const own = seriesBlockFrom({ ...listed, ...p0.block, startMin: p0.block?.startMin ?? plannedStartMin(tg.block, tg.day!.ctx.plan) })
@@ -453,14 +461,17 @@ export function seriesChange(io: SeriesIo, target: unknown, scope: unknown, patc
       const entryOf = async (date: string) => dayFileFrom((await t.get(paths.day(date))) ?? {}, date).blocks.find((x) => x.id === tb!.id) ?? null
       const own = tg.date && tb && (p.block || p.stepsOp) && tg.date >= b.today && !(tg.date === b.today && tg.day && begun(tg.day, tb.id)) ? await entryOf(tg.date) : null
       // Its own entry with the change: the fields, and the op on the entry's own list (refused there – the list as it was).
-      const ownNext = own ? withStepsOp({ ...own, ...p.block }, p.stepsOp, now) : null
-      const ownAfter = own && ownNext ? ('error' in ownNext ? { ...own, ...p.block } : ownNext) : null
+      const listed = (x: PlanBlock): PlanBlock => {
+        const out = withStepsOp(x, p.stepsOp, now, true)
+        return 'error' in out ? x : out
+      }
+      const ownAfter = own && listed({ ...own, ...p.block })
       if (own && ownAfter && tg.date! > b.today) {
         const r = paths.day(tg.date!)
         t.set(r, putBlock(dayRaw(await t.get(r), tg.date!), ownAfter))
       }
       if (own && ownAfter && tg.date === b.today) await today(io, b, t, s.root, next, false, { was: own, next: ownAfter })
-      else await today(io, b, t, s.root, next)
+      else await today(io, b, t, s.root, next, false, null, p.stepsOp ? listed : null)
       // An end moved earlier takes the occurrences changed on their days after it, as „Zakończ serię” does (D404) – with
       // their own attachments (D421, T920).
       const lastAfter = seriesLast(changed, typeOf(b), io.holidays)

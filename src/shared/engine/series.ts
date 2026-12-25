@@ -185,11 +185,11 @@ export interface SeriesPatch {
 
 /**
  * A block (of a version, of a day's entry) with its list changed by `op`; refused – why. No op: as it is. `now` – „Rutyny” put away: the steps it takes from
- * its routine stay in the list written (D1130, `ownStepsChanged`).
+ * its routine stay in the list written (D1130, `ownStepsChanged`); `day` – a day's entry: its list stays its own (T6894).
  */
-export function withStepsOp<T extends { steps: Step[]; routine?: string | null }>(b: T, op: StepOp | undefined, now?: RoutinesNow): T | { error: string } {
+export function withStepsOp<T extends { steps: Step[]; routine?: string | null }>(b: T, op: StepOp | undefined, now?: RoutinesNow, day = false): T | { error: string } {
   if (!op) return b
-  const next = ownStepsChanged(b, op, now)
+  const next = ownStepsChanged(b, op, now, day)
   return 'error' in next ? next : { ...b, steps: freshSteps(next.steps) }
 }
 

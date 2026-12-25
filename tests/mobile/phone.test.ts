@@ -508,6 +508,35 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     expect(state()).toMatchObject({ phase: 'ready', message })
   })
 
+  it('szablon z rutyną, której pliku nie ma: „usunięta” dopiero po całej synchronizacji 10 minut po pierwszym braku – nie bez sieci ani z plikiem, którego OneDrive odmówił (T6899)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], shouldAdvanceTime: true })
+    const block = { id: 'poranek', categoryId: 'rutyny', startMin: 540, durationMin: 30, origin: 'template', routine: 'r1' }
+    drive.put(`${A}/${paths.record('template', 't1')}`, JSON.stringify({ schema: 1, id: 't1', name: 'T', dayType: 'zwykly', weekdays: [], archived: false, versions: { '2026-01-01': { blocks: [block] } } }))
+    await connect()
+    await phone.syncNow()
+    const gone = async () => (await host.api.dataView()).gone
+    expect(await gone()).toEqual([])
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    expect(await gone(), 'no sync since').toEqual([])
+    drive.offline = true
+    await phone.syncNow()
+    expect(await gone(), 'no network').toEqual([])
+    drive.offline = false
+    drive.put(`${A}/${paths.record('routine', 'r1')}`, JSON.stringify({ schema: 1, id: 'r1', name: 'Poranna', normal: [], worse: [], archived: false }))
+    drive.failWhen(/content|download/i, 423, 1000)
+    await phone.syncNow()
+    expect(state().sync.failed.map((f) => f.rel)).toEqual([paths.record('routine', 'r1')])
+    expect(await gone(), 'the file refused').toEqual([])
+    drive.remove(`${A}/${paths.record('routine', 'r1')}`)
+    await phone.syncNow()
+    expect(state().sync.failed).toEqual([])
+    expect(await gone()).toEqual([paths.record('routine', 'r1')])
+    // Another folder: its syncs say nothing of this one.
+    expect(host.syncedAt).not.toBeNull()
+    await phone.signOut()
+    expect(host.syncedAt).toBeNull()
+  })
+
   it('linia „Telefon nie łączy się teraz z OneDrive” zamknięta „×”: ponowienie, które nie dotarło do OneDrive, jej nie przywraca (D868, przegląd TELN3)', async () => {
     // The bar leaves the sync lines out at night (`syncView`; T4772): the clock stands at noon of today, whatever the time of the run (it goes on from there).
     const noon = new Date()

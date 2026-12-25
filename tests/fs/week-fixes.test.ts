@@ -4,7 +4,7 @@
  * clicked or put elsewhere – never from what ran by the plan; a day unlike the others is no habit; the bar's „Zatwierdź” takes none of the fixes – nor closes a list
  * it cannot count, a log of the week not readable now.
  */
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -199,6 +199,54 @@ describe('„Co poprawić” z prawdziwych zapisów tygodnia (D1129)', () => {
       }
       const { view, fixes } = await now()
       expect([view.unread, view.gone, fixes]).toEqual([[], [], []])
+    })
+
+    describe('plik uszkodzony na stałe (nie: nieczytelny przez chwilę) – mówi o nim już pasek „Nie mogę teraz odczytać” (`problems`)', () => {
+      const broken = (rel: string) => () => {
+        const was = existsSync(join(dir, rel)) ? readFileSync(join(dir, rel)) : null
+        mkdirSync(dirname(join(dir, rel)), { recursive: true })
+        writeFileSync(join(dir, rel), '{ "id": "urw')
+        return () => (was ? writeFileSync(join(dir, rel), was) : rmSync(join(dir, rel)))
+      }
+
+      it.each([
+        ['wydarzenie całodniowe sprzed roku', paths.record('allDay', 'dawne'), 'zapisze'],
+        ['rutyna', paths.record('routine', 'dawna'), 'zapisze'],
+        ['plik dnia sprzed miesiąca', paths.day(addDays(MON, -30)), 'zapisze'],
+        // The day itself is made from the templates: a click on it says which file, the list is counted all the same.
+        ['szablon spoza tego tygodnia', paths.record('template', 'dawny'), 'odmówi']
+      ])('%s nie dotyczy tego tygodnia: „Co poprawić” policzone, wiersz zamyka się jak zwykle', async (_name, rel, click) => {
+        const { w } = await other(broken(rel))
+        const m = (await w.hub.morning!.list())!
+        expect(m.write.rows).toContain('sideB')
+        expect(ofWeek(m)).toEqual([])
+        const why: string[] = []
+        await w.hub.morning!.approve(m, (x) => why.push(x))
+        if (click === 'zapisze') expect([why, asked()?.sideB]).toEqual([[], 'seen'])
+        else expect([why.length, why[0], asked()?.sideB]).toEqual([1, expect.stringContaining(rel), undefined])
+      })
+
+      it('wydarzenie całodniowe tego tygodnia: jak wszędzie – tak, jakby go nie było; poprawki są na liście', async () => {
+        const { w } = await other(broken(TRIP))
+        const view = await w.hub.view()
+        expect(view.problems.map((p) => p.slice(0, p.indexOf(':')))).toEqual([TRIP])
+        expect(ofWeek((await w.hub.morning!.list())!)).toEqual([{ row: 'sideB', label: '3 poprawki szablonu', why: 'przyjmuje je tylko „Przyjmij zaznaczone”' }])
+      })
+
+      it('szablon dni tego tygodnia zatrzymuje listę, a `problems` mówi, który plik przywrócić; przywrócony – jak zwykle', async () => {
+        await seedWeek(dir)
+        const back = broken(TEMPLATE)()
+        const w = await week(null, undefined, 'pcb')
+        const count = async () => {
+          const view = await w.hub.view()
+          const world: MorningWorld = { ...parsedView(view), calibration: false }
+          const days = Object.fromEntries(await Promise.all(habitDates(WEEK_TODAY).map(async (d) => [d, await w.hub.day(d)] as const)))
+          return { problems: view.problems.map((p) => p.slice(0, p.indexOf(':'))), fixes: morningFixes(WEEK_TODAY, morningHabits(WEEK_TODAY, days, world, Date.now()), world, w.names, w.history)?.length ?? null }
+        }
+        expect(await count()).toEqual({ problems: [TEMPLATE], fixes: null })
+        back()
+        expect(await count()).toEqual({ problems: [], fixes: 3 })
+      })
     })
 
     it('szablon usunięty (mówi to historia, także innemu komputerowi) – lista bez niego; bez śladu usunięcia – nieznana', async () => {

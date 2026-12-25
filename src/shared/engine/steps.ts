@@ -19,7 +19,7 @@ import { dayFileFrom, withTemplateVersion, type DayFile, type PlanBlock, type Te
 import { requestFrom, type RequestRecord } from '../model/requests'
 import { ownStepsChanged, routineCopy, routineList, routineStepsOf, routineUnread, stepsBesideRoutine, type RoutinesNow, type RoutineSteps } from '../model/routineSteps'
 import type { Routine, RoutineVersion } from '../model/routines'
-import { applyStepOp, doneSetFrom, refusalFor, sameStepList, withDone, withStepsJson, type Step, type StepOp } from '../model/steps'
+import { applyStepOp, doneSetFrom, refusalFor, withDone, withStepsJson, type Step, type StepOp } from '../model/steps'
 import { isRestOf } from './restBlock'
 
 /** Why a tick does nothing: the step is not in the block any more (removed on another computer). */
@@ -80,31 +80,23 @@ export function taskStepsRaw(raw: Raw, op: StepOp): { raw: Raw; steps: Step[] } 
  * The day's file with a block's list changed by `op` (a removed step loses its tick of the day). A list of the block's routine
  * (D473, `routines` given) changed becomes the block's own (T1102): the routine's list with the op, the day's entry of it gone. `away` – „Rutyny” are put
  * away (D1130): the same list is written – a list without the routine's steps would never give them back –, and the day keeps the routine's beside it: by it
- * its steps stay known (`stepsBesideRoutine`), whatever the routine becomes; with your last step removed the block takes them from the routine again, as in a template
- * (T6893 – the list the day keeps stays only when a step of it is ticked or its version was picked) – only when what is left is that very list and the routine is still
- * there with steps: anything else (the worse days' version, one you changed, one begun, of a routine gone) would be lost, so it stays in the block (T6894).
+ * its steps stay known (`stepsBesideRoutine`), whatever the routine becomes. With your last step removed the routine's stay in the block: the copy is this day's alone (T6894).
  * `unread` – the routine the change needs is not known now: refused (T6892, `routineUnread`), unless the day keeps its list.
  */
 export function dayStepsRaw(raw: Raw | null, date: string, b: PlanBlock, op: StepOp, routines?: readonly Routine[], away: boolean | null = false, unread?: RoutinesNow['unread']): { raw: Raw; block: PlanBlock } | { error: string } {
   const base = dayRaw(raw, date)
   const file = dayFileFrom(base, date)
   const cur = dayBlockNow(base, date, b, file)
-  const entry = file.routineSteps?.[b.id]
-  const entries = entry && entry.routine === cur.routine ? { [b.id]: entry } : undefined
-  const why = entries && away != null ? null : routineUnread(cur, { routines: routines ?? [], away, ...(unread ? { unread } : {}) }, away !== false || !cur.steps.length)
+  const kept = file.routineSteps?.[b.id]?.routine === cur.routine
+  const why = kept && away != null ? null : routineUnread(cur, { routines: routines ?? [], away, ...(unread ? { unread } : {}) }, away !== false || !cur.steps.length)
   if (why) return { error: why }
   const routine = routineStepsNow(base, date, cur, routines, file)
   const next = applyStepOp(routine ? routineCopy(routine.steps) : cur.steps, op)
   if ('error' in next) return next
-  const ticked = stepsDoneIn(base, b.id)
-  const source = away === true && op.op === 'remove' && !cur.task ? routines?.find((r) => r.id === cur.routine && r.normal.length > 0) : undefined
-  const back = !!source && sameStepList(next.steps, entries ? entry!.steps : routineList(source, 'normal')) && (!!entries || !next.steps.some((s) => ticked.includes(s.id)))
-  const block = { ...cur, steps: back ? [] : next.steps }
+  const block = { ...cur, steps: next.steps }
   let out = putBlock(base, block)
-  if (back) {
-    if (entries && entry!.version === 'normal' && !entry!.steps.some((s) => ticked.includes(s.id))) out = setRoutineSteps(out, b.id, null)
-  } else if (routine && !(away && routine.kept)) out = setRoutineSteps(out, b.id, away ? { routine: routine.routineId, version: routine.version, steps: routine.steps } : null)
-  if (op.op === 'remove' && ticked.includes(op.id)) out = setStepDone(out, b.id, op.id, false)
+  if (routine && !(away && routine.kept)) out = setRoutineSteps(out, b.id, away ? { routine: routine.routineId, version: routine.version, steps: routine.steps } : null)
+  if (op.op === 'remove' && stepsDoneIn(base, b.id).includes(op.id)) out = setStepDone(out, b.id, op.id, false)
   return { raw: out, block }
 }
 

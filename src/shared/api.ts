@@ -509,7 +509,7 @@ export interface DataView {
   attachmentsMissing: string[]
   /**
    * What the lists above leave out because it cannot be read now and never was here (T6892): files of records, the folder of a list that could not be listed,
-   * `rd.json` – unknown, never „none”. No warning of its own (`problems` has the broken ones): whoever counts or writes from a list asks it first.
+   * `rd.json` – unknown, never „none”: whoever counts or writes from a list asks it first. A broken record is not among them: it is as none, and `problems` says so.
    */
   unread?: string[]
   /**
