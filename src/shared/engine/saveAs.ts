@@ -12,7 +12,7 @@
  * in the plan and those anchored to it („bez godziny”, `TemplateSave.left`) – a routine takes them as steps after the others, in the plan's order.
  */
 import type { DaySnapshot } from '../model/events'
-import { BLOCK_NAME_MAX, isSessionEntry, planBlock, selfRunFrom, sessionIdOf, templateBlocksOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
+import { BLOCK_NAME_MAX, isSessionEntry, PLAN_MAX, planBlock, selfRunFrom, sessionIdOf, templateBlocksOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
 import { MAX_STEPS, STEP_RANGE, type RoutineStep } from '../model/routines'
 import type { DayTypeId } from '../model/settings'
 import { freshSteps } from '../model/steps'
@@ -227,7 +227,8 @@ export function templateBlocksOf(
         id,
         categoryId: b.categoryId,
         variantId: b.variantId,
-        startMin: dayStart == null ? null : hourOf(b, dayStart),
+        // At most 3:59 (`PLAN_MAX`): a later hour would not be read back, and the block with it.
+        startMin: dayStart == null ? null : Math.min(PLAN_MAX, hourOf(b, dayStart)),
         anchor,
         durationMin: b.durationMin,
         fixed: b.fixed,

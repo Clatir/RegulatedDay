@@ -2,7 +2,8 @@
  * „Na stałe w szablonie” (D1119) na prawdziwym folderze danych, przez zapis okna (`features/plan/permanent.ts`): godzina, nowy i odwołany blok w szablonie od
  * daty, dymek ze słowami i „Cofnij” dopiero po zapisie; „Cofnij” oddaje całość (szablon, dzień, załącznik) także po późniejszej zmianie innego bloku; zapis
  * spotkany ze zmianą z innego komputera nie zostawia dnia bez bloku; ta sama zmiana na drugim komputerze – bez pytania. „Dziś” jest założone przez
- * prowadzącego (`day.create` w logu, jak po 4:00), dni następne powstają z szablonu.
+ * prowadzącego (`day.create` w logu, jak po 4:00), dni następne powstają z szablonu. Zegar stoi zawsze na tym samym dniu (przed tygodniem, w którym sesje USA
+ * zaczynają się godzinę wcześniej, i zmianą czasu), więc każdy przebieg jest taki sam; `RD_PROBE_SEEDS=<ile>` – prawdziwa data i tyle ziaren próby losowej.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,17 +14,25 @@ import { marketDay } from '@shared/calendar/holidays'
 import { paths } from '@shared/data/paths'
 import { createDay, templateBlockId } from '@shared/engine/createDay'
 import { groupOf, plannedStart } from '@shared/engine/parallel'
+import { copiedTemplate } from '@shared/engine/planEdit'
 import { horizonDay } from '@shared/engine/week'
 import { plDayMonth } from '@shared/format'
 import { attachmentJson, attachmentRel } from '@shared/model/attachment'
-import { dayFileFrom, templateBlocksOn, type PlanBlock, type Template } from '@shared/model/plan'
+import { templateJson } from '@shared/model/defaults'
+import { dayFileFrom, PLAN_MAX, templateBlocksOn, type PlanBlock, type Template } from '@shared/model/plan'
 import { DEFAULT_SESSIONS } from '@shared/model/settings'
+import { shiftDate } from '@shared/shiftDate'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import type { DayContext, DayState } from '@shared/engine/day'
 import { parkedItems } from '@shared/engine/parked'
 import { DataHub } from '../../src/main/data/hub'
 import { probe, type ProbeCount } from './permanentProbe'
+
+/** The seeds of the probe asked for (with the real date); 0 – the test's own. */
+const SEEDS = Number(process.env.RD_PROBE_SEEDS ?? 0)
+// The clock of the app's test runs (ZT1), before anything reads it: Wednesday 21.10.2026, 10:00.
+if (!SEEDS) shiftDate(Date.parse('2026-10-21T10:00:00+02:00') - Date.now())
 
 // The window's modules (typed by the web project, not this one – loaded by path, with the few types used here).
 const load = <T,>(rel: string): Promise<T> => import(/* @vite-ignore */ rel) as Promise<T>
@@ -45,11 +54,15 @@ const { reloadData, saveRecord, updateRecord, useData } = await load<{
 }>('../../src/renderer/store/data')
 const { countedDay } = await load<{ countedDay: (date: string, base: RawRecord | null) => Promise<DayModel | null> }>('../../src/renderer/store/day')
 const { useUi } = await load<{ useUi: { getState: () => { toasts: Toast[] }; setState: (s: { toasts: Toast[] }) => void } }>('../../src/renderer/store/ui')
-const { patchDayBlock } = await load<{ patchDayBlock: (date: string, seen: RawRecord | null, b: PlanBlock, patch: Partial<PlanBlock>) => Promise<unknown> }>('../../src/renderer/features/today/dayActions')
+const { patchDayBlock, removeDayBlock } = await load<{
+  patchDayBlock: (date: string, seen: RawRecord | null, b: PlanBlock, patch: Partial<PlanBlock>) => Promise<unknown>
+  removeDayBlock: (date: string, seen: RawRecord | null, b: PlanBlock, inSnapshot: boolean, name: string) => Promise<boolean>
+}>('../../src/renderer/features/today/dayActions')
 const { permanentOfDay, permanentOffers } = await load<{
   permanentOfDay: (model: DayModel, b: PlanBlock, today: string, state: string, templates: Template[]) => object
   permanentOffers: (j: object, ask: { date: string; id: string; state: string; today: string }) => Offer[]
 }>('../../src/renderer/features/plan/permanent')
+const { datedBlocks } = await load<{ datedBlocks: (blocks: readonly PlanBlock[], shownFrom: string, next?: Template['versions'][number] | null) => Array<{ block: PlanBlock; date: string; out: boolean }> }>('../../src/renderer/features/plan/templateCost')
 const { removeTemplateBlock } = await load<{ removeTemplateBlock: (templateId: string, from: string, block: Pick<PlanBlock, 'id'>, name: string) => Promise<boolean> }>('../../src/renderer/features/templates/templateActions')
 
 const TPL = 'roboczy'
@@ -193,6 +206,12 @@ const withBlocks = (blocks: Array<Record<string, unknown>>) =>
 /** The day's file changed as another version or computer leaves it. */
 async function put(date: string, o: Record<string, unknown>): Promise<void> {
   write(paths.day(date), { ...read(paths.day(date)), ...o })
+  await hubs[0]!.service!.folder.check()
+  await reloadData()
+}
+
+/** What was written, read from its file again (until then the window keeps what it sent). */
+async function readAgain(): Promise<void> {
   await hubs[0]!.service!.folder.check()
   await reloadData()
 }
@@ -656,6 +675,9 @@ describe('grupa równoległa a dni następne zmienione ręcznie (T6664)', () => 
   })
 })
 
+/** Seeds of the probe that find each of the mistakes of the reviews on the day the clock stands at (a change of `permanentProbe.ts` makes new ones). */
+const PROBE_SEEDS = [22, 35, 45, 84, 223, 475, 605, 1025, 1290, 1423, 1741, 2414, 4754]
+
 describe('dzień następny zmieniony ręcznie: każdy inny blok jest w nim dokładnie wtedy, gdy był, i stoi o tej samej godzinie (T6664)', () => {
   const chain = (...ids: string[]) => ids.map((id, i) => ofTemplate(id, i ? null : 8 * H, i ? { anchor: ids[i - 1] } : {}))
 
@@ -910,7 +932,268 @@ describe('dzień następny zmieniony ręcznie: każdy inny blok jest w nim dokł
     }
   })
 
-  it('próba losowa: jedna–trzy zmiany na stałe pod rząd, w każdym dniu zmienionym ręcznie plan przed i po; potem „Cofnij”', { timeout: 120_000 }, async () => {
+  it('późniejsza wersja, w której blok stoi inaczej, zostaje – także gdy każdy dzień, w którym tak stoi, ma plik (sam rodzaj dnia) albo jest zmieniony ręcznie', async () => {
+    const t = today()
+    const day = (n: number) => addDays(t, n)
+    const at = (startMin: number, o: Record<string, unknown> = {}) => ({ blocks: [ofTemplate('obiad', 12 * H, { fixed: true }), ofTemplate('spacer', startMin, o)], budgetMin: null, maxMin: null })
+    const saved = async () => {
+      expect(await pick(day(1), spacer(day(1)), 'hour')).toBe(true)
+      await readAgain()
+      return Promise.all([1, 2, 3, 4].map(async (n) => (await starts(day(n))).spacer! / H))
+    }
+    await updateRecord(REL, (raw) => ({ ...raw, versions: { '2026-01-01': at(13 * H), [day(2)]: at(16 * H), [day(5)]: at(13 * H) } }))
+    await move(day(1), spacer(day(1)), { startMin: 14 * H })
+    expect(await saved()).toEqual([14, 16, 16, 16])
+    expect(inTemplate(day(5)).spacer).toBe(14 * H)
+    await undo()
+    for (const n of [2, 3, 4]) await move(day(n), of(day(n), 'obiad'), { note: 'z rodziną' })
+    expect(await saved()).toEqual([14, 16, 16, 16])
+    expect(inTemplate(day(5)).spacer).toBe(14 * H)
+    await undo()
+    // From a date inside the later version: two days of 16:00, then as before.
+    for (const n of [2, 3, 4]) await put(day(n), { blocks: [] })
+    const place = (startMin: number) => ({ startMin, anchor: null, alongside: null, besideMin: 0 })
+    await updateRecord(REL, (raw) => ({ ...raw, versions: { '2026-01-01': at(13 * H), [day(2)]: at(13 * H, { placeFrom: { steps: [{ until: day(4), place: place(16 * H) }], after: place(13 * H) } }) } }))
+    expect(await saved()).toEqual([14, 16, 16, 14])
+  })
+
+  it('odwołany blok stoi w dniu następnym późno w nocy: blok po nim ma tam ostatnią minutę dnia, a pozostałe dni swoją godzinę – także po odczycie z pliku', async () => {
+    const t = today()
+    const day = (n: number) => addDays(t, n)
+    await withBlocks([ofTemplate('spacer', 10 * H, { durationMin: 120 }), ofTemplate('kawa', null, { anchor: 'spacer' })])
+    await move(day(2), spacer(day(2)), { startMin: 26 * H + 30 })
+    await move(day(4), spacer(day(4)), { startMin: 8 * H })
+    expect((await starts(day(2))).kawa).toBe(28 * H + 30)
+    expect(await pick(day(1), spacer(day(1)), 'cancel')).toBe(true)
+    await readAgain()
+    expect(await Promise.all([1, 2, 3, 4].map((n) => starts(day(n))))).toEqual([{ kawa: 12 * H }, { spacer: 26 * H + 30, kawa: PLAN_MAX }, { kawa: 12 * H }, { spacer: 8 * H, kawa: 10 * H }])
+    // The template itself has it so late, and so does the day it is called off on: the block after it stays – in the day's file and in the template.
+    await undo()
+    await withBlocks([ofTemplate('spacer', 26 * H + 30, { durationMin: 120 }), ofTemplate('kawa', null, { anchor: 'spacer' })])
+    for (const n of [2, 4]) await put(day(n), { blocks: [] })
+    await put(day(1), { blocks: [{ id: 'm2', name: 'Czytanie', categoryId: 'inne', startMin: null, anchor: spacer(day(1)), durationMin: 45, fixed: false, origin: 'user' }] })
+    expect(await pick(day(1), spacer(day(1)), 'cancel')).toBe(true)
+    await readAgain()
+    expect(await starts(day(1))).toEqual({ Czytanie: PLAN_MAX, kawa: PLAN_MAX })
+    expect(await starts(day(3))).toEqual({ kawa: PLAN_MAX })
+  })
+
+  it('odwołany blok ma w dniu następnym własny wpis i idzie tam „po” innym, odwołanym w tym dniu: blok „po” nim wraca, gdy oddasz dniu ten drugi', async () => {
+    const t = today()
+    const [next, own] = [addDays(t, 1), addDays(t, 2)]
+    await withBlocks([ofTemplate('d', 8 * H), ofTemplate('e', null, { anchor: 'd' }), ofTemplate('b', null, { anchor: 'e' }), ofTemplate('a', 18 * H)])
+    await move(own, of(own, 'e'), { startMin: null, anchor: of(own, 'a') })
+    const raw = await fileOf(own)
+    expect(await starts(own)).toEqual({ d: 8 * H, a: 18 * H, e: 19 * H, b: 20 * H })
+    await put(own, { ...raw, cancelled: { [of(own, 'a')]: true } })
+    expect(await pick(next, of(next, 'e'), 'cancel')).toBe(true)
+    await readAgain()
+    expect([await starts(own), await starts(addDays(t, 3))]).toEqual([{ d: 8 * H }, { d: 8 * H, b: 10 * H, a: 18 * H }])
+    await put(own, { ...raw, cancelled: {} })
+    expect(await starts(own)).toEqual({ d: 8 * H, a: 18 * H, e: 19 * H, b: 19 * H })
+  })
+
+  it('blok zapisany na stałe „po” innym, który w dniu następnym idzie z Twojej zmiany „po” nim, a obu tam nie ma: ma na ten dzień godzinę, więc oba są, gdy oddasz dniu blok, na który czekały', async () => {
+    const t = today()
+    const [next, own] = [addDays(t, 1), addDays(t, 2)]
+    await withBlocks([ofTemplate('a', 8 * H), ofTemplate('b', null, { anchor: 'a' }), ofTemplate('c', 14 * H)])
+    await move(own, of(own, 'c'), { startMin: null, anchor: of(own, 'b') })
+    const raw = await fileOf(own)
+    await put(own, { ...raw, cancelled: { [of(own, 'a')]: true } })
+    expect(await starts(own)).toEqual({})
+    await move(next, of(next, 'b'), { startMin: null, anchor: of(next, 'c') })
+    expect(await pick(next, of(next, 'b'), 'hour')).toBe(true)
+    await readAgain()
+    expect(await starts(addDays(t, 3))).toEqual({ a: 8 * H, b: 15 * H, c: 14 * H })
+    expect(await starts(own)).toEqual({ b: 15 * H, c: 16 * H })
+    await put(own, { ...raw, cancelled: {} })
+    expect(await starts(own)).toEqual({ a: 8 * H, b: 15 * H, c: 16 * H })
+  })
+
+  it('przestawiony blok w dniu następnym jest odwołany razem z blokiem „po” nim: ten drugi tam nie wraca, najwyżej przesuwa się wystąpienie serii', async () => {
+    const t = today()
+    const [next, own] = [addDays(t, 1), addDays(t, 2)]
+    await saveRecord('series/seria.json', null, { schema: 1, id: 'seria', root: 'seria', start: t, until: null, count: null, archived: false, versions: [{ from: t, special: 'held', rule: { kind: 'daily' }, block: { categoryId: 'inne', name: 'Seria', startMin: 12 * H + 30, durationMin: 45, fixed: false } }] })
+    const fixed = { fixed: true, durationMin: 90 }
+    await withBlocks([ofTemplate('d', 7 * H + 30, { durationMin: 30 }), ofTemplate('e', null, { ...fixed, anchor: 'd' }), ofTemplate('a', null, { ...fixed, anchor: 'e' }), ofTemplate('b', 10 * H, { durationMin: 30, alongside: 'a', besideMin: 10 })])
+    await move(own, of(own, 'b'), { startMin: 18 * H, alongside: null })
+    await put(own, { ...(await fileOf(own)), wakeMin: 5 * H + 15, cancelled: { [of(own, 'e')]: true } })
+    const was = await starts(own)
+    expect(was).toEqual({ d: 6 * H + 45, b: 18 * H, Seria: 11 * H + 45 })
+    await move(next, of(next, 'a'), { startMin: 9 * H + 30, anchor: null })
+    await move(next, of(next, 'e'), { startMin: null, anchor: of(next, 'b') })
+    expect(await pick(next, of(next, 'e'), 'hour')).toBe(true)
+    await readAgain()
+    // The hour of „e” there is a fixed one before the occurrence: the morning the earlier wake moved ends before it.
+    expect(await starts(own)).toEqual({ ...was, Seria: 12 * H + 30 })
+  })
+
+  it('blok „po” odwołanym czeka w dniu też na wcześniejszy, którego dzień nie ma: wraca, gdy oddasz mu ten blok', async () => {
+    const t = today()
+    const [next, own] = [addDays(t, 1), addDays(t, 2)]
+    await withBlocks(chain('a', 'b', 'c'))
+    await put(own, { cancelled: { [of(own, 'a')]: true } })
+    expect(await starts(own)).toEqual({})
+    expect(await pick(next, of(next, 'b'), 'cancel')).toBe(true)
+    await readAgain()
+    expect(await starts(own)).toEqual({})
+    expect(await starts(addDays(t, 3))).toEqual({ a: 8 * H, c: 10 * H })
+    await put(own, { cancelled: {} })
+    expect(await starts(own)).toEqual({ a: 8 * H, c: 9 * H })
+    // The same of one the day's file holds (a note): its file has it after the block that comes back.
+    await undo()
+    await move(own, of(own, 'c'), { note: 'z mlekiem' })
+    await put(own, { cancelled: { [of(own, 'a')]: true } })
+    const file = read(paths.day(own))
+    expect(await starts(own)).toEqual({})
+    expect(await pick(next, of(next, 'b'), 'cancel')).toBe(true)
+    await readAgain()
+    expect(await starts(own)).toEqual({})
+    await put(own, { cancelled: {} })
+    expect(await starts(own)).toEqual({ a: 8 * H, c: 9 * H })
+    await put(own, { cancelled: file.cancelled })
+    await undo()
+    await readAgain()
+    expect((read(paths.day(own)).blocks as Array<{ anchor: string }>).map((b) => b.anchor)).toEqual([of(own, 'b')])
+  })
+
+  it('dzień, którego plik mówi tylko o rodzaju dnia, to nie dzień zmieniony ręcznie: nie dostaje osobnego miejsca, więc nowa godzina na stałe dochodzi i do niego – także w późniejszej wersji i w tygodniu z sesją USA godzinę wcześniej; odpowiedź o sesji szablonu to zmiana', async () => {
+    const t = today()
+    const day = (n: number) => addDays(t, n)
+    const session = ofTemplate('sesja', 15 * H + 30, { categoryId: 'sesja', durationMin: 90, fixed: true, session: { id: 'proba', zone: 'America/New_York', markets: ['NYSE'], days: Array(7).fill('yes') } })
+    const blocks = [session, ofTemplate('nagranie', null, { anchor: 'session:proba' }), ofTemplate('spacer', null, { anchor: 'nagranie' })]
+    await updateRecord(REL, (raw) => ({ ...raw, versions: Object.fromEntries(['2026-01-01', day(2)].map((from) => [from, { blocks, budgetMin: null, maxMin: null }])) }))
+    // The files of the days say their type; one more – no session that day.
+    for (let n = 1; n <= 6; n++) write(paths.day(day(n)), { schema: 1, date: day(n), dayType: 'zwykly', blocks: [], ...(n === 3 ? { sessions: { proba: 'no' } } : {}) })
+    await readAgain()
+    const at = () => Promise.all([1, 2, 3, 4, 5, 6].map(async (n) => (await starts(day(n))).spacer))
+    expect(await at()).toEqual([18 * H, 18 * H, undefined, 17 * H, 17 * H, 17 * H])
+    expect(await pick(day(1), of(day(1), 'nagranie'), 'cancel')).toBe(true)
+    await readAgain()
+    expect(await at()).toEqual([18 * H, 18 * H, undefined, 18 * H, 18 * H, 18 * H])
+    await move(day(1), spacer(day(1)), { startMin: 19 * H })
+    expect(await pick(day(1), spacer(day(1)), 'hour')).toBe(true)
+    await readAgain()
+    expect(await at()).toEqual(Array(6).fill(19 * H))
+  })
+
+  it('dzień z samą inną pobudką i dzień z samym odwołanym blokiem to dni zmienione ręcznie: w późniejszej wersji mają osobne miejsce od aplikacji, a nowa godzina na stałe dochodzi i do nich', async () => {
+    const t = today()
+    const day = (n: number) => addDays(t, n)
+    const blocks = [ofTemplate('g', 11 * H), ofTemplate('a', null, { anchor: 'g', durationMin: 30 }), ofTemplate('obiad', 12 * H, { fixed: true, durationMin: 30 }), ofTemplate('b', null, { anchor: 'a' })]
+    await updateRecord(REL, (raw) => ({ ...raw, versions: Object.fromEntries(['2026-01-01', day(2)].map((from) => [from, { blocks, budgetMin: null, maxMin: null }])) }))
+    await put(day(3), { wakeMin: 7 * H + 30 })
+    await put(day(4), { cancelled: { [of(day(4), 'g')]: true } })
+    const at = () => Promise.all([1, 2, 3, 4].map(async (n) => (await starts(day(n))).b))
+    const was = await at()
+    expect(was).toEqual([12 * H + 30, 12 * H + 30, 14 * H, undefined])
+    expect(await pick(day(1), of(day(1), 'a'), 'cancel')).toBe(true)
+    await readAgain()
+    expect(await at()).toEqual(was)
+    await move(day(1), of(day(1), 'b'), { startMin: 16 * H })
+    expect(await pick(day(1), of(day(1), 'b'), 'hour')).toBe(true)
+    await readAgain()
+    expect(await at()).toEqual(Array(4).fill(16 * H))
+  })
+
+  it('dzień ma własną kopię odwołanego bloku (notatkę): blok „po” nim czeka dalej na nią, a nie na wcześniejszy – po „Cofnij” usunięcia wcześniejszego wracają oba, jeden po drugim', async () => {
+    const t = today()
+    const [next, own] = [addDays(t, 1), addDays(t, 2)]
+    await withBlocks(chain('a', 'b', 'c'))
+    for (const id of ['b', 'c']) await move(own, of(own, id), { note: 'inna' })
+    await removeDayBlock(own, await fileOf(own), (await dayOf(own)).ctx.plan.find((x) => x.id === of(own, 'a'))!, true, 'a')
+    const back = toasts().findLast((x) => x.action?.label === 'Cofnij')!.action!
+    const file = await fileOf(own)
+    expect(await starts(own)).toEqual({})
+    expect(await pick(next, of(next, 'b'), 'cancel')).toBe(true)
+    await readAgain()
+    expect(await fileOf(own)).toEqual(file)
+    await back.run()
+    await readAgain()
+    expect(await starts(own)).toEqual({ a: 8 * H, b: 9 * H, c: 10 * H })
+  })
+
+  it('odwołany blok czekał w dniu na sesję z odpowiedzią „nie”: blok „po” nim – z szablonu i z notatką tego dnia – wraca z odpowiedzią „tak”', async () => {
+    const t = today()
+    const [next, own] = [addDays(t, 1), addDays(t, 2)]
+    const session = ofTemplate('sesja', 15 * H + 30, { categoryId: 'sesja', durationMin: 90, fixed: true, session: { id: 'proba', zone: 'America/New_York', markets: ['NYSE'], days: Array(7).fill('yes') } })
+    for (const [noted, anchor] of [[false, 'session:proba'], [true, 'session:proba'], [true, 'sesja']] as const) {
+      await withBlocks([session, ofTemplate('b', null, { anchor }), ofTemplate('c', null, { anchor: 'b' })])
+      await put(own, { blocks: [], sessions: NO_SESSIONS })
+      if (noted) await move(own, of(own, 'c'), { note: 'z mlekiem' })
+      await put(own, { sessions: { ...NO_SESSIONS, proba: 'no' } })
+      expect(await starts(own)).toEqual({})
+      expect(await pick(next, of(next, 'b'), 'cancel')).toBe(true)
+      await readAgain()
+      expect(await starts(own)).toEqual({})
+      await put(own, { sessions: { ...NO_SESSIONS, proba: 'yes' } })
+      expect((await starts(own)).c, `${anchor}, ${noted ? 'notatka' : 'z szablonu'}`).toBe(17 * H)
+      await undo()
+    }
+  })
+
+  it('odpowiedź o sesji z Ustawień (nie szablonu), po której stoi blok szablonu, to też zmiana ręczna: po odwołaniu tego bloku następny stoi w tym dniu tam, gdzie stał', async () => {
+    const t = today()
+    const own = addDays(t, 2)
+    const { id } = DEFAULT_SESSIONS[0]!
+    await withBlocks([ofTemplate('b', null, { anchor: `session:${id}` }), ofTemplate('c', null, { anchor: 'b' })])
+    await put(own, { sessions: { ...NO_SESSIONS, [id]: 'yes' } })
+    const was = (await starts(own)).c
+    expect(was).toBe(12 * H)
+    expect(await pick(own, of(own, 'b'), 'cancel')).toBe(true)
+    await readAgain()
+    expect((await starts(own)).c).toBe(was)
+  })
+
+  it('jutro nie ma ani odwołanego, ani bloku po nim: „Szablony” od jutra mówią, od kiedy ten blok (i dalszy w łańcuchu) jest', async () => {
+    const t = today()
+    const next = addDays(t, 1)
+    await withBlocks([ofTemplate('obiad', 12 * H, { fixed: true }), ofTemplate('spacer', 13 * H), ofTemplate('kawa', null, { anchor: 'spacer' }), ofTemplate('radio', null, { anchor: 'kawa' })])
+    await put(next, { cancelled: { [spacer(next)]: true } })
+    expect(await pick(t, spacer(t), 'cancel')).toBe(true)
+    await readAgain()
+    expect(await starts(next)).toEqual({ obiad: 12 * H })
+    expect(await starts(addDays(t, 2))).toEqual({ obiad: 12 * H, kawa: 14 * H, radio: 15 * H })
+    const { blocks } = useData.getState().templates.find((x) => x.id === TPL)!.versions[0]!
+    const says = (from: string) => datedBlocks(blocks, from).map((x) => [x.block.name, x.date, x.out])
+    expect(says(next)).toEqual([['kawa', addDays(t, 2), false], ['radio', addDays(t, 2), false]])
+    expect(says(addDays(t, 2))).toEqual([])
+  })
+
+  it('dzień bez odwołanego i bez bloku po nim jest ostatnim dniem wersji: „Szablony” podają pierwszy dzień następnej wersji, która ten blok ma', async () => {
+    const t = today()
+    const [last, later] = [addDays(t, 2), addDays(t, 3)]
+    const blocks = [ofTemplate('spacer', 13 * H), ofTemplate('kawa', null, { anchor: 'spacer' })]
+    await updateRecord(REL, (raw) => ({ ...raw, versions: Object.fromEntries(['2026-01-01', later].map((from) => [from, { blocks, budgetMin: null, maxMin: null }])) }))
+    await put(last, { cancelled: { [spacer(last)]: true } })
+    expect(await pick(addDays(t, 1), spacer(addDays(t, 1)), 'cancel')).toBe(true)
+    await readAgain()
+    expect([await starts(last), await starts(later)]).toEqual([{}, { kawa: 14 * H }])
+    const [shown, after] = useData.getState().templates.find((x) => x.id === TPL)!.versions
+    const says = (next: typeof after) => datedBlocks(shown!.blocks, last, next).map((x) => [x.block.name, x.date, x.out])
+    expect(says(after)).toEqual([['kawa', later, false]])
+    // A next version without it: no day to name.
+    expect(says({ ...after!, blocks: after!.blocks.filter((b) => b.id !== 'kawa') })).toEqual([])
+  })
+
+  it('kopia szablonu z miejscem „po” bloku, którego wersja już nie ma: te same dni co oryginał – także po odczycie z pliku', async () => {
+    const t = today()
+    const day = (n: number) => addDays(t, n)
+    const kawa = (steps: Array<{ until: string; anchor: string }>) => ({ placeFrom: { steps: steps.map((s) => ({ until: s.until, place: { startMin: null, anchor: s.anchor, alongside: null, besideMin: 0 } })), after: { startMin: 9 * H, anchor: null, alongside: null, besideMin: 0 } } })
+    const blocks = [ofTemplate('spacer', 13 * H), ofTemplate('kawa', 9 * H, kawa([{ until: day(4), anchor: 'spacer' }]))]
+    await updateRecord(REL, (raw) => ({ ...raw, versions: { '2026-01-01': { blocks: [ofTemplate('spacer', 13 * H)], budgetMin: null, maxMin: null }, [day(2)]: { blocks, budgetMin: null, maxMin: null } } }))
+    await put(day(3), { cancelled: { [spacer(day(3))]: true } })
+    expect(await pick(day(1), spacer(day(1)), 'cancel')).toBe(true)
+    await readAgain()
+    const template = (id: string) => useData.getState().templates.find((x) => x.id === id)!
+    await saveRecord(paths.record('template', 'kopia'), null, templateJson(copiedTemplate(template(TPL), 'kopia', 'Kopia')))
+    await readAgain()
+    /** The blocks a day of the template alone has, with their hours. */
+    const made = (id: string, date: string) => createDay({ date, changes: [], templates: [{ ...template(id), archived: false }], lectures: [], series: [], dayFile: dayFileFrom({ dayType: 'zwykly', sessions: NO_SESSIONS }, date), holidays: marketDay, at: null }).blocks.map((b) => [b.name, b.startMin])
+    for (const id of [TPL, 'kopia']) expect([2, 3, 4].map((n) => made(id, day(n))), id).toEqual([[['kawa', 14 * H]], [], [['kawa', 9 * H]]])
+  })
+
+  it('próba losowa: jedna–trzy zmiany na stałe pod rząd, w każdym dniu zmienionym ręcznie plan przed i po; potem „Cofnij”', { timeout: Math.max(120_000, SEEDS * 2_000) }, async () => {
     const count: ProbeCount = { changes: { hour: 0, add: 0, cancel: 0 }, days: 0, hidden: 0, series: 0, headless: 0 }
     const folder = hubs[0]!.service!.folder
     await saveRecord(REL, read(REL), null)
@@ -930,13 +1213,11 @@ describe('dzień następny zmieniony ręcznie: każdy inny blok jest w nim dokł
       pick,
       undo
     }
-    const until = Date.now() + 40_000
-    // How many of the first seeds change anything goes by the date the test runs on – then on, until every kind of a change had its turn.
-    const enough = () => count.days > 40 && Object.values(count.changes).every((n) => n > 2)
+    const seeds = SEEDS ? Array.from({ length: SEEDS }, (_, i) => i + 1) : PROBE_SEEDS
     const problems: string[] = []
-    for (let seed = 1; !problems.length && ((seed <= 40 && Date.now() < until) || !enough()); seed++) problems.push(...(await probe(app, seed, count)))
+    for (const seed of seeds) problems.push(...(await probe(app, seed, count)))
     expect(problems).toEqual([])
-    expect(enough(), JSON.stringify(count)).toBe(true)
+    if (!SEEDS) expect(Math.min(...Object.values(count.changes)), JSON.stringify(count)).toBeGreaterThan(5)
   })
 })
 
