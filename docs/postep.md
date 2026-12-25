@@ -86,7 +86,7 @@ Pozycje sprzed paczki 1.74.0 – bez odpowiedzi, więc „zostawione 25.12.2026�
 
 ## Paczka 1.74.0 – „Mniej klikania 2”, dodawanie (25.12; gałąź `claude/project-thread-q9e91g`)
 - **Zakres:** D1120–D1124: podpowiedzi wcześniejszych bloków i spraw, prośba z „Do Skrzynki”, jedno menu sprawy z datami, ustawienia z Ctrl K.
-- **Decyzje:** T6700–T6773, D1158–D1165 „do przejrzenia” (wyżej, 2–9). `RULES_VERSION` bez zmian, format danych bez zmian.
+- **Decyzje:** T6700–T6775, D1158–D1165 „do przejrzenia” (wyżej, 2–9). `RULES_VERSION` bez zmian, format danych bez zmian.
 - **Przegląd:** `/code-review` high, dwie rundy: po pierwszej poprawione „Cofnij” prośby, które zabierał drugi Enter, i kliknięcie pod listą podpowiedzi (T6770, T6771), po drugiej
   „Podkategoria” otwierająca się na miejscu (T6771). Każda poprawka ma test, który bez niej pada.
 - **Testy:** lokalnie na drzewie scalonym z 1.73.0: typecheck, lint, build, 11 683 testy jednostkowe, okna, folderu i silnika (8 pominiętych jak dotąd), pełne E2E komputera (272)
