@@ -338,3 +338,44 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6680 | „Zapisz jako szablon…” i „Zapisz jako rutynę…” dają blokowi godzinę najwyżej 3:59 (`PLAN_MAX`): późniejszej odczyt szablonu nie przyjmuje i blok znikał (blok „po” niezabieranym, który kończy się po 4:00; błąd sprzed paczki). |
 | T6693 | Czy od cofanego końca coś się zaczęło, mówi jedno begunSince (undoFinishAt, undoRemove, undoStepsFinish, clickUndoEvents, groupLogUndo): naprawdę kliknięty start stoi na drodze zawsze według swojego block.start w logu, a to, co tylko mówi, co było (how plan bez autoRule, koniec poprawiony albo podany od nowa, prośba mode after) – dopiero gdy samo doprowadza blok na pierwszym planie za minutę, od której blok biegłby dalej, nigdy w tle ani dla bloku, który sięgał za nią już w chwili tego końca; undoFinishAt cofa tylko koniec ze swojego kliknięcia (fin). |
 | T6694 | Koszt rutyny bloku dopisanego wstecz ma jedno miejsce – addytywne pole chosenRoutineCosts wpisu (koszt według rutyny, D512; od dopisania, {} – jeszcze nic), które routineCostNoted uzupełnia przy składaniu zmiany z kosztów znanych już aplikacji, bez czytania plików i bez udziału kolejki; wpis z kosztem tej rutyny nie dostaje drugiego, dwa urządzenia – późniejszy zapis bez pytania, a pole nie przechodzi do kopii ani szablonu. |
+| T6700 | Obie podpowiedzi liczy jeden czysty moduł shared/similar.ts, a pliki czyta tylko wywołujący. |
+| T6701 | Indeks dawnych bloków to same pliki dni z ostatnich 365 dni i przyszłych (bez logów i silnika, przez recordView), czytane przy otwarciu pola przez IPC pastBlocks, a sprawy przez pastTasks albo useData().requests. |
+| T6702 | Zwykła długość to najczęstsza długość zaplanowana, a przy równej liczbie ostatnia. |
+| T6703 | Sprawa jest podobna od miary Dice 0,5 na słowach co najmniej trzyliterowych, z tolerancją odmiany i niedokończonego ostatniego słowa; spośród najbliższych wygrywa para podkategorii i szacunku najczęstsza, potem ostatnia. |
+| T6704 | Przyjęta podpowiedź idzie osobnym parametrem obok tytułu (createTask z like, quickAdd(title, like)), a nie jako słowa dopisane do tytułu. |
+| T6705 | Pole paska przekazuje ją akcją widgetu quickLike tuż przed quickAdd, a każda inna akcja ją zapomina. |
+| T6706 | TextField dostał onType, onKey, handle i combo, a handle.drop sprawia, że wpisane litery nie zapisują się przy opuszczeniu pola. |
+| T6707 | Lista bloków to listbox z tabIndex -1 i preventDefault na mousedown, więc kursor zostaje w „Nazwie”, a nic nie jest zaznaczone samo. |
+| T6708 | Na telefonie w „Gęstej” chipy i podpowiedź sprawy mają po 7 px zapasu nad i pod (pole dotyku 44), lista jest shrink-0, a przyjęta podpowiedź ma wysokość oferty (30 px), żeby arkusz nie skakał. |
+| T6709 | „Dodany ręcznie” poznaje się w pliku dnia po origin „user”, braku sourceId i losowym id: blok przeniesiony zachowuje sourceId i id policzone z danych (isDerivedId, 22 znaki). |
+| T6710 | Blok, który aplikacja sama zapisuje bez id liczonego z danych (regeneracja z propozycji, z wariantu, kopia dnia), dostaje madeId(), czyli losowe id w kształcie derivedId, więc format danych i RULES_VERSION zostają bez zmian. |
+| T6711 | Po wyborze podpowiedzi stan taken trwa do następnej litery, a długość dana przez poprzednią podpowiedź (given) liczy się jak domyślna (takesLength). |
+| T6712 | UseTaskLike.onKey dostaje od pola informację, czy podpowiedź jest teraz rysowana, i tylko wtedy przechwytuje Tab. |
+| T6713 | Okno „Do Skrzynki” zostaje przy 440 × 92, podpowiedź stoi w wierszu nazwy okna, a w pozostałych polach w wierszu z zawijaniem obok podglądu słów, który nigdy nie jest ucinany. |
+| T6730 | Prośbę z pola czyta jeden czysty moduł shared/quickRequest.ts (quickEntry), ten sam dla linii pod polem i dla hub.quickDraft. |
+| T6731 | Osoba to najdłuższa nazwa, od której zaczyna się tekst z następującym dwukropkiem – najpierw zgodność dokładna, potem bez wielkości liter i polskich znaków; prośba czyta słowa z pustą listą podkategorii. |
+| T6732 | Stanem pola poza tekstem jest tylko flaga asRequest („+ Prośba do kolejki” albo „bez osoby”); wybór osoby to imię wpisane do pola, a przyciski w obu polach liczy pickPerson. |
+| T6733 | Flaga idzie trzecim parametrem quickAdd i drugim quickAddMany, a z paska akcją widgetu quickAsRequest tuż przed quickAdd (wzorzec quickLike, bo argument akcji ma limit 200 znaków). |
+| T6734 | Prośba zapisana z pola ma zawsze batch, więc „Cofnij” to istniejące quickUndo (okienko: afterSave(r, 'list'), pasek: linia quickListSaid, telefon: quickAddedToast). |
+| T6735 | Osoby dla pól daje osobny kanał danych quickPeople (lista i stan modułu „Prośby”), czytany razem z podkategoriami. |
+| T6736 | Okienko „Do Skrzynki” zachowuje QUICK_SIZE jako bazę i rośnie o zmierzony rząd przycisków przez quickGrow, najwyżej o 160. |
+| T6737 | Pasek pulpitu otwiera okienko jako prośbę przez osobną zależność quickAsRequest i flagę w onQuickShown, więc openQuick i jego kontrola w check-code zostają bez zmian. |
+| T6738 | Linia prośby z pola paska ma przez CLICK_UNDO_MS identyfikator clickUndo:request:<batch> (miejsce, said i wiersz telefonu jak odpowiedź kliknięcia), a potem quick:<batch> za liniami dnia; wklejona lista zostaje bez zmian. |
+| T6739 | W „Odcinam się” widok niesie tylko tę jedną linię, a phoneRow pokazuje tam wyniki, nigdy pytania; bez policzonego dnia silnik daje notkę zamiast linii. |
+| T6740 | Flaga prośby żyje razem z tekstem: okienko gasi ją dopiero w onQuickShown(false) przy pustym polu albo nietkniętym szkicu, telefon trzyma ją w usePhoneTab.quickAsRequest obok quickText. |
+| T6745 | Menu jednej i wielu spraw buduje jedna czysta funkcja casesMenu (identyfikatory case-menu-* pod „…” i w macierzy, cases-menu-* pod prawym przyciskiem), rowMenu.ts ma już tylko wybory, a wiersz strony rejestruje swoje formularze przez registerRow (zamiast guardMove). |
+| T6746 | Każda zmiana z menu, także jednej sprawy, idzie zapisem grupowym (priorityStep, dateStep, priorityCases, dateCases); wartość, którą jedna sprawa już ma, nie zapisuje nic; bez zmiany RULES_VERSION. |
+| T6747 | Pytanie o niezapisane powtarzanie dostaje kontynuację (ask(run)), więc obejmuje też „Wykonać”, które przenosi sprawę na inną listę. |
+| T6748 | CaseMenuButton buduje pozycje menu dopiero przy otwartym menu. |
+| T6749 | Wiersz zmiany ustawienia w palecie ma kind 'action' i id „set:…”, wiersz bez zmiany to zwykły 'setting'; miejsce i wybór startowy wyznacza withChanges, a nazwane wprost bloki i sprawy zostają pierwsze. |
+| T6750 | „Od dziś” dopisuje zmianę z chwilą i zdejmuje wpis od jutra, gdy nic nie dodaje; jego „Cofnij” dopisuje kontr-wpis tylko wtedy, gdy wartość jest nadal ta z palety. |
+| T6751 | Dymek ma opcjonalny drugi przycisk (also) przed „Cofnij”, setModule zwraca, czy zapisano, a useShellChanges odświeża na stronie Ustawień autostart i instalację w nocy. |
+| T6752 | Własne słowa przełącznika w palecie mogą zastępować „włącz” / „wyłącz” (words.only) – tak ma „Na nagraniach ekranu”, bo tam te słowa znaczyłyby odwrotność; „pokaż” / „ukryj” należą też do „Paska pulpitu” (BAR_KEY). |
+| T6753 | „Cofnij” paska, który przed zmianą chował tylko „×”, to osobne polecenie barAction('hideAgain') z regułą barHiddenAgain (tylko okno główne, chowa jak „×”, ustawienie zostaje włączone); barFromPanel bez zmian. |
+| T6754 | Zapisy ustawień z palety liczą dziś przez todayNow() z plannedWithdraw (późniejszy z dnia widoku i dnia logicznego zegara), tak jak „Wycofaj”. |
+| T6755 | „Od dziś” zdejmuje ze stosu cofania zmianę „od jutra” (dropChange w undoStack), bo jego „Cofnij” cofa obie. |
+| T6756 | „Cofnij” po „Od dziś” czyta typ dnia w turze zapisu rd.json (trySaveWith) i używa go w migawce; dzień nieczytelny – nic nie zapisane, czerwony dymek z „Cofnij” i UNDO_KEPT. |
+| T6757 | Wiersz z powodem zastępuje zwykły wynik tego samego pola przed podziałem na wiersze (withoutReasoned), więc piątka grupy i „jeszcze N” liczą się bez niego. |
+| T6770 | „Do Skrzynki” na komputerze: Enter w pustym polu, pod którym stoi linia z „Cofnij” (prośba, wklejona lista), nic nie robi – drugi Enter ani przytrzymany klawisz nie zabiera „Cofnij”. |
+| T6771 | Lista podpowiedzi nowego bloku stoi do puszczenia myszy (`held` w `useBlockSuggest`), bo wyjście z „Nazwy” chowało ją między wciśnięciem a puszczeniem i kliknięcie „Więcej” albo „Anuluj” nie trafiało; wciśnięty `<select>` chowa ją od razu, bo otwiera swoją listę w miejscu. |
+| T6772 | Pozycje D1149–D1157 „do przejrzenia” bez odpowiedzi do startu paczki 1.74.0 → „zostawione 25.12.2026”; D1091 czeka na jawną odpowiedź. |
