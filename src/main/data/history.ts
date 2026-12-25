@@ -192,6 +192,22 @@ export class RecordHistory {
     return null
   }
 
+  /**
+   * The ids of the records of `kind` with versions kept – the names of their folders, nothing else is listed – and on a phone those on OneDrive (D837). Not
+   * known now (the folder cannot be listed, a phone's names not listed yet) – said to `unread`.
+   */
+  async ids(kind: string, unread?: () => void): Promise<string[]> {
+    if (this.remote && !this.remote.known()) unread?.()
+    const there = (this.remote?.all() ?? []).filter((r) => r.kind === kind && r.names.length > 0).map((r) => r.id)
+    try {
+      const here = (await this.o.fs.list(join(this.o.dataDir, HISTORY_DIR, kind))).filter((e) => e.dir && !e.name.startsWith('.')).map((e) => e.name)
+      return [...new Set([...here, ...there])]
+    } catch {
+      unread?.()
+      return there
+    }
+  }
+
   /** The oldest versions past `MAX_PER_RECORD` go – the versions of yours kept with `KEPT_MARK` counted apart (DA-1). */
   private async prune(dir: string): Promise<void> {
     const names = await this.names(dir)

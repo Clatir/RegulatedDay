@@ -74,6 +74,9 @@ export const WEEKDAY_SHORT = ['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'] as cons
 /** The abbreviated names of the weekdays with a dot („pon.”, „wt.”, … „niedz.”) – the phone's day heading when the full one does not fit (D1005). */
 export const WEEKDAY_ABBR = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.'] as const
 
+/** The names of the weekdays as „po zamknięciu piątku” says them. */
+export const WEEKDAY_OF = ['poniedziałku', 'wtorku', 'środy', 'czwartku', 'piątku', 'soboty', 'niedzieli'] as const
+
 /** 'RRRR-MM-DD' → „12.10.2030 · sobota” (the date with the day of the week). */
 export const plDateWithWeekday = (date: string): string => `${plDate(date)} · ${WEEKDAY_NAMES[weekday(date) - 1]}`
 

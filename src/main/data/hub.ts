@@ -217,6 +217,9 @@ function relOf(kind: string, id: string): string | null {
 
 const isPlain = (v: unknown): v is RawRecord => !!v && typeof v === 'object' && !Array.isArray(v)
 
+/** The file of the routine a block names (null: it names none). */
+const routineRel = (b: { routine?: string | null }): string | null => (b.routine ? paths.record('routine', b.routine) : null)
+
 /** A record a backup can give back one by one: settings, templates, lectures, requests, routines, all-day events, days. */
 function isRecordRel(rel: string): boolean {
   const c = classify(rel)
@@ -561,9 +564,9 @@ export class DataHub {
     return `${head}|${today}|${JSON.stringify(await this.records())}|${JSON.stringify(days)}|${read.events.length}|${f.unsynced}|${f.unavailable}|${JSON.stringify(this.service?.backup ?? null)}|${f.queue.questions().length}|${f.copyConflicts.size}|${JSON.stringify(f.keptFromPhone())}|${f.leader.leader}|${JSON.stringify(moved)}|${f.computers.map((c) => `${c.id}:${c.appVersion ?? ''}`).join(',')}`
   }
 
-  private async records(): Promise<Pick<DataView, 'rd' | 'templates' | 'lectures' | 'requests' | 'routines' | 'series' | 'seriesDays' | 'allDay' | 'attachments' | 'attachmentsUnread' | 'attachmentsMissing'>> {
+  private async records(): Promise<Pick<DataView, 'rd' | 'templates' | 'lectures' | 'requests' | 'routines' | 'series' | 'seriesDays' | 'allDay' | 'attachments' | 'attachmentsUnread' | 'attachmentsMissing' | 'unread' | 'gone'>> {
     const f = this.service?.folder
-    if (!f) return { rd: null, templates: [], lectures: [], requests: [], routines: [], series: [], seriesDays: {}, allDay: [], attachments: [], attachmentsMissing: [] }
+    if (!f) return { rd: null, templates: [], lectures: [], requests: [], routines: [], series: [], seriesDays: {}, allDay: [], attachments: [], attachmentsMissing: [], unread: [], gone: [] }
     const settled = async <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
     let rd: RawRecord | null = null
     let rdKnown = true
@@ -590,9 +593,10 @@ export class DataHub {
     } catch {
       /* the last known */
     }
-    return {
+    const templates = await settled(f.collection('template'), [])
+    const lists = {
       rd,
-      templates: await settled(f.collection('template'), []),
+      templates,
       lectures: await settled(f.collection('schedule'), []),
       requests: await settled(f.collection('request'), []),
       routines: await settled(f.collection('routine'), []),
@@ -603,6 +607,15 @@ export class DataHub {
       attachmentsUnread,
       attachmentsMissing: await this.missingFiles(attachments)
     }
+    const named = [...this.namedIn(this.folder), ...templates.map(templateFrom).flatMap((t) => t?.versions.flatMap((v) => v.blocks) ?? []).map(routineRel), ...series.records.map(seriesFrom).flatMap((s) => s?.versions ?? []).map((v) => routineRel(v.block))]
+    return { ...lists, unread: [...(rdKnown ? [] : [SETTINGS_FILE]), ...f.unreadRecords()], gone: await f.goneRecords(named.filter((x) => x != null)) }
+  }
+
+  /** The routines and templates the days read in this folder name by their ids – `goneRecords` waits for the ones not here (T6892). */
+  private named: { folder: string | null; rels: Set<string> } = { folder: null, rels: new Set() }
+  private namedIn(folder: string | null): Set<string> {
+    if (this.named.folder !== folder) this.named = { folder, rels: new Set() }
+    return this.named.rels
   }
 
   /** Files of attachments seen here in this folder (they never change: once here, here – until the record goes). */
@@ -762,6 +775,12 @@ export class DataHub {
       }
     }
     const dayFile = await file(date, true)
+    const named = this.namedIn(this.folder)
+    for (const rel of (dayFile ? dayFileFrom(dayFile, date).blocks : []).map(routineRel)) if (rel) named.add(rel)
+    for (const e of read.events) {
+      const template = e.k === 'day.create' || e.k === 'day.reissue' ? (e as { snapshot?: { templateId?: string | null } }).snapshot?.templateId : null
+      if (template) named.add(paths.record('template', template))
+    }
     return { date, dayFile, nextFile: await file(addDays(date, 1)), prevFile: await file(addDays(date, -1)), events: read.events, complete: read.complete && !unknown, unknown, away: read.away && !unknown }
   }
 

@@ -105,6 +105,17 @@ dnia – `RULES_VERSION` bez zmian); koniec bloku z nieodhaczonymi o nic nie pyt
   Przeniesienie bloku zabiera wpis `routineSteps` z odhaczeniami (T1118); `routineSteps` w `ENTRY_MAPS` – wpis bloku cały (T1123); odhaczenia
   zawsze z pliku (`dayBlockNow`, T1119); zatrzymana lista „na gorsze dni” bez tej wersji w rutynie – dalej `worse` (T1116).
 
+## Rutyna, której kroki są w liście bloku (T6892–T6894)
+- `Step.fromRoutine` (w pliku pole `fromRoutine: true`; pisze `routineCopy` przy każdym kładzeniu listy rutyny na blok – dzień, szablon, seria, szkic): krok zostaje krokiem rutyny także, gdy rutyna go
+  usunęła, przemianowała albo sama zniknęła. `stepsBesideRoutine` odejmuje kroki ze znakiem i po id (rutyna teraz, wpis dnia); lista sprzed 1.76 znaku nie ma – sam id. Zmiana tytułu, czasu i kolejności znaku nie rusza.
+- Przy schowanych „Rutynach” usunięcie ostatniego Twojego kroku daje `[]` tylko, gdy jest skąd wziąć kroki – rutyna jest na liście i ma `normal` (T6894); usunięta albo pusta: kroki z niej zostają w bloku
+  (nie widać ich, ale nie giną). Bez dnia (`ownStepsChanged`) pyta o to `stepsBesideRoutine`, nigdy równość z dzisiejszą listą rutyny (rutyna mogła się zmienić). W dniu (`dayStepsRaw`, `back`) tylko, gdy
+  zostaje dokładnie lista z wpisu `routineSteps`, a bez wpisu (dopisane przy widocznych) – dzisiejsza `normal` bez odhaczeń: „na gorsze dni”, lista zmieniona przez Ciebie albo zaczęta zostaje w bloku. Wpis
+  schodzi razem z listą, chyba że coś w nim odhaczono albo wybrano „na gorsze dni”.
+- Rutyna nieznana (`routineUnread(b, now)`: `RoutinesNow.unread` z `mayBeThere`, `away: null` – ustawienia nieczytelne): żaden zapis, który kładzie albo pomija jej kroki – odmowa z powodem
+  (`ROUTINE_UNREAD_TEXT`, `ROUTINE_BROKEN_TEXT`, `SETTINGS_UNREAD_TEXT`) w dniu, szablonie, serii (proces główny) i szkicu; wystąpienie serii odmawia, zanim zapyta o zakres. Przy widocznych „Rutynach” własna
+  lista szablonu i serii zapisuje się jak zwykle.
+
 ## Pułapki
 - Starsza wersja (bez czasu kroku) pisze listę pozycja po pozycji: zmieniona pozycja zachowuje `min` (`{ ...x, title, order }`),
   dodany przez nią krok jest bez czasu (T1030). Ta wersja zdejmuje `min` tylko, gdy sama zmieniła czas kroku.

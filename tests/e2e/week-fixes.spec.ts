@@ -10,7 +10,7 @@ import { templateBlockIn, templateDurationOn, templatePlaceOn } from '../../src/
 import { addDays } from '../../src/shared/time/zone'
 import { launch, withMainLog } from './app'
 import { dayJson } from './morningSeed'
-import { forgetWeeks, seedWeek, templateOf } from './weekSeed'
+import { forgetWeeks, openFriday, seedWeek, templateOf } from './weekSeed'
 
 const SHOTS = process.env.RD_SHOTS ?? ''
 const shot = async (page: Page, name: string) => {
@@ -85,6 +85,32 @@ test('„Co poprawić (3)”: „Przyjmij zaznaczone (2)” zmienia szablon od j
       await expect(page.getByTestId('side-b')).toHaveCount(0, { timeout: 15_000 })
       await expect.poll(answer).toBe('seen')
       expect(block('obiad', tomorrow)[0]).toBe(13 * 60)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('otwarty piątek może dodać poprawkę: jedno zdanie pod listą, z odpowiedzią na piątek znika (T6897)', async () => {
+  test.setTimeout(150_000)
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-piatek-'))
+  const { today, at } = await seedWeek(dataDir, openFriday(false, true), 'piatek-obiad')
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now: at })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
+      await expect(page.getByTestId('week-fixes-head')).toHaveText('Co poprawić (1)', { timeout: 30_000 })
+      await expect(page.getByTestId('week-fixes-more')).toHaveText('Po zamknięciu piątku może dojść jeszcze poprawka.')
+      if (SHOTS)
+        for (const mode of ['dark', 'light'] as const) {
+          await theme(page, mode)
+          await page.getByTestId('week-fixes').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+          await shot(page, `pc-poprawki-piatek-${mode}`)
+        }
+      await page.getByTestId(`unclosed-aswritten-${addDays(today, -3)}`).click()
+      await expect(page.getByTestId('week-fixes-head')).toHaveText('Co poprawić (2)')
+      await expect(page.getByTestId('week-fixes-more')).toHaveCount(0)
     })
     expect(errors).toEqual([])
   } finally {

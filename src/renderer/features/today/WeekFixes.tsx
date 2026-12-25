@@ -6,6 +6,7 @@
 import { fixChange, type WeekFix } from '@shared/engine/weekFixes'
 import { plDayMonth } from '@shared/format'
 import { fixesFrom } from '@shared/engine/morningInput'
+import { SIDE_B_ROW } from '@shared/engine/morningList'
 import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
 import { useHeldBusy } from '../../lib/busy'
@@ -15,6 +16,8 @@ import { answerFixes } from './weekFixesSave'
 
 export function WeekFixes({ date, list, disabled }: { date: string; list: MorningList; disabled: boolean }) {
   const { fixes, picks, data } = list
+  // A day still open that may add a fix (T6897): the list is answered once for the week, so it is said here – the bar says the same sentence.
+  const more = list.write.waits.find((w) => w.row === SIDE_B_ROW)?.more
   const compact = useCompact()
   const [saving, save] = useHeldBusy([data], date)
   const busy = disabled || saving
@@ -56,6 +59,11 @@ export function WeekFixes({ date, list, disabled }: { date: string; list: Mornin
       <span className="text-[12px] text-muted" data-testid="week-fixes-note">
         Zmiana w {templates.length === 1 ? `szablonie „${templates[0]}”` : 'szablonach'} od {plDayMonth(fixesFrom(date))} – dzisiejszy plan i dni zmienione ręcznie zostają.
       </span>
+      {more && (
+        <span className="text-[12px] text-muted" data-testid="week-fixes-more">
+          {more}
+        </span>
+      )}
       <div className={cx('flex flex-wrap items-center', compact ? 'gap-x-2 gap-y-3.5' : 'gap-2')}>
         <button type="button" className="btn btn-accent" disabled={busy || !chosen.length} onClick={() => answer(chosen)} data-testid="week-fixes-accept">
           Przyjmij zaznaczone ({chosen.length})

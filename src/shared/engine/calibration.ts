@@ -386,11 +386,11 @@ export interface TimeOptions {
  * Whether the length of a template's block was set from a day after `since` (T6887) – by a fix of „Co poprawić”, „Na stałe w szablonie”, „Szablony”, a review approved: the
  * block has more than one length over the days from `since` on. Asked of every version, not only of the steps of the one in force: a version made since (an hour
  * changed, another block) is a copy without the steps gone by (`versionCopy`), and a length changed in „Szablony” never had any. A block put in since is measured
- * from its first day.
+ * from its first day – also one put in from a date inside its version (`since`, D1119, T6898).
  */
 export function lengthSetSince(t: Template, block: string, since: string): boolean {
   const of = (v: TemplateVersion | null) => v?.blocks.find((b) => b.id === block)
-  const days = new Set([since, ...t.versions.flatMap((v) => [v.from, ...durationSteps(of(v) ?? { durationMin: 0 }).map((s) => s.until)])])
+  const days = new Set([since, ...t.versions.flatMap((v) => [v.from, of(v)?.since ?? v.from, ...durationSteps(of(v) ?? { durationMin: 0 }).map((s) => s.until)])])
   const lengths = [...days].flatMap((d) => {
     const b = d < since ? undefined : of(templateVersionOn(t, d))
     return b && templateBlockIn(b, d) ? [templateDurationOn(b, d)] : []

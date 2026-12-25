@@ -7,19 +7,20 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { create } from 'zustand'
 import type { DayData, RawRecord } from '@shared/api'
-import { fixesNeedHistory, morningFixes, morningHabits, sideBShown, type MorningWorld } from '@shared/engine/morningInput'
+import { fixesNeedHistory, fixesOpen, morningFixes, morningHabits, sideBShown, type MorningParts, type MorningWorld } from '@shared/engine/morningInput'
 import { SIDE_B_ASKED, sideBAnswered } from '@shared/engine/morningList'
 import { habitDates, type WeekFix } from '@shared/engine/weekFixes'
 import { featureOn } from '@shared/model/features'
 import type { CloseHow } from '@shared/model/events'
 import { useNow } from '../../lib/clock'
 import { dayFilesNow, useData } from '../../store/data'
-import { loadDurationHistory, useDurationHistory, useDurationHistoryStore } from '../../store/durationHistory'
+import { loadDurationHistory, useDurationHistory } from '../../store/durationHistory'
 import type { Names } from '../plan/blockView'
 
 const REREAD_MS = 30_000
 
 type Week = Record<string, DayData>
+const NO_ROW = {}
 interface Read {
   key: string
   days: Week
@@ -50,10 +51,8 @@ export async function weekFixesNow(date: string, seen: RawRecord | null, names: 
     const days = await readWeek(date)
     useWeek.setState({ read: { key: weekKey(folder, date), days } })
     const habits = morningHabits(date, days, world, Date.now())
-    const needs = fixesNeedHistory(habits, world)
-    if (needs) await loadDurationHistory(today, folder, Date.now(), true)
-    const h = useDurationHistoryStore.getState()
-    return morningFixes(date, habits, world, names, needs && h.folder === folder ? h.history : null)
+    // Only what this read brings: one that failed leaves the history of before – a fix it does not know would go unseen for the week (T6896, as on the bar).
+    return morningFixes(date, habits, world, names, fixesNeedHistory(habits, world) ? await loadDurationHistory(today, folder, Date.now(), true) : null)
   } catch (e) {
     console.warn('„Co poprawić”: tygodnia nie da się teraz policzyć', e)
     return null
@@ -62,10 +61,11 @@ export async function weekFixesNow(date: string, seen: RawRecord | null, names: 
 
 /**
  * The fixes of the Monday `date`: undefined – no such row; null – not counted yet, or a day of the week (or the history its lengths need) cannot be read now, or is still
- * open and would bring some. `closing` – the days „Zatwierdź” closes with your answers as they stand (`morningClosing`).
+ * open and would bring some. `fixesOpen` – the days still open that may add one more to the list. `closing` – the days „Zatwierdź” closes with your answers as they stand
+ * (`morningClosing`).
  */
-export function useWeekFixes(date: string, asked: Readonly<Record<string, string>>, names: Names, closing: Readonly<Record<string, CloseHow>>): WeekFix[] | null | undefined {
-  const { rd, templates, lectures, seriesPlans, allDay, stamp } = useData()
+export function useWeekFixes(date: string, asked: Readonly<Record<string, string>>, names: Names, closing: Readonly<Record<string, CloseHow>>): Pick<MorningParts, 'fixes' | 'fixesOpen'> {
+  const { rd, templates, lectures, seriesPlans, allDay, unread, gone, stamp } = useData()
   // „Strona B” put away in „Czego nie używasz?” (D1130): no row, so nothing of the week is read.
   const on = featureOn(rd, 'sideB') && sideBShown(date, asked[SIDE_B_ASKED] != null)
   const folder = useData((s) => s.view?.folder ?? null)
@@ -98,10 +98,10 @@ export function useWeekFixes(date: string, asked: Readonly<Record<string, string
   }, [on, key, date, stamp, reread])
   const days = on && read?.key === key ? read.days : null
   const closes = JSON.stringify(closing)
-  const habits = useMemo(() => days && morningHabits(date, days, worldNow(), Date.now(), closing), [days, date, rd.settings, rd.ritualFrom, templates, lectures, seriesPlans, allDay, closes])
+  const habits = useMemo(() => days && morningHabits(date, days, worldNow(), Date.now(), closing), [days, date, rd.settings, rd.ritualFrom, templates, lectures, seriesPlans, allDay, unread, gone, closes])
   // The lengths are the hint's („zwykle trwa …”): its history of 90 days is read only when the week has a length to say – till then (or not readable now, tried again
   // each minute) the list is not known.
   const history = useDurationHistory(open && fixesNeedHistory(habits, { rd }))
-  const fixes = useMemo(() => morningFixes(date, habits, { rd, templates }, names, history), [habits, date, rd, templates, names, history])
-  return on ? fixes : undefined
+  const counted = useMemo(() => ({ fixes: morningFixes(date, habits, { rd, templates }, names, history), fixesOpen: fixesOpen(date, habits, { rd, templates }, names, history) }), [habits, date, rd, templates, names, history])
+  return on ? counted : NO_ROW
 }

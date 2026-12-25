@@ -18,7 +18,7 @@ import { checkinDue, type CheckinWriteResult } from '@shared/engine/checkin'
 import { countDay, type DayModel } from '@shared/engine/dayModel'
 import type { DurationHistory } from '@shared/engine/durationHistory'
 import { energyOrderMemo } from '@shared/engine/energyOrderAsk'
-import { approveEvents, boundaryClock, fixesNeedHistory, morningAhead, morningBase, morningCounted, morningDates, morningDayOf, morningDeadlines, morningFixes, morningHabits, morningInputsOf, morningOffered, NO_ASKED, planInputsOf, previewDay, previewNeed, sideBShown, typeNowOf, type MorningWorld } from '@shared/engine/morningInput'
+import { approveEvents, boundaryClock, fixesNeedHistory, fixesOpen, morningAhead, morningBase, morningCounted, morningDates, morningDayOf, morningDeadlines, morningFixes, morningHabits, morningInputsOf, morningOffered, NO_ASKED, planInputsOf, previewDay, previewNeed, sideBShown, typeNowOf, type MorningWorld } from '@shared/engine/morningInput'
 import { CHECKIN_ROW, fixesLeave, MORNING_MET, morningClosing, morningSavedText, sideBAnswered, writesSideB, type MorningWrite } from '@shared/engine/morningList'
 import { CLOSE_UNDO, type CloseOptions } from '@shared/engine/ritual'
 import { habitDates, type WeekFix } from '@shared/engine/weekFixes'
@@ -123,7 +123,7 @@ export class BarMorningPlan {
       Promise.all(Array.from({ length: DAYS_BACK - 1 }, (_, i) => this.d.day(addDays(date, -2 - i))))
     ])
     if (!usable(data)) return null
-    const records = [view.rd, view.templates, view.lectures, view.requests, view.routines, view.series, view.seriesDays, view.calibration, view.allDay ?? []]
+    const records = [view.rd, view.templates, view.lectures, view.requests, view.routines, view.series, view.seriesDays, view.calibration, view.allDay ?? [], view.unread ?? [], view.gone ?? []]
     const days = JSON.stringify([date, records, [before, ...older].map(dayKey)])
     let parsed: MorningWorld | null = null
     const worldNow = (): MorningWorld => (parsed ??= worldOf(view))
@@ -166,7 +166,7 @@ export class BarMorningPlan {
       deadlines,
       casesToday: today,
       // The week with the days this very click closes (T6889).
-      fixes: week ? await this.fixes(date, week, names, world, at, morningClosing(date, unclosed.map(morningDayOf))) : undefined
+      ...(week ? await this.fixes(date, week, names, world, at, morningClosing(date, unclosed.map(morningDayOf))) : {})
     })
     const preview = previewDay(model, previewNeed(base), world)
     if (!preview) return null
@@ -184,12 +184,13 @@ export class BarMorningPlan {
    * „Co poprawić” of Monday's „Strona B” (D1129) – counted as the card counts it, so that „Zatwierdź” here never takes nor closes a list that waits on the card.
    * The week or its history not readable now – null: the row waits, as on the card.
    */
-  private async fixes(date: string, week: Week, names: Names, world: MorningWorld, at: number, closing: ReturnType<typeof morningClosing> = {}): Promise<WeekFix[] | null> {
+  private async fixes(date: string, week: Week, names: Names, world: MorningWorld, at: number, closing: ReturnType<typeof morningClosing> = {}): Promise<{ fixes: WeekFix[] | null; fixesOpen?: string[] }> {
     try {
       const habits = morningHabits(date, week, world, at, closing)
-      return morningFixes(date, habits, world, names, fixesNeedHistory(habits, world) ? await this.d.durationHistory().catch(() => null) : null)
+      const history = fixesNeedHistory(habits, world) ? await this.d.durationHistory().catch(() => null) : null
+      return { fixes: morningFixes(date, habits, world, names, history), fixesOpen: fixesOpen(date, habits, world, names, history) }
     } catch {
-      return null
+      return { fixes: null }
     }
   }
 
@@ -200,7 +201,7 @@ export class BarMorningPlan {
     const { world, data, model } = now
     if (!weekAsked(date, () => world, data.dayFile)) return undefined
     const names: Names = { rd: world.rd, settings: model.state.settings, routines: world.routines, requests: world.requests }
-    return this.fixes(date, await this.week(date), names, world, model.ctx.now)
+    return (await this.fixes(date, await this.week(date), names, world, model.ctx.now)).fixes
   }
 
   /**

@@ -9,6 +9,7 @@
  * następne” / „Cała seria” go through `changeSeriesSteps` (the series API, D401, D404 – its own „Cofnij” toast).
  */
 import type { RawRecord, SeriesScope } from '@shared/api'
+import { mayBeThere } from '@shared/data/parsedView'
 import { paths } from '@shared/data/paths'
 import { caseDayToRead, scheduledOf } from '@shared/engine/cases'
 import { blockStepsEdits, routineSaveEdits, routineVersionEdits, taskStepsEdits, taskTickEdits, templateStepsChanged, tickEdits } from '@shared/engine/steps'
@@ -16,13 +17,13 @@ import { templateJson } from '@shared/model/defaults'
 import { dayFileFrom, templateFrom, type PlanBlock } from '@shared/model/plan'
 import { requestFrom } from '@shared/model/requests'
 import { featureOn } from '@shared/model/features'
-import type { RoutinesNow } from '@shared/model/routineSteps'
+import { ROUTINE_BROKEN_TEXT, ROUTINE_UNREAD_TEXT, type RoutinesNow } from '@shared/model/routineSteps'
 import type { Routine, RoutineVersion } from '@shared/model/routines'
 import type { Step, StepOp } from '@shared/model/steps'
 import { logicalDayOf } from '@shared/time/day'
 import { changeSeries, changeSeriesWith } from '../features/series/seriesActions'
 import { change, DAY_UNREADABLE, undoFiles, type CaseResult, type CaseUndoFile } from './cases'
-import { BROKEN_FILE_TEXT, rawRecord, useData, type SaveAnswer } from './data'
+import { BROKEN_FILE_TEXT, brokenRels, rawRecord, useData, type SaveAnswer } from './data'
 
 /** What a change of steps did: saved (written or waiting for the folder), its outcomes, its „Cofnij” (`undoSteps`). */
 export type StepsResult = Omit<CaseResult, 'id'>
@@ -54,9 +55,13 @@ function blockChange(date: string, block: PlanBlock, seen: RawRecord | null | un
 
 /**
  * The routines the window knows now (D473: the list of a block's routine without steps of its own) and whether „Rutyny” are put away (D1130): their steps
- * are not shown then, but the lists written still have them – they come back whole.
+ * are not shown then, but the lists written still have them – they come back whole. The settings or a routine that cannot be read now are said to be so (T6892).
  */
-export const routinesNow = (): RoutinesNow => ({ routines: useData.getState().routines, away: !featureOn(useData.getState().rd, 'routines') })
+export const routinesNow = (): RoutinesNow => {
+  const d = useData.getState()
+  const unread = (id: string) => (mayBeThere(d, 'routine', id) ? (brokenRels([paths.record('routine', id)]).length ? ROUTINE_BROKEN_TEXT : ROUTINE_UNREAD_TEXT) : null)
+  return { routines: d.routines, away: d.unread.has(paths.settings) ? null : !featureOn(d.rd, 'routines'), unread }
+}
 /** … for what only the card and the switch of the version do: none while they are put away. */
 const cardRoutines = (): readonly Routine[] => {
   const r = routinesNow()
@@ -187,7 +192,7 @@ export function changeTemplateSteps(templateId: string, from: string, blockId: s
     const rel = paths.record('template', templateId)
     const raw = rawRecord(rel)
     const t = raw ? templateFrom(raw) : null
-    if (!raw || !t) return 'Tego szablonu już nie ma.'
+    if (!raw || !t) return mayBeThere(useData.getState(), 'template', templateId) ? 'Szablonu nie da się teraz odczytać – nic nie zostało zapisane, spróbuj za chwilę.' : 'Tego szablonu już nie ma.'
     const out = templateStepsChanged(t, from, blockId, op, routinesNow())
     if ('error' in out) return out.error
     put(rel, raw, templateJson(out.template, raw))

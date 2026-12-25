@@ -9,16 +9,19 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import type { EditEntry, RawRecord } from '@shared/api'
+import type { EditEntry, RawRecord, RdApi } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { templateBlockId } from '@shared/engine/createDay'
+import type { DurationHistory } from '@shared/engine/durationHistory'
 import { morningBarDetail, type MorningWrite } from '@shared/engine/morningList'
 import type { WeekFix } from '@shared/engine/weekFixes'
+import { allDayDraft, allDayJson } from '@shared/model/allDay'
 import { attachmentJson, attachmentRel } from '@shared/model/attachment'
 import { templateBlockIn, templateDurationOn, templateFrom, templatePlaceOn, type Template } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
-import { reloadData, updateRecord } from '@renderer/store/data'
+import { reloadData, tryRemoveRecord, updateRecord, useData } from '@renderer/store/data'
+import { loadDurationHistory } from '@renderer/store/durationHistory'
 import { setMorningPicks, useUi } from '@renderer/store/ui'
 import { answerFixes, FIXES_ANSWERED_TEXT, FIXES_CHANGED_TEXT, FIXES_CLOSED_TEXT } from '@renderer/features/today/weekFixesSave'
 import { forgetWeeks, longAnalysis, openFriday, seedWeek, walkMissed, WEEK_TEMPLATE, WEEK_TODAY } from '../e2e/weekSeed'
@@ -26,7 +29,7 @@ import { click, openMorning, q, rows, toasts, undoLast, until, type Morning } fr
 
 /** The data folder's own access to the disk – by its path (its types belong to the node project). */
 const FSIO = '../../src/main/data/fsio'
-const { nodeFs } = (await import(/* @vite-ignore */ FSIO)) as { nodeFs: { read: (abs: string) => Promise<unknown> } }
+const { nodeFs } = (await import(/* @vite-ignore */ FSIO)) as { nodeFs: { read: (abs: string) => Promise<unknown>; list: (abs: string) => Promise<unknown> } }
 const H = 60
 const REL = paths.record('template', WEEK_TEMPLATE)
 const TOMORROW = addDays(WEEK_TODAY, 1)
@@ -174,6 +177,96 @@ describe('lista (makieta B)', () => {
     expect(q('side-b-table')).not.toBeNull()
   })
 
+  describe('czegoś, z czego liczy się tydzień, nie da się teraz odczytać (T6892): wiersz czeka, „Zatwierdź” go nie zamyka – ani na karcie, ani na pasku', () => {
+    /** A file (or the listing of a folder) held by OneDrive from the start till `free`. */
+    const held = (rel: string, how: 'read' | 'list' = 'read') => {
+      let on = true
+      const prepare = (dir: string) => {
+        const real = nodeFs[how].bind(nodeFs)
+        vi.spyOn(nodeFs, how).mockImplementation((abs) => (on && abs === join(dir, rel) ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' })) : real(abs)))
+      }
+      return { prepare, free: () => void (on = false) }
+    }
+    /** The template not come from OneDrive yet: no file, and nothing says it was removed. */
+    const notCome = () => {
+      let file = ''
+      let at = ''
+      return { prepare: (dir: string) => ((at = join(dir, REL)), (file = readFileSync(at, 'utf8')), rmSync(at)), free: () => writeFileSync(at, file) }
+    }
+    const TRIP = paths.record('allDay', 'wyjazd')
+    /** An all-day event that makes three days of the week unlike the others: nothing to correct is left. */
+    const trip = (dir: string) => {
+      const x = { ...allDayDraft('wyjazd', addDays(WEEK_TODAY, -6), addDays(WEEK_TODAY, -4)), title: 'Wyjazd', free: true }
+      mkdirSync(dirname(join(dir, TRIP)), { recursive: true })
+      writeFileSync(join(dir, TRIP), JSON.stringify(allDayJson(x)))
+    }
+    const LEFT = 'Strona B tygodnia (poprawki szablonu nie są jeszcze policzone)'
+    /** The window's reads of the week: `done` – every day of it read, and nothing of it or of the history read for a while. */
+    const weekReads = () => {
+      const days = new Set<string>()
+      let going = 0
+      let last = performance.now()
+      const told = <A extends unknown[], T>(f: (...a: A) => Promise<T>, seen: (...a: A) => void = () => undefined) => async (...a: A) => {
+        going++
+        try {
+          return await f(...a)
+        } finally {
+          seen(...a)
+          going--
+          last = performance.now()
+        }
+      }
+      return {
+        wrap: (rd: Partial<RdApi>) => {
+          rd.dayData = told(rd.dayData!, (d) => void days.add(d))
+          rd.durationHistory = told(rd.durationHistory!)
+        },
+        done: () => Array.from({ length: 7 }, (_, i) => addDays(WEEK_TODAY, i - 7)).every((d) => days.has(d)) && !going && performance.now() - last > 300
+      }
+    }
+
+    for (const [what, input, away] of [
+      ['pliku szablonu', () => held(REL), false],
+      ['szablonu, który nie przyszedł jeszcze z OneDrive', notCome, false],
+      ['listy szablonów', () => held('templates', 'list'), false],
+      ['ustawień', () => held('rd.json'), false],
+      ['wydarzenia całodniowego', () => held(TRIP), true],
+      ['listy wydarzeń całodniowych', () => held('allday', 'list'), true]
+    ] as const) {
+      it.each([['komputer', false], ['telefon', true]])(`${what} – %s`, async (_name, compact) => {
+        const x = input()
+        const reads = weekReads()
+        const w = await monday({ compact, unread: true, prepare: (dir) => (away && trip(dir), x.prepare(dir)), wrap: reads.wrap })
+        await until(() => q('side-b') != null || (q('morning-toggle')?.click(), false), 'wiersz')
+        // Counted with all that can be read – not only waiting for its first read.
+        await until(reads.done, 'tydzień odczytany')
+        await until(() => q('morning-waits')?.textContent?.includes(LEFT) === true, 'tydzień nieznany')
+        expect(q('week-fixes')).toBeNull()
+        expect(q('side-b-skip')).toBeNull()
+        // Set or put away in the settings – not known now, so not asked (they are skipped here) and nothing written of them.
+        expect(rows().filter((r) => r.startsWith('goals'))).toEqual([])
+        const bar = (w.hub as unknown as { morning: { list(): Promise<{ write: MorningWrite } | null> } }).morning
+        // With no settings, or no plan of today (made from that very template), the bar has no list at all; with today made – `tests/fs/week-fixes`.
+        expect((await bar.list())?.write.rows ?? []).not.toContain('sideB')
+        await click('morning-approve')
+        await until(() => toasts().length > 0, 'odpowiedź na „Zatwierdź”')
+        expect(answer(w)).toBeUndefined()
+        x.free()
+        await reloadData(true)
+        await until(() => (q('morning-steps') ?? q('morning-toggle')!.click(), away ? q('side-b-skip') != null : q('week-fixes') != null), 'po odczycie')
+        expect(ticks()).toHaveLength(away ? 0 : 3)
+      })
+    }
+
+    it('szablon usunięty (widać to w historii) – nie ma na co czekać: „pomiń” jak zwykle', async () => {
+      const w = await monday()
+      expect((await tryRemoveRecord(REL)).saved).toBe(true)
+      await until(() => q('week-fixes') == null && q('side-b-skip') != null, 'wiersz bez poprawek')
+      await click('morning-approve')
+      await until(() => answer(w) === 'seen', 'odpowiedź')
+    })
+  })
+
   it('tydzień czytany znów sam, jak każdy miniony dzień (co 30 s): log, który doszedł później, daje listę bez innej zmiany danych', async () => {
     const day = locked()
     // No news of the data reaches the window from then on: its view is held till the end.
@@ -257,6 +350,33 @@ describe('lista (makieta B)', () => {
       await click('morning-approve')
       await until(() => answer(x) === 'seen', 'odpowiedź')
       expect(x.events(FRI, 'ritual.close').map((e) => e.how)).toEqual(['free'])
+    })
+
+    it.each([
+      ['komputer', false],
+      ['telefon', true]
+    ])('%s: lista stoi, a zamknięcie piątku dodałoby poprawkę – mówi to jedno zdanie pod listą, to samo na pasku; z odpowiedzią na piątek znika (T6897)', async (_name, compact) => {
+      const MORE = 'Po zamknięciu piątku może dojść jeszcze poprawka.'
+      const x = await monday({ fill: (dir) => seedWeek(dir, openFriday(false, true), 'piatek-obiad'), compact })
+      const more = () => q('week-fixes-more')?.textContent ?? null
+      expect(ticks()).toEqual(['x Obiad: 3 z 3 dni około 14:0013:00 → 14:00'])
+      expect([day(), more()]).toEqual(['', MORE])
+      const bar = (x.hub as unknown as { morning: { list(): Promise<{ write: MorningWrite }> } }).morning
+      const { whole } = morningBarDetail((await bar.list()).write)
+      expect(whole).toMatch(/\. Bez odpowiedzi zostaje: .*1 poprawka szablonu \(przyjmuje ją tylko „Przyjmij zaznaczone”\)\. Po zamknięciu piątku może dojść jeszcze poprawka\.$/)
+      // Closed by this click – the fix is in the list; „wolne” – there is none to come (nor enough days with the lunch at 14:00).
+      await click(`unclosed-aswritten-${FRI}`)
+      await until(() => ticks().length === 2, 'poprawka z piątku')
+      expect([ticks()[1], more()]).toEqual(['- Samotny spacer: 0 z 3 dniusuń z szablonu', null])
+      await click(`unclosed-free-${FRI}`)
+      await until(() => ticks().length === 0, '„wolne”')
+      expect(more()).toBeNull()
+      // Left open again and the list accepted: one list a week, as before – the sentence said it.
+      await click(`unclosed-free-${FRI}`)
+      await until(() => more() === MORE, 'piątek znowu otwarty')
+      await click('week-fixes-accept')
+      await toast('Przyjęto 1 poprawkę')
+      expect(answer(x)).toBe('seen')
     })
 
     /** „wolne” on Friday: the week has nothing to correct then, so the click closes the row „Strona B” too. */
@@ -356,6 +476,32 @@ describe('lista (makieta B)', () => {
     expect(toasts()).toContain('Strona B tygodnia czeka: 1 poprawka szablonu.')
     expect(answer(x)).toBeUndefined()
     await until(() => (q('morning-steps') ?? q('morning-toggle')!.click(), q('week-fixes') != null), 'lista po kliknięciu')
+    expect(ticks()).toEqual(['x Analiza: zwykle trwa 1 h 15 min1 h → 1 h 15 min'])
+  })
+
+  it.each([
+    ['nie udaje się', () => Promise.reject(new Error('folder danych nie jest otwarty'))],
+    ['mówi o innym dniu', (h: DurationHistory) => Promise.resolve({ ...h, to: addDays(WEEK_TODAY, -2), byCategory: {} })]
+  ])('historia długości sprzed zapisów z innego komputera, a jej odczyt przy kliknięciu %s: długości nie widać, więc wiersz zostaje (T6896)', async (_name, answers) => {
+    let state: 'old' | 'fails' | 'now' = 'old'
+    const x = await monday({
+      unread: true,
+      fill: (dir) => seedWeek(dir, longAnalysis, 'dlugosc'),
+      wrap: (rd) => {
+        const history = rd.durationHistory!
+        rd.durationHistory = async () => (state === 'fails' ? answers((await history()) as DurationHistory) : { ...(await history())!, ...(state === 'old' ? { byCategory: {} } : {}) })
+      }
+    })
+    await until(() => q('side-b-skip') != null, 'tydzień bez poprawek')
+    state = 'fails'
+    await click('morning-approve')
+    await toast('Zapisano')
+    expect(toasts()).toContain('Strona B tygodnia czeka: poprawki szablonu nie są jeszcze policzone.')
+    expect(answer(x)).toBeUndefined()
+    // Readable again: the next look (each minute) has the length.
+    state = 'now'
+    await loadDurationHistory(WEEK_TODAY, useData.getState().view!.folder ?? null, Date.now(), true)
+    await until(() => (q('morning-steps') ?? q('morning-toggle')!.click(), q('week-fixes') != null), 'lista po odczycie')
     expect(ticks()).toEqual(['x Analiza: zwykle trwa 1 h 15 min1 h → 1 h 15 min'])
   })
 

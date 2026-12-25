@@ -308,6 +308,25 @@ describe('„Co poprawić” pod „Stroną B” (D1129): „Zatwierdź” go ni
     expect(morningBarDetail(morningWrite(i)).text).toBe('Zapisze: granica 17:45. Bez odpowiedzi zostaje: 3 poprawki szablonu (przyjmuje je tylko „Przyjmij zaznaczone”)')
     expect(morningWrite(only([fix('a')])).waits[0]).toMatchObject({ label: '1 poprawka szablonu', why: 'przyjmuje ją tylko „Przyjmij zaznaczone”' })
   })
+  it('lista stoi, a zamknięcie dnia może dodać poprawkę (T6897): jedno zdanie na końcu, na pasku tylko, gdy nazywa tę listę', () => {
+    const [THU, FRI] = ['2026-10-15', '2026-10-16']
+    const with_ = (days: string[], fixes: MorningListInput['fixes'] = [fix('a')]) => morningWrite({ ...only(fixes), fixesOpen: days })
+    expect(with_([FRI]).waits).toEqual([{ row: 'sideB', label: '1 poprawka szablonu', why: 'przyjmuje ją tylko „Przyjmij zaznaczone”', more: 'Po zamknięciu piątku może dojść jeszcze poprawka.' }])
+    const bar = morningBarDetail(with_([FRI]))
+    expect(bar.text).toBe('Zapisze: granica 17:45. Bez odpowiedzi zostaje: 1 poprawka szablonu (przyjmuje ją tylko „Przyjmij zaznaczone”). Po zamknięciu piątku może dojść jeszcze poprawka.')
+    expect(bar.whole).toBe(bar.text)
+    expect(with_([FRI, THU]).waits[0]!.more).toBe('Po zamknięciu czwartku i piątku może dojść jeszcze poprawka.')
+    expect(['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-17', '2026-10-18'].map((d) => with_([d]).waits[0]!.more!.split(' ')[2])).toEqual(['poniedziałku', 'wtorku', 'środy', 'soboty', 'niedzieli'])
+    expect(with_(['2026-10-12', '2026-10-13', '2026-10-14']).waits[0]!.more).toBe('Po zamknięciu poniedziałku, wtorku i środy może dojść jeszcze poprawka.')
+    // Nothing on the list, or nothing known: no such sentence – the row itself waits (or is as any other).
+    expect(with_([], [fix('a')]).waits[0]).not.toHaveProperty('more')
+    expect(with_([FRI], null).waits[0]).not.toHaveProperty('more')
+    // Cut from the bar's words with the list itself; whole for a reader of the screen.
+    const day = { row: 'day', label: 'dzień', why: null }
+    const cutted = morningBarDetail({ words: [], waits: [day, day, day, ...with_([FRI]).waits] })
+    expect(cutted.text).toBe('Bez odpowiedzi zostaje: dzień · dzień i jeszcze 2')
+    expect(cutted.whole).toMatch(/\)\. Po zamknięciu piątku może dojść jeszcze poprawka\.$/)
+  })
   it('nie policzone (albo tygodnia nie da się odczytać) – nic wiersza nie zamyka i nie ma „pomiń”; bez poprawek – sama tabela, jak dotąd', () => {
     expect(labels(only(null), 'sideB')).toEqual(['pokaż ▸'])
     expect(row(only(null), 'sideB').preset).toBeNull()

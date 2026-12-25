@@ -2,27 +2,37 @@
 /**
  * The list „Kroki” of a block that takes its steps from a routine, over a real folder (D473, D1130): a new block shows and changes its own list – what you type into
  * its draft is what is saved (T6884) – and with „Rutyny” put away a step added in „Szablony”, to a series or to a new block never takes the routine's steps off the
- * days to come (T6885): the list written has them, only your steps are seen, and with the last of yours gone the block follows its routine again.
+ * days to come (T6885): the list written has them, only your steps are seen, and with the last of yours gone the block follows its routine again – also when the routine
+ * has changed since its steps were copied (T6893); of one that is gone they stay in the block (T6894). A routine, or the settings, that cannot be read now is never „none” (T6892): nothing is written, and it is said why.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createElement } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { newSeries } from '@shared/engine/series'
 import { templateJson } from '@shared/model/defaults'
 import { planBlock, templateFrom, templateVersionOn } from '@shared/model/plan'
+import { ROUTINE_BROKEN_TEXT, ROUTINE_UNREAD_TEXT, SETTINGS_UNREAD_TEXT, stepsBesideRoutine } from '@shared/model/routineSteps'
 import { DEFAULT_SPECIAL, seriesFrom, seriesJson, type SeriesBlock } from '@shared/model/series'
+import { addStepOp, type StepOp } from '@shared/model/steps'
 import { SeriesEditor } from '@renderer/features/series/SeriesEditor'
 import { setFeature } from '@renderer/features/settings/settingsStore'
 import { TemplatesPage } from '@renderer/features/templates/TemplatesPage'
 import { TodayPage } from '@renderer/features/today/TodayPage'
-import { useData } from '@renderer/store/data'
+import { saveBlockSteps } from '@renderer/features/steps/blockSteps'
+import { isSaved, rawRecord, reloadData, tryRemoveRecord, updateRecord, useData } from '@renderer/store/data'
+import { changeBlockSteps, changeSeriesListSteps, changeTemplateSteps } from '@renderer/store/steps'
 import { setBlockDraft, useUi } from '@renderer/store/ui'
-import { openMorning, until, type Morning } from './morningFolder'
+import { openMorning, toasts, until, type Morning } from './morningFolder'
+
+/** The disk under the real hub (its types belong to the node project). */
+const FSIO = '../../src/main/data/fsio'
+const { nodeFs } = (await import(/* @vite-ignore */ FSIO)) as { nodeFs: { read: (abs: string) => Promise<unknown>; list: (abs: string) => Promise<unknown> } }
 
 let m: Morning | null = null
 afterEach(async () => {
+  vi.restoreAllMocks()
   await m?.close()
   m = null
   document.body.innerHTML = ''
@@ -125,7 +135,7 @@ describe('„Rutyny” schowane: krok w szablonie i w serii nie zabiera kroków 
     await removeStep('leki')
     await until(() => inTemplate().length !== 3, 'zapis bez kroku')
     expect(inTemplate()).toEqual([])
-    expect(steps()).toEqual([])
+    await until(() => steps().length === 0, 'lista bez kroków')
   }, 60_000)
 
   it('seria („Cała seria”): tak samo; z widocznymi „Rutynami” – tylko to, co widać', async () => {
@@ -148,5 +158,193 @@ describe('„Rutyny” schowane: krok w szablonie i w serii nie zabiera kroków 
     await addStep('leki')
     await until(() => inSeries().length > 0, 'zapis przy widocznych')
     expect(inSeries()).toEqual(['leki'])
+  }, 60_000)
+})
+
+describe('rutyny albo ustawień nie da się teraz odczytać: krok nie zabiera kroków rutyny (T6892)', () => {
+  const R1 = paths.record('routine', 'r1')
+  /** A file (or the listing of a folder) held by OneDrive from the start till `free`. */
+  const held = (rel: string, how: 'read' | 'list' = 'read') => {
+    let on = true
+    const prepare = (dir: string) => {
+      const real = nodeFs[how].bind(nodeFs)
+      vi.spyOn(nodeFs, how).mockImplementation((abs) => (on && abs === join(dir, rel) ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' })) : real(abs)))
+    }
+    return { prepare, free: () => void (on = false) }
+  }
+  /** One not come from OneDrive yet: no file, nothing that says it was removed. */
+  const notCome = () => ({ prepare: (dir: string) => rmSync(join(dir, R1)), free: () => put(m!.dir, R1, ROUTINE) })
+  const damaged = () => ({ prepare: (dir: string) => writeFileSync(join(dir, R1), '{"id": "r1", "nor'), free: () => put(m!.dir, R1, ROUTINE) })
+
+  const inTemplate = () => titles(templateVersionOn(templateFrom(read(paths.record('template', TEMPLATE)))!, '2027-01-01')!.blocks.find((b) => b.id === 'poranek')!.steps)
+  const inSeries = () => titles(seriesFrom(read(paths.record('series', 's1')))!.versions.at(-1)!.block.steps)
+  const own = (id: string) => planBlock({ id, categoryId: 'rutyny', startMin: 15 * 60, durationMin: 30, origin: 'user', routine: 'r1' })!
+  const onDay = (id: string) => titles((m!.day(m!.today).blocks as Array<{ id: string; steps?: unknown }> | undefined)?.find((b) => b.id === id)?.steps)
+  /** The draft of a new block, as the panel keeps it: what it would be saved with. */
+  let drafted: string[] | null = null
+  const names = () => ({ rd: useData.getState().rd, settings: {}, routines: useData.getState().routines, requests: [] }) as never
+  const draft = (op: StepOp) => saveBlockSteps({ date: m!.today, today: m!.today, raw: null, series: [], names: names(), patchDraft: (x) => void (drafted = x.map((s) => s.title)), scope: { current: null } }, own('szkic'), op, true)
+  const places: Array<[string, () => Promise<unknown>, () => string[]]> = [
+    ['szablon', () => changeTemplateSteps(TEMPLATE, m!.today, 'poranek', addStepOp('leki')), inTemplate],
+    ['seria', () => changeSeriesListSteps('s1', addStepOp('leki'), ''), inSeries],
+    ['szkic nowego bloku', () => draft(addStepOp('leki')), () => drafted ?? []],
+    ['blok dnia', () => changeBlockSteps(m!.today, own('dzis'), addStepOp('leki')), () => onDay('dzis')]
+  ]
+  const open = async (away: boolean, prepare: (dir: string) => void, compact = false) => {
+    drafted = null
+    m = await openMorning({ ...show(away), compact, prepare: (dir) => (files(dir, away), prepare(dir)) })
+    await until(() => useData.getState().view?.status === 'open', 'folder otwarty')
+  }
+
+  for (const [what, input, why, compact] of [
+    ['pliku rutyny nie da się odczytać', () => held(R1), ROUTINE_UNREAD_TEXT, false],
+    ['plik rutyny nie przyszedł jeszcze z OneDrive', notCome, ROUTINE_UNREAD_TEXT, false],
+    ['plik rutyny nie przyszedł jeszcze – telefon', notCome, ROUTINE_UNREAD_TEXT, true],
+    ['listy rutyn nie da się odczytać', () => held('routines', 'list'), ROUTINE_UNREAD_TEXT, false],
+    ['plik rutyny jest uszkodzony', damaged, ROUTINE_BROKEN_TEXT, false],
+    ['ustawień nie da się odczytać', () => held('rd.json'), SETTINGS_UNREAD_TEXT, false]
+  ] as const) {
+    it(`${what}: szablon, seria, szkic i dzień bez zapisu, z powodem; po odczycie – kroki rutyny i Twój`, async () => {
+      const x = input()
+      await open(true, x.prepare, compact)
+      for (const [place, add, now] of places) {
+        useUi.setState({ toasts: [] })
+        await add()
+        expect(now(), place).toEqual([])
+        // The series is made by the main process, which makes no change at all without a whole folder of routines (its own words).
+        expect(toasts(), place).toEqual([place === 'seria' && what.startsWith('listy') ? 'Części danych nie da się teraz odczytać – nic nie zostało zapisane, spróbuj za chwilę.' : why])
+      }
+      x.free()
+      await until(() => (void reloadData(true), useData.getState().routines.length === 1 && useData.getState().view?.rd != null), 'odczyt')
+      for (const [place, add, now] of places) {
+        await add()
+        await until(() => now().length > 0, `zapis: ${place}`)
+        expect(now(), place).toEqual(['woda', 'kot', 'leki'])
+      }
+    }, 60_000)
+  }
+
+  it('widoczne „Rutyny”: blok dnia i wystąpienie serii z kroków rutyny – też bez zapisu (lista byłaby bez nich); własna lista szablonu – jak zwykle', async () => {
+    const x = notCome()
+    await open(false, x.prepare)
+    await changeBlockSteps(m!.today, own('dzis'), addStepOp('leki'))
+    expect(toasts().at(-1)).toContain(ROUTINE_UNREAD_TEXT)
+    expect(onDay('dzis')).toEqual([])
+    // The occurrence: said before its scope is asked – „Cała seria” would take the routine's steps off every day.
+    useUi.setState({ toasts: [] })
+    const series = useData.getState().series
+    await until(() => m!.model != null, 'dzień policzony')
+    const occurrence = m!.model!.ctx.plan.find((b) => b.origin === 'series')!
+    expect(occurrence.routine).toBe('r1')
+    expect(await saveBlockSteps({ date: m!.today, today: m!.today, raw: null, series, names: names(), patchDraft: () => undefined, scope: { current: null } }, occurrence, addStepOp('leki'), false)).toBe(false)
+    expect(toasts()).toEqual([ROUTINE_UNREAD_TEXT])
+    expect(inSeries()).toEqual([])
+    await changeTemplateSteps(TEMPLATE, m!.today, 'poranek', addStepOp('leki'))
+    expect(inTemplate()).toEqual(['leki'])
+  }, 60_000)
+
+  it('rutyna usunięta (i dawno usunięta – po historii): bloku nic nie trzyma, zapisuje się sam krok; usunięcie cofnięte – znowu z jej krokami', async () => {
+    await open(true, () => undefined)
+    const was = rawRecord(R1)
+    expect((await tryRemoveRecord(R1)).saved).toBe(true)
+    await until(() => useData.getState().routines.length === 0, 'rutyna usunięta')
+    expect(useData.getState().gone).toEqual(new Set([R1]))
+    for (const [place, add, now] of places) {
+      await add()
+      await until(() => now().length > 0, `zapis: ${place}`)
+      expect(now(), place).toEqual(['leki'])
+    }
+    put(m!.dir, R1, was)
+    await until(() => (void reloadData(true), useData.getState().routines.length === 1), 'rutyna wróciła')
+    expect(useData.getState().gone).toEqual(new Set())
+  }, 60_000)
+})
+
+describe('rutyna zmieniona albo usunięta, odkąd jej kroki są w liście bloku (T6893, T6894)', () => {
+  const step = (id: string, name = id) => ({ id, name, min: 2 })
+  /** The routine changed in „Rutyny” (shown for a moment, put away again). */
+  const routine = async (normal: Array<{ id: string; name: string }>) => {
+    expect(isSaved(await updateRecord(paths.record('routine', 'r1'), (raw) => ({ ...raw, normal })))).toBe(true)
+    await until(() => JSON.stringify(useData.getState().routines[0]?.normal.map((s) => s.name)) === JSON.stringify(normal.map((s) => s.name)), 'rutyna po zmianie')
+  }
+  const block = () => templateVersionOn(templateFrom(read(paths.record('template', TEMPLATE)))!, '2027-01-01')!.blocks.find((b) => b.id === 'poranek')!
+  const openTemplate = async () => {
+    m = await openMorning({ ...show(true), extra: () => createElement('div', { id: 'strona' }, createElement(TemplatesPage)) })
+    useUi.setState({ page: 'templates', pick: { kind: 'template', id: TEMPLATE } as never })
+    await until(() => q('block-poranek') != null, 'blok na osi szablonu')
+    q('block-poranek')!.click()
+    await addStep('leki')
+    await until(() => steps().length > 0 && block().steps.length === 3, 'zapis szablonu')
+  }
+
+  it('„Szablony”: rutyna dostała krok – po usunięciu ostatniego Twojego blok idzie za nią, a nie za starą kopią; to samo w serii i w bloku dnia', async () => {
+    await openTemplate()
+    await changeSeriesListSteps('s1', addStepOp('leki'), '')
+    const mine = planBlock({ id: 'moj', categoryId: 'rutyny', startMin: 15 * 60, durationMin: 30, origin: 'user', routine: 'r1' })!
+    await changeBlockSteps(m!.today, mine, addStepOp('leki'))
+    const day = () => (m!.day(m!.today).blocks as Array<{ id: string; steps?: Array<{ id: string; title: string }> }>).find((b) => b.id === 'moj')!
+    expect(titles(day().steps)).toEqual(['woda', 'kot', 'leki'])
+    await routine([step('woda'), step('kot'), step('spacer')])
+    expect(steps()).toEqual(['leki'])
+    await removeStep('leki')
+    await until(() => block().steps.length !== 3, 'zapis bez kroku')
+    expect(block().steps).toEqual([])
+    await until(() => steps().length === 0, 'lista bez kroków')
+    const series = () => seriesFrom(read(paths.record('series', 's1')))!.versions.at(-1)!.block.steps
+    await changeSeriesListSteps('s1', { op: 'remove', id: series().at(-1)!.id }, '')
+    expect(series()).toEqual([])
+    await changeBlockSteps(m!.today, mine, { op: 'remove', id: day().steps!.at(-1)!.id })
+    expect(day().steps ?? []).toEqual([])
+    // Nothing of the routine's was ticked: the day does not hold its old list either.
+    expect(Object.keys((m!.day(m!.today).routineSteps as object | undefined) ?? {})).toEqual([])
+  }, 60_000)
+
+  it('krok usunięty z rutyny i przemianowany w niej: stara kopia nie staje się Twoim krokiem, a Twój zostaje', async () => {
+    await openTemplate()
+    await routine([step('kot', 'kot i pies')])
+    expect(steps()).toEqual(['leki'])
+    await addStep('spacer')
+    await until(() => block().steps.length === 4 && steps().length === 2, 'drugi krok')
+    expect(steps()).toEqual(['leki', 'spacer'])
+    // „Rutyny” back: the block's own list whole, as it was written – nothing of it was lost.
+    expect(titles(block().steps)).toEqual(['woda', 'kot', 'leki', 'spacer'])
+    await removeStep('leki')
+    await until(() => block().steps.length === 3 && steps().length === 1, 'bez pierwszego')
+    expect(steps()).toEqual(['spacer'])
+    await removeStep('spacer')
+    await until(() => block().steps.length < 3, 'bez ostatniego')
+    expect(block().steps).toEqual([])
+  }, 60_000)
+
+  it('rutyna usunięta: po usunięciu ostatniego Twojego kroku kroki z niej zostają w bloku – w szablonie, w serii i w dniu; po włączeniu „Rutyn” widać je wszystkie', async () => {
+    await openTemplate()
+    await changeSeriesListSteps('s1', addStepOp('leki'), '')
+    const mine = planBlock({ id: 'bezrutyny', categoryId: 'rutyny', startMin: 15 * 60, durationMin: 30, origin: 'user', routine: 'r1' })!
+    await changeBlockSteps(m!.today, mine, addStepOp('leki'))
+    const day = () => (m!.day(m!.today).blocks as Array<{ id: string; steps?: Array<{ id: string; title: string }> }>).find((b) => b.id === 'bezrutyny')!
+    const series = () => seriesFrom(read(paths.record('series', 's1')))!.versions.at(-1)!.block.steps
+    expect((await tryRemoveRecord(paths.record('routine', 'r1'))).saved).toBe(true)
+    await until(() => useData.getState().routines.length === 0, 'rutyna usunięta')
+    expect(steps()).toEqual(['leki'])
+    await removeStep('leki')
+    await until(() => block().steps.length !== 3, 'zapis bez kroku')
+    await changeSeriesListSteps('s1', { op: 'remove', id: series().at(-1)!.id }, '')
+    await changeBlockSteps(m!.today, mine, { op: 'remove', id: day().steps!.at(-1)!.id })
+    expect({ szablon: titles(block().steps), seria: titles(series()), dzień: titles(day().steps) }).toEqual({ szablon: ['woda', 'kot'], seria: ['woda', 'kot'], dzień: ['woda', 'kot'] })
+    await until(() => steps().length === 0, 'przy schowanych „Rutynach” ich nie widać')
+    await setFeature('routines', true)
+    await until(() => steps().length === 2, 'kroki po włączeniu')
+    expect(steps()).toEqual(['woda', 'kot'])
+  }, 60_000)
+
+  it('znak „z rutyny” zostaje w pliku przez odczyt i zmianę tytułu; starsza lista bez niego – po krokach rutyny, jak dotąd', async () => {
+    await openTemplate()
+    const raw = (read(paths.record('template', TEMPLATE)).versions as Record<string, { blocks: Array<{ id: string; steps?: unknown[] }> }>)
+    const list = Object.values(raw).at(-1)!.blocks.find((b) => b.id === 'poranek')!.steps as Array<{ id: string; fromRoutine?: boolean }>
+    expect(list.map((s) => s.fromRoutine ?? false)).toEqual([true, true, false])
+    const r = await changeTemplateSteps(TEMPLATE, Object.keys(raw).sort().at(-1)!, 'poranek', { op: 'rename', id: 'kot', title: 'kot i pies' })
+    expect(r.saved).toBe(true)
+    expect(block().steps.map((s) => [s.title, s.fromRoutine === true])).toEqual([['woda', true], ['kot i pies', true], ['leki', false]])
+    expect(stepsBesideRoutine({ routine: 'r1', steps: block().steps.map(({ fromRoutine: _f, ...s }) => s) }, useData.getState().routines).map((s) => s.title)).toEqual(['leki'])
   }, 60_000)
 })

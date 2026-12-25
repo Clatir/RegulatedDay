@@ -9,6 +9,7 @@ import { calibrationPeriod, costEvidence, costProposals, inCalibration, lengthSe
 import type { Pool } from '@shared/model/categories'
 import type { Answer } from '@shared/model/events'
 import { templateWithDuration } from '@shared/engine/templateCost'
+import { templateWithAdded } from '@shared/engine/templatePermanent'
 import { durationSteps, planBlock, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
 import { DEFAULT_SETTINGS, type RulesSettings } from '@shared/model/settings'
 import { modulesOfDay } from '@shared/engine/sideB'
@@ -181,6 +182,20 @@ describe('propozycje przeglądu', () => {
     const added = at(template, '2026-11-10', () => ({}), [planBlock({ id: 'w', categoryId: 'analiza', startMin: 900, durationMin: 30 })])
     expect(lengthSetSince(added, 'w', since)).toBe(false)
     expect(lengthSetSince(at(added, '2026-11-14', only('w', { durationMin: 45 })), 'w', since)).toBe(true)
+
+    // Put in from a day inside its version (D1119, T6898): „Na stałe w szablonie” – 45 min from 15.11 –, then „Na stałe” 60 min from 20.11.
+    const mine = planBlock({ id: 'nowy', categoryId: 'analiza', startMin: 900, durationMin: 45, origin: 'user' })
+    const put = templateWithAdded(template, mine, [mine], { date: '2026-11-14', delta: 0, holidays: [] })
+    if (typeof put === 'string') throw new Error(put)
+    const own = put.template.versions.at(-1)!.blocks.find((b) => b.since === '2026-11-15')!
+    expect([put.template.versions.length, own.durationMin]).toEqual([template.versions.length, 45])
+    expect(lengthSetSince(put.template, own.id, since)).toBe(false)
+    const longer = templateWithDuration(put.template, { date: '2026-11-20', blockId: own.id, today: '2026-11-19' }, 60)
+    if (typeof longer === 'string') throw new Error(longer)
+    expect(lengthSetSince(longer.template, own.id, since)).toBe(true)
+    // Measured from a day it was in the template already, before the change – and from one after it.
+    expect(lengthSetSince(longer.template, own.id, '2026-11-16')).toBe(true)
+    expect(lengthSetSince(longer.template, own.id, '2026-11-20')).toBe(false)
 
     // The review: the block left alone; a category approved here stays on its list, with nothing more to change.
     const s = { category: 'analiza', plannedMin: 60, realMin: 84 }

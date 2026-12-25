@@ -23,7 +23,7 @@ interface DataState extends ParsedData {
 
 const empty = rdFrom(undefined)
 
-export const useData = create<DataState>(() => ({ view: null, rd: empty, templates: [], lectures: [], requests: [], routines: [], series: [], seriesPlans: [], allDay: [], attachments: [], attachmentsMissing: new Set(), stamp: 0 }))
+export const useData = create<DataState>(() => ({ view: null, rd: empty, templates: [], lectures: [], requests: [], routines: [], series: [], seriesPlans: [], allDay: [], attachments: [], attachmentsMissing: new Set(), unread: new Set(), gone: null, stamp: 0 }))
 
 let lastJson = ''
 

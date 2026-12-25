@@ -5,7 +5,7 @@
 import type { Locator } from '@playwright/test'
 import { templateDurationOn, templatePlaceOn } from '../../src/shared/model/plan'
 import { addDays } from '../../src/shared/time/zone'
-import { forgetWeeks, seedWeek, templateOf } from '../e2e/weekSeed'
+import { forgetWeeks, openFriday, seedWeek, templateOf } from '../e2e/weekSeed'
 import { closeMorningPhones, openMorning, reach, shot } from './morningPhone'
 import { expect, test } from './page-errors'
 
@@ -29,6 +29,22 @@ for (const [width, text, colorScheme] of [[390, '1.3', 'dark'], [320, '1.3', 'li
     expect(await cut(row)).toEqual([])
     await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await shot(page, `tel-poprawki-${width}-${text}-${colorScheme}`)
+  })
+
+for (const [width, text, colorScheme] of [[390, '1', 'light'], [320, '1.3', 'dark']] as const)
+  test(`${width} px, tekst × ${text}, ${colorScheme}: zdanie o otwartym piątku pod listą, nic uciętego (T6897)`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.emulateMedia({ colorScheme })
+    await page.addInitScript((v) => localStorage.setItem('rd.phone.textSize', v), text)
+    await openMorning(page, { width, height: 844 }, { days: false, fill: (dir) => seedWeek(dir, openFriday(false, true), 'piatek-obiad') })
+    if (!(await page.getByTestId('morning-steps').isVisible())) await page.getByTestId('morning-toggle').click()
+    await expect(page.getByTestId('week-fixes-head')).toHaveText('Co poprawić (1)', { timeout: 30_000 })
+    await expect(page.getByTestId('week-fixes-more')).toHaveText('Po zamknięciu piątku może dojść jeszcze poprawka.')
+    const row = page.getByTestId('side-b')
+    expect(await cut(row)).toEqual([])
+    for (const id of ['week-fixes-accept', 'week-fixes-later']) expect(await reach(page, id), id).toBeGreaterThanOrEqual(44)
+    await page.getByTestId('week-fixes-more').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await shot(page, `tel-poprawki-piatek-${width}-${text}-${colorScheme}`)
   })
 
 for (const width of [390, 320])

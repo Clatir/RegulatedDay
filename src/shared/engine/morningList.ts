@@ -8,7 +8,7 @@
  * answer – `morningWrite(input)` with no picks is „the rest without a change”. The writes themselves are the caller's (`morningApprove.ts` in the window).
  */
 import { dayRaw, isRaw, setAsked, setCancelled, setSessionAnswer, type Raw } from '../data/dayEdits'
-import { logicalClock, plDayMonth, plural, WEEKDAY_SHORT } from '../format'
+import { logicalClock, plDayMonth, plural, WEEKDAY_OF, WEEKDAY_SHORT } from '../format'
 import type { LoggedPools, Pool } from '../model/categories'
 import type { Answer, CloseHow } from '../model/events'
 import type { GoalsPatch } from '../model/goals'
@@ -74,6 +74,8 @@ export interface MorningListInput {
    * null – not counted (yet, or the week cannot be read now): nothing is written of the row („Zatwierdź” never closes a list you have not seen).
    */
   fixes?: readonly WeekFix[] | null
+  /** … the days of that week still open whose close would bring a fix the list has not (`fixesOpen`) – said under the list. */
+  fixesOpen?: readonly string[]
   /** „Cele na <miesiąc>” not set (D360). */
   goals: { month: string; name: string } | null
   /** The boundary „Zatwierdź” approves, as the clock shows it; null – nothing to approve (no work, or approved). */
@@ -150,8 +152,8 @@ export interface MorningWrite {
   order: boolean
   /** The rows answered – what the click writes („Zapisano 5 odpowiedzi”). */
   rows: string[]
-  /** The rows it leaves waiting: no answer chosen, or one that cannot be written yet (`why`). */
-  waits: Array<{ row: string; label: string; why: string | null }>
+  /** The rows it leaves waiting: no answer chosen, or one that cannot be written yet (`why`); `more` – a sentence of its own after it (`fixesMoreText`). */
+  waits: Array<{ row: string; label: string; why: string | null; more?: string }>
   /** The words beforehand: „check-in jak zwykle”, „wczoraj jak zapisano”, „granica 17:45”, „termin pominięty”. */
   words: string[]
 }
@@ -306,10 +308,17 @@ export function checkinAnswersFor(how: string, shortNight: boolean, own: Readonl
  * The words of „Strona B” left waiting (D1129): its fixes go in only by their own button – „Zatwierdź” of the card, of the bar and of the palette says so and leaves
  * the list standing; not counted yet, it waits too. Null – no fixes: the row is written as any other.
  */
-export function fixesWait(i: Pick<MorningListInput, 'fixes'>): { label: string; why: string } | null {
+export function fixesWait(i: Pick<MorningListInput, 'fixes' | 'fixesOpen'>): { label: string; why: string; more?: string } | null {
   if (i.fixes === null) return { label: 'Strona B tygodnia', why: 'poprawki szablonu nie są jeszcze policzone' }
   const n = i.fixes?.length ?? 0
-  return n ? { label: `${n} ${plural(n, 'poprawka', 'poprawki', 'poprawek')} szablonu`, why: `${n === 1 ? 'przyjmuje ją' : 'przyjmuje je'} tylko „Przyjmij zaznaczone”` } : null
+  const more = i.fixesOpen?.length ? { more: fixesMoreText(i.fixesOpen) } : {}
+  return n ? { label: `${n} ${plural(n, 'poprawka', 'poprawki', 'poprawek')} szablonu`, why: `${n === 1 ? 'przyjmuje ją' : 'przyjmuje je'} tylko „Przyjmij zaznaczone”`, ...more } : null
+}
+
+/** „Po zamknięciu piątku może dojść jeszcze poprawka.” – the list stands without the fixes only the close of these days (of one week) would bring. */
+export function fixesMoreText(days: readonly string[]): string {
+  const names = [...days].sort().map((d) => WEEKDAY_OF[weekday(d) - 1]!)
+  return `Po zamknięciu ${[names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' i ')} może dojść jeszcze poprawka.`
 }
 
 /** „3 poprawki szablonu” – what „Zatwierdź” leaves of the week's list, for a place that says only what it writes (the palette's hint); null – nothing. */
@@ -554,10 +563,13 @@ const cut = (list: readonly string[], max: number, join: string, rest: (n: numbe
 export function morningBarDetail(w: Pick<MorningWrite, 'words' | 'waits'>): { text: string; whole: string } {
   // D1129: why a row waits though nothing was chosen on it – the fixes of the week have a button of their own on the card.
   const waits = w.waits.map((x) => (x.why ? `${x.label} (${x.why})` : x.label))
-  const say = (words: string, left: string) => [words && `Zapisze: ${words}.`, left && `Bez odpowiedzi zostaje: ${left}`].filter(Boolean).join(' ')
+  // The list itself is on the card – where the bar names it, what may still come to it is said too, in the card's sentence (T6897).
+  const named = waits.length <= BAR_WAITS_MAX + 1 ? w.waits : w.waits.slice(0, BAR_WAITS_MAX)
+  const more = (list: MorningWrite['waits']) => list.flatMap((x) => x.more ?? []).join(' ')
+  const say = (words: string, left: string, after: string) => [words && `Zapisze: ${words}.`, left && `Bez odpowiedzi zostaje: ${left}${after && '.'}`, after].filter(Boolean).join(' ')
   return {
-    text: say(cut(w.words, BAR_WORDS_MAX, ', ', (n) => `i jeszcze ${n} bez zmian`), cut(waits, BAR_WAITS_MAX, ' · ', (n) => `i jeszcze ${n}`)),
-    whole: say(w.words.join(', '), waits.join(' · '))
+    text: say(cut(w.words, BAR_WORDS_MAX, ', ', (n) => `i jeszcze ${n} bez zmian`), cut(waits, BAR_WAITS_MAX, ' · ', (n) => `i jeszcze ${n}`), more(named)),
+    whole: say(w.words.join(', '), waits.join(' · '), more(w.waits))
   }
 }
 

@@ -4,7 +4,7 @@
  * clicked or put elsewhere – never from what ran by the plan; a day unlike the others is no habit; the bar's „Zatwierdź” takes none of the fixes – nor closes a list
  * it cannot count, a log of the week not readable now.
  */
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,14 +18,17 @@ import { durationHint, hintRulesOf } from '@shared/durationHint'
 import { templateBlockId } from '@shared/engine/createDay'
 import { fixesFrom, fixesNeedHistory, morningFixes, morningHabits, type MorningWorld } from '@shared/engine/morningInput'
 import { morningBarDetail, type MorningWrite } from '@shared/engine/morningList'
+import { templateWithDuration } from '@shared/engine/templateCost'
+import { templateWithAdded } from '@shared/engine/templatePermanent'
 import { fixChange, habitDates, templateWithFixes, type HabitDay, type WeekFix } from '@shared/engine/weekFixes'
-import { allDayDraft } from '@shared/model/allDay'
+import { allDayDraft, allDayJson } from '@shared/model/allDay'
 import { templateJson } from '@shared/model/defaults'
-import { durationSteps, templateFrom, withTemplateVersion, type Template } from '@shared/model/plan'
+import { durationSteps, planBlock, templateFrom, withTemplateVersion, type Template } from '@shared/model/plan'
 import { DEFAULT_GENERAL, proposalKey } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { DataFolder } from '../../src/main/data/folder'
 import { nodeFs } from '../../src/main/data/fsio'
 import { DataHub } from '../../src/main/data/hub'
 import { forgetWeeks, longAnalysis, openFriday, seedWeek, walkMissed, WEEK_BLOCKS, WEEK_DAYS, WEEK_TEMPLATE, WEEK_TODAY, type WeekDayPlan } from '../e2e/weekSeed'
@@ -123,6 +126,105 @@ describe('„Co poprawić” z prawdziwych zapisów tygodnia (D1129)', () => {
     expect((JSON.parse(readFileSync(join(dir, paths.day(w.seed.today)), 'utf8')) as RawRecord).asked).toBeUndefined()
     locked = false
     expect(said(morningFixes(w.seed.today, morningHabits(w.seed.today, await days(), w.world, w.seed.at), w.world, w.names, await w.hub.durationHistory())!)).toHaveLength(3)
+  })
+
+  describe('czegoś, z czego liczy się tydzień, ten komputer nie może teraz odczytać (T6892)', () => {
+    const TEMPLATE = paths.record('template', WEEK_TEMPLATE)
+    const TRIP = paths.record('allDay', 'wyjazd')
+    const held = (rel: string, how: 'read' | 'list' = 'read') => () => {
+      let on = true
+      const real = nodeFs[how].bind(nodeFs) as (abs: string) => Promise<never>
+      vi.spyOn(nodeFs, how as 'read').mockImplementation((abs: string) => (on && abs === join(dir, rel) ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' })) : real(abs)))
+      return () => void (on = false)
+    }
+    /** Not come from OneDrive yet: no file, and nothing says it was removed. */
+    const notCome = () => {
+      const was = readFileSync(join(dir, TEMPLATE), 'utf8')
+      rmSync(join(dir, TEMPLATE))
+      return () => writeFileSync(join(dir, TEMPLATE), was)
+    }
+    /**
+     * Monday made by the computer of the week, with an all-day event that makes three days unlike the others (nothing to correct is left), and its bar's list; then this
+     * computer opens the folder.
+     */
+    const other = async (input: () => () => void) => {
+      const trip = { ...allDayDraft('wyjazd', addDays(MON, 1), addDays(MON, 3)), title: 'Wyjazd', free: true }
+      await seedWeek(dir)
+      mkdirSync(dirname(join(dir, TRIP)), { recursive: true })
+      writeFileSync(join(dir, TRIP), JSON.stringify(allDayJson(trip)))
+      let at = placeLogical(WEEK_TODAY, 7 * 60 + 45)
+      const f = await DataFolder.open({ fs: nodeFs, dataDir: dir, stateDir: join(top, 'stan'), computer: 'pca', computerName: 'PC A', appVersion: '1.75.0', clock: { wall: () => at, mono: () => at }, holidays: marketDay, oneDriveRunning: () => true, ritualFrom: MON, gameFrom: MON })
+      // The leader makes the day once the folder is settled.
+      at += 10 * 60_000
+      f.noteInput(at, true)
+      await f.check()
+      expect(((await f.readDay(WEEK_TODAY)).events as unknown as Logged[]).map((e) => e.k)).toContain('day.create')
+      await f.close('quit')
+      const a = await week(null)
+      const drawn = (await a.hub.morning!.list())!
+      expect(drawn.write.rows).toContain('sideB')
+      await a.hub.close('quit')
+      open.splice(0)
+      const free = input()
+      return { w: await week(null, undefined, 'pcb'), drawn, free }
+    }
+    const asked = () => (JSON.parse(readFileSync(join(dir, paths.day(WEEK_TODAY)), 'utf8')) as RawRecord).asked as Record<string, string> | undefined
+
+    it.each([
+      ['plik szablonu', held(TEMPLATE), true],
+      ['szablon nie przyszedł jeszcze z OneDrive', notCome, false],
+      ['lista szablonów', held('templates', 'list'), true],
+      ['wydarzenie całodniowe', held(TRIP), false],
+      ['lista wydarzeń całodniowych', held('allday', 'list'), false]
+    ])('%s: wiersz „Strona B” czeka na pasku, a „Zatwierdź” go nie zamyka – także kliknięte w listę sprzed chwili; po odczycie – jak zwykle', async (_name, input, stops) => {
+      const { w, drawn, free } = await other(input)
+      const m = (await w.hub.morning!.list())!
+      expect(m.write.rows).not.toContain('sideB')
+      expect(ofWeek(m)).toEqual([{ row: 'sideB', label: 'Strona B tygodnia', why: 'poprawki szablonu nie są jeszcze policzone' }])
+      const why: string[] = []
+      const done = await w.hub.morning!.approve(drawn, (x) => why.push(x))
+      // No check-in on a day whose own template is held: the whole click is refused.
+      if (stops) expect([done, why.length]).toEqual([null, 1])
+      else {
+        expect(done?.text).toMatch(/^Zapisano \d z \d odpowiedzi – reszta czeka/)
+        expect(why).toEqual(['Strona B tygodnia czeka: poprawki szablonu nie są jeszcze policzone.'])
+      }
+      expect(asked()?.sideB).toBeUndefined()
+      free()
+      const now = async () => {
+        const view = await w.hub.view()
+        const world: MorningWorld = { ...parsedView(view), calibration: false }
+        const days = Object.fromEntries(await Promise.all(habitDates(WEEK_TODAY).map(async (d) => [d, await w.hub.day(d)] as const)))
+        return { view, fixes: morningFixes(WEEK_TODAY, morningHabits(WEEK_TODAY, days, world, Date.now()), world, w.names, w.history) }
+      }
+      const { view, fixes } = await now()
+      expect([view.unread, view.gone, fixes]).toEqual([[], [], []])
+    })
+
+    it('szablon usunięty (mówi to historia, także innemu komputerowi) – lista bez niego; bez śladu usunięcia – nieznana', async () => {
+      await seedWeek(dir)
+      const a = await week(null)
+      const raw = JSON.parse(readFileSync(join(dir, TEMPLATE), 'utf8')) as RawRecord
+      const count = async (w: Awaited<ReturnType<typeof week>>) => {
+        const world: MorningWorld = { ...parsedView(await w.hub.view()), calibration: false }
+        const days = Object.fromEntries(await Promise.all(habitDates(WEEK_TODAY).map(async (d) => [d, await w.hub.day(d)] as const)))
+        return morningFixes(WEEK_TODAY, morningHabits(WEEK_TODAY, days, world, Date.now()), world, w.names, w.history)
+      }
+      expect(await count(a)).toHaveLength(3)
+      expect((await a.hub.edit([recordEdit(a.seed.template, raw, null)!])).map((o) => o.status)).toEqual(['applied'])
+      expect(await count(a)).toEqual([])
+      await a.hub.close('quit')
+      open.splice(0)
+      // Another computer reads the same history …
+      const b = await week(null, undefined, 'pcb')
+      expect(await count(b)).toEqual([])
+      await b.hub.close('quit')
+      open.splice(0)
+      // … a folder without any (restored from a backup) tells nothing.
+      rmSync(join(dir, '.history'), { recursive: true })
+      const c = await week(null, undefined, 'pcc')
+      expect(await count(c)).toBeNull()
+    })
   })
 
   describe('piątek otwarty jeszcze w poniedziałek (T6889)', () => {
@@ -285,6 +387,28 @@ describe('„Co poprawić” z prawdziwych zapisów tygodnia (D1129)', () => {
     const rd = JSON.parse(readFileSync(join(dir, paths.settings), 'utf8')) as RawRecord
     await w.hub.edit([recordEdit(paths.settings, rd, { ...rd, calibrationReview: { deferrals: 0, reviewed: null, applied: [proposalKey('time', 'analiza')] } })!])
     expect((await time()).map((p) => [p.category, p.blocks])).toEqual([['analiza', []]])
+  })
+
+  it('blok zapisany na stałe w trakcie pomiaru, potem zmieniona jego długość: przegląd nie wydłuża go drugi raz (T6898)', async () => {
+    const w = await week({ days: WEEK_DAYS.map((d) => ({ ...d, close: 'ritual' })) }, 'rytual')
+    const template = join(dir, w.seed.template)
+    const now = () => JSON.parse(readFileSync(template, 'utf8')) as RawRecord
+    /** The review opened at 8:00 of `date` (the folder's clock does not jump by days). */
+    const review = async (date: string) => (await w.hub.service!.folder.calibration(placeLogical(date, 8 * 60))).time.filter((p) => p.category === 'analiza').flatMap((p) => p.blocks.map((b) => [b.block, b.fromMin, b.toMin]))
+    const save = async (change: { template: Template } | string) => {
+      if (typeof change === 'string') throw new Error(change)
+      expect((await w.hub.edit([recordEdit(w.seed.template, now(), templateJson(change.template, now()))!])).map((o) => o.status)).toEqual(['applied'])
+    }
+    // „Zapisz blok na stałe w szablonie” of today's block: into the version in force, from that day on.
+    const mine = planBlock({ id: 'nowy', name: 'Druga analiza', categoryId: 'analiza', startMin: 15 * 60, durationMin: 45, origin: 'user' })
+    const from = addDays(w.seed.today, 1)
+    await save(templateWithAdded(templateFrom(now())!, mine, [mine], { date: w.seed.today, delta: 0, holidays: [] }))
+    const own = templateFrom(now())!.versions[0]!.blocks.find((b) => b.since === from)!
+    expect(await review(from)).toEqual([['analiza', 60, 75], [own.id, 45, 55]])
+    // Three days later „Na stałe” – 55 min.
+    await save(templateWithDuration(templateFrom(now())!, { date: addDays(from, 3), blockId: own.id, today: addDays(from, 3) }, 55))
+    expect(durationSteps(templateFrom(now())!.versions[0]!.blocks.find((b) => b.id === own.id)!)).toEqual([{ until: addDays(from, 3), durationMin: 45 }])
+    expect(await review(addDays(from, 3))).toEqual([['analiza', 60, 75]])
   })
 
   it('co poszło samo według planu nie jest dowodem; godzina, na którą blok przesunięto, i blok, który się odbył – są', async () => {

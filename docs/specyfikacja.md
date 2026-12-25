@@ -983,7 +983,13 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
     „Zapisz jako rutynę…” w menu bloku, „Zapisz na stałe w …” przy bloku z rutyny (w okienku kosztu i pod „Koszt ▸” zamiast „Jak rutyna (…)” stoi „Bez własnego kosztu (…)”), „rutyny na gorsze dni” przy „Gorszym dniu”, rutyny w wynikach Ctrl K. Blok z rutyny zostaje w planie zwykłym
     blokiem: ma swoją nazwę, długość i koszt, można go zacząć i skończyć, nie ma tylko kroków rutyny i pytań o nie. Kroki dopisane do samego bloku zostają; krok dopisany przy schowanych „Rutynach” zapisuje się na końcu listy kroków rutyny, więc po ich
     włączeniu wraca cała lista z odhaczeniami, a on z nią. Tak samo w bloku szablonu, w serii i w nowym bloku: kroki rutyny zostają w każdym następnym dniu, a gdy usuniesz ostatni
-    dopisany krok, blok znowu bierze kroki wprost z rutyny. Blok serii, która bierze kroki z rutyny, nie pyta wtedy o zakres – zmiana jest tego dnia. Blok kończy się po ostatnim kroku, który widać.
+    dopisany krok, blok znowu bierze kroki wprost z rutyny – także gdy rutyna zmieniła się, odkąd jej kroki są na liście bloku. Krok, który przyszedł z rutyny, zostaje jej krokiem i wtedy, gdy
+    rutyna go już nie ma albo nazywa inaczej: przy schowanych „Rutynach” go nie widać i nie liczy się jako Twój. Blok, który nie ma skąd wziąć kroków (rutyna usunięta albo bez kroków),
+    trzyma te, które przeszły z niej na jego listę – także po usunięciu ostatniego dopisanego. W bloku dnia zostają też kroki wersji na gorsze dni, kroki rutyny zmienione przez Ciebie i
+    lista, w której coś odhaczono. Gdy pliku rutyny (albo ustawień) nie da się teraz odczytać albo nie przyszedł jeszcze z OneDrive, krok się nie zapisuje – w dniu, w szablonie, w serii i w
+    nowym bloku – a dymek mówi dlaczego („Rutyny tego bloku nie da się teraz odczytać – nic nie zostało zapisane, spróbuj za chwilę.”). Rutyna usunięta to co innego: krok zapisuje się jak
+    zwykle, a blok bez kroków z niej na swojej liście ma same Twoje. Blok serii, która bierze kroki z rutyny, nie pyta wtedy o zakres – zmiana jest tego dnia. Blok kończy się po ostatnim
+    kroku, który widać.
     „Zapisz koszty na stałe w źródłach” pomija bloki z rutyny i podaje powód, a kreator kosztów zostawia liczby rutyn z przebiegu, żeby były po ich włączeniu.
   - **„Ocena puli”** – przycisk „Ocena puli ▸” pod „⋯” na wszystkich paskach; sygnały zostają.
 - Zapis: „Zatwierdź” planu porannego – karty, paska i Ctrl K – nic nie zapisuje za schowany wiersz.
@@ -1106,11 +1112,13 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
     wyjdzie dopiero przy zapisie, pytanie o ten szablon wstrzymuje też odpowiedź na listę, a szablon zapisany przed nim ma swój dymek z „Cofnij”. „Nie teraz” zamyka listę na ten tydzień (też z
     „Cofnij”). Odpowiedź (jedna i druga) zdejmuje cały wiersz, jak dotąd „Strona B”; bez odpowiedzi wiersz stoi przez poniedziałek i nie wraca we wtorek.
   - „Zatwierdź” – z karty, z pasków (D1109) i z palety – poprawek nie przyjmuje i listy nie zamyka: „Bez odpowiedzi zostaje: 3 poprawki szablonu (przyjmuje je tylko „Przyjmij
-    zaznaczone”)”; karta mówi potem „zatwierdzony · do decyzji 1”. Tak samo, póki poprawki się liczą albo któregoś dnia tygodnia (albo historii długości) nie da się teraz odczytać: niepełny
+    zaznaczone”)”; karta mówi potem „zatwierdzony · do decyzji 1”. Tak samo, póki poprawki się liczą albo czegoś, z czego się liczą – dnia tygodnia, szablonu tych dni, wydarzeń
+    całodniowych, ustawień, historii długości – nie da się teraz odczytać albo nie przyszło jeszcze z OneDrive: niepełny
     tydzień nie daje ani listy, ani „pomiń” – wiersz ma tylko „pokaż ▸”, a lista pojawia się sama po odczycie. Rozwinięta tabela to nie odpowiedź: „Zatwierdź” w pasku zostaje.
   - Lista liczy się z dniami, które zamknie to samo „Zatwierdź”: gdy piątek ma zaznaczone „jak zapisano”, a „Samotny spacer” nie odbył się w środę, czwartek i piątek, „0 z 3 dni” stoi
-    na liście jeszcze przed kliknięciem. Gdy taki dzień zostaje otwarty (bez odpowiedzi albo po „Pomiń dni”), a po zamknięciu dałby poprawkę, wiersz czeka na niego – jak przy niepoliczonym
-    tygodniu. Przy samym kliknięciu tydzień liczy się jeszcze raz, już po zamknięciu dni: gdy jest poprawka, której wiersz nie pokazał (doszedł log z drugiego komputera, dzień nie dał się
+    na liście jeszcze przed kliknięciem. Gdy taki dzień zostaje otwarty (bez odpowiedzi albo po „Pomiń dni”), a po zamknięciu dałby poprawkę, to: bez innych poprawek wiersz
+    czeka na niego – jak przy niepoliczonym tygodniu; gdy lista ma już inne poprawki, stoi, a pod nią jest jedno zdanie: „Po zamknięciu piątku może dojść jeszcze poprawka.” (kilka dni – „czwartku i
+    piątku”; to samo na paskach, za „Bez odpowiedzi zostaje: …”). Odpowiedź na listę zamyka ją na ten tydzień jak zawsze – także na poprawkę, która doszłaby później. Przy samym kliknięciu tydzień liczy się jeszcze raz, już po zamknięciu dni: gdy jest poprawka, której wiersz nie pokazał (doszedł log z drugiego komputera, dzień nie dał się
     zamknąć) albo tygodnia nie da się w tej chwili odczytać, reszta się zapisuje, a „Strona B” zostaje i dymek to mówi („Strona B tygodnia czeka: 1 poprawka szablonu.”).
   - Dowodem jest tylko to, co się naprawdę działo w dniach, w których ten blok był w planie z tego szablonu, z godziną albo długością, jaką szablon ma i teraz. Godzina: start
     kliknięty albo poprawiony, a także start bloku, który ręcznie przesunąłeś na inną godzinę i który się odbył. Długość: ta sama liczba co „zwykle trwa …” (D625, z tymi samymi progami i
@@ -2224,7 +2232,8 @@ Gra nagradza pięć zachowań, które realnie chronią przed przeciążeniem, i 
   D272), a nowe długości w szablonach są zaokrąglane do 5 min; gdy o tym samym bloku podpowiedź „zwykle trwa …” (D625)
   mówi tę samą zmianę, przegląd podaje jej liczbę, a blok, którego długość w szablonie ustawiono od dnia po początku okresu
   („Co poprawić”, „Na stałe w szablonie”, „Szablony”, zatwierdzony przegląd), nie jest proponowany drugi raz (D1129) – także gdy
-  szablon dostał od tego czasu następną wersję, choćby z innego powodu; kategoria zatwierdzona w przeglądzie zostaje w nim
+  szablon dostał od tego czasu następną wersję, choćby z innego powodu, i gdy sam blok doszedł do szablonu w trakcie pomiaru
+  („Zapisz blok na stałe w szablonie”), a potem zmienił długość; kategoria zatwierdzona w przeglądzie zostaje w nim
   z dopiskiem „zatwierdzone”. Propozycja kosztu powstaje z sygnałów i porannych
   odpowiedzi z co najmniej 5 dni z daną kategorią; odczuwany koszt, jeśli go wpisujesz, jest dodatkowym
   źródłem. Ocenia się bloki (D908): ocena kategorii w dniu to średnia ocen jej bloków i próśb ważona minutami (lżej −1,

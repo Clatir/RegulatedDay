@@ -7,7 +7,8 @@
 import type { DayData, EventIn, RawRecord, UnclosedDay } from '../api'
 import { blockName, type Names } from '../blockName'
 import { marketDay } from '../calendar/holidays'
-import type { ParsedData } from '../data/parsedView'
+import { listUnread, mayBeThere, type ParsedData } from '../data/parsedView'
+import { paths } from '../data/paths'
 import { hintRulesOf } from '../durationHint'
 import { logicalClock, monthName, plDayMonth } from '../format'
 import { featureOn } from '../model/features'
@@ -35,7 +36,7 @@ import { habitDates, habitDay, needsHistory, weekFixes, type HabitDay, type Week
 import { worseDayProposal } from './worseDay'
 
 /** The records the morning is counted with (the window's store, or `parsedView` of the main process's view). */
-export type MorningWorld = Pick<ParsedData, 'rd' | 'templates' | 'lectures' | 'series' | 'seriesPlans' | 'routines' | 'requests' | 'allDay'> & {
+export type MorningWorld = Pick<ParsedData, 'rd' | 'templates' | 'lectures' | 'series' | 'seriesPlans' | 'routines' | 'requests' | 'allDay' | 'unread' | 'gone'> & {
   /** The calibration period (reactions of energy only inform). */
   calibration: boolean
 }
@@ -87,13 +88,16 @@ export function sideBShown(date: string, asked: boolean): boolean {
 export const fixesFrom = (date: string): string => addDays(date, 1)
 
 /**
- * The week that ended as its logs have it (D1129, `habitDay`): `days` – the days of `habitDates` read. Null – one of them cannot be read whole now: the week is not
- * known, so nothing of it is counted (a list without that day would say „0 z 4 dni” of a block that took place on it) and „Zatwierdź” leaves the row waiting.
+ * The week that ended as its logs have it (D1129, `habitDay`): `days` – the days of `habitDates` read. Null – something it is counted from cannot be read whole now: the
+ * week is not known, so nothing of it is counted (a list without that day would say „0 z 4 dni” of a block that took place on it) and „Zatwierdź” leaves the row waiting.
+ * The same for each input (T6892): a day, the settings, the all-day events (they tell an ordinary day), a template a day was made from that is not among the templates
+ * and not known to be gone.
  *
  * `closing` – the days the click closes, and how (`morningClosing`): they count as closed (T6889), so what their close brings stands in the list before the click. A day
  * it leaves open (no answer, „Pomiń dni”, the days not read yet, the freeze of the oldest one still to come) carries `whenClosed` too – `morningFixes`.
  */
 export function morningHabits(date: string, days: Readonly<Record<string, DayData | null>>, w: MorningWorld, at: number, closing: Readonly<Record<string, CloseHow>> = {}): HabitDay[] | null {
+  if (w.unread.has(paths.settings) || listUnread(w, 'allDay')) return null
   const inputs = planInputsOf(w)
   const file = (raw: RawRecord | null, on: string) => (raw ? dayFileFrom(raw, on) : null)
   const out: HabitDay[] = []
@@ -103,6 +107,8 @@ export function morningHabits(date: string, days: Readonly<Record<string, DayDat
     const src = { date: d, events: data.events as AnyEvent[], dayFile: file(data.dayFile, d), nextFile: file(data.nextFile, addDays(d, 1)) }
     const count = (how: CloseHow | null) => habitDay(src, inputs, marketDay, at, w.allDay, how)
     const day = count(closing[d] ?? null)
+    const template = day.ordinary ? day.blocks[0]?.template : undefined
+    if (template && !w.templates.some((t) => t.id === template) && mayBeThere(w, 'template', template)) return null
     // Only a day with the ritual is ever closed by you (`unclosedDays`).
     out.push(day.open && w.rd.ritualFrom != null && d >= w.rd.ritualFrom ? { ...day, whenClosed: count('asWritten') } : day)
   }
@@ -122,9 +128,25 @@ const historyRead = (h: DurationHistory | null): boolean => h != null && (h.days
  */
 export function morningFixes(date: string, habits: readonly HabitDay[] | null, w: Pick<MorningWorld, 'rd' | 'templates'>, names: Names, history: DurationHistory | null): WeekFix[] | null {
   if (!habits || (fixesNeedHistory(habits, w) && !historyRead(history))) return null
-  const count = (days: readonly HabitDay[]) => weekFixes({ days, templates: w.templates, history, rules: hintRulesOf(w.rd.general), from: fixesFrom(date), nameOf: (b) => blockName(b, names) })
-  const fixes = count(habits)
-  return !fixes.length && habits.some((d) => d.whenClosed) && count(habits.map((d) => d.whenClosed ?? d)).length ? null : fixes
+  const fixes = countFixes(date, habits, w, names, history)
+  return !fixes.length && fixesOpen(date, habits, w, names, history).length ? null : fixes
+}
+
+const countFixes = (date: string, days: readonly HabitDay[], w: Pick<MorningWorld, 'rd' | 'templates'>, names: Names, history: DurationHistory | null): WeekFix[] =>
+  weekFixes({ days, templates: w.templates, history, rules: hintRulesOf(w.rd.general), from: fixesFrom(date), nameOf: (b) => blockName(b, names) })
+
+/**
+ * The days of the week still open whose close would bring a fix the list has not (`whenClosed`): with a list standing it is said under it (T6897, `fixesMoreText`) – the
+ * list, once answered, is closed for the week. None of them brings one alone, all of them do – all. Nothing known – none.
+ */
+export function fixesOpen(date: string, habits: readonly HabitDay[] | null, w: Pick<MorningWorld, 'rd' | 'templates'>, names: Names, history: DurationHistory | null): string[] {
+  const open = habits?.filter((d) => d.whenClosed) ?? []
+  if (!habits || !open.length || (fixesNeedHistory(habits, w) && !historyRead(history))) return []
+  const ids = (closed: readonly HabitDay[]) => countFixes(date, habits.map((d) => (closed.includes(d) ? d.whenClosed! : d)), w, names, history).map((f) => f.id)
+  const now = new Set(ids([]))
+  const brings = (closed: readonly HabitDay[]) => ids(closed).some((id) => !now.has(id))
+  const alone = open.filter((d) => brings([d]))
+  return (alone.length || !brings(open) ? alone : open).map((d) => d.date)
 }
 
 /** What the morning offers to put into the plan (`morningCases`), the module of requests off – the tasks alone (T763). */
@@ -160,6 +182,10 @@ export interface MorningParts {
   casesToday: string
   /** „Co poprawić” of Monday (D1129, `morningFixes`); null – not counted yet, or the week not readable now. */
   fixes?: readonly WeekFix[] | null
+  /** … the days still open that may add one more (`fixesOpen`). */
+  fixesOpen?: readonly string[]
+  /** The settings cannot be read now (the bar has no list then): whether the month has goals, or their row is put away, is not known – no question, so nothing written (T6892). */
+  settingsUnread?: boolean
 }
 
 /** Everything but what depends on the answers: „Gorszy dzień?”, „Ułóż pod energię” and the boundary (`morningCounted`). */
@@ -201,8 +227,8 @@ export function morningBase(p: MorningParts): MorningListInput {
     order: null,
     // D1130: a row put away in „Czego nie używasz?” is no row here, so neither the window nor the bar's „Zatwierdź” writes anything for it.
     sideB: featureOn(names.rd, 'sideB') && sideBShown(date, asked[SIDE_B_ASKED] != null) ? `${plDayMonth(addDays(date, -7))}–${plDayMonth(addDays(date, -1))}` : null,
-    ...(p.fixes !== undefined && featureOn(names.rd, 'sideB') ? { fixes: p.fixes } : {}),
-    goals: featureOn(names.rd, 'goals') && goalsStepOpen(names.rd.goals[month], asked[GOALS_ASKED] != null, approvedByYouOf(model)) ? { month, name: monthName(month) } : null,
+    ...(p.fixes !== undefined && featureOn(names.rd, 'sideB') ? { fixes: p.fixes, ...(p.fixesOpen?.length ? { fixesOpen: p.fixesOpen } : {}) } : {}),
+    goals: !p.settingsUnread && featureOn(names.rd, 'goals') && goalsStepOpen(names.rd.goals[month], asked[GOALS_ASKED] != null, approvedByYouOf(model)) ? { month, name: monthName(month) } : null,
     boundary: null,
     ...(featureOn(names.rd, 'routines') ? {} : { noRoutines: true as const })
   }

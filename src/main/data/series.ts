@@ -33,7 +33,7 @@ import {
 } from '@shared/engine/series'
 import { featureOn } from '@shared/model/features'
 import { rdFrom } from '@shared/model/rd'
-import type { RoutinesNow } from '@shared/model/routineSteps'
+import { ROUTINE_BROKEN_TEXT, ROUTINE_UNREAD_TEXT, SETTINGS_UNREAD_TEXT, type RoutinesNow } from '@shared/model/routineSteps'
 import { stepOpFrom, type StepOp } from '@shared/model/steps'
 import { newId } from '@shared/model/ids'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
@@ -58,7 +58,7 @@ import {
 import type { DayTypeId } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
-import type { DataFolder, Inputs } from './folder'
+import { UnknownRecordError, type DataFolder, type Inputs } from './folder'
 import { ATTACHMENTS_UNREAD_TEXT, attachmentFrom, attachmentJson, attachmentRel, type Attachment } from '@shared/model/attachment'
 
 export interface SeriesIo {
@@ -133,9 +133,15 @@ interface Base {
   seen: Map<string, DayTypeId | null>
 }
 
+const INPUTS_UNREAD_TEXT = 'Części danych nie da się teraz odczytać – nic nie zostało zapisane, spróbuj za chwilę.'
+
 async function baseOf(io: SeriesIo): Promise<Base> {
   const now = io.folder.clock.now()
-  const inp = await io.folder.inputs(true)
+  const inp = await io.folder.inputs(true).catch((e: unknown) => {
+    // Not readable now, said in words (a broken file says so itself).
+    if (e instanceof UnknownRecordError && e.broken) throw e
+    throw new SeriesEditError('invalid', e instanceof UnknownRecordError && e.rel === paths.settings ? SETTINGS_UNREAD_TEXT : INPUTS_UNREAD_TEXT)
+  })
   return { today: logicalDayOf(now), now, inp, list: inp.series.map((p) => p.series), days: { ...inp.seriesDays }, seen: new Map(Object.entries(inp.seriesDays)) }
 }
 
@@ -160,16 +166,19 @@ async function dayOf(io: SeriesIo, b: Base, date: string, raw: RawRecord | null)
 
 /**
  * The routines and whether „Rutyny” are put away, for a change of a series' steps (D1130, `ownStepsChanged`) – as this computer has the settings now; not readable –
- * nothing is written: a list without the steps of a routine you do not see would take them off every occurrence to come.
+ * nothing is written: a list without the steps of a routine you do not see would take them off every occurrence to come. Nor of a routine there but not readable now, or
+ * not come from OneDrive yet (`goneRecords`, T6892).
  */
 async function routinesNow(io: SeriesIo, b: Base, op: StepOp | undefined): Promise<RoutinesNow | undefined> {
   if (!op) return undefined
-  try {
-    const rd = rdFrom((await io.folder.recordView(paths.settings)) ?? undefined)
-    return { routines: b.inp.routines, away: !featureOn(rd, 'routines') }
-  } catch {
-    throw new SeriesEditError('invalid', 'Ustawienia są teraz nieczytelne – nic nie zostało zapisane, spróbuj za chwilę.')
+  const rd = await io.folder.recordView(paths.settings).then((raw) => rdFrom(raw ?? undefined), () => null)
+  const named = b.list.flatMap((s) => s.versions.map((v) => v.block.routine)).filter((id) => id != null)
+  const gone = new Set(await io.folder.goneRecords(named.map((id) => paths.record('routine', id))))
+  const unread = (id: string) => {
+    const rel = paths.record('routine', id)
+    return gone.has(rel) ? null : io.folder.records.problems.has(rel) ? ROUTINE_BROKEN_TEXT : ROUTINE_UNREAD_TEXT
   }
+  return { routines: b.inp.routines, away: rd && !featureOn(rd, 'routines'), unread }
 }
 
 const begun = (day: TodayDay, id: string): boolean => {

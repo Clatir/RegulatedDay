@@ -7,6 +7,7 @@
  * is counted beforehand on a copy of the day (`previewDay`) – nothing is written by it.
  */
 import { useMemo } from 'react'
+import { paths } from '@shared/data/paths'
 import { morningMinutes, type morningCases } from '@shared/engine/cases'
 import { checkinPreset, checkinSkipId, CHECKIN_QUESTIONS } from '@shared/engine/checkin'
 import { approvedByYouOf, morningAhead, morningBase, morningCounted, morningDates, morningDayOf, morningDeadlines, morningInputsOf, morningOffered, NO_ASKED, previewDay, previewNeed, typeNowOf } from '@shared/engine/morningInput'
@@ -109,6 +110,7 @@ export function useMorningList(model: DayModel, names: Names): MorningList {
   const hint = useCheckinHint(date, useShortNight(date, checkin && !accepted), own[SLEEP_Q] != null || said === 'usual' || said === 'short')
   const unclosed = useUnclosedDays(rd.ritualFrom != null)
   const series = useData((d) => d.series)
+  const settingsUnread = useData((d) => d.unread.has(paths.settings))
   const { before, holidays, lighter, shift } = usePlanAsks(model)
   // The goals: „ustaw ▸” starts with the month before's numbers (D360) – yours over them.
   const month = monthOfDate(date)
@@ -126,8 +128,8 @@ export function useMorningList(model: DayModel, names: Names): MorningList {
   const deadlines = useMemo(() => morningDeadlines(cases.items, requestsOn, model.ctx.plan, cases.today, rd.general.deadlineDays, asked, offered), [cases.items, requestsOn, model.ctx.plan, cases.today, rd.general.deadlineDays, asked, offered])
 
   // D1129: the week as the click leaves it – with the days it closes (T6889).
-  const fixes = useWeekFixes(date, asked, names, morningClosing(date, unclosed.open.map(morningDayOf), picks))
-  const base = morningBase({ model, names, requests, series, checkin: checkin ? { shortNight: hint && !accepted ? shortNightNote(hint) : null, ...(accepted ? { accepted: true as const } : {}) } : null, unclosed: unclosed.open, before, ahead: { holidays, lighter }, deadlines, casesToday: cases.today, ...(fixes !== undefined ? { fixes } : {}) })
+  const week = useWeekFixes(date, asked, names, morningClosing(date, unclosed.open.map(morningDayOf), picks))
+  const base = morningBase({ model, names, requests, series, checkin: checkin ? { shortNight: hint && !accepted ? shortNightNote(hint) : null, ...(accepted ? { accepted: true as const } : {}) } : null, unclosed: unclosed.open, before, ahead: { holidays, lighter }, deadlines, casesToday: cases.today, settingsUnread, ...week })
   // The day with the check-in and the sessions or occurrences called off – counted once per change of the day or of those answers.
   const need = previewNeed(base, picks)
   const preview = useMemo(() => previewDay(model, need, worldNow(), (e) => console.warn('plan poranny: dzień z odpowiedziami nie policzony', e)), [model, need.key])
@@ -142,5 +144,5 @@ export function useMorningList(model: DayModel, names: Names): MorningList {
     const tasks = offered.tasks.filter((x) => queueIds.tasks.includes(x.record.id))
     return { ...queueIds, minutes: morningMinutes(reqs.map((x) => x.record), tasks.map((x) => x.record)), said }
   }
-  return { rows, picks, write, approvedByYou, checkin, accepted: checkin && accepted, hint, unclosed, boundary, variant, shift, fixes: fixes ?? NO_FIXES, data: model.data, queue: { cases, offered, toggled, chosen: queueIds }, queueGo }
+  return { rows, picks, write, approvedByYou, checkin, accepted: checkin && accepted, hint, unclosed, boundary, variant, shift, fixes: week.fixes ?? NO_FIXES, data: model.data, queue: { cases, offered, toggled, chosen: queueIds }, queueGo }
 }

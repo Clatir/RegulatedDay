@@ -12,7 +12,7 @@ import { createDay, dayPlan } from '@shared/engine/createDay'
 import { computeDay } from '@shared/engine/day'
 import { newSeries, seriesBlockId } from '@shared/engine/series'
 import { routinesDue } from '@shared/engine/routineCheck'
-import { blockStepsEdits, ROUTINE_VERSION_NONE, routineSaveEdits, routineVersionEdits, STEP_GONE, taskTickEdits, tickEdits, type BlockStepsEdit } from '@shared/engine/steps'
+import { blockStepsEdits, dayBlockNow, ROUTINE_VERSION_NONE, routineSaveEdits, routineVersionEdits, STEP_GONE, taskTickEdits, tickEdits, type BlockStepsEdit } from '@shared/engine/steps'
 import { moveBetweenDays } from '@shared/engine/planEdit'
 import { moveRoutineSteps, putBlock } from '@shared/data/dayEdits'
 import { newTask } from '@shared/model/requests'
@@ -21,11 +21,11 @@ import { ALREADY_OVER, NOT_BEGUN, STEPS_RULE, timerAction, timerNow, type TimerA
 import { inverseEdit, recordEdit, setAt } from '@shared/data/merge'
 import { engineView } from '@shared/engineView'
 import { dayFileFrom, planBlock, templateFrom, type PlanBlock } from '@shared/model/plan'
-import { ROUTINE_STEPS, routineList, routineStepsEntries, routineStepsOf, shownSteps } from '@shared/model/routineSteps'
+import { ownStepsChanged, ROUTINE_STEPS, ROUTINE_UNREAD_TEXT, routineList, routineStepsEntries, routineStepsOf, SETTINGS_UNREAD_TEXT, shownSteps, stepsBesideRoutine, type RoutinesNow } from '@shared/model/routineSteps'
 import { listWhole, quietRefusal, routineSaved, undoAfterSteps } from '@shared/engine/stepsFlow'
 import type { Routine } from '@shared/model/routines'
 import { seriesPlans, typeOfDays, type SeriesBlock } from '@shared/model/series'
-import type { Step } from '@shared/model/steps'
+import type { Step, StepOp } from '@shared/model/steps'
 import { lm, Scenario } from './dsl'
 
 const DAY = '2026-11-18'
@@ -491,5 +491,100 @@ describe('przegląd 1.22-A, runda 2', () => {
     const out = ok(routineSaveEdits({ date: DAY, day, block: b(), version: 'normal', done: ['b'], undone: ['a'], task: null, routines: [poranek()] }))
     expect(dayFileFrom(out.day, DAY).stepsDone.r?.sort()).toEqual(['b', 'c'])
     expect([out.finished, out.steps.filter((s) => s.done).length, out.steps.length]).toEqual([undefined, 2, 3])
+  })
+})
+
+describe('„Rutyny” schowane: rutyna, której kroki są w liście bloku (T6892–T6894)', () => {
+  const its = poranek()
+  const away = (routines: readonly Routine[], unread?: (id: string) => string | null): RoutinesNow => ({ routines, away: true, ...(unread ? { unread } : {}) })
+  const block = (steps: Step[] = []) => ({ routine: its.id, steps })
+  const mine = ok(ownStepsChanged(block(), { op: 'add', id: 'leki', title: 'leki', after: null }, away([its]))).steps
+  const names = (l: readonly Step[]) => l.map((s) => s.title)
+
+  it('po usunięciu ostatniego Twojego kroku – znowu z rutyny, także zmienionej i bez kroku; rutyny nie ma albo nie ma kroków – lista bloku zostaje', () => {
+    const [first, ...rest] = its.normal
+    for (const now of [its, { ...its, normal: [...its.normal, { id: 'n', name: 'Spacer', min: 5 }] }, { ...its, normal: rest }, { ...its, normal: [{ ...first!, name: 'Inaczej' }] }])
+      expect(ok(ownStepsChanged(block(mine), { op: 'remove', id: 'leki' }, away([now]))).steps).toEqual([])
+    // Nothing to take them from: they stay in the block – not seen now, all there once „Rutyny” are back.
+    for (const now of [away([], () => null), away([]), away([{ ...its, normal: [] }])]) {
+      const left = ok(ownStepsChanged(block(mine), { op: 'remove', id: 'leki' }, now)).steps
+      expect(left).toEqual(mine.slice(0, -1))
+      expect(stepsBesideRoutine(block(left), now.routines)).toEqual([])
+      // … and the next one goes after them.
+      expect(names(ok(ownStepsChanged(block(left), { op: 'add', id: 'kawa', title: 'kawa', after: null }, now)).steps)).toEqual([...names(left), 'kawa'])
+    }
+  })
+
+  describe('na dniu', () => {
+    const add: StepOp = { op: 'add', id: 'leki', title: 'leki', after: null }
+    const remove: StepOp = { op: 'remove', id: 'leki' }
+    const b = rutyna()
+    const change = (day: Raw | null, op: StepOp, now: Partial<RoutinesNow>) => ok(blockStepsEdits({ date: DAY, day, block: b, op, task: null, ...now })).day
+    /** What the day shows once „Rutyny” are back. */
+    const shown = (day: Raw, routines: readonly Routine[]) => {
+      const file = dayFileFrom(day, DAY)
+      return shownSteps(dayBlockNow(day, DAY, b), routines, file).map((s) => `${s.id}${s.done ? ' ✓' : ''}`)
+    }
+    /** The worse days' version of its own steps: less than the usual one. */
+    const both: Routine = { ...its, worse: its.normal.slice(0, 1) }
+
+    it('rutyna usunięta, bez kroków albo nieznana: kroki z niej zostają w bloku', () => {
+      for (const how of [{ away: false }, { away: true }]) {
+        const day = change(null, add, { routines: [its], ...how })
+        for (const now of [away([], () => null), away([{ ...its, normal: [] }])]) {
+          const left = change(day, remove, now)
+          expect(dayBlockNow(left, DAY, b).steps.map((s) => s.id)).toEqual(['a', 'b', 'c'])
+          expect(shown(left, now.routines)).toEqual(['a', 'b', 'c'])
+          expect(shownSteps(dayBlockNow(left, DAY, b), now.routines, dayFileFrom(left, DAY), true)).toEqual([])
+        }
+      }
+      // Not come from OneDrive yet, and the day keeps its list: nothing is taken off the block either.
+      const kept = change(null, add, { routines: [its], away: true })
+      expect(shown(change(kept, remove, away([], () => ROUTINE_UNREAD_TEXT)), [])).toEqual(['a', 'b', 'c'])
+    })
+
+    it('lista „na gorsze dni” zostaje tą listą – dopisana przy widocznych i przy schowanych „Rutynach”', () => {
+      const picked = ok(routineVersionEdits({ date: DAY, day: null, block: b, version: 'worse', routines: [both] })).day
+      for (const how of [{ away: false }, { away: true }]) {
+        const left = change(change(picked, add, { routines: [both], ...how }), remove, away([both]))
+        expect(shown(left, [both])).toEqual(['a'])
+      }
+    })
+
+    it('kroki rutyny zmienione przez Ciebie przy widocznych „Rutynach” i lista zaczęta (coś odhaczone) – zostają; nietknięta idzie znowu za rutyną', () => {
+      const more = { ...its, normal: [...its.normal, { id: 'n', name: 'Spacer', min: 5 }] }
+      for (const how of [{ away: false }, { away: true }]) {
+        const day = change(null, add, { routines: [its], ...how })
+        const less = change(day, { op: 'remove', id: 'b' }, { routines: [its], away: false })
+        expect(shown(change(less, remove, away([its])), [its])).toEqual(['a', 'c'])
+        const ticked = ok(tickEdits({ date: DAY, day, block: b, stepId: 'a', done: true, task: null, routines: [its], away: false })).day
+        const left = change(ticked, remove, away([its]))
+        expect(shown(left, [its])).toEqual(['a ✓', 'b', 'c'])
+        expect(shown(left, [more])).toEqual(['a ✓', 'b', 'c'])
+        // Nothing touched: the routine's again, as it will be.
+        expect(shown(change(day, remove, away([its])), [more])).toEqual(['a', 'b', 'c', 'n'])
+      }
+    })
+  })
+
+  it('krok, który rutyna usunęła albo przemianowała, zostaje jej krokiem – nie Twoim; Twój zmieniony i drugi – zostają', () => {
+    const now = { ...its, normal: its.normal.slice(1).map((s) => ({ ...s, name: `${s.name}!` })) }
+    expect(names(stepsBesideRoutine(block(mine), [now]))).toEqual(['leki'])
+    expect(names(stepsBesideRoutine(block(mine), []))).toEqual(['leki'])
+    const two = ok(ownStepsChanged(block(mine), { op: 'add', id: 'kawa', title: 'kawa', after: null }, away([now]))).steps
+    const left = ok(ownStepsChanged(block(two), { op: 'remove', id: 'leki' }, away([now]))).steps
+    expect(left).toHaveLength(its.normal.length + 1)
+    expect(names(stepsBesideRoutine(block(left), [now]))).toEqual(['kawa'])
+    // „Rutyny” shown: the list as it is, no mark changes a thing.
+    expect(names(ok(ownStepsChanged(block(mine), { op: 'remove', id: 'leki' }, { routines: [now], away: false })).steps)).toHaveLength(its.normal.length)
+  })
+
+  it('rutyna nieznana albo ustawienia nieczytelne – odmowa z powodem; „usunięta” – sam Twój krok', () => {
+    const add: StepOp = { op: 'add', id: 'leki', title: 'leki', after: null }
+    expect(ownStepsChanged(block(), add, away([], () => ROUTINE_UNREAD_TEXT))).toEqual({ error: ROUTINE_UNREAD_TEXT })
+    expect(ownStepsChanged(block(), add, { routines: [its], away: null })).toEqual({ error: SETTINGS_UNREAD_TEXT })
+    expect(names(ok(ownStepsChanged(block(), add, away([], () => null))).steps)).toEqual(['leki'])
+    // A block with no routine has nothing to lose.
+    expect(names(ok(ownStepsChanged({ steps: [] }, add, { routines: [], away: null })).steps)).toEqual(['leki'])
   })
 })

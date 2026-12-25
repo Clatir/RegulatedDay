@@ -30,6 +30,11 @@ export interface Step {
   done: boolean
   /** Its time (D460), whole minutes within `STEP_MIN_RANGE`; absent – none (a step need not have one). */
   min?: number
+  /**
+   * Taken from the block's routine when its list became the block's own (T6893, `routineSteps.ts`): while „Rutyny” are put away it is never shown as yours, also once
+   * the routine has no such step any more. Kept through a rename; absent – yours (or a list written before 1.76, told by the routine's ids alone).
+   */
+  fromRoutine?: true
 }
 
 /**
@@ -68,7 +73,8 @@ function readItems(v: readonly unknown[]): Array<{ at: number; step: Omit<Step, 
     const title = stepTitleOf(x.title)
     if (!title) return
     seen.add(x.id)
-    out.push({ at, step: withMin<Omit<Step, 'done'>>({ id: x.id, title, order: typeof x.order === 'number' && Number.isFinite(x.order) ? x.order : at }, stepMinOf(x.min)) })
+    const step: Omit<Step, 'done'> = { id: x.id, title, order: typeof x.order === 'number' && Number.isFinite(x.order) ? x.order : at }
+    out.push({ at, step: withMin(x.fromRoutine === true ? { ...step, fromRoutine: true } : step, stepMinOf(x.min)) })
   })
   return out
 }
@@ -93,8 +99,8 @@ export function sameStepList(a: readonly Pick<Step, 'id' | 'title' | 'min'>[], b
 
 /** The same time (none equal to none). */
 const sameMin = (a: number | undefined, b: number | undefined): boolean => (a ?? null) === (b ?? null)
-/** A step as the file's list holds it: its id, title, order and – when it has one – its time. */
-const itemOf = (s: Step): Record<string, unknown> => (s.min !== undefined ? { id: s.id, title: s.title, order: s.order, min: s.min } : { id: s.id, title: s.title, order: s.order })
+/** A step as the file's list holds it: its id, title, order and – when it has one – its time; one taken from the block's routine says so. */
+const itemOf = (s: Step): Record<string, unknown> => ({ id: s.id, title: s.title, order: s.order, ...(s.min !== undefined ? { min: s.min } : {}), ...(s.fromRoutine ? { fromRoutine: true } : {}) })
 
 /** An item a version reads as a step where it is the first of its id: an object with an id and a title. */
 const readable = (x: unknown): x is Record<string, unknown> & { id: string } => isPlain(x) && typeof x.id === 'string' && !!x.id && !!stepTitleOf(x.title)

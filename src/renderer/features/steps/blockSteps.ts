@@ -12,10 +12,11 @@
 import type { RawRecord, SeriesScope } from '@shared/api'
 import type { PlanBlock } from '@shared/model/plan'
 import { seriesOfBlock, seriesVersionOn, type Series } from '@shared/model/series'
-import { ownStepsChanged } from '@shared/model/routineSteps'
+import { ownStepsChanged, routineUnread } from '@shared/model/routineSteps'
 import type { StepOp } from '@shared/model/steps'
 import { useData, type SaveAnswer } from '../../store/data'
 import { featureNow } from '../../store/features'
+import { toast } from '../../store/ui'
 import { changeBlockSteps, changeSeriesSteps, routinesNow } from '../../store/steps'
 import { blockName, type Names } from '../plan/blockView'
 import { askScope } from '../series/scopeAsk'
@@ -54,12 +55,22 @@ export async function saveBlockSteps(
 ): Promise<SaveAnswer> {
   if (isDraft) {
     const next = ownStepsChanged(b, op, routinesNow())
-    if ('error' in next) return false
+    if ('error' in next) {
+      toast(next.error, 'error', 6000)
+      return false
+    }
     o.patchDraft(next.steps)
     return true
   }
   if (routineList || seriesOnHiddenRoutine(o.series, b, o.date)) return stepsAnswer(op, await changeBlockSteps(o.date, b, op, o.raw))
   const of = seriesOfBlock(o.series, b, o.date)
+  // The occurrence's steps may be its routine's, and the routine is not known now (T6892): said before the scope is asked – no scope could be written.
+  const now = routinesNow()
+  const why = of ? routineUnread(b, now, now.away !== false || !b.steps.length) : null
+  if (why) {
+    toast(why, 'error', 6000)
+    return false
+  }
   const scope = of ? (o.scope.current ?? (await askScope('change', blockName(b, o.names), occurrenceRuleText(of, o.date, o.today)))) : 'only'
   if (!scope) return false
   if (of) o.scope.current = scope

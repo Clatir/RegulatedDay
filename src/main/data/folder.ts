@@ -117,6 +117,13 @@ export const PHONE_KEPT_MS = 10 * 60_000
  * and OneDrive is seen bringing files here (`PHONE_COPY_DELIVERY_MS`, T4753); otherwise counted again from the next look.
  */
 export const PHONE_COPY_WAIT_MS = 10 * 60_000
+/**
+ * A record a block still names whose file is not in the folder, with no removal of it known: this long (the folder settled, OneDrive running) it may still be on its
+ * way – then it is taken for gone (T6892: a folder restored from a backup has no history to tell it).
+ */
+export const NAMED_WAIT_MS = 10 * 60_000
+/** The kinds of records others name by their id (a block its routine, a day its template), so that one not there must be told: gone, or not known now. */
+const NAMED_KINDS = ['template', 'routine'] as const
 
 /**
  * OneDrive brings files here while another device's presence file was seen changing within this long (T4753): a device on refreshes it
@@ -560,6 +567,11 @@ export class DataFolder {
   private observing = true
   private lastCompact = 0
   private readonly listed = new Map<string, string[]>()
+  /** What a list for showing could not read now (its folder → the files left out, or the folder itself when it was never listed): unknown, never „none” (T6892). */
+  private readonly unreadIn = new Map<string, readonly string[]>()
+  /** Records known gone (`goneRecords`) – kept while the folder is away –, and those named by a block and not here: since when. */
+  private readonly goneKnown = new Set<string>()
+  private readonly missedSince = new Map<string, number>()
   private readonly rulesVersion: number
   private editSeq = 0
   /** D511: rd.json as read when it said the move of sessions is made (T1419) – the same record is not parsed again. */
@@ -988,9 +1000,13 @@ export class DataFolder {
       this.listed.set(dir, names)
     } catch (e) {
       const before = this.listed.get(dir)
-      if (!before) throw e
+      if (!before) {
+        if (lenient) this.unreadIn.set(dir, [dir])
+        throw e
+      }
       names = before
     }
+    const unread: string[] = []
     const rels = new Set(names.map((n) => `${dir}/${n}`))
     if (own) for (const rel of this.queue.relsUnder(dir)) rels.add(rel)
     const list = [...rels].sort().filter((rel) => {
@@ -1009,11 +1025,13 @@ export class DataFolder {
         if (lenient && e instanceof UnknownRecordError) {
           const id = classify(rel)?.id
           if (day && id) day.unknown.push(id)
+          unread.push(rel)
           return undefined
         }
         throw e
       }
     })
+    if (lenient) this.unreadIn.set(dir, unread.sort())
     const out: unknown[] = []
     for (const raw of raws) {
       if (raw === undefined) continue
@@ -1171,6 +1189,50 @@ export class DataFolder {
   /** The records of a collection as this computer sees them (requests, routines, all-day events …), through the same cache. */
   async collection(kind: keyof typeof ID_COLLECTIONS): Promise<Array<Record<string, unknown>>> {
     return (await this.cachedDir(ID_COLLECTIONS[kind], (v) => v, true, true)) as Array<Record<string, unknown>>
+  }
+
+  /** The files the last lists for showing left out – there, but not readable now and never read before – or a whole folder that could not be listed. */
+  unreadRecords(): string[] {
+    return [...this.unreadIn.values()].flat().sort()
+  }
+
+  /**
+   * The templates and routines known to be gone (T6892). A block names its routine and a day its template by the id alone, so one that is not among the records is
+   * gone only when something says so – its removal waits in your queue, or the last version its history keeps is a removal; a file OneDrive has not brought yet, or
+   * one that cannot be read now, is unknown, never „none”. One of `named` with nothing to tell it is taken for gone after `NAMED_WAIT_MS` without a file.
+   */
+  async goneRecords(named: readonly string[] = []): Promise<string[]> {
+    const now = this.o.clock.mono()
+    const quiet = (this.o.oneDriveProcess ?? this.o.oneDriveRunning)() && this.settle.settled(this.clock.now())
+    for (const kind of NAMED_KINDS) {
+      const dir = ID_COLLECTIONS[kind]
+      const here = new Set((this.listed.get(dir) ?? []).map((n) => `${dir}/${n}`))
+      // Your removal still in the queue: gone for this computer (what `overlay` shows), whether its file is there or not.
+      const queued = this.queue.relsUnder(dir)
+      const removed = new Set(queued.filter((rel) => this.queue.pending.some((e) => e.rel === rel && e.remove) && this.queue.overlay(rel, {}) === undefined))
+      const isHere = (rel: string) => !removed.has(rel) && (here.has(rel) || queued.includes(rel))
+      for (const rel of [...this.goneKnown, ...this.missedSince.keys()]) {
+        if (!isHere(rel)) continue
+        this.goneKnown.delete(rel)
+        this.missedSince.delete(rel)
+      }
+      for (const rel of removed) this.goneKnown.add(rel)
+      let whole = this.listed.has(dir)
+      const unread = () => {
+        whole = false
+      }
+      for (const id of await this.history.ids(kind, unread)) {
+        const rel = paths.record(kind, id)
+        if (whole && !isHere(rel) && !this.goneKnown.has(rel) && (await this.history.lastReason(kind, id, ['conflict'], unread)) === 'delete' && whole) this.goneKnown.add(rel)
+      }
+      for (const rel of named) {
+        if (!rel.startsWith(`${dir}/`) || isHere(rel) || this.goneKnown.has(rel)) continue
+        const since = this.missedSince.get(rel)
+        if (!quiet || !this.listed.has(dir) || since == null) this.missedSince.set(rel, now)
+        else if (now - since >= NAMED_WAIT_MS) this.goneKnown.add(rel)
+      }
+    }
+    return [...this.goneKnown].sort()
   }
 
   /**

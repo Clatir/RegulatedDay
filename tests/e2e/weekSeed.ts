@@ -191,10 +191,10 @@ export const longAnalysis: WeekOptions = {
 /**
  * A week that says one thing only on its Friday: „Samotny spacer” (a rest, 17:30) left out on Wednesday, Thursday and Friday, everything else by the template; the app not
  * used on Monday and Tuesday nor at the weekend, so Friday is still open on Monday morning. `ended` – with its „Koniec pracy” (the row's „jak zapisano” chosen), or its
- * end of work asked.
+ * end of work asked. `late` – with something to say before Friday is closed too: „Obiad” put at 14:00 on its three days.
  */
-export const openFriday = (ended: boolean): WeekOptions => {
-  const day = DAY_BUT_WALK
+export const openFriday = (ended: boolean, late = false): WeekOptions => {
+  const day: WeekDayPlan = late ? { move: { obiad: LUNCH }, ran: { analiza: [9 * H, 10 * H], obiad: [LUNCH, LUNCH + 30], kawa: [LUNCH + 30, LUNCH + 45] } } : DAY_BUT_WALK
   const end: WeekDayPlan['more'] = async (f, _day, at) => {
     at(18 * H)
     const r = await f.timerClick({ a: 'workEnd' })

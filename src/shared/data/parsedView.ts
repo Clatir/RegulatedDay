@@ -12,6 +12,7 @@ import { requestFrom, type RequestRecord } from '../model/requests'
 import { routineFrom, type Routine } from '../model/routines'
 import { seriesFrom, seriesPlans, typeOfDays, type Series, type SeriesPlan } from '../model/series'
 import { isDayTypeId } from '../model/settings'
+import { ID_COLLECTIONS, paths, type IdKind } from './paths'
 
 export interface ParsedData {
   rd: RdFile
@@ -29,7 +30,20 @@ export interface ParsedData {
   attachments: Attachment[]
   /** Attachments whose file is not on this computer yet (`DataView.attachmentsMissing`). */
   attachmentsMissing: ReadonlySet<string>
+  /** Left out of the lists: not readable now (`DataView.unread`). */
+  unread: ReadonlySet<string>
+  /** Templates and routines known to be gone (`DataView.gone`); null – not told. */
+  gone: ReadonlySet<string> | null
 }
+
+/**
+ * A template or a routine named by its id in a block or a day, and not among the records shown, may be there all the same: its file cannot be read now, or OneDrive has
+ * not brought it yet (T6892). What is counted from it is then not known, and a list that would hold its steps is not written – only one known to be gone is „none”.
+ */
+export const mayBeThere = (w: Pick<ParsedData, 'gone'>, kind: 'template' | 'routine', id: string): boolean => w.gone != null && !w.gone.has(paths.record(kind, id))
+
+/** Some of a list („allday” …) cannot be read now: what it holds is not known whole. */
+export const listUnread = (w: Pick<ParsedData, 'unread'>, kind: IdKind): boolean => [...w.unread].some((rel) => rel === ID_COLLECTIONS[kind] || rel.startsWith(`${ID_COLLECTIONS[kind]}/`))
 
 const isDefined = <T>(v: T | null): v is T => v != null
 
@@ -50,6 +64,8 @@ export function parsedView(view: DataView): ParsedData {
     seriesPlans: seriesPlans(series, typeOfDays(rd.settings, ownType), marketDay),
     allDay: (view.allDay ?? []).map(allDayFrom).filter(isDefined),
     attachments: (view.attachments ?? []).map(attachmentFrom).filter(isDefined),
-    attachmentsMissing: new Set(view.attachmentsMissing ?? [])
+    attachmentsMissing: new Set(view.attachmentsMissing ?? []),
+    unread: new Set(view.unread ?? []),
+    gone: view.gone ? new Set(view.gone) : null
   }
 }
