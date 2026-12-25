@@ -381,6 +381,7 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6770 | „Do Skrzynki” na komputerze: Enter w pustym polu, pod którym stoi linia z „Cofnij” (prośba, wklejona lista), nic nie robi – drugi Enter ani przytrzymany klawisz nie zabiera „Cofnij”. |
 | T6771 | Lista podpowiedzi nowego bloku stoi do puszczenia myszy (`held` w `useBlockSuggest`), bo wyjście z „Nazwy” chowało ją między wciśnięciem a puszczeniem i kliknięcie „Więcej” albo „Anuluj” nie trafiało; wciśnięty `<select>` chowa ją od razu, bo otwiera swoją listę w miejscu. |
 | T6772 | Pozycje D1149–D1157 „do przejrzenia” bez odpowiedzi do startu paczki 1.74.0 → „zostawione 25.12.2026”; D1091 czeka na jawną odpowiedź. |
+| T6773 | `tests/fs/bar-morning.test.ts` też czyta zdarzenia z dziennika komputera (jak T6696): przy wolnym dysku granica dnia była w dzienniku, a w logu folderu jeszcze nie. |
 | T6780 | Przycisk arkusza „Dodaj” i słowo w tytule to jedno ustawienie – setQuickWord (shared/quickDates.ts) zdejmuje wszystkie końcowe słowa tego rodzaju i dopisuje słowo przycisku, a podświetlenie czyta te same słowa co zapis (quickEntry). |
 | T6781 | Godzinę „Na oś” liczy okno regułą „Zaplanuj…” (caseFreeStart), a przy zapisie jeszcze raz (freeStartNow) i przekazuje do huba jako extra.at; „Wykonać” rekordu bierze się nadal tylko ze słów. |
 | T6782 | RdApi.quickAdd dostał czwarty, addytywny parametr QuickExtra { priority, at }; host telefonu sprawdza go przez quickExtraFrom, IPC komputera i format danych bez zmian. |

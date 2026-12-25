@@ -90,7 +90,7 @@ function start(o: Parameters<typeof seedMorning>[1] = {}): void {
   vi.useFakeTimers({ toFake: ['Date'], now: seed.at })
 }
 /** What the click writes and „Cofnij” takes back: the events of the three days and today's file. */
-const kinds = (day: string) => logged(dir, day).map((e) => e.k)
+const kinds = (day: string) => logged(dir, day, open.at(-1)?.service?.folder.log.journalPath).map((e) => e.k)
 const state = () => ({
   asked: (dayJson(dir, seed.today).asked ?? {}) as unknown,
   sessions: dayJson(dir, seed.today).sessions,
