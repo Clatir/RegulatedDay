@@ -7,12 +7,12 @@
 import type { RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { templateWithCost, templateWithDuration, tileTemplateOf, type TemplateCostChange } from '@shared/engine/templateCost'
-import { fromWords, stayedWords } from '@shared/engine/templatePermanent'
+import { fromWords, linkedOn, stayedWords } from '@shared/engine/templatePermanent'
 import { durationLabel, logicalClock, plDayMonth } from '@shared/format'
 import type { Costs } from '@shared/model/categories'
 import { templateJson } from '@shared/model/defaults'
 import { costsText } from '@shared/model/blockCosts'
-import { costSteps, dayFileFrom, durationSteps, placeOf, placeSteps, templateCostsOn, templateDurationOn, templateFrom, type BlockPlace, type PlanBlock, type Template } from '@shared/model/plan'
+import { costSteps, dayFileFrom, durationSteps, placeOf, placeSteps, templateBlockIn, templateCostsOn, templateDurationOn, templateFrom, type BlockPlace, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { addDays } from '@shared/time/zone'
 import { BROKEN_FILE_TEXT, brokenRels, editOf, isSaved, rawRecord, saveAnswer, saveRecord, trySaveWith, unreadableRels, type SaveAnswer, type SendState } from '../../store/data'
 import { plannedDay } from '../../store/day'
@@ -303,12 +303,20 @@ export function placeBeforeNote(b: PlanBlock, shownFrom: string, nextFrom: strin
 
 /**
  * The blocks that come into the version shown or leave it from a date inside it (D1119 – „Zapisz blok na stałe w szablonie”, „Odwołaj na stałe w szablonie”):
- * the days from `shownFrom` to the next version's start only; in the order of the dates. The axis draws one of those days, so the page says the others.
+ * the days from `shownFrom` to the `next` version's start only; in the order of the dates. The axis draws one of those days (`sample`), so the page says the
+ * others – also a block that day does not draw, though the version has it: its place there is „po” a block the day does not have (T6676), from the first day
+ * it stands (the next version's first one, when none of this version is left).
  */
-export function datedBlocks(blocks: readonly PlanBlock[], shownFrom: string, nextFrom: string | null = null): Array<{ block: PlanBlock; date: string; out: boolean }> {
-  const inside = (d: string | undefined): d is string => d != null && d > shownFrom && (nextFrom == null || d < nextFrom)
+export function datedBlocks(blocks: readonly PlanBlock[], shownFrom: string, next: Pick<TemplateVersion, 'from' | 'blocks'> | null = null, sample = shownFrom): Array<{ block: PlanBlock; date: string; out: boolean }> {
+  const inside = (d: string | undefined): d is string => d != null && d > shownFrom && (next == null || d < next.from)
+  const drawn = (b: PlanBlock, date: string, of = blocks): boolean => linkedOn({ blocks: [...of] }, date).some((x) => x.id === b.id)
+  const cuts = [...new Set(blocks.flatMap((b) => [b.since, b.until, ...placeSteps(b).map((s) => s.until)]))].filter(inside).sort()
   return blocks
-    .flatMap((b) => [...(inside(b.since) ? [{ block: b, date: b.since, out: false }] : []), ...(inside(b.until) ? [{ block: b, date: b.until, out: true }] : [])])
+    .flatMap((b) => {
+      const missing = templateBlockIn(b, sample) && !drawn(b, sample)
+      const back = missing ? (cuts.find((d) => d > sample && drawn(b, d)) ?? (next && drawn(b, next.from, next.blocks) ? next.from : undefined)) : undefined
+      return [...[inside(b.since) ? b.since : null, back].flatMap((date) => (date ? [{ block: b, date, out: false }] : [])), ...(inside(b.until) ? [{ block: b, date: b.until, out: true }] : [])]
+    })
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 }
 

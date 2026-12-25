@@ -3,15 +3,19 @@
  * i odwołany od daty, dwie wersje, sesja, seria i wykład), dni następne zmienione ręcznie i jedna–trzy zmiany na stałe pod rząd – przez prawdziwy zapis okna. Po każdej
  * plan dnia z silnika (`plannedDay`) przed zmianą i po niej: w dniu z własnym plikiem każdy inny blok jest w planie dokładnie wtedy, gdy był, i stoi o tej samej
  * godzinie; idzie za przesuniętym na jego nową godzinę tylko ten, który w tym dniu dalej idzie „po” nim albo stoi obok. Potem „Cofnij”.
+ * Porównywane jest to, co odczytano z pliku: szablon i dni w całości czytelne, kopia szablonu robi te same dni, zmieniany blok w późniejszej wersji zostaje, gdy
+ * stał tam inaczej, a blok, którego dzień nie ma, wraca, gdy oddasz dniu blok, na który czeka – o godzinie sprzed zmiany, gdy dzień ma własną kopię odwołanego.
+ * Dzień, którego nie zmieniłeś ręcznie, nie dostaje w szablonie osobnego miejsca bloku.
  */
 import { patchedBlock, setCancelled, setMovedTo, setSessionAnswer } from '@shared/data/dayEdits'
 import { deepEqual } from '@shared/data/merge'
-import { dayWakeMin, dropLost, morningBound, SESSION_ANCHOR, templateBlockId } from '@shared/engine/createDay'
+import { dayPlan, dayWakeMin, dropLost, morningBound, SESSION_ANCHOR, templateBlockId } from '@shared/engine/createDay'
 import type { DayContext } from '@shared/engine/day'
 import { groupOf, groupRootOf, plannedStart } from '@shared/engine/parallel'
+import { copiedTemplate } from '@shared/engine/planEdit'
 import { releasedInDay } from '@shared/engine/templatePermanent'
 import { lectureJson, templateJson } from '@shared/model/defaults'
-import { dayFileFrom, planBlock, samePlace, templateBlockIn, templateBlocksOn, templateFrom, templatePlaceOn, withPlaceSteps, type BlockPlace, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
+import { dayFileFrom, PLAN_MAX, placeOf, planBlock, samePlace, templateBlockIn, templateBlocksOn, templateFrom, templatePlaceOn, withPlaceSteps, type BlockPlace, type DayFile, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { DEFAULT_SESSIONS } from '@shared/model/settings'
 import { addDays } from '@shared/time/zone'
 
@@ -104,6 +108,10 @@ function broken(t: Template, dates: readonly string[]): boolean {
 
 const linked = (map: ReadonlyMap<string, PlanBlock>, b: PlanBlock, id: string): boolean => b.anchor === id || b.alongside === id || groupRootOf(map, b.id) === id
 const mapOf = (plan: readonly PlanBlock[]) => new Map(plan.map((b) => [b.id, b]))
+const versionOn = (t: Template, d: string): TemplateVersion => t.versions.findLast((v) => v.from <= d)!
+/** Whether the file changes the day by hand: a block, the wake, an answer about the session its template has – not its type alone. */
+const isByHand = (f: DayFile, t: Template): boolean =>
+  f.blocks.length > 0 || f.cancelled.length > 0 || Object.keys(f.movedTo).length > 0 || f.wakeMin != null || (f.sessions.proba != null && versionOn(t, f.date).blocks.some((b) => b.session))
 /** The blocks a block goes by, through any chain. */
 function goesBy(map: ReadonlyMap<string, PlanBlock>, id: string): Set<string> {
   const out = new Set<string>()
@@ -133,14 +141,14 @@ function byHand(r: Random, templateId: string, date: string, ctx: DayContext, ra
   if (kind === 'moved') return setMovedTo(raw, b.id, addDays(date, 30))
   if (kind === 'session') return setSessionAnswer(raw, 'proba', 'no')
   if (kind === 'mineAfter') return patchedBlock(raw, date, planBlock({ ...own, id: `m${r.int(3)}`, name: 'M', startMin: null, anchor: b.id }), {})
-  if (kind === 'mineBeside') return patchedBlock(raw, date, planBlock({ ...own, id: `m${r.int(3)}`, name: 'M', startMin: plannedStart(b, map), alongside: groupRootOf(map, b.id) ?? b.id }), {})
+  if (kind === 'mineBeside') return patchedBlock(raw, date, planBlock({ ...own, id: `m${r.int(3)}`, name: 'M', startMin: Math.min(PLAN_MAX, plannedStart(b, map) ?? PLAN_MAX), alongside: groupRootOf(map, b.id) ?? b.id }), {})
   if (kind === 'off') {
     letGo()
     return setCancelled(raw, b.id, true)
   }
   // One put beside another takes no group of its own there (`leaveGroup`): the app keeps every block of a group beside its first one.
   if (kind === 'beside' || r.chance(0.5)) letGo()
-  const place = kind === 'hour' ? hourAt(5 * H + r.int(180) * 5) : manualPlace(r, templateId, date, ctx, b)
+  const place = kind === 'hour' ? hourAt(r.chance(0.1) ? 24 * H + r.int(48) * 5 : 5 * H + r.int(180) * 5) : manualPlace(r, templateId, date, ctx, b)
   return place ? patchedBlock(raw, date, b, patchOf(place)) : raw0
 }
 const patchOf = (p: BlockPlace): Partial<PlanBlock> => ({ startMin: p.startMin, anchor: p.anchor, alongside: p.alongside, besideOf: p.besideMin ? p.alongside! : undefined, besideMin: p.besideMin || undefined })
@@ -153,7 +161,7 @@ function manualPlace(r: Random, templateId: string, date: string, ctx: DayContex
   const root = groupRootOf(map, to.id) ?? to.id
   if (r.chance(0.6) || b.fixed || goesBy(map, root).has(b.id) || root === b.id) return after(to.id)
   const min = r.int(3) * 10
-  return { ...beside(root, min), startMin: plannedStart(map.get(root)!, map)! + min }
+  return { ...beside(root, min), startMin: Math.min(PLAN_MAX, plannedStart(map.get(root)!, map)! + min) }
 }
 
 /** Whether the group of the block stands beside a block the day does not have. */
@@ -209,6 +217,97 @@ function strays(was: Template, then: Template, dates: readonly string[], from: s
   return out
 }
 
+/**
+ * The blocks of the day a change leaves out of it for good: with everything the file takes off the day given back, one that stood in the day before the change does
+ * not after it – though a block it waited for there (not the one called off, `id` and `gone`) is back; the block changed itself (`id`) – only when it waits for
+ * itself now. A block of the file you took off that day yourself keeps its plan as it is („Ostatnio usunięte” says when the block it followed is gone).
+ */
+function lostInDay(d: string, old: Seen, now: Seen, was: Template, id: string, gone: boolean): string[] {
+  const back = (s: Seen) => mapOf(dayPlan(s.ctx.snapshot, dayFileFrom({ ...s.file, cancelled: {}, movedTo: {} }, d)))
+  const [before, after] = [back(old), back(now)]
+  const file = dayFileFrom(old.file!, d)
+  const set = (s: Seen) => mapOf([...s.ctx.snapshot.blocks, ...dayFileFrom(s.file!, d).blocks])
+  const [all, then] = [set(old), set(now)]
+  const me = templateBlockId(d, was.id, id)
+  const chainIn = (l: ReadonlyMap<string, PlanBlock>, x: string): string[] => {
+    const waited: string[] = []
+    for (let a = l.get(x)?.anchor; a && !waited.includes(a); a = l.get(a)?.anchor) waited.push(a)
+    return waited
+  }
+  const mine = (id: string): boolean => file.blocks.some((x) => x.id === id) && (file.cancelled.includes(id) || id in file.movedTo)
+  const [s0, s1] = [before, after].map((m) => (x: string) => (m.has(x) ? plannedStart(m.get(x)!, m) : null)) as [(x: string) => number | null, (x: string) => number | null]
+  // A day with a copy of its own of the block changed keeps it (but the day it is called off on): what the file has after it stands after it again.
+  const keeps = file.blocks.some((x) => x.id === me) && file.cancelled.includes(me) === dayFileFrom(now.file!, d).cancelled.includes(me)
+  const elsewhere = keeps ? file.blocks.filter((b) => b.anchor && s0(b.id) != null && after.has(b.id) && s0(b.id) !== s1(b.id) && [...goesBy(before, b.id)].every((x) => s0(x) === s1(x))) : []
+  const lost = [...before.values()].flatMap((b) => {
+    if (mine(b.id) || b.origin !== 'template' || (gone && b.id === me) || after.has(b.id) || plannedStart(b, before) == null) return []
+    const out = b.id === me ? chainIn(then, me).includes(me) : chainIn(all, b.id).some((x) => !(gone && x === me) && old.start(x) == null && after.has(x))
+    return out ? [`${d}: ${b.name} nie wraca do dnia`] : []
+  })
+  return [...lost, ...elsewhere.map((b) => `${d}: ${b.name} wraca o ${s1(b.id)}, a stał o ${s0(b.id)}`)]
+}
+
+/**
+ * The days you did not change by hand the template had alike and has no more after the change (from `from` on, `held` – those changed by hand): a place of its own
+ * the app gives only a day changed by hand (T6677).
+ */
+function singled(was: Template, then: Template, dates: readonly string[], from: string, held: ReadonlyMap<string, unknown>): string[] {
+  const on = (t: Template, d: string): string => JSON.stringify(templateBlocksOn(versionOn(t, d), d).map((b) => [b.id, b.durationMin, placeOf(b)]).sort())
+  const plain = dates.filter((d) => d >= from && !held.has(d))
+  return plain.slice(1).flatMap((d, i) => {
+    const p = plain[i]!
+    return versionOn(was, p) === versionOn(was, d) && on(was, p) === on(was, d) && on(then, p) !== on(then, d) ? [`${d}: dzień bez zmian ręcznych ma w szablonie co innego niż ${p}`] : []
+  })
+}
+
+/** What of the records written no app reads: a block, or its places from dates. */
+function unreadable(raw: Raw): string[] {
+  const read = templateFrom(raw)!
+  return Object.entries(raw.versions as Record<string, { blocks: Raw[] }>).flatMap(([from, v]) =>
+    v.blocks.flatMap((x) => {
+      const b = read.versions.find((y) => y.from === from)?.blocks.find((y) => y.id === x.id)
+      return b && !b.placeFrom === !x.placeFrom ? [] : [`${from}: ${String(x.id)} nieczytelny w pliku ${JSON.stringify(b ? x.placeFrom : x)}`]
+    })
+  )
+}
+
+/** The days a copy of the template makes otherwise than the template. */
+function miscopied(t: Template, dates: readonly string[]): string[] {
+  const copy = templateFrom(JSON.parse(JSON.stringify(templateJson(copiedTemplate(t, 'kopia', 'Kopia')))) as Raw)!
+  const hours = (x: Template, d: string) => {
+    const { map, start } = alone(x, d)
+    return [...map.values()].map((b) => `${b.name} ${start(b.id)}`).sort().join(', ')
+  }
+  return dates.flatMap((d) => (hours(t, d) === hours(copy, d) ? [] : [`${d}: kopia ${hours(copy, d)}, oryginał ${hours(t, d)}`]))
+}
+
+/**
+ * The block `id` whose hour was kept for good on `date`, in the later versions: where one had it elsewhere by the template you made (`own`) it stays – unless only
+ * days changed by hand (`held`) have it there (the app may have kept them that, T6677); where it stood as on `date`, it does not stay.
+ */
+function laterVersions(own: Template, was: Template, then: Template, dates: readonly string[], date: string, id: string, held: ReadonlySet<string>): string[] {
+  const on = (t: Template, d: string): BlockPlace | null => {
+    const v = t.versions.findLast((x) => x.from <= d)!
+    const b = v.blocks.find((x) => x.id === id)
+    return b && templateBlockIn(b, d) ? templatePlaceOn(b, d) : null
+  }
+  const versionOf = (d: string) => was.versions.findLast((v) => v.from <= d)!
+  const [old, made] = [on(was, date)!, on(then, date)!]
+  // Where only days changed by hand stand as `date` does, the place of the other days of its version counts as the old one too: the template does not say whether
+  // you gave those days their place or the app left it to them (T6677).
+  const others = [addDays(dates[0]!, -1), ...dates, addDays(dates.at(-1)!, 1)].filter((x) => x !== date && !held.has(x) && versionOf(x) === versionOf(date) && on(was, x))
+  const usual = (p: BlockPlace): boolean => !others.some((x) => samePlace(on(was, x)!, old)) && others.some((x) => samePlace(on(was, x)!, p))
+  return dates.flatMap((d) => {
+    const [before, now, yours] = [on(was, d), on(then, d), on(own, d)]
+    if (versionOf(d) === versionOf(date) || d < date || !before || !now) return []
+    // After a block this version does not have the same hour as before may be the new one: the end of that block on `date`.
+    if (samePlace(before, old)) return samePlace(now, before) && !samePlace(made, old) && !held.has(d) && now.startMin !== alone(then, date).start(id) ? [`${d}: późniejsza wersja dalej ma ${id} ${JSON.stringify(now)}`] : []
+    const alike = dates.concat(addDays(dates.at(-1)!, 1)).some((x) => versionOf(x) === versionOf(d) && !held.has(x) && samePlace(on(was, x) ?? old, before))
+    const none = !dates.concat(addDays(dates.at(-1)!, 1)).some((x) => versionOf(x) === versionOf(d) && !held.has(x) && on(was, x))
+    return yours && samePlace(yours, before) && (alike || none) && !usual(before) && !samePlace(now, before) ? [`${d}: późniejsza wersja miała ${id} inaczej ${JSON.stringify(before)} → ${JSON.stringify(now)}`] : []
+  })
+}
+
 interface Seen {
   ctx: DayContext
   file: Raw | null
@@ -224,7 +323,7 @@ export interface ProbeCount {
   /** Changes for good checked, by their kind, and the days with a file checked after them. */
   changes: Record<Kind, number>
   days: number
-  /** Blocks at an hour no hour of the template shows on that day (the last minutes before the first fixed block of a day of an earlier wake). */
+  /** Blocks at an hour no hour of the template shows on that day (the last minutes before the first fixed block of a day of an earlier wake, after the day's last start). */
   hidden: number
   /** Blocks moved by the room an occurrence of a series makes (D401), and occurrences moved by another first fixed block of the morning: no place of the template keeps them. */
   series: number
@@ -323,10 +422,21 @@ export async function probe(app: ProbeApp, seed: number, count: ProbeCount): Pro
       continue
     }
     if (done !== true) return [...problems, `${seed}: zapis odrzucony (${kind})`]
+    // From here on what the files give, never what the window keeps of its own save.
+    await app.settle()
     story.push(`${kind} ${blockId} ${date}`)
-    if (deepEqual(records(), files)) return [...problems, `${seed} ${story.join(', ')}: przycisk był, a nic nie zapisał`]
+    if (deepEqual(records(), files)) {
+      // The day would lose a place by the one it has there (T6677): the template has it at its hour already, and says so.
+      const there = versionOn(was, date).blocks.find((b) => b.id === blockId)
+      if (kind === 'hour' && there && templatePlaceOn(there, date).startMin === at.start(id)) continue
+      return [...problems, `${seed} ${story.join(', ')}: przycisk był, a nic nie zapisał`]
+    }
     const made = await plans()
     count.changes[kind]++
+    const then = templateFrom(app.read(rel)!)!
+    problems.push(...unreadable(app.read(rel)!).map((x) => `${seed} ${story.join(', ')} | ${x}`))
+    for (const d of dates) if (dayFileFrom(app.read(dayRel(d))!, d).blocks.length !== Object.keys(app.read(dayRel(d))!.blocks ?? {}).length) problems.push(`${seed} ${story.join(', ')} | ${d}: blok pliku dnia nieczytelny`)
+    problems.push(...miscopied(then, dates).map((x) => `${seed} ${story.join(', ')} | ${x}`))
     for (const [d, now] of made) {
       if (d === today) continue
       const old = before.get(d)!
@@ -334,7 +444,7 @@ export async function probe(app: ProbeApp, seed: number, count: ProbeCount): Pro
       const me = templateBlockId(d, tid, kind === 'add' ? '' : blockId)
       const file = dayFileFrom(now.file!, d)
       const own = new Set(file.blocks.map((b) => b.id))
-      const changedByHand = own.size > 0 || file.cancelled.length > 0 || Object.keys(file.movedTo).length > 0 || file.wakeMin != null || file.sessions.proba != null
+      const changedByHand = isByHand(file, was)
       if (kind === 'add') {
         const added = now.ctx.plan.filter((b) => b.name === id)
         if (d > date && (added.length !== 1 || now.start(added[0]!.id) == null)) problems.push(`${label}: nowego bloku nie ma w dniu`)
@@ -359,7 +469,7 @@ export async function probe(app: ProbeApp, seed: number, count: ProbeCount): Pro
         const of = b && templateBlocksOn(t1.versions.findLast((v) => v.from <= d)!, d).find((y) => y.id === b.sourceId)
         return b != null && of != null && b.anchor == null && b.startMin !== of.startMin && s.ctx.plan.some((y) => y.origin === 'series')
       }
-      const then = templateFrom(app.read(rel)!)!
+      if (kind !== 'add') problems.push(...lostInDay(d, old, now, was, blockId, kind === 'cancel').map((x) => `${label} | ${x}`))
       for (const pass of ['template', 'own']) {
         for (const x of new Set([...old.map.keys(), ...now.map.keys()])) {
           const b = now.map.get(x) ?? old.map.get(x)!
@@ -369,6 +479,14 @@ export async function probe(app: ProbeApp, seed: number, count: ProbeCount): Pro
           if (s0 === s1) continue
           const goes = goesBy(now.map, x)
           if (kind === 'hour' && !holds && now.map.has(me) && s1 != null && goes.has(me) && !(pass === 'template' && left.has(b.sourceId ?? '') && (b.anchor === me || b.alongside === me))) continue
+          // After the day's last start no file holds an hour: the block that stood there stands at that start – of a morning the wake moved, at the last one that
+          // day shows for its length (`unshiftedStart`).
+          const last = delta !== 0 && !b.fixed && s0 != null && s0 < bound ? Math.min(PLAN_MAX - b.durationMin, PLAN_MAX + delta) : PLAN_MAX
+          if (s0 != null && s0 > last && (s1 === last || (s0 > PLAN_MAX && s1 === PLAN_MAX))) {
+            unseen.add(x)
+            count.hidden++
+            continue
+          }
           // A flexible block of the morning on a day of an earlier wake: no hour of the template is shown in the last minutes before the first fixed block.
           if (pass === 'template' && b.origin === 'template' && s0 != null && s1 != null && !b.fixed && ((delta < 0 && s0 < bound && s0 >= bound + delta) || (delta > 0 && s0 < bound && s0 - delta < 4 * H))) {
             unseen.add(x)
@@ -393,19 +511,23 @@ export async function probe(app: ProbeApp, seed: number, count: ProbeCount): Pro
     const held = new Map(
       [...made].flatMap(([d, x]) => {
         const f = dayFileFrom(x.file!, d)
-        const hand = f.blocks.length > 0 || f.cancelled.length > 0 || Object.keys(f.movedTo).length > 0 || f.wakeMin != null || f.sessions.proba != null
+        const hand = isByHand(f, was)
         const ids = (has: (dayId: string) => boolean) => new Set(IDS.filter((y) => has(templateBlockId(d, tid, y))))
         return hand && d !== today ? [[d, { file: ids((y) => f.blocks.some((b) => b.id === y)), off: ids((y) => x.start(y) == null) }] as const] : []
       })
     )
-    problems.push(...strays(was, templateFrom(app.read(rel)!)!, dates, date, blockId, held).map((x) => `${seed} ${story.join(', ')} | ${x}`))
+    problems.push(...strays(was, then, dates, date, blockId, held).map((x) => `${seed} ${story.join(', ')} | ${x}`))
+    problems.push(...singled(was, then, dates.filter((d) => d !== today), kind === 'add' ? addDays(date, 1) : date, held).map((x) => `${seed} ${story.join(', ')} | ${x}`))
+    if (kind === 'hour') problems.push(...laterVersions(t, was, then, dates, date, blockId, new Set(held.keys())).map((x) => `${seed} ${story.join(', ')} | ${x}`))
     if (kind === 'add') mine.push(id)
     // The same hours and the same groups after „Cofnij”, and after the save made again (which block of a group is its first one goes by the order of the list, and „Cofnij” puts a block back at its end).
     const shape = (l: Iterable<Seen>) => [...l].map((x) => Object.fromEntries(x.ctx.plan.map((b) => [b.id, [x.start(b.id), ...groupOf(x.ctx.plan, b.id).sort()]])))
     await app.undo()
+    await app.settle()
     if (!deepEqual(records(), files) || !deepEqual(shape((await plans()).values()), shape(before.values()))) problems.push(`${seed} ${story.join(', ')}: „Cofnij” nie oddało wszystkiego`)
     // Again – the next change is made over it.
     if ((await app.pick(date, id, kind)) !== true) problems.push(`${seed} ${story.join(', ')}: drugi zapis odrzucony`)
+    await app.settle()
     if (!deepEqual(shape((await plans()).values()), shape(made.values()))) problems.push(`${seed} ${story.join(', ')}: drugi zapis dał inny plan`)
     if (problems.length) return problems
   }

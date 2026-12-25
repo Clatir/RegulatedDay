@@ -148,6 +148,14 @@ describe('„po bloku” zapisane na stałe nie zamyka koła (T6658)', () => {
     expect(hourToSave([r.template], d.of('A')!, d.plan, d.frame, TODAY)).toBe(false)
   })
 
+  it('od późniejszej daty dni nie mają A (szło za E) ani D za nim, a dziś A staje po B, które przez C stoi obok D: od tej daty A ma godzinę – D wraca razem z nim i żaden nie czeka na siebie', () => {
+    const t = template(version(on(-20), [block('E', { startMin: h(8), until: on(5) }), block('A', { startMin: null, anchor: 'E' }), block('D', { startMin: null, anchor: 'A' }), block('C', { alongside: 'D' }), block('B', { startMin: null, anchor: 'C' })]))
+    expect(day(t, on(5)).starts()).toEqual({ C: h(10), B: h(11) })
+    const r = saveHour(t, moved(t, TODAY, 'A', after('B')), 'A')
+    expect(day(r.template, on(4)).starts()).toEqual({ E: h(8), D: h(10), C: h(10), B: h(11), A: h(12) })
+    expect(day(r.template, on(5)).starts()).toEqual({ A: h(12), D: h(13), C: h(13), B: h(14) })
+  })
+
   it('zamiana kolejności: B szło za A, dziś A po B (B został o swojej godzinie) – w szablonie tak samo i przycisk znika', () => {
     const t = template(version(on(-20), [block('A'), block('B', { startMin: null, anchor: 'A' })]))
     const d = moved(t, TODAY, 'A', after('B'))
