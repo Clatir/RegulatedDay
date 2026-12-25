@@ -68,6 +68,27 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.67.0-MK.5 „Jak poszło?” tylko o kategorie, które się uczą (1.67.0)
    - [ ] 1.67.0-MK.6 „Mniej pytań”: bez „Jak poszło?”, „Przerwa?”, „Po rozmowach…”; „Dalej?” raz (1.67.0)
    - [ ] 1.67.0-MK.7 Hurtem: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji, „Wszystkie jak zapisano (N)”, „Wszystkie odbyły się wg planu (N)” (1.67.0)
+   - [ ] 1.74.0-NB.1 Podpowiedzi nowego bloku na Twojej historii – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-NB.2 Podpowiedzi w „Tygodniu” i „Szablonach” (1.74.0)
+   - [ ] 1.74.0-SW.1 Podpowiedź podkategorii i czasu nowej sprawy – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-PS.1 Prośba z okienka „Do Skrzynki” – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-PS.2 „+ Prośba do kolejki” z paska pulpitu – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-MS.1 Jedno menu sprawy z datami (1.74.0)
+   - [ ] 1.74.0-CK.1 Ustawienia zmieniane z Ctrl K – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-TEL.1 Telefon: podpowiedzi i prośby dotykiem – Tylko Ty (1.74.0)
+   - [ ] 1.74.0-TEL.2 Telefon: menu sprawy – Tylko Ty (1.74.0)
+   - [ ] 1.73.0-PR.1 Uchwyty minionego bloku na osi – Tylko Ty (1.73.0)
+   - [ ] 1.73.0-PR.2 Luka „co tu było?” i czy pytanie jest dość ciche – Tylko Ty (1.73.0)
+   - [ ] 1.73.0-PR.3 Blok dopisany wstecz i „Usuń” (1.73.0)
+   - [ ] 1.73.0-PR.4 Minione godziny w „Tygodniu” i „3 dniach” (1.73.0)
+   - [ ] 1.73.0-SP.1 „Nachodzi na „X” · Przesuń resztę o N min” na paskach – Tylko Ty (1.73.0)
+   - [ ] 1.73.0-SP.2 Skróty paska w innym programie – Tylko Ty (1.73.0)
+   - [ ] 1.73.0-RE.1 Shift + przeciągnięcie i „Resztę też o…” – Tylko Ty (1.73.0)
+   - [ ] 1.73.0-MD.1 Menu dnia w każdym widoku i „Skopiuj na jutro” – Tylko Ty (1.73.0)
+   - [ ] 1.73.0-SZ.1 Godzina, nowy blok i odwołanie na stałe w szablonie – Tylko Ty (1.73.0)
+   - [ ] 1.73.0-SZ.2 Seria, sesja, wykład i zajęcia zjazdu mówią, gdzie zmienić je na stałe – Tylko Ty (1.73.0)
+   - [ ] 1.73.0-TEL.1 Telefon: uchwyty palcem i luka – Tylko Ty (1.73.0)
+   - [ ] 1.73.0-TEL.2 Telefon: „Nachodzi na…”, „Resztę też o…”, menu dnia i zapis na stałe – Tylko Ty (1.73.0)
    - [ ] 1.72.0-PL.1 Plan poranny: jedna lista, jedno „Zatwierdź” i jedno „Cofnij” – Tylko Ty (1.72.0)
    - [ ] 1.72.0-PL.2 Niezamknięte dni i blok z wczoraj w tej samej liście (1.72.0)
    - [ ] 1.72.0-PL.3 Pytania check-inu, „Strona B” i cele rozwijane w miejscu – Tylko Ty (1.72.0)
@@ -234,6 +255,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E8c.3 Instalacja w nocy przy zablokowanym ekranie
    - [ ] E8c.1 Start z Windows w zasobniku po zmaksymalizowanym oknie
    - [ ] 1.70.0-AK.2 Laptop: blokada usypiania trzyma się po wybudzeniu – Tylko Ty (1.70.0)
+   - [ ] 1.73.0-KO.1 Dwa urządzenia: zapis na stałe na komputerze, dzień na telefonie – Tylko Ty (1.73.0)
    - [ ] 1.72.0-KO.1 Dwa urządzenia: to samo „Zatwierdź” na komputerze i na telefonie – Tylko Ty (1.72.0)
    - [ ] 1.71.0-KO.1 Dwa urządzenia: to samo zadanie odhaczone na obu; „Przyjmij nowsze” przy konflikcie bloku – Tylko Ty (1.71.0)
    - [ ] 1.70.0-DA.1 Dwa komputery: zmiana bloku usuniętego na drugim – pytanie, „Zostaw moje” do Historii – Tylko Ty (1.70.0)
@@ -1867,6 +1889,164 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** blok z odliczaniem do 15, 5 i 0 min; przełącz tryb w czasie bloku; kliknij ikonę przy zegarze; Win+Alt+N.
 - **Oczekiwany efekt:** pasek – karta z kropką i pasem tonu z lewej, nazwa, czas, linia postępu, „Skończyłem” pełną zielenią; przy 15 min czas w ochrze, przy 5 i 0 – w czerwieni, pas tonu szerszy; pulsowanie tylko z ustawienia; pasek nie zmienia rozmiaru ani miejsca; po zmianie trybu bez pozostałości starego koloru.
 - **Nie przechodzi, gdy:** pasek wychodzi nad inne okna; zmienia wysokość; stopnie ostrzeżeń nierozróżnialne; widać ciemny pasek okna za jasną treścią.
+
+### 1.74.0 – mniej klikania, runda 2: dodawanie (D1120–D1124)
+
+#### 1.74.0-NB.1 Podpowiedzi nowego bloku na Twojej historii (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** Twoje prawdziwe bloki (zapis i kolejność sprawdzają `tests/e2e/podobne.spec.ts`, `tests/unit/similar.test.ts`).
+- **Jak sprawdzić:** w „Dziś” kliknij „+ Blok”. Obejrzyj sześć podpowiedzi, wybierz jedną. Drugi raz wpisz dwie litery i kliknij „Anuluj” od razu po pisaniu, a trzeci raz wpisz je i naciśnij Enter.
+- **Oczekiwany efekt:** sześć bloków, które naprawdę dodajesz ręcznie, z minutami; wybór zapisuje nazwę, podkategorię i długość; „Anuluj” działa za pierwszym kliknięciem; sam Enter zapisuje to, co wpisane.
+- **Nie przechodzi, gdy:** są bloki z szablonu albo z usuniętej podkategorii; podpowiedzi są nietrafione; pierwsze kliknięcie nie działa; zostają wpisane litery zamiast nazwy.
+
+#### 1.74.0-NB.2 Podpowiedzi w „Tygodniu” i „Szablonach” (1.74.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/podobne.spec.ts`.
+- **Jak sprawdzić:** w „Tygodniu” kliknij pustą godzinę i wybierz podpowiedź; potem przeciągnij zakres 2 godzin i wybierz inną. To samo na osi „Szablonów”.
+- **Oczekiwany efekt:** wybór od razu dodaje blok; przeciągnięta długość zostaje.
+- **Nie przechodzi, gdy:** długość zmienia się na inną niż przeciągnięta; podpowiedzi nie ma.
+
+#### 1.74.0-SW.1 Podpowiedź podkategorii i czasu nowej sprawy (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** Twoje dawne sprawy.
+- **Jak sprawdzić:** w „Sprawach” i w okienku „Do Skrzynki” (skrót) wpisz tytuł podobny do dawnej sprawy, przyjmij podpowiedź klawiszem Tab, zapisz. Drugi raz zapisz bez przyjęcia. W okienku dopisz „!jutro @jutro 14:30”.
+- **Oczekiwany efekt:** po Tab sprawa ma podpowiedzianą podkategorię i czas, bez Tab „Inne” i 30 min; w okienku widać całą podpowiedź i cały podgląd dat.
+- **Nie przechodzi, gdy:** podpowiedź przyjmuje się sama; nadpisuje słowo z tytułu; coś jest ucięte; Tab bez podpowiedzi nie przechodzi dalej.
+
+#### 1.74.0-PS.1 Prośba z okienka „Do Skrzynki” (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwe okienko nad innym programem.
+- **Jak sprawdzić:** naciśnij skrót, wpisz „<imię z listy>: sprawdzić umowę 10m @jutro”, naciśnij Enter dwa razy, potem kliknij „Cofnij”.
+- **Oczekiwany efekt:** przed Enter pod polem stoi „Prośba: <imię> · …” i przyciski osób; po zapisie „Dodano prośbę: … · Cofnij” zostaje także po drugim Enterze; „Cofnij” zdejmuje prośbę.
+- **Nie przechodzi, gdy:** powstaje zadanie; „Cofnij” znika; przyciski osób są ucięte.
+
+#### 1.74.0-PS.2 „+ Prośba do kolejki” z paska pulpitu (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** Twój pasek przy 100 % i 125 %.
+- **Jak sprawdzić:** „⋯” → „Prośba ▸” → „+ Prośba do kolejki”; dodaj dwie prośby pod rząd.
+- **Oczekiwany efekt:** otwiera się okienko „Do Skrzynki” z przyciskami osób i „bez osoby”; obie sprawy są prośbami; strona „Sprawy” się nie otwiera.
+- **Nie przechodzi, gdy:** wychodzi okno główne; przyciski nie mieszczą się w okienku; druga sprawa jest zadaniem.
+
+#### 1.74.0-MS.1 Jedno menu sprawy z datami (1.74.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e`, `tests/web`.
+- **Jak sprawdzić:** otwórz „…” i prawy przycisk na tej samej sprawie; „Wykonać ▸” → „Jutro”; potem zaznacz trzy sprawy i zmień priorytet; każde sprawdź „Cofnij”.
+- **Oczekiwany efekt:** menu są takie same; każda zmiana ma linię z „Cofnij”, a grupa jedno wspólne.
+- **Nie przechodzi, gdy:** menu różnią się pozycjami; „Cofnij” oddaje tylko część.
+
+#### 1.74.0-CK.1 Ustawienia zmieniane z Ctrl K (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** dźwięk i start z Windows na Twoim komputerze (liczby i pasek sprawdzają testy).
+- **Jak sprawdzić:** Ctrl K: „bufor przejścia 10”, Enter, w dymku „Od dziś”, potem dwa razy Ctrl+Z. Dalej „wyłącz dźwięk” i „włącz uruchamiaj z Windows”; zajrzyj do Ustawień.
+- **Oczekiwany efekt:** dymek mówi, od kiedy działa, i ma „Cofnij”; pierwsze Ctrl+Z oddaje całą zmianę; Ustawienia pokazują to samo co dymek.
+- **Nie przechodzi, gdy:** zmiana działa od dziś bez „Od dziś”; Ustawienia pokazują coś innego; „Cofnij” oddaje połowę.
+
+#### 1.74.0-TEL.1 Telefon: podpowiedzi i prośby dotykiem (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** dotyk i klawiatura iPhone’a (`tests/e2e-mobile` sprawdza 320 i 390 px).
+- **Jak sprawdzić:** „+ Blok” w „Dziś”, nowa sprawa i „Do Skrzynki”: dotknij podpowiedzi. Wpisz „<imię>: …”, dotknij innej osoby, potem „bez osoby”; zamknij arkusz „×” i otwórz znowu.
+- **Oczekiwany efekt:** dotknięcie przyjmuje i klawiatura zostaje; nic nie jest ucięte; tekst i wybór „bez osoby” wracają po otwarciu; po zapisie jest „Cofnij”.
+- **Nie przechodzi, gdy:** klawiatura się chowa i zapisuje litery; trudno trafić; powstaje zadanie zamiast prośby.
+
+#### 1.74.0-TEL.2 Telefon: menu sprawy (1.74.0)
+- [ ] Odebrane
+- **Tylko Ty:** przewijanie długiego menu palcem.
+- **Jak sprawdzić:** przytrzymaj sprawę, przewiń menu, wybierz „Termin ▸” → „Dziś”.
+- **Oczekiwany efekt:** wszystkie pozycje są w zasięgu; dymek „Zmieniono „…”” ma „Cofnij”.
+- **Nie przechodzi, gdy:** pozycji nie da się dosięgnąć; nie ma dymka.
+
+### 1.73.0 – mniej klikania, runda 2: bloki (D1114–D1119)
+
+#### 1.73.0-PR.1 Uchwyty minionego bloku na osi (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa mysz na Twoim ekranie (testy: `tests/e2e/past-*.spec.ts`, `tests/unit/engine/past-fix.test.ts`).
+- **Jak sprawdzić:** w „Dziś” najedź na skończony blok i przeciągnij górną krawędź o 20 min w dół. Potem otwórz ten blok i zmień „Skończył się”. Na końcu dwa razy „Cofnij”.
+- **Oczekiwany efekt:** przy krawędzi widać nowe godziny i „plan …”, po puszczeniu kafelek stoi w nowych godzinach, a nad osią jest linia „… · Cofnij”. Plan zostaje, jaki był.
+- **Nie przechodzi, gdy:** uchwytów nie ma; klik po puszczeniu otwiera panel; zmienia się plan; „Cofnij” nie oddaje starych godzin; godzina z przyszłości zapisuje się bez słowa.
+
+#### 1.73.0-PR.2 Luka „co tu było?” i czy pytanie jest dość ciche (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** zwykły dzień z kilkoma lukami.
+- **Jak sprawdzić:** w dniu z zaczętym blokiem kliknij przerywany kafelek i wybierz odpowiedź, przy drugiej „Wolne”, przy trzeciej „Inne ▸”. Raz użyj „Cofnij”.
+- **Oczekiwany efekt:** jedno kliknięcie dopisuje odbyty blok, „Wolne” gasi pytanie, „Cofnij” oddaje lukę. Luki widać, ale nie odciągają uwagi od bloków.
+- **Nie przechodzi, gdy:** pytanie stoi w dniu bez danych, na pasku albo w powiadomieniu; napisy mylą się z blokami.
+
+#### 1.73.0-PR.3 Blok dopisany wstecz i „Usuń” (1.73.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/past-fix.test.ts`, `tests/e2e`.
+- **Jak sprawdzić:** przeciągnij zakres w minionych godzinach i nadaj nazwę. W panelu zmień podkategorię. Potem kliknij „Usuń” i „Cofnij”.
+- **Oczekiwany efekt:** „Dodano blok – odbyty · Cofnij”, blok od razu skończony. Po zmianie podkategorii godziny zostają, a energia liczy nową. „Usuń” zdejmuje go w całości i luka pyta znowu, „Cofnij” oddaje blok odbyty.
+- **Nie przechodzi, gdy:** blok stoi jako pominięty albo pyta o wymianę; po zmianie podkategorii przesuwa się; po „Usuń” zostaje kafelek „poza planem”.
+
+#### 1.73.0-PR.4 Minione godziny w „Tygodniu” i „3 dniach” (1.73.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e`.
+- **Jak sprawdzić:** popraw krawędź minionego bloku i odpowiedz na lukę w kolumnie dzisiejszej i wczorajszej. W trakcie ciągnięcia naciśnij Esc.
+- **Oczekiwany efekt:** to samo co w „Dziś”, a Esc puszcza bez zapisu.
+- **Nie przechodzi, gdy:** puszczenie albo Esc otwiera dzień; klik w lukę otwiera okienko nowego bloku.
+
+#### 1.73.0-SP.1 „Nachodzi na „X” · Przesuń resztę o N min” na paskach (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** wygląd linii na Twoim pasku przy 100 % i 125 % (liczby i „Cofnij” sprawdzają testy).
+- **Jak sprawdzić:** zacznij blok 20 min po czasie, tak by wchodził na następny. Spójrz na pasek pulpitu, panel ikony i pasek okna, kliknij przycisk, potem „Cofnij”. Drugi raz wejdź na następny blok przez pauzę.
+- **Oczekiwany efekt:** wszędzie ta sama linia i te same minuty; klik daje „Przesunięto N bloków · Cofnij”, a „Cofnij” oddaje wszystkie godziny.
+- **Nie przechodzi, gdy:** liczby się różnią; obok stoi „trwa dłużej niż plan”; po kliknięciu linia zostaje albo blok staje w przeszłości; tekst jest ucięty.
+
+#### 1.73.0-SP.2 Skróty paska w innym programie (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwy Windows (zapis i odmowy pola sprawdzają testy).
+- **Jak sprawdzić:** Ustawienia → „Ten komputer” → „Skróty paska”: wpisz np. Win+Alt+J, Win+Alt+K i Win+Alt+L. Przejdź do przeglądarki i naciśnij każdy; jeden przytrzymaj 3 s. Potem schowaj pasek „×” i naciśnij skrót jeszcze raz. Na końcu wpisz Ctrl+Alt+N.
+- **Oczekiwany efekt:** dzieje się to, co mówi przycisk paska, na pasku przez 30 s stoi linia z „Cofnij”, a przeglądarka zostaje na wierzchu z fokusem. Przy schowanym pasku mówi dymek ikony, a „Cofnij” jest w jej panelu. Ctrl+Alt+N pole odrzuca z powodem.
+- **Nie przechodzi, gdy:** wyskakuje okno albo powiadomienie; przeglądarka traci fokus; przytrzymanie robi dwie rzeczy; „ń” przestaje działać w innych programach.
+
+#### 1.73.0-RE.1 Shift + przeciągnięcie i „Resztę też o…” (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa mysz (`tests/e2e/drag-rest.spec.ts` sprawdza zapis).
+- **Jak sprawdzić:** w „Dziś” złap blok, po którym są inne, przytrzymaj Shift i przesuń o pół godziny; w trakcie puść i znowu wciśnij Shift. Potem przeciągnij inny blok bez Shifta i kliknij „Resztę też o…”.
+- **Oczekiwany efekt:** bloki po nim pokazują się na nowych miejscach z przerywaną obwódką i napisem „Z resztą dnia +30 min · N bloków”. Po obu sposobach jedno „Cofnij” przywraca wszystko.
+- **Nie przechodzi, gdy:** rusza się tylko jeden blok; podgląd nie reaguje na Shift; przycisku nie ma, choć po bloku są inne; „Cofnij” cofa tylko część.
+
+#### 1.73.0-MD.1 Menu dnia w każdym widoku i „Skopiuj na jutro” (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** wygląd menu w pięciu widokach.
+- **Jak sprawdzić:** prawy przycisk na dniu w „Dziś”, „Tygodniu”, „3 dniach”, „Agendzie” i Kalendarzu. „Skopiuj na jutro” raz przy pustym jutrze, raz przy ułożonym.
+- **Oczekiwany efekt:** te same pozycje w tej samej kolejności pod tytułem „Dzień DD.MM.RRRR”. Puste jutro kopiuje się od razu z „Cofnij”; ułożone najpierw pyta, a „Cofnij” przywraca je w całości.
+- **Nie przechodzi, gdy:** w którymś widoku brakuje menu albo pozycji; plan jutra znika bez pytania; „Cofnij” nie oddaje pobudki.
+
+#### 1.73.0-SZ.1 Godzina, nowy blok i odwołanie na stałe w szablonie (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** Twój prawdziwy szablon (zapis i „Cofnij” sprawdzają testy).
+- **Jak sprawdzić:** w „Dziś” przestaw blok z szablonu, otwórz go i kliknij „Zapisz godzinę na stałe w szablonie …”. Dodaj własny blok i zapisz go na stałe. Prawym przyciskiem odwołaj na stałe jeszcze inny blok. Zajrzyj do jutra, do wczoraj i na stronę „Szablony”; każde sprawdź „Cofnij”.
+- **Oczekiwany efekt:** przycisk podaje nazwę szablonu i dzień; od tego dnia plan jest nowy, wczoraj zostaje po staremu, a w dniu zmienionym ręcznie pozostałe bloki stoją tam, gdzie stały. Blok ustawiony „po” odwołanym zostaje o swojej godzinie. „Szablony” mówią, od kiedy.
+- **Nie przechodzi, gdy:** zmienia się dzień wcześniejszy; w dniu zmienionym ręcznie przeskakuje inny blok; nowy blok stoi dziś dwa razy; „Cofnij” oddaje tylko dzień albo tylko szablon.
+
+#### 1.73.0-SZ.2 Seria, sesja, wykład i zajęcia zjazdu mówią, gdzie zmienić je na stałe (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** treść zdań przy Twoich zajęciach.
+- **Jak sprawdzić:** otwórz panel i menu takiego bloku.
+- **Oczekiwany efekt:** nie ma przycisku, jest jedno zdanie, gdzie zmienisz go na stałe.
+- **Nie przechodzi, gdy:** przycisk się pojawia albo zdanie prowadzi w złe miejsce.
+
+#### 1.73.0-KO.1 Dwa urządzenia: zapis na stałe na komputerze, dzień na telefonie (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa synchronizacja (łączenie zapisów sprawdzają testy).
+- **Jak sprawdzić:** zapisz godzinę bloku na stałe na komputerze, a na telefonie, zanim się zsynchronizuje, przesuń ten sam blok w jutrzejszym dniu.
+- **Oczekiwany efekt:** jutro stoi tak, jak na telefonie, a następne dni – jak w szablonie; bez pytania o konflikt.
+- **Nie przechodzi, gdy:** godzina z telefonu ginie albo pojawia się karta konfliktu.
+
+#### 1.73.0-TEL.1 Telefon: uchwyty palcem i luka (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** dotyk na iPhonie (`tests/e2e-mobile` sprawdza 320 i 390 px).
+- **Jak sprawdzić:** w „Dziś” dotknij miniony blok, przeciągnij duży uchwyt, dotknij blok drugi raz. Potem dotknij lukę.
+- **Oczekiwany efekt:** pierwsze dotknięcie daje uchwyty i pasek „Nie odbył się · Coś innego ▸ · Gotowe”, drugie arkusz; oś nie przewija się pod palcem.
+- **Nie przechodzi, gdy:** uchwyt trudno złapać; strona się przewija; pasek zasłania menu.
+
+#### 1.73.0-TEL.2 Telefon: „Nachodzi na…”, „Resztę też o…”, menu dnia i zapis na stałe (1.73.0)
+- [ ] Odebrane
+- **Tylko Ty:** dotyk na iPhonie.
+- **Jak sprawdzić:** przeciągnij blok palcem i dotknij „Resztę też o…”. Przytrzymaj nagłówek dnia w „Tygodniu”, a w „Dziś” dotknij „⋯”. W arkuszu bloku zapisz godzinę na stałe. Gdy blok nachodzi na następny, dotknij przycisku pod linią „Teraz”.
+- **Oczekiwany efekt:** przyciski widać całe i łatwo trafić; przytrzymanie otwiera menu, dotknięcie otwiera dzień; długa nazwa szablonu zawija się.
+- **Nie przechodzi, gdy:** coś jest ucięte; dotknięcie trafia w sąsiedni przycisk; przytrzymanie otwiera dzień albo zaznacza tekst.
 
 ### 1.72.0 – mniej klikania, runda 2: poranek (D1108–D1113)
 

@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.74.0
+Mniej klikania, runda 2 – czwarta z sześciu części Twojego wyboru: dodawanie. Telefon dostaje te zmiany sam, bez AltStore.
+
+**Nowy blok i nowa sprawa podpowiadają**
+- Nowy blok podpowiada to, co już dodawałeś: przed pisaniem sześć najczęstszych, po dwóch literach lista z podkategorią i długością. Wystarczy jedno kliknięcie albo dotknięcie, a Enter bez wyboru działa jak dotąd.
+- Nowa sprawa podpowiada podkategorię i czas z podobnej, np. „Zakupy · 15 min”. Przyjmiesz je klawiszem Tab albo dotknięciem. To, co wpiszesz sam, zawsze wygrywa.
+
+**Prośba prosto z „Do Skrzynki”**
+- Wpisz „Imię: treść”, np. „Ola: sprawdzić umowę 10m @jutro”. Pod polem od razu widać, że to prośba, a po zapisie możesz ją cofnąć. Imię spoza listy osób zostaje w tytule zwykłego zadania.
+- „+ Prośba do kolejki” na pasku otwiera teraz pole „Do Skrzynki” z przyciskami osób zamiast strony „Sprawy”.
+- W „Odcinam się” pasek potwierdza to, co zapisujesz w „Do Skrzynki”.
+
+**Menu sprawy**
+- „…” i prawy przycisk otwierają to samo menu z „Priorytet”, „Termin” i „Wykonać” (Dziś, Jutro, Koniec tygodnia, Wyczyść), także dla kilku zaznaczonych spraw.
+- Każda zmiana z menu ma „Cofnij”.
+
+**Ustawienia z Ctrl K**
+- Ctrl K zmienia ustawienia na miejscu: „bufor przejścia 10”, „wyłącz animacje” albo „pokaż pasek” i Enter. Ustawienia liczone od daty działają od jutra, a w dymku stoją „Od dziś” i „Cofnij”.
+
+## 1.73.0
+Mniej klikania, runda 2 – trzecia z sześciu części Twojego wyboru: bloki na osi i spóźnienie. Telefon dostaje te zmiany sam, bez AltStore.
+
+**Minione godziny**
+- Miniony blok poprawisz prosto na osi: najedź i przeciągnij górną albo dolną krawędź. Ustawiasz, kiedy naprawdę się zaczął i skończył, a plan zostaje, jaki był.
+- Puste miejsce w minionych godzinach pyta cicho „co tu było?”. Jedno kliknięcie dopisuje blok albo „Wolne”, a gotowe odpowiedzi uczą się z tego, co dopisujesz.
+- Panel minionego bloku ma „Zaczął się”, „Skończył się”, „Nie odbył się” i „Coś innego ▸”.
+- Blok dodany w minionych godzinach jest od razu odbyty. „Usuń” zdejmuje go w całości.
+- To samo działa w „Tygodniu” i „3 dniach”. Na telefonie dotknięcie minionego bloku w „Dziś” pokazuje duże uchwyty.
+
+**Gdy coś się przeciąga**
+- Gdy trwający blok nachodzi na następny o 5 min albo więcej, pasek (także na telefonie) mówi „Nachodzi na „X” · Przesuń resztę o N min”. Nic nie przesuwa się bez kliknięcia, a „Cofnij” oddaje cały plan.
+- Resztę dnia przesuniesz też ręką: przeciągnij blok z wciśniętym Shiftem, a wszystko po nim pójdzie o tyle samo, z podglądem w trakcie.
+- Po zwykłym przeciągnięciu obok „Cofnij” stoi „Resztę też o +30 min”, także na telefonie. Jedno „Cofnij” przywraca blok i resztę.
+
+**Zmiana na stałe prosto z dnia**
+- Zmianę zrobioną w dniu od razu zapiszesz do szablonu: godzinę bloku, nowy blok i odwołanie. Przyciski są w panelu bloku i w jego menu, podają nazwę szablonu i dzień, od którego działają.
+- Dni wcześniejsze zostają bez zmian. W dniach zmienionych ręcznie pozostałe bloki stoją dokładnie tam, gdzie stały. „Cofnij” przywraca wszystko naraz.
+- Strona „Szablony” pokazuje, od kiedy blok ma inną godzinę, od kiedy dochodzi i od kiedy go nie ma.
+
+**Menu dnia**
+- To samo menu dnia pod prawym przyciskiem w „Dziś”, „Tygodniu”, „3 dniach”, „Agendzie” i Kalendarzu: typ, pobudka, szablon, kopia, zapis jako szablon albo rutyna. Na telefonie przytrzymaj nagłówek dnia albo użyj „⋯” w „Dziś”.
+- Nowe „Skopiuj na jutro”: jedno kliknięcie, z „Cofnij”. Gdy jutro ma już swój plan, aplikacja najpierw pyta.
+
+**Skróty w każdym programie**
+- Główna akcja paska, „Dalej” i „Przedłuż +15” mogą mieć skróty działające także w innych programach. Na start są puste; ustawisz je w Ustawieniach („Ten komputer” – „Skróty paska”). Po skrócie pasek mówi, co się stało, i ma „Cofnij”.
+
 ## 1.72.0
 Mniej klikania, runda 2 – druga z sześciu części Twojego wyboru: cały poranek jednym kliknięciem. Telefon dostaje te zmiany sam, bez AltStore.
 

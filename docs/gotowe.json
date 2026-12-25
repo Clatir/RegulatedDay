@@ -1,11 +1,10 @@
 {
-  "etap": "1.72.0 – „Mniej klikania 2”: poranek (D1108–D1113)",
+  "etap": "1.74.0 – „Mniej klikania 2”: dodawanie (D1120–D1124)",
   "items": [
-    {"id": "D1108", "opis": "Plan poranny: jedna lista z zaznaczonymi odpowiedziami, jedno „Zatwierdź”, które mówi, co zapisze, i jedno „Cofnij”", "test": null, "passes": true},
-    {"id": "D1109", "opis": "„Zatwierdź” planu porannego na pasku pulpitu, w panelu ikony, na pasku okna i na telefonie, z listą tego, co zostaje bez zmian", "test": null, "passes": true},
-    {"id": "D1110", "opis": "„Zatwierdź” zamyka wczorajszy dzień z jasnym końcem pracy, z godziną w wierszu; niejasny koniec pyta dalej", "test": null, "passes": true},
-    {"id": "D1111", "opis": "Przełącznik „Check-in „jak zwykle” przyjmuje się sam”, domyślnie wyłączony, z linią „Check-in przyjęty · Zmień”", "test": null, "passes": true},
-    {"id": "D1112", "opis": "Rytuał: linia jutra z typem i pobudką do zmiany na miejscu, z „Cofnij”", "test": null, "passes": true},
-    {"id": "D1113", "opis": "„Wstałem teraz” i jeden krok karty „Wstałeś później?”", "test": null, "passes": true}
+    {"id": "D1120", "opis": "Podpowiedzi wcześniejszych bloków w „Dziś”, „Szablonach”, „Tygodniu”, „3 dniach”, Kalendarzu i na telefonie; Enter bez wyboru bez zmian", "test": null, "passes": true},
+    {"id": "D1121", "opis": "Podpowiedź „podkategoria · czas” nowej sprawy w „Sprawach”, „Do Skrzynki”, pasku i na telefonie; Tab albo dotknięcie", "test": null, "passes": true},
+    {"id": "D1122", "opis": "„Imię: treść” w „Do Skrzynki” robi prośbę z podglądem i „Cofnij”; „+ Prośba do kolejki” otwiera pole z przyciskami osób", "test": null, "passes": true},
+    {"id": "D1123", "opis": "To samo menu sprawy pod „…” i prawym przyciskiem z „Priorytet ▸”, „Termin ▸”, „Wykonać ▸”, także dla zaznaczonych, z „Cofnij”", "test": null, "passes": true},
+    {"id": "D1124", "opis": "Przełączniki i pojedyncze liczby zmieniane z Ctrl K, od jutra, z „Od dziś · Cofnij”", "test": null, "passes": true}
   ]
 }
