@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { deepEqual, intoGoneItem, sameContentAs, setAt, valueAt, type Path } from '@shared/data/merge'
 import { classify, paths } from '@shared/data/paths'
 import type { RemovalMarks } from '@shared/data/removed'
+import { isChosenCost } from '@shared/model/plan'
 import { earlierOnce, laterWins } from '@shared/model/rd'
 import { earlierTick } from '@shared/model/requests'
 import { BrokenRecordError, type RecordStore } from './records'
@@ -516,8 +517,8 @@ export class EditQueue {
         conflicts.push({ ...f, now: undefined, gone: true })
         continue
       }
-      // The cost configurator's draft, scale and hint (D732 p. 2, T3501): the later write wins – laid over a change elsewhere, never a question.
-      if (deepEqual(now, f.base) || later) {
+      // The cost configurator's draft, scale and hint (D732 p. 2, T3501), a routine's cost noted (T6694): the later write wins, never a question.
+      if (deepEqual(now, f.base) || later || isChosenCost(f.path)) {
         value = setAt(value, f.path, f.value)
         applied.push(f)
       } else conflicts.push({ ...f, now })

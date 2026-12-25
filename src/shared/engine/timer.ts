@@ -18,7 +18,7 @@ import { isBoundaryWork, ownHourBlock, plannedSpan, setsWorkEndBlock, startPlann
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { fixedEndOf } from './forecast'
 import { workedUntilOf } from './explain'
-import { BESIDE_START_RULE, END_AT_RULE, OPEN, compareOrder, endShiftOf, type EventOrder, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
+import { BEGINS, begunSince, BESIDE_START_RULE, END_AT_RULE, OPEN, compareOrder, endShiftOf, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
 import { activityOf, firstUseAfter, type Activity } from './activity'
 import { atOf, idxOf } from './grid'
 import { derivedId } from '../model/ids'
@@ -777,17 +777,17 @@ export const RERUN_BEGUN = 'tego już nie cofniesz – blok zaczął się po prz
 /** The end rule of a block ended by its last step ticked off (D474, `stepsFinish`). */
 export const STEPS_RULE = 'steps'
 
+/** What begins a run: a block brought to the front too. */
+const RUN_BEGINS: ReadonlySet<string> = new Set([...BEGINS, 'block.fg'])
+
 /**
  * Whether anything has begun since the end of `f` (its place among the events, not minutes – as G1): another block, a request
  * or „Odcinam się” – a block whose end is taken back would run beside it („Cofnij” of a removal, `undoRemove`, and of an end
- * by the steps, `undoStepsFinish`).
+ * by the steps, `undoStepsFinish`). `byLog` (D700 – an end at an hour of the past): what was written after the end's click, whatever its instant.
  */
-function begunSinceEnd(state: DayState, f: { id: string; endOrder: EventOrder | null }, byLog = false): boolean {
-  const end = f.endOrder
-  if (!end) return false
-  // `byLog` (D700 – an end at an hour of the past): what was written after the end's click, whatever its instant.
-  const later = (o: EventOrder) => (byLog ? compareEvents(o, end) : compareOrder(o, end)) > 0
-  return [...state.facts.blocks.values()].some((x) => x.id !== f.id && x.runs.some((r) => later(r.begun))) || state.facts.requests.some((r) => later(r.begun)) || state.facts.disconnect.some((d) => later(d.begun))
+function begunSinceEnd(ctx: Pick<DayContext, 'events'>, state: DayState, f: Pick<BlockFact, 'id' | 'endId'>, byLog = false): boolean {
+  const end = ctx.events.find((e) => e.id === f.endId)
+  return end != null && begunSince(state.facts, ctx.events, [end], (e) => (e as { block?: unknown }).block === f.id, RUN_BEGINS, !byLog)
 }
 /** The refusal of a click of the bar made on a block no longer in front (D621, `code: 'moved'`; the bar says which block runs). */
 export const MOVED_ON = 'w międzyczasie zaczął się inny blok'
@@ -1305,9 +1305,11 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
     case 'undoFinishAt': {
       // Its „Cofnij”: the end taken back – the block runs on from where it was – while nothing has begun since (as „Cofnij” of a removal).
       const f = state.facts.blocks.get(act.block)
-      if (!f?.endId || f.endRule !== END_AT_RULE || f.endedAt == null) return no('ten blok nie skończył się przez „Zakończ o…”', null, 'clickGone')
+      // The click's own end (`fin`) – one the correction of the hours gave since (`ranHours`) has its own „Cofnij”.
+      const own = ctx.events.some((e) => e.id === f?.endId && (e as { fin?: unknown }).fin === true)
+      if (!f || !own || f.endRule !== END_AT_RULE || f.endedAt == null) return no('ten blok nie skończył się przez „Zakończ o…”', null, 'clickGone')
       // Since the click (the log's order – the end's own instant lies in the past, before what ran meanwhile beside it).
-      if (begunSinceEnd(state, f, true)) return no('tego już nie cofniesz – po zakończeniu zaczął się inny blok, prośba albo „Odcinam się”', null, 'clickGone')
+      if (begunSinceEnd(ctx, state, f, true)) return no('tego już nie cofniesz – po zakończeniu zaczął się inny blok, prośba albo „Odcinam się”', null, 'clickGone')
       return yes([{ k: 'undo', at, target: f.endId, reason: 'user' }])
     }
     case 'unrun': {
@@ -1508,7 +1510,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       if (!f?.endId || f.endRule !== REMOVED_RULE || f.endedAt == null) return no('tego bloku nie zdjęto z planu')
       // Only while nothing has begun since the removal itself (its place among the events, not minutes – as G1): another
       // block, a request or „Odcinam się” – the block would run beside it.
-      if (begunSinceEnd(state, f)) return no('tego już nie cofniesz – po usunięciu zaczął się inny blok, prośba albo „Odcinam się”')
+      if (begunSinceEnd(ctx, state, f)) return no('tego już nie cofniesz – po usunięciu zaczął się inny blok, prośba albo „Odcinam się”')
       return yes([{ k: 'undo', at, target: f.endId, reason: 'user' }])
     }
     case 'stepsFinish': {
@@ -1525,7 +1527,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       // Its „Cofnij” (T1105): the end taken back – the block runs on – while nothing has begun since (as „Cofnij” of a removal).
       const f = state.facts.blocks.get(act.block)
       if (!f?.endId || f.endRule !== STEPS_RULE || f.endedAt == null) return no('ten blok nie skończył się odhaczeniem kroków')
-      if (begunSinceEnd(state, f)) return no('tego już nie cofniesz – po zakończeniu zaczął się inny blok, prośba albo „Odcinam się”')
+      if (begunSinceEnd(ctx, state, f)) return no('tego już nie cofniesz – po zakończeniu zaczął się inny blok, prośba albo „Odcinam się”')
       return yes([{ k: 'undo', at, target: f.endId, reason: 'user' }])
     }
     case 'undoClick': {

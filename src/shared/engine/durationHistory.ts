@@ -7,10 +7,11 @@
  * plan's), nor one the ritual said „odbył się” (a start `how: 'plan'`), nor a buffer of decompression (its length is the settings', T2913).
  * Its minutes = the minutes it ran (`ranMinutes`: from the start to the end without the pauses, a request inside it counted as the pause
  * it is), by the subcategory its start wrote. Beside the measures, how many blocks of each subcategory were finished, whatever ended or wrote them
- * (`done` – what you do most, for the answers of „Co tu było?”, D1114; a block put in after the fact counts there). Only the log of the day (`foldFacts`) – no plan, no settings, no engine of the day:
- * cheap enough for the main process. Pure.
+ * (`done` – what you do most, for the answers of „Co tu było?”, D1114; a block put in after the fact counts there, by the subcategory its entry in the
+ * plan says now – T6667). Only the log of the day (`foldFacts`) – no settings, no engine of the day: cheap enough for the main process. Pure.
  */
 import { compareEvents, isKnown, type AnyEvent, type LogEvent } from '../model/events'
+import type { PlanBlock } from '../model/plan'
 import { MINUTE } from '../time/zone'
 import { REQUEST_CATEGORY } from '../model/categories'
 import { foldFacts, ranMinutes, type BlockFact } from './facts'
@@ -49,8 +50,11 @@ export interface DurationHistory {
   done?: Record<string, number>
 }
 
-/** The blocks finished on one day (its whole log: a correction made after the freeze is the better measure – T2905). */
-export function blockDurations(date: string, events: readonly AnyEvent[]): DurationSample[] {
+/** Whether the day holds a block put in after the fact: what it was, the plan of the day says (`addedAsPlanned`) – `blockDurations` needs it. */
+export const holdsAdded = (events: readonly AnyEvent[]): boolean => events.some((e) => isKnown(e) && e.k === 'block.start' && e.past === true)
+
+/** The blocks finished on one day (its whole log: a correction made after the freeze is the better measure – T2905). `plan` – the day's (`holdsAdded`). */
+export function blockDurations(date: string, events: readonly AnyEvent[], plan: ReadonlyArray<Pick<PlanBlock, 'id' | 'categoryId'>> = []): DurationSample[] {
   const facts = foldFacts(gridOf(date), events)
   // The start each block's facts stand on: the first one not undone (as `blockEvidence` reads it).
   const starts = new Map<string, Extract<LogEvent, { k: 'block.start' }>>()
@@ -87,7 +91,7 @@ export function blockDurations(date: string, events: readonly AnyEvent[]): Durat
     const minutes = ranMinutes(f, f.endedAt)
     if (minutes <= 0) continue
     if (!measured(f)) {
-      out.push({ category: f.planned.categoryId, minutes, unmeasured: true })
+      out.push({ category: (f.addedPast ? plan.find((b) => b.id === f.id)?.categoryId : null) ?? f.planned.categoryId, minutes, unmeasured: true })
       continue
     }
     const sample: DurationSample = { category: f.planned.categoryId, minutes }

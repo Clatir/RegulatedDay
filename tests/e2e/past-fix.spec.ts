@@ -8,13 +8,12 @@ import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, test, type Page } from '@playwright/test'
 import { paths } from '../../src/shared/data/paths'
-import { undoneIds } from '../../src/shared/engine/facts'
 import { placeLogical } from '../../src/shared/time/day'
 import { runDayAt } from '../helpers/testClock'
 import { launch, openBlock, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
-type Logged = { id: string; k: string; block?: string; target?: string; reason?: string; how?: string; past?: boolean; at?: number; start?: number | null; end?: number | null; answer?: string; planned?: { categoryId: string; name: string; durationMin: number } }
+type Logged = { id: string; k: string; block?: string; target?: string; reason?: string; how?: string; past?: boolean; at?: number; start?: number | null; end?: number | null; answer?: string }
 function logged(dataDir: string, day: string): Logged[] {
   const dir = join(dataDir, paths.logDir(day))
   return readdirSync(dir)
@@ -26,13 +25,9 @@ function logged(dataDir: string, day: string): Logged[] {
         .map((l) => JSON.parse(l) as Logged)
     )
 }
-/** What a block ran now, as its start carries it. */
-function ranAs(dataDir: string, day: string, block: string): Array<{ categoryId: string; name: string; durationMin: number }> {
-  const all = logged(dataDir, day)
-  const off = undoneIds(all as never)
-  return all.filter((e) => e.k === 'block.start' && e.block === block && !off.has(e.id)).map((e) => ({ categoryId: e.planned!.categoryId, name: e.planned!.name, durationMin: e.planned!.durationMin }))
-}
-const blocksOf = (dayFile: string) => (JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Array<{ id: string; categoryId: string; startMin: number; durationMin: number }> }).blocks
+/** How many events of a block the log holds: a change of its entry in the plan writes none (T6667). */
+const loggedOf = (dataDir: string, day: string, block: string): number => logged(dataDir, day).filter((e) => e.block === block || e.k === 'undo').length
+const blocksOf = (dayFile: string) => (JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Array<{ id: string; categoryId: string; startMin: number; durationMin: number; name?: string; routine?: string | null; chosenRoutineCosts?: unknown }> }).blocks
 
 /** The runs of the blocks as another computer wrote them: begun by a click, ended by „Skończyłem”. */
 function seedRuns(dataDir: string, day: string, runs: ReadonlyArray<{ block: string; categoryId: string; planMin: number; from: number; to: number }>): void {
@@ -336,8 +331,11 @@ test('blok dopisany wstecz i przeciągnięty na później (D1114, D706): jest zn
   }
 })
 
-test('pola bloku dopisanego wstecz (T6667): podkategoria z panelu i nazwa z kafelka (F2) zmieniają też to, co przebiegło; „Cofnij” oddaje jedno i drugie', async () => {
+test('pola bloku dopisanego wstecz (T6667): podkategoria z panelu i nazwa z kafelka (F2) to zwykła zmiana planu – bez linii i bez zapisu do logu, a godziny stoją', async () => {
   const { now, dataDir, today, dayFile } = seedDay('rd-e2e-past-fields-')
+  const costs = { head: 4, emotions: 0, senses: 1, body: 0 }
+  mkdirSync(join(dataDir, 'routines'), { recursive: true })
+  writeFileSync(join(dataDir, paths.record('routine', 'poranek')), JSON.stringify({ schema: 1, id: 'poranek', name: 'Poranek', archived: false, normal: [{ id: 'a', name: 'Prysznic', min: 10 }], worse: [], costs }))
   const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
@@ -345,30 +343,53 @@ test('pola bloku dopisanego wstecz (T6667): podkategoria z panelu i nazwa z kafe
       await addRange(page, 635, 655, 'Przerwa')
       const made = () => blocksOf(dayFile).find((b) => b.id !== 'an' && b.id !== 'na')!
       const id = made().id
+      const tile = page.getByTestId(`block-${id}`)
       const line = page.getByTestId('group-line-today')
-      expect([made().categoryId, ranAs(dataDir, today, id)]).toEqual(['inne', [{ categoryId: 'inne', name: 'Przerwa', durationMin: 20 }]])
+      const n = loggedOf(dataDir, today, id)
       await page.getByTestId('block-category').selectOption('posilek')
-      await expect(line).toContainText('Przerwa 10:35–10:55')
-      expect([made().categoryId, ranAs(dataDir, today, id)]).toEqual(['posilek', [{ categoryId: 'posilek', name: 'Przerwa', durationMin: 20 }]])
-      await page.getByTestId('group-line-today-undo').click()
-      await expect(line).toHaveCount(0)
-      expect([made().categoryId, ranAs(dataDir, today, id)]).toEqual(['inne', [{ categoryId: 'inne', name: 'Przerwa', durationMin: 20 }]])
-      await expect(page.getByTestId('block-category')).toHaveValue('inne')
-      // Once more, then a name given on the tile: the ordinary edit of the day – what it ran goes with it.
-      await page.getByTestId('block-category').selectOption('posilek')
-      await expect(line).toContainText('Przerwa 10:35–10:55')
-      await page.getByTestId(`block-${id}`).click({ modifiers: ['Control'] })
+      await expect.poll(() => made()).toMatchObject({ categoryId: 'posilek', name: 'Przerwa', startMin: 635, durationMin: 20 })
+      await tile.click({ modifiers: ['Control'] })
       await page.keyboard.press('F2')
       await expect(page.getByTestId('tile-name')).toBeFocused()
       await page.keyboard.type('Obiad')
       await page.keyboard.press('Enter')
-      await expect(page.getByTestId(`block-${id}`)).toContainText('Obiad')
-      await expect.poll(() => ranAs(dataDir, today, id)).toEqual([{ categoryId: 'posilek', name: 'Obiad', durationMin: 20 }])
-      await expect(page.getByTestId(`block-${id}`).getByTestId('block-finished')).toBeVisible()
-      // Its edge moves the hours alone.
+      await expect(tile).toContainText('Obiad')
+      await expect.poll(() => made().name).toBe('Obiad')
+      await expect(tile.getByTestId('block-finished')).toBeVisible()
+      expect(loggedOf(dataDir, today, id)).toBe(n)
+      await expect(line.filter({ hasText: 'Obiad' })).toHaveCount(0)
+      // Its edge gives the hours, as ever: the run and the entry.
       await dragEdge(page, id, 'end', 10)
       await expect(line).toContainText('Obiad 10:35–11:05')
-      expect(ranAs(dataDir, today, id)).toEqual([{ categoryId: 'posilek', name: 'Obiad', durationMin: 30 }])
+      expect(made()).toMatchObject({ categoryId: 'posilek', startMin: 635, durationMin: 30 })
+      await page.getByTestId('group-line-today-undo').click()
+      await expect.poll(() => made()).toMatchObject({ categoryId: 'posilek', name: 'Obiad', startMin: 635, durationMin: 20 })
+      await expect(tile.getByTestId('block-finished')).toBeVisible()
+      // The hour and the length in the panel, one right after the other: both stay (T6669).
+      await tile.click()
+      await page.getByTestId('block-start').fill('10:30')
+      await page.getByTestId('block-start').press('Enter')
+      await page.getByLabel('Długość', { exact: true }).fill('30')
+      await page.getByLabel('Długość', { exact: true }).press('Enter')
+      await expect.poll(() => made()).toMatchObject({ categoryId: 'posilek', name: 'Obiad', startMin: 630, durationMin: 30 })
+      await expect(page.getByTestId('block-past-end')).toHaveValue('11:00')
+      // The start and the end typed before the window could draw the first one: the end is the hour typed.
+      await page.evaluate(async () => {
+        for (const [id, text] of [['block-start', '10:32'], ['block-end', '10:50']] as const) {
+          const input = document.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!
+          input.focus()
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+          input.blur()
+          await new Promise((done) => setTimeout(done))
+        }
+      })
+      await expect.poll(() => made()).toMatchObject({ startMin: 632, durationMin: 18 })
+      await expect(page.getByTestId('block-past-end')).toHaveValue('10:50')
+      // A routine chosen for it (T6694): with what it costs now, and without its length.
+      await page.getByTestId('block-category').selectOption('rutyny')
+      await page.getByTestId('block-routine').selectOption('poranek')
+      await expect.poll(() => made()).toMatchObject({ categoryId: 'rutyny', routine: 'poranek', startMin: 632, durationMin: 18, chosenRoutineCosts: { poranek: costs } })
     })
     expect(errors).toEqual([])
   } finally {
@@ -410,7 +431,7 @@ test('„Coś innego”, a potem „Usuń” dopisanego bloku (T6668): „Cofnij
   }
 })
 
-test('rytuał „Skończył się o …” dopisanego bloku stałego po granicy (T6674): plan i przebieg mają tę godzinę, a nazwa z kafelka jej nie cofa', async () => {
+test('rytuał „Skończył się o …” dopisanego bloku stałego po granicy (T6669): oś i panel pokazują tę godzinę, a nazwa z kafelka jej nie cofa', async () => {
   const now = runDayAt(20 * 60 + 30)
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-past-ritual-'))
   const { today, dayFile } = seedAwake(dataDir, [own('an', 'analiza', 'Analiza', 9 * 60, 90)], { at: now })
@@ -435,17 +456,23 @@ test('rytuał „Skończył się o …” dopisanego bloku stałego po granicy (
       await page.getByTestId('ritual-time-endedAt').press('Enter')
       await expect(row).toContainText('Raport: 1 h po granicy')
       await expect(hours).toContainText('19:00–20:00')
-      const stands = (name: string) => [blocksOf(dayFile).find((b) => b.id === 'ra'), ranAs(dataDir, today, 'ra')].flat().map((x) => (x as { name: string; durationMin: number }).name + (x as { durationMin: number }).durationMin).join() === `${name}60,${name}60`
-      await expect.poll(() => stands('Raport')).toBe(true)
+      const written = loggedOf(dataDir, today, 'ra')
+      // The panel at the hours it had, not at those of its entry.
+      await openBlock(tile)
+      await expect(page.getByTestId('block-past-end')).toHaveValue('20:00')
+      await expect(page.getByTestId('block-start')).toHaveValue('19:00')
+      await expect(page.getByTestId('block-duration')).toHaveValue(/^(1 h|60|1:00)$/)
+      await page.keyboard.press('Escape')
       await tile.scrollIntoViewIfNeeded()
       await tile.click({ modifiers: ['Control'] })
       await page.keyboard.press('F2')
       await expect(page.getByTestId('tile-name')).toBeFocused()
       await page.keyboard.type('Podsumowanie')
       await page.keyboard.press('Enter')
-      await expect.poll(() => stands('Podsumowanie')).toBe(true)
+      await expect.poll(() => blocksOf(dayFile).find((b) => b.id === 'ra')!.name).toBe('Podsumowanie')
       await expect(hours).toContainText('19:00–20:00')
       await expect(tile.getByTestId('block-finished')).toBeVisible()
+      expect(loggedOf(dataDir, today, 'ra')).toBe(written)
       await expect(row).toContainText('Podsumowanie: 1 h po granicy')
     })
     expect(errors).toEqual([])
