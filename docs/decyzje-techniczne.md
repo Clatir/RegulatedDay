@@ -379,3 +379,48 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6770 | „Do Skrzynki” na komputerze: Enter w pustym polu, pod którym stoi linia z „Cofnij” (prośba, wklejona lista), nic nie robi – drugi Enter ani przytrzymany klawisz nie zabiera „Cofnij”. |
 | T6771 | Lista podpowiedzi nowego bloku stoi do puszczenia myszy (`held` w `useBlockSuggest`), bo wyjście z „Nazwy” chowało ją między wciśnięciem a puszczeniem i kliknięcie „Więcej” albo „Anuluj” nie trafiało; wciśnięty `<select>` chowa ją od razu, bo otwiera swoją listę w miejscu. |
 | T6772 | Pozycje D1149–D1157 „do przejrzenia” bez odpowiedzi do startu paczki 1.74.0 → „zostawione 25.12.2026”; D1091 czeka na jawną odpowiedź. |
+| T6780 | Przycisk arkusza „Dodaj” i słowo w tytule to jedno ustawienie – setQuickWord (shared/quickDates.ts) zdejmuje wszystkie końcowe słowa tego rodzaju i dopisuje słowo przycisku, a podświetlenie czyta te same słowa co zapis (quickEntry). |
+| T6781 | Godzinę „Na oś” liczy okno regułą „Zaplanuj…” (caseFreeStart), a przy zapisie jeszcze raz (freeStartNow) i przekazuje do huba jako extra.at; „Wykonać” rekordu bierze się nadal tylko ze słów. |
+| T6782 | RdApi.quickAdd dostał czwarty, addytywny parametr QuickExtra { priority, at }; host telefonu sprawdza go przez quickExtraFrom, IPC komputera i format danych bez zmian. |
+| T6783 | Po dotknięciu przycisku kursor stoi w tytule przed słowami, bo tekst dopisany za słowem zamieniłby słowa w zwykły tytuł. |
+| T6784 | Arkusz nie jest wyższy niż ekran nad klawiaturą, treść ma stałą najmniejszą wysokość (pierwsza litera nie przesuwa pola), przyciski zapisu są przyklejone u dołu, a wewnętrzna ramka okienka na telefonie zniknęła. |
+| T6785 | „+ Blok” z arkusza zamyka arkusz i po klatce wykonuje komendę „newBlock” w „Dziś” (openPick), tę samą co w „Szukaj”. |
+| T6786 | „Prośba teraz” wysyła te same akcje co „Zrobione teraz” paska: request „now\|id\|”, a „inna…” otwiera „Sprawy” (w ciszy i „Odcinam się” – „now\|\|”). |
+| T6787 | SetQuickWord przyjmuje i oddaje położenie kursora: spacja stojąca przed kursorem zostaje w polu („Kupić @jutro”; parser i zapis ją przycinają), a godzina wraca do tytułu jako „HH:MM”, nigdy z „+1” (zastępuje quickHeadLength). |
+| T6788 | Dotknięcie „15 min” / „30 min” podświetlonego przez przyjętą podpowiedź zdejmuje z niej sam czas (useTaskLike.dropLength); gdy nic innego w niej nie ma, podpowiedź stoi od nowa jako nieprzyjęta. |
+| T6789 | „Na oś” wyłącza ta sama reguła, którą stosuje zapis (notPlacedBefore), a powód w podglądzie używa słów NOT_PLACED. |
+| T6790 | Najmniejszą wysokość (216 px) ma treść arkusza, nie jego przewijanie, a dolny odstęp należy do wiersza przycisków zapisu – przy wysokiej klawiaturze zapisy zostają nad nią i nic pod nimi nie prześwituje. |
+| T6791 | Pozycje D1158–D1165 „do przejrzenia” bez odpowiedzi do startu paczki 1.75.0 → „zostawione 25.12.2026”; D1091 czeka na jawną odpowiedź. |
+| T6795 | Link to regulatedday://dodaj?tekst=, a tekstem jest wszystko po „tekst=” (dekodowane wyrozumiale, więc niezakodowane „&”, „#”, „+”, „%” nie są poleceniami), bez znaków sterujących i kierunkowych, najwyżej 200 znaków z linku czytanego do 4000. |
+| T6796 | Adres bierze się tylko ze zdarzenia appUrlOpen wbudowanej wtyczki @capacitor/app, nasłuchiwanego w startPhone przed wszystkim, co może czekać albo paść; getLaunchUrl nie jest używane, bo po przeładowaniu oddałoby ten sam adres. |
+| T6797 | Link czeka w rd.phone.links (najwyżej 20), zapisany przed zapisem sprawy i zdjęty po udanym; zapis idzie przy fazie „ready”, bez „busy”, z otwartym folderem i aplikacją na ekranie (host.foreground), a ponawia się po zmianie fazy, openedOut i powrocie na pierwszy plan. |
+| T6798 | Powtórka systemu to identyczny adres jak poprzedni w ciągu 10 s, dopóki jego sprawa stoi albo czeka (host.linkStands); po „Cofnij”, usunięciu, innym linku albo później te same słowa są nową sprawą. |
+| T6799 | Id sprawy z linku jest nadawane przy przyjęciu, a hub.quickAdd ma opcję id: gdy sprawa już jest, nie powstaje druga; RdApi i format danych bez zmian. |
+| T6800 | Zapis z linku liczy się jak dotknięcie telefonu (host.touch – obecność w dniu, D822), także gdy adres przyszedł, zanim aplikacja była na ekranie. |
+| T6801 | Link z „@” czeka na pierwszy przebieg synchronizacji po starcie i po powrocie (linksAwait), najwyżej LINK_RUN_WAIT_MS = 5 s, bo zapis w starym pliku dnia kończy się kopią -IPHONE- i odmową „Cofnij”; link bez „@” tworzy tylko własny plik i nie czeka. |
+| T6802 | Gdy aplikacja schodzi z ekranu w trakcie tego czekania, link zapisuje się przed przejściem w tło (najwyżej LINK_LEAVE_MS = 1 s), bo następny powrót może być za wiele godzin. |
+| T6803 | Link pamięta chwilę przyjęcia (at → saidAt w hub.quickAdd): słowa dat i gołe godziny liczą się od niej, a czas utworzenia i sprawdzenie, czy miejsce na osi już minęło – od zapisu. |
+| T6804 | Ostatni link jest pamiętany jako skrót SHA-1 adresu, a wylogowanie (signOut, giveUpCopy('signout')) usuwa rd.phone.links razem z kopią w pamięci modułu. |
+| T6805 | Niezapisane linki (linksWaiting) wchodzą do liczby zmian w pytaniu o wylogowanie, ale nie do pendingChanges, bo „Inny folder” ich nie traci. |
+| T6806 | Arkusz „Teraz”: to, co idzie z tytułem pola (`quickAsRequest`, `quickLike`), jest pomijane w trakcie zapisu tak samo jak sam tytuł – drugi „Enter” nie zostawia flagi dla następnego zadania. |
+| T6807 | „Prośba teraz” w arkuszu „Dodaj” zamyka go dopiero po zapisie, a odmowa zostaje w nim z powodem. „Zaczęto: … · Cofnij” mówi dymek tylko wtedy, gdy linii paska nie widać; to „Cofnij” paska (`ToastAction.bar`): żyje tyle co linia i nie wchodzi na stos zmian okna. Inny dymek z „Cofnij” może go zastąpić – cofnięcie stoi wtedy dalej pod linią paska (przegląd, przyjęte). |
+| T6810 | Arkusz „Teraz” to osobny `app/PhoneNow.tsx` na wspólnym `Sheet`, otwierany stanem `usePhoneChrome.now` (tylko pamięć); `Bar fold` ma `{ opened, open(kroki?), parallel? }`, a rozwijanie na telefonie (`barOpen`, `bar-phone-close`, `openSteps`) usunięto. |
+| T6811 | Jedna reguła, które przyciski stoją (`widget/barRules.ts`), i jedne części (`Bar.tsx` przez `BarInSheet`) dla paska i arkusza; test zgodności porównuje wszystkie kliknięcia w 19 stanach. |
+| T6812 | Linia, którą trzyma już wiersz pod linią, w arkuszu się nie powtarza (wyjątek T6827); przy „Dalej?” jego „Dalej” i „Przedłuż” to duże przyciski, a obok pytania stoją tylko pozostałe odpowiedzi. |
+| T6813 | Arkusz zamyka się dopiero po wyniku akcji: `WidgetActResult` ma nowe opcjonalne `waits` (koszt czeka na „Potwierdź”), a na telefonie także odmowę z samej notki paska (`sheetHears`); drugi klik dwukliku słyszy odmowę pierwszego, nigdy starszą innego przycisku (`lastClick.noted`). |
+| T6814 | Na telefonie każda akcja arkusza zostawia w wierszu linię z „Cofnij” (pauza, start, wznowienie, pierwszy plan, prośba i jej koniec, „wypite”); komputer tych linii nie dostaje, a „Odcinam się” i „Wracam” linii nie mają. |
+| T6815 | Akcje niosą blok albo prośbę z ekranu (next, pause, extend, start, requestEnd, finished, park), więc silnik odmawia, gdy z przodu stoi już coś innego. |
+| T6816 | Po zmianie przycisków pod palcem treść arkusza przez 400 ms nie bierze dotknięć, a `TapShield` osłania na 400 ms samo miejsce ostatniego dotknięcia po otwarciu i zamknięciu. |
+| T6817 | „Enter” pola „Do Skrzynki” nie podlega temu wstrzymaniu, bo nie jest dotknięciem i nie dotyczy bloku. |
+| T6818 | „Anuluj” kosztu wraca do przycisków arkusza; zamyka go tylko wtedy, gdy wynik w wierszu jest inny niż przed kliknięciem, którego koszt czeka (`resultBefore`). |
+| T6819 | Ptaszki kroków bloku i rutyny nie zamykają arkusza; zamyka go ostatni krok, który kończy blok. |
+| T6820 | Panel wariantów otwarty w arkuszu zamyka się razem z nim (akcja `variants\|close`), także gdy był dopiero zamówiony i nie przyszedł jeszcze w widoku (`variantsAsked`); wybrany wariant zamyka go bez dodatkowej akcji. |
+| T6821 | `said` mają na telefonie także `moved:variant` wybrany w arkuszu i wklejona lista (`quick:`) – ich wynik stoi 10 s w wierszu. |
+| T6822 | Arkusz znika przy przejściu na inny ekran, dzień albo zakładkę, przy braku widoku, przy otwarciu szybkiego wpisu i przy każdym `onNavigate` (powiadomienie, także na ten sam ekran) – naraz stoi jeden arkusz. |
+| T6823 | Błąd rysowania zamyka sam arkusz (`WINDOW_GUARDS.now`), a okno działa dalej. |
+| T6824 | `Sheet` ma `top` – dół nagłówka telefonu zmierzony przy otwarciu – więc linia i wiersz pod nią zostają na widoku; arkusz zachowuje co najmniej 22 rem, żeby pole mieściło się nad klawiaturą. |
+| T6825 | Przyciski arkusza (`SHEET_LOOK`) mają co najmniej 44 px i zawijają słowa zamiast ucinać; w siatce mają mały margines boczny, więc „Skończyłem” nie łamie się przy 320 px i 130 %. |
+| T6826 | `water.drink` jest odwracalne, a `lastDrink` pomija cofnięte; wynik silnika dla starych logów się nie zmienia, więc `RULES_VERSION` zostaje. |
+| T6827 | Linia raz pokazana w otwartym arkuszu zostaje w nim, póki jest w widoku (`kept`), także gdy przejmie ją wiersz pod linią – ustawiona godzina nie znika spod palca. |
+| T6828 | Tekst pola i „prośba” są w `usePhoneChrome` (`quickText`, `quickAsRequest`; tylko pamięć) i przeżywają zamknięcie arkusza (D847); czyści je dopiero udany zapis tego samego tekstu (`nowFieldSaved`). |
+| T6829 | Kliknięcie zrobione w „Odcinam się” na telefonie ma `ClickUndo.hidden`: jego linia i `quick:` stoją przy `view.hidden`, linie sprzed niego nie, a po „Wracam” linia z jego środka znika, bo „Cofnij” byłoby odmową. |
