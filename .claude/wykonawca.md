@@ -9,7 +9,7 @@ pierwszeństwo. Powstał z projektowych treści dawnych `.claude/agents/wykonawc
   nazwie funkcji), szkic poprawki i test – sekcja o tym numerze w `docs/archiwum/vm/przyczyny.md`; wiersze F–H –
   `docs/archiwum/plan-ciag-F.md`.
 - Decyzje, które zadanie wymienia (D…, T…): tylko Grep po numerze. `docs/decyzje.md` – D od D600; D1–D599 –
-  `docs/archiwum/decyzje-D1-D399.md`, `-D400-D499.md`, `-D500-D599.md`; T5650 i nowsze – `docs/decyzje-techniczne.md`, starsze T w
+  `docs/archiwum/decyzje-D1-D399.md`, `-D400-D499.md`, `-D500-D599.md`; T6250 i nowsze – `docs/decyzje-techniczne.md`, starsze T w
   `docs/decyzje-techniczne-T<od>-T<do>.md` (zakres w nazwie pliku). Nie zmieniasz D bez pytania.
 - Specyfikacja `docs/specyfikacja.md` (~740 KB): nigdy w całości – Grep po nagłówku `##` albo identyfikatorze, potem
   Read z offset/limit. Reguły modułu: `.claude/rules/*.md` (ładują się po `paths:`) – popraw je, gdy zmieniasz regułę,

@@ -1,11 +1,11 @@
 {
-  "etap": "1.72.0 – „Mniej klikania 2”: poranek (D1108–D1113)",
+  "etap": "1.73.0 – „Mniej klikania 2”: bloki (D1114–D1119)",
   "items": [
-    {"id": "D1108", "opis": "Plan poranny: jedna lista z zaznaczonymi odpowiedziami, jedno „Zatwierdź”, które mówi, co zapisze, i jedno „Cofnij”", "test": null, "passes": true},
-    {"id": "D1109", "opis": "„Zatwierdź” planu porannego na pasku pulpitu, w panelu ikony, na pasku okna i na telefonie, z listą tego, co zostaje bez zmian", "test": null, "passes": true},
-    {"id": "D1110", "opis": "„Zatwierdź” zamyka wczorajszy dzień z jasnym końcem pracy, z godziną w wierszu; niejasny koniec pyta dalej", "test": null, "passes": true},
-    {"id": "D1111", "opis": "Przełącznik „Check-in „jak zwykle” przyjmuje się sam”, domyślnie wyłączony, z linią „Check-in przyjęty · Zmień”", "test": null, "passes": true},
-    {"id": "D1112", "opis": "Rytuał: linia jutra z typem i pobudką do zmiany na miejscu, z „Cofnij”", "test": null, "passes": true},
-    {"id": "D1113", "opis": "„Wstałem teraz” i jeden krok karty „Wstałeś później?”", "test": null, "passes": true}
+    {"id": "D1114", "opis": "Uchwyty minionego bloku, luka „co tu było?”, „Zaczął się / Skończył się” w panelu i blok wstecz od razu odbyty, w „Dziś”, „Tygodniu”, „3 dniach” i na telefonie", "test": null, "passes": true},
+    {"id": "D1115", "opis": "„Nachodzi na „X” · Przesuń resztę o N min” na pasku pulpitu, w panelu ikony, na pasku okna i na telefonie, z „Cofnij”", "test": null, "passes": true},
+    {"id": "D1116", "opis": "Trzy skróty globalne paska, domyślnie puste, z odmową zajętego skrótu i linią z „Cofnij” bez zabierania fokusu", "test": null, "passes": true},
+    {"id": "D1117", "opis": "Shift + przeciągnięcie rusza resztę dnia z podglądem; po zwykłym przeciągnięciu „Resztę też o…” i jedno „Cofnij”", "test": null, "passes": true},
+    {"id": "D1118", "opis": "Jedno menu dnia w każdym widoku i na telefonie, ze „Skopiuj na jutro”", "test": null, "passes": true},
+    {"id": "D1119", "opis": "Godzina, nowy blok i odwołanie zapisane na stałe w szablonie z panelu i menu bloku, od podanego dnia, z jednym „Cofnij”", "test": null, "passes": true}
   ]
 }
