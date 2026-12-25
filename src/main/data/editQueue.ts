@@ -491,7 +491,6 @@ export class EditQueue {
     for (const f of edit.edits) {
       const now = valueAt(value, f.path)
       if (deepEqual(now, f.value)) continue
-      if (now !== undefined && isChosenCost(f.path)) continue
       // A day of rd.json written once that another leader wrote meanwhile: the earlier stays, never a question (A3-10).
       const once = edit.rel === paths.settings ? earlierOnce(f.path, now, f.value) : null
       if (once != null) {
@@ -518,8 +517,8 @@ export class EditQueue {
         conflicts.push({ ...f, now: undefined, gone: true })
         continue
       }
-      // The cost configurator's draft, scale and hint (D732 p. 2, T3501): the later write wins – laid over a change elsewhere, never a question.
-      if (deepEqual(now, f.base) || later) {
+      // The cost configurator's draft, scale and hint (D732 p. 2, T3501), a routine's cost noted (T6694): the later write wins, never a question.
+      if (deepEqual(now, f.base) || later || isChosenCost(f.path)) {
         value = setAt(value, f.path, f.value)
         applied.push(f)
       } else conflicts.push({ ...f, now })

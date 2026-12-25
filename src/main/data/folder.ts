@@ -77,7 +77,7 @@ import { shortNightOf, type ShortNight } from '@shared/engine/shortNight'
 import { acceptCheckinAt, acceptedCheckinEvent, CHECKIN_DONE_TEXT, CHECKIN_GONE_TEXT, CHECKIN_SKIPPED_DAY_TEXT, checkedIn, checkinEvent, checkinOpen, strandedCheckin, USUAL_ANSWERS, type CheckinWriteResult } from '@shared/engine/checkin'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
-import { routineCostOf, routineCostsOf, routineFrom, routinesRegenAfterOf, type Routine } from '@shared/model/routines'
+import { routineCostsOf, routineFrom, routinesRegenAfterOf, type Routine } from '@shared/model/routines'
 import { countDatesToRead, ruleDates, seriesFrom, seriesLast, seriesPlans, typeOfDays, type Series, type SeriesPlan } from '@shared/model/series'
 import type { CsvDay } from '@shared/engine/csv'
 import { changeOrder, isDayTypeId, settingsOn, type DayTypeId, type SettingsChange } from '@shared/model/settings'
@@ -264,9 +264,6 @@ function hasBegun(day: string, events: readonly AnyEvent[]): boolean {
   if (!events.some((e) => e.k === 'block.start')) return false
   return [...foldFacts(gridOf(day), events).blocks.values()].some((f) => f.startedAt != null)
 }
-
-/** T6694: a change of the routine or the subcategory of a block in a day's file. */
-const choosesRoutine = (f: EditIn['edits'][number]): boolean => f.path.length === 3 && f.path[0] === 'blocks' && (f.path[2] === 'routine' || f.path[2] === 'categoryId')
 
 /** The blocks of the day running now by its log (`hasRunning`). */
 function runningFacts(day: string, events: readonly AnyEvent[]): BlockFact[] {
@@ -1424,7 +1421,27 @@ export class DataFolder {
   async edit(entries: ReadonlyArray<EditIn>): Promise<Array<Outcome & { routineCostKept?: true }>> {
     const ids = await this.enqueue(entries)
     const outcomes = await this.queue.apply(this.records)
+    for (const e of entries) await this.keepAdded(e).catch(() => undefined)
     return this.outcomesOf(ids, entries, outcomes)
+  }
+
+  /**
+   * T6667: a block put in after the fact that an edit takes out of its day while its run stays there (D336 – begun again and removed, the day copied over,
+   * an earlier version of the day): what its entry said last goes to the log, which alone tells it from now on (`block.told`). After the save, never in its way.
+   */
+  private async keepAdded(e: EditIn): Promise<void> {
+    const day = classify(e.rel)
+    if (day?.kind !== 'day' || !day.date || !e.edits.some((f) => f.path[0] === 'blocks' && f.path.length <= 2 && f.base !== undefined)) return
+    const read = await this.log.readDay(day.date)
+    if (!holdsAdded(read.events)) return
+    const now = await this.recordView(e.rel)
+    const left = new Set(dayFileFrom(now, day.date).blocks.map((b) => b.id))
+    const was = dayFileFrom(e.edits.reduce<unknown>((v, f) => setAt(v, f.path, f.base), now), day.date)
+    const { facts } = computeDay(await this.ownContext(day.date, read, this.clock.now(), undefined, was))
+    for (const f of facts.blocks.values())
+      if (f.addedPast && f.planned && !left.has(f.id) && was.blocks.some((b) => b.id === f.id))
+        this.append({ day: day.date, dom: 'timer', k: 'block.told', block: f.id, at: this.clock.now(), bg: f.runs[0]?.bg ?? false, planned: f.planned })
+    await this.log.flush()
   }
 
   /**
@@ -1437,36 +1454,8 @@ export class DataFolder {
     return { ids, outcomes: this.outcomesOf(ids, entries, r.outcomes), withdrawn: r.withdrawn }
   }
 
-  /**
-   * T6694: a routine chosen for a block put in after the fact – what it costs now goes into the block's entry with the choice (`chosenRoutineCosts`; one
-   * noted there already stays – `isChosenCost`). A day
-   * or a routine that cannot be read now never stops the save: the block then counts as one whose start did not know the cost (T1372).
-   */
-  private async withChosenRoutine(e: EditIn): Promise<EditIn> {
-    const chosen = new Set(e.edits.filter(choosesRoutine).map((f) => f.path[1]!))
-    const day = classify(e.rel)
-    if (day?.kind !== 'day' || !day.date || !chosen.size) return e
-    try {
-      const log = await this.log.readDay(day.date)
-      const { blocks } = foldFacts(gridOf(day.date), log.events)
-      const now = dayFileFrom(e.edits.reduce<unknown>((v, f) => setAt(v, f.path, f.value), await this.recordView(e.rel)), day.date).blocks
-      const edits = [...e.edits]
-      for (const part of chosen) {
-        const b = now.find((x) => x.id === part.replace(/^#/, ''))
-        if (b?.routine == null || (log.complete && blocks.get(b.id)?.addedPast !== true)) continue
-        const { routines, routinesUnknown } = await this.inputs(true)
-        const value = routineCostOf(routineCostsOf(routines, routinesUnknown), b.routine)
-        if (value !== undefined) edits.push({ path: ['blocks', part, 'chosenRoutineCosts', b.routine], base: undefined, value })
-      }
-      return { ...e, edits }
-    } catch {
-      return e
-    }
-  }
-
   /** Edits checked and on the queue's disk (`whole` – laid whole or not at all, T1959): their ids, in their order. */
-  private async enqueue(asked: ReadonlyArray<EditIn>, whole = false): Promise<string[]> {
-    const entries = asked.some((e) => e.edits.some(choosesRoutine)) ? await Promise.all(asked.map((e) => this.withChosenRoutine(e))) : asked
+  private async enqueue(entries: ReadonlyArray<EditIn>, whole = false): Promise<string[]> {
     // A new record only where there is none: a file that is there but cannot be read now (OneDrive still fetching it) or
     // that came meanwhile is never taken as missing – its every field would be a question about a change you never made.
     const fresh: string[] = []

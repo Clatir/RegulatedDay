@@ -4,7 +4,7 @@
  * gesture of an edge in a column and what a column has room to say.
  */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import type { PastHours } from '@shared/engine/pastFix'
+import type { HoursAsk, PastHours } from '@shared/engine/pastFix'
 import type { HorizonBlock } from '@shared/engine/week'
 import { GAP_QUESTION, hoursText, pastText } from '@shared/pastText'
 import { cx } from '../../components/ui'
@@ -45,7 +45,7 @@ export interface WeekEdges {
 const columnTop = (el: Element): number => el.closest('[data-week-col]')?.getBoundingClientRect().top ?? 0
 
 /** The edges of the blocks gone by of one column. `onHours` – the change asked for (false – not made: the tile goes back at once). */
-export function useWeekEdges({ blocks, ppm, off, onHours }: { blocks: readonly HorizonBlock[]; ppm: number; off: boolean; onHours: (id: string, hours: PastHours) => Promise<boolean> }): WeekEdges {
+export function useWeekEdges({ blocks, ppm, off, onHours }: { blocks: readonly HorizonBlock[]; ppm: number; off: boolean; onHours: (id: string, hours: HoursAsk) => Promise<boolean> }): WeekEdges {
   const [hold, setHold] = useState<EdgeHold | null>(null)
   const ref = useRef<EdgeHold | null>(null)
   const put = (next: EdgeHold | null) => {
@@ -109,7 +109,7 @@ export function useWeekEdges({ blocks, ppm, off, onHours }: { blocks: readonly H
       if (!h.moved || (h.at.startMin === h.from.startMin && h.at.endMin === h.from.endMin)) return put(null)
       const next = { ...h, dropped: true }
       put(next)
-      void onHours(h.id, h.at).then((ok) => {
+      void onHours(h.id, edge === 'top' ? { startMin: h.at.startMin } : { endMin: h.at.endMin }).then((ok) => {
         if (!ok && ref.current === next) put(null)
       })
     },

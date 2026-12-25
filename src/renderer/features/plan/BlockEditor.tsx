@@ -112,6 +112,7 @@ export function BlockEditor({
   computers,
   sessions,
   onChange,
+  onEnd,
   onClose,
   actions,
   readOnly,
@@ -144,6 +145,8 @@ export function BlockEditor({
   sessions?: readonly SessionDef[]
   /** The fields changed (over the block as it is when the change is saved – a change made a moment before stays); answers whether it was saved when it can say (the note puts back what it shows when it was not). */
   onChange: (patch: Partial<PlanBlock>) => void | Promise<SaveAnswer>
+  /** T6669: „Godzina końca” of a block put in after the fact – the hour alone, whatever its start is once saved; left out – the new length (`onChange`). */
+  onEnd?: (endMin: number) => void
   onClose: () => void
   actions?: ReactNode
   readOnly?: boolean
@@ -378,7 +381,7 @@ export function BlockEditor({
             {forecastEndText(forecastEnd) ?? '—'}
           </span>
         ) : (
-          <EndField startMin={block.startMin} durationMin={block.durationMin} onCommit={(durationMin) => set({ durationMin })} check={skipped} commitSame={commitSame} aria-label="Godzina końca" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-end" />
+          <EndField startMin={block.startMin} durationMin={block.durationMin} onCommit={(durationMin) => (onEnd ? onEnd(block.startMin! + durationMin) : set({ durationMin }))} check={skipped} commitSame={commitSame} aria-label="Godzina końca" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-end" />
         )}
       </Field>
       <Field label="Długość" labelWidth={92} hint={routine ? `Rutyna: ${durationLabel(routineMinutes(routine))} (zwykła), ${durationLabel(routineMinutes(routine, 'worse'))} (na gorsze dni).` : undefined}>

@@ -66,7 +66,7 @@ import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest, type Trial } from './trialEnergy'
 import { onTileName, TileNameField, type TimelineRename } from './tileRename'
 import { GAP_QUESTION, hoursText, pastText } from '@shared/pastText'
-import type { PastEdges, PastHours } from '@shared/engine/pastFix'
+import type { HoursAsk, PastEdges, PastHours } from '@shared/engine/pastFix'
 import { COPY_SPAN_ID } from '../today/dayPush'
 import type { AxisPointer } from '../today/axisCursor'
 
@@ -155,7 +155,7 @@ export interface TimelineItem {
 export interface TimelinePast {
   gaps: ReadonlyArray<PastHours>
   onGap: (gap: PastHours, at: Element | null) => void
-  onHours: (id: string, hours: PastHours) => void
+  onHours: (id: string, hours: HoursAsk) => void
   notes: (id: string, hours: PastHours) => string[]
   picked?: string | null
   onPick?: (id: string) => void
@@ -1418,7 +1418,7 @@ export function Timeline({
           if (!d.moved) return
         } else {
           // The block stays where it was dropped until the day shows it there – at the end the edit asked for.
-          if (d.past) past?.onHours(i.id, pastHoursOf(i, d.edge!, { startMin: d.start, endMin: d.end }))
+          if (d.past) past?.onHours(i.id, d.edge === 'top' ? { startMin: d.start } : { endMin: d.end })
           const asked: BlockSpan | false = d.past ? { startMin: d.start, endMin: d.end } : d.edge ? onResize!(i.id, { startMin: d.start, endMin: d.end }, d.edge, { startMin: d.from, endMin: d.fromEnd }) : (onMove!(i.id, d.start) ?? { startMin: d.start, endMin: d.end })
           if (asked === false) setDrag(null)
           else {

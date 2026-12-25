@@ -179,8 +179,9 @@ export interface PlanBlock {
   /** The routine whose steps this block is (spec „Rutyna”). */
   routine: string | null
   /**
-   * T6694: what a routine chosen for a block put in after the fact cost then (null – none of its own), by the routine's id – the block counts it, whatever the
-   * routine costs later (D512; `addedAsPlanned`). Written with the choice by `DataFolder.enqueue`; the first one stays. Only on such a block of a day.
+   * T6694: what the routines of a block put in after the fact cost when it was put in or when they were chosen for it (null – none of its own), by the routine's
+   * id: the block counts it, whatever the routine costs later (D512; `addedAsPlanned`). Only such a block of a day has it, from the start ({} – none yet); the
+   * first cost of a routine stays (`routineCostNoted`).
    */
   chosenRoutineCosts?: Record<string, Costs | null>
   /**
@@ -631,7 +632,7 @@ export const requestIdsFrom = (v: unknown): string[] => (Array.isArray(v) ? [...
 export const ownCostsFrom = (v: unknown, categoryId: unknown, variantId: unknown): PlanBlock['costs'] =>
   isPlain(v) ? poolCostsFrom(v, startingBody(typeof categoryId === 'string' ? categoryId : null, typeof variantId === 'string' ? variantId : null)) : null
 
-/** T6694: a path of `PlanBlock.chosenRoutineCosts` in a day's file – chosen on two computers at once, the first in the file stays, never a question. */
+/** T6694: a path of `PlanBlock.chosenRoutineCosts` in a day's file – chosen on two computers at once, the later write wins, never a question. */
 export const isChosenCost = (path: readonly unknown[]): boolean => path[0] === 'blocks' && path[2] === 'chosenRoutineCosts'
 
 /** The name a buffer of decompression got before D712 – read as none (the block named as any of Regeneracja). */

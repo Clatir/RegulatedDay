@@ -10,13 +10,13 @@
  * plan does (`addedAsPlanned`, T6667) – so its other fields change as any block's of the plan, and nothing of them is written here.
  */
 import { dayBlocksFrom, dayFileFrom, type PlanBlock } from '../model/plan'
-import { dayBlocks, dayRaw, isRaw, putBlock, putRawBlock, takeBlock, type Raw } from '../data/dayEdits'
+import { dayBlocks, dayRaw, isRaw, putBlock, putRawBlock, routineCostNoted, takeBlock, type Raw } from '../data/dayEdits'
 import { logicalClock } from '../format'
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
 import type { AttachmentUndo } from '../model/attachment'
 import { isPlain } from '../model/settings'
 import { isIsoDate } from '../time/zone'
-import { plannedSpan, type BlockInfo } from './blocks'
+import { behindIn, plannedSpan, type BlockInfo } from './blocks'
 import { dayPlan } from './createDay'
 import { computeDay, type DayContext, type DayState } from './day'
 import { pastHappened } from './energy'
@@ -114,10 +114,12 @@ export function pastEdges(state: PastState, id: string): PastEdges | null {
 /** A block put in after the fact and only so – whole or cut by a request written in since (every run of its told start): its hours in the plan are what happened. */
 export const addedPast = (f: BlockFact | undefined): boolean => f?.addedPast === true && f.startHow === 'plan' && f.endedAt != null && f.runs.every((r) => r.byPlan === 'plan')
 
+/** The hours of a block gone by as asked: only what was changed – an edge not named stays where the block has it at the write; `durationMin` – from its start, null – as long as it ran. */
+export type HoursAsk = { startMin?: number; endMin?: number; durationMin?: number | null }
+
 /** What is asked of the past. */
 export type PastAct =
-  /** The hours of a block gone by – both, as they are to be. */
-  | { k: 'hours'; block: string; startMin: number; endMin: number }
+  | ({ k: 'hours'; block: string } & HoursAsk)
   /** A block put in at hours gone by: in the plan and done. */
   | { k: 'add'; block: PlanBlock }
   /** „Nie odbył się”: what it ran is off the day, a block of the plan is cancelled. */
@@ -195,7 +197,7 @@ function ranHours(ctx: DayContext, state: DayState, p: PastPlace, from: number, 
   const fixStart: TimerDraft[] = from === p.from ? [] : [{ k: 'block.fix', block: id, at, start: atOf(g, from), end: null }]
   const fixEnd: TimerDraft[] = to === p.to ? [] : [{ k: 'block.fix', block: id, at, start: null, end: atOf(g, to) }]
   const fits = (drafts: readonly TimerDraft[]): boolean => {
-    const x = foldFacts(g, [...ctx.events, ...simEvents(ctx, drafts, at)]).blocks.get(id)
+    const x = foldFacts(g, [...ctx.events, ...simEvents(ctx, drafts, at)], undefined, behindIn(ctx)).blocks.get(id)
     return x?.startedAt === from && x.endedAt === to && x.runs.every((r) => r.to >= r.from && r.to <= to)
   }
   const auto = f.endId != null && state.facts.autos.some((a) => a.id === f.endId)
@@ -228,14 +230,14 @@ export function endedAtDrafts(ctx: DayContext, state: DayState, block: string | 
   return end ? [...end, drafts!.at(-1)!] : drafts
 }
 
-function hoursChange(ctx: DayContext, state: DayState, before: Raw | null, act: PastHours & { block: string }, at: number): PastChange | string {
+function hoursChange(ctx: DayContext, state: DayState, before: Raw | null, act: HoursAsk & { block: string }, at: number): PastChange | string {
   const p = pastPlace(state, act.block)
   if (!p) return PAST_TEXT.gone
   const g = state.grid
   const now = logicalSpan(g, p.from, p.to)
   // The edge left where it was keeps its very minute (a doubled hour, a start between two minutes of the grid).
-  const from = act.startMin === now.startMin ? p.from : idxOfLogical(g, act.startMin)
-  const to = act.endMin === now.endMin ? p.to : idxOfLogical(g, act.endMin)
+  const from = act.startMin == null || act.startMin === now.startMin ? p.from : idxOfLogical(g, act.startMin)
+  const to = act.durationMin !== undefined ? from + (act.durationMin ?? p.to - p.from) : act.endMin == null || act.endMin === now.endMin ? p.to : idxOfLogical(g, act.endMin)
   if (from < 0) return PAST_TEXT.before
   if (to <= from) return PAST_TEXT.order
   if (to > pastEnd(state)) return PAST_TEXT.future
@@ -290,7 +292,7 @@ function addPlace(ctx: DayContext, state: DayState, plan: PlanBlock[], id: strin
 }
 
 function addChange(ctx: DayContext, state: DayState, before: Raw | null, b: PlanBlock): PastChange | string {
-  const after = putBlock(dayRaw(before, ctx.date), b)
+  const after = putBlock(dayRaw(before, ctx.date), routineCostNoted({ ...b, chosenRoutineCosts: {} }, ctx.routineCosts))
   const plan = dayPlan(ctx.snapshot, dayFileFrom(after, ctx.date))
   const x = addPlace(ctx, state, plan, b.id)
   if (!x) return PAST_TEXT.notPast
@@ -452,9 +454,12 @@ const blockFrom = (v: unknown): PlanBlock | null => dayBlocksFrom([v], new Set()
 /** What a window asks for; null – nothing this version knows. */
 export function pastActFrom(v: unknown): PastAct | null {
   if (!isPlain(v)) return null
-  if ((v.k === 'hours' || v.k === 'free') && (!isMinute(v.startMin) || !isMinute(v.endMin))) return null
-  if (v.k === 'hours') return isText(v.block) ? { k: 'hours', block: v.block, startMin: v.startMin as number, endMin: v.endMin as number } : null
-  if (v.k === 'free') return { k: 'free', startMin: v.startMin as number, endMin: v.endMin as number }
+  if (v.k === 'hours') {
+    const { block, startMin, endMin, durationMin } = v
+    if (!isText(block) || ![startMin, endMin, durationMin ?? undefined].every((x) => x === undefined || isMinute(x))) return null
+    return { k: 'hours', block, ...({ startMin, endMin, durationMin } as HoursAsk) }
+  }
+  if (v.k === 'free') return isMinute(v.startMin) && isMinute(v.endMin) ? { k: 'free', startMin: v.startMin, endMin: v.endMin } : null
   if (v.k === 'off') return isText(v.block) ? { k: 'off', block: v.block } : null
   if (v.k === 'remove') return texts(v.blocks).length ? { k: 'remove', blocks: texts(v.blocks) } : null
   const b = v.k === 'add' ? blockFrom(v.block) : v.k === 'instead' ? blockFrom(v.with) : null

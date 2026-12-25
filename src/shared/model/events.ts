@@ -311,9 +311,11 @@ export type TimerEvent =
        * the group's – it costs no energy, and the foreground falls to it when the block in front ends (T1190).
        */
       group?: string
-      /** D1114: a block put into the plan after its hours had passed – with `how: 'plan'`: its plan is what happened, their hours change together. */
+      /** D1114: a block put into the plan after its hours had passed – with `how: 'plan'`: its plan is what happened. */
       past?: true
     })
+  /** T6667: what the entry of a block put in after the fact (`past`) said last, as it left the plan and its run stayed (`DataFolder.keepAdded`) – no start: alone it begins nothing, an older version skips it. */
+  | (EventBase & { k: 'block.told'; block: string; at: number; bg: boolean; planned: LoggedStartPlanned })
   /**
    * The cost of a begun block changed in the window of its tile (D501) or by the bar's „Koszt bloku” (D585): from the minute of `at` the
    * block's cost is `costs` (null – its variant's or category's again) instead of what its start wrote (`block.start.planned`) – the cost of
@@ -562,6 +564,7 @@ const NEEDS: Record<string, Record<string, (v: unknown) => boolean>> = {
   'day.reissue': { snapshot: isPlain },
   'day.snapshot': { at: isNum, dayType: isStr, settings: isPlain, max: (v) => v == null || isNum(v), minRegen: (v) => v == null || (isNum(v) && v >= 0 && v <= 24 * 60) },
   'block.start': { block: isStr, at: isNum, planned: isPlain },
+  'block.told': { block: isStr, at: isNum, planned: isPlain },
   'block.pause': { block: isStr, at: isNum },
   'block.resume': { block: isStr, at: isNum },
   'block.end': { block: isStr, at: isNum },

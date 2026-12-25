@@ -99,7 +99,7 @@ import { NowStrip, nowStripOf } from './NowStrip'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill, categoryStrong } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
-import { clickResize, movedText, moveBegunBlock, newBlocksToast, skipSelfStart, patchDayBlock, pushDayBlocks, putChange, removalWord, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
+import { clickResize, movedText, moveBegunBlock, newBlocksToast, skipSelfStart, patchDayBlock, patchedBlock, pushDayBlocks, putChange, removalWord, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
 import { copyDayBlock } from '../week/weekMove'
 import { addChange, daySwap, daySwapTrial, dragChange, moveOverlap, moveSpread, panelChange, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, type DayChange, type DaySwap } from './dayPush'
@@ -709,7 +709,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const saveFields = async (b: PlanBlock, patch: Partial<PlanBlock>): Promise<SaveAnswer> => {
     // D1114, T6669: a block put in after the fact – its hours are those it had, the rest its entry in the plan.
     if (isAddedPast(b.id)) {
-      const change = addedChange(patch, pastEdges(model.state, b.id) ?? { startMin: b.startMin ?? 0, endMin: (b.startMin ?? 0) + b.durationMin })
+      const change = addedChange(patch)
       if ('hours' in change) return pastEdit.acts.hours(b.id, change.hours)
       patch = change.patch
     }
@@ -725,7 +725,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const after = { ...b, ...placed.patch }
     const out = placed.others.length
       ? await saveDay(date, raw, (r) => putChange(r, date, plan, { was: b, block: after, patch: placed.patch, others: placed.others }), state)
-      : await patchDayBlock(date, raw, b, placed.patch, state)
+      : await saveDay(date, raw, (r) => patchedBlock(r, date, b, placed.patch, model.ctx.routineCosts), state)
     if (isSaved(out)) void tellFreed(date, freed)
     return saveAnswer(out, state)
   }
@@ -1556,6 +1556,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             names={names}
             computers={view.computers}
             onChange={(patch) => notePanelSave(panelSave, block.id, changeBlock(block, patch, draft != null)) as Promise<SaveAnswer>}
+            onEnd={!draft && isAddedPast(block.id) ? (endMin) => void pastEdit.acts.hours(block.id, { endMin }) : undefined}
             // N6 (T2933): a block begun (running, paused, over) has no hint of its length from the history.
             begun={started}
             past={blockPast ? <PastFields past={blockPast} skipped={(m) => skippedHourOf(date, m)} onHours={(h) => void pastEdit.acts.hours(block.id, h)} /> : undefined}

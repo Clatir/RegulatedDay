@@ -27,7 +27,7 @@ function logged(dataDir: string, day: string): Logged[] {
 }
 /** How many events of a block the log holds: a change of its entry in the plan writes none (T6667). */
 const loggedOf = (dataDir: string, day: string, block: string): number => logged(dataDir, day).filter((e) => e.block === block || e.k === 'undo').length
-const blocksOf = (dayFile: string) => (JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Array<{ id: string; categoryId: string; startMin: number; durationMin: number; name?: string }> }).blocks
+const blocksOf = (dayFile: string) => (JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Array<{ id: string; categoryId: string; startMin: number; durationMin: number; name?: string; routine?: string | null; chosenRoutineCosts?: unknown }> }).blocks
 
 /** The runs of the blocks as another computer wrote them: begun by a click, ended by „Skończyłem”. */
 function seedRuns(dataDir: string, day: string, runs: ReadonlyArray<{ block: string; categoryId: string; planMin: number; from: number; to: number }>): void {
@@ -333,6 +333,9 @@ test('blok dopisany wstecz i przeciągnięty na później (D1114, D706): jest zn
 
 test('pola bloku dopisanego wstecz (T6667): podkategoria z panelu i nazwa z kafelka (F2) to zwykła zmiana planu – bez linii i bez zapisu do logu, a godziny stoją', async () => {
   const { now, dataDir, today, dayFile } = seedDay('rd-e2e-past-fields-')
+  const costs = { head: 4, emotions: 0, senses: 1, body: 0 }
+  mkdirSync(join(dataDir, 'routines'), { recursive: true })
+  writeFileSync(join(dataDir, paths.record('routine', 'poranek')), JSON.stringify({ schema: 1, id: 'poranek', name: 'Poranek', archived: false, normal: [{ id: 'a', name: 'Prysznic', min: 10 }], worse: [], costs }))
   const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir }, now })
   try {
     await withMainLog(userData, async () => {
@@ -362,6 +365,31 @@ test('pola bloku dopisanego wstecz (T6667): podkategoria z panelu i nazwa z kafe
       await page.getByTestId('group-line-today-undo').click()
       await expect.poll(() => made()).toMatchObject({ categoryId: 'posilek', name: 'Obiad', startMin: 635, durationMin: 20 })
       await expect(tile.getByTestId('block-finished')).toBeVisible()
+      // The hour and the length in the panel, one right after the other: both stay (T6669).
+      await tile.click()
+      await page.getByTestId('block-start').fill('10:30')
+      await page.getByTestId('block-start').press('Enter')
+      await page.getByLabel('Długość', { exact: true }).fill('30')
+      await page.getByLabel('Długość', { exact: true }).press('Enter')
+      await expect.poll(() => made()).toMatchObject({ categoryId: 'posilek', name: 'Obiad', startMin: 630, durationMin: 30 })
+      await expect(page.getByTestId('block-past-end')).toHaveValue('11:00')
+      // The start and the end typed before the window could draw the first one: the end is the hour typed.
+      await page.evaluate(async () => {
+        for (const [id, text] of [['block-start', '10:32'], ['block-end', '10:50']] as const) {
+          const input = document.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!
+          input.focus()
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+          input.blur()
+          await new Promise((done) => setTimeout(done))
+        }
+      })
+      await expect.poll(() => made()).toMatchObject({ startMin: 632, durationMin: 18 })
+      await expect(page.getByTestId('block-past-end')).toHaveValue('10:50')
+      // A routine chosen for it (T6694): with what it costs now, and without its length.
+      await page.getByTestId('block-category').selectOption('rutyny')
+      await page.getByTestId('block-routine').selectOption('poranek')
+      await expect.poll(() => made()).toMatchObject({ categoryId: 'rutyny', routine: 'poranek', startMin: 632, durationMin: 18, chosenRoutineCosts: { poranek: costs } })
     })
     expect(errors).toEqual([])
   } finally {

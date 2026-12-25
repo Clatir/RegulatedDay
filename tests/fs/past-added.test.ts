@@ -9,15 +9,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
-import { patchedBlock, takeBlock, type Raw } from '@shared/data/dayEdits'
+import { blockJson, patchedBlock, takeBlock, type Raw } from '@shared/data/dayEdits'
 import { diffRecords, inverseEdit, recordEdit } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { USUAL_ANSWERS } from '@shared/engine/checkin'
-import type { DayContext } from '@shared/engine/day'
-import { addedPast, PAST_TEXT, pastUndoFrom, type PastAct, type PastUndo } from '@shared/engine/pastFix'
+import { computeDay, type DayContext, type DayState } from '@shared/engine/day'
+import { foldFacts, OPEN, ranMinutes } from '@shared/engine/facts'
+import { atOf } from '@shared/engine/grid'
+import { happenedDrafts } from '@shared/engine/happened'
+import { addedPast, PAST_TEXT, pastActFrom, pastUndoFrom, type PastAct, type PastUndo } from '@shared/engine/pastFix'
+import { copiedDay } from '@shared/engine/planEdit'
 import { ritualAnswer, ritualRows } from '@shared/engine/ritual'
 import { dayStats } from '@shared/engine/stats'
 import { ROUTINE_CATEGORY } from '@shared/model/categories'
+import type { AnyEvent } from '@shared/model/events'
 import { dayFileFrom, planBlock, type PlanBlock } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
@@ -78,6 +83,9 @@ async function computer({ until = 14 * 60, day = DAY, id = 'pca', clock = { wall
   await folder.check()
   while (clock.wall < placeLogical(day, until)) await pass(5)
   const state = async () => folder.dayState(day, undefined, clock.wall)
+  /** The day as this computer's window sees it, with what waits in the queue; `known` – what the routines cost there (`model.ctx.routineCosts`). */
+  const own = async () => (folder as unknown as { ownContext: (day: string, read: DayRead, at: number) => Promise<DayContext> }).ownContext(day, await folder.readDay(day), clock.wall)
+  const known = async () => (await own()).routineCosts
   const fact = async (block: string) => (await state()).facts.blocks.get(block)
   /** [start, end] in minutes of the clock; null – it did not run. */
   const ran = async (block: string) => {
@@ -93,27 +101,47 @@ async function computer({ until = 14 * 60, day = DAY, id = 'pca', clock = { wall
   const back = async (u: PastUndo) => expect(await folder.undoPastChange(u)).toEqual({ ok: true, why: null })
   /** Fields of a block written into the day's file, as every way of the window does (the panel, F2, the menu of a selection, „Tydzień”); returns its Ctrl+Z. */
   const edit = async (block: string, patch: Partial<PlanBlock>) => {
-    const e = recordEdit(paths.day(day), raw(day), patchedBlock(raw(day), day, entry(block, day)!, patch))!
+    const e = recordEdit(paths.day(day), raw(day), patchedBlock(raw(day), day, entry(block, day)!, patch, await known()))!
     expect((await folder.edit([e])).map((o) => o.status)).toEqual(['applied'])
     return async () => expect((await folder.edit([inverseEdit(e, raw(day), null)!])).map((o) => o.status)).toEqual(['applied'])
   }
   /** Everything the logs of the day hold – a change of the plan alone writes nothing of a block there. */
   const written = async () => (await folder.readDay(day)).events.filter((e) => e.k.startsWith('block.') || e.k === 'undo').length
-  return { folder, clock, later, pass, state, fact, ran, past, back, edit, written }
+  return { folder, clock, later, pass, state, own, known, fact, ran, past, back, edit, written }
 }
 type Computer = Awaited<ReturnType<typeof computer>>
 
-/** What the day says a block put in after the fact was (the facts every reader takes) against its entry in the plan and the hours of the log; [] – the same. */
-async function apart(d: Computer, hours?: ReadonlyMap<string, readonly [number, number]>): Promise<unknown[]> {
+type Hours = ReadonlyMap<string, readonly [number, number]>
+/** What the routines of a block cost when it was put in or when they were chosen for it. */
+type Noted = ReadonlyMap<string, Readonly<Record<string, unknown>>>
+
+/** The runs [from, to, behind] of a block put in at once as its entry is now, at these hours, in the same day with the same requests – the fold told nothing of the plan. */
+function atOnce(st: DayState, events: readonly AnyEvent[], b: PlanBlock, [from, to]: readonly [number, number]): unknown[] {
+  const last = events.at(-1)!
+  const own = happenedDrafts(st.blocks.find((x) => x.id === b.id)!, [b], atOf(st.grid, from - 240), atOf(st.grid, to - 240)).map((e, i) => ({ ...e, id: `raz-${i}`, c: 'raz', n: i, t: last.t, l: last.l + 1 + i, v: last.v, day: DAY, dom: 'timer' }))
+  const f = foldFacts(st.grid, [...events.filter((e) => (e as { block?: unknown }).block !== b.id), ...(own as AnyEvent[])]).blocks.get(b.id)!
+  return f.runs.map((r) => [r.from + 240, r.to + 240, r.bg])
+}
+
+/**
+ * What the day says a block put in after the fact was (the facts every reader takes) against its entry in the plan and the hours of the log – with `noted` also
+ * its whole runs and the cost of its routine; [] – the same.
+ */
+async function apart(d: Computer, hours?: Hours, noted?: Noted): Promise<unknown[]> {
   const st = await d.state()
+  const events = noted ? (await d.folder.readDay(DAY)).events : []
   return dayFileFrom(raw(), DAY).blocks.flatMap((b): unknown[] => {
     const f = st.facts.blocks.get(b.id)
     if (!f?.addedPast || f.startedAt == null) return hours?.has(b.id) ? [{ id: b.id, ran: null, hours: hours.get(b.id) }] : []
     const info = st.blocks.find((x) => x.id === b.id)!
     const p = f.planned!
-    const plan = [b.name ?? null, b.task ?? null, b.routine ?? null, b.requests ?? null, b.categoryId, b.variantId, b.fixed, b.costs, b.bgCostPct, info.bg, f.endedAt! - f.startedAt]
-    const says = [p.name ?? null, p.task ?? null, p.routine ?? null, p.requests ?? null, p.categoryId, p.variantId, p.fixed, p.costs ?? null, p.bgCostPct ?? null, f.runs[0]?.bg ?? info.bg, p.durationMin]
+    const plan: unknown[] = [b.name ?? null, b.task ?? null, b.routine ?? null, b.requests ?? null, b.categoryId, b.variantId, b.fixed, b.costs, b.bgCostPct, info.bg, f.endedAt! - f.startedAt]
+    const says: unknown[] = [p.name ?? null, p.task ?? null, p.routine ?? null, p.requests ?? null, p.categoryId, p.variantId, p.fixed, p.costs ?? null, p.bgCostPct ?? null, f.runs[0]?.bg ?? info.bg, p.durationMin]
     const at = [f.startedAt + 240, f.endedAt! + 240]
+    if (noted) {
+      plan.push(atOnce(st, events, b, hours!.get(b.id)!), info.rules.kind !== 'routine' || !b.routine ? null : (noted.get(b.id)?.[b.routine] ?? 'nieznany'))
+      says.push(f.runs.map((r) => [r.from + 240, r.to + 240, r.bg]), p.routineCosts === undefined ? 'nieznany' : p.routineCosts)
+    }
     return JSON.stringify(plan) === JSON.stringify(says) && (!hours || JSON.stringify(hours.get(b.id)) === JSON.stringify(at)) ? [] : [{ id: b.id, plan, says, at, hours: hours?.get(b.id) }]
   })
 }
@@ -121,9 +149,7 @@ async function apart(d: Computer, hours?: ReadonlyMap<string, readonly [number, 
 describe('T6667 – czym był blok dopisany wstecz, mówi jego wpis w planie, bez zapisu do logu', () => {
   /** Yesterday with „zak” put in 11:00–12:00 and rated: what is counted of it now. */
   const counted = async (d: Computer) => {
-    const own = d.folder as unknown as { ownContext: (day: string, read: DayRead, at: number) => Promise<DayContext> }
-    const read = await d.folder.readDay(DAY)
-    const stats = dayStats(await own.ownContext(DAY, read, d.clock.wall), read.lastByComputer, { energy: true, projects: true, requests: true })
+    const stats = dayStats(await d.own(), (await d.folder.readDay(DAY)).lastByComputer, { energy: true, projects: true, requests: true })
     const { energy, day } = await d.folder.energyState(DAY, undefined, placeLogical(DAY, 14 * 60))
     const p = day.facts.blocks.get('zak')!.planned!
     return { energy: energy.now, stats: [stats.felt, stats.feltMinutes], done: (await d.folder.durationHistory(placeLogical(addDays(DAY, 1), 600))).done, name: p.name, category: p.categoryId }
@@ -194,6 +220,123 @@ describe('T6667 – czym był blok dopisany wstecz, mówi jego wpis w planie, be
     expect([await d.ran('zak'), await d.written()]).toEqual([RAN, n])
   })
 
+  const OUT: Array<[string, (d: Computer) => Promise<Raw>]> = [
+    ['dzień nadpisany kopią innego dnia („Kopiuj mimo to”)', async () => ({ ...raw(), blocks: copiedDay([planBlock({ id: 'jutro', categoryId: 'posilek', startMin: 1200, durationMin: 30 })]).map((b) => blockJson(b)) })],
+    ['przywrócona wersja dnia sprzed dopisania', async (d) => (await d.folder.history.list('day', DAY)).find((v) => !dayFileFrom(v.record, DAY).blocks.some((b) => b.id === 'zak'))!.record as Raw],
+    ['zaczęty jeszcze raz i „Usuń”: przebieg zostaje', async (d) => {
+      d.folder.append({ day: DAY, dom: 'timer', k: 'block.restart', block: 'zak', at: d.clock.wall })
+      expect((await d.fact('zak'))!.endedAt).toBeNull()
+      d.later(5)
+      await d.folder.timerClick({ a: 'removeBegun', block: 'zak' })
+      return takeBlock(raw(), 'zak')
+    }]
+  ]
+  it.each(OUT)('Y7: wpis wychodzi z planu, a przebieg zostaje (%s) – blok liczy się dalej jak jego ostatni wpis; „Cofnij” też', async (_what, way) => {
+    routine(20)
+    const d = await day({})
+    await d.edit('zak', { ...AS, categoryId: ROUTINE_CATEGORY, routine: 'r1', background: true })
+    await d.edit('zak', { background: false, costs: costs(35) })
+    const after = await way(d)
+    const was = [await counted(d), (await d.fact('zak'))!.runs, (await d.fact('zak'))!.planned]
+    expect(was[2]).toMatchObject({ name: 'Bieg', routine: 'r1', routineCosts: costs(20), costs: costs(35) })
+    const e = { rel: paths.day(DAY), edits: diffRecords(raw(), after).map((c) => ({ path: c.path, base: c.before, value: c.after })) }
+    expect((await d.folder.edit([e])).map((o) => o.status)).toEqual(['applied'])
+    expect(entry('zak')).toBeUndefined()
+    const now = async () => [await counted(d), (await d.fact('zak'))!.runs, (await d.fact('zak'))!.planned]
+    expect(await now()).toEqual(was)
+    await d.pass(15)
+    expect((await d.fact('zak'))!.planned).toEqual(was[2])
+    // Said once: another block taken out has nothing to say of it.
+    const n = await d.written()
+    const last = recordEdit(paths.day(DAY), raw(), takeBlock(raw(), String((blocks() as Raw[]).at(-1)!.id)))!
+    expect((await d.folder.edit([last])).map((o) => o.status)).toEqual(['applied'])
+    expect(await d.written()).toBe(n)
+    expect((await d.folder.edit([inverseEdit(last, raw(), null)!])).map((o) => o.status)).toEqual(['applied'])
+    expect((await d.folder.edit([inverseEdit(e, raw(), null)!])).map((o) => o.status)).toEqual(['applied'])
+    expect([entry('zak')!.name, (await d.fact('zak'))!.planned]).toEqual(['Bieg', was[2]])
+    await d.edit('zak', { categoryId: 'nauka' })
+    expect((await d.fact('zak'))!.planned!.categoryId).toBe('nauka')
+  })
+
+  it('Y7: zaczęty jeszcze raz i skończony z paska, potem wyjęty z planu – „Cofnij” paska dalej działa', async () => {
+    const d = await computer()
+    await d.past({ k: 'add', block: NEW })
+    d.folder.append({ day: DAY, dom: 'timer', k: 'block.restart', block: 'zak', at: d.clock.wall })
+    d.later(5)
+    const end = await d.folder.timerClick({ a: 'finish', block: 'zak' })
+    const n = await d.written()
+    await d.folder.edit([recordEdit(paths.day(DAY), raw(), takeBlock(raw(), 'zak'))!])
+    expect(await d.written()).toBe(n + 1)
+    expect(await d.folder.timerClick({ a: 'undoClick', ids: end.wrote!.ids, day: DAY })).toMatchObject({ ok: true })
+    expect((await d.fact('zak'))!.endedAt).toBeNull()
+  })
+
+  it('Y7: „Cofnij” godzin sprzed wyjścia z planu i powrotu dalej oddaje to, co było', async () => {
+    const d = await computer()
+    await d.past({ k: 'add', block: NEW })
+    const before = blocks()
+    const u = await d.past({ k: 'hours', block: 'zak', endMin: 700 })
+    const out = async () => {
+      const e = recordEdit(paths.day(DAY), raw(), takeBlock(raw(), 'zak'))!
+      await d.folder.edit([e])
+      expect(await d.ran('zak')).not.toBeNull()
+      await d.folder.edit([inverseEdit(e, raw(), null)!])
+    }
+    await out()
+    await d.back(u)
+    expect([await d.ran('zak'), (await d.fact('zak'))!.runs.length, (blocks() as Raw[]).find((b) => b.id === 'zak')]).toEqual([RAN, 1, (before as Raw[]).find((b) => b.id === 'zak')])
+    const add = await d.past({ k: 'hours', block: 'zak', startMin: 600 })
+    await out()
+    // Given anew since: a change of yours, so the one before it stays.
+    await d.past({ k: 'hours', block: 'zak', startMin: 610 })
+    expect(await d.folder.undoPastChange(add)).toMatchObject({ ok: false, why: PAST_TEXT.closed })
+    await d.past({ k: 'remove', blocks: ['zak'] })
+    expect([await d.ran('zak'), (await d.state()).facts.blocks.get('zak')?.startedAt ?? null]).toEqual([null, null])
+  })
+
+  // What the entry said last is no start: taken off the day by the other computer before the two logs met, the block stays off.
+  const ELSEWHERE: Array<[string, (b: Computer, add: PastUndo) => Promise<unknown>, number[] | null]> = [
+    ['„Usuń”', (b) => b.past({ k: 'remove', blocks: ['zak'] }), null],
+    ['„Cofnij” dopisania', (b, add) => b.back(add), null],
+    ['nowe godziny', (b) => b.past({ k: 'hours', block: 'zak', startMin: 690, endMin: 750 }), [690, 750]]
+  ]
+  it.each(ELSEWHERE.flatMap(([what, act, ran]) => [true, false].map((first) => [what, first ? 'potem' : 'przedtem', act, ran, first] as const)))(
+    'Y7: wpis wychodzi z planu na jednym komputerze, a na drugim (%s, %s) zmienia się przebieg – po złączeniu logów liczy się to, co zrobił drugi',
+    async (_what, _when, act, ran, first) => {
+      const d = await computer()
+      const add = await d.past({ k: 'add', block: NEW })
+      await d.edit('zak', { categoryId: 'trening' })
+      const other = join(root, 'data-b')
+      cpSync(dataDir, other, { recursive: true })
+      const b = await computer({ id: 'pcb', clock: { ...d.clock }, dir: other })
+      const [out, there] = [async () => d.folder.edit([recordEdit(paths.day(DAY), raw(), takeBlock(raw(), 'zak'))!]), async () => act(b, add)]
+      const turns = first ? [out, there] : [there, out]
+      await turns[0]!()
+      d.later(1)
+      b.later(1)
+      await turns[1]!()
+      writeFileSync(join(dataDir, paths.log(DAY, 'pcb')), readFileSync(join(other, paths.log(DAY, 'pcb'))))
+      const n = await d.written()
+      await d.pass(15)
+      expect([entry('zak'), await d.ran('zak'), await d.written()]).toEqual([undefined, ran, n])
+      if (ran) expect((await d.fact('zak'))!.planned!.categoryId).toBe('trening')
+    }
+  )
+
+  it('Y7: wpis wychodzi z planu zamrożonego dnia – statystyki dalej liczą ostatni wpis', async () => {
+    const d = await day({})
+    await d.edit('zak', { categoryId: 'trening' })
+    d.folder.append({ day: DAY, dom: 'game', k: 'day.freeze', at: d.clock.wall, how: 'ready', know: (await d.folder.readDay(DAY)).lastByComputer, missing: [], grade: { boundary: 'noData' } })
+    const felt = async () => {
+      const st = await d.state()
+      return dayStats(await d.own(), st.facts.frozen!.know, { energy: true, projects: true, requests: true }).felt
+    }
+    const was = await felt()
+    expect(JSON.stringify(was)).toContain('trening')
+    await d.folder.edit([recordEdit(paths.day(DAY), raw(), takeBlock(raw(), 'zak'))!])
+    expect([entry('zak'), await felt()]).toEqual([undefined, was])
+  })
+
   describe('T6694: rutyna wybrana po dopisaniu kosztuje tyle, ile w chwili wyboru', () => {
     const WITH = { categoryId: ROUTINE_CATEGORY, routine: 'r1' }
     /** The routine's cost changed as „Rutyny” saves it (today's log gets `routine.cost`), or its file alone, as another computer's reaches the folder. */
@@ -252,7 +395,61 @@ describe('T6667 – czym był blok dopisany wstecz, mówi jego wpis w planie, be
       expect(await counted(d)).toEqual(was)
     })
 
-    it('zwykły blok planu, jeszcze nie zaczęty, nie dostaje tego pola; plik rutyny nieczytelny nie zatrzymuje zapisu', async () => {
+    it('Y4: godziny zmienione w innej podkategorii i z inną rutyną zostawiają koszt z chwili dopisania', async () => {
+      routine(20)
+      routine(5, 'r2')
+      const d = await day(WITH)
+      const was = await counted(d)
+      d.later(24 * 60)
+      routine(90)
+      await d.edit('zak', { categoryId: 'inne' })
+      const u = await d.past({ k: 'hours', block: 'zak', startMin: 670, endMin: 700 })
+      await d.edit('zak', { categoryId: ROUTINE_CATEGORY })
+      expect((await d.fact('zak'))!.planned).toMatchObject({ routine: 'r1', routineCosts: costs(20), durationMin: 30 })
+      await d.edit('zak', { routine: 'r2' })
+      await d.past({ k: 'hours', block: 'zak', startMin: 660, endMin: 700 })
+      await d.edit('zak', { routine: 'r1' })
+      expect((await d.fact('zak'))!.planned).toMatchObject({ routine: 'r1', routineCosts: costs(20), durationMin: 40 })
+      await d.back(await d.past({ k: 'hours', block: 'zak', startMin: 665, endMin: 700 }))
+      await d.past({ k: 'hours', block: 'zak', startMin: 660, endMin: 720 })
+      expect(await counted(d)).toEqual(was)
+      // „Cofnij” of the first change of the hours: whatever was done since, the cost is the one of then.
+      expect(await d.folder.undoPastChange(u)).toMatchObject({ ok: false })
+      expect((await d.fact('zak'))!.planned!.routineCosts).toEqual(costs(20))
+    })
+
+    it('Y5, Y6: wybór rutyny jest w kolejce i na jej dysku w tym samym obrocie; ponowny wybór, gdy pliku dnia nie da się zapisać, liczy koszt z pierwszego', async () => {
+      routine(20)
+      const rel = paths.day(DAY)
+      let held = false
+      const fs: DataFs = { ...nodeFs, writeAtomic: (abs, data) => (held && abs.endsWith(`${DAY}.json`) ? Promise.reject(Object.assign(new Error('zajęty'), { code: 'EBUSY' })) : nodeFs.writeAtomic(abs, data)) }
+      const d = await computer({ fs })
+      await d.past({ k: 'add', block: NEW })
+      held = true
+      const choose = async (patch: Partial<PlanBlock>) => {
+        // As the window makes it: over the day's file with what waits in the queue laid on it.
+        const seen = (await d.folder.recordView(rel))!
+        const e = recordEdit(rel, seen, patchedBlock(seen, DAY, dayFileFrom(seen, DAY).blocks.find((b) => b.id === 'zak')!, patch, await d.known()))!
+        const saved = d.folder.edit([e])
+        // Nothing awaited since the click: the change is safe already.
+        const onDisk = JSON.parse(readFileSync(d.folder.queue.file, 'utf8')) as { entries: Array<{ edits: unknown[] }> }
+        expect(onDisk.entries.at(-1)?.edits).toEqual(JSON.parse(JSON.stringify(e.edits)))
+        expect((await saved).map((o) => o.status)).toEqual(['waiting'])
+      }
+      const cost = async () => computeDay(await d.own()).facts.blocks.get('zak')!.planned!.routineCosts
+      await choose(WITH)
+      expect(await cost()).toEqual(costs(20))
+      routine(90)
+      await d.pass(5)
+      await choose({ categoryId: 'inne' })
+      await choose(WITH)
+      expect([entry('zak')!.routine, await cost()]).toEqual([null, costs(20)])
+      held = false
+      await d.pass(10)
+      expect([entry('zak')!.chosenRoutineCosts, (await d.fact('zak'))!.planned!.routineCosts, d.folder.queue.questions()]).toEqual([{ r1: costs(20) }, costs(20), []])
+    })
+
+    it('zwykły blok planu, jeszcze nie zaczęty, nie dostaje tego pola; koszt, którego aplikacja nie zna (plik rutyny nieczytelny), zostaje nieznany', async () => {
       routine(20)
       const d = await computer()
       await d.edit('po', WITH)
@@ -260,28 +457,29 @@ describe('T6667 – czym był blok dopisany wstecz, mówi jego wpis w planie, be
       await d.past({ k: 'add', block: NEW })
       writeFileSync(join(dataDir, paths.record('routine', 'r3')), '{ "id": "r3"')
       await d.edit('zak', { ...WITH, routine: 'r3' })
-      expect([entry('zak')!.routine, entry('zak')!.chosenRoutineCosts, (await d.fact('zak'))!.planned]).toEqual(['r3', undefined, expect.not.objectContaining({ routineCosts: expect.anything() as unknown })])
+      expect([entry('zak')!.routine, entry('zak')!.chosenRoutineCosts, (await d.fact('zak'))!.planned]).toEqual(['r3', {}, expect.not.objectContaining({ routineCosts: expect.anything() as unknown })])
     })
 
-    it('ta sama rutyna wybrana na dwóch komputerach, które znały inny jej koszt: zostaje pierwszy w pliku, bez pytania – kolejka i kopia konfliktowa', async () => {
+    it('ta sama rutyna wybrana na dwóch komputerach, które znały inny jej koszt: zostaje późniejszy zapis, bez pytania; kopia konfliktowa – zostaje plik', async () => {
       routine(20)
       const d = await computer()
       await d.past({ k: 'add', block: NEW })
       const file = raw()
       const theirs = patchedBlock(file, DAY, entry('zak')!, { ...WITH, chosenRoutineCosts: { r1: costs(12) } })
-      const e = recordEdit(paths.day(DAY), file, patchedBlock(file, DAY, entry('zak')!, WITH))!
+      const e = recordEdit(paths.day(DAY), file, patchedBlock(file, DAY, entry('zak')!, WITH, await d.known()))!
       writeFileSync(join(dataDir, paths.day(DAY)), JSON.stringify(theirs))
       expect((await d.folder.edit([e])).map((o) => o.status)).toEqual(['applied'])
-      expect([entry('zak')!.chosenRoutineCosts, d.folder.queue.questions()]).toEqual([{ r1: costs(12) }, []])
-      // Written there while this one's edit waited in the queue: the same.
-      const late = { rel: paths.day(DAY), edits: [{ path: ['blocks', '#zak', 'chosenRoutineCosts', 'r1'], base: undefined, value: costs(50) }, { path: ['blocks', '#zak', 'name'], base: 'Trening', value: 'Bieg' }] }
-      expect((await d.folder.edit([late])).map((o) => o.status)).toEqual(['applied'])
-      expect([entry('zak')!.chosenRoutineCosts, entry('zak')!.name, d.folder.queue.questions()]).toEqual([{ r1: costs(12) }, 'Bieg', []])
+      expect([entry('zak')!.chosenRoutineCosts, d.folder.queue.questions()]).toEqual([{ r1: costs(20) }, []])
+      // Chosen again here: the entry has its cost already, so nothing of it is written – whatever the routine costs by then.
+      routine(90)
+      await d.edit('zak', { categoryId: 'inne' })
+      await d.edit('zak', WITH)
+      expect(entry('zak')!.chosenRoutineCosts).toEqual({ r1: costs(20) })
       writeFileSync(join(dataDir, 'days', DAY.slice(0, 4), `${DAY}-DESKTOP-ABC.json`), JSON.stringify(patchedBlock(raw(), DAY, entry('zak')!, { chosenRoutineCosts: { r1: costs(33), r2: costs(4) } })))
       await d.pass(10)
       expect(existsSync(join(dataDir, 'days', DAY.slice(0, 4), `${DAY}-DESKTOP-ABC.json`))).toBe(false)
-      expect(entry('zak')!.chosenRoutineCosts).toEqual({ r1: costs(12), r2: costs(4) })
-      expect((await d.fact('zak'))!.planned!.routineCosts).toEqual(costs(12))
+      expect(entry('zak')!.chosenRoutineCosts).toEqual({ r1: costs(20), r2: costs(4) })
+      expect((await d.fact('zak'))!.planned!.routineCosts).toEqual(costs(20))
     })
   })
 
@@ -376,6 +574,40 @@ describe('T6669, T6672 – kiedy był, mówi tylko log', () => {
     expect([await d.ran('zak'), entry('zak')!.startMin, entry('zak')!.durationMin]).toEqual([[690, 735], 690, 45])
     await d.back(u)
     expect([await d.ran('zak'), blocks(), await apart(d)]).toEqual([RAN, file, []])
+  })
+
+  it.each([['w tle', true], ['na pierwszym planie', false]] as const)('Y1: dopisany %s – prośba wpisana po fakcie dzieli go, gdy stoi na pierwszym planie, a nie w tle, gdziekolwiek stał przy dopisaniu', async (_where, first) => {
+    const d = await computer()
+    await d.past({ k: 'add', block: { ...NEW, background: first } })
+    const runs = async () => [(await d.fact('zak'))!.runs.map((x) => [x.from + 240, x.to + 240, x.bg]), ranMinutes((await d.fact('zak'))!, OPEN)]
+    if (first) await d.edit('zak', { background: false })
+    expect(await d.folder.timerClick({ a: 'requestAfter', request: 'p1', person: null, from: placeLogical(DAY, 675), to: placeLogical(DAY, 690) } as never)).toMatchObject({ ok: true })
+    expect((await d.state()).facts.requests.at(-1)).toMatchObject({ splits: ['zak'] })
+    const split = [[[660, 675, false], [690, 720, false]], 45]
+    expect(await runs()).toEqual(split)
+    const back = await d.edit('zak', { background: true })
+    expect(await runs()).toEqual([[[660, 720, true]], 60])
+    await back()
+    expect(await runs()).toEqual(split)
+    // Its hours given, the request still in the middle; behind – whole again.
+    await d.past({ k: 'hours', block: 'zak', endMin: 710 })
+    expect(await runs()).toEqual([[[660, 675, false], [690, 710, false]], 35])
+    await d.edit('zak', { background: true })
+    expect(await runs()).toEqual([[[660, 710, true]], 50])
+  })
+
+  it('Y3: dwie zmiany godzin zaraz po sobie, każda ze starego widoku okna – obie zostają', async () => {
+    const d = await computer()
+    await d.past({ k: 'add', block: NEW })
+    const quick = async (...asks: Array<Record<string, unknown>>) => {
+      const sent = asks.map((x) => pastActFrom(JSON.parse(JSON.stringify({ k: 'hours', block: 'zak', ...x })))!)
+      expect((await Promise.all(sent.map((act) => d.folder.pastChange(DAY, act)))).map((r) => r.ok)).toEqual(sent.map(() => true))
+      return [await d.ran('zak'), entry('zak')!.startMin, entry('zak')!.durationMin]
+    }
+    // The hour and the length in the panel, then „Zaczął się” and „Skończył się”, then two edges on the axis.
+    expect(await quick({ startMin: 630, durationMin: null }, { durationMin: 45 })).toEqual([[630, 675], 630, 45])
+    expect(await quick({ startMin: 640 }, { endMin: 700 })).toEqual([[640, 700], 640, 60])
+    expect(await quick({ endMin: 690 }, { startMin: 650, durationMin: null }, { startMin: 645 })).toEqual([[645, 700], 645, 55])
   })
 
   it('X1: „Nie odbył się”, „Usuń” i „Coś innego” bloku, którego wpis ma inną godzinę niż przebieg – „Cofnij” oddaje przebieg, który był', async () => {
@@ -661,14 +893,18 @@ describe('T6667, T6668, T6672 – losowe ciągi zmian', () => {
     return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296
   }
   const SEEDS = Array.from({ length: Number(process.env.RD_PAST_SEEDS ?? 8) }, (_, i) => i + Number(process.env.RD_PAST_FROM ?? 1))
-  const STEPS = 10
+  const STEPS = 12
+  const LEAD = 4
   const NOW = 21 * 60 + 30
 
   it.each(SEEDS)('ciąg %i: po każdym kroku dzień = wpis planu + godziny logu; „Cofnij” po kolei oddaje plik i log', async (seedOf) => {
     const next = random(seedOf)
     const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]!
-    routine(20)
-    routine(6, 'r2')
+    // What the routines cost now, and what each block noted of them – by what was chosen, never read back.
+    const price: Record<string, number> = { r1: 20, r2: 6 }
+    for (const [id, head] of Object.entries(price)) routine(head, id)
+    let noted = new Map<string, Readonly<Record<string, unknown>>>()
+    const note = (id: string, chosen: string | null | undefined) => noted.set(id, chosen ? { [chosen]: costs(price[chosen]!), ...noted.get(id) } : (noted.get(id) ?? {}))
     const d = await computer({ until: NOW })
     await d.past({ k: 'hours', block: 'an', startMin: 540, endMin: 630 })
     if (seedOf % 4 === 0) {
@@ -683,15 +919,16 @@ describe('T6667, T6668, T6672 – losowe ciągi zmian', () => {
         .map((f) => ({ id: f.id, at: [f.startedAt, f.endedAt], runs: f.runs.map((r) => [r.from, r.to, r.bg]), planned: f.planned, done: f.done, gone: f.cancelledAt, added: f.addedPast === true }))
         .sort((a, b) => a.id.localeCompare(b.id))
       // The place in the list is none of a block's: one put back („Cofnij” of „Usuń”) stands last.
-      // What a routine cost when it was chosen stays noted (T6694): „Cofnij” of the choice takes the choice back.
-      return JSON.parse(JSON.stringify({ blocks: (blocks() as Raw[]).map(({ chosenRoutineCosts: _noted, ...b }) => b).toSorted((a, b) => String(a.id).localeCompare(String(b.id))), facts, hours: [...hours].sort() })) as unknown
+      return JSON.parse(JSON.stringify({ blocks: (blocks() as Raw[]).toSorted((a, b) => String(a.id).localeCompare(String(b.id))), facts, hours: [...hours].sort() })) as unknown
     }
     const field = (): Partial<PlanBlock> =>
       pick<() => Partial<PlanBlock>>([
         () => ({ categoryId: pick(['trening', 'posilek', 'inne', 'nauka', 'analiza']), variantId: null }),
         () => ({ name: pick(['Bieg', 'Obiad', 'Rower']) }),
         () => ({ categoryId: ROUTINE_CATEGORY, routine: pick(['r1', 'r2']) }),
+        () => ({ categoryId: ROUTINE_CATEGORY }),
         () => ({ background: pick([true, false, null]) }),
+        () => ({ background: pick([true, false]) }),
         () => ({ costs: pick([null, costs(-20), costs(15)]) }),
         () => ({ bgCostPct: pick([null, 20, 70]) }),
         () => ({ fixed: next() < 0.5 }),
@@ -700,23 +937,30 @@ describe('T6667, T6668, T6672 – losowe ciągi zmian', () => {
         () => ({ durationMin: pick([20, 45]), categoryId: pick(['trening', 'inne']) }),
         () => ({ startMin: pick([600, 1170, 1290]) })
       ])()
-    let stack: Array<{ what: string; before: unknown; hours: typeof hours; back: () => Promise<unknown> }> = []
+    let stack: Array<{ what: string; before: unknown; hours: typeof hours; noted: typeof noted; back: () => Promise<unknown> }> = []
     const said: string[] = []
     for (let i = 0; i < STEPS; i++) {
       const before = await shot()
       const was = new Map(hours)
+      const knew = new Map(noted)
       const st = await d.state()
       const added = dayFileFrom(raw(), DAY).blocks.filter((b) => addedPast(st.facts.blocks.get(b.id)))
+      // Every other sequence begins so: a flexible block, turned behind or to the front, a request in the middle of it, and turned over.
+      const lead = seedOf % 2 ? i : LEAD
       const some = added.length ? pick(added) : null
       const id = `n${i}`
       // After the boundary: minutes of fixed work there are the rows of the ritual.
       const startMin = 1140 + Math.floor(next() * 12) * 5
-      const fixed = next() < 0.6 ? { categoryId: 'analiza', fixed: true } : { categoryId: 'inne' }
-      const act = pick<() => PastAct | 'plan' | 'older' | 'ritual' | 'cost' | 'request'>([
+      const fixed = pick([{ categoryId: 'analiza', fixed: true }, { categoryId: 'analiza', fixed: true }, { categoryId: 'inne' }, { categoryId: ROUTINE_CATEGORY, routine: 'r1' }])
+      const length = 5 * (1 + Math.floor(next() * 8))
+      // What a window sends of the hours: an edge, a length, a new hour that keeps the length, both.
+      const part = pick([{ startMin, endMin: startMin + length }, { endMin: 1140 + length }, { startMin: 1140 }, { durationMin: length }, { startMin, durationMin: null }, { startMin, durationMin: length }])
+      const act = lead < LEAD ? ([{ k: 'add', block: planBlock({ id, categoryId: 'inne', startMin, durationMin: 30, origin: 'user', background: next() < 0.5 }) }, 'plan', 'request', 'plan'] as const)[lead]! : pick<() => PastAct | 'plan' | 'older' | 'ritual' | 'cost' | 'request' | 'out'>([
         () => ({ k: 'add', block: planBlock({ id, ...fixed, startMin, durationMin: 30, origin: 'user', background: next() < 0.3 ? true : null }) }),
         () => (some ? { k: 'add', block: planBlock({ id, categoryId: 'posilek', startMin: some.startMin ?? startMin, durationMin: 25, origin: 'user', alongside: some.alongside ?? some.id }) } : 'plan'),
         () => ({ k: 'instead', block: some && next() < 0.5 ? some.id : 'an', with: planBlock({ id, ...fixed, startMin: 1150, durationMin: 60, origin: 'user' }) }),
-        () => (some ? { k: 'hours', block: some.id, startMin, endMin: startMin + 5 * (1 + Math.floor(next() * 8)) } : 'plan'),
+        () => (some ? { k: 'hours', block: some.id, ...part } : 'plan'),
+        () => (some ? { k: 'hours', block: some.id, ...part } : 'plan'),
         () => ({ k: 'hours', block: 'an', startMin: 540 + 5 * Math.floor(next() * 4), endMin: 600 + 5 * Math.floor(next() * 4) }),
         () => (some ? { k: 'off', block: some.id } : 'plan'),
         () => (some ? { k: 'remove', blocks: [some.id] } : 'plan'),
@@ -726,7 +970,9 @@ describe('T6667, T6668, T6672 – losowe ciągi zmian', () => {
         () => 'ritual',
         () => 'ritual',
         () => 'cost',
-        () => 'request'
+        () => 'request',
+        () => 'request',
+        () => 'out'
       ])()
       if (typeof act !== 'string') {
         const r = await d.folder.pastChange(DAY, act)
@@ -736,19 +982,31 @@ describe('T6667, T6668, T6672 – losowe ciągi zmian', () => {
         else {
           if (act.k === 'off' || act.k === 'instead') hours.delete(act.block)
           if (act.k === 'remove') for (const x of act.blocks) hours.delete(x)
-          if (act.k === 'hours' && act.block !== 'an') hours.set(act.block, [act.startMin, act.endMin])
-          if (act.k === 'add' || act.k === 'instead') hours.set(id, [r.hours.startMin, r.hours.endMin])
+          if (act.k === 'hours' && act.block !== 'an') {
+            const [a, b] = hours.get(act.block)!
+            const from = act.startMin ?? a
+            hours.set(act.block, [from, act.durationMin !== undefined ? from + (act.durationMin ?? b - a) : (act.endMin ?? b)])
+          }
+          if (act.k === 'add' || act.k === 'instead') {
+            hours.set(id, [r.hours.startMin, r.hours.endMin])
+            note(id, (act.k === 'add' ? act.block : act.with).routine)
+          }
           const u = pastUndoFrom(JSON.parse(JSON.stringify(r.undo)))!
-          stack.push({ what: act.k, before, hours: was, back: async () => expect(await d.folder.undoPastChange(u), said.join('\n')).toEqual({ ok: true, why: null }) })
+          stack.push({ what: act.k, before, hours: was, noted: knew, back: async () => expect(await d.folder.undoPastChange(u), said.join('\n')).toEqual({ ok: true, why: null }) })
         }
       } else if (act === 'cost') {
         // A routine's cost changed since: what a block chose stays counted at the cost of then.
-        routine(5 * Math.floor(next() * 18), pick(['r1', 'r2']))
-        said.push('koszt rutyny')
+        const which = pick(['r1', 'r2'])
+        price[which] = 5 * Math.floor(next() * 18)
+        routine(price[which]!, which)
+        said.push(`koszt ${which}: ${price[which]}`)
         expect(await shot(), said.join('\n')).toEqual(before)
       } else if (act === 'request') {
-        const r = await d.folder.timerClick({ a: 'requestAfter', request: `p${i}`, person: null, from: placeLogical(DAY, startMin), to: placeLogical(DAY, startMin + 10) } as never)
-        said.push(`prośba ${startMin} → ${JSON.stringify(r)}`)
+        // In the middle of a block put in, as a rule: it splits one in front, and none behind.
+        const [a, b] = (some && (lead < LEAD || next() < 0.8) ? hours.get(some.id) : null) ?? [startMin, startMin + 25]
+        const from = a + 5 * Math.min(1 + Math.floor((next() * (b - a - 15)) / 5), Math.floor((b - a) / 5) - 1)
+        const r = await d.folder.timerClick({ a: 'requestAfter', request: `p${i}`, person: null, from: placeLogical(DAY, from), to: placeLogical(DAY, from + 10) } as never)
+        said.push(`prośba ${from} → ${JSON.stringify(r)}`)
         // „Cofnij” of what was before it gives the runs back with it cut out of them.
         if (r.ok) stack = []
       } else if (act === 'ritual') {
@@ -763,20 +1021,31 @@ describe('T6667, T6668, T6672 – losowe ciągi zmian', () => {
         hours.set(row.block, [ran[0], end])
         // The ritual has no „Cofnij”: what was done before its answer stays from here on.
         stack = []
+      } else if (some && act === 'out') {
+        // Out of the plan by another way than „Usuń” (the day copied over, an earlier version of it): it ran, and was what its entry said last.
+        const was = st.facts.blocks.get(some.id)!
+        const e = recordEdit(paths.day(DAY), raw(), takeBlock(raw(), some.id))!
+        said.push(`z planu ${some.id}`)
+        await d.folder.edit([e])
+        expect(await d.fact(some.id), said.join('\n')).toMatchObject({ planned: was.planned, runs: was.runs.map((r) => ({ from: r.from, to: r.to, bg: r.bg })), startedAt: was.startedAt, endedAt: was.endedAt })
+        expect((await d.fact(some.id))!.planned, said.join('\n')).toEqual(was.planned)
+        stack.push({ what: 'z planu', before, hours: new Map(hours), noted: knew, back: () => d.folder.edit([inverseEdit(e, raw(), null)!]) })
+        hours.delete(some.id)
       } else if (some) {
-        const patch = field()
+        const patch = lead < LEAD ? { background: lead === 1 ? next() < 0.5 : !st.facts.blocks.get(some.id)!.runs[0]!.bg } : field()
         const file = raw()
-        const e = recordEdit(paths.day(DAY), file, patchedBlock(file, DAY, some, patch))
+        const e = recordEdit(paths.day(DAY), file, patchedBlock(file, DAY, some, patch, act === 'plan' ? await d.known() : undefined))
         said.push(`${act} ${some.id} ${JSON.stringify(patch)}`)
         if (e && act === 'plan') {
           await d.folder.edit([e])
-          stack.push({ what: 'plan', before, hours: was, back: () => d.folder.edit([inverseEdit(e, raw(), null)!]) })
+          note(some.id, patch.routine)
+          stack.push({ what: 'plan', before, hours: was, noted: knew, back: () => d.folder.edit([inverseEdit(e, raw(), null)!]) })
         } else if (e) {
           byOlder(some.id, patch)
-          stack.push({ what: 'older', before, hours: was, back: async () => writeFileSync(join(dataDir, paths.day(DAY)), JSON.stringify(file)) })
+          stack.push({ what: 'older', before, hours: was, noted: knew, back: async () => writeFileSync(join(dataDir, paths.day(DAY)), JSON.stringify(file)) })
         }
       }
-      expect(await apart(d, hours), said.join('\n')).toEqual([])
+      expect(await apart(d, hours, noted), said.join('\n')).toEqual([])
     }
     // Nothing is left to be written of them – now or later.
     const quiet = await d.written()
@@ -785,8 +1054,9 @@ describe('T6667, T6668, T6672 – losowe ciągi zmian', () => {
     for (const x of stack.reverse()) {
       await x.back()
       hours = x.hours
+      noted = x.noted
       expect(await shot(), `Cofnij ${x.what}\n${said.join('\n')}`).toEqual(x.before)
-      expect(await apart(d, hours), `Cofnij ${x.what}\n${said.join('\n')}`).toEqual([])
+      expect(await apart(d, hours, noted), `Cofnij ${x.what}\n${said.join('\n')}`).toEqual([])
     }
   }, 90_000)
 })

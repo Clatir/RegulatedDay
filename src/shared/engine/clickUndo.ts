@@ -81,7 +81,7 @@ export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], id
     const touches = (e: AnyEvent) => blockOf(e) != null && (blocks.has(blockOf(e)!) || (answered.has(blockOf(e)!) && yours(e)))
     if (restMoved.some((b) => blocks.has(b) || answered.has(b))) return CLICK_UNDO_TEXT.later
     if (!extendsOnly && begunSince(state.facts, events, list, (e) => mine.has(e.id), DEPENDS)) return CLICK_UNDO_TEXT.later
-    if (events.some((e) => isKnown(e) && !mine.has(e.id) && !undone.has(e.id) && compareEvents(e, last) > 0 && touches(e))) return CLICK_UNDO_TEXT.later
+    if (events.some((e) => isKnown(e) && e.k !== 'block.told' && !mine.has(e.id) && !undone.has(e.id) && compareEvents(e, last) > 0 && touches(e))) return CLICK_UNDO_TEXT.later
   }
   return live.map((e): TimerDraft => ({ k: 'undo', at, target: e.id, reason: 'user' }))
 }

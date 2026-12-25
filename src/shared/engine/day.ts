@@ -19,7 +19,7 @@ import { worseBoundary, worseFloorOf, type WorsePeriod } from '../model/worseDay
 import { placeLogical } from '../time/day'
 import { addDays, weekday } from '../time/zone'
 import { activityOf, type Activity } from './activity'
-import { blockInfos, isBoundaryWork, markRoutinesNoEnergy, plannedSpan, setsWorkEndBlock, type BlockInfo } from './blocks'
+import { behindIn, blockInfos, isBoundaryWork, markRoutinesNoEnergy, plannedSpan, setsWorkEndBlock, type BlockInfo } from './blocks'
 import { EXPLAIN_END_RULES, explainMinutes, explainsOf, type Explain } from './explain'
 import { OPEN, compareOrder, foldFacts, isPassive, isRunning, orderOf, ranMinutes, sameClick, viewAt, workSince, type DayFacts, type EventOrder, type Segment } from './facts'
 import { fixedEndOf, forecast, type Forecast, type Placed } from './forecast'
@@ -682,7 +682,7 @@ export function computeDay(ctx: DayContext): DayState {
   const cap = g.length + SPILL_MIN
   const events = [...ctx.events].sort(compareEvents)
   // A change of the day's settings written without the body (≤ 1.26, T1532): the body of your settings at its instant, else of the day's.
-  const facts = foldFacts(g, events, (at) => (ctx.changes ? settingsOn(ctx.changes, ctx.date, at, HOURLY_SETTINGS) : ctx.snapshot.settings))
+  const facts = foldFacts(g, events, (at) => (ctx.changes ? settingsOn(ctx.changes, ctx.date, at, HOURLY_SETTINGS) : ctx.snapshot.settings), behindIn(ctx))
   const now = Math.max(0, Math.min(cap, idxOf(g, ctx.now)))
   const snapshot = ctx.snapshot
   const settingsAt = (k: number) => settingsAtMinute(snapshot, facts, k)
@@ -766,7 +766,7 @@ export function computeDay(ctx: DayContext): DayState {
     // (`starting`). What it had before (parked, cancelled, confirmed in advance) stays.
     const drop = new Set(after)
     const own = (e: AnyEvent) => (e as { block?: unknown }).block === b.id && compareOrder(orderOf(e), start) >= 0
-    const seen = after.length < inMinute.length ? foldFacts(g, events.filter((e) => !drop.has(e) && !own(e))) : null
+    const seen = after.length < inMinute.length ? foldFacts(g, events.filter((e) => !drop.has(e) && !own(e)), undefined, behindIn(ctx)) : null
     if (seen) addedAsPlanned(seen, blocks, ctx.plan)
     const view = seen ? viewAt(seen, at + 1) : viewAt(facts, at)
     return { id: b.id, at, view, fc: forecast({ blocks, view, m: at, mode: 'window', transitionBufferMin: settingsAt(at).settings.transitionBufferMin, typicalMin: c.typical }) }
