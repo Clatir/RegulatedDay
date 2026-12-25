@@ -237,6 +237,34 @@ describe('„Cofnij” całego poranka oddaje stan sprzed kliknięcia (D1108)', 
     expect(m.events(m.today, 'energy.checkin').map((e) => e.answers)).toEqual([first])
   })
 
+  it('„Cofnij” szybsze niż odczyt po zapisie: Twoje odpowiedzi i tak wracają zaznaczone, drugie „Zatwierdź” zapisuje te same (T6901)', async () => {
+    m = await openMorning({ sessions: false, due: false })
+    await until(() => row(`day:${m.yesterday}=`) != null, 'wiersze')
+    await click(`unclosed-free-${m.yesterday}`)
+    await until(() => rows().includes(`day:${m.yesterday}=free`), '„wolne”')
+    // A slow folder: the window's read after the click comes only when „Cofnij” has taken all back.
+    const view = m.rd.dataView!
+    let read = () => {}
+    const slow = new Promise<void>((r) => (read = r))
+    const off = useUi.subscribe(() => {
+      if (toasts().some((t) => t.startsWith('Zapisano'))) m.rd.dataView = async () => slow.then(view)
+    })
+    await click('morning-approve')
+    await saved()
+    off()
+    const undone = undoLast()
+    await until(() => !m.events(m.yesterday, 'ritual.close').length && !m.events(m.today, 'energy.checkin').length && keptMorning(m.today).picks.choice?.[`day:${m.yesterday}`] === 'free', 'cofnięte na dysku')
+    await new Promise((r) => setTimeout(r, 20))
+    m.rd.dataView = view
+    read()
+    await undone
+    await until(() => rows().some((r) => r.startsWith(`day:${m.yesterday}=`)), 'dzień wraca')
+    expect(rows()).toContain(`day:${m.yesterday}=free`)
+    await click('morning-approve')
+    await until(() => m.events(m.yesterday, 'ritual.close').length === 1, 'zamknięty drugi raz')
+    expect(m.events(m.yesterday, 'ritual.close').map((e) => e.how)).toEqual(['free'])
+  })
+
   it('zatwierdzenia nie da się teraz cofnąć (log nieczytelny): „Cofnij” zostaje i drugie cofa wszystko, także zatwierdzenie', async () => {
     m = await openMorning()
     await until(() => rows().length >= 5, 'wiersze')

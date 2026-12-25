@@ -14,6 +14,9 @@ Mniej klikania, runda 2 – ostatnia z sześciu części Twojego wyboru: tydzie�
 - Dane zostają i po ponownym zaznaczeniu wszystko wraca. Blok z rutyny działa wtedy jak zwykły blok, bez odhaczania kroków.
 - Schowaną funkcję znajdziesz w Ctrl K: wpisz jej nazwę, np. „macierz”, albo od razu „włącz macierz”.
 
+**Poprawka**
+- „Cofnij” kliknięte zaraz po „Zatwierdź” plan poranny oddaje też Twoje zaznaczone odpowiedzi. Wcześniej przy wolnym odczycie np. „wolne” wracało jako „jak zapisano”.
+
 ## 1.75.0
 Mniej klikania, runda 2 – piąta z sześciu części Twojego wyboru: iPhone. Telefon dostaje te zmiany sam, bez AltStore.
 

@@ -317,13 +317,15 @@ async function approveAll(model: DayModel, names: Names, write: MorningWrite, qu
   }
   // The sprawy ticked are one more answer of the click; the rows answered elsewhere are none of it.
   const of = write.rows.filter((r) => !gone.has(r)).length + (written.has(QUEUE_ROW) ? 1 : 0)
+  const taken = new Set<string>()
   if (steps.length) {
-    const click: MorningClick = { date, kept, steps, of: steps.length, stays: 0 }
+    const click: MorningClick = { date, kept, steps, of: steps.length, stays: 0, taken }
     undoToast(morningSavedText({ written: written.size, of, approved, boundary }), () => undoMorning(click))
   }
   // The card reads what was written; the button stays held until then.
   await reloadData()
-  spendMorning(date, [...written, ...gone])
+  // „Cofnij” may have run in the time of that read: the rows it took back stand chosen as at the click, and stay so (T6901).
+  spendMorning(date, [...written, ...gone].filter((r) => !taken.has(r)))
   return whole
 }
 
@@ -334,6 +336,8 @@ interface MorningClick {
   steps: Step[]
   of: number
   stays: number
+  /** The rows taken back so far (over all the tries). */
+  taken: Set<string>
 }
 
 /**
@@ -351,8 +355,10 @@ async function undoSteps(click: MorningClick): Promise<typeof UNDO_KEPT | typeof
     const r = await undo()
     left = r === 'again'
     if (left) break
-    if (r === 'back') back.push(...rows)
-    else click.stays++
+    if (r === 'back') {
+      back.push(...rows)
+      for (const x of rows) click.taken.add(x)
+    } else click.stays++
     steps.pop()
   }
   if (back.length) returnMorning(date, back, kept)
