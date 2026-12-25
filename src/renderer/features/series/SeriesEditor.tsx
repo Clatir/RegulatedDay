@@ -6,6 +6,8 @@
  */
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { paths } from '@shared/data/paths'
+import { featureOn } from '@shared/model/features'
+import { ownSteps } from '@shared/model/routineSteps'
 import type { Series } from '@shared/model/series'
 import { settingsOn } from '@shared/model/settings'
 import { plDate } from '@shared/format'
@@ -131,7 +133,7 @@ export function SeriesEditor({ series, today, onClosed, onRemoved, guard }: { se
         // D440: the series' list without boxes (every occurrence starts with none ticked), changed for the whole series from today.
         steps={
           <StepsEditor
-            steps={block.steps}
+            steps={ownSteps(block, names.routines, !featureOn(names.rd, 'routines'))}
             lengthMin={block.durationMin}
             ticks={false}
             readOnly={ended}

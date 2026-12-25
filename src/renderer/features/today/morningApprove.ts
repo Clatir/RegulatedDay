@@ -6,7 +6,8 @@
  * changes of the plan you chose (the day of regeneration, „Gorszy dzień”, „Ułóż”, the sprawy ticked), and the approval last – of the day read again after
  * them. A write that fails says why and stops the rest: never an approval without its answers. An answer given meanwhile elsewhere (another device) is no
  * failure: it stays as it is, is not counted and not in „Cofnij”. The answers written are chosen no more (`spendMorning`) – a question that comes back that
- * day asks with „bez zmian”; „Cofnij” brings them back with their rows (`returnMorning`).
+ * day asks with „bez zmian”; „Cofnij” brings them back with their rows (`returnMorning`). „Strona B” is written only while the week has nothing to correct („Co
+ * poprawić”, D1129), counted once more after the closes (`fixesLeave`): a fix the card did not show leaves the row waiting.
  */
 import type { RawRecord, TimerResult } from '@shared/api'
 import { dateOfFile, filesBack, type FileStep } from '@shared/data/filesBack'
@@ -14,7 +15,7 @@ import { paths } from '@shared/data/paths'
 import { listedRaw } from '@shared/engine/cases'
 import { dayPlan } from '@shared/engine/createDay'
 import { fewerOn } from '@shared/engine/modes'
-import { CHECKIN_ROW, LIGHTER_ROW, MORNING_PART_BACK, MORNING_UNDO_LEFT, morningSavedText, ORDER_ROW, QUEUE_ROW, WORSE_ROW, type MorningWrite } from '@shared/engine/morningList'
+import { CHECKIN_ROW, fixesLeave, LIGHTER_ROW, MORNING_PART_BACK, MORNING_UNDO_LEFT, morningSavedText, ORDER_ROW, QUEUE_ROW, WORSE_ROW, writesSideB, type MorningWrite } from '@shared/engine/morningList'
 import { approveEvents, boundaryClock } from '@shared/engine/morningInput'
 import { freeStart } from '@shared/engine/planEdit'
 import { CLOSE_UNDO } from '@shared/engine/ritual'
@@ -31,6 +32,7 @@ import { holdDays } from '../ritual/useUnclosedDays'
 import { endBlockQuiet } from './blockNow'
 import { arrangeDayBlocks, energyOrderFor, PLAN_CHANGED_TEXT, variantStarts } from './dayActions'
 import { toRegenDay } from './regenDay'
+import { weekFixesNow } from './useWeekFixes'
 import { acceptWorseDay } from './worseDayActions'
 
 export { approveEvents }
@@ -205,6 +207,12 @@ async function approveAll(model: DayModel, names: Names, write: MorningWrite, qu
         sayRefused(r)
       }
     }
+    // The week as the closes left it: a fix no one has seen is never closed for the week by this click.
+    const leave = writesSideB(write) ? fixesLeave(await weekFixesNow(date, seen, names)) : null
+    if (leave) {
+      whole = false
+      toast(leave.why, 'info', 8000)
+    }
     if (write.files.length || write.today.length) {
       const sent: { files: Array<FileStep & { rows: readonly string[] }>; rows: Set<string>; gone: Set<string> } = { files: [], rows: new Set(), gone: new Set() }
       const out = await trySaveWith(async () => {
@@ -220,9 +228,9 @@ async function approveAll(model: DayModel, names: Names, write: MorningWrite, qu
         }
         for (const f of write.files) {
           const before = now[f.date] ?? null
-          const made = f.edit(before)
+          const made = f.edit(before, leave?.row)
           // A question answered meanwhile elsewhere is written there – none of this click, and it does not wait.
-          for (const r of f.asks) if (!made.rows.includes(r)) sent.gone.add(r)
+          for (const r of f.asks) if (r !== leave?.row && !made.rows.includes(r)) sent.gone.add(r)
           if (made.rows.length) put(paths.day(f.date), before, made.raw, made.rows)
         }
         for (const t of write.today) {
@@ -309,13 +317,15 @@ async function approveAll(model: DayModel, names: Names, write: MorningWrite, qu
   }
   // The sprawy ticked are one more answer of the click; the rows answered elsewhere are none of it.
   const of = write.rows.filter((r) => !gone.has(r)).length + (written.has(QUEUE_ROW) ? 1 : 0)
+  const taken = new Set<string>()
   if (steps.length) {
-    const click: MorningClick = { date, kept, steps, of: steps.length, stays: 0 }
+    const click: MorningClick = { date, kept, steps, of: steps.length, stays: 0, taken }
     undoToast(morningSavedText({ written: written.size, of, approved, boundary }), () => undoMorning(click))
   }
   // The card reads what was written; the button stays held until then.
   await reloadData()
-  spendMorning(date, [...written, ...gone])
+  // „Cofnij” may have run in the time of that read: the rows it took back stand chosen as at the click, and stay so (T6901).
+  spendMorning(date, [...written, ...gone].filter((r) => !taken.has(r)))
   return whole
 }
 
@@ -326,6 +336,8 @@ interface MorningClick {
   steps: Step[]
   of: number
   stays: number
+  /** The rows taken back so far (over all the tries). */
+  taken: Set<string>
 }
 
 /**
@@ -343,8 +355,10 @@ async function undoSteps(click: MorningClick): Promise<typeof UNDO_KEPT | typeof
     const r = await undo()
     left = r === 'again'
     if (left) break
-    if (r === 'back') back.push(...rows)
-    else click.stays++
+    if (r === 'back') {
+      back.push(...rows)
+      for (const x of rows) click.taken.add(x)
+    } else click.stays++
     steps.pop()
   }
   if (back.length) returnMorning(date, back, kept)

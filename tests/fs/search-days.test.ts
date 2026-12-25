@@ -49,6 +49,18 @@ const dayFile = (date: string, blocks: unknown, more: Record<string, unknown> = 
 const blk = (id: string, extra: Record<string, unknown> = {}) => ({ id, categoryId: 'analiza', startMin: 600, durationMin: 60, fixed: false, ...extra })
 
 describe('dni do wyszukiwarki', () => {
+  it('„Rutyny” schowane (D1130): blok z listą po rutynie znajdują tylko jego własne kroki', async () => {
+    const steps = [{ id: 's1', title: 'woda', order: 0 }, { id: 'n1', title: 'leki', order: 1 }]
+    const found = async (features: Record<string, boolean>) => {
+      write('rd.json', { schema: 1, general: { features } })
+      write('routines/rano.json', { schema: 1, id: 'rano', name: 'Poranna', normal: [{ id: 's1', name: 'woda', min: 5 }], worse: [], archived: false })
+      dayFile(TODAY, [blk('b', { categoryId: 'rutyny', routine: 'rano', steps })])
+      return (await (await make()).searchDays()).blocks.find((b) => b.id === 'b')!.steps
+    }
+    expect(await found({})).toEqual([{ title: 'woda' }, { title: 'leki' }])
+    expect(await found({ routines: false })).toEqual([{ title: 'leki' }])
+  })
+
   it('bloki ze wszystkich dni (minionych, dzisiejszego i przyszłych), z nazwą bez id i z notatką', async () => {
     write('routines/rano.json', { schema: 1, id: 'rano', name: 'Poranna rutyna', normal: [{ id: 's1', name: 'woda', min: 5 }], worse: [], archived: false })
     write('requests/r1.json', { schema: 1, id: 'r1', person: null, note: '', state: 'queued', createdAt: 1 })

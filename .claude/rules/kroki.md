@@ -41,8 +41,8 @@ dnia – `RULES_VERSION` bez zmian); koniec bloku z nieodhaczonymi o nic nie pyt
   (własna albo rutyny – panel, licznik osi, pasek), `routineList` (wersja rutyny jako lista: id kroków rutyny, „krok N”, czas),
   `routineStepsEntries` (pole pliku dnia `routineSteps.<blok>` = `{ routine, version, steps }`, `DayFile.routineSteps`), `ROUTINE_STEPS`.
 - `engine/steps.ts` – zapisy na surowym JSON: `tickEdits` (`routines` – krok rutyny; `finished` – lista cała, D474), `blockStepsEdits`
-  (dzień + zadanie; lista rutyny po zmianie – własna bloku, T1102), `routineVersionEdits` (wersja rutyny, T1101), `routineStepsNow`,
-  `taskTickEdits`, `taskStepsEdits` (zadanie + blok od dziś), `templateStepsChanged`, `taskOfBlock`, `dayBlockNow`; `dayEdits.setRoutineSteps`.
+  (dzień + zadanie; lista rutyny po zmianie – własna bloku, T1102; `away` – „Rutyny” schowane, zapis ten sam: `nieuzywane.md`), `routineVersionEdits` (wersja rutyny, T1101), `routineStepsNow`,
+  `taskTickEdits`, `taskStepsEdits` (zadanie + blok od dziś), `templateStepsChanged` (jak seria i szkic – przez `ownStepsChanged` z `routineSteps.ts`: przy schowanych „Rutynach” lista rutyny zostaje w zapisie, T6885), `taskOfBlock`, `dayBlockNow`; `dayEdits.setRoutineSteps`.
 - `renderer/store/steps.ts` – API okna: `tickBlockStep` (`finished`), `changeBlockSteps`, `pickRoutineVersion`, `tickTaskStep`, `changeTaskSteps`,
   `changeTemplateSteps`, `changeSeriesSteps` („To i następne” / „Cała seria”), `changeSeriesListSteps` (lista serii w „Szablonach”), `undoSteps`; wynik `StepsResult` (jak `CaseResult` bez `id`; `sent` – `SendState`: wysłane bez odpowiedzi = „asked”, nie odmowa).
 - `features/steps/` – ekrany (T795–T799): `StepsEditor` (lista, pole „Dodaj krok”, ptaszki, tytuł w miejscu, uchwyt i Alt+↑/↓,
@@ -83,7 +83,7 @@ dnia – `RULES_VERSION` bez zmian); koniec bloku z nieodhaczonymi o nic nie pyt
 
 - Wybór rutyny (D480, T1111 – zastępuje kopię D460, T1032): „Rutyna” w `BlockEditor` daje `{ routine, durationMin }` (`onChange` każdego
   ekranu: szkic, dzień, „Tylko to” / zakres serii przez `seriesBlockPatch`, szablon, lista serii) – kroków nie rusza nigdy; blok bez
-  własnych kroków pokazuje rutynę (niżej), kopia z 1.20–1.21 zostaje własną listą; długość bloku nigdy nie idzie za krokami.
+  własnych kroków pokazuje rutynę (niżej), kopia z 1.20–1.21 zostaje własną listą; długość bloku nigdy nie idzie za krokami. Szkic nowego bloku w `TodayPage` pokazuje tylko własną listę (T6884): zmiany szkicu kładą się na niej – lista rutyny pokazana jako własna gubiła je albo odmawiała.
 - Kroki rutyny bez kopii (D473, T1100–T1103): blok z rutyną bez własnych kroków (szablon, seria, Twój – nie zadanie) pokazuje
   definicję rutyny, dopóki dzień nic nie odhaczy ani nie wybierze wersji; potem lista w `routineSteps` pliku dnia (zmiana rutyny
   jej nie rusza). Odhaczenie nie pisze bloku; wybór wersji tylko `routineSteps`; zmiana listy – własna lista bloku (`putBlock`),
@@ -104,6 +104,21 @@ dnia – `RULES_VERSION` bez zmian); koniec bloku z nieodhaczonymi o nic nie pyt
   (`features/steps/stepsFinish.ts`) i pasek (`WidgetEngine`). Odmowy bez słowa – po kodzie (`quietRefusal`, `ResultCode`).
   Przeniesienie bloku zabiera wpis `routineSteps` z odhaczeniami (T1118); `routineSteps` w `ENTRY_MAPS` – wpis bloku cały (T1123); odhaczenia
   zawsze z pliku (`dayBlockNow`, T1119); zatrzymana lista „na gorsze dni” bez tej wersji w rutynie – dalej `worse` (T1116).
+
+## Rutyna, której kroki są w liście bloku (T6892–T6894)
+- `Step.fromRoutine` (w pliku pole `fromRoutine: true`; pisze `routineCopy` przy każdym kładzeniu listy rutyny na blok – dzień, szablon, seria, szkic): krok zostaje krokiem rutyny także, gdy rutyna go
+  usunęła, przemianowała albo sama zniknęła. `stepsBesideRoutine` odejmuje kroki ze znakiem i po id (rutyna teraz, wpis dnia); lista sprzed 1.76 znaku nie ma – sam id. Zmiana tytułu, czasu i kolejności znaku nie rusza.
+  Znak mówi tylko, co widać przy schowanych „Rutynach” – o zapisie nigdy nie rozstrzyga.
+- **Lista bloku nigdy nie traci kroków, których nie usuwasz** (T6894). Bez dnia (`ownStepsChanged`: szablon, każda wersja serii, szkic) `[]` – blok znowu idzie za rutyną – tylko, gdy operacja usunęła krok
+  z tej właśnie listy, a zostało dokładnie `routineList(rutyna, 'normal')` z teraz (`sameStepList`: kroki, kolejność, minuty); operacja na kroku, którego lista nie ma, niczego w niej nie zmienia. Rutyna
+  zmieniona, usunięta, pusta, lista zmieniona przez Ciebie, „na gorsze dni” – zostaje to, co zostało. W dniu nic się nie zwija: kopia jest tylko tego dnia – `dayStepsRaw` (wpis `routineSteps` zostaje obok)
+  i zakresy serii (`withStepsOp(…, day)` w `main/data/series.ts`: własny wpis dnia, dzisiejszy także przy zmianie z „Szablonów”, „Tylko to”). Dzisiejszy wpis z listą rutyny przy serii bez własnej nie jest
+  zmianą dnia (`today`): lista zostaje, a godzina i reszta idą dalej za serią.
+- Dwa komputery: jeden zwija listę szablonu albo serii do `[]`, a zmiana drugiego (dopisany krok, liczona na dawnej liście) leży wtedy w jego kolejce – nakłada się krok po kroku na `[]` i zostaje sam dopisany.
+  Kopia konfliktowa (OneDrive, `-IPHONE-`) łączy listy sumą – nic nie ginie. Przyjęte: zmiana w kolejce nie niesie całej listy, więc nakładanie nie wie, czego w niej brakuje.
+- Rutyna nieznana (`routineUnread(b, now)`: `RoutinesNow.unread` z `mayBeThere`; uszkodzona też – ma swój tekst, `away: null` – ustawienia nieczytelne): żaden zapis, który kładzie albo pomija jej kroki – odmowa z powodem
+  (`ROUTINE_UNREAD_TEXT`, `ROUTINE_BROKEN_TEXT`, `SETTINGS_UNREAD_TEXT`) w dniu, szablonie, serii (proces główny) i szkicu; wystąpienie serii odmawia, zanim zapyta o zakres. Przy widocznych „Rutynach” własna
+  lista szablonu i serii zapisuje się jak zwykle.
 
 ## Pułapki
 - Starsza wersja (bez czasu kroku) pisze listę pozycja po pozycji: zmieniona pozycja zachowuje `min` (`{ ...x, title, order }`),

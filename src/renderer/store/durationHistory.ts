@@ -32,21 +32,24 @@ const EMPTY: HistoryState = { history: null, folder: null, day: null, tried: nul
 export const useDurationHistoryStore = create<HistoryState>(() => ({ ...EMPTY }))
 
 /** The read in progress: of which folder and day (the same asked again shares it). */
-let pending: { key: string; run: Promise<void> } | null = null
+let pending: { key: string; run: Promise<DurationHistory | null> } | null = null
 
-/** Reads the history of `folder` for `today` unless the last read of them is still fresh (`force` – even then). */
-export function loadDurationHistory(today: string, folder: string | null, now = Date.now(), force = false): Promise<void> {
+/**
+ * Reads the history of `folder` for `today` unless the last read of them is still fresh (`force` – even then). Answers what this very read brought – null: it failed,
+ * or was not taken (another folder's or day's, worse than the one kept), or nothing was read: the history kept then is of an earlier moment (T6896).
+ */
+export function loadDurationHistory(today: string, folder: string | null, now = Date.now(), force = false): Promise<DurationHistory | null> {
   const t = useDurationHistoryStore.getState().tried
-  if (!force && t && t.folder === folder && t.day === today && now < t.until) return Promise.resolve()
+  if (!force && t && t.folder === folder && t.day === today && now < t.until) return Promise.resolve(null)
   const key = JSON.stringify([folder, today])
   if (pending?.key === key) return pending.run
   const tried = (ms: number) => ({ folder, day: today, until: Date.now() + ms })
   // Through a promise: a window without the call (an older preload, a test's stub) is a failed read, never a throw in a render.
-  const run: Promise<void> = Promise.resolve()
+  const run: Promise<DurationHistory | null> = Promise.resolve()
     .then(() => window.rd.durationHistory())
     .then(
       (history) => {
-        if (pending?.run !== run) return
+        if (pending?.run !== run) return null
         const was = useDurationHistoryStore.getState()
         const kept = was.folder === folder ? was.history : null
         // Counted for another folder or day (they changed while counting): not this one's – what was stays, tried again soon.
@@ -54,11 +57,11 @@ export function loadDurationHistory(today: string, folder: string | null, now = 
         // Worse than the one it would replace (more days missing): the better stays, tried again soon.
         if (kept && was.day === today && history.missing > kept.missing) return keep(folder, tried(HISTORY_RETRY_MS))
         useDurationHistoryStore.setState({ history, folder, day: today, tried: tried(history.unreadable > 0 ? HISTORY_RETRY_MS : HISTORY_TRUST_MS) })
+        return history
       },
       // The folder closed or the count failed: the folder's last one stays (it was right a moment ago), another folder's goes.
       () => {
-        if (pending?.run !== run) return
-        keep(folder, tried(HISTORY_RETRY_MS))
+        return pending?.run === run ? keep(folder, tried(HISTORY_RETRY_MS)) : null
       }
     )
     .finally(() => {
@@ -68,11 +71,12 @@ export function loadDurationHistory(today: string, folder: string | null, now = 
   return run
 }
 
-/** Nothing new for `folder`: its history stays with its own day (another folder's goes); `tried` – when to read again. */
-function keep(folder: string | null, tried: NonNullable<HistoryState['tried']>): void {
+/** Nothing new for `folder` (null): its history stays with its own day (another folder's goes); `tried` – when to read again. */
+function keep(folder: string | null, tried: NonNullable<HistoryState['tried']>): null {
   const was = useDurationHistoryStore.getState()
   if (was.folder === folder) useDurationHistoryStore.setState({ tried })
   else useDurationHistoryStore.setState({ history: null, folder, day: null, tried })
+  return null
 }
 
 /** For the tests: nothing read. */

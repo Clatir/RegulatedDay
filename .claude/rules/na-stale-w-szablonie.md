@@ -66,7 +66,7 @@ paths:
   albo nic, „Cofnij” też (`undoCancel`; cudze późniejsze zmiany zostają). Dzień bez bloku (odwołany na drugim komputerze) – i tak zdejmuje z szablonu. Dymek tylko po `isSaved`.
 - Załączniki dni (`withAttachments`, T6660): dzień, którego plik trzyma blok (`dayKeepsBlock` – kopia bloku w pliku, także odwołana potem w tym dniu, albo blok przełożony na inny dzień; samo „odwołany” bez kopii nie wystarcza), zachowuje jego załączniki. Tą samą drogą idą „Usuń z
   szablonu”, usunięcie szablonu, grupa i „Zastąp”. Załączniki dnia, z którego blok schodzi (`off`), idą z nim.
-- `daysAfterBlock` (T6635, T6679): plik dnia następnego zmienia się tylko, gdy trzyma blok „po” odwołanym albo obok, a jego samego nie – ten blok dostaje godzinę w tej samej edycji. Bloków szablonu do pliku
+- `daysAfterBlock` (T6635, T6679; dla każdego odwołanego osobno, po kolei – `calledOff`, też „Co poprawić” D1129): plik dnia następnego zmienia się tylko, gdy trzyma blok „po” odwołanym albo obok, a jego samego nie – ten blok dostaje godzinę w tej samej edycji. Bloków szablonu do pliku
   nie kopiuj (zostałyby po następnym odwołaniu). Blok z pliku, którego dzień nie ma razem z odwołanym, idzie w pliku „po” bloku albo sesji, na którą odwołany czekał (`waited`, `dayAnchorOf` – z szablonu, bo migawka bez sesji go nie ma) – wraca z nim; nie, gdy plik ma własną kopię odwołanego (wraca ona). Nieczytelny dzień albo folder –
   nic nie zapisane, powód z datą.
 
@@ -77,3 +77,4 @@ paths:
   380 px: długa nazwa szablonu się zawija.
 - „Szablony”: oś pokazuje dzień próbki, reszta słowami – `placeBeforeNote` (`template-place-before`), `datedBlocks` (`template-dated-blocks`, też blok wersji, którego dzień próbki nie rysuje: `linkedOn`; bez takiego dnia w tej wersji – pierwszy dzień następnej, `next`; lista „po bloku” ich pomija). Pytania i historia – nazwy pól w `lib/recordText.ts`.
 - Dymek ma jedną akcję (D1003), więc „na stałe” nie stoi w dymku zmiany dnia. Paleta Ctrl K (`szukanie.md`) tych działań nie ma.
+- „Co poprawić” z tygodnia (D1129, `poprawki-tygodnia.md`) zapisuje tymi samymi zmianami: `templateWithStart` (godzina bez dnia, z którego się ją bierze), `templateWithDuration`, `templateWithoutBlock`.

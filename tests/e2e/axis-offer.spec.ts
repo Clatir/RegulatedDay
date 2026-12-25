@@ -45,15 +45,21 @@ async function showMin(page: Page, min: number): Promise<void> {
   }, y - (page.viewportSize()?.height ?? 900) / 2)
 }
 
-/** A click of the column of hours at minute `min` – the offer „+ Blok” shows (a scroll the click causes hides it: tried again). */
+/** Two frames drawn – the event of a scroll made before has been sent (it comes with a frame, on a slow machine after the click that follows). */
+const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
+
+/** A click of the column of hours at minute `min` – the offer „+ Blok” shows and stays (a scroll the click causes hides it: tried again). */
 async function offerAt(page: Page, min: number, label: string): Promise<void> {
   const hours = page.getByTestId('timeline-hours')
   const offer = page.getByTestId('axis-offer')
   await expect(async () => {
     await showMin(page, min)
+    await frames(page)
     const box = (await hours.boundingBox())!
     await page.mouse.click(box.x + box.width / 2, (await yOf(page, min)) + 2)
     await expect(offer).toHaveText(label, { timeout: 1000 })
+    await frames(page)
+    expect(await offer.count()).toBe(1)
   }).toPass({ timeout: 20_000 })
 }
 

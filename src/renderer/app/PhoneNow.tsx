@@ -44,7 +44,7 @@ function stepStands(step: Step, view: WidgetView): boolean {
   if (view.day == null || view.hidden) return false
   if (step.k === 'routine') return view.routines.some((r) => r.line === step.line)
   if (step.k === 'cost') return view.cost?.block === step.block
-  return step.k === 'urgent' || (view.signals && !view.night)
+  return step.k === 'urgent' || (view.signals && !view.night && !view.noAssess)
 }
 
 export function PhoneNow({ view, receivedAt, steps, onClose }: { view: WidgetView; receivedAt: number; steps: string | null; onClose: () => void }) {
@@ -449,7 +449,7 @@ function Buttons({ view, rules, question, answers, pausedLine, rest, now, act, s
         {requestMore}
         {b.cutOff && <CutOffButton view={view} mode="main" />}
         <div className="flex flex-wrap gap-1.5" data-testid="bar-more-actions">
-          {rules.more && view.signals && (
+          {rules.assess && (
             <BarButton mode="main" testId="bar-group-assess" onAct={() => setStep({ k: 'assess' })}>
               {ASSESS_GROUP_TEXT}
             </BarButton>

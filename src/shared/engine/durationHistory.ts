@@ -14,7 +14,7 @@ import { compareEvents, isKnown, type AnyEvent, type LogEvent } from '../model/e
 import type { PlanBlock } from '../model/plan'
 import { MINUTE } from '../time/zone'
 import { REQUEST_CATEGORY } from '../model/categories'
-import { foldFacts, ranMinutes, type BlockFact } from './facts'
+import { foldFacts, ranMinutes, type BlockFact, type DayFacts } from './facts'
 import { gridOf } from './grid'
 
 /** How many days back from today (today not in it) the history looks. */
@@ -53,9 +53,17 @@ export interface DurationHistory {
 /** Whether the day holds a block put in after the fact: what it was, the plan of the day says (`addedAsPlanned`) – `blockDurations` needs it. */
 export const holdsAdded = (events: readonly AnyEvent[]): boolean => events.some((e) => isKnown(e) && e.k === 'block.start' && e.past === true)
 
+/** The plan of the day, where a block put in after the fact has its subcategory (`holdsAdded`). */
+type DayPlan = ReadonlyArray<Pick<PlanBlock, 'id' | 'categoryId'>>
+
 /** The blocks finished on one day (its whole log: a correction made after the freeze is the better measure – T2905). `plan` – the day's (`holdsAdded`). */
-export function blockDurations(date: string, events: readonly AnyEvent[], plan: ReadonlyArray<Pick<PlanBlock, 'id' | 'categoryId'>> = []): DurationSample[] {
-  const facts = foldFacts(gridOf(date), events)
+export const blockDurations = (date: string, events: readonly AnyEvent[], plan: DayPlan = []): DurationSample[] => finishedBlocks(date, events, foldFacts(gridOf(date), events), plan).map((m) => m.sample)
+
+/** Its measures of the time by their blocks (D1129: „Co poprawić” of the week asks for the days of one block of a template) – one rule of what is a measure. */
+export const measuredBlocks = (date: string, events: readonly AnyEvent[], facts: DayFacts = foldFacts(gridOf(date), events)): Array<{ block: string; sample: DurationSample }> =>
+  finishedBlocks(date, events, facts, []).filter((m) => !m.sample.unmeasured)
+
+function finishedBlocks(date: string, events: readonly AnyEvent[], facts: DayFacts, plan: DayPlan): Array<{ block: string; sample: DurationSample }> {
   // The start each block's facts stand on: the first one not undone (as `blockEvidence` reads it).
   const starts = new Map<string, Extract<LogEvent, { k: 'block.start' }>>()
   for (const e of events) {
@@ -84,19 +92,19 @@ export function blockDurations(date: string, events: readonly AnyEvent[], plan: 
     // „odbył się” of the ritual – the plan's times.
     return starts.get(f.id)?.how !== 'plan'
   }
-  const out: DurationSample[] = []
+  const out: Array<{ block: string; sample: DurationSample }> = []
   for (const f of facts.blocks.values()) {
     // A buffer of decompression (D386, T2913) – a length the plan set, laid by the app: neither a measure nor something you chose to do.
     if (!f.finished || f.startedAt == null || f.endedAt == null || !f.planned || f.planned.decompress) continue
     const minutes = ranMinutes(f, f.endedAt)
     if (minutes <= 0) continue
     if (!measured(f)) {
-      out.push({ category: (f.addedPast ? plan.find((b) => b.id === f.id)?.categoryId : null) ?? f.planned.categoryId, minutes, unmeasured: true })
+      out.push({ block: f.id, sample: { category: (f.addedPast ? plan.find((b) => b.id === f.id)?.categoryId : null) ?? f.planned.categoryId, minutes, unmeasured: true } })
       continue
     }
     const sample: DurationSample = { category: f.planned.categoryId, minutes }
     if (f.planned.categoryId === REQUEST_CATEGORY && f.planned.requests?.length === 1) sample.oneRequest = true
-    out.push(sample)
+    out.push({ block: f.id, sample })
   }
   return out
 }

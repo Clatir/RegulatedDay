@@ -871,7 +871,7 @@ export function CostUnfold({ cost, mode, close }: { cost: BarCost; mode: BarMode
       )}
       <div className="flex flex-wrap gap-1.5">
         <BarButton mode={mode} testId="bar-cost-reset" pressed={!cost.own} onAct={() => send({ k: 'reset' })}>
-          {resetLabel(cost)}
+          {resetLabel(cost, !cost.noRoutine)}
         </BarButton>
         <BarButton mode={mode} accent testId="bar-cost-done" onAct={close}>
           Gotowe
@@ -1497,6 +1497,10 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
     setRoutineLine(line)
   }
   const routineOpen = unfold === 'routine' ? (view.routines.find((r) => r.line === routineLine) ?? null) : null
+  // „Ocena puli” put away while it stands unfolded (D1130): it folds.
+  useEffect(() => {
+    if (view.noAssess) setUnfold((x) => (x === 'assess' ? null : x))
+  }, [view.noAssess])
   // „Koszt ▸” (D585): the block it was opened for – another one in front (or none) folds it, a click never goes to a block not named.
   const [costFor, setCostFor] = useState<string | null>(null)
   const openCost = () => {
@@ -1515,7 +1519,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
   // D983: a block paused, nothing in front – its line „<nazwa> · Wznów · Zaparkuj” on view under the row resumes it: the row leaves out its
   // „Wznów: <nazwa>” (one „Wznów”). Folded into „⋯” the row keeps it – also while „⋯” is open (the row never moves under the cursor, T5373): the
   // line there goes without its own „Wznów”.
-  const { next: rowNext, extend: rowExtend, more, rowWorkEnd, moreWorkEnd, resumeShown, rowResumes } = barRules(view, pending, shownLines)
+  const { next: rowNext, extend: rowExtend, more, assess, rowWorkEnd, moreWorkEnd, resumeShown, rowResumes } = barRules(view, pending, shownLines)
   const inMore = (l: BarLine): BarLine => (rowResumes && l.id === `paused:${view.paused!.block}` ? { ...l, actions: l.actions.filter((x) => x.id !== 'start') } : l)
   // What came out of „⋯” („Prośba ▸”, „Ocena puli ▸”, „Koszt ▸”) keeps it pressed; its click folds it, „‹ Wstecz” in it goes back to „⋯” (D984).
   const outOfMore = more && (unfold === 'request' || unfold === 'assess' || unfold === 'cost')
@@ -1652,7 +1656,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
               <BarButton mode={mode} testId="bar-group-request" onAct={() => toggle('request')}>
                 Prośba ▸
               </BarButton>
-              {view.signals && (
+              {assess && (
                 <BarButton mode={mode} testId="bar-group-assess" onAct={() => toggle('assess')}>
                   {ASSESS_GROUP_TEXT}
                 </BarButton>

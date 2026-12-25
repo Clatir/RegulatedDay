@@ -49,7 +49,7 @@ import { keptStart } from './anchorCascade'
 import { anchorsToHours } from './rigid'
 import { templateBlocksOf } from './saveAs'
 import { isOfTemplate, versionForDay } from './templateApply'
-import { templateCostArchivedText, templateCostGoneText, tileTemplateOf, type TemplateCostChange } from './templateCost'
+import { templateCostArchivedText, templateCostGoneText, templateWithField, tileTemplateOf, type BlockField, type TemplateCostChange } from './templateCost'
 
 // ─── What a block may keep for good ───
 
@@ -218,6 +218,12 @@ function chainOf(byId: ReadonlyMap<string, PlanBlock>, x: PlanBlock): { ids: str
     y = byId.get(next)
   }
   return { ids, round: false }
+}
+
+/** The hours (logical minutes) of the version's blocks on `on`, by their ids – also of one „po bloku” or beside another; null – the version gives it none. */
+export function templateHours(v: TemplateVersion, on: string): (id: string) => number | null {
+  const map = new Map(linkedOn(v, on).map((b) => [b.id, b]))
+  return (id) => (map.has(id) ? plannedStart(map.get(id)!, map) : null)
 }
 
 /** Whether `x` starts only after the block `id` – or never (a circle of its own): what follows it would never start. */
@@ -658,6 +664,27 @@ export function templateWithHour(t: Template, b: PlanBlock, plan: readonly PlanB
     versions.push(blocks.some((y, i) => y !== v.blocks[i]) ? { ...v, blocks } : v)
   }
   return { template: versions.some((v, i) => v !== t.versions[i]) ? { ...t, versions } : t, from: at.from, stayed: [...stayed] }
+}
+
+/** The place of a template's block as one value of it (`templateWithField`). */
+const PLACE: BlockField<BlockPlace> = {
+  value: placeOf,
+  steps: (b, from) => placeSteps(b, from).map((s) => ({ until: s.until, value: s.place })),
+  write: (b, value, steps) => withPlaceSteps(b, value, steps.map((s) => ({ until: s.until, place: s.value }))),
+  same: samePlace,
+  on: templatePlaceOn
+}
+
+/**
+ * The template with its block `blockId` at the hour `startMin` (the template's own hours) from `date` on (D1129 – „Co poprawić” of the week): the change of
+ * `templateWithHour` with no day to take the place from – the later versions where the block stands as it did there too; what follows it in the template (and the
+ * rest of its group) follows it on. The same template – it stands there already; a string – why not.
+ */
+export function templateWithStart(t: Template, blockId: string, startMin: number, date: string): TemplateCostChange | string {
+  const at = targetOn(t, date)
+  if (typeof at === 'string') return at
+  if (!at.version.blocks.some((x) => x.id === blockId && !isSessionEntry(x) && templateBlockIn(x, at.from))) return templateCostGoneText(t.name)
+  return templateWithField(PLACE, t, { date: at.from, blockId, today: at.from }, { startMin, anchor: null, alongside: null, besideMin: 0 })
 }
 
 /**

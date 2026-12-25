@@ -29,7 +29,8 @@ import {
   type TypeOf
 } from '../model/series'
 import type { DayTypeId } from '../model/settings'
-import { applyStepOp, freshSteps, sameStepList, stepsFrom, type Step, type StepOp } from '../model/steps'
+import { ownStepsChanged, type RoutinesNow } from '../model/routineSteps'
+import { freshSteps, sameStepList, stepsFrom, type Step, type StepOp } from '../model/steps'
 import { dayStart } from '../time/day'
 import { addDays } from '../time/zone'
 import { computeDay, type DayContext, type DayState } from './day'
@@ -183,11 +184,12 @@ export interface SeriesPatch {
 }
 
 /**
- * A block (of a version, of a day's entry) with its list changed by `op`; refused – why. No op: as it is.
+ * A block (of a version, of a day's entry) with its list changed by `op`; refused – why. No op: as it is. `now` – „Rutyny” put away: the steps it takes from
+ * its routine stay in the list written (D1130, `ownStepsChanged`); `day` – a day's entry: its list stays its own (T6894).
  */
-export function withStepsOp<T extends { steps: Step[] }>(b: T, op: StepOp | undefined): T | { error: string } {
+export function withStepsOp<T extends { steps: Step[]; routine?: string | null }>(b: T, op: StepOp | undefined, now?: RoutinesNow, day = false): T | { error: string } {
   if (!op) return b
-  const next = applyStepOp(b.steps, op)
+  const next = ownStepsChanged(b, op, now, day)
   return 'error' in next ? next : { ...b, steps: freshSteps(next.steps) }
 }
 
@@ -239,9 +241,9 @@ export function withEnd(s: Series, patch: Pick<SeriesPatch, 'until' | 'count'>, 
  * later), „To i następne” – from the occurrence's day. A version from that day with the change over the version in force
  * on it; the versions before it stay (the days gone by), one of the same date is replaced, the later ones get the change
  * too (each keeps what else it changed). The block's fields of the patch are only those changed (the panel sends what you
- * changed, never the whole block). Only its end changed: no version (`withEnd`).
+ * changed, never the whole block). Only its end changed: no version (`withEnd`). `now` – „Rutyny” put away: `withStepsOp`.
  */
-export function changedFrom(s: Series, from: string, patch: SeriesPatch): Series {
+export function changedFrom(s: Series, from: string, patch: SeriesPatch, now?: RoutinesNow): Series {
   if (patch.block === undefined && patch.rule === undefined && patch.special === undefined && patch.stepsOp === undefined) return s
   const at = from < s.start ? s.start : from
   const base = seriesVersionOn(s, at) ?? s.versions[0]!
@@ -250,7 +252,7 @@ export function changedFrom(s: Series, from: string, patch: SeriesPatch): Series
   // The op of the list on each version's own list (T790); refused on the version it starts in – nothing changes, on a later
   // one (its list full) – that one keeps its list.
   const apply = (v: SeriesVersion, f: string, first: boolean): SeriesVersion => {
-    const block = withStepsOp({ ...v.block, ...patch.block }, patch.stepsOp)
+    const block = withStepsOp({ ...v.block, ...patch.block }, patch.stepsOp, now)
     if ('error' in block && first) throw new SeriesEditError('invalid', block.error)
     return { from: f, block: 'error' in block ? { ...v.block, ...patch.block } : block, rule: patch.rule ? rule : v.rule, special: patch.special ?? v.special }
   }

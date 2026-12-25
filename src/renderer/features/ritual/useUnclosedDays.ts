@@ -23,6 +23,9 @@ const NONE: UnclosedDay[] = []
 /** The clicks writing now that change the days (`holdDays`). */
 const useHold = create<{ n: number }>(() => ({ n: 0 }))
 
+/** Whether such a click still writes (tests: the next one starts only after it, T6902). */
+export const daysHeld = (): boolean => useHold.getState().n > 0
+
 /**
  * A click of many writes („Zatwierdź” of the morning and its „Cofnij”): the days are read once, after all of them – not after each. The count is long (each
  * day's whole ritual) and stands in the main process before the click's next write.

@@ -57,7 +57,8 @@ import { saveBlockSteps, stepsAskScope } from '../steps/blockSteps'
 import { finishBySteps } from '../steps/stepsFinish'
 import { RoutineVersionPick, routineVersionShown } from '../steps/RoutineVersionPick'
 import { pickRoutineVersion, tickBlockStep } from '../../store/steps'
-import { routineStepsOf } from '@shared/model/routineSteps'
+import { featureOn } from '@shared/model/features'
+import { routineStepsOf, stepsBesideRoutine } from '@shared/model/routineSteps'
 import { removeSeries } from '../series/seriesActions'
 import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
@@ -190,6 +191,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const dense = useDense()
   const lanesWidth = useLaneDims().width
   const { rd, routines, requests, series } = useData()
+  const routinesOn = featureOn(rd, 'routines')
   const view = useData((s) => s.view)!
   const brightness = useMachine((s) => s.prefs.brightness)
   const theme = useTheme()
@@ -439,6 +441,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }, [pick, date, plan])
   const block = draft ?? plan.find((b) => b.id === selected) ?? null
   // D473: a block of a routine without steps of its own shows the routine's in „Kroki” (a new block's draft – its own list only).
+  // „Rutyny” put away (D1130): only the block's own steps beside them are seen – a change is written as ever, over the routine's list.
   const routineList = block && !draft ? routineStepsOf(block, routines, model.dayFile?.routineSteps, new Set(model.dayFile?.stepsDone[block.id] ?? [])) : null
   // D427: what the axis draws of a hidden calendar's blocks: the one whose panel is open (Ctrl K found it – or it was open when the
   // calendar was unchecked) and the ones that must stay (running, begun outside the plan – T1002), each with the calendar's name on its
@@ -456,7 +459,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     for (const i of axisItems.items) {
       const b = byId.get(i.id)
       const d = sourceDiff(b ? planSource(b, made.get(i.id)) : b, i.cost, date, o)
-      if (d) out.set(i.id, sourceDiffText(d))
+      if (d) out.set(i.id, sourceDiffText(d, featureOn(rd, 'routines')))
     }
     return out
   }, [axisItems, plan, templates, routines, model.state.settings, model.snapshot, rd, date, today])
@@ -1053,7 +1056,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   /**
    * A change of the steps of the block in the panel (`isDraft` as in `changeBlock`): the new block's go into its draft (over the
    * latest draft) – and once its first save has started, also after it as the block's own change (written, T1072); a block of the
-   * plan – as ever; a draft gone meanwhile – nothing. `fromRoutine` – the list is the block's routine's (D473, T1102).
+   * plan – as ever; a draft gone meanwhile – nothing. `fromRoutine` – the list is the block's routine's (D473, T1102; also one you do not see, D1130).
    */
   const changeSteps =(b: PlanBlock, op: StepOp, isDraft: boolean, fromRoutine = false): Promise<SaveAnswer> => {
     const o = { date, today, raw, series, names, patchDraft: (steps: PlanBlock['steps']) => patchBlockDraft(date, { steps }), scope: stepsScope.of(b.id) }
@@ -1584,7 +1587,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             newBlock={draft ? { add: (name) => (firstSave.of(draft.id) ? false : void changeBlock(draft, { name }, true)), discards: escapeDraft(firstSave.of(draft.id) != null, stored?.touched ?? false) === 'discard', ...(compact ? { onAdd: () => void addDraft(), onDiscard: discardDraft, saving: adding || firstRunning, dropsUntouched: stored?.plus === true } : {}) } : undefined}
             steps={
               <StepsEditor
-                steps={routineList?.steps ?? block.steps}
+                // T6884: a new block shows its own list, the one its changes are laid on; a saved one without a list of its own – its routine's.
+                steps={routinesOn ? (routineList?.steps ?? block.steps) : stepsBesideRoutine(block, routines, model.dayFile?.routineSteps)}
                 lengthMin={panelBlock!.durationMin}
                 ticks={!draft}
                 onTick={(id, done) => tickStep(block, id, done)}
@@ -1592,7 +1596,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                 removeAsks={() => stepsAskScope({ date, series, scope: stepsScope.of(block.id) }, block, draft != null, routineList != null)}
                 // D479; a list „na gorsze dni” the day keeps after the routine lost that version can go back to „zwykła” (T1116); a
                 // routine removed – no switch (T1124).
-                aside={routineVersionShown(routineList) ? <RoutineVersionPick version={routineList.version} onPick={(v) => void pickRoutineVersion(date, block, v, raw)} /> : undefined}
+                aside={routinesOn && routineVersionShown(routineList) ? <RoutineVersionPick version={routineList.version} onPick={(v) => void pickRoutineVersion(date, block, v, raw)} /> : undefined}
               />
             }
             place={draft ? undefined : dayPlace}

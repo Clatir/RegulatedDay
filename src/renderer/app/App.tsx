@@ -53,6 +53,7 @@ import { useGameFeed } from '../store/game'
 import { Wizard } from '../features/wizard/Wizard'
 import { patchWizard, useWizard, wizardShown } from '../features/wizard/wizardStore'
 import { useData } from '../store/data'
+import { featuresNow, pageShown, useFeatures } from '../store/features'
 import { Banners } from './Banners'
 import { PhoneKeptNotice, ProblemsBanner, QuestionsBanner } from './Questions'
 import { CompactContext } from '../components/compact'
@@ -86,7 +87,8 @@ export function useHotkeys(panels?: () => void): void {
         const page = DIGIT_PAGES[Number(digit) - 1]
         if (page) {
           e.preventDefault()
-          navigate(page)
+          // A screen put away (D1130) keeps its digit: the others do not move, its own does nothing.
+          if (pageShown(page, featuresNow())) navigate(page)
         }
       } else if (e.code === 'KeyS' && !e.shiftKey) {
         e.preventDefault()
@@ -206,7 +208,12 @@ function PageView({ page }: { page: Page }) {
 }
 
 export function App() {
-  const page = useUi((s) => s.page)
+  const asked = useUi((s) => s.page)
+  // D1130: a screen put away while it is open (here, on another device, by Ctrl K) or asked for before the folder was read – „Dziś” instead.
+  const page: Page = pageShown(asked, useFeatures()) ? asked : 'today'
+  useEffect(() => {
+    if (page !== asked) navigate(page)
+  }, [page, asked])
   const view = useWidget((s) => s.view)
   const status = useData((s) => s.view?.status ?? null)
   const wizardOpen = useWizard((s) => s.open)

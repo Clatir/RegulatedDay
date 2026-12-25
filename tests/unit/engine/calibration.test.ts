@@ -5,10 +5,12 @@
  * signals.
  */
 import { describe, expect, it } from 'vitest'
-import { calibrationPeriod, costEvidence, costProposals, inCalibration, reviewPrompt, timeProposals, timeSamples, type CalibrationDay, type CostEvidence } from '@shared/engine/calibration'
+import { calibrationPeriod, costEvidence, costProposals, inCalibration, lengthSetSince, reviewPrompt, timeProposals, timeSamples, type CalibrationDay, type CostEvidence } from '@shared/engine/calibration'
 import type { Pool } from '@shared/model/categories'
 import type { Answer } from '@shared/model/events'
-import { planBlock, type Template } from '@shared/model/plan'
+import { templateWithDuration } from '@shared/engine/templateCost'
+import { templateWithAdded } from '@shared/engine/templatePermanent'
+import { durationSteps, planBlock, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
 import { DEFAULT_SETTINGS, type RulesSettings } from '@shared/model/settings'
 import { modulesOfDay } from '@shared/engine/sideB'
 import { dayEnd } from '@shared/time/day'
@@ -129,6 +131,78 @@ describe('propozycje przeglądu', () => {
       { template: 't', block: 'y', fromMin: 25, toMin: 35 }
     ])
     expect(timeProposals([s(80), s(85), s(84), s(90)], [template], '2026-11-20')).toEqual([])
+  })
+
+  it('długość bloku ta sama co „zwykle trwa …”; ustawiona po początku pomiaru („Co poprawić”, „Na stałe w szablonie”) nie wraca (D1129)', () => {
+    const s = { category: 'analiza', plannedMin: 60, realMin: 84 }
+    const samples = [s, s, s, s, s]
+    // 60 × 1.4 = 85 by the multiplier; the hint's 75 – the same change, its number. Of „y” (25 → 35) the hint says something else: the review keeps its own.
+    const usual = (_c: string, minutes: number) => (minutes === 60 ? 75 : 60)
+    expect(timeProposals(samples, [template], '2026-11-20', { usual })[0]!.blocks.map((b) => [b.block, b.fromMin, b.toMin])).toEqual([['x', 60, 75], ['y', 25, 35]])
+    // As planned by the multiplier – no proposal, whatever the hint of the whole subcategory says of a shorter block.
+    const same = { ...s, realMin: 60 }
+    expect(timeProposals([same, same, same, same, same], [template], '2026-11-20', { usual })[0]!.blocks).toEqual([])
+    const set = (blocks: string[], date: string): Template =>
+      blocks.reduce((t, blockId) => {
+        const r = templateWithDuration(t, { date, blockId, today: date }, 75)
+        if (typeof r === 'string') throw new Error(r)
+        return r.template
+      }, template)
+    const left = (t: Template) => timeProposals(samples, [t], '2026-11-20', { since: '2026-11-02' })
+    // Accepted for tomorrow: today still has 60 min, the review leaves the block alone all the same.
+    expect(left(set(['x'], '2026-11-21'))[0]!.blocks.map((b) => b.block)).toEqual(['y'])
+    expect(left(set(['x'], '2026-11-10'))[0]!.blocks.map((b) => b.block)).toEqual(['y'])
+    // Set before the measuring began: measured with it – a proposal as any.
+    expect(left(set(['x'], '2026-10-20'))[0]!.blocks.map((b) => b.block)).toEqual(['x', 'y'])
+    expect(left(set(['x', 'y'], '2026-11-10'))).toEqual([])
+  })
+
+  it('długość ustawiona po początku pomiaru: każda droga, także po następnej wersji szablonu; blok dodany od tego czasu i inna zmiana bloku – mierzone jak zwykle (T6887)', () => {
+    const since = '2026-11-02'
+    const at = (t: Template, from: string, patch: (id: string) => object, more: PlanBlock[] = []) =>
+      withTemplateVersion(t, from, (v) => ({ blocks: [...v.blocks.map((b) => ({ ...b, ...patch(b.id) })), ...more] }))
+    const only = (id: string, patch: object) => (x: string) => (x === id ? patch : {})
+    const set = (t: Template) => ['x', 'y'].filter((id) => lengthSetSince(t, id, since))
+    const accepted = templateWithDuration(template, { date: '2026-11-10', blockId: 'x', today: '2026-11-09' }, 75)
+    if (typeof accepted === 'string') throw new Error(accepted)
+    expect(set(template)).toEqual([])
+    expect(set(accepted.template)).toEqual(['x'])
+    // A version made later has the block's 75 min and no step of the 60 gone by.
+    const later = at(accepted.template, '2026-11-15', only('y', { startMin: 610 }))
+    expect(durationSteps(later.versions.at(-1)!.blocks[0]!)).toEqual([])
+    expect(set(later)).toEqual(['x'])
+    // Changed in „Szablony”: a version of its own, of now or of a day to come.
+    expect(set(at(template, '2026-11-12', only('y', { durationMin: 40 })))).toEqual(['y'])
+    expect(set(at(template, '2026-11-24', only('y', { durationMin: 40 })))).toEqual(['y'])
+    expect(set(at(template, '2026-11-12', only('y', { startMin: 610, note: 'n' })))).toEqual([])
+    // Before the measuring began, or on its first day: every length measured is of the new one.
+    expect(set(at(template, '2026-10-20', only('x', { durationMin: 75 })))).toEqual([])
+    expect(set(at(template, since, only('x', { durationMin: 75 })))).toEqual([])
+    // A block put in since: one length on all its days; changed again after that – set.
+    const added = at(template, '2026-11-10', () => ({}), [planBlock({ id: 'w', categoryId: 'analiza', startMin: 900, durationMin: 30 })])
+    expect(lengthSetSince(added, 'w', since)).toBe(false)
+    expect(lengthSetSince(at(added, '2026-11-14', only('w', { durationMin: 45 })), 'w', since)).toBe(true)
+
+    // Put in from a day inside its version (D1119, T6898): „Na stałe w szablonie” – 45 min from 15.11 –, then „Na stałe” 60 min from 20.11.
+    const mine = planBlock({ id: 'nowy', categoryId: 'analiza', startMin: 900, durationMin: 45, origin: 'user' })
+    const put = templateWithAdded(template, mine, [mine], { date: '2026-11-14', delta: 0, holidays: [] })
+    if (typeof put === 'string') throw new Error(put)
+    const own = put.template.versions.at(-1)!.blocks.find((b) => b.since === '2026-11-15')!
+    expect([put.template.versions.length, own.durationMin]).toEqual([template.versions.length, 45])
+    expect(lengthSetSince(put.template, own.id, since)).toBe(false)
+    const longer = templateWithDuration(put.template, { date: '2026-11-20', blockId: own.id, today: '2026-11-19' }, 60)
+    if (typeof longer === 'string') throw new Error(longer)
+    expect(lengthSetSince(longer.template, own.id, since)).toBe(true)
+    // Measured from a day it was in the template already, before the change – and from one after it.
+    expect(lengthSetSince(longer.template, own.id, '2026-11-16')).toBe(true)
+    expect(lengthSetSince(longer.template, own.id, '2026-11-20')).toBe(false)
+
+    // The review: the block left alone; a category approved here stays on its list, with nothing more to change.
+    const s = { category: 'analiza', plannedMin: 60, realMin: 84 }
+    const both = at(later, '2026-11-16', only('y', { durationMin: 35 }))
+    const ask = (approved: boolean) => timeProposals([s, s, s, s, s], [both], '2026-11-20', { since, approved: () => approved })
+    expect(ask(false)).toEqual([])
+    expect(ask(true).map((p) => [p.category, p.blocks])).toEqual([['analiza', []]])
   })
 
   it('koszty: z co najmniej 5 dni z kategorią – zmiana kosztu bloku (całości, D695), która przewidziałaby sygnały, w zakresie −100…100 (D568)', () => {

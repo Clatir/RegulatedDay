@@ -11,10 +11,13 @@
  */
 import type { RawRecord, SeriesScope } from '@shared/api'
 import type { PlanBlock } from '@shared/model/plan'
-import { seriesOfBlock, type Series } from '@shared/model/series'
-import { applyStepOp, type StepOp } from '@shared/model/steps'
-import type { SaveAnswer } from '../../store/data'
-import { changeBlockSteps, changeSeriesSteps } from '../../store/steps'
+import { seriesOfBlock, seriesVersionOn, type Series } from '@shared/model/series'
+import { ownStepsChanged, routineUnread } from '@shared/model/routineSteps'
+import type { StepOp } from '@shared/model/steps'
+import { useData, type SaveAnswer } from '../../store/data'
+import { featureNow } from '../../store/features'
+import { toast } from '../../store/ui'
+import { changeBlockSteps, changeSeriesSteps, routinesNow } from '../../store/steps'
 import { blockName, type Names } from '../plan/blockView'
 import { askScope } from '../series/scopeAsk'
 import { occurrenceRuleText } from '../series/seriesForm'
@@ -25,7 +28,18 @@ import { stepsAnswer } from './stepsUi'
  * panel) – `StepsEditor.removeAsks`: Del then asks no question of its own (D462). A new block's draft never asks.
  */
 export function stepsAskScope(o: { date: string; series: readonly Series[]; scope: { current: SeriesScope | null } }, b: PlanBlock, isDraft: boolean, routineList = false): boolean {
-  return !isDraft && !routineList && o.scope.current == null && seriesOfBlock(o.series, b, o.date) != null
+  return !isDraft && !routineList && o.scope.current == null && seriesOfBlock(o.series, b, o.date) != null && !seriesOnHiddenRoutine(o.series, b, o.date)
+}
+
+/**
+ * „Rutyny” put away (D1130) and the series of `b` takes its steps from its routine (it has no list of its own): a change of the day's list is the day's own
+ * then, never asked about – as with „Rutyny” shown (T1102): a list of its own written into the series would no longer follow the routine on its other days.
+ */
+function seriesOnHiddenRoutine(list: readonly Series[], b: PlanBlock, date: string): boolean {
+  if (featureNow('routines')) return false
+  const s = seriesOfBlock(list, b, date)
+  const of = s ? seriesVersionOn(s, b.movedFrom ?? date)?.block : undefined
+  return !!of?.routine && !of.steps.length && useData.getState().routines.some((r) => r.id === of.routine && r.normal.length > 0)
 }
 
 /**
@@ -40,13 +54,23 @@ export async function saveBlockSteps(
   routineList = false
 ): Promise<SaveAnswer> {
   if (isDraft) {
-    const next = applyStepOp(b.steps, op)
-    if ('error' in next) return false
+    const next = ownStepsChanged(b, op, routinesNow())
+    if ('error' in next) {
+      toast(next.error, 'error', 6000)
+      return false
+    }
     o.patchDraft(next.steps)
     return true
   }
-  if (routineList) return stepsAnswer(op, await changeBlockSteps(o.date, b, op, o.raw))
+  if (routineList || seriesOnHiddenRoutine(o.series, b, o.date)) return stepsAnswer(op, await changeBlockSteps(o.date, b, op, o.raw))
   const of = seriesOfBlock(o.series, b, o.date)
+  // The occurrence's steps may be its routine's, and the routine is not known now (T6892): said before the scope is asked – no scope could be written.
+  const now = routinesNow()
+  const why = of ? routineUnread(b, now, now.away !== false || !b.steps.length) : null
+  if (why) {
+    toast(why, 'error', 6000)
+    return false
+  }
   const scope = of ? (o.scope.current ?? (await askScope('change', blockName(b, o.names), occurrenceRuleText(of, o.date, o.today)))) : 'only'
   if (!scope) return false
   if (of) o.scope.current = scope

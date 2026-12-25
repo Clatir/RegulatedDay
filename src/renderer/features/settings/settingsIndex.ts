@@ -5,6 +5,7 @@
  * test of the page (`tests/web/settings-page.test.ts`) checks that every id here is on the page.
  */
 import { DAY_TYPE_FIELDS, NUMBER_FIELDS, TOGGLE_FIELDS, shownField } from '@shared/model/fields'
+import { ALL_FEATURES, FEATURES, FEATURE_INFO, type FeatureId, type Features } from '@shared/model/features'
 import { MODULES, MODULE_NAMES } from '@shared/model/rd'
 import type { SearchRecord } from '@shared/search'
 import { SETTINGS_SECTIONS, sectionOf } from './settingsLayout'
@@ -27,6 +28,7 @@ export interface SettingField {
 
 /** Words only searched, of the sections (their titles are searched anyway). */
 export const SECTION_KEYS: Readonly<Record<string, string>> = {
+  'settings-modules': 'czego nie używasz ukryj pokaż funkcje',
   'settings-plan': 'równolegle bloki naraz',
   'settings-calendars': 'kalendarz wydarzenia ukryj pokaż',
   'settings-cases': 'termin terminy plan poranny ostrzegaj',
@@ -41,11 +43,23 @@ export const SECTION_KEYS: Readonly<Record<string, string>> = {
 /** The same on the phone, where the part of a computer is gone (T4267). */
 const PHONE_SECTION_KEYS: Readonly<Record<string, string>> = { 'settings-machine': 'jasność animacje przyciemnienie', 'settings-notices': 'przypomnienia' }
 
+/** The words „Czego nie używasz?” is found by, besides the names (D1130): a function put away has no other place left, so this is its way back. */
+const FEATURE_KEYS: Readonly<Record<FeatureId, string>> = {
+  goals: 'cel plan poranny',
+  sideB: 'poniedziałek plan poranny',
+  room: 'gra nuty nagrody strona',
+  stats: 'wykresy statystyka strona',
+  matrix: 'macierz eisenhowera ważne pilne priorytet sprawy widok',
+  routines: 'rutyna kroki strona',
+  assess: 'oceń pulę energia pasek'
+}
+
 /** What the page has besides the generated fields: the day types' table, the modules, this computer's, the data, the updates. */
 const LISTED: readonly SettingField[] = [
   ...DAY_TYPE_FIELDS.map((f): SettingField => ({ id: `field-daytype-${f.key}`, title: f.label, section: 'settings-daytypes', keys: 'typ dnia' })),
   { id: 'field-week', title: 'Typy dni tygodnia', section: 'settings-daytypes', keys: 'tydzień poniedziałek wtorek środa czwartek piątek sobota niedziela' },
   ...MODULES.map((m): SettingField => ({ id: `field-module-${m}`, title: MODULE_NAMES[m], section: 'settings-modules', keys: 'moduł' })),
+  ...FEATURES.map((id): SettingField => ({ id: `field-feature-${id}`, title: FEATURE_INFO[id].name, section: 'settings-modules', keys: `czego nie używasz ukryj pokaż funkcja ${FEATURE_KEYS[id]}` })),
   { id: 'field-cost-scale', title: 'Przelicz koszty ×N', section: 'settings-categories', keys: 'mnożnik skala pomnóż koszt kosztów' },
   // D662 (T3133): the field of the rows of subcategories (the first one is found).
   { id: 'field-default-length', title: 'Długość domyślna', section: 'settings-categories', keys: 'długość nowego bloku minut podkategoria wariant' },
@@ -86,6 +100,9 @@ export const SETTING_FIELDS: readonly SettingField[] = [
   ...TOGGLE_FIELDS.map((f): SettingField => ({ id: `field-${f.key}`, title: f.label, section: `settings-${f.group}` }))
 ]
 
+/** The fields of „Czego nie używasz?” by their id. */
+const AWAY: ReadonlyMap<string, FeatureId> = new Map(FEATURES.map((id) => [`field-feature-${id}`, id]))
+
 /** A section or a field the page has only with the data folder open (a pick of it without the folder says so); an unknown id – false. */
 export function needsDataFolder(id: string): boolean {
   const field = SETTING_FIELDS.find((f) => f.id === id)
@@ -96,9 +113,9 @@ export function needsDataFolder(id: string): boolean {
 /**
  * The records of the sections and of the fields for the search (kind `setting`; Enter opens `id` on the settings page). Without
  * the data folder open (`dataOpen` false) the page lacks the sections that need it – the box of the page leaves them out; Ctrl K
- * keeps them all (a pick of one that is not there ends with a message).
+ * keeps them all (a pick of one that is not there ends with a message). A function put away (`on`, D1130) says so: its field is its way back.
  */
-export function settingRecords(dataOpen = true, phone = false): SearchRecord[] {
+export function settingRecords(dataOpen = true, phone = false, on: Features = ALL_FEATURES): SearchRecord[] {
   // The phone has no sections of a computer (D812, TEL5): neither they nor their fields are found; in the ones it shares (the notices,
   // the look) only the fields it uses, under its own titles (T4267).
   const there = (section: string) => (dataOpen || !sectionOf(section)?.needsData) && !(phone && sectionOf(section)?.pcOnly)
@@ -111,7 +128,7 @@ export function settingRecords(dataOpen = true, phone = false): SearchRecord[] {
     return { kind: 'setting', id: s.id, title: titleOf(s.id), hint: 'w ustawieniach', ...(keys ? { keys } : {}) }
   })
   const fields = SETTING_FIELDS.filter((f) => there(f.section) && (dataOpen || !f.needsData) && !(phone && f.pcOnly)).map(
-    (f): SearchRecord => ({ kind: 'setting', id: f.id, title: phone && f.phoneTitle ? f.phoneTitle : f.title, hint: `w ustawieniach · ${titleOf(f.section)}`, ...(f.keys ? { keys: f.keys } : {}) })
+    (f): SearchRecord => ({ kind: 'setting', id: f.id, title: phone && f.phoneTitle ? f.phoneTitle : f.title, hint: `${AWAY.has(f.id) && !on[AWAY.get(f.id)!] ? 'ukryte · włączysz ' : ''}w ustawieniach · ${titleOf(f.section)}`, ...(f.keys ? { keys: f.keys } : {}) })
   )
   return [...sections, ...fields]
 }

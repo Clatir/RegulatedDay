@@ -8,8 +8,9 @@ import { dayRaw, setAsked, setSessionAnswer } from '@shared/data/dayEdits'
 import { deadlineAskKey, deadlineSkippedRaw } from '@shared/engine/caseDates'
 import { checkinPools, USUAL_ANSWERS } from '@shared/engine/checkin'
 import { behindAskKey } from '@shared/engine/morning'
-import { answerOf, ENERGY_ORDER_ASKED, GOALS_ASKED, morningHeadText, morningRows, morningSavedText, morningWrite, NO_ANSWER, picksBack, picksWithout, SIDE_B_ASKED, type MorningDay, type MorningListInput, type MorningPicks } from '@shared/engine/morningList'
+import { answerOf, ENERGY_ORDER_ASKED, fixesLeave, fixesLeft, GOALS_ASKED, morningBarDetail, morningClosing, morningHeadText, morningRows, morningSavedText, morningWrite, NO_ANSWER, ownRows, picksBack, picksWithout, SIDE_B_ASKED, writesSideB, type MorningDay, type MorningListInput, type MorningPicks } from '@shared/engine/morningList'
 import { seriesAnswerRaw } from '@shared/engine/series'
+import type { WeekFix } from '@shared/engine/weekFixes'
 import { WORSE_DAY_ASKED } from '@shared/engine/worseDay'
 import { placeLogical } from '@shared/time/day'
 import type { Answer } from '@shared/model/events'
@@ -262,5 +263,88 @@ describe('słowa karty', () => {
     expect(morningSavedText({ written: 1, of: 1, approved: true, boundary: '17:45' })).toBe('Zapisano 1 odpowiedź')
     expect(morningSavedText({ written: 2, of: 5, approved: false, boundary: null })).toBe('Zapisano 2 z 5 odpowiedzi – reszta czeka')
     expect(morningSavedText({ written: 0, of: 0, approved: true, boundary: '17:45' })).toBe('Plan zatwierdzony · granica 17:45')
+  })
+})
+
+describe('„Co poprawić” pod „Stroną B” (D1129): „Zatwierdź” go nie przyjmuje i nie zamyka', () => {
+  it('dni, które zamyka to samo kliknięcie, z odpowiedzią każdego (T6889); dzień bez odpowiedzi – poza nimi', () => {
+    const asked: MorningDay = { date: '2026-10-19', presence: true, end: { clear: false, at: 765, noWork: false } }
+    const days = [asked, closed]
+    expect(morningClosing(DATE, days)).toEqual({ [YESTERDAY]: 'asWritten' })
+    expect(morningClosing(DATE, days, { choice: { [`day:${asked.date}`]: 'free', [`day:${YESTERDAY}`]: NO_ANSWER } })).toEqual({ [asked.date]: 'free' })
+    expect(morningClosing(DATE, [{ ...asked, explain: { from: placeLogical(asked.date, 1000), asProject: false } }], { choice: { [`day:${asked.date}`]: 'workedUntil' } })).toEqual({ [asked.date]: 'asWritten' })
+    expect(morningClosing(DATE, [])).toEqual({})
+  })
+
+  it('tydzień policzony przy kliknięciu ma coś, czego wiersz nie pokazał (T6890): ten wiersz zostaje, reszta pliku wchodzi', () => {
+    const w = morningWrite({ ...NONE, sideB: '12.10–18.10', order: 'Ułóż pod energię' })
+    expect(writesSideB(w)).toBe(true)
+    expect(writesSideB(morningWrite({ ...NONE, sideB: '12.10–18.10', fixes: null, order: 'Ułóż pod energię' }))).toBe(false)
+    expect(fixesLeave([])).toBeNull()
+    expect(fixesLeave(undefined)).toBeNull()
+    expect(fixesLeave(null)).toEqual({ row: 'sideB', why: 'Strona B tygodnia czeka: poprawki szablonu nie są jeszcze policzone.' })
+    const leave = fixesLeave([{ id: 'a' } as WeekFix, { id: 'b' } as WeekFix])!
+    expect(leave.why).toBe('Strona B tygodnia czeka: 2 poprawki szablonu.')
+    const made = w.files[0]!.edit(null, leave.row)
+    expect(made.rows).toEqual(['order'])
+    expect(made.raw.asked).toEqual({ [ENERGY_ORDER_ASKED]: 'leave' })
+    expect(w.files[0]!.edit(null).rows).toEqual(['order', 'sideB'])
+  })
+
+  const fix = (id: string): WeekFix => ({ id, kind: 'start', template: 't', templateName: 'Roboczy', block: id, name: id, text: id, was: 780, to: 840, preset: true })
+  const only = (fixes: MorningListInput['fixes']): MorningListInput => ({ ...NONE, sideB: '12.10–18.10', fixes, boundary: '17:45' })
+  it('z poprawkami wiersz ma tylko „Cała tabela ▸” i czeka: nie zapisuje go żadna odpowiedź', () => {
+    const i = only([fix('a'), fix('b'), fix('c')])
+    expect(labels(i, 'sideB')).toEqual(['Cała tabela ▸'])
+    expect(row(i, 'sideB').preset).toBeNull()
+    for (const choice of [undefined, 'skip', 'show']) {
+      const w = morningWrite(i, choice ? { choice: { sideB: choice } } : {})
+      expect(w.rows).toEqual([])
+      expect(w.files).toEqual([])
+      expect(w.words).toEqual(['granica 17:45'])
+      expect(w.waits).toEqual([{ row: 'sideB', label: '3 poprawki szablonu', why: 'przyjmuje je tylko „Przyjmij zaznaczone”' }])
+      expect(fixesLeft(w)).toBe('3 poprawki szablonu')
+    }
+    expect(morningBarDetail(morningWrite(i)).text).toBe('Zapisze: granica 17:45. Bez odpowiedzi zostaje: 3 poprawki szablonu (przyjmuje je tylko „Przyjmij zaznaczone”)')
+    expect(morningWrite(only([fix('a')])).waits[0]).toMatchObject({ label: '1 poprawka szablonu', why: 'przyjmuje ją tylko „Przyjmij zaznaczone”' })
+  })
+  it('lista stoi, a zamknięcie dnia może dodać poprawkę (T6897): jedno zdanie na końcu, na pasku tylko, gdy nazywa tę listę', () => {
+    const [THU, FRI] = ['2026-10-15', '2026-10-16']
+    const with_ = (days: string[], fixes: MorningListInput['fixes'] = [fix('a')]) => morningWrite({ ...only(fixes), fixesOpen: days })
+    expect(with_([FRI]).waits).toEqual([{ row: 'sideB', label: '1 poprawka szablonu', why: 'przyjmuje ją tylko „Przyjmij zaznaczone”', more: 'Po zamknięciu piątku może dojść jeszcze poprawka.' }])
+    const bar = morningBarDetail(with_([FRI]))
+    expect(bar.text).toBe('Zapisze: granica 17:45. Bez odpowiedzi zostaje: 1 poprawka szablonu (przyjmuje ją tylko „Przyjmij zaznaczone”). Po zamknięciu piątku może dojść jeszcze poprawka.')
+    expect(bar.whole).toBe(bar.text)
+    expect(with_([FRI, THU]).waits[0]!.more).toBe('Po zamknięciu czwartku i piątku może dojść jeszcze poprawka.')
+    expect(['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-17', '2026-10-18'].map((d) => with_([d]).waits[0]!.more!.split(' ')[2])).toEqual(['poniedziałku', 'wtorku', 'środy', 'soboty', 'niedzieli'])
+    expect(with_(['2026-10-12', '2026-10-13', '2026-10-14']).waits[0]!.more).toBe('Po zamknięciu poniedziałku, wtorku i środy może dojść jeszcze poprawka.')
+    // Nothing on the list, or nothing known: no such sentence – the row itself waits (or is as any other).
+    expect(with_([], [fix('a')]).waits[0]).not.toHaveProperty('more')
+    expect(with_([FRI], null).waits[0]).not.toHaveProperty('more')
+    // Cut from the bar's words with the list itself; whole for a reader of the screen.
+    const day = { row: 'day', label: 'dzień', why: null }
+    const cutted = morningBarDetail({ words: [], waits: [day, day, day, ...with_([FRI]).waits] })
+    expect(cutted.text).toBe('Bez odpowiedzi zostaje: dzień · dzień i jeszcze 2')
+    expect(cutted.whole).toMatch(/\)\. Po zamknięciu piątku może dojść jeszcze poprawka\.$/)
+  })
+  it('nie policzone (albo tygodnia nie da się odczytać) – nic wiersza nie zamyka i nie ma „pomiń”; bez poprawek – sama tabela, jak dotąd', () => {
+    expect(labels(only(null), 'sideB')).toEqual(['pokaż ▸'])
+    expect(row(only(null), 'sideB').preset).toBeNull()
+    expect(morningWrite(only(null)).rows).toEqual([])
+    expect(morningWrite(only(null)).waits).toHaveLength(1)
+    for (const none of [[], undefined]) {
+      const w = morningWrite(only(none))
+      expect(labels(only(none), 'sideB')).toEqual(['pomiń', 'pokaż ▸'])
+      expect(w.rows).toEqual(['sideB'])
+      expect(w.files[0]!.edit(dayRaw(null, DATE)).raw).toMatchObject({ asked: { [SIDE_B_ASKED]: 'seen' } })
+      expect(fixesLeft(w)).toBeNull()
+    }
+  })
+  it('tabela rozwinięta przed policzeniem listy zostaje rozwinięta z nią i bez niej – to jeden wybór', () => {
+    const open: MorningPicks = { choice: { sideB: 'show' } }
+    for (const fixes of [null, [fix('a')], []]) expect(answerOf(row(only(fixes), 'sideB'), open)).toBe('show')
+  })
+  it('zaznaczenia poprawek to nie odpowiedź: pasek dalej zatwierdza resztę', () => {
+    expect(ownRows({ fixes: { a: false } }, null)).toEqual([])
   })
 })

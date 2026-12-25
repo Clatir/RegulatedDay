@@ -1,0 +1,8 @@
+{
+  "etap": "1.75.0 – „Mniej klikania 2”: iPhone (D1125, D1127, D1128)",
+  "items": [
+    {"id": "D1125", "opis": "Arkusz „Dodaj” z „Dziś · Jutro · 15 min · 30 min · Ważne”, „Do Skrzynki” i „Na oś · HH:MM”, a przy pustym polu „Prośba teraz” i „+ Blok”", "test": null, "passes": true},
+    {"id": "D1127", "opis": "Arkusz „Teraz” od dołu z dużymi przyciskami, zamyka się po wyborze, wynik z „Cofnij” pod linią", "test": null, "passes": true},
+    {"id": "D1128", "opis": "Własny link dodający sprawę do „Skrzynki” i instrukcja skrótu w ustawieniach telefonu", "test": null, "passes": true}
+  ]
+}

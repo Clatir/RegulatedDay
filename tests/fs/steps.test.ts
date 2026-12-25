@@ -11,15 +11,18 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { EditEntry } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
+import { putBlock } from '@shared/data/dayEdits'
 import { recordEdit } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
-import { tickEdits } from '@shared/engine/steps'
+import { blockStepsEdits, tickEdits } from '@shared/engine/steps'
 import { createDay } from '@shared/engine/createDay'
 import { seriesBlockId } from '@shared/engine/series'
 import { RULES_VERSION } from '@shared/model/events'
-import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
+import { dayFileFrom, planBlock, type PlanBlock } from '@shared/model/plan'
 import { requestFrom } from '@shared/model/requests'
+import type { Routine } from '@shared/model/routines'
 import { seriesFrom, seriesJson, seriesPlans, typeOfDays, type Series } from '@shared/model/series'
+import type { StepOp } from '@shared/model/steps'
 import { dayStart, logicalDayOf, placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { ALL_STEPS_TEXT, barStepText } from '@shared/widget'
@@ -112,6 +115,40 @@ describe('kroki na dwóch komputerach (T788)', () => {
     expect(a.folder.copyConflicts.size).toBe(0)
     expect(dayFileFrom(read(paths.day(DAY)), DAY).stepsDone.wd!.sort()).toEqual(['s1', 's2', 's4'])
     await a.folder.close('quit')
+  })
+
+  it('„Rutyny” schowane: A usuwa swój jedyny krok, B – z pliku sprzed tego, zapisem z kolejki albo kopią OneDrive – dopisuje drugi: kroki rutyny zostają w bloku dnia (T6894)', async () => {
+    const routine: Routine = { id: 'r1', name: 'Poranna', archived: false, normal: [{ id: 'woda', name: 'woda', min: 2 }, { id: 'kot', name: 'kot', min: 8 }], worse: [] }
+    const change = (raw: Record<string, unknown> | null, block: PlanBlock, op: StepOp) => {
+      const out = blockStepsEdits({ date: DAY, day: raw, block, op, task: null, routines: [routine], away: true })
+      if ('error' in out) throw new Error(out.error)
+      return out
+    }
+    const mine = planBlock({ id: 'wd', categoryId: 'rutyny', startMin: 10 * 60, durationMin: 30, origin: 'user', routine: 'r1' })!
+    const first = change({ schema: 1, date: DAY, blocks: [] }, mine, { op: 'add', id: 'leki', title: 'leki', after: null })
+    for (const way of ['kolejka', 'kopia'] as const) {
+      write(paths.day(DAY), first.day)
+      const clock = { now: placeLogical(DAY, 10 * 60) }
+      const a = await computer('pca', clock)
+      const b = await computer('pcb', clock)
+      const seen = (await b.folder.recordView(paths.day(DAY)))!
+      const block = dayFileFrom(seen, DAY).blocks[0]!
+      const added = change(seen, block, { op: 'add', id: 'kawa', title: 'kawa', after: null }).day
+      const before = (await a.folder.recordView(paths.day(DAY)))!
+      expect((await a.folder.edit(asEdits([recordEdit(paths.day(DAY), before, change(before, block, { op: 'remove', id: 'leki' }).day)!]))).map((o) => o.status)).toEqual(['applied'])
+      if (way === 'kolejka') expect((await b.folder.edit(asEdits([recordEdit(paths.day(DAY), seen, added)!]))).map((o) => o.status)).toEqual(['applied'])
+      else {
+        write(`days/2026/${DAY}-PCB.json`, added)
+        clock.now += 61_000
+        await a.folder.check()
+        expect(a.folder.copyConflicts.size).toBe(0)
+      }
+      const left = dayFileFrom(read(paths.day(DAY)), DAY).blocks[0]!.steps.map((s) => s.id)
+      // A copy has no version before both: the step removed comes back with it, as in every list – none is lost.
+      expect(left, way).toEqual(way === 'kolejka' ? ['woda', 'kot', 'kawa'] : ['woda', 'kot', 'leki', 'kawa'])
+      await a.folder.close('quit')
+      await b.folder.close('quit')
+    }
   })
 
   it('starsza wersja (bez kroków) zachowuje listę i odhaczenia przy zapisie innego pola bloku, dnia i zadania', async () => {
@@ -323,6 +360,74 @@ describe('kroki serii w turze zapisu (przegląd, T790)', () => {
   })
 })
 
+
+describe('„Rutyny” schowane, krok zmieniony z zakresem serii: własny wpis dnia nie zwija się do rutyny (T6894)', () => {
+  const open = async (id: string) => {
+    const hub = new DataHub({ userData: join(root, id), computer: () => id, computerName: id, appVersion: '1.76.0', runId: `run-${id}-${Math.random()}`, holidays: marketDay, idleSeconds: () => 0, log: () => undefined, writeGuardPlan: false, extraBackupDir: () => null, previousVersion: () => null, onChange: () => undefined })
+    expect(await hub.open(dataDir)).toBe(true)
+    return hub
+  }
+  const routine: Routine = { id: 'r1', name: 'Poranna', archived: false, normal: [{ id: 'woda', name: 'woda', min: 2 }, { id: 'kot', name: 'kot', min: 8 }], worse: [] }
+  const list = [{ id: 'woda', title: 'woda', order: 0, done: false, min: 2, fromRoutine: true as const }, { id: 'kot', title: 'kot', order: 1, done: false, min: 8, fromRoutine: true as const }, { id: 'leki', title: 'leki', order: 2, done: false }]
+  /** The settings with „Rutyny” put away, the routine and a daily series with `steps`; its block. */
+  const folderWith = (today: string, steps: typeof list) => {
+    const start = addDays(today, -7)
+    const block = { categoryId: 'inne', variantId: null, startMin: 22 * 60, durationMin: 60, fixed: false, background: null, costs: null, bgCostPct: null, note: '', name: 'Angielski', routine: 'r1', steps }
+    for (const of of ['routines', 'series']) mkdirSync(join(dataDir, of), { recursive: true })
+    write(paths.settings, { schema: 1, general: { features: { routines: false } } })
+    write(paths.record('routine', 'r1'), { schema: 1, ...routine })
+    write(paths.record('series', 'ang'), seriesJson({ id: 'ang', root: 'ang', start, until: null, count: null, versions: [{ from: start, block, rule: { kind: 'daily' }, special: 'held' }], archived: false }))
+    return block
+  }
+  // Days from today; the entry's hour – the series' own (written by the app) or moved on its day; no block in the target – the list of „Szablony”.
+  it.each([
+    { name: '„Cała seria” z dnia z przesuniętym wpisem', on: 2, scope: 'all', startMin: 21 * 60, from: 'dzień', left: [] },
+    { name: '„To i następne” z dnia z przesuniętym wpisem', on: 2, scope: 'following', startMin: 21 * 60, from: 'dzień', left: [] },
+    { name: '„Cała seria” z dziś, wpis jak w serii', on: 0, scope: 'all', startMin: 22 * 60, from: 'dzień', left: [] },
+    { name: '„Cała seria” z „Szablonów”, dziś wpis jak w serii', on: 0, scope: 'all', startMin: 22 * 60, from: 'szablony', left: [] },
+    { name: '„Tylko to”', on: 2, scope: 'only', startMin: 22 * 60, from: 'dzień', left: ['woda', 'kot', 'leki'] }
+  ] as const)('$name: A usuwa swój krok, B – z pliku sprzed tego – dopisuje drugi; kroki rutyny zostają w dniu', async ({ on, scope, startMin, from, left }) => {
+    const today = logicalDayOf(Date.now())
+    const day = addDays(today, on)
+    const block = folderWith(today, list)
+    mkdirSync(join(dataDir, 'days', day.slice(0, 4)), { recursive: true })
+    const occ = planBlock({ ...block, id: seriesBlockId(day, 'ang'), startMin, origin: 'series', sourceId: 'ang' })!
+    const before = putBlock({ schema: 1, date: day, blocks: {} }, occ)
+    write(paths.day(day), before)
+    const added = blockStepsEdits({ date: day, day: before, block: occ, op: { op: 'add', id: 'kawa', title: 'kawa', after: null }, task: null, routines: [routine], away: true })
+    if ('error' in added) throw new Error(added.error)
+    const hubs = [await open('pca'), await open('pcb')] as const
+    try {
+      const ids = () => dayFileFrom(read(paths.day(day)), day).blocks.find((b) => b.id === occ.id)!.steps.map((s) => s.id)
+      const out = await hubs[0].seriesChange(from === 'dzień' ? { date: day, blockId: occ.id } : { seriesId: 'ang' }, scope, { stepsOp: { op: 'remove', id: 'leki' } })
+      expect([out.ok, out.error, ids()]).toEqual([true, null, ['woda', 'kot']])
+      expect(seriesFrom(read(paths.record('series', 'ang')))!.versions.at(-1)!.block.steps.map((s) => s.id)).toEqual(left)
+      expect((await hubs[1].edit([recordEdit(paths.day(day), before, added.day)!])).map((o) => o.status)).toEqual(['applied'])
+      expect(ids()).toEqual(['woda', 'kot', 'kawa'])
+    } finally {
+      for (const h of hubs) await h.close('quit')
+    }
+  })
+
+  it('seria w „Szablonach”: krok dopisany i usunięty – dziś zostają kroki rutyny, a następna zmiana serii (godzina, krok) dalej dotyczy też dziś', async () => {
+    const today = logicalDayOf(Date.now())
+    folderWith(today, [])
+    const hub = await open('pca')
+    try {
+      const change = async (patch: Record<string, unknown>) => {
+        expect(await hub.seriesChange({ seriesId: 'ang' }, 'all', patch)).toMatchObject({ ok: true, error: null })
+        const b = dayFileFrom(read(paths.day(today)), today).blocks.find((x) => x.id === seriesBlockId(today, 'ang'))!
+        return [b.startMin, b.steps.map((s) => s.id), seriesFrom(read(paths.record('series', 'ang')))!.versions.at(-1)!.block.steps.map((s) => s.id)]
+      }
+      expect(await change({ stepsOp: { op: 'add', id: 'leki', title: 'leki', after: null } })).toEqual([22 * 60, ['woda', 'kot', 'leki'], ['woda', 'kot', 'leki']])
+      expect(await change({ stepsOp: { op: 'remove', id: 'leki' } })).toEqual([22 * 60, ['woda', 'kot'], []])
+      expect(await change({ block: { startMin: 21 * 60 } })).toEqual([21 * 60, ['woda', 'kot'], []])
+      expect(await change({ stepsOp: { op: 'add', id: 'kawa', title: 'kawa', after: null } })).toEqual([21 * 60, ['woda', 'kot', 'kawa'], ['woda', 'kot', 'kawa']])
+    } finally {
+      await hub.close('quit')
+    }
+  })
+})
 
 describe('dzień uszkodzony a nieczytelny w `caseDays` (przegląd 4, T792)', () => {
   it('plik dnia uszkodzony – w `broken`, nie w `files`; dzień czytelny – w `files`', async () => {

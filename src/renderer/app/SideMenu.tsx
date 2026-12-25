@@ -2,10 +2,11 @@
 /**
  * The side menu of the main window: one list in the order of PAGES (the settings right under the history, D306) and, at the
  * bottom, „Szukaj” – the visible way into the search palette (D469), with its shortcut shown like the screens' ones – and „Skróty”, the list
- * of shortcuts (F1, UX15).
+ * of shortcuts (F1, UX15). A screen put away in „Czego nie używasz?” (D1130) is not here; the others keep their digits.
  */
 import { navigate, PAGES, type Page } from '../store/ui'
 import { openSearch } from '../features/search/searchStore'
+import { pageShown, useFeatures } from '../store/features'
 import { toggleShortcuts } from '../store/help'
 import { cx } from '../components/ui'
 import { PAGE_LABEL, pageKeys, SEARCH_KEYS, SEARCH_LABEL, SHORTCUTS_KEYS, SHORTCUTS_LABEL } from './pages'
@@ -49,10 +50,11 @@ function ShortcutsItem() {
 }
 
 export function SideMenu({ page }: { page: Page }) {
+  const on = useFeatures()
   return (
     <nav className="flex w-[176px] shrink-0 flex-col overflow-y-auto border-r border-line bg-side px-2 py-3" data-testid="side-menu">
       <div className="flex flex-col gap-0.5">
-        {PAGES.map((p) => (
+        {PAGES.filter((p) => pageShown(p, on)).map((p) => (
           <NavItem key={p} page={p} active={page === p} keys={pageKeys(p)} />
         ))}
       </div>

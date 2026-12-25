@@ -11,6 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { DataView } from '@shared/api'
 import { daysViewOf, threeDays, agendaDates, weekDates, weekViewOf, type HorizonBlock, type HorizonDay } from '@shared/engine/week'
 import { allDayDraft } from '@shared/model/allDay'
+import { rdFrom } from '@shared/model/rd'
 import { weekStart } from '@shared/time/day'
 import { WeekPage } from '@renderer/features/week/WeekPage'
 import { useDaysView, useWeekView } from '@renderer/store/horizon'
@@ -86,6 +87,15 @@ describe('przełącznik widoków „Tydzień · 3 dni · Agenda” (T936)', () =
     expect(q('week-mode-week')!.getAttribute('aria-pressed')).toBe('true')
     expect(all('[data-testid^="week-col-"]')).toHaveLength(7)
     expect(q('week-title')!.getAttribute('data-week')).toBe('2026-11-16')
+    expect(q('goals-panel')).not.toBeNull()
+  })
+
+  it('„Cele miesiąca” schowane w „Czego nie używasz?” (D1130): „Tydzień” bez paska celów, siatka i tytuł zostają; włączone wracają', async () => {
+    useData.setState({ rd: rdFrom({ general: { features: { goals: false } } }) })
+    await mount()
+    expect(q('goals-panel')).toBeNull()
+    expect(all('[data-testid^="week-col-"]')).toHaveLength(7)
+    await act(async () => useData.setState({ rd: rdFrom({}) }))
     expect(q('goals-panel')).not.toBeNull()
   })
 

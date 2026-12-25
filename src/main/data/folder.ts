@@ -53,6 +53,7 @@ import { gameView, regenWaysOf, ROOM_ITEMS, storedWays, type Celebration, type G
 import { sideBOf, storedModules, type DayMeasure, type MeasureModules, type SideB } from '@shared/engine/sideB'
 import type { DaySummary } from '@shared/engine/daySummary'
 import { periodFrom, statsOf, type DayStats, type StatsPeriod, type StatsResult } from '@shared/engine/stats'
+import { blockSamples, durationHint, hintRulesOf } from '@shared/durationHint'
 import { blockDurations, DURATION_HISTORY_DAYS, durationHistoryOf, holdsAdded, type DurationHistory, type DurationSample } from '@shared/engine/durationHistory'
 import { PAST_BLOCK_DAYS, pastBlocksOf, pastBlockSamples, type PastBlock } from '@shared/similar'
 import { calibrationPeriod, costProposals, feltCosts, feltCountsOf, feltDays, inCalibration, timeProposals, type CalibrationDay, type CalibrationPeriod, type CostEvidence, type CostProposal, type FeltCounts, type FeltEstimate, type TimeProposal, type TimeSample } from '@shared/engine/calibration'
@@ -66,7 +67,7 @@ import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_
 import { sameCosts } from '@shared/model/blockCosts'
 import { placeOf, type LoggedPools, type Pool } from '@shared/model/categories'
 import { dayFileFrom, lectureFrom, templateFrom, type DayFile, type LectureSeries, type PlanBlock, type Template } from '@shared/model/plan'
-import { MODULES, personName, RD_SCHEMA, rdFrom, type ModuleId, type WriteOnceField } from '@shared/model/rd'
+import { MODULES, personName, proposalKey, RD_SCHEMA, rdFrom, type ModuleId, type WriteOnceField } from '@shared/model/rd'
 import { runningRequestOf } from '@shared/engineView'
 import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfter, CLICK_UNDO_MS, CLICK_UNDO_WRITE_MS, FELT_DAY_CLOSED_TEXT, FELT_DAY_FROZEN_TEXT, FELT_GONE_TEXT, FELT_NO_ENERGY_TEXT, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type RunningRequest } from '@shared/widget'
 import { feltAskFact, feltEndAt, feltRated } from '@shared/engine/feltAsk'
@@ -78,6 +79,8 @@ import { shortNightOf, type ShortNight } from '@shared/engine/shortNight'
 import { acceptCheckinAt, acceptedCheckinEvent, CHECKIN_DONE_TEXT, CHECKIN_GONE_TEXT, CHECKIN_SKIPPED_DAY_TEXT, checkedIn, checkinEvent, checkinOpen, strandedCheckin, USUAL_ANSWERS, type CheckinWriteResult } from '@shared/engine/checkin'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
+import { featureOn } from '@shared/model/features'
+import { ownSteps } from '@shared/model/routineSteps'
 import { routineCostsOf, routineFrom, routinesRegenAfterOf, type Routine } from '@shared/model/routines'
 import { countDatesToRead, ruleDates, seriesFrom, seriesLast, seriesPlans, typeOfDays, type Series, type SeriesPlan } from '@shared/model/series'
 import type { CsvDay } from '@shared/engine/csv'
@@ -114,6 +117,13 @@ export const PHONE_KEPT_MS = 10 * 60_000
  * and OneDrive is seen bringing files here (`PHONE_COPY_DELIVERY_MS`, T4753); otherwise counted again from the next look.
  */
 export const PHONE_COPY_WAIT_MS = 10 * 60_000
+/**
+ * A record a block still names whose file is not in the folder, with no removal of it known: this long from the first look that missed it it may still be on its way – then
+ * it is taken for gone (T6899: a folder restored from a backup has no history to tell it).
+ */
+export const NAMED_WAIT_MS = 10 * 60_000
+/** The kinds of records others name by their id (a block its routine, a day its template), so that one not there must be told: gone, or not known now. */
+const NAMED_KINDS = ['template', 'routine'] as const
 
 /**
  * OneDrive brings files here while another device's presence file was seen changing within this long (T4753): a device on refreshes it
@@ -192,6 +202,8 @@ const CELEBRATED_FILE = 'celebrated.json'
 const REGRADE_FILE = 'regrade.json'
 /** The facts owed to entries of „Zastosuj szablon” waiting for the folder (D552, T1960), in this computer's state folder. */
 const OWED_FILE = 'owed.json'
+/** The records others name that are not here (T6899, `goneRecords`), kept over a restart: a phone's app works a few minutes at a time. */
+const MISSED_FILE = 'missed.json'
 /** What became of facts owed is kept this long (the line of „Szablony” and its „Cofnij”). */
 const OWED_KEEP_MS = 24 * 3_600_000
 /** „Prośba ▸” ranks the people by the requests of this many days (D311). */
@@ -326,6 +338,8 @@ export interface FolderOptions {
    * OneDrive” – the raw answer, not the 5 min of `oneDriveRunning`); default: as `oneDriveRunning`.
    */
   oneDriveProcess?: () => boolean
+  /** A phone: when its last sync that brought the whole folder ended (null – none known). A computer has none: OneDrive brings its files. */
+  syncedAt?: () => number | null
   /** How the previous run of this folder ended (its life marker): an end without a close writes the observation's end. */
   previousRun?: { lastAt: number; clean: boolean } | null
   /** The first day of the ritual: days from it are closed and frozen (null – none yet, before its screens, T482). */
@@ -557,6 +571,12 @@ export class DataFolder {
   private observing = true
   private lastCompact = 0
   private readonly listed = new Map<string, string[]>()
+  /** What a list for showing could not read now (its folder → the files left out, or the folder itself when it was never listed): unknown, never „none” (T6892). */
+  private readonly unreadIn = new Map<string, readonly string[]>()
+  /** The folders of records whose last listing was read (the names in `listed` are of now). */
+  private readonly listedNow = new Set<string>()
+  /** Records others name that are not here (`goneRecords`, `MISSED_FILE`): since when, null – known to be gone; not read from the state folder yet – null. */
+  private missed: Map<string, number | null> | null = null
   private readonly rulesVersion: number
   private editSeq = 0
   /** D511: rd.json as read when it said the move of sessions is made (T1419) – the same record is not parsed again. */
@@ -983,11 +1003,17 @@ export class DataFolder {
     try {
       names = (await this.o.fs.list(join(this.o.dataDir, dir))).filter((e) => !e.dir && e.name.endsWith('.json')).map((e) => e.name)
       this.listed.set(dir, names)
+      this.listedNow.add(dir)
     } catch (e) {
+      this.listedNow.delete(dir)
       const before = this.listed.get(dir)
-      if (!before) throw e
+      if (!before) {
+        if (lenient) this.unreadIn.set(dir, [dir])
+        throw e
+      }
       names = before
     }
+    const unread: string[] = []
     const rels = new Set(names.map((n) => `${dir}/${n}`))
     if (own) for (const rel of this.queue.relsUnder(dir)) rels.add(rel)
     const list = [...rels].sort().filter((rel) => {
@@ -1006,11 +1032,14 @@ export class DataFolder {
         if (lenient && e instanceof UnknownRecordError) {
           const id = classify(rel)?.id
           if (day && id) day.unknown.push(id)
+          // A broken one is told by `problems` and stays so till restored: a list waiting for it would wait for good.
+          if (!e.broken) unread.push(rel)
           return undefined
         }
         throw e
       }
     })
+    if (lenient) this.unreadIn.set(dir, unread.sort())
     const out: unknown[] = []
     for (const raw of raws) {
       if (raw === undefined) continue
@@ -1170,6 +1199,65 @@ export class DataFolder {
     return (await this.cachedDir(ID_COLLECTIONS[kind], (v) => v, true, true)) as Array<Record<string, unknown>>
   }
 
+  /** The files the last lists for showing left out – there, but not readable now and never read before (broken – `problems`) – or a whole folder that could not be listed. */
+  unreadRecords(): string[] {
+    return [...this.unreadIn.values()].flat().sort()
+  }
+
+  /**
+   * The templates and routines known to be gone (T6892). A block names its routine and a day its template by the id alone, so one that is not among the records is
+   * gone only when something says so – its removal waits in your queue, or the last version its history keeps is a removal; a file OneDrive has not brought yet, or
+   * one that cannot be read now, is unknown, never „none”. One of `named` with nothing to tell it is taken for gone `NAMED_WAIT_MS` after the first look that missed it
+   * (T6899), on a computer by the folder settled now, on a phone by a whole sync that long after it (its app works a minute at a time – never settled). A folder away or
+   * not listed, or OneDrive not running on the computer, starts the wait again; a file that comes ends both.
+   */
+  async goneRecords(named: readonly string[] = []): Promise<string[]> {
+    const now = this.clock.now()
+    const phone = this.device === 'phone'
+    const brings = phone || (this.o.oneDriveProcess ?? this.o.oneDriveRunning)()
+    // The latest moment by which a file on its way would be here.
+    const told = phone ? (this.o.syncedAt?.() ?? null) : this.settle.settled(now) ? now : null
+    const missed = (this.missed ??= this.missedKept())
+    const was = JSON.stringify([...missed])
+    for (const kind of NAMED_KINDS) {
+      const dir = ID_COLLECTIONS[kind]
+      const here = new Set((this.listed.get(dir) ?? []).map((n) => `${dir}/${n}`))
+      // Your removal still in the queue: gone for this computer (what `overlay` shows), whether its file is there or not.
+      const queued = this.queue.relsUnder(dir)
+      const removed = new Set(queued.filter((rel) => this.queue.pending.some((e) => e.rel === rel && e.remove) && this.queue.overlay(rel, {}) === undefined))
+      const isHere = (rel: string) => !removed.has(rel) && (here.has(rel) || queued.includes(rel))
+      for (const rel of [...missed.keys()]) if (isHere(rel)) missed.delete(rel)
+      for (const rel of removed) missed.set(rel, null)
+      let whole = this.listedNow.has(dir)
+      const unread = () => {
+        whole = false
+      }
+      for (const id of await this.history.ids(kind, unread)) {
+        const rel = paths.record(kind, id)
+        if (whole && !isHere(rel) && missed.get(rel) !== null && (await this.history.lastReason(kind, id, ['conflict'], unread)) === 'delete' && whole) missed.set(rel, null)
+      }
+      for (const rel of named) {
+        const since = missed.get(rel)
+        if (!rel.startsWith(`${dir}/`) || isHere(rel) || since === null) continue
+        if (!brings || !this.listedNow.has(dir)) missed.delete(rel)
+        else if (since === undefined || since > now) missed.set(rel, now)
+        else if (told != null && told - since >= NAMED_WAIT_MS) missed.set(rel, null)
+      }
+    }
+    if (JSON.stringify([...missed]) !== was) await this.stateEdit<[string, number | null]>(MISSED_FILE, 'missed', () => [...missed]).catch(() => false)
+    // Said only of a folder listed in this run: kept from before alone, it may have come back meanwhile.
+    return [...missed].flatMap(([rel, since]) => (since === null && this.listed.has(rel.slice(0, rel.indexOf('/'))) ? [rel] : [])).sort()
+  }
+
+  /** What the last run knew of the records missed; not readable – counted again. */
+  private missedKept(): Map<string, number | null> {
+    try {
+      return new Map(this.stateItems<[string, number | null]>(MISSED_FILE, 'missed').filter((x) => Array.isArray(x) && typeof x[0] === 'string' && (x[1] === null || typeof x[1] === 'number')))
+    } catch {
+      return new Map()
+    }
+  }
+
   /**
    * The days' files of the folder (their names alone), with the new days waiting in the queue (the folder away) – of the years from
    * `fromYear` on; a list that cannot be read is told (`unread`) and leaves the rest.
@@ -1279,7 +1367,12 @@ export class DataFolder {
       }
       const names = namesOn(date)
       // An occurrence of a series is found as its series (one record, D401), never once per day.
-      return plan.filter((b) => b.origin !== 'series').map((b) => ({ date, id: b.id, title: blockName(b, names), note: b.note, ...(b.steps.length ? { steps: b.steps.map((x) => ({ title: x.title })) } : {}) }))
+      return plan
+        .filter((b) => b.origin !== 'series')
+        .map((b) => {
+          const steps = ownSteps(b, routines, !featureOn(rd, 'routines'))
+          return { date, id: b.id, title: blockName(b, names), note: b.note, ...(steps.length ? { steps: steps.map((x) => ({ title: x.title })) } : {}) }
+        })
     })
     return { blocks: per.flat(), complete }
   }
@@ -2489,7 +2582,13 @@ export class DataFolder {
     // The proposals go against the values the window changes – its own view, with your edits still in the queue.
     const inp = await this.inputs(true)
     const settings = settingsOn(inp.changes, today, at)
-    const out = { period, time: timeProposals(samples, inp.templates, today), costs: costProposals(evidence, settings), felt }
+    // D1129: the lengths „zwykle trwa …” says are the review's too, and one set since the measuring began is not proposed again.
+    const rd = samples.length ? rdFrom(await this.recordView(paths.settings)) : null
+    const rules = rd && hintRulesOf(rd.general)
+    const history = rules && (await this.durationHistory(at).catch(() => null))
+    const usual = (category: string, minutes: number) => durationHint(blockSamples(history, category), minutes, rules)?.minutes ?? null
+    const approved = (category: string) => rd?.calibrationReview.applied.includes(proposalKey('time', category)) === true
+    const out = { period, time: timeProposals(samples, inp.templates, today, { since: period.from, usual, approved }), costs: costProposals(evidence, settings), felt }
     if (!o.felt) return out
     // T3566: the days of the felt costs – while the period runs, its own (counted above, once); after it, the recent qualifying ones.
     const days = feltDays(all, today)

@@ -453,6 +453,18 @@ describe('jeszcze jeden krok – w arkuszu, zamknięcie po nim', () => {
     expect(await left('Masło', { ok: true, why: null }, 'Masło i ser')).toBe('Masło i ser')
   })
 
+  it('„Ocena puli” schowana w „Czego nie używasz?” (D1130): nie ma jej w arkuszu, a schowana w trakcie wraca z kroku do przycisków', async () => {
+    await open(front({ noAssess: true }))
+    expect(q('bar-group-assess')).toBeNull()
+    expect(q('bar-more-actions')).not.toBeNull()
+    await draw(front())
+    await tap('bar-group-assess')
+    expect(q('bar-assess-head-10')).not.toBeNull()
+    await draw(front({ noAssess: true }))
+    expect(q('bar-assess-head-10')).toBeNull()
+    expect(q('bar-more-actions')).not.toBeNull()
+  })
+
   it('„Ocena puli”: wybór puli w arkuszu, po nim zamknięty; „Koszt ▸”: ±1 zostawia arkusz, „Gotowe” zamyka', async () => {
     await open(front())
     await tap('bar-group-assess')

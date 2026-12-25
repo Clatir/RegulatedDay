@@ -9,18 +9,21 @@
  * następne” / „Cała seria” go through `changeSeriesSteps` (the series API, D401, D404 – its own „Cofnij” toast).
  */
 import type { RawRecord, SeriesScope } from '@shared/api'
+import { mayBeThere } from '@shared/data/parsedView'
 import { paths } from '@shared/data/paths'
 import { caseDayToRead, scheduledOf } from '@shared/engine/cases'
 import { blockStepsEdits, routineSaveEdits, routineVersionEdits, taskStepsEdits, taskTickEdits, templateStepsChanged, tickEdits } from '@shared/engine/steps'
 import { templateJson } from '@shared/model/defaults'
 import { dayFileFrom, templateFrom, type PlanBlock } from '@shared/model/plan'
 import { requestFrom } from '@shared/model/requests'
+import { featureOn } from '@shared/model/features'
+import { ROUTINE_BROKEN_TEXT, ROUTINE_UNREAD_TEXT, type RoutinesNow } from '@shared/model/routineSteps'
 import type { Routine, RoutineVersion } from '@shared/model/routines'
 import type { Step, StepOp } from '@shared/model/steps'
 import { logicalDayOf } from '@shared/time/day'
 import { changeSeries, changeSeriesWith } from '../features/series/seriesActions'
 import { change, DAY_UNREADABLE, undoFiles, type CaseResult, type CaseUndoFile } from './cases'
-import { BROKEN_FILE_TEXT, rawRecord, useData, type SaveAnswer } from './data'
+import { BROKEN_FILE_TEXT, brokenRels, rawRecord, useData, type SaveAnswer } from './data'
 
 /** What a change of steps did: saved (written or waiting for the folder), its outcomes, its „Cofnij” (`undoSteps`). */
 export type StepsResult = Omit<CaseResult, 'id'>
@@ -50,8 +53,20 @@ function blockChange(date: string, block: PlanBlock, seen: RawRecord | null | un
   }).then(result)
 }
 
-/** The routines the window knows now (D473: the list of a block's routine without steps of its own). */
-const routinesNow = (): readonly Routine[] => useData.getState().routines
+/**
+ * The routines the window knows now (D473: the list of a block's routine without steps of its own) and whether „Rutyny” are put away (D1130): their steps
+ * are not shown then, but the lists written still have them – they come back whole. The settings or a routine that cannot be read now are said to be so (T6892).
+ */
+export const routinesNow = (): RoutinesNow => {
+  const d = useData.getState()
+  const unread = (id: string) => (mayBeThere(d, 'routine', id) ? (brokenRels([paths.record('routine', id)]).length ? ROUTINE_BROKEN_TEXT : ROUTINE_UNREAD_TEXT) : null)
+  return { routines: d.routines, away: d.unread.has(paths.settings) ? null : !featureOn(d.rd, 'routines'), unread }
+}
+/** … for what only the card and the switch of the version do: none while they are put away. */
+const cardRoutines = (): readonly Routine[] => {
+  const r = routinesNow()
+  return r.away ? [] : r.routines
+}
 
 /**
  * A step of a block ticked off (`done`) or not on its day (the panel's box – D440): never a change of the block itself (a
@@ -60,7 +75,7 @@ const routinesNow = (): readonly Routine[] => useData.getState().routines
  * window knows it, for one not readable now. `finished` – saved, and the tick made the list whole (D474: the block then ends).
  */
 export async function tickBlockStep(date: string, block: PlanBlock, stepId: string, done: boolean, seen?: RawRecord | null): Promise<StepsDone> {
-  return withList(date, block, seen, (day, task) => tickEdits({ date, day, block, stepId, done, task, routines: routinesNow() }))
+  return withList(date, block, seen, (day, task) => tickEdits({ date, day, block, stepId, done, task, ...routinesNow() }))
 }
 
 /** What a tick or a routine's save did: as `StepsResult`, and the list after it with `finished` (saved and whole – D474). */
@@ -84,7 +99,7 @@ async function withList(date: string, block: PlanBlock, seen: RawRecord | null |
  * panel (`stepsDone`). `steps` of the answer – the list after it (its „N z M”), `finished` – it is whole.
  */
 export function saveRoutineSteps(date: string, block: PlanBlock, version: RoutineVersion, done: readonly string[], seen?: RawRecord | null, undone: readonly string[] = []): Promise<StepsDone> {
-  return withList(date, block, seen, (day, task) => routineSaveEdits({ date, day, block, version, done, undone, task, routines: routinesNow() }))
+  return withList(date, block, seen, (day, task) => routineSaveEdits({ date, day, block, version, done, undone, task, routines: cardRoutines() }))
 }
 
 /**
@@ -94,7 +109,7 @@ export function saveRoutineSteps(date: string, block: PlanBlock, version: Routin
  * the list of the block's routine (D473) – the routine's list with the change becomes the block's own (T1102).
  */
 export function changeBlockSteps(date: string, block: PlanBlock, op: StepOp, seen?: RawRecord | null): Promise<StepsResult> {
-  return blockChange(date, block, seen, (day, task) => blockStepsEdits({ date, day, block, op, task, routines: routinesNow() }))
+  return blockChange(date, block, seen, (day, task) => blockStepsEdits({ date, day, block, op, task, ...routinesNow() }))
 }
 
 /**
@@ -102,7 +117,7 @@ export function changeBlockSteps(date: string, block: PlanBlock, op: StepOp, see
  * that version's list; the ticks stay the day's.
  */
 export function pickRoutineVersion(date: string, block: PlanBlock, version: RoutineVersion, seen?: RawRecord | null): Promise<StepsResult> {
-  return blockChange(date, block, seen, (day) => routineVersionEdits({ date, day, block, version, routines: routinesNow() }))
+  return blockChange(date, block, seen, (day) => routineVersionEdits({ date, day, block, version, routines: cardRoutines() }))
 }
 
 /**
@@ -177,8 +192,8 @@ export function changeTemplateSteps(templateId: string, from: string, blockId: s
     const rel = paths.record('template', templateId)
     const raw = rawRecord(rel)
     const t = raw ? templateFrom(raw) : null
-    if (!raw || !t) return 'Tego szablonu już nie ma.'
-    const out = templateStepsChanged(t, from, blockId, op)
+    if (!raw || !t) return mayBeThere(useData.getState(), 'template', templateId) ? 'Szablonu nie da się teraz odczytać – nic nie zostało zapisane, spróbuj za chwilę.' : 'Tego szablonu już nie ma.'
+    const out = templateStepsChanged(t, from, blockId, op, routinesNow())
     if ('error' in out) return out.error
     put(rel, raw, templateJson(out.template, raw))
     return null

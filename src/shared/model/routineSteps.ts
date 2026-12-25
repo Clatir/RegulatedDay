@@ -10,7 +10,7 @@
  */
 import type { PlanBlock } from './plan'
 import type { Routine, RoutineVersion } from './routines'
-import { stepMinOf, stepsFrom, stepTitleOf, withDone, type Step } from './steps'
+import { applyStepOp, sameStepList, stepMinOf, stepsFrom, stepTitleOf, withDone, type Step, type StepOp } from './steps'
 
 /** The field of a day's file with the lists of its blocks' routines, written at the first tick or the version picked. */
 export const ROUTINE_STEPS = 'routineSteps'
@@ -83,12 +83,82 @@ export function routineStepsOf(
   return { routineId: b.routine, routine, version: 'normal', steps: withDone(routineList(routine, 'normal'), done), kept: false }
 }
 
-/** The steps `b` shows on its day (D440, D473): its own list (with the day's ticks, `dayPlan`), else its routine's. */
+/** A block with a list of its own – of a day, a template, a series (no id, no task). */
+type OwnList = { id?: string; routine?: string | null; task?: string | null; steps: Step[] }
+
+/** The routine's list as it goes into a list of the block's own: each step says where it is from (T6893). */
+export const routineCopy = (steps: readonly Step[]): Step[] => steps.map((s) => ({ ...s, fromRoutine: true as const }))
+
+/**
+ * `b`'s own list without the steps of its routine – all it shows while „Rutyny” are put away (D1130). A list that began as the routine's (T1102) holds its steps: those
+ * that say so (`fromRoutine`, T6893 – also ones the routine dropped since), and by their ids those of the routine as it is now (both versions) and of the list its day keeps
+ * (`entries`). Only a view: what is written is always the whole list, so everything is there again once „Rutyny” come back.
+ */
+export function stepsBesideRoutine(b: OwnList, routines: readonly Routine[], entries?: Readonly<Record<string, RoutineStepsEntry>> | undefined): Step[] {
+  if (!b.routine || b.task || !b.steps.length) return b.steps
+  const r = routines.find((x) => x.id === b.routine)
+  const kept = b.id ? entries?.[b.id] : undefined
+  const ids = new Set([...(r?.normal ?? []), ...(r?.worse ?? []), ...(kept?.routine === b.routine ? kept.steps : [])].map((s) => s.id))
+  const its = (s: Step) => s.fromRoutine === true || ids.has(s.id)
+  return b.steps.some(its) ? b.steps.filter((s) => !its(s)) : b.steps
+}
+
+/** What a change of a block's list has to know of its routine, so that it never writes only what is seen (D1130) nor takes „not readable now” for „none” (T6892). */
+export interface RoutinesNow {
+  routines: readonly Routine[]
+  /** „Rutyny” are put away; null – the settings cannot be read now, so it is not known. */
+  away: boolean | null
+  /** Why the routine of this id, not among `routines`, cannot be told now (its file unreadable, not come from OneDrive yet); null – it is gone. Left out – gone. */
+  unread?: (routine: string) => string | null
+}
+/** … with „Rutyny” shown: a list of its own is all of it. */
+const SHOWN: RoutinesNow = { routines: [], away: false }
+
+/** Why a list is not changed while its routine, or whether you see the routine's steps at all, is not known. */
+export const ROUTINE_UNREAD_TEXT = 'Rutyny tego bloku nie da się teraz odczytać – nic nie zostało zapisane, spróbuj za chwilę.'
+export const ROUTINE_BROKEN_TEXT = 'Plik rutyny tego bloku jest uszkodzony – nic nie zostało zapisane, przywróć go z historii.'
+export const SETTINGS_UNREAD_TEXT = 'Ustawienia są teraz nieczytelne – nic nie zostało zapisane, spróbuj za chwilę.'
+
+/**
+ * Why `b`'s list cannot be changed now (T6892), or null: its steps may be the routine's, and the routine is not known – written without them, the list would take them
+ * off the block. `its` – the change needs the routine's steps: always with „Rutyny” put away (what you do not see has to stay), else only when the block has none of its own.
+ */
+export function routineUnread(b: Pick<OwnList, 'routine' | 'task'>, now: RoutinesNow, its: boolean = now.away !== false): string | null {
+  if (!b.routine || b.task) return null
+  if (now.away == null) return SETTINGS_UNREAD_TEXT
+  return its && !now.routines.some((r) => r.id === b.routine) ? (now.unread?.(b.routine) ?? null) : null
+}
+
+/**
+ * `b`'s own list changed by `op` where there is no day (a template, a series, a new block). With „Rutyny” put away your step goes after the routine's, which you do not
+ * see – alone it would take them off every day to come (T6885). No step is lost but the one you remove (T6894): only when what is left is the very list of the routine
+ * as it is now is none written, and the block follows it again – never the entry of a day changed with its series (`day`), a copy of that day alone, as `dayStepsRaw`.
+ */
+export function ownStepsChanged(b: OwnList, op: StepOp, now: RoutinesNow = SHOWN, day = false): { steps: Step[] } | { error: string } {
+  const why = routineUnread(b, now)
+  if (why) return { error: why }
+  const its = now.away && !b.task ? now.routines.flatMap((r) => (r.id === b.routine ? routineList(r, 'normal') : [])) : []
+  const from = b.steps.length ? b.steps : routineCopy(its)
+  const next = applyStepOp(from, op)
+  if ('error' in next) return next
+  if (sameStepList(next.steps, from)) return { steps: b.steps }
+  return !day && op.op === 'remove' && sameStepList(next.steps, its) ? { steps: [] } : next
+}
+
+/** A block's own list as the places without a day show it (a template, a series, a tile of „Tydzień”, the search): whole – while „Rutyny” are put away, beside the routine's. */
+export const ownSteps = (b: OwnList, routines: readonly Routine[], away: boolean): Step[] => (away ? stepsBesideRoutine(b, routines) : b.steps)
+
+/**
+ * The steps `b` shows on its day (D440, D473): its own list (with the day's ticks, `dayPlan`), else its routine's. `away` – „Rutyny” are put away (D1130):
+ * only its own steps beside the routine's.
+ */
 export function shownSteps(
   b: Pick<PlanBlock, 'id' | 'routine' | 'task' | 'steps'>,
   routines: readonly Routine[] | undefined,
-  day: { routineSteps?: Readonly<Record<string, RoutineStepsEntry>>; stepsDone?: Readonly<Record<string, readonly string[]>> } | null | undefined
+  day: { routineSteps?: Readonly<Record<string, RoutineStepsEntry>>; stepsDone?: Readonly<Record<string, readonly string[]>> } | null | undefined,
+  away = false
 ): Step[] {
+  if (away) return stepsBesideRoutine(b, routines ?? [], day?.routineSteps)
   if (b.steps.length || !b.routine) return b.steps
   return routineStepsOf(b, routines ?? [], day?.routineSteps, new Set(day?.stepsDone?.[b.id] ?? []))?.steps ?? b.steps
 }

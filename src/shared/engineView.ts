@@ -99,6 +99,10 @@ export interface EngineInput {
   ritualFrom?: string | null
   /** The routines (D328): a routine of a block begun today and not ticked off has its line; D473 – its steps on the step line. */
   routines?: readonly Routine[]
+  /** „Rutyny” are put away (D1130): no line of a routine, no step of one – the block's own steps beside them (`shownSteps`) stay. */
+  noRoutines?: boolean
+  /** „Ocena puli” is put away (D1130): „⋯” has no button of it. */
+  noAssess?: boolean
   /** The day's file (D473): the routine's list it keeps for a block and the ticks of its steps (none – the routine as it is). */
   dayFile?: DayFile | null
   /** The records of „Sprawy” (D384): a task whose block ended asks „Zadanie zrobione?”. */
@@ -626,7 +630,7 @@ export function engineView(i: EngineInput): WidgetView {
   // for 3 h after the routine; the card in „Dziś” keeps them to the day's end (T520).
   const routines: BarRoutine[] = []
   if (!hidden && !modes.night && state.grid.date === logicalDayOf(now))
-    for (const r of routinesDue(i.ctx, state, i.routines ?? [], i.dayFile)) {
+    for (const r of routinesDue(i.ctx, state, i.noRoutines ? [] : (i.routines ?? []), i.dayFile)) {
       if (state.now >= r.to + ROUTINE_LINE_MIN) continue
       const line = `routine:${state.grid.date}:${r.block}`
       routines.push({ line, block: r.block, name: nameOf(r.block), normal: r.normal, worse: r.worse, version: r.version, done: r.ticked })
@@ -690,7 +694,7 @@ export function engineView(i: EngineInput): WidgetView {
   // ticked. Beside the block wherever the block is (a quiet mode, the night too); never while the widget is hidden. A block of
   // a routine without steps of its own – the routine's (D473).
   const fgPlan = front ? i.ctx.plan.find((b) => b.id === front.fg.info.id) : undefined
-  const fgSteps = fgPlan ? shownSteps(fgPlan, i.routines, i.dayFile) : undefined
+  const fgSteps = fgPlan ? shownSteps(fgPlan, i.routines, i.dayFile, i.noRoutines) : undefined
   const open1 = fgSteps?.length ? firstOpen(fgSteps) : null
   const steps: BarSteps | null = front && fgSteps?.length ? { block: front.fg.info.id, step: open1 ? { id: open1.step.id, title: open1.step.title, n: open1.n } : null, total: fgSteps.length } : null
   const block = front ? { id: front.fg.info.id, categoryId: front.fg.info.categoryId, startsAt: at(front.fg.startedAt), name: nameOf(front.fg.info.id), className: `${CLASS_NAME[front.fg.info.rules.cls] ?? ''}${reserve ? ' · rezerwa energii' : ''}`, endsAt: front.endsAt, lengthMs: runLengthMs(state, front.fg, front.endsAt, byId) } : null
@@ -699,7 +703,7 @@ export function engineView(i: EngineInput): WidgetView {
   const costOf = barCostOf(i.ctx, state, t, now)
   // The warning of the tile's window under a cost past ±5 while a computer of an older version is in the folder (D568, T2510).
   const costWarning = costOf ? wideCostWarning(i.olderComputers ?? [], [costOf.costs.costs]) : null
-  const cost: BarCost | null = costOf ? { block: costOf.block.id, name: nameOf(costOf.block.id), ...costOf.costs, ...(costWarning ? { warning: costWarning } : {}) } : null
+  const cost: BarCost | null = costOf ? { block: costOf.block.id, name: nameOf(costOf.block.id), ...costOf.costs, ...(costOf.costs.baseFrom === 'routine' && i.noRoutines ? { noRoutine: true as const } : {}), ...(costWarning ? { warning: costWarning } : {}) } : null
   const nextFixed = state.blocks
     .filter((b) => (b.fixed || b.waits) && b.inPlan && b.start != null && at(b.start) > now && state.facts.blocks.get(b.id)?.startedAt == null)
     .sort((a, b) => a.start! - b.start!)[0]
@@ -759,6 +763,7 @@ export function engineView(i: EngineInput): WidgetView {
     autos: hidden ? { groups: [], items: [] } : { groups, items },
     fewer: modes.fewer,
     signals: !!i.energy?.enabled,
+    ...(i.noAssess ? { noAssess: true as const } : {}),
     night: modes.night,
     pending: i.pending && i.pending.left > 0 ? i.pending : null,
     day: state.grid.date,

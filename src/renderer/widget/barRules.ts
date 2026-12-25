@@ -11,6 +11,8 @@ export interface BarRules {
   extend: boolean
   /** „⋯” stands (not in the night's quiet): the signals (D1070), Odcinam się, „Prośba ▸” and „Ocena puli ▸” wait in it (D564 P17). */
   more: boolean
+  /** „Ocena puli ▸” in it – with the signals, unless put away in „Czego nie używasz?” (D1130). */
+  assess: boolean
   /** The end of the day's work: „Koniec pracy” in the row at night, „Kończę pracę na dziś” of „⋯” else (D960). */
   rowWorkEnd: boolean
   moreWorkEnd: boolean
@@ -37,6 +39,7 @@ export function barRules(view: WidgetView, pending: BarPending | null, shown: re
     next: view.buttons.next && !asked.has('next'),
     extend: view.buttons.extend && (!asked.has('extend') || pending?.button === 'extend'),
     more,
+    assess: more && view.signals && !view.noAssess,
     rowWorkEnd: workEnd && !more,
     moreWorkEnd: workEnd && more,
     resumeShown,

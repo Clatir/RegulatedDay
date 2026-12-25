@@ -170,6 +170,66 @@ describe('D1124: czytanie wpisanych słów', () => {
   })
 })
 
+describe('D1130: „Czego nie używasz?” z Ctrl K', () => {
+  it('„macierz” prowadzi do listy w Ustawieniach, także gdy macierz jest schowana (wynik to mówi)', async () => {
+    const s = stub({ schema: 1, general: { features: { matrix: false } } })
+    await mount()
+    await type('macierz')
+    expect(selected()).toContain('Macierz')
+    expect(selected()).toContain('ukryte · włączysz w ustawieniach · Moduły')
+    await press()
+    expect(useUi.getState()).toMatchObject({ page: 'settings', pick: { kind: 'setting', id: 'field-feature-matrix' } })
+    expect(s.saves).toBe(0)
+  })
+
+  it('schowana strona i jej rekordy nie są wynikami – zostaje pole Ustawień', async () => {
+    stub({ schema: 1, general: { features: { room: false, stats: false, routines: false } } })
+    useData.setState({ routines: [{ id: 'r1', name: 'Poranna rutyna', normal: [], worse: [], archived: false }] as never })
+    await mount()
+    for (const [word, field] of [['pokój', 'Pokój'], ['statystyki', 'Statystyki'], ['rutyny', 'Rutyny']] as const) {
+      await type(word)
+      expect(hits().filter(([kind]) => kind === 'screen' || kind === 'routine'), word).toEqual([])
+      expect(hits().some(([kind, text]) => kind === 'setting' && text!.startsWith(field)), word).toBe(true)
+    }
+    expect(q('search-input')!.getAttribute('placeholder')).toBe('Szukaj bloków, notatek, wydarzeń, szablonów, próśb, ustawień…')
+    await type('poranna')
+    expect(hits().filter(([kind]) => kind === 'routine')).toEqual([])
+    await act(async () => useData.setState({ rd: rdFrom({}) }))
+    expect(hits().filter(([kind]) => kind === 'routine')).toHaveLength(1)
+    await type('rutyny')
+    expect(hits().some(([kind]) => kind === 'screen')).toBe(true)
+  })
+
+  it('„wyłącz macierz” i „ukryj macierz” chowają od razu; „Cofnij” przywraca', async () => {
+    const s = stub()
+    await mount()
+    await type('ukryj macierz')
+    expect(selected()).toBe('Wyłącz „Macierz”od razu · teraz włączone')
+    await type('wyłącz macierz')
+    await press()
+    expect(rdFrom(s.rd).general.features.matrix).toBe(false)
+    expect(s.events).toEqual([])
+    expect(toast()!.text).toBe('„Macierz”: wyłączone.')
+    await act(async () => void toast()!.action!.run())
+    await settle()
+    expect(rdFrom(s.rd).general.features.matrix).toBe(true)
+  })
+
+  it('„Cofnij” nie rusza przełącznika zmienionego od tego czasu', async () => {
+    const s = stub()
+    await mount()
+    await type('wyłącz pokój')
+    await press()
+    const undo = toast()!.action!.run
+    s.rd = { schema: 1, general: { features: { room: true } } }
+    useData.setState({ rd: rdFrom(s.rd), view: { ...useData.getState().view!, rd: s.rd } })
+    await act(async () => void undo())
+    await settle()
+    expect(rdFrom(s.rd).general.features.room).toBe(true)
+    expect(toast()!.text).toContain('zostaje tak, jak jest teraz')
+  })
+})
+
 describe('D1124: zmiana z Ctrl K', () => {
   it('„bufor przejścia 10” + Enter: od jutra, „Od dziś” i „Cofnij” w dymku; „Cofnij” zdejmuje zaplanowaną zmianę', async () => {
     const s = stub()

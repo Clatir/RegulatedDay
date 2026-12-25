@@ -4,7 +4,9 @@
  * definition of the specification (Model dnia, Model energii, Grywalizacja) shortened, never another rule. The window, Ctrl K and
  * the „?” beside a concept take them from here; `FIELD_TERMS` says which field of the settings has which one.
  */
+import type { Features } from '@shared/model/features'
 import type { SearchRecord } from '@shared/search'
+import { withoutAway } from '../../lib/awayWords'
 import { CHOICE_EFFECTS } from '../ritual/choiceEffects'
 
 export interface Term {
@@ -148,9 +150,12 @@ export const FIELD_TERMS: Readonly<Record<string, string>> = {
   'field-module-game': 'notes'
 }
 
+/** The concepts as the window shows and finds them now: without the words of a function put away (D1130). */
+export const glossaryOf = (on: Features): Term[] => GLOSSARY.map((t) => ({ ...t, text: withoutAway(t.text, on), ...(t.keys ? { keys: withoutAway(t.keys, on) } : {}) }))
+
 export const termById = (id: string | null | undefined): Term | undefined => GLOSSARY.find((t) => t.id === id)
 
 /** The concepts for the search (kind `help`; Enter opens „Jak to działa” at the concept). */
-export function glossaryRecords(): SearchRecord[] {
-  return GLOSSARY.map((t): SearchRecord => ({ kind: 'help', id: t.id, title: t.title, hint: 'jak to działa', ...(t.keys ? { keys: t.keys } : {}) }))
+export function glossaryRecords(on: Features): SearchRecord[] {
+  return glossaryOf(on).map((t): SearchRecord => ({ kind: 'help', id: t.id, title: t.title, hint: 'jak to działa', ...(t.keys ? { keys: t.keys } : {}) }))
 }

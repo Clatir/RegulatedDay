@@ -1,8 +1,7 @@
 {
-  "etap": "1.75.0 – „Mniej klikania 2”: iPhone (D1125, D1127, D1128)",
+  "etap": "1.76.0 – „Mniej klikania 2”: tydzień i nieużywane funkcje (D1129, D1130)",
   "items": [
-    {"id": "D1125", "opis": "Arkusz „Dodaj” z „Dziś · Jutro · 15 min · 30 min · Ważne”, „Do Skrzynki” i „Na oś · HH:MM”, a przy pustym polu „Prośba teraz” i „+ Blok”", "test": null, "passes": true},
-    {"id": "D1127", "opis": "Arkusz „Teraz” od dołu z dużymi przyciskami, zamyka się po wyborze, wynik z „Cofnij” pod linią", "test": null, "passes": true},
-    {"id": "D1128", "opis": "Własny link dodający sprawę do „Skrzynki” i instrukcja skrótu w ustawieniach telefonu", "test": null, "passes": true}
+    {"id": "D1129", "opis": "Lista „Co poprawić” w poniedziałkowej „Stronie B tygodnia”, przyjmowana jednym przyciskiem od jutra, z „Cofnij”, bez kosztów; bez poprawek sama tabela", "test": null, "passes": true},
+    {"id": "D1130", "opis": "Lista „Czego nie używasz?” w ustawieniach; odznaczona funkcja znika ze stroną, krokiem porannym i pytaniami, a dane zostają i wracają", "test": null, "passes": true}
   ]
 }

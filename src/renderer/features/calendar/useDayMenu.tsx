@@ -19,6 +19,7 @@ import { Dialog } from '../../components/Dialog'
 import { useBusy } from '../../lib/busy'
 import { readDayFiles, useData } from '../../store/data'
 import { dayTypeNow, readDay, useDayCount, type DayModel } from '../../store/day'
+import { useFeature } from '../../store/features'
 import type { GroupView } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import type { Names } from '../plan/blockView'
@@ -89,6 +90,8 @@ export function useDayMenu(view: GroupView, o: DayMenuOptions): DayMenuUse {
   const [saving, setSaving] = useState<SaveAsOpen | null>(null)
   const [asking, setAsking] = useState<{ from: string; to: string; words: string } | null>(null)
   const [running, run] = useBusy()
+  // D1130: „Rutyny” put away – no „Zapisz jako rutynę…”.
+  const noRoutines = !useFeature('routines')
   const apply = useApplyFlow()
   const busy = running || apply.busy || o.busy === true
   const asked = useRef(0)
@@ -173,7 +176,7 @@ export function useDayMenu(view: GroupView, o: DayMenuOptions): DayMenuUse {
   const entriesOf = (model: DayModel): MenuEntry[] => {
     const day: MenuDay = { type: dayTypeNow(model), own: model.dayFile?.dayType != null, wake: model.dayFile?.wakeMin ?? null }
     const k = model.date === today ? known(model) : { made: false, changed: null }
-    return dayMenu([model.date], new Map([[model.date, day]]), today, busy, act, templates, { testId, todayMade: k.made, addType: k.changed })
+    return dayMenu([model.date], new Map([[model.date, day]]), today, busy, act, templates, { testId, todayMade: k.made, addType: k.changed, noRoutines })
   }
 
   const node = (
@@ -182,7 +185,7 @@ export function useDayMenu(view: GroupView, o: DayMenuOptions): DayMenuUse {
         <ContextMenu
           title={menu.dates.length === 1 ? `Dzień ${plDate(menu.dates[0]!)}` : `Zmień ${groupCount(menu.dates.length, 'day')}`}
           at={menu.at}
-          items={dayMenu(menu.dates, menu.days, today, busy, act, templates, { testId, todayMade: menu.made, addType: menu.changed })}
+          items={dayMenu(menu.dates, menu.days, today, busy, act, templates, { testId, todayMade: menu.made, addType: menu.changed, noRoutines })}
           onClose={() => setMenu(null)}
           testId={o.testId}
         />

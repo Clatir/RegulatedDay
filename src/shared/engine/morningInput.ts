@@ -4,12 +4,16 @@
  * (`useMorningList` – with your answers, each part memoized) and for the bar's „Zatwierdź” in the main process (`main/data/morning.ts` – without any): the
  * same data give the same rows, the same words and the same write.
  */
-import type { EventIn, RawRecord, UnclosedDay } from '../api'
+import type { DayData, EventIn, RawRecord, UnclosedDay } from '../api'
 import { blockName, type Names } from '../blockName'
 import { marketDay } from '../calendar/holidays'
-import type { ParsedData } from '../data/parsedView'
+import { listUnread, mayBeThere, type ParsedData } from '../data/parsedView'
+import { paths } from '../data/paths'
+import { hintRulesOf } from '../durationHint'
 import { logicalClock, monthName, plDayMonth } from '../format'
+import { featureOn } from '../model/features'
 import { monthOfDate, type MonthGoals } from '../model/goals'
+import type { AnyEvent, CloseHow } from '../model/events'
 import { dayFileFrom, type PlanBlock } from '../model/plan'
 import { categoryName, personName } from '../model/rd'
 import type { DayTypeId } from '../model/settings'
@@ -20,6 +24,7 @@ import { caseName, morningCases, taskOfBlock, type CaseItem } from './cases'
 import { checkinEvent } from './checkin'
 import type { PlanInputs } from './context'
 import { countDay, type DayModel } from './dayModel'
+import type { DurationHistory } from './durationHistory'
 import { goalsStepShown } from './goals'
 import { atOf, gridOf } from './grid'
 import { behindQuestions, holidayQuestions, lighterDay, sessionQuestions, shiftNotice, type MorningInputs } from './morning'
@@ -27,10 +32,11 @@ import { answerOf, GOALS_ASKED, LIGHTER_ROW, morningRows, morningWrite, ORDER_RO
 import { seriesQuestions } from './series'
 import { simEvents } from './sim'
 import type { Variant } from './variants'
+import { habitDates, habitDay, needsHistory, weekFixes, type HabitDay, type WeekFix } from './weekFixes'
 import { worseDayProposal } from './worseDay'
 
 /** The records the morning is counted with (the window's store, or `parsedView` of the main process's view). */
-export type MorningWorld = Pick<ParsedData, 'rd' | 'templates' | 'lectures' | 'series' | 'seriesPlans' | 'routines' | 'requests'> & {
+export type MorningWorld = Pick<ParsedData, 'rd' | 'templates' | 'lectures' | 'series' | 'seriesPlans' | 'routines' | 'requests' | 'allDay' | 'unread' | 'gone'> & {
   /** The calibration period (reactions of energy only inform). */
   calibration: boolean
 }
@@ -78,6 +84,71 @@ export function sideBShown(date: string, asked: boolean): boolean {
   return weekday(date) === 1 && !asked
 }
 
+/** The first day the fixes of „Co poprawić” take (D1129): tomorrow – today is made from its template already and keeps its plan. */
+export const fixesFrom = (date: string): string => addDays(date, 1)
+
+/**
+ * The week that ended as its logs have it (D1129, `habitDay`): `days` – the days of `habitDates` read. Null – something it is counted from cannot be read whole now: the
+ * week is not known, so nothing of it is counted (a list without that day would say „0 z 4 dni” of a block that took place on it) and „Zatwierdź” leaves the row waiting.
+ * The same for each input (T6892): a day, the settings, the all-day events (they tell an ordinary day; a broken one is as none, as everywhere – never read again, it
+ * would stop the list for good), a template a day was made from that is not among the templates and not known to be gone.
+ *
+ * `closing` – the days the click closes, and how (`morningClosing`): they count as closed (T6889), so what their close brings stands in the list before the click. A day
+ * it leaves open (no answer, „Pomiń dni”, the days not read yet, the freeze of the oldest one still to come) carries `whenClosed` too – `morningFixes`.
+ */
+export function morningHabits(date: string, days: Readonly<Record<string, DayData | null>>, w: MorningWorld, at: number, closing: Readonly<Record<string, CloseHow>> = {}): HabitDay[] | null {
+  if (w.unread.has(paths.settings) || listUnread(w, 'allDay')) return null
+  const inputs = planInputsOf(w)
+  const file = (raw: RawRecord | null, on: string) => (raw ? dayFileFrom(raw, on) : null)
+  const out: HabitDay[] = []
+  for (const d of habitDates(date)) {
+    const data = days[d]
+    if (!data || data.unknown || !(data.complete || data.away)) return null
+    const src = { date: d, events: data.events as AnyEvent[], dayFile: file(data.dayFile, d), nextFile: file(data.nextFile, addDays(d, 1)) }
+    const count = (how: CloseHow | null) => habitDay(src, inputs, marketDay, at, w.allDay, how)
+    const day = count(closing[d] ?? null)
+    const template = day.ordinary ? day.blocks[0]?.template : undefined
+    if (template && !w.templates.some((t) => t.id === template) && mayBeThere(w, 'template', template)) return null
+    // Only a day with the ritual is ever closed by you (`unclosedDays`).
+    out.push(day.open && w.rd.ritualFrom != null && d >= w.rd.ritualFrom ? { ...day, whenClosed: count('asWritten') } : day)
+  }
+  return out
+}
+
+/** Whether „Co poprawić” has lengths to count – then it needs the history of 90 days, the one the hint „zwykle trwa …” reads (switched off in the settings – no lengths). */
+export const fixesNeedHistory = (habits: readonly HabitDay[] | null, w: Pick<MorningWorld, 'rd'>): boolean => habits != null && hintRulesOf(w.rd.general) != null && needsHistory(habits)
+
+/** A history with a day read in it or remembered: a count that read none of them (the data folder away) is as none. */
+const historyRead = (h: DurationHistory | null): boolean => h != null && (h.days > 0 || h.missing < h.unreadable)
+
+/**
+ * „Co poprawić” of Monday `date` against the templates as they are now; null – not known: the week (`morningHabits`) or the history its lengths need (not read yet, or
+ * not readable now) – never a list that has lost its lengths without a word; nor one empty only because a day of the week is still open (`whenClosed`): the row waits
+ * for that day, or the fix it brings would come after the list was closed for the week.
+ */
+export function morningFixes(date: string, habits: readonly HabitDay[] | null, w: Pick<MorningWorld, 'rd' | 'templates'>, names: Names, history: DurationHistory | null): WeekFix[] | null {
+  if (!habits || (fixesNeedHistory(habits, w) && !historyRead(history))) return null
+  const fixes = countFixes(date, habits, w, names, history)
+  return !fixes.length && fixesOpen(date, habits, w, names, history).length ? null : fixes
+}
+
+const countFixes = (date: string, days: readonly HabitDay[], w: Pick<MorningWorld, 'rd' | 'templates'>, names: Names, history: DurationHistory | null): WeekFix[] =>
+  weekFixes({ days, templates: w.templates, history, rules: hintRulesOf(w.rd.general), from: fixesFrom(date), nameOf: (b) => blockName(b, names) })
+
+/**
+ * The days of the week still open whose close would bring a fix the list has not (`whenClosed`): with a list standing it is said under it (T6897, `fixesMoreText`) – the
+ * list, once answered, is closed for the week. None of them brings one alone, all of them do – all. Nothing known – none.
+ */
+export function fixesOpen(date: string, habits: readonly HabitDay[] | null, w: Pick<MorningWorld, 'rd' | 'templates'>, names: Names, history: DurationHistory | null): string[] {
+  const open = habits?.filter((d) => d.whenClosed) ?? []
+  if (!habits || !open.length || (fixesNeedHistory(habits, w) && !historyRead(history))) return []
+  const ids = (closed: readonly HabitDay[]) => countFixes(date, habits.map((d) => (closed.includes(d) ? d.whenClosed! : d)), w, names, history).map((f) => f.id)
+  const now = new Set(ids([]))
+  const brings = (closed: readonly HabitDay[]) => ids(closed).some((id) => !now.has(id))
+  const alone = open.filter((d) => brings([d]))
+  return (alone.length || !brings(open) ? alone : open).map((d) => d.date)
+}
+
 /** What the morning offers to put into the plan (`morningCases`), the module of requests off – the tasks alone (T763). */
 export const morningOffered = (items: readonly CaseItem[], requestsOn: boolean): ReturnType<typeof morningCases> => {
   const o = morningCases(items)
@@ -109,6 +180,12 @@ export interface MorningParts {
   deadlines: readonly CaseItem[]
   /** The day the sprawy are read on. */
   casesToday: string
+  /** „Co poprawić” of Monday (D1129, `morningFixes`); null – not counted yet, or the week not readable now. */
+  fixes?: readonly WeekFix[] | null
+  /** … the days still open that may add one more (`fixesOpen`). */
+  fixesOpen?: readonly string[]
+  /** The settings cannot be read now (the bar has no list then): whether the month has goals, or their row is put away, is not known – no question, so nothing written (T6892). */
+  settingsUnread?: boolean
 }
 
 /** Everything but what depends on the answers: „Gorszy dzień?”, „Ułóż pod energię” and the boundary (`morningCounted`). */
@@ -148,9 +225,12 @@ export function morningBase(p: MorningParts): MorningListInput {
       due: dueBadge(x.record, p.casesToday)?.text.replace(/^Termin /, '').toLowerCase() ?? null
     })),
     order: null,
-    sideB: sideBShown(date, asked[SIDE_B_ASKED] != null) ? `${plDayMonth(addDays(date, -7))}–${plDayMonth(addDays(date, -1))}` : null,
-    goals: goalsStepOpen(names.rd.goals[month], asked[GOALS_ASKED] != null, approvedByYouOf(model)) ? { month, name: monthName(month) } : null,
-    boundary: null
+    // D1130: a row put away in „Czego nie używasz?” is no row here, so neither the window nor the bar's „Zatwierdź” writes anything for it.
+    sideB: featureOn(names.rd, 'sideB') && sideBShown(date, asked[SIDE_B_ASKED] != null) ? `${plDayMonth(addDays(date, -7))}–${plDayMonth(addDays(date, -1))}` : null,
+    ...(p.fixes !== undefined && featureOn(names.rd, 'sideB') ? { fixes: p.fixes, ...(p.fixesOpen?.length ? { fixesOpen: p.fixesOpen } : {}) } : {}),
+    goals: !p.settingsUnread && featureOn(names.rd, 'goals') && goalsStepOpen(names.rd.goals[month], asked[GOALS_ASKED] != null, approvedByYouOf(model)) ? { month, name: monthName(month) } : null,
+    boundary: null,
+    ...(featureOn(names.rd, 'routines') ? {} : { noRoutines: true as const })
   }
 }
 

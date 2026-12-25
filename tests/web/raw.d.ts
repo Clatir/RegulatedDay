@@ -7,6 +7,7 @@ declare module 'node:fs' {
   export function statSync(path: string): { isDirectory(): boolean }
   export function mkdirSync(path: string, o?: { recursive?: boolean }): void
   export function mkdtempSync(prefix: string): string
+  export function cpSync(from: string, to: string, o?: { recursive?: boolean }): void
   export function rmSync(path: string, o?: { recursive?: boolean; force?: boolean }): void
 }
 declare module 'node:os' {

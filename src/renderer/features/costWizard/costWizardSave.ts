@@ -19,6 +19,7 @@ import { paths } from '@shared/data/paths'
 import {
   draftFrom,
   hintFrom,
+  routineKey,
   scaleFrom,
   summaryRows,
   wizardItems,
@@ -37,6 +38,7 @@ import { countLabel, plural } from '@shared/format'
 import { sameCosts } from '@shared/model/blockCosts'
 import { POOLS, type Costs, type Pool } from '@shared/model/categories'
 import { settingsOn } from '@shared/model/settings'
+import { featureNow } from '../../store/features'
 import { editOf, isSaved, logEvents, outcomeFate, rawRecord, trySaveWith, useData, type OutcomeFate } from '../../store/data'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
@@ -163,13 +165,24 @@ export function coveredOf(saved: readonly WizardSaved[], f: ScaleFrom, made: num
   return out
 }
 
-/** The hint of the next run (D730, T3492): the patterns, and the places of the rows the save writes (a „Zostaw”, an unticked row, no change – none). */
+/**
+ * The hint of the next run (D730, T3492): the patterns, and the places of the rows the save writes (a „Zostaw”, an unticked row, no change – none). „Rutyny” put
+ * away (D1130): the run saved does not list them, so the numbers it held of them (else those of the hint before) wait here as the marks „ostatnio N”.
+ */
 function hintOf(draft: WizardDraft, rows: readonly SummaryRow[], saved: string): WizardHint {
   const values: WizardHint['values'] = {}
   for (const r of rows) {
     if (!r.writes || !Object.hasOwn(draft.values, r.key)) continue
     const own = Object.fromEntries(POOLS.flatMap((p) => (draft.values[r.key]![p] != null ? [[p, draft.values[r.key]![p]]] : []))) as Partial<Record<Pool, number>>
     if (Object.keys(own).length) values[r.key] = own
+  }
+  if (!featureNow('routines')) {
+    const before = wizardStoredNow().hint?.values ?? {}
+    for (const r of useData.getState().routines) {
+      const key = routineKey(r.id)
+      const kept = draft.choices[key] !== 'keep' ? (draft.values[key] ?? before[key]) : undefined
+      if (kept) values[key] = kept
+    }
   }
   return { saved, patterns: draft.patterns, values }
 }

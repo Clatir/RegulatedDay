@@ -234,6 +234,8 @@ export class PhoneHost {
   foreground = true
   /** The sync reaches OneDrive (its silence of a presence means absence only then). */
   online = true
+  /** When the last sync of this folder that brought every file ended (T6899: what it did not bring is not on its way); null – none yet. */
+  syncedAt: number | null = null
   /**
    * A day's logs outside the mirror's window fetched before its read (T4063; set by the start once the sync runs) – the sync
    * engine's `fetchDir` (T4088): the files there are here now (`files`; none – OneDrive has none), those refused in `failed`.
@@ -416,6 +418,7 @@ export class PhoneHost {
         appFocused: () => true,
         // A silent presence means an absent device only while the sync reaches OneDrive.
         oneDriveRunning: () => this.online,
+        syncedAt: () => this.syncedAt,
         log: this.log,
         // T4020: no plan file for a guard, no backups (the computers make them), no backup before an update.
         writeGuardPlan: false,

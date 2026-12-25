@@ -44,6 +44,7 @@ import { addPerson, saveRd, useData } from '../../store/data'
 import { useDayCount } from '../../store/day'
 import { changeTaskSteps } from '../../store/steps'
 import { tickCaseStep } from '../steps/stepsFinish'
+import { useFeature } from '../../store/features'
 import { takeFoundPick, takePick, undoToast, useUi } from '../../store/ui'
 import { groupedCategoryOptions } from '../plan/blockView'
 import { DurationHintLine } from '../plan/DurationHint'
@@ -88,8 +89,14 @@ export function CasesPage() {
   const [filters, setFilters] = useFilters('cases')
   const keep = filterOf(filters)
   const [showOlder, setShowOlder] = useState(false)
-  const [view, setViewNow] = useState<CasesView>(readCasesView)
-  const setView = (v: CasesView) => (rememberCasesView(v), setViewNow(v))
+  // „Macierz” put away (D1130): the lists, without the switch – the view remembered stays, so the matrix comes back with it.
+  const matrixOn = useFeature('matrix')
+  const [viewKept, setViewNow] = useState<CasesView>(readCasesView)
+  const view: CasesView = matrixOn ? viewKept : 'lists'
+  const setView = (v: CasesView) => {
+    // „Lists” while the matrix is put away is no choice of yours (a new request, a row found): what is remembered waits for it.
+    if (matrixOn) (rememberCasesView(v), setViewNow(v))
+  }
   const [chosen, setChosen] = useState<string | null>(null)
   // The rows opened under „▸” (UX17): kept here, not in the row – a sprawa moved to another list stands in another section and its row is mounted anew.
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set())
@@ -192,11 +199,11 @@ export function CasesPage() {
   ].filter((o) => o.count > 0 || filters.includes(o.id))
   return (
     <div ref={page} className={cx('flex flex-col', dense ? 'gap-2 px-3 pt-2.5 pb-3' : 'gap-4 p-4')} data-testid="requests">
-      {!dense && <ViewSwitch view={view} onChange={setView} />}
+      {!dense && matrixOn && <ViewSwitch view={view} onChange={setView} />}
       {!dense && <GroupLine view="cases" />}
       {requestsOn && !dense && <Counters />}
       <div className="flex flex-wrap items-center gap-2">
-        {dense && <ViewSwitch view={view} onChange={setView} />}
+        {dense && matrixOn && <ViewSwitch view={view} onChange={setView} />}
         <button type="button" className="btn btn-accent" onClick={() => setAdding(true)} data-testid="case-new">
           + Zadanie
         </button>

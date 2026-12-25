@@ -9,6 +9,7 @@
 import type { EditOutcome, RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { withApprovalId, worseDayAccept, worseDayText, worseDayUndo, worseUndoText, type ApprovalNote, type WorseAccept, type WorseApproval, type WorseUndo } from '@shared/engine/worseDay'
+import { usedRoutines } from '@shared/model/features'
 import { dayFilesNow, editOf, isSaved, outcomeFate, trySaveWith, useData, type EditSender } from '../../store/data'
 import { countedDay, type DayModel } from '../../store/day'
 import { UNDO_KEPT } from '../../lib/undoStack'
@@ -92,7 +93,7 @@ export async function acceptWorseDay(date: string, seen: RawRecord | null, click
   const plan = await change<WorseAccept>(
     date,
     seen,
-    (raw, day) => worseDayAccept({ date, raw, plan: day.ctx.plan, state: day.state, routines: useData.getState().routines, earlierMin: day.state.settings.worseDay.earlierMin, at: Date.now() }),
+    (raw, day) => worseDayAccept({ date, raw, plan: day.ctx.plan, state: day.state, routines: usedRoutines(useData.getState().rd, useData.getState().routines) ?? [], earlierMin: day.state.settings.worseDay.earlierMin, at: Date.now() }),
     withApprovalId
   )
   if (!plan) return false
