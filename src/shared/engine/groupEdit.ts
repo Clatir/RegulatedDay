@@ -1093,8 +1093,11 @@ const UNDO_KEYS = ['categoryId', 'variantId', 'costs', 'costsFrom', 'routine', '
 export function changedFields(was: PlanBlock, now: PlanBlock): FieldsUndo | null {
   const before: Record<string, unknown> = {}
   const after: Record<string, unknown> = {}
+  // How long after another block it starts is a pair (D963): the minutes go with the block they count from, also the same ones (T6679) – the file loses them
+  // when that block goes back first.
+  const pair = was.besideOf !== now.besideOf || was.besideMin !== now.besideMin
   for (const k of UNDO_KEYS) {
-    if (deepEqual(was[k], now[k])) continue
+    if (!(pair && (k === 'besideOf' || k === 'besideMin')) && deepEqual(was[k], now[k])) continue
     before[k] = was[k]
     after[k] = now[k]
   }

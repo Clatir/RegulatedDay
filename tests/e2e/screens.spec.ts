@@ -22,7 +22,7 @@ import { paths } from '../../src/shared/data/paths'
 import { createDailyBackup } from '../../src/main/data/backup'
 import { RULES_VERSION } from '../../src/shared/model/events'
 import { logicalDayOf, logicalMinuteOf, placeLogical } from '../../src/shared/time/day'
-import { durationLabel, logicalClock } from '../../src/shared/format'
+import { durationLabel, logicalClock, plDate } from '../../src/shared/format'
 import { worseBoundary } from '../../src/shared/model/worseDay'
 import { addDays } from '../../src/shared/time/zone'
 import { clockFrom, runDayAt, TEST_MINUTE } from '../helpers/testClock'
@@ -305,7 +305,8 @@ test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, hi
         })
         .toBe(true)
 
-      // Kalendarz: today keeps its type here – it changes in „Dziś” (A7-03).
+      // Kalendarz: today alone changes its type here as in „Dziś” (D1118, before: A7-03) – not made yet at once with „Cofnij”, made (the leader settled
+      // meanwhile) through the window with its proposals; taken back, the day is as it was.
       await page.getByTestId('nav-calendar').click()
       await expect(page.getByTestId('calendar')).toBeVisible()
       const todayCell = page.getByTestId(`day-${logicalToday()}`)
@@ -316,7 +317,15 @@ test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, hi
       const todayText = (await todayCell.textContent()) ?? ''
       await todayCell.click({ modifiers: ['Control'], position: DAY_NUMBER })
       await page.getByTestId('calendar-type-zjazd-zdalny').click()
-      await expect(page.getByText('Typ dzisiejszego dnia zmienisz w „Dziś”', { exact: false })).toBeVisible()
+      const typed = page.getByRole('status').filter({ hasText: `Typ dnia ${plDate(logicalToday())}: Zjazd zdalny` })
+      const proposals = page.getByTestId('type-change')
+      await expect(typed.or(proposals)).toBeVisible()
+      if (await proposals.isVisible()) await page.keyboard.press('Escape')
+      else {
+        await expect(todayCell).toContainText('zjazd zdalny')
+        await typed.getByTestId('toast-action').click()
+      }
+      await expect(proposals).toHaveCount(0)
       await expect(todayCell).toHaveText(todayText)
       // Two dates of the next month (days to come) marked as a remote „zjazd”.
       await page.getByTestId('month-next').click()

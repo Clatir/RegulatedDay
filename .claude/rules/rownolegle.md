@@ -61,7 +61,8 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - Para `besideOf` + `besideMin` liczy się tylko przy `besideOf === alongside` (`besideMinOf`; `besideAt(pierwszy, odstęp)` ustawia obie,
   `NOT_BESIDE` zdejmuje grupę z parą). Start = start pierwszego + odstęp wszędzie, gdzie liczy się start bloku obok: `plannedStart`,
   `blockInfos` (`BlockInfo.besideMin`), `plannedSpan`, `putBeside` w prognozie, `putBlock`. Nowe miejsce, które przepisuje `alongside`
-  (kopia, przeniesienie, szablon), przepisuje parę (`besideCopy`, `besideAt`) albo daje `NOT_BESIDE` – inaczej para przestaje się liczyć.
+  (kopia, przeniesienie, szablon), przepisuje parę (`besideCopy`, `besideAt`) albo daje `NOT_BESIDE` – inaczej para przestaje się liczyć. „Cofnij” pól oddaje parę
+  razem (`changedFields`, T6679).
 - Znacznik `besideStart` (T5296): para liczy się tylko przy `besideStart === startMin` (pisze go `besideJson`); 1.54, która ruszyła blok albo pierwszy,
   zostawia inny start – odstęp nie wraca. Plik dnia (`dayBlocksFrom`, nie szablon): blok z parą dokładnie na starcie swojego pierwszego z pliku – bez
   pary (lustro 1.54 po ruchu pierwszego o sam odstęp); `putBlock` pisze bloku z parą start pierwszego z pliku + odstęp, lustro liczy odstępy tylko

@@ -17,6 +17,7 @@ import type { CasesRitual } from './engine/cases'
 import type { QuickCategory } from './quickDates'
 import type { ResultCode } from './engine/timer'
 import type { LateWakeShown, LateWakeUndo } from './engine/lateWakeApply'
+import type { PastAct, PastHours, PastUndo } from './engine/pastFix'
 import type { WokeNowUndo } from './engine/wokeNow'
 import type { GroupSkip } from './engine/groupEdit'
 import type { DayRun, DoneSkipWhy } from './engine/templateApply'
@@ -102,6 +103,8 @@ export const CH = {
   undoWokeNow: 'rd:undoWokeNow',
   lateWake: 'rd:lateWake',
   undoLateWake: 'rd:undoLateWake',
+  pastChange: 'rd:pastChange',
+  undoPastChange: 'rd:undoPastChange',
   undoTypeChange: 'rd:undoTypeChange',
   applyTemplateDays: 'rd:applyTemplateDays',
   judgeTemplateUndo: 'rd:judgeTemplateUndo',
@@ -707,6 +710,12 @@ export interface LateWakeResult extends TimerResult {
   undo: LateWakeUndo | null
 }
 
+/** What a correction of the past did (D1114): the hours as written; `undo` null – the day stood so already. */
+export interface PastResult extends TimerResult {
+  hours: PastHours | null
+  undo: PastUndo | null
+}
+
 /** What a click did: nothing (why), or a cost waiting for the second click within 10 s. */
 export interface TimerResult {
   ok: boolean
@@ -1192,6 +1201,10 @@ export interface RdApi {
   lateWake(day: string, shown: LateWakeShown): Promise<LateWakeResult>
   /** „Cofnij” of `lateWake`: the hours, the lengths, the starts and the parks, whole or not at all (`clickGone` as `undoWokeNow`). */
   undoLateWake(undo: LateWakeUndo): Promise<TimerResult>
+  /** D1114: the past of a day corrected – the hours of a block gone by, a block put in at hours gone by (done at once), „Nie odbył się”, „Wolne” in a gap. */
+  pastChange(day: string, act: PastAct): Promise<PastResult>
+  /** „Cofnij” of `pastChange`: the events and the day's file, whole or not at all (`clickGone` as `undoWokeNow`). */
+  undoPastChange(undo: PastUndo): Promise<TimerResult>
   /** „Cofnij” of the change of type made by the card after a „zjazd” (D1104): an `undo` of each of its events (`ids` – what `logEvents` answered). */
   undoTypeChange(day: string, ids: string[]): Promise<TimerResult>
   /**

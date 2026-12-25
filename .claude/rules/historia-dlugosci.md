@@ -27,6 +27,8 @@ ustawień”. Część E9 tylko dla czasu; koszty – po przeglądzie K.
   przed startem, zaparkowane i usunięte po starcie (`done: false`), końce nieobecności, zamknięcia i bezczynności (`fin: false`).
   Blok próśb z jedną prośbą w `planned.requests` – też `oneRequest`. `durationHistoryOf(…, { read, unreadable, missing })` → `DurationHistory { folder?,
   from, to, days (przeczytane teraz), unreadable, missing (nieczytelne bez pamięci), byCategory, oneRequest }`.
+  Skończony blok, który nie jest pomiarem (koniec aplikacji, „odbył się”, dopisany wstecz), zostaje próbką `unmeasured` – liczy go tylko `done` (ile bloków
+  podkategorii skończono; odpowiedzi „Co tu było?”, D1114), nigdy mediana; bufor dekompresji i niezakończone – nigdzie.
 - `main/data/folder.ts` `durationHistory()` – dni `today − 90 … today − 1` (`DURATION_HISTORY_DAYS`), `log.readDay` każdego; dzień
   niepełny = `unreadable` (nigdy pusty), ale policzony wcześniej oddaje próbki z pamięci (bez nich – `missing`); pamięć dnia `durationMemo` po kluczu
   `[lastByComputer, events.length, copies]`, dni spoza okna wypadają tylko w liczeniu najnowszego dnia (`durationRun.day`); liczenie w toku dzielone tylko dla tego samego dnia logicznego

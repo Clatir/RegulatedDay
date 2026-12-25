@@ -54,7 +54,7 @@ describe('applyTemplateEntry (czyste)', () => {
   })
 
   it('menu dni Kalendarza ma „Zastosuj szablon” po pobudce, z dniami zaznaczenia', () => {
-    const act: DayMenuActions = { setType: vi.fn(), setWake: vi.fn(), applyTemplate: vi.fn() }
+    const act: DayMenuActions = { setType: vi.fn(), setWake: vi.fn(), applyTemplate: vi.fn(), copyTomorrow: vi.fn(), copyTo: vi.fn(), saveAs: vi.fn(), addTypeBlocks: vi.fn() }
     const entries = dayMenu(['2026-12-07', '2026-12-08'], new Map(), TODAY, false, act, TEMPLATES)
     const item = entries.find((e) => 'label' in e && e.label === 'Zastosuj szablon') as unknown as { submenu: Array<{ onPick: () => void }> } | undefined
     expect(item).toBeDefined()

@@ -126,6 +126,8 @@ export interface BlockDrop {
   onto?: WeekOnto
   /** D720: grabbed by the right half and dropped onto a block of the column it swaps places with (`startMin` – where the dragged one goes); absent – none. */
   swap?: WeekSwap
+  /** D1117: held with Shift – the rest of the day goes too: the words over the band („Z resztą dnia +30 min · 4 bloki”); absent – not held so. */
+  rest?: string
 }
 
 /**
@@ -224,7 +226,7 @@ export function dropOn(index: number, startMin: number, from: string, to: string
 /** A drop that has not changed: nothing to draw again (the pointer moves a good deal more often than a minute of the grid). */
 export const sameDrop = (a: BlockDrop | null, b: BlockDrop | null): boolean =>
   a === b ||
-  (a != null && b != null && a.index === b.index && a.startMin === b.startMin && a.denied === b.denied && a.why === b.why && a.onto?.target === b.onto?.target && a.onto?.text === b.onto?.text && a.swap?.target === b.swap?.target)
+  (a != null && b != null && a.index === b.index && a.startMin === b.startMin && a.denied === b.denied && a.why === b.why && a.onto?.target === b.onto?.target && a.onto?.text === b.onto?.text && a.swap?.target === b.swap?.target && a.rest === b.rest)
 
 /** What a drop that changes nothing is: the same day and the same start. */
 export const dropStays = (from: string, to: string, was: number, now: number): boolean => from === to && was === now

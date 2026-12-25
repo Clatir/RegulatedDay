@@ -21,6 +21,7 @@ import type { BoundaryOutcome } from './outcome'
 import { dayOutcome } from './outcome'
 import { blockInfos, movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { isAhead } from './moveAhead'
+import { pastEdges, pastGaps, type PastEdges, type PastHours } from './pastFix'
 import { restMovesKind, restShiftable } from './pushApart'
 import { restStartBack } from './restStarts'
 import { supposedOf } from './energy'
@@ -115,6 +116,11 @@ export interface HorizonBlock {
   made?: { costs: Costs | null; durationMin: number }
   /** D1119: a template's block the day's file puts elsewhere than the template did (`DayContext.movedBlocks`) – its menu offers the hour for good; absent – not. */
   hourChanged?: true
+  /**
+   * D1114: gone by and drawn where it was – what the edges of its tile may do with the hours it really had (`pastEdges`, as „Dziś”); absent – not past,
+   * or nobody draws the tiles.
+   */
+  past?: PastEdges
 }
 
 /** The day's work against its budget (minutes, spec „Budżet pracy”): run so far and forecast from now; a day gone by – as written. */
@@ -180,6 +186,8 @@ export interface HorizonDay {
   budget: HorizonBudget | null
   /** D1040, D1047: the day's list „Zaparkowane” („Zaparkowane: N” of its column, unfolded – each dragged onto a day's axis); absent – none. */
   parked?: HorizonParked[]
+  /** D1114: the empty stretches gone by that ask „co tu było?” (`pastGaps`, logical minutes); absent – none, or nobody draws the tiles. */
+  gaps?: PastHours[]
 }
 
 /** A block of a day's list „Zaparkowane” as the columns show it (D1047). */
@@ -426,6 +434,14 @@ export function sessionsOf(ctx: DayContext, state: DayState, when: HorizonWhen):
   return out
 }
 
+/** D1114: the blocks of the axis with the edges of those gone by – ended, missed, or drawn at their plan's place (`supposed`); as `dayAxis`. */
+function withPast(state: Pick<DayState, 'grid' | 'now' | 'blocks' | 'facts'>, blocks: HorizonBlock[]): HorizonBlock[] {
+  return blocks.map((b) => {
+    const past = b.state === 'ran' || b.state === 'missed' || b.supposed ? pastEdges(state, b.id) : null
+    return past ? { ...b, past } : b
+  })
+}
+
 /**
  * One day of the horizon (`when` – against today; `frozen` – a frozen day's freeze), counted once: its column of the week
  * and its measures of the month's goals, the curve of its energy (D417, `HorizonEnergy`) and its work against the budget (D418).
@@ -437,7 +453,7 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
   const past = when === 'past'
   // D641, D642: today's strip of a column with the plan's blocks assumed, and its tiles where it counts them – only with the curve and the module on.
   const assumePlan = opts.assumePlan === true && curve && moduleOn && when === 'today'
-  if (past && !ctx.events.length && ctx.snapshot.dayType !== 'zjazd-stacjonarny') return quietDay(ctx)
+  if (past && !ctx.events.length && ctx.snapshot.dayType !== 'zjazd-stacjonarny') return quietDay(ctx, costs)
   // A day gone by as its grade counts it (as written, to its end); a frozen one up to the events its freeze named.
   const counted: DayContext = past ? { ...ctx, events: frozen ? countedEvents(ctx.events, frozen.know) : ctx.events, now: Math.max(ctx.now, dayEnd(ctx.date)), asWritten: true } : ctx
   const state = computeDay(counted)
@@ -476,6 +492,10 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
   const parked = parkedItems(axis.ctx, axis.state).map(
     (it): HorizonParked => ({ id: it.id, named: it.block ? namedOfPlan(it.block) : (namedById(it.id, naming) ?? namedOf(it.info)), categoryId: it.info.categoryId, how: it.how, restMin: it.restMin, moves: it.moves, workEnd: it.workEnd, askCancel: it.askCancel })
   )
+  // D642: the tiles at their plan's place only beside the strip that counts them there – the day's module on as counted (its own switches too).
+  const blocks = axisBlocks(axis.ctx, axis.state, when, costs, assumePlan && energy != null)
+  // D1114: only where the tiles are drawn (as their cost), and never on a day to come.
+  const gaps = costs && when !== 'future' ? pastGaps(axis.state, blocks, when === 'today') : []
   return {
     date: ctx.date,
     when,
@@ -484,8 +504,7 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
     dayType: state.facts.snapshots.at(-1)?.dayType ?? ctx.snapshot.dayType,
     templateId: ctx.snapshot.templateId,
     frozen: frozen != null,
-    // D642: the tiles at their plan's place only beside the strip that counts them there – the day's module on as counted (its own switches too).
-    blocks: axisBlocks(axis.ctx, axis.state, when, costs, assumePlan && energy != null),
+    blocks: costs && when !== 'future' ? withPast(axis.state, blocks) : blocks,
     wakeMin: lm(state.wake),
     bedtimeMin: lm(state.bedtime.forecast),
     boundary,
@@ -496,7 +515,8 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
     energy,
     // A day gone by nobody used has no measure of its work (as its regeneration – T904).
     budget: past && !presence && state.dayType !== 'zjazd-stacjonarny' ? null : { workMin: state.budgetUsedMin + state.budget.forecastMin, limitMin: state.budget.limitMin },
-    ...(parked.length ? { parked } : {})
+    ...(parked.length ? { parked } : {}),
+    ...(gaps.length ? { gaps } : {})
   }
 }
 
@@ -504,9 +524,10 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
  * A day gone by without a single event – nobody used the app, nobody froze it yet: its plan, nothing begun, free (as its
  * freeze will make it), no measure – without the full count of a day (a day without events is the slowest to count).
  */
-function quietDay(ctx: DayContext): HorizonDay {
+function quietDay(ctx: DayContext, tiles: boolean): HorizonDay {
   const g = gridOf(ctx.date)
-  const infos = blockInfos(g, ctx.plan, foldFacts(g, []), ctx.snapshot.settings, routineCostsIn(ctx))
+  const facts = foldFacts(g, [])
+  const infos = blockInfos(g, ctx.plan, facts, ctx.snapshot.settings, routineCostsIn(ctx))
   const byId = new Map(infos.map((b) => [b.id, b]))
   const lm = (idx: number) => logicalMinuteOf(ctx.date, atOf(g, idx))
   const blocks: HorizonBlock[] = []
@@ -530,7 +551,7 @@ function quietDay(ctx: DayContext): HorizonDay {
     })
   }
   blocks.sort((a, b) => a.startMin - b.startMin || (a.id < b.id ? -1 : 1))
-  return { ...unknownDay(ctx.date, 'past'), read: 'full', dayType: ctx.snapshot.dayType, templateId: ctx.snapshot.templateId, blocks, wakeMin: ctx.wakeMin, boundary: 'free' }
+  return { ...unknownDay(ctx.date, 'past'), read: 'full', dayType: ctx.snapshot.dayType, templateId: ctx.snapshot.templateId, blocks: tiles ? withPast({ grid: g, now: g.length, blocks: infos, facts }, blocks) : blocks, wakeMin: ctx.wakeMin, boundary: 'free' }
 }
 
 /** Where a date stands against today. */

@@ -384,6 +384,9 @@ export const placeOf = (b: Placed): BlockPlace => ({ startMin: b.anchor ? null :
 export const samePlace = (a: BlockPlace, b: BlockPlace): boolean =>
   a.anchor === b.anchor && a.alongside === b.alongside && a.besideMin === b.besideMin && (a.anchor != null || a.alongside != null || a.startMin === b.startMin)
 
+/** Two steps of a place are one (T6675): the hour of one beside another counts too – a day without that block has it there. */
+export const sameStep = (a: BlockPlace, b: BlockPlace): boolean => samePlace(a, b) && (a.anchor != null || a.startMin === b.startMin)
+
 /** The block put at `place` (its steps of place stay as they are). */
 function atPlace<B extends PlanBlock>(b: B, place: BlockPlace): B {
   const { besideOf: _of, besideMin: _min, ...rest } = b
@@ -409,10 +412,10 @@ export function withPlaceSteps<B extends PlanBlock>(b: B, place: BlockPlace, ste
   for (const s of [...steps].sort((x, y) => (x.until < y.until ? -1 : x.until > y.until ? 1 : 0))) {
     const last = out.at(-1)
     if (last && last.until === s.until) continue
-    if (last && samePlace(last.place, s.place)) out[out.length - 1] = { until: s.until, place: s.place }
+    if (last && sameStep(last.place, s.place)) out[out.length - 1] = { until: s.until, place: s.place }
     else out.push({ until: s.until, place: s.place })
   }
-  while (out.length && samePlace(out.at(-1)!.place, place)) out.pop()
+  while (out.length && sameStep(out.at(-1)!.place, place)) out.pop()
   const { placeFrom: _old, ...rest } = atPlace(b, place)
   return (out.length ? { ...rest, placeFrom: { steps: out, after: place } } : rest) as B
 }
