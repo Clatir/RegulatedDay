@@ -132,7 +132,7 @@ Wszystkie `.fails` zdjęte, 87 + 8 własności przechodzi. Znaczniki ❌ w `wlas
    „Spróbuj ponownie”, „Wróć do „Dziś”” i „Otwórz logi”. Na pasku, w panelu i w małych oknach jest jedna linia z „Spróbuj ponownie”.
    Części globalne (paleta, pomoc, pytanie o usunięcie, banery…) zamykają się z dymkiem „<część> po błędzie widoku (…)”. Wybór: teksty FI
    (T707), dopasowane do słownika RD. Alternatywa: makiety do wyboru. Cofnięcie: zdjęcie `ErrorBoundary`/`WindowBoundary` w jednym wydaniu.
-   Wg profilu R17/R4 (FI T707, D1042) – do przejrzenia, z jawną odpowiedzią.
+   Wg profilu R17/R4 (FI T707, D1042) – potwierdzone 25.12.2026: „Zostaw, jak jest”.
 
 ## Pytania na później (klasa c – rekomendacja pierwsza)
 
