@@ -31,7 +31,7 @@ import { lateWakeBack, lateWakeChange, lateWakeText, lateWakeUndoOf, type LateWa
 import { REST_LATE_GONE, restLate, restLateBack, restLateUndoOf, type RestLateShown, type RestLateUndo } from '@shared/engine/restLate'
 import { WOKE_TEXT, wokeNow, wokeNowBack, wokeNowBackRaw, wokeNowRaw, wokeNowText, wokeNowUndoOf, type WokeNowUndo } from '@shared/engine/wokeNow'
 import { confirmPastDrafts } from '@shared/engine/confirmPast'
-import { addedEndAct, addedPast, carriedChanged, PAST_TEXT, pastChange, pastChangeBack, pastEditDrafts, pastRunBehind, pastRunDrafts, type PastAct, type PastHours, type PastUndo } from '@shared/engine/pastFix'
+import { PAST_TEXT, pastChange, pastChangeBack, type PastAct, type PastHours, type PastUndo } from '@shared/engine/pastFix'
 import { foregroundRuns, templateDoneDrafts, templateDoneUndo, type DayRun, type DoneSkipWhy } from '@shared/engine/templateApply'
 import { createDay, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from '@shared/engine/createDay'
 import { dayContextOf } from '@shared/engine/context'
@@ -53,7 +53,7 @@ import { gameView, regenWaysOf, ROOM_ITEMS, storedWays, type Celebration, type G
 import { sideBOf, storedModules, type DayMeasure, type MeasureModules, type SideB } from '@shared/engine/sideB'
 import type { DaySummary } from '@shared/engine/daySummary'
 import { periodFrom, statsOf, type DayStats, type StatsPeriod, type StatsResult } from '@shared/engine/stats'
-import { blockDurations, DURATION_HISTORY_DAYS, durationHistoryOf, type DurationHistory, type DurationSample } from '@shared/engine/durationHistory'
+import { blockDurations, DURATION_HISTORY_DAYS, durationHistoryOf, holdsAdded, type DurationHistory, type DurationSample } from '@shared/engine/durationHistory'
 import { calibrationPeriod, costProposals, feltCosts, feltCountsOf, feltDays, inCalibration, timeProposals, type CalibrationDay, type CalibrationPeriod, type CostEvidence, type CostProposal, type FeltCounts, type FeltEstimate, type TimeProposal, type TimeSample } from '@shared/engine/calibration'
 
 import { inProcess, type Worker } from '../worker/host'
@@ -437,12 +437,6 @@ interface OwedFacts {
 }
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-
-/** How long the leader sees a block put in after the fact run otherwise than its entry says before it writes the run anew (`addedTasks`). */
-const ADDED_GRACE_MS = 5 * 60_000
-
-/** The start of a block put in after its hours had passed (D1114). */
-const isAddedStart = (e: AnyEvent, ids?: ReadonlySet<string>): boolean => isKnown(e) && e.k === 'block.start' && e.past === true && (!ids || ids.has(e.block))
 
 /** Why the queue did not take a step's entry (`EditQueue.applyStep`), in the words the window says it with. */
 function withdrawnWhy(o: Outcome | undefined): WithdrawnWhy {
@@ -1422,106 +1416,32 @@ export class DataFolder {
 
   /**
    * Your edits from the main window (spec „Edycje plików … trafiają najpierw do lokalnej trwałej kolejki”): each goes to
-   * the queue on the disk first, then the queue is laid onto the folder; what met a change elsewhere stays a question. A block
-   * put in after the fact (D1114) whose entry it changed runs as the entry says now (T6667 – `followAdded`), or nothing is changed.
+   * the queue on the disk first, then the queue is laid onto the folder; what met a change elsewhere stays a question.
    */
   async edit(entries: ReadonlyArray<EditIn>): Promise<Array<Outcome & { routineCostKept?: true }>> {
-    const was = await this.daysBefore(entries)
     const ids = await this.enqueue(entries)
-    const outcomes = this.outcomesOf(ids, entries, await this.queue.apply(this.records))
-    try {
-      for (const [day, before] of was) await this.followAdded(day, before)
-    } catch (e) {
-      // Laid whole (or waiting for the folder) – taken back whole; with a part of it a question, the leader's look sets it right (`addedTasks`).
-      if (outcomes.every((o) => o.status === 'applied' || o.status === 'waiting')) await this.takeBack(entries)
-      throw e
-    }
-    return outcomes
-  }
-
-  /** The files of the days up to today whose blocks `entries` change, as this computer sees them before it. */
-  private async daysBefore(entries: ReadonlyArray<EditIn>): Promise<Map<string, Record<string, unknown> | null>> {
-    const today = logicalDayOf(this.clock.now())
-    const out = new Map<string, Record<string, unknown> | null>()
-    for (const e of entries) {
-      const c = classify(e.rel)
-      if (c?.kind !== 'day' || c.conflict || !c.date || c.date > today || e.remove || out.has(c.date) || !e.edits.some((x) => x.path[0] === 'blocks')) continue
-      const now = await this.recordView(e.rel).catch(() => undefined)
-      if (now || e.create) out.set(c.date, now ?? null)
-    }
-    return out
+    const outcomes = await this.queue.apply(this.records)
+    for (const e of entries) await this.keepAdded(e).catch(() => undefined)
+    return this.outcomesOf(ids, entries, outcomes)
   }
 
   /**
-   * T6667: the blocks put in after the fact whose entries differ from `before` – each run written anew from its entry (`pastEditDrafts`), whatever changed
-   * it: a name given on the tile, a selection's menu, the bar, „Cofnij”. A day's log that cannot be read whole now waits for the leader's look.
+   * T6667: a block put in after the fact that an edit takes out of its day while its run stays there (D336 – begun again and removed, the day copied over,
+   * an earlier version of the day): what its entry said last goes to the log, which alone tells it from now on (`block.told`). After the save, never in its way.
    */
-  private async followAdded(day: string, before: Record<string, unknown> | null): Promise<void> {
-    const ids = new Set(carriedChanged(before, ((await this.recordView(paths.day(day)).catch(() => undefined)) as Record<string, unknown> | undefined) ?? null, day))
-    if (!ids.size || !(await this.log.readDay(day)).events.some((e) => isAddedStart(e, ids))) return
-    await this.serial(() =>
-      this.planWrite(async () => {
-        const now = this.clock.now()
-        const read = await this.log.readDay(day)
-        if (!read.complete && !read.away) {
-          this.o.log?.('warn', `dzień ${day}: przebieg dopisanego bloku czeka na czytelne logi`)
-          return
-        }
-        const { ctx, state, laid } = await this.barDay(day, read, now)
-        const drafts = pastEditDrafts(ctx, state, before, ids, now)
-        if (drafts.length) await this.writeOn(day, laid, drafts)
-      })
-    )
-  }
-
-  /** Since when (the monotonic clock) the leader sees the runs of a day's blocks put in after the fact differ from their entries, and how. */
-  private readonly addedOff = new Map<string, { how: string; since: number }>()
-  /** Yesterday as `addedTasks` found nothing to do on it – by what it was counted from. */
-  private addedMemo: string | null = null
-
-  /**
-   * T6667: the leader's look at the blocks put in after the fact of a day: a run that no longer is what its entry says – the entry changed by a version that
-   * does not know them, by the answer to a question of a conflict – is written anew, once it stood so for `ADDED_GRACE_MS` (the file and the log of
-   * another computer come one after the other). T6674: its hours never go to an hour only the plan says (`stoodRun`), and an entry whose block's end the
-   * log corrected (the ritual of an older version) catches up with it. Not on a frozen day, nor while an edit of the day waits in the queue. How many
-   * changes it wrote.
-   */
-  private async addedTasks(day: string, ctx: DayContext, state: DayState, now: number, stale: () => boolean): Promise<number> {
-    const ids = [...state.facts.blocks.values()].filter(addedPast).map((f) => f.id)
-    const waits = state.facts.frozen != null || !ids.length || this.queue.pending.some((e) => e.rel === paths.day(day))
-    const behind = waits ? [] : pastRunBehind(ctx, state, ids)
-    const drafts = waits ? [] : pastRunDrafts(ctx, state, ids.filter((id) => !behind.includes(id)), now, undefined, true)
-    if (!drafts.length && !behind.length) {
-      this.addedOff.delete(day)
-      return 0
-    }
-    const how = JSON.stringify([behind, drafts.map((d) => (d.k === 'undo' ? d.target : d))])
-    const off = this.addedOff.get(day)
-    const mono = this.o.clock.mono()
-    if (off?.how !== how) this.addedOff.set(day, { how, since: mono })
-    else if (mono - off.since >= ADDED_GRACE_MS && !stale()) {
-      const ready = this.checked(day, drafts)
-      for (const d of ready) this.append(d)
-      this.addedOff.delete(day)
-      // Nothing of the block asked for: its entry takes the hours it ran, and its run is written with them.
-      for (const id of behind) await this.pastChange(day, { k: 'fields', block: id, fields: {} })
-      return ready.length + behind.length
-    }
-    return 0
-  }
-
-  /** `addedTasks` of the day before, counted again only when its log or records changed (or something there waits to be set right). */
-  private async addedYesterday(day: string, now: number, stale: () => boolean): Promise<number> {
-    const read = await this.log.readDay(day)
-    if (!read.complete || !read.events.some((e) => isAddedStart(e))) return 0
-    // Its file looked at now – another computer may have written it.
-    await this.dayFile(day)
-    const key = JSON.stringify([day, read.lastByComputer, read.events.length, read.copies, this.contextSig(day), this.queue.pending.length])
-    if (this.addedMemo === key && !this.addedOff.has(day)) return 0
-    const ctx = await this.dayContext(day, read, now)
-    const written = await this.addedTasks(day, ctx, computeDay(ctx), now, stale)
-    this.addedMemo = key
-    return written
+  private async keepAdded(e: EditIn): Promise<void> {
+    const day = classify(e.rel)
+    if (day?.kind !== 'day' || !day.date || !e.edits.some((f) => f.path[0] === 'blocks' && f.path.length <= 2 && f.base !== undefined)) return
+    const read = await this.log.readDay(day.date)
+    if (!holdsAdded(read.events)) return
+    const now = await this.recordView(e.rel)
+    const left = new Set(dayFileFrom(now, day.date).blocks.map((b) => b.id))
+    const was = dayFileFrom(e.edits.reduce<unknown>((v, f) => setAt(v, f.path, f.base), now), day.date)
+    const { facts } = computeDay(await this.ownContext(day.date, read, this.clock.now(), undefined, was))
+    for (const f of facts.blocks.values())
+      if (f.addedPast && f.planned && !left.has(f.id) && was.blocks.some((b) => b.id === f.id))
+        this.append({ day: day.date, dom: 'timer', k: 'block.told', block: f.id, at: this.clock.now(), bg: f.runs[0]?.bg ?? false, planned: f.planned })
+    await this.log.flush()
   }
 
   /**
@@ -1805,13 +1725,6 @@ export class DataFolder {
           }
         } catch (e) {
           problems.push(`check-in: ${String(e)}`)
-        }
-        // T6667: the blocks put in after the fact, whose entries another version or the answer to a question changed without what they ran.
-        try {
-          autos += await this.addedTasks(day, ctx, state, now, stale)
-          autos += await this.addedYesterday(addDays(day, -1), now, stale)
-        } catch (e) {
-          problems.push(`dopisane bloki: ${String(e)}`)
         }
         // The first day of the ritual, once (D320); then freezing the days whose window of corrections has ended. Apart,
         // so a day that cannot freeze stops nothing else.
@@ -2242,9 +2155,9 @@ export class DataFolder {
 
   /**
    * „Długość z historii” (N6, D569, D625, T2905–T2906): the minutes the blocks finished on the last 90 days before today really ran, by
-   * subcategory (`blockDurations` – the whole log of each day, frozen or not, no engine of the day: the main process folds it), with the
-   * folder it is of (T2931). A day whose log cannot be read now is counted (`unreadable`) – with its blocks as counted before, if it
-   * was (T2930); a day is folded again only when its log changed (its computers' last numbers, its events, its conflict copies). The same ask while one is counted for the same logical day shares it; another day's is its own (T2914).
+   * subcategory (`blockDurations` – the whole log of each day, frozen or not, no engine of the day: the main process folds it; with the plan of a
+   * day that holds a block put in after the fact, T6667), with the folder it is of (T2931). A day whose log cannot be read now is counted (`unreadable`) – with its blocks as counted before, if it
+   * was (T2930); a day is folded again only when its log changed (its computers' last numbers, its events, its conflict copies) or that plan did. The same ask while one is counted for the same logical day shares it; another day's is its own (T2914).
    */
   durationHistory(at = this.clock.now()): Promise<DurationHistory> {
     const day = logicalDayOf(at)
@@ -2264,15 +2177,25 @@ export class DataFolder {
     let read = 0
     let unreadable = 0
     let missing = 0
+    let inp: Inputs | undefined
     const looked = new Set<string>()
     for (let day = from; day <= to; day = addDays(day, 1)) {
       looked.add(day)
       const was = this.durationMemo.get(day)
       let log: DayRead | null
+      let plan: ReadonlyArray<Pick<PlanBlock, 'id' | 'categoryId'>> = []
       try {
         log = await this.log.readDay(day)
       } catch {
         log = null
+      }
+      // T6667: what a block put in after the fact was, the day's plan says – read only for a day with one; not readable now – as its start wrote it.
+      if (log?.complete && holdsAdded(log.events)) {
+        try {
+          plan = (await this.ownContext(day, log, at, (inp ??= await this.inputs(true)))).plan
+        } catch {
+          /* the next ask reads it */
+        }
       }
       if (!log?.complete) {
         // Not readable now (T2930): counted so, but a day counted before keeps its blocks – a moment of OneDrive loses none of them;
@@ -2283,12 +2206,12 @@ export class DataFolder {
         continue
       }
       read++
-      const key = JSON.stringify([log.lastByComputer, log.events.length, log.copies])
+      const key = JSON.stringify([log.lastByComputer, log.events.length, log.copies, plan.map((b) => [b.id, b.categoryId])])
       if (was?.key === key) {
         days.push(was.samples)
         continue
       }
-      const samples = blockDurations(day, log.events)
+      const samples = blockDurations(day, log.events, plan)
       this.durationMemo.set(day, { key, samples })
       days.push(samples)
     }
@@ -3805,20 +3728,7 @@ export class DataFolder {
         if (!r.ok) return r
       }
     }
-    // T6674: „Skończył się o …” of a block put in after the fact is a change of its hours as by its edge – its entry in the plan with what it ran, in one
-    // step (judged there again on the day as it is then).
-    const found: { act: PastAct | null } = { act: null }
-    const judged = await this.dayAction(day, (state, now, ctx) => {
-      const r = answer(state, now, ctx)
-      if (!Array.isArray(r) || choice !== 'endedAt' || typeof value !== 'number') return r
-      const row = rowOf(state, ctx)
-      // Only this row can hold one: „odbył się” ends without a rule, so it is none of the ends the app wrote.
-      if ('kind' in row && row.kind === 'fixedMinutes') found.act = addedEndAct(state, row.block, value)
-      return found.act ? [] : r
-    })
-    if (!judged.ok || !found.act) return judged
-    const r = await this.pastChange(day, found.act)
-    return r.ok ? { ...judged, written: r.undo?.written ?? [] } : { ok: false, why: r.why, confirm: null }
+    return this.dayAction(day, answer)
   }
 
   /**
@@ -4009,15 +3919,15 @@ export class DataFolder {
         const before = ((await this.recordView(paths.day(day))) as Record<string, unknown> | undefined) ?? null
         const change = pastChange(ctx, state, before, act, now)
         if (typeof change === 'string') return { ok: false, why: change }
-        if (!change.drafts.length && !change.after) return { ok: true, hours: change.hours, undo: null }
+        if (!change.drafts.length) return { ok: true, hours: change.hours, undo: null }
         // „Usuń” takes the blocks' own attachments in the same edit (D410, T923), as every removal of a block.
         const files = act.k === 'remove' ? await this.attachmentsNow((list) => act.blocks.flatMap((id) => ownAttachmentIds(list, id))) : []
         if (!files) return { ok: false, why: ATTACHMENTS_UNREAD_TEXT }
         const gone = removalEdits(files, files.map((r) => String(r.id)), now)
-        const step = await this.dayStep(day, before, change.after ?? before, async () => (change.drafts.length ? await this.writeOn(day, laid, change.drafts) : []), gone)
+        const step = await this.dayStep(day, before, change.after ?? before, () => this.writeOn(day, laid, change.drafts), gone)
         const attachments = attachmentUndoOf(gone, now)
         return step
-          ? { ok: true, hours: change.hours, undo: change.follows ? null : { ...change.undo, day, written: step.written.map((e) => e.id), ...(attachments ? { attachments } : {}) } }
+          ? { ok: true, hours: change.hours, undo: { ...change.undo, day, written: step.written.map((e) => e.id), ...(attachments ? { attachments } : {}) } }
           : { ok: false, why: PAST_TEXT.folder }
       })
     )
@@ -4147,19 +4057,14 @@ export class DataFolder {
     try {
       return { written: await events() }
     } catch (e) {
-      await this.takeBack(entry ? [entry, ...also] : [])
+      const backs: EditIn[] = []
+      for (const x of entry ? [entry, ...also] : []) {
+        const back = backOf(x, ((await this.recordView(x.rel)) as Record<string, unknown> | undefined) ?? null)
+        if (back) backs.push(back)
+      }
+      if (backs.length) await this.editStep(backs, true).catch((x) => this.o.log?.('error', `dzień ${day}: plik nie wrócił po błędzie logu (${errorText(x)})`))
       throw e
     }
-  }
-
-  /** The records of a step laid before its events could not be written, as they were. */
-  private async takeBack(entries: readonly EditIn[]): Promise<void> {
-    const backs: EditIn[] = []
-    for (const x of entries) {
-      const back = backOf(x, ((await this.recordView(x.rel)) as Record<string, unknown> | undefined) ?? null)
-      if (back) backs.push(back)
-    }
-    if (backs.length) await this.editStep(backs, true).catch((x) => this.o.log?.('error', `${entries.map((e) => e.rel).join(', ')}: plik nie wrócił po błędzie logu (${errorText(x)})`))
   }
 
   /**

@@ -9,14 +9,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import { PAST_TEXT, type PastEdges } from '@shared/engine/pastFix'
+import { planBlock } from '@shared/model/plan'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { rdFrom } from '@shared/model/rd'
 import { CompactContext } from '@renderer/components/compact'
 import { dayAxis } from '@renderer/features/plan/dayItems'
-import { gapChoices, pastActsOf, pastNotes, pastRefusal } from '@renderer/features/plan/pastEdit'
+import { addedChange, asItRan, gapChoices, PastFields, pastNotes, pastRefusal } from '@renderer/features/plan/pastEdit'
 import { Timeline, type TimelineItem, type TimelinePast } from '@renderer/features/plan/Timeline'
+import { useWeekEdges } from '@renderer/features/week/WeekPast'
 import type { DayModel } from '@renderer/store/day'
-import { useGroupLine } from '@renderer/store/groupLine'
+import type { HorizonBlock } from '@shared/engine/week'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
 const DATE = '2026-10-21'
@@ -58,6 +60,25 @@ describe('oś dnia (dayAxis)', () => {
   })
 })
 
+describe('panel bloku dopisanego wstecz (T6669)', () => {
+  const run = { startMin: lm('19:00'), endMin: lm('19:30') }
+  it('pokazuje godziny przebiegu, nie wpisu; „po bloku” zostaje po bloku', () => {
+    // The entry as another version or the ritual left it: another start, twice as long.
+    const b = planBlock({ id: 'z', categoryId: 'analiza', startMin: lm('18:00'), durationMin: 60, origin: 'user' })
+    expect(asItRan(b, run, 30)).toEqual({ ...b, startMin: lm('19:00'), durationMin: 30 })
+    expect(asItRan({ ...b, anchor: 'a', startMin: null }, run, 30)).toMatchObject({ anchor: 'a', startMin: null, durationMin: 30 })
+  })
+  it('sama godzina albo długość poprawia to, co było; każde inne pole to zmiana planu bez godzin przebiegu', () => {
+    // Only what was changed: the rest of the hours is what the block has when it is written, so two changes made at once both stay (Y3).
+    expect(addedChange({ startMin: lm('18:30') })).toEqual({ hours: { startMin: lm('18:30'), durationMin: null } })
+    expect(addedChange({ durationMin: 45 })).toEqual({ hours: { durationMin: 45 } })
+    // A routine or a subcategory that brings its length: what it was, not how long.
+    expect(addedChange({ categoryId: 'rutyna', routine: 'r1', durationMin: 20 })).toEqual({ patch: { categoryId: 'rutyna', routine: 'r1' } })
+    expect(addedChange({ name: 'Raport' })).toEqual({ patch: { name: 'Raport' } })
+    expect(addedChange({ anchor: 'a', startMin: null })).toEqual({ patch: { anchor: 'a', startMin: null } })
+  })
+})
+
 describe('odpowiedzi luki i słowa', () => {
   const names = { rd, settings: DEFAULT_SETTINGS }
   it('najczęstsze spoza pracy, dopełnione kolejnością drzewa; nigdy praca, sesja ani prośba', () => {
@@ -87,30 +108,6 @@ describe('odpowiedzi luki i słowa', () => {
     ]
     expect(pastNotes(tiles, 'a', { startMin: 540, endMin: 630 })).toEqual([])
     expect(pastNotes(tiles, 'a', { startMin: 530, endMin: 630 })).toEqual(['plan 09:00–10:30', 'nakłada się na „Poczta”'])
-  })
-})
-
-describe('pola bloku dopisanego wstecz (T6667)', () => {
-  const tiles = [{ id: 'z', title: 'Inne obowiązki', startMin: 660, endMin: 720 }]
-  const send = (r: unknown) => {
-    const pastChange = vi.fn(async () => r)
-    ;(window as unknown as { rd: object }).rd = { pastChange, dataView: async () => null }
-    return pastChange
-  }
-  const line = () => useGroupLine.getState().lines.today?.text
-  afterEach(() => {
-    delete (window as { rd?: unknown }).rd
-    useGroupLine.setState({ lines: {} })
-  })
-  it('jedna zmiana dla procesu głównego i linia „Cofnij” pod nazwą, którą blok ma po niej; odmowa – bez linii', async () => {
-    const acts = pastActsOf({ view: 'today', day: DATE, tiles, names: { rd, settings: DEFAULT_SETTINGS, routines: [], requests: [] } })
-    send({ ok: false, why: PAST_TEXT.gone })
-    expect(await acts.fields('z', { categoryId: 'posilek' }, 'Posiłek')).toBe(false)
-    expect(line()).toBeUndefined()
-    const sent = send({ ok: true, hours: { startMin: 660, endMin: 720 }, undo: { day: DATE, written: ['e1'], blocks: ['z'], added: [] } })
-    expect(await acts.fields('z', { categoryId: 'posilek' }, 'Posiłek')).toBe(true)
-    expect(sent.mock.calls).toEqual([[DATE, { k: 'fields', block: 'z', fields: { categoryId: 'posilek' } }]])
-    expect(line()).toBe('Posiłek 11:00–12:00')
   })
 })
 
@@ -174,5 +171,45 @@ describe('telefon: dotknięcie minionego bloku', () => {
     expect(q('gap-630')!.textContent).toBe('10:30–11:05 · co tu było?')
     await click('block-miniony', 1)
     expect(onSelect).toHaveBeenCalled()
+  })
+
+  /** An edge dragged down by `px`, as a mouse does it. */
+  const drag = async (id: string, px: number) => {
+    const el = q(id)!
+    // jsdom has no capture of the pointer (the edge's own, or its tile's).
+    for (const x of [el, el.parentElement!]) Object.defineProperty(x, 'setPointerCapture', { value: () => undefined, configurable: true })
+    const send = (type: string, y: number, buttons: number) => act(async () => void el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, buttons, clientX: 5, clientY: y })))
+    await send('pointerdown', 100, 1)
+    await send('pointermove', 100 + px / 2, 1)
+    await send('pointermove', 100 + px, 1)
+    await send('pointerup', 100 + px, 0)
+  }
+  it('okno wysyła tylko to, co zmieniasz (Y3): krawędź osi, krawędź kolumny i pole „Zaczął się · Skończył się” – jedną godzinę, bez drugiej', async () => {
+    const onHours = vi.fn(async (_id: string, _hours: object) => true)
+    const sent = () => onHours.mock.calls.splice(0).map(([id, hours]) => [id, Object.keys(hours)])
+    await show(false, { onHours: onHours as never })
+    await drag('block-miniony-edge-top', 20)
+    await drag('block-miniony-edge-end', -20)
+    expect(sent()).toEqual([['miniony', ['startMin']], ['miniony', ['endMin']]])
+
+    const Column = () => createElement('div', { 'data-week-col': '' }, useWeekEdges({ blocks, ppm: 1, off: false, onHours }).of(blocks[0]!))
+    const blocks = [{ id: 'miniony', startMin: 540, endMin: 630, past: edges() }] as unknown as HorizonBlock[]
+    await act(async () => root!.render(createElement(Column)))
+    await drag('week-edge-top-miniony', 20)
+    await act(async () => root!.render(createElement(Column, { key: 'b' })))
+    await drag('week-edge-end-miniony', -20)
+    expect(sent()).toEqual([['miniony', ['startMin']], ['miniony', ['endMin']]])
+
+    await act(async () => root!.render(createElement(PastFields, { past: edges(), onHours: (hours) => void onHours('pole', hours) })))
+    for (const [id, text] of [['block-past-start', '9:10'], ['block-past-end', '10:20']] as const) {
+      const input = q(id) as HTMLInputElement
+      await act(async () => {
+        input.focus()
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        input.blur()
+      })
+    }
+    expect(onHours.mock.calls).toEqual([['pole', { startMin: 550 }], ['pole', { endMin: 620 }]])
   })
 })

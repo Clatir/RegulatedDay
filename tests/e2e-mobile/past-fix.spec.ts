@@ -4,7 +4,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './page-errors'
 import { paths } from '../../src/shared/data/paths'
-import { undoneIds } from '../../src/shared/engine/facts'
 import { placeLogical } from '../../src/shared/time/day'
 import { pinClock, runDayAt } from './clock'
 import { foldMorning, go } from './przegladPhone'
@@ -21,17 +20,9 @@ test.afterEach(async () => {
 })
 
 const own = (id: string, categoryId: string, name: string, startMin: number, durationMin: number) => ({ id, categoryId, name, startMin, durationMin, fixed: false, origin: 'user' })
-const blocks = () => (JSON.parse(srv.drive.read(`${FOLDER}/${paths.day(today)}`)!) as { blocks: Array<{ id: string; categoryId: string; startMin: number; durationMin: number }> }).blocks
-/** What a block ran now by the logs on the drive: the subcategory and the name its start carries. */
-function ranAs(block: string): string[] {
-  const dir = `${paths.logDir(today)}/`
-  const events = srv.drive
-    .files(FOLDER)
-    .filter((f) => f.startsWith(dir) && f.endsWith('.jsonl'))
-    .flatMap((f) => srv.drive.read(`${FOLDER}/${f}`)!.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l) as { id: string; k: string; block?: string; planned?: { categoryId: string; name?: string } }))
-  const off = undoneIds(events as never)
-  return events.filter((e) => e.k === 'block.start' && e.block === block && !off.has(e.id)).map((e) => `${e.planned!.categoryId}/${e.planned!.name ?? ''}`)
-}
+const blocks = () => (JSON.parse(srv.drive.read(`${FOLDER}/${paths.day(today)}`)!) as { blocks: Array<{ id: string; categoryId: string; startMin: number; durationMin: number; name?: string }> }).blocks
+/** How many events the logs on the drive hold: a change of a block's entry in the plan writes none (T6667). */
+const logged = () => srv.drive.files(FOLDER).filter((f) => f.startsWith(`${paths.logDir(today)}/`) && f.endsWith('.jsonl')).flatMap((f) => srv.drive.read(`${FOLDER}/${f}`)!.split('\n').filter((l) => /"k":"(block\.|undo)/.test(l))).length
 
 /** The phone at 11:05: „Analiza” ran 9:00–10:30 by the log of another computer, „Nauka” (11:15) is to come. */
 async function open(page: Page): Promise<void> {
@@ -207,7 +198,7 @@ test('luka „co tu było?” (D1114): dotknięcie otwiera arkusz, odpowiedź do
   await expect(gap).toHaveCount(0)
 })
 
-test('pola dopisanego bloku w arkuszu (T6667): podkategoria i nazwa zmieniają też to, co przebiegło; linia z „Cofnij” oddaje jedno i drugie', async ({ page }) => {
+test('pola dopisanego bloku w arkuszu (T6667): nazwa i podkategoria to zwykła zmiana planu – bez linii z „Cofnij” i bez zapisu do logu, godziny stoją', async ({ page }) => {
   await open(page)
   const gap = page.getByTestId('gap-630')
   const line = page.getByTestId('group-line-today')
@@ -217,7 +208,8 @@ test('pola dopisanego bloku w arkuszu (T6667): podkategoria i nazwa zmieniają t
   await expect(gap).toHaveCount(0)
   await expect.poll(() => blocks().length, { timeout: 30_000 }).toBe(3)
   const id = blocks().find((b) => b.categoryId === 'posilek')!.id
-  await expect.poll(() => ranAs(id), { timeout: 30_000 }).toEqual(['posilek/'])
+  const made = () => blocks().find((b) => b.id === id)!
+  const n = logged()
   const tile = page.getByTestId(`block-${id}`)
   await center(tile)
   await tile.tap()
@@ -225,15 +217,14 @@ test('pola dopisanego bloku w arkuszu (T6667): podkategoria i nazwa zmieniają t
   await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
   await page.getByTestId('block-name').fill('Lekarz')
   await page.getByTestId('block-name').press('Enter')
-  await expect.poll(() => ranAs(id), { timeout: 30_000 }).toEqual(['posilek/Lekarz'])
   await page.getByTestId('block-category').selectOption('inne')
-  await expect(line).toContainText('Lekarz 10:30–11:05')
+  await expect.poll(() => made(), { timeout: 30_000 }).toMatchObject({ categoryId: 'inne', name: 'Lekarz', startMin: 630, durationMin: 35 })
   await page.screenshot({ path: `${SHOTS}/pola-390.png` })
-  await expect.poll(() => ranAs(id), { timeout: 30_000 }).toEqual(['inne/Lekarz'])
+  await expect(page.getByTestId('block-past-end')).toHaveValue('11:05')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('phone-block-sheet')).toHaveCount(0)
-  await page.getByTestId('group-line-today-undo').tap()
-  await expect.poll(() => ranAs(id), { timeout: 30_000 }).toEqual(['posilek/Lekarz'])
-  await expect.poll(() => blocks().find((b) => b.id === id)!.categoryId, { timeout: 30_000 }).toBe('posilek')
+  await expect(tile).toContainText('Lekarz')
   await expect(tile.getByTestId('block-finished')).toBeVisible()
+  await expect(line.filter({ hasText: 'Lekarz' })).toHaveCount(0)
+  expect(logged()).toBe(n)
 })
