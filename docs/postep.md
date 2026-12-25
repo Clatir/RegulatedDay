@@ -88,11 +88,12 @@ Pozycje sprzed paczki 1.73.0 – bez odpowiedzi, więc „zostawione 25.12.2026�
 ## Paczka 1.73.0 – „Mniej klikania 2”, bloki (25.12; gałąź `claude/project-thread-q9e91g`)
 - **Zakres:** D1114–D1119: poprawianie minionych godzin na osi i luka „co tu było?”, spóźnienie z paska, skróty paska działające wszędzie, Shift + przeciągnięcie i „Resztę też
   o…”, jedno menu dnia, zapis na stałe w szablonie. Dwa strumienie, każdy krok z niezależnym sprawdzeniem i poprawkami przed scaleniem.
-- **Decyzje:** T6580–T6694, D1149–D1157 „do przejrzenia” (wyżej, 2–10). `RULES_VERSION` 33 (szablon z datami przy godzinie i bloku), format danych addytywny.
+- **Decyzje:** T6580–T6695, D1149–D1157 „do przejrzenia” (wyżej, 2–10). `RULES_VERSION` 33 (szablon z datami przy godzinie i bloku), format danych addytywny.
 - **Przegląd:** `/code-review` xhigh w dwóch strumieniach, po trzy rundy: 9, potem 13 i 12 uwag, wszystkie poprawione z testem, który bez poprawki pada. Po drugiej rundzie dwa miejsca
   napisane od nowa prościej: blok dopisany wstecz (pola z planu, godziny z logu; T6667, T6669) i „Na stałe w szablonie” w dniach zmienionych ręcznie (jedna reguła sprawdzana silnikiem dnia; T6664).
 - **Testy:** lokalnie typecheck, lint, build i 11 578 testów jednostkowych, okna, folderu i silnika (8 pominiętych jak dotąd) na końcowym drzewie; próba losowa „Na stałe w szablonie” 143 844 układy bez błędu;
-  pełne E2E komputera (268) i telefonu (256) w trakcie, na końcu tylko powiązane; WebKit i Windows – CI. Przy okazji trzy testy zależne od godziny dostały stały zegar.
+  pełne E2E komputera (268) i telefonu (256) w trakcie, na końcu tylko powiązane; WebKit i Windows – CI. Przy okazji trzy testy zależne od godziny dostały stały zegar, a dotyk testów telefonu
+  przy tekście 130 % trafia także w WebKit (T6695).
 - **Czas:** ok. 20 h z przeglądami (szacunek 5–8 h), równolegle z paczkami 4–6; połowa to dwie przebudowy po drugim przeglądzie.
 - **Uwagi na później:** „Na stałe w szablonie” dla kilku zaznaczonych bloków i z Ctrl K; kopie (Ctrl+V) na minionych godzinach jako odbyte; „Skopiuj na jutro” w Ctrl K;
   krótka podpowiedź o przytrzymaniu nagłówka dnia na telefonie.

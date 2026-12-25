@@ -8,10 +8,14 @@ import { placeLogical } from '../../src/shared/time/day'
 import { pinClock, runDayAt } from './clock'
 import { foldMorning, go } from './przegladPhone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
+import { press } from './touch'
 
 const FOLDER = 'Dokumenty/Regulated Day'
 const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
 const SHOTS = 'test-results/mobile-przeszlosc'
+
+// The size of the context, not set after loading (T6343): WebKit takes a finger only within the size the page was loaded at – the sheets here stand lower.
+test.use({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 } })
 
 let srv: PhoneServer
 let today = ''
@@ -147,14 +151,14 @@ test('luka „co tu było?” (D1114): dotknięcie otwiera arkusz, odpowiedź do
   const look = async (shot: string) => {
     await center(gap)
     await expect(gap).toHaveText('10:30–11:05 · co tu było?')
-    await gap.tap()
+    await press(gap)
     await expect(card).toBeVisible()
     for (const id of answers) await tapped(page.getByTestId(id))
     await page.screenshot({ path: `${SHOTS}/luka-${shot}.png` })
-    await page.getByTestId('gap-other').tap()
+    await press(page.getByTestId('gap-other'))
     await expect(page.getByTestId('gap-all')).toBeVisible()
     await page.screenshot({ path: `${SHOTS}/luka-wszystkie-${shot}.png` })
-    await page.getByTestId('gap-sheet').tap({ position: { x: 100, y: 60 } })
+    await press(page.getByTestId('gap-sheet'), { position: { x: 100, y: 60 } })
     await expect(card).toHaveCount(0)
   }
   await look('390')
@@ -163,37 +167,37 @@ test('luka „co tu było?” (D1114): dotknięcie otwiera arkusz, odpowiedź do
   await page.setViewportSize({ width: 390, height: 844 })
   await textSize(page, '130 %')
   await look('130')
-  await page.getByTestId('block-an').tap()
+  await press(page.getByTestId('block-an'))
   for (const id of ['past-bar-off', 'past-bar-else', 'past-bar-done']) await tapped(page.getByTestId(id))
   await page.screenshot({ path: `${SHOTS}/blok-130.png` })
-  await page.getByTestId('past-bar-done').tap()
+  await press(page.getByTestId('past-bar-done'))
   await textSize(page, '100 %')
   await center(gap)
-  await gap.tap()
-  await page.getByTestId('gap-pick-posilek').tap()
+  await press(gap)
+  await press(page.getByTestId('gap-pick-posilek'))
   await expect(page.getByTestId('group-line-today')).toContainText('Posiłek 10:30–11:05')
   await expect(gap).toHaveCount(0)
   await expect.poll(() => blocks().find((b) => b.categoryId === 'posilek') ?? null, { timeout: 30_000 }).toMatchObject({ startMin: 630, durationMin: 35 })
-  await page.getByTestId('group-line-today-undo').tap()
+  await press(page.getByTestId('group-line-today-undo'))
   await expect(gap).toBeVisible()
   await expect.poll(() => blocks().map((b) => b.id), { timeout: 30_000 }).toEqual(['an', 'na'])
 
   // „Usuń” of its sheet: gone with what it ran, the gap asks again; „Cofnij” of the message brings both back.
   await center(gap)
-  await gap.tap()
-  await page.getByTestId('gap-pick-posilek').tap()
+  await press(gap)
+  await press(page.getByTestId('gap-pick-posilek'))
   await expect(gap).toHaveCount(0)
   await expect.poll(() => blocks().length, { timeout: 30_000 }).toBe(3)
   const meal = page.getByTestId(`block-${blocks().find((b) => b.categoryId === 'posilek')!.id}`)
   await center(meal)
-  await meal.tap()
-  await meal.tap()
+  await press(meal)
+  await press(meal)
   await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
-  await page.getByTestId('block-remove').tap()
+  await press(page.getByTestId('block-remove'))
   await expect(gap).toBeVisible()
   await expect(meal).toHaveCount(0)
   await expect.poll(() => blocks().map((b) => b.id), { timeout: 30_000 }).toEqual(['an', 'na'])
-  await page.getByRole('status').filter({ hasText: 'Usunięty: Posiłek' }).getByTestId('toast-action').tap()
+  await press(page.getByRole('status').filter({ hasText: 'Usunięty: Posiłek' }).getByTestId('toast-action'))
   await expect(meal.getByTestId('block-finished')).toBeVisible()
   await expect(gap).toHaveCount(0)
 })
