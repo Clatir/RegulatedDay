@@ -11,7 +11,7 @@
 import type { EditEntry, RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { defaultDayType } from '@shared/engine/createDay'
-import { ATTACHMENTS_UNREAD_TEXT, attachmentUndoOf, removalEdits, restoreEdits, sessionAttachmentDates, templateRemovalIds, type AttachmentUndo } from '@shared/model/attachment'
+import { ATTACHMENTS_UNREAD_TEXT, attachmentUndoOf, dayKeepsBlock, removalEdits, restoreEdits, sessionAttachmentDates, templateRemovalIds, type AttachmentUndo } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
 import { dayFileFrom, templateFor, templateFrom, versionCopy, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { settingsOn, type SettingsChange } from '@shared/model/settings'
@@ -19,36 +19,43 @@ import { logicalDayOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { deepEqual, sameContentAs } from '@shared/data/merge'
 import { UNDO_KEPT } from '../../lib/undoStack'
-import { BROKEN_FILE_TEXT, brokenRels, editNotice, editOf, isSaved, rawRecord, saveAnswer, tryUpdateRecord, trySaveWith, unreadableRels, useData, withOwner, type SendState } from '../../store/data'
+import { BROKEN_FILE_TEXT, brokenRels, editNotice, editOf, isSaved, rawRecord, readDayFiles, saveAnswer, tryUpdateRecord, trySaveWith, unreadableRels, useData, withOwner, type SendState } from '../../store/data'
 import { toast, undoToast } from '../../store/ui'
 
 /** The first day a template still makes (today is made from it already). */
 const tomorrowOf = (): string => addDays(useData.getState().view?.today || logicalDayOf(Date.now()), 1)
 
+/** What the files of the days say of the attachments a change of a template may take (`templateRemovalIds`). */
+interface DaysSaid {
+  makes: (date: string) => boolean
+  keeps: (date: string, blockId: string) => boolean
+}
+
 /**
- * Whether the template makes each day its sessions' attachments are on (D511, T1407): the day's type (its file – with your
- * queued edits – else the week's) and the template for it (`templateFor`). A day whose file cannot be read now – not (its
- * attachments stay); the files not read at all (T1418) – no day: the change is saved, the days keep their attachments, as
- * before it, and the window's log says so.
+ * Read from the files of `dates` (with your queued edits): whether the template makes the day (D511, T1407) – its type (the file's, else the week's) and
+ * the template for it (`templateFor`) – and whether the day keeps the block itself (`dayKeepsBlock`, T6660). A day whose file cannot be read now – not made
+ * and kept (its attachments stay); the files not read at all (T1418) – every day so: the change is saved, the days keep their attachments, as before it,
+ * and the window's log says so.
  */
-async function makesDays(templateId: string, dates: readonly string[]): Promise<(date: string) => boolean> {
-  if (!dates.length) return () => false
-  let files: Record<string, RawRecord | null>
+async function daysSaid(templateId: string, dates: readonly string[]): Promise<DaysSaid> {
+  let files: Record<string, RawRecord | null> = {}
   try {
-    files = await window.rd.dayFiles([...dates])
+    if (dates.length) files = await readDayFiles(dates)
   } catch (e) {
-    console.warn(`szablon ${templateId}: pliki dni z załącznikami sesji nieczytelne (${String(e)}) – załączniki dni zostają`)
-    return () => false
+    console.warn(`szablon ${templateId}: pliki dni z załącznikami nieczytelne (${String(e)}) – załączniki dni zostają`)
   }
   const { rd, templates } = useData.getState()
-  const made = new Set(
-    dates.filter((date) => {
-      if (!(date in files)) return false
-      const type = dayFileFrom(files[date] ?? null, date).dayType ?? defaultDayType(date, settingsOn(rd.settings, date))
-      return templateFor(templates, type, weekday(date), date)?.template.id === templateId
-    })
-  )
-  return (date) => made.has(date)
+  const read = new Map(dates.flatMap((date) => (date in files ? [[date, dayFileFrom(files[date] ?? null, date)] as const] : [])))
+  return {
+    makes: (date) => {
+      const f = read.get(date)
+      return f != null && templateFor(templates, f.dayType ?? defaultDayType(date, settingsOn(rd.settings, date)), weekday(date), date)?.template.id === templateId
+    },
+    keeps: (date, blockId) => {
+      const f = read.get(date)
+      return f == null || dayKeepsBlock(f, blockId)
+    }
+  }
 }
 
 /**
@@ -59,10 +66,14 @@ async function makesDays(templateId: string, dates: readonly string[]): Promise<
  */
 export async function withAttachments(edit: EditEntry, templateId: string, before: Template | null, after: Template | null): Promise<{ entries: EditEntry[]; undo: AttachmentUndo | null }> {
   const tomorrow = tomorrowOf()
-  const makes = await makesDays(templateId, sessionAttachmentDates(useData.getState().attachments, before, tomorrow))
+  const { attachments: known } = useData.getState()
+  // The days whose own attachments may go: of a block the change takes out of them, and of a session (which the day's type decides).
+  const own = new Set(templateRemovalIds(known, templateId, before, after, tomorrow))
+  const dates = new Set([...sessionAttachmentDates(known, before, tomorrow), ...known.flatMap((a) => (a.owner.scope === 'day' && own.has(a.id) ? [a.owner.date] : []))])
+  const { makes, keeps } = await daysSaid(templateId, [...dates].sort())
   const { view, attachments } = useData.getState()
   const at = Date.now()
-  const removed = removalEdits(view?.attachments ?? [], templateRemovalIds(attachments, templateId, before, after, tomorrow, makes), at)
+  const removed = removalEdits(view?.attachments ?? [], templateRemovalIds(attachments, templateId, before, after, tomorrow, makes, keeps), at)
   const gone = after ? null : goneEdit(templateId, at)
   return { entries: withOwner(edit, gone ? [...removed, gone] : removed), undo: attachmentUndoOf(removed, at) }
 }
@@ -100,7 +111,7 @@ const nothing = (): Made => ({ unread: false, before: null, after: null, attachm
 /**
  * „Usuń z szablonu” (D420): the block out of the template's version from `from` (made when it is not there yet, as every
  * change of a template), with its attachments (D415, T847): the template's own of the block when no version from tomorrow
- * on keeps it, and the days' own of its occurrences on the days that lose it. True once saved („Cofnij” in a toast).
+ * on keeps it, and the days' own of its occurrences on the days that lose it (one whose file holds the block does not, T6660). True once saved („Cofnij” in a toast).
  */
 export async function removeTemplateBlock(templateId: string, from: string, block: Pick<PlanBlock, 'id'>, name: string): Promise<boolean> {
   const rel = paths.record('template', templateId)
@@ -127,7 +138,7 @@ export async function removeTemplateBlock(templateId: string, from: string, bloc
 
 /**
  * „Usuń” of a template (D420): as a removal of all its blocks – the record goes with the template's own attachments of
- * every block and the days' own of its blocks from tomorrow (today, made from it already, keeps them). True once saved
+ * every block and the days' own of its blocks from tomorrow (today, made from it already, keeps them, and so does a day whose file holds the block). True once saved
  * („Cofnij” in a toast).
  */
 export async function removeTemplate(templateId: string, name: string): Promise<boolean> {

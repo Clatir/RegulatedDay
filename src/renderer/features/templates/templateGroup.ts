@@ -75,7 +75,7 @@ export async function changeTemplateGroup(t: TemplateGroupTarget, ids: readonly 
     const { rd, lectures, routines } = useData.getState()
     const day = templateDayOf(tpl, v0, sampleDay(tpl, t.from), { changes: rd.settings, lectures, routines })
     // The blocks of the day by the version's ids (a session – by its entry, D511), and back.
-    const toVersion = axisSources(day.ctx.plan, v0.blocks)
+    const toVersion = axisSources(day.ctx.plan, v0.blocks, day.ctx.date)
     const toDay = new Map([...toVersion].map(([dayId, of]) => [of, dayId]))
     const j = judgeGroup(day, ids.map((id) => toDay.get(id) ?? id), a, '')
     const back = (id: string) => toVersion.get(id) ?? id

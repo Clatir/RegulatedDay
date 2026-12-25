@@ -91,6 +91,14 @@ describe('„Koniec” w panelu bloku (D464)', () => {
     expect(el('block-end').value).toBe('11:00')
   })
 
+  it('T6669: blok dopisany wstecz – wpisany koniec to sama godzina, nie długość od początku, który panel jeszcze pokazuje', async () => {
+    const onEnd = vi.fn()
+    const { onChange } = await mountEditor(analiza, { onEnd })
+    typeLeave(el('block-end'), '11:00')
+    typeLeave(el('block-duration'), '45')
+    expect([onEnd.mock.calls, onChange.mock.calls]).toEqual([[[11 * 60]], [[{ durationMin: 45 }]]])
+  })
+
   it('koniec nie później niż początek – następna doba z dopiskiem „+1 dzień”', async () => {
     const { onChange } = await mountEditor({ ...analiza, startMin: 22 * 60 })
     expect(host!.querySelector('[data-testid="block-end-day"]')).toBeNull()

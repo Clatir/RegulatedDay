@@ -177,9 +177,9 @@ export function lastEventsOf(events: readonly AnyEvent[]): Record<string, number
   return out
 }
 
-/** The events a freeze counts: of each computer up to its last counted one. */
+/** The events a freeze counts: of each computer up to its last counted one, and what the entry of a block put in after the fact said last (T6667 – in the plan, it counts as it is now). */
 export function countedEvents(events: readonly AnyEvent[], know: Readonly<Record<string, number>>): AnyEvent[] {
-  return events.filter((e) => e.n <= (know[e.c] ?? -1))
+  return events.filter((e) => e.n <= (know[e.c] ?? -1) || e.k === 'block.told')
 }
 
 /** Events that came after the freeze („poza oceną”, spec): kept, never changing the grade. */

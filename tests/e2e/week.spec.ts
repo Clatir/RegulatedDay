@@ -336,13 +336,13 @@ test('Tydzień (D366, D461): klik w pusty wtorek – okienko, Enter w nazwie zap
       await expect(small).toBeHidden()
       await expect.poll(() => planOf(dataDir, wed).map((b) => [b.startMin, b.durationMin]), { timeout: 15_000 }).toEqual([[h2, 90]])
 
-      // A move under 4 px is a click; Esc closes the window and writes nothing.
+      // A move under 4 px is a click; Esc closes the window and writes nothing. 1 px: 2 px are 2,5 min – half of the 5-minute step, so either hour.
       const h3 = await freeHour(page, thu, 120)
       const y3 = await hourY(page, h3)
       const xThu = await centreOf(page, thu)
       await page.mouse.move(xThu, y3)
       await page.mouse.down()
-      await page.mouse.move(xThu, y3 + 2)
+      await page.mouse.move(xThu, y3 + 1)
       await page.mouse.up()
       await expect(small).toBeVisible()
       await expect(small).toHaveAttribute('data-date', thu)

@@ -20,7 +20,9 @@ test.afterEach(async () => {
 })
 
 const own = (id: string, categoryId: string, name: string, startMin: number, durationMin: number) => ({ id, categoryId, name, startMin, durationMin, fixed: false, origin: 'user' })
-const blocks = () => (JSON.parse(srv.drive.read(`${FOLDER}/${paths.day(today)}`)!) as { blocks: Array<{ id: string; categoryId: string; startMin: number; durationMin: number }> }).blocks
+const blocks = () => (JSON.parse(srv.drive.read(`${FOLDER}/${paths.day(today)}`)!) as { blocks: Array<{ id: string; categoryId: string; startMin: number; durationMin: number; name?: string }> }).blocks
+/** How many events the logs on the drive hold: a change of a block's entry in the plan writes none (T6667). */
+const logged = () => srv.drive.files(FOLDER).filter((f) => f.startsWith(`${paths.logDir(today)}/`) && f.endsWith('.jsonl')).flatMap((f) => srv.drive.read(`${FOLDER}/${f}`)!.split('\n').filter((l) => /"k":"(block\.|undo)/.test(l))).length
 
 /** The phone at 11:05: „Analiza” ran 9:00–10:30 by the log of another computer, „Nauka” (11:15) is to come. */
 async function open(page: Page): Promise<void> {
@@ -194,4 +196,35 @@ test('luka „co tu było?” (D1114): dotknięcie otwiera arkusz, odpowiedź do
   await page.getByRole('status').filter({ hasText: 'Usunięty: Posiłek' }).getByTestId('toast-action').tap()
   await expect(meal.getByTestId('block-finished')).toBeVisible()
   await expect(gap).toHaveCount(0)
+})
+
+test('pola dopisanego bloku w arkuszu (T6667): nazwa i podkategoria to zwykła zmiana planu – bez linii z „Cofnij” i bez zapisu do logu, godziny stoją', async ({ page }) => {
+  await open(page)
+  const gap = page.getByTestId('gap-630')
+  const line = page.getByTestId('group-line-today')
+  await center(gap)
+  await gap.tap()
+  await page.getByTestId('gap-pick-posilek').tap()
+  await expect(gap).toHaveCount(0)
+  await expect.poll(() => blocks().length, { timeout: 30_000 }).toBe(3)
+  const id = blocks().find((b) => b.categoryId === 'posilek')!.id
+  const made = () => blocks().find((b) => b.id === id)!
+  const n = logged()
+  const tile = page.getByTestId(`block-${id}`)
+  await center(tile)
+  await tile.tap()
+  await tile.tap()
+  await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
+  await page.getByTestId('block-name').fill('Lekarz')
+  await page.getByTestId('block-name').press('Enter')
+  await page.getByTestId('block-category').selectOption('inne')
+  await expect.poll(() => made(), { timeout: 30_000 }).toMatchObject({ categoryId: 'inne', name: 'Lekarz', startMin: 630, durationMin: 35 })
+  await page.screenshot({ path: `${SHOTS}/pola-390.png` })
+  await expect(page.getByTestId('block-past-end')).toHaveValue('11:05')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('phone-block-sheet')).toHaveCount(0)
+  await expect(tile).toContainText('Lekarz')
+  await expect(tile.getByTestId('block-finished')).toBeVisible()
+  await expect(line.filter({ hasText: 'Lekarz' })).toHaveCount(0)
+  expect(logged()).toBe(n)
 })

@@ -107,6 +107,28 @@ describe('countScope', () => {
     expect(countScope({ ...base, until: '2026-11-22' }).templates).toBe(0)
   })
 
+  it('blok odwołany na stałe (D1119) liczy się tylko, gdy jest w jakimś dniu liczonego okresu – nie po odwołaniu, nie przed swoją datą (T6661)', () => {
+    const of = (block: Partial<PlanBlock>, versions: string[] = ['2026-10-01'], blocks = [{ ...b({ id: 'p' }), ...block }]) =>
+      templateFrom({ schema: 1, id: 't5', name: 'Od dat', dayType: 'zwykly', weekdays: [], versions: Object.fromEntries(versions.map((v, i) => [v, { blocks: i ? [] : blocks }])) })!
+    const count = (t: ReturnType<typeof of>, o: { until?: string; what?: 'all' | 'costs' } = {}) =>
+      countScope({ today, files: nulls(), templates: [t], series: [], target: { kind: 'category', id: 'projekty' }, what: 'all', categories, ...o }).templates
+    // Called off for good before today, today – and from tomorrow, today still his.
+    expect(['2026-11-10', today, '2026-11-19'].map((until) => count(of({ until })))).toEqual([0, 0, 1])
+    // Put in for good from a later date; the version that starts before it has none.
+    expect(count(of({ since: '2026-11-25' }))).toBe(1)
+    expect(count(of({ since: '2026-11-25' }, ['2026-10-01', '2026-11-22']))).toBe(0)
+    // A later entry of the settings writes over the change before the block comes.
+    expect(count(of({ since: '2026-11-25' }), { until: '2026-11-25' })).toBe(0)
+    expect(count(of({ since: '2026-11-25' }), { until: '2026-11-26' })).toBe(1)
+    // A change of cost: only the periods with a day – the block without a cost of its own only from 25.11 is called off by then.
+    const steps = { costs: null, costsFrom: { steps: [{ until: '2026-11-25', costs }], after: null } }
+    expect(count(of({ ...steps, until: '2026-11-25' }), { what: 'costs' })).toBe(0)
+    expect(count(of({ ...steps, until: '2026-11-26' }), { what: 'costs' })).toBe(1)
+    // The same block in two versions, called off in the first one only: counted once, for the second.
+    const both = templateFrom({ schema: 1, id: 't6', name: 'Dwie', dayType: 'zwykly', weekdays: [], versions: { '2026-10-01': { blocks: [{ ...b({ id: 'p' }), until: today }] }, '2026-12-01': { blocks: [{ ...b({ id: 'p' }) }] } } })!
+    expect(count(both)).toBe(1)
+  })
+
   it('dzień, którego nie ma w odpowiedzi, to dzień nieczytelny – nie „brak”', () => {
     const files = nulls()
     delete files['2026-11-19']
