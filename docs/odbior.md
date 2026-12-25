@@ -68,6 +68,16 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.67.0-MK.5 „Jak poszło?” tylko o kategorie, które się uczą (1.67.0)
    - [ ] 1.67.0-MK.6 „Mniej pytań”: bez „Jak poszło?”, „Przerwa?”, „Po rozmowach…”; „Dalej?” raz (1.67.0)
    - [ ] 1.67.0-MK.7 Hurtem: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji, „Wszystkie jak zapisano (N)”, „Wszystkie odbyły się wg planu (N)” (1.67.0)
+   - [ ] 1.75.0-TE.1 Arkusz „Teraz” w dwóch dotknięciach – Tylko Ty (1.75.0)
+   - [ ] 1.75.0-TE.2 Arkusz „Teraz”: kroki, zamykanie i pole „Do Skrzynki” – Tylko Ty (1.75.0)
+   - [ ] 1.75.0-TE.3 „Odcinam się” i „Kroki ▸” z arkuszem „Teraz” (1.75.0)
+   - [ ] 1.75.0-DO.1 Arkusz „Dodaj”: przyciski i dalsze pisanie – Tylko Ty (1.75.0)
+   - [ ] 1.75.0-DO.2 „Na oś · HH:MM” z telefonu – Tylko Ty (1.75.0)
+   - [ ] 1.75.0-DO.3 „Prośba teraz” i „+ Blok” z pustego arkusza – Tylko Ty (1.75.0)
+   - [ ] 1.75.0-SK.1 Skrót „Do Skrzynki”: ułożenie i Siri – Tylko Ty (1.75.0)
+   - [ ] 1.75.0-SK.2 Skrót z godziną po zmianie dnia na komputerze – Tylko Ty (1.75.0)
+   - [ ] 1.75.0-LO.1 Logowanie do OneDrive po tej wersji – Tylko Ty (1.75.0)
+   - [ ] 1.75.0-KP.1 Komputer bez zmian (1.75.0)
    - [ ] 1.74.0-NB.1 Podpowiedzi nowego bloku na Twojej historii – Tylko Ty (1.74.0)
    - [ ] 1.74.0-NB.2 Podpowiedzi w „Tygodniu” i „Szablonach” (1.74.0)
    - [ ] 1.74.0-SW.1 Podpowiedź podkategorii i czasu nowej sprawy – Tylko Ty (1.74.0)
@@ -1889,6 +1899,78 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** blok z odliczaniem do 15, 5 i 0 min; przełącz tryb w czasie bloku; kliknij ikonę przy zegarze; Win+Alt+N.
 - **Oczekiwany efekt:** pasek – karta z kropką i pasem tonu z lewej, nazwa, czas, linia postępu, „Skończyłem” pełną zielenią; przy 15 min czas w ochrze, przy 5 i 0 – w czerwieni, pas tonu szerszy; pulsowanie tylko z ustawienia; pasek nie zmienia rozmiaru ani miejsca; po zmianie trybu bez pozostałości starego koloru.
 - **Nie przechodzi, gdy:** pasek wychodzi nad inne okna; zmienia wysokość; stopnie ostrzeżeń nierozróżnialne; widać ciemny pasek okna za jasną treścią.
+
+### 1.75.0 – mniej klikania, runda 2: iPhone (D1125, D1127, D1128)
+
+#### 1.75.0-TE.1 Arkusz „Teraz” w dwóch dotknięciach (1.75.0)
+- [ ] Odebrane
+- **Tylko Ty:** dotyk na iPhonie (`tests/e2e-mobile/arkusz-teraz.spec.ts` sprawdza 320 i 390 px).
+- **Jak sprawdzić:** przy trwającym bloku dotknij linii „Teraz”, potem kolejno „Pauza”, „+30”, sygnał i osoba przy „Prośba teraz”. Po każdym sprawdź „Cofnij”.
+- **Oczekiwany efekt:** arkusz wysuwa się od dołu, linia u góry stoi bez zmian; po wyborze znika sam, a pod linią przez 10 s jest wynik z „Cofnij”.
+- **Nie przechodzi, gdy:** arkusz zostaje; wyniku nie ma; „Cofnij” odmawia zaraz po kliknięciu; coś jest ucięte.
+
+#### 1.75.0-TE.2 Arkusz „Teraz”: kroki, zamykanie i pole „Do Skrzynki” (1.75.0)
+- [ ] Odebrane
+- **Tylko Ty:** klawiatura i gesty iPhone’a.
+- **Jak sprawdzić:** otwórz „Ocena puli ▸” i „+ Do Skrzynki”; wpisz tekst, dotknij obok arkusza, otwórz pole znowu. Zamknij arkusz pociągnięciem uchwytu, „×” i dotknięciem tła. Szybko dwa razy dotknij „+15”.
+- **Oczekiwany efekt:** krok ma „‹ Wstecz”, klawiatura nie zasłania pola, tekst czeka; dwa szybkie dotknięcia przedłużają raz.
+- **Nie przechodzi, gdy:** tekst ginie; pole jest pod klawiaturą; przedłużenie zapisuje się dwa razy; otwiera się coś pod arkuszem.
+
+#### 1.75.0-TE.3 „Odcinam się” i „Kroki ▸” z arkuszem „Teraz” (1.75.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-now.test.ts`, `tests/fs/phone-now.test.ts`.
+- **Jak sprawdzić:** w „Odcinam się” zacznij i zakończ prośbę z arkusza; przy rutynie dotknij „Kroki ▸” pod linią.
+- **Oczekiwany efekt:** wynik z „Cofnij” stoi także w „Odcinam się”; „Kroki ▸” otwiera arkusz od razu na krokach.
+- **Nie przechodzi, gdy:** wiersza nie ma; arkusz znika po pierwszym ptaszku.
+
+#### 1.75.0-DO.1 Arkusz „Dodaj”: przyciski i dalsze pisanie (1.75.0)
+- [ ] Odebrane
+- **Tylko Ty:** klawiatura iPhone’a z podpowiedziami.
+- **Jak sprawdzić:** „+” w dolnym menu, wpisz „Kupić” i przyjmij podpowiedź klawiatury, dotknij „Jutro”, pisz dalej „baterie”, dotknij „15 min” i „Ważne”, zapisz.
+- **Oczekiwany efekt:** w polu stoi „Kupić baterie @jutro 15m”, klawiatura nie znika; sprawa ma „Wykonać” jutro, 15 min i „Ważne”.
+- **Nie przechodzi, gdy:** słowa się sklejają; klawiatura się chowa; data trafia do „Termin”; słowa zostają w tytule.
+
+#### 1.75.0-DO.2 „Na oś · HH:MM” z telefonu (1.75.0)
+- [ ] Odebrane
+- **Tylko Ty:** Twój prawdziwy dzień.
+- **Jak sprawdzić:** wpisz tytuł i dotknij „Na oś · HH:MM”, potem „Cofnij” w dymku. Drugi raz wpisz godzinę, która dziś już minęła.
+- **Oczekiwany efekt:** blok staje na wolnej godzinie, „Cofnij” zdejmuje sprawę i blok; przy minionej godzinie przycisk jest wyłączony, a powód stoi pod polem.
+- **Nie przechodzi, gdy:** blok nachodzi na inny; po „Cofnij” coś zostaje.
+
+#### 1.75.0-DO.3 „Prośba teraz” i „+ Blok” z pustego arkusza (1.75.0)
+- [ ] Odebrane
+- **Tylko Ty:** z ekranu „Dziś” i z „Więcej”.
+- **Jak sprawdzić:** otwórz arkusz bez tekstu i dotknij osoby; powtórz to spod „Więcej”. Potem „+ Blok”.
+- **Oczekiwany efekt:** w „Dziś” wynik stoi pod linią, spod „Więcej” mówi go dymek z „Cofnij”; „+ Blok” otwiera szkic w „Dziś”.
+- **Nie przechodzi, gdy:** arkusz znika bez śladu; „Cofnij” nie zdejmuje prośby.
+
+#### 1.75.0-SK.1 Skrót „Do Skrzynki”: ułożenie i Siri (1.75.0)
+- [ ] Odebrane
+- **Tylko Ty:** aplikacja Skróty na Twoim iPhonie.
+- **Jak sprawdzić:** „Więcej” → „Telefon i synchronizacja” → „Skrót iPhone’a „Do Skrzynki””: skopiuj link, ułóż skrót według instrukcji. Uruchom go głosem, z ikony i – jeśli telefon go ma – przyciskiem czynności; raz przy zamkniętej aplikacji.
+- **Oczekiwany efekt:** za każdym razem jedna sprawa z polskimi literami i dymek „Dodano do Skrzynki: … · Cofnij”.
+- **Nie przechodzi, gdy:** nie da się znaleźć czynności po nazwie z instrukcji; tekst jest zakodowany albo ucięty; są dwie takie same sprawy albo żadna.
+
+#### 1.75.0-SK.2 Skrót z godziną po zmianie dnia na komputerze (1.75.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa synchronizacja.
+- **Jak sprawdzić:** przy zamkniętej aplikacji telefonu dodaj na komputerze blok na jutro, poczekaj na OneDrive, potem uruchom skrót z tekstem „Test @jutro 10:00”.
+- **Oczekiwany efekt:** dymek „Dodano na oś: Test – jutro 10:00 · Cofnij”; jutro ma oba bloki; „Cofnij” zdejmuje tylko nowy.
+- **Nie przechodzi, gdy:** pojawia się pytanie o konflikt; znika blok z komputera.
+
+#### 1.75.0-LO.1 Logowanie do OneDrive po tej wersji (1.75.0)
+- [ ] Odebrane
+- **Tylko Ty:** przy najbliższym logowaniu.
+- **Jak sprawdzić:** zaloguj się w aplikacji telefonu, gdy sama o to poprosi (albo wyloguj i zaloguj).
+- **Oczekiwany efekt:** powrót z okna Microsoft jak dotąd.
+- **Nie przechodzi, gdy:** logowanie zawisa albo kończy się błędem.
+
+#### 1.75.0-KP.1 Komputer bez zmian (1.75.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e` i testy paska.
+- **Jak sprawdzić:** pasek pulpitu, panel ikony i pasek okna: „⋯”, „Pauza”, „Przedłuż +15”.
+- **Oczekiwany efekt:** jak w poprzedniej wersji, bez nowych linii po „Pauza” i „wypite”.
+- **Nie przechodzi, gdy:** układ paska jest inny.
 
 ### 1.74.0 – mniej klikania, runda 2: dodawanie (D1120–D1124)
 

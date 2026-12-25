@@ -38,7 +38,7 @@ test('zwinięty pasek: „Jak się czujesz? · jak zwykle” zapisuje check-in; 
   await expect.poll(checkins, { timeout: 30_000 }).toEqual([USUAL_ANSWERS])
 })
 
-test('„pytania ▸” rozwiniętego paska: lista planu porannego z ośmioma pytaniami w miejscu (D1069, D1108)', async ({ page }) => {
+test('„pytania ▸” arkusza „Teraz”: lista planu porannego z ośmioma pytaniami w miejscu (D1069, D1108)', async ({ page }) => {
   await openPhone(page, { hour: 5, seed: 'empty' })
   await expect(page.getByTestId('checkin-usual')).toBeVisible()
   await page.getByTestId('bar-phone-open').click()

@@ -146,14 +146,20 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 
 ### Co jest inne niż na komputerze
 
-- Dolne menu: **Dziś · Tydzień · + · Sprawy · Szukaj · Więcej** (D823). „+” to „Do Skrzynki” (szybki zapis do Skrzynki); „Więcej” – pozostałe ekrany
-  i „Telefon i synchronizacja” (konto, folder, synchronizacja, powiadomienia, rozmiar tekstu, dziennik).
+- Dolne menu: **Dziś · Tydzień · + · Sprawy · Szukaj · Więcej** (D823). „+” to arkusz „Dodaj” (szybki zapis do Skrzynki albo na oś, nowy blok – D1125);
+  „Więcej” – pozostałe ekrany i „Telefon i synchronizacja” (konto, folder, synchronizacja, powiadomienia, skrót „Do Skrzynki”, rozmiar tekstu, dziennik).
+- **Skrót iPhone’a „Do Skrzynki” (D1128):** sprawa jednym dotknięciem albo głosem, bez szukania aplikacji. Raz układasz go w aplikacji Skróty:
+  Więcej → **Telefon i synchronizacja** → „Skrót iPhone’a „Do Skrzynki”” ma „Skopiuj link” i kroki pod „Jak ułożyć skrót”. Potem uruchamia go Siri
+  („Do Skrzynki”), ikona na ekranie początkowym albo przycisk czynności (iPhone 15 Pro i nowsze). Aplikacja wychodzi na ekran i pokazuje
+  „Dodano do Skrzynki: … · Cofnij”. Działają te same słowa co w polu („@jutro”, „15m”, „Imię: treść”); link umie tylko dodać sprawę.
 - **Więcej miejsca w „Dziś” (D883):** górę ekranu (linia synchronizacji i pasek „Teraz”), pas pul energii G E B C obok osi
   i dolne menu chowasz bursztynowym uchwytem ze strzałką albo przesunięciem palcem samego panelu do krawędzi (góra w górę, pule
   w prawo, menu w dół). Zostaje mały uchwyt przy krawędzi – dotknij go albo pociągnij do środka, a panel wróci. Uchwyt schowanej
   góry ma kropkę: różową przy błędzie synchronizacji, bursztynową, gdy zmiany czekają na wysłanie. Telefon pamięta, co schowałeś;
-  inne ekrany pokazują wszystko. Przy rozwiniętym pasku „Teraz” przesunięcie palcem w górę przewija pasek – górę chowasz wtedy
-  uchwytem pod nim.
+  inne ekrany pokazują wszystko.
+- **Pasek „Teraz” (D1127):** dotknięcie linii „Teraz” u góry otwiera arkusz od dołu: „Skończyłem”, „Dalej”, „Pauza”, „Zaparkuj”, „Przedłuż”
+  +15 · +30 · +60, osoby „Prośba teraz:” i „Sygnał:” od razu, niżej reszta paska. Po wyborze arkusz znika, a „… · Cofnij” stoi 10 s pod linią.
+  Tekst wpisany w „+ Do Skrzynki” czeka, gdy zamkniesz arkusz przed zapisem.
 - Panel bloku i okna otwierają się jako arkusze od dołu. Gesty: przytrzymanie bloku (menu i zaznaczanie), przeciąganie
   i rozciąganie bloków na osi. Cofanie: „Cofnij” w dymku (na telefonie stoi 20 s) albo „⋯” dnia →
   „Cofnij ostatnią zmianę” (D862).

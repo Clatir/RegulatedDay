@@ -12,7 +12,7 @@ import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BarCostClick, BarCostResult, BarFeltClick, BarFeltResult } from '@shared/widget'
 import type { CheckinWriteResult } from '@shared/engine/checkin'
-import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, CloseUndone, ConfirmPastResult, GroupLogResult, GroupLogUndone, PastResult, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay, LateWakeResult, WokeNowResult } from '@shared/api'
+import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, CloseUndone, ConfirmPastResult, GroupLogResult, GroupLogUndone, PastResult, QuickAddManyResult, QuickAddResult, QuickExtra, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay, LateWakeResult, WokeNowResult } from '@shared/api'
 import type { LateWakeShown, LateWakeUndo } from '@shared/engine/lateWakeApply'
 import type { PastAct, PastUndo } from '@shared/engine/pastFix'
 import type { WokeNowUndo } from '@shared/engine/wokeNow'
@@ -27,7 +27,7 @@ import { dayWord, type QuickCategory } from '@shared/quickDates'
 import { quickCategories } from '@shared/quickCategories'
 import { NO_PERSON_NAME, quickEntry, quickPeopleOf, type QuickPeople } from '@shared/quickRequest'
 import { LIST_MAX, quickUndoPartialText } from '@shared/quickList'
-import { NOT_PLACED, notPlacedBefore, quickNowMin } from '@shared/quickSaid'
+import { NOT_PLACED, notPlacedBefore, quickNowMin, QUICK_NOTHING_TEXT } from '@shared/quickSaid'
 import { logicalClock } from '@shared/format'
 import { settingsOn } from '@shared/model/settings'
 import type { Answer, CloseHow, FeltCost } from '@shared/model/events'
@@ -1269,14 +1269,19 @@ export class DataHub {
    * `notPlaced` says why. Without an open folder, or without a title – not saved, with why; a folder away – it waits in the
    * queue as every new record (saved). `undo` – the phone's quick entry (D975): the result has `batch`, the id of its „Cofnij” (`quickUndo`).
    * `like` – the subcategory and the estimate of a similar task you accepted beside the field (D1121): the words of the title win over it, and a
-   * subcategory gone or archived meanwhile is left out.
+   * subcategory gone or archived meanwhile is left out. `priority` – „Ważne” of the phone's sheet; `at` – its „Na oś” (D1125): the place counted
+   * at this save, whatever hour the words name; put on the axis by the rules of „@jutro 15:00”.
+   * `id`, `saidAt` – a link of the phone (D1128): the id of its sprawa, and when it came – the words of dates count from then.
    */
-  async quickAdd(title: unknown, o: { undo?: boolean; like?: TaskLike; asRequest?: boolean } = {}): Promise<QuickAddResult> {
+  async quickAdd(title: unknown, o: { undo?: boolean; like?: TaskLike; asRequest?: boolean; id?: string; saidAt?: number } & QuickExtra = {}): Promise<QuickAddResult> {
     const f = this.service?.folder
     if (!f) return { ok: false, error: 'Folder danych nie jest otwarty – nic nie zapisano.', id: null, title: null }
-    const draft = await this.quickDraft(f, [typeof title === 'string' ? title : ''], f.clock.now(), o.like, o.asRequest)
+    // `id` – a link of the phone's list (D1128): its sprawa there already was saved by a try cut off before the link left the list.
+    const made = o.id ? await f.recordView(paths.record('request', o.id)) : null
+    if (o.id && made) return { ok: true, error: null, id: o.id, title: String((made as RawRecord).title || (made as RawRecord).note) }
+    const draft = await this.quickDraft(f, [typeof title === 'string' ? title : ''], f.clock.now(), o.like, o.asRequest, o, o)
     const line = draft.lines[0]
-    if (!line) return { ok: false, error: 'Wpisz, co zapisać.', id: null, title: null }
+    if (!line) return { ok: false, error: QUICK_NOTHING_TEXT, id: null, title: null }
     // `undo` (the phone's sheet, D975): the write is kept for `quickUndo` – its `batch` comes back. A request always has its „Cofnij” (D1122).
     const w = await this.quickWrite(draft, o.undo === true || line.request)
     return { ok: w.ok, error: w.ok ? null : 'Nie zapisano – spróbuj jeszcze raz.', id: w.ok ? line.id : null, title: w.ok ? line.title : null, ...(w.ok && line.request ? { request: true as const } : {}), ...(w.ok && line.placed && !w.asked ? { placed: line.placed } : {}), ...(w.ok && w.asked ? { asked: true as const } : {}), ...(w.ok && line.notPlaced ? { notPlaced: line.notPlaced } : {}), ...(w.batch ? { batch: w.batch } : {}) }
@@ -1305,31 +1310,34 @@ export class DataHub {
    * sprawa; „Imię: …” of a known person, or any title of a field opened as a request, makes a request – D1122, `quickEntry`), the day's file of a „@dzień godzina” read once and carried from line to line (`casePlan` on what the lines before it left), so
    * the blocks of a day are one edit of its file. A day, the settings or a placement that cannot be had – the sprawa without its block, why in `notPlaced`.
    */
-  private async quickDraft(f: DataFolder, titles: readonly string[], now: number, like?: TaskLike, asRequest?: boolean): Promise<QuickDraft> {
+  private async quickDraft(f: DataFolder, titles: readonly string[], now: number, like?: TaskLike, asRequest?: boolean, extra: QuickExtra = {}, link: { id?: string; saidAt?: number } = {}): Promise<QuickDraft> {
     const today = logicalDayOf(now)
+    const saidAt = link.saidAt ?? now
+    const saidDay = logicalDayOf(saidAt)
     const rd = await this.quickRd(f)
     const categories = rd ? quickCategories(rd, today) : []
-    const nowMin = quickNowMin(today, now)
+    const nowMin = quickNowMin(saidDay, saidAt)
     const people = quickPeopleOf(rd)
     const origin = new Map<string, RawRecord | null>()
     const working: Record<string, RawRecord | null> = {}
     const lines: QuickLine[] = []
     for (const title of titles) {
-      const { request, words: q } = quickEntry(title, { today, categories, nowMin, people, asRequest })
-      const id = newId()
+      const { request, words: q } = quickEntry(title, { today: saidDay, categories, nowMin, people, asRequest })
+      const id = link.id ?? newId()
       const likeCategory = categories.some((c) => c.id === like?.categoryId) ? like?.categoryId : undefined
       const note = q.title.slice(0, CASE_NOTE_MAX)
       const raw = request
         ? note
-          ? newRequest(id, now, { person: request.person?.id ?? null, estimateMin: q.estimateMin ?? DEFAULT_ESTIMATE_MIN, note, dueDate: q.dueDate, doDate: q.doDate })
+          ? newRequest(id, now, { person: request.person?.id ?? null, estimateMin: q.estimateMin ?? DEFAULT_ESTIMATE_MIN, note, dueDate: q.dueDate, doDate: q.doDate, priority: extra.priority })
           : null
-        : newTask(id, now, today, { title: q.title, dueDate: q.dueDate, doDate: q.doDate, estimateMin: q.estimateMin ?? like?.estimateMin, categoryId: q.categoryId ?? likeCategory })
+        : newTask(id, now, today, { title: q.title, dueDate: q.dueDate, doDate: q.doDate, estimateMin: q.estimateMin ?? like?.estimateMin, categoryId: q.categoryId ?? likeCategory, priority: extra.priority })
       if (!raw) continue
       const line: QuickLine = { id, title: request ? `${request.person?.name ?? NO_PERSON_NAME} – ${note}` : String(raw.title), request: !!request, record: raw, date: null, placed: null, notPlaced: null }
       lines.push(line)
-      if (q.startMin == null || !q.doDate) continue
-      const date = q.doDate
-      line.notPlaced = notPlacedBefore(date, q.startMin, now) ?? (rd ? null : NOT_PLACED.settingsUnreadable)
+      const date = extra.at?.date ?? q.doDate
+      const startMin = extra.at?.startMin ?? q.startMin
+      if (startMin == null || !date) continue
+      line.notPlaced = notPlacedBefore(date, startMin, now) ?? (rd ? null : NOT_PLACED.settingsUnreadable)
       if (!line.notPlaced && !(date in working)) {
         try {
           const file = (await f.recordView(paths.day(date))) ?? null
@@ -1340,7 +1348,7 @@ export class DataHub {
         }
       }
       if (!rd || line.notPlaced) continue
-      const p = casePlan({ record: raw, date, startMin: q.startMin, files: working, rules: settingsOn(rd.settings, date).categories, at: now, begun: () => undefined })
+      const p = casePlan({ record: raw, date, startMin, files: working, rules: settingsOn(rd.settings, date).categories, at: now, begun: () => undefined })
       const ready = p && !('refused' in p) && recordEdit(paths.day(date), working[date] ?? null, p.days[date]!) != null ? p : null
       if (!ready) {
         line.notPlaced = NOT_PLACED.refused
@@ -1349,7 +1357,7 @@ export class DataHub {
       working[date] = ready.days[date]!
       line.record = ready.record
       line.date = date
-      line.placed = `${dayWord(date, today)} ${logicalClock(q.startMin)}`
+      line.placed = `${dayWord(date, today)} ${logicalClock(startMin)}`
     }
     const days: QuickDraft['days'] = []
     for (const date of new Set(lines.flatMap((l) => (l.date ? [l.date] : [])))) {

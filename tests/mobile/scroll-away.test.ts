@@ -4,14 +4,14 @@
  * address bar. `awayStep` – the pure machine: travel past a threshold in one direction (hysteresis), the top always shows, a scroll not
  * moved by a finger (the axis set to „now”, an element seen for the first time) only re-anchors, the layout settling after a change (the
  * content grew by the chrome's height – a clamped `scrollTop`) never flips it back, and nothing changes while something holds it (an open
- * sheet, the unfolded bar). D831: the momentum after the finger's lift counts as the finger's (`flingStep` – the element it scrolled, no
+ * sheet). D831: the momentum after the finger's lift counts as the finger's (`flingStep` – the element it scrolled, no
  * pause, 2 s at most); a tap leaves none. `useScrollAway` – one capture listener on the shell's root.
  */
 import { act, createElement, useRef, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onModal } from '@renderer/lib/escape'
-import { setBarOpen, usePhoneChrome } from '@renderer/store/phoneChrome'
+import { usePhoneChrome } from '@renderer/store/phoneChrome'
 import { AWAY_FLING_GAP_MS, AWAY_FLING_MS, AWAY_HIDE_PX, AWAY_ROOM_PX, AWAY_SETTLE_MS, AWAY_SHOW_PX, AWAY_START, AWAY_TOP_PX, awayStep, flingFrom, flingStep, useScrollAway, type Away, type AwaySample, type Fling } from '../../src/mobile/app/scrollAway'
 
 const sample = (over: Partial<AwaySample>): AwaySample => ({ from: 0, to: 0, max: 2000, at: 10_000, user: true, hold: false, ...over })
@@ -82,7 +82,7 @@ describe('awayStep (D830)', () => {
     expect(awayStep(hidden, sample({ from: 0, to: 0, at: 20_000 }))).toEqual(hidden)
   })
 
-  it('arkusz, okno albo rozwinięty pasek trzyma stan (nic się nie chowa i nie wraca)', () => {
+  it('arkusz (także „Teraz”) albo okno trzyma stan (nic się nie chowa i nie wraca)', () => {
     expect(run(AWAY_START, [300, 400, 500], { hold: true }).hidden).toBe(false)
     const hidden = run(AWAY_START, [300, 400])
     expect(run(hidden, [400, 0], { hold: true }, 20_000).hidden).toBe(true)
@@ -131,7 +131,7 @@ let host: HTMLElement | null = null
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
-beforeEach(() => usePhoneChrome.setState({ barOpen: false, hidden: false }))
+beforeEach(() => usePhoneChrome.setState({ now: null, hidden: false }))
 afterEach(() => {
   act(() => root?.unmount())
   host?.remove()
@@ -290,7 +290,7 @@ describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
     expect(usePhoneChrome.getState().hidden).toBe(true)
   })
 
-  it('otwarte okno (aria-modal) albo rozwinięty pasek – nic się nie chowa', async () => {
+  it('otwarte okno (aria-modal) albo warstwa okna, która jest modalna (arkusz „Teraz”, D1127) – nic się nie chowa', async () => {
     await mount('main', createElement('div', { role: 'dialog', 'aria-modal': 'true' }))
     scrollTo(box(), 0)
     scrollTo(box(), 400)
@@ -298,17 +298,20 @@ describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
     act(() => root?.unmount())
     host?.remove()
     await mount()
-    act(() => setBarOpen(true))
-    scrollTo(box(), 0)
-    scrollTo(box(), 400)
-    expect(usePhoneChrome.getState().hidden).toBe(false)
+    const layer = onModal()
+    try {
+      scrollTo(box(), 0)
+      scrollTo(box(), 400)
+      expect(usePhoneChrome.getState().hidden).toBe(false)
+    } finally {
+      layer.off()
+    }
   })
 
-  it('pod „Więcej” okno schowane razem z tym, co ma otwarte (okno dialogowe, warstwa Esc, rozwinięty pasek), nie trzyma góry (przegląd, runda 1)', async () => {
-    // The window (`data-phone-window`, hidden under „Więcej”) left with a dialog open, its Esc layer and the bar unfolded.
+  it('pod „Więcej” okno schowane razem z tym, co ma otwarte (okno dialogowe, warstwa Esc), nie trzyma góry (przegląd, runda 1)', async () => {
+    // The window (`data-phone-window`, hidden under „Więcej”) left with a dialog open and its Esc layer.
     await mount('more', createElement('div', { 'data-phone-window': '' }, createElement('div', { role: 'dialog', 'aria-modal': 'true' })))
     const layer = onModal()
-    act(() => setBarOpen(true))
     try {
       scrollTo(box(), 0)
       scrollTo(box(), 400)

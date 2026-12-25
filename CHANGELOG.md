@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.75.0
+Mniej klikania, runda 2 – piąta z sześciu części Twojego wyboru: iPhone. Telefon dostaje te zmiany sam, bez AltStore.
+
+**Arkusz „Teraz”**
+- Dotknięcie linii „Teraz” otwiera od dołu arkusz z dużymi przyciskami: „Skończyłem”, „Dalej”, „Pauza”, „Zaparkuj”, „Przedłuż” +15 · +30 · +60, osoby przy „Prośba teraz” i sygnały. Niżej jest wszystko, co miał rozwinięty pasek.
+- Pauza, przedłużenie, sygnał i prośba znanej osoby to teraz dwa dotknięcia. Arkusz znika sam, a pod linią przez 10 s stoi wynik z „Cofnij”.
+- Tekst wpisany w „+ Do Skrzynki” w tym arkuszu czeka, gdy zamkniesz go przed zapisem.
+
+**Arkusz „Dodaj”**
+- Pod polem są przyciski „Dziś”, „Jutro”, „15 min”, „30 min” i „Ważne”. Robią to samo co słowa w tytule („15m @jutro”), więc to, co wpiszesz, jest od razu podświetlone.
+- „Na oś · HH:MM” jednym dotknięciem zapisuje sprawę razem z blokiem w najbliższym wolnym miejscu albo o wpisanej godzinie. „Cofnij” zdejmuje oba.
+- Z pustym polem zaczniesz prośbę („Prośba teraz”) albo dodasz blok („+ Blok”).
+
+**Skrót iPhone’a „Do Skrzynki”**
+- Sprawę dodasz głosem przez Siri, ikoną na ekranie początkowym albo przyciskiem czynności. Skrót układasz raz w aplikacji Skróty: instrukcja i „Skopiuj link” są w „Więcej” → „Telefon i synchronizacja”.
+- Skrót rozumie te same słowa co pole „Do Skrzynki” i umie tylko dodawać.
+
 ## 1.74.0
 Mniej klikania, runda 2 – czwarta z sześciu części Twojego wyboru: dodawanie. Telefon dostaje te zmiany sam, bez AltStore.
 

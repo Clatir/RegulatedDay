@@ -59,11 +59,11 @@ paths:
   `AllDayBar endPx`) z `PoolsAway` (26×64, cztery kropki; `sticky`, `top: calc(50% − 32px)` przewijanego dnia, `margin-left` do krawędzi ekranu nad `p-4` – nigdy nad osią ani
   pod jej końcem, T4813; wcześniej `absolute` w widoku dnia – zasłaniała kartę planu i linię budżetu).
 - Po przeglądzie (T4498–T4499, T4690–T4698): pole dotyku uchwytu telefonu – w jego własnym pasie (od D898: wiersz daty, pas kreski menu, przycisk w rogu
-  nad wskaźnikiem „do domu”; T4901–T4903) – nigdy na linii paska, „Zwiń”, „+”, dniu, pod paskiem stanu; `POOLS_GUTTER` = 44 − 16. Komputer: `MenuFrame`
+  nad wskaźnikiem „do domu”; T4901–T4903) – nigdy na linii paska, „+”, dniu, pod paskiem stanu; `POOLS_GUTTER` = 44 − 16. Komputer: `MenuFrame`
   `pr-[22px]` (uchwyt obok menu), `SideFrame` `pl-[11px]` – nic na paskach przewijania; panel bloku w kolumnie (nie nakładka, nie telefon) stoi w `BlockPanelFrame` z tym samym rowkiem (`SIDE_GUTTER`, `PanelOverlay`) – oś nie zmienia szerokości przy otwarciu bloku (UX1.4, T6315). `keep` zatwierdza pole, gdy panel odchodzi; schowana góra zamontowana
   (`TopFrame away` / `phone-head-kept`: `hidden` + `inert`). Ctrl+\ – `toggleWindowPanels` (nie w `isEditable`; `onView` z `data-day-panel`; fokus z panelu – `focusHandleOf`).
   `PanelHandle` `panel`/`expanded` → `aria-expanded`, `aria-controls` (`panelId`), `useHandleFocus` (klawisz – fokus na uchwyt po drugiej stronie; szyna „Dzień” też), `data-no-axis`
-  (`onAxis` je pomija). Rozwinięty pasek telefonu – bez gestu góry. Linia budżetu telefonu: własny wiersz (`day-summary-row`, T4760).
+  (`onAxis` je pomija). Linia budżetu telefonu: własny wiersz (`day-summary-row`, T4760).
 - Runda 2 (T4810–T4814): schowana góra nie jest na widoku – `lib/onView.ts` (`OnView when={!away}` w `TopFrame` i `PhoneHead`, `useOnView`): `useSeen` paska nic nie
   mówi (D231), `useEscapeLayer` zostawia warstwę na miejscu, ale jej `applies` jest fałszywe – Esc idzie dalej (pole „Do Skrzynki”, pytanie o wklejoną listę, odmowa pola kosztu).
   `aria-controls` uchwytu tylko do panelu w oknie (`PanelHandle controls` – domyślnie `expanded`; `top-show`/`phone-top-show` – `controls`, szyna „Dzień” bez). Telefon:

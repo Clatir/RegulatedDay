@@ -13,13 +13,14 @@ import { signIn, signOut, usePhone } from '../../src/mobile/phone'
 import { FirstSyncScreen, FolderScreen } from '../../src/mobile/app/Connect'
 import { PhoneSettings } from '../../src/mobile/app/PhoneSettings'
 
-const pending = vi.hoisted(() => ({ n: 3 }))
+const pending = vi.hoisted(() => ({ n: 3, links: 0 }))
 
 vi.mock('../../src/mobile/phone', async (orig) => ({
   ...(await orig<typeof import('../../src/mobile/phone')>()),
   signIn: vi.fn(async () => true),
   signOut: vi.fn(async () => null),
   pendingChanges: vi.fn(() => pending.n),
+  linksWaiting: vi.fn(() => pending.links),
   chooseFolder: vi.fn(async () => true),
   backToFolder: vi.fn(),
   searchFolders: vi.fn(async () => undefined)
@@ -38,6 +39,7 @@ beforeEach(() => {
   document.body.appendChild(el)
   vi.clearAllMocks()
   pending.n = 3
+  pending.links = 0
 })
 
 afterEach(() => {
@@ -130,6 +132,20 @@ describe('P-5: wylogowanie z ekranu folderu jak w ustawieniach telefonu', () => 
     act(() => byId('phone-folder-signout')!.click())
     expect(signOut).not.toHaveBeenCalled()
     expect(byId('phone-folder-signout-confirm')?.textContent).toBe('Wyloguj – kopia folderu zniknie z telefonu')
+  })
+
+  it('czekający link (D1128) przepadnie jak zmiana: pytanie z liczbą, także bez folderu na telefonie', async () => {
+    pending.links = 1
+    folderScreen('idle')
+    act(() => byId('phone-folder-signout')!.click())
+    expect(byId('phone-folder-signout-confirm')?.textContent).toBe('Wyloguj – 4 zmiany przepadną')
+    act(() => root?.unmount())
+    folderScreen('idle', false)
+    act(() => byId('phone-folder-signout')!.click())
+    expect(signOut).not.toHaveBeenCalled()
+    expect(byId('phone-folder-signout-confirm')?.textContent).toBe('Wyloguj – 1 zmiana przepadnie')
+    await act(async () => byId('phone-folder-signout-confirm')!.click())
+    expect(signOut).toHaveBeenCalledWith({ lose: 1 })
   })
 
   it('pierwsze łączenie (bez folderu na telefonie): jedno dotknięcie', async () => {

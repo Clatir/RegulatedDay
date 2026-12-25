@@ -749,7 +749,9 @@ export function engineView(i: EngineInput): WidgetView {
       // D666: „Skończyłem: <nazwa>” for every block in front (it took the session's „Skończyłem”; a block behind – its own in „⋯”, D680).
       finished: !!fg && !modes.night,
       cutOff: !hidden && !modes.night,
-      start: modes.night ? null : start
+      start: modes.night ? null : start,
+      // D1127: the block that label names – the phone's sheet begins this very one.
+      ...(start && !modes.night ? { startBlock: t.next!.id } : {})
     },
     // Only its hour in words („W tle: … do 10:30”): the day's minute, as in 1.0.1 – no countdown, no steps (E4a.1).
     // D494, D1025 (T5647): „Na pierwszy plan” of a block of the group in front – one rule with the phone's „Dziś” (`frontableBehind`); id, category and start for the phone's sheet (T5624).

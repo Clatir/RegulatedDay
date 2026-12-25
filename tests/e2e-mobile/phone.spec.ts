@@ -71,7 +71,7 @@ test('logowanie, wybór folderu, „Dziś” z dniem zapisanym przez komputer, z
   await expect(page.getByTestId('phone-block-panel').getByTestId('block-name')).toHaveValue('Raport z komputera')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('phone-block-panel')).toHaveCount(0)
-  // The phone's own change through the bar's quick capture goes to OneDrive (the bar folded to one line – D827: unfolded first).
+  // The phone's own change through the bar's quick capture goes to OneDrive (in the sheet „Teraz” its line opens – D1127).
   await page.getByTestId('bar-phone-open').click()
   await page.getByTestId('bar-quick').click()
   await page.getByTestId('bar-quick-title').fill('Kupić baterie')

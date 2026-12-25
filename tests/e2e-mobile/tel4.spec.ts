@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './page-errors'
 import { newTask } from '../../src/shared/model/requests'
 import { paths } from '../../src/shared/data/paths'
-import { touchHeight } from './touch'
+import { still, touchHeight } from './touch'
 import { pinClock, runDayAt, TEST_MINUTE } from './clock'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
@@ -268,7 +268,7 @@ test('szybki wpis: „+” otwiera arkusz, Enter zapisuje sprawę w Skrzynce i z
   await expect(sheet).toHaveCount(0)
 })
 
-test('szybki wpis: „Dodaj” przy polu zapisuje, klawisz „Wyślij”, podpowiedź bez Enter i Esc; tekst zostaje po zamknięciu arkusza (P-26, D847)', async ({ page }) => {
+test('szybki wpis: „Do Skrzynki” zapisuje, klawisz „Wyślij”, podpowiedź bez Enter i Esc; tekst zostaje po zamknięciu arkusza (P-26, D847, D1125)', async ({ page }) => {
   await prepare(page)
   await connect(page)
   await page.getByTestId('phone-nav-quick').click()
@@ -276,7 +276,7 @@ test('szybki wpis: „Dodaj” przy polu zapisuje, klawisz „Wyślij”, podpow
   const title = page.getByTestId('quick-title')
   await expect(title).toHaveAttribute('enterkeyhint', 'send')
   expect(await title.getAttribute('placeholder')).not.toMatch(/Enter|Esc/)
-  await expect(page.getByTestId('quick-save')).toBeDisabled()
+  await expect(page.getByTestId('quick-save')).toHaveCount(0)
   // The text survives „×” – and the backdrop.
   await title.fill('Niedokończona myśl')
   await page.getByTestId('phone-quick-close').click()
@@ -287,8 +287,9 @@ test('szybki wpis: „Dodaj” przy polu zapisuje, klawisz „Wyślij”, podpow
   await expect(sheet).toHaveCount(0)
   await page.getByTestId('phone-nav-quick').click()
   await expect(page.getByTestId('quick-title')).toHaveValue('Niedokończona myśl')
+  await still(page)
   expect((await page.getByTestId('quick-save').boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  // „Dodaj” saves, closes the sheet and clears the text.
+  // „Do Skrzynki” saves, closes the sheet and clears the text.
   await page.getByTestId('quick-save').click()
   await expect(sheet).toHaveCount(0)
   await expect(page.getByText('Dodano do Skrzynki: Niedokończona myśl')).toBeVisible()
@@ -413,7 +414,7 @@ test('sekcja „Dzień” pod osią: zwinięta z podsumowaniem w jednej linii, r
   await expect(page.getByTestId('day-side')).toHaveCount(1)
 })
 
-test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotknięcie linii rozwija pełny pasek, „Zwiń” zwija', async ({ page }) => {
+test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotknięcie linii otwiera od dołu arkusz „Teraz” (D1127), linia stoi dalej', async ({ page }) => {
   await prepare(page)
   await connect(page)
   const line = page.getByTestId('bar-phone-line')
@@ -431,17 +432,25 @@ test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotk
   const open = page.getByTestId('bar-phone-open')
   await expect(open).toHaveAttribute('aria-expanded', 'false')
   await open.click()
-  await expect(page.getByTestId('bar-buttons')).toBeVisible()
-  const fold = page.getByTestId('bar-phone-close')
-  await expect(fold).toHaveAttribute('aria-expanded', 'true')
-  expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await shot(page, 'bar-open')
-  // Unfolded it stays through another screen (memory of the phone), „Zwiń” folds it.
-  await page.getByTestId('phone-nav-week').click()
-  await expect(page.getByTestId('bar-buttons')).toBeVisible()
-  await fold.click()
-  await expect(line).toBeVisible()
+  const sheet = page.getByTestId('phone-now')
+  await expect(sheet.getByTestId('bar-quick')).toBeVisible()
+  await expect(open).toHaveAttribute('aria-expanded', 'true')
+  // The line, its button and the place they stand in – as before.
+  expect((await line.boundingBox())!).toEqual(box)
   await expect(page.getByTestId('bar-main')).toHaveCount(0)
+  const close = sheet.getByTestId('sheet-close')
+  await still(page)
+  expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await shot(page, 'bar-open')
+  await close.click()
+  await expect(sheet).toHaveCount(0)
+  await expect(line).toBeVisible()
+  // Another screen has the same line; the sheet opens there too.
+  await page.getByTestId('phone-nav-week').click()
+  await open.click()
+  await expect(sheet.getByTestId('bar-quick')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
 })
 
 test('przewinięcie osi palcem w dół chowa linię synchronizacji i pasek, w górę – wracają (D830); oś zyskuje miejsce bez skoku', async ({ page }) => {
@@ -489,11 +498,12 @@ test('przewinięcie osi palcem w dół chowa linię synchronizacji i pasek, w g�
     })
     .toBe('off')
   await expect(head).toHaveAttribute('data-away', 'off')
-  // The bar unfolded never goes away.
+  // Under the sheet „Teraz” (D1127) nothing goes away.
   await page.getByTestId('bar-phone-open').click()
+  await expect(page.getByTestId('phone-now')).toBeVisible()
   await pan(300)
   await expect(head).toHaveAttribute('data-away', 'off')
-  await page.getByTestId('bar-phone-close').click()
+  await page.getByTestId('sheet-close').click()
   await expect(sync).toHaveAttribute('data-away', 'off')
   // D831: the momentum after the lift counts too – a short pan of the finger, then the axis goes on without it, a frame a step.
   await scroll.evaluate(async (el) => {
@@ -641,6 +651,7 @@ test('„+ Blok” w „Dziś”: podpowiedź bez „Esc”, „Dodaj” i „Od
   const hint = page.getByTestId('block-draft-hint')
   await expect(hint).toBeVisible()
   expect(await hint.textContent()).not.toContain('Esc')
+  await still(page)
   for (const id of ['block-draft-add', 'block-draft-discard']) expect((await page.getByTestId(id).boundingBox())!.height, id).toBeGreaterThanOrEqual(44)
 })
 

@@ -7,8 +7,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 ## Teraz
 - **24.12 – „Mniej klikania, runda 2”:** wybór użytkownika z raportu (`docs/przeglad-klikania-2/raport.html`) = D1094–D1131; plan sześciu paczek 1.71.0–1.76.0 na początku
-  `docs/plan.md`, ciąg bez pauz. Paczki 1.71.0 (PR #191), 1.72.0 (PR #192), 1.73.0 (PR #193) są wydane. **Teraz: paczka 4 (1.74.0)** – PR z gałęzi `claude/project-thread-q9e91g`; po zielonym CI
-  scalić i sprawdzić wydanie, potem paczka 5 (1.75.0: D1125, D1127, D1128). Opisy zadań: `docs/przeglad-klikania-2/raport.html` i wiersze D. Następne numery: D1166, T6780.
+  `docs/plan.md`, ciąg bez pauz. Paczki 1.71.0 (PR #191), 1.72.0 (PR #192), 1.73.0 (PR #193), 1.74.0 (PR #194) są wydane. **Teraz: paczka 5 (1.75.0)** – PR z gałęzi `claude/project-thread-q9e91g`; po zielonym CI
+  scalić i sprawdzić wydanie, potem paczka 6 (1.76.0: D1129, D1130). Opisy zadań: `docs/przeglad-klikania-2/raport.html` i wiersze D. Następne numery: D1172, T6830.
 - **22.12 – v1.70.0 wydana** (PR #186, merge cb966c5, CI zielone z Windows, wydanie 06:05 UTC; wpis – `docs/archiwum/postep-paczka-1.70.0.md`): naprawy przeglądu poprawności (T6268),
   testów własności, rozjazdów z FI, odbioru maszynowego (T6267) i zależności (Electron 45, Vite 8, TS 7, Capacitor 8.7.1); telefon – nowe `.ipa` przez AltStore (T6341).
   Po wydaniu: 563 punkty odbioru maszynowego („przechodzi”, „zastąpione”) odebrane zbiorczo za zgodą użytkownika (D1093) – opisy w archiwum.
@@ -19,7 +19,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 - **Użytkownik poza komputerem 18.12 ok. 23:00 – 20.12 ok. 17:00 UTC (40 h, wiadomość powtórzona 19.12 ok. 01:10):** decyzje według domniemanej woli, inaczej według
   rekomendacji (profil D1084 – klasa (c) bez pytania, zapis jak (b) w „Do przejrzenia”). Tylko praca techniczna (klasa a) z „Uwag na później”; nic nowego widocznego,
   żadnych liczb ze znaczeniem (strefy 4, 8, 13) – te czekają na powrót. Kolejka stoi na „dalej” (K).
-- **Czeka na Ciebie:** odbiór 1.74.0 (NB.1–2, SW.1, PS.1–2, MS.1, CK.1, TEL.1–2), 1.73.0 (PR.1–4, SP.1–2, RE.1, MD.1, SZ.1–2, KO.1, TEL.1–2), 1.72.0 (PL.1–3, PA.1, CH.1, WS.1–2, JU.1, KO.1, TEL.1–2), 1.71.0 (PA.1–3, DN.1–3, ME.1–3, US.1–2, KO.1, TEL.1–2), 1.70.0, 1.69.2 (NB.1–2, TEL.1), 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
+- **Czeka na Ciebie:** odbiór 1.75.0 (DO.1–3, TE.1–3, SK.1–2, LO.1, KP.1), 1.74.0 (NB.1–2, SW.1, PS.1–2, MS.1, CK.1, TEL.1–2), 1.73.0 (PR.1–4, SP.1–2, RE.1, MD.1, SZ.1–2, KO.1, TEL.1–2), 1.72.0 (PL.1–3, PA.1, CH.1, WS.1–2, JU.1, KO.1, TEL.1–2), 1.71.0 (PA.1–3, DN.1–3, ME.1–3, US.1–2, KO.1, TEL.1–2), 1.70.0, 1.69.2 (NB.1–2, TEL.1), 1.69.1 (RJ.1, TEL.1), 1.69.0 (RD.1–3, SS.1–3, TEL.1), 1.68.0 (MK.1–5, TEL.1), 1.67.0 (MK.1–7, TEL.1), 1.66.x (1.66.0-RD.1–4, TEL.1, 1.66.1-RD.1), 1.65.0 (RD.1, TEL.1), 1.64.0 (`docs/odbior.md`: ZP.1–8, SS.1–10) i 1.63.x (WY.1–6, TEL-22.1–2, RD.1–3);
   „Do przejrzenia” niżej; odpowiedzi w „Pytania na później”.
 - **Uwagi na później (1.64.0):** wysokość okienka nowego bloku w „Tygodniu” po D1059; ryzyko D706 (przeciąganie zaparkowanego);
   stare drzewa w `.claude/worktrees/` (1.18–1.48) do usunięcia.
@@ -41,17 +41,15 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Do przejrzenia (profil decyzji, D1084)
 Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → „zostaw” (zapis według
 `.claude/profil-projektu.md` „Zapis”, pozycja znika stąd). Zmiana pozycji = nowa decyzja D i wpis w dzienniku korekt (`.claude/profil-projektu.md`).
-Pozycje sprzed paczki 1.74.0 – bez odpowiedzi, więc „zostawione 25.12.2026” (T6772); zostaje jedna, która wymaga jawnej odpowiedzi.
+Pozycje sprzed paczki 1.75.0 – bez odpowiedzi, więc „zostawione 25.12.2026” (T6791); zostaje jedna, która wymaga jawnej odpowiedzi.
 1. 1.70.0 – **D1091 (jawna odpowiedź, strefa 4):** ekran błędu widoku „Ten widok napotkał błąd” z „Spróbuj ponownie”, „Wróć do „Dziś””, „Otwórz logi” (FI T707) zamiast pustego okna.
    Alternatywa: makiety do wyboru. Cofnięcie: zdjęcie `ErrorBoundary`/`WindowBoundary` (jedno wydanie).
-2. 1.74.0 – D1158: podpowiedzi nowego bloku biorą się tylko z bloków, które ręcznie dodałeś, z najczęściej planowaną długością. Alternatywa: wszystkie bloki z historii albo zwykły czas trwania. Cofnięcie: `pastBlockSamples`, `pastBlocksOf`.
-3. 1.74.0 – D1159: sześć chipów przed pisaniem; w okienku „Tygodnia” na komputerze wybór od razu dodaje blok. Alternatywa: tylko wypełnia pola. Cofnięcie: `onPick` w `NewBlockPopover.tsx`.
-4. 1.74.0 – D1160: podpowiedź sprawy pod polem, przyjmowana Tabem, trzyma się pierwszego słowa. Alternatywa: znika po każdej zmianie tytułu. Cofnięcie: `useTaskLike`.
-5. 1.74.0 – D1161: po prośbie okienko „Do Skrzynki” zostaje otwarte z „Cofnij”; bez czasu prośba ma 15 min. Alternatywa: okienko znika, „Cofnij” na pasku. Cofnięcie: `afterSave`, `listLine`.
-6. 1.74.0 – D1162: przyciski wszystkich osób; imię spoza listy daje zadanie z uwagą. Alternatywa: trzy najczęstsze osoby. Cofnięcie: `quickPeopleOf`.
-7. 1.74.0 – D1163: „…” i prawy przycisk mają te same pozycje, każda zmiana mówi „Cofnij”. Alternatywa: krótsze menu, zmiany ciche. Cofnięcie: `casesMenu`, `act` w `useCasesGroup.tsx`.
-8. 1.74.0 – D1164: „ukryj pasek” w Ctrl K wyłącza ustawienie, nie chowa na chwilę. Alternatywa: jak „×”. Cofnięcie: słowa w `quickSettings.ts`.
-9. 1.74.0 – D1165: ustawienia z Ctrl K tylko na komputerze; nazwa bloku albo sprawy wygrywa. Alternatywa: także na telefonie. Cofnięcie: `withChanges`, `!compact` w `Palette.tsx`.
+2. 1.75.0 – D1166: link z „@jutro 15:00” dodaje sprawę i blok na osi, z jednym „Cofnij”. Alternatywa: tylko sprawa w „Skrzynce”. Cofnięcie: zapis linku w `src/mobile/quickLinks.ts`.
+3. 1.75.0 – D1167: link czeka najwyżej 5 s na zmiany z OneDrive, bierze 200 znaków, dwa takie same w 10 s to jedna sprawa. Alternatywa: inne granice. Cofnięcie: `LINK_RUN_WAIT_MS`, `LINK_TWICE_MS`, `quickLinkFrom`.
+4. 1.75.0 – D1168: przyciski arkusza „Dodaj” dopisują słowa do tytułu; „Ważne” to P2. Alternatywa: osobny stan przycisków. Cofnięcie: `setWord` w `QuickApp.tsx`.
+5. 1.75.0 – D1169: „Na oś” wyłączone z powodem, gdy godzina minęła; „Prośba teraz” tylko przy module „Prośby”. Alternatywa: przycisk czynny, powód po dotknięciu. Cofnięcie: `refused`, `RequestNow`.
+6. 1.75.0 – D1170: po każdym kliknięciu przez 10 s stoi wiersz z „Cofnij” pod linią „Teraz”. Alternatywa: tylko po wyborze w arkuszu. Cofnięcie: warunki `phone` w `actNow`.
+7. 1.75.0 – D1171: w arkuszu „Teraz” „wypite” stoi zawsze, „Pilne:” niżej, dotknięcie linii zamyka arkusz. Alternatywa: „Pilne:” obok „Prośba teraz:”. Cofnięcie: `PhoneNow.tsx`.
 
 ## Stan bieżący (rejestry i zasady)
 - Rejestry decyzji (D308, T535, T6665): `docs/decyzje.md` – D; `docs/decyzje-techniczne.md` – T6250 i nowsze, starsze – `docs/decyzje-techniczne-T<od>-T<do>.md` (zakres w nazwie);
@@ -82,18 +80,18 @@ Pozycje sprzed paczki 1.74.0 – bez odpowiedzi, więc „zostawione 25.12.2026�
 7. **1.20.0 (uwagi po 1.19.0, D460–D467):** wydane 14.11 08:48 (PR #88, #89); wpis, tabela i uwagi na później – `docs/archiwum/postep-uwagi-1.20.md`; czeka na odbiór (U1–U8).
 8.–40. **1.21.0–1.69.2, ZT1, ZT2** (14.11–19.12): wydane / scalone; pozycje kolejki – `docs/archiwum/postep-kolejka-1.21-1.69.md`.
 41. **Paczka 1.70.0** (22.12): wydana (PR #186); wpis i 17 pytań klasy c z rekomendacjami – `docs/archiwum/postep-paczka-1.70.0.md`.
-42. **„Mniej klikania 2”, 1.71.0–1.76.0** (D1094–D1131): w toku, tabela na początku `docs/plan.md`; wpis „Paczka 1.74.0” niżej, starsze – `docs/archiwum/postep-paczka-1.7<1|2|3>.0.md`.
+42. **„Mniej klikania 2”, 1.71.0–1.76.0** (D1094–D1131): w toku, tabela na początku `docs/plan.md`; wpis „Paczka 1.75.0” niżej, starsze – `docs/archiwum/postep-paczka-1.7<1|2|3|4>.0.md`.
 
-## Paczka 1.74.0 – „Mniej klikania 2”, dodawanie (25.12; gałąź `claude/project-thread-q9e91g`)
-- **Zakres:** D1120–D1124: podpowiedzi wcześniejszych bloków i spraw, prośba z „Do Skrzynki”, jedno menu sprawy z datami, ustawienia z Ctrl K.
-- **Decyzje:** T6700–T6775, D1158–D1165 „do przejrzenia” (wyżej, 2–9). `RULES_VERSION` bez zmian, format danych bez zmian.
-- **Przegląd:** `/code-review` high, dwie rundy: po pierwszej poprawione „Cofnij” prośby, które zabierał drugi Enter, i kliknięcie pod listą podpowiedzi (T6770, T6771), po drugiej
-  „Podkategoria” otwierająca się na miejscu (T6771). Każda poprawka ma test, który bez niej pada.
-- **Testy:** lokalnie na drzewie scalonym z 1.73.0: typecheck, lint, build, 11 683 testy jednostkowe, okna, folderu i silnika (8 pominiętych jak dotąd), pełne E2E komputera (272)
-  i telefonu (260) bez błędu; WebKit i Windows – CI. Prawdziwy iPhone: niesprawdzony.
-- **Czas:** ok. 7 h z przeglądem (szacunek 4–6 h), równolegle z paczkami 3, 5 i 6.
-- **Uwagi na później:** długość podpowiedzi z rzeczywistego czasu zamiast planu; „inna…” w podpowiedziach próśb; „Skopiuj na jutro” w Ctrl K.
-- **W toku równolegle (gałęzie lokalne kontenera, bez pusha):** 1.75.0 i 1.76.0 – napisane i po przeglądzie kodu.
+## Paczka 1.75.0 – „Mniej klikania 2”, iPhone (25.12; gałąź `claude/project-thread-q9e91g`)
+- **Zakres:** D1125, D1127, D1128: arkusz „Dodaj” z przyciskami, arkusz „Teraz” zamiast rozwijanego paska, link „Do Skrzynki” dla Skrótów i Siri.
+- **Decyzje:** T6780–T6829, D1166–D1171 „do przejrzenia” (wyżej, 2–7). `RULES_VERSION` i format danych bez zmian; bez nowego pliku z AltStore (adres `regulatedday://` już jest w aplikacji).
+- **Przegląd:** `/code-review` high, trzy rundy: prośba z arkuszy telefonu – odmowa na widoku, „Cofnij” także pod „Więcej”, dymek żyje tyle co linia paska (T6806, T6807); po trzeciej bez poprawek.
+  Każda poprawka ma test, który bez niej pada.
+- **Testy:** lokalnie na drzewie scalonym z 1.74.0: typecheck, lint, build, 11 800 testów jednostkowych, okna, folderu i silnika (8 pominiętych jak dotąd), pełne E2E komputera (272)
+  i telefonu (278; jeden mierzył przycisk w trakcie wjazdu arkusza – 43,99999 zamiast 44, poprawiony jak w T6775); WebKit i Windows – CI. Prawdziwy iPhone: niesprawdzony.
+- **Czas:** ok. 7 h z przeglądem (szacunek 4–6 h), równolegle z paczkami 3, 4 i 6.
+- **Uwagi na później:** „Tydzień” i „Termin ▸” w arkuszu „Dodaj” (z makiety); nazwy czynności Skrótów potwierdzić na iPhonie; przy 320 px i tekście 130 % ucięte „Więcej” w dolnym menu (sprzed zmiany).
+- **W toku równolegle (gałąź lokalna kontenera, bez pusha):** 1.76.0 – napisana i po przeglądzie kodu.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

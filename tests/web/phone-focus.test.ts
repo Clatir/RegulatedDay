@@ -24,7 +24,7 @@ let host: HTMLElement | null = null
 beforeEach(() => {
   localStorage.clear()
   useDayPanels.setState({ hidden: [] })
-  usePhoneChrome.setState({ barOpen: false, hidden: false })
+  usePhoneChrome.setState({ now: null, hidden: false })
 })
 afterEach(() => {
   act(() => root?.unmount())

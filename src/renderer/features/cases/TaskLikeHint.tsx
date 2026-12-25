@@ -19,13 +19,15 @@ export interface TaskLikeField {
   hint: React.ReactNode
   /** Forgets what was taken (saved, the field cleared). */
   reset: () => void
+  /** Takes off the length alone (the phone's „15 min” lit by what was taken, pressed again – D1125); with nothing else taken the offer stands anew. */
+  dropLength: () => void
 }
 
 /** The first word of a title, folded – what an offer taken stays with: the title rewritten from the start is another task. */
 const firstWord = (title: string): string => fold(title.trim().split(/\s+/)[0] ?? '').text
 
 export function useTaskLike(o: { text: string; past: readonly PastTask[]; today: string | null; categories: readonly QuickCategory[]; nowMin?: number | null }): TaskLikeField {
-  const [taken, setTaken] = useState<{ like: Required<TaskLike>; first: string } | null>(null)
+  const [taken, setTaken] = useState<{ like: TaskLike; first: string } | null>(null)
   const empty = o.text.trim() === ''
   useEffect(() => {
     if (empty) setTaken(null)
@@ -50,7 +52,12 @@ export function useTaskLike(o: { text: string; past: readonly PastTask[]; today:
     like,
     onKey,
     hint: offer ? <LikeHint text={text} taken={like != null} onTake={take} onDrop={() => setTaken(null)} /> : null,
-    reset: () => setTaken(null)
+    reset: () => setTaken(null),
+    dropLength: () => {
+      if (!taken) return
+      const { estimateMin: _off, ...rest } = taken.like
+      setTaken(offeredLike(rest, { estimateMin: null, categoryId: words?.categoryId ?? null }) ? { ...taken, like: rest } : null)
+    }
   }
 }
 

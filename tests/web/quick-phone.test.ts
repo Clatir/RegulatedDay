@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Szybki wpis „+” na telefonie (P-26, D847): „Dodaj” przy polu, klawisz „Wyślij” (`enterKeyHint`), podpowiedź bez Enter/Esc, przyciski w pytaniu
+ * Szybki wpis „+” na telefonie (P-26, D847, D1125): „Do Skrzynki” pod polem, klawisz „Wyślij” (`enterKeyHint`), podpowiedź bez Enter/Esc, przyciski w pytaniu
  * po wklejeniu listy („Dodaj N”, „Jeden tytuł”), tekst zostaje po zamknięciu arkusza (`text` / `onText`). Na komputerze bez zmian.
  */
 import { act, createElement, useState } from 'react'
@@ -55,7 +55,7 @@ async function mount(node: Parameters<Root['render']>[0]) {
 const phone = (props: Parameters<typeof QuickApp>[0] = {}) => createElement(CompactContext.Provider, { value: true }, createElement(QuickApp, props))
 
 describe('szybki wpis na telefonie (D847)', () => {
-  it('pole: klawisz „Wyślij”, podpowiedź bez Enter i Esc; „Dodaj” zapisuje, a puste pole go wyłącza', async () => {
+  it('pole: klawisz „Wyślij”, podpowiedź bez Enter i Esc; „Do Skrzynki” zapisuje, a przy pustym polu go nie ma (D1125)', async () => {
     const quickAdd = vi.fn(async () => ({ ok: true as const, error: null, title: 'Kup mleko', asked: false, placed: false, notPlaced: null }))
     stubRd({ quickAdd } as unknown as Partial<RdApi>)
     const saved: string[] = []
@@ -63,14 +63,14 @@ describe('szybki wpis na telefonie (D847)', () => {
     const input = q('quick-title') as HTMLInputElement
     expect(input.getAttribute('enterkeyhint')).toBe('send')
     expect(input.placeholder).not.toMatch(/Enter|Esc/)
-    expect((q('quick-save') as HTMLButtonElement).disabled).toBe(true)
+    expect(q('quick-save')).toBeNull()
     await typeInto(input, 'Kup mleko')
     await click(q('quick-save')!)
     expect(quickAdd).toHaveBeenCalledWith('Kup mleko')
     expect(saved).toEqual(['Kup mleko'])
   })
 
-  it('na komputerze: bez „Dodaj”, podpowiedź z Enter i Esc, bez klawisza „Wyślij”', async () => {
+  it('na komputerze: bez przycisków, podpowiedź z Enter i Esc, bez klawisza „Wyślij”', async () => {
     stubRd()
     await mount(createElement(QuickApp))
     expect(q('quick-save')).toBeNull()

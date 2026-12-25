@@ -1,14 +1,14 @@
 /**
  * „Wyloguj” of the phone (D825 p. 2, D835, P-5) – the same in the phone's settings and on the folder's screen: the first
  * touch asks („Wyloguj – N zmian przepadnie” in the number's form – D873 –, the number at that moment – D850: the sync's changes,
- * the edits waiting and the journal's writes; none – „kopia folderu zniknie z telefonu”) with „Anuluj” beside it (D876), the second
+ * the edits waiting, the journal's writes and the links not saved yet – D1128; none – „kopia folderu zniknie z telefonu”) with „Anuluj” beside it (D876), the second
  * signs out. The sign-in expired with changes waiting: „Zaloguj ponownie” comes first – the one of the screen (the window's banner,
  * the folder screen's button, D867), never a second one here (T4746). More changes left after the last run than the question said:
- * asked again with their number. No copy on the phone yet (the first connection) – one touch. A sign-out that fails says its cause (T4794).
+ * asked again with their number. No copy on the phone yet (the first connection) and no link waiting – one touch. A sign-out that fails says its cause (T4794).
  */
 import { useState } from 'react'
 import { changesLost } from '../changeText'
-import { pendingChanges, signOut, signOutFailed, usePhone } from '../phone'
+import { linksWaiting, pendingChanges, signOut, signOutFailed, usePhone } from '../phone'
 
 export function SignOutButton({ testId, className, cancel, danger, label = 'Wyloguj' }: { testId: string; className: string; cancel: string; danger: string; label?: string }) {
   const hasCopy = usePhone((s) => !!s.folder)
@@ -32,8 +32,9 @@ export function SignOutButton({ testId, className, cancel, danger, label = 'Wylo
         className={className}
         disabled={going}
         onClick={() => {
-          if (!hasCopy) void out(0)
-          else setAsked(pendingChanges())
+          const lose = (hasCopy ? pendingChanges() : 0) + linksWaiting()
+          if (!hasCopy && !lose) void out(0)
+          else setAsked(lose)
         }}
         data-testid={testId}
       >

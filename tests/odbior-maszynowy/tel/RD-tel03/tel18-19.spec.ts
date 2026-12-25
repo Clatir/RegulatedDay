@@ -159,7 +159,7 @@ test('TEL-18.4 „Zaplanuj” z dołu listy: arkusz z dniem, godzinami i mini-os
   await shot(page, 'TEL-18.4-przesun-reszte')
 })
 
-test('TEL-18.5 „3 dni”: słupki tam, gdzie liczby się nie mieszczą, liczby, gdzie się mieszczą; pasek „Teraz”: „Bez bloku ▾” wąski, „Start: …” resztę; puste miejsce rozwija pasek', async ({ page }) => {
+test('TEL-18.5 „3 dni”: słupki tam, gdzie liczby się nie mieszczą, liczby, gdzie się mieszczą; pasek „Teraz”: „Bez bloku ▾” wąski, „Start: …” resztę; puste miejsce otwiera arkusz „Teraz”', async ({ page }) => {
   const { today } = await openPhone(page, { hour: 10.5 })
   await foldMorning(page)
   await go(page, 'week')
@@ -188,10 +188,10 @@ test('TEL-18.5 „3 dni”: słupki tam, gdzie liczby się nie mieszczą, liczby
   const x = Math.min(open.right - 3, words + 6)
   console.log('EMPTY spot x', x, 'words right', words, 'open right', open.right)
   await page.mouse.click(x, open.y + open.h / 2)
-  await expect(page.getByTestId('bar-phone-line')).toHaveCount(0, { timeout: 5000 }).catch(async () => {
-    console.log('line still there; expanded?', await page.getByTestId('bar-phone-open').getAttribute('aria-expanded'))
-  })
-  await shot(page, 'TEL-18.5-pasek-rozwiniety')
+  // D1127: the sheet „Teraz” from the bottom, the line stays.
+  await expect(page.getByTestId('phone-now')).toBeVisible({ timeout: 5000 })
+  await expect(page.getByTestId('bar-phone-line')).toBeVisible()
+  await shot(page, 'TEL-18.5-arkusz-teraz')
 })
 
 test('TEL-19.1 puste „Sprawy”, „Dziś” i „Statystyki” mówią, co zrobić – bez skrótów klawiszowych', async ({ page }) => {

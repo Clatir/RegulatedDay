@@ -30,6 +30,8 @@ export interface PhoneTestConfig {
   version?: string
   /** The changelog's section of that version (D829) – instead of the build's own. */
   notes?: string
+  /** The address the app was started with (D1128), handed to the first listener once – as iOS keeps it for Capacitor. */
+  launchUrl?: string
 }
 
 declare global {
@@ -66,6 +68,11 @@ export interface Platform {
   authority: string
   /** Microsoft's sign-in page shown; resolves with the redirect (`regulatedday://auth?…`). */
   signIn(url: string): Promise<string>
+  /**
+   * Every address iOS opens the app with (D1128 – „add to Skrzynka”, also the sign-in's redirect). One that started the app waits in
+   * Capacitor's App plugin (`retainUntilConsumed`) till the first listener – listen at the start.
+   */
+  onLink?(cb: (url: string) => void): void
   onForeground(cb: (front: boolean) => void): void
   /** The network back (the WebView's `online`): a first copy broken off goes on by itself (D855). */
   onOnline?(cb: () => void): void
@@ -213,6 +220,9 @@ function nativePlatform(version: string): Platform {
         handles.push(Browser.addListener('browserFinished', () => setTimeout(() => finish(() => reject(new Error('Logowanie przerwane – zamknięto okno Microsoft.'))), 800)))
         void Browser.open({ url, presentationStyle: 'popover' }).catch((e: unknown) => finish(() => reject(e instanceof Error ? e : new Error(String(e)))))
       }),
+    onLink: (cb) => {
+      void App.addListener('appUrlOpen', ({ url }) => cb(url))
+    },
     onForeground: (cb) => {
       void App.addListener('appStateChange', ({ isActive }) => cb(isActive))
     },
@@ -269,6 +279,11 @@ function webPlatform(cfg: PhoneTestConfig, version: string): Platform {
     signIn: async (url) => {
       const state = new URL(url).searchParams.get('state') ?? ''
       return `${REDIRECT_URI}?code=${encodeURIComponent(cfg.code ?? 'code-1')}&state=${encodeURIComponent(state)}`
+    },
+    // The tests open a link by this event; `launchUrl` – the one the app was started with.
+    onLink: (cb) => {
+      window.addEventListener('rd:open-url', (e) => cb((e as CustomEvent<string>).detail))
+      if (cfg.launchUrl) cb(cfg.launchUrl)
     },
     onForeground: (cb) => document.addEventListener('visibilitychange', () => cb(document.visibilityState === 'visible')),
     onOnline: (cb) => window.addEventListener('online', () => cb()),

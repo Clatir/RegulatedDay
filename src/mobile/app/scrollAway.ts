@@ -15,7 +15,7 @@
  * to scroll up and down (a strip swiped sideways, rounding). After each change the layout settles for `AWAY_SETTLE_MS`: the content grew or shrank by
  * the strip's height and the browser may clamp its position (at the end of the content) – that is no finger's scroll back. Something open
  * over the content (a sheet, a dialog, a held tile) holds it as it is: nothing goes and nothing comes back under it; what the window has
- * open (its dialogs, the unfolded bar) – only while the window is in front, never under „Więcej” or „Telefon”.
+ * open (its dialogs, the sheet „Teraz”) – only while the window is in front, never under „Więcej” or „Telefon”.
  */
 import { useEffect, useRef, type RefObject } from 'react'
 import { modalOpen } from '@renderer/lib/escape'
@@ -100,7 +100,7 @@ const shownHolder = (doc: Document, inWindow: boolean): boolean => [...doc.query
 
 /**
  * The shell's listener (`root` – the content's element). `tab` – the shell's tab: another one brings everything back, as does a new screen
- * or day of the window; the window's own holders (its dialogs, the unfolded bar) count only while it is in front. `held` – the shell's own
+ * or day of the window; the window's own holders (its dialogs, the sheet „Teraz”) count only while it is in front. `held` – the shell's own
  * overlays (the quick entry's sheet).
  */
 export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, held: () => boolean = () => false): void {
@@ -131,7 +131,7 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
     let frame = 0
     const holding = (): boolean => {
       const inWindow = tabNow.current === 'main'
-      return heldNow.current() || (inWindow && (usePhoneChrome.getState().barOpen || modalOpen())) || shownHolder(doc, inWindow)
+      return heldNow.current() || (inWindow && modalOpen()) || shownHolder(doc, inWindow)
     }
     // What keeps the top away gone (an empty state in place of the day's axis, a folder failed) or scrolling no more (cut by the keyboard's
     // or a banner's change, a rotation): no scroll could bring the top back – it comes back itself, once nothing holds it (it reads the
@@ -198,7 +198,7 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
       const at = performance.now()
       const max = Math.max(0, t.scrollHeight - t.clientHeight)
       const to = Math.min(Math.max(t.scrollTop, 0), max)
-      // Brought back from outside (the bar unfolded, another tab or screen): the machine starts again from here.
+      // Brought back from outside (the top's icon, another tab or screen): the machine starts again from here.
       const shown = usePhoneChrome.getState().hidden
       const known = t === last && shown === state.hidden
       if (shown !== state.hidden) state = { ...state, hidden: shown }

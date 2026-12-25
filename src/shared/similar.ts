@@ -253,11 +253,11 @@ export function similarTask(title: string, past: readonly PastTask[]): Required<
  * What the field offers: the similar task's fields but those you wrote yourself in the title („1h30”, „#anal” – they always win); a field that
  * would only say the default is no offer. Null – nothing to offer.
  */
-export function offeredLike(similar: Required<TaskLike> | null, written: { estimateMin: number | null; categoryId: string | null }): TaskLike | null {
+export function offeredLike(similar: TaskLike | null, written: { estimateMin: number | null; categoryId: string | null }): TaskLike | null {
   if (!similar) return null
   const like: TaskLike = {}
-  if (written.categoryId == null) like.categoryId = similar.categoryId
-  if (written.estimateMin == null) like.estimateMin = similar.estimateMin
+  if (written.categoryId == null && similar.categoryId != null) like.categoryId = similar.categoryId
+  if (written.estimateMin == null && similar.estimateMin != null) like.estimateMin = similar.estimateMin
   const says = (like.categoryId != null && like.categoryId !== DEFAULT_TASK_CATEGORY) || (like.estimateMin != null && like.estimateMin !== DEFAULT_TASK_MIN)
   return says ? like : null
 }

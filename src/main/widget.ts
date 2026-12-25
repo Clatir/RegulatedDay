@@ -47,7 +47,7 @@ import type { BarKey, NoticeKind } from '@shared/machine'
 import { POOLS, REGEN_CATEGORY, type Pool } from '@shared/model/categories'
 import { newId } from '@shared/model/ids'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
-import { personName } from '@shared/model/rd'
+import { NO_PERSON_WORD, personName } from '@shared/model/rd'
 import { allDayFrom, type AllDayEvent } from '@shared/model/allDay'
 import { ROUTINE_VERSION_NAMES, ROUTINE_VERSIONS, routineFrom, type Routine, type RoutineVersion } from '@shared/model/routines'
 import { logicalDayOf } from '@shared/time/day'
@@ -60,7 +60,7 @@ import { QUICK_NAME } from '@shared/quickName'
 import { likeFromArg, type TaskLike } from '@shared/similar'
 import { quickSavedText } from '@shared/quickSaid'
 import { barKeyClick, keySaidText } from '@shared/barKeyAct'
-import { answeredTaskText, answeredText, ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarLine, barLines, type BarPending, type BarRoutine, byPlanText, cancelledLineText, CHANGE_LINE, CLICK_UNDO_MS, CLOSE_BY_PLAN_PHONE_TEXT, CLOSE_BY_PLAN_TEXT, CLOSE_WITHOUT_TEXT, DAY_ALREADY_CLOSED_TEXT, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, DAY_LINE, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, noFolderView, parkedLineText, requestEndedText, resumedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, startedLineText, STILL_WORKING_TEXT, TICKED_TASK_CHANGED, UNDO_LINE_MS, unrecordedText, type WidgetView } from '@shared/widget'
+import { answeredTaskText, answeredText, ASSESS_TEXT, type BarAction, type BarCostClick, barCostOp, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarLine, barLines, type BarPending, type BarRoutine, byPlanText, cancelledLineText, CHANGE_LINE, CLICK_UNDO_MS, CLOSE_BY_PLAN_PHONE_TEXT, CLOSE_BY_PLAN_TEXT, CLOSE_WITHOUT_TEXT, DAY_ALREADY_CLOSED_TEXT, DAY_FELT_CLOSED_TEXT, DAY_FELT_TEXT, DAY_LINE, dayClosedText, EXTEND_MIN, EXTEND_MORE, extendedLineText, extendLabel, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, FELT_TEXT, feltChosenAria, feltSaidText, FEWER_LABEL, FEWER_LINE_TEXT, finishedLineText, finishedTaskText, frontLineText, noFolderView, parkedLineText, pausedLineText, requestEndedText, requestStartedText, resumedLineText, SEEN_LINE, seenIds, SIGNAL_TEXT, startedLineText, STILL_WORKING_TEXT, TICKED_TASK_CHANGED, UNDO_LINE_MS, unrecordedText, WATER_LINE_TEXT, type WidgetView } from '@shared/widget'
 import { clickedDayFelt, DEFAULT_FELT, feltItems, ownFelts } from '@shared/engine/felt'
 import type { BarMorning, BarMorningPlan, MorningCardState, MorningDone } from './data/morning'
 import { FeltMemory } from './feltMemory'
@@ -261,6 +261,8 @@ interface ClickUndo {
   adding?: Promise<void>
   /** Its „Cofnij” was refused for good, the task it ticked off stays done (D1095): the line goes on with „Wraca na listę” alone. */
   gone?: true
+  /** The phone, clicked while „Odcinam się” is on (D1127 – a request begun or ended in its sheet): the line stands there; back from it nothing takes the click back any more, so it goes. */
+  hidden?: true
   /** Clicked by a global shortcut (D1116): the line stands `KEY_UNDO_MS`, the icon's tooltip says it while the desktop bar is not on the screen. */
   key?: true
 }
@@ -427,7 +429,7 @@ interface Moved {
   seq: number
   /** A block moved to tomorrow (T969): `edits` – tomorrow, then today; „Cofnij” takes both back or neither. */
   pair?: boolean
-  /** An answer of the bar's own question („Przesuń resztę wcześniej”) – on the phone its result under the folded bar (D1126), never the window's push. */
+  /** A click of the bar's own (its question „Przesuń resztę wcześniej”, a variant picked in the phone's sheet – D1127) – on the phone its result under the folded bar (D1126), never the window's push. */
   answer?: true
 }
 
@@ -451,7 +453,7 @@ export class WidgetEngine {
   /** The block „Start: …” would start (from the last view). */
   private nextBlock: string | null = null
   private failing = false
-  private lastClick = { key: '', at: Number.NEGATIVE_INFINITY }
+  private lastClick: { key: string; at: number; noted: WidgetEngine['note'] } = { key: '', at: Number.NEGATIVE_INFINITY, noted: null }
   /** The bar's field was opened as a request (D1122, `quickAsRequest`) – of the `quickAdd` that follows at once. */
   private nextAsRequest = false
   /** The suggestion of a similar task accepted in the bar's field (D1121, `quickLike`) – of the `quickAdd` that follows it at once. */
@@ -1000,7 +1002,8 @@ export class WidgetEngine {
     ]
       .sort((a, b) => b.seq - a.seq)
       .map((x) => x.line)
-    if (changeLines.length && !v.hidden) v.lines = [...v.lines, ...changeLines]
+    // On the phone a pasted list says what it did in „Odcinam się” too (D1127): the sheet it was pasted in is gone.
+    if (changeLines.length) v.lines = [...v.lines, ...(!v.hidden ? changeLines : this.d.phone === true ? changeLines.filter((l) => l.id.startsWith('quick:')) : [])]
     // A routine saved from the bar (D328) or a block ended by its last step (D474): its „Cofnij” for a while, in place of its line.
     const u = this.stepsUndo
     if (u && (u.until <= mono || u.day !== date)) this.stepsUndo = null
@@ -1009,18 +1012,19 @@ export class WidgetEngine {
 
   /**
    * „<akcja> · Cofnij” of the bar's last click (D564 P18): the first of the lines for its 10 s – it answers the click just made, so a
-   * question or a warning waits that long in „⋯” rather than this line; never while the widget is hidden.
+   * question or a warning waits that long in „⋯” rather than this line; never while the widget is hidden – but the phone's own click made there (`ClickUndo.hidden`, D1127).
    */
   private clickUndoView(mono: number): void {
     const v = this.view!
     const u = this.clickUndo
     // Never under a write of its own: what is being written would be left without its „Cofnij”.
     if (u && u.until <= mono && !u.undoing && !u.adding) this.clickUndo = null
-    else if (u && !v.hidden) v.lines = [this.clickLine(u), ...v.lines]
+    const line = this.clickUndo && v.hidden === (this.clickUndo.hidden === true) ? this.clickUndo : null
+    if (line) v.lines = [this.clickLine(line), ...v.lines]
     // D1122: „Dodano prośbę: … · Cofnij” answers the click just made too (the newer of the two first) – in „Odcinam się” as well: the field works there, and nothing else says it.
     const q = this.quickLine
     if (q?.click == null) return
-    const newer = this.clickUndo && !v.hidden && this.clickUndo.until > q.click ? 1 : 0
+    const newer = line && line.until > q.click ? 1 : 0
     v.lines = [...v.lines.slice(0, newer), this.quickLineView(q, 'clickUndo:request'), ...v.lines.slice(newer)]
   }
 
@@ -1091,7 +1095,7 @@ export class WidgetEngine {
 
   /**
    * D1126, the phone only: the lines that answer a click say when it was (`BarLine.said`), for its `CLICK_UNDO_MS` – the row under the folded bar shows the newest of them. The ones that
-   * stand longer in the unfolded bar („Zapisano: … · Cofnij” of a routine, „Przesunięto … · Cofnij” of a gap just closed) have it for those 10 s too, then the row is gone.
+   * stand longer in the bar – on the phone in its sheet „Teraz” („Zapisano: … · Cofnij” of a routine, „Przesunięto … · Cofnij” of a gap just closed) have it for those 10 s too, then the row is gone.
    */
   private saidView(mono: number): void {
     if (this.d.phone !== true) return
@@ -1102,6 +1106,8 @@ export class WidgetEngine {
     }
     if (this.clickUndo) said(`clickUndo:${this.clickUndo.kind}:${this.clickUndo.seq}`, this.clickUndo.until)
     if (this.quickLine?.click != null) said(`clickUndo:request:${this.quickLine.batch}`, this.quickLine.click)
+    // D1127: a pasted list too – the sheet it was pasted in is gone, its „Cofnij” stands under the line.
+    else if (this.quickLine) said(`quick:${this.quickLine.batch}`, this.quickLine.until, UNDO_LINE_MS)
     if (this.feltLine) said(`${this.feltLine.kind}:${this.feltLine.day}:${this.feltLine.block}`, this.feltLine.until)
     if (this.dayClosed) said(`dayClosed:${this.dayClosed.day}`, this.dayClosed.until)
     if (this.dayCases) said(`dayCases:${this.dayCases.day}`, this.dayCases.until)
@@ -1110,6 +1116,8 @@ export class WidgetEngine {
     if (this.stepsUndo) said(`${this.stepsUndo.kind}:${this.stepsUndo.block}`, this.stepsUndo.until, ROUTINE_UNDO_MS)
     const push = this.moved.get('push')
     if (push?.answer) said('moved:push', push.until, UNDO_LINE_MS)
+    const variant = this.moved.get('variant')
+    if (variant?.answer) said('moved:variant', variant.until, UNDO_LINE_MS)
     if (this.wokeLine) said(`wokeNow:${this.wokeLine.day}`, this.wokeLine.until, UNDO_LINE_MS)
     if (this.restLine) said(`restLate:${this.restLine.day}`, this.restLine.until, UNDO_LINE_MS)
     if (!at.size) return
@@ -1737,7 +1745,7 @@ export class WidgetEngine {
       if (r.ok) started = after.start
       else if (r.why) this.say(r.why)
     }
-    this.moved.set('variant', { text: `Przestawiono: ${v.label}`, day, edits, started, until: this.mono + UNDO_LINE_MS, seq: ++this.movedSeq, pair })
+    this.moved.set('variant', { text: `Przestawiono: ${v.label}`, day, edits, started, until: this.mono + UNDO_LINE_MS, seq: ++this.movedSeq, pair, answer: true })
     return this.refresh()
   }
 
@@ -1992,9 +2000,11 @@ export class WidgetEngine {
     // A step of „Koszt ▸” (D585) is an intent of its own, as a step of ±5 min: quick clicks of it all count (the bar's button drops the
     // second click of a double click on anything else, C8).
     const steps = action === 'cost'
-    if (!steps && ((this.lastClick.key === key && at - this.lastClick.at < DOUBLE_MS) || (action === 'confirm' && this.pending && at - (this.pending.until - CONFIRM_MS) < DOUBLE_MS))) return null
+    // The second of the two hears what the first did (D1127): refused, it is refused too – the phone's sheet never takes it for a click that went through.
+    if (!steps && ((this.lastClick.key === key && at - this.lastClick.at < DOUBLE_MS) || (action === 'confirm' && this.pending && at - (this.pending.until - CONFIRM_MS) < DOUBLE_MS))) return this.sheetHears(null, this.lastClick.noted)
+    const noted = this.note
     // A click of the bar itself (the desktop bar's background) is no action: it never parts the two clicks of one (A7-01).
-    if (action !== 'barClick' && !steps) this.lastClick = { key, at }
+    if (action !== 'barClick' && !steps) this.lastClick = { key, at, noted }
     const said: { r: WidgetActResult | null } = { r: null }
     // The steps of „Koszt ▸” go one after another quickly – each shows its own numbers.
     const holds = !steps
@@ -2017,7 +2027,17 @@ export class WidgetEngine {
       // One counted now again (the click's write came into a refresh) sends its own view.
       if (this.clicks.held && this.clicks.open === 0 && !this.running) this.emitView(this.current())
     }
-    return said.r
+    return this.sheetHears(said.r, noted)
+  }
+
+  /**
+   * D1127, the phone only: its sheet „Teraz” closes by the answer of a click, so it hears two things a computer's window reads off the bar – a refusal only the bar's note says
+   * (`noted` – the note before the click: a signal, a title, „Koszt ▸”, a routine) and a cost that waits for „Potwierdź” (`waits`: the sheet shows it and stays).
+   */
+  private sheetHears(r: WidgetActResult | null, noted: WidgetEngine['note']): WidgetActResult | null {
+    if (this.d.phone !== true) return r
+    const said = r ?? (this.note && this.note !== noted && !this.note.ok ? { ok: false, why: this.note.text } : null)
+    return this.pending && this.pending.until > this.mono ? { ...(said ?? { ok: true, why: null }), waits: true } : said
   }
 
   /**
@@ -2118,6 +2138,8 @@ export class WidgetEngine {
         report({ ok: false, why })
         return this.refresh()
       }
+      // D1127: the phone's sheet says why its click did nothing (the day went from the view under it).
+      if (this.d.phone === true) report({ ok: false, why: this.d.folder() ? NO_DAY_CLICK_TEXT : NO_FOLDER_CLICK_TEXT[this.d.folderStatus?.() ?? 'none'] })
       return
     }
     const day = v.day ?? undefined
@@ -2129,19 +2151,26 @@ export class WidgetEngine {
     /** D1126: what the phone's row says of this answer once it is written; null – a computer, or a click with a line of its own. */
     let said: string | null = null
     const num = (s: string | undefined) => (s != null && /^-?\d+$/.test(s) ? Number(s) : null)
+    // D1127: the phone's row says what every click did, with its „Cofnij” – also the ones a computer's bar leaves without a line (the shortcut's start has one, D1116).
+    const phone = this.d.phone === true
+    const named = (id: string) => this.blockNameOf(id) ?? 'blok'
     switch (action) {
       case 'next':
-        click = { a: 'next', shown: this.shownFront() }
+        // D1127: the phone's sheet names the block it shows (`arg`), as the panel does – never another one that came in front meanwhile.
+        click = { a: 'next', shown: arg ?? this.shownFront() }
         break
       case 'pause':
         // D714: the panel or the menu of the window names its block (`arg`) – the bar's own click none.
         click = { a: 'pause', ...(arg ? { shown: arg } : {}) }
+        if (phone && arg) said = pausedLineText(named(arg))
         break
-      case 'extend':
-        // D1100: „Przedłuż +15” acts at once; past the boundary it waits for „Potwierdź” (D86).
-        click = { a: 'extend', minutes: num(arg) ?? EXTEND_MIN, fromNow: true, shown: this.shownFront() }
-        label = extendLabel(num(arg) ?? EXTEND_MIN)
+      case 'extend': {
+        // D1100: „Przedłuż +15” acts at once; past the boundary it waits for „Potwierdź” (D86). `<minutes>|<block>` – the block the phone's sheet shows (D1127).
+        const [min, shown] = (arg ?? '').split('|')
+        click = { a: 'extend', minutes: num(min) ?? EXTEND_MIN, fromNow: true, shown: shown || this.shownFront() }
+        label = extendLabel(num(min) ?? EXTEND_MIN)
         break
+      }
       case 'endWork':
         click = { a: 'workEnd' }
         break
@@ -2166,6 +2195,7 @@ export class WidgetEngine {
         break
       case 'water':
         click = { a: 'drink' }
+        if (phone) said = WATER_LINE_TEXT
         break
       case 'fewer':
       case 'better': {
@@ -2178,17 +2208,21 @@ export class WidgetEngine {
         click = action === 'fewer' ? { a: 'fewer' } : { a: 'better' }
         break
       }
-      case 'start':
-        if (this.nextBlock) click = { a: 'start', block: this.nextBlock }
+      case 'start': {
+        // D1127: the block the button on the phone's sheet names (`buttons.startBlock`), else the next of the plan.
+        const block = arg ?? this.nextBlock
+        if (block) click = { a: 'start', block }
         label = 'Start'
         // D1116: by a shortcut the start has its line too – the button's click shows the block at once.
-        if (this.nextBlock && this.keyNow) said = (v.buttons.start?.startsWith('Wznów') ? resumedLineText : startedLineText)(this.blockNameOf(this.nextBlock) ?? 'blok')
+        if (block && (this.keyNow || phone)) said = (v.buttons.start?.startsWith('Wznów') ? resumedLineText : startedLineText)(named(block))
         break
+      }
       case 'bgEnd':
         if (arg) click = { a: 'finish', block: arg }
         break
       case 'front':
         if (arg) click = { a: 'front', block: arg }
+        if (phone && arg) said = frontLineText(named(arg))
         break
       case 'bgExtend': {
         const [block, min] = (arg ?? '').split('|')
@@ -2248,15 +2282,17 @@ export class WidgetEngine {
         const [mode, person, est] = (arg ?? '').split('|')
         if (mode !== 'now' && mode !== 'urgent') return
         click = { a: 'requestNow', request: newId(), person: person || null, urgent: mode === 'urgent', estimateMin: mode === 'urgent' ? num(est) : null }
+        if (phone) said = requestStartedText(v.requests.people.find((p) => p.id === person)?.name ?? NO_PERSON_WORD)
         break
       }
       case 'requestEnd': {
         // „Koniec” of the request in the bar – to its own day (also one from before 04:00).
         const run = v.requests.running
         if (!run) return
-        const res = await this.d.timer({ a: 'requestEnd', request: run.id, day: run.day })
+        // `arg` – the request the phone's sheet shows (D1127): another one running now is never ended in its place.
+        const res = await this.d.timer({ a: 'requestEnd', request: arg ?? run.id, day: run.day })
         if (!res.ok && res.why) this.say(res.why)
-        else if (this.keyNow) this.answerDone(requestEndedText(run.person), res.wrote)
+        else if (this.keyNow || phone) this.answerDone(requestEndedText(run.person), res.wrote)
         return this.refresh()
       }
       case 'routine': {
@@ -2399,7 +2435,10 @@ export class WidgetEngine {
         else if (kind === 'gap') {
           if (act === 'close') return this.closeGapNow(line, day)
           return act === 'leave' ? this.leaveGap(line, day, words) : undefined
-        } else if (kind === 'paused') click = act === 'start' ? { a: 'start', block: id } : { a: 'park', block: id }
+        } else if (kind === 'paused') {
+          click = act === 'start' ? { a: 'start', block: id } : { a: 'park', block: id }
+          if (phone) said = (act === 'start' ? resumedLineText : parkedLineText)(named(id))
+        }
         else if (kind === 'reserve') {
           // „Zacznij” – the regeneration by the way cheapest in the pool, from now, the boundary moved by it; „nie dziś” –
           // the line hides until the day ends.
@@ -2876,7 +2915,7 @@ export class WidgetEngine {
 
   /** The line of a click, in place of the one before it, for its `CLICK_UNDO_MS`. */
   private lineOf(click: Omit<ClickUndo, 'seq' | 'until'>): ClickUndo {
-    const u: ClickUndo = { ...click, seq: ++this.clickSeq, until: 0 }
+    const u: ClickUndo = { ...click, seq: ++this.clickSeq, until: 0, ...(this.d.phone === true && this.view?.hidden ? { hidden: true as const } : {}) }
     this.clickUndo = u
     this.renew(u)
     return u

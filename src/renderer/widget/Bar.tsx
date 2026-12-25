@@ -28,7 +28,7 @@ import { likeArg } from '@shared/similar'
 import { EntryPreview, PersonChips } from '../features/cases/QuickRequest'
 import { useTaskLike } from '../features/cases/TaskLikeHint'
 import { barBackground, TONE_SETS, type Theme, type WarnStep } from '@shared/theme'
-import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barLines, barStepText, cutOffHint, END_WORK_TODAY_TEXT, EXTEND_LABEL, EXTEND_MIN, FEWER_LABEL, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, seenIds, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE, WOKE_NOW_LABEL } from '@shared/widget'
+import { ALL_STEPS_TEXT, ASSESS_GROUP_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, BAR_HINT, barCostArg, barLines, barStepText, cutOffHint, END_WORK_TODAY_TEXT, EXTEND_LABEL, EXTEND_MIN, FEWER_LABEL, finishedLabel, nextLabel, OPEN_MAIN_TEXT, pausedHead, SIGNAL_LABEL, SIGNAL_TEXT, seenIds, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAction, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarPending, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView, WINDOW_EDGE, WOKE_NOW_LABEL } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine, useTheme } from '../store/machine'
 import { CommitField } from '../components/fields'
@@ -42,7 +42,8 @@ import { useQuickToday } from './quickToday'
 import { usePasteList } from './usePasteList'
 import { pressFromMove, releasedUnheard, type GripState } from './barGrip'
 import { freeSpot, secondRelease, type BarRelease } from './barDouble'
-import { phoneDot, phoneMain, phoneRow, type PhoneRow } from './phoneLine'
+import { barRules } from './barRules'
+import { phoneDot, phoneKind, phoneMain, phoneRow, type PhoneKind, type PhoneRow } from './phoneLine'
 
 export type BarMode = 'main' | 'panel' | 'desktop'
 type Unfold = 'request' | 'assess' | 'more' | 'variants' | 'routine' | 'quick' | 'parallel' | 'cost' | null
@@ -87,6 +88,24 @@ export function blockProgress(startsAt: number | undefined, endsAt: number | nul
 
 function act(action: WidgetAction, arg?: string): void {
   void window.rd.widgetAction(action, arg)
+}
+
+/**
+ * D1127: the bar's pieces drawn in the phone's sheet „Teraz” (`app/PhoneNow.tsx`) – their clicks go its way (`true` once done: the sheet closes itself; refused – it stays with
+ * the reason, a field keeps its text) and their buttons are a finger's (`SHEET_LOOK`). Null – the bar itself: a click is sent and nobody waits.
+ */
+export type SheetAct = (action: WidgetAction, arg?: string) => Promise<boolean>
+const InSheet = createContext<SheetAct | null>(null)
+const useAct = (): SheetAct | typeof act => useContext(InSheet) ?? act
+
+/** The sheet's own frame for the bar's pieces: its way to act and its memory of the last click (the second click of a double click never acts, C8). */
+export function BarInSheet({ act, children }: { act: SheetAct; children: ReactNode }) {
+  const clicks = useRef<LastClick>({ button: null, release: null })
+  return (
+    <ButtonClicks.Provider value={clicks}>
+      <InSheet.Provider value={act}>{children}</InSheet.Provider>
+    </ButtonClicks.Provider>
+  )
 }
 
 /** The clock of the bar's hours (also the phone's sheet of a group, D1024). */
@@ -139,6 +158,9 @@ const ROW_LOOK = {
   close: 'absolute inset-y-0 right-0 flex min-h-[44px] w-[44px] items-start justify-end pr-2 text-[17px] leading-none text-muted'
 } as const
 
+/** A button of the bar in the phone's sheet „Teraz” (D1127): a finger's 44 px, its words whole – they wrap inside it, never cut. */
+const SHEET_LOOK = 'inline-flex min-h-[44px] min-w-[44px] max-w-full items-center justify-center rounded-lg border px-2.5 py-1.5 text-center text-[14px] leading-tight [overflow-wrap:anywhere]'
+
 /**
  * A button of the bar: on the desktop bar it acts on the release of the mouse button (no activation, D229). The second
  * click of a double click does nothing (C8) – in the window and the panel Chromium counts it (`detail` 2 and more: the
@@ -151,12 +173,15 @@ const ROW_LOOK = {
  * `className` – the phone's folded line only (a finger's size, D827); `main` – its data attribute there (which action, for the tests).
  * `primary` – the main action of the bar (6a: the accent's fill, the text on the accent – „Skończyłem”); `accent` – an answer (the accent's outline). `chosen` – an answer that looks chosen without being a toggle (D928 – „Jak poszło?”): the chosen look, kept under the cursor too (its hover – a border of
  * the accent, never the others' fill, T5153), `data-chosen`, no `aria-pressed`. `hint` – a button without words says what it does over the bar's first line
- * while the pointer is over it (D982, `useHint`). `look` – a button of the row under the phone's folded bar (`ROW_LOOK`, D1126).
+ * while the pointer is over it (D982, `useHint`). `look` – a button of the row under the phone's folded bar (`ROW_LOOK`, D1126); in the phone's sheet
+ * every one is `SHEET_LOOK` (D1127 – a name is never cut there: no `fit`), but the bare ones of a line.
  */
-function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, primary, label, repeat, fit, disabled, className, main, hint, look }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; primary?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap' | 'rest'; disabled?: boolean; className?: string; main?: string; hint?: string; look?: keyof typeof ROW_LOOK }) {
+export function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, primary, label, repeat, fit, disabled, className, main, hint, look }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; chosen?: BarAction['chosen']; accent?: boolean; primary?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap' | 'rest'; disabled?: boolean; className?: string; main?: string; hint?: string; look?: keyof typeof ROW_LOOK }) {
   const last = useContext(ButtonClicks)
   const hinted = useHint(hint)
   const bare = look === 'undo' || look === 'close'
+  const sheet = useContext(InSheet) != null
+  const fits = sheet ? undefined : fit
   /** This click again on the button clicked just before (a step clicked quickly once more). */
   const again = (button: EventTarget) => !last || last.current.button === button
   const props =
@@ -190,11 +215,11 @@ function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, pri
       aria-label={label}
       disabled={disabled}
       className={cx(
-        look ? ROW_LOOK[look] : 'inline-flex h-[24px] items-center rounded-lg border px-2 text-[12px] leading-none whitespace-nowrap',
+        sheet && !bare ? SHEET_LOOK : look ? ROW_LOOK[look] : 'inline-flex h-[24px] items-center rounded-lg border px-2 text-[12px] leading-none whitespace-nowrap',
         // Its basis 0 and least width break the row's lines; it grows to its whole label where the row has room. „wrap” (D673): its label's
         // width breaks them – a line of its own at most, cut only there.
         // „rest” (D993, the phone's line): beside a short fixed word it takes the room left first (the growth of 100 against the 1 of the word's button), never more than its label.
-        fit === 'wrap' ? 'max-w-full min-w-[4.5rem] flex-[0_1_auto] overflow-hidden' : fit === 'rest' ? 'max-w-max min-w-[4.5rem] flex-[100_1_0%] overflow-hidden' : fit ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : !look && 'shrink-0',
+        fits === 'wrap' ? 'max-w-full min-w-[4.5rem] flex-[0_1_auto] overflow-hidden' : fits === 'rest' ? 'max-w-max min-w-[4.5rem] flex-[100_1_0%] overflow-hidden' : fits ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : !look && !sheet && 'shrink-0',
         // 6a (D1030): the panel and the line of the mode; a main action (`primary`) the accent with the text on it; an answer (`accent`) the accent's outline;
         // a pressed or chosen button the accent's soft ground. The text is the text colour of the mode (or the one on the accent) – never dimmed.
         !bare && (primary ? 'border-accent font-medium' : accent ? 'border-accent font-medium' : pressed ? 'border-accent' : chosen ? 'border-line hover:border-accent' : 'border-line'),
@@ -204,7 +229,7 @@ function BarButton({ mode, onAct, children, testId, pressed, chosen, accent, pri
       {...hinted}
       {...props}
     >
-      {fit ? <span className="min-w-0 truncate">{children}</span> : children}
+      {fits ? <span className="min-w-0 truncate">{children}</span> : children}
     </button>
   )
 }
@@ -431,7 +456,7 @@ function elapsed(ms: number): string {
 }
 
 /** The words of a request running now (D312, D564 P20): „Pilne · Mama · 0:12 z 30 min”, „Prośba: Ola · 0:04” – the bar's and the phone's line's. */
-function RequestWords({ run, now }: { run: RunningRequest; now: number }) {
+export function RequestWords({ run, now }: { run: RunningRequest; now: number }) {
   return (
     <>
       {run.mode === 'urgent' ? `Pilne · ${run.person}` : `Prośba: ${run.person}`} · <span className="num">{elapsed(now - run.from)}</span>
@@ -457,6 +482,7 @@ function RequestLine({ run, mode, now, before }: { run: RunningRequest; mode: Ba
 
 /** An automatic action in „Zrobione automatycznie” with its „Cofnij” (not the information-only ones, D350). */
 function AutoRow({ item, mode, indent }: { item: AutoItem; mode: BarMode; indent?: boolean }) {
+  const act = useAct()
   return (
     <div className={cx('flex flex-wrap items-center gap-1.5', indent && 'pl-3')} data-testid="bar-auto">
       <span className="min-w-0 text-[12px] text-fg">{item.text}</span>
@@ -500,75 +526,93 @@ export function AutosList({ autos, mode, open, onToggle }: { autos: WidgetView['
 const ESTIMATES = [5, 15, 30, 60]
 
 /**
- * „Prośba ▸” unfolded (D311): „Zrobione teraz:” and „Pilne:” with the 3 people asked most often and „inna…”, and
- * „+ Prośba do kolejki” (the field „Do Skrzynki” as a request's, D1122). „Pilne” asks for its estimate first. In the quiet modes (and „Odcinam się”) everything works
- * without a window: another person is „osoba: ?” and „Pilne” takes its default 15 min (spec „Przerwania”); otherwise
- * another person opens the screen of requests.
+ * A row of „Prośba ▸” (D311): the 3 people asked most often and „inna…” – a click picks the person, null another one. One row for the bar's unfold and the phone's sheet
+ * (D1127 – „Prośba teraz:” at once in it).
  */
+export function RequestPeople({ view, mode, kind, caption, onPick }: { view: WidgetView; mode: BarMode; kind: 'now' | 'urgent'; caption: string; onPick: (person: { id: string; name: string } | null) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-[12px] text-muted">{caption}</span>
+      {view.requests.people.map((p) => (
+        <BarButton key={p.id} mode={mode} testId={`bar-request-${kind}-${p.id}`} onAct={() => onPick(p)}>
+          {p.name}
+        </BarButton>
+      ))}
+      <BarButton mode={mode} testId={`bar-request-${kind}-other`} onAct={() => onPick(null)}>
+        inna…
+      </BarButton>
+    </div>
+  )
+}
+
+/** The estimate „Pilne” asks for before it begins (D311). */
+export function UrgentEstimate({ person, mode, onStart }: { person: { id: string; name: string }; mode: BarMode; onStart: (minutes: number) => void }) {
+  const [estimate, setEstimate] = useState(REQUEST_ESTIMATE_MIN)
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-request-estimate">
+      <span className="text-[12px] text-muted">Pilne · {person.name} · szacunek:</span>
+      {ESTIMATES.map((m) => (
+        <BarButton key={m} mode={mode} testId={`bar-request-estimate-${m}`} pressed={estimate === m} onAct={() => setEstimate(m)}>
+          {m}
+        </BarButton>
+      ))}
+      <BarButton mode={mode} repeat onAct={() => setEstimate((x) => Math.max(5, x - 5))}>
+        −5
+      </BarButton>
+      <span className="num text-[12px]" data-testid="bar-request-estimate-value">
+        {estimate} min
+      </span>
+      <BarButton mode={mode} repeat onAct={() => setEstimate((x) => Math.min(REQUEST_ESTIMATE_MAX_MIN, x + 5))}>
+        +5
+      </BarButton>
+      <BarButton mode={mode} accent testId="bar-request-start" onAct={() => onStart(estimate)}>
+        Zacznij
+      </BarButton>
+    </div>
+  )
+}
+
+/**
+ * What a person picked in a row of „Prośba ▸” does: „Zrobione teraz” begins at once, „Pilne” asks for its estimate first (`onUrgent`). In the quiet modes (and „Odcinam się”)
+ * everything works without a window: another person is „osoba: ?” and „Pilne” takes its default 15 min (spec „Przerwania”); otherwise another person opens the screen of requests.
+ */
+export function pickRequest(view: WidgetView, act: (action: WidgetAction, arg?: string) => unknown, onUrgent: (person: { id: string; name: string }) => void): (kind: 'now' | 'urgent', person: { id: string; name: string } | null) => boolean {
+  const quiet = view.quiet || view.hidden
+  return (kind, person) => {
+    if (person && kind === 'urgent' && !quiet) return (onUrgent(person), false)
+    if (!person && !quiet) act('openMain', 'requests')
+    else act('request', `${kind}|${person?.id ?? ''}|`)
+    return true
+  }
+}
+
+/** „Prośba ▸” unfolded (D311): „Zrobione teraz:” and „Pilne:” with the people (`RequestPeople`, `pickRequest`) and „+ Prośba do kolejki” (the field „Do Skrzynki” as a request's, D1122). */
 function RequestUnfold({ view, mode, close, asRequest }: { view: WidgetView; mode: BarMode; close: () => void; asRequest: () => void }) {
   const [urgent, setUrgent] = useState<{ id: string; name: string } | null>(null)
-  const [estimate, setEstimate] = useState(REQUEST_ESTIMATE_MIN)
-  const quiet = view.quiet || view.hidden
-  const start = (m: 'now' | 'urgent', person: string, est = '') => {
-    act('request', `${m}|${person}|${est}`)
-    close()
-  }
-  const otherPerson = () => {
-    act('openMain', 'requests')
-    close()
-  }
+  const picked = pickRequest(view, act, setUrgent)
   // „+ Prośba do kolejki” (D1122): the field of „Do Skrzynki” with the people's buttons – the desktop bar takes no keys, so its window.
   const queue = () => {
     if (mode !== 'desktop') return asRequest()
     act('quickOpen', 'request')
     close()
   }
-  if (urgent)
-    return (
-      <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-request-estimate">
-        <span className="text-[12px] text-muted">Pilne · {urgent.name} · szacunek:</span>
-        {ESTIMATES.map((m) => (
-          <BarButton key={m} mode={mode} testId={`bar-request-estimate-${m}`} pressed={estimate === m} onAct={() => setEstimate(m)}>
-            {m}
-          </BarButton>
-        ))}
-        <BarButton mode={mode} repeat onAct={() => setEstimate((x) => Math.max(5, x - 5))}>
-          −5
-        </BarButton>
-        <span className="num text-[12px]" data-testid="bar-request-estimate-value">
-          {estimate} min
-        </span>
-        <BarButton mode={mode} repeat onAct={() => setEstimate((x) => Math.min(REQUEST_ESTIMATE_MAX_MIN, x + 5))}>
-          +5
-        </BarButton>
-        <BarButton mode={mode} accent testId="bar-request-start" onAct={() => start('urgent', urgent.id, String(estimate))}>
-          Zacznij
-        </BarButton>
-      </div>
-    )
+  if (urgent) return <UrgentEstimate person={urgent} mode={mode} onStart={(m) => (act('request', `urgent|${urgent.id}|${m}`), close())} />
   return (
     <div className="flex flex-col gap-1.5" data-testid="bar-request-group">
       {(['now', 'urgent'] as const).map((m) => (
-        <div key={m} className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[12px] text-muted">{m === 'now' ? 'Zrobione teraz:' : 'Pilne:'}</span>
-          {view.requests.people.map((p) => (
-            <BarButton key={p.id} mode={mode} testId={`bar-request-${m}-${p.id}`} onAct={() => (m === 'urgent' && !quiet ? setUrgent(p) : start(m, p.id))}>
-              {p.name}
-            </BarButton>
-          ))}
-          <BarButton mode={mode} testId={`bar-request-${m}-other`} onAct={() => (quiet ? start(m, '') : otherPerson())}>
-            inna…
-          </BarButton>
-        </div>
+        <RequestPeople key={m} view={view} mode={mode} kind={m} caption={m === 'now' ? 'Zrobione teraz:' : 'Pilne:'} onPick={(p) => picked(m, p) && close()} />
       ))}
       <div className="flex flex-wrap gap-1.5">
         <BarButton mode={mode} testId="bar-request-queue" onAct={queue}>
-          + Prośba do kolejki
+          {REQUEST_QUEUE_TEXT}
         </BarButton>
       </div>
     </div>
   )
 }
+
+/** „+ Prośba do kolejki” (D1122) – the bar's unfold and the phone's sheet. */
+export const REQUEST_QUEUE_TEXT = '+ Prośba do kolejki'
 
 /**
  * The field of the quick capture (D385, D402): a title, Enter saves it as a task into „Skrzynka” (the main process says
@@ -581,7 +625,10 @@ function RequestUnfold({ view, mode, close, asRequest }: { view: WidgetView; mod
  * „Imię: treść” of a known person, or a field opened by „+ Prośba do kolejki” (`asRequest`), makes a request (D1122): the line says it before
  * Enter, the people's buttons and „bez osoby” stand under it, and the bar's line of the save has „Cofnij” (the main process).
  */
-function QuickField({ mode, close, text, setText, asRequest, setAsRequest, takeFocus, input }: { mode: BarMode; close: () => void; text: string; setText: (t: string) => void; asRequest: boolean; setAsRequest: (v: boolean) => void; takeFocus: () => boolean; input: React.RefObject<HTMLInputElement | null> }) {
+export function QuickField({ mode, close, saved = close, text, setText, asRequest, setAsRequest, takeFocus, input }: { mode: BarMode; close: () => void; /** After a list pasted into it was saved – the phone's sheet closes whole (D1127), the bar only folds the field. */ saved?: () => void; text: string; setText: (t: string) => void; asRequest: boolean; setAsRequest: (v: boolean) => void; takeFocus: () => boolean; input: React.RefObject<HTMLInputElement | null> }) {
+  const act = useAct()
+  // In the phone's sheet (D1127) the name stands over the field: beside it nothing would be left for the words on a narrow screen.
+  const sheet = useContext(InSheet) != null
   useEscapeLayer(true, close)
   // The keys come here when the field opens – not when the bar only changed its layout (no day now, the day back).
   useEffect(() => {
@@ -600,7 +647,9 @@ function QuickField({ mode, close, text, setText, asRequest, setAsRequest, takeF
     if (entry?.request && !entry.words.title) return setListError('Wpisz, co zapisać.')
     if (asRequest) act('quickAsRequest')
     else if (suggest.like) act('quickLike', likeArg(suggest.like))
-    act('quickAdd', text.slice(0, TITLE_MAX))
+    const sent = act('quickAdd', text.slice(0, TITLE_MAX))
+    // In the phone's sheet (D1127) a refusal is said there: the text stays in the field until the title is saved – the sheet takes it then (`nowFieldSaved`).
+    if (sent) return
     setText('')
     close()
   }
@@ -630,7 +679,7 @@ function QuickField({ mode, close, text, setText, asRequest, setAsRequest, takeF
         if (!r.ok) return setListError(r.error)
         if (at.trim() !== '' || nowText.current !== at) return
         setText('')
-        close()
+        saved()
       },
       (e: unknown) => {
         saving.current = false
@@ -650,8 +699,8 @@ function QuickField({ mode, close, text, setText, asRequest, setAsRequest, takeF
   }
   return (
     <div className="flex flex-col gap-0.5" data-testid="bar-quick-field">
-      <div className="flex items-center gap-1.5">
-        <span className="shrink-0 text-[12px] text-muted">{QUICK_NAME}:</span>
+      <div className={cx('flex items-center gap-1.5', sheet && 'flex-wrap')}>
+        <span className={cx('shrink-0 text-[12px] text-muted', sheet && 'basis-full')}>{QUICK_NAME}:</span>
         <input
           ref={input}
           className="input h-[24px] min-w-0 flex-1 text-[12px]"
@@ -717,7 +766,8 @@ function QuickButton({ mode, open, toggle }: { mode: BarMode; open: boolean; tog
  * day (T1112). The change goes as one sign per place of the version (an action's argument is short – 40 ids would not fit,
  * A6-10 review).
  */
-function RoutineUnfold({ routine, mode, close }: { routine: BarRoutine; mode: BarMode; close: () => void }) {
+export function RoutineUnfold({ routine, mode, close }: { routine: BarRoutine; mode: BarMode; close: () => void }) {
+  const act = useAct()
   const { version, steps, done, setVersion, flip, change } = useStepPicks(routine)
   const save = () => {
     // The change against the day when unfolded (T1112): a step taken off here goes off, one ticked elsewhere meanwhile stays.
@@ -776,7 +826,8 @@ const COST_FIELD = { kind: 'integer', range: RANGES.cost } as const
  * number only. Each click is an intent the main process puts, in its turn, over what is written (`block.cost` from now to the block's end);
  * the numbers are the view's.
  */
-function CostUnfold({ cost, mode, close }: { cost: BarCost; mode: BarMode; close: () => void }) {
+export function CostUnfold({ cost, mode, close }: { cost: BarCost; mode: BarMode; close: () => void }) {
+  const act = useAct()
   const send = (op: BarCostOp) => act('cost', barCostArg(cost.block, op))
   return (
     <div className="flex flex-col gap-1.5" data-testid="bar-cost">
@@ -835,6 +886,7 @@ function CostUnfold({ cost, mode, close }: { cost: BarCost; mode: BarMode; close
  * bar that takes no keys – D229), the next step comes with the view; after the last one „Wszystkie kroki ✓”. No sound.
  */
 export function StepLine({ steps, mode }: { steps: BarSteps; mode: BarMode }) {
+  const act = useAct()
   const step = steps.step
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-[12.5px]" data-testid="bar-step">
@@ -862,7 +914,8 @@ export function StepLine({ steps, mode }: { steps: BarSteps; mode: BarMode }) {
  * under the phone's folded bar (D1126): a question – its words in a row of their own with „×” at their end, the answers under them, short ones equally wide;
  * a result – its words and buttons in one row, no dot (it is on view, one at a time).
  */
-function Line({ line, mode, onSteps, row }: { line: BarLine; mode: BarMode; onSteps?: (line: string) => void; row?: PhoneRow['kind'] }) {
+export function Line({ line, mode, onSteps, row }: { line: BarLine; mode: BarMode; onSteps?: (line: string) => void; row?: PhoneRow['kind'] }) {
+  const act = useAct()
   const [pick, setPick] = useState<number | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const kind = line.id.split(':')[0]
@@ -978,7 +1031,7 @@ export function useReportLayout(ref: React.RefObject<HTMLElement | null>, unfold
  * (T4810). The desktop bar says nothing itself: its click counts in the main process (`actNow`). `question` – „Dalej?” as this view shows it (the phone's folded
  * bar: only when the row under it asks it, D1126).
  */
-function useSeen(view: WidgetView, mode: BarMode, lines: readonly BarLine[], opening = 0, question: BarLine | null = view.question): void {
+export function useSeen(view: WidgetView, mode: BarMode, lines: readonly BarLine[], opening = 0, question: BarLine | null = view.question): void {
   const ids = seenIds(question, lines)
   const key = ids.join(',')
   const onView = useOnView()
@@ -1057,18 +1110,17 @@ interface BarProps {
   /** The icon's panel's count of its openings: each new one folds what stayed unfolded when it hid (C8). */
   opening?: number
   /**
-   * The phone's window only (D827): folded (`open` false) the bar is one line – what runs, its time, one button (`PhoneLine`) – and a tap of
-   * the line asks `toggle(true)`; unfolded it is the full bar with „Zwiń” under it (`toggle(false)`). Absent – the bar as ever (a computer).
-   * `parallel` (D1024): the folded line says „+K w tle” of the blocks behind as a group (the unfolded bar's `bar-parallel` counts them) as a button of its own,
-   * and its tap asks this – the window opens the sheet of the group (`PhoneParallel`); left out – no such button.
+   * The phone's window only (D827, D1127): the bar is one line – what runs, its time, one button (`PhoneLine`) – and a tap of the line opens the sheet „Teraz”
+   * (`open`, `app/PhoneNow.tsx`; `steps` – the routine whose „Kroki ▸” of the row under the line asks for them). Absent – the bar as ever (a computer).
+   * `parallel` (D1024): the line says „+K w tle” of the blocks behind as a group as a button of its own, and its tap asks this – the window opens the
+   * sheet of the group (`PhoneParallel`); left out – no such button.
    */
-  fold?: { open: boolean; toggle: (open: boolean) => void; parallel?: () => void }
+  fold?: { opened: boolean; open: (steps?: string) => void; parallel?: () => void }
 }
 
 /**
  * The bar with its own memory of the last click on a button (the second click of a double click on a button, C8), of the hint under the pointer (D982) and of the moment its
- * view reached the window: the view's terms (the cost waiting for „Potwierdź”, the note) count from it on the window's monotonic clock –
- * one stamp for the phone's line and its full bar (D827), so folding or unfolding never starts a term again.
+ * view reached the window: the view's terms (the cost waiting for „Potwierdź”, the note) count from it on the window's monotonic clock (`useReceivedAt`).
  */
 export function Bar(props: BarProps) {
   const clicks = useRef<LastClick>({ button: null, release: null })
@@ -1084,32 +1136,20 @@ export function Bar(props: BarProps) {
       document.removeEventListener('visibilitychange', off)
     }
   }, [])
-  const received = useRef<{ view: WidgetView; at: number }>({ view: props.view, at: performance.now() })
-  if (received.current.view !== props.view) received.current = { view: props.view, at: performance.now() }
-  const receivedAt = received.current.at
+  const receivedAt = useReceivedAt(props.view)
   const { fold } = props
-  // D1126: „Kroki ▸” of the phone's row – the bar unfolds with the steps of that routine open; folded again, nothing of it is left.
-  const [steps, setSteps] = useState<string | null>(null)
-  const folded = !!fold && !fold.open
-  useEffect(() => {
-    if (folded) setSteps(null)
-  }, [folded])
-  const openSteps = (line: string) => {
-    setSteps(line)
-    fold?.toggle(true)
-  }
   return (
     <ButtonClicks.Provider value={clicks}>
-      <BarHintSet.Provider value={setHint}>
-        {fold && !fold.open ? <PhoneLine view={props.view} receivedAt={receivedAt} open={() => fold.toggle(true)} openSteps={openSteps} parallel={fold.parallel} /> : <BarView {...props} receivedAt={receivedAt} hint={hint} steps={steps} />}
-      </BarHintSet.Provider>
-      {fold?.open && (
-        <button type="button" className="flex min-h-[44px] w-full items-center justify-center gap-1 text-[12.5px] text-muted" aria-expanded="true" onClick={() => fold.toggle(false)} data-testid="bar-phone-close">
-          Zwiń <span aria-hidden="true">▴</span>
-        </button>
-      )}
+      <BarHintSet.Provider value={setHint}>{fold ? <PhoneLine view={props.view} receivedAt={receivedAt} fold={fold} /> : <BarView {...props} receivedAt={receivedAt} hint={hint} />}</BarHintSet.Provider>
     </ButtonClicks.Provider>
   )
+}
+
+/** The moment this view reached the window (monotonic) – the phone's sheet counts the terms of the view from the same one as the line above it (D1127). */
+export function useReceivedAt<V>(view: V): number {
+  const received = useRef<{ view: V; at: number }>({ view, at: performance.now() })
+  if (received.current.view !== view) received.current = { view, at: performance.now() }
+  return received.current.at
 }
 
 /** How long the finger is held off the window after the row under the folded bar came or went (D1126) – the axis has just moved by it. */
@@ -1139,15 +1179,27 @@ function useRowGuard(key: string): void {
   }, [key])
 }
 
+/** The words of the state that is on now – the phone's line and the header of its sheet (D1127) say the same; „Bez bloku” with nothing in front. */
+export function PhoneWords({ view, kind, now }: { view: WidgetView; kind: Exclude<PhoneKind, 'free'>; now: number }) {
+  if (kind === 'hidden') return <>{view.stateLine}</>
+  if (kind === 'request') return <RequestWords run={view.requests.running!} now={now} />
+  if (kind === 'block') return <>{view.block!.name}</>
+  if (kind === 'night') return <>{clockOf(now)}</>
+  // D983: the header of the full bar – which block waits paused and how long.
+  if (kind === 'paused') return <>{pausedHead(view.paused!, now)}</>
+  return <>Bez bloku</>
+}
+
 /**
  * The phone's bar folded (D827): one line – the block's name (the request's words while one runs, the line of „Odcinam się”, of a missing
  * day), its countdown as the full bar has it, and one button (`phoneMain`); the icon's dot (D240) says something waits that is not on view here (`phoneDot`). A tap
- * of the line (not of its button) unfolds the full bar. A refusal of a click (`note`) stands in the line in place of the name while it
+ * of the line (not of its button) opens the sheet „Teraz” (D1127 – the line, its button and the row under it stay as they are). A refusal of a click (`note`) stands in the line in place of the name while it
  * holds – the line never wraps. D1126: under it, when something asks, one row (`phoneRow`) – one question with its answers, then what the answer (or a click of the line's
- * button) did with its „Cofnij”, 10 s, then nothing; „Kroki ▸” of a routine unfolds the bar on its steps (`openSteps`). The question on view counts as seen (`useSeen`) – as in the full
+ * button) did with its „Cofnij”, 10 s, then nothing; „Kroki ▸” of a routine opens the sheet on its steps. The question on view counts as seen (`useSeen`) – as in the full
  * bar. The line and the row are two items of the head's row (`PhoneHead`): the row takes its whole width, under the sync's state too.
  */
-function PhoneLine({ view, receivedAt, open, openSteps, parallel }: { view: WidgetView; receivedAt: number; open: () => void; openSteps: (line: string) => void; parallel?: () => void }) {
+function PhoneLine({ view, receivedAt, fold }: { view: WidgetView; receivedAt: number; fold: NonNullable<BarProps['fold']> }) {
+  const { parallel } = fold
   const now = useNow()
   const brightness = useMachine((s) => s.prefs.brightness)
   const theme = useTheme()
@@ -1166,28 +1218,17 @@ function PhoneLine({ view, receivedAt, open, openSteps, parallel }: { view: Widg
   // The time only beside the block's name – a request's words have their own, the other lines none.
   const timed = !note && !view.hidden && view.day != null && !run && block
   // The kind of the line, counted once: its words and the layout of the row follow it.
-  const kind = note ? 'note' : view.hidden ? 'hidden' : view.day == null ? 'free' : run ? 'request' : block ? 'block' : view.night ? 'night' : view.paused ? 'paused' : 'idle'
+  const kind = note ? 'note' : phoneKind(view)
   const words =
     kind === 'note' ? (
       note!.text
-    ) : kind === 'hidden' ? (
-      view.stateLine
     ) : kind === 'free' ? (
       view.lines[0]?.text
-    ) : kind === 'request' ? (
-      <RequestWords run={run!} now={now} />
-    ) : kind === 'block' ? (
-      block!.name
-    ) : kind === 'night' ? (
-      clockOf(now)
-    ) : kind === 'paused' ? (
-      // D983: the header of the full bar – which block waits paused and how long.
-      pausedHead(view.paused!, now)
-    ) : main?.kind === 'act' && main.text ? (
+    ) : kind === 'idle' && main?.kind === 'act' && main.text ? (
       // D1069: „Jak się czujesz?” (or „Check-in: jak zwykle”) – the words of the line whose answer the button is.
       main.text
     ) : (
-      'Bez bloku'
+      <PhoneWords view={view} kind={kind} now={now} />
     )
   // D993: nothing in front and „Start: <nazwa>” the button – „Bez bloku ▾” is as wide as its words (it gives way to the name when the row is short), the name beside it
   // has the rest of the row, up to its own words.
@@ -1204,7 +1245,7 @@ function PhoneLine({ view, receivedAt, open, openSteps, parallel }: { view: Widg
       data-tone={view.tone}
       data-warn={view.warn}
     >
-      <button type="button" className={cx('flex min-w-0 items-center gap-2 pl-3 text-left', startRest ? 'flex-[1_1_auto] pr-2' : 'flex-1', big)} aria-expanded="false" onClick={open} data-testid="bar-phone-open">
+      <button type="button" className={cx('flex min-w-0 items-center gap-2 pl-3 text-left', startRest ? 'flex-[1_1_auto] pr-2' : 'flex-1', big)} aria-haspopup="dialog" aria-expanded={fold.opened} data-now-line="" onClick={() => fold.open()} data-testid="bar-phone-open">
         {phoneDot(view, under) && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" data-testid="bar-phone-dot" />}
         <span className={cx('min-w-0 truncate', note && !note.ok ? 'text-rose' : 'text-fg')} data-testid="bar-phone-text">
           {words}
@@ -1219,7 +1260,7 @@ function PhoneLine({ view, receivedAt, open, openSteps, parallel }: { view: Widg
         </span>
       </button>
       {behind > 0 && (
-        // A button of its own – a tap of it never unfolds the bar (`bar-phone-open`) nor is the line's main button's; `phone.css` gives it the area of a finger.
+        // A button of its own – a tap of it never opens the sheet „Teraz” (`bar-phone-open`) nor is the line's main button's; `phone.css` gives it the area of a finger.
         // Grey words, no border (as the dopisek of the unfolded bar's line); the second click of a double tap never acts again – the sheet does not open and close at once.
         <button type="button" className={cx('shrink-0 rounded-md px-1.5 text-[12.5px] text-muted', big)} onClick={(e) => e.detail < 2 && parallel!()} data-testid="bar-phone-parallel">
           +{behind} w tle
@@ -1248,7 +1289,7 @@ function PhoneLine({ view, receivedAt, open, openSteps, parallel }: { view: Widg
       {under && (
         <div className="order-1 flex min-w-0 basis-full flex-col gap-1.5 px-1 pb-1" data-kind={under.kind} data-testid="bar-phone-row">
           {under.lines.map((l) => (
-            <Line key={l.id} line={l} mode="main" row={under.kind} onSteps={openSteps} />
+            <Line key={l.id} line={l} mode="main" row={under.kind} onSteps={fold.open} />
           ))}
         </div>
       )}
@@ -1256,8 +1297,141 @@ function PhoneLine({ view, receivedAt, open, openSteps, parallel }: { view: Widg
   )
 }
 
-/** `steps` – the line of a routine whose steps are open from the start („Kroki ▸” of the phone's row, D1126). */
-function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint, steps }: BarProps & { receivedAt: number; hint: string | null; steps: string | null }) {
+/** The cost of a first click waiting for „Potwierdź” (C6, D86) – under the buttons when its button is not on view, and the phone's sheet's own step (D1127); ±15 min of an extension (T289). */
+export function PendingCost({ pending, mode }: { pending: BarPending; mode: BarMode }) {
+  const act = useAct()
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-pending">
+      <span className="text-[12px] text-fg">{pending.text}</span>
+      {pending.steps && (
+        <BarButton mode={mode} testId="bar-pending-less" onAct={() => act('extendStep', '-15')}>
+          −15
+        </BarButton>
+      )}
+      <BarButton mode={mode} accent testId="bar-confirm" onAct={() => act('confirm')}>
+        Potwierdź
+      </BarButton>
+      {pending.steps && (
+        <BarButton mode={mode} testId="bar-pending-more" onAct={() => act('extendStep', '15')}>
+          +15
+        </BarButton>
+      )}
+      <BarButton mode={mode} testId="bar-cancel" onAct={() => act('cancelPending')}>
+        Anuluj
+      </BarButton>
+    </div>
+  )
+}
+
+/** The open variants (D313). */
+export function VariantsPanel({ open, mode }: { open: NonNullable<WidgetView['variants']['open']>; mode: BarMode }) {
+  const act = useAct()
+  return (
+    <div className="flex flex-col gap-1" data-testid="bar-variants-panel">
+      {open.map((v) => (
+        // The buttons stay children of the panel as before (its full width); the changes of order of „Ułóż pod energię”
+        // (D374) stand under the button, one under another (T615).
+        <Fragment key={v.id}>
+          <BarButton mode={mode} testId={`bar-variant-${v.id}`} onAct={() => act('variants', `pick|${v.id}`)}>
+            {v.label}
+          </BarButton>
+          {v.details?.length ? (
+            <div className="flex flex-col pl-2 text-[11.5px] text-muted" data-testid={`bar-variant-${v.id}-details`}>
+              {v.details.map((d, i) => (
+                <span key={`${i}:${d}`}>{d}</span>
+              ))}
+            </div>
+          ) : null}
+        </Fragment>
+      ))}
+    </div>
+  )
+}
+
+/** The relative assessment of each pool (D1070 – „Ocena puli ▸”). */
+export function AssessPools({ mode, onDone }: { mode: BarMode; onDone?: () => void }) {
+  const act = useAct()
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-assess">
+      {POOLS.map(([pool, label]) => (
+        <span key={pool} className="inline-flex items-center gap-1">
+          <span className="text-[12px] text-muted">{label}</span>
+          {([-10, 0, 10] as const).map((d) => (
+            <BarButton key={d} mode={mode} testId={`bar-assess-${pool}-${d}`} onAct={() => (act('relative', `${pool}|${d}`), onDone?.())}>
+              {ASSESS_TEXT[String(d) as keyof typeof ASSESS_TEXT]}
+            </BarButton>
+          ))}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** „Sygnał:” with the four signals (D1070); `children` – beside them in the phone's sheet („wypite”, D1127). */
+export function SignalRow({ mode, onDone, children }: { mode: BarMode; onDone?: () => void; children?: ReactNode }) {
+  const act = useAct()
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-signals">
+      <span className="text-[12px] text-muted">{SIGNAL_LABEL}</span>
+      {SIGNALS.map(([id, label]) => (
+        <BarButton key={id} mode={mode} testId={`bar-signal-${id}`} onAct={() => (act('signal', id), onDone?.())}>
+          {label}
+        </BarButton>
+      ))}
+      {children}
+    </div>
+  )
+}
+
+/** „Wstałem teraz” (D1113) with what it does under it. */
+export function WokeNowButton({ hint, mode, onDone }: { hint: string; mode: BarMode; onDone?: () => void }) {
+  const act = useAct()
+  return (
+    <div className="flex flex-col items-start gap-0.5">
+      <BarButton mode={mode} testId="bar-woke-now" onAct={() => (act('wokeNow'), onDone?.())}>
+        {WOKE_NOW_LABEL}
+      </BarButton>
+      <span className="text-[11.5px] leading-snug text-muted" data-testid="bar-woke-now-hint">
+        {hint}
+      </span>
+    </div>
+  )
+}
+
+/** „Odcinam się” (D984): what it does and until when – a grey line right under it. */
+export function CutOffButton({ view, mode }: { view: WidgetView; mode: BarMode }) {
+  const act = useAct()
+  return (
+    <div className="flex flex-col items-start gap-0.5">
+      <BarButton mode={mode} testId="bar-cut-off" onAct={() => act('cutOff')}>
+        Odcinam się
+      </BarButton>
+      <span className="text-[11.5px] leading-snug text-muted" data-testid="bar-cut-off-hint">
+        {cutOffHint(view.buttons.pause && view.block ? view.block.name : null)}
+      </span>
+    </div>
+  )
+}
+
+/** A block in the background: until when, „Skończyłem: <nazwa>” and what the caller puts beside it („Przedłuż +15” with its cost; in the phone's sheet „Na pierwszy plan” too). */
+export function BehindRow({ block, mode, children }: { block: WidgetView['background'][number]; mode: BarMode; children: ReactNode }) {
+  const act = useAct()
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-testid={`bar-bg-${block.id}`}>
+      <span className="text-[12px] text-muted">
+        W tle: {block.name} do {clockOf(block.endsAt)}
+      </span>
+      {/* D680: the one name of the action – „Skończyłem: <nazwa>” (it was „Zakończ teraz”); as long as its label – a new line rather than a
+          cut, cut only to the line's width (T3196, T3199). */}
+      <BarButton mode={mode} testId={`bar-bg-finish-${block.id}`} fit="wrap" onAct={() => act('bgEnd', block.id)}>
+        {finishedLabel(block.name)}
+      </BarButton>
+      {children}
+    </div>
+  )
+}
+
+function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint }: BarProps & { receivedAt: number; hint: string | null }) {
   const now = useNow()
   // D982: the hint (`useHint`) – one line over the first line of the content (the corner's strip and the handle stay free), cut to its width: the
   // bar's height never changes.
@@ -1269,7 +1443,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
   const brightness = useMachine((s) => s.prefs.brightness)
   const theme = useTheme()
   const pulse = useMachine((s) => s.prefs.barPulse)
-  const [unfold, setUnfold] = useState<Unfold>(steps ? 'routine' : null)
+  const [unfold, setUnfold] = useState<Unfold>(null)
   const parallel = view.background.filter((b) => b.group)
   /** The field of the quick capture was just opened: its mount takes the focus (a mount after a change of layout does not). */
   const quickFocus = useRef(false)
@@ -1317,7 +1491,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
     setUnfold((x) => (x === u ? null : u))
   }
   // „Kroki ▸” of a routine's line (D328): its steps unfold – a second click of the same line folds them.
-  const [routineLine, setRoutineLine] = useState<string | null>(steps)
+  const [routineLine, setRoutineLine] = useState<string | null>(null)
   const openRoutine = (line: string) => {
     setUnfold((x) => (x === 'routine' && routineLine === line ? null : 'routine'))
     setRoutineLine(line)
@@ -1336,23 +1510,12 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
   const holds = (left: number) => termHolds(receivedAt, left, performance.now())
   const pending = view.pending && holds(view.pending.left) ? view.pending : null
   useSeen(view, mode, unfold === 'more' ? view.lines : shownLines, opening)
-  // „Dalej?” answers „Dalej”, „Przedłuż +15” (and „Koniec pracy” after the last work) itself: the row under it leaves them out (C5) –
-  // the cost of „Przedłuż +15” (past the boundary, D86) still stands in the row, in its place.
-  const asked = new Set(view.question?.actions.map((a) => a.id) ?? [])
-  const rowNext = view.buttons.next && !asked.has('next')
-  const rowExtend = view.buttons.extend && (!asked.has('extend') || pending?.button === 'extend')
-  const workEnd = view.buttons.workEnd && !asked.has('workEnd')
-  // „⋯” stands (not in the night's quiet): the signals (D1070), Odcinam się, „Prośba ▸” and „Ocena puli ▸” wait in it (D564 P17).
-  const more = !view.night
-  // D960: the end of the day's work waits in „⋯” as „Kończę pracę na dziś” – the row keeps „Skończyłem: <nazwa>”, the end of the block; in the
-  // night's quiet (no „⋯”, D346) it stays in the row as „Koniec pracy”.
-  const rowWorkEnd = workEnd && !more
-  const moreWorkEnd = workEnd && more
+  // What stands in the row and in „⋯” (`barRules` – one rule with the phone's sheet, D1127). „Dalej?” answers „Dalej”, „Przedłuż +15” (and „Koniec pracy” after the last work)
+  // itself: the row under it leaves them out (C5).
   // D983: a block paused, nothing in front – its line „<nazwa> · Wznów · Zaparkuj” on view under the row resumes it: the row leaves out its
   // „Wznów: <nazwa>” (one „Wznów”). Folded into „⋯” the row keeps it – also while „⋯” is open (the row never moves under the cursor, T5373): the
   // line there goes without its own „Wznów”.
-  const resumeShown = !!view.paused?.resumes && shownLines.some((l) => l.id === `paused:${view.paused!.block}`)
-  const rowResumes = !!view.paused?.resumes && !resumeShown && !!view.buttons.start
+  const { next: rowNext, extend: rowExtend, more, rowWorkEnd, moreWorkEnd, resumeShown, rowResumes } = barRules(view, pending, shownLines)
   const inMore = (l: BarLine): BarLine => (rowResumes && l.id === `paused:${view.paused!.block}` ? { ...l, actions: l.actions.filter((x) => x.id !== 'start') } : l)
   // What came out of „⋯” („Prośba ▸”, „Ocena puli ▸”, „Koszt ▸”) keeps it pressed; its click folds it, „‹ Wstecz” in it goes back to „⋯” (D984).
   const outOfMore = more && (unfold === 'request' || unfold === 'assess' || unfold === 'cost')
@@ -1454,44 +1617,14 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
         </div>
       )}
       {variantsOpen && (
-        <div className="flex flex-col gap-1" data-testid="bar-variants-panel">
-          {view.variants.open!.map((v) => (
-            // The buttons stay children of the panel as before (its full width); the changes of order of „Ułóż pod energię”
-            // (D374) stand under the button, one under another (T615).
-            <Fragment key={v.id}>
-              <BarButton mode={mode} testId={`bar-variant-${v.id}`} onAct={() => act('variants', `pick|${v.id}`)}>
-                {v.label}
-              </BarButton>
-              {v.details?.length ? (
-                <div className="flex flex-col pl-2 text-[11.5px] text-muted" data-testid={`bar-variant-${v.id}-details`}>
-                  {v.details.map((d, i) => (
-                    <span key={`${i}:${d}`}>{d}</span>
-                  ))}
-                </div>
-              ) : null}
-            </Fragment>
-          ))}
-        </div>
+        <VariantsPanel open={view.variants.open!} mode={mode} />
       )}
       {unfold === 'request' && <RequestUnfold view={view} mode={mode} close={() => setUnfold(null)} asRequest={openRequestField} />}
       {unfold === 'quick' && quickField}
       {routineOpen && <RoutineUnfold key={routineOpen.line} routine={routineOpen} mode={mode} close={() => setUnfold(null)} />}
       {costOpen && <CostUnfold key={costOpen.block} cost={costOpen} mode={mode} close={() => setUnfold(null)} />}
       {/* D1070: „Ocena puli ▸” – the relative assessment of each pool only (the signals stand at the top of „⋯”); a click writes it and folds. */}
-      {unfold === 'assess' && (
-        <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-assess">
-          {POOLS.map(([pool, label]) => (
-            <span key={pool} className="inline-flex items-center gap-1">
-              <span className="text-[12px] text-muted">{label}</span>
-              {([-10, 0, 10] as const).map((d) => (
-                <BarButton key={d} mode={mode} testId={`bar-assess-${pool}-${d}`} onAct={() => (act('relative', `${pool}|${d}`), setUnfold(null))}>
-                  {ASSESS_TEXT[String(d) as keyof typeof ASSESS_TEXT]}
-                </BarButton>
-              ))}
-            </span>
-          ))}
-        </div>
-      )}
+      {unfold === 'assess' && <AssessPools mode={mode} onDone={() => setUnfold(null)} />}
       {unfold === 'parallel' && (
         <div className="flex flex-col gap-1.5" data-testid="bar-parallel-list">
           {parallel.map((b) => (
@@ -1511,38 +1644,10 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
           {/* The rarer actions of the row (D564 P17): „Prośba ▸” and „Ocena puli ▸” unfold in place of „⋯”. */}
           <div className="flex flex-col gap-1.5" data-testid="bar-more-actions">
             {/* D1070: the four signals at the very top of „⋯” – two clicks; one writes its signal („Sygnał: … · Cofnij”) and folds „⋯”. */}
-            {view.signals && (
-              <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-signals">
-                <span className="text-[12px] text-muted">{SIGNAL_LABEL}</span>
-                {SIGNALS.map(([id, label]) => (
-                  <BarButton key={id} mode={mode} testId={`bar-signal-${id}`} onAct={() => (act('signal', id), setUnfold(null))}>
-                    {label}
-                  </BarButton>
-                ))}
-              </div>
-            )}
+            {view.signals && <SignalRow mode={mode} onDone={() => setUnfold(null)} />}
             {/* D1113: „Wstałem teraz” – while the engine offers it (a morning later than planned, nothing begun by hand); what it does stands under it. */}
-            {view.wokeNow && (
-              <div className="flex flex-col items-start gap-0.5">
-                <BarButton mode={mode} testId="bar-woke-now" onAct={() => (act('wokeNow'), setUnfold(null))}>
-                  {WOKE_NOW_LABEL}
-                </BarButton>
-                <span className="text-[11.5px] leading-snug text-muted" data-testid="bar-woke-now-hint">
-                  {view.wokeNow}
-                </span>
-              </div>
-            )}
-            {view.buttons.cutOff && (
-              // D984: what „Odcinam się” does and until when – a grey line right under it.
-              <div className="flex flex-col items-start gap-0.5">
-                <BarButton mode={mode} testId="bar-cut-off" onAct={() => act('cutOff')}>
-                  Odcinam się
-                </BarButton>
-                <span className="text-[11.5px] leading-snug text-muted" data-testid="bar-cut-off-hint">
-                  {cutOffHint(view.buttons.pause && view.block ? view.block.name : null)}
-                </span>
-              </div>
-            )}
+            {view.wokeNow && <WokeNowButton hint={view.wokeNow} mode={mode} onDone={() => setUnfold(null)} />}
+            {view.buttons.cutOff && <CutOffButton view={view} mode={mode} />}
             <div className="flex flex-wrap gap-1.5">
               <BarButton mode={mode} testId="bar-group-request" onAct={() => toggle('request')}>
                 Prośba ▸
@@ -1561,17 +1666,9 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
             </div>
           </div>
           {view.background.map((b) => (
-            <div key={b.id} className="flex flex-wrap items-center gap-1.5" data-testid={`bar-bg-${b.id}`}>
-              <span className="text-[12px] text-muted">
-                W tle: {b.name} do {clockOf(b.endsAt)}
-              </span>
-              {/* D680: the one name of the action – „Skończyłem: <nazwa>” (it was „Zakończ teraz”); as long as its label – a new line rather than a
-                  cut, cut only to the line's width (T3196, T3199). */}
-              <BarButton mode={mode} testId={`bar-bg-finish-${b.id}`} fit="wrap" onAct={() => act('bgEnd', b.id)}>
-                {finishedLabel(b.name)}
-              </BarButton>
+            <BehindRow key={b.id} block={b} mode={mode}>
               {own(`bgExtend:${b.id}`, EXTEND_LABEL, 'bgExtend', `bar-bg-extend-${b.id}`, `${b.id}|${EXTEND_MIN}`)}
-            </div>
+            </BehindRow>
           ))}
           <div className="flex flex-wrap gap-1.5">
             {/* D960: the end of the day's work, out of the row – its words say it is not the end of the block. */}
@@ -1875,25 +1972,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt, hint
           )}
         </div>
         {pending && !inPlace && (
-          <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-pending">
-            <span className="text-[12px] text-fg">{pending.text}</span>
-            {pending.steps && (
-              <BarButton mode={mode} testId="bar-pending-less" onAct={() => act('extendStep', '-15')}>
-                −15
-              </BarButton>
-            )}
-            <BarButton mode={mode} accent testId="bar-confirm" onAct={() => act('confirm')}>
-              Potwierdź
-            </BarButton>
-            {pending.steps && (
-              <BarButton mode={mode} testId="bar-pending-more" onAct={() => act('extendStep', '15')}>
-                +15
-              </BarButton>
-            )}
-            <BarButton mode={mode} testId="bar-cancel" onAct={() => act('cancelPending')}>
-              Anuluj
-            </BarButton>
-          </div>
+          <PendingCost pending={pending} mode={mode} />
         )}
         {view.note && holds(view.note.left) && (
           <div className={cx('text-[12px]', view.note.ok ? 'text-fg' : 'text-rose')} data-testid="bar-note-click">

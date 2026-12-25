@@ -21,9 +21,9 @@ export const CLICK_UNDO_TEXT = {
 const CLICK_KINDS = new Set(['block.end', 'block.start', 'block.resume', 'block.pause', 'block.fg', 'block.park', 'block.extend', 'work.end', 'energy.signal', 'energy.relative'])
 /**
  * … and what the answers of its questions write (D1126, the phone's „Cofnij” after each of them): the answer itself, „Odwołaj”, the rating „Jak poszło?”, the boundary moved by a
- * regeneration the reserve asked for, what an absence was (a request, no rest).
+ * regeneration the reserve asked for, what an absence was (a request, no rest) – and „wypite” (D1127: the phone says it with „Cofnij” too).
  */
-const ANSWER_KINDS = new Set(['question.answer', 'block.cancel', 'block.felt', 'boundary.approve', 'request.start', 'request.end', 'rest.not'])
+const ANSWER_KINDS = new Set(['question.answer', 'block.cancel', 'block.felt', 'boundary.approve', 'request.start', 'request.end', 'rest.not', 'water.drink'])
 /**
  * The `undo` a click writes of an earlier event: „Przedłuż +15” – of the end by the plan of a fixed block over already (D227, D1100); an answer about a return, an absence,
  * a closed app or a request – of the end (the pause, the resume) it corrects (`answerEvents` – the reason is the answer). Undone, that event stands again.
@@ -36,8 +36,8 @@ const clickKind = (e: AnyEvent): boolean => CLICK_KINDS.has(e.k) || ANSWER_KINDS
  * (D227): undone, that end stands again.
  */
 const isExtension = (e: AnyEvent): boolean => e.k === 'block.extend' || (e.k === 'undo' && (e as { reason?: unknown }).reason === 'extend')
-/** Events nothing in the day stands on: an anchor of the energy, a rating, an answer that moved nothing. */
-const standsAlone = (e: AnyEvent): boolean => e.k.startsWith('energy.') || e.k === 'block.felt' || e.k === 'question.answer'
+/** Events nothing in the day stands on: an anchor of the energy, a rating, an answer that moved nothing, a drink. */
+const standsAlone = (e: AnyEvent): boolean => e.k.startsWith('energy.') || e.k === 'block.felt' || e.k === 'question.answer' || e.k === 'water.drink'
 /**
  * Later events the click's events depend on: what begins something (a block whose end is taken back would run beside it) and the end
  * of a request or of „Odcinam się” – it resumes what it held; a block taken back paused after it would wait paused for good. What only says
