@@ -7,6 +7,7 @@ import { expect, test } from './page-errors'
 import { paths } from '../../src/shared/data/paths'
 import { placeLogical } from '../../src/shared/time/day'
 import { closePhones, foldMorning, go, openPhone } from './przegladPhone'
+import { press } from './touch'
 
 test.afterEach(closePhones)
 
@@ -105,7 +106,7 @@ async function whole(page: Page): Promise<void> {
   expect(found).toEqual({ bad: [], wide: 0 })
 }
 const open = async (page: Page) => {
-  await page.getByTestId('bar-phone-open').tap()
+  await press(page.getByTestId('bar-phone-open'))
   await expect(sheet(page)).toBeVisible()
   // The slide-in done.
   await sheet(page).getByRole('dialog').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
@@ -144,10 +145,8 @@ for (const o of [{ width: 390 }, { width: 390, scheme: 'dark' as const }, { widt
       probe.remove()
       return h
     })
-    const end = (await last.boundingBox())!
-    const height = await page.evaluate(() => window.innerHeight)
-    const zoom = page.viewportSize()!.height / height
-    expect((end.y + end.height) / zoom).toBeLessThanOrEqual(height - inset + 0.5)
+    // In the page's own pixels: a browser's box of an element has the scale of the text size in it or not.
+    expect(await last.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(inset - 0.5)
     await shot('2-dol')
   })
 }
@@ -156,7 +155,7 @@ test('dwa dotknięcia: pauza, przedłużenie, sygnał, prośba znanej osoby – 
   const { kinds } = await analysis(page)
   let taps = 0
   const tap = async (l: Locator) => {
-    await l.tap()
+    await press(l)
     taps++
   }
   const twice = async (button: string, said: RegExp) => {
@@ -169,7 +168,7 @@ test('dwa dotknięcia: pauza, przedłużenie, sygnał, prośba znanej osoby – 
   }
   const undo = async () => {
     await expect(page.locator('html')).not.toHaveAttribute('data-row-fresh', 'on')
-    await row(page).getByRole('button', { name: 'Cofnij' }).tap()
+    await press(row(page).getByRole('button', { name: 'Cofnij' }))
   }
   await twice('bar-pause', /Pauza: Analiza/)
   await page.screenshot({ path: `${SHOTS}/po-pauzie.png` })
@@ -234,7 +233,7 @@ test('podwójne dotknięcie linii tylko otwiera, podwójne dotknięcie przycisku
   await expect(sheet(page)).toHaveCount(0)
   await expect(page.getByTestId('bar-phone-line')).toBeVisible()
   await open(page)
-  await sheet(page).getByTestId('sheet-close').tap()
+  await press(sheet(page).getByTestId('sheet-close'))
   await expect(sheet(page)).toHaveCount(0)
   await expect(page.getByTestId('bar-phone-open')).toBeFocused()
 })
@@ -242,7 +241,7 @@ test('podwójne dotknięcie linii tylko otwiera, podwójne dotknięcie przycisku
 test('„Odcinam się”: prośba z arkusza zostawia pod linią wynik z „Cofnij”, tak samo jej „Koniec”; „Cofnij” działa, „Wracam” zostaje w linii', async ({ page }) => {
   const { kinds } = await analysis(page, { width: 320, text: '1.3' })
   await open(page)
-  await sheet(page).getByTestId('bar-cut-off').tap()
+  await press(sheet(page).getByTestId('bar-cut-off'))
   await expect(sheet(page)).toHaveCount(0)
   await expect(page.getByTestId('bar-phone-main')).toHaveText('Wracam')
   await expect(row(page)).toHaveCount(0)
@@ -250,13 +249,13 @@ test('„Odcinam się”: prośba z arkusza zostawia pod linią wynik z „Cofni
   await expect(sheet(page).getByRole('heading')).toContainText(/^Odcinam się od 13:/)
   await whole(page)
   await page.screenshot({ path: `${SHOTS}/odcinam-sie-320-130.png` })
-  await sheet(page).getByTestId('bar-request-now-os1').tap()
+  await press(sheet(page).getByTestId('bar-request-now-os1'))
   await expect(sheet(page)).toHaveCount(0)
   await expect(row(page)).toContainText('Zaczęto: prośba (Osoba A)')
   await expect(page.getByTestId('bar-phone-main')).toHaveText('Wracam')
   await page.screenshot({ path: `${SHOTS}/odcinam-sie-wynik-320-130.png` })
   await expect(page.locator('html')).not.toHaveAttribute('data-row-fresh', 'on')
-  await row(page).getByRole('button', { name: 'Cofnij' }).tap()
+  await press(row(page).getByRole('button', { name: 'Cofnij' }))
   await expect(row(page)).toHaveCount(0)
   await expect.poll(kinds, { timeout: 30_000 }).toEqual(expect.arrayContaining(['disconnect.start', 'request.start', 'undo']))
   await open(page)
@@ -266,17 +265,17 @@ test('„Odcinam się”: prośba z arkusza zostawia pod linią wynik z „Cofni
 test('jeszcze jeden krok w arkuszu: „Pilne” ze szacunkiem, „Ocena puli”, „+ Do Skrzynki” nad klawiaturą – po nim arkusz znika', async ({ page }) => {
   await analysis(page, { width: 320 })
   await open(page)
-  await sheet(page).getByTestId('bar-request-urgent-os2').tap()
+  await press(sheet(page).getByTestId('bar-request-urgent-os2'))
   await expect(sheet(page).getByTestId('bar-request-estimate')).toContainText('Pilne · Osoba B')
   await whole(page)
   await page.screenshot({ path: `${SHOTS}/pilne-320.png` })
-  await sheet(page).getByTestId('bar-more-back').tap()
-  await sheet(page).getByTestId('bar-group-assess').tap()
+  await press(sheet(page).getByTestId('bar-more-back'))
+  await press(sheet(page).getByTestId('bar-group-assess'))
   await expect(sheet(page).getByTestId('bar-assess')).toBeVisible()
   await whole(page)
   await page.screenshot({ path: `${SHOTS}/ocena-320.png` })
-  await sheet(page).getByTestId('bar-more-back').tap()
-  await sheet(page).getByTestId('bar-quick').tap()
+  await press(sheet(page).getByTestId('bar-more-back'))
+  await press(sheet(page).getByTestId('bar-quick'))
   const field = sheet(page).getByTestId('bar-quick-title')
   await expect(field).toBeFocused()
   await page.evaluate(() => (window as unknown as { __setKb(px: number): void }).__setKb(300))
@@ -287,7 +286,7 @@ test('jeszcze jeden krok w arkuszu: „Pilne” ze szacunkiem, „Ocena puli”,
   await page.touchscreen.tap(160, 20)
   await expect(sheet(page)).toHaveCount(0)
   await open(page)
-  await sheet(page).getByTestId('bar-quick').tap()
+  await press(sheet(page).getByTestId('bar-quick'))
   await expect(field).toHaveValue('Kupić baterie')
   await field.press('Enter')
   await expect(sheet(page)).toHaveCount(0)
