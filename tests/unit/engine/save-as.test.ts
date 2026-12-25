@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { templateBlockId } from '@shared/engine/createDay'
 import { blocksToSave, bringsNewBlocks, dayTemplateAfter, routineStepsOf, saveAsFrom, savedDayTwice, savedTemplate, sameVersionBody, templateBlocksOf, wakeFrameOf } from '@shared/engine/saveAs'
 import type { DaySnapshot } from '@shared/model/events'
-import { planBlock, templateVersionOn, type DayFile, type PlanBlock, type Template } from '@shared/model/plan'
+import { PLAN_MAX, planBlock, templateVersionOn, type DayFile, type PlanBlock, type Template } from '@shared/model/plan'
 
 const DATE = '2026-11-24'
 const TPL = 'roboczy'
@@ -48,6 +48,12 @@ describe('które bloki dnia idą (D615)', () => {
 })
 
 describe('bloki szablonu z bloków dnia', () => {
+  it('blok „po” niezabieranym, który kończy się po 4:00, dostaje najpóźniej 3:59 – późniejszej godziny szablon by nie odczytał i blok by zniknął', () => {
+    const plan = [blk('a', h(26, 40), { durationMin: 90 }), blk('b', null, { anchor: 'a' })]
+    const { blocks } = templateBlocksOf([plan[1]!], plan, { date: DATE, templateId: TPL, version: null, mode: 'replace', newId: () => 'new1' })
+    expect(blocks.map((b) => b.startMin)).toEqual([PLAN_MAX])
+  })
+
   it('godziny z planu, pola bloku zostają, bez faktów i bez historii; kroki bez odhaczeń; zaczęty jak zaplanowany', () => {
     const b = blk('a', h(9, 30), {
       durationMin: 45,
