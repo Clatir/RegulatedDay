@@ -84,6 +84,7 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
 - `shiftedRestDay(…, late)` (T6641): przycisk linii (okno i pasek) rusza bloki od godzin z planu (`min(oś, plan)`), nie od „teraz” – inaczej opóźnienie liczyłoby się dwa razy;
   reszta zaczyna się od godziny X z planu, a każdy blok liczy się po tym samym `min(oś, plan)` (`restIn(…, late)`) –
   oś rysuje jedne od teraz, inne na ich godzinie sprzed teraz; stojące przed X zostają. Menu „Przesuń resztę dnia o…” – bez `late`, od miejsca na osi (D672).
+  Z `late` trwający z przodu z całą swoją grupą nigdy nie jest cofany ani ruszany (`frontOf`, T6659), także gdy zaczął się sam o godzinie X: to on nachodzi. Trwające w tle – jak w D1082.
 - `engineView`: `overlap:<X>` (akcja `shift` z `value` = minuty z etykiety; `Bar` wysyła `<linia>|shift|<minuty>`) za `dayLines`, przed rutynami; wtedy bez `overrun:`. Próg paska
   `LATE_FROM_MIN` także dla nakładania z planu („Dziś” od 1 min, D708). Cicha: bez kropki, w nocy i „Odcinam się” brak, w trybach cichych `barLines`.
 - Zapis (T6642): `DataFolder.shiftRest` / `undoShiftRest` = `serial` + `planWrite` + `dayStep` (jak „Wstałem teraz”); ocena na dniu z chwili kliknięcia – ten sam X i ta sama jego

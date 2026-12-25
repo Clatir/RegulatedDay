@@ -7,12 +7,12 @@
 import type { RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { templateWithCost, templateWithDuration, tileTemplateOf, type TemplateCostChange } from '@shared/engine/templateCost'
-import { fromWords, stayedWords } from '@shared/engine/templatePermanent'
+import { fromWords, linkedOn, stayedWords } from '@shared/engine/templatePermanent'
 import { durationLabel, logicalClock, plDayMonth } from '@shared/format'
 import type { Costs } from '@shared/model/categories'
 import { templateJson } from '@shared/model/defaults'
 import { costsText } from '@shared/model/blockCosts'
-import { costSteps, dayFileFrom, durationSteps, placeOf, placeSteps, templateCostsOn, templateDurationOn, templateFrom, type BlockPlace, type PlanBlock, type Template } from '@shared/model/plan'
+import { costSteps, dayFileFrom, durationSteps, placeOf, placeSteps, templateBlockIn, templateCostsOn, templateDurationOn, templateFrom, type BlockPlace, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { addDays } from '@shared/time/zone'
 import { BROKEN_FILE_TEXT, brokenRels, editOf, isSaved, rawRecord, saveAnswer, saveRecord, trySaveWith, unreadableRels, type SaveAnswer, type SendState } from '../../store/data'
 import { plannedDay } from '../../store/day'
@@ -284,25 +284,39 @@ export function durationBeforeNote(b: Pick<PlanBlock, 'durationMin' | 'durationF
   return `Długość bloku – ${periodsNote(steps.map((s) => ({ until: s.until, value: s.durationMin })), b.durationMin, durationLabel, nextFrom)}.`
 }
 
-/** Where a template's block stands, in words (D1119): its hour, after or beside another block (`nameOf` – by its id in the version). */
-const placeText = (p: BlockPlace, nameOf: (id: string) => string): string =>
-  p.anchor ? `po bloku „${nameOf(p.anchor)}”` : p.alongside ? `obok bloku „${nameOf(p.alongside)}”` : logicalClock(p.startMin ?? 0)
+/** Where a template's block stands, in words (D1119): its hour, after or beside another block (`nameOf` – by its id in the template; null – it has none: a day without that block, T6676). */
+const placeText = (p: BlockPlace, nameOf: (id: string) => string | null): string => {
+  const to = p.anchor ?? p.alongside
+  if (to == null) return logicalClock(p.startMin ?? 0)
+  const name = nameOf(to)
+  return `${p.anchor ? 'po bloku' : 'obok bloku'}${name == null ? ', którego szablon już nie ma' : ` „${name}”`}`
+}
 
-/** The same note of its hour (D1119): „Godzina bloku – do 27.12: 13:00; od 28.12: 14:00.” */
-export function placeBeforeNote(b: PlanBlock, shownFrom: string, nextFrom: string | null, nameOf: (id: string) => string): string | null {
-  const steps = placeSteps(b, shownFrom)
+/** The same note of its hour (D1119): „Godzina bloku – do 27.12: 13:00; od 28.12: 14:00.” – steps of the same words (beside one block at two hours, T6675) are one. */
+export function placeBeforeNote(b: PlanBlock, shownFrom: string, nextFrom: string | null, nameOf: (id: string) => string | null): string | null {
+  const own = placeText(placeOf(b), nameOf)
+  const all = placeSteps(b, shownFrom).map((s) => ({ until: s.until, value: placeText(s.place, nameOf) }))
+  const steps = all.filter((s, i) => s.value !== (all[i + 1]?.value ?? own))
   if (!steps.length || (nextFrom != null && nextFrom <= shownFrom)) return null
-  return `Godzina bloku – ${periodsNote(steps.map((s) => ({ until: s.until, value: s.place })), placeOf(b), (p) => placeText(p, nameOf), nextFrom)}.`
+  return `Godzina bloku – ${periodsNote(steps, own, (words) => words, nextFrom)}.`
 }
 
 /**
  * The blocks that come into the version shown or leave it from a date inside it (D1119 – „Zapisz blok na stałe w szablonie”, „Odwołaj na stałe w szablonie”):
- * the days from `shownFrom` to the next version's start only; in the order of the dates. The axis draws one of those days, so the page says the others.
+ * the days from `shownFrom` to the `next` version's start only; in the order of the dates. The axis draws one of those days (`sample`), so the page says the
+ * others – also a block that day does not draw, though the version has it: its place there is „po” a block the day does not have (T6676), from the first day
+ * it stands (the next version's first one, when none of this version is left).
  */
-export function datedBlocks(blocks: readonly PlanBlock[], shownFrom: string, nextFrom: string | null = null): Array<{ block: PlanBlock; date: string; out: boolean }> {
-  const inside = (d: string | undefined): d is string => d != null && d > shownFrom && (nextFrom == null || d < nextFrom)
+export function datedBlocks(blocks: readonly PlanBlock[], shownFrom: string, next: Pick<TemplateVersion, 'from' | 'blocks'> | null = null, sample = shownFrom): Array<{ block: PlanBlock; date: string; out: boolean }> {
+  const inside = (d: string | undefined): d is string => d != null && d > shownFrom && (next == null || d < next.from)
+  const drawn = (b: PlanBlock, date: string, of = blocks): boolean => linkedOn({ blocks: [...of] }, date).some((x) => x.id === b.id)
+  const cuts = [...new Set(blocks.flatMap((b) => [b.since, b.until, ...placeSteps(b).map((s) => s.until)]))].filter(inside).sort()
   return blocks
-    .flatMap((b) => [...(inside(b.since) ? [{ block: b, date: b.since, out: false }] : []), ...(inside(b.until) ? [{ block: b, date: b.until, out: true }] : [])])
+    .flatMap((b) => {
+      const missing = templateBlockIn(b, sample) && !drawn(b, sample)
+      const back = missing ? (cuts.find((d) => d > sample && drawn(b, d)) ?? (next && drawn(b, next.from, next.blocks) ? next.from : undefined)) : undefined
+      return [...[inside(b.since) ? b.since : null, back].flatMap((date) => (date ? [{ block: b, date, out: false }] : [])), ...(inside(b.until) ? [{ block: b, date: b.until, out: true }] : [])]
+    })
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 }
 

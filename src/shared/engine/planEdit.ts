@@ -336,7 +336,7 @@ export function moveBetweenDays(fromRaw: Raw | null, toRaw: Raw | null, b: PlanB
  */
 function asCopy(b: PlanBlock, id: string): PlanBlock {
   // A copy is a new block: one own cost, length and place on all its days (a template's block's dated fields, D640, D649, D1119, stay the original's).
-  const { byType: _t, session, costsFrom: _steps, durationFrom: _lengths, placeFrom: _places, since: _since, until: _until, restOf: _rest, ...rest } = b
+  const { byType: _t, session, costsFrom: _steps, durationFrom: _lengths, placeFrom: _places, since: _since, until: _until, restOf: _rest, chosenRoutineCosts: _chosen, ...rest } = b
   const own = session ? (({ id: _id, ...field }) => ({ session: field }))(session) : {}
   return { ...rest, ...own, id, origin: 'user', sourceId: null, moves: 0, movedFrom: null, steps: freshSteps(b.steps), byVariant: false }
 }
@@ -382,12 +382,9 @@ export function copiedBlock(b: PlanBlock, startMin: number, o: { id?: string; or
   return { ...asCopy(b, o.id ?? newId()), origin: o.origin ?? 'user', startMin: inDay(startMin), anchor: null, ...NOT_BESIDE, recorder: null, task: o.task ?? null, requests: [...(o.requests ?? [])] }
 }
 
-/** The places from dates of a block of a template copied (D1119): their blocks by the ids of the copy (`ids`), as `copiedTemplate` writes the block's own. */
-function copiedPlaces(f: PlaceFrom, ids: ReadonlyMap<string, string>): PlaceFrom {
-  const of = (p: BlockPlace): BlockPlace => {
-    const alongside = p.alongside ? (ids.get(p.alongside) ?? null) : null
-    return { startMin: p.startMin, anchor: p.anchor && !p.anchor.startsWith('session:') ? (ids.get(p.anchor) ?? null) : p.anchor, alongside, besideMin: alongside ? p.besideMin : 0 }
-  }
+/** The places from dates of a block of a template copied (D1119): their blocks by the ids of the copy (`idOf`), as `copiedTemplate` writes the block's own. */
+function copiedPlaces(f: PlaceFrom, idOf: (id: string) => string): PlaceFrom {
+  const of = (p: BlockPlace): BlockPlace => ({ ...p, anchor: p.anchor && idOf(p.anchor), alongside: p.alongside && idOf(p.alongside) })
   return { steps: f.steps.map((s) => ({ until: s.until, place: of(s.place) })), after: of(f.after) }
 }
 
@@ -407,15 +404,17 @@ export function copiedTemplate(t: Template, id: string, name: string): Template 
     archived: true,
     versions: t.versions.map((v) => {
       const ids = new Map(v.blocks.map((b) => [b.id, newId(10)]))
+      // A session, or a block the version does not have (a day without it – T6676): named as it is, so the copy makes the same days.
+      const idOf = (id: string): string => ids.get(id) ?? id
       return {
         ...v,
         blocks: v.blocks.map((b) => ({
           ...b,
-          id: ids.get(b.id)!,
-          anchor: b.anchor && !b.anchor.startsWith('session:') ? (ids.get(b.anchor) ?? null) : b.anchor,
-          ...(b.alongside && ids.get(b.alongside) ? besideAt(ids.get(b.alongside)!, besideMinOf(b)) : NOT_BESIDE),
+          id: idOf(b.id),
+          anchor: b.anchor && idOf(b.anchor),
+          ...(b.alongside ? besideAt(idOf(b.alongside), besideMinOf(b)) : NOT_BESIDE),
           // D1119: its places from dates name the copy's blocks too.
-          ...(b.placeFrom ? { placeFrom: copiedPlaces(b.placeFrom, ids) } : {}),
+          ...(b.placeFrom ? { placeFrom: copiedPlaces(b.placeFrom, idOf) } : {}),
           ...(b.session ? { session: { ...b.session, id: sessionIdOf(b) } } : {})
         }))
       }

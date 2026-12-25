@@ -296,13 +296,15 @@ function templateOf(t: Template, i: ScaleInput, opts: ScaleOptions, items: Scale
     const k = until ? steps.findIndex((s) => s.until === until) : steps.length
     return k > 0 ? steps[k - 1]!.until : v.from
   }
+  /** Some day of an entry's period has the block (D1119, T6661): a cost of days it is not in – put in later, taken out by then – is none to change. */
+  const has = (b: PlanBlock, v: TemplateVersion, until?: string): boolean => (b.until == null || periodStart(b, v, until) < b.until) && (b.since == null || until == null || b.since < until)
   const start = items.length
   const versions = versionsFrom<TemplateVersion>(
     t.versions,
     base,
     i.from,
     {
-      blocks: (v) => v.blocks.flatMap((b) => [entry(b.id, null, b.costs), ...costSteps(b, v.from).map((s) => entry(b.id, s.until, s.costs))]),
+      blocks: (v) => v.blocks.flatMap((b) => [...(has(b, v) ? [entry(b.id, null, b.costs)] : []), ...costSteps(b, v.from).flatMap((s) => (has(b, v, s.until) ? [entry(b.id, s.until, s.costs)] : []))]),
       // D640, `versionCopy`: a new version without the steps that end by its date.
       copy: versionCopy,
       // D567: an entry of a later version is scaled when its period still costs what the version in force at the date costs then (one by hand stays).

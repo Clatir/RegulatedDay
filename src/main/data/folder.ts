@@ -54,7 +54,7 @@ import { sideBOf, storedModules, type DayMeasure, type MeasureModules, type Side
 import type { DaySummary } from '@shared/engine/daySummary'
 import { periodFrom, statsOf, type DayStats, type StatsPeriod, type StatsResult } from '@shared/engine/stats'
 import { blockSamples, durationHint, hintRulesOf } from '@shared/durationHint'
-import { blockDurations, DURATION_HISTORY_DAYS, durationHistoryOf, type DurationHistory, type DurationSample } from '@shared/engine/durationHistory'
+import { blockDurations, DURATION_HISTORY_DAYS, durationHistoryOf, holdsAdded, type DurationHistory, type DurationSample } from '@shared/engine/durationHistory'
 import { PAST_BLOCK_DAYS, pastBlocksOf, pastBlockSamples, type PastBlock } from '@shared/similar'
 import { calibrationPeriod, costProposals, feltCosts, feltCountsOf, feltDays, inCalibration, timeProposals, type CalibrationDay, type CalibrationPeriod, type CostEvidence, type CostProposal, type FeltCounts, type FeltEstimate, type TimeProposal, type TimeSample } from '@shared/engine/calibration'
 
@@ -1552,7 +1552,27 @@ export class DataFolder {
   async edit(entries: ReadonlyArray<EditIn>): Promise<Array<Outcome & { routineCostKept?: true }>> {
     const ids = await this.enqueue(entries)
     const outcomes = await this.queue.apply(this.records)
+    for (const e of entries) await this.keepAdded(e).catch(() => undefined)
     return this.outcomesOf(ids, entries, outcomes)
+  }
+
+  /**
+   * T6667: a block put in after the fact that an edit takes out of its day while its run stays there (D336 – begun again and removed, the day copied over,
+   * an earlier version of the day): what its entry said last goes to the log, which alone tells it from now on (`block.told`). After the save, never in its way.
+   */
+  private async keepAdded(e: EditIn): Promise<void> {
+    const day = classify(e.rel)
+    if (day?.kind !== 'day' || !day.date || !e.edits.some((f) => f.path[0] === 'blocks' && f.path.length <= 2 && f.base !== undefined)) return
+    const read = await this.log.readDay(day.date)
+    if (!holdsAdded(read.events)) return
+    const now = await this.recordView(e.rel)
+    const left = new Set(dayFileFrom(now, day.date).blocks.map((b) => b.id))
+    const was = dayFileFrom(e.edits.reduce<unknown>((v, f) => setAt(v, f.path, f.base), now), day.date)
+    const { facts } = computeDay(await this.ownContext(day.date, read, this.clock.now(), undefined, was))
+    for (const f of facts.blocks.values())
+      if (f.addedPast && f.planned && !left.has(f.id) && was.blocks.some((b) => b.id === f.id))
+        this.append({ day: day.date, dom: 'timer', k: 'block.told', block: f.id, at: this.clock.now(), bg: f.runs[0]?.bg ?? false, planned: f.planned })
+    await this.log.flush()
   }
 
   /**
@@ -2266,9 +2286,9 @@ export class DataFolder {
 
   /**
    * „Długość z historii” (N6, D569, D625, T2905–T2906): the minutes the blocks finished on the last 90 days before today really ran, by
-   * subcategory (`blockDurations` – the whole log of each day, frozen or not, no engine of the day: the main process folds it), with the
-   * folder it is of (T2931). A day whose log cannot be read now is counted (`unreadable`) – with its blocks as counted before, if it
-   * was (T2930); a day is folded again only when its log changed (its computers' last numbers, its events, its conflict copies). The same ask while one is counted for the same logical day shares it; another day's is its own (T2914).
+   * subcategory (`blockDurations` – the whole log of each day, frozen or not, no engine of the day: the main process folds it; with the plan of a
+   * day that holds a block put in after the fact, T6667), with the folder it is of (T2931). A day whose log cannot be read now is counted (`unreadable`) – with its blocks as counted before, if it
+   * was (T2930); a day is folded again only when its log changed (its computers' last numbers, its events, its conflict copies) or that plan did. The same ask while one is counted for the same logical day shares it; another day's is its own (T2914).
    */
   durationHistory(at = this.clock.now()): Promise<DurationHistory> {
     const day = logicalDayOf(at)
@@ -2288,15 +2308,25 @@ export class DataFolder {
     let read = 0
     let unreadable = 0
     let missing = 0
+    let inp: Inputs | undefined
     const looked = new Set<string>()
     for (let day = from; day <= to; day = addDays(day, 1)) {
       looked.add(day)
       const was = this.durationMemo.get(day)
       let log: DayRead | null
+      let plan: ReadonlyArray<Pick<PlanBlock, 'id' | 'categoryId'>> = []
       try {
         log = await this.log.readDay(day)
       } catch {
         log = null
+      }
+      // T6667: what a block put in after the fact was, the day's plan says – read only for a day with one; not readable now – as its start wrote it.
+      if (log?.complete && holdsAdded(log.events)) {
+        try {
+          plan = (await this.ownContext(day, log, at, (inp ??= await this.inputs(true)))).plan
+        } catch {
+          /* the next ask reads it */
+        }
       }
       if (!log?.complete) {
         // Not readable now (T2930): counted so, but a day counted before keeps its blocks – a moment of OneDrive loses none of them;
@@ -2307,12 +2337,12 @@ export class DataFolder {
         continue
       }
       read++
-      const key = JSON.stringify([log.lastByComputer, log.events.length, log.copies])
+      const key = JSON.stringify([log.lastByComputer, log.events.length, log.copies, plan.map((b) => [b.id, b.categoryId])])
       if (was?.key === key) {
         days.push(was.samples)
         continue
       }
-      const samples = blockDurations(day, log.events)
+      const samples = blockDurations(day, log.events, plan)
       this.durationMemo.set(day, { key, samples })
       days.push(samples)
     }

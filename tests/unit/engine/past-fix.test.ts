@@ -4,17 +4,23 @@
  * każda ma „Cofnij”, które oddaje dzień jak był albo nie robi nic.
  */
 import { describe, expect, it } from 'vitest'
-import { dayRaw, putBlock, type Raw } from '@shared/data/dayEdits'
+import { dayRaw, patchedBlock, putBlock, type Raw } from '@shared/data/dayEdits'
+import { CLICK_UNDO_TEXT, clickUndoEvents } from '@shared/engine/clickUndo'
 import { computeDay } from '@shared/engine/day'
 import { dayPlan } from '@shared/engine/createDay'
 import { computeEnergy } from '@shared/engine/energy'
 import { blockEvidence } from '@shared/engine/game'
 import { logicalSpan } from '@shared/engine/grid'
-import { PAST_TEXT, pastActFrom, pastChange, pastChangeBack, pastEdges, pastEndDrafts, pastGaps, pastUndoFrom, type PastAct, type PastUndo } from '@shared/engine/pastFix'
+import { groupLogUndo } from '@shared/engine/groupEdit'
+import { addedPast, PAST_TEXT, pastActFrom, pastChange, pastChangeBack, pastEdges, pastEndDrafts, pastGaps, pastUndoFrom, type PastAct, type PastUndo } from '@shared/engine/pastFix'
+import { copiedDay } from '@shared/engine/planEdit'
+import { requestAction } from '@shared/engine/requests'
 import { ritualAnswer, ritualRows } from '@shared/engine/ritual'
-import { timerAction, type TimerAction } from '@shared/engine/timer'
+import { timerAction, type TimerAction, type TimerDraft } from '@shared/engine/timer'
 import { horizonDay, type HorizonDay } from '@shared/engine/week'
+import { ROUTINE_CATEGORY } from '@shared/model/categories'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
+import type { RoutineCosts } from '@shared/model/routines'
 import { dayEnd } from '@shared/time/day'
 import { Scenario, block, lm } from './dsl'
 
@@ -26,6 +32,8 @@ const PLAN = [own('a', '09:00', 90), own('b', '11:30', 30), own('c', '20:00', 30
 class Day {
   readonly s: Scenario
   raw: Raw | null = null
+  /** What the routines cost now, as the app knows them. */
+  routines: RoutineCosts | undefined
   constructor(
     readonly plan: PlanBlock[] = PLAN,
     readonly date = DATE
@@ -37,14 +45,21 @@ class Day {
   }
   ctxAt(t: number) {
     const file = this.raw ? dayFileFrom(this.raw, this.date) : null
-    return this.s.contextAt(t, { plan: dayPlan(this.s.snapshot, file) })
+    return this.s.contextAt(t, { plan: dayPlan(this.s.snapshot, file), ...(this.routines ? { routineCosts: this.routines } : {}) })
   }
   state(now: string) {
     return computeDay(this.ctx(now))
   }
-  click(act: TimerAction, now: string) {
-    const ctx = this.ctx(now)
+  click(act: TimerAction, now: string | number) {
+    const ctx = this.ctxAt(typeof now === 'number' ? now : this.s.at(now))
     const r = timerAction(ctx, computeDay(ctx), act, ctx.now)
+    if (!r.ok) throw new Error(r.why)
+    this.s.write(r.events, ctx.now)
+    return this
+  }
+  /** A request written in after the fact. */
+  requestAfter(from: string, to: string, now: string) {
+    const r = requestAction(this.state(now), { a: 'requestAfter', request: 'p1', person: null, from: this.s.at(from), to: this.s.at(to) }, this.s.at(now))
     if (!r.ok) throw new Error(r.why)
     this.s.write(r.events, this.s.at(now))
     return this
@@ -79,6 +94,11 @@ class Day {
     const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
     const x = logicalSpan(st.grid, f.startedAt, f.endedAt ?? f.startedAt)
     return `${clock(x.startMin)}–${f.endedAt == null ? '' : clock(x.endMin)}`
+  }
+  /** Its entry in the day's file changed by anything – the panel, F2, „Tydzień”, „Cofnij”, another version: nothing is written to the log. */
+  edit(id: string, patch: Partial<PlanBlock>) {
+    this.raw = patchedBlock(this.raw!, this.date, this.file(id)!, patch, this.routines)
+    return this
   }
   file(id: string) {
     return this.raw ? dayFileFrom(this.raw, this.date).blocks.find((b) => b.id === id) : undefined
@@ -318,6 +338,367 @@ describe('D1114 – blok dopisany wstecz', () => {
   })
 })
 
+describe('T6667 – czym był blok dopisany wstecz, mówi jego wpis w planie', () => {
+  const costs = (head: number) => ({ head, emotions: 0, senses: 0, body: 0 })
+  const fact = (d: Day, now = '11:05') => d.state(now).facts.blocks.get('z')!
+  it('każde pole, które niosłby start zapisany teraz: fakty mają je z wpisu, log stoi; energia jak po dopisaniu takiego od razu', () => {
+    const d = worked()
+    d.s.checkin('06:40', { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] })
+    const at = d.s.at('11:05')
+    const head = (x: Day) => computeEnergy(x.ctxAt(at), computeDay(x.ctxAt(at))).now!.head
+    d.change({ k: 'add', block: own('z', '10:35', 30, { costs: costs(5) }) }, '11:05')
+    const was = head(d)
+    const file = d.raw
+    const log = d.s.events.length
+    for (const patch of [{ name: 'Siłownia' }, { categoryId: 'trening', variantId: 'ciezki' }, { costs: costs(-10) }, { bgCostPct: 30 }, { background: true }, { noEnergy: true }, { task: 't1' }, { routine: 'r' }, { requests: ['p1'] }, { fixed: true }] as Array<Partial<PlanBlock>>) {
+      d.edit('z', patch)
+      const { background, ...planned } = patch
+      expect(fact(d).planned, JSON.stringify(patch)).toMatchObject(planned)
+      if (background) expect(fact(d).runs[0]!.bg).toBe(true)
+      // The same as one put in so from the start: what its start writes is what the entry says.
+      const twin = worked()
+      twin.change({ k: 'add', block: d.file('z')! }, '11:05')
+      expect(fact(d)).toMatchObject({ planned: fact(twin).planned, runs: [{ bg: fact(twin).runs[0]!.bg }] })
+    }
+    expect([d.ran('z', '11:05'), d.s.events.length]).toEqual(['10:35–11:05', log])
+    d.raw = file
+    d.edit('z', { costs: costs(40) })
+    expect(head(d)).toBeLessThan(was - 15)
+    d.raw = file
+    expect(head(d)).toBe(was)
+  })
+  it('długość to tyle, ile trwał – z krawędzi, z rytuału i mimo innej długości we wpisie; nie ma planu do porównania', () => {
+    const d = worked()
+    d.change({ k: 'add', block: own('z', '10:35', 30) }, '11:05')
+    d.edit('z', { startMin: lm('15:00'), durationMin: 90 })
+    expect([d.ran('z', '11:05'), fact(d).planned!.durationMin, pastEdges(d.state('11:05'), 'z')!.planned]).toEqual(['10:35–11:05', 30, null])
+    d.s.write([{ k: 'block.fix', block: 'z', at: d.s.at('11:05'), start: null, end: d.s.at('10:55') }], d.s.at('11:05'))
+    expect([d.ran('z', '11:05'), fact(d).planned!.durationMin]).toEqual(['10:35–10:55', 20])
+    expect(blockEvidence(d.ctx('11:05'), d.state('11:05')).some((x) => x.f.id === 'z' && x.givenStart)).toBe(false)
+  })
+  it('koszt rutyny (T6694): z chwili dopisania albo pierwszego wyboru, zapisany we wpisie; nigdy dzisiejszy ani tej drugiej, a nieznany zostaje nieznany', () => {
+    const d = worked()
+    d.routines = { s: costs(7) }
+    d.change({ k: 'add', block: own('z', '10:35', 25, { categoryId: ROUTINE_CATEGORY, routine: 'r' }) }, '11:05')
+    const now = () => {
+      const ctx = d.ctx('11:06')
+      // A second subcategory of the kind „rutyna”: „pies”.
+      const settings = { ...ctx.snapshot.settings, categories: { ...ctx.snapshot.settings.categories, pies: ctx.snapshot.settings.categories[ROUTINE_CATEGORY]! } }
+      return computeDay({ ...ctx, snapshot: { ...ctx.snapshot, settings }, routineCosts: { r: costs(30), s: costs(12) } }).facts.blocks.get('z')!.planned!
+    }
+    // „r” had none of its own then – so it stays, though it has one now.
+    expect(now()).toMatchObject({ routine: 'r', routineCosts: null })
+    d.edit('z', { name: 'Poranna' })
+    d.change(hours('z', '10:40', '11:00'), '11:06')
+    expect(now()).toMatchObject({ name: 'Poranna', routineCosts: null, durationMin: 20 })
+    d.edit('z', { routine: 's' })
+    expect(now()).toMatchObject({ routine: 's', routineCosts: costs(7) })
+    d.routines = { r: costs(90), s: costs(90), q: 'unknown' }
+    d.edit('z', { categoryId: 'inne' })
+    expect(now()).toMatchObject({ routine: 's', routineCosts: null })
+    d.edit('z', { categoryId: ROUTINE_CATEGORY, routine: 'r' })
+    expect(now()).toMatchObject({ routine: 'r', routineCosts: null })
+    d.edit('z', { categoryId: 'pies', routine: 's' })
+    expect([now(), d.file('z')!.chosenRoutineCosts]).toMatchObject([{ routine: 's', routineCosts: costs(7) }, { r: null, s: costs(7) }])
+    // Not known when it was chosen: no field, as of a start that did not know it (T1372) – not today's cost written as that of then.
+    d.edit('z', { routine: 'q' })
+    expect(now()).not.toHaveProperty('routineCosts')
+    // A copy is another block, with the routine as it costs when it begins; a block of the plan has none noted.
+    expect(copiedDay([d.file('z')!])[0]).not.toHaveProperty('chosenRoutineCosts')
+    d.raw = putBlock(d.raw!, PLAN[2]!)
+    d.edit('c', { categoryId: ROUTINE_CATEGORY, routine: 's' })
+    expect(d.file('c')).not.toHaveProperty('chosenRoutineCosts')
+  })
+  it('Y4: godziny zmienione, gdy blok stoi w innej podkategorii albo z inną rutyną, zostawiają koszt z chwili dopisania – także rutyny, która tam nie liczyła', () => {
+    for (const [as, meanwhile] of [
+      [{ categoryId: ROUTINE_CATEGORY, routine: 'r' }, { categoryId: 'inne' }],
+      [{ categoryId: ROUTINE_CATEGORY, routine: 'r' }, { routine: 's' }],
+      [{ categoryId: 'inne', routine: 'r' }, { categoryId: 'trening' }]
+    ] as Array<[Partial<PlanBlock>, Partial<PlanBlock>]>) {
+      const d = worked()
+      d.routines = { r: costs(20), s: costs(5) }
+      d.change({ k: 'add', block: own('z', '10:35', 25, as) }, '11:05')
+      d.routines = { r: costs(90), s: costs(90) }
+      d.edit('z', meanwhile)
+      const u = d.change(hours('z', '10:40', '11:00'), '11:06')
+      d.edit('z', { categoryId: ROUTINE_CATEGORY, routine: 'r' })
+      expect(fact(d, '11:07').planned, JSON.stringify(meanwhile)).toMatchObject({ routine: 'r', routineCosts: costs(20), durationMin: 20 })
+      expect(d.back(u, '11:07')).toBeNull()
+      expect(fact(d, '11:08').planned, JSON.stringify(meanwhile)).toMatchObject({ routine: 'r', routineCosts: costs(20), durationMin: 25 })
+    }
+  })
+  it('zaczęty jeszcze raz: długość i koniec są jak przy starcie, a podkategoria nie wraca do dawnej; wyjęty z planu – jak zapisał start', () => {
+    const d = worked()
+    d.change({ k: 'add', block: own('z', '10:35', 25) }, '11:05')
+    d.edit('z', { categoryId: 'trening', durationMin: 90 })
+    d.s.write([{ k: 'block.restart', block: 'z', at: d.s.at('11:06') }], d.s.at('11:06'))
+    expect(fact(d, '11:10').planned).toMatchObject({ categoryId: 'trening', durationMin: 25 })
+    const gone = worked()
+    gone.change({ k: 'add', block: own('z', '10:35', 25) }, '11:05')
+    gone.edit('z', { categoryId: 'trening' })
+    gone.raw = { ...gone.raw, blocks: [] }
+    expect(fact(gone).planned).toMatchObject({ categoryId: 'inne', durationMin: 25 })
+  })
+  it('zwykły blok, który się zaczął, zostaje przy tym, z czym zaczął', () => {
+    const d = worked()
+    d.raw = putBlock(dayRaw(null, DATE), { ...PLAN[0]!, categoryId: 'trening' })
+    expect(d.state('11:05').facts.blocks.get('a')!.planned!.categoryId).toBe('inne')
+  })
+})
+
+describe('T6672 – „Cofnij” oddaje to, co zmieniła ta zmiana', () => {
+  it('X1: wpis planu z inną godziną niż przebieg – „Nie odbył się”, „Usuń” i „Coś innego” oddają przebieg, który był', () => {
+    for (const act of [{ k: 'off', block: 'z' }, { k: 'remove', blocks: ['z'] }, { k: 'instead', block: 'z', with: own('y', '11:00', 60) }] as PastAct[]) {
+      const d = worked()
+      d.change({ k: 'add', block: own('z', '11:00', 60) }, '12:05')
+      d.edit('z', { startMin: lm('10:00') })
+      const before = d.raw
+      const u = d.change(act, '12:05')
+      expect(d.ran('z', '12:05')).toBeNull()
+      expect(d.back(u, '12:06')).toBeNull()
+      expect([d.ran('z', '12:06'), d.raw]).toEqual(['11:00–12:00', before])
+    }
+  })
+  it('X6: plik dnia z blokami jako mapą po id – „Cofnij” godzin oddaje wpis i przebieg', () => {
+    const d = worked()
+    d.change({ k: 'add', block: own('z', '10:35', 30) }, '11:05')
+    d.raw = { ...d.raw, blocks: Object.fromEntries((d.raw!.blocks as Raw[]).map((b) => [b.id, b])) }
+    const u = d.change(hours('z', '10:40', '11:00'), '11:05')
+    expect(d.file('z')).toMatchObject({ startMin: lm('10:40'), durationMin: 20 })
+    expect(d.back(u, '11:06')).toBeNull()
+    expect([d.ran('z', '11:06'), d.file('z')!.startMin, d.file('z')!.durationMin]).toEqual(['10:35–11:05', lm('10:35'), 30])
+  })
+  it('znak „zrobiony” z rytuału zostaje przy poprawce godzin i przy jej „Cofnij”', () => {
+    const d = worked()
+    d.change({ k: 'add', block: own('z', '10:35', 30) }, '11:05')
+    d.s.write([{ k: 'block.mark', block: 'z', at: d.s.at('11:05'), done: false }], d.s.at('11:05'))
+    const done = () => d.state('11:07').facts.blocks.get('z')!.done
+    expect(done()).toBe(false)
+    const u = d.change(hours('z', '10:40', '11:00'), '11:06')
+    expect([done(), d.ran('z', '11:07')]).toEqual([false, '10:40–11:00'])
+    expect(d.back(u, '11:07')).toBeNull()
+    expect([done(), d.ran('z', '11:07')]).toEqual([false, '10:35–11:05'])
+  })
+  it('godziny we wpisie zmienione od tamtej pory inaczej – odmowa; inne pole – zostaje', () => {
+    const d = worked()
+    d.change({ k: 'add', block: own('z', '10:35', 30) }, '11:05')
+    const u = d.change(hours('z', '10:40', '11:00'), '11:05')
+    d.edit('z', { durationMin: 90 })
+    expect(d.back(u, '11:06')).toBe(PAST_TEXT.closed)
+    d.edit('z', { durationMin: 20, name: 'Bieg' })
+    expect(d.back(u, '11:07')).toBeNull()
+    expect([d.ran('z', '11:07'), d.file('z')!.name]).toEqual(['10:35–11:05', 'Bieg'])
+  })
+})
+
+describe('T6693 – blok, o którym mówisz po fakcie, nie zaczyna się w chwili zapisu', () => {
+  // „Analiza” from 9:00, ended by „Zakończ o… 10:30” clicked at 10:35; then the morning is put right.
+  const finished = () => new Day([...PLAN, own('t', '08:00', 30)]).click({ a: 'start', block: 'a' }, '09:00').click({ a: 'finishAt', block: 'a', to: new Day().s.at('10:30') }, '10:35')
+  const later: Array<[string, (d: Day) => void]> = [
+    ['dopisany wstecz', (d) => void d.change({ k: 'add', block: own('z', '08:00', 30) }, '10:36')],
+    ['jego godziny', (d) => (d.change({ k: 'add', block: own('z', '08:00', 30) }, '10:36'), void d.change(hours('z', '08:10', '08:40'), '10:37'))],
+    ['godziny bloku planu, o którym nic nie wiadomo', (d) => void d.change(hours('t', '08:10', '08:40'), '10:36')]
+  ]
+  it.each(later)('X5: %s – „Cofnij” „Zakończ o…” dalej działa', (_what, act) => {
+    const d = finished()
+    act(d)
+    d.click({ a: 'undoFinishAt', block: 'a' }, '10:40')
+    expect(d.ran('a', '10:40')).toBe('9:00–')
+  })
+  it.each(later)('X5: %s – „Cofnij” kliknięcia paska i zaparkowania z menu dalej działa', (_what, act) => {
+    const d = new Day([...PLAN, own('t', '08:00', 30)]).click({ a: 'start', block: 'a' }, '09:00')
+    const n = d.s.events.length
+    d.click({ a: 'park', block: 'a' }, '10:35')
+    const ids = d.s.events.slice(n).map((e) => e.id)
+    act(d)
+    const ctx = d.ctx('10:40')
+    expect(clickUndoEvents(computeDay(ctx), ctx.events, ids, ctx.now)).toEqual([expect.objectContaining({ k: 'undo', target: ids[0] })])
+    expect(groupLogUndo(computeDay(ctx), ctx.events, ids, ctx.now)).toMatchObject({ restored: ['a'], kept: [] })
+  })
+
+  /** Every end of „Analiza” that has a „Cofnij”: its click at `at` (the end at `end`), and that „Cofnij” judged at 11:00 – what it writes, null: refused. */
+  const taken = (d: Day, r: TimerDraft[] | string) => (typeof r === 'string' ? null : r.map((x) => String((x as { target?: unknown }).target)))
+  const timer = (act: TimerAction) => (d: Day) => {
+    const ctx = d.ctx('11:00')
+    const r = timerAction(ctx, computeDay(ctx), act, ctx.now)
+    return taken(d, r.ok ? r.events : r.why)
+  }
+  const ENDS: Array<[string, (end: number) => [TimerAction, number], (d: Day, ids: string[]) => string[] | null]> = [
+    ['„Zakończ o…”', (end) => [{ a: 'finishAt', block: 'a', to: end }, end + 5 * 60_000], timer({ a: 'undoFinishAt', block: 'a' })],
+    ['„Usuń” biegnącego', (end) => [{ a: 'removeBegun', block: 'a' }, end], timer({ a: 'undoRemove', block: 'a' })],
+    ['ostatni krok', (end) => [{ a: 'stepsFinish', block: 'a' }, end], timer({ a: 'undoStepsFinish', block: 'a' })],
+    ['kliknięcie paska', (end) => [{ a: 'park', block: 'a' }, end], (d, ids) => ((ctx) => taken(d, clickUndoEvents(computeDay(ctx), ctx.events, ids, ctx.now)))(d.ctx('11:00'))],
+    ['zaparkowanie z menu', (end) => [{ a: 'park', block: 'a' }, end], (d, ids) => {
+      const ctx = d.ctx('11:00')
+      const r = groupLogUndo(computeDay(ctx), ctx.events, ids, ctx.now)
+      if (typeof r === 'string') throw new Error(r)
+      return r.kept.length ? null : taken(d, r.drafts)
+    }]
+  ]
+  /** What is said or done after it, and whether it stands in the way: „Analiza” would run on from its end beside it. */
+  const SINCE: Array<[string, (d: Day) => unknown, boolean]> = [
+    ['dopisany od samego końca', (d) => d.change({ k: 'add', block: own('z', '10:31', 20) }, '10:55'), true],
+    ['dopisany od minuty, w której kliknięto', (d) => d.change({ k: 'add', block: own('z', '10:30', 20) }, '10:55'), true],
+    ['dopisany w poprzek końca', (d) => d.change({ k: 'add', block: own('z', '10:20', 15) }, '10:55'), true],
+    ['dopisany przed końcem', (d) => d.change({ k: 'add', block: own('z', '10:10', 20) }, '10:55'), false],
+    ['dopisany przed końcem, potem przesunięty za niego', (d) => (d.change({ k: 'add', block: own('z', '08:00', 30) }, '10:55'), d.change(hours('z', '10:35', '10:50'), '10:56')), true],
+    ['zaczęty naprawdę, a jego początek przesunięty przed koniec', (d) => d.click({ a: 'start', block: 'b' }, '10:36').click({ a: 'finish', block: 'b' }, '10:46').change(hours('b', '10:20', '10:46'), '10:50'), true],
+    ['wcześniejszy, z końcem przesuniętym za ten', (d) => d.change(hours('t', '08:00', '10:45'), '10:50'), true],
+    ['wcześniejszy, skończony przez aplikację, z końcem przesuniętym za ten', (d) => {
+      const end = d.s.events.find((e) => e.k === 'block.end')!
+      Object.assign(end, { autoRule: 'plan' })
+      return d.change(hours('t', '08:00', '10:45'), '10:50')
+    }, true],
+    ['wcześniejszy, z godzinami poprawionymi przed nim', (d) => d.change(hours('t', '08:10', '08:40'), '10:50'), false],
+    ['koniec poprawiony na wcześniejszy i z powrotem, a przed nim dopisany blok', (d) => (d.change(hours('a', '09:00', '10:00'), '10:50'), d.change(hours('a', '09:00', '10:30'), '10:51'), d.change({ k: 'add', block: own('z', '10:05', 20) }, '10:55')), false],
+    ['koniec poprawiony na późniejszy', (d) => d.change(hours('a', '09:00', '10:40'), '10:50'), false],
+    ['prośba wpisana po fakcie przed końcem', (d) => d.requestAfter('08:35', '08:45', '10:50'), false],
+    ['prośba wpisana po fakcie w środku bloku', (d) => d.requestAfter('10:10', '10:20', '10:50'), false],
+    ['prośba wpisana po fakcie za końcem', (d) => d.requestAfter('10:35', '10:45', '10:50'), true],
+    ['koniec poprawiony na wcześniejszy, a w luce dopisany blok', (d) => (d.change(hours('a', '09:00', '10:00'), '10:50'), d.change({ k: 'add', block: own('z', '10:05', 20) }, '10:55')), true]
+  ]
+  describe.each(ENDS)('B1, B4: „Cofnij” końca (%s)', (end, click, judge) => {
+    it.each(SINCE)('%s', (what, act, stands) => {
+      // The minute of the end is its rounded instant: :07 and :27 – 10:30, :40 – 10:31.
+      for (const s of [7, 27, 40]) {
+        const d = new Day([...PLAN, own('t', '08:00', 30)]).click({ a: 'start', block: 't' }, '08:00').click({ a: 'finish', block: 't' }, '08:30').click({ a: 'start', block: 'a' }, '09:00')
+        const n = d.s.events.length
+        d.click(...click(d.s.at('10:30') + s * 1000))
+        const ids = d.s.events.slice(n).map((e) => e.id)
+        const r = act(d)
+        expect(typeof r, String(r)).not.toBe('string')
+        // The bar's „Cofnij” is refused anyway once the block itself has changed.
+        const refused = stands || (end === 'kliknięcie paska' && what.startsWith('koniec poprawiony'))
+        expect(judge(d, ids), `:${s}`).toEqual(refused ? null : ids)
+      }
+    })
+  })
+
+  /** Y2: „W tle” runs behind from 9:30, „Obok” in front from 10:05 with „Analiza” paused – past its end already when that is clicked (10:30). */
+  const AT_END: Array<[string, (d: Day) => unknown, boolean]> = [
+    ['koniec bloku w tle poprawiony na wcześniejszy, wciąż za tym', (d) => d.click({ a: 'finish', block: 'w' }, '10:50').change(hours('w', '09:30', '10:45'), '10:56'), false],
+    ['koniec bloku w tle zrobiony przez aplikację, poprawiony', (d) => {
+      d.s.write([{ k: 'block.end', block: 'w', at: d.s.at('10:50'), done: null, rule: 'twoQuestions', autoRule: 'twoQuestions' }], d.s.at('10:52'))
+      return d.change(hours('w', '09:30', '10:45'), '10:56')
+    }, false],
+    ['dopisany w tle w poprzek końca', (d) => d.change({ k: 'add', block: own('z', '10:20', 30, { background: true }) }, '10:55'), false],
+    ['dopisany w tle, zmieniony na pierwszy plan', (d) => (d.change({ k: 'add', block: own('z', '10:20', 30, { background: true }) }, '10:55'), d.edit('z', { background: null })), true],
+    ['zaczęty w tle naprawdę po nim', (d) => d.click({ a: 'start', block: 'v' }, '10:40'), true]
+  ]
+  describe.each(ENDS)('Y2: „Cofnij” końca (%s), gdy inny blok biegł dalej w tle', (_end, click, judge) => {
+    it.each(AT_END)('%s', (_what, act, stands) => {
+      const d = new Day([...PLAN, own('w', '09:30', 60, { background: true }), own('v', '10:40', 30, { background: true })]).click({ a: 'start', block: 'a' }, '09:00').click({ a: 'start', block: 'w' }, '09:30')
+      const n = d.s.events.length
+      d.click(...click(d.s.at('10:30')))
+      const ids = d.s.events.slice(n).map((e) => e.id)
+      const r = act(d)
+      expect(typeof r, String(r)).not.toBe('string')
+      expect(judge(d, ids)).toEqual(stands ? null : ids)
+    })
+  })
+  it('Y2: blok na pierwszym planie, który biegł dalej już w chwili „Usuń” zatrzymanego: poprawka jego końca nie stoi na drodze „Cofnij”', () => {
+    const d = new Day().click({ a: 'start', block: 'a' }, '09:00').click({ a: 'pause' }, '10:00').click({ a: 'start', block: 'b' }, '10:05').click({ a: 'removeBegun', block: 'a' }, '10:30').click({ a: 'finish', block: 'b' }, '10:50')
+    d.change(hours('b', '10:05', '10:45'), '10:56')
+    d.click({ a: 'undoRemove', block: 'a' }, '11:00')
+    expect(d.state('11:00').facts.blocks.get('a')!.endedAt).toBeNull()
+  })
+  it('„Dalej” po oknie bloku stałego: koniec o 10:30, następny o 10:50 – blok dopisany pomiędzy odmawia „Cofnij”', () => {
+    const d = new Day([own('a', '09:00', 90, { fixed: true }), own('b', '11:00', 30)]).click({ a: 'start', block: 'a' }, '09:00')
+    const n = d.s.events.length
+    d.click({ a: 'next' }, '10:50')
+    const ids = d.s.events.slice(n).map((e) => e.id)
+    expect([d.ran('a', '10:51'), d.ran('b', '10:51')]).toEqual(['9:00–10:30', '10:50–'])
+    const judged = () => ((ctx) => clickUndoEvents(computeDay(ctx), ctx.events, ids, ctx.now))(d.ctx('10:55'))
+    expect(judged()).toHaveLength(ids.length)
+    d.change({ k: 'add', block: own('z', '10:30', 20) }, '10:55')
+    expect(judged()).toBe(CLICK_UNDO_TEXT.later)
+  })
+  it('„Zakończ o…”, potem godziny bloku poprawione tak, że jego koniec podano od nowa – „Cofnij” tamtego kliknięcia nie cofa poprawki', () => {
+    const d = new Day([...PLAN, own('t', '08:00', 30)]).click({ a: 'start', block: 't' }, '08:00').click({ a: 'finish', block: 't' }, '08:30').click({ a: 'start', block: 'a' }, '09:00')
+    d.click({ a: 'finishAt', block: 'a', to: d.s.at('10:30') }, '10:35').requestAfter('10:10', '10:15', '10:40')
+    expect(d.change(hours('t', '09:15', '09:35'), '10:45')).not.toBeTypeOf('string')
+    expect(d.change(hours('a', '09:00', '09:05'), '10:50')).not.toBeTypeOf('string')
+    expect(() => d.click({ a: 'undoFinishAt', block: 'a' }, '10:55')).toThrow('nie skończył się przez „Zakończ o…”')
+  })
+  it('dopisany, zanim zdjęto z planu blok stały po jego oknie – „Cofnij” zdjęcia oddaje dzień, jak był przed nim', () => {
+    const d = new Day([own('a', '09:00', 90, { fixed: true })]).click({ a: 'start', block: 'a' }, '09:00')
+    d.change({ k: 'add', block: own('z', '10:30', 15) }, '10:50')
+    d.click({ a: 'removeBegun', block: 'a' }, '10:55')
+    expect(d.ran('a', '10:56')).toBe('9:00–10:30')
+    d.click({ a: 'undoRemove', block: 'a' }, '10:56')
+    expect(d.ran('a', '10:56')).toBe('9:00–')
+  })
+  it('blok, który aplikacja zaczęła o 10:29, a zapisała po „Usuń” z 10:30 – zaczął się przed nim (G1): „Cofnij” działa; zaczęty o 10:31 – nie', () => {
+    for (const [at, ok] of [['10:29', true], ['10:31', false]] as const) {
+      const d = new Day([PLAN[0]!, own('b', '10:29', 60, { background: true })]).click({ a: 'start', block: 'a' }, '09:00').click({ a: 'removeBegun', block: 'a' }, '10:30')
+      d.s.write([{ k: 'block.start', block: 'b', at: d.s.at(at), bg: true, how: 'plan', autoRule: 'plan', confirmUntil: null, planned: { categoryId: 'inne', variantId: null, durationMin: 60, fixed: false, bgCostPct: null } }], d.s.at('10:32'))
+      const undo = () => d.click({ a: 'undoRemove', block: 'a' }, '10:33')
+      if (ok) expect(undo).not.toThrow()
+      else expect(undo).toThrow('zaczął się inny blok')
+    }
+  })
+  /** „Analiza” with „b” behind it, ended by „Zakończ o… 10:30”. */
+  const beside = () => {
+    const d = new Day([PLAN[0]!, own('b', '09:30', 90, { background: true })]).click({ a: 'start', block: 'a' }, '09:00').click({ a: 'start', block: 'b', confirm: true }, '09:30')
+    return d.click({ a: 'finishAt', block: 'a', to: d.s.at('10:30') }, '10:35')
+  }
+  it('blok z tła na pierwszym planie po „Zakończ o…” – „Cofnij” odmawia', () => {
+    const d = beside()
+    d.s.write([{ k: 'block.fg', block: 'b', at: d.s.at('10:36'), bg: false }], d.s.at('10:36'))
+    expect(() => d.click({ a: 'undoFinishAt', block: 'a' }, '10:40')).toThrow('zaczął się inny blok')
+  })
+  it('blok z tła skończony po „Zakończ o…”, a jego koniec cofnięty – „Cofnij” po kolei działa', () => {
+    const d = beside()
+    d.click({ a: 'finish', block: 'b' }, '10:36').click({ a: 'undoClick', ids: [d.s.events.at(-1)!.id] }, '10:37').click({ a: 'undoFinishAt', block: 'a' }, '10:38')
+    expect([d.ran('a', '10:40'), d.ran('b', '10:40')]).toEqual(['9:00–', '9:30–'])
+  })
+})
+
+describe('B3 – blok dopisany wstecz, przecięty prośbą wpisaną po fakcie', () => {
+  /** „z” 10:35–11:05 with a request 10:45–10:50 in its middle. */
+  const cut = () => {
+    const d = worked()
+    const add = d.change({ k: 'add', block: own('z', '10:35', 30) }, '11:05')
+    d.requestAfter('10:45', '10:50', '11:06')
+    expect(d.state('11:06').facts.blocks.get('z')!.runs).toHaveLength(2)
+    return { d, add }
+  }
+  it('krawędzie i pola jak przed prośbą: początek sięga za nią, wpis idzie za godzinami, „Cofnij” oddaje oba', () => {
+    const { d } = cut()
+    expect(addedPast(d.state('11:06').facts.blocks.get('z'))).toBe(true)
+    expect(pastEdges(d.state('11:06'), 'z')).toMatchObject({ startMin: lm('10:35'), endMin: lm('11:05'), planned: null, latestStart: lm('11:00') })
+    d.edit('z', { categoryId: 'trening' })
+    const u = d.change(hours('z', '10:55', '11:05'), '11:07')
+    expect([d.ran('z', '11:07'), d.file('z')!.startMin, d.file('z')!.durationMin]).toEqual(['10:55–11:05', lm('10:55'), 10])
+    expect(d.state('11:07').facts.blocks.get('z')!.planned).toMatchObject({ categoryId: 'trening', durationMin: 10 })
+    expect(d.back(u, '11:08')).toBeNull()
+    expect([d.ran('z', '11:08'), d.file('z')!.durationMin, d.state('11:08').facts.blocks.get('z')!.planned!.durationMin]).toEqual(['10:35–11:05', 30, 30])
+  })
+  it('„Usuń” zdejmuje go z planu z przebiegiem, „Cofnij” oddaje z polami zmienionymi później; „Cofnij” dopisania też działa', () => {
+    const { d, add } = cut()
+    d.edit('z', { categoryId: 'trening', name: 'Bieg' })
+    const u = d.change({ k: 'remove', blocks: ['z'] }, '11:07')
+    expect([d.ran('z', '11:07'), d.file('z')]).toEqual([null, undefined])
+    expect(d.back(u, '11:08')).toBeNull()
+    expect([d.ran('z', '11:08'), d.state('11:08').facts.blocks.get('z')!.planned!.name, d.file('z')!.categoryId]).toEqual(['10:35–11:05', 'Bieg', 'trening'])
+    expect(d.back(add, '11:09')).toBeNull()
+    expect([d.ran('z', '11:09'), d.file('z')]).toEqual([null, undefined])
+  })
+  it('prośba na cały blok, a potem „Usuń”', () => {
+    const d = worked()
+    d.change({ k: 'add', block: own('z', '10:35', 30) }, '11:05')
+    d.requestAfter('10:35', '11:05', '11:06')
+    expect(d.state('11:06').facts.blocks.get('z')).toMatchObject({ runs: [], planned: { durationMin: 30 } })
+    expect(typeof d.change({ k: 'remove', blocks: ['z'] }, '11:07')).toBe('object')
+    expect(d.file('z')).toBeUndefined()
+  })
+  it('wznowiony po dopisaniu – nie jest już tylko dopisany', () => {
+    const { d } = cut()
+    d.s.write([{ k: 'block.restart', block: 'z', at: d.s.at('11:08') }, { k: 'block.end', block: 'z', at: d.s.at('11:12'), done: true, rule: null }], d.s.at('11:12'))
+    expect(addedPast(d.state('11:13').facts.blocks.get('z'))).toBe(false)
+  })
+})
+
 describe('D1114 – „Usuń” bloku dopisanego wstecz', () => {
   it('znika z planu razem z przebiegiem; „Cofnij” oddaje wpis pliku co do pola i przebieg', () => {
     const d = worked()
@@ -463,6 +844,9 @@ describe('D1114 – przez most', () => {
   it('przyjmuje tylko znane działania; blok czyta jak plik dnia', () => {
     expect(pastActFrom({ k: 'hours', block: 'a', startMin: 540, endMin: 600 })).toEqual({ k: 'hours', block: 'a', startMin: 540, endMin: 600 })
     expect(pastActFrom({ k: 'hours', block: 'a', startMin: '9', endMin: 600 })).toBeNull()
+    // Only what was changed of them (T6669).
+    for (const x of [{ startMin: 540 }, { endMin: 600 }, { durationMin: 45 }, { startMin: 540, durationMin: null }]) expect(pastActFrom(JSON.parse(JSON.stringify({ k: 'hours', block: 'a', ...x })))).toEqual({ k: 'hours', block: 'a', ...x })
+    expect(pastActFrom({ k: 'hours', block: 'a', durationMin: '45' })).toBeNull()
     expect(pastActFrom({ k: 'add', block: { id: 'z' } })).toBeNull()
     const z = own('z', '09:00', 30)
     expect(pastActFrom(JSON.parse(JSON.stringify({ k: 'add', block: z })))).toMatchObject({ k: 'add', block: { id: 'z', startMin: 540, durationMin: 30 } })

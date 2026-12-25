@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { BROKEN_WHY, classify, historyKey, isPhoneCopy, paths } from '@shared/data/paths'
 import { deepEqual, intoGoneItem, merge3, setAt, type MergeConflict, type Path } from '@shared/data/merge'
 import { dayRemovals, type RemovalMarks } from '@shared/data/removed'
+import { isChosenCost } from '@shared/model/plan'
 import { earlierOnce, laterWins, quietChange } from '@shared/model/rd'
 import { earlierTick } from '@shared/model/requests'
 import { isRootGone, type DataFs } from './fsio'
@@ -242,7 +243,7 @@ export class RecordStore {
       // only it has (a draft the file's run already removed), goes; never a question.
       if (canonicalRel === paths.settings && laterWins(c.path)) return 'mine'
       if (c.mine === undefined) return 'theirs'
-      if (c.theirs === undefined) return 'mine'
+      if (c.theirs === undefined || isChosenCost(c.path)) return 'mine'
       // A day of rd.json written once by two leaders apart: the earlier wins, never a question (T513, A3-10).
       const once = canonicalRel === paths.settings ? earlierOnce(c.path, c.mine, c.theirs) : null
       if (once != null) return once === c.mine ? 'mine' : 'theirs'

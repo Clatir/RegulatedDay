@@ -3,7 +3,8 @@
  * is dated settings from now on (a subcategory's class, costs, place, properties; a variant's list) or a record without a date (a routine,
  * a subcategory's name, colour, category and calendar), so the blocks it reaches are counted where they stand from today on, each once:
  *  - the templates' blocks – of each template not archived, the version in force today and every later one (a block of several versions
- *    once) – and the series' blocks – of each series not ended, the same versions (the series once) –, though they come back on many days;
+ *    once; only one some day from today has – D1119) – and the series' blocks – of each series not ended, the same versions (the series
+ *    once) –, though they come back on many days;
  *  - the days' own files of today and the 61 days after it (`SCOPE_DAYS`, what the main process reads at once) – the blocks a day's file
  *    holds (new ones and the template's changed for that day, not cancelled, not moved away), without the blocks of the day's layers
  *    (`layerKept`: a session, a lecture, a class of a „zjazd” – none of them is the user's to change) and without a block of a template or
@@ -110,12 +111,15 @@ export function countScope(o: {
 }): ScopeCount {
   const until = o.until ?? null
   const hit = (b: Counted) => reaches(b, o.target, o.what, o.categories, o.routineCosts)
-  /** D640: a template's block with steps of cost from dates is reached when the edit reaches any period of it from today to the next version. */
+  /**
+   * D640: a template's block with steps of cost from dates is reached when the edit reaches any period of it from today to the next version – of the days that
+   * have it (T6661: not before it was put in, not from the day it is taken out – D1119).
+   */
   const templateHit = (t: Template, v: Template['versions'][number], b: PlanBlock): boolean => {
-    const start = v.from > o.today ? v.from : o.today
-    // To the next version or a later entry of the settings (`until`), whichever comes first.
-    const nextFrom = t.versions.find((x) => x.from > v.from)?.from ?? null
-    const next = nextFrom == null ? until : until == null || nextFrom < until ? nextFrom : until
+    const start = [v.from, o.today, b.since ?? v.from].sort().at(-1)!
+    // To the next version, a later entry of the settings (`until`) or the block's last day, whichever comes first.
+    const next = [t.versions.find((x) => x.from > v.from)?.from, until, b.until].filter((d) => d != null).sort()[0] ?? null
+    if (next != null && start >= next) return false
     const periods: Array<Costs | null> = []
     let at = start
     for (const s of costSteps(b, start)) {

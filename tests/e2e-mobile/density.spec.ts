@@ -22,11 +22,11 @@ const BLOCKS = {
   ]
 }
 
-/** `at` – the page's clock (`pinClock`, ZT1) and the instant the folder is seeded at; without it the run's own. */
-async function open(page: Page, kept?: 'normal' | 'dense', blocks: typeof BLOCKS = BLOCKS, at?: number): Promise<void> {
+/** `at` – the page's clock (`pinClock`, ZT1) and the instant the folder is seeded at: 15:00 – in the morning the bar „Teraz” is taller by the line of the morning plan (D1108). */
+async function open(page: Page, kept?: 'normal' | 'dense', blocks: typeof BLOCKS = BLOCKS, at: number = runDayAt()): Promise<void> {
   srv = await startPhoneServer()
   seedDrive(srv.drive, FOLDER, blocks, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }, at)
-  if (at != null) await pinClock(page, at)
+  await pinClock(page, at)
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
   // D1032: the lanes beside the axis are off by default – this file measures them (the pools panel, the letters).
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [LANES_PREFS[0], LANES_PREFS[1]])

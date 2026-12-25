@@ -12,7 +12,7 @@
  * in the plan and those anchored to it („bez godziny”, `TemplateSave.left`) – a routine takes them as steps after the others, in the plan's order.
  */
 import type { DaySnapshot } from '../model/events'
-import { BLOCK_NAME_MAX, isSessionEntry, planBlock, selfRunFrom, sessionIdOf, templateBlocksOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
+import { BLOCK_NAME_MAX, isSessionEntry, PLAN_MAX, planBlock, selfRunFrom, sessionIdOf, templateBlocksOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
 import { MAX_STEPS, STEP_RANGE, type RoutineStep } from '../model/routines'
 import type { DayTypeId } from '../model/settings'
 import { freshSteps } from '../model/steps'
@@ -125,7 +125,7 @@ export function wakeFrameOf(snapshot: DaySnapshot, dayFile: DayFile | null, date
  * template (its attachments and the days' changes of it go on), any other gets a new one (`newId`) – never an id the template has had in any version
  * (`allIds`: its attachments stay its own). `version` – the template's version in force from the date of the save (null – none yet): „Dołóż” leaves
  * a block of the template the version has already (`inTemplate`); an anchor goes to a block of the version as it will be (one saved, or – „Dołóż” –
- * one it keeps), or to a session of it (`session:<id>`), else the block takes the hour the plan gives it. A block with no place at all is left
+ * one it keeps on every day), or to a session of it (`session:<id>`), else the block takes the hour the plan gives it. A block with no place at all is left
  * (`left`), and the blocks anchored to it with it – no anchor points at a block that is not there. The hours are the template's (`wake`, D617): A – a
  * block of the template the day did not change – its template's hour (`wakeFrameOf`); B – any other – the plan's hour taken back by the day's wake as
  * a drag on the axis of „Szablony” is (`unshiftedStart`), the morning bounded by the first fixed block of the version as the save leaves it (its
@@ -148,7 +148,10 @@ export function templateBlocksOf(
 ): TemplateSave {
   const versionBlocks = o.version?.blocks ?? []
   const own = new Set(versionBlocks.filter((b) => !isSessionEntry(b)).map((b) => b.id))
-  const sessions = new Set(versionBlocks.filter(isSessionEntry).map(sessionIdOf))
+  // An anchor only to one the version has on every day from its date (D1119, T6663): on the days without it the block would leave the plan with it.
+  const lasting = versionBlocks.filter((b) => b.since == null && b.until == null)
+  const anchors = new Set(lasting.map((b) => b.id))
+  const sessions = new Set(lasting.filter(isSessionEntry).map(sessionIdOf))
   // What the version keeps besides the blocks made here: its sessions, and – „Dołóż” – every block of it.
   const kept = versionBlocks.filter((b) => o.mode === 'add' || isSessionEntry(b))
   // The ids the version will have: a block of this template takes its own id when no other has taken it.
@@ -161,7 +164,7 @@ export function templateBlocksOf(
   if (o.mode === 'add')
     for (const b of plan) {
       const src = ofThis(b)
-      if (src && own.has(src)) idOf.set(b.id, src)
+      if (src && own.has(src) && anchors.has(src)) idOf.set(b.id, src)
     }
   const fresh = (): string => {
     let id = o.newId()
@@ -224,7 +227,8 @@ export function templateBlocksOf(
         id,
         categoryId: b.categoryId,
         variantId: b.variantId,
-        startMin: dayStart == null ? null : hourOf(b, dayStart),
+        // At most 3:59 (`PLAN_MAX`): a later hour would not be read back, and the block with it.
+        startMin: dayStart == null ? null : Math.min(PLAN_MAX, hourOf(b, dayStart)),
         anchor,
         durationMin: b.durationMin,
         fixed: b.fixed,

@@ -7,9 +7,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { logicalClock } from '@shared/format'
-import { EDGE_STEP_MIN, PAST_TEXT, type PastEdges, type PastHours } from '@shared/engine/pastFix'
+import { EDGE_STEP_MIN, PAST_TEXT, type HoursAsk, type PastEdges, type PastHours } from '@shared/engine/pastFix'
 import { newUserBlock } from '@shared/engine/planEdit'
 import { pickTree } from '@shared/model/categoryTree'
+import type { PlanBlock } from '@shared/model/plan'
 import { categoryName } from '@shared/model/rd'
 import {
   ENDED_LABEL,
@@ -60,9 +61,24 @@ export function pastNotes(tiles: readonly PastTile[], id: string, hours: PastHou
   return [...(plan && !sameHours(plan, hours) ? [planText(plan)] : []), ...(over ? [over] : [])]
 }
 
+/**
+ * A block put in after the fact as its panel shows it (T6669): at the hours it ran, as the axis draws it – its entry of the plan may say others (the
+ * ritual's „Skończył się o …”, another version). `ranMin` – how long it ran.
+ */
+export const asItRan = (b: PlanBlock, past: PastHours, ranMin: number): PlanBlock => ({ ...b, startMin: b.anchor == null ? past.startMin : null, durationMin: ranMin })
+
+/**
+ * What a change of its fields in that panel is: of its hour or length alone – the hours it had, corrected as by its edge (a new hour keeps the length); of
+ * any other – its entry in the plan, as of every block, without the length a routine or a subcategory would bring („po bloku” is a place in the plan, no hour).
+ */
+export function addedChange({ startMin, durationMin, ...rest }: Partial<PlanBlock>): { hours: HoursAsk } | { patch: Partial<PlanBlock> } {
+  if (Object.keys(rest).length || (startMin == null && durationMin === undefined)) return { patch: startMin === undefined ? rest : { ...rest, startMin } }
+  return { hours: { ...(startMin != null ? { startMin } : {}), durationMin: durationMin ?? null } }
+}
+
 export interface PastActs {
-  /** The hours of a block gone by. */
-  hours: (id: string, hours: PastHours) => Promise<boolean>
+  /** The hours of a block gone by – what was changed of them (T6669). */
+  hours: (id: string, hours: HoursAsk) => Promise<boolean>
   /** „Nie odbył się”. */
   off: (id: string) => Promise<boolean>
   /** A subcategory for a gap, or what was in the place of a block. */
@@ -270,14 +286,14 @@ export function pastRefusal(p: PastEdges, side: 'start' | 'end', value: number):
  * „Zaczął się · Skończył się” of the panel – the hours a block gone by really had, apart from those of its plan below. One changed leaves the other as it is.
  * A block of the plan nobody said anything of has the plan's hours here; a change of them says it happened.
  */
-export function PastFields({ past, skipped, onHours }: { past: PastEdges; skipped?: (min: number) => string | null; onHours: (hours: PastHours) => void }) {
+export function PastFields({ past, skipped, onHours }: { past: PastEdges; skipped?: (min: number) => string | null; onHours: (hours: HoursAsk) => void }) {
   const check = (side: 'start' | 'end') => (v: number) => skipped?.(v) ?? pastRefusal(past, side, v)
   const other = past.ran && past.planned && !sameHours(past.planned, past) ? planText(past.planned) : null
   return (
     <section className="flex flex-col gap-3 border-b border-line pb-3" data-testid="block-past">
       <Field label={STARTED_LABEL} labelWidth={92} hint={past.start ? undefined : 'Początku sesji nie da się cofnąć – zaczyna się po „Zacznij”.'}>
         {past.start ? (
-          <TimeField value={past.startMin} onCommit={(startMin) => onHours({ startMin, endMin: past.endMin })} check={check('start')} errorPlacement="below" sayWhenGone aria-label="Godzina, o której się zaczął" data-testid="block-past-start" />
+          <TimeField value={past.startMin} onCommit={(startMin) => onHours({ startMin })} check={check('start')} errorPlacement="below" sayWhenGone aria-label="Godzina, o której się zaczął" data-testid="block-past-start" />
         ) : (
           <span className="num text-[12.5px]" data-testid="block-past-start-kept">
             {logicalClock(past.startMin)}
@@ -285,7 +301,7 @@ export function PastFields({ past, skipped, onHours }: { past: PastEdges; skippe
         )}
       </Field>
       <Field label={ENDED_LABEL} labelWidth={92} hint={other ?? (past.ran ? undefined : 'Nic o nim nie wiadomo – zmiana godziny zapisze, że się odbył.')}>
-        <TimeField value={past.endMin} onCommit={(endMin) => onHours({ startMin: past.startMin, endMin })} check={check('end')} errorPlacement="below" sayWhenGone aria-label="Godzina, o której się skończył" data-testid="block-past-end" />
+        <TimeField value={past.endMin} onCommit={(endMin) => onHours({ endMin })} check={check('end')} errorPlacement="below" sayWhenGone aria-label="Godzina, o której się skończył" data-testid="block-past-end" />
       </Field>
     </section>
   )

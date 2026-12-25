@@ -9,6 +9,7 @@ import { REGEN_CATEGORY, selfRunOf, type CategoryRules, type Costs } from '../mo
 import { PLAN_MAX, selfRunFrom, selfRunJson, type PlanBlock } from '../model/plan'
 import { routineCostApplies, routineCostOf, type RoutineCosts } from '../model/routines'
 import type { RulesSettings } from '../model/settings'
+import type { DaySnapshot } from '../model/events'
 import type { BlockFact, DayFacts, Run } from './facts'
 import { atOf, idxOfLogical, type Grid } from './grid'
 import { logicalMinuteOf } from '../time/day'
@@ -153,6 +154,12 @@ const CAT_FALLBACK: CategoryRules = {
   costs: { head: 0, emotions: 0, senses: 0, body: 0 },
   variants: []
 }
+
+/** The background rule of the day (the block's own, else its category's). */
+export const inBackground = (b: PlanBlock, snapshot: Pick<DaySnapshot, 'settings'>): boolean => b.background ?? snapshot.settings.categories[b.categoryId]?.startsInBackground ?? false
+
+/** Which blocks of a day's plan stand behind, by their id – for the fold of the day (`foldFacts`, T6667). */
+export const behindIn = (ctx: { plan: readonly PlanBlock[]; snapshot: Pick<DaySnapshot, 'settings'> }): ReadonlyMap<string, boolean> => new Map(ctx.plan.map((b) => [b.id, inBackground(b, ctx.snapshot)]))
 
 /** The types of a day of „zjazd”: on them a remote class is a block of the „zjazd” (D359). */
 export const ZJAZD_DAY_TYPES: ReadonlySet<string> = new Set(['zjazd-stacjonarny', 'zjazd-zdalny'])

@@ -29,7 +29,7 @@ import { compareEvents, isKnown, type AnyEvent, type DaySnapshot } from '../mode
 import { dayFileFrom, layerKept, PLAN_MAX, PLAN_MIN, sessionIdOf, templateVersionOn, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
 import { dayAnswer, entryDef, sessionEntries } from '../model/templateSessions'
 import { logicalDayOf, logicalMinuteOf } from '../time/day'
-import { leftOutRun, startPlanned, type BlockInfo } from './blocks'
+import { inBackground, leftOutRun, startPlanned, type BlockInfo } from './blocks'
 import { dayPlan, sessionBlock, sessionBlockId, templateBlockId, templateDayBlocks } from './createDay'
 import type { DayContext, DayState } from './day'
 import { OPEN, type DayFacts } from './facts'
@@ -127,7 +127,7 @@ export function templateBlocksFor(t: Template, version: TemplateVersion, day: Pi
   const sessions = new Map<string, string>()
   for (const b of day.plan) if (b.origin === 'session' && b.sourceId) sessions.set(b.sourceId, b.id)
   const year = Number(date.slice(0, 4))
-  for (const e of sessionEntries(version)) {
+  for (const e of sessionEntries(version, date)) {
     const answer = dayAnswer(e, date)
     if (answer === 'no') continue
     const block = sessionBlock(entryDef(e, year, answer === 'ask'), date, day.snapshot.holidays)
@@ -221,10 +221,6 @@ const clockSpan = (g: ReturnType<typeof gridOf>, p: { start: number; end: number
   const l = logicalSpan(g, p.start, p.end)
   return { start: l.startMin, end: l.endMin }
 }
-
-/** The background rule of the day (the block's own, else its category's). */
-const inBackground = (b: PlanBlock, snapshot: DaySnapshot): boolean => b.background ?? snapshot.settings.categories[b.categoryId]?.startsInBackground ?? false
-
 
 /**
  * The runs of a day's blocks in the foreground, on the axis of the plan (a run in the background never stands in a block's way). `blocks` – the

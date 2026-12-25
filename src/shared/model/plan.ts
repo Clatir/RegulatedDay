@@ -8,7 +8,7 @@
 import { isIsoDate } from '../time/zone'
 import { NOTE_MAX } from './note'
 import { poolCostsFrom, sameCosts } from './blockCosts'
-import { regenAfterFrom, startingBody, type Costs, type RegenAfter } from './categories'
+import { regenAfterFrom, ROUTINE_CATEGORY, startingBody, type Costs, type RegenAfter } from './categories'
 import { DAY_TYPES, isSessionMarket, isZone, type DayTypeId, type SessionChoice, type SessionMarket } from './settings'
 import { routineStepsEntries, type RoutineStepsEntry } from './routineSteps'
 import { doneSetFrom, stepsFrom, type Step } from './steps'
@@ -178,6 +178,12 @@ export interface PlanBlock {
   task: string | null
   /** The routine whose steps this block is (spec „Rutyna”). */
   routine: string | null
+  /**
+   * T6694: what the routines of a block put in after the fact cost when it was put in or when they were chosen for it (null – none of its own), by the routine's
+   * id: the block counts it, whatever the routine costs later (D512; `addedAsPlanned`). Only such a block of a day has it, from the start ({} – none yet); the
+   * first cost of a routine stays (`routineCostNoted`).
+   */
+  chosenRoutineCosts?: Record<string, Costs | null>
   /**
    * Its list „Kroki” (D440, `model/steps.ts`): in memory with the ticks of its day (`dayPlan` – a block of a file or a
    * template has none ticked); a version that does not know the field keeps it in the file. A block of a snapshot written
@@ -384,6 +390,9 @@ export const placeOf = (b: Placed): BlockPlace => ({ startMin: b.anchor ? null :
 export const samePlace = (a: BlockPlace, b: BlockPlace): boolean =>
   a.anchor === b.anchor && a.alongside === b.alongside && a.besideMin === b.besideMin && (a.anchor != null || a.alongside != null || a.startMin === b.startMin)
 
+/** Two steps of a place are one (T6675): the hour of one beside another counts too – a day without that block has it there. */
+export const sameStep = (a: BlockPlace, b: BlockPlace): boolean => samePlace(a, b) && (a.anchor != null || a.startMin === b.startMin)
+
 /** The block put at `place` (its steps of place stay as they are). */
 function atPlace<B extends PlanBlock>(b: B, place: BlockPlace): B {
   const { besideOf: _of, besideMin: _min, ...rest } = b
@@ -409,10 +418,10 @@ export function withPlaceSteps<B extends PlanBlock>(b: B, place: BlockPlace, ste
   for (const s of [...steps].sort((x, y) => (x.until < y.until ? -1 : x.until > y.until ? 1 : 0))) {
     const last = out.at(-1)
     if (last && last.until === s.until) continue
-    if (last && samePlace(last.place, s.place)) out[out.length - 1] = { until: s.until, place: s.place }
+    if (last && sameStep(last.place, s.place)) out[out.length - 1] = { until: s.until, place: s.place }
     else out.push({ until: s.until, place: s.place })
   }
-  while (out.length && samePlace(out.at(-1)!.place, place)) out.pop()
+  while (out.length && sameStep(out.at(-1)!.place, place)) out.pop()
   const { placeFrom: _old, ...rest } = atPlace(b, place)
   return (out.length ? { ...rest, placeFrom: { steps: out, after: place } } : rest) as B
 }
@@ -626,6 +635,9 @@ export const requestIdsFrom = (v: unknown): string[] => (Array.isArray(v) ? [...
 export const ownCostsFrom = (v: unknown, categoryId: unknown, variantId: unknown): PlanBlock['costs'] =>
   isPlain(v) ? poolCostsFrom(v, startingBody(typeof categoryId === 'string' ? categoryId : null, typeof variantId === 'string' ? variantId : null)) : null
 
+/** T6694: a path of `PlanBlock.chosenRoutineCosts` in a day's file – chosen on two computers at once, the later write wins, never a question. */
+export const isChosenCost = (path: readonly unknown[]): boolean => path[0] === 'blocks' && path[2] === 'chosenRoutineCosts'
+
 /** The name a buffer of decompression got before D712 – read as none (the block named as any of Regeneracja). */
 export const OLD_BUFFER_NAME = 'Dekompresja'
 
@@ -664,6 +676,9 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     steps: stepsFrom(v.steps),
     movedFrom: isIsoDate(v.movedFrom) ? v.movedFrom : null,
     ...(typeof v.restOf === 'string' && v.restOf ? { restOf: v.restOf } : {}),
+    ...(origin !== 'template' && isPlain(v.chosenRoutineCosts)
+      ? { chosenRoutineCosts: Object.fromEntries(Object.entries(v.chosenRoutineCosts).map(([id, c]) => [id, poolCostsFrom(c, startingBody(ROUTINE_CATEGORY))])) }
+      : {}),
     byVariant: v.byVariant === true,
     alongside: typeof v.alongside === 'string' && v.alongside && v.alongside !== v.id ? v.alongside : null,
     // D963 (T5280): only a pair that counts is read (its block beside the one it names, at a minute of the day after it) – else none.

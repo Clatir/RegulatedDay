@@ -7,21 +7,28 @@
 import type { EditEntry, RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { dayRaw, setCancelled } from '@shared/data/dayEdits'
+import { marketDay } from '@shared/calendar/holidays'
 import { runsOf } from '@shared/engine/anchorCascade'
-import { dayPlan, templateBlockId } from '@shared/engine/createDay'
+import { templateBlockId } from '@shared/engine/createDay'
 import { freedByEdit, type Freed } from '@shared/engine/gaps'
 import { fieldsUndoOf, patchedDay, undoFields, type FieldsUndo } from '@shared/engine/groupEdit'
 import {
+  addedBlockId,
   cancelledFrom,
+  dayAnchorOf,
   dayFrameOf,
+  dayMaker,
   fromWords,
   judgePermanent,
+  movesOthers,
   permanentLabel,
   releasedInDay,
   stayedWords,
   templateWithAdded,
   templateWithHour,
   templateWithoutBlock,
+  type LaterDays,
+  type PermanentChange,
   type PermanentJudged,
   type PermanentKind,
   type PermanentState,
@@ -31,6 +38,7 @@ import { isOfTemplate } from '@shared/engine/templateApply'
 import { ATTACHMENTS_UNREAD_TEXT, attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
 import { dayFileFrom, type PlanBlock, type Template } from '@shared/model/plan'
+import { addDays } from '@shared/time/zone'
 import { dayFilesNow, editOf, isSaved, readDayFiles, saveAnswer, trySaveWith, useData, withOwner, type SaveAnswer, type SendState } from '../../store/data'
 import { countedDay, plannedDay, type DayModel, type PlannedDay } from '../../store/day'
 import { toast, undoToast } from '../../store/ui'
@@ -84,13 +92,48 @@ async function blockOfDay(ask: PermanentAsk): Promise<{ day: PlannedDay; block: 
 }
 const frameOf = (day: PlannedDay) => dayFrameOf(day.ctx.snapshot, day.file ? dayFileFrom(day.file, day.ctx.date) : null, day.ctx.date)
 
+/**
+ * The files of the days from `from` on but today's (made already), by date. A folder or a day that cannot be read now – an error (nothing is written); `must`
+ * false (the change moves no other block of the template) – the change goes without that day.
+ */
+export async function laterFiles(from: string, today: string, must = true): Promise<Map<string, RawRecord>> {
+  const out = new Map<string, RawRecord>()
+  let dates: string[]
+  try {
+    dates = (await window.rd.dayDatesFrom(from)).filter((d) => d !== today)
+  } catch {
+    if (!must) return out
+    throw new Error('folderu dni nie da się teraz odczytać – spróbuj za chwilę')
+  }
+  const files = await readDayFiles(dates)
+  for (const date of dates) {
+    const raw = files[date]
+    if (raw) out.set(date, raw)
+    else if (must && !(date in files)) throw new Error(moveUnreadableText(date))
+  }
+  return out
+}
+
+/** The later days as the template's change reads them (T6664), made as the app makes them; `after` – the files the change itself writes. */
+function laterDays(files: ReadonlyMap<string, RawRecord>, after: ReadonlyMap<string, DayWithout> = new Map()): LaterDays {
+  const { rd, templates, lectures, seriesPlans } = useData.getState()
+  return {
+    files: new Map([...files].map(([d, raw]) => [d, { before: dayFileFrom(raw, d), after: dayFileFrom(after.get(d)?.after ?? raw, d) }])),
+    made: dayMaker({ changes: rd.settings, templates, lectures, series: seriesPlans, holidays: marketDay, at: Date.now() })
+  }
+}
+
 /** „Zapisz godzinę na stałe w szablonie „X” od …” – the hour (or the block it follows, stands beside) the day's block has, to its template. */
 const saveHour = (t: PermanentTarget, ask: PermanentAsk): Promise<SaveAnswer> =>
   saveTemplateChange(
     t.templateId,
     async (tpl) => {
       const at = await blockOfDay(ask)
-      return typeof at === 'string' ? at : templateWithHour(tpl, at.block, at.day.ctx.plan, frameOf(at.day), t.blockId ?? '', ask.today)
+      if (typeof at === 'string') return at
+      const kept = (later?: LaterDays) => templateWithHour(tpl, at.block, at.day.ctx.plan, frameOf(at.day), t.blockId ?? '', ask.today, later)
+      const r = kept()
+      if (typeof r === 'string' || r.template === tpl) return r
+      return kept(laterDays(await laterFiles(ask.date, ask.today, !!(at.block.anchor || at.block.alongside) || movesOthers(tpl, r.template, t.blockId ?? ''))))
     },
     'godzinę',
     ask.today,
@@ -103,7 +146,8 @@ const saveBlock = (t: PermanentTarget, ask: PermanentAsk): Promise<SaveAnswer> =
     t.templateId,
     async (tpl) => {
       const at = await blockOfDay(ask)
-      return typeof at === 'string' ? at : templateWithAdded(tpl, at.block, at.day.ctx.plan, frameOf(at.day))
+      if (typeof at === 'string') return at
+      return templateWithAdded(tpl, at.block, at.day.ctx.plan, frameOf(at.day), laterDays(await laterFiles(addDays(ask.date, 1), ask.today, !!(at.block.anchor || at.block.alongside))))
     },
     'blok',
     ask.today,
@@ -136,73 +180,80 @@ interface Cancelled {
   freed: Freed | null
 }
 
+/** What `dayWithout` reads of a day: its plan, its file and where its begun blocks began (today). */
+interface DayRead {
+  date: string
+  plan: readonly PlanBlock[]
+  file: RawRecord | null
+  startedAt?: ((id: string) => number | undefined) | undefined
+  /** The block out of the plan that keeps the one called off out of it too – none: `null`. */
+  waited?: string | null
+}
+
 /**
- * The day without its block `id` (D1119): the blocks set after it, and the rest of its group, at the hours they stood at – every one when the day's own file
- * takes it off (`off` – a snapshot, a file that holds it), else those of the day's file (the others are the template's, `templateWithoutBlock`).
+ * The day without its block `id` (D1119): the blocks set after it, and the rest of its group, at the hours they stood at – every one today (`all`: the day is made
+ * already, only its file changes it), else those its file holds (the others are the template's – `placesOn`); one that is out of the plan with it goes after what
+ * the block waited for (`waited`), to come back with that one. `off` – the block taken off the day itself too.
  */
-function dayWithout(day: PlannedDay, templateId: string, id: string, off: boolean): DayWithout {
-  const { date, plan } = day.ctx
-  const held = new Set(day.file ? dayFileFrom(day.file, date).blocks.map((b) => b.id) : [])
-  const loose = releasedInDay(plan, id, runsOf({ facts: day.facts, grid: day.facts.grid }).startedAt).filter((p) => off || held.has(p.id))
-  const loosed = loose.length ? patchedDay(day.file, date, plan, loose) : day.file
+function dayWithout({ date, plan, file, startedAt, waited }: DayRead, tpl: Template, id: string, off: boolean, all: boolean): DayWithout {
   const byId = new Map(plan.map((b) => [b.id, b]))
+  const held = new Map(file ? dayFileFrom(file, date).blocks.map((b) => [b.id, b]) : [])
+  const out = waited ? [...held.values()].filter((b) => b.anchor === id && !byId.has(b.id)) : []
+  const loose = [...releasedInDay(plan, id, startedAt).filter((p) => all || held.has(p.id)), ...out.map((b) => ({ id: b.id, patch: { anchor: waited! } }))]
+  const loosed = loose.length ? patchedDay(file, date, [...plan, ...out], loose) : file
+  // One of yours the template has too (kept for good on that day) – the one block of the words, by its id there.
+  const inTemplate = (blockId: string): string => {
+    const b = byId.get(blockId)!
+    if (isOfTemplate(b, date, tpl.id)) return b.sourceId ?? b.id
+    const added = addedBlockId(tpl, b.id, date)
+    return added.has ? added.id : b.id
+  }
   return {
     date,
-    before: day.file,
+    before: file,
     loosed,
     after: off ? setCancelled(dayRaw(loosed, date), id, true) : loosed,
     off: off ? id : null,
-    fields: loose.length ? fieldsUndoOf(day.file, dayRaw(loosed, date), date, plan) : [],
-    stayed: loose.map((p) => (isOfTemplate(byId.get(p.id)!, date, templateId) ? (byId.get(p.id)!.sourceId ?? p.id) : p.id))
+    fields: loose.length ? fieldsUndoOf(file, dayRaw(loosed, date), date, plan) : [],
+    stayed: byId.has(id) ? loose.map((p) => inTemplate(p.id)) : []
   }
 }
-
-/** The day of `date` counted now, or an error with the reason it cannot be. */
-async function dayRead(date: string): Promise<PlannedDay> {
-  const day = await plannedDay(date)
-  if (typeof day === 'string') throw new Error(day === 'file' ? moveUnreadableText(date) : moveUncountedText(date))
-  return day
-}
-/** The same day under another state of its file: its plan with it. */
-const withFile = (day: PlannedDay, file: RawRecord | null): PlannedDay => ({ ...day, file, ctx: { ...day.ctx, plan: dayPlan(day.ctx.snapshot, file ? dayFileFrom(file, day.ctx.date) : null) } })
 
 /**
- * The later days, from `from` on (`skip` – those already seen to), whose files have a block set after a template's block of `gone` or beside it, and not the block
- * itself: made from the template without it, the day would lose that block with it. Several blocks going at once (D1129) – each day as each of them in turn leaves
- * it, one change of its file. A folder or a day that cannot be read now – an error (nothing is written).
+ * What a block called off for good (`blockId`) changes in the files of the later days: a day whose file has a block set after it or beside it, and no copy of the
+ * block itself (that day would lose that block with it), gives those their hours (`dayWithout`); one with a copy of its own keeps everything (T6664).
  */
-export async function daysAfterBlocks(gone: ReadonlyArray<{ templateId: string; blockId: string }>, from: string, skip: (date: string) => boolean = () => false): Promise<DayWithout[]> {
-  let dates: string[]
-  try {
-    dates = (await window.rd.dayDatesFrom(from)).filter((d) => !skip(d))
-  } catch {
-    throw new Error('folderu dni nie da się teraz odczytać – spróbuj za chwilę')
-  }
-  const files = await readDayFiles(dates)
-  const out: DayWithout[] = []
-  for (const date of dates) {
-    if (!(date in files)) throw new Error(moveUnreadableText(date))
-    let day: PlannedDay | null = null
-    let made: DayWithout | null = null
-    for (const { templateId, blockId } of gone) {
-      const id = templateBlockId(date, templateId, blockId)
-      const file: RawRecord | null = made ? made.after : (files[date] ?? null)
-      const blocks = file ? dayFileFrom(file, date).blocks : []
-      if (blocks.some((b) => b.id === id) || !blocks.some((b) => b.anchor === id || b.alongside === id)) continue
-      day = day ? withFile(day, file) : await dayRead(date)
-      const next = dayWithout(day, templateId, id, false)
-      made = made ? { ...next, before: made.before, fields: [...made.fields, ...next.fields], stayed: [...made.stayed, ...next.stayed] } : next
-    }
-    if (made) out.push(made)
-  }
-  return out
+function daysAfterBlock(tpl: Template, blockId: string, files: ReadonlyMap<string, RawRecord>): DayWithout[] {
+  const { made } = laterDays(files)
+  return [...files].flatMap(([date, file]) => {
+    const id = templateBlockId(date, tpl.id, blockId)
+    const day = dayFileFrom(file, date)
+    const { plan } = made(tpl, date, day)
+    const inPlan = (x: string | null): boolean => plan.some((b) => b.id === x)
+    const own = day.blocks.some((b) => b.id === id)
+    if (own && inPlan(id)) return []
+    // What follows its own copy, out of the plan for now, comes back with that one.
+    const after = own || inPlan(id) ? null : dayAnchorOf(tpl, blockId, date)
+    const out = dayWithout({ date, plan, file, waited: inPlan(after) ? null : after }, tpl, id, false, false)
+    return out.fields.length ? [out] : []
+  })
+}
+
+/**
+ * The template's block `blockId` called off for good from `from` on, with the later days your files change (T6664; `files` – theirs, `laterFiles`): the files leave
+ * the block first, the template then keeps every other block of them in place. `own` – the block's own day, changed already.
+ */
+export function calledOff(tpl: Template, blockId: string, from: string, files: ReadonlyMap<string, RawRecord>, own: DayWithout | null = null): { change: PermanentChange | string; days: DayWithout[] } {
+  const days = daysAfterBlock(tpl, blockId, new Map([...files].filter(([d]) => d !== own?.date)))
+  const after = new Map([...(own ? [own] : []), ...days].map((d) => [d.date, d]))
+  return { change: templateWithoutBlock(tpl, blockId, from, files.size ? laterDays(files, after) : null), days }
 }
 
 /**
  * „Odwołaj na stałe w szablonie „X” od …” – the block out of its template from its day on, and out of the day itself: today's (its snapshot has the block
  * already) and another day's whose file holds it; one begun or gone by today stays, the template's is out from tomorrow. The blocks „po bloku” of it stay
- * where they stood, with their hours – in the template, on the day and in the files of the later days (`daysAfterBlocks`). One edit: the days and the
- * attachments go with the template's change (`withOwner`) – all of it or none, „Cofnij” too.
+ * where they stood, with their hours – in the template, on the day and in the files of the later days (`daysAfterBlock`); a later day with a copy of the
+ * block of its own stays whole. One edit: the days and the attachments go with the template's change (`withOwner`) – all of it or none, „Cofnij” too.
  */
 async function cancelBlock(t: PermanentTarget, ask: PermanentAsk): Promise<SaveAnswer> {
   const rel = paths.record('template', t.templateId)
@@ -223,19 +274,23 @@ async function cancelBlock(t: PermanentTarget, ask: PermanentAsk): Promise<SaveA
     const block = day.ctx.plan.find((x) => x.id === id)
     const fact = day.facts.blocks.get(id)
     const from = cancelledFrom(date, today, fact?.startedAt != null ? 'begun' : ask.state)
-    const r = templateWithoutBlock(tpl, t.blockId ?? '', from)
-    if (typeof r === 'string') throw new Error(r)
-    const after = r.template === tpl ? raw : templateJson(r.template, raw)
+    const plain = templateWithoutBlock(tpl, t.blockId ?? '', from)
+    if (typeof plain === 'string') throw new Error(plain)
     // The day of the block: today's has it from its snapshot; another day is made from the template – only a block its file holds stays there. One cancelled
     // or parked already stands as it is.
     const touched = block != null && from <= date && fact?.cancelledAt == null && fact?.parkedAt == null
     const off = touched && (date === today || (day.file != null && dayFileFrom(day.file, date).blocks.some((b) => b.id === id)))
-    const own = touched ? dayWithout(day, t.templateId, id, off) : null
-    const later = r.template === tpl ? [] : await daysAfterBlocks([{ templateId: t.templateId, blockId: t.blockId ?? '' }], r.from, (d) => d === today || d === own?.date)
+    const own = off ? dayWithout({ date, plan: day.ctx.plan, file: day.file, startedAt: runsOf({ facts: day.facts, grid: day.facts.grid }).startedAt }, tpl, id, true, date === today) : null
+    // The days made from the template from then on, with their files.
+    const files = plain.template === tpl ? new Map<string, RawRecord>() : await laterFiles(plain.from, today)
+    const { change: r, days: later } = calledOff(tpl, t.blockId ?? '', from, files, own)
+    if (typeof r === 'string') throw new Error(r)
     const days = [...(own ? [own] : []), ...later]
+    const after = r.template === tpl ? raw : templateJson(r.template, raw)
     const counted = off && date === today ? await countedDay(date, own!.loosed) : null
     const at2 = Date.now()
-    const gone = off && date === today ? removalEdits(view?.attachments ?? [], ownAttachmentIds(list, id), at2) : []
+    // Of the day the block leaves; every later day that keeps its own block keeps its attachments (`withAttachments`, T6660).
+    const gone = off ? removalEdits(view?.attachments ?? [], ownAttachmentIds(list, id), at2) : []
     const edit = editOf(rel, raw, after)
     const dayEdits = days.flatMap((d) => (d.after ? (editOf(paths.day(d.date), d.before, d.after) ?? []) : []))
     const whole = edit ? await withAttachments(edit, t.templateId, tpl, r.template) : null

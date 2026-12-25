@@ -22,7 +22,7 @@ import { measuredBlocks, type DurationHistory } from './durationHistory'
 import { foldFacts, type DayFacts } from './facts'
 import { atOf, gridOf } from './grid'
 import { templateWithDuration } from './templateCost'
-import { templateHours, templateWithoutBlock, templateWithStart } from './templatePermanent'
+import { templateHours, templateWithoutBlock, templateWithStart, type PermanentChange } from './templatePermanent'
 import { versionForDay } from './templateApply'
 
 /** Every threshold of „Co poprawić” in one place. */
@@ -277,10 +277,13 @@ interface Fixed {
   stayed: readonly string[]
 }
 
-function templateWithFix(t: Template, f: WeekFix, from: string): Fixed | string {
+/** The template without a block from the date on – with the later days your files change, where the save has them (`calledOff`). */
+type Without = (t: Template, blockId: string) => PermanentChange | string
+
+function templateWithFix(t: Template, f: WeekFix, from: string, without: Without = (x, id) => templateWithoutBlock(x, id, from)): Fixed | string {
   const at = { date: from, blockId: f.block, today: from }
-  const r = f.kind === 'start' ? templateWithStart(t, f.block, f.to!, from) : f.kind === 'length' ? templateWithDuration(t, at, f.to!) : templateWithoutBlock(t, f.block, from)
-  return typeof r === 'string' ? r : { template: r.template, stayed: 'stayed' in r ? (r.stayed as readonly string[]) : [] }
+  const r = f.kind === 'start' ? templateWithStart(t, f.block, f.to!, from) : f.kind === 'length' ? templateWithDuration(t, at, f.to!) : without(t, f.block)
+  return typeof r === 'string' ? r : { template: r.template, stayed: 'stayed' in r ? (r as PermanentChange).stayed : [] }
 }
 
 /** Why the list is not written: a value it was counted from is another now (nothing of it is – all or none). */
@@ -291,7 +294,7 @@ export const fixChangedText = (f: Pick<WeekFix, 'name' | 'templateName'>): strin
  * version changes where it has the same value. The hours and the lengths first, the removals last – what followed a block taken out keeps the hour of the changed
  * plan. One the template has already (the same change of another computer) is passed over; one whose value is neither – a string, nothing of it.
  */
-export function templateWithFixes(t: Template, fixes: readonly WeekFix[], from: string): (Fixed & { done: string[] }) | string {
+export function templateWithFixes(t: Template, fixes: readonly WeekFix[], from: string, without?: Without): (Fixed & { done: string[] }) | string {
   let now = t
   const stayed = new Set<string>()
   const done: string[] = []
@@ -308,7 +311,7 @@ export function templateWithFixes(t: Template, fixes: readonly WeekFix[], from: 
       if (has === f.to) continue
       if (has !== f.was) return fixChangedText(f)
     }
-    const r = templateWithFix(now, f, from)
+    const r = templateWithFix(now, f, from, without)
     if (typeof r === 'string') return r
     if (r.template === now) continue
     now = r.template

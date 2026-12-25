@@ -2,6 +2,7 @@
 // stand only on the step touched last. Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
 import { expect, test } from './page-errors'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
+import { pinClock, runDayAt } from './clock'
 
 const FOLDER = 'Dokumenty/Regulated Day'
 const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
@@ -16,6 +17,8 @@ test.afterEach(async () => {
 
 test('FX-16: szerokość pola nazwy kroku na 375 px', async ({ page }) => {
   srv = await startPhoneServer()
+  // The block stands at 2:00: run after 3:00 it would be over (its time gone).
+  await pinClock(page, runDayAt(12 * 60))
   seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
   await page.addInitScript((cfg) => {
     ;(window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg

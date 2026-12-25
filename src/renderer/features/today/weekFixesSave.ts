@@ -1,7 +1,7 @@
 /**
  * „Przyjmij zaznaczone (N)” and „Nie teraz” of „Co poprawić” (D1129): the ticked fixes go into their templates in one save with one „Cofnij” – by the very changes
  * of „Na stałe w szablonie” (`templateWithFixes`: D640, D649, D1119), from tomorrow; with a block taken out go the blocks after it on the later days
- * (`daysAfterBlocks`) and its attachments, and today's file says the list is answered. All of it or none: a template changed since the list was counted refuses the
+ * (`calledOff`) and its attachments, and today's file says the list is answered. All of it or none: a template changed since the list was counted refuses the
  * whole with its reason, and so does „Cofnij” over a change made after the click. A change of another computer the window has not seen yet meets the save itself: a
  * question holds what comes after it (`after`), and a template written before it has its own toast and „Cofnij”. A list answered on another device meanwhile writes
  * nothing.
@@ -17,11 +17,12 @@ import { templateWithFixes, type WeekFix } from '@shared/engine/weekFixes'
 import { plural } from '@shared/format'
 import { ATTACHMENTS_UNREAD_TEXT, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
+import type { Template } from '@shared/model/plan'
 import { dayStart } from '@shared/time/day'
 import { UNDO_KEPT } from '../../lib/undoStack'
 import { dayFilesNow, editOf, isSaved, outcomeFate, recordsNow, trySaveWith, useData } from '../../store/data'
 import { toast, undoToast } from '../../store/ui'
-import { daysAfterBlocks } from '../plan/permanent'
+import { calledOff, laterFiles, type DayWithout } from '../plan/permanent'
 import { templateNow } from '../plan/templateCost'
 import { withAttachments } from '../templates/templateActions'
 
@@ -79,9 +80,22 @@ export async function answerFixes(date: string, picked: readonly WeekFix[], seen
     // The templates first, each after the ones before it; what goes with a block taken out – once its template stands; the answer – once they all do.
     const attachments: Step[] = []
     const taken: number[] = []
+    // The later days with their files, each as the blocks taken out so far leave it.
+    const files = gone.length ? await laterFiles(from, date) : new Map<string, RawRecord>()
+    const days = new Map<string, DayWithout>()
+    const without = (t: Template, blockId: string) => {
+      const { change, days: changed } = calledOff(t, blockId, from, files)
+      if (typeof change !== 'string' && change.template !== t)
+        for (const d of changed) {
+          const was = days.get(d.date)
+          days.set(d.date, was ? { ...d, before: was.before, stayed: [...was.stayed, ...d.stayed] } : d)
+          files.set(d.date, d.after!)
+        }
+      return change
+    }
     for (const id of new Set(picked.map((f) => f.template))) {
       const { raw, tpl } = templateNow(id)
-      const r = templateWithFixes(tpl, picked.filter((f) => f.template === id), from)
+      const r = templateWithFixes(tpl, picked.filter((f) => f.template === id), from, without)
       if (typeof r === 'string') throw new Error(r)
       const made = templateJson(r.template, raw)
       const edit = r.template === tpl ? null : editOf(paths.record('template', id), raw, made)
@@ -94,7 +108,7 @@ export async function answerFixes(date: string, picked: readonly WeekFix[], seen
     }
     const owners = steps.map((_, k) => k)
     const later: Step[] = []
-    for (const d of gone.length ? await daysAfterBlocks(gone, from) : []) {
+    for (const d of days.values()) {
       const entry = d.after ? editOf(paths.day(d.date), d.before, d.after) : null
       if (entry) later.push({ entry: taken.length ? { ...entry, after: taken } : entry, made: d.after!, stayed: d.stayed })
     }

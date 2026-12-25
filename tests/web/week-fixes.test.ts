@@ -591,6 +591,28 @@ describe('„Przyjmij zaznaczone”', () => {
     expect(answer(x)).toBeUndefined()
   })
 
+  it('dwa usunięcia naraz: plik późniejszego dnia z blokami „po” obu zapisuje się raz, a „Cofnij” oddaje oba (T6664)', async () => {
+    const { day, mine, prepare } = company
+    const note = { ...mine, id: 'notatki', name: 'Notatki', anchor: templateBlockId(day, WEEK_TEMPLATE, 'kawa') }
+    const x = await monday({
+      prepare: (dir) => {
+        prepare(dir)
+        const rel = join(dir, paths.day(day))
+        writeFileSync(rel, JSON.stringify({ ...(JSON.parse(readFileSync(rel, 'utf8')) as RawRecord), blocks: [mine, note] }))
+      }
+    })
+    const own = () => Object.fromEntries((json(x, paths.day(day)).blocks as RawRecord[]).map((b) => [b.id, [b.startMin, b.anchor]]))
+    const remove = (b: string, name: string): WeekFix => ({ id: `remove-${b}`, kind: 'remove', template: WEEK_TEMPLATE, templateName: 'Roboczy', block: b, name, was: null, to: null }) as unknown as WeekFix
+    expect(await answerFixes(x.today, [remove('spacer', 'Samotny spacer'), remove('kawa', 'Kawa')], null)).toBe(true)
+    expect([block(x, 'spacer').in, block(x, 'kawa').in]).toEqual([false, false])
+    expect(own()).toEqual({ telefon: [18 * H, null], notatki: [13 * H + 45, null] })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.filter((e) => e.rel === paths.day(day))).toHaveLength(1)
+    await undoLast()
+    expect([block(x, 'spacer').in, block(x, 'kawa').in]).toEqual([true, true])
+    expect(own()).toEqual({ telefon: [null, mine.anchor], notatki: [null, note.anchor] })
+  })
+
   it('„Cofnij” po zmianie tego bloku w szablonie: odmowa z powodem, wszystko zostaje', async () => {
     const x = await monday()
     await click('week-fixes-accept')

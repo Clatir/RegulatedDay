@@ -84,7 +84,7 @@ import { judgeBlocks } from '../plan/groupRun'
 import { newBlockStart, rememberNewBlockCategory } from '../plan/lastCategory'
 import { edgeSummary, resizeAnswer, resizeAsked, resizeToSend } from '../plan/edgeEdit'
 import { resizePreview, runningEdges, type ResizePreview } from '@shared/engine/resize'
-import { PastButtons, PastFields, usePastEdit } from '../plan/pastEdit'
+import { addedChange, asItRan, PastButtons, PastFields, usePastEdit } from '../plan/pastEdit'
 import { addPast, pastAddsSeen, pastToast, removePastAdds, wasPastAdd } from '../../store/past'
 import { Timeline, type BlockSpan, type DragEdge, type EdgeLimits, type TimelineTrial, type TrialDrag } from '../plan/Timeline'
 import { changeTrial, type Trial } from '../plan/trialEnergy'
@@ -100,7 +100,7 @@ import { NowStrip, nowStripOf } from './NowStrip'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill, categoryStrong } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
-import { clickResize, movedText, moveBegunBlock, newBlocksToast, skipSelfStart, patchDayBlock, pushDayBlocks, putChange, removalWord, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
+import { clickResize, movedText, moveBegunBlock, newBlocksToast, skipSelfStart, patchDayBlock, patchedBlock, pushDayBlocks, putChange, removalWord, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, resizedText, showMoveLine, tellFreed, undoEditToast, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
 import { copyDayBlock } from '../week/weekMove'
 import { addChange, daySwap, daySwapTrial, dragChange, moveOverlap, moveSpread, panelChange, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, type DayChange, type DaySwap } from './dayPush'
@@ -614,6 +614,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   /** The selected block has begun, and how „Usuń” takes it (D336): a running one ends now, one that is over only leaves the plan. */
   const blockFact = block && !draft ? model.state.facts.blocks.get(block.id) : undefined
   const started = blockFact?.startedAt != null
+  // T6669: a block put in after the fact – with the hours it ran, as on the axis.
+  const panelBlock = block && blockPast?.ran && addedPast(blockFact) ? asItRan(block, blockPast, blockFact!.planned!.durationMin) : block
   const begun: 'no' | 'over' | 'open' = !started ? 'no' : isToday && blockFact?.endedAt == null ? 'open' : 'over'
   const byCancel = block != null && !draft && leavesByCancel(block.id, model.snapshot, model.dayFile, { date, plan })
   // D1119: what the block of the panel keeps for good; its save waits for the field the click left (as the length's). One leaving the day too – the panel goes with it, as „Usuń”.
@@ -708,13 +710,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * is the note editor’s (T670): saved, refused, or asked after the send.
    */
   const saveFields = async (b: PlanBlock, patch: Partial<PlanBlock>): Promise<SaveAnswer> => {
-    // D1114: a block put in after the fact – its plan is what happened, so its hours in the plan are the hours it had: both together.
-    if (isAddedPast(b.id) && b.startMin != null && patch.startMin !== null && (patch.startMin !== undefined || patch.durationMin !== undefined)) {
-      const { startMin = b.startMin, durationMin = b.durationMin, ...rest } = patch
-      if (!(await pastEdit.acts.hours(b.id, { startMin, endMin: startMin + durationMin }))) return false
-      // „o godzinie” chosen with the hour it stood at: nothing else is asked.
-      if (!Object.keys(rest).some((k) => (rest as Record<string, unknown>)[k] !== (b as unknown as Record<string, unknown>)[k])) return true
-      patch = rest
+    // D1114, T6669: a block put in after the fact – its hours are those it had, the rest its entry in the plan.
+    if (isAddedPast(b.id)) {
+      const change = addedChange(patch)
+      if ('hours' in change) return pastEdit.acts.hours(b.id, change.hours)
+      patch = change.patch
     }
     // D401: a change of a block of a series in the panel asks its scope; „Tylko to” is the day's own edit (below, as any block's).
     // T3386: a begun occurrence – its „Regeneracja po bloku” alone is the day's own (no question).
@@ -728,7 +728,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const after = { ...b, ...placed.patch }
     const out = placed.others.length
       ? await saveDay(date, raw, (r) => putChange(r, date, plan, { was: b, block: after, patch: placed.patch, others: placed.others }), state)
-      : await patchDayBlock(date, raw, b, placed.patch, state)
+      : await saveDay(date, raw, (r) => patchedBlock(r, date, b, placed.patch, model.ctx.routineCosts), state)
     if (isSaved(out)) void tellFreed(date, freed)
     return saveAnswer(out, state)
   }
@@ -1552,7 +1552,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             key={block.id}
             day={date}
             sayRefusals
-            block={block}
+            block={panelBlock!}
             plan={plan}
             // D662 (T3098): a new block and a block of your own are defined here – one of a template, a series or a layer has its length from there.
             lengthByChoice={lengthByChoiceOf(block, draft ? (stored ?? {}) : null, rangedId.current ?? (stored?.date === date && stored.ranged ? stored.block.id : null))}
@@ -1561,6 +1561,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             // D1120: a new block – the ones added before are offered under „Nazwa”.
             suggest={draft ? { lengthYours: stored?.ranged === true } : undefined}
             onChange={(patch) => notePanelSave(panelSave, block.id, changeBlock(block, patch, draft != null)) as Promise<SaveAnswer>}
+            onEnd={!draft && isAddedPast(block.id) ? (endMin) => void pastEdit.acts.hours(block.id, { endMin }) : undefined}
             // N6 (T2933): a block begun (running, paused, over) has no hint of its length from the history.
             begun={started}
             past={blockPast ? <PastFields past={blockPast} skipped={(m) => skippedHourOf(date, m)} onHours={(h) => void pastEdit.acts.hours(block.id, h)} /> : undefined}
@@ -1588,7 +1589,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               <StepsEditor
                 // T6884: a new block shows its own list, the one its changes are laid on; a saved one without a list of its own – its routine's.
                 steps={routinesOn ? (routineList?.steps ?? block.steps) : stepsBesideRoutine(block, routines, model.dayFile?.routineSteps)}
-                lengthMin={block.durationMin}
+                lengthMin={panelBlock!.durationMin}
                 ticks={!draft}
                 onTick={(id, done) => tickStep(block, id, done)}
                 onOp={(op) => changeSteps(block, op, draft != null, routineList != null)}

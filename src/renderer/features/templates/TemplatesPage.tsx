@@ -364,7 +364,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   // D512: the cost on every tile (`planCosts`), its window only on the template's own blocks.
   const axis = useMemo(() => dayAxis(model, names, null, null, true), [model, names])
   // Template blocks have the day's derived ids: the block of the version is found by its source (a session by its entry, D511).
-  const byPlanId = useMemo(() => axisSources(model.ctx.plan, version.blocks), [model, version.blocks])
+  const byPlanId = useMemo(() => axisSources(model.ctx.plan, version.blocks, model.ctx.date), [model, version.blocks])
   // The day's id of each block of the version (the judgement of the menu counts on the day, T1720).
   const dayIdOf = useMemo(() => new Map([...byPlanId].map(([dayId, of]) => [of, dayId])), [byPlanId])
   // D410: the attachments of the version's blocks (those of the template, by the block's id in it) – 📎N on the tile, a drop of files on it.
@@ -393,18 +393,20 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   }
   const block = version.blocks.find((b) => b.id === selected) ?? null
   // D640: the cost of the version's days before a date inside it – to the start of the next version (the shown version's days only).
-  const nextFrom = template.versions.find((v) => v.from > from)?.from ?? null
+  const next = template.versions.find((v) => v.from > from) ?? null
+  const nextFrom = next?.from ?? null
   const costNote = block ? costsBeforeNote(block, from, nextFrom) : null
   // D649: the same of its length.
   const lengthNote = block ? durationBeforeNote(block, from, nextFrom) : null
   // D1119: the same of its hour; and the blocks that come into the version or leave it from a date – the axis draws one day of it.
   const placeNote = block
     ? placeBeforeNote(block, from, nextFrom, (id) => {
-        const of = version.blocks.find((b) => b.id === id || (isSessionEntry(b) && id === `${SESSION_ANCHOR}${sessionIdOf(b)}`))
-        return of ? blockName(of, names) : 'nieznany blok'
+        // One called off for good from the first day of this version – by its name in the others.
+        const of = [version, ...template.versions].flatMap((v) => v.blocks).find((b) => b.id === id || (isSessionEntry(b) && id === `${SESSION_ANCHOR}${sessionIdOf(b)}`))
+        return of ? blockName(of, names) : null
       })
     : null
-  const dated = useMemo(() => datedBlocks(version.blocks, from, nextFrom), [version.blocks, from, nextFrom])
+  const dated = useMemo(() => datedBlocks(version.blocks, from, next, sample), [version.blocks, from, next, sample])
   const shownBlock = (b: PlanBlock): PlanBlock => {
     const placed = templateBlockPlaced(b, sample)
     return b.durationFrom ? { ...placed, durationMin: templateDurationOn(b, sample) } : placed

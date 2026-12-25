@@ -6,7 +6,7 @@
  */
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
 import type { DayState } from './day'
-import { isPassive } from './facts'
+import { BEGINS, begunSince, isPassive } from './facts'
 import type { TimerDraft } from './timer'
 
 export const CLICK_UNDO_TEXT = {
@@ -40,9 +40,10 @@ const isExtension = (e: AnyEvent): boolean => e.k === 'block.extend' || (e.k ===
 const standsAlone = (e: AnyEvent): boolean => e.k.startsWith('energy.') || e.k === 'block.felt' || e.k === 'question.answer' || e.k === 'water.drink'
 /**
  * Later events the click's events depend on: what begins something (a block whose end is taken back would run beside it) and the end
- * of a request or of „Odcinam się” – it resumes what it held; a block taken back paused after it would wait paused for good.
+ * of a request or of „Odcinam się” – it resumes what it held; a block taken back paused after it would wait paused for good. What only says
+ * what was – when it reaches past the click's first minute (`begunSince`, T6693).
  */
-const DEPENDS = new Set(['block.start', 'block.resume', 'block.restart', 'request.start', 'request.end', 'disconnect.start', 'disconnect.end'])
+const DEPENDS = new Set([...BEGINS, 'request.end', 'disconnect.end', 'work.end'])
 
 const blockOf = (e: AnyEvent): string | null => {
   const b = (e as { block?: unknown }).block
@@ -77,9 +78,10 @@ export function clickUndoEvents(state: DayState, events: readonly AnyEvent[], id
     const answered = new Set(list.filter(isAnswerUndo).map((e) => blockOf(byId.get(String((e as { target?: unknown }).target)) ?? e)).filter((b): b is string => b != null))
     const yours = (e: AnyEvent) => !isPassive(e) && (e as { autoRule?: unknown }).autoRule == null
     const extendsOnly = list.every(isExtension)
-    const touches = (e: AnyEvent) => (!extendsOnly && (DEPENDS.has(e.k) || e.k === 'work.end')) || (blockOf(e) != null && (blocks.has(blockOf(e)!) || (answered.has(blockOf(e)!) && yours(e))))
+    const touches = (e: AnyEvent) => blockOf(e) != null && (blocks.has(blockOf(e)!) || (answered.has(blockOf(e)!) && yours(e)))
     if (restMoved.some((b) => blocks.has(b) || answered.has(b))) return CLICK_UNDO_TEXT.later
-    if (events.some((e) => isKnown(e) && !mine.has(e.id) && !undone.has(e.id) && compareEvents(e, last) > 0 && touches(e))) return CLICK_UNDO_TEXT.later
+    if (!extendsOnly && begunSince(state.facts, events, list, (e) => mine.has(e.id), DEPENDS)) return CLICK_UNDO_TEXT.later
+    if (events.some((e) => isKnown(e) && e.k !== 'block.told' && !mine.has(e.id) && !undone.has(e.id) && compareEvents(e, last) > 0 && touches(e))) return CLICK_UNDO_TEXT.later
   }
   return live.map((e): TimerDraft => ({ k: 'undo', at, target: e.id, reason: 'user' }))
 }
