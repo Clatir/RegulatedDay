@@ -9,6 +9,7 @@ import { runDayAt, TEST_MINUTE } from '../helpers/testClock'
 import { pinClock } from './clock'
 import { expect, test } from './page-errors'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
+import { missedTouch, still } from './touch'
 
 const FOLDER = 'Dokumenty/Regulated Day'
 const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
@@ -59,20 +60,15 @@ async function shot(page: Page, name: string): Promise<void> {
  * `tapped` false – only said, nothing to tap (what was taken).
  */
 async function fits(page: Page, all: Locator, tapped = true): Promise<void> {
+  await still(page)
   const width = await page.evaluate(() => window.innerWidth)
   for (const el of await all.all()) {
     await el.evaluate((e) => e.scrollIntoView({ block: 'center' }))
     const box = (await el.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5)
-    const found = await el.evaluate((e) => {
-      const r = e.getBoundingClientRect()
-      const x = r.left + r.width / 2
-      const mid = r.top + r.height / 2
-      return { reach: [-21, 0, 21].map((dy) => e.contains(document.elementFromPoint(x, mid + dy))), cut: [e, ...e.querySelectorAll('*')].some((c) => getComputedStyle(c).overflow !== 'visible' && c.scrollWidth > c.clientWidth + 1) }
-    })
-    expect(found.cut).toBe(false)
-    if (tapped) expect(found.reach).toEqual([true, true, true])
+    expect(await el.evaluate((e) => [e, ...e.querySelectorAll('*')].some((c) => getComputedStyle(c).overflow !== 'visible' && c.scrollWidth > c.clientWidth + 1))).toBe(false)
+    if (tapped) expect(await missedTouch(el)).toEqual([])
   }
 }
 
