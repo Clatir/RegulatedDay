@@ -16,6 +16,7 @@ import { templateJson } from '@shared/model/defaults'
 import { dayFileFrom, templateFrom, type PlanBlock } from '@shared/model/plan'
 import { requestFrom } from '@shared/model/requests'
 import { featureOn } from '@shared/model/features'
+import type { RoutinesNow } from '@shared/model/routineSteps'
 import type { Routine, RoutineVersion } from '@shared/model/routines'
 import type { Step, StepOp } from '@shared/model/steps'
 import { logicalDayOf } from '@shared/time/day'
@@ -55,7 +56,7 @@ function blockChange(date: string, block: PlanBlock, seen: RawRecord | null | un
  * The routines the window knows now (D473: the list of a block's routine without steps of its own) and whether „Rutyny” are put away (D1130): their steps
  * are not shown then, but the lists written still have them – they come back whole.
  */
-const routinesNow = (): { routines: readonly Routine[]; away: boolean } => ({ routines: useData.getState().routines, away: !featureOn(useData.getState().rd, 'routines') })
+export const routinesNow = (): RoutinesNow => ({ routines: useData.getState().routines, away: !featureOn(useData.getState().rd, 'routines') })
 /** … for what only the card and the switch of the version do: none while they are put away. */
 const cardRoutines = (): readonly Routine[] => {
   const r = routinesNow()
@@ -187,7 +188,7 @@ export function changeTemplateSteps(templateId: string, from: string, blockId: s
     const raw = rawRecord(rel)
     const t = raw ? templateFrom(raw) : null
     if (!raw || !t) return 'Tego szablonu już nie ma.'
-    const out = templateStepsChanged(t, from, blockId, op)
+    const out = templateStepsChanged(t, from, blockId, op, routinesNow())
     if ('error' in out) return out.error
     put(rel, raw, templateJson(out.template, raw))
     return null

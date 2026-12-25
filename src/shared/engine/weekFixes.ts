@@ -10,7 +10,7 @@
 import { blockSamples, durationHint, hintText, type DurationHintRules } from '../durationHint'
 import { durationLabel, logicalClock } from '../format'
 import type { AllDayEvent } from '../model/allDay'
-import { isKnown, type AnyEvent, type DaySnapshot } from '../model/events'
+import { isKnown, type AnyEvent, type CloseHow, type DaySnapshot } from '../model/events'
 import { isSessionEntry, LATE_WAKE_NOW, templateBlockIn, templateDurationOn, templatePlaceOn, type DayFile, type PlanBlock, type Template } from '../model/plan'
 import { settingsOn } from '../model/settings'
 import { worseDayActive } from '../model/worseDay'
@@ -68,10 +68,14 @@ export interface HabitDay {
   /** An ordinary day of its kind – the only one that counts for a habit. */
   ordinary: boolean
   blocks: HabitBlock[]
+  /** Neither closed nor frozen yet: the blocks missing in it are not known to have been left out (`used` null). */
+  open?: true
+  /** An open day as it will be closed „jak zapisano” (`morningHabits`): what the week may say then. */
+  whenClosed?: HabitDay
 }
 
 /** Why a day is no measure of a habit: without you, its type changed, „Wolne”, a worse day, a morning begun later, closed as free or forgotten, a holiday, a trip. */
-function isOrdinary(src: DaySource, snapshot: DaySnapshot, facts: DayFacts, inp: PlanInputs, allDay: readonly AllDayEvent[]): boolean {
+function isOrdinary(src: DaySource, snapshot: DaySnapshot, facts: DayFacts, closed: CloseHow | null, inp: PlanInputs, allDay: readonly AllDayEvent[]): boolean {
   const { date, events, dayFile } = src
   if (!events.some((e) => isKnown(e) && e.k === 'presence.first')) return false
   if (snapshot.dayType === 'wolne' || snapshot.dayType !== defaultDayType(date, settingsOn(inp.changes, date))) return false
@@ -79,16 +83,17 @@ function isOrdinary(src: DaySource, snapshot: DaySnapshot, facts: DayFacts, inp:
   if (worseDayActive(dayFile?.worseDay)) return false
   const late = dayFile?.asked.lateWake
   if (late === 'yes' || late === LATE_WAKE_NOW || dayWakeMin(snapshot, dayFile) !== snapshot.wakeMin) return false
-  if (facts.closed?.how === 'free' || facts.closed?.how === 'unknown') return false
+  if (closed === 'free' || closed === 'unknown') return false
   if (snapshot.holidays?.some((h) => h.market === 'PL' && h.closed)) return false
   return !allDay.some((e) => e.free && e.startDate <= date && date <= e.endDate)
 }
 
 /**
  * What the day says of its template's blocks (D1129). Only a day made in its log (`day.create`) from a template; the blocks of the day's own template – never a
- * session, a series, a lecture, a class of a „zjazd” nor a block of yours.
+ * session, a series, a lecture, a class of a „zjazd” nor a block of yours. `closing` – how the click being counted closes it („Zatwierdź” of the morning, T6889): the
+ * day is read as closed so already; one closed in its log stays as it was closed.
  */
-export function habitDay(src: DaySource, inp: PlanInputs, holidays: HolidayLookup, at: number, allDay: readonly AllDayEvent[] = []): HabitDay {
+export function habitDay(src: DaySource, inp: PlanInputs, holidays: HolidayLookup, at: number, allDay: readonly AllDayEvent[] = [], closing: CloseHow | null = null): HabitDay {
   const { date, dayFile } = src
   const { snapshot, fromLog } = snapshotOf(inp, src, holidays, at)
   const templateId = snapshot.templateId
@@ -106,8 +111,10 @@ export function habitDay(src: DaySource, inp: PlanInputs, holidays: HolidayLooku
     const how = facts.blocks.get(id)?.startHow
     return how === 'given' || how === 'click' || how === 'start'
   }
+  const closed = facts.closed?.how ?? closing
+  const over = facts.frozen != null || closed != null
   // A day „said”: closed as it was or frozen so, and something of it recorded by you – a day nobody recorded says nothing of the blocks missing in it.
-  const said = (facts.frozen != null || facts.closed != null) && [...facts.blocks.values()].some((f) => f.startedAt != null && (given(f.id) || f.startHow === 'plan'))
+  const said = over && [...facts.blocks.values()].some((f) => f.startedAt != null && (given(f.id) || f.startHow === 'plan'))
   const blocks = snapshot.blocks.flatMap((b): HabitBlock[] => {
     if (b.origin !== 'template' || !b.sourceId || b.id !== templateBlockId(date, templateId, b.sourceId)) return []
     const f = facts.blocks.get(b.id)
@@ -130,7 +137,7 @@ export function habitDay(src: DaySource, inp: PlanInputs, holidays: HolidayLooku
       }
     ]
   })
-  return { date, ordinary: isOrdinary(src, snapshot, facts, inp, allDay), blocks }
+  return { date, ordinary: isOrdinary(src, snapshot, facts, closed, inp, allDay), blocks, ...(over ? {} : { open: true as const }) }
 }
 
 /** The days the list of Monday `date` counts: the week that ended, from its Monday to its Sunday. */

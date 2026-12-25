@@ -15,7 +15,7 @@ paths:
   - "tests/e2e-mobile/week-fixes*"
 ---
 
-# „Co poprawić” – godziny i długości z minionego tygodnia (D1129, T6860–T6883)
+# „Co poprawić” – godziny i długości z minionego tygodnia (D1129, T6860–T6883, T6888–T6891)
 
 Źródło prawdy: specyfikacja „Plan poranny” – „„Co poprawić (N)” …”. Lista pod wierszem `sideB` porannej listy (poniedziałek, `sideBShown`); koszty nigdy (D703, D358).
 
@@ -26,6 +26,12 @@ paths:
 - Dwa bloki szablonu o tej samej nazwie (`blockName` bez własnej nazwy = kategoria): nazwa z godziną z szablonu (`templateHours` – także „po bloku”).
 - **Dane** bez nowego IPC: dni tygodnia przez `rd.dayData` (`useWeekFixes`: jeden odczyt naraz, znowu po zmianie danych i co 30 s, ostatni tydzień w pamięci okna), pasek przez `d.day` (`BarMorningPlan.fixes`); oba wołają `morningHabits` i `morningFixes` (`morningInput.ts`). Historia 90 dni tylko, gdy `fixesNeedHistory`.
 - **Nieznane to nie „brak poprawek”:** dzień tygodnia nieczytelny teraz (`unknown` albo ani `complete`, ani `away`) → `morningHabits` = `null`; potrzebna historia nieodczytana albo bez ani jednego dnia → `morningFixes` = `null`. Nigdy nie pomijaj takiego dnia: lista wyszłaby pusta i „Zatwierdź” zamknęłoby ją na tydzień, a blok z tego dnia dostałby „0 z 4 dni”.
+- **Dni, które zamyka to samo „Zatwierdź”** (T6889): „0 z N” liczy tylko dni zamknięte, więc zamknięcie piątku w poniedziałek rano samo dawało poprawkę po zamknięciu listy. `morningClosing(data, dni, picks)` – dzień → sposób, tą samą regułą co `morningWrite` – idzie do
+  `morningHabits(…, closing)` (karta, telefon, Ctrl K: `useMorningList`; pasek: `BarMorningPlan.count`) i `habitDay` czyta ten dzień jak zamknięty. Dzień, który kliknięcie zostawia otwarty (`HabitDay.open`; od `rd.ritualFrom`), niesie `whenClosed`; lista pusta tylko przez niego → `morningFixes` = `null`.
+- **Drugie liczenie przy kliknięciu** (T6890): gdy klik ma zapisać `sideB` (`writesSideB`), po zamknięciach, a przed plikami tydzień czyta się od nowa (`weekFixesNow` w oknie, `BarMorningPlan.fixesNow`); są poprawki albo nie wiadomo → `fixesLeave`: wiersz pominięty w `edit(raw, leave)`, nieliczony jako odpowiedziany gdzie indziej,
+  ze słowami. Lista na ekranie bywa sprzed 30–60 s, a dzień może nie dać się zamknąć – nowe miejsce, które pisze `asked.sideB` za „pomiń”, też musi to zrobić.
+  Odczyty tego liczenia (plik dnia, dni, historia) nigdy nie rzucają – błąd to „nie wiadomo” (T6891): rzucony po zapisanym check-inie i zamknięciach kończył klik bez dymku i bez „Cofnij”.
+- **Klucz pamięci paska** (T6888): w poniedziałek z wierszem obejmuje wszystkie dni `habitDates` (nie tylko cztery ostatnie); historii 90 dni w nim nie ma (za długa na każde odświeżenie) – liczy się z listą co najwyżej minutę i jeszcze raz przy kliknięciu.
 - **„Zatwierdź” niczego z listy nie bierze** (karta, pasek, paleta): `morningWrite` daje wiersz do `waits` ze słowami `fixesWait`, bez `rows` i `files`. `MorningListInput.fixes`: `[]` / brak – sama tabela, `null` – nieznane (wyżej): wiersz też czeka, bez „pomiń” (nigdy nie zamyka listy, której
   nie widać). Tabela to jeden wybór `show` w obu wierszach („pokaż ▸”, „Cała tabela ▸”) – rozwinięta przed listą zostaje z nią; wiersz czekający z powodem (`waits[].why`) nie trzyma paska (`WidgetEngine.ownWaits`). Zaznaczenia – `MorningPicks.fixes` po `WeekFix.id` (id niesie nową wartość: inna liczba = nowe, domyślne zaznaczenie).
 - **Zapis** `answerFixes` (`weekFixesSave.ts`): jeden `trySaveWith` – szablony (`templateWithFixes` od `fixesFrom` = jutro), pliki późniejszych dni (`daysAfterBlocks`), załączniki, na końcu `asked.sideB = 'seen'` dzisiejszego dnia; `after`: szablon – po poprzednich, załączniki – po swoim szablonie, późniejsze dni – po szablonach z usunięciem, odpowiedź – po wszystkich.
@@ -33,4 +39,4 @@ paths:
   Plik dnia czytany w kolejce: odpowiedziany gdzie indziej – nic nie zapisuje (`FIXES_ANSWERED_TEXT`). Dwa urządzenia bez łączności piszą to samo: stała wartość odpowiedzi, data zmiany z dnia, chwila `removedAt` = 04:00 dnia (`withAttachments(…, at)`), nie chwila kliknięcia.
 - **„Cofnij”** – `filesBack` wszystkich plików naraz: zmienione od tego czasu – nic (`FIXES_CHANGED_TEXT`), nieczytelne – `UNDO_KEPT`. Nie sprawdza logu, więc zapisy prowadzącego mu nie przeszkadzają.
 - Bliźniacze liczby: podpowiedź „zwykle trwa …” (`historia-dlugosci.md`) i przegląd kalibracji (`kalibracja-przeglad.md`).
-- Testy: `tests/e2e/weekSeed.ts` – tydzień **przeżyty** w prawdziwym `DataFolder` (dni zakłada prowadzący, bloki idą klikami timera i przesunięciem z osi, dni się zamykają); `seedWeek(dir, opcje, nazwa)` przeżywa każdy tydzień raz na plik testu (sprząta `forgetWeeks`). Nie dopisuj zmyślonych zdarzeń – dodaj dzień do `WeekDayPlan`.
+- Testy: `tests/e2e/weekSeed.ts` – tydzień **przeżyty** w prawdziwym `DataFolder` (dni zakłada prowadzący, bloki idą klikami timera i przesunięciem z osi, dni się zamykają); `seedWeek(dir, opcje, nazwa)` przeżywa każdy tydzień raz na plik testu (sprząta `forgetWeeks`). Nie dopisuj zmyślonych zdarzeń – dodaj dzień do `WeekDayPlan` (`away` – aplikacja nieużywana); gotowe tygodnie: `openFriday`, `walkMissed`.

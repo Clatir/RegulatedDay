@@ -12,10 +12,11 @@
 import type { RawRecord, SeriesScope } from '@shared/api'
 import type { PlanBlock } from '@shared/model/plan'
 import { seriesOfBlock, seriesVersionOn, type Series } from '@shared/model/series'
-import { applyStepOp, type StepOp } from '@shared/model/steps'
+import { ownStepsChanged } from '@shared/model/routineSteps'
+import type { StepOp } from '@shared/model/steps'
 import { useData, type SaveAnswer } from '../../store/data'
 import { featureNow } from '../../store/features'
-import { changeBlockSteps, changeSeriesSteps } from '../../store/steps'
+import { changeBlockSteps, changeSeriesSteps, routinesNow } from '../../store/steps'
 import { blockName, type Names } from '../plan/blockView'
 import { askScope } from '../series/scopeAsk'
 import { occurrenceRuleText } from '../series/seriesForm'
@@ -31,8 +32,7 @@ export function stepsAskScope(o: { date: string; series: readonly Series[]; scop
 
 /**
  * „Rutyny” put away (D1130) and the series of `b` takes its steps from its routine (it has no list of its own): a change of the day's list is the day's own
- * then, never asked about – a list written into the series would take the routine's steps off its other days, and you would not see it. Shown, the question
- * comes as ever.
+ * then, never asked about – as with „Rutyny” shown (T1102): a list of its own written into the series would no longer follow the routine on its other days.
  */
 function seriesOnHiddenRoutine(list: readonly Series[], b: PlanBlock, date: string): boolean {
   if (featureNow('routines')) return false
@@ -53,7 +53,7 @@ export async function saveBlockSteps(
   routineList = false
 ): Promise<SaveAnswer> {
   if (isDraft) {
-    const next = applyStepOp(b.steps, op)
+    const next = ownStepsChanged(b, op, routinesNow())
     if ('error' in next) return false
     o.patchDraft(next.steps)
     return true

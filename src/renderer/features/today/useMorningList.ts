@@ -9,8 +9,8 @@
 import { useMemo } from 'react'
 import { morningMinutes, type morningCases } from '@shared/engine/cases'
 import { checkinPreset, checkinSkipId, CHECKIN_QUESTIONS } from '@shared/engine/checkin'
-import { approvedByYouOf, morningAhead, morningBase, morningCounted, morningDates, morningDeadlines, morningInputsOf, morningOffered, NO_ASKED, previewDay, previewNeed, typeNowOf, type MorningWorld } from '@shared/engine/morningInput'
-import { CHECKIN_ROW, type MorningPicks, type MorningRow, type MorningWrite } from '@shared/engine/morningList'
+import { approvedByYouOf, morningAhead, morningBase, morningCounted, morningDates, morningDayOf, morningDeadlines, morningInputsOf, morningOffered, NO_ASKED, previewDay, previewNeed, typeNowOf } from '@shared/engine/morningInput'
+import { CHECKIN_ROW, morningClosing, type MorningPicks, type MorningRow, type MorningWrite } from '@shared/engine/morningList'
 import type { ShortNight } from '@shared/engine/shortNight'
 import type { Variant } from '@shared/engine/variants'
 import type { WeekFix } from '@shared/engine/weekFixes'
@@ -28,7 +28,7 @@ import { energyOrderCached } from './dayActions'
 import { stepPatch, suggestedGoalsOf } from './goalsStepLogic'
 import type { MorningQueue } from './morningApprove'
 import { useCheckinHint, useShortNight } from './shortNight'
-import { useWeekFixes } from './useWeekFixes'
+import { useWeekFixes, worldNow } from './useWeekFixes'
 
 export { morningDayOf } from '@shared/engine/morningInput'
 
@@ -36,12 +36,6 @@ export { morningDayOf } from '@shared/engine/morningInput'
 const SLEEP_Q = CHECKIN_QUESTIONS.findIndex((q) => q.shortSleep)
 
 const NO_FIXES: readonly WeekFix[] = []
-
-/** The window's records as the shared count of the morning reads them. */
-const worldNow = (): MorningWorld => {
-  const d = useData.getState()
-  return { ...d, calibration: d.view?.calibration === true }
-}
 
 /**
  * What the days around today ask: the holidays, the day after a „zjazd”, the notice of the shift of the sessions; yesterday counted (its blocks left running).
@@ -131,7 +125,8 @@ export function useMorningList(model: DayModel, names: Names): MorningList {
   const offered = useMemo(() => morningOffered(cases.items, requestsOn), [cases.items, requestsOn])
   const deadlines = useMemo(() => morningDeadlines(cases.items, requestsOn, model.ctx.plan, cases.today, rd.general.deadlineDays, asked, offered), [cases.items, requestsOn, model.ctx.plan, cases.today, rd.general.deadlineDays, asked, offered])
 
-  const fixes = useWeekFixes(date, asked, names, worldNow)
+  // D1129: the week as the click leaves it – with the days it closes (T6889).
+  const fixes = useWeekFixes(date, asked, names, morningClosing(date, unclosed.open.map(morningDayOf), picks))
   const base = morningBase({ model, names, requests, series, checkin: checkin ? { shortNight: hint && !accepted ? shortNightNote(hint) : null, ...(accepted ? { accepted: true as const } : {}) } : null, unclosed: unclosed.open, before, ahead: { holidays, lighter }, deadlines, casesToday: cases.today, ...(fixes !== undefined ? { fixes } : {}) })
   // The day with the check-in and the sessions or occurrences called off – counted once per change of the day or of those answers.
   const need = previewNeed(base, picks)

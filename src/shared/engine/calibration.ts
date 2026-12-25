@@ -10,7 +10,7 @@
 import { COST_MAX, COST_MIN } from '../model/blockCosts'
 import { POOLS, type Costs, type Pool } from '../model/categories'
 import { compareEvents, isKnown, wholeRulesDay, type AnyEvent, type CloseHow, type EnergyEvent, type FeltCost } from '../model/events'
-import { durationSteps, templateBlockIn, templateDurationOn, templateVersionOn, type Template } from '../model/plan'
+import { durationSteps, templateBlockIn, templateDurationOn, templateVersionOn, type Template, type TemplateVersion } from '../model/plan'
 import type { RulesSettings } from '../model/settings'
 import { addDays } from '../time/zone'
 import { dayEnd } from '../time/day'
@@ -371,13 +371,31 @@ const sameLength = (a: number, b: number): boolean => Math.abs(a - b) <= Math.ma
 
 /** What else speaks of the templates' lengths (D1129) – the review never says another number, nor the same change twice. */
 export interface TimeOptions {
-  /** The first day measured: a block whose length was set from a day after it (a fix of „Co poprawić”, „Na stałe w szablonie”) is no proposal any more. */
+  /** The first day measured: a block whose length was set from a day after it (`lengthSetSince`) is no proposal any more. */
   since?: string
+  /** The categories approved in this review: opened again it says so of them, though everything they changed was set since. */
+  approved?: (category: string) => boolean
   /**
    * The length the hint „zwykle trwa …” says for a block of the category (D625): the review proposes that very number where both measures say the same change (near
    * the multiplier's length – `WEEK_FIX`); null, or another change – the multiplier's.
    */
   usual?: (category: string, minutes: number) => number | null
+}
+
+/**
+ * Whether the length of a template's block was set from a day after `since` (T6887) – by a fix of „Co poprawić”, „Na stałe w szablonie”, „Szablony”, a review approved: the
+ * block has more than one length over the days from `since` on. Asked of every version, not only of the steps of the one in force: a version made since (an hour
+ * changed, another block) is a copy without the steps gone by (`versionCopy`), and a length changed in „Szablony” never had any. A block put in since is measured
+ * from its first day.
+ */
+export function lengthSetSince(t: Template, block: string, since: string): boolean {
+  const of = (v: TemplateVersion | null) => v?.blocks.find((b) => b.id === block)
+  const days = new Set([since, ...t.versions.flatMap((v) => [v.from, ...durationSteps(of(v) ?? { durationMin: 0 }).map((s) => s.until)])])
+  const lengths = [...days].flatMap((d) => {
+    const b = d < since ? undefined : of(templateVersionOn(t, d))
+    return b && templateBlockIn(b, d) ? [templateDurationOn(b, d)] : []
+  })
+  return new Set(lengths).size > 1
 }
 
 /** The proposals for time: every category with at least 5 samples, with its multiplier and the blocks it changes. */
@@ -396,7 +414,7 @@ export function timeProposals(samples: readonly TimeSample[], templates: readonl
         // D1119: one the version does not have on the day of the review yet, or any more – no block of it.
         if (b.categoryId !== category || b.fixed || !templateBlockIn(b, date)) continue
         // D649: the block's length on the day of the review (a length from a date inside its version – `templateDurationOn`).
-        if (o.since != null && durationSteps(b, o.since).length) {
+        if (o.since != null && lengthSetSince(t, b.id, o.since)) {
           set = true
           continue
         }
@@ -408,8 +426,8 @@ export function timeProposals(samples: readonly TimeSample[], templates: readonl
         blocks.push({ template: t.id, block: b.id, fromMin, toMin })
       }
     }
-    // Everything it would change was set since: nothing left to ask.
-    if (blocks.length || !set) out.push({ category, samples: ratios.length, multiplier, blocks })
+    // Everything it would change was set since: nothing left to ask – approved here, it still says so.
+    if (blocks.length || !set || o.approved?.(category)) out.push({ category, samples: ratios.length, multiplier, blocks })
   }
   return out
 }

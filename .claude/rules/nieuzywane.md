@@ -14,7 +14,7 @@ paths:
   - "tests/unit/features*"
 ---
 
-# „Czego nie używasz?” – funkcje schowane w Ustawieniach (D1130, T6830–T6848)
+# „Czego nie używasz?” – funkcje schowane w Ustawieniach (D1130, T6830–T6848, T6884–T6885)
 
 Źródło prawdy: specyfikacja „Zakres 1.0” – „Moduły”, „Czego nie używasz?”. Rozszerza D94, zmienia D471.
 
@@ -29,7 +29,7 @@ paths:
 - „Macierz”: `CasesPage` bez przełącznika i na listach; `setView` niczego wtedy nie zapamiętuje (także przy nowej prośbie, T6847) – po włączeniu macierz wraca.
 - Plan poranny: `morningBase` nie robi wiersza `goals` / `sideB` – jedno miejsce dla karty, paska („Zatwierdź” – `main/data/morning.ts`), Ctrl K i telefonu, więc nic się za nie nie zapisuje.
 - „Rutyny” schowane zmieniają tylko widok, nigdy zapis (T6843). Funkcje kroków dostają pełną listę rutyn i `away` (`EngineInput.noRoutines`, `routinesNow()`, `DayBlockAt.away`): `shownSteps(…, away)` / `stepsBesideRoutine`
-  pokazują własną listę bloku bez kroków rutyny, rozpoznanych po id (rutyna teraz, obie wersje, i wpis `routineSteps` dnia); bez dnia (szablon, seria, „Tydzień”, Ctrl K) – `ownSteps` (T6848). `dayStepsRaw`
+  pokazują własną listę bloku bez kroków rutyny, rozpoznanych po id (rutyna teraz, obie wersje, i wpis `routineSteps` dnia); bez dnia (szablon, seria, „Tydzień”, Ctrl K) – `ownSteps` (T6848). Zapis bez dnia (szablon, seria, szkic nowego bloku) – `ownStepsChanged(b, op, routinesNow)` (T6885): operacja idzie na listę rutyny, więc jej kroki zostają w następnych dniach; po usunięciu ostatniego Twojego kroku – `[]`, blok znowu bierze z rutyny. Seria czyta rutyny i `features` w procesie głównym (`routinesNow` w `main/data/series.ts`), ustawienia nieczytelne – odmowa. `dayStepsRaw`
   zapisuje listę rutyny z operacją jak zwykle (T1102), a wpis `routineSteps` zostaje obok niej; `tickEdits`: `finished` i N z M z tego, co widać, `block.steps` całe. Karta, wersja i zapis rutyny –
   `[]` (`cardRoutines()`, `useDueRoutines()`). Seria biorąca kroki z rutyny (`seriesOnHiddenRoutine`) nie pyta o zakres (T6844). Nowe miejsce, które pisze kroki: pełna lista, nigdy to, co widać.
 - Rutyna jako źródło: nazwy, koszty, długości i dane idą dalej pełną listą (`names`, silnik). Przyciski „Zapisz na stałe w …” (`tileSource`, `blockLengthSource`, `planSourceSaves` `noRoutines`) znikają przy źródle

@@ -5,11 +5,11 @@
  * signals.
  */
 import { describe, expect, it } from 'vitest'
-import { calibrationPeriod, costEvidence, costProposals, inCalibration, reviewPrompt, timeProposals, timeSamples, type CalibrationDay, type CostEvidence } from '@shared/engine/calibration'
+import { calibrationPeriod, costEvidence, costProposals, inCalibration, lengthSetSince, reviewPrompt, timeProposals, timeSamples, type CalibrationDay, type CostEvidence } from '@shared/engine/calibration'
 import type { Pool } from '@shared/model/categories'
 import type { Answer } from '@shared/model/events'
 import { templateWithDuration } from '@shared/engine/templateCost'
-import { planBlock, type Template } from '@shared/model/plan'
+import { durationSteps, planBlock, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
 import { DEFAULT_SETTINGS, type RulesSettings } from '@shared/model/settings'
 import { modulesOfDay } from '@shared/engine/sideB'
 import { dayEnd } from '@shared/time/day'
@@ -154,6 +154,40 @@ describe('propozycje przeglądu', () => {
     // Set before the measuring began: measured with it – a proposal as any.
     expect(left(set(['x'], '2026-10-20'))[0]!.blocks.map((b) => b.block)).toEqual(['x', 'y'])
     expect(left(set(['x', 'y'], '2026-11-10'))).toEqual([])
+  })
+
+  it('długość ustawiona po początku pomiaru: każda droga, także po następnej wersji szablonu; blok dodany od tego czasu i inna zmiana bloku – mierzone jak zwykle (T6887)', () => {
+    const since = '2026-11-02'
+    const at = (t: Template, from: string, patch: (id: string) => object, more: PlanBlock[] = []) =>
+      withTemplateVersion(t, from, (v) => ({ blocks: [...v.blocks.map((b) => ({ ...b, ...patch(b.id) })), ...more] }))
+    const only = (id: string, patch: object) => (x: string) => (x === id ? patch : {})
+    const set = (t: Template) => ['x', 'y'].filter((id) => lengthSetSince(t, id, since))
+    const accepted = templateWithDuration(template, { date: '2026-11-10', blockId: 'x', today: '2026-11-09' }, 75)
+    if (typeof accepted === 'string') throw new Error(accepted)
+    expect(set(template)).toEqual([])
+    expect(set(accepted.template)).toEqual(['x'])
+    // A version made later has the block's 75 min and no step of the 60 gone by.
+    const later = at(accepted.template, '2026-11-15', only('y', { startMin: 610 }))
+    expect(durationSteps(later.versions.at(-1)!.blocks[0]!)).toEqual([])
+    expect(set(later)).toEqual(['x'])
+    // Changed in „Szablony”: a version of its own, of now or of a day to come.
+    expect(set(at(template, '2026-11-12', only('y', { durationMin: 40 })))).toEqual(['y'])
+    expect(set(at(template, '2026-11-24', only('y', { durationMin: 40 })))).toEqual(['y'])
+    expect(set(at(template, '2026-11-12', only('y', { startMin: 610, note: 'n' })))).toEqual([])
+    // Before the measuring began, or on its first day: every length measured is of the new one.
+    expect(set(at(template, '2026-10-20', only('x', { durationMin: 75 })))).toEqual([])
+    expect(set(at(template, since, only('x', { durationMin: 75 })))).toEqual([])
+    // A block put in since: one length on all its days; changed again after that – set.
+    const added = at(template, '2026-11-10', () => ({}), [planBlock({ id: 'w', categoryId: 'analiza', startMin: 900, durationMin: 30 })])
+    expect(lengthSetSince(added, 'w', since)).toBe(false)
+    expect(lengthSetSince(at(added, '2026-11-14', only('w', { durationMin: 45 })), 'w', since)).toBe(true)
+
+    // The review: the block left alone; a category approved here stays on its list, with nothing more to change.
+    const s = { category: 'analiza', plannedMin: 60, realMin: 84 }
+    const both = at(later, '2026-11-16', only('y', { durationMin: 35 }))
+    const ask = (approved: boolean) => timeProposals([s, s, s, s, s], [both], '2026-11-20', { since, approved: () => approved })
+    expect(ask(false)).toEqual([])
+    expect(ask(true).map((p) => [p.category, p.blocks])).toEqual([['analiza', []]])
   })
 
   it('koszty: z co najmniej 5 dni z kategorią – zmiana kosztu bloku (całości, D695), która przewidziałaby sygnały, w zakresie −100…100 (D568)', () => {

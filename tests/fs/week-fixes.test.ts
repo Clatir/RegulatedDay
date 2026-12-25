@@ -4,9 +4,9 @@
  * clicked or put elsewhere – never from what ran by the plan; a day unlike the others is no habit; the bar's „Zatwierdź” takes none of the fixes – nor closes a list
  * it cannot count, a log of the week not readable now.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DayData, RawRecord } from '@shared/api'
 import type { Names } from '@shared/blockName'
@@ -17,18 +17,18 @@ import { paths } from '@shared/data/paths'
 import { durationHint, hintRulesOf } from '@shared/durationHint'
 import { templateBlockId } from '@shared/engine/createDay'
 import { fixesFrom, fixesNeedHistory, morningFixes, morningHabits, type MorningWorld } from '@shared/engine/morningInput'
-import { morningBarDetail } from '@shared/engine/morningList'
+import { morningBarDetail, type MorningWrite } from '@shared/engine/morningList'
 import { fixChange, habitDates, templateWithFixes, type HabitDay, type WeekFix } from '@shared/engine/weekFixes'
 import { allDayDraft } from '@shared/model/allDay'
 import { templateJson } from '@shared/model/defaults'
-import { templateFrom } from '@shared/model/plan'
-import { DEFAULT_GENERAL } from '@shared/model/rd'
+import { durationSteps, templateFrom, withTemplateVersion, type Template } from '@shared/model/plan'
+import { DEFAULT_GENERAL, proposalKey } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { nodeFs } from '../../src/main/data/fsio'
 import { DataHub } from '../../src/main/data/hub'
-import { forgetWeeks, seedWeek, WEEK_BLOCKS, WEEK_DAYS, WEEK_TEMPLATE, WEEK_TODAY, type WeekDayPlan } from '../e2e/weekSeed'
+import { forgetWeeks, longAnalysis, openFriday, seedWeek, walkMissed, WEEK_BLOCKS, WEEK_DAYS, WEEK_TEMPLATE, WEEK_TODAY, type WeekDayPlan } from '../e2e/weekSeed'
 
 type Logged = Record<string, unknown> & { k: string }
 const DEFAULT_RULES = hintRulesOf(DEFAULT_GENERAL)
@@ -51,8 +51,9 @@ afterAll(forgetWeeks)
 // A week is lived in the first test that needs it.
 vi.setConfig({ testTimeout: 90_000 })
 
-async function week(o: Parameters<typeof seedWeek>[1], name?: string, pc = 'pca') {
-  const seed = await seedWeek(dir, o, name)
+/** `o` null – the folder is there already (the week lived before by the test). */
+async function week(o: Parameters<typeof seedWeek>[1] | null, name?: string, pc = 'pca') {
+  const seed = o ? await seedWeek(dir, o, name) : { today: WEEK_TODAY, week: MON, at: placeLogical(WEEK_TODAY, 8 * 60), template: paths.record('template', WEEK_TEMPLATE) }
   vi.useFakeTimers({ toFake: ['Date'], now: seed.at })
   const hub = new DataHub({ userData: join(top, pc), computer: () => pc, computerName: pc, appVersion: '1.75.0', runId: `run-${pc}`, holidays: marketDay, idleSeconds: () => 0, log: () => undefined, writeGuardPlan: false, ritualScreens: true, extraBackupDir: () => null, previousVersion: () => null, onChange: () => undefined })
   open.push(hub)
@@ -69,13 +70,15 @@ async function week(o: Parameters<typeof seedWeek>[1], name?: string, pc = 'pca'
     return morningHabits(seed.today, read, { ...world, ...change.world }, seed.at)!
   }
   const fixes = (h: HabitDay[], w: Partial<MorningWorld> = {}): WeekFix[] => morningFixes(seed.today, h, { ...world, ...w }, names, history)!
-  return { seed, hub, view, world, names, history, habits, fixes }
+  return { seed, hub, view, world, names, days, history, habits, fixes }
 }
 const said = (list: readonly WeekFix[]) =>
   list.map((f) => {
     const c = fixChange(f)
     return `${f.preset ? 'x' : '-'} ${f.text} | ${'words' in c ? c.words : `${c.was} → ${c.to}`}`
   })
+/** The row „Strona B” left waiting – the days not closed wait beside it. */
+const ofWeek = (m: { write: MorningWrite }) => m.write.waits.filter((x) => x.row === 'sideB')
 const of = (h: readonly HabitDay[], block: string) => h.flatMap((d) => d.blocks.filter((b) => b.block === block))
 
 describe('„Co poprawić” z prawdziwych zapisów tygodnia (D1129)', () => {
@@ -122,6 +125,91 @@ describe('„Co poprawić” z prawdziwych zapisów tygodnia (D1129)', () => {
     expect(said(morningFixes(w.seed.today, morningHabits(w.seed.today, await days(), w.world, w.seed.at), w.world, w.names, await w.hub.durationHistory())!)).toHaveLength(3)
   })
 
+  describe('piątek otwarty jeszcze w poniedziałek (T6889)', () => {
+    const asked = (w: Awaited<ReturnType<typeof week>>) => (JSON.parse(readFileSync(join(dir, paths.day(w.seed.today)), 'utf8')) as RawRecord).asked as Record<string, string> | undefined
+    const FRI = addDays(MON, 4)
+
+    it('dzień, który zamyka to samo „Zatwierdź”, liczy się w liście jak zamknięty: poprawka widoczna przed kliknięciem, wiersz czeka i po kliknięciu dalej stoi', async () => {
+      const w = await week(openFriday(true), 'piatek-z-koncem')
+      // As the logs have it now: Friday open – two days say nothing of the walk yet.
+      expect(of(w.habits(), 'spacer').map((b) => b.used)).toEqual([false, false, null])
+      const m = (await w.hub.morning!.list())!
+      expect(m.write.closes.map((c) => [c.date, c.how])).toEqual([[FRI, 'asWritten']])
+      expect(m.write.rows).not.toContain('sideB')
+      expect(ofWeek(m)).toEqual([{ row: 'sideB', label: '1 poprawka szablonu', why: 'przyjmuje ją tylko „Przyjmij zaznaczone”' }])
+      const why: string[] = []
+      expect((await w.hub.morning!.approve(m, (x) => why.push(x)))?.text).toMatch(/^Zapisano 2 odpowiedzi/)
+      expect(why).toEqual([])
+      expect(asked(w)?.sideB).toBeUndefined()
+      const days = Object.fromEntries(await Promise.all(habitDates(w.seed.today).map(async (d) => [d, await w.hub.day(d)] as const)))
+      const after = morningHabits(w.seed.today, days, w.world, w.seed.at)!
+      expect(of(after, 'spacer').map((b) => b.used)).toEqual([false, false, false])
+      expect(said(w.fixes(after))).toEqual(['- Samotny spacer: 0 z 3 dni | usuń z szablonu'])
+      // The very days the list had counted with: nothing of it changed by the click.
+      expect(morningHabits(w.seed.today, days, w.world, w.seed.at, { [FRI]: 'free' })).toEqual(after)
+    })
+
+    it('piątek bez odpowiedzi albo dni pominięte: wiersz czeka na ten dzień; zamknięty jako „wolne” – bez poprawki, wiersz jak zwykle', async () => {
+      const w = await week(openFriday(false), 'piatek-bez-konca')
+      for (const skip of [false, true]) {
+        const m = (await w.hub.morning!.list(skip))!
+        expect(m.write.closes).toEqual([])
+        expect(ofWeek(m)).toEqual([{ row: 'sideB', label: 'Strona B tygodnia', why: 'poprawki szablonu nie są jeszcze policzone' }])
+        expect(m.write.waits.some((x) => x.row === `day:${FRI}`)).toBe(!skip)
+      }
+      const count = (how?: 'free' | 'unknown' | 'asWritten', world = w.world) =>
+        morningFixes(w.seed.today, morningHabits(w.seed.today, w.days, world, w.seed.at, how ? { [FRI]: how } : {}), world, w.names, w.history)
+      expect(count()).toBeNull()
+      expect(count('asWritten')?.map((f) => f.kind)).toEqual(['remove'])
+      expect(count('free')).toEqual([])
+      expect(count('unknown')).toEqual([])
+      // No ritual yet on that day: nobody ever closes it here – the row is not held for it.
+      expect(count(undefined, { ...w.world, rd: { ...w.world.rd, ritualFrom: addDays(MON, 5) } })).toEqual([])
+      expect(count(undefined, { ...w.world, rd: { ...w.world.rd, ritualFrom: null } })).toEqual([])
+      // The click itself: the row stays, the rest goes in.
+      const m = (await w.hub.morning!.list())!
+      expect((await w.hub.morning!.approve(m, () => undefined))?.text).toMatch(/^Zapisano 1 odpowiedź/)
+      expect(asked(w)?.sideB).toBeUndefined()
+    })
+  })
+
+  it('log dnia sprzed sześciu dni dochodzi z innego komputera w tej samej minucie: pasek liczy od nowa (T6888), a kliknięcie w listę sprzed chwili wiersza nie zamyka (T6890)', async () => {
+    // Tuesday's log is not here yet.
+    const w0 = await seedWeek(dir, walkMissed, 'log-w-drodze')
+    const log = dirname(join(dir, paths.log(addDays(w0.week, 1), 'pca')))
+    const later = join(top, 'w-drodze')
+    cpSync(log, later, { recursive: true })
+    rmSync(log, { recursive: true })
+    const w = await week(null, undefined, 'pcb')
+    const before = (await w.hub.morning!.list())!
+    expect(before.write.rows).toContain('sideB')
+    expect(before.write.words).toContain('Strona B pominięta')
+    cpSync(later, log, { recursive: true })
+    const now = (await w.hub.morning!.list())!
+    expect(now.write.rows).not.toContain('sideB')
+    expect(ofWeek(now)).toEqual([{ row: 'sideB', label: '1 poprawka szablonu', why: 'przyjmuje ją tylko „Przyjmij zaznaczone”' }])
+    // The line drawn a moment ago and clicked: what it said of the week is not so any more.
+    const why: string[] = []
+    const done = await w.hub.morning!.approve(before, (x) => why.push(x))
+    expect(done?.text).toMatch(/^Zapisano \d z \d odpowiedzi – reszta czeka/)
+    expect(why).toEqual(['Strona B tygodnia czeka: 1 poprawka szablonu.'])
+    expect((JSON.parse(readFileSync(join(dir, paths.day(w.seed.today)), 'utf8')) as RawRecord).asked).toBeUndefined()
+    expect(await w.hub.morning!.undo(done!, (x) => why.push(x))).toBe('all')
+  })
+
+  it('historia, która doszła między liczeniem a kliknięciem, daje długość: wiersz zostaje (T6890)', async () => {
+    const w = await week(longAnalysis, 'dlugosc')
+    expect(w.fixes(w.habits()).map((f) => f.kind)).toEqual(['length'])
+    const none = vi.spyOn(w.hub.service!.folder, 'durationHistory').mockResolvedValue({ ...w.history, byCategory: {} })
+    const m = (await w.hub.morning!.list())!
+    expect(m.write.rows).toContain('sideB')
+    none.mockRestore()
+    const why: string[] = []
+    await w.hub.morning!.approve(m, (x) => why.push(x))
+    expect(why).toEqual(['Strona B tygodnia czeka: 1 poprawka szablonu.'])
+    expect((JSON.parse(readFileSync(join(dir, paths.day(w.seed.today)), 'utf8')) as RawRecord).asked).toBeUndefined()
+  })
+
   it('historii 90 dni nie da się odczytać, a tydzień ma długości – lista nieznana, nie lista bez nich; podpowiedź wyłączona – lista bez długości', async () => {
     const w = await week({})
     const h = w.habits()
@@ -147,6 +235,56 @@ describe('„Co poprawić” z prawdziwych zapisów tygodnia (D1129)', () => {
     if (typeof r === 'string') throw new Error(r)
     expect((await w.hub.edit([recordEdit(w.seed.template, raw, templateJson(r.template, raw))!])).map((o) => o.status)).toEqual(['applied'])
     expect(await review()).toEqual([])
+  })
+
+  it('długość ustawiona w trakcie pomiaru nie wraca w przeglądzie: także po następnej wersji szablonu, zmieniona w „Szablonach” i po cofnięciu – wraca (T6887)', async () => {
+    const w = await week({ days: WEEK_DAYS.map((d) => ({ ...d, close: 'ritual' })) }, 'rytual')
+    const template = join(dir, w.seed.template)
+    const now = () => JSON.parse(readFileSync(template, 'utf8')) as RawRecord
+    /** The review's line of „Analiza” (another category of the week, as long as planned, has a line without blocks). */
+    const time = async () => (await w.hub.calibration()).time.filter((p) => p.category === 'analiza')
+    const review = async () => (await time()).flatMap((p) => p.blocks.map((b) => [b.block, b.fromMin, b.toMin]))
+    const save = async (t: Template | string) => {
+      if (typeof t === 'string') throw new Error(t)
+      expect((await w.hub.edit([recordEdit(w.seed.template, now(), templateJson(t, now()))!])).map((o) => o.status)).toEqual(['applied'])
+    }
+    const back = async (to: RawRecord) => expect((await w.hub.edit([recordEdit(w.seed.template, now(), to)!])).map((o) => o.status)).toEqual(['applied'])
+    const first = now()
+    const [asked] = await review()
+    expect(asked).toEqual(['analiza', 60, 75])
+    /** A change of a block on the page „Szablony”: a version from `from`. */
+    const changed = (block: string, patch: object, from: string) => withTemplateVersion(templateFrom(now())!, from, (v) => ({ blocks: v.blocks.map((b) => (b.id === block ? { ...b, ...patch } : b)) }))
+
+    // Accepted in „Co poprawić”, then on Wednesday another hour of „Obiad”: its new version keeps no steps of the lengths gone by.
+    const length = w.fixes(w.habits()).find((f) => f.kind === 'length')!
+    const r = templateWithFixes(templateFrom(now())!, [length], fixesFrom(w.seed.today))
+    if (typeof r === 'string') throw new Error(r)
+    await save(r.template)
+    vi.setSystemTime(placeLogical(addDays(w.seed.today, 2), 8 * 60))
+    await save(changed('obiad', { startMin: 14 * 60 }, addDays(w.seed.today, 2)))
+    const lately = templateFrom(now())!.versions.at(-1)!.blocks.find((b) => b.id === 'analiza')!
+    expect([lately.durationMin, durationSteps(lately).length]).toEqual([75, 0])
+    expect(await time()).toEqual([])
+
+    // The length changed in „Szablony” – a version without any steps; from the next Monday too.
+    await back(first)
+    expect(await review()).toEqual([asked])
+    await save(changed('analiza', { durationMin: 90 }, addDays(w.seed.today, 1)))
+    expect(await time()).toEqual([])
+    await back(first)
+    await save(changed('analiza', { durationMin: 90 }, addDays(w.seed.today, 7)))
+    expect(await time()).toEqual([])
+    // Another field of it changed there: the length is as measured.
+    await back(first)
+    await save(changed('analiza', { note: 'notatka' }, addDays(w.seed.today, 1)))
+    expect(await review()).toEqual([asked])
+
+    // Approved in this review (a version from today): opened again, it says so and asks no more.
+    await back(first)
+    await save(changed('analiza', { durationMin: 75 }, addDays(w.seed.today, 2)))
+    const rd = JSON.parse(readFileSync(join(dir, paths.settings), 'utf8')) as RawRecord
+    await w.hub.edit([recordEdit(paths.settings, rd, { ...rd, calibrationReview: { deferrals: 0, reviewed: null, applied: [proposalKey('time', 'analiza')] } })!])
+    expect((await time()).map((p) => [p.category, p.blocks])).toEqual([['analiza', []]])
   })
 
   it('co poszło samo według planu nie jest dowodem; godzina, na którą blok przesunięto, i blok, który się odbył – są', async () => {

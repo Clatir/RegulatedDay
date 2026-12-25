@@ -31,7 +31,10 @@ import {
   type TodayDay,
   withStepsOp
 } from '@shared/engine/series'
-import { stepOpFrom } from '@shared/model/steps'
+import { featureOn } from '@shared/model/features'
+import { rdFrom } from '@shared/model/rd'
+import type { RoutinesNow } from '@shared/model/routineSteps'
+import { stepOpFrom, type StepOp } from '@shared/model/steps'
 import { newId } from '@shared/model/ids'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import {
@@ -153,6 +156,20 @@ async function dayOf(io: SeriesIo, b: Base, date: string, raw: RawRecord | null)
   const nextFile = await io.folder.dayFile(addDays(date, 1), true).catch(() => null)
   const ctx = dayContextOf(b.inp, { date, events: read.events, dayFile: raw ? dayFileFrom(raw, date) : null, nextFile }, io.holidays, b.now)
   return { ctx, state: computeDay(ctx) }
+}
+
+/**
+ * The routines and whether „Rutyny” are put away, for a change of a series' steps (D1130, `ownStepsChanged`) – as this computer has the settings now; not readable –
+ * nothing is written: a list without the steps of a routine you do not see would take them off every occurrence to come.
+ */
+async function routinesNow(io: SeriesIo, b: Base, op: StepOp | undefined): Promise<RoutinesNow | undefined> {
+  if (!op) return undefined
+  try {
+    const rd = rdFrom((await io.folder.recordView(paths.settings)) ?? undefined)
+    return { routines: b.inp.routines, away: !featureOn(rd, 'routines') }
+  } catch {
+    throw new SeriesEditError('invalid', 'Ustawienia są teraz nieczytelne – nic nie zostało zapisane, spróbuj za chwilę.')
+  }
 }
 
 const begun = (day: TodayDay, id: string): boolean => {
@@ -391,10 +408,11 @@ export function seriesChange(io: SeriesIo, target: unknown, scope: unknown, patc
       const tg = await targetOf(io, b, target)
       const s = tg.series
       const p0 = patchFrom(patch, b.today)
+      const now = await routinesNow(io, b, p0?.stepsOp)
       if (scope === 'only') {
         if (!tg.date || !tg.block || !p0 || (!p0.block && !p0.stepsOp)) throw new SeriesEditError('invalid', '„Tylko to” zmienia jedno wystąpienie – wybierz blok dnia.')
         // The occurrence's list changed by the op as the day holds it now (T790).
-        const listed = withStepsOp(tg.block, p0.stepsOp)
+        const listed = withStepsOp(tg.block, p0.stepsOp, now)
         if ('error' in listed) throw new SeriesEditError('invalid', listed.error)
         // The occurrence's own fields with the change (checked as a block of a file).
         const own = seriesBlockFrom({ ...listed, ...p0.block, startMin: p0.block?.startMin ?? plannedStartMin(tg.block, tg.day!.ctx.plan) })
@@ -408,7 +426,7 @@ export function seriesChange(io: SeriesIo, target: unknown, scope: unknown, patc
       const from = scope === 'all' ? b.today : tg.date && tg.date > b.today ? tg.date : b.today
       const p = p0 && blockPatched(s, p0, from < s.start ? s.start : from)
       if (!p) throw new SeriesEditError('invalid', 'Zmiana serii jest niepełna.')
-      let changed = changedFrom(s, from, p)
+      let changed = changedFrom(s, from, p, now)
       const lastBefore = b.inp.series.find((x) => x.series.id === s.id)?.last ?? null
       const endChanged = p.until !== undefined || p.count !== undefined
       if (endChanged) {
@@ -426,7 +444,7 @@ export function seriesChange(io: SeriesIo, target: unknown, scope: unknown, patc
       const entryOf = async (date: string) => dayFileFrom((await t.get(paths.day(date))) ?? {}, date).blocks.find((x) => x.id === tb!.id) ?? null
       const own = tg.date && tb && (p.block || p.stepsOp) && tg.date >= b.today && !(tg.date === b.today && tg.day && begun(tg.day, tb.id)) ? await entryOf(tg.date) : null
       // Its own entry with the change: the fields, and the op on the entry's own list (refused there – the list as it was).
-      const ownNext = own ? withStepsOp({ ...own, ...p.block }, p.stepsOp) : null
+      const ownNext = own ? withStepsOp({ ...own, ...p.block }, p.stepsOp, now) : null
       const ownAfter = own && ownNext ? ('error' in ownNext ? { ...own, ...p.block } : ownNext) : null
       if (own && ownAfter && tg.date! > b.today) {
         const r = paths.day(tg.date!)

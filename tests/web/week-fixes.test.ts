@@ -5,8 +5,9 @@
  * one „Cofnij”, all of it or none; „Nie teraz” – only the answer; „Zatwierdź” takes and closes nothing of the list and says so. Another device: the list goes with
  * its answer, and the same answer given on both writes the same.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import type { EditEntry, RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
@@ -20,7 +21,7 @@ import { addDays } from '@shared/time/zone'
 import { reloadData, updateRecord } from '@renderer/store/data'
 import { setMorningPicks, useUi } from '@renderer/store/ui'
 import { answerFixes, FIXES_ANSWERED_TEXT, FIXES_CHANGED_TEXT, FIXES_CLOSED_TEXT } from '@renderer/features/today/weekFixesSave'
-import { forgetWeeks, seedWeek, WEEK_TEMPLATE, WEEK_TODAY } from '../e2e/weekSeed'
+import { forgetWeeks, longAnalysis, openFriday, seedWeek, walkMissed, WEEK_TEMPLATE, WEEK_TODAY } from '../e2e/weekSeed'
 import { click, openMorning, q, rows, toasts, undoLast, until, type Morning } from './morningFolder'
 
 /** The data folder's own access to the disk – by its path (its types belong to the node project). */
@@ -203,6 +204,159 @@ describe('lista (makieta B)', () => {
     } finally {
       release!()
     }
+  })
+
+  describe('tydzień z otwartym jeszcze piątkiem', () => {
+    const FRI = addDays(WEEK_TODAY, -3)
+    const LEFT = 'Strona B tygodnia (poprawki szablonu nie są jeszcze policzone)'
+    const day = () => rows().find((r) => r.startsWith(`day:${FRI}=`))?.split('=')[1]
+    const chips = () => [...document.querySelectorAll('[data-testid="side-b"] button[data-testid^="side-b-"]')].map((b) => b.textContent)
+    const fill = (dir: string) => seedWeek(dir, openFriday(true), 'piatek')
+    /** The plan approved folds the card when its click ends: opened again, whenever that is. */
+    const opened = (ok: () => boolean, what: string) => until(() => (q('morning-steps') ?? q('morning-toggle')!.click(), ok()), what)
+
+    it.each([
+      ['komputer', false],
+      ['telefon', true]
+    ])('%s: poprawka z dnia, który zamyka to samo „Zatwierdź”, stoi na karcie przed kliknięciem i po nim; słowa jak na pasku (T6889)', async (_name, compact) => {
+      const x = await monday({ fill, compact })
+      expect(day()).toBe('asWritten')
+      expect(ticks()).toEqual(['- Samotny spacer: 0 z 3 dniusuń z szablonu'])
+      expect(chips()).toEqual(['Cała tabela ▸'])
+      const bar = (x.hub as unknown as { morning: { list(): Promise<{ write: MorningWrite }> } }).morning
+      const { write } = await bar.list()
+      expect(q('morning-words')!.textContent).toBe(`Zapisze: ${write.words.join(', ')}`)
+      expect(q('morning-waits')!.textContent).toContain('1 poprawka szablonu')
+      expect(write.waits.map((w) => w.label)).toContain('1 poprawka szablonu')
+      await click('morning-approve')
+      await toast('Zapisano 2 odpowiedzi')
+      expect(x.events(FRI, 'ritual.close').map((e) => e.how)).toEqual(['asWritten'])
+      expect(answer(x)).toBeUndefined()
+      await opened(() => q('week-fixes') != null && day() == null, 'lista po zamknięciu piątku')
+      expect(ticks()).toEqual(['- Samotny spacer: 0 z 3 dniusuń z szablonu'])
+      // Taken back: Friday open again, the list with it as before.
+      await undoLast()
+      await until(() => day() === 'asWritten' && q('week-fixes') != null, 'po „Cofnij”')
+    })
+
+    it('piątek bez odpowiedzi – wiersz czeka na niego i „Zatwierdź” go nie zamyka; „wolne” – bez poprawki, „pomiń” jak zwykle', async () => {
+      const x = await monday({ fill })
+      await click(`unclosed-aswritten-${FRI}`)
+      await until(() => day() === '' && q('week-fixes') == null, 'piątek zostaje otwarty')
+      expect(chips()).toEqual(['pokaż ▸'])
+      expect(q('morning-waits')!.textContent).toContain(LEFT)
+      await click('morning-approve')
+      await toast('Zapisano')
+      expect(answer(x)).toBeUndefined()
+      expect(x.events(FRI, 'ritual.close')).toEqual([])
+      // The answers are held till the click is over.
+      await opened(() => (q(`unclosed-free-${FRI}`) as unknown as { disabled: boolean } | null)?.disabled === false, 'karta po zatwierdzeniu')
+      await click(`unclosed-free-${FRI}`)
+      await opened(() => chips().length === 2, '„pomiń” wraca')
+      expect(q('week-fixes')).toBeNull()
+      await click('morning-approve')
+      await until(() => answer(x) === 'seen', 'odpowiedź')
+      expect(x.events(FRI, 'ritual.close').map((e) => e.how)).toEqual(['free'])
+    })
+
+    /** „wolne” on Friday: the week has nothing to correct then, so the click closes the row „Strona B” too. */
+    const freeFriday = async () => {
+      await click(`unclosed-free-${FRI}`)
+      await until(() => day() === 'free' && chips().join() === 'pomiń,pokaż ▸', '„wolne” – tydzień bez poprawek')
+    }
+
+    it.each([
+      ['folder danych znika w połowie kliknięcia: mówi dlaczego, a to, co weszło, ma „Cofnij”', true],
+      ['jeden odczyt pliku dnia się nie udaje: sam wiersz „Strona B” czeka, reszta się zapisuje', false]
+    ])('%s (T6891)', async (_name, forGood) => {
+      let away = false
+      const x = await monday({
+        fill,
+        wrap: (rd) => {
+          const [close, files] = [rd.closeDay!, rd.dayFiles!]
+          rd.closeDay = async (...a) => {
+            const r = await close(...a)
+            away = true
+            return r
+          }
+          // As the hub without its folder answers; the days of the other questions of the morning are read by many at once.
+          rd.dayFiles = async (dates) => {
+            if (!away || dates.join() !== WEEK_TODAY) return files(dates)
+            away = forGood
+            throw new Error('folder danych nie jest otwarty')
+          }
+        }
+      })
+      await freeFriday()
+      await click('morning-approve')
+      await toast('Zapisano 2 z 3 odpowiedzi – reszta czeka')
+      expect(toasts()).toContain('Strona B tygodnia czeka: poprawki szablonu nie są jeszcze policzone.')
+      expect(toasts().includes('Nie zapisano: folder danych nie jest otwarty')).toBe(forGood)
+      expect(answer(x)).toBeUndefined()
+      expect(x.events(x.today, 'energy.checkin')).toHaveLength(1)
+      expect(x.events(x.today, 'boundary.approve')).toHaveLength(forGood ? 0 : 1)
+      away = false
+      await undoLast()
+      await opened(() => day() === 'free' && rows().includes('checkin=usual'), 'po „Cofnij”')
+    })
+
+    it('zamknięcie piątku odmówione: tydzień policzony z „wolne” nie zamyka wiersza – piątek zostaje otwarty, „Strona B” czeka z nim (T6890)', async () => {
+      const x = await monday({ fill, wrap: (rd) => void (rd.closeDay = async () => ({ ok: false, why: 'Dnia nie da się teraz odczytać', confirm: null, written: [] })) })
+      await freeFriday()
+      await click('morning-approve')
+      await toast('Zapisano')
+      expect(toasts()).toContain('Strona B tygodnia czeka: poprawki szablonu nie są jeszcze policzone.')
+      expect(answer(x)).toBeUndefined()
+      expect(x.events(FRI, 'ritual.close')).toEqual([])
+    })
+
+    it('log dnia sprzed sześciu dni dochodzi, gdy karta pokazuje jeszcze „pomiń”: kliknięcie liczy tydzień od nowa i wiersza nie zamyka (T6890)', async () => {
+      const kept = mkdtempSync(join(tmpdir(), 'rd-log-w-drodze-'))
+      const log = (dir: string) => dirname(join(dir, paths.log(addDays(WEEK_TODAY, -6), 'pca')))
+      try {
+        const x = await monday({
+          unread: true,
+          fill: async (dir) => {
+            const seed = await seedWeek(dir, walkMissed, 'log-w-drodze')
+            cpSync(log(dir), kept, { recursive: true })
+            rmSync(log(dir), { recursive: true })
+            return seed
+          }
+        })
+        await until(() => chips().join() === 'pomiń,pokaż ▸', 'tydzień bez poprawek')
+        cpSync(kept, log(x.dir), { recursive: true })
+        await click('morning-approve')
+        await toast('Zapisano')
+        expect(toasts()).toContain('Strona B tygodnia czeka: 1 poprawka szablonu.')
+        expect(toasts().at(-1)).toMatch(/^Zapisano \d z \d odpowiedzi – reszta czeka/)
+        expect(answer(x)).toBeUndefined()
+        expect(x.events(x.today, 'boundary.approve')).toHaveLength(1)
+        await opened(() => q('week-fixes') != null, 'lista po kliknięciu')
+        expect(ticks()).toEqual(['- Samotny spacer: 0 z 3 dniusuń z szablonu'])
+      } finally {
+        rmSync(kept, { recursive: true, force: true })
+      }
+    })
+  })
+
+  it('historia długości, którą okno ma jeszcze bez tego tygodnia: kliknięcie czyta ją od nowa, wiersz zostaje, a karta od razu ma listę (T6890)', async () => {
+    let old = true
+    const x = await monday({
+      unread: true,
+      fill: (dir) => seedWeek(dir, longAnalysis, 'dlugosc'),
+      wrap: (rd) => {
+        const history = rd.durationHistory!
+        rd.durationHistory = async () => (old ? { ...(await history()), byCategory: {} } : history())
+      }
+    })
+    await until(() => q('side-b-skip') != null, 'tydzień bez poprawek')
+    old = false
+    await click('morning-approve')
+    await toast('Zapisano')
+    expect(toasts()).toContain('Strona B tygodnia czeka: 1 poprawka szablonu.')
+    expect(answer(x)).toBeUndefined()
+    await until(() => (q('morning-steps') ?? q('morning-toggle')!.click(), q('week-fixes') != null), 'lista po kliknięciu')
+    expect(ticks()).toEqual(['x Analiza: zwykle trwa 1 h 15 min1 h → 1 h 15 min'])
   })
 
   it('telefon: ta sama lista na karcie', async () => {

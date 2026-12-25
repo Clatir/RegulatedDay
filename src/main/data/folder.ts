@@ -67,7 +67,7 @@ import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_
 import { sameCosts } from '@shared/model/blockCosts'
 import { placeOf, type LoggedPools, type Pool } from '@shared/model/categories'
 import { dayFileFrom, lectureFrom, templateFrom, type DayFile, type LectureSeries, type PlanBlock, type Template } from '@shared/model/plan'
-import { MODULES, personName, RD_SCHEMA, rdFrom, type ModuleId, type WriteOnceField } from '@shared/model/rd'
+import { MODULES, personName, proposalKey, RD_SCHEMA, rdFrom, type ModuleId, type WriteOnceField } from '@shared/model/rd'
 import { runningRequestOf } from '@shared/engineView'
 import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfter, CLICK_UNDO_MS, CLICK_UNDO_WRITE_MS, FELT_DAY_CLOSED_TEXT, FELT_DAY_FROZEN_TEXT, FELT_GONE_TEXT, FELT_NO_ENERGY_TEXT, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type RunningRequest } from '@shared/widget'
 import { feltAskFact, feltEndAt, feltRated } from '@shared/engine/feltAsk'
@@ -2468,10 +2468,12 @@ export class DataFolder {
     const inp = await this.inputs(true)
     const settings = settingsOn(inp.changes, today, at)
     // D1129: the lengths „zwykle trwa …” says are the review's too, and one set since the measuring began is not proposed again.
-    const rules = samples.length ? hintRulesOf(rdFrom(await this.recordView(paths.settings)).general) : null
+    const rd = samples.length ? rdFrom(await this.recordView(paths.settings)) : null
+    const rules = rd && hintRulesOf(rd.general)
     const history = rules && (await this.durationHistory(at).catch(() => null))
     const usual = (category: string, minutes: number) => durationHint(blockSamples(history, category), minutes, rules)?.minutes ?? null
-    const out = { period, time: timeProposals(samples, inp.templates, today, { since: period.from, usual }), costs: costProposals(evidence, settings), felt }
+    const approved = (category: string) => rd?.calibrationReview.applied.includes(proposalKey('time', category)) === true
+    const out = { period, time: timeProposals(samples, inp.templates, today, { since: period.from, usual, approved }), costs: costProposals(evidence, settings), felt }
     if (!o.felt) return out
     // T3566: the days of the felt costs – while the period runs, its own (counted above, once); after it, the recent qualifying ones.
     const days = feltDays(all, today)

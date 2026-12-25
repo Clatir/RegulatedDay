@@ -12,7 +12,7 @@ import { hintRulesOf } from '../durationHint'
 import { logicalClock, monthName, plDayMonth } from '../format'
 import { featureOn } from '../model/features'
 import { monthOfDate, type MonthGoals } from '../model/goals'
-import type { AnyEvent } from '../model/events'
+import type { AnyEvent, CloseHow } from '../model/events'
 import { dayFileFrom, type PlanBlock } from '../model/plan'
 import { categoryName, personName } from '../model/rd'
 import type { DayTypeId } from '../model/settings'
@@ -89,15 +89,22 @@ export const fixesFrom = (date: string): string => addDays(date, 1)
 /**
  * The week that ended as its logs have it (D1129, `habitDay`): `days` – the days of `habitDates` read. Null – one of them cannot be read whole now: the week is not
  * known, so nothing of it is counted (a list without that day would say „0 z 4 dni” of a block that took place on it) and „Zatwierdź” leaves the row waiting.
+ *
+ * `closing` – the days the click closes, and how (`morningClosing`): they count as closed (T6889), so what their close brings stands in the list before the click. A day
+ * it leaves open (no answer, „Pomiń dni”, the days not read yet, the freeze of the oldest one still to come) carries `whenClosed` too – `morningFixes`.
  */
-export function morningHabits(date: string, days: Readonly<Record<string, DayData | null>>, w: MorningWorld, at: number): HabitDay[] | null {
+export function morningHabits(date: string, days: Readonly<Record<string, DayData | null>>, w: MorningWorld, at: number, closing: Readonly<Record<string, CloseHow>> = {}): HabitDay[] | null {
   const inputs = planInputsOf(w)
   const file = (raw: RawRecord | null, on: string) => (raw ? dayFileFrom(raw, on) : null)
   const out: HabitDay[] = []
   for (const d of habitDates(date)) {
     const data = days[d]
     if (!data || data.unknown || !(data.complete || data.away)) return null
-    out.push(habitDay({ date: d, events: data.events as AnyEvent[], dayFile: file(data.dayFile, d), nextFile: file(data.nextFile, addDays(d, 1)) }, inputs, marketDay, at, w.allDay))
+    const src = { date: d, events: data.events as AnyEvent[], dayFile: file(data.dayFile, d), nextFile: file(data.nextFile, addDays(d, 1)) }
+    const count = (how: CloseHow | null) => habitDay(src, inputs, marketDay, at, w.allDay, how)
+    const day = count(closing[d] ?? null)
+    // Only a day with the ritual is ever closed by you (`unclosedDays`).
+    out.push(day.open && w.rd.ritualFrom != null && d >= w.rd.ritualFrom ? { ...day, whenClosed: count('asWritten') } : day)
   }
   return out
 }
@@ -110,11 +117,14 @@ const historyRead = (h: DurationHistory | null): boolean => h != null && (h.days
 
 /**
  * „Co poprawić” of Monday `date` against the templates as they are now; null – not known: the week (`morningHabits`) or the history its lengths need (not read yet, or
- * not readable now) – never a list that has lost its lengths without a word.
+ * not readable now) – never a list that has lost its lengths without a word; nor one empty only because a day of the week is still open (`whenClosed`): the row waits
+ * for that day, or the fix it brings would come after the list was closed for the week.
  */
 export function morningFixes(date: string, habits: readonly HabitDay[] | null, w: Pick<MorningWorld, 'rd' | 'templates'>, names: Names, history: DurationHistory | null): WeekFix[] | null {
   if (!habits || (fixesNeedHistory(habits, w) && !historyRead(history))) return null
-  return weekFixes({ days: habits, templates: w.templates, history, rules: hintRulesOf(w.rd.general), from: fixesFrom(date), nameOf: (b) => blockName(b, names) })
+  const count = (days: readonly HabitDay[]) => weekFixes({ days, templates: w.templates, history, rules: hintRulesOf(w.rd.general), from: fixesFrom(date), nameOf: (b) => blockName(b, names) })
+  const fixes = count(habits)
+  return !fixes.length && habits.some((d) => d.whenClosed) && count(habits.map((d) => d.whenClosed ?? d)).length ? null : fixes
 }
 
 /** What the morning offers to put into the plan (`morningCases`), the module of requests off – the tasks alone (T763). */

@@ -128,8 +128,8 @@ export interface MorningFileEdit {
   date: string
   /** The rows it answers. */
   asks: string[]
-  /** `rows` – the ones it wrote (fewer – answered meanwhile; empty – the file stays as it is). */
-  edit: (raw: Raw | null) => { raw: Raw; rows: string[] }
+  /** `rows` – the ones it wrote (fewer – answered meanwhile; empty – the file stays as it is); `leave` – a row the click does not write after all (`fixesLeave`). */
+  edit: (raw: Raw | null, leave?: string | null) => { raw: Raw; rows: string[] }
 }
 
 /** What „Zatwierdź” writes for the answers as they stand – besides the boundary's approval. */
@@ -471,11 +471,11 @@ export function morningWrite(i: MorningListInput, picks: MorningPicks = {}): Mor
     .map((d) => ({
       date: d,
       asks: answers.filter((x) => x.date === d).map((x) => x.row),
-      edit: (raw: Raw | null) => {
+      edit: (raw: Raw | null, leave: string | null = null) => {
         let r = dayRaw(raw, d)
         const done: string[] = []
         for (const x of answers)
-          if (x.date === d && x.open(r)) {
+          if (x.date === d && x.row !== leave && x.open(r)) {
             r = x.write(r)
             done.push(x.row)
           }
@@ -483,6 +483,28 @@ export function morningWrite(i: MorningListInput, picks: MorningPicks = {}): Mor
       }
     }))
   return out
+}
+
+/** A morning with nothing asked. */
+const NOTHING: Omit<MorningListInput, 'date'> = { checkin: null, days: [], worse: null, behind: [], sessions: [], holidays: [], series: [], dayType: 'zwykly', lighter: false, deadlines: [], order: null, sideB: null, goals: null, boundary: null }
+
+/**
+ * How „Zatwierdź” closes each of `days` with your answers as they stand; a day it leaves open – not here. „Co poprawić” counts the week with these days closed so
+ * (T6889, `morningHabits`): the click that closes Friday never finds a fix in it after the row „Strona B” was written.
+ */
+export const morningClosing = (date: string, days: readonly MorningDay[], picks: MorningPicks = {}): Record<string, CloseHow> =>
+  Object.fromEntries(morningWrite({ ...NOTHING, date, days }, picks).closes.map((c) => [c.date, c.how]))
+
+/** Whether the click writes the row „Strona B” („pomiń”, the table seen) – then the week is counted once more just before it (`fixesLeave`). */
+export const writesSideB = (w: Pick<MorningWrite, 'files'>): boolean => w.files.some((f) => f.asks.includes(SIDE_B_ROW))
+
+/**
+ * The week counted at the click itself, after its closes (T6890): `fixes` – what „Co poprawić” has now (undefined – no such row any more). A list the row did not
+ * show – or one not known – leaves the row unwritten: `row` – for `MorningFileEdit.edit`, `why` – the words. Null – written as shown.
+ */
+export function fixesLeave(fixes: readonly WeekFix[] | null | undefined): { row: string; why: string } | null {
+  const w = fixesWait({ fixes })
+  return w && { row: SIDE_B_ROW, why: `Strona B tygodnia czeka: ${fixes ? w.label : w.why}.` }
 }
 
 /** The state in the card's header: „do decyzji 5”, „zatwierdzony”, „do zatwierdzenia” (`approved` – by you, by the first work block, or null); `accepted` – the check-in accepted itself (D1111). */

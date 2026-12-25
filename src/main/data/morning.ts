@@ -18,8 +18,8 @@ import { checkinDue, type CheckinWriteResult } from '@shared/engine/checkin'
 import { countDay, type DayModel } from '@shared/engine/dayModel'
 import type { DurationHistory } from '@shared/engine/durationHistory'
 import { energyOrderMemo } from '@shared/engine/energyOrderAsk'
-import { approveEvents, boundaryClock, fixesNeedHistory, morningAhead, morningBase, morningCounted, morningDates, morningDeadlines, morningFixes, morningHabits, morningInputsOf, morningOffered, NO_ASKED, planInputsOf, previewDay, previewNeed, sideBShown, typeNowOf, type MorningWorld } from '@shared/engine/morningInput'
-import { CHECKIN_ROW, MORNING_MET, morningSavedText, SIDE_B_ASKED, type MorningWrite } from '@shared/engine/morningList'
+import { approveEvents, boundaryClock, fixesNeedHistory, morningAhead, morningBase, morningCounted, morningDates, morningDayOf, morningDeadlines, morningFixes, morningHabits, morningInputsOf, morningOffered, NO_ASKED, planInputsOf, previewDay, previewNeed, sideBShown, typeNowOf, type MorningWorld } from '@shared/engine/morningInput'
+import { CHECKIN_ROW, fixesLeave, MORNING_MET, morningClosing, morningSavedText, sideBAnswered, writesSideB, type MorningWrite } from '@shared/engine/morningList'
 import { CLOSE_UNDO, type CloseOptions } from '@shared/engine/ritual'
 import { habitDates, type WeekFix } from '@shared/engine/weekFixes'
 import { featureOn } from '@shared/model/features'
@@ -79,6 +79,11 @@ export interface MorningDone {
 const HOLD_MS = 60_000
 /** The days whose logs the days not closed depend on (`UnclosedDay` – 72 h back). */
 const DAYS_BACK = 4
+/** The Monday row „Strona B” stands – then the whole week that ended is part of what is counted („Co poprawić”, D1129). */
+const weekAsked = (date: string, world: () => Pick<MorningWorld, 'rd'>, dayFile: RawRecord | null): boolean => sideBShown(date, sideBAnswered(dayFile)) && featureOn(world().rd, 'sideB')
+const worldOf = (view: DataView): MorningWorld => ({ ...parsedView(view), calibration: view.calibration === true })
+
+type Week = Record<string, DayData | null>
 
 const wordsOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const usable = (d: DayData): boolean => !d.unknown && (d.complete || d.away)
@@ -102,7 +107,8 @@ export class BarMorningPlan {
 
   /**
    * The morning of today as „Zatwierdź” would write it now; null – nothing to approve, or something of it cannot be read now (then the bar only opens the card).
-   * Counted again when the data change and once a minute (`HOLD_MS`); the days not closed – only when their logs or the records change.
+   * Counted again when the data change and once a minute (`HOLD_MS`); the days not closed – only when their logs or the records change. On Monday the logs of the whole
+   * week that ended are among the data (T6888); the history of 90 days, too long to read at every look, is counted with the list – and the week once more at the click.
    */
   async list(skipDays = false): Promise<BarMorning | null> {
     const at = this.now()
@@ -119,17 +125,20 @@ export class BarMorningPlan {
     if (!usable(data)) return null
     const records = [view.rd, view.templates, view.lectures, view.requests, view.routines, view.series, view.seriesDays, view.calibration, view.allDay ?? []]
     const days = JSON.stringify([date, records, [before, ...older].map(dayKey)])
-    const key = JSON.stringify([days, dayKey(data), files, skipDays])
+    let parsed: MorningWorld | null = null
+    const worldNow = (): MorningWorld => (parsed ??= worldOf(view))
+    const week = weekAsked(date, worldNow, data.dayFile) ? await this.week(date, [before, ...older]) : null
+    const key = JSON.stringify([days, dayKey(data), files, skipDays, week && Object.values(week).map((d) => d && dayKey(d))])
     if (this.memo?.key === key && at >= this.memo.at && at - this.memo.at < HOLD_MS) return this.memo.value
-    const world: MorningWorld = { ...parsedView(view), calibration: view.calibration === true }
+    const world = worldNow()
     const model = countDay(date, data, planInputsOf(world), at, world.rd.general.modules.energy, world.calibration)
     // Nothing to approve: the days not closed and the rest wait on the card, the bar has no line for them.
-    const value = approveEvents(model) ? await this.count(model, usable(before) ? before : null, files, world, days, skipDays) : null
+    const value = approveEvents(model) ? await this.count(model, usable(before) ? before : null, files, world, days, skipDays, week) : null
     this.memo = { key, at, value }
     return value
   }
 
-  private async count(model: DayModel, before: DayData | null, files: Record<string, RawRecord | null>, world: MorningWorld, days: string, skipDays: boolean): Promise<BarMorning | null> {
+  private async count(model: DayModel, before: DayData | null, files: Record<string, RawRecord | null>, world: MorningWorld, days: string, skipDays: boolean, week: Week | null): Promise<BarMorning | null> {
     const { date } = model
     const { rd } = world
     const at = model.ctx.now
@@ -143,6 +152,7 @@ export class BarMorningPlan {
     const requestsOn = rd.general.modules.requests
     const deadlines = morningDeadlines(items, requestsOn, model.ctx.plan, today, rd.general.deadlineDays, model.dayFile?.asked ?? NO_ASKED, morningOffered(items, requestsOn))
     const yesterday = before && countDay(addDays(date, -1), before, planInputsOf(world), at, rd.general.modules.energy, world.calibration)
+    const unclosed = on ? this.unclosed!.days : []
     const base = morningBase({
       model,
       names,
@@ -150,12 +160,13 @@ export class BarMorningPlan {
       series: world.series,
       // Its line has „Zatwierdź” only after an ordinary night (D1131 – the caller): the words of a short one are the card's.
       checkin: checkinDue(model.ctx.events, model.state, rd.general.modules.energy) ? { shortNight: null } : null,
-      unclosed: on ? this.unclosed!.days : [],
+      unclosed,
       before: yesterday,
       ahead: morningAhead(morningInputsOf(model, files, world), typeNowOf(model)),
       deadlines,
       casesToday: today,
-      fixes: await this.fixes(model, names, world)
+      // The week with the days this very click closes (T6889).
+      fixes: week ? await this.fixes(date, week, names, world, at, morningClosing(date, unclosed.map(morningDayOf))) : undefined
     })
     const preview = previewDay(model, previewNeed(base), world)
     if (!preview) return null
@@ -163,20 +174,33 @@ export class BarMorningPlan {
     return { date, model, write }
   }
 
+  /** The days of the week that ended before Monday `date`, the ones in `have` not read again; null – one that cannot be read at all now. */
+  private async week(date: string, have: readonly DayData[] = []): Promise<Week> {
+    const read = async (d: string) => have.find((x) => x.date === d) ?? (await this.d.day(d).catch(() => null))
+    return Object.fromEntries(await Promise.all(habitDates(date).map(async (d) => [d, await read(d)] as const)))
+  }
+
   /**
    * „Co poprawić” of Monday's „Strona B” (D1129) – counted as the card counts it, so that „Zatwierdź” here never takes nor closes a list that waits on the card.
    * The week or its history not readable now – null: the row waits, as on the card.
    */
-  private async fixes(model: DayModel, names: Names, world: MorningWorld): Promise<WeekFix[] | null | undefined> {
-    const { date } = model
-    if (!featureOn(names.rd, 'sideB') || !sideBShown(date, model.dayFile?.asked[SIDE_B_ASKED] != null)) return undefined
+  private async fixes(date: string, week: Week, names: Names, world: MorningWorld, at: number, closing: ReturnType<typeof morningClosing> = {}): Promise<WeekFix[] | null> {
     try {
-      const days = Object.fromEntries(await Promise.all(habitDates(date).map(async (d) => [d, await this.d.day(d)] as const)))
-      const habits = morningHabits(date, days, world, model.ctx.now)
+      const habits = morningHabits(date, week, world, at, closing)
       return morningFixes(date, habits, world, names, fixesNeedHistory(habits, world) ? await this.d.durationHistory().catch(() => null) : null)
     } catch {
       return null
     }
+  }
+
+  /** … as the folder has the week at the click, after its closes (`weekFixesNow` of the card, T6890); undefined – no such row any more. */
+  private async fixesNow(date: string): Promise<WeekFix[] | null | undefined> {
+    const now = await this.read(date)
+    if (!now) return null
+    const { world, data, model } = now
+    if (!weekAsked(date, () => world, data.dayFile)) return undefined
+    const names: Names = { rd: world.rd, settings: model.state.settings, routines: world.routines, requests: world.requests }
+    return this.fixes(date, await this.week(date), names, world, model.ctx.now)
   }
 
   /**
@@ -208,9 +232,12 @@ export class BarMorningPlan {
         } else if (r.code === 'closed') gone.add(c.row)
         else said(`Nie zamknięto dnia: ${r.why ?? 'spróbuj w oknie'}`)
       }
-      if (write.files.length) await this.writeFiles(write, date, steps, written, gone)
+      // The week as the closes left it: a fix no one has seen is never closed for the week by this click.
+      const leave = writesSideB(write) ? fixesLeave(await this.fixesNow(date)) : null
+      if (leave) said(leave.why)
+      if (write.files.length) await this.writeFiles(write, date, steps, written, gone, leave?.row ?? null)
       // The approval of the day as it is after the answers (`approveAll` of the card).
-      const now = (await this.today(date)) ?? m.model
+      const now = (await this.read(date))?.model ?? m.model
       const events = approveEvents(now)
       if (events) {
         await this.d.events(events)
@@ -227,17 +254,17 @@ export class BarMorningPlan {
     return { date, text: morningSavedText({ written: written.size, of, approved, boundary }), steps, of: steps.length, stays: 0 }
   }
 
-  /** The answers in the days' files: today's and those of the days ahead, in one save (each over its file as it is now). */
-  private async writeFiles(write: MorningWrite, date: string, steps: MorningDone['steps'], written: Set<string>, gone: Set<string>): Promise<void> {
+  /** The answers in the days' files: today's and those of the days ahead, in one save (each over its file as it is now); `leave` – a row left waiting after all. */
+  private async writeFiles(write: MorningWrite, date: string, steps: MorningDone['steps'], written: Set<string>, gone: Set<string>, leave: string | null): Promise<void> {
     const now = await this.d.dayFiles(write.files.map((f) => f.date))
     const sent: Array<FileStep & { rows: string[] }> = []
     const rows: string[] = []
     for (const f of write.files) {
       if (!(f.date in now)) throw new Stopped(DAY_UNREADABLE)
       const before = now[f.date] ?? null
-      const made = f.edit(before)
+      const made = f.edit(before, leave)
       // A question answered meanwhile elsewhere is written there – none of this click.
-      for (const r of f.asks) if (!made.rows.includes(r)) gone.add(r)
+      for (const r of f.asks) if (r !== leave && !made.rows.includes(r)) gone.add(r)
       rows.push(...made.rows)
       const entry = made.rows.length ? recordEdit(paths.day(f.date), before, made.raw) : null
       if (entry) sent.push({ rel: paths.day(f.date), entry, made: made.raw, rows: made.rows })
@@ -295,13 +322,13 @@ export class BarMorningPlan {
     return done.stays === 0 ? 'all' : done.stays === done.of ? 'none' : 'part'
   }
 
-  /** Today read and counted at this moment; null – not readable now. */
-  private async today(date: string): Promise<DayModel | null> {
+  /** Today read and counted at this moment, with the records; null – not readable now. */
+  private async read(date: string): Promise<{ world: MorningWorld; data: DayData; model: DayModel } | null> {
     try {
       const [view, data] = await Promise.all([this.d.view(), this.d.day(date)])
       if (!usable(data)) return null
-      const world: MorningWorld = { ...parsedView(view), calibration: view.calibration === true }
-      return countDay(date, data, planInputsOf(world), this.now(), world.rd.general.modules.energy, world.calibration)
+      const world = worldOf(view)
+      return { world, data, model: countDay(date, data, planInputsOf(world), this.now(), world.rd.general.modules.energy, world.calibration) }
     } catch {
       return null
     }

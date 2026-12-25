@@ -17,7 +17,7 @@
 import { dayRaw, isRaw, putBlock, setRoutineSteps, setStepDone, stepsDoneIn, type Raw } from '../data/dayEdits'
 import { dayFileFrom, withTemplateVersion, type DayFile, type PlanBlock, type Template } from '../model/plan'
 import { requestFrom, type RequestRecord } from '../model/requests'
-import { routineList, routineStepsOf, stepsBesideRoutine, type RoutineSteps } from '../model/routineSteps'
+import { ownStepsChanged, routineList, routineStepsOf, stepsBesideRoutine, type RoutinesNow, type RoutineSteps } from '../model/routineSteps'
 import type { Routine, RoutineVersion } from '../model/routines'
 import { applyStepOp, doneSetFrom, refusalFor, withDone, withStepsJson, type Step, type StepOp } from '../model/steps'
 import { isRestOf } from './restBlock'
@@ -275,13 +275,13 @@ export function taskStepsEdits(i: { record: Raw; op: StepOp; date: string | null
 /**
  * A template with the list of a block of its version from `from` changed by `op` – the version made when it is not there
  * yet (a copy of the one in force then, as every change of the template's page). A block the version does not have –
- * refused.
+ * refused. `now` – „Rutyny” put away: the routine's steps stay in the list written (D1130, `ownStepsChanged`).
  */
-export function templateStepsChanged(t: Template, from: string, blockId: string, op: StepOp): { template: Template } | { error: string } {
+export function templateStepsChanged(t: Template, from: string, blockId: string, op: StepOp, now?: RoutinesNow): { template: Template } | { error: string } {
   let error: string | null = null
   const template = withTemplateVersion(t, from, (v) => {
     const b = v.blocks.find((x) => x.id === blockId)
-    const next = b ? applyStepOp(b.steps, op) : { error: 'Tego bloku już nie ma w szablonie.' }
+    const next = b ? ownStepsChanged(b, op, now) : { error: 'Tego bloku już nie ma w szablonie.' }
     if ('error' in next) {
       error = next.error
       return {}

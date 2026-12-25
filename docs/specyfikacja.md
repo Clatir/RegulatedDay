@@ -904,7 +904,8 @@ Wszystko w aplikacji jest blokiem. Nie ma osobnej listy zadań, więc aplikacja 
   pojedynczo. Wybór rutyny w panelu bloku tylko ją wskazuje (z długością) – kroków nie kopiuje; blok, który ma własne
   kroki (także kopię z 1.20–1.21), zostaje z nimi (D480, „Podzadania” w specyfikacji rozszerzeń). Blok z rutyną bez własnych kroków (także z
   szablonu i serii) pokazuje w „Krokach” kroki rutyny – wersję zwykłą albo, jednym kliknięciem, na gorsze dni; odhaczenia
-  zapisują się w dniu, a zmiana rutyny zmienia kroki bloków, w których tego dnia nic nie odhaczono (D473). Wybór wersji (na pasku –
+  zapisują się w dniu, a zmiana rutyny zmienia kroki bloków, w których tego dnia nic nie odhaczono (D473). Nowy blok, póki jest szkicem, pokazuje tylko kroki dopisane do niego;
+  kroki wybranej rutyny widać w nim po zapisie, jeśli nie ma własnych. Wybór wersji (na pasku –
   od razu, D481) i odhaczenia są jedne dla panelu bloku, karty rutyny w „Dziś” i paska; odhaczenie wszystkich kroków zapisuje rutynę (D479).
   Odhaczenie ostatniego kroku każdego bloku kończy go jako skończony – „Skończono: <nazwa> · Cofnij” (D474).
   Rutyna ma opcjonalny własny koszt bloku (całego, D695; głowa, emocje, bodźce, ciało, od −100 do 100) albo „jak podkategoria” (D512): widać go i
@@ -981,7 +982,8 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   - **Rutyny** – strona w menu bocznym i w „Więcej”, karta „odhacz kroki” w „Dziś”, linia „Rutyna: … · Kroki ▸” i linia kroku rutyny na paskach i telefonie, pole „Rutyna” w panelu bloku, „Rutyna” i
     „Zapisz jako rutynę…” w menu bloku, „Zapisz na stałe w …” przy bloku z rutyny (w okienku kosztu i pod „Koszt ▸” zamiast „Jak rutyna (…)” stoi „Bez własnego kosztu (…)”), „rutyny na gorsze dni” przy „Gorszym dniu”, rutyny w wynikach Ctrl K. Blok z rutyny zostaje w planie zwykłym
     blokiem: ma swoją nazwę, długość i koszt, można go zacząć i skończyć, nie ma tylko kroków rutyny i pytań o nie. Kroki dopisane do samego bloku zostają; krok dopisany przy schowanych „Rutynach” zapisuje się na końcu listy kroków rutyny, więc po ich
-    włączeniu wraca cała lista z odhaczeniami, a on z nią. Blok serii, która bierze kroki z rutyny, nie pyta wtedy o zakres – zmiana jest tego dnia. Blok kończy się po ostatnim kroku, który widać.
+    włączeniu wraca cała lista z odhaczeniami, a on z nią. Tak samo w bloku szablonu, w serii i w nowym bloku: kroki rutyny zostają w każdym następnym dniu, a gdy usuniesz ostatni
+    dopisany krok, blok znowu bierze kroki wprost z rutyny. Blok serii, która bierze kroki z rutyny, nie pyta wtedy o zakres – zmiana jest tego dnia. Blok kończy się po ostatnim kroku, który widać.
     „Zapisz koszty na stałe w źródłach” pomija bloki z rutyny i podaje powód, a kreator kosztów zostawia liczby rutyn z przebiegu, żeby były po ich włączeniu.
   - **„Ocena puli”** – przycisk „Ocena puli ▸” pod „⋯” na wszystkich paskach; sygnały zostają.
 - Zapis: „Zatwierdź” planu porannego – karty, paska i Ctrl K – nic nie zapisuje za schowany wiersz.
@@ -1106,6 +1108,10 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   - „Zatwierdź” – z karty, z pasków (D1109) i z palety – poprawek nie przyjmuje i listy nie zamyka: „Bez odpowiedzi zostaje: 3 poprawki szablonu (przyjmuje je tylko „Przyjmij
     zaznaczone”)”; karta mówi potem „zatwierdzony · do decyzji 1”. Tak samo, póki poprawki się liczą albo któregoś dnia tygodnia (albo historii długości) nie da się teraz odczytać: niepełny
     tydzień nie daje ani listy, ani „pomiń” – wiersz ma tylko „pokaż ▸”, a lista pojawia się sama po odczycie. Rozwinięta tabela to nie odpowiedź: „Zatwierdź” w pasku zostaje.
+  - Lista liczy się z dniami, które zamknie to samo „Zatwierdź”: gdy piątek ma zaznaczone „jak zapisano”, a „Samotny spacer” nie odbył się w środę, czwartek i piątek, „0 z 3 dni” stoi
+    na liście jeszcze przed kliknięciem. Gdy taki dzień zostaje otwarty (bez odpowiedzi albo po „Pomiń dni”), a po zamknięciu dałby poprawkę, wiersz czeka na niego – jak przy niepoliczonym
+    tygodniu. Przy samym kliknięciu tydzień liczy się jeszcze raz, już po zamknięciu dni: gdy jest poprawka, której wiersz nie pokazał (doszedł log z drugiego komputera, dzień nie dał się
+    zamknąć) albo tygodnia nie da się w tej chwili odczytać, reszta się zapisuje, a „Strona B” zostaje i dymek to mówi („Strona B tygodnia czeka: 1 poprawka szablonu.”).
   - Dowodem jest tylko to, co się naprawdę działo w dniach, w których ten blok był w planie z tego szablonu, z godziną albo długością, jaką szablon ma i teraz. Godzina: start
     kliknięty albo poprawiony, a także start bloku, który ręcznie przesunąłeś na inną godzinę i który się odbył. Długość: ta sama liczba co „zwykle trwa …” (D625, z tymi samymi progami i
     wyłącznikiem), gdy potwierdzają ją bloki tego tygodnia zaczęte Twoim kliknięciem. Start samoczynny o godzinie z planu, „według planu” i „odbył się” nie są dowodem niczego poza tym, że blok
@@ -1115,7 +1121,7 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   - Dzień niezwykły nie udaje nawyku: bez Twojej obecności, wolny, o innym typie niż zwykle w ten dzień tygodnia albo ze zmianą typu, „Gorszy dzień”, z „Wstałem teraz” albo inną pobudką, zamknięty jako „wolne” albo
     „nie pamiętam”, święto, wydarzenie całodniowe oznaczone jako wolne (wyjazd). Brak danych to brak danych.
   - Tylko bloki szablonów. Serie, sesje, wykłady i zajęcia zjazdu mają swój harmonogram – nie są proponowane.
-  - Druga propozycja tej samej zmiany nie przychodzi: po przyjęciu „zwykle trwa …” milknie (blok ma tę długość), a przegląd kalibracji pomija blok, którego długość zmieniono po początku pomiaru.
+  - Druga propozycja tej samej zmiany nie przychodzi: po przyjęciu „zwykle trwa …” milknie (blok ma tę długość), a przegląd kalibracji pomija blok, którego długość zmieniono po początku pomiaru (każdą drogą, „Kalibracja”).
 - Przypomnienie o planie porannym przychodzi 30 min po pobudce, ale nie później niż 20 min przed pierwszym blokiem stałym pracy i nigdy w sesji; gdy ta chwila wypada przed pobudką, przychodzi w chwili pobudki.
   Przypomnienia planu porannego i rytuału (UX13, D565 P21): każde to cicha linia na końcu paska (bez kropki) – „Plan
   poranny czeka · Otwórz · nie dziś” (a przed nim linia check-inu, niżej) i „Pora snu o 22:00 – rytuał zamknięcia · Rytuał · nie dziś” – i jedno ciche
@@ -2217,7 +2223,9 @@ Gra nagradza pięć zachowań, które realnie chronią przed przeciążeniem, i 
   odpowiedzi „odlicz” w pytaniu albo ✓ klikniętym przy wierszu w rytuale, wieczorem albo rano przez „Popraw”, D269,
   D272), a nowe długości w szablonach są zaokrąglane do 5 min; gdy o tym samym bloku podpowiedź „zwykle trwa …” (D625)
   mówi tę samą zmianę, przegląd podaje jej liczbę, a blok, którego długość w szablonie ustawiono od dnia po początku okresu
-  („Co poprawić”, „Na stałe w szablonie”), nie jest proponowany drugi raz (D1129). Propozycja kosztu powstaje z sygnałów i porannych
+  („Co poprawić”, „Na stałe w szablonie”, „Szablony”, zatwierdzony przegląd), nie jest proponowany drugi raz (D1129) – także gdy
+  szablon dostał od tego czasu następną wersję, choćby z innego powodu; kategoria zatwierdzona w przeglądzie zostaje w nim
+  z dopiskiem „zatwierdzone”. Propozycja kosztu powstaje z sygnałów i porannych
   odpowiedzi z co najmniej 5 dni z daną kategorią; odczuwany koszt, jeśli go wpisujesz, jest dodatkowym
   źródłem. Ocenia się bloki (D908): ocena kategorii w dniu to średnia ocen jej bloków i próśb ważona minutami (lżej −1,
   jak zwykle 0, ciężej +1; poniżej −0,5 – lżej, powyżej 0,5 – ciężej, inaczej jak zwykle). Blok bez własnej oceny bierze

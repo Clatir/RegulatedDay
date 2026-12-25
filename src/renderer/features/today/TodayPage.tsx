@@ -58,7 +58,7 @@ import { finishBySteps } from '../steps/stepsFinish'
 import { RoutineVersionPick, routineVersionShown } from '../steps/RoutineVersionPick'
 import { pickRoutineVersion, tickBlockStep } from '../../store/steps'
 import { featureOn } from '@shared/model/features'
-import { routineStepsOf, shownSteps } from '@shared/model/routineSteps'
+import { routineStepsOf, stepsBesideRoutine } from '@shared/model/routineSteps'
 import { removeSeries } from '../series/seriesActions'
 import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
@@ -1586,7 +1586,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             newBlock={draft ? { add: (name) => (firstSave.of(draft.id) ? false : void changeBlock(draft, { name }, true)), discards: escapeDraft(firstSave.of(draft.id) != null, stored?.touched ?? false) === 'discard', ...(compact ? { onAdd: () => void addDraft(), onDiscard: discardDraft, saving: adding || firstRunning, dropsUntouched: stored?.plus === true } : {}) } : undefined}
             steps={
               <StepsEditor
-                steps={(routinesOn ? routineList?.steps : null) ?? shownSteps(block, routines, model.dayFile, !routinesOn)}
+                // T6884: a new block shows its own list, the one its changes are laid on; a saved one without a list of its own – its routine's.
+                steps={routinesOn ? (routineList?.steps ?? block.steps) : stepsBesideRoutine(block, routines, model.dayFile?.routineSteps)}
                 lengthMin={block.durationMin}
                 ticks={!draft}
                 onTick={(id, done) => tickStep(block, id, done)}

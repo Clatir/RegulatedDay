@@ -56,6 +56,8 @@ export const WEEK_BLOCKS = (): PlanBlock[] => [
 
 /** What happens on one of its days: each block by its id in the template. */
 export interface WeekDayPlan {
+  /** The app not used that day at all: nothing of it in the folder (the day before it stays open). */
+  away?: true
   /** Put at that hour of the day by a drag, before it. */
   move?: Record<string, number>
   /** Begun and ended by clicks: from – to (logical minutes). */
@@ -142,13 +144,14 @@ async function liveWeek(dir: string, o: WeekOptions): Promise<WeekSeed> {
     for (let i = 0; i < 7; i++) {
       const day = addDays(week, i)
       const of = days[i] ?? {}
+      if (of.away) continue
       const at = (min: number) => void (clock.now = placeLogical(day, min))
       const id = (b: string) => templateBlockId(day, WEEK_TEMPLATE, b)
       at(8 * H)
       f.noteInput(clock.now, true)
       await f.check()
       if (!(await f.readDay(day)).events.some((e) => e.k === 'day.create')) throw new Error(`${day}: dzień nie powstał`)
-      if (i > 0 && days[i - 1]?.close !== null) ok(`zamknięcie ${addDays(day, -1)}`, await f.closeDay(addDays(day, -1), days[i - 1]?.close ?? 'asWritten'))
+      if (i > 0 && !days[i - 1]?.away && days[i - 1]?.close !== null) ok(`zamknięcie ${addDays(day, -1)}`, await f.closeDay(addDays(day, -1), days[i - 1]?.close ?? 'asWritten'))
       for (const [b, startMin] of Object.entries(of.move ?? {})) {
         const raw = (await f.dayFile(day)) as Raw | null
         const file = raw ? dayFileFrom(raw, day) : null
@@ -174,6 +177,33 @@ async function liveWeek(dir: string, o: WeekOptions): Promise<WeekSeed> {
     rmSync(state, { recursive: true, force: true })
   }
   return { today, week, at: placeLogical(today, o.hour ?? 8 * H), template: paths.record('template', WEEK_TEMPLATE) }
+}
+
+const DAY_BUT_WALK: WeekDayPlan = { ran: { analiza: [9 * H, 10 * H], obiad: [13 * H, 13 * H + 30], kawa: [13 * H + 30, 13 * H + 45] } }
+/** „Samotny spacer” left out on Monday, Tuesday and Wednesday, everything else by the template; the app not used after Thursday morning (it closed Wednesday). */
+export const walkMissed: WeekOptions = { days: [DAY_BUT_WALK, DAY_BUT_WALK, DAY_BUT_WALK, {}, { away: true }, { away: true }, { away: true }] }
+
+/** „Analiza” 75 min on its five days, everything else by the template („Samotny spacer” too): the week has one thing to say – a length, from the history of 90 days. */
+export const longAnalysis: WeekOptions = {
+  days: [...Array.from({ length: 5 }, (): WeekDayPlan => ({ ran: { ...DAY_BUT_WALK.ran, analiza: [9 * H, 10 * H + 15], spacer: [17 * H + 30, 18 * H] } })), {}, { away: true }]
+}
+
+/**
+ * A week that says one thing only on its Friday: „Samotny spacer” (a rest, 17:30) left out on Wednesday, Thursday and Friday, everything else by the template; the app not
+ * used on Monday and Tuesday nor at the weekend, so Friday is still open on Monday morning. `ended` – with its „Koniec pracy” (the row's „jak zapisano” chosen), or its
+ * end of work asked.
+ */
+export const openFriday = (ended: boolean): WeekOptions => {
+  const day = DAY_BUT_WALK
+  const end: WeekDayPlan['more'] = async (f, _day, at) => {
+    at(18 * H)
+    const r = await f.timerClick({ a: 'workEnd' })
+    if (!r.ok) throw new Error(`koniec pracy: ${r.why}`)
+  }
+  return {
+    blocks: WEEK_BLOCKS().map((b) => (b.id === 'spacer' ? { ...b, categoryId: 'regeneracja' } : b)),
+    days: [{ away: true }, { away: true }, day, day, { ...day, close: null, ...(ended ? { more: end } : {}) }, { away: true }, { away: true }]
+  }
 }
 
 /** The template's record as it stands on the disk – read by the tests. */

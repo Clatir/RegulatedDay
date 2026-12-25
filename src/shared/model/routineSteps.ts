@@ -10,7 +10,7 @@
  */
 import type { PlanBlock } from './plan'
 import type { Routine, RoutineVersion } from './routines'
-import { stepMinOf, stepsFrom, stepTitleOf, withDone, type Step } from './steps'
+import { applyStepOp, sameStepList, stepMinOf, stepsFrom, stepTitleOf, withDone, type Step, type StepOp } from './steps'
 
 /** The field of a day's file with the lists of its blocks' routines, written at the first tick or the version picked. */
 export const ROUTINE_STEPS = 'routineSteps'
@@ -97,6 +97,27 @@ export function stepsBesideRoutine(b: OwnList, routines: readonly Routine[], ent
   const kept = b.id ? entries?.[b.id] : undefined
   const ids = new Set([...(r?.normal ?? []), ...(r?.worse ?? []), ...(kept?.routine === b.routine ? kept.steps : [])].map((s) => s.id))
   return b.steps.some((s) => ids.has(s.id)) ? b.steps.filter((s) => !ids.has(s.id)) : b.steps
+}
+
+/** The routines and whether „Rutyny” are put away (D1130) – what a change of a list needs to know, so that it never writes only what is seen. */
+export interface RoutinesNow {
+  routines: readonly Routine[]
+  away: boolean
+}
+/** … with „Rutyny” shown: a list of its own is all of it. */
+const SHOWN: RoutinesNow = { routines: [], away: false }
+
+/**
+ * `b`'s own list changed by `op` where there is no day (a template, a series, a new block). While „Rutyny” are put away you do not see that the block takes its steps
+ * from its routine: written alone, your step would be the whole list and take the routine's off every day to come – so it goes after the routine's, as on a day
+ * (T1102, T6885). With your last step gone the list is only the routine's again: written as none, so that the block follows the routine as before.
+ */
+export function ownStepsChanged(b: OwnList, op: StepOp, now: RoutinesNow = SHOWN): { steps: Step[] } | { error: string } {
+  const r = now.away && b.routine && !b.task ? now.routines.find((x) => x.id === b.routine) : undefined
+  if (!r) return applyStepOp(b.steps, op)
+  const its = routineList(r, 'normal')
+  const next = applyStepOp(b.steps.length ? b.steps : its, op)
+  return !('error' in next) && sameStepList(next.steps, its) ? { steps: [] } : next
 }
 
 /** A block's own list as the places without a day show it (a template, a series, a tile of „Tydzień”, the search): whole – while „Rutyny” are put away, beside the routine's. */
