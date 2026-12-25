@@ -381,3 +381,4 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6770 | „Do Skrzynki” na komputerze: Enter w pustym polu, pod którym stoi linia z „Cofnij” (prośba, wklejona lista), nic nie robi – drugi Enter ani przytrzymany klawisz nie zabiera „Cofnij”. |
 | T6771 | Lista podpowiedzi nowego bloku stoi do puszczenia myszy (`held` w `useBlockSuggest`), bo wyjście z „Nazwy” chowało ją między wciśnięciem a puszczeniem i kliknięcie „Więcej” albo „Anuluj” nie trafiało; wciśnięty `<select>` chowa ją od razu, bo otwiera swoją listę w miejscu. |
 | T6772 | Pozycje D1149–D1157 „do przejrzenia” bez odpowiedzi do startu paczki 1.74.0 → „zostawione 25.12.2026”; D1091 czeka na jawną odpowiedź. |
+| T6773 | `tests/fs/bar-morning.test.ts` też czyta zdarzenia z dziennika komputera (jak T6696): przy wolnym dysku granica dnia była w dzienniku, a w logu folderu jeszcze nie. |
