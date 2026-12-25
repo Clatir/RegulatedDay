@@ -15,6 +15,7 @@ import { fieldsUndoOf, patchedDay, undoFields, type FieldsUndo } from '@shared/e
 import {
   addedBlockId,
   cancelledFrom,
+  dayAnchorOf,
   dayFrameOf,
   dayMaker,
   fromWords,
@@ -185,17 +186,21 @@ interface DayRead {
   plan: readonly PlanBlock[]
   file: RawRecord | null
   startedAt?: ((id: string) => number | undefined) | undefined
+  /** The block out of the plan that keeps the one called off out of it too – none: `null`. */
+  waited?: string | null
 }
 
 /**
  * The day without its block `id` (D1119): the blocks set after it, and the rest of its group, at the hours they stood at – every one today (`all`: the day is made
- * already, only its file changes it), else those its file holds (the others are the template's – `placesOn`); `off` – the block taken off the day itself too.
+ * already, only its file changes it), else those its file holds (the others are the template's – `placesOn`); one that is out of the plan with it goes after what
+ * the block waited for (`waited`), to come back with that one. `off` – the block taken off the day itself too.
  */
-function dayWithout({ date, plan, file, startedAt }: DayRead, tpl: Template, id: string, off: boolean, all: boolean): DayWithout {
-  const held = new Set(file ? dayFileFrom(file, date).blocks.map((b) => b.id) : [])
-  const loose = releasedInDay(plan, id, startedAt).filter((p) => all || held.has(p.id))
-  const loosed = loose.length ? patchedDay(file, date, plan, loose) : file
+function dayWithout({ date, plan, file, startedAt, waited }: DayRead, tpl: Template, id: string, off: boolean, all: boolean): DayWithout {
   const byId = new Map(plan.map((b) => [b.id, b]))
+  const held = new Map(file ? dayFileFrom(file, date).blocks.map((b) => [b.id, b]) : [])
+  const out = waited ? [...held.values()].filter((b) => b.anchor === id && !byId.has(b.id)) : []
+  const loose = [...releasedInDay(plan, id, startedAt).filter((p) => all || held.has(p.id)), ...out.map((b) => ({ id: b.id, patch: { anchor: waited! } }))]
+  const loosed = loose.length ? patchedDay(file, date, [...plan, ...out], loose) : file
   // One of yours the template has too (kept for good on that day) – the one block of the words, by its id there.
   const inTemplate = (blockId: string): string => {
     const b = byId.get(blockId)!
@@ -216,7 +221,7 @@ function dayWithout({ date, plan, file, startedAt }: DayRead, tpl: Template, id:
 
 /**
  * What a block called off for good (`blockId`) changes in the files of the later days: a day whose file has a block set after it or beside it, and no copy of the
- * block itself (that day would lose that block with it), gives those their hours; one with a copy of its own keeps everything (T6664).
+ * block itself (that day would lose that block with it), gives those their hours (`dayWithout`); one with a copy of its own keeps everything (T6664).
  */
 function daysAfterBlock(tpl: Template, blockId: string, files: ReadonlyMap<string, RawRecord>): DayWithout[] {
   const { made } = laterDays(files)
@@ -224,8 +229,12 @@ function daysAfterBlock(tpl: Template, blockId: string, files: ReadonlyMap<strin
     const id = templateBlockId(date, tpl.id, blockId)
     const day = dayFileFrom(file, date)
     const { plan } = made(tpl, date, day)
-    if (day.blocks.some((b) => b.id === id) && plan.some((b) => b.id === id)) return []
-    const out = dayWithout({ date, plan, file }, tpl, id, false, false)
+    const inPlan = (x: string | null): boolean => plan.some((b) => b.id === x)
+    const own = day.blocks.some((b) => b.id === id)
+    if (own && inPlan(id)) return []
+    // What follows its own copy, out of the plan for now, comes back with that one.
+    const after = own || inPlan(id) ? null : dayAnchorOf(tpl, blockId, date)
+    const out = dayWithout({ date, plan, file, waited: inPlan(after) ? null : after }, tpl, id, false, false)
     return out.fields.length ? [out] : []
   })
 }

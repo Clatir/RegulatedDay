@@ -226,8 +226,8 @@ describe('panel bloku (D1119)', () => {
 
 describe('„Szablony”: wersja ze zmianą od daty (D1119)', () => {
   const REL = 'templates/t1.json'
-  const open = async (blocks: PlanBlock[]) => {
-    const t = { ...TPL, versions: [{ ...TPL.versions[0]!, blocks }] }
+  const open = async (blocks: PlanBlock[], o: Partial<Template> = {}) => {
+    const t = { ...TPL, versions: [{ ...TPL.versions[0]!, blocks }], ...o }
     records.set(REL, templateJson(t))
     useData.setState({ templates: [t] })
     await render(createElement(TemplatesPage))
@@ -285,6 +285,29 @@ describe('„Szablony”: wersja ze zmianą od daty (D1119)', () => {
       ['n', 1200, '2026-11-25', null],
       ['g', 1000, null, '2026-11-27']
     ])
+  })
+
+  it('blok szablonu, którego dzień próbki nie ma przez miejsce z datą („po” bloku, którego szablon już nie ma), i dalszy w łańcuchu: strona mówi, od kiedy są (T6676)', async () => {
+    const other = (id: string, name: string, o: Partial<PlanBlock> = {}): PlanBlock => ({ ...planBlock({ id, categoryId: 'inne', startMin: 840, durationMin: 30, origin: 'template' }), name, ...o })
+    const kawa = other('k', 'Kawa', { placeFrom: { steps: [{ until: '2026-11-20', place: { ...place(0), startMin: null, anchor: 'spacer' } }], after: place(840) } })
+    await open([base, kawa, other('r', 'Radio', { startMin: null, anchor: 'k' }), other('n', 'Czytanie', { since: '2026-11-25' })])
+    expect([q('block-b1') != null, q('block-k'), q('block-r')]).toEqual([true, null, null])
+    expect(q('template-dated-blocks')!.textContent).toBe('Od 20.11 dochodzi blok „Kawa”. Od 20.11 dochodzi blok „Radio”. Od 25.11 dochodzi blok „Czytanie”.')
+  })
+
+  it('szablon na jeden dzień tygodnia: o bloku, którego oś nie rysuje, mówi dzień próbki, a nie dzień „Zmiany od”; blok wraca dopiero w następnej wersji – data tej wersji (T6676)', async () => {
+    const after = { ...place(0), startMin: null, anchor: 'spacer' }
+    // „Zmiany od” Thursday 19.11 has the block at its hour; the axis – Saturday 21.11, where it goes after a block the template has no more.
+    const steps = [{ until: '2026-11-20', place: place(840) }, { until: '2026-11-26', place: after }]
+    const kawa: PlanBlock = { ...planBlock({ id: 'k', categoryId: 'inne', startMin: 840, durationMin: 30, origin: 'template' }), name: 'Kawa', placeFrom: { steps, after: place(840) } }
+    await open([base, kawa], { weekdays: [6] })
+    expect([q('block-b1') != null, q('block-k')]).toEqual([true, null])
+    expect(q('template-dated-blocks')!.textContent).toBe('Od 26.11 dochodzi blok „Kawa”.')
+    act(() => root?.unmount())
+    root = null
+    const next = { from: '2026-11-24', budgetMin: null, maxMin: null, blocks: [base, { ...kawa, placeFrom: undefined }] }
+    await open([], { weekdays: [6], versions: [{ ...TPL.versions[0]!, blocks: [base, kawa] }, next] })
+    expect(q('template-dated-blocks')!.textContent).toBe('Od 24.11 dochodzi blok „Kawa”.')
   })
 
   it('„po bloku” nie proponuje bloku, którego część dni wersji nie ma – ustawiony po nim zniknąłby z tych dni', async () => {

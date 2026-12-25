@@ -388,7 +388,8 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   }
   const block = version.blocks.find((b) => b.id === selected) ?? null
   // D640: the cost of the version's days before a date inside it – to the start of the next version (the shown version's days only).
-  const nextFrom = template.versions.find((v) => v.from > from)?.from ?? null
+  const next = template.versions.find((v) => v.from > from) ?? null
+  const nextFrom = next?.from ?? null
   const costNote = block ? costsBeforeNote(block, from, nextFrom) : null
   // D649: the same of its length.
   const lengthNote = block ? durationBeforeNote(block, from, nextFrom) : null
@@ -400,7 +401,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
         return of ? blockName(of, names) : null
       })
     : null
-  const dated = useMemo(() => datedBlocks(version.blocks, from, nextFrom), [version.blocks, from, nextFrom])
+  const dated = useMemo(() => datedBlocks(version.blocks, from, next, sample), [version.blocks, from, next, sample])
   const shownBlock = (b: PlanBlock): PlanBlock => {
     const placed = templateBlockPlaced(b, sample)
     return b.durationFrom ? { ...placed, durationMin: templateDurationOn(b, sample) } : placed
