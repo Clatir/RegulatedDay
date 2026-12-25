@@ -46,7 +46,7 @@ Kompas jest indeksem: bez mapy kodu, kroniki wydań i dziennika commitów.
 - `docs/specyfikacja.md` – aktualne reguły, ~740 KB. **Nie czytaj w całości:** Grep po nagłówku `##` albo
   identyfikatorze, potem `Read` z `offset`/`limit`. Rozdziały: Model dnia, Model energii, Bloki, Zakres 1.0, Timer,
   Grywalizacja, Wygląd, Dane i ustawienia, Konwencje interfejsu, Jakość i protokół, Plan budowy.
-- `docs/decyzje.md` – decyzje D (użytkownik), `docs/decyzje-techniczne.md` – T5650 i nowsze, starsze T –
+- `docs/decyzje.md` – decyzje D (użytkownik), `docs/decyzje-techniczne.md` – T6250 i nowsze, starsze T –
   `docs/decyzje-techniczne-T<od>-T<do>.md` (zakres w nazwie pliku; Grep po `docs/decyzje-techniczne*.md`);
   D1–D399, D400–D499 i D500–D599 – `docs/archiwum/decyzje-D1-D399.md`, `-D400-D499.md`, `-D500-D599.md`; czytaj Grepem po numerze. Nie zmieniaj D bez pytania; nowa decyzja wskazuje, którą zastępuje.
 - `docs/plan.md` – tylko praca do zrobienia: ciągi, rodzaj, model, szacunek, „gotowe, gdy” (D317, D349).
