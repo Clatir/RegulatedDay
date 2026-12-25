@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.76.0
+Mniej klikania, runda 2 – ostatnia z sześciu części Twojego wyboru: tydzień i funkcje, których nie używasz. Telefon dostaje te zmiany sam, bez AltStore.
+
+**Co poprawić w szablonie**
+- W poniedziałek „Strona B tygodnia” ma listę „Co poprawić”: godziny i długości, które w minionym tygodniu były inne niż w szablonie, oraz bloki, których nie było ani razu.
+- „Przyjmij zaznaczone” zapisuje je do szablonu od jutra jednym krokiem, z „Cofnij”. „Nie teraz” zamyka listę na ten tydzień. Kosztów na liście nie ma.
+- „Zatwierdź” planu porannego nie przyjmuje poprawek szablonu: mówi, ile ich zostaje, a lista czeka.
+- Gdy nie ma czego poprawiać, zostaje sama tabela, jak dotąd.
+
+**Czego nie używasz?**
+- Ustawienia → Moduły mają listę „Czego nie używasz?”: Cele miesiąca, „Strona B tygodnia”, Pokój, Statystyki, Macierz, Rutyny i „Ocena puli”. To, co odznaczysz, znika z menu, planu porannego, pasków, podpowiedzi i telefonu.
+- Dane zostają i po ponownym zaznaczeniu wszystko wraca. Blok z rutyny działa wtedy jak zwykły blok, bez odhaczania kroków.
+- Schowaną funkcję znajdziesz w Ctrl K: wpisz jej nazwę, np. „macierz”, albo od razu „włącz macierz”.
+
 ## 1.75.0
 Mniej klikania, runda 2 – piąta z sześciu części Twojego wyboru: iPhone. Telefon dostaje te zmiany sam, bez AltStore.
 

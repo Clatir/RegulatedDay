@@ -68,6 +68,14 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.67.0-MK.5 „Jak poszło?” tylko o kategorie, które się uczą (1.67.0)
    - [ ] 1.67.0-MK.6 „Mniej pytań”: bez „Jak poszło?”, „Przerwa?”, „Po rozmowach…”; „Dalej?” raz (1.67.0)
    - [ ] 1.67.0-MK.7 Hurtem: „Zatwierdź wszystkie (N)” w przeglądzie kalibracji, „Wszystkie jak zapisano (N)”, „Wszystkie odbyły się wg planu (N)” (1.67.0)
+   - [ ] 1.76.0-TY.1 Lista „Co poprawić” na Twoim tygodniu – Tylko Ty (1.76.0)
+   - [ ] 1.76.0-TY.2 „Przyjmij zaznaczone”, „Nie teraz” i „Zatwierdź” (1.76.0)
+   - [ ] 1.76.0-TY.3 Ta sama długość w liście, panelu bloku i przeglądzie kalibracji – Tylko Ty (1.76.0)
+   - [ ] 1.76.0-NU.1 „Czego nie używasz?” w ustawieniach – Tylko Ty (1.76.0)
+   - [ ] 1.76.0-NU.2 Schowane „Rutyny” i blok z rutyny – Tylko Ty (1.76.0)
+   - [ ] 1.76.0-NU.3 Schowane cele, „Strona B” i „Ocena puli” (1.76.0)
+   - [ ] 1.76.0-KO.1 Dwa urządzenia: ta sama i różna odpowiedź – Tylko Ty (1.76.0)
+   - [ ] 1.76.0-TEL.1 Telefon: „Co poprawić” i lista funkcji – Tylko Ty (1.76.0)
    - [ ] 1.75.0-TE.1 Arkusz „Teraz” w dwóch dotknięciach – Tylko Ty (1.75.0)
    - [ ] 1.75.0-TE.2 Arkusz „Teraz”: kroki, zamykanie i pole „Do Skrzynki” – Tylko Ty (1.75.0)
    - [ ] 1.75.0-TE.3 „Odcinam się” i „Kroki ▸” z arkuszem „Teraz” (1.75.0)
@@ -1899,6 +1907,64 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 - **Jak sprawdzić:** blok z odliczaniem do 15, 5 i 0 min; przełącz tryb w czasie bloku; kliknij ikonę przy zegarze; Win+Alt+N.
 - **Oczekiwany efekt:** pasek – karta z kropką i pasem tonu z lewej, nazwa, czas, linia postępu, „Skończyłem” pełną zielenią; przy 15 min czas w ochrze, przy 5 i 0 – w czerwieni, pas tonu szerszy; pulsowanie tylko z ustawienia; pasek nie zmienia rozmiaru ani miejsca; po zmianie trybu bez pozostałości starego koloru.
 - **Nie przechodzi, gdy:** pasek wychodzi nad inne okna; zmienia wysokość; stopnie ostrzeżeń nierozróżnialne; widać ciemny pasek okna za jasną treścią.
+
+### 1.76.0 – mniej klikania, runda 2: tydzień i nieużywane funkcje (D1129, D1130)
+
+#### 1.76.0-TY.1 Lista „Co poprawić” na Twoim tygodniu (1.76.0)
+- [ ] Odebrane
+- **Tylko Ty:** Twój prawdziwy tydzień (sztuczny sprawdza `tests/e2e/week-fixes.spec.ts`).
+- **Jak sprawdzić:** w poniedziałek otwórz „Dziś” i wiersz „Strona B tygodnia”; porównaj dwie pozycje z „Historią”.
+- **Oczekiwany efekt:** lista podaje godziny i długości zgodne z tym, co było; „usuń z szablonu” nie jest zaznaczone; tabela jest pod „Cała tabela ▸”.
+- **Nie przechodzi, gdy:** liczby nie zgadzają się z „Historią”; są tam koszty; usunięcie jest zaznaczone z góry.
+
+#### 1.76.0-TY.2 „Przyjmij zaznaczone”, „Nie teraz” i „Zatwierdź” (1.76.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/week-fixes.spec.ts`, `tests/unit/engine`.
+- **Jak sprawdzić:** kliknij „Zatwierdź” w karcie przy nieodpowiedzianej liście, potem „Przyjmij zaznaczone”, zajrzyj do jutra i do „Szablonów”, na końcu „Cofnij”.
+- **Oczekiwany efekt:** „Zatwierdź” zostawia listę i mówi, ile poprawek czeka; szablon zmienia się od jutra, dziś zostaje; „Cofnij” oddaje szablon i listę.
+- **Nie przechodzi, gdy:** „Zatwierdź” zmienia szablon albo zamyka listę; zmienia się dzisiejszy plan.
+
+#### 1.76.0-TY.3 Ta sama długość w liście, panelu bloku i przeglądzie kalibracji (1.76.0)
+- [ ] Odebrane
+- **Tylko Ty:** Twoje dane (zgodność liczb sprawdzają testy).
+- **Jak sprawdzić:** porównaj długość z listy z „zwykle trwa …” w panelu bloku; przyjmij ją, zajrzyj do panelu i do przeglądu kalibracji.
+- **Oczekiwany efekt:** wszędzie ta sama liczba, a po przyjęciu nikt nie proponuje tego bloku drugi raz.
+- **Nie przechodzi, gdy:** liczby się różnią; ta sama zmiana wraca.
+
+#### 1.76.0-NU.1 „Czego nie używasz?” w ustawieniach (1.76.0)
+- [ ] Odebrane
+- **Tylko Ty:** wygląd listy i Twoje menu.
+- **Jak sprawdzić:** Ustawienia → Moduły: odznacz Pokój, Statystyki i Macierz. Obejrzyj menu boczne, „Więcej” na telefonie, „Sprawy” i Ctrl+cyfry. Zaznacz wszystko z powrotem.
+- **Oczekiwany efekt:** schowane znikają z menu, pozostałe mają te same cyfry; po zaznaczeniu wraca wszystko razem z wybranym wcześniej widokiem Macierzy.
+- **Nie przechodzi, gdy:** coś jest odznaczone od początku; inna strona zmienia cyfrę; dane nie wracają.
+
+#### 1.76.0-NU.2 Schowane „Rutyny” i blok z rutyny (1.76.0)
+- [ ] Odebrane
+- **Tylko Ty:** pasek pulpitu i Twoja prawdziwa rutyna.
+- **Jak sprawdzić:** odznacz Rutyny, zacznij i zakończ blok z rutyny z paska, dopisz mu krok w panelu. Zaznacz Rutyny z powrotem.
+- **Oczekiwany efekt:** blok ma nazwę, długość i koszt jak zwykle, bez kroków i pytań o nie; po włączeniu są wszystkie kroki rutyny i dopisany na końcu.
+- **Nie przechodzi, gdy:** pasek pyta o kroki; kroki rutyny nie wracają.
+
+#### 1.76.0-NU.3 Schowane cele, „Strona B” i „Ocena puli” (1.76.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/features-*.test.ts`, `tests/e2e/nieuzywane.spec.ts`.
+- **Jak sprawdzić:** odznacz je i otwórz plan poranny oraz „⋯” na paskach i w telefonie; wpisz w Ctrl K „włącz cele”.
+- **Oczekiwany efekt:** nie ma tych wierszy ani „Ocena puli ▸”, a sygnały stoją dalej; Ctrl K włącza z „Cofnij”.
+- **Nie przechodzi, gdy:** wiersz stoi albo „Zatwierdź” zapisuje za niego „pomiń”.
+
+#### 1.76.0-KO.1 Dwa urządzenia: ta sama i różna odpowiedź (1.76.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwa synchronizacja.
+- **Jak sprawdzić:** na komputerze odznacz Macierz, a w tym samym czasie na telefonie Statystyki. W poniedziałek przyjmij te same poprawki na obu, gdy telefon jest bez internetu.
+- **Oczekiwany efekt:** obie funkcje znikają na obu urządzeniach, a szablon zmienia się raz; bez pytania o konflikt.
+- **Nie przechodzi, gdy:** pojawia się karta konfliktu; jedna zmiana przepada.
+
+#### 1.76.0-TEL.1 Telefon: „Co poprawić” i lista funkcji (1.76.0)
+- [ ] Odebrane
+- **Tylko Ty:** dotyk na iPhonie (testy sprawdzają 320 i 390 px).
+- **Jak sprawdzić:** rozwiń plan poranny w poniedziałek i „Więcej” → Ustawienia → Moduły, także przy tekście 130 %.
+- **Oczekiwany efekt:** nic nie jest ucięte, a pola wyboru łatwo trafić.
+- **Nie przechodzi, gdy:** słowa łamią się w środku; trudno trafić w pole.
 
 ### 1.75.0 – mniej klikania, runda 2: iPhone (D1125, D1127, D1128)
 

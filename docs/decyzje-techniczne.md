@@ -424,3 +424,63 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T6827 | Linia raz pokazana w otwartym arkuszu zostaje w nim, póki jest w widoku (`kept`), także gdy przejmie ją wiersz pod linią – ustawiona godzina nie znika spod palca. |
 | T6828 | Tekst pola i „prośba” są w `usePhoneChrome` (`quickText`, `quickAsRequest`; tylko pamięć) i przeżywają zamknięcie arkusza (D847); czyści je dopiero udany zapis tego samego tekstu (`nowFieldSaved`). |
 | T6829 | Kliknięcie zrobione w „Odcinam się” na telefonie ma `ClickUndo.hidden`: jego linia i `quick:` stoją przy `view.hidden`, linie sprzed niego nie, a po „Wracam” linia z jego środka znika, bo „Cofnij” byłoby odmową. |
+| T6830 | `rd.general.features` to mapa siedmiu funkcji, w której chowa tylko jawne `false`; bez zdarzenia w logu i bez RULES_VERSION, bo silnik jej nie czyta. |
+| T6831 | `general` w rd.json scala się liść po liściu (`LEAF_MAPS.settings`), więc dwie funkcje schowane na dwóch urządzeniach nie dają pytania o konflikt. |
+| T6832 | Schowane „Rutyny” to pełna lista rutyn i osobny znak `away` / `noRoutines` w funkcjach kroków (zamiast wcześniejszego `routines: undefined`), a listę pustą dostają tylko karta, wersja i zapis rutyny. |
+| T6833 | „Ocena puli” schowana dochodzi do pasków jako `WidgetView.noAssess`, bo pasek nie zna rd.json. |
+| T6834 | `App` rysuje „Dziś”, gdy otwarta strona jest schowana, a `DIGIT_PAGES` zostaje bez zmian, więc pozostałe strony trzymają swoje cyfry. |
+| T6835 | Zdania, które mówią o schowanej funkcji obok innych rzeczy, zmienia jedna tabela `AWAY_WORDS` (`withoutAway`). |
+| T6836 | Wiersze celów i „Strony B” odpadają w `morningBase`, wspólnym dla karty, paska, Ctrl K i telefonu. |
+| T6837 | Świętowanie przedmiotu Pokoju jest pomijane bez oznaczania, więc przychodzi po włączeniu. |
+| T6838 | Przycisk „Zapisz na stałe w …” znika przy źródle „rutyna”, bez podstawiania podkategorii, bo koszt nie z niej pochodzi. |
+| T6839 | Odhaczenie ostatniego własnego kroku przy schowanych „Rutynach” kończy blok bez `routine.done`. |
+| T6840 | Przy schowanych „Rutynach” okienko kosztu mówi „Bez własnego kosztu (…)” i „własny koszt bloku (bez niego …)”, a pasek dostaje `BarCost.noRoutine`. |
+| T6841 | Pole listy jest w Ctrl K zawsze, schowane z dopiskiem „ukryte · włączysz w ustawieniach · Moduły”; „pokaż” i „ukryj” działają jak „włącz” i „wyłącz”. |
+| T6842 | Historia i pytania o konflikt piszą „używasz: <nazwa>”. |
+| T6843 | Schowanie „Rutyn” zmienia tylko widok – zmiana kroków zapisuje pełną listę rutyny z operacją, a kroki rutyny rozpoznaje się po id z rutyny teraz i z wpisu `routineSteps` dnia, który zostaje obok własnej listy. |
+| T6844 | Blok serii, która bierze kroki z rutyny i nie ma własnej listy, przy schowanych „Rutynach” nie pyta o zakres – zmiana jest tego dnia (`seriesOnHiddenRoutine` w `blockSteps.ts`). |
+| T6845 | `planSourceSaves` ma osobny powód `z ukrytej rutyny`, żeby menu grupowe nie mówiło „bez źródła” o bloku, który źródło ma. |
+| T6846 | Przy schowanych „Rutynach” liczby rutyn ze szkicu konfiguratora albo z poprzedniej podpowiedzi przechodzą do nowej podpowiedzi (`hintOf`). |
+| T6847 | `setView` w „Sprawach” przy schowanej „Macierzy” niczego nie zapamiętuje. |
+| T6848 | „Tydzień”, „Szablony”, panel serii i Ctrl K pokazują własną listę bloku bez kroków rutyny przez `ownSteps`, bo nie mają wpisu dnia. |
+| T6849 | Po scaleniu z 1.73.0–1.75.0 schowana funkcja znika też z miejsc, które doszły później: „Zapisz jako rutynę…” w menu dnia (D1118), „Ocena puli” w arkuszu „Teraz” (jedna reguła `barRules().assess`); „Co poprawić” nie czyta tygodnia, gdy „Strona B” jest schowana. |
+| T6850 | Pozycje D1166–D1171 „do przejrzenia” bez odpowiedzi do startu paczki 1.76.0 → „zostawione 25.12.2026”; D1091 czeka na jawną odpowiedź. |
+| T6860 | Tydzień „Co poprawić” liczy się z istniejących odczytów dnia (`rd.dayData` w oknie, `day` w pasku) jedną wspólną funkcją, bez nowego IPC. |
+| T6861 | Dowodem godziny jest start kliknięty albo poprawiony oraz start bloku przesuniętego ręcznie, który się odbył; przesunięcie pobudki jest odejmowane. |
+| T6862 | Długość to liczba podpowiedzi „zwykle trwa …” (90 dni), pokazana tylko wtedy, gdy potwierdzają ją bloki tego tygodnia zaczęte przez użytkownika. |
+| T6863 | „0 z N dni” wymaga co najmniej 3 zamkniętych albo zamrożonych dni z jakimś zapisem użytkownika i ani jednego użycia bloku, także w dniu niezwykłym i po przeniesieniu na inny dzień. |
+| T6864 | Dzień niezwykły (bez obecności, wolny, inny albo zmieniony typ, gorszy dzień, inna pobudka, zamknięty jako „wolne” albo „nie pamiętam”, święto, wyjazd) nie jest miarą nawyku. |
+| T6865 | Wszystkie progi stoją w jednej stałej `WEEK_FIX` w `src/shared/engine/weekFixes.ts`. |
+| T6866 | Przyjęte poprawki obowiązują od jutra, tymi samymi zmianami szablonu co „Na stałe w szablonie”. |
+| T6867 | „Zatwierdź” zostawia wiersz z poprawkami jako czekający; poprawki niepoliczone albo tydzień nieczytelny (`null`) też czekają i nie zamykają listy. |
+| T6868 | Obie odpowiedzi zapisują tę samą wartość `asked.sideB = 'seen'`, więc dwa urządzenia nie mają o co pytać. |
+| T6869 | Zapis to jedna paczka z zależnościami `after`: szablon po poprzednich, załączniki po swoim szablonie, późniejsze dni po szablonach z usunięciem, odpowiedź po wszystkich; chwile w plikach to 04:00 dnia, nie moment kliknięcia. |
+| T6870 | „Cofnij” oddaje wszystkie zapisane pliki naraz przez `filesBack` albo nic, a przy nieczytelnych plikach zostaje do ponowienia. |
+| T6871 | `calledOff` odwołuje blok z szablonu i z plików późniejszych dni jedną drogą dla „Odwołaj na stałe” i „Co poprawić”; kilka usunięć idzie po kolei, każde na stanie po poprzednim, a plik dnia zapisuje się raz. |
+| T6872 | `templateWithStart` zmienia godzinę bloku w szablonie od podanego dnia, a blok „po” idzie za nim. |
+| T6873 | `measuredBlocks` podaje te same pomiary co `blockDurations`, tylko z identyfikatorem bloku, więc reguła pomiaru długości jest jedna. |
+| T6874 | Pasek i paleta mówią, że poprawki szablonu zostają bez odpowiedzi; pasek dodaje, że przyjmuje je tylko „Przyjmij zaznaczone”. |
+| T6875 | Przegląd kalibracji pomija blok, którego długość ustawiono po początku pomiaru, i podaje liczbę podpowiedzi, gdy obie mówią tę samą zmianę. |
+| T6876 | Zaznaczenia listy są trzymane po identyfikatorze poprawki z jej nową wartością, więc inna liczba wraca do zaznaczenia domyślnego. |
+| T6877 | Testy biorą tydzień przeżyty w prawdziwym `DataFolder` (`tests/e2e/weekSeed.ts`), a nie zmyślone zdarzenia. |
+| T6878 | „Cała tabela ▸” tylko rozwija tabelę i nie jest odpowiedzią na wiersz; ma ten sam identyfikator wyboru (`show`) co „pokaż ▸”, więc tabela otwarta przed policzeniem listy zostaje otwarta. |
+| T6879 | Jeden nieczytelny dzień tygodnia albo nieczytelna historia 90 dni (gdy lista jej potrzebuje) daje listę nieznaną (`null`), nigdy pustą; okno czyta tydzień ponownie co 30 s. |
+| T6880 | Blok, którego nazwę ma też inny blok tego szablonu, jest na liście nazwany z godziną z szablonu (`templateHours`, także dla bloku „po” innym). |
+| T6881 | Wiersz, który czeka z podanym powodem (`waits[].why`), nie odbiera paskowi „Zatwierdź” (`WidgetEngine.ownWaits`). |
+| T6882 | „Więcej niż połowa dni” przy długości liczy się z dni, w których blok był w planie, także niezmierzonych, tak samo jak przy godzinie. |
+| T6883 | Gdy zmiana drugiego szablonu z innego komputera wyjdzie dopiero przy zapisie, pytanie wstrzymuje resztę, a szablon już zapisany ma własny dymek z „Cofnij”. |
+| T6884 | Szkic nowego bloku pokazuje w „Krokach” tylko własną listę (tę, na której kładą się jego zmiany); kroki wybranej rutyny widać po zapisie bloku bez własnych kroków. |
+| T6885 | Przy schowanych „Rutynach” zmiana kroków bez dnia (szablon, seria, szkic nowego bloku) kładzie się na liście rutyny (`ownStepsChanged`), więc jej kroki zostają w każdym następnym dniu; kiedy blok wraca do rutyny, mówi T6894, a przy rutynie albo ustawieniach nieznanych teraz jest odmowa bez zapisu (T6892). |
+| T6886 | Seria sprawdza w procesie głównym, czy „Rutyny” są schowane, z ustawień czytanych przy zapisie; ustawienia nieczytelne – odmowa bez zapisu. |
+| T6887 | Przegląd kalibracji pomija blok, którego długość w którejkolwiek wersji szablonu od początku pomiaru jest inna (lengthSetSince), nie tylko z datowanym krokiem długości; kategoria zatwierdzona w przeglądzie zostaje na liście z „zatwierdzone”. |
+| T6888 | Klucz pamięci „Zatwierdź” na pasku obejmuje w poniedziałek z wierszem „Strona B” wszystkie dni habitDates; historii 90 dni w nim nie ma – liczy się z listą co najwyżej minutę i jeszcze raz przy kliknięciu. |
+| T6889 | „Co poprawić” liczy tydzień z dniami, które zamknie to samo „Zatwierdź” (morningClosing → habitDay closing), a pusta lista z dniem otwartym, który po zamknięciu „jak zapisano” dałby poprawkę, jest nieznana (null) – wiersz czeka. |
+| T6890 | Każde „Zatwierdź”, które ma zapisać „Stronę B”, liczy tydzień jeszcze raz po zamknięciu dni; poprawka, której wiersz nie pokazał, albo tydzień niepoliczalny zostawia ten jeden wiersz (fixesLeave, edit z leave), reszta się zapisuje, ze słowami. |
+| T6891 | Odczyty drugiego liczenia (dzisiejszy plik, dni tygodnia, historia) nigdy nie rzucają – błąd to „nie wiadomo” i wiersz czeka, więc to, co klik zapisał wcześniej, zawsze ma dymek i „Cofnij”. |
+| T6892 | „Nie da się teraz odczytać” nigdy nie udaje „nie ma”: widok danych niesie `unread` i `gone`, a rekord wskazany po id spoza list i spoza `gone` jest nieznany (`mayBeThere`), więc kroki się wtedy nie zapisują, a „Co poprawić” i wiersz celów nie liczą się i nic za nie się nie zapisuje; plik uszkodzony na stałe nie jest „nieczytelny teraz” – nie ma go w `unread`, liczy się jak brak, a mówi o nim `problems`, i listę zatrzymują tylko uszkodzone ustawienia, dzień tego tygodnia albo szablon jego dni. |
+| T6893 | Krok skopiowany z rutyny na listę bloku niesie `fromRoutine: true` (dodatek do formatu) i znak ten służy tylko temu, co widać przy schowanych „Rutynach”: krok zostaje krokiem rutyny także wtedy, gdy rutyna go usunęła, przemianowała albo sama zniknęła, a lista sprzed tej zmiany jest rozpoznawana po id; o zapisie znak nie rozstrzyga. |
+| T6894 | Lista bloku nigdy nie traci kroków, których nie usuwasz: bez dnia (szablon, każda wersja serii, szkic) zapisuje się [] i blok znowu idzie za rutyną tylko wtedy, gdy usunięty krok był na tej liście, a zostało dokładnie to, co dzisiejsza zwykła lista rutyny (kroki, kolejność, minuty); zapisany blok dnia nie zwija się nigdy, także przy zakresach serii i zmianie z „Szablonów” (`withStepsOp(…, day)`), a dzisiejszy z listą równą rutynie przy serii bez własnej listy nie liczy się jako zmieniony w swoim dniu i w reszcie dalej idzie za serią (`today`). |
+| T6896 | Drugie liczenie „Co poprawić” przy „Zatwierdź” bierze historię długości tylko z odczytu z tej chwili (`loadDurationHistory` oddaje to, co sam przyniósł); odczyt nieudany, odrzucony albo z innego dnia to „nie wiadomo” i wiersz „Strona B” czeka. |
+| T6897 | Gdy lista „Co poprawić” ma już poprawki, a zamknięcie otwartego dnia dodałoby następną, lista stoi, a pod nią jest jedno zdanie „Po zamknięciu piątku może dojść jeszcze poprawka.” z jednego miejsca (`fixesOpen` → `fixesMoreText`) dla karty, telefonu i pasków. |
+| T6898 | `lengthSetSince` bierze do próbek także własny początek bloku w wersji szablonu (`PlanBlock.since`, D1119), więc blok zapisany na stałe w trakcie pomiaru i potem zmieniony nie jest proponowany drugi raz. |
+| T6899 | Szablon albo rutyna wskazane po id, bez pliku i bez śladu usunięcia, uchodzą za usunięte po 10 min (`NAMED_WAIT_MS`) od pierwszego braku, pamiętanego w stanie urządzenia (`missed.json`, także przez ponowne uruchomienia): na komputerze, gdy folder jest teraz ustalony, a OneDrive działa, na telefonie, gdy cała synchronizacja bez odmówionych plików (`host.syncedAt`) skończyła się co najmniej 10 min po tym braku; lista nieodczytana albo (na komputerze) OneDrive niedziałający zaczyna liczenie od nowa, a plik, który przyszedł, kasuje znacznik. |
