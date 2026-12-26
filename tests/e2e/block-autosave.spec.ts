@@ -9,7 +9,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { plDate } from '../../src/shared/format'
 import { paths } from '../../src/shared/data/paths'
 import { dayFileFrom } from '../../src/shared/model/plan'
@@ -204,6 +204,98 @@ test('nowy blok (D461, D464): pierwsze zatwierdzone pole zapisuje blok, panel ed
       await expect
         .poll(() => spans(dataDir, tomorrow).find((b) => b[0] === 'inne' && b[1] !== 20 * 60), { timeout: 15_000 })
         .toEqual(['inne', 15 * 60 + 30, 45, 'Szybki'])
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+/** The answers of the saves held until the returned function lets them go – the write and the news of it to the windows as ever (a slow folder). */
+async function holdAnswers(app: ElectronApplication): Promise<() => Promise<void>> {
+  await app.evaluate(({ ipcMain }) => {
+    const all = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => Promise<unknown>> })._invokeHandlers
+    const edit = all.get('rd:edit')!
+    const answer = new Promise<void>((r) => ((globalThis as unknown as { rdAnswer: () => void }).rdAnswer = r))
+    all.set('rd:edit', async (...a) => {
+      const out = await edit(...a)
+      await answer
+      return out
+    })
+  })
+  return () => app.evaluate(() => (globalThis as unknown as { rdAnswer: () => void }).rdAnswer())
+}
+
+test('nowy blok (T6905): plan pokazuje blok, zanim zapis odpowie – panel zostaje, a wpisywana nazwa nie ginie', async () => {
+  const { app, page, userData, errors, dataDir, tomorrow } = await tomorrowPage('rd-e2e-autosave-answer-')
+  try {
+    await withMainLog(userData, async () => {
+      await page.keyboard.press('Control+n')
+      await expect(page.getByTestId('block-editor')).toBeVisible({ timeout: 15_000 })
+      const answer = await holdAnswers(app)
+      await page.getByTestId('block-category').selectOption('analiza')
+      await expect.poll(() => blocksOn(dataDir, tomorrow).length, { timeout: 15_000 }).toBe(1)
+      const { id } = blocksOn(dataDir, tomorrow)[0]!
+      const name = page.getByTestId('block-name')
+      await name.fill('Pierwszy', { timeout: 5_000 })
+      // The day has the block (the draft's tile is another), its save has not answered yet.
+      await expect(page.getByTestId(`block-${id}`)).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByTestId('draft-tile')).toHaveCount(0)
+      await expect(name).toHaveValue('Pierwszy')
+      await expect(name).toBeFocused()
+      await answer()
+      await expect(page.getByText('Dodano blok')).toBeVisible({ timeout: 15_000 })
+      await expect(name).toHaveValue('Pierwszy')
+      await name.press('Enter')
+      await expect.poll(() => blocksOn(dataDir, tomorrow).map((b) => [b.name, b.categoryId]), { timeout: 15_000 }).toEqual([['Pierwszy', 'analiza']])
+      await expect(page.getByTestId('block-editor')).toBeVisible()
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('nowy blok (T6905): „Zamknij”, zanim zapis odpowie – panel nie wraca sam; szkic zapisany przy wyjściu z ekranu nie otwiera się po powrocie', async () => {
+  const { app, page, userData, errors, dataDir, tomorrow } = await tomorrowPage('rd-e2e-autosave-closed-')
+  const editor = page.getByTestId('block-editor')
+  try {
+    await withMainLog(userData, async () => {
+      // Saved by its first field, in the plan already – the save has not answered.
+      await page.keyboard.press('Control+n')
+      await expect(editor).toBeVisible({ timeout: 15_000 })
+      const answer = await holdAnswers(app)
+      await page.getByTestId('block-category').selectOption('analiza')
+      await expect.poll(() => blocksOn(dataDir, tomorrow).length, { timeout: 15_000 }).toBe(1)
+      await expect(page.getByTestId('draft-tile')).toHaveCount(0)
+      // The fields committed meanwhile wait for it and stay in the panel.
+      const [name, length] = [page.getByTestId('block-name'), page.getByTestId('block-duration')]
+      await name.fill('Drugi', { timeout: 5_000 })
+      await length.fill('1 h 30 min')
+      await length.press('Enter')
+      await expect(length).toHaveValue('1 h 30 min')
+      await expect(name).toHaveValue('Drugi')
+      // „Zamknij” waits too, then the panel is gone and stays so; the fields are written.
+      await page.getByTestId('block-editor-close').click()
+      await answer()
+      await expect.poll(() => spans(dataDir, tomorrow).map(([c, , min, n]) => [c, min, n]), { timeout: 15_000 }).toEqual([['analiza', 90, 'Drugi']])
+      await expect(page.getByText('Dodano blok').first()).toBeVisible({ timeout: 15_000 })
+      await expect(editor).toHaveCount(0)
+      // Left for another screen: saved as it stands; back on the day before that save has answered – its tile, no panel, then and after.
+      await page.keyboard.press('Control+n')
+      await expect(page.getByTestId('draft-tile')).toBeVisible()
+      const late = await holdAnswers(app)
+      await page.getByTestId('nav-week').click()
+      await expect.poll(() => blocksOn(dataDir, tomorrow).length, { timeout: 15_000 }).toBe(2)
+      const last = blocksOn(dataDir, tomorrow).at(-1)!.id
+      await expect(page.getByTestId(`week-block-${tomorrow}-${last}`)).toBeVisible({ timeout: 15_000 })
+      await page.getByTestId('nav-today').click()
+      await expect(page.getByTestId(`block-${last}`)).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByTestId('draft-tile')).toHaveCount(0)
+      await expect(editor).toHaveCount(0)
+      await late()
+      await expect(page.getByText('Dodano blok').first()).toBeVisible({ timeout: 15_000 })
+      await expect(editor).toHaveCount(0)
     })
     expect(errors).toEqual([])
   } finally {

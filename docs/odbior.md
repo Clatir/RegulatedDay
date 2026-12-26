@@ -284,7 +284,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
    - [ ] 1.70.0-AK.1 Następna aktualizacja: rosnący procent na banerze; wyłączony strażnik nie instaluje przy logowaniu – Tylko Ty (1.70.0)
    - [ ] 1.70.0-DA.3 Plik „Tylko do odczytu”: komunikat ze ścieżką, po zdjęciu atrybutu zapis (D1090) – Tylko Ty (1.70.0)
-   - [ ] 1.70.0-EB.1 Ekran błędu widoku zamiast pustego okna (D1091 – czeka na Twoją odpowiedź) – Tylko Ty (1.70.0)
+   - [ ] 1.70.0-EB.1 Ekran błędu widoku zamiast pustego okna (D1091) – Tylko Ty (1.70.0)
 8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0), TEL-13.1 … TEL-13.7 (1.54.0), TEL-14.1 … TEL-14.4 (1.55.0), TEL-15.1 … TEL-15.3 (1.56.0), TEL-16.1 … TEL-16.5 (1.57.0), TEL-17.1 (1.58.0), TEL-18.1 … TEL-18.5 (1.59.0), TEL-19.1 … TEL-19.3 (1.60.0), TEL-20.1 … TEL-20.3 (1.61.0), TEL-21.1 … TEL-21.5 (1.62.0), TEL-22.1 … TEL-22.2 (1.63.0).
 
 ## Telefon (ciąg telefonu)
@@ -2377,7 +2377,7 @@ Makiety: `RD-rewamp-6a/` (lokalnie), artefakty B+ https://claude.ai/artifact/UtQ
 
 ### 1.70.0 – poprawki z przeglądu poprawności i odbioru maszynowego (D1088–D1092)
 
-Logikę tych poprawek sprawdzają testy (ponad 50 poprawek, `docs/przeglad-poprawnosci/naprawy.md`); tu tylko to, czego testy nie widzą, i rzut oka na każdą zmianę widoczną. Zmiany D1088–D1092 są rozstrzygnięte wg profilu – Twoja ocena w „Do przejrzenia” (`docs/postep.md`); D1091 czeka na jawną odpowiedź.
+Logikę tych poprawek sprawdzają testy (ponad 50 poprawek, `docs/przeglad-poprawnosci/naprawy.md`); tu tylko to, czego testy nie widzą, i rzut oka na każdą zmianę widoczną. Zmiany D1088–D1092 są rozstrzygnięte wg profilu i zostają; D1091 potwierdzone 25.12.2026.
 
 #### 1.70.0-AK.1 Następna aktualizacja: rosnący procent na banerze; wyłączony strażnik nie instaluje przy logowaniu (1.70.0)
 - [ ] Odebrane
@@ -2414,9 +2414,9 @@ Logikę tych poprawek sprawdzają testy (ponad 50 poprawek, `docs/przeglad-popra
 - **Oczekiwany efekt:** zapis czeka z komunikatem „Plik <pełna ścieżka> ma atrybut „tylko do odczytu” – zdejmij go we właściwościach pliku.” (bez przycisku „Zdejmij blokadę”); po zdjęciu atrybutu zmiana zapisuje się sama; zoom zostaje po ponownym uruchomieniu.
 - **Nie przechodzi, gdy:** zamiast tego ogólny błąd zapisu bez ścieżki; zmiana ginie po zdjęciu atrybutu; zoom wraca do starego po ponownym uruchomieniu.
 
-#### 1.70.0-EB.1 Ekran błędu widoku zamiast pustego okna (D1091 – czeka na Twoją odpowiedź) (1.70.0)
+#### 1.70.0-EB.1 Ekran błędu widoku zamiast pustego okna (D1091) (1.70.0)
 - [ ] Odebrane
-- **Tylko Ty:** wygląd nowego ekranu (`tests/web/error-boundary.test.ts`, `tests/web/error-boundary-root.test.ts`, `tests/mobile/shell-error-boundary.test.ts` sprawdzają teksty i przyciski). D1091 – wg profilu, wymaga jawnej odpowiedzi w „Do przejrzenia”.
+- **Tylko Ty:** wygląd nowego ekranu (`tests/web/error-boundary.test.ts`, `tests/web/error-boundary-root.test.ts`, `tests/mobile/shell-error-boundary.test.ts` sprawdzają teksty i przyciski). D1091 – wygląd potwierdzony 25.12.2026 („Zostaw, jak jest”); tu zostaje sprawdzenie działania.
 - **Jak sprawdzić:** zwykłym klikaniem błędu się nie wywoła: poproś sesję o wersję deweloperską (Regulated Day Dev) z wymuszonym błędem widoku albo obejrzyj ekran, gdy błąd zdarzy się sam. Obejrzyj okno główne (inny ekran niż „Dziś” i sam „Dziś”), pasek pulpitu, panel ikony i „Do Skrzynki”.
 - **Oczekiwany efekt:** w oknie głównym tytuł „Ten widok napotkał błąd”, pierwsza linia przyczyny, zdanie „Dane na dysku nie zostały naruszone.” i przyciski „Spróbuj ponownie”, „Wróć do „Dziś”” (nie na samym „Dziś”) i „Otwórz logi”; na pasku, w panelu i w małych oknach jedna linia z „Spróbuj ponownie”; menu boczne i reszta okna działają dalej.
 - **Nie przechodzi, gdy:** okno jest puste (białe albo ciemne) bez słowa; „Spróbuj ponownie” nic nie robi przy błędzie, który minął; „Wróć do „Dziś”” stoi na ekranie „Dziś”; ekran błędu zasłania pasek pulpitu nad innymi oknami.

@@ -230,8 +230,14 @@ test('dziś o 11:05 (D1117): blok przeciągnięty przed „teraz” – podpowie
         await expect(hint).toHaveText(new RegExp(`^Z resztą dnia ${REAL} · 3 bloki$`))
         const band = page.getByTestId('week-drop')
         // The words stand over the band whole – the band of half an hour holds only its hours.
-        const [h, b] = [(await hint.boundingBox())!, (await band.boundingBox())!]
-        expect(h.y + h.height).toBeLessThanOrEqual(b.y + 1)
+        // Right over it, once the band is at its new place: with less motion (`launch`) every move of a box is a transition of 1 ms, so in the frame that brings
+        // the words the band still stands where it was before Shift (T6904).
+        await expect
+          .poll(async () => {
+            const [h, b] = [(await hint.boundingBox())!, (await band.boundingBox())!]
+            return Math.abs(h.y + h.height - b.y)
+          })
+          .toBeLessThanOrEqual(1)
         expect(await hint.evaluate((e) => [e.scrollHeight <= e.clientHeight, e.scrollWidth <= e.clientWidth])).toEqual([true, true])
         await expect(band).toHaveText(/^11:\d\d–11:\d\d$/)
         await expect(hint).toBeInViewport({ ratio: 1 })

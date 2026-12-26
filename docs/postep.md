@@ -8,13 +8,15 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Teraz
 - **25.12 – „Mniej klikania, runda 2” skończona:** wybór użytkownika z raportu (`docs/przeglad-klikania-2/raport.html`, D1094–D1131) wydany w sześciu paczkach 1.71.0–1.76.0 (PR #191–#196).
   `main` = v1.76.0 (wydanie 25.12 12:40 UTC); wpisy – `docs/archiwum/postep-paczka-1.7<1–6>.0.md`, plan – `docs/archiwum/plan-mniej-klikania-2.md`. Kolejka stoi na „dalej”.
-  Czeka: „Do przejrzenia” (2–6 i D1091) i odbiór (niżej). Następne numery: D1177, T6904.
+  Czeka: „Do przejrzenia” (1–5) i odbiór (niżej). D1091 – „Zostaw, jak jest” (25.12). Następne numery: D1177, T6906.
+- **Do następnego wydania (scalone bez wersji, dopisz do CHANGELOG):** T6905 – nazwa wpisywana w nowym bloku nie ginie, gdy zapis trwa dłużej (PR #198). Uwagi na później z przeglądu: pola i notatka zatwierdzone w trakcie pierwszego zapisu po jego końcu na chwilę wracają
+  do starej wartości, zanim zapiszą się same (było też wcześniej); pierwszy zapis zakończony błędem, choć plik już ma blok, gubi pola zatwierdzone w trakcie.
 - **Uwagi na później (1.71–1.76):** po jednej linii w archiwum każdej paczki. Najważniejsze: „Skopiuj na jutro” w Ctrl K; „Na stałe w szablonie” dla kilku bloków naraz; „Tydzień” i „Termin ▸” w arkuszu
   „Dodaj”; usunięcie bloku z szablonu nie oddaje godziny blokom „po” nim; dolne menu telefonu szersze niż ekran przy 320 px i tekście 130 %; dwa urządzenia zmieniające naraz ten sam szablon albo serię.
 - **22.12 – v1.70.0 wydana** (PR #186, merge cb966c5, CI zielone z Windows, wydanie 06:05 UTC; wpis – `docs/archiwum/postep-paczka-1.70.0.md`): naprawy przeglądu poprawności (T6268),
   testów własności, rozjazdów z FI, odbioru maszynowego (T6267) i zależności (Electron 45, Vite 8, TS 7, Capacitor 8.7.1); telefon – nowe `.ipa` przez AltStore (T6341).
   Po wydaniu: 563 punkty odbioru maszynowego („przechodzi”, „zastąpione”) odebrane zbiorczo za zgodą użytkownika (D1093) – opisy w archiwum.
-  17 pytań klasy c tej paczki z rekomendacjami – `docs/archiwum/postep-paczka-1.70.0.md` (brak odpowiedzi = rekomendacja); D1091 czeka na jawną odpowiedź.
+  17 pytań klasy c tej paczki z rekomendacjami – `docs/archiwum/postep-paczka-1.70.0.md` (brak odpowiedzi = rekomendacja).
 - **Stan 19.12.2026:** `main` = v1.69.2 (PR #180 scalony 18.12, wydanie opublikowane 16:23 UTC, bieg 50336721959): nocny „+ Blok” kończy się najpóźniej o 04:00 (D1086), nigdy przed „teraz”
   (D1087), plus poprawka paska T6255; bez wersji scalone: ZT1 – zegar testowy Electrona (T6259–T6263, PR #182) i ZT2 – cały zestaw E2E o innej godzinie i dniu (T6264,
   PR #183, merge 7fc2ddc, CI zielone z Windows) z T6265 (klawisze dnia słyszane od razu – wejdzie do następnego wydania). 
@@ -43,14 +45,12 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 ## Do przejrzenia (profil decyzji, D1084)
 Decyzje przyjęte bez pytania. Bez odpowiedzi do startu następnej paczki → „zostaw” (zapis według
 `.claude/profil-projektu.md` „Zapis”, pozycja znika stąd). Zmiana pozycji = nowa decyzja D i wpis w dzienniku korekt (`.claude/profil-projektu.md`).
-Pozycje sprzed paczki 1.76.0 – bez odpowiedzi, więc „zostawione 25.12.2026” (T6850); zostaje jedna, która wymaga jawnej odpowiedzi.
-1. 1.70.0 – **D1091 (jawna odpowiedź, strefa 4):** ekran błędu widoku „Ten widok napotkał błąd” z „Spróbuj ponownie”, „Wróć do „Dziś””, „Otwórz logi” (FI T707) zamiast pustego okna.
-   Alternatywa: makiety do wyboru. Cofnięcie: zdjęcie `ErrorBoundary`/`WindowBoundary` (jedno wydanie).
-2. 1.76.0 – D1172: poprawka tygodnia wymaga 3 dni i ponad połowy dni z blokiem, działa od jutra. Alternatywa: 2 albo 4 dni, od dziś. Cofnięcie: `WEEK_FIX`, `fixesFrom`.
-3. 1.76.0 – D1173: „Przyjmij zaznaczone” zamyka całą listę na ten tydzień; „usuń z szablonu” nie jest zaznaczone. Alternatywa: niezaznaczone czekają dalej. Cofnięcie: `morningList.ts`.
-4. 1.76.0 – D1174: bez dni z własną pobudką, serii, sesji, wykładów i zjazdów. Alternatywa: liczyć je po odjęciu przesunięcia. Cofnięcie: `weekFixes.ts`.
-5. 1.76.0 – D1175: schowany Pokój zostawia nuty i passę, Macierz – priorytety. Alternatywa: chować i je. Cofnięcie: `Celebration.tsx`, `CasesPage.tsx`.
-6. 1.76.0 – D1176: przy schowanych „Rutynach” blok z rutyny jest zwykłym blokiem o tym samym koszcie. Alternatywa: pokazać kroki mimo schowania. Cofnięcie: `stepsBesideRoutine`.
+Pozycje sprzed paczki 1.76.0 – bez odpowiedzi, więc „zostawione 25.12.2026” (T6850).
+1. 1.76.0 – D1172: poprawka tygodnia wymaga 3 dni i ponad połowy dni z blokiem, działa od jutra. Alternatywa: 2 albo 4 dni, od dziś. Cofnięcie: `WEEK_FIX`, `fixesFrom`.
+2. 1.76.0 – D1173: „Przyjmij zaznaczone” zamyka całą listę na ten tydzień; „usuń z szablonu” nie jest zaznaczone. Alternatywa: niezaznaczone czekają dalej. Cofnięcie: `morningList.ts`.
+3. 1.76.0 – D1174: bez dni z własną pobudką, serii, sesji, wykładów i zjazdów. Alternatywa: liczyć je po odjęciu przesunięcia. Cofnięcie: `weekFixes.ts`.
+4. 1.76.0 – D1175: schowany Pokój zostawia nuty i passę, Macierz – priorytety. Alternatywa: chować i je. Cofnięcie: `Celebration.tsx`, `CasesPage.tsx`.
+5. 1.76.0 – D1176: przy schowanych „Rutynach” blok z rutyny jest zwykłym blokiem o tym samym koszcie. Alternatywa: pokazać kroki mimo schowania. Cofnięcie: `stepsBesideRoutine`.
 
 ## Stan bieżący (rejestry i zasady)
 - Rejestry decyzji (D308, T535, T6665): `docs/decyzje.md` – D; `docs/decyzje-techniczne.md` – T6250 i nowsze, starsze – `docs/decyzje-techniczne-T<od>-T<do>.md` (zakres w nazwie);
